@@ -11,6 +11,7 @@ import {
   inviteToInstance,
   parseExpiresInDays,
   SHELL_INVITATION_SEND,
+  ShellCannotInvite,
   SHELL_USER_CREATE,
 } from '../instance/invite'
 
@@ -24,6 +25,8 @@ const INVOCATION = { source: KERNEL, id: 'invite' } as ConstructorParameters<
 >[2]
 
 interface Fixture {
+  /** The Shell has no workspace profile Roles (before shell#444). */
+  readonly noProfiles?: boolean
   readonly created?: unknown
   readonly held?: readonly NodeId[]
   readonly sent?: unknown
@@ -66,6 +69,7 @@ function fixture(input: Fixture = {}) {
   const caller = {
     graph: {
       async get(target: { readonly name: string }) {
+        if (input.noProfiles) return null
         return target.name === 'workspace.admin' ? { id: ADMIN } : { id: MEMBER }
       },
       async neighbors(source: { raw: string }, _via: unknown, options: { direction: string }) {
@@ -301,5 +305,114 @@ describe('instance invite through the Instance Shell', () => {
       },
       { options: { as: 'alice', instance: 'demo' }, credential: { principal: 'caller' } },
     ])
+  })
+})
+
+describe('instance invite on a Shell too old to invite', () => {
+  const INVITATION = {
+    id: '@invitation-node',
+    email: 'person@example.com',
+    state: 'pending',
+    access: 'member',
+    instance: '@instance-node',
+    createdAt: '2026-11-28T21:00:00.000Z',
+  } as const
+
+  function through(shellFixture: ReturnType<typeof fixture>) {
+    return (async (_options, action) =>
+      action({
+        ...shellFixture.shell,
+        ...shellFixture.caller,
+      } as ConnectionContext)) as typeof withClientSession
+  }
+
+  test('a Shell without profiles refuses before any write', async () => {
+    const old = fixture({ noProfiles: true })
+    await expect(
+      inviteThroughShell(old.shell, old.caller, { email: 'person@example.com', profile: 'member' }),
+    ).rejects.toBeInstanceOf(ShellCannotInvite)
+    expect(old.calls).toEqual([])
+    expect(old.mutations).toEqual([])
+  })
+
+  test.each([
+    ['an unknown User.create', { step: 'create', code: 3002 }],
+    [
+      'an older User.create input',
+      {
+        step: 'create',
+        code: 1003,
+        data: { code: 'FUNCTION_INPUT_INVALID', details: { issues: [{ path: '' }] } },
+      },
+    ],
+  ] as const)('%s refuses before any write', async (_name, refuse) => {
+    const old = fixture({ refuse: refuse as Fixture['refuse'] })
+    await expect(
+      inviteThroughShell(old.shell, old.caller, { email: 'person@example.com', profile: 'member' }),
+    ).rejects.toBeInstanceOf(ShellCannotInvite)
+    expect(old.mutations).toEqual([])
+  })
+
+  test('an email refusal stays the caller error, not a fallback', async () => {
+    const shell = fixture({
+      refuse: {
+        step: 'create',
+        code: 1003,
+        data: { code: 'FUNCTION_INPUT_INVALID', details: { issues: [{ path: '/email' }] } },
+      },
+    })
+    await expect(
+      inviteThroughShell(shell.shell, shell.caller, { email: 'bad', profile: 'member' }),
+    ).rejects.toBeInstanceOf(ResponseError)
+  })
+
+  test('invites a member through Admin, keeping the lifetime', async () => {
+    const asked: unknown[] = []
+    const outcome = await inviteToInstance(
+      { as: 'alice', instance: 'other' },
+      'demo',
+      { email: 'person@example.com', profile: 'member', expiresInDays: 14 },
+      through(fixture({ noProfiles: true })),
+      (async (...args: unknown[]) => {
+        asked.push(args)
+        return INVITATION
+      }) as never,
+    )
+    expect(asked).toEqual([[{ as: 'alice' }, 'demo', 'person@example.com', 14]])
+    expect(outcome).toEqual({
+      via: 'admin',
+      reason: 'it has no workspace.member profile',
+      expiresInDays: 14,
+      invitation: INVITATION,
+    })
+  })
+
+  test('cannot give the admin profile through Admin', async () => {
+    let asked = false
+    const failure = await inviteToInstance(
+      {},
+      'demo',
+      { email: 'person@example.com', profile: 'admin' },
+      through(fixture({ noProfiles: true })),
+      (async () => {
+        asked = true
+        return INVITATION
+      }) as never,
+    ).catch((error: unknown) => error)
+    expect(asked).toBe(false)
+    expect((failure as AstraleError).code).toBe('SHELL_UPGRADE_REQUIRED')
+  })
+
+  test('a current Shell never reaches Admin', async () => {
+    const outcome = await inviteToInstance(
+      {},
+      'demo',
+      { email: 'person@example.com', profile: 'member' },
+      through(fixture()),
+      (async () => {
+        throw new Error('Admin must not be called')
+      }) as never,
+    )
+    expect(outcome.via).toBe('shell')
   })
 })

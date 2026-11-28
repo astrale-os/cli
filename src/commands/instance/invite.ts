@@ -44,6 +44,11 @@ Behavior:
   Running the command again also finishes an invitation whose earlier run
   stopped after the account was created.
 
+  An Instance whose Shell is too old for this path (no workspace profiles, or
+  an older User.create) is invited through Admin's Instance.inviteUser
+  instead, with a warning. That fallback grants member access only, and needs
+  you to manage the Instance in Admin.
+
 Examples:
   $ astrale instance invite my-app person@example.com
   $ astrale instance invite my-app person@example.com --profile admin --name "Ada Lovelace"
@@ -86,6 +91,18 @@ Examples:
       )
 
       if (outputForMachine(invitation, opts)) return
+      if (invitation.via === 'admin') {
+        log.warn(
+          `  This Instance's Shell is too old to invite (${invitation.reason}): invited through Admin's Instance.inviteUser instead. Upgrade its Shell to invite through it.`,
+        )
+        log.dim(`  invitation: ${invitation.invitation.id}`)
+        log.dim(`  state: ${invitation.invitation.state}`)
+        log.dim('  profile: member')
+        if (invitation.expiresInDays !== undefined) {
+          log.dim(`  expires: ${invitation.expiresInDays} days after sending`)
+        }
+        return
+      }
       log.dim(`  user: ${invitation.user}${invitation.created ? ' (created)' : ''}`)
       log.dim(
         `  profile: workspace.${invitation.profile}${invitation.granted ? '' : ' (already held)'}`,
