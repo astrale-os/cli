@@ -22,10 +22,9 @@
  * Options: `inheritance` also draws the named parents no end accepts, with their "is a" links.
  */
 
-import type { IrClass, IrEndpoint, JsonSchema, StudioSchemaBundle } from '@shared/contracts/schema'
+import type { IrClass, IrEndpoint, StudioSchemaBundle } from '@shared/contracts/schema'
 import type { DomainShare } from '@shared/contracts/workspace'
 
-import { isNodePathSchema } from '@shared/contracts/schema'
 import { classRefKey, type IrClassRef, isIrClassRef } from '@shared/schema/identity'
 
 import type {
@@ -41,7 +40,6 @@ import type {
   SceneIcon,
   SceneLink,
   SceneNode,
-  SceneRow,
 } from '../scene/types'
 
 import {
@@ -115,57 +113,6 @@ function countLabel(cardinality: IrEndpoint['cardinality']): string | undefined 
   const { min, max } = cardinality
   if (max === null) return `${min}..*`
   return min === max ? `${min}` : `${min}..${max}`
-}
-
-/** A property's type, short enough for a card row. */
-export function shortType(schema: JsonSchema | undefined): string {
-  if (!schema) return 'unknown'
-  if (isNodePathSchema(schema)) return '→ node'
-  if (Array.isArray(schema.enum)) return schema.enum.map(String).join(' | ')
-  const type = Array.isArray(schema.type)
-    ? schema.type.find((candidate) => candidate !== 'null')
-    : schema.type
-  if (type === 'array') return `${shortType(schema.items)}[]`
-  if (type === 'string' && typeof schema.format === 'string') return schema.format
-  return type ?? 'unknown'
-}
-
-function metadataOf(member: IrClass, property: string): Record<string, unknown> {
-  const value = member.propertyMetadata?.[property]
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
-}
-
-/**
- * A card's property rows. `className` names them on the canvas; `anchorClass`, when given,
- * names them as their own Domain does, for a comment filed under `anchorDomain`.
- */
-function propertyRows(
-  className: string,
-  member: IrClass,
-  filed?: { anchorClass: string; anchorDomain: string },
-): SceneRow[] {
-  const required = new Set(member.required ?? [])
-  return Object.entries(member.properties).map(([name, schema]) => {
-    const metadata = metadataOf(member, name)
-    const marks: string[] = []
-    if (required.has(name)) marks.push('required')
-    if (metadata.immutable === true || schema.readOnly === true) marks.push('immutable')
-    if (metadata.auto === true) marks.push('auto')
-    if (metadata.state !== undefined) marks.push('state')
-    const id = `class.${className}.property.${name}`
-    return {
-      id,
-      ...(filed
-        ? {
-            anchor: `class.${filed.anchorClass}.property.${name}`,
-            anchorDomain: filed.anchorDomain,
-          }
-        : { anchor: id }),
-      label: name,
-      detail: shortType(schema),
-      marks,
-    }
-  })
 }
 
 /** The Classes an end accepts, as exact references. */
@@ -508,12 +455,6 @@ function projectPart(
       badges: inheritanceBadges(bundle, member.extendsRefs ?? [], (ref) =>
         Boolean(drawnParent(ref)),
       ),
-      rows: beside
-        ? propertyRows(classRefKey(own(name)), member, {
-            anchorClass: name,
-            anchorDomain: beside.domainId,
-          })
-        : propertyRows(name, member),
       keywords: Object.keys(member.properties),
     }
   })
@@ -538,7 +479,6 @@ function projectPart(
         ref,
         ...parents,
       ]),
-      ...(member ? { rows: propertyRows(classRefKey(ref), member) } : {}),
     })
   }
   for (const origin of standIns) {
@@ -692,7 +632,8 @@ export function composeStructure(
   )
 
   // A Domain's stand-in counts the relationships that land on it, wherever they are declared: a
-  // Class's card counts nothing, its Properties and relationships are read on it and in the panel.
+  // Class's card counts and lists nothing, at any zoom; its relationships are its links, and its
+  // Properties are read in the panel.
   const links = parts.flatMap((part) => part.links)
   const relationshipCount = new Map<string, number>()
   for (const link of links) {

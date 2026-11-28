@@ -328,7 +328,6 @@ body[data-target-mode] .scene-canvas * {
   width: 14px;
   text-align: center;
 }
-.scene-box-row-mark[data-mark='required'],
 .scene-box-row-mark[data-mark='unsafe'] {
   color: var(--color-warning);
   font-weight: 700;

@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Scene, SceneNode } from '../scene/types'
 
+import { bundle, edgeClass, nodeClass } from '../../schema-studio/__tests__/fixture'
+import { projectStructure } from '../lenses/structure'
 import { arrange } from '../scene/arrange'
 import { boxModels } from './layout'
 import {
@@ -122,5 +124,69 @@ describe('what a card says of itself', () => {
     expect(noted.noteTop!).toBeGreaterThanOrEqual(plain.height - NOTE.bottom)
     expect(noted.height).toBe(noted.noteTop! + noted.note!.length * NOTE.lineH + NOTE.bottom)
     expect(noted.width).toBeGreaterThanOrEqual(NOTE.width)
+  })
+})
+
+describe('what a card unfolds when near', () => {
+  /** A Scene's box models in the middle and near: its compact and full details. */
+  const byZoom = (scene: Scene) => {
+    const arrangement = arrange(scene, { collapsed: new Set() })
+    return {
+      middle: boxModels(arrangement, 'compact', estimateText),
+      near: boxModels(arrangement, 'full', estimateText),
+    }
+  }
+
+  test('the rows it holds of its own, the card growing to hold them', () => {
+    const models = byZoom({
+      key: 'own-rows',
+      nodes: [
+        {
+          id: 'node.first',
+          kind: 'node',
+          shape: 'card',
+          label: 'first',
+          rows: [
+            { id: 'node.first.property.title', label: 'title', detail: 'Hello' },
+            { id: 'node.first.property.size', label: 'size', detail: '3' },
+          ],
+        },
+      ],
+      links: [],
+      groups: [],
+      folded: [],
+    })
+    const middle = models.middle.get('node.first')!
+    const close = models.near.get('node.first')!
+    expect(middle.rows).toEqual([])
+    expect(close.rows.map((row) => row.label)).toEqual(['title', 'size'])
+    expect(close.height).toBeGreaterThan(middle.height)
+  })
+
+  test('nothing of a Class’s Properties: its card reads as in the middle', () => {
+    const models = byZoom(
+      projectStructure(
+        bundle({
+          Order: nodeClass('Order', {
+            properties: {
+              reference: { type: 'string' },
+              placedAt: { type: 'string', format: 'date-time' },
+              total: { type: 'number' },
+            },
+            required: ['reference', 'total'],
+          }),
+          Customer: nodeClass('Customer', { properties: { name: { type: 'string' } } }),
+          placed_by: edgeClass('placed_by', [
+            { name: 'order', types: ['Order'], cardinality: { min: 0, max: null } },
+            { name: 'customer', types: ['Customer'], cardinality: { min: 1, max: 1 } },
+          ]),
+        }),
+        {},
+      ),
+    )
+    for (const id of ['class.Order', 'class.Customer']) {
+      expect(models.near.get(id)!.rows).toEqual([])
+      expect(models.near.get(id)).toEqual(models.middle.get(id)!)
+    }
   })
 })

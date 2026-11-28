@@ -12,7 +12,7 @@ export interface Viewport {
   zoom: number
 }
 
-/** Far: names and counts. Middle: link labels and badges. Near: properties and end counts. */
+/** Far: names and counts. Middle: link labels and badges. Near: a card's own rows and end counts. */
 export type Tier = 'far' | 'middle' | 'near'
 
 export const ZOOM = { min: 0.08, max: 2.5 } as const

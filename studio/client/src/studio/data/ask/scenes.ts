@@ -74,7 +74,7 @@ function measuredNode(node: SceneNode, held: ReadonlyMap<string, HeldByClass>): 
     return node
   const { nodes, through } = held.get(node.id) ?? { nodes: 0, through: [] }
   const as = through.length > 0 ? `, as ${through.join(', ')}` : ''
-  const { rows: _rows, rules: _rules, tallies: _tallies, ...rest } = node
+  const { rules: _rules, tallies: _tallies, ...rest } = node
   return {
     ...rest,
     counts: [{ label: nodes === 1 ? 'Node' : 'Nodes', value: nodes }],

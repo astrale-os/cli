@@ -266,13 +266,7 @@ export const BoxView = memo(function BoxView({
                 <span className="scene-box-row-marks" title={row.marks.join(', ')}>
                   {row.marks.map((markName) => (
                     <span key={markName} data-mark={markName} className="scene-box-row-mark">
-                      {markName === 'required' || markName === 'unsafe'
-                        ? '!'
-                        : markName === 'immutable'
-                          ? '◆'
-                          : markName === 'auto'
-                            ? '⟳'
-                            : '◎'}
+                      {markName === 'unsafe' ? '!' : '◎'}
                     </span>
                   ))}
                 </span>

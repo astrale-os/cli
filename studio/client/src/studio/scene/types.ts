@@ -329,9 +329,9 @@ export interface SceneRow {
   /** The Domain a comment on the row is filed under, when not the canvas's (`SceneNode`). */
   anchorDomain?: string
   label: string
-  /** Read after the label, e.g. the property's type. */
+  /** Read after the label, e.g. the value a Node's Property holds. */
   detail?: string
-  /** Short flags, e.g. `required`, `immutable`, `auto`, `state`. */
+  /** Short flags, e.g. `unsafe`. */
   marks?: string[]
   signs?: SceneSign[]
 }

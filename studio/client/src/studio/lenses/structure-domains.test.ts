@@ -123,16 +123,6 @@ describe('Structure with a Domain drawn whole', () => {
       anchor: 'class.Ticket',
       anchorDomain: 'peer-id',
     })
-    expect(node(scene, peerClass('Ticket'))!.rows).toEqual([
-      {
-        id: `${peerClass('Ticket')}.property.title`,
-        anchor: 'class.Ticket.property.title',
-        anchorDomain: 'peer-id',
-        label: 'title',
-        detail: 'string',
-        marks: [],
-      },
-    ])
     expect(scene.groups.find((group) => group.id === `module.modules/tickets@${PEER}`)).toEqual(
       expect.objectContaining({
         anchor: 'module.modules/tickets',
@@ -157,8 +147,9 @@ describe('Structure with a Domain drawn whole', () => {
       [peerClass('Ticket')],
       ['class.Member'],
     ])
-    // a Class's card counts nothing: its Properties and relationships are read on it
+    // a Class's card counts and lists nothing: its relationships are its links
     expect(node(scene, peerClass('Ticket'))!.counts).toBeUndefined()
+    expect(node(scene, peerClass('Ticket'))!.rows).toBeUndefined()
   })
 
   test('a Class both Domains reach is drawn once, by the open Domain', () => {

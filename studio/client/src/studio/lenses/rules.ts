@@ -407,7 +407,7 @@ export function projectRules(
   const domain = originShort(ir.domain)
 
   const nodes = structure.nodes.map(
-    ({ counts: _counts, badges: _badges, rows: _rows, ...node }): SceneNode => node,
+    ({ counts: _counts, badges: _badges, ...node }): SceneNode => node,
   )
   const links = structure.links.map((link) => ({ ...link }))
   const groups = [...structure.groups]
