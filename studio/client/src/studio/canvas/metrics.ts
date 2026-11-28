@@ -69,6 +69,8 @@ export const CARD = {
   padX: 12,
   headerH: 40,
   icon: 16,
+  /** an emblem at the right end of the header */
+  emblem: 14,
   gap: 8,
   minW: 176,
   maxW: 320,
@@ -464,7 +466,9 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   const moreRows = allRows.length - rows.length
   const tallies = node?.tallies ?? []
 
-  let natural = headerWidth(title, sublabel, counts, measure)
+  // an emblem takes its place at the header's right end, after the counts
+  const emblemWidth = node?.emblem ? CARD.gap + CARD.emblem : 0
+  let natural = headerWidth(title, sublabel, counts, measure) + emblemWidth
   if (badges.length > 0) {
     const badgesWidth =
       CARD.padX * 2 +
@@ -486,6 +490,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
         tallyWidths.reduce((sum, one) => sum + one, 0) +
         CARD.badgeGap * (tallies.length - 1) +
         countsWidth(counts, measure) +
+        emblemWidth +
         CARD.padX
       : 0
   let most: number = CARD.maxW

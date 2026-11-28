@@ -71,7 +71,10 @@ export interface Scene {
   }
 }
 
-/** One Domain drawn whole on a canvas that draws several: a framed area holding its parts. */
+/**
+ * One Domain drawn whole: a framed area holding its parts, named and marked as the Domain. The
+ * canvas's own Domain always has one; another Domain has one when it is drawn whole beside it.
+ */
 export interface SceneArea {
   /** `area.<origin>`: what its parts name as their area, and what places it */
   id: string
@@ -82,6 +85,8 @@ export interface SceneArea {
   label: string
   /** Read after the name, quieter: the version the Domain declares. */
   version?: string
+  /** The icon the Domain's Schema declares, as SVG markup: drawn as an image before its name. */
+  icon?: string
   /** The canvas's own Domain. */
   home?: boolean
   /** The Domain's hue on this canvas: its frame, its name and its Index row wear it. */
@@ -102,6 +107,8 @@ export interface SceneEntry {
   group?: string
   tone?: SceneTone
   icon?: SceneIcon
+  /** Worn at the row's right end, as a node's (`SceneNode.emblem`). */
+  emblem?: SceneEmblem
   keywords?: string[]
   /** For a Policy, the operations it decides, in slot order: what the Index reads after it. */
   ops?: RuleOp[]
@@ -196,6 +203,12 @@ export type SceneGlyph =
   | 'query'
   | 'measure'
 
+/** A mark at the right end of a card's header or an Index row: a glyph, said in words on hover. */
+export interface SceneEmblem {
+  glyph: SceneGlyph
+  title: string
+}
+
 export interface SceneIcon {
   /** Authored SVG markup; the renderer sanitizes it. Wins over `glyph`. */
   svg?: string
@@ -229,6 +242,11 @@ export interface SceneNode {
    */
   column?: number
   icon?: SceneIcon
+  /**
+   * What the node is besides what its icon says, worn at the right end of its header at every
+   * zoom, in the glyph's own colour: an identity, whatever its Class's icon.
+   */
+  emblem?: SceneEmblem
   tone?: SceneTone
   /** Read at every zoom. */
   counts?: SceneCount[]

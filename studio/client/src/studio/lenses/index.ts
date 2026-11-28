@@ -13,6 +13,7 @@ import { type LensId, type LensName, LENS_NAMES } from './keys'
 import { projectRules, RULES_OPTIONS, rulesFocus } from './rules'
 import {
   composeStructure,
+  inHomeArea,
   NO_COMPOSITION,
   projectStructure,
   STRUCTURE_OPTIONS,
@@ -70,9 +71,8 @@ export function optionsOf(lens: Lens, set: Readonly<Record<string, boolean>> | u
 }
 
 /**
- * A lens's Scene of the open Domain. A lens that draws other Domains draws them as
- * `composition` says; every other lens reads the open Domain alone, so no composition reaches
- * its Scene.
+ * A lens's Scene of the open Domain, framed as that Domain. A lens that draws other Domains draws
+ * them as `composition` says; every other lens reads the open Domain alone, in its one area.
  */
 export function sceneOf(
   lens: Lens,
@@ -83,5 +83,6 @@ export function sceneOf(
   composition: StructureComposition = NO_COMPOSITION,
 ): Scene | undefined {
   if (lens.compose) return lens.compose(bundle, options, composition)
-  return lens.project?.(bundle, options, focus, anatomy)
+  const scene = lens.project?.(bundle, options, focus, anatomy)
+  return scene && inHomeArea(scene, bundle, composition.home)
 }

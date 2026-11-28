@@ -54,7 +54,7 @@ export interface ClassLink {
   readonly relationship?: true
   /** its module's hue; none for a Class at the Schema's root or of another Domain */
   readonly hue?: number
-  /** it is or extends Kernel Identity: with no icon of its own it wears the identity's glyph */
+  /** it is or extends Kernel Identity: its name wears the identity's emblem after it */
   readonly identity?: true
 }
 

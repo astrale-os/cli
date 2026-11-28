@@ -21,6 +21,7 @@ import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
+import { DomainIcon, useDomainIcon } from '../domain-icon'
 import { PublicationCrumb } from './publication-crumb'
 
 const TRIGGER =
@@ -137,6 +138,7 @@ function DomainCrumb({
   onDomainChange: (domainId: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const icon = useDomainIcon(domain.id)
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -149,6 +151,7 @@ function DomainCrumb({
           // the Domain's name is the last crumb to give way: a few letters of it always read
           className={cn(TRIGGER, 'min-w-18 font-semibold text-foreground')}
         >
+          <DomainIcon {...(icon ? { svg: icon } : {})} className="h-[18px] w-[18px]" />
           <span className="truncate">{domain.origin}</span>
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </button>
@@ -163,10 +166,19 @@ function DomainCrumb({
               if (candidate.id !== domain.id) onDomainChange(candidate.id)
             }}
           >
-            {candidate.origin}
+            <span className="flex min-w-0 items-center gap-2">
+              <DomainChoiceIcon domainId={candidate.id} />
+              <span className="truncate">{candidate.origin}</span>
+            </span>
           </Choice>
         ))}
       </PopoverContent>
     </Popover>
   )
+}
+
+/** A Domain's icon in the list of Domains: its own once its Schema has been read, else the filler. */
+function DomainChoiceIcon({ domainId }: { domainId: string }) {
+  const icon = useDomainIcon(domainId)
+  return <DomainIcon {...(icon ? { svg: icon } : {})} className="h-4 w-4" />
 }

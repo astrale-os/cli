@@ -26,9 +26,10 @@ function byArea(rows: readonly IndexRow[]) {
 }
 
 describe('the Index of a canvas of one Domain', () => {
-  test('lists no area: the Domain’s modules and Classes, as before any other Domain is drawn whole', () => {
+  test('lists the Domain as its one area, its modules and Classes under it', () => {
     const rows = indexRows(projectStructure(homeBundle(), {}), ALL, new Set())
-    expect(rows.some((row) => row.type === 'area')).toBe(false)
+    expect(rows.filter((row) => row.type === 'area').map((row) => row.id)).toEqual([`area.${HOME}`])
+    expect(rows[0]).toMatchObject({ type: 'area', home: true, origin: HOME })
     expect(rows).toEqual(
       indexRows(composeStructure(homeBundle(), {}, NO_COMPOSITION), ALL, new Set()),
     )

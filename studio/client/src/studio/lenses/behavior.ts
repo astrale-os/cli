@@ -1093,7 +1093,7 @@ export function projectBehavior(
       column: COLUMN.changed,
       label: ref.name,
       ...(home ? {} : { sublabel: originShort(ref.origin) }),
-      icon: classIcon(bundle, ref, member),
+      ...classIcon(bundle, ref, member),
       tone: home ? 'node' : 'muted',
       counts: changed > 0 ? [{ label: 'functions', value: changed }] : [],
       ...(tallies.length > 0 ? { tallies } : {}),

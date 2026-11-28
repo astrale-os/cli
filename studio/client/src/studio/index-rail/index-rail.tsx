@@ -13,7 +13,7 @@
  * entry is told apart at the rail's width, its count in view (`linesApart`).
  */
 
-import { ChevronDown, ChevronRight, Globe, House, PanelLeftClose, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, PanelLeftClose, Search, X } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -26,11 +26,13 @@ import { moduleTint } from '../../schema-studio/palette'
 import { SchemaIcon } from '../../schema-studio/schema-icon'
 import { ModulesSidebar, useRailCollapse } from '../../schema-studio/sidebar'
 import { commentTarget } from '../canvas/comment-target'
-import { GLYPH_COLOR, GLYPHS } from '../canvas/glyphs'
+import { GLYPHS } from '../canvas/glyphs'
+import { EmblemMark } from '../canvas/parts'
 import { pointing } from '../canvas/pointer'
 import { useCanvas } from '../canvas/store'
 import { TONE_TEXT } from '../canvas/tones'
 import { DATA_ACCENT, DATA_GLYPH } from '../data/accent'
+import { DomainIcon } from '../domain-icon'
 import { OpMarks } from '../rules/rule-mark'
 import { linesApart, measureIn } from './label-lines'
 import {
@@ -146,7 +148,7 @@ export function IndexRail({
       items.map((row) => {
         // A count keeps its width; a keyword the filter matched, or a sublabel, gives way to
         // the name.
-        const marks = row.ops?.length ?? 0
+        const marks = (row.ops?.length ?? 0) + (row.emblem ? 1 : 0)
         const room =
           width -
           (row.group ? ROW_CHROME.grouped : ROW_CHROME.loose) -
@@ -435,7 +437,6 @@ function AreaRowView({
   tabStop: boolean
   onToggle: () => void
 }) {
-  const Icon = row.home ? House : Globe
   return (
     <div
       role="treeitem"
@@ -456,12 +457,7 @@ function AreaRowView({
           <ChevronDown className="h-3.5 w-3.5" />
         )}
       </span>
-      {/* the hue its frame wears on the canvas */}
-      <Icon
-        aria-hidden
-        className="h-3.5 w-3.5 shrink-0"
-        style={{ color: `oklch(0.68 0.12 ${row.hue})` }}
-      />
+      <DomainIcon {...(row.icon ? { svg: row.icon } : {})} className="h-4 w-4" />
       <span className="min-w-0 truncate text-[12.5px]">{row.label}</span>
       {row.version && (
         <span className="shrink-0 font-mono text-[10.5px] font-normal text-muted-foreground">
@@ -589,7 +585,6 @@ function ItemRowView({
   onHover: (id: string | null) => void
 }) {
   const Glyph = GLYPHS[row.icon?.glyph ?? 'class']
-  const glyphColor = row.icon?.glyph ? GLYPH_COLOR[row.icon.glyph] : undefined
   const tone = TONE_TEXT[row.tone ?? 'node']
   const wrapped = lines !== undefined && lines.length > 1
   return (
@@ -625,11 +620,7 @@ function ItemRowView({
           className={cn('h-3.5 w-3.5 shrink-0', wrapped && 'mt-0.5', tone)}
         />
       ) : (
-        <Glyph
-          aria-hidden
-          className={cn('h-3.5 w-3.5 shrink-0', wrapped && 'mt-0.5', tone)}
-          style={glyphColor ? { color: glyphColor } : undefined}
-        />
+        <Glyph aria-hidden className={cn('h-3.5 w-3.5 shrink-0', wrapped && 'mt-0.5', tone)} />
       )}
       {wrapped ? (
         <span className="flex min-w-0 shrink-0 flex-col" data-index-lines={lines.length}>
@@ -660,6 +651,12 @@ function ItemRowView({
         )
       )}
       {row.ops && <OpMarks ops={row.ops} className={cn('ml-auto', wrapped && 'mt-0.5')} />}
+      {row.emblem && (
+        <EmblemMark
+          emblem={row.emblem}
+          className={cn(!row.ops && 'ml-auto', wrapped && 'mt-0.5')}
+        />
+      )}
     </div>
   )
 }

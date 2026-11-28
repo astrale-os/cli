@@ -609,9 +609,17 @@ async function layoutAreas(
         : layoutAlone(alone, models, detail, measure, engine, loopLabels)
     }),
   )
+  // An area's frame holds its bands' headings too: its name stands over them, not on them.
   const frames = parts.map(
-    (part) =>
-      (part && areaFrame([...part.boxes.values(), ...part.regions.values()])) ?? {
+    (part, index) =>
+      (part &&
+        areaFrame([
+          ...part.boxes.values(),
+          ...part.regions.values(),
+          ...bandHeadings(withinArea(arrangement, areas[index]!), part.boxes).map(
+            (heading) => heading.rect,
+          ),
+        ])) ?? {
         x: 0,
         y: 0,
         ...EMPTY_AREA,

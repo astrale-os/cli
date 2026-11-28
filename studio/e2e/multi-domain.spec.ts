@@ -83,7 +83,9 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
   // reached, the default: the Class Ops imports sits in Crm's frame, and nothing else of Crm
   await expect(sceneBox(page, of(CRM, 'Team'))).toBeVisible()
   await expect(sceneBox(page, of(CRM, 'Invoice'))).toHaveCount(0)
-  await expect(sceneCanvas(page).locator('.scene-area')).toHaveCount(0)
+  // the open Domain is always framed as itself; no other Domain has an area yet
+  await expect(sceneCanvas(page).locator('.scene-area')).toHaveCount(1)
+  await expect(area(page, OPS)).toHaveAttribute('data-home', 'true')
 
   await page.getByTestId('domains-control').click()
   const popover = page.getByTestId('domains-popover')
@@ -166,7 +168,8 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
 
   // reached again, Crm is its frame of what Ops reaches
   await draw(page, CRM, 'reached')
-  await expect(sceneCanvas(page).locator('.scene-area')).toHaveCount(0)
+  await expect(sceneCanvas(page).locator('.scene-area')).toHaveCount(1)
+  await expect(area(page, CRM)).toHaveCount(0)
   await expect(sceneBox(page, of(CRM, 'Invoice'))).toHaveCount(0)
   await expect.poll(async () => (await layout()).domains).toBeUndefined()
 })

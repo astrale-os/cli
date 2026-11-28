@@ -36,6 +36,7 @@ import type {
   SceneBadge,
   SceneEnd,
   SceneFold,
+  SceneEmblem,
   SceneGroup,
   SceneIcon,
   SceneLink,
@@ -51,6 +52,7 @@ import {
   resolveClass,
 } from '../../schema-studio/inheritance'
 import { moduleHues, moduleLabel, moduleOfMember } from '../../schema-studio/modules'
+import { domainIconOf } from '../domain-icon'
 import { type Lifetime, lifetimesOf } from './lifetimes'
 
 export const STRUCTURE_OPTIONS: LensOption[] = [
@@ -81,15 +83,25 @@ export function isIdentityClass(bundle: StudioSchemaBundle, ref: IrClassRef): bo
   return kernelRolesOfClass(bundle, [ref]).includes('identity')
 }
 
-/** A Class's icon: its authored one, else the glyph of what it is — an identity's, or a Class's. */
+/** What an identity's emblem says on hover. */
+export const IDENTITY_EMBLEM: SceneEmblem = {
+  glyph: 'identity',
+  title: 'An identity: it is or extends Kernel Identity, so one of its Nodes may act.',
+}
+
+/**
+ * A Class's icon — its authored one, else a Class's glyph — and, for one that is or extends
+ * Kernel Identity, the identity's emblem beside it: being an identity never replaces what the
+ * Class is drawn as.
+ */
 export function classIcon(
   bundle: StudioSchemaBundle,
   ref: IrClassRef,
   member: Pick<IrClass, 'icon'> | undefined = resolveClass(bundle, ref),
-): SceneIcon {
+): { icon: SceneIcon; emblem?: SceneEmblem } {
   return {
-    ...(member?.icon ? { svg: member.icon } : {}),
-    glyph: isIdentityClass(bundle, ref) ? 'identity' : 'class',
+    icon: { ...(member?.icon ? { svg: member.icon } : {}), glyph: 'class' },
+    ...(isIdentityClass(bundle, ref) ? { emblem: IDENTITY_EMBLEM } : {}),
   }
 }
 
@@ -222,8 +234,9 @@ function inheritanceBadges(
       near: true,
     })
   }
+  // being an identity is the card's emblem (`classIcon`), not a word under its name
   for (const role of kernelRolesOfClass(bundle, roleRefs)) {
-    badges.push({ label: role, tone: 'core', title: `A Kernel ${role}` })
+    if (role !== 'identity') badges.push({ label: role, tone: 'core', title: `A Kernel ${role}` })
   }
   return badges
 }
@@ -256,6 +269,12 @@ export const NO_COMPOSITION: StructureComposition = { shares: {}, whole: [] }
 
 /** The id of the area a Domain is drawn in, beside others. */
 export const areaId = (origin: string) => `area.${origin}`
+
+/** The name a Domain's Schema gives it (`Issues`), when its canonical form is read. */
+function schemaNameOf(bundle: StudioSchemaBundle): string | undefined {
+  const name = (bundle.schemaRoot as { name?: unknown } | undefined)?.name
+  return typeof name === 'string' && name.length > 0 ? name : undefined
+}
 
 /** The node an end lands on for a Domain drawn hidden. */
 const standInId = (origin: string) => `domain.${origin}`
@@ -485,7 +504,7 @@ function projectPart(
       shape: 'card',
       label: name,
       ...groupOf(module),
-      icon: classIcon(bundle, own(name), member),
+      ...classIcon(bundle, own(name), member),
       tone: 'node',
       counts: [
         { label: 'properties', value: properties },
@@ -517,7 +536,7 @@ function projectPart(
       label: ref.name,
       sublabel: originShort(ref.origin),
       group,
-      icon: classIcon(bundle, ref, member),
+      ...classIcon(bundle, ref, member),
       tone: 'muted',
       counts: [
         { label: 'properties', value: Object.keys(member?.properties ?? {}).length },
@@ -582,10 +601,46 @@ export function areaHues(origins: readonly string[]): number[] {
   })
 }
 
+/** The open Domain's own area: its name, version and icon, in `hue`. */
+function homeArea(bundle: StudioSchemaBundle, name: AreaName | undefined, hue: number): SceneArea {
+  const origin = bundle.ir!.domain
+  const icon = domainIconOf(bundle)
+  return {
+    id: areaId(origin),
+    origin,
+    domainId: bundle.domainId,
+    label: name?.label ?? schemaNameOf(bundle) ?? originShort(origin),
+    ...(name?.version ? { version: name.version } : {}),
+    ...(icon ? { icon } : {}),
+    home: true,
+    hue,
+  }
+}
+
 /**
- * The open Domain's Structure, with each other Domain drawn as `composition` says. Without a
- * Domain drawn whole the Scene has no areas; every Domain drawn as reached, it is the open
- * Domain's Structure alone.
+ * A Scene of the open Domain alone, framed as that Domain: everything it draws stands in the
+ * Domain's area, named and marked as on the Structure canvas, so every lens says whose Schema
+ * it reads. A Scene that already has areas, or draws nothing, is left as it is.
+ */
+export function inHomeArea(scene: Scene, bundle: StudioSchemaBundle, name?: AreaName): Scene {
+  if (!bundle.ir || scene.areas?.length || scene.nodes.length === 0) return scene
+  const area = homeArea(bundle, name, areaHues([bundle.ir.domain])[0]!)
+  const inside = <T extends object>(items: readonly T[]): T[] =>
+    items.map((item) => ({ ...item, area: area.id }))
+  return {
+    ...scene,
+    key: `${scene.key}:area=${area.label}@${area.version ?? ''}@${area.icon ? 'icon' : ''}`,
+    nodes: inside(scene.nodes),
+    links: inside(scene.links),
+    groups: inside(scene.groups),
+    areas: [area],
+  }
+}
+
+/**
+ * The open Domain's Structure, in its own area, with each other Domain drawn as `composition`
+ * says: one drawn whole in an area of its own beside it, one reached as the Classes the open
+ * Domain's relationships accept, inside the open Domain's area.
  */
 export function composeStructure(
   bundle: StudioSchemaBundle,
@@ -664,30 +719,24 @@ export function composeStructure(
     .map(([origin]) => origin)
     .sort()
   const hues = areaHues([home, ...whole.map((domain) => domain.bundle.ir!.domain)])
-  const areas: SceneArea[] =
-    whole.length === 0
-      ? []
-      : [
-          {
-            id: areaId(home),
-            origin: home,
-            domainId: bundle.domainId,
-            label: composition.home?.label ?? originShort(home),
-            ...(composition.home?.version ? { version: composition.home.version } : {}),
-            home: true,
-            hue: hues[0]!,
-          },
-          ...whole.map((domain, index): SceneArea => ({
-            id: areaId(domain.bundle.ir!.domain),
-            origin: domain.bundle.ir!.domain,
-            domainId: domain.bundle.domainId,
-            label: domain.label,
-            ...(domain.version ? { version: domain.version } : {}),
-            hue: hues[index + 1]!,
-          })),
-        ]
+  // The open Domain is always an area: its frame says whose Schema the canvas reads.
+  const areas: SceneArea[] = [
+    homeArea(bundle, composition.home, hues[0]!),
+    ...whole.map((domain, index): SceneArea => {
+      const icon = domainIconOf(domain.bundle)
+      return {
+        id: areaId(domain.bundle.ir!.domain),
+        origin: domain.bundle.ir!.domain,
+        domainId: domain.bundle.domainId,
+        label: domain.label,
+        ...(domain.version ? { version: domain.version } : {}),
+        ...(icon ? { icon } : {}),
+        hue: hues[index + 1]!,
+      }
+    }),
+  ]
   const inArea = <T extends object>(items: T[], index: number): T[] =>
-    areas.length === 0 ? items : items.map((item) => ({ ...item, area: areas[index]!.id }))
+    items.map((item) => ({ ...item, area: areas[index]!.id }))
   const nodes = parts.flatMap((part, index) => inArea(part.nodes, index))
 
   return {
@@ -701,14 +750,14 @@ export function composeStructure(
       ...hidden.map((origin) => `hidden=${origin}`),
       ...areas.map(
         (area, index) =>
-          `area=${area.origin}@${sources[index]!.renderFingerprint}@${area.label}@${area.version ?? ''}`,
+          `area=${area.origin}@${sources[index]!.renderFingerprint}@${area.label}@${area.version ?? ''}@${area.icon ? 'icon' : ''}`,
       ),
     ].join(':'),
     nodes,
     links: parts.flatMap((part, index) => inArea(part.links, index)),
     groups: parts.flatMap((part, index) => inArea(part.groups, index)),
     folded: parts.flatMap((part) => part.folded),
-    ...(areas.length > 0 ? { areas } : {}),
+    areas,
     ...(nodes.length === 0 ? { empty: 'The Schema declares no Class.' } : {}),
   }
 }

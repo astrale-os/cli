@@ -25,6 +25,7 @@ import type { ChangeVerb } from '../lenses/behavior'
 import type {
   Scene,
   SceneBadge,
+  SceneEmblem,
   SceneFold,
   SceneGroup,
   SceneLink,
@@ -210,6 +211,12 @@ function fingerprintOf(model: DatasetModel): string {
 }
 
 /** Whether the identity picked may read a Node, in the tone of the verdict's outcome. */
+/** What an identity Node's emblem says on hover. */
+const NODE_IDENTITY: SceneEmblem = {
+  glyph: 'identity',
+  title: 'An identity: a Node of a Class that is or extends Kernel Identity.',
+}
+
 const READ_BADGE: Record<Outcome, SceneBadge> = {
   allowed: {
     label: 'can read',
@@ -316,17 +323,12 @@ export function projectData(model: DatasetModel, input: DataSceneInput): DataSce
         rows.push({ id: `${node.id}.property.@more`, label: `${top - ROWS_SHOWN} more properties` })
       const badges: SceneBadge[] = []
       if (step?.actor === path) badges.push(actorBadge(step))
-      else if (identities.has(path)) {
-        badges.push(
-          input.tab === 'access' && input.as === path
-            ? {
-                label: 'as this identity',
-                tone: 'call',
-                title: 'Access reads the dataset as this identity.',
-              }
-            : { label: 'identity', title: 'A Node of a Class that is or extends Kernel Identity.' },
-        )
-      }
+      else if (input.tab === 'access' && input.as === path)
+        badges.push({
+          label: 'as this identity',
+          tone: 'call',
+          title: 'Access reads the dataset as this identity.',
+        })
       const verdict = rules ? input.reads!.verdicts.get(path) : undefined
       if (verdict) badges.push(READ_BADGE[verdict.outcome])
       if (input.tab !== 'access')
@@ -343,7 +345,9 @@ export function projectData(model: DatasetModel, input: DataSceneInput): DataSce
         label: node.label,
         ...(node.label === path ? {} : { sublabel: path }),
         group: cls.target,
-        icon: cls.icon ? { svg: cls.icon } : { glyph: identities.has(path) ? 'identity' : 'class' },
+        icon: cls.icon ? { svg: cls.icon } : { glyph: 'class' },
+        // an identity wears its emblem whatever its Class is drawn as
+        ...(identities.has(path) ? { emblem: NODE_IDENTITY } : {}),
         tone: verdict?.outcome === 'refused' ? 'muted' : cls.local ? 'node' : 'core',
         counts: [
           { label: 'properties', value: top },

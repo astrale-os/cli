@@ -9,7 +9,7 @@ import {
 } from '../../schema-studio/__tests__/fixture'
 import { OPTION_GLYPHS } from '../canvas/glyphs'
 import { LENSES, optionsOf, sceneOf } from './index'
-import { NO_COMPOSITION, type StructureComposition } from './structure'
+import { inHomeArea, NO_COMPOSITION, type StructureComposition } from './structure'
 
 describe('lens options', () => {
   test('no two toggles of one lens look alike', () => {
@@ -46,7 +46,14 @@ describe('the Scene of a lens', () => {
       if (!lens.project) continue
       const options = optionsOf(lens, undefined)
       const alone = sceneOf(lens, open(), options)
-      expect(alone).toEqual(lens.project(open(), options))
+      // a lens that draws something frames it as the open Domain: one area, everything inside it
+      if (alone!.nodes.length > 0) {
+        expect(alone?.areas?.map((area) => [area.origin, area.home])).toEqual([
+          [open().ir!.domain, true],
+        ])
+        expect(alone?.nodes.every((node) => node.area === alone.areas![0]!.id)).toBe(true)
+      } else expect(alone?.areas).toBeUndefined()
+      expect(alone).toEqual(inHomeArea(lens.project(open(), options)!, open()))
       expect(sceneOf(lens, open(), options, undefined, undefined, NO_COMPOSITION)).toEqual(alone)
       const composed = sceneOf(lens, open(), options, undefined, undefined, composition)
       if (lens.id === 'structure') expect(composed?.areas).toHaveLength(2)
@@ -54,7 +61,7 @@ describe('the Scene of a lens', () => {
     }
   })
 
-  test('a Class that is or extends Kernel Identity wears the identity’s glyph where it has no icon of its own', () => {
+  test('a Class that is or extends Kernel Identity keeps its icon and wears the identity’s emblem beside it', () => {
     const KERNEL = 'kernel.astrale.ai'
     const identity = classRef(KERNEL, 'Identity')
     const value = bundle({
@@ -67,13 +74,14 @@ describe('the Scene of a lens', () => {
     // the lenses that draw every Class of the open Domain
     for (const lens of LENSES.filter((each) => each.id === 'structure' || each.id === 'rules')) {
       const scene = sceneOf(lens, value, optionsOf(lens, undefined))!
-      const icon = (name: string) => scene.nodes.find((node) => node.id === `class.${name}`)?.icon
-      expect([lens.id, icon('Agent'), icon('Lead'), icon('Desk'), icon('Robot')]).toEqual([
+      const card = (name: string) => scene.nodes.find((node) => node.id === `class.${name}`)!
+      const worn = (name: string) => [card(name).icon, card(name).emblem?.glyph]
+      expect([lens.id, worn('Agent'), worn('Lead'), worn('Desk'), worn('Robot')]).toEqual([
         lens.id,
-        { glyph: 'identity' },
-        { glyph: 'identity' },
-        { glyph: 'class' },
-        { svg: '<svg/>', glyph: 'identity' },
+        [{ glyph: 'class' }, 'identity'],
+        [{ glyph: 'class' }, 'identity'],
+        [{ glyph: 'class' }, undefined],
+        [{ svg: '<svg/>', glyph: 'class' }, 'identity'],
       ])
     }
   })

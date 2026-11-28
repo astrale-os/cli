@@ -76,6 +76,11 @@ read through **lenses**, a dataset through the Data level's **tabs**; a digit pi
 | **Access** `2` | Who may read and do what, and by which rule |
 | **Scenarios** `3` | What is expected to stay allowed or refused |
 
+Wherever a Domain is named — the header, the frame around its Schema, the Index — its name stands
+beside its icon: the one its Schema declares (`defineSchema`'s `icon`), else a filler of the same
+size. On every lens the canvas frames what it draws as the open Domain: one area, named and
+versioned; on Structure, a Domain drawn whole stands in an area of its own beside it.
+
 Every level has the same layout: an **Index** listing what the canvas draws, the **Scene canvas**,
 and a panel that reads the selection in sentences (the **Inspector** at the Domain level). The
 canvas and the Index draw one Scene, projected from the level's data by the lens; a selection made
@@ -93,7 +98,7 @@ and nothing else is blanked.
 
 | Lens | What it draws |
 | --- | --- |
-| Structure | Node Classes as cards and relationships as links, grouped by module. Classes of another Domain or of the Kernel that a relationship end accepts are drawn quiet, framed by their Domain. The **Domains** control draws other Domains whole beside the open one (below). An option draws inheritance. A Class that is or extends Kernel `Identity` wears the identity's glyph. Selected, a Class reads its Properties, then its relationships; a state Property draws its machine as a small diagram (states by how far they are from the initial one, one arrow per pair of states), which names where a state goes when it is pointed at and opens large with every event on its arrow. |
+| Structure | Node Classes as cards and relationships as links, grouped by module. Classes of another Domain or of the Kernel that a relationship end accepts are drawn quiet, framed by their Domain. The **Domains** control draws other Domains whole beside the open one (below). An option draws inheritance. A Class that is or extends Kernel `Identity` keeps its own icon and wears the identity's emblem, a fingerprint, at the right end of its card, of its Index row and of its chip. Selected, a Class reads its Properties, then its relationships; a state Property draws its machine as a small diagram (states by how far they are from the initial one, one arrow per pair of states), which names where a state goes when it is pointed at and opens large with every event on its arrow. |
 | Behavior | Integrations, functions and the Classes they change, in three bands: each function links to the Classes it creates, updates, deletes, transitions, links or unlinks, and to the Integrations it calls. What the source reading cannot follow is said on the node. |
 | Rules | The Structure map with each Class card listing the rules on it: who may read, create, update, delete or call (Policies) and what must hold (constraints). A slot the Schema writes no Policy for says whom the Kernel admits in its place: `Owning Domain only`, or `Everyone`. The Index lists the Policies in words, those whose names open alike gathered under what they share (`Owns or belongs to Project` › `… of Issue`), then the forms of constraint. A rule opens on a page drawn by `@astrale-os/visual`. |
 | Views | Each View the Domain declares as a card: what it says of itself, how it is built (single-page app, inline HTML), where it mounts, the entrypoint first and marked, and where its sources do not back it (no code found, no client route). Views in more than one module are framed by module. A client route no View mounts is counted, not drawn. Where the sources say what a View's code reaches, the canvas reads in three bands: the Views, the functions their code calls, and the Classes those functions change, under the ids Behavior gives them; the `reads` option also draws the Classes each View reads, dashed. A View whose code cannot be read in full says so on its card. |

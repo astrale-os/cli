@@ -38,6 +38,17 @@ test('a Domain opens on its Schema in Structure, every relationship drawn', asyn
   await expect(lensButton(page, 'structure')).toHaveAttribute('aria-pressed', 'true')
   await expect(levelButton(page, 'schema')).toHaveAttribute('aria-pressed', 'true')
 
+  // the Domain is named with its icon — a filler, for one that declares none — in the header and
+  // on the area that frames its Schema
+  await expect(page.getByTestId('level-domain').locator('[data-domain-icon="none"]')).toHaveCount(1)
+  const home = sceneCanvas(page).locator('.scene-area[data-home]')
+  await expect(home).toHaveCount(1)
+  await expect(home.locator('.scene-area-label')).toHaveText('Crm')
+  await expect(home.locator('[data-domain-icon="none"]')).toHaveCount(1)
+  // an identity keeps its Class's icon and wears the identity's emblem at its header's end
+  await expect(sceneBox(page, 'class.Person').locator('[data-emblem="identity"]')).toHaveCount(1)
+  await expect(sceneBox(page, 'class.Ticket').locator('[data-emblem]')).toHaveCount(0)
+
   const { ir } = await fixtureBundle(request)
   const relationships = Object.entries(ir.classes)
     .filter(([, cls]) => cls.type === 'edge' && !cls.abstract)

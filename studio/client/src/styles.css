@@ -48,7 +48,7 @@
 
   /* schema grammar — one hue per kind, legible on light surfaces */
   --schema-node: oklch(0.5 0.065 268);
-  --schema-edge: oklch(0.52 0.11 65);
+  --schema-edge: oklch(0.63 0.125 60);
   --schema-view: oklch(0.5 0.09 205);
   --schema-core: oklch(0.48 0.11 155);
   --schema-function: oklch(0.5 0.14 300);
@@ -125,7 +125,7 @@
   --brand-codex: var(--foreground);
 
   --schema-node: oklch(0.74 0.055 268);
-  --schema-edge: oklch(0.75 0.1 70);
+  --schema-edge: oklch(0.76 0.11 64);
   --schema-view: oklch(0.72 0.08 205);
   --schema-core: oklch(0.7 0.11 155);
   --schema-function: oklch(0.72 0.12 300);

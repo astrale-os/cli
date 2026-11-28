@@ -445,7 +445,7 @@ function reachedBy(
         column: COLUMN.graph,
         label: ref.name,
         ...(home ? {} : { sublabel: originShort(ref.origin) }),
-        icon: classIcon(bundle, ref, member),
+        ...classIcon(bundle, ref, member),
         tone: home ? 'node' : 'muted',
       }
     }),

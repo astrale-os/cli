@@ -41,17 +41,24 @@ function expectUniqueIds(scene: Scene) {
 }
 
 describe('Structure with every other Domain reached', () => {
-  test('is the open Domain alone: no areas, its reached Classes in their Domains’ frames', () => {
+  test('is the open Domain in its one area, its reached Classes in their Domains’ frames inside it', () => {
     const scene = projectStructure(homeBundle(), {})
     expect(scene).toEqual(composeStructure(homeBundle(), {}, NO_COMPOSITION))
-    expect(scene.areas).toBeUndefined()
-    expect(scene.key).toBe(`structure:home-id:home-id-render::dependencies`)
+    expect(scene.areas).toEqual([
+      expect.objectContaining({
+        id: `area.${HOME}`,
+        origin: HOME,
+        domainId: 'home-id',
+        home: true,
+      }),
+    ])
+    expect(scene.key).toStartWith(`structure:home-id:home-id-render::dependencies:area=${HOME}@`)
     expect(node(scene, peerClass('Ticket'))).toMatchObject({
       kind: 'imported class',
       tone: 'muted',
       group: `domain.${PEER}`,
     })
-    expect(scene.nodes.every((each) => each.area === undefined)).toBe(true)
+    expect(scene.nodes.every((each) => each.area === `area.${HOME}`)).toBe(true)
   })
 
   test('a Domain whose whole Schema is not read yet is drawn as reached meanwhile', () => {
@@ -62,7 +69,7 @@ describe('Structure with every other Domain reached', () => {
   test('a whole Domain is never made up from the Classes the open Domain imports', () => {
     // Shell's Identity is imported, resolved even; without Shell's own Schema it stays reached.
     const scene = composeStructure(homeBundle(), {}, { shares: { [SHELL]: 'whole' }, whole: [] })
-    expect(scene.areas).toBeUndefined()
+    expect(scene.areas?.map((area) => area.origin)).toEqual([HOME])
     expect(node(scene, shellClass('Identity'))).toMatchObject({ kind: 'imported class' })
   })
 })

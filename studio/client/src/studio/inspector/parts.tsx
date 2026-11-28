@@ -34,6 +34,7 @@ import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import {
   BUMP_MARKS,
   ClassGlyph,
+  IdentityMark,
   classColor,
   PropertyMarks,
   RequiredMark,
@@ -240,6 +241,7 @@ export function ClassChip({ link, domainId }: { link: ClassLink; domainId: strin
       {link.domain !== undefined && (
         <span className="shrink-0 text-[11px] text-muted-foreground">{link.domain}</span>
       )}
+      {link.identity && <IdentityMark className="text-[12px]" />}
     </span>
   )
 }

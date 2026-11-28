@@ -7,7 +7,7 @@
  * lists each Domain under a row of its own, in the Scene's order, its groups and items inside.
  */
 
-import type { RuleOp, Scene, SceneGlyph, SceneTone } from '../scene/types'
+import type { RuleOp, Scene, SceneEmblem, SceneGlyph, SceneTone } from '../scene/types'
 
 import { linkName } from '../scene/types'
 
@@ -17,6 +17,8 @@ export interface IndexAreaRow {
   id: string
   label: string
   version?: string
+  /** the icon the Domain's Schema declares, as SVG markup */
+  icon?: string
   /** the open Domain's */
   home: boolean
   /** the Domain's hue on the canvas (`SceneArea.hue`) */
@@ -54,6 +56,8 @@ export interface IndexItemRow {
   sublabel?: string
   tone?: SceneTone
   icon?: { svg?: string; glyph?: SceneGlyph }
+  /** worn at its end: what it is besides what its icon says (`SceneNode.emblem`) */
+  emblem?: SceneEmblem
   /** read at its end: the operations a Policy decides, each by its own mark */
   ops?: RuleOp[]
   /** a keyword the query matched, when it was not the label itself */
@@ -98,6 +102,7 @@ function listedItems(scene: Scene): IndexItemRow[] {
       ...(entry.sublabel ? { sublabel: entry.sublabel } : {}),
       ...(entry.tone ? { tone: entry.tone } : {}),
       ...(entry.icon ? { icon: entry.icon } : {}),
+      ...(entry.emblem ? { emblem: entry.emblem } : {}),
       ...(entry.ops?.length ? { ops: entry.ops } : {}),
     }))
   const nodes: IndexItemRow[] = scene.nodes.map((node) => ({
@@ -112,6 +117,7 @@ function listedItems(scene: Scene): IndexItemRow[] {
     ...(node.sublabel ? { sublabel: node.sublabel } : {}),
     ...(node.tone ? { tone: node.tone } : {}),
     ...(node.icon ? { icon: node.icon } : {}),
+    ...(node.emblem ? { emblem: node.emblem } : {}),
   }))
   // A link that only draws something another item owns (`opens`) is not listed twice.
   const links: IndexItemRow[] = scene.links
@@ -180,6 +186,7 @@ export function indexRows(
       id: area.id,
       label: area.label,
       ...(area.version !== undefined ? { version: area.version } : {}),
+      ...(area.icon !== undefined ? { icon: area.icon } : {}),
       home: area.home === true,
       hue: area.hue,
       origin: area.origin,

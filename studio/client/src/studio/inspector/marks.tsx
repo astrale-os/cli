@@ -85,10 +85,21 @@ export function ClassGlyph({ link, className }: { link: ClassLink; className?: s
         <SchemaIcon svg={link.icon} className={size} style={style} />
       </span>
     )
-  if (link.identity)
-    return <Fingerprint className={size} style={{ color: GLYPH_COLOR.identity }} aria-hidden />
   const Glyph = link.relationship ? Spline : Box
   return <Glyph className={size} style={style} aria-hidden />
+}
+
+/** Beside an identity's name: the identity's emblem, as its card wears it. */
+export function IdentityMark({ className }: { className?: string }) {
+  return (
+    <Fingerprint
+      role="img"
+      aria-label="identity"
+      data-identity-mark=""
+      className={cn('h-[1em] w-[1em] shrink-0', className)}
+      style={{ color: GLYPH_COLOR.identity }}
+    />
+  )
 }
 
 /** What a section lists, as the canvas and the Index mark it: a glyph, and a hue when it has one. */

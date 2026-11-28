@@ -7,14 +7,21 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 
 import { concreteAnchorKind } from '@shared/comment-anchors'
-import { Box as BoxIcon, ChevronDown, ChevronRight, House, Layers, Spline } from 'lucide-react'
+import { Box as BoxIcon, ChevronDown, ChevronRight, Layers, Spline } from 'lucide-react'
 import { memo } from 'react'
 
 import { domainAnchorRef } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
 import type { Box, JunctionBox } from '../scene/arrange'
-import type { SceneArea, SceneBadge, SceneGroup, SceneRow, SceneSign } from '../scene/types'
+import type {
+  SceneArea,
+  SceneBadge,
+  SceneEmblem,
+  SceneGroup,
+  SceneRow,
+  SceneSign,
+} from '../scene/types'
 import type { Emphasis } from './emphasis'
 import type { Rect } from './geometry'
 import type { Tier } from './viewport'
@@ -22,6 +29,7 @@ import type { Tier } from './viewport'
 import { NodeCommentPin } from '../../schema-studio/node-comment-pin'
 import { moduleTint } from '../../schema-studio/palette'
 import { SchemaIcon } from '../../schema-studio/schema-icon'
+import { DomainIcon } from '../domain-icon'
 import { ConstraintMark, RuleMark, RuleMarks } from '../rules/rule-mark'
 import { AREA_HEADER } from './areas'
 import { commentTarget } from './comment-target'
@@ -117,7 +125,14 @@ export const BoxView = memo(function BoxView({
   const anchor = boxAnchor(box)
   const far = tier === 'far'
   const pill = box.kind === 'node' && box.node.shape === 'pill'
-  const header = headerOf(model, far, box.kind === 'group', pill ? PILL.height : CARD.headerH)
+  const emblem = box.kind === 'node' ? box.node.emblem : undefined
+  const header = headerOf(
+    model,
+    far,
+    box.kind === 'group',
+    pill ? PILL.height : CARD.headerH,
+    emblem !== undefined,
+  )
   const open = box.kind === 'group' && box.open === true
   const icon = box.kind === 'node' ? box.node.icon : undefined
   const GlyphIcon = box.kind === 'group' ? Layers : icon?.glyph ? GLYPHS[icon.glyph] : BoxIcon
@@ -171,10 +186,7 @@ export const BoxView = memo(function BoxView({
         ) : far ? null : icon?.svg ? (
           <SchemaIcon svg={icon.svg} className="h-4 w-4" style={{ color: mark }} />
         ) : (
-          <GlyphIcon
-            className="h-4 w-4 shrink-0"
-            style={{ color: (icon?.glyph && GLYPH_COLOR[icon.glyph]) ?? mark }}
-          />
+          <GlyphIcon className="h-4 w-4 shrink-0" style={{ color: mark }} />
         )}
         <span className="scene-box-title">{model.title}</span>
         {(far ? model.frame : model.sublabel) && (
@@ -203,6 +215,7 @@ export const BoxView = memo(function BoxView({
             ))}
           </span>
         )}
+        {emblem && header.emblem && <EmblemMark emblem={emblem} className="scene-box-emblem" />}
       </div>
       {!far &&
         model.tallies.map((tally) => (
@@ -560,8 +573,9 @@ function headerOf(
   far: boolean,
   toggle: boolean,
   height: number,
-): { style: CSSProperties; counts: number } {
-  if (!far) return { style: { height }, counts: model.counts.length }
+  emblem: boolean,
+): { style: CSSProperties; counts: number; emblem: boolean } {
+  if (!far) return { style: { height }, counts: model.counts.length, emblem }
   // The zoom scales the header's padding with its text, so both are measured together.
   const room = model.width - CARD.border * 2
   let used =
@@ -569,14 +583,40 @@ function headerOf(
     (toggle ? CARD.icon + CARD.gap : 0) +
     measureText(model.title, 'title') +
     (model.frame ? 6 + measureText(model.frame, 'sublabel') : 0)
-  const zoom = Math.min(FAR_ZOOM, Math.max(1, room / used))
+  // A card's first count is read at every zoom: the name grows only as far as leaves it room.
+  const first = model.counts[0]
+  const kept = first
+    ? CARD.countGap + CARD.countIcon + 3 + measureText(String(first.value), 'count')
+    : 0
+  // So is its emblem, which says what the card is.
+  const worn = emblem ? CARD.gap + CARD.emblem : 0
+  const zoom = Math.min(FAR_ZOOM, Math.max(1, room / (used + worn + kept)))
+  const shown = emblem && (used + worn) * zoom <= room
+  if (shown) used += worn
   let counts = 0
   for (const count of model.counts) {
     used += CARD.countGap + CARD.countIcon + 3 + measureText(String(count.value), 'count')
     if (used * zoom > room) break
     counts += 1
   }
-  return { style: { height: height / zoom, zoom }, counts }
+  return { style: { height: height / zoom, zoom }, counts, emblem: shown }
+}
+
+/** An emblem: its glyph in the glyph's own colour, said in words on hover. */
+export function EmblemMark({ emblem, className }: { emblem: SceneEmblem; className?: string }) {
+  const Glyph = GLYPHS[emblem.glyph]
+  return (
+    <span
+      role="img"
+      aria-label={emblem.title}
+      title={emblem.title}
+      data-emblem={emblem.glyph}
+      className={cn('inline-flex shrink-0', className)}
+      style={{ color: GLYPH_COLOR[emblem.glyph] }}
+    >
+      <Glyph aria-hidden className="h-[14px] w-[14px]" />
+    </span>
+  )
 }
 
 /** A card's badge: its label in its tone's chip colours, outlined where it is declared only. */
@@ -792,7 +832,7 @@ export const AreaView = memo(function AreaView({
         {...commentTarget(domainAnchorRef(area.origin), area.label, area.domainId)}
         style={{ height: AREA_HEADER }}
       >
-        {area.home && <House className="scene-area-home" aria-label="This Domain" />}
+        <DomainIcon {...(area.icon ? { svg: area.icon } : {})} className="scene-area-icon" />
         <span className="scene-area-label">{area.label}</span>
         {area.version && <span className="scene-area-version">{area.version}</span>}
       </div>

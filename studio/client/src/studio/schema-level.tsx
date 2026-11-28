@@ -207,18 +207,21 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   )
   const drawnShares = useMemo(() => sharesOf(drawnKey), [drawnKey])
   const composition = useMemo<StructureComposition>(() => {
-    if (!composes || !bundle?.ir || Object.keys(drawnShares).length === 0) return NO_COMPOSITION
+    if (!bundle?.ir) return NO_COMPOSITION
     const named = (origin: string, id: string) => {
       const version = locals?.find((local) => local.domainId === id)?.declared
       return { label: domainName(origin), ...(version ? { version } : {}) }
     }
+    // every lens frames the open Domain by its name and version; only one that composes draws others
+    const home = named(bundle.ir.domain, domainId)
+    if (!composes) return { ...NO_COMPOSITION, home }
     return {
       shares: drawnShares,
       whole: whole.bundles.map((each) => ({
         bundle: each,
         ...named(each.ir!.domain, each.domainId),
       })),
-      home: named(bundle.ir.domain, domainId),
+      home,
     }
   }, [bundle, composes, domainId, drawnShares, locals, whole.bundles])
 

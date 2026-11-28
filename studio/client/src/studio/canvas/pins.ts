@@ -426,7 +426,13 @@ function pinAreas(
   })
   const frameOf = (part: (typeof parts)[number]) =>
     shifted(
-      areaFrame([...part.placed.boxes.values(), ...part.placed.regions.values()]) ??
+      areaFrame([
+        ...part.placed.boxes.values(),
+        ...part.placed.regions.values(),
+        ...bandHeadings(withinArea(arrangement, part.area), part.placed.boxes).map(
+          (heading) => heading.rect,
+        ),
+      ]) ??
         auto.areas?.get(part.area.id) ?? { x: 0, y: 0, ...EMPTY_AREA },
       part.by,
     )

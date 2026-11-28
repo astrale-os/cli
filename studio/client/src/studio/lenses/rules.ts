@@ -690,7 +690,7 @@ function bringIn(
       label: ref.name,
       sublabel: originShort(ref.origin),
       group,
-      icon: classIcon(bundle, ref, member),
+      ...classIcon(bundle, ref, member),
       tone: 'muted',
     })
     drawn.add(id)
