@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.0.0-beta.181](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.180...cli/v1.0.0-beta.181) (2026-11-26)
+
+
+### Bug Fixes
+
+* **lib:** issue each window the credential of the release it runs ([#833](https://github.com/astrale-os/cli/issues/833)) ([1fd0246](https://github.com/astrale-os/cli/commit/1fd02466565a39808d26e798de77dfa38886c283))
+
+## [1.0.0-beta.180](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.179...cli/v1.0.0-beta.180) (2026-11-25)
+
+
+* release the skills that declare every Policy's input ([#829](https://github.com/astrale-os/cli/issues/829)) ([1d02382](https://github.com/astrale-os/cli/commit/1d023823c03f7c0c0d5d4f526934938a71995a52))
+
+## [1.0.0-beta.179](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.178...cli/v1.0.0-beta.179) (2026-11-24)
+
+
+### Features
+
+* **commands:** draw the node selector in Spatial (@astrale-os/ui 1.0.0-beta.51) ([#823](https://github.com/astrale-os/cli/issues/823)) ([771141c](https://github.com/astrale-os/cli/commit/771141cf96b2988a95ab345f0a8cbbcac9cc434f))
+
 ## [1.0.0-beta.178](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.177...cli/v1.0.0-beta.178) (2026-11-24)
 
 
