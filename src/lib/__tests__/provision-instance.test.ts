@@ -4,7 +4,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test'
 
 import type { IdentityStore } from '../../identity/index'
 
-import { AuthError } from '../../errors'
+import { AstraleError, AuthError } from '../../errors'
 import { provisionInstance, selectInstanceCreateIdentity } from '../instance/provision'
 
 const originalError = console.error
@@ -88,6 +88,28 @@ describe('instance creation journey', () => {
     expect(recovered.created).toBe(ready)
     expect(recovered.rootIdentityError).toBe(failure)
     expect(warnings.join('\n')).toContain('astrale instance root import demo')
+  })
+
+  test('an owner activation still unavailable after its retries leaves access pending, with the rerun warning', async () => {
+    const warnings: string[] = []
+    console.error = (...values: unknown[]) => void warnings.push(values.map(String).join(' '))
+    const run = journey({
+      activateInstance: async () => {
+        throw new AstraleError(
+          'OWNER_ACTIVATION_UNAVAILABLE',
+          'Admin could not confirm this owner activation.',
+        )
+      },
+    })
+
+    const result = await provision({}, run)
+
+    expect(result.created).toBe(ready)
+    expect(result.access).toEqual({ status: 'pending', code: 'OWNER_ACTIVATION_UNAVAILABLE' })
+    expect(run.dependencies.bookmarkCreatedInstance).not.toHaveBeenCalled()
+    expect(warnings.join('\n')).toContain(
+      'exists, but human access is pending. Rerun your original instance create command',
+    )
   })
 
   test('replays one operation in the Fleet it resolved, through server failures, until ready', async () => {

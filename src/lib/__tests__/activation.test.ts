@@ -145,11 +145,70 @@ describe('owner activation of a created Instance', () => {
       'OWNER_ACTIVATION_PROTOCOL_INVALID',
     ],
     ['an unknown outcome', new Error('private transport detail'), 'OWNER_ACTIVATION_UNAVAILABLE'],
+    [
+      'an unavailability Admin did not declare',
+      Response.json({ code: 'SOMETHING_ELSE' }, { status: 503 }),
+      'OWNER_ACTIVATION_UNAVAILABLE',
+    ],
   ] as const)('trusts no owner after %s, sent once', async (_name, response, code) => {
     const input = owner()
     const run = activate(input, response)
     await expect(run.done).rejects.toMatchObject({ code })
     expect(run.fetch).toHaveBeenCalledTimes(1)
+    expect(input.whoami).not.toHaveBeenCalled()
+  })
+
+  /** Admin's uniform retryable refusal, as primary-proof-activation answers it. */
+  const unavailable = () =>
+    Response.json(
+      { code: 'OWNER_ACTIVATION_UNAVAILABLE', retryable: true },
+      { status: 503, headers: { 'retry-after': '1' } },
+    )
+  /** A clock that advances only when the activation sleeps. */
+  const clock = () => {
+    let time = 0
+    return {
+      now: () => time,
+      sleep: mock(async (ms: number) => {
+        time += ms
+      }),
+    }
+  }
+
+  test('retries Admin’s transient unavailability right after ready, then completes the owner', async () => {
+    const input = owner()
+    const fetch = mock<typeof globalThis.fetch>()
+    fetch
+      .mockResolvedValueOnce(unavailable())
+      .mockResolvedValueOnce(unavailable())
+      .mockResolvedValueOnce(unavailable())
+      .mockResolvedValueOnce(Response.json({ status: 'completed', user: 'owner' }))
+    const time = clock()
+
+    expect(await activateOwner(input, { fetch, ...time })).toEqual({
+      status: 'completed',
+      user: 'owner',
+    })
+    expect(fetch).toHaveBeenCalledTimes(4)
+    // Exponential backoff from Admin's Retry-After, each attempt with a fresh proof.
+    expect(time.sleep.mock.calls).toEqual([[1_000], [2_000], [4_000]])
+    expect(input.credential).toHaveBeenCalledTimes(4)
+    expect(input.whoami).toHaveBeenCalledTimes(1)
+  })
+
+  test('a persistent unavailability stays bounded and ends unavailable', async () => {
+    const input = owner()
+    const fetch = mock<typeof globalThis.fetch>()
+    for (let answer = 0; answer < 50; answer++) fetch.mockResolvedValueOnce(unavailable())
+    const time = clock()
+
+    await expect(activateOwner(input, { fetch, ...time })).rejects.toMatchObject({
+      code: 'OWNER_ACTIVATION_UNAVAILABLE',
+    })
+    const delays = time.sleep.mock.calls.map(([ms]) => ms)
+    expect(delays).toEqual([1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000, 15_000, 15_000])
+    expect(time.now()).toBeLessThanOrEqual(90_000)
+    expect(fetch).toHaveBeenCalledTimes(delays.length + 1)
     expect(input.whoami).not.toHaveBeenCalled()
   })
 
