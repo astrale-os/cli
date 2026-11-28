@@ -22,6 +22,8 @@ test('each event invalidates its own scope: domain, workspace, chats, or all on 
   expect(studioEventEffects({ type: 'workspace', domains: ['billing'] })).toEqual([
     { type: 'invalidate-workspace' },
   ])
+  // another folder is read: nothing on the page belongs to it, so the page starts again
+  expect(studioEventEffects({ type: 'folder', root: '/work/desk' })).toEqual([{ type: 'reopen' }])
   expect(studioEventEffects({ type: 'comments', domainId: 'billing' })).toEqual([
     { type: 'invalidate-domain', domainId: 'billing' },
   ])

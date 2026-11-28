@@ -68,6 +68,8 @@ export type StudioEvent =
   | { type: 'agent-context'; chatId: string; runId: string; context: AgentContextUsage }
   | { type: 'hello'; domains: string[] }
   | { type: 'workspace'; domains: string[] }
+  /** The Studio now reads another folder: nothing a page shows belongs to it any more. */
+  | { type: 'folder'; root: string }
 
 /**
  * The one model new chats open on — starred in the composer.

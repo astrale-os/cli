@@ -8,12 +8,13 @@ import {
   checkedOut,
   chipLabel,
   chipSentence,
+  folderIn,
   isLinkedWorktree,
+  repositoryName,
   repositoryStanding,
   sinceLine,
+  trimPath,
   upstreamWords,
-  withinWords,
-  worktreeRole,
 } from './words'
 
 const HEAD = '4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e'
@@ -22,6 +23,7 @@ const repository = (
   git: Partial<NonNullable<WorkspaceRepository['git']>> = {},
 ): WorkspaceRepository => ({
   root: '/work/shop',
+  display: '/work/shop',
   git: {
     top: '/work/shop',
     within: '',
@@ -44,40 +46,57 @@ describe('what is checked out', () => {
 describe('the chip', () => {
   test('reads the branch in a repository, and says so where there is none', () => {
     expect(chipLabel(repository())).toBe('main')
-    expect(chipLabel({ root: '/work/shop', git: null, absent: 'not-a-repository' })).toBe(
-      'No repository',
-    )
-    expect(chipLabel({ root: '/work/shop', git: null, absent: 'git-unavailable' })).toBe(
-      'git not found',
-    )
+    expect(
+      chipLabel({
+        root: '/work/shop',
+        display: '/work/shop',
+        git: null,
+        absent: 'not-a-repository',
+      }),
+    ).toBe('no repository')
+    expect(
+      chipLabel({
+        root: '/work/shop',
+        display: '/work/shop',
+        git: null,
+        absent: 'git-unavailable',
+      }),
+    ).toBe('git not found')
   })
 
   test('stands clean, changed or with no repository', () => {
     expect(repositoryStanding(repository())).toBe('clean')
     expect(repositoryStanding(repository({ changed: 3 }))).toBe('changed')
-    expect(repositoryStanding({ root: '/work/shop', git: null, absent: 'not-a-repository' })).toBe(
-      'none',
-    )
+    expect(
+      repositoryStanding({
+        root: '/work/shop',
+        display: '/work/shop',
+        git: null,
+        absent: 'not-a-repository',
+      }),
+    ).toBe('none')
   })
 
   test('says itself in one sentence', () => {
     expect(chipSentence(repository({ changed: 1 }))).toBe(
-      'git repository, main, 1 file differs from HEAD',
+      'shop, git repository, main, 1 uncommitted file',
     )
-    expect(chipSentence({ root: '/work/shop', git: null, absent: 'not-a-repository' })).toBe(
-      'This folder is not a git repository',
-    )
+    expect(
+      chipSentence({
+        root: '/work/shop',
+        display: '/work/shop',
+        git: null,
+        absent: 'not-a-repository',
+      }),
+    ).toBe('shop is not a git repository')
   })
 })
 
 describe('the folder in words', () => {
-  test('what differs from HEAD', () => {
+  test('what is uncommitted', () => {
     expect(changedWords(0)).toBe('clean')
-    expect(changedWords(1)).toBe('1 file differs from HEAD')
-    expect(changedWords(12)).toBe('12 files differ from HEAD')
-    // before the first commit there is no HEAD to differ from
-    expect(changedWords(3, false)).toBe('3 files to commit')
-    expect(changedWords(0, false)).toBe('nothing to commit')
+    expect(changedWords(1)).toBe('1 uncommitted file')
+    expect(changedWords(12)).toBe('12 uncommitted files')
   })
 
   test('against its upstream', () => {
@@ -93,10 +112,50 @@ describe('the folder in words', () => {
     )
   })
 
-  test('where it is in its repository', () => {
-    expect(withinWords({ top: '/work/shop', within: '' })).toBe('the top of the repository')
-    expect(withinWords({ top: '/work/shop', within: 'domains/billing' })).toBe(
-      'domains/billing/ in shop',
+  test('is called by its repository, else by itself', () => {
+    expect(repositoryName(repository({ top: '/work/shop', within: 'domains/billing' }))).toBe(
+      'shop',
+    )
+    // a linked worktree is called by its repository, not by its own folder
+    expect(
+      repositoryName(
+        repository({
+          top: '/work/shop-agent',
+          worktrees: [
+            { path: '/work/shop', branch: 'main', main: true, current: false },
+            { path: '/work/shop-agent', branch: 'agent/task', main: false, current: true },
+          ],
+        }),
+      ),
+    ).toBe('shop')
+    expect(
+      repositoryName({
+        root: '/work/desk',
+        display: '/work/desk',
+        git: null,
+        absent: 'not-a-repository',
+      }),
+    ).toBe('desk')
+  })
+
+  test('its path fits one line: its start, then as many of its last folders as fit', () => {
+    expect(trimPath('~/work/shop')).toBe('~/work/shop')
+    expect(trimPath('~/Documents/astrale/cli/.worktrees/studio-v2/studio/e2e/fixture')).toBe(
+      '~/…/studio-v2/studio/e2e/fixture',
+    )
+    expect(trimPath('/private/tmp/claude/scratchpad/sessions/fixtures', 24)).toBe(
+      '/…/sessions/fixtures',
+    )
+    // the last folder always reads, whatever its length
+    expect(trimPath('/srv/a-very-long-folder-name-that-fits-nowhere', 12)).toBe(
+      '/…/a-very-long-folder-name-that-fits-nowhere',
+    )
+  })
+
+  test('the same folder in another working tree', () => {
+    expect(folderIn({ path: '/work/shop-agent' }, { within: '' })).toBe('/work/shop-agent')
+    expect(folderIn({ path: '/work/shop-agent' }, { within: 'domains/billing' })).toBe(
+      '/work/shop-agent/domains/billing',
     )
   })
 
@@ -105,9 +164,6 @@ describe('the folder in words', () => {
     const linked = { path: '/work/shop-agent', branch: 'agent/task', main: false, current: true }
     expect(isLinkedWorktree({ worktrees: [main, linked] })).toBe(true)
     expect(isLinkedWorktree({ worktrees: [{ ...main, current: true }] })).toBe(false)
-    expect(worktreeRole(linked)).toBe('this folder')
-    expect(worktreeRole({ ...main, current: true })).toBe('this folder · main working tree')
-    expect(worktreeRole({ ...linked, current: false })).toBeUndefined()
   })
 })
 

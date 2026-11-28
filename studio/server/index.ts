@@ -8,7 +8,6 @@
  * Boots a Bun HTTP server: serves the built SPA, the JSON API, and the SSE
  * stream; watches each domain's files for live re-render.
  */
-import { existsSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 import { setBridgePort } from './agent/bridge/grant'
@@ -16,15 +15,14 @@ import { probeInstalledHarnesses } from './agent/harness/registry'
 import { studioAudience, type Audience } from './api/guard'
 import { broadcast } from './api/sse'
 import { staticFiles } from './api/static'
-import { bootDomain } from './domain/boot'
 import { allDomains } from './domain/registry'
 import { captureProcess } from './process'
 import { studioFetch } from './serve'
-import { initWorkspaceRoot, stoppers } from './workspace/root'
+import { indexDomains, watchRoot as watchWorkspaceRoot } from './workspace/open'
+import { initWorkspaceRoot, stoppers, workspaceRoot } from './workspace/root'
 import { initStudioRuntime } from './workspace/runtime'
 import { resolveTarget } from './workspace/scan'
 import { publishSwitchOf } from './workspace/versions/context'
-import { watchWorkspace } from './workspace/watch'
 
 // before anything else: a Publish switch that is neither on nor off starts nothing
 const publishSwitch = publishSwitchOf(process.env.ASTRALE_STUDIO_PUBLISH)
@@ -78,52 +76,15 @@ let workspaceReady = false
  * then the browser, wait on work no first paint needs: `/api/workspace` answers
  * from the registry, and every other read builds what it asks for on demand. So
  * the server listens first and indexes behind it, announcing each domain as it
- * lands.
- *
- * TWO at a time, not more. Extraction is CPU-bound, so widening the fan-out does
- * not finish the workspace sooner — it only makes every individual domain later,
- * including the one the reader is looking at. On a cold workspace of twelve, four
- * abreast put the first canvas on screen after 24 s; two put it there after 2 s,
- * and the last domain landed at the same minute either way.
+ * lands (see `indexDomains`).
  */
-const BOOT_CONCURRENCY = 2
 async function indexWorkspace(): Promise<void> {
   const indexingStarted = performance.now()
   console.log(`  indexing ${domains.length} domain(s)\n`)
-  const queue = [...domains]
-  let done = 0
-  let failed = 0
-  const progress = () =>
-    `${String(++done).padStart(String(domains.length).length)}/${domains.length}`
-  const worker = async (): Promise<void> => {
-    for (let h = queue.shift(); h; h = queue.shift()) {
-      try {
-        const { origin, depsInstalled, renderFingerprint, stop } = await bootDomain(h, {
-          background: true,
-        })
-        stoppers.set(h.id, stop)
-        console.log(
-          `    ${progress()}  ${origin}${depsInstalled ? '' : ' [deps not installed — static fallback]'}`,
-        )
-        broadcast({ type: 'schema-diff', domainId: h.id, renderFingerprint })
-      } catch (error) {
-        failed++
-        console.error(
-          `    ${progress()}  ✗ ${h.id}: ${error instanceof Error ? error.message : String(error)}`,
-        )
-      }
-    }
-  }
-  await Promise.all(
-    Array.from({ length: Math.min(BOOT_CONCURRENCY, queue.length) }, () => worker()),
-  )
-  broadcast({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
-
-  // Keep the registry in sync with the workspace — pick up domains added/removed at
-  // runtime. Started only once the initial set is live: it boots what `stoppers` does
-  // not hold yet, and would otherwise re-boot every domain still being indexed.
-  if (existsSync(watchRoot) && statSync(watchRoot).isDirectory())
-    watchWorkspace(watchRoot, stoppers)
+  const { failed } = await indexDomains(domains)
+  // The watcher starts only once the initial set is live; an opening of another folder
+  // meanwhile has started its own.
+  if (resolve(workspaceRoot()) === watchRoot) watchWorkspaceRoot(watchRoot)
 
   console.log(
     `\n  ✓ workspace indexed — every canvas opens from cache now` +

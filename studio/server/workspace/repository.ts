@@ -8,6 +8,7 @@
  * for the Studio's cache. It makes no commit.
  */
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 
 import type {
@@ -39,6 +40,13 @@ function canonical(path: string): string {
   } catch {
     return path
   }
+}
+
+/** A folder as a reader writes it: `~` for their home folder. */
+export function displayPath(path: string, home = homedir()): string {
+  if (home === '' || home === '/') return path
+  if (path === home) return '~'
+  return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
 }
 
 /** Why git answered nothing for the folder: it knows no repository there, or it did not run. */
@@ -119,17 +127,19 @@ export function parseWorktrees(text: string, top: string): Worktree[] {
 
 /** The Workspace's folder and the repository it stands in. */
 export async function readRepository(root: string): Promise<WorkspaceRepository> {
+  const display = displayPath(root)
   const top = await run(root, ['rev-parse', '--show-toplevel'])
-  if (!answered(top)) return { root, git: null, absent: absenceOf(top) }
+  if (!answered(top)) return { root, display, git: null, absent: absenceOf(top) }
   const topPath = top.stdout.trim()
   const [status, listed] = await Promise.all([
     run(root, ['status', '--porcelain=v2', '--branch', '--untracked-files=normal', '--', '.']),
     run(root, ['worktree', 'list', '--porcelain']),
   ])
-  if (!answered(status)) return { root, git: null, absent: 'git-unavailable' }
+  if (!answered(status)) return { root, display, git: null, absent: 'git-unavailable' }
   const within = relative(canonical(topPath), canonical(root)).split('\\').join('/')
   return {
     root,
+    display,
     git: {
       top: topPath,
       within,

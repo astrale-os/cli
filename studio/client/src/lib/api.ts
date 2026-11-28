@@ -15,7 +15,11 @@ import type {
   HarnessModelCatalog,
   HarnessStatus,
 } from '@shared/contracts/agent'
-import type { RepositoryInit, WorkspaceRepository } from '@shared/contracts/repository'
+import type {
+  RepositoryInit,
+  WorkspaceOpen,
+  WorkspaceRepository,
+} from '@shared/contracts/repository'
 import type {
   IntrospectionStatus,
   StudioSettings,
@@ -168,9 +172,16 @@ export const api = {
   studioRuntime: () => get<StudioRuntime>('/api/workspace/runtime'),
   refreshWorkspace: () => post<{ refreshed: number }>('/api/workspace/refresh', {}),
   workspaceState: () => get<WorkspaceUiState>('/api/workspace/state'),
+  /** `workspace`: the Workspace the page read its state from; another's is refused (409). */
   updateWorkspaceState: (
     state: Omit<WorkspaceUiState, 'readerDomainId'> & { readerDomainId?: string | null },
-  ) => post<WorkspaceUiState>('/api/workspace/state', { action: 'update', state }),
+    workspace?: string,
+  ) =>
+    post<WorkspaceUiState>('/api/workspace/state', {
+      action: 'update',
+      state,
+      ...(workspace === undefined ? {} : { workspace }),
+    }),
   createDomain: (name: string) =>
     post<{ ok: boolean; id?: string; origin?: string; error?: string; output: string }>(
       '/api/workspace/create',
@@ -180,6 +191,8 @@ export const api = {
   repository: () => get<WorkspaceRepository>('/api/workspace/repository'),
   /** Makes the Workspace's folder a repository; refused where one already holds it. */
   initRepository: () => post<RepositoryInit>('/api/workspace/repository', { action: 'init' }),
+  /** Points the Studio at another folder; refused while an agent turn or a Publish runs. */
+  openWorkspace: (path: string) => post<WorkspaceOpen>('/api/workspace/open', { path }),
   catalog: () => get<DomainCatalogEntry[]>('/api/catalog'),
   instances: () => get<InstancesState>('/api/instances'),
   instanceDomains: (name: string) =>

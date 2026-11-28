@@ -8,7 +8,7 @@ import { sayOnScreen } from './notices'
 import { hydrateWorkspaceUi, uiWorkspaceSnapshot, useUI } from './store'
 
 /** `readerDomainId`: null forgets the last Domain read, none keeps it. */
-type WorkspaceUiUpdate = Omit<WorkspaceUiState, 'readerDomainId'> & {
+type WorkspaceUiUpdate = Omit<WorkspaceUiState, 'readerDomainId' | 'workspace'> & {
   readerDomainId?: string | null
 }
 
@@ -46,13 +46,15 @@ export function useWorkspaceUiSync(): boolean {
     let last = JSON.stringify(snapshot())
     let pending: WorkspaceUiUpdate | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
+    // the Workspace this page read its state from: what it saves is that Workspace's alone
+    const workspace = query.data.workspace
 
     const flush = () => {
       timer = undefined
       if (!pending) return
       const next = pending
       pending = undefined
-      void api.updateWorkspaceState(next).catch((error: unknown) => {
+      void api.updateWorkspaceState(next, workspace).catch((error: unknown) => {
         console.error('Could not persist workspace UI state', error)
       })
     }

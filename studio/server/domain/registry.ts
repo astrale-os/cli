@@ -274,6 +274,21 @@ export function unregisterDomain(id: string): void {
   registry.delete(id)
 }
 
+/**
+ * List the Domains in `order` from now on, any other after them. The first Domain listed is the
+ * one a page opens on when nothing says otherwise, so the order is a folder's own, as its scan
+ * finds it, never the history of what was registered when.
+ */
+export function arrangeDomains(order: readonly string[]): void {
+  const listed = new Set(order)
+  const arranged = [
+    ...order.flatMap((id) => (registry.has(id) ? [[id, registry.get(id)!] as const] : [])),
+    ...[...registry].filter(([id]) => !listed.has(id)),
+  ]
+  registry.clear()
+  for (const [id, handle] of arranged) registry.set(id, handle)
+}
+
 export function getDomain(id: string): DomainHandle | undefined {
   return registry.get(id)
 }

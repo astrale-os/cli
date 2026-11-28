@@ -29,8 +29,12 @@ const WORKSPACE_RESCAN_MS = 15_000
  * @param stoppers shared `domainId → file-watcher stop` map. The startup scan seeds
  *   it (via bootDomain); this watcher keeps it in sync as domains come and go.
  */
-export function watchWorkspace(root: string, stoppers: Map<string, () => void>): () => void {
-  let running = false
+export function watchWorkspace(
+  root: string,
+  stoppers: Map<string, () => void>,
+): () => Promise<void> {
+  let running: Promise<void> | undefined
+  let stopped = false
 
   const reconcile = async () => {
     const previous = new Map(allDomains().map((domain) => [domain.id, domain]))
@@ -39,6 +43,7 @@ export function watchWorkspace(root: string, stoppers: Map<string, () => void>):
 
     // 1. drop domains whose Domain definition vanished.
     for (const h of allDomains()) {
+      if (stopped) return
       if (isDomainDir(h.root)) continue
       stoppers.get(h.id)?.()
       stoppers.delete(h.id)
@@ -48,7 +53,9 @@ export function watchWorkspace(root: string, stoppers: Map<string, () => void>):
 
     // 2. Register + boot new domains. If the Domain definition now selects another Schema
     //    module, replace the old per-domain watcher and invalidate its cached bundle.
+    if (stopped) return
     for (const h of scanWorkspace(root)) {
+      if (stopped) return
       const prior = previous.get(h.id)
       if (prior && prior !== h) {
         stoppers.get(h.id)?.()
@@ -70,19 +77,22 @@ export function watchWorkspace(root: string, stoppers: Map<string, () => void>):
   }
 
   // Never overlap: a reconcile boots domains, which is async and can outlast a tick.
-  const run = async () => {
-    if (running) return
-    running = true
-    try {
-      await reconcile()
-    } catch (e) {
-      console.error('  Domain Studio — workspace reconcile failed:', e)
-    } finally {
-      running = false
-    }
+  const run = () => {
+    if (running || stopped) return
+    running = reconcile()
+      .catch((e) => console.error('  Domain Studio — workspace reconcile failed:', e))
+      .finally(() => {
+        running = undefined
+      })
   }
 
-  const timer = setInterval(() => void run(), WORKSPACE_RESCAN_MS)
+  const timer = setInterval(run, WORKSPACE_RESCAN_MS)
   timer.unref?.() // a periodic scan must never be the reason the process stays alive
-  return () => clearInterval(timer)
+  // Stopping waits for a reconcile under way, which gives up at its next step: once it answers,
+  // this watcher registers and boots nothing more.
+  return async () => {
+    stopped = true
+    clearInterval(timer)
+    await running
+  }
 }

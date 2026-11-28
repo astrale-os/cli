@@ -12,6 +12,7 @@ import { readWorkspaceUiState, updateWorkspaceUiState } from '../state/workspace
 import { buildCatalog } from '../workspace/catalog'
 import { createDomain } from '../workspace/create'
 import { detectGit } from '../workspace/git'
+import { openWorkspace } from '../workspace/open'
 import { initRepository, readRepositoryShared } from '../workspace/repository'
 import { workspaceRoot } from '../workspace/root'
 import { getStudioRuntime } from '../workspace/runtime'
@@ -52,11 +53,14 @@ export async function handleWorkspaceRoute(
   }
 
   if (path === '/api/workspace/state') {
-    const root = agentWorkspace().uiRoot
-    if (req.method === 'GET') return json(readWorkspaceUiState(root))
+    const { uiRoot: root, key: workspace } = agentWorkspace()
+    if (req.method === 'GET') return json({ ...readWorkspaceUiState(root), workspace })
     if (req.method === 'POST') {
       const body = await readJsonRecord(req)
       if (body.action !== 'update') return badRequest('unknown workspace state action')
+      // a page left open on a folder the Studio no longer reads saves nothing into this one
+      if (typeof body.workspace === 'string' && body.workspace !== workspace)
+        return json({ error: 'This page reads another folder than the Studio does now.' }, 409)
       const updated = updateWorkspaceUiState(root, body.state)
       return 'problem' in updated ? json({ error: updated.problem }, 413) : json(updated.value)
     }
@@ -103,6 +107,11 @@ export async function handleWorkspaceRoute(
       if (result.ok) notify({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
       return json(result)
     }
+  }
+
+  if (path === '/api/workspace/open' && req.method === 'POST') {
+    const body = await readJsonRecord(req)
+    return json(await openWorkspace(asString(body.path) ?? ''))
   }
 
   if (path === '/api/workspace/create' && req.method === 'POST') {

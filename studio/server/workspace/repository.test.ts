@@ -8,6 +8,7 @@ import { STUDIO_CACHE_IGNORE } from '../../shared/contracts/repository'
 import { gitChanged, gitCommitsSince } from './git'
 import {
   coalesced,
+  displayPath,
   initRepository,
   parseStatus,
   parseWorktrees,
@@ -122,7 +123,12 @@ describe('the working trees git lists', () => {
 describe('a folder read', () => {
   test('outside any repository it says so, and can become one', async () => {
     const root = folder()
-    expect(await readRepository(root)).toEqual({ root, git: null, absent: 'not-a-repository' })
+    expect(await readRepository(root)).toEqual({
+      root,
+      display: displayPath(root),
+      git: null,
+      absent: 'not-a-repository',
+    })
   })
 
   test('the top of a repository: its branch, its commit, what differs, its one working tree', async () => {
@@ -130,6 +136,7 @@ describe('a folder read', () => {
     const head = git(root, 'rev-parse', 'HEAD')
     expect(await readRepository(root)).toEqual({
       root,
+      display: displayPath(root),
       git: {
         top: root,
         within: '',
@@ -278,5 +285,14 @@ describe('reads shared by the callers of one moment', () => {
     const later = read('shop')
     for (const go of release.splice(0)) go()
     expect(await later).toBe('shop#4')
+  })
+})
+
+describe('a folder as a reader writes it', () => {
+  test('their home folder is ~, and nothing else is shortened', () => {
+    expect(displayPath('/Users/ann/work/shop', '/Users/ann')).toBe('~/work/shop')
+    expect(displayPath('/Users/ann', '/Users/ann')).toBe('~')
+    expect(displayPath('/Users/annabel/shop', '/Users/ann')).toBe('/Users/annabel/shop')
+    expect(displayPath('/srv/shop', '/Users/ann')).toBe('/srv/shop')
   })
 })

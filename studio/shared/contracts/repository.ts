@@ -3,7 +3,7 @@
  * are before anything is compared. Reading it runs git in that folder and nothing else; it never
  * touches the network.
  *
- * The folder is the Workspace's root, the one the Studio was started on. It may be the top of a
+ * The folder is the Workspace's root: the one the Studio was started on, or opened since. It may be the top of a
  * repository, a folder inside one, a linked worktree of one, or no repository at all.
  */
 
@@ -60,8 +60,10 @@ export type RepositoryAbsence =
 
 /** The Workspace's folder and its repository. */
 export interface WorkspaceRepository {
-  /** the folder the Studio was started on, absolute */
+  /** the folder the Studio reads, absolute */
   root: string
+  /** `root` as a reader writes it: `~` for their home folder */
+  display: string
   git: RepositoryState | null
   /** why `git` is null */
   absent?: RepositoryAbsence
@@ -70,6 +72,11 @@ export interface WorkspaceRepository {
 /** What initializing a repository answers: the folder as it now reads, or why nothing was done. */
 export type RepositoryInit =
   | { ok: true; repository: WorkspaceRepository; ignored: boolean }
+  | { ok: false; error: string }
+
+/** What opening another folder answers: the folder now read, or why nothing changed. */
+export type WorkspaceOpen =
+  | { ok: true; root: string; /** the Domains found there */ domains: number }
   | { ok: false; error: string }
 
 /** The line `.gitignore` gains with a new repository: the Studio's cache is no source. */

@@ -56,7 +56,6 @@ import { datasetName } from '@/studio/data/model'
 import { DATA_TAB_NAMES, type DataTab, isDataTab } from '@/studio/data/tabs'
 import { DataWait } from '@/studio/data/wait'
 import { isLensId, LENS_NAMES, type LensId } from '@/studio/lenses/keys'
-import { RepositoryChip } from '@/studio/repository/repository-chip'
 import { Reading, RemoteNotice } from '@/studio/workspace/remote'
 
 const LazySchemaLevel = lazy(() =>
@@ -594,9 +593,6 @@ export function App() {
           {/* what you can do: on a narrow window, as wide as its controls, and no wider */}
           <div className="flex min-w-0 flex-1 items-center justify-end gap-1 max-lg:flex-none">
             <StudioRuntimeNotice />
-            {/* where you are on disk: the folder's repository, at every level */}
-            <RepositoryChip />
-            <span className="mx-1 h-4 w-px bg-border" />
             {level !== 'workspace' && scopedDomainId && (
               <>
                 <LevelSwitch

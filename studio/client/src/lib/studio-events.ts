@@ -9,11 +9,14 @@ import { scenariosWritten } from '@/studio/data/use-scenarios'
 import { useAgentLive } from './agent'
 import { qk } from './api'
 import { useInvalidateDomain } from './hooks'
+import { startAgainAtWorkspace } from './reopen'
 import { useEventStream } from './sse'
 
 export type StudioEventEffect =
   | { type: 'invalidate-domain'; domainId: string }
   | { type: 'invalidate-workspace' }
+  /** the Studio reads another folder: the page starts again from its Workspace level */
+  | { type: 'reopen' }
   | { type: 'invalidate-agent'; chatId?: string }
   | { type: 'invalidate-agent-history'; chatId?: string }
   | { type: 'invalidate-chats' }
@@ -46,6 +49,8 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
       ]
     case 'workspace':
       return [{ type: 'invalidate-workspace' }]
+    case 'folder':
+      return [{ type: 'reopen' }]
     case 'agent-event':
       return [
         {
@@ -127,6 +132,9 @@ export function useStudioEventSync(): void {
             invalidateDomain(effect.domainId)
             // a Domain's sources changed: so did what differs from HEAD
             void queryClient.invalidateQueries({ queryKey: qk.repository })
+            break
+          case 'reopen':
+            startAgainAtWorkspace()
             break
           case 'invalidate-workspace':
             void queryClient.invalidateQueries({ queryKey: qk.workspace })

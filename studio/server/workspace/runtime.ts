@@ -12,6 +12,11 @@ export function initStudioRuntime(target: string, port: number): void {
   launch = { target, port }
 }
 
+/** The Studio now reads another folder: a restart command names that one. */
+export function retargetStudioRuntime(target: string): void {
+  if (launch) launch = { ...launch, target }
+}
+
 /** The server and its delegated CLI can belong to different releases after an update. */
 export async function getStudioRuntime(): Promise<StudioRuntime> {
   if (!launch) throw new Error('The Studio launch context is unavailable')

@@ -81,13 +81,20 @@ beside its icon: the one its Schema declares (`defineSchema`'s `icon`), else a f
 size. On every lens the canvas frames what it draws as the open Domain: one area, named and
 versioned; on Structure, a Domain drawn whole stands in an area of its own beside it.
 
-The header says, at every level, which folder the Studio reads and whether it is a git
-repository: a branch mark (lit in a repository, dotted when the folder differs from `HEAD`, struck
-through where there is none) and what is checked out. Opened, it reads the folder in full: its
-path, its repository and where the folder is in it, the branch against its upstream, what differs
-from `HEAD`, and the repository's working trees with this one marked. A folder that is no
-repository offers **Initialize a repository**: `git init` there and a `.gitignore` line for the
-Studio's cache; nothing is committed. It is the one git command the Studio runs that writes.
+The header's first crumb names the folder the Studio reads, by its repository: a git mark (lit in
+a repository, dotted when something is uncommitted, struck through where there is none), the
+repository's name, and what is checked out. The name opens the Workspace level. The branch beside
+it opens the folder in full: its path on one line with **copy**, its branch against its upstream,
+what is uncommitted, and the repository's working trees. A folder that is no repository offers
+**Initialize a repository**: `git init` there and a `.gitignore` line for the Studio's cache;
+nothing is committed.
+
+**Open another folder** (the folder button beside the path, or another working tree of the list)
+points the running Studio at that folder: its Domains replace the ones read, the watcher follows,
+and the page starts again from its Workspace level. A Domain both folders hold stays as it is. It
+is refused, with nothing changed, for a path that holds no Domain, and while an agent turn or a
+Publish is running in the folder being left. The Studio's own state is kept per folder, so each
+one comes back as it was left.
 
 Every level has the same layout: an **Index** listing what the canvas draws, the **Scene canvas**,
 and a panel that reads the selection in sentences (the **Inspector** at the Domain level). The
@@ -102,10 +109,10 @@ card. The panel reads the Workspace, a Domain, a dependency link or an outside D
 Publish. Every fact read from the registry keeps its own state: one that cannot be read is marked,
 and nothing else is blanked.
 
-The Workspace page opens on its **Folder**: the same reading as the header's repository chip.
+The Workspace page opens on its **Folder**: the same reading as the header's first crumb.
 
 In a repository, a Domain's standing on its page opens on one line: its last published version, the commits
-made since that touch its folder, and whether its folder differs from `HEAD` — `0.8.4 + 3 commits
+made since that touch its folder, and whether something there is uncommitted — `0.8.4 + 3 commits
 · uncommitted changes`. The commits are counted from the commit that Publication records; a
 Publication `HEAD` does not descend from reads `published from another line`, and one that records
 no commit counts none.

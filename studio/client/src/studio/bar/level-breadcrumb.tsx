@@ -1,6 +1,7 @@
 /**
  * The level breadcrumb: how far in the Studio reads — the Workspace, or one Domain of it. The
- * Workspace crumb opens the Workspace level, which names no Domain. The Domain crumb switches
+ * Workspace crumb names the folder read, by its repository (`workspace-crumb.tsx`), and opens the
+ * Workspace level, which names no Domain. The Domain crumb switches
  * Domain, read at the same level (at the Data level, on its Datasets page). A Publication's crumb
  * names its origin and version, read-only. Whether a Domain's Schema or its Data is read is the
  * Schema | Data switch's (`level-switch.tsx`).
@@ -22,6 +23,7 @@ import { anchorData, domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
 import { DomainIcon, useDomainIcon } from '../domain-icon'
+import { WorkspaceCrumb } from '../repository/workspace-crumb'
 import { PublicationCrumb } from './publication-crumb'
 
 const TRIGGER =
@@ -50,25 +52,7 @@ export function LevelBreadcrumb({
       {...targetSurface('bar')}
       className="flex min-w-0 items-center"
     >
-      {atWorkspace ? (
-        <span
-          aria-current="page"
-          data-testid="level-workspace"
-          className="shrink-0 px-1.5 text-[13px] font-semibold text-foreground"
-        >
-          Workspace
-        </span>
-      ) : (
-        <button
-          type="button"
-          data-testid="level-workspace"
-          title="Open the Workspace"
-          onClick={openWorkspace}
-          className={cn(TRIGGER, 'shrink-0 text-muted-foreground hover:text-foreground')}
-        >
-          Workspace
-        </button>
-      )}
+      <WorkspaceCrumb current={atWorkspace} onOpenWorkspace={openWorkspace} />
       {publication && domainId && (
         <>
           <Separator />

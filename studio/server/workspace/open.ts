@@ -1,0 +1,189 @@
+/**
+ * Bringing a workspace's Domains online, and pointing the Studio at another folder while it runs.
+ *
+ * Indexing boots each Domain behind an open port, two at a time (see `indexDomains`). Opening
+ * another folder is the same server reading other Domains: the watcher and any indexing under way
+ * stop, the Domains the new folder does not hold leave the registry, the root moves, and the new
+ * folder's Domains are indexed behind the answer. A Domain both folders hold stays as it is.
+ *
+ * It is refused while something that works in the current folder is under way (an agent turn, a
+ * Publish), and for a folder that holds no Domain: nothing changes then.
+ */
+import { existsSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+
+import type { WorkspaceOpen } from '../../shared/contracts/repository'
+import type { DomainHandle } from '../domain/registry'
+
+import { anyRunActive } from '../agent/run/live-state'
+import { broadcast } from '../api/sse'
+import { bootDomain } from '../domain/boot'
+import { allDomains, arrangeDomains, unregisterDomain } from '../domain/registry'
+import { invalidate } from '../introspect/cache'
+import { initWorkspaceRoot, stoppers, workspaceRoot } from './root'
+import { retargetStudioRuntime } from './runtime'
+import { resolveTarget } from './scan'
+import { versions } from './versions/service'
+import { watchWorkspace } from './watch'
+
+/**
+ * TWO at a time, not more. Extraction is CPU-bound, so widening the fan-out does not finish the
+ * workspace sooner — it only makes every individual domain later, including the one the reader is
+ * looking at. On a cold workspace of twelve, four abreast put the first canvas on screen after
+ * 24 s; two put it there after 2 s, and the last domain landed at the same minute either way.
+ */
+const BOOT_CONCURRENCY = 2
+
+type Boot = typeof bootDomain
+
+/** The indexing under way: asked to stop, it finishes the Domains it is booting and takes no more. */
+let indexing: { stop: () => void; done: Promise<unknown> } | undefined
+let stopWatch: (() => Promise<void>) | undefined
+let opening = false
+
+/**
+ * Bring `domains` online behind an open port, announcing each as it lands, then the Workspace.
+ * Answers how many failed. Stopped early, it has booted only what it had started.
+ */
+export function indexDomains(
+  domains: readonly DomainHandle[],
+  boot: Boot = bootDomain,
+): Promise<{ failed: number }> {
+  const queue = [...domains]
+  let stopped = false
+  let done = 0
+  let failed = 0
+  const progress = () =>
+    `${String(++done).padStart(String(domains.length).length)}/${domains.length}`
+  const worker = async (): Promise<void> => {
+    for (let h = stopped ? undefined : queue.shift(); h; h = stopped ? undefined : queue.shift()) {
+      try {
+        const { origin, depsInstalled, renderFingerprint, stop } = await boot(h, {
+          background: true,
+        })
+        stoppers.set(h.id, stop)
+        console.log(
+          `    ${progress()}  ${origin}${depsInstalled ? '' : ' [deps not installed — static fallback]'}`,
+        )
+        broadcast({ type: 'schema-diff', domainId: h.id, renderFingerprint })
+      } catch (error) {
+        failed++
+        console.error(
+          `    ${progress()}  ✗ ${h.id}: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+    }
+  }
+  const run = Promise.all(
+    Array.from({ length: Math.min(BOOT_CONCURRENCY, queue.length) }, () => worker()),
+  ).then(() => {
+    if (!stopped) broadcast({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
+    return { failed }
+  })
+  const mine = {
+    stop: () => {
+      stopped = true
+    },
+    done: run,
+  }
+  indexing = mine
+  void run.finally(() => {
+    if (indexing === mine) indexing = undefined
+  })
+  return run
+}
+
+/**
+ * Keep the registry in sync with `root` — pick up domains added/removed at runtime. Started only
+ * once the initial set is live: it boots what `stoppers` does not hold yet, and would otherwise
+ * re-boot every domain still being indexed.
+ */
+export function watchRoot(root: string): void {
+  if (existsSync(root) && statSync(root).isDirectory()) stopWatch = watchWorkspace(root, stoppers)
+}
+
+/**
+ * End the indexing and the watching of the folder being read: once it answers, nothing of that
+ * folder registers or boots a Domain.
+ */
+export async function quiesce(): Promise<void> {
+  indexing?.stop()
+  const watch = stopWatch
+  stopWatch = undefined
+  await Promise.all([indexing?.done, watch?.()])
+}
+
+/** The folder a reader named: `~` is their home; a path to `astrale.config.ts` names its Domain. */
+function targetOf(path: string): string | undefined {
+  const typed = path.trim()
+  if (typed === '') return undefined
+  const expanded =
+    typed === '~' ? homedir() : typed.startsWith('~/') ? join(homedir(), typed.slice(2)) : typed
+  return isAbsolute(expanded) ? resolve(expanded) : undefined
+}
+
+const refused = (error: string): WorkspaceOpen => ({ ok: false, error })
+
+/** Point the Studio at another folder. Nothing changes unless it answers `ok`. */
+export async function openWorkspace(path: string, boot: Boot = bootDomain): Promise<WorkspaceOpen> {
+  const target = targetOf(path)
+  if (target === undefined) return refused('Give the folder’s full path, from / or ~.')
+  if (!existsSync(target)) return refused(`Nothing is at ${target}.`)
+  const single = target.endsWith('astrale.config.ts')
+  if (!single && !statSync(target).isDirectory()) return refused(`${target} is not a folder.`)
+  const root = single ? dirname(target) : target
+  if (root === resolve(workspaceRoot())) return refused('This folder is the one already open.')
+  if (anyRunActive())
+    return refused(
+      'An agent turn is running here: wait for it to end, or stop it, then open the folder.',
+    )
+  if (versions().publisher.running().length > 0)
+    return refused('A Publish is running here: wait for it to end, then open the folder.')
+  if (opening) return refused('Another folder is being opened.')
+
+  // Registers what it finds; a folder that holds no Domain registers nothing and stops nothing.
+  const prior = new Map(allDomains().map((domain) => [domain.id, domain]))
+  const found = resolveTarget(target)
+  if (found.length === 0) return refused(`No Astrale Domain is in ${root}.`)
+
+  opening = true
+  try {
+    await quiesce()
+    // a turn may have started while the folder's own work was ending
+    if (anyRunActive()) {
+      watchRoot(workspaceRoot())
+      return refused('An agent turn started here meanwhile: stop it, then open the folder.')
+    }
+
+    const held = new Map(found.map((domain) => [domain.id, domain]))
+    for (const domain of allDomains()) {
+      const kept = held.get(domain.id)
+      // a Domain both folders hold, read from the same files, stays as it is
+      if (kept !== undefined && prior.get(domain.id) === kept) continue
+      stoppers.get(domain.id)?.()
+      stoppers.delete(domain.id)
+      invalidate(domain.id, 'all')
+      if (kept === undefined) unregisterDomain(domain.id)
+    }
+    // a Domain kept from the folder left is listed where this folder's scan finds it
+    arrangeDomains(found.map((domain) => domain.id))
+    initWorkspaceRoot(root)
+    retargetStudioRuntime(target)
+    console.log(`\n  Domain Studio — opened ${root}: ${found.length} domain(s)`)
+    // every page starts again from the new folder; its Domains answer from the registry at once,
+    // each one's Schema follows as it is indexed
+    broadcast({ type: 'folder', root })
+    broadcast({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
+    void indexDomains(
+      found.filter((domain) => !stoppers.has(domain.id)),
+      boot,
+    ).then(() => {
+      // a later opening has taken over: its own watcher follows its own indexing
+      if (resolve(workspaceRoot()) === root && stopWatch === undefined) watchRoot(root)
+    })
+    return { ok: true, root, domains: found.length }
+  } finally {
+    opening = false
+  }
+}

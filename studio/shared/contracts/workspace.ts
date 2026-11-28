@@ -255,6 +255,11 @@ export const WORKSPACE_UI_LIMITS = {
 
 export interface WorkspaceUiState {
   version: 1
+  /**
+   * The Workspace this state is of, as the server answers it. A page sends it back with what it
+   * saves: one left open on a folder the Studio no longer reads writes nothing into another's.
+   */
+  workspace?: string
   /** The Domain the Schema and the Data level read; this is not an active domain. */
   readerDomainId?: string
   /** How relationship edges are drawn across the workspace canvases. */
