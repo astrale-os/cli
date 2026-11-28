@@ -12,6 +12,7 @@ import { withClientSession } from '../../connection'
 import { acceptExecutionReceipt, type ExecutionReceipt } from '../../connection/execution'
 import { AstraleError } from '../../errors'
 import { inviteOwnedInstance } from '../admin/instances'
+import { readInstances, resolveInstanceKey, type InstanceStore } from './bookmarks'
 
 /**
  * An invitation into an Instance goes through that Instance's own Shell, as the Instance's
@@ -340,25 +341,123 @@ async function refusingWithoutInviteAuthority<Value>(work: () => Promise<Value>)
   }
 }
 
+/**
+ * Whether the Instance's Shell serves the invitation path, read before anything is written:
+ * `supported`, with whether `Invitation.send` declares `expiresInDays` (absent when the probe could
+ * not read the declarations), or the reason it cannot invite.
+ */
+export type ShellInvitationSupport =
+  | { readonly supported: true; readonly expiresInDays?: boolean }
+  | { readonly supported: false; readonly reason: string }
+
+/** Kernel refusals of the Schema Bundle read itself: denied (2004) or not served (3001, 3002). */
+const BUNDLE_READ_REFUSALS: ReadonlySet<number> = new Set([ACCESS_DENIED, 3001, CALLABLE_NOT_FOUND])
+/** The 1003 VALIDATION_ERROR reason of an origin with no installed Domain. */
+const SCHEMA_NOT_FOUND = 'SCHEMA_NOT_FOUND'
+
+type ProbeContext = Pick<ConnectionContext, 'session' | 'graph'>
+
+/**
+ * Probe the installed Shell without side effects: its Schema Bundle must declare `User.create`
+ * taking `{ email, name }` and `Invitation.send` taking `{ user }` (shell#444, 6 Nov). When the
+ * Kernel does not serve or admit the Bundle read, the probe reads the `workspace.<profile>` Role the
+ * same Shell release brought. Any other failure (network, the caller's sign-in, a Shell not ready)
+ * is the command's failure: the probe never guesses.
+ */
+export async function probeShellInvitation(
+  caller: ProbeContext,
+  profile: InvitationProfile,
+): Promise<ShellInvitationSupport> {
+  let bundle: unknown
+  try {
+    bundle = (await caller.session.schema.bundle(SHELL_ORIGIN)).bundle
+  } catch (cause) {
+    if (!(cause instanceof ResponseError)) throw cause
+    if (cause.reason?.code === SCHEMA_NOT_FOUND) {
+      throw new AstraleError(
+        'SHELL_NOT_INSTALLED',
+        'This Instance has no Shell installed, so no one can be invited into it.',
+        'Install the Shell on the Instance first.',
+        { cause },
+      )
+    }
+    if (!BUNDLE_READ_REFUSALS.has(cause.code)) throw cause
+    const role = await caller.graph.get(profileRole(profile))
+    return role === null
+      ? { supported: false, reason: `it has no workspace.${profile} profile` }
+      : { supported: true }
+  }
+  return shellInvitationSupport(bundle)
+}
+
+/** What a Shell Schema Bundle declares about the invitation path. */
+export function shellInvitationSupport(bundle: unknown): ShellInvitationSupport {
+  const classes = field(field(bundle, 'root'), 'classes')
+  const create = field(field(field(classes, 'User'), 'methods'), 'create')
+  const send = field(field(field(classes, 'Invitation'), 'methods'), 'send')
+  if (!isRecord(create)) return { supported: false, reason: 'it has no User.create' }
+  if (!isRecord(send)) return { supported: false, reason: 'it has no Invitation.send' }
+  const createInput = declaredProperties(create.input)
+  if (createInput !== undefined && !(createInput.has('email') && createInput.has('name'))) {
+    return { supported: false, reason: 'its User.create takes another input' }
+  }
+  const sendInput = declaredProperties(send.input)
+  if (sendInput !== undefined && !sendInput.has('user')) {
+    return { supported: false, reason: 'its Invitation.send takes another input' }
+  }
+  return sendInput === undefined
+    ? { supported: true }
+    : { supported: true, expiresInDays: sendInput.has('expiresInDays') }
+}
+
+/** The property names an object input schema declares, or undefined when it names none. */
+function declaredProperties(schema: unknown): ReadonlySet<string> | undefined {
+  const properties = field(schema, 'properties')
+  return isRecord(properties) ? new Set(Object.keys(properties)) : undefined
+}
+
+function field(value: unknown, key: string): unknown {
+  return isRecord(value) ? value[key] : undefined
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
 /** An invitation sent through Admin because the Instance's Shell is too old to send it. */
 export interface AdminFallbackInvitation {
-  readonly via: 'admin'
+  readonly path: 'admin'
   /** Why the Shell could not invite. */
   readonly reason: string
+  readonly email: string
+  /** Admin's `Instance.inviteUser` always grants member access. */
+  readonly profile: 'member'
+  /** Whether `--name` was given: Admin's `Instance.inviteUser` takes no name. */
+  readonly nameIgnored: boolean
   readonly expiresInDays?: number
   readonly invitation: InvitationInfo
 }
 
 export type InstanceInvitationOutcome =
-  | (InstanceInvitation & { readonly via: 'shell' })
+  | (InstanceInvitation & { readonly path: 'shell' })
   | AdminFallbackInvitation
 
-type AdminInvite = typeof inviteOwnedInstance
+export interface InviteDependencies {
+  readonly connect?: typeof withClientSession
+  readonly adminInvite?: typeof inviteOwnedInstance
+  /** The identifier Admin knows the Instance by: the slug its bookmark records, else the one given. */
+  readonly adminIdentifier?: (instance: string) => Promise<string>
+}
+
+type ShellDecision =
+  | { readonly kind: 'shell'; readonly invitation: InstanceInvitation }
+  | { readonly kind: 'admin'; readonly reason: string }
 
 /**
  * Invite one email into the Instance `instance` names (a bookmark or one of your instances' slugs),
- * as the selected identity. Shell methods run with the credential their Domain is exchanged for;
- * the profile grant is a graph write made as the caller itself, as `astrale mutate` makes it.
+ * as the selected identity. The caller's session first probes the installed Shell; Shell methods
+ * then run with the credential their Domain is exchanged for, and the profile grant is a graph
+ * write made as the caller itself, as `astrale mutate` makes it.
  *
  * An Instance whose Shell predates this path is invited through Admin's deprecated
  * `Instance.inviteUser`, which grants member access whatever the Shell. It needs the caller to manage
@@ -368,43 +467,81 @@ export async function inviteToInstance(
   options: ConnectionOptions,
   instance: string,
   request: InstanceInvitationRequest,
-  connect: typeof withClientSession = withClientSession,
-  adminInvite: AdminInvite = inviteOwnedInstance,
+  dependencies: InviteDependencies = {},
 ): Promise<InstanceInvitationOutcome> {
+  const connect = dependencies.connect ?? withClientSession
   const target: ConnectionOptions = { ...withoutTarget(options), instance }
-  try {
-    const invitation = await connect(
-      target,
-      (shell) =>
-        connect(target, (caller) => inviteThroughShell(shell, caller, request), {
-          principal: 'caller',
-        }),
-      { principal: 'callable', path: SHELL_INVITATION_SEND },
-    )
-    return Object.freeze({ ...invitation, via: 'shell' as const })
-  } catch (cause) {
-    if (!(cause instanceof ShellCannotInvite)) throw cause
-    if (request.profile !== 'member') {
-      throw new AstraleError(
-        'SHELL_UPGRADE_REQUIRED',
-        `${cause.message} Admin can only invite it as a member.`,
-        'Invite without --profile admin, or upgrade the Shell installed on the Instance first.',
-        { cause },
+  const decision = await connect(
+    target,
+    async (caller): Promise<ShellDecision> => {
+      const support = await refusingWithoutInviteAuthority(() =>
+        probeShellInvitation(caller, request.profile),
       )
-    }
-    const invitation = await adminInvite(
-      withoutTarget(options),
-      instance,
-      request.email,
-      request.expiresInDays,
-    )
-    return Object.freeze({
-      via: 'admin' as const,
-      reason: cause.why,
-      ...(request.expiresInDays === undefined ? {} : { expiresInDays: request.expiresInDays }),
-      invitation,
-    })
+      if (!support.supported) return { kind: 'admin', reason: support.reason }
+      if (request.expiresInDays !== undefined && support.expiresInDays === false) {
+        throw new AstraleError(
+          'EXPIRES_IN_DAYS_UNSUPPORTED',
+          "This Instance's Shell does not support --expires-in-days yet; retry without it.",
+          'Nothing was written: the same command without --expires-in-days sends the invitation with the default 7 days.',
+        )
+      }
+      try {
+        const invitation = await connect(
+          target,
+          (shell) => inviteThroughShell(shell, caller, request),
+          { principal: 'callable', path: SHELL_INVITATION_SEND },
+        )
+        return { kind: 'shell', invitation }
+      } catch (cause) {
+        // A Shell the probe could not fully read still refuses an older path before any write.
+        if (cause instanceof ShellCannotInvite) return { kind: 'admin', reason: cause.why }
+        throw cause
+      }
+    },
+    { principal: 'caller' },
+  )
+  if (decision.kind === 'shell') {
+    return Object.freeze({ path: 'shell' as const, ...decision.invitation })
   }
+  if (request.profile !== 'member') {
+    throw new AstraleError(
+      'SHELL_UPGRADE_REQUIRED',
+      `This Instance's Shell cannot invite (${decision.reason}), and Admin's Instance.inviteUser can only invite a member.`,
+      'Invite without --profile admin, or upgrade the Shell installed on the Instance first.',
+    )
+  }
+  const identifier = await (dependencies.adminIdentifier ?? bookmarkedAdminSlug)(instance)
+  const invitation = await (dependencies.adminInvite ?? inviteOwnedInstance)(
+    withoutTarget(options),
+    identifier,
+    request.email,
+    request.expiresInDays,
+  )
+  return Object.freeze({
+    path: 'admin' as const,
+    reason: decision.reason,
+    email: request.email,
+    profile: 'member' as const,
+    nameIgnored: request.name !== undefined,
+    ...(request.expiresInDays === undefined ? {} : { expiresInDays: request.expiresInDays }),
+    invitation,
+  })
+}
+
+/**
+ * A bookmark may carry another name than the Instance's Admin slug, so Admin is given the slug the
+ * bookmark records. A name that is no bookmark, or a registry that cannot be read, goes to Admin as
+ * given; Admin resolves it as a slug or a Node path, or says it does not know it.
+ */
+async function bookmarkedAdminSlug(instance: string): Promise<string> {
+  let store: InstanceStore
+  try {
+    store = await readInstances()
+  } catch {
+    return instance
+  }
+  const key = resolveInstanceKey(store, instance)
+  return (key === null ? undefined : store.instances[key]?.slug) ?? instance
 }
 
 function withoutTarget(options: ConnectionOptions): ConnectionOptions {
