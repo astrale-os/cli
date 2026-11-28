@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.183](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.182...cli/v1.0.0-beta.183) (2026-11-28)
+
+
+### Features
+
+* **commands:** invite into an instance through its own Shell ([#840](https://github.com/astrale-os/cli/issues/840)) ([0ecceef](https://github.com/astrale-os/cli/commit/0ecceef4eb477e2003a658750c8f300c5ef966ed))
+* **commands:** restore --expires-in-days on instance invite through the Shell ([#842](https://github.com/astrale-os/cli/issues/842)) ([417d8b6](https://github.com/astrale-os/cli/commit/417d8b618ae5823d64d3a6784495bdf0f496827c))
+
 ## [1.0.0-beta.182](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.181...cli/v1.0.0-beta.182) (2026-11-28)
 
 
