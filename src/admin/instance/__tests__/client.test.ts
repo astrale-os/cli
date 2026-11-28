@@ -306,16 +306,21 @@ describe('Admin Instance adapter', () => {
     }
   })
 
-  test('observes and reconciles an Invitation, exposing its reserved Shell User', async () => {
+  test('invites, observes and reconciles an Invitation, exposing its reserved Shell User', async () => {
     const fixture = admin({
       instances: [instance()],
       invoke: () => ({ ...INVITATION, target: { instance: 'instance-node', user: 'user-node' } }),
     })
     const api = await fixture.connect()
     const expected = { ...INVITATION, user: '@user-node' }
+    await expect(api.invite('demo', 'Person@Example.com', 7)).resolves.toEqual(expected)
     await expect(api.statusInvitation('@invitation-node')).resolves.toEqual(expected)
     await expect(api.reconcileInvitation('@invitation-node')).resolves.toEqual(expected)
     expect(fixture.calls).toEqual([
+      {
+        target: `${INSTANCE}.inviteUser`,
+        value: { operationId: generated('invite'), email: 'Person@Example.com', expiresInDays: 7 },
+      },
       { target: '@invitation-node::admin.astrale.ai:class.Invitation.method.status', value: {} },
       {
         target: '@invitation-node::admin.astrale.ai:class.Invitation.method.reconcile',
@@ -356,6 +361,18 @@ describe('Admin Instance adapter', () => {
     )
   })
 
+  test('refuses an invitation answer for another Instance or email', async () => {
+    for (const mismatch of [{ instance: '@another-instance' }, { email: 'another@example.com' }]) {
+      const api = await admin({
+        instances: [instance()],
+        invoke: () => ({ ...INVITATION, ...mismatch }),
+      }).connect()
+      await expect(api.invite('demo', 'person@example.com')).rejects.toThrow(
+        'Admin Instance invitation does not match its requested scope.',
+      )
+    }
+  })
+
   test('refuses malformed inventory and Method outputs', async () => {
     const list = (output: unknown) =>
       admin({ invoke: () => output })
@@ -379,7 +396,7 @@ describe('Admin Instance adapter', () => {
       instances: [instance()],
       invoke: () => ({ ...INVITATION, state: 'unknown' }),
     })
-    await expect((await unknown.connect()).statusInvitation('@invitation-node')).rejects.toThrow(
+    await expect((await unknown.connect()).invite('demo', 'person@example.com')).rejects.toThrow(
       'Admin Invitation state is invalid.',
     )
   })

@@ -83,6 +83,7 @@ export interface AdminInstanceApi {
   create(slug: string, requestedOperationId?: string): Promise<InstanceInfo>
   status(identifier: string): Promise<InstanceInfo>
   delete(identifier: string): Promise<InstanceInfo>
+  invite(identifier: string, email: string, expiresInDays?: number): Promise<InvitationInfo>
   retrieveRootIdentity(
     identifier: string,
     recipient: RootIdentityRecipient,

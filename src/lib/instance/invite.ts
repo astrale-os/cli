@@ -4,12 +4,14 @@ import { call, ResponseError } from '@astrale-os/sdk/client'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { K } from '@astrale-os/sdk/schema'
 
+import type { InvitationInfo } from '../../admin/instance/model'
 import type { ConnectionContext } from '../../connection'
 import type { ConnectionOptions } from '../../connection/target'
 
 import { withClientSession } from '../../connection'
 import { acceptExecutionReceipt, type ExecutionReceipt } from '../../connection/execution'
 import { AstraleError } from '../../errors'
+import { inviteOwnedInstance } from '../admin/instances'
 
 /**
  * An invitation into an Instance goes through that Instance's own Shell, as the Instance's
@@ -55,6 +57,8 @@ const MAXIMUM_ROLE_PAGES = 10
 const ROLE_PAGE_SIZE = 100
 /** The Kernel refuses an input outside its Function's contract with this reason. */
 const FUNCTION_INPUT_INVALID = 'FUNCTION_INPUT_INVALID'
+/** The Kernel serves no such callable (3002): the Shell predates the method. */
+const CALLABLE_NOT_FOUND = 3002
 /** The Kernel could not reach the Shell workflow endpoint (`BACKEND_UNAVAILABLE`, 5001). */
 const BACKEND_UNAVAILABLE = 5001
 const WORKFLOW_ENDPOINT_UNAVAILABLE = 'WORKFLOW_ENDPOINT_UNAVAILABLE'
@@ -117,15 +121,19 @@ export async function inviteThroughShell(
   request: InstanceInvitationRequest,
 ): Promise<InstanceInvitation> {
   return refusingWithoutInviteAuthority(async () => {
+    const role = await caller.graph.get(profileRole(request.profile))
+    if (role === null) throw new ShellCannotInvite(`it has no workspace.${request.profile} profile`)
     const created = acceptCreatedUser(
-      await shell.session.call(
-        call(SHELL_USER_CREATE, {
-          email: request.email,
-          name: displayName(request),
-        }),
+      await creatingUser(() =>
+        shell.session.call(
+          call(SHELL_USER_CREATE, {
+            email: request.email,
+            name: displayName(request),
+          }),
+        ),
       ),
     )
-    const granted = await grantProfile(caller, created.user, request.profile)
+    const granted = await grantProfile(caller, created.user, role)
     const result = await sendingInvitation(request, () =>
       shell.session.dispatch(
         call(SHELL_INVITATION_SEND, {
@@ -163,20 +171,52 @@ export async function inviteThroughShell(
   })
 }
 
+/**
+ * The Instance's Shell is older than the invitation path: it has no profile Role (before shell#444,
+ * 6 Nov) or its `User.create` does not take this input (before shell#507, 21 Nov). Thrown before any
+ * write, so the invitation can go through Admin's `Instance.inviteUser` instead.
+ */
+export class ShellCannotInvite extends Error {
+  constructor(readonly why: string) {
+    super(`This Instance's Shell cannot invite: ${why}.`)
+    this.name = 'ShellCannotInvite'
+  }
+}
+
+/** `User.create` writes nothing when the Kernel refuses it, so an older Shell's refusal is a clean fallback. */
+async function creatingUser<Value>(create: () => Promise<Value>): Promise<Value> {
+  try {
+    return await create()
+  } catch (cause) {
+    if (cause instanceof ResponseError && cause.code === CALLABLE_NOT_FOUND) {
+      throw new ShellCannotInvite('it has no User.create')
+    }
+    if (cause instanceof ResponseError && refusesOlderUserCreate(cause)) {
+      throw new ShellCannotInvite('its User.create takes another input')
+    }
+    throw cause
+  }
+}
+
+/** An input refusal that is not about the email or name the caller gave. */
+function refusesOlderUserCreate(error: ResponseError): boolean {
+  if (error.reason?.code !== FUNCTION_INPUT_INVALID) return false
+  const issues = (error.reason.details as { readonly issues?: unknown } | undefined)?.issues
+  if (!Array.isArray(issues)) return true
+  return !issues.some((issue) => {
+    const path = (issue as { readonly path?: unknown } | null)?.path
+    return path === '/email' || path === '/name'
+  })
+}
+
 /** Give the account its profile unless it already holds it: the Kernel refuses an existing Edge. */
+type ProfileRole = NonNullable<Awaited<ReturnType<CallerContext['graph']['get']>>>
+
 async function grantProfile(
   caller: CallerContext,
   user: string,
-  profile: InvitationProfile,
+  role: ProfileRole,
 ): Promise<boolean> {
-  const role = await caller.graph.get(profileRole(profile))
-  if (role === null) {
-    throw new AstraleError(
-      'PROFILE_ROLE_NOT_FOUND',
-      `This Instance's Shell has no workspace.${profile} profile.`,
-      'Upgrade the Shell installed on the Instance, then invite again.',
-    )
-  }
   const roles = await caller.graph.neighbors(Path.parse(user), K.classes.extends_with.ref, {
     direction: 'outgoing',
     page: { size: ROLE_PAGE_SIZE },
@@ -300,26 +340,71 @@ async function refusingWithoutInviteAuthority<Value>(work: () => Promise<Value>)
   }
 }
 
+/** An invitation sent through Admin because the Instance's Shell is too old to send it. */
+export interface AdminFallbackInvitation {
+  readonly via: 'admin'
+  /** Why the Shell could not invite. */
+  readonly reason: string
+  readonly expiresInDays?: number
+  readonly invitation: InvitationInfo
+}
+
+export type InstanceInvitationOutcome =
+  | (InstanceInvitation & { readonly via: 'shell' })
+  | AdminFallbackInvitation
+
+type AdminInvite = typeof inviteOwnedInstance
+
 /**
  * Invite one email into the Instance `instance` names (a bookmark or one of your instances' slugs),
  * as the selected identity. Shell methods run with the credential their Domain is exchanged for;
  * the profile grant is a graph write made as the caller itself, as `astrale mutate` makes it.
+ *
+ * An Instance whose Shell predates this path is invited through Admin's deprecated
+ * `Instance.inviteUser`, which grants member access whatever the Shell. It needs the caller to manage
+ * the Instance in Admin, and cannot give the admin profile.
  */
-export function inviteToInstance(
+export async function inviteToInstance(
   options: ConnectionOptions,
   instance: string,
   request: InstanceInvitationRequest,
   connect: typeof withClientSession = withClientSession,
-): Promise<InstanceInvitation> {
+  adminInvite: AdminInvite = inviteOwnedInstance,
+): Promise<InstanceInvitationOutcome> {
   const target: ConnectionOptions = { ...withoutTarget(options), instance }
-  return connect(
-    target,
-    (shell) =>
-      connect(target, (caller) => inviteThroughShell(shell, caller, request), {
-        principal: 'caller',
-      }),
-    { principal: 'callable', path: SHELL_INVITATION_SEND },
-  )
+  try {
+    const invitation = await connect(
+      target,
+      (shell) =>
+        connect(target, (caller) => inviteThroughShell(shell, caller, request), {
+          principal: 'caller',
+        }),
+      { principal: 'callable', path: SHELL_INVITATION_SEND },
+    )
+    return Object.freeze({ ...invitation, via: 'shell' as const })
+  } catch (cause) {
+    if (!(cause instanceof ShellCannotInvite)) throw cause
+    if (request.profile !== 'member') {
+      throw new AstraleError(
+        'SHELL_UPGRADE_REQUIRED',
+        `${cause.message} Admin can only invite it as a member.`,
+        'Invite without --profile admin, or upgrade the Shell installed on the Instance first.',
+        { cause },
+      )
+    }
+    const invitation = await adminInvite(
+      withoutTarget(options),
+      instance,
+      request.email,
+      request.expiresInDays,
+    )
+    return Object.freeze({
+      via: 'admin' as const,
+      reason: cause.why,
+      ...(request.expiresInDays === undefined ? {} : { expiresInDays: request.expiresInDays }),
+      invitation,
+    })
+  }
 }
 
 function withoutTarget(options: ConnectionOptions): ConnectionOptions {

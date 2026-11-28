@@ -261,9 +261,14 @@ Invitations:
   that lifetime, without it keeps its own. A Shell older than the field refuses the flag
   (`EXPIRES_IN_DAYS_UNSUPPORTED`): retry without it. If `Invitation.send` could not start
   (`INVITATION_SEND_UNAVAILABLE`), the account is already in place and running the same command
-  again finishes the invitation. Admin Fleet authority is not involved.
-- `instance invitation status|reconcile` read only invitations sent through Admin's legacy
-  `Instance.inviteUser`, not those `instance invite` sends now.
+  again finishes the invitation. Admin Fleet authority is not involved, except on an Instance whose
+  Shell is too old for this path (no `workspace.*` profiles, or an older `User.create`): there the
+  command warns and invites through Admin's deprecated `Instance.inviteUser` instead, before any
+  write in the Instance. That fallback grants member access only (`--profile admin` fails with
+  `SHELL_UPGRADE_REQUIRED`) and needs the caller to manage the Instance in Admin; its JSON output
+  is `{ via: "admin", reason, invitation }`, the Shell path's carries `via: "shell"`.
+- `instance invitation status|reconcile` read only invitations sent through Admin's
+  `Instance.inviteUser` (the fallback above), not those sent through the Shell.
 - `instance invitation status <id>`: one read-only observation of the exact Invitation. `user` is
   the Shell account reserved on the Instance, to which an Instance administrator can grant the Shell
   `workspace.admin` profile (astrale-domain `references/users.md`). Only `completed` means access is
