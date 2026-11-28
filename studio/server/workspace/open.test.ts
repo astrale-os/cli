@@ -99,12 +99,14 @@ describe('opening another folder', () => {
 
     expect(await openWorkspace(desk, boot)).toEqual({ ok: true, root: desk, domains: 1 })
     expect(workspaceRoot()).toBe(desk)
-    // the folder opened leads the recent ones; the one being read is not offered again
-    rememberFolder(shop)
-    expect(recentFolders(shop).map((folder) => folder.root)).toEqual([desk])
-    expect(recentFolders(desk)).toEqual([
-      { root: shop, display: displayPath(shop), name: basename(shop) },
-    ])
+    // the folder left leads the recent ones; the one being read is not offered
+    expect(recentFolders(desk)[0]).toEqual({
+      root: shop,
+      display: displayPath(shop),
+      name: basename(shop),
+    })
+    expect(recentFolders(desk).map((folder) => folder.root)).not.toContain(desk)
+    expect(recentFolders(shop)[0]?.root).toBe(desk)
     // the registry answers at once; indexing follows behind the answer
     expect(roots()).toEqual([join(desk, 'tickets')])
     expect(stopped.sort()).toEqual([join(shop, 'billing'), join(shop, 'support')])

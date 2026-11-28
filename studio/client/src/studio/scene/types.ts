@@ -72,8 +72,10 @@ export interface Scene {
 }
 
 /**
- * One Domain drawn whole: a framed area holding its parts, named and marked as the Domain. The
- * canvas's own Domain always has one; another Domain has one when it is drawn whole beside it.
+ * One Domain's area: a frame holding what the canvas draws of it, named and marked as the
+ * Domain. The canvas's own Domain always has one. Another Domain has one beside it: its whole
+ * Schema when it is drawn whole, else (`reached`) the Classes of it that the Domains drawn reach,
+ * once for all of them.
  */
 export interface SceneArea {
   /** `area.<origin>`: what its parts name as their area, and what places it */
@@ -89,6 +91,11 @@ export interface SceneArea {
   icon?: string
   /** The canvas's own Domain. */
   home?: boolean
+  /**
+   * A Domain the Domains drawn reach into, not drawn whole: its frame is quiet, and holds only
+   * the Classes reached. `domainId` is then the canvas's own Domain, where its comments are filed.
+   */
+  reached?: true
   /** The Domain's hue on this canvas: its frame, its name and its Index row wear it. */
   hue: number
 }

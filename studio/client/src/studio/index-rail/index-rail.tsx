@@ -457,7 +457,11 @@ function AreaRowView({
           <ChevronDown className="h-3.5 w-3.5" />
         )}
       </span>
-      <DomainIcon {...(row.icon ? { svg: row.icon } : {})} className="h-4 w-4" />
+      <DomainIcon
+        origin={row.origin}
+        {...(row.icon ? { svg: row.icon } : {})}
+        className="h-4 w-4"
+      />
       <span className="min-w-0 truncate text-[12.5px]">{row.label}</span>
       {row.version && (
         <span className="shrink-0 font-mono text-[10.5px] font-normal text-muted-foreground">

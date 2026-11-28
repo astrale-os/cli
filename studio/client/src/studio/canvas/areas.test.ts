@@ -10,6 +10,7 @@ import {
   homeBundle,
   PEER,
   peerBundle,
+  SHELL,
   THIRD,
   thirdBundle,
   whole,
@@ -110,23 +111,31 @@ describe('packing areas', () => {
 
 describe('a canvas of several Domains', () => {
   test('each area opens with its groups collapsed as its own canvas would', () => {
-    const scene = composeStructure(homeBundle(), {}, whole(peerBundle()))
+    // the open Domain's Role declared in a module of its own: two modules there, one in the peer
+    const home = homeBundle()
+    home.overlay.sourceSpans['class.Role'] = {
+      file: 'schema/modules/access/Role.ts',
+      startLine: 1,
+      endLine: 4,
+    }
+    const scene = composeStructure(home, {}, whole(peerBundle()))
     expect(defaultCollapsed(scene)).toEqual(new Set())
-    // past two nodes: the open Domain's area, of two groups, collapses; the peer's, of one, cannot
-    expect(defaultCollapsed(scene, 2)).toEqual(
-      new Set(
-        scene.groups.filter((group) => group.area === `area.${HOME}`).map((group) => group.id),
-      ),
-    )
+    // past one node: the open Domain's area, of two groups, collapses; the peer's, of one, and
+    // the area of the Domain both reach, of none, cannot
+    const ofHome = scene.groups.filter((group) => group.area === `area.${HOME}`)
+    expect(ofHome).toHaveLength(2)
+    expect(defaultCollapsed(scene, 1)).toEqual(new Set(ofHome.map((group) => group.id)))
   })
 
   test('is laid out one area at a time: framed, packed apart, every line routed between its ends', async () => {
     const scene = composeStructure(homeBundle(), {}, whole(peerBundle(), thirdBundle()))
     const { arrangement, auto } = await laid(scene)
+    // the Domains drawn whole, then the one they reach
     expect(arrangement.areas?.map((area) => area.id)).toEqual([
       `area.${HOME}`,
       `area.${PEER}`,
       `area.${THIRD}`,
+      `area.${SHELL}`,
     ])
     expectFramed(auto, arrangement, AREA_GAP - 1)
     expectRoutesOnTheirEnds(auto, arrangement)

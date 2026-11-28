@@ -29,17 +29,18 @@ test('the Index lists exactly what the canvas draws, in each lens', async ({ pag
     return !boxes.includes(id)
   })
   for (const id of [...boxes, ...links]) expect(listed, `${id} is listed`).toContain(id)
-  // modules and the other Domain's frame head their groups, as the canvas frames them
-  for (const id of ['module.billing', 'module.support', 'domain.payments.studio-demo.astrale.ai'])
+  // modules head their groups, and the other Domain its own area, as the canvas frames them
+  for (const id of ['module.billing', 'module.support', 'area.payments.studio-demo.astrale.ai'])
     expect(listed).toContain(id)
-  // and nothing listed is missing from the canvas: the open Domain's own area heads the list
+  // and nothing listed is missing from the canvas: the open Domain's own area heads the list,
+  // the area of the Domain it reaches follows
   const regions = await sceneCanvas(page)
     .locator('[data-region-id]')
     .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.regionId!))
   const areas = await sceneCanvas(page)
     .locator('.scene-area')
     .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.areaId!))
-  expect(areas).toEqual(['area.crm.studio-demo.astrale.ai'])
+  expect(areas).toEqual(['area.crm.studio-demo.astrale.ai', 'area.payments.studio-demo.astrale.ai'])
   for (const id of listed)
     expect([...boxes, ...links, ...regions, ...areas], `${id} is drawn`).toContain(id)
 

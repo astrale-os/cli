@@ -41,7 +41,7 @@ function expectUniqueIds(scene: Scene) {
 }
 
 describe('Structure with every other Domain reached', () => {
-  test('is the open Domain in its one area, its reached Classes in their Domains’ frames inside it', () => {
+  test('is the open Domain in its area, each Domain it reaches in a quiet area of its own outside it', () => {
     const scene = projectStructure(homeBundle(), {})
     expect(scene).toEqual(composeStructure(homeBundle(), {}, NO_COMPOSITION))
     expect(scene.areas).toEqual([
@@ -51,14 +51,35 @@ describe('Structure with every other Domain reached', () => {
         domainId: 'home-id',
         home: true,
       }),
+      // a Domain reached: neutral, named as the Schemas read know it, its comments filed with
+      // the open Domain, which is the one that reaches
+      {
+        id: `area.${PEER}`,
+        origin: PEER,
+        domainId: 'home-id',
+        label: 'Peer',
+        reached: true,
+        hue: 0,
+      },
+      {
+        id: `area.${SHELL}`,
+        origin: SHELL,
+        domainId: 'home-id',
+        label: 'Shell',
+        reached: true,
+        hue: 0,
+      },
     ])
     expect(scene.key).toStartWith(`structure:home-id:home-id-render::dependencies:area=${HOME}@`)
-    expect(node(scene, peerClass('Ticket'))).toMatchObject({
-      kind: 'imported class',
-      tone: 'muted',
-      group: `domain.${PEER}`,
-    })
-    expect(scene.nodes.every((each) => each.area === `area.${HOME}`)).toBe(true)
+    expect(scene.key).toContain(`reached=${PEER}@Peer@`)
+    const ticket = node(scene, peerClass('Ticket'))!
+    expect(ticket).toMatchObject({ kind: 'imported class', tone: 'muted', area: `area.${PEER}` })
+    // its area is its frame: it stands in no group, and does not repeat its Domain's name
+    expect(ticket.group).toBeUndefined()
+    expect(ticket.sublabel).toBeUndefined()
+    expect(scene.groups.some((group) => group.id.startsWith('domain.'))).toBe(false)
+    // what the open Domain declares stays in its own area
+    expect(node(scene, 'class.Member')).toMatchObject({ area: `area.${HOME}` })
   })
 
   test('a Domain whose whole Schema is not read yet is drawn as reached meanwhile', () => {
@@ -69,7 +90,11 @@ describe('Structure with every other Domain reached', () => {
   test('a whole Domain is never made up from the Classes the open Domain imports', () => {
     // Shell's Identity is imported, resolved even; without Shell's own Schema it stays reached.
     const scene = composeStructure(homeBundle(), {}, { shares: { [SHELL]: 'whole' }, whole: [] })
-    expect(scene.areas?.map((area) => area.origin)).toEqual([HOME])
+    expect(scene.areas?.map((area) => [area.origin, area.reached === true])).toEqual([
+      [HOME, false],
+      [PEER, true],
+      [SHELL, true],
+    ])
     expect(node(scene, shellClass('Identity'))).toMatchObject({ kind: 'imported class' })
   })
 })
@@ -105,6 +130,15 @@ describe('Structure with a Domain drawn whole', () => {
         label: 'peer-id',
         version: '1.0.0',
         hue: expect.any(Number),
+      },
+      // the Domain both reach, once
+      {
+        id: `area.${SHELL}`,
+        origin: SHELL,
+        domainId: 'home-id',
+        label: 'Shell',
+        reached: true,
+        hue: 0,
       },
     ])
     // two Domains side by side never wear one hue
@@ -152,9 +186,12 @@ describe('Structure with a Domain drawn whole', () => {
     expect(node(scene, peerClass('Ticket'))!.rows).toBeUndefined()
   })
 
-  test('a Class both Domains reach is drawn once, by the open Domain', () => {
+  test('a Class both Domains reach is drawn once, in its own Domain’s area, outside both', () => {
     expect(scene.nodes.filter((each) => each.id === shellClass('Identity'))).toEqual([
-      expect.objectContaining({ group: `domain.${SHELL}`, area: `area.${HOME}` }),
+      expect.objectContaining({ area: `area.${SHELL}` }),
+    ])
+    expect(scene.areas?.filter((area) => area.origin === SHELL)).toEqual([
+      expect.objectContaining({ reached: true }),
     ])
     expect(ends(scene, peerClass('ticket_owner'))).toEqual([
       [peerClass('Ticket')],
@@ -173,6 +210,7 @@ describe('Structure with a Domain drawn whole', () => {
     expect(reverse.areas?.map((area) => [area.id, area.home === true])).toEqual([
       [`area.${PEER}`, true],
       [`area.${HOME}`, false],
+      [`area.${SHELL}`, false],
     ])
     expect(node(reverse, `class.${HOME}:class.Member`)).toMatchObject({
       kind: 'class',
@@ -190,10 +228,12 @@ describe('Structure with a Domain drawn whole', () => {
 describe('Structure with two Domains drawn whole', () => {
   test('three areas, in the order asked; each relationship between two of them drawn once', () => {
     const scene = composeStructure(homeBundle(), {}, whole(peerBundle(), thirdBundle()))
+    // the Domains drawn whole in the order asked, then the one they reach
     expect(scene.areas?.map((area) => area.id)).toEqual([
       `area.${HOME}`,
       `area.${PEER}`,
       `area.${THIRD}`,
+      `area.${SHELL}`,
     ])
     expect(ends(scene, `class.${THIRD}:class.site_serves`)).toEqual([
       [`class.${THIRD}:class.Site`],

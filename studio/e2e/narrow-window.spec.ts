@@ -109,8 +109,10 @@ test.describe('at 800 × 600', () => {
 
     // every crumb and every lens is on screen, and a lens still switches: the lens in use by
     // its name, the others by their glyph (their names stay their accessible names)
-    for (const crumb of ['level-workspace', 'level-domain'])
-      await readable(page, page.getByTestId(crumb))
+    // home is its symbol, the checkout its mark; the Domain keeps a few letters of its name
+    await readable(page, page.getByTestId('level-workspace'), GLYPH)
+    await readable(page, page.getByTestId('checkout-crumb'), GLYPH)
+    await readable(page, page.getByTestId('level-domain'))
     await readable(page, lensButton(page, 'structure'))
     for (const lens of ['behavior', 'rules', 'views'] as const) {
       await readable(page, lensButton(page, lens), GLYPH)

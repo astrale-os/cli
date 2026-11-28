@@ -810,6 +810,7 @@ export const AreaView = memo(function AreaView({
     <div
       data-area-id={area.id}
       data-home={area.home || undefined}
+      data-reached={area.reached || undefined}
       className="scene-area"
       style={
         {
@@ -826,9 +827,15 @@ export const AreaView = memo(function AreaView({
         {...commentTarget(domainAnchorRef(area.origin), area.label, area.domainId)}
         style={{ height: AREA_HEADER }}
       >
-        <DomainIcon {...(area.icon ? { svg: area.icon } : {})} className="scene-area-icon" />
+        <DomainIcon
+          origin={area.origin}
+          {...(area.icon ? { svg: area.icon } : {})}
+          className="scene-area-icon"
+        />
         <span className="scene-area-label">{area.label}</span>
         {area.version && <span className="scene-area-version">{area.version}</span>}
+        {/* the threads filed on the Domain, where its name is */}
+        <Pin domainId={area.domainId} anchor={domainAnchorRef(area.origin)} excerpt={area.label} />
       </div>
     </div>
   )

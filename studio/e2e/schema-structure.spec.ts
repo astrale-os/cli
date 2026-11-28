@@ -97,14 +97,14 @@ test('a union end meets its Classes at a junction, each reached by its own fan',
   )
 })
 
-test('Classes of another Domain sit in its frame, and fold into one card when it is hidden', async ({
+test('Classes of another Domain stand in its own area, and fold into one card when it is hidden', async ({
   page,
 }) => {
   await openSchema(page)
-  const frame = page.locator(`[data-region-id="domain.${PAYMENTS}"]`)
-  await expect(frame).toHaveAttribute('data-framed', 'true')
-  await expect(frame.locator('.scene-region-label')).toHaveText('payments')
-  const outer = await rect(page, `[data-region-id="domain.${PAYMENTS}"]`)
+  const frame = page.locator(`.scene-area[data-area-id="area.${PAYMENTS}"]`)
+  await expect(frame).toHaveAttribute('data-reached', 'true')
+  await expect(frame.locator('.scene-area-label')).toHaveText('Payments')
+  const outer = await rect(page, `.scene-area[data-area-id="area.${PAYMENTS}"]`)
   for (const name of ['Payout', 'PaymentProcessor']) {
     const card = sceneBox(page, foreign(name))
     await expect(card).toBeVisible()

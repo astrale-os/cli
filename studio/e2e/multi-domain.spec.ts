@@ -17,9 +17,10 @@ import {
 
 /**
  * The Structure canvas draws the Domains around the open one as the reader chooses, in its
- * Domains control: each other Domain hidden, reached (the default) or whole. A Domain drawn whole
- * is an area of its own beside the open Domain's, framed and named, with the relationships
- * between the two drawn across. The choice and the arrangement are the Domain's, kept on the
+ * Domains control: each other Domain hidden, reached (the default) or whole. Every other Domain
+ * drawn is an area of its own beside the open Domain's, framed and named: quiet, holding the
+ * Classes reached, or, drawn whole, its whole Schema, with the relationships between the two
+ * drawn across. The choice and the arrangement are the Domain's, kept on the
  * server; the Index and the Inspector read each Domain as its own.
  *
  * The fixture's Ops Domain imports the Crm Domain's Team, and relates its Region to it.
@@ -80,12 +81,18 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
   request,
 }) => {
   await openOps(page)
-  // reached, the default: the Class Ops imports sits in Crm's frame, and nothing else of Crm
+  // reached, the default: the Class Ops imports stands in Crm's own quiet area, outside Ops's,
+  // and nothing else of Crm
   await expect(sceneBox(page, of(CRM, 'Team'))).toBeVisible()
   await expect(sceneBox(page, of(CRM, 'Invoice'))).toHaveCount(0)
-  // the open Domain is always framed as itself; no other Domain has an area yet
-  await expect(sceneCanvas(page).locator('.scene-area')).toHaveCount(1)
   await expect(area(page, OPS)).toHaveAttribute('data-home', 'true')
+  await expect(area(page, CRM)).toHaveAttribute('data-reached', 'true')
+  await expect(area(page, CRM).locator('.scene-area-label')).toHaveText('Crm')
+  expect(await apart(page, `[data-area-id="area.${OPS}"]`, `[data-area-id="area.${CRM}"]`)).toBe(
+    true,
+  )
+  // no Domain is drawn whole yet
+  await expect(sceneCanvas(page).locator('.scene-area:not([data-reached])')).toHaveCount(1)
 
   await page.getByTestId('domains-control').click()
   const popover = page.getByTestId('domains-popover')
@@ -99,6 +106,7 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
   await expect(area(page, OPS)).toHaveAttribute('data-home', 'true')
   await expect(area(page, OPS).locator('.scene-area-label')).toHaveText('Ops')
   await expect(area(page, CRM).locator('.scene-area-label')).toHaveText('Crm')
+  await expect(area(page, CRM)).not.toHaveAttribute('data-reached', 'true')
   await expect(sceneBox(page, of(CRM, 'Invoice'))).toBeVisible()
   await expect(sceneBox(page, of(CRM, 'Invoice'))).not.toHaveAttribute('data-muted', 'true')
   expect(await apart(page, `[data-area-id="area.${OPS}"]`, `[data-area-id="area.${CRM}"]`)).toBe(
@@ -166,10 +174,10 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
   await expect(area(page, CRM)).toBeVisible()
   expect((await layout()).domains).toEqual({ structure: { [CRM]: 'whole' } })
 
-  // reached again, Crm is its frame of what Ops reaches
+  // reached again, Crm is its quiet area of what Ops reaches
   await draw(page, CRM, 'reached')
-  await expect(sceneCanvas(page).locator('.scene-area')).toHaveCount(1)
-  await expect(area(page, CRM)).toHaveCount(0)
+  await expect(sceneCanvas(page).locator('.scene-area:not([data-reached])')).toHaveCount(1)
+  await expect(area(page, CRM)).toHaveAttribute('data-reached', 'true')
   await expect(sceneBox(page, of(CRM, 'Invoice'))).toHaveCount(0)
   await expect.poll(async () => (await layout()).domains).toBeUndefined()
 })

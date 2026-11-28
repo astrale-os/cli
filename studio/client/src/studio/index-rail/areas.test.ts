@@ -8,6 +8,8 @@ import {
   PEER,
   peerBundle,
   peerClass,
+  SHELL,
+  shellClass,
   whole,
 } from '../lenses/__tests__/several-domains'
 import { composeStructure, NO_COMPOSITION, projectStructure } from '../lenses/structure'
@@ -26,10 +28,17 @@ function byArea(rows: readonly IndexRow[]) {
 }
 
 describe('the Index of a canvas of one Domain', () => {
-  test('lists the Domain as its one area, its modules and Classes under it', () => {
+  test('lists the Domain first, its modules and Classes under it, then each Domain it reaches', () => {
     const rows = indexRows(projectStructure(homeBundle(), {}), ALL, new Set())
-    expect(rows.filter((row) => row.type === 'area').map((row) => row.id)).toEqual([`area.${HOME}`])
+    expect(rows.filter((row) => row.type === 'area').map((row) => row.id)).toEqual([
+      `area.${HOME}`,
+      `area.${PEER}`,
+      `area.${SHELL}`,
+    ])
     expect(rows[0]).toMatchObject({ type: 'area', home: true, origin: HOME })
+    // a Class reached is listed under its own Domain
+    const listed = new Map(byArea(rows))
+    expect(listed.get(`area.${SHELL}`)).toEqual([shellClass('Identity')])
     expect(rows).toEqual(
       indexRows(composeStructure(homeBundle(), {}, NO_COMPOSITION), ALL, new Set()),
     )
@@ -40,7 +49,9 @@ describe('the Index of a canvas of several Domains', () => {
   test('lists one top group per Domain, the open one first, each named and versioned', () => {
     const rows = indexRows(composed(), ALL, new Set())
     const areas = rows.filter((row) => row.type === 'area')
-    expect(areas).toEqual([
+    // the Domains drawn whole, then the one they reach
+    expect(areas.map((row) => row.id)).toEqual([`area.${HOME}`, `area.${PEER}`, `area.${SHELL}`])
+    expect(areas.slice(0, 2)).toEqual([
       expect.objectContaining({
         id: `area.${HOME}`,
         label: 'Home',
@@ -89,7 +100,8 @@ describe('the Index of a canvas of several Domains', () => {
     const rows = indexRows(composed(), ALL, shut)
     const peer = rows.findIndex((row) => row.id === `area.${PEER}`)
     expect(rows[peer]).toMatchObject({ type: 'area', collapsed: true })
-    expect(rows.slice(peer + 1)).toEqual([])
+    // nothing of it is listed: the next row is the next Domain's
+    expect(rows[peer + 1]).toMatchObject({ type: 'area', id: `area.${SHELL}` })
     const found = indexRows(composed(), { query: 'label', hidden: new Set() }, shut)
     expect(found.some((row) => row.id === peerClass('Label'))).toBe(true)
   })

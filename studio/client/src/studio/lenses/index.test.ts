@@ -46,17 +46,20 @@ describe('the Scene of a lens', () => {
       if (!lens.project) continue
       const options = optionsOf(lens, undefined)
       const alone = sceneOf(lens, open(), options)
-      // a lens that draws something frames it as the open Domain: one area, everything inside it
+      // a lens that draws something frames it as the open Domain; a Domain it reaches into is a
+      // quiet area of its own beside it, never one drawn whole
       if (alone!.nodes.length > 0) {
-        expect(alone?.areas?.map((area) => [area.origin, area.home])).toEqual([
-          [open().ir!.domain, true],
-        ])
-        expect(alone?.nodes.every((node) => node.area === alone.areas![0]!.id)).toBe(true)
+        const [home, ...others] = alone!.areas!
+        expect([home!.origin, home!.home]).toEqual([open().ir!.domain, true])
+        expect(others.every((area) => area.reached === true)).toBe(true)
+        const framed = new Set(alone!.areas!.map((area) => area.id))
+        expect(alone?.nodes.every((node) => framed.has(node.area!))).toBe(true)
       } else expect(alone?.areas).toBeUndefined()
       expect(alone).toEqual(inHomeArea(lens.project(open(), options)!, open()))
       expect(sceneOf(lens, open(), options, undefined, undefined, NO_COMPOSITION)).toEqual(alone)
       const composed = sceneOf(lens, open(), options, undefined, undefined, composition)
-      if (lens.id === 'structure') expect(composed?.areas).toHaveLength(2)
+      if (lens.id === 'structure')
+        expect(composed?.areas?.filter((area) => !area.reached)).toHaveLength(2)
       else expect(composed).toEqual(alone)
     }
   })

@@ -102,18 +102,17 @@ test('a Domain takes a comment from its crumb, and another Domain’s frame from
       page.getByRole('button', { name: `Comments on domain.${ACTIVE.origin}` }),
     ).toBeVisible()
 
-    // ── a frame drawing another Domain's Classes, filed with the Domain being read ──
+    // ── the area drawing another Domain's Classes, filed with the Domain being read ──
     const payments = 'domain.payments.studio-demo.astrale.ai'
-    const label = await middle(page, `[data-region-id="${payments}"] .scene-region-label`, 'start')
+    const frame = '[data-area-id="area.payments.studio-demo.astrale.ai"]'
+    const label = await middle(page, `${frame} .scene-area-label`, 'start')
     expect(await pointAt(page, label.x, label.y)).toBe(payments)
     await page.mouse.click(label.x, label.y)
     expect(await submit(page, 'the payments side of things', made)).toEqual({
       domainId: ACTIVE.id,
       anchorRefs: [{ ref: payments, kind: 'section' }],
     })
-    await expect(
-      sceneCanvas(page).locator(`[data-region-id="${payments}"] button[title="View comments"]`),
-    ).toBeVisible()
+    await expect(sceneCanvas(page).locator(`${frame} button[title="View comments"]`)).toBeVisible()
 
     // ── the other Domain of the Workspace, from its own crumb ──
     const domain = page.getByTestId('level-domain')

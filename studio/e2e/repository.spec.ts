@@ -152,8 +152,9 @@ test('another folder is opened from the selector: the Studio reads its Domains f
       'data-repository-root',
       `${here}/peer`,
     )
-    // the folder left is the first of the recent ones
-    const back = folder(page).locator(`[data-recent-folder="${here}"]`)
+    // the folder left leads the recent ones
+    const back = folder(page).locator('[data-recent-folder]').first()
+    await expect(back).toHaveAttribute('data-recent-folder', here)
     await expect(back).toContainText('fixture')
     // the Studio's own state is the folder's: a page that read the other folder saves nothing here
     const opened = await stateOf()

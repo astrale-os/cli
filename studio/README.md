@@ -79,7 +79,7 @@ read through **lenses**, a dataset through the Data level's **tabs**; a digit pi
 Wherever a Domain is named — the header, the frame around its Schema, the Index — its name stands
 beside its icon: the one its Schema declares (`defineSchema`'s `icon`), else a filler of the same
 size. On every lens the canvas frames what it draws as the open Domain: one area, named and
-versioned; on Structure, a Domain drawn whole stands in an area of its own beside it.
+versioned; on Structure, every other Domain drawn stands in an area of its own beside it.
 
 The header's top-left says where the Studio reads, one meaning per element:
 
@@ -145,7 +145,9 @@ Workspace and each Domain outside it the open one depends on (the Kernel, Shell)
 Domain is drawn one of three ways:
 
 - **Hidden**: none of its Classes; each relationship that reaches it ends on one card for it.
-- **Reached**, the default: the Classes the open Domain's relationships accept, quiet, in its frame.
+- **Reached**, the default: the Classes the Domains drawn accept at their relationships' ends,
+  quiet, in that Domain's own area — outside the open Domain's, one per Domain however many
+  Domains reach it, named with the Domain's icon (the Kernel's own mark for the Kernel).
 - **Whole**: every Class it declares, in an area of its own beside the open Domain's. Only a
   Domain whose Schema the Studio reads (a Workspace Domain, the Kernel) can be drawn whole: the
   Classes the open Domain imports never stand in for one.

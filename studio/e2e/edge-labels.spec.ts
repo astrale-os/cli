@@ -85,11 +85,16 @@ test('relationship names keep clear of each other and of the cards, and the sele
   page.on('pageerror', (error) => pageErrors.push(error.message))
   await openSchema(page)
 
-  // fitted, the names would be unreadable: none is drawn
-  await expect(sceneCanvas(page).locator('.scene-labels .scene-label')).toHaveCount(0)
+  // from afar, the names would be unreadable: none is drawn
+  const zoomOut = sceneCanvas(page).locator('[data-canvas-chrome] button[aria-label="Zoom out"]')
   const zoomIn = sceneCanvas(page).locator('[data-canvas-chrome] button[aria-label="Zoom in"]')
   const labels = sceneCanvas(page).locator('.scene-labels .scene-label')
-  for (let step = 0; step < 4 && (await labels.count()) < 4; step++) {
+  await expect(async () => {
+    if ((await sceneCanvas(page).getAttribute('data-tier')) !== 'far') await zoomOut.click()
+    await expect(sceneCanvas(page)).toHaveAttribute('data-tier', 'far', { timeout: 500 })
+  }).toPass()
+  await expect(labels).toHaveCount(0)
+  for (let step = 0; step < 10 && (await labels.count()) < 4; step++) {
     await zoomIn.click()
     await page.waitForTimeout(300)
   }
@@ -106,8 +111,11 @@ test('relationship names keep clear of each other and of the cards, and the sele
   const selected = sceneCanvas(page).locator('.scene-label[data-selected]', {
     hasText: 'SubscribedTo',
   })
-  // Framed whole, its two ends lie far apart: far, no other name is drawn, but its own is.
-  await expect(sceneCanvas(page)).toHaveAttribute('data-tier', 'far')
+  // From afar, no other name is drawn, but its own is.
+  await expect(async () => {
+    if ((await sceneCanvas(page).getAttribute('data-tier')) !== 'far') await zoomOut.click()
+    await expect(sceneCanvas(page)).toHaveAttribute('data-tier', 'far', { timeout: 500 })
+  }).toPass()
   await expect(selected).toBeVisible()
   await expect(selected).toHaveAttribute('data-emphasis', 'lit')
   await expect(sceneCanvas(page).locator('.scene-label:not([data-selected])')).toHaveCount(0)

@@ -51,6 +51,7 @@ import {
 } from '../../schema-studio/inheritance'
 import { moduleHues, moduleLabel, moduleOfMember } from '../../schema-studio/modules'
 import { domainIconOf } from '../domain-icon'
+import { domainName } from '../workspace/words'
 import { type Lifetime, lifetimesOf } from './lifetimes'
 
 export const STRUCTURE_OPTIONS: LensOption[] = [
@@ -275,6 +276,8 @@ interface Part {
   links: SceneLink[]
   groups: SceneGroup[]
   folded: SceneFold[]
+  /** the Classes of other Domains it drew as reached: each one's id, and its Domain's origin */
+  reached: Map<string, string>
 }
 
 /** One Domain's Structure as one part of the canvas: the open Domain's, or one drawn whole. */
@@ -306,8 +309,8 @@ function projectPart(
   const localIds = new Set(drawnLocal.map(({ name }) => classTarget(own(name), home)))
 
   // Every Class an end accepts is drawn: in its own Domain's area, else as a reached Class in
-  // its Domain's frame, else — its Domain hidden — as that Domain's one node. Never a whole
-  // imported Domain.
+  // its Domain's own quiet area, outside this one, else — its Domain hidden — as that Domain's
+  // one node. Never a whole imported Domain.
   const foreign = new Map<string, { ref: IrClassRef; member?: IrClass }>()
   const standIns = new Set<string>()
   const nodeFor = (ref: IrClassRef): string | undefined => {
@@ -405,10 +408,10 @@ function projectPart(
       parents: member.extendsRefs ?? [],
       group: groupOf(module).group,
     })),
-    ...[...foreign].map(([id, { ref, member }]) => ({
+    ...[...foreign].map(([id, { member }]) => ({
       id,
       parents: member?.extendsRefs ?? [],
-      group: inPart(`domain.${ref.origin}`),
+      group: undefined,
     })),
   ]
   for (const child of children) {
@@ -459,19 +462,15 @@ function projectPart(
     }
   })
 
+  const reached = new Map<string, string>()
   for (const [id, { ref, member }] of foreign) {
-    const group = inPart(`domain.${ref.origin}`)
-    if (!groups.some((candidate) => candidate.id === group)) {
-      groups.push({ id: group, label: originShort(ref.origin) })
-    }
+    reached.set(id, ref.origin)
     const parents = member?.extendsRefs ?? []
     nodes.push({
       id,
       kind: isKernelClass(ref) ? 'kernel class' : 'imported class',
       shape: 'card',
       label: ref.name,
-      sublabel: originShort(ref.origin),
-      group,
       ...classIcon(bundle, ref, member),
       tone: 'muted',
       // A Kernel base says what it is itself: `Identity` is an identity.
@@ -509,7 +508,7 @@ function projectPart(
       })
     }
   }
-  return { nodes, links, groups, folded }
+  return { nodes, links, groups, folded, reached }
 }
 
 /** The hues Domains' areas wear: far apart, so two frames side by side never read as one. */
@@ -569,9 +568,36 @@ export function inHomeArea(scene: Scene, bundle: StudioSchemaBundle, name?: Area
 }
 
 /**
+ * The quiet area of a Domain the Domains drawn reach into: named as every Domain's area is, marked
+ * with the icon the Schemas read know of it, holding the Classes reached. Its comments are filed with the open
+ * Domain, which is the one that reaches.
+ */
+function reachedArea(sources: readonly StudioSchemaBundle[], origin: string): SceneArea {
+  const known = <T>(read: (bundle: StudioSchemaBundle, origin: string) => T | undefined) => {
+    for (const source of sources) {
+      const value = read(source, origin)
+      if (value !== undefined) return value
+    }
+    return undefined
+  }
+  const icon = known(domainIconOf)
+  return {
+    id: areaId(origin),
+    origin,
+    domainId: sources[0]!.domainId,
+    label: domainName(origin),
+    ...(icon ? { icon } : {}),
+    reached: true,
+    // its frame is neutral: a hue is a Domain drawn whole's
+    hue: 0,
+  }
+}
+
+/**
  * The open Domain's Structure, in its own area, with each other Domain drawn as `composition`
- * says: one drawn whole in an area of its own beside it, one reached as the Classes the open
- * Domain's relationships accept, inside the open Domain's area.
+ * says: one drawn whole in an area of its own beside it; one reached as the Classes the Domains
+ * drawn accept at their relationships' ends, in a quiet area of its own, outside every other and
+ * shared by all of them.
  */
 export function composeStructure(
   bundle: StudioSchemaBundle,
@@ -668,9 +694,23 @@ export function composeStructure(
       }
     }),
   ]
+  // A Domain reached is an area of its own, after those drawn whole: the Kernel, which every
+  // Domain builds on, last. Each Class reached stands there once, whichever Domain reaches it.
+  const reached = new Map(parts.flatMap((part) => [...part.reached]))
+  const reachedOrigins = [...new Set(reached.values())].sort(
+    (left, right) =>
+      Number(left === KERNEL_ORIGIN) - Number(right === KERNEL_ORIGIN) || left.localeCompare(right),
+  )
+  const drawnAreas = areas.length
+  areas.push(...reachedOrigins.map((origin) => reachedArea(sources, origin)))
   const inArea = <T extends object>(items: T[], index: number): T[] =>
     items.map((item) => ({ ...item, area: areas[index]!.id }))
-  const nodes = parts.flatMap((part, index) => inArea(part.nodes, index))
+  const nodes = parts.flatMap((part, index) =>
+    part.nodes.map((node) => ({
+      ...node,
+      area: reached.has(node.id) ? areaId(reached.get(node.id)!) : areas[index]!.id,
+    })),
+  )
 
   return {
     key: [
@@ -681,10 +721,15 @@ export function composeStructure(
       // every other Domain is drawn as reached unless the composition says otherwise
       'dependencies',
       ...hidden.map((origin) => `hidden=${origin}`),
-      ...areas.map(
-        (area, index) =>
-          `area=${area.origin}@${sources[index]!.renderFingerprint}@${area.label}@${area.version ?? ''}@${area.icon ? 'icon' : ''}`,
-      ),
+      ...areas
+        .slice(0, drawnAreas)
+        .map(
+          (area, index) =>
+            `area=${area.origin}@${sources[index]!.renderFingerprint}@${area.label}@${area.version ?? ''}@${area.icon ? 'icon' : ''}`,
+        ),
+      ...areas
+        .slice(drawnAreas)
+        .map((area) => `reached=${area.origin}@${area.label}@${area.icon ? 'icon' : ''}`),
     ].join(':'),
     nodes,
     links: parts.flatMap((part, index) => inArea(part.links, index)),

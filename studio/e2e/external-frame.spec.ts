@@ -10,13 +10,13 @@ import {
 } from './test'
 
 /**
- * The frame that holds another Domain's Classes is furniture you move: grab it by its name and
- * drag it, and its Classes travel with it, keeping their places inside it. Cards it lands on make
- * room. Where it is dropped is where it stays, across a reload included. Moving it selects
- * nothing.
+ * The area that holds another Domain's Classes, outside the open Domain's, is furniture you move:
+ * grab it by its name and drag it, and its Classes travel with it, keeping their places inside
+ * it. What it lands on makes room. Where it is dropped is where it stays, across a reload
+ * included. Moving it selects nothing.
  */
 
-const FRAME = 'domain.payments.studio-demo.astrale.ai'
+const FRAME = 'area.payments.studio-demo.astrale.ai'
 const MEMBERS = [
   'class.payments.studio-demo.astrale.ai:class.PaymentProcessor',
   'class.payments.studio-demo.astrale.ai:class.Payout',
@@ -29,16 +29,17 @@ const worldOf = (page: Page, id: string) =>
     return { x: Math.round(transform.m41), y: Math.round(transform.m42) }
   })
 
-test('a frame of another Domain drags as one by its name, and stays where it is dropped', async ({
+test('the area of another Domain drags as one by its name, and stays where it is dropped', async ({
   page,
   request,
 }) => {
   await openSchema(page)
-  const frame = sceneCanvas(page).locator(`[data-region-id="${FRAME}"]`)
+  const frame = sceneCanvas(page).locator(`.scene-area[data-area-id="${FRAME}"]`)
   await expect(frame).toBeVisible()
+  await expect(frame).toHaveAttribute('data-reached', 'true')
   const before = await Promise.all(MEMBERS.map((id) => worldOf(page, id)))
 
-  const label = (await frame.locator('.scene-region-label').boundingBox())!
+  const label = (await frame.locator('.scene-area-label').boundingBox())!
   const grab = { x: label.x + 5, y: label.y + label.height / 2 }
   // towards the middle of the canvas, so the drop stays on it
   await page.mouse.move(grab.x, grab.y)

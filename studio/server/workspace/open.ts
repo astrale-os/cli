@@ -169,6 +169,8 @@ export async function openWorkspace(path: string, boot: Boot = bootDomain): Prom
     }
     // a Domain kept from the folder left is listed where this folder's scan finds it
     arrangeDomains(found.map((domain) => domain.id))
+    // the folder left is a recent one too, whatever was kept of it before
+    rememberFolder(resolve(workspaceRoot()))
     initWorkspaceRoot(root)
     rememberFolder(root)
     retargetStudioRuntime(target)

@@ -4,7 +4,8 @@
  *
  * - A line leaves and enters by the sides its two ends face each other with: left and right
  *   while there is room across between them, else top and bottom; ends that overlap are
- *   joined round their right.
+ *   joined round their right. Where a box stands between two ends and no turn clears it, both
+ *   ends leave by the same side and the line passes round it, if that way is clear.
  * - It runs straight where the two sides face each other level, else turns twice, its
  *   middle run moved clear of other boxes where the room between the ends allows.
  * - Lines that share a side of a box meet it apart, in the order of where they come from.
@@ -120,6 +121,48 @@ function route(
   ).map(flip)
 }
 
+/**
+ * The sides a line leaves `a` and enters `b` by, clear of other boxes where a way is: the sides
+ * the two face each other with, unless a box stands between them and the line can pass round it —
+ * both ends then leave by the same side, the line running beside what stood in its way.
+ */
+function clearSides(
+  a: Rect,
+  b: Rect,
+  fromJunction: boolean,
+  toJunction: boolean,
+  obstacles: readonly Rect[],
+): [Side, Side] {
+  const facing = sidesOf(a, b)
+  const passes = ([fromSide, toSide]: [Side, Side]) => {
+    const middle = (rect: Rect, side: Side, junction: boolean) => {
+      const [low, high] = stretch(rect, side, junction)
+      return portAt(rect, side, (low + high) / 2)
+    }
+    return clear(
+      route(
+        middle(a, fromSide, fromJunction),
+        fromSide,
+        middle(b, toSide, toJunction),
+        toSide,
+        obstacles,
+      ),
+      obstacles,
+    )
+  }
+  if (facing[0] === facing[1] || passes(facing)) return facing
+  const round: [Side, Side][] = across(facing[0])
+    ? [
+        ['bottom', 'bottom'],
+        ['top', 'top'],
+      ]
+    : [
+        ['right', 'right'],
+        ['left', 'left'],
+      ]
+  return round.find(passes) ?? facing
+}
+
 interface End {
   line: string
   box: string
@@ -139,11 +182,22 @@ export function routeLines(
     const end = { line, box, side, toward: across(side) ? centre(other).y : centre(other).x }
     ends.set(key, [...(ends.get(key) ?? []), end])
   }
+  const grown = [...boxes].map(([id, rect]): [string, Rect] => [
+    id,
+    {
+      x: rect.x - CLEARANCE,
+      y: rect.y - CLEARANCE,
+      width: rect.width + CLEARANCE * 2,
+      height: rect.height + CLEARANCE * 2,
+    },
+  ])
+  const obstaclesOf = (line: Line) =>
+    grown.flatMap(([id, rect]) => (id === line.from || id === line.to ? [] : [rect]))
   for (const line of lines) {
     const a = boxes.get(line.from)
     const b = boxes.get(line.to)
     if (!a || !b || line.from === line.to) continue
-    const pair = sidesOf(a, b)
+    const pair = clearSides(a, b, isJunction(line.from), isJunction(line.to), obstaclesOf(line))
     sides.set(line.id, pair)
     meet(line.id, line.from, pair[0], b)
     meet(line.id, line.to, pair[1], a)
@@ -164,15 +218,6 @@ export function routeLines(
     if (group.length === 1) alone.add(`${end.line}|${key}`)
   }
 
-  const grown = [...boxes].map(([id, rect]): [string, Rect] => [
-    id,
-    {
-      x: rect.x - CLEARANCE,
-      y: rect.y - CLEARANCE,
-      width: rect.width + CLEARANCE * 2,
-      height: rect.height + CLEARANCE * 2,
-    },
-  ])
   const routes = new Map<string, Point[]>()
   for (const line of lines) {
     const pair = sides.get(line.id)
@@ -192,12 +237,15 @@ export function routeLines(
       const high = Math.min(fromHigh, toHigh)
       if (low <= high) fromAt = toAt = (low + high) / 2
     }
-    const obstacles = grown.flatMap(([id, rect]) =>
-      id === line.from || id === line.to ? [] : [rect],
-    )
     routes.set(
       line.id,
-      route(portAt(a, fromSide, fromAt), fromSide, portAt(b, toSide, toAt), toSide, obstacles),
+      route(
+        portAt(a, fromSide, fromAt),
+        fromSide,
+        portAt(b, toSide, toAt),
+        toSide,
+        obstaclesOf(line),
+      ),
     )
   }
   return routes
