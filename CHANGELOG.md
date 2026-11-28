@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.182](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.181...cli/v1.0.0-beta.182) (2026-11-28)
+
+
+### Bug Fixes
+
+* **lib:** retry owner activation while Admin reports it unavailable ([#839](https://github.com/astrale-os/cli/issues/839)) ([0c75c38](https://github.com/astrale-os/cli/commit/0c75c38f2f2ac0156cbb80d928152c71c02ee74e))
+* **studio:** read a Domain with a View from its cache ([#836](https://github.com/astrale-os/cli/issues/836)) ([84231f0](https://github.com/astrale-os/cli/commit/84231f00bdf5643e76207b039d4905d839c7715c))
+
 ## [1.0.0-beta.181](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.180...cli/v1.0.0-beta.181) (2026-11-26)
 
 
