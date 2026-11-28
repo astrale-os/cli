@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.185](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.184...cli/v1.0.0-beta.185) (2026-11-28)
+
+
+### Bug Fixes
+
+* **commands:** probe the Shell before choosing the instance invite path ([#845](https://github.com/astrale-os/cli/issues/845)) ([c4587f6](https://github.com/astrale-os/cli/commit/c4587f6de1084448993c04aebc39c674f8ae02f5))
+
 ## [1.0.0-beta.184](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.183...cli/v1.0.0-beta.184) (2026-11-28)
 
 
