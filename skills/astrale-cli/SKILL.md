@@ -249,14 +249,19 @@ astrale get @self -i development --as development-root --json
 
 Invitations:
 
-- `instance invite <instance> <email> [--profile member|admin] [--name <name>]` invites through
+- `instance invite <instance> <email> [--profile member|admin] [--name <name>] [--expires-in-days <1-30>]` invites through
   the Instance's own Shell, as the selected identity: `User.create` finds or creates the account
   of the email, the account receives `workspace.member` (or `workspace.admin`), then
   `Invitation.send` records the invitation and has Admin email it. The caller needs an account in
   the Instance holding `workspace.admin` (`user.writer`); the creator has it from owner
   activation, anyone else asks the creator or an administrator (`INVITATION_NOT_ALLOWED`). It
   returns once the run started: the invitation stays `pending` until the first sign-in, and expires
-  after 7 days; inviting the same email again resends it. Admin Fleet authority is not involved.
+  after 7 days, or after `--expires-in-days` days (sent to `Invitation.send` as `expiresInDays`
+  only when given). Inviting the same email again resends it; with the flag the invitation takes
+  that lifetime, without it keeps its own. A Shell older than the field refuses the flag
+  (`EXPIRES_IN_DAYS_UNSUPPORTED`): retry without it. If `Invitation.send` could not start
+  (`INVITATION_SEND_UNAVAILABLE`), the account is already in place and running the same command
+  again finishes the invitation. Admin Fleet authority is not involved.
 - `instance invitation status|reconcile` read only invitations sent through Admin's legacy
   `Instance.inviteUser`, not those `instance invite` sends now.
 - `instance invitation status <id>`: one read-only observation of the exact Invitation. `user` is

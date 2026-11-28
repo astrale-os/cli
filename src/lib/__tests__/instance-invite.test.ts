@@ -9,6 +9,7 @@ import { AstraleError } from '../../errors'
 import {
   inviteThroughShell,
   inviteToInstance,
+  parseExpiresInDays,
   SHELL_INVITATION_SEND,
   SHELL_USER_CREATE,
 } from '../instance/invite'
@@ -26,7 +27,11 @@ interface Fixture {
   readonly created?: unknown
   readonly held?: readonly NodeId[]
   readonly sent?: unknown
-  readonly refuse?: { readonly step: 'create' | 'grant' | 'send'; readonly code: number }
+  readonly refuse?: {
+    readonly step: 'create' | 'grant' | 'send'
+    readonly code: number
+    readonly data?: ConstructorParameters<typeof ResponseError>[3]
+  }
 }
 
 function fixture(input: Fixture = {}) {
@@ -38,6 +43,7 @@ function fixture(input: Fixture = {}) {
         input.refuse.code as ConstructorParameters<typeof ResponseError>[0],
         'Refused by the Kernel.',
         INVOCATION,
+        input.refuse.data,
       )
     }
   }
@@ -78,6 +84,18 @@ function fixture(input: Fixture = {}) {
   } as unknown as Pick<ConnectionContext, 'graph'>
   return { shell, caller, calls, mutations }
 }
+
+describe('--expires-in-days', () => {
+  test('reads a whole number of days from 1 to 30', () => {
+    expect(parseExpiresInDays(undefined)).toBeUndefined()
+    expect(parseExpiresInDays('1')).toBe(1)
+    expect(parseExpiresInDays('30')).toBe(30)
+  })
+
+  test.each(['0', '31', '07', '1.5', '-3', 'seven', ''])('refuses %p', (raw) => {
+    expect(() => parseExpiresInDays(raw)).toThrow(AstraleError)
+  })
+})
 
 describe('instance invite through the Instance Shell', () => {
   test('creates the account, grants member and starts Invitation.send', async () => {
@@ -179,6 +197,81 @@ describe('instance invite through the Instance Shell', () => {
     await expect(
       inviteThroughShell(shell, caller, { email: 'person@example.com', profile: 'member' }),
     ).rejects.toBeInstanceOf(ResponseError)
+  })
+
+  test('sends expiresInDays only when it is given', async () => {
+    const given = fixture()
+    const invitation = await inviteThroughShell(given.shell, given.caller, {
+      email: 'person@example.com',
+      profile: 'member',
+      expiresInDays: 14,
+    })
+    expect(given.calls[1]).toEqual({
+      target: SHELL_INVITATION_SEND.raw,
+      input: { user: USER, expiresInDays: 14 },
+    })
+    expect(invitation.expiresInDays).toBe(14)
+
+    const absent = fixture()
+    const plain = await inviteThroughShell(absent.shell, absent.caller, {
+      email: 'person@example.com',
+      profile: 'member',
+    })
+    expect(absent.calls[1]?.input).toEqual({ user: USER })
+    expect('expiresInDays' in plain).toBe(false)
+  })
+
+  const unknownField = {
+    code: 'FUNCTION_INPUT_INVALID',
+    details: {
+      issues: [
+        {
+          code: 'VALUE_SCHEMA_INSTANCE_INVALID',
+          path: '/expiresInDays',
+          message:
+            'Value does not satisfy its complete V1 schema at false: The false schema rejects every value.',
+        },
+      ],
+    },
+  }
+
+  test('says when the Shell does not know expiresInDays, rather than dropping it', async () => {
+    const { shell, caller } = fixture({ refuse: { step: 'send', code: 1003, data: unknownField } })
+    const failure = await inviteThroughShell(shell, caller, {
+      email: 'person@example.com',
+      profile: 'member',
+      expiresInDays: 14,
+    }).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(AstraleError)
+    expect((failure as AstraleError).code).toBe('EXPIRES_IN_DAYS_UNSUPPORTED')
+    expect((failure as AstraleError).message).toBe(
+      "This Instance's Shell does not support --expires-in-days yet; retry without it.",
+    )
+  })
+
+  test('passes an input refusal through when expiresInDays was not sent', async () => {
+    const { shell, caller } = fixture({ refuse: { step: 'send', code: 1003, data: unknownField } })
+    await expect(
+      inviteThroughShell(shell, caller, { email: 'person@example.com', profile: 'member' }),
+    ).rejects.toBeInstanceOf(ResponseError)
+  })
+
+  test('says a re-run finishes an invitation whose workflow endpoint was unavailable', async () => {
+    const { shell, caller } = fixture({
+      refuse: {
+        step: 'send',
+        code: 5001,
+        data: { code: 'WORKFLOW_ENDPOINT_UNAVAILABLE', details: {} },
+      },
+    })
+    const failure = await inviteThroughShell(shell, caller, {
+      email: 'person@example.com',
+      profile: 'member',
+    }).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(AstraleError)
+    expect((failure as AstraleError).code).toBe('INVITATION_SEND_UNAVAILABLE')
+    expect((failure as AstraleError).message).toContain('person@example.com is ready')
+    expect((failure as AstraleError).hint).toContain('Run the same command again')
   })
 
   test('refuses an account that is not an exact Node', async () => {

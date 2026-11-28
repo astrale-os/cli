@@ -53,12 +53,40 @@ const ACCESS_DENIED = 2004
 /** Bounds the read of the account's Roles: an account holds a handful. */
 const MAXIMUM_ROLE_PAGES = 10
 const ROLE_PAGE_SIZE = 100
+/** The Kernel refuses an input outside its Function's contract with this reason. */
+const FUNCTION_INPUT_INVALID = 'FUNCTION_INPUT_INVALID'
+/** The Kernel could not reach the Shell workflow endpoint (`BACKEND_UNAVAILABLE`, 5001). */
+const BACKEND_UNAVAILABLE = 5001
+const WORKFLOW_ENDPOINT_UNAVAILABLE = 'WORKFLOW_ENDPOINT_UNAVAILABLE'
+
+/** `Invitation.send`'s `expiresInDays` bounds, the ones WorkOS admits; the Shell applies 7 when absent. */
+export const MINIMUM_EXPIRES_IN_DAYS = 1
+export const MAXIMUM_EXPIRES_IN_DAYS = 30
+
+/** Read `--expires-in-days`: a whole number of days within the bounds `Invitation.send` admits. */
+export function parseExpiresInDays(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined
+  const value = /^[1-9][0-9]*$/u.test(raw) ? Number(raw) : Number.NaN
+  if (
+    !Number.isSafeInteger(value) ||
+    value < MINIMUM_EXPIRES_IN_DAYS ||
+    value > MAXIMUM_EXPIRES_IN_DAYS
+  ) {
+    throw new AstraleError(
+      'INVALID_FLAG',
+      `Invalid --expires-in-days value "${raw}": expected a whole number of days from ${MINIMUM_EXPIRES_IN_DAYS} to ${MAXIMUM_EXPIRES_IN_DAYS}.`,
+    )
+  }
+  return value
+}
 
 export interface InstanceInvitationRequest {
   readonly email: string
   readonly profile: InvitationProfile
   /** The account's displayed name when it is created; the email by default. */
   readonly name?: string
+  /** How long the invitation waits for the first sign-in; sent only when given (the Shell's 7 otherwise). */
+  readonly expiresInDays?: number
 }
 
 export interface InstanceInvitation {
@@ -71,6 +99,8 @@ export interface InstanceInvitation {
   readonly profile: InvitationProfile
   /** Whether this command gave the profile; false when the account already held it. */
   readonly granted: boolean
+  /** The lifetime asked with `--expires-in-days`; absent when the Shell applies its default. */
+  readonly expiresInDays?: number
   /** `pending` while the run waits for the first sign-in; `accepted` when no link was needed. */
   readonly status: string
   /** The durable `Invitation.send` run, absent when it answered at once. */
@@ -96,7 +126,14 @@ export async function inviteThroughShell(
       ),
     )
     const granted = await grantProfile(caller, created.user, request.profile)
-    const result = await shell.session.dispatch(call(SHELL_INVITATION_SEND, { user: created.user }))
+    const result = await sendingInvitation(request, () =>
+      shell.session.dispatch(
+        call(SHELL_INVITATION_SEND, {
+          user: created.user,
+          ...(request.expiresInDays === undefined ? {} : { expiresInDays: request.expiresInDays }),
+        }),
+      ),
+    )
     const base = {
       instance: shell.target.slug ?? shell.target.url,
       email: request.email,
@@ -104,6 +141,7 @@ export async function inviteThroughShell(
       created: created.created,
       profile: request.profile,
       granted,
+      ...(request.expiresInDays === undefined ? {} : { expiresInDays: request.expiresInDays }),
     }
     if (result.kind === 'execution') {
       return Object.freeze({
@@ -185,6 +223,56 @@ function invitationStatus(output: unknown): string {
   const status = (output as { readonly status?: unknown } | null)?.status
   if (typeof status !== 'string') throw new TypeError('Shell Invitation.send answered no status.')
   return status
+}
+
+/**
+ * `Invitation.send` runs once the account exists and holds its profile, so a failure here says what
+ * already happened. A Shell older than `expiresInDays` has a strict input that refuses the field: the
+ * CLI says so rather than dropping the lifetime the caller asked for.
+ */
+async function sendingInvitation<Value>(
+  request: InstanceInvitationRequest,
+  send: () => Promise<Value>,
+): Promise<Value> {
+  try {
+    return await send()
+  } catch (cause) {
+    if (!(cause instanceof ResponseError)) throw cause
+    if (request.expiresInDays !== undefined && refusesExpiresInDays(cause)) {
+      throw new AstraleError(
+        'EXPIRES_IN_DAYS_UNSUPPORTED',
+        "This Instance's Shell does not support --expires-in-days yet; retry without it.",
+        'The account and its profile are in place: the same command without --expires-in-days sends the invitation with the default 7 days.',
+        { cause },
+      )
+    }
+    if (
+      cause.code === BACKEND_UNAVAILABLE ||
+      cause.reason?.code === WORKFLOW_ENDPOINT_UNAVAILABLE
+    ) {
+      throw new AstraleError(
+        'INVITATION_SEND_UNAVAILABLE',
+        `The account of ${request.email} is ready in the Instance, but its Shell could not start the invitation.`,
+        'Run the same command again: it keeps the account and its profile and finishes the invitation.',
+        { cause },
+      )
+    }
+    throw cause
+  }
+}
+
+function refusesExpiresInDays(error: ResponseError): boolean {
+  if (error.reason?.code !== FUNCTION_INPUT_INVALID) return false
+  const issues = (error.reason.details as { readonly issues?: unknown } | undefined)?.issues
+  return (
+    Array.isArray(issues) &&
+    issues.some(
+      (issue) =>
+        typeof issue === 'object' &&
+        issue !== null &&
+        (issue as { readonly path?: unknown }).path === '/expiresInDays',
+    )
+  )
 }
 
 /** A Kernel refusal of the caller's authority becomes what the caller can do about it. */
