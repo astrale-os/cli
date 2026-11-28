@@ -249,10 +249,16 @@ astrale get @self -i development --as development-root --json
 
 Invitations:
 
-- `instance invite` needs authority to manage that exact Instance, grants only Instance member
-  access and returns the durable Invitation at once. WorkOS acceptance grants nothing: when the
-  recipient signs in from the invitation link, Admin registers the child Shell user with the
-  recipient's own credential, then adds Instance membership.
+- `instance invite <instance> <email> [--profile member|admin] [--name <name>]` invites through
+  the Instance's own Shell, as the selected identity: `User.create` finds or creates the account
+  of the email, the account receives `workspace.member` (or `workspace.admin`), then
+  `Invitation.send` records the invitation and has Admin email it. The caller needs an account in
+  the Instance holding `workspace.admin` (`user.writer`); the creator has it from owner
+  activation, anyone else asks the creator or an administrator (`INVITATION_NOT_ALLOWED`). It
+  returns once the run started: the invitation stays `pending` until the first sign-in, and expires
+  after 7 days; inviting the same email again resends it. Admin Fleet authority is not involved.
+- `instance invitation status|reconcile` read only invitations sent through Admin's legacy
+  `Instance.inviteUser`, not those `instance invite` sends now.
 - `instance invitation status <id>`: one read-only observation of the exact Invitation. `user` is
   the Shell account reserved on the Instance, to which an Instance administrator can grant the Shell
   `workspace.admin` profile (astrale-domain `references/users.md`). Only `completed` means access is

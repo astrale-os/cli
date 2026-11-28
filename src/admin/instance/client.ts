@@ -36,7 +36,6 @@ export interface AdminInstanceApi {
   create(slug: string, requestedOperationId?: string): Promise<InstanceInfo>
   status(identifier: string): Promise<InstanceInfo>
   delete(identifier: string): Promise<InstanceInfo>
-  invite(identifier: string, email: string, expiresInDays?: number): Promise<InvitationInfo>
   retrieveRootIdentity(
     identifier: string,
     recipient: RootIdentityRecipient,
@@ -181,29 +180,6 @@ export async function connectAdminInstances(
     },
     status: (identifier: string) => invokeInstance('status', identifier),
     delete: (identifier: string) => invokeInstance('delete', identifier),
-    async invite(identifier: string, email: string, expiresInDays?: number) {
-      const instance = await requireInstance(identifier)
-      const invitation = memberInstanceInvitationFromSummary(
-        await callAdminMethod(
-          context.session,
-          Path.parse(instance.id),
-          MethodKey.of(AdminContract.classes.Instance, 'inviteUser'),
-          {
-            operationId: operationId('invite'),
-            email,
-            ...(expiresInDays === undefined ? {} : { expiresInDays }),
-          },
-        ),
-        'Admin Instance invitation does not match its requested scope.',
-      )
-      if (
-        invitation.instance !== instance.id ||
-        invitation.email.toLowerCase() !== email.toLowerCase()
-      ) {
-        throw new TypeError('Admin Instance invitation does not match its requested scope.')
-      }
-      return invitation
-    },
     async retrieveRootIdentity(identifier: string, recipient: RootIdentityRecipient) {
       const instance = await requireInstance(identifier)
       const requestId = operationId('retrieve-root')
