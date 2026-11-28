@@ -303,45 +303,86 @@ export async function activateInstance(
   })
 }
 
-/** Finalize one retained owner, then verify it. A new create invocation owns recovery. */
+/**
+ * Right after `ready`, Admin's finalizer can still fail to reach what the new Instance needs (its
+ * child Kernel, or Admin's own registry) and answers its uniform retryable 503. The finalizer is
+ * durably idempotent, so the create posts the same request again within this bounded window.
+ */
+const OWNER_RETRY_WINDOW_MS = 90_000
+const OWNER_RETRY_FIRST_DELAY_MS = 1_000
+const OWNER_RETRY_MAXIMUM_DELAY_MS = 15_000
+
+/**
+ * Finalize one retained owner, then verify it. Only Admin's retryable `OWNER_ACTIVATION_UNAVAILABLE`
+ * is retried, with exponential backoff and within a bounded window; a new create invocation owns
+ * recovery after that.
+ */
 export async function activateOwner(
   request: ActivationRequest & {
     readonly whoami: (credential: string, signal: AbortSignal) => Promise<string>
   },
-  dependencies: { fetch: Fetch } = { fetch: globalThis.fetch },
+  dependencies: {
+    fetch: Fetch
+    sleep?: (ms: number) => Promise<void>
+    now?: () => number
+  } = { fetch: globalThis.fetch },
 ): Promise<InstanceActivation> {
-  const token = await request.credential()
-  const signal = AbortSignal.timeout(120_000)
-  let response: Response
-  try {
-    response = await post(dependencies.fetch, request, token, signal)
-  } catch {
-    throw new AstraleError(
-      'OWNER_ACTIVATION_UNAVAILABLE',
-      'The Instance exists, but owner access could not be confirmed.',
-    )
+  const sleep = dependencies.sleep ?? wait
+  const now = dependencies.now ?? Date.now
+  const retryUntil = now() + OWNER_RETRY_WINDOW_MS
+  for (let attempt = 0; ; attempt++) {
+    // Each attempt holds a proof fresh for its own request budget.
+    const token = await request.credential()
+    const signal = AbortSignal.timeout(120_000)
+    let response: Response
+    try {
+      response = await post(dependencies.fetch, request, token, signal)
+    } catch {
+      throw new AstraleError(
+        'OWNER_ACTIVATION_UNAVAILABLE',
+        'The Instance exists, but owner access could not be confirmed.',
+      )
+    }
+    if (response.status === 503) {
+      const code = await response
+        .json()
+        .then((body: unknown) => (body as { code?: unknown } | null)?.code)
+        .catch(() => undefined)
+      const retryAfter = Number(response.headers.get('retry-after'))
+      const delay = Math.min(
+        Math.max(
+          OWNER_RETRY_FIRST_DELAY_MS * 2 ** attempt,
+          Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1_000 : 0,
+        ),
+        OWNER_RETRY_MAXIMUM_DELAY_MS,
+      )
+      if (code === 'OWNER_ACTIVATION_UNAVAILABLE' && now() + delay <= retryUntil) {
+        await sleep(delay)
+        continue
+      }
+      throw new AstraleError(
+        'OWNER_ACTIVATION_UNAVAILABLE',
+        'Admin could not confirm this owner activation.',
+      )
+    }
+    if (response.status !== 200) {
+      await response.body?.cancel()
+      throw new AstraleError(
+        response.status === 401 ? 'OWNER_ACTIVATION_REJECTED' : 'OWNER_ACTIVATION_PROTOCOL_INVALID',
+        'Admin could not confirm this owner activation.',
+      )
+    }
+    const result = completion.safeParse(await response.json().catch(() => undefined))
+    if (!result.success)
+      throw new AstraleError(
+        'OWNER_ACTIVATION_PROTOCOL_INVALID',
+        'Admin returned an invalid activation receipt.',
+      )
+    if ((await request.whoami(token, signal)) !== result.data.user)
+      throw new AstraleError(
+        'OWNER_ACTIVATION_IDENTITY_MISMATCH',
+        'The activated owner does not match the authenticated Instance identity.',
+      )
+    return result.data
   }
-  if (response.status !== 200) {
-    await response.body?.cancel()
-    throw new AstraleError(
-      response.status === 503
-        ? 'OWNER_ACTIVATION_UNAVAILABLE'
-        : response.status === 401
-          ? 'OWNER_ACTIVATION_REJECTED'
-          : 'OWNER_ACTIVATION_PROTOCOL_INVALID',
-      'Admin could not confirm this owner activation.',
-    )
-  }
-  const result = completion.safeParse(await response.json().catch(() => undefined))
-  if (!result.success)
-    throw new AstraleError(
-      'OWNER_ACTIVATION_PROTOCOL_INVALID',
-      'Admin returned an invalid activation receipt.',
-    )
-  if ((await request.whoami(token, signal)) !== result.data.user)
-    throw new AstraleError(
-      'OWNER_ACTIVATION_IDENTITY_MISMATCH',
-      'The activated owner does not match the authenticated Instance identity.',
-    )
-  return result.data
 }
