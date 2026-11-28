@@ -1,17 +1,20 @@
 import { expect, FIXTURE_ID, openSchema, PEER_ID, test, type Page } from './test'
 
 /**
- * The header's first crumb names the folder the Studio reads, by its repository, with its git
- * mark and what is checked out. Beside the name, the branch opens the folder in full: its path
- * to copy, another folder to open, its branch and what is uncommitted, its working trees. The
- * fixture stands inside this repository, in `studio/e2e/fixture`.
+ * The header's top-left, one meaning per element. Home, under the Astrale symbol, opens the
+ * Workspace overview. The folder crumb names the repository read: opened, a menu with its path to
+ * copy and reveal, Open Folder… and the folders read lately. The checkout crumb wears the git mark and says what is checked out:
+ * opened, the branch, what is uncommitted and the repository's working trees. The fixture stands
+ * inside this repository, in `studio/e2e/fixture`.
  */
 
-const crumb = (page: Page) => page.getByTestId('level-workspace')
-const chip = (page: Page) => page.getByTestId('repository-chip')
-const popover = (page: Page) => page.getByTestId('repository-popover')
+const home = (page: Page) => page.getByTestId('level-workspace')
+const folderCrumb = (page: Page) => page.getByTestId('folder-crumb')
+const folder = (page: Page) => page.getByTestId('folder-popover')
+const checkoutCrumb = (page: Page) => page.getByTestId('checkout-crumb')
+const checkout = (page: Page) => page.getByTestId('checkout-popover')
 
-test('the first crumb names the repository and its branch, and reads the folder when opened', async ({
+test('home, the folder and the checkout each read as themselves', async ({
   page,
   request,
   context,
@@ -22,43 +25,47 @@ test('the first crumb names the repository and its branch, and reads the folder 
   expect(read.root.endsWith('/studio/e2e/fixture')).toBe(true)
 
   await openSchema(page)
-  // the crumb wears the git mark: lit, a repository; the suite writes its own state under the
-  // folder, so it may differ from HEAD
-  await expect(crumb(page).locator('[data-repository-mark]')).toHaveAttribute(
-    'data-repository-mark',
-    /^(clean|changed)$/,
-  )
-  await expect(chip(page)).toHaveAttribute('data-repository', /^(clean|changed)$/)
-  await expect(chip(page)).toHaveAttribute('aria-label', /, git repository, /)
-  // the name still opens the Workspace level
-  await crumb(page).click()
-  await expect(crumb(page)).toHaveAttribute('aria-current', 'page')
+  // home is the Astrale symbol; it is lit only on the overview it opens
+  await expect(home(page)).toHaveAttribute('aria-label', 'Workspace overview')
+  await expect(home(page)).not.toHaveAttribute('aria-current', 'page')
+  await expect(home(page).locator('svg')).toHaveCount(1)
+  // the tab says what is read, in which checkout, of which repository
+  await expect(page).toHaveTitle(/^crm\.studio-demo\.astrale\.ai( · .+)? — .+$/)
 
-  await chip(page).click()
-  await expect(popover(page).locator('[data-repository-facts="git"]')).toBeVisible()
-  // the path reads on one line and is copied whole
-  const path = popover(page).locator('[data-repository-root]')
+  // the checkout wears the git mark: lit, a repository; the suite writes its own state under
+  // the folder, so something may be uncommitted
+  await expect(checkoutCrumb(page)).toHaveAttribute('data-repository', /^(clean|changed)$/)
+  await expect(checkoutCrumb(page).locator('[data-repository-mark]')).toHaveCount(1)
+  await expect(checkoutCrumb(page)).toHaveAttribute('aria-label', /^Checked out: /)
+  await checkoutCrumb(page).click()
+  await expect(checkout(page).locator('[data-repository-facts="git"]')).toBeVisible()
+  await expect(checkout(page).locator('[data-repository-branch]')).toHaveCount(1)
+  await expect(checkout(page).locator('[data-repository-changed]')).toHaveCount(1)
+  // a repository is never offered to be made again
+  await expect(checkout(page).locator('[data-action="init-repository"]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  // the folder: its name and its path on one line, copied whole, shown in the file manager
+  await folderCrumb(page).click()
+  const path = folder(page).locator('[data-repository-root]')
   await expect(path).toHaveAttribute('data-repository-root', read.root)
   await expect(path).toHaveAttribute('title', read.root)
   await expect(path).toContainText('e2e/fixture')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await popover(page).locator('[data-action="copy-path"]').click()
+  await folder(page).locator('[data-action="copy-path"]').click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(read.root)
-
-  await expect(popover(page).locator('[data-repository-branch]')).toHaveCount(1)
-  await expect(popover(page).locator('[data-repository-changed]')).toHaveCount(1)
-  // where the folder is in its repository is said only when it is not its top
-  await expect(popover(page).locator('[data-repository-within]')).toHaveText('studio/e2e/fixture')
-  // a repository is never offered to be made again
-  await expect(popover(page).locator('[data-action="init-repository"]')).toHaveCount(0)
-
-  // the Workspace page reads the same folder
+  await expect(folder(page).locator('[data-action="reveal-folder"]')).toHaveCount(1)
+  await expect(folder(page).locator('[data-action="open-folder"]')).toHaveText('Open Folder…')
+  // no path is asked for until the system's dialog turns out to be missing
+  await expect(folder(page).getByLabel('The folder to open')).toHaveCount(0)
   await page.keyboard.press('Escape')
-  const folder = page.locator('[data-workspace-section="folder"]')
-  await expect(folder.locator('[data-repository-root]')).toHaveAttribute(
-    'data-repository-root',
-    read.root,
-  )
+
+  // home opens the overview, which reads the same folder
+  await home(page).click()
+  await expect(home(page)).toHaveAttribute('aria-current', 'page')
+  await expect(
+    page.locator('[data-workspace-section="folder"] [data-repository-root]'),
+  ).toHaveAttribute('data-repository-root', read.root)
 })
 
 test('a folder that is no repository says so and offers to become one', async ({ page }) => {
@@ -84,23 +91,23 @@ test('a folder that is no repository says so and offers to become one', async ({
   })
 
   await openSchema(page)
-  // the folder is called by its own name, its mark struck through
-  await expect(crumb(page)).toContainText('shop')
-  await expect(crumb(page).locator('[data-repository-mark="none"]')).toHaveCount(1)
-  await expect(chip(page)).toHaveAttribute('data-repository', 'none')
-  await expect(chip(page)).toHaveAttribute('aria-label', 'shop is not a git repository')
+  // the folder is called by its own name; the checkout says there is none, its mark struck through
+  await expect(folderCrumb(page).locator('[data-folder-name]')).toHaveText('shop')
+  await expect(checkoutCrumb(page).locator('[data-repository-mark="none"]')).toHaveCount(1)
+  await expect(checkoutCrumb(page)).toHaveAttribute('data-repository', 'none')
+  await expect(checkoutCrumb(page)).toHaveAttribute('aria-label', 'Not a git repository')
 
-  await chip(page).click()
-  await expect(popover(page).locator('[data-repository-absent="not-a-repository"]')).toBeVisible()
-  await popover(page).locator('[data-action="init-repository"]').click()
+  await checkoutCrumb(page).click()
+  await expect(checkout(page).locator('[data-repository-absent="not-a-repository"]')).toBeVisible()
+  await checkout(page).locator('[data-action="init-repository"]').click()
   expect(asked).toEqual({ action: 'init' })
 
   // the folder reads as a repository at once: a branch with no commit yet
-  await expect(chip(page)).toHaveAttribute('data-repository', 'changed')
-  await expect(popover(page).locator('[data-repository-branch]')).toHaveText('main')
-  await expect(popover(page)).toContainText('no commit yet')
-  await expect(popover(page).locator('[data-repository-changed]')).toHaveText('1 uncommitted file')
-  await expect(popover(page).locator('[data-action="init-repository"]')).toHaveCount(0)
+  await expect(checkoutCrumb(page)).toHaveAttribute('data-repository', 'changed')
+  await expect(checkout(page).locator('[data-repository-branch]')).toHaveText('main')
+  await expect(checkout(page)).toContainText('no commit yet')
+  await expect(checkout(page).locator('[data-repository-changed]')).toHaveText('1 uncommitted file')
+  await expect(checkout(page).locator('[data-action="init-repository"]')).toHaveCount(0)
 })
 
 test('another folder is opened from the selector: the Studio reads its Domains from then on', async ({
@@ -117,32 +124,37 @@ test('another folder is opened from the selector: the Studio reads its Domains f
   const { workspace: left } = await stateOf()
   try {
     await openSchema(page)
-    await chip(page).click()
-    await popover(page).locator('[data-action="open-folder"]').click()
-    const input = popover(page).getByLabel('The folder to open')
+    await folderCrumb(page).click()
+    // Open Folder… asks through the system's dialog; this server offers none (a browser test
+    // opens no dialog on the machine it runs on), so the path is typed
+    await folder(page).locator('[data-action="open-folder"]').click()
+    const input = folder(page).getByLabel('The folder to open')
 
     // a path that leads nowhere is refused, in place, and nothing changes
     await input.fill(`${here}/nowhere`)
     await input.press('Enter')
-    await expect(popover(page).locator('[data-open-error]')).toHaveText(
+    await expect(folder(page).locator('[data-open-error]')).toHaveText(
       `Nothing is at ${here}/nowhere.`,
     )
     expect(await domainIds()).toEqual([FIXTURE_ID, PEER_ID].sort())
 
-    // one Domain's folder, opened as a Workspace of its own
-    await input.fill(`${here}/peer`)
-    await input.press('Enter')
+    // a folder chosen in the dialog (stood in for) is opened: one Domain's folder, as a
+    // Workspace of its own
+    await page.route('**/api/workspace/pick', (route) =>
+      route.fulfill({ json: { status: 'picked', path: `${here}/peer` } }),
+    )
+    await folder(page).locator('[data-action="open-folder"]').click()
     await expect(page).toHaveURL(/\/workspace$/)
     await expect.poll(domainIds).toEqual([PEER_ID])
-    await expect(crumb(page)).toHaveAttribute('aria-current', 'page')
-    await chip(page).click()
-    await expect(popover(page).locator('[data-repository-root]')).toHaveAttribute(
+    await expect(home(page)).toHaveAttribute('aria-current', 'page')
+    await folderCrumb(page).click()
+    await expect(folder(page).locator('[data-repository-root]')).toHaveAttribute(
       'data-repository-root',
       `${here}/peer`,
     )
-    await expect(popover(page).locator('[data-repository-within]')).toHaveText(
-      'studio/e2e/fixture/peer',
-    )
+    // the folder left is the first of the recent ones
+    const back = folder(page).locator(`[data-recent-folder="${here}"]`)
+    await expect(back).toContainText('fixture')
     // the Studio's own state is the folder's: a page that read the other folder saves nothing here
     const opened = await stateOf()
     expect(opened.workspace).not.toBe(left)
@@ -152,14 +164,16 @@ test('another folder is opened from the selector: the Studio reads its Domains f
     expect(stale.status()).toBe(409)
     expect((await stateOf()).readerDomainId).toBe(opened.readerDomainId)
 
-    // opened again from elsewhere, the first folder reaches this page too: it starts again there
-    await request.post('/api/workspace/open', { data: { path: here } })
+    // one click on it and the Studio reads the first folder again
+    await back.click()
     await expect.poll(domainIds).toEqual([FIXTURE_ID, PEER_ID].sort())
-    await chip(page).click()
-    await expect(popover(page).locator('[data-repository-root]')).toHaveAttribute(
+    await expect(folder(page)).toHaveCount(0)
+    await folderCrumb(page).click()
+    await expect(folder(page).locator('[data-repository-root]')).toHaveAttribute(
       'data-repository-root',
       here,
     )
+    await expect(folder(page).locator(`[data-recent-folder="${here}/peer"]`)).toHaveCount(1)
   } finally {
     // the suite's folder again, whatever happened above, with its Domains read anew
     await request.post('/api/workspace/open', { data: { path: here } })

@@ -1,10 +1,10 @@
 /**
- * The level breadcrumb: how far in the Studio reads — the Workspace, or one Domain of it. The
- * Workspace crumb names the folder read, by its repository (`workspace-crumb.tsx`), and opens the
- * Workspace level, which names no Domain. The Domain crumb switches
- * Domain, read at the same level (at the Data level, on its Datasets page). A Publication's crumb
- * names its origin and version, read-only. Whether a Domain's Schema or its Data is read is the
- * Schema | Data switch's (`level-switch.tsx`).
+ * The level breadcrumb: where the Studio reads, one meaning per element. Home opens the Workspace
+ * overview, which names no Domain. The folder crumb names the repository read, the checkout crumb
+ * what is checked out there (`repository/crumbs.tsx`). The Domain crumb switches Domain, read at
+ * the same level (at the Data level, on its Datasets page). A Publication's crumb names its origin
+ * and version, read-only. Whether a Domain's Schema or its Data is read is the Schema | Data
+ * switch's (`level-switch.tsx`).
  */
 
 import type { DomainSummary } from '@shared/contracts/workspace'
@@ -12,18 +12,20 @@ import type { DomainSummary } from '@shared/contracts/workspace'
 import { publicationOf } from '@shared/contracts/versions'
 import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { Check, ChevronRight, ChevronsUpDown } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 
 import { AnchorButton } from '@/components/anchor'
 import { DomainInstalledChip } from '@/components/instance-domains'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DomainPackageUpdates, UpdatesBadge } from '@/components/updates-badge'
+import { useRepository } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
 import { DomainIcon, useDomainIcon } from '../domain-icon'
-import { WorkspaceCrumb } from '../repository/workspace-crumb'
+import { CheckoutCrumb, FolderCrumb, HomeButton } from '../repository/crumbs'
+import { tabTitle } from '../repository/words'
 import { PublicationCrumb } from './publication-crumb'
 
 const TRIGGER =
@@ -45,6 +47,12 @@ export function LevelBreadcrumb({
   const domain = atWorkspace ? undefined : domains.find((candidate) => candidate.id === domainId)
   // A Publication is no Domain of the Workspace: it has no installs, threads or updates.
   const publication = atWorkspace || !domainId ? undefined : publicationOf(domainId)
+  const { data: repository } = useRepository()
+  // the tab says what is read and in which checkout: several Studios are told apart by it
+  const reading = publication ? `${publication.origin} ${publication.version}` : domain?.origin
+  useEffect(() => {
+    document.title = tabTitle(repository, reading)
+  }, [repository, reading])
   return (
     <nav
       aria-label="Level"
@@ -52,7 +60,13 @@ export function LevelBreadcrumb({
       {...targetSurface('bar')}
       className="flex min-w-0 items-center"
     >
-      <WorkspaceCrumb current={atWorkspace} onOpenWorkspace={openWorkspace} />
+      <HomeButton current={atWorkspace} onOpen={openWorkspace} />
+      {repository && (
+        <>
+          <FolderCrumb repository={repository} />
+          <CheckoutCrumb repository={repository} />
+        </>
+      )}
       {publication && domainId && (
         <>
           <Separator />

@@ -21,6 +21,8 @@ const child = Bun.spawn([executable, serverEntry, fixture, '--port', port, '--no
     ...process.env,
     // Machine-global Studio state must never make an E2E run read or write the user's home.
     ASTRALE_HOME: astraleHome,
+    // A browser test must never open a dialog of the system's on the machine it runs on.
+    ASTRALE_STUDIO_FOLDER_PICKER: 'off',
     // A browser test must never reach a real Publish: the server refuses every one.
     ASTRALE_STUDIO_PUBLISH: 'off',
     // The build this run made for itself (see `e2e/build.ts`), never the shared `client/dist`.

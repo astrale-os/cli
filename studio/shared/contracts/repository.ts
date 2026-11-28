@@ -74,6 +74,24 @@ export type RepositoryInit =
   | { ok: true; repository: WorkspaceRepository; ignored: boolean }
   | { ok: false; error: string }
 
+/** A folder the Studio read lately, on this machine. */
+export interface RecentFolder {
+  /** absolute */
+  root: string
+  /** `root` as a reader writes it: `~` for their home folder */
+  display: string
+  /** its own name: the last part of its path */
+  name: string
+}
+
+/** What the system's folder dialog answered. */
+export type FolderPick =
+  | { status: 'picked'; path: string }
+  /** the reader dismissed the dialog */
+  | { status: 'cancelled' }
+  /** this machine offers no dialog: the reader types the folder's path instead */
+  | { status: 'unavailable'; reason: string }
+
 /** What opening another folder answers: the folder now read, or why nothing changed. */
 export type WorkspaceOpen =
   | { ok: true; root: string; /** the Domains found there */ domains: number }

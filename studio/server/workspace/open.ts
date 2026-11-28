@@ -21,6 +21,7 @@ import { broadcast } from '../api/sse'
 import { bootDomain } from '../domain/boot'
 import { allDomains, arrangeDomains, unregisterDomain } from '../domain/registry'
 import { invalidate } from '../introspect/cache'
+import { rememberFolder } from './folders'
 import { initWorkspaceRoot, stoppers, workspaceRoot } from './root'
 import { retargetStudioRuntime } from './runtime'
 import { resolveTarget } from './scan'
@@ -169,6 +170,7 @@ export async function openWorkspace(path: string, boot: Boot = bootDomain): Prom
     // a Domain kept from the folder left is listed where this folder's scan finds it
     arrangeDomains(found.map((domain) => domain.id))
     initWorkspaceRoot(root)
+    rememberFolder(root)
     retargetStudioRuntime(target)
     console.log(`\n  Domain Studio — opened ${root}: ${found.length} domain(s)`)
     // every page starts again from the new folder; its Domains answer from the registry at once,

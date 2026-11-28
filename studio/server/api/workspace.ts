@@ -11,6 +11,7 @@ import { storedSettings, updateStudioSettings } from '../state/settings'
 import { readWorkspaceUiState, updateWorkspaceUiState } from '../state/workspace-ui'
 import { buildCatalog } from '../workspace/catalog'
 import { createDomain } from '../workspace/create'
+import { pickFolder, recentFolders, revealFolder } from '../workspace/folders'
 import { detectGit } from '../workspace/git'
 import { openWorkspace } from '../workspace/open'
 import { initRepository, readRepositoryShared } from '../workspace/repository'
@@ -108,6 +109,15 @@ export async function handleWorkspaceRoute(
       return json(result)
     }
   }
+
+  if (path === '/api/workspace/recent' && req.method === 'GET')
+    return json(recentFolders(workspaceRoot()))
+  // the system's own folder dialog, on this machine: it answers when the reader has chosen
+  if (path === '/api/workspace/pick' && req.method === 'POST')
+    return json(await pickFolder(workspaceRoot(), req.signal))
+  // only ever the folder being read: the page names no path
+  if (path === '/api/workspace/reveal' && req.method === 'POST')
+    return json(await revealFolder(workspaceRoot()))
 
   if (path === '/api/workspace/open' && req.method === 'POST') {
     const body = await readJsonRecord(req)

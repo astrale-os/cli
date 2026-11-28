@@ -81,20 +81,34 @@ beside its icon: the one its Schema declares (`defineSchema`'s `icon`), else a f
 size. On every lens the canvas frames what it draws as the open Domain: one area, named and
 versioned; on Structure, a Domain drawn whole stands in an area of its own beside it.
 
-The header's first crumb names the folder the Studio reads, by its repository: a git mark (lit in
-a repository, dotted when something is uncommitted, struck through where there is none), the
-repository's name, and what is checked out. The name opens the Workspace level. The branch beside
-it opens the folder in full: its path on one line with **copy**, its branch against its upstream,
-what is uncommitted, and the repository's working trees. A folder that is no repository offers
-**Initialize a repository**: `git init` there and a `.gitignore` line for the Studio's cache;
-nothing is committed.
+The header's top-left says where the Studio reads, one meaning per element:
 
-**Open another folder** (the folder button beside the path, or another working tree of the list)
+- **Home**, the Astrale symbol, opens the Workspace overview; it is lit when that is what is on
+  screen.
+- **The folder** crumb names the repository read (a linked worktree by its repository, a folder
+  that is no repository by its own name), quietly, since it rarely changes. Opened, a menu as an
+  editor's: the folder by its name and path, with **copy** and **reveal** in the file manager;
+  **Open Folder…**, which asks through the system's own folder dialog (macOS; `zenity` on Linux)
+  and, where the machine offers none, takes a typed path; and **Recent**, the folders read lately
+  on this machine, each one click away.
+- **The checkout** crumb wears the git mark (lit in a repository, dotted when something is
+  uncommitted, struck through where there is none) and says what is checked out. Opened: its
+  branch against its upstream, what is uncommitted, and the repository's working trees, each one a
+  folder to switch to. A folder that is no repository offers **Initialize a repository**: `git
+  init` there and a `.gitignore` line for the Studio's cache; nothing is committed.
+- **The Domain** crumb switches Domain.
+
+The browser tab says what is read, in which checkout, of which repository (`issues.astrale.ai ·
+main — shop`), so several Studios open on the working trees of one repository are told apart.
+
+**Opening another folder** (chosen under the folder crumb, or another working tree under the checkout crumb)
 points the running Studio at that folder: its Domains replace the ones read, the watcher follows,
 and the page starts again from its Workspace level. A Domain both folders hold stays as it is. It
 is refused, with nothing changed, for a path that holds no Domain, and while an agent turn or a
 Publish is running in the folder being left. The Studio's own state is kept per folder, so each
-one comes back as it was left.
+one comes back as it was left. The dialog and the file manager open on the machine the server
+runs on: they are offered only by a server bound to loopback, and `ASTRALE_STUDIO_FOLDER_PICKER=off`
+switches them off.
 
 Every level has the same layout: an **Index** listing what the canvas draws, the **Scene canvas**,
 and a panel that reads the selection in sentences (the **Inspector** at the Domain level). The
@@ -109,7 +123,7 @@ card. The panel reads the Workspace, a Domain, a dependency link or an outside D
 Publish. Every fact read from the registry keeps its own state: one that cannot be read is marked,
 and nothing else is blanked.
 
-The Workspace page opens on its **Folder**: the same reading as the header's first crumb.
+The Workspace page opens on its **Folder**: the folder's and the checkout's readings together.
 
 In a repository, a Domain's standing on its page opens on one line: its last published version, the commits
 made since that touch its folder, and whether something there is uncommitted — `0.8.4 + 3 commits
@@ -121,7 +135,7 @@ no commit counts none.
 
 | Lens | What it draws |
 | --- | --- |
-| Structure | Node Classes as cards and relationships as links, grouped by module. Classes of another Domain or of the Kernel that a relationship end accepts are drawn quiet, framed by their Domain. The **Domains** control draws other Domains whole beside the open one (below). An option draws inheritance. A Class that is or extends Kernel `Identity` keeps its own icon and wears the identity's emblem, a fingerprint, at the right end of its card, of its Index row and of its chip. A card counts nothing: its Properties and relationships are read on it and in the Inspector. Selected, a Class reads under its name what it extends as a small graph (each Class it extends over it, those that extend it under it; the Kernel bases nearly every Class carries in one quiet line, `Node` never), then its Properties — its own, then the inherited ones named `Base.name` with their Domain's icon, a description behind a `?` — then its relationships; a state Property draws its machine as a small diagram (states by how far they are from the initial one, one arrow per pair of states), which names where a state goes when it is pointed at and opens large with every event on its arrow. |
+| Structure | Node Classes as cards and relationships as links, grouped by module. Classes of another Domain or of the Kernel that a relationship end accepts are drawn quiet, framed by their Domain. The **Domains** control draws other Domains whole beside the open one (below). An option draws inheritance. A Class that is or extends Kernel `Identity` keeps its own icon and wears the identity's emblem, a fingerprint, at the right end of its card, of its Index row and of its chip. A card counts and lists nothing, at any zoom: its relationships are its links, and its Properties are read in the Inspector. Selected, a Class reads under its name what it extends as a small graph (each Class it extends over it, those that extend it under it; the Kernel bases nearly every Class carries in one quiet line, `Node` never), then its Properties — its own, then the inherited ones named `Base.name` with their Domain's icon, a description behind a `?` — then its relationships; a state Property draws its machine as a small diagram (states by how far they are from the initial one, one arrow per pair of states), which names where a state goes when it is pointed at and opens large with every event on its arrow. |
 | Behavior | Integrations, functions and the Classes they change, in three bands: each function links to the Classes it creates, updates, deletes, transitions, links or unlinks, and to the Integrations it calls. What the source reading cannot follow is said on the node. |
 | Rules | The Structure map with each Class card listing the rules on it: who may read, create, update, delete or call (Policies) and what must hold (constraints). A slot the Schema writes no Policy for says whom the Kernel admits in its place: `Owning Domain only`, or `Everyone`. The Index lists the Policies in words, those whose names open alike gathered under what they share (`Owns or belongs to Project` › `… of Issue`), then the forms of constraint. A rule opens on a page drawn by `@astrale-os/visual`. |
 | Views | Each View the Domain declares as a card: what it says of itself, how it is built (single-page app, inline HTML), where it mounts, the entrypoint first and marked, and where its sources do not back it (no code found, no client route). Views in more than one module are framed by module. A client route no View mounts is counted, not drawn. Where the sources say what a View's code reaches, the canvas reads in three bands: the Views, the functions their code calls, and the Classes those functions change, under the ids Behavior gives them; the `reads` option also draws the Classes each View reads, dashed. A View whose code cannot be read in full says so on its card. |

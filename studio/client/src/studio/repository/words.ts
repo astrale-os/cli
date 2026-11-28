@@ -34,20 +34,33 @@ export function checkedOut(state: Pick<RepositoryState, 'branch' | 'head'>): str
   return state.head === undefined ? 'no commit yet' : `detached at ${shortCommit(state.head)}`
 }
 
-/** Beside the folder's name: what is checked out, or that there is no repository. */
-export function chipLabel(repository: WorkspaceRepository): string {
+/** The checkout crumb's label: what is checked out, or that there is no repository. */
+export function checkoutLabel(repository: WorkspaceRepository): string {
   if (repository.git !== null) return checkedOut(repository.git)
   return repository.absent === 'git-unavailable' ? 'git not found' : 'no repository'
 }
 
-/** What the mark and its chip say in one sentence, for a reader who cannot see them. */
-export function chipSentence(repository: WorkspaceRepository): string {
+/** What the checkout crumb says in one sentence, for a reader who cannot see its mark. */
+export function checkoutSentence(repository: WorkspaceRepository): string {
   const { git } = repository
   if (git === null)
     return repository.absent === 'git-unavailable'
-      ? `${repositoryName(repository)}: git did not answer on this machine`
-      : `${repositoryName(repository)} is not a git repository`
-  return `${repositoryName(repository)}, git repository, ${checkedOut(git)}, ${changedWords(git.changed)}`
+      ? 'git did not answer on this machine'
+      : 'Not a git repository'
+  return `Checked out: ${checkedOut(git)}, ${changedWords(git.changed)}`
+}
+
+/**
+ * The browser tab's title: what is read, then which checkout, then the repository — so several
+ * Studios open on the working trees of one repository are told apart by their tabs.
+ * `issues.astrale.ai · main — shop`; at the Workspace level, `shop · main`.
+ */
+export function tabTitle(repository: WorkspaceRepository | undefined, reading?: string): string {
+  if (repository === undefined) return reading ?? 'Domain Studio'
+  const name = repositoryName(repository)
+  const checkout = repository.git === null ? undefined : checkedOut(repository.git)
+  if (reading === undefined) return checkout === undefined ? name : `${name} · ${checkout}`
+  return checkout === undefined ? `${reading} — ${name}` : `${reading} · ${checkout} — ${name}`
 }
 
 /** `clean`, `1 uncommitted file`, `12 uncommitted files`. */

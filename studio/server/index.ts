@@ -18,6 +18,7 @@ import { staticFiles } from './api/static'
 import { allDomains } from './domain/registry'
 import { captureProcess } from './process'
 import { studioFetch } from './serve'
+import { rememberFolder } from './workspace/folders'
 import { indexDomains, watchRoot as watchWorkspaceRoot } from './workspace/open'
 import { initWorkspaceRoot, stoppers, workspaceRoot } from './workspace/root'
 import { initStudioRuntime } from './workspace/runtime'
@@ -66,6 +67,7 @@ if (process.env.DOMAIN_STUDIO_TIMINGS === '1') {
 
 const watchRoot = target.endsWith('astrale.config.ts') ? dirname(resolve(target)) : resolve(target)
 initWorkspaceRoot(watchRoot) // where `create new` scaffolds + the create endpoint reads
+rememberFolder(watchRoot)
 let workspaceReady = false
 
 /**

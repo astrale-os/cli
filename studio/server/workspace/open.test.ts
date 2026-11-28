@@ -1,13 +1,15 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import type { bootDomain } from '../domain/boot'
 
 import { releasePreparation, reserveRun } from '../agent/run/live-state'
 import { allDomains, unregisterDomain } from '../domain/registry'
+import { pickFolder, recentFolders, rememberFolder } from './folders'
 import { indexDomains, openWorkspace, quiesce } from './open'
+import { displayPath } from './repository'
 import { initWorkspaceRoot, stoppers, workspaceRoot } from './root'
 import { resolveTarget } from './scan'
 
@@ -19,6 +21,18 @@ const DOMAIN = `import { defineDomain } from '@astrale-os/sdk/domain'
 import { schema } from './schema/index.js'
 export default defineDomain({ schema, runtime: {} as never })
 `
+
+// The recent folders are the machine's: these tests keep theirs in a home of their own.
+const home = realpathSync(mkdtempSync(join(tmpdir(), 'studio-open-home-')))
+const homeBefore = process.env.ASTRALE_HOME
+beforeAll(() => {
+  process.env.ASTRALE_HOME = home
+})
+afterAll(() => {
+  if (homeBefore === undefined) delete process.env.ASTRALE_HOME
+  else process.env.ASTRALE_HOME = homeBefore
+  rmSync(home, { recursive: true, force: true })
+})
 
 const made: string[] = []
 /** A folder holding one Domain folder per name. */
@@ -85,6 +99,12 @@ describe('opening another folder', () => {
 
     expect(await openWorkspace(desk, boot)).toEqual({ ok: true, root: desk, domains: 1 })
     expect(workspaceRoot()).toBe(desk)
+    // the folder opened leads the recent ones; the one being read is not offered again
+    rememberFolder(shop)
+    expect(recentFolders(shop).map((folder) => folder.root)).toEqual([desk])
+    expect(recentFolders(desk)).toEqual([
+      { root: shop, display: displayPath(shop), name: basename(shop) },
+    ])
     // the registry answers at once; indexing follows behind the answer
     expect(roots()).toEqual([join(desk, 'tickets')])
     expect(stopped.sort()).toEqual([join(shop, 'billing'), join(shop, 'support')])
@@ -192,5 +212,34 @@ describe('opening another folder', () => {
     expect(booted.filter((root) => root.startsWith(shop))).toHaveLength(2)
     expect(roots()).toEqual([join(desk, 'tickets')])
     for (const go of release.splice(0)) go()
+  })
+})
+
+describe('the recent folders', () => {
+  test('a folder that is gone is no longer listed', () => {
+    const gone = workspace('billing')
+    const kept = workspace('tickets')
+    rememberFolder(gone)
+    rememberFolder(kept)
+    rmSync(gone, { recursive: true, force: true })
+    const listed = recentFolders('/elsewhere').map((folder) => folder.root)
+    expect(listed[0]).toBe(kept)
+    expect(listed).not.toContain(gone)
+  })
+})
+
+describe('the system’s folder dialog', () => {
+  test('is not offered where it is switched off: the reader types a path instead', async () => {
+    const before = process.env.ASTRALE_STUDIO_FOLDER_PICKER
+    process.env.ASTRALE_STUDIO_FOLDER_PICKER = 'off'
+    try {
+      expect(await pickFolder('/')).toEqual({
+        status: 'unavailable',
+        reason: 'The folder dialog is switched off.',
+      })
+    } finally {
+      if (before === undefined) delete process.env.ASTRALE_STUDIO_FOLDER_PICKER
+      else process.env.ASTRALE_STUDIO_FOLDER_PICKER = before
+    }
   })
 })

@@ -1,14 +1,24 @@
 /**
- * The folder the Studio reads, in full: its path (copied, or left for another folder), what is
- * checked out and how it stands against its upstream, what is uncommitted, and the repository's
- * working trees, each one a folder to open. Where the folder is no repository, the one action
- * that makes it one. Shared by the header crumb's selector and the Workspace page.
+ * The folder the Studio reads, as two readings. `FolderFacts`: which folder it is — its path,
+ * copied, and another folder to open. `CheckoutFacts`: what is checked out there — its branch
+ * against its upstream, what is uncommitted, the repository's working trees, each one a folder to
+ * open; where the folder is no repository, the one action that makes it one. The header's two
+ * crumbs open one each; the Workspace page reads both (`RepositoryFacts`).
  */
 
 import type { RepositoryState, WorkspaceRepository, Worktree } from '@shared/contracts/repository'
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Check, Copy, FolderOpen, GitBranch, GitBranchPlus } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Copy,
+  FolderOpen,
+  GitBranch,
+  GitBranchPlus,
+  SquareArrowOutUpRight,
+} from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -62,69 +72,33 @@ function useOpenFolder() {
   return { open: (path: string) => open.mutate(path), opening: open.isPending, error }
 }
 
-export function RepositoryFacts({ repository }: { repository: WorkspaceRepository }) {
-  const { git } = repository
+/**
+ * What a reader does with the folder: choose another through the system's own dialog and open
+ * it, copy its path, show it in the file manager. Where the machine offers no dialog (`typing`),
+ * the reader types the path instead.
+ */
+export function useFolderActions(repository: WorkspaceRepository) {
   const folder = useOpenFolder()
-  return (
-    <div className="space-y-3" data-repository-facts={git === null ? 'none' : 'git'}>
-      <FolderPath repository={repository} folder={folder} />
-      {git === null ? (
-        <NoRepository repository={repository} />
-      ) : (
-        <>
-          <div className="space-y-1">
-            <Row label="Branch">
-              <span data-repository-branch="" className="font-mono text-[12px] font-medium">
-                {checkedOut(git)}
-              </span>
-              {git.head === undefined ? (
-                <span className="text-muted-foreground"> · no commit yet</span>
-              ) : (
-                git.branch !== undefined && (
-                  <span className="font-mono text-[11.5px] text-muted-foreground">
-                    {' '}
-                    {shortCommit(git.head)}
-                  </span>
-                )
-              )}
-              {git.upstream && <UpstreamMark state={git} />}
-            </Row>
-            <Row label="Changes">
-              <span
-                data-repository-changed={git.changed}
-                className={cn(git.changed > 0 && 'font-medium text-warning')}
-              >
-                {changedWords(git.changed)}
-              </span>
-            </Row>
-            {git.within !== '' && (
-              <Row label="Folder">
-                <span data-repository-within="" className="break-all font-mono text-[11.5px]">
-                  {git.within}
-                </span>
-              </Row>
-            )}
-          </div>
-          {git.worktrees.length > 1 && (
-            <Worktrees state={git} onOpen={folder.open} opening={folder.opening} />
-          )}
-        </>
-      )}
-    </div>
-  )
-}
-
-/** The folder's path on one line, with what a reader does with it: copy it, or open another. */
-function FolderPath({
-  repository,
-  folder,
-}: {
-  repository: WorkspaceRepository
-  folder: ReturnType<typeof useOpenFolder>
-}) {
+  const [typing, setTyping] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [asking, setAsking] = useState(false)
-  const [path, setPath] = useState('')
+  const pick = useMutation({
+    mutationFn: api.pickFolder,
+    onSuccess: (picked) => {
+      if (picked.status === 'picked') folder.open(picked.path)
+      else if (picked.status === 'unavailable') setTyping(true)
+    },
+    onError: () => setTyping(true),
+  })
+  const reveal = useMutation({
+    mutationFn: api.revealFolder,
+    onSuccess: (shown) => {
+      if (!shown.ok) toast.error('The folder could not be shown', { description: shown.error })
+    },
+    onError: (failure) =>
+      toast.error('The folder could not be shown', {
+        description: failure instanceof Error ? failure.message : String(failure),
+      }),
+  })
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(repository.root)
@@ -134,62 +108,109 @@ function FolderPath({
       toast.error('The path could not be copied')
     }
   }
+  return {
+    /** opens the system's dialog; the folder chosen is opened */
+    choose: () => pick.mutate(),
+    /** the dialog is open, on the Studio's machine */
+    choosing: pick.isPending,
+    open: folder.open,
+    opening: folder.opening,
+    error: folder.error,
+    typing,
+    copy: () => void copy(),
+    copied,
+    reveal: () => reveal.mutate(),
+  }
+}
+
+/** What the system calls showing a folder in its file manager. */
+export function revealLabel(platform = navigator.platform): string {
+  if (/mac/i.test(platform)) return 'Reveal in Finder'
+  return /win/i.test(platform) ? 'Show in File Explorer' : 'Show in the file manager'
+}
+
+/** The path a reader types where the machine offers no folder dialog. */
+export function PathField({
+  onOpen,
+  opening,
+}: {
+  onOpen: (path: string) => void
+  opening: boolean
+}) {
+  const [path, setPath] = useState('')
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (path.trim() !== '') folder.open(path)
+    if (path.trim() !== '') onOpen(path)
   }
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center gap-1">
-        <span
-          data-repository-root={repository.root}
-          title={repository.root}
-          className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-muted-foreground"
-        >
-          {trimPath(repository.display)}
-        </span>
-        <button
-          type="button"
-          data-action="copy-path"
-          aria-label="Copy the folder's path"
-          title="Copy the folder's path"
-          onClick={() => void copy()}
-          className={ICON_BUTTON}
-        >
-          {copied ? (
-            <Check className="h-3.5 w-3.5 text-success" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" />
-          )}
-        </button>
-        <button
-          type="button"
-          data-action="open-folder"
-          aria-label="Open another folder"
-          aria-expanded={asking}
-          title="Open another folder"
-          onClick={() => setAsking((shown) => !shown)}
-          className={cn(ICON_BUTTON, asking && 'bg-accent text-foreground')}
-        >
-          <FolderOpen className="h-3.5 w-3.5" />
-        </button>
+    <form onSubmit={submit} className="flex items-center gap-1.5" data-open-folder="">
+      <input
+        autoFocus
+        value={path}
+        onChange={(event) => setPath(event.target.value)}
+        placeholder="~/path/to/folder"
+        aria-label="The folder to open"
+        spellCheck={false}
+        autoComplete="off"
+        className="h-7 min-w-0 flex-1 rounded-md border bg-background px-2 font-mono text-[11.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      />
+      <Button type="submit" size="xs" disabled={opening || path.trim() === ''}>
+        {opening ? 'Opening…' : 'Open'}
+      </Button>
+    </form>
+  )
+}
+
+/** Both readings, one under the other. */
+export function RepositoryFacts({ repository }: { repository: WorkspaceRepository }) {
+  return (
+    <div className="space-y-3">
+      <FolderFacts repository={repository} />
+      <CheckoutFacts repository={repository} />
+    </div>
+  )
+}
+
+/** What is checked out in the folder, or that it is no repository. */
+export function CheckoutFacts({ repository }: { repository: WorkspaceRepository }) {
+  const { git } = repository
+  const folder = useOpenFolder()
+  if (git === null)
+    return (
+      <div data-repository-facts="none">
+        <NoRepository repository={repository} />
       </div>
-      {asking && (
-        <form onSubmit={submit} className="flex items-center gap-1.5" data-open-folder="">
-          <input
-            autoFocus
-            value={path}
-            onChange={(event) => setPath(event.target.value)}
-            placeholder="~/path/to/another/folder"
-            aria-label="The folder to open"
-            spellCheck={false}
-            autoComplete="off"
-            className="h-7 min-w-0 flex-1 rounded-md border bg-background px-2 font-mono text-[11.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          />
-          <Button type="submit" size="xs" disabled={folder.opening || path.trim() === ''}>
-            {folder.opening ? 'Opening…' : 'Open'}
-          </Button>
-        </form>
+    )
+  return (
+    <div className="space-y-3" data-repository-facts="git">
+      <div className="space-y-1">
+        <Row label="Branch">
+          <span data-repository-branch="" className="font-mono text-[12px] font-medium">
+            {checkedOut(git)}
+          </span>
+          {git.head === undefined ? (
+            <span className="text-muted-foreground"> · no commit yet</span>
+          ) : (
+            git.branch !== undefined && (
+              <span className="font-mono text-[11.5px] text-muted-foreground">
+                {' '}
+                {shortCommit(git.head)}
+              </span>
+            )
+          )}
+          {git.upstream && <UpstreamMark state={git} />}
+        </Row>
+        <Row label="Changes">
+          <span
+            data-repository-changed={git.changed}
+            className={cn(git.changed > 0 && 'font-medium text-warning')}
+          >
+            {changedWords(git.changed)}
+          </span>
+        </Row>
+      </div>
+      {git.worktrees.length > 1 && (
+        <Worktrees state={git} onOpen={folder.open} opening={folder.opening} />
       )}
       {folder.error !== undefined && (
         <p
@@ -198,6 +219,72 @@ function FolderPath({
           className="text-[11.5px] leading-relaxed text-destructive"
         >
           {folder.error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Which folder is read, on the Workspace page: its path on one line, with what a reader does
+ * with it — copy it, show it in the file manager, open another folder.
+ */
+export function FolderFacts({ repository }: { repository: WorkspaceRepository }) {
+  const actions = useFolderActions(repository)
+  return (
+    <div className="space-y-1.5" data-folder-facts="">
+      <div className="flex items-center gap-1">
+        <span
+          data-repository-root={repository.root}
+          title={repository.root}
+          className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-muted-foreground"
+        >
+          {trimPath(repository.display, 44)}
+        </span>
+        <button
+          type="button"
+          data-action="copy-path"
+          aria-label="Copy the path"
+          title="Copy the path"
+          onClick={actions.copy}
+          className={ICON_BUTTON}
+        >
+          {actions.copied ? (
+            <Check className="h-3.5 w-3.5 text-success" />
+          ) : (
+            <Copy className="h-3.5 w-3.5" />
+          )}
+        </button>
+        <button
+          type="button"
+          data-action="reveal-folder"
+          aria-label={revealLabel()}
+          title={revealLabel()}
+          onClick={actions.reveal}
+          className={ICON_BUTTON}
+        >
+          <SquareArrowOutUpRight className="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          data-action="open-folder"
+          aria-label="Open Folder…"
+          title="Open Folder…"
+          disabled={actions.choosing || actions.opening}
+          onClick={actions.choose}
+          className={ICON_BUTTON}
+        >
+          <FolderOpen className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      {actions.typing && <PathField onOpen={actions.open} opening={actions.opening} />}
+      {actions.error !== undefined && (
+        <p
+          data-open-error=""
+          role="alert"
+          className="text-[11.5px] leading-relaxed text-destructive"
+        >
+          {actions.error}
         </p>
       )}
     </div>

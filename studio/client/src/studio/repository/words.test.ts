@@ -6,13 +6,14 @@ import { describe, expect, test } from 'bun:test'
 import {
   changedWords,
   checkedOut,
-  chipLabel,
-  chipSentence,
+  checkoutLabel,
+  checkoutSentence,
   folderIn,
   isLinkedWorktree,
   repositoryName,
   repositoryStanding,
   sinceLine,
+  tabTitle,
   trimPath,
   upstreamWords,
 } from './words'
@@ -35,6 +36,13 @@ const repository = (
   },
 })
 
+const none: WorkspaceRepository = {
+  root: '/work/shop',
+  display: '/work/shop',
+  git: null,
+  absent: 'not-a-repository',
+}
+
 describe('what is checked out', () => {
   test('a branch by its name, a detached HEAD by its commit, a new repository as having none', () => {
     expect(checkedOut({ branch: 'feat/changes', head: HEAD })).toBe('feat/changes')
@@ -43,11 +51,11 @@ describe('what is checked out', () => {
   })
 })
 
-describe('the chip', () => {
+describe('the checkout crumb', () => {
   test('reads the branch in a repository, and says so where there is none', () => {
-    expect(chipLabel(repository())).toBe('main')
+    expect(checkoutLabel(repository())).toBe('main')
     expect(
-      chipLabel({
+      checkoutLabel({
         root: '/work/shop',
         display: '/work/shop',
         git: null,
@@ -55,7 +63,7 @@ describe('the chip', () => {
       }),
     ).toBe('no repository')
     expect(
-      chipLabel({
+      checkoutLabel({
         root: '/work/shop',
         display: '/work/shop',
         git: null,
@@ -78,17 +86,23 @@ describe('the chip', () => {
   })
 
   test('says itself in one sentence', () => {
-    expect(chipSentence(repository({ changed: 1 }))).toBe(
-      'shop, git repository, main, 1 uncommitted file',
+    expect(checkoutSentence(repository({ changed: 1 }))).toBe(
+      'Checked out: main, 1 uncommitted file',
     )
-    expect(
-      chipSentence({
-        root: '/work/shop',
-        display: '/work/shop',
-        git: null,
-        absent: 'not-a-repository',
-      }),
-    ).toBe('shop is not a git repository')
+    expect(checkoutSentence(none)).toBe('Not a git repository')
+  })
+})
+
+describe('the browser tab', () => {
+  test('says what is read, in which checkout, of which repository', () => {
+    expect(tabTitle(repository(), 'issues.example.dev')).toBe('issues.example.dev · main — shop')
+    expect(tabTitle(repository())).toBe('shop · main')
+    // no repository: there is no checkout to say
+    expect(tabTitle(none, 'issues.example.dev')).toBe('issues.example.dev — shop')
+    expect(tabTitle(none)).toBe('shop')
+    // before the folder is read
+    expect(tabTitle(undefined)).toBe('Domain Studio')
+    expect(tabTitle(undefined, 'issues.example.dev')).toBe('issues.example.dev')
   })
 })
 

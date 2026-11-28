@@ -16,6 +16,8 @@ import type {
   HarnessStatus,
 } from '@shared/contracts/agent'
 import type {
+  FolderPick,
+  RecentFolder,
   RepositoryInit,
   WorkspaceOpen,
   WorkspaceRepository,
@@ -191,6 +193,13 @@ export const api = {
   repository: () => get<WorkspaceRepository>('/api/workspace/repository'),
   /** Makes the Workspace's folder a repository; refused where one already holds it. */
   initRepository: () => post<RepositoryInit>('/api/workspace/repository', { action: 'init' }),
+  /** The folders the Studio read lately on this machine, without the one being read. */
+  recentFolders: () => get<RecentFolder[]>('/api/workspace/recent'),
+  /** Opens the system's folder dialog on the Studio's machine; answers once the reader chose. */
+  pickFolder: () => post<FolderPick>('/api/workspace/pick', {}),
+  /** Shows the folder being read in the system's file manager. */
+  revealFolder: () =>
+    post<{ ok: true } | { ok: false; error: string }>('/api/workspace/reveal', {}),
   /** Points the Studio at another folder; refused while an agent turn or a Publish runs. */
   openWorkspace: (path: string) => post<WorkspaceOpen>('/api/workspace/open', { path }),
   catalog: () => get<DomainCatalogEntry[]>('/api/catalog'),
@@ -416,6 +425,7 @@ export const api = {
 export const qk = {
   workspace: ['workspace'] as const,
   repository: ['repository'] as const,
+  recentFolders: ['recent-folders'] as const,
   studioRuntime: ['studio-runtime'] as const,
   workspaceState: ['workspace-state'] as const,
   catalog: ['catalog'] as const,
