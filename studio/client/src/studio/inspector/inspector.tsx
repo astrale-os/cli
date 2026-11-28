@@ -207,18 +207,23 @@ function headingOf(
   switch (target.kind) {
     case 'class': {
       const relationship = structure?.kind === 'relationship'
+      // Under the name, only what the name and icon do not say: that it is a relationship or
+      // an identity, a module named otherwise than it, the Domain it is another's.
       const kind = relationship
         ? 'Relationship'
         : structure?.roles.includes('identity')
           ? 'Identity'
-          : 'Class'
+          : undefined
+      const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
+      const module =
+        structure?.module !== undefined && plain(structure.module) !== plain(target.ref.name)
+          ? structure.module
+          : undefined
       return {
-        kicker: [kind, structure?.module, structure?.domain]
-          .filter((each) => each !== undefined)
-          .join(' · '),
+        kicker: [kind, module, structure?.domain].filter((each) => each !== undefined).join(' · '),
         name: target.ref.name,
         mono: relationship,
-        icon: <ClassGlyph link={classLink(bundle, target.ref)} className="h-3.5 w-3.5" />,
+        icon: <ClassGlyph link={classLink(bundle, target.ref)} />,
         ...(structure?.description === undefined ? {} : { description: structure.description }),
         ...(structure?.file === undefined ? {} : { file: structure.file }),
       }

@@ -10,9 +10,27 @@ const KERNEL_IMPLEMENTATION_CLASSES = new Set([
   'Timestamped',
   'Descriptable',
   'Named',
+  'Iconable',
   'Node',
   'Edge',
 ])
+
+/** The Kernel bases everything is: a Node Class a `Node`, a relationship an `Edge`. They say nothing of a Class. */
+const KERNEL_ROOT_CLASSES = new Set(['Node', 'Edge'])
+
+/**
+ * A Kernel base that only lends a Class a Property or two — a name, a description, timestamps, an
+ * icon — and that nearly every Class carries: a trait, said in passing, never a parent worth a
+ * place in a Class's lineage.
+ */
+export function isKernelTraitClass(reference: IrClassRef): boolean {
+  return isKernelImplementationClass(reference) && !KERNEL_ROOT_CLASSES.has(reference.name)
+}
+
+/** A Kernel base everything is, which a lineage never says. */
+export function isKernelRootClass(reference: IrClassRef): boolean {
+  return isKernelClass(reference) && KERNEL_ROOT_CLASSES.has(reference.name)
+}
 
 export type ClassTier = 'local' | 'kernel' | 'external'
 

@@ -9,8 +9,9 @@
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
+import { KERNEL_ORIGIN } from '@shared/contracts/workspace'
 import { useQuery } from '@tanstack/react-query'
-import { Blocks } from 'lucide-react'
+import { Blocks, Hexagon } from 'lucide-react'
 import { useMemo } from 'react'
 
 import { bundleQueryOptions } from '@/lib/domain-queries'
@@ -63,10 +64,20 @@ export function useDomainIcon(domainId: string | undefined): string | undefined 
 const imageOf = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
 /**
- * A Domain's icon at the size of its text (`1em` unless `className` sizes it): its own artwork,
- * its corners rounded as an application's are; with none, a filler of the same size.
+ * A Domain's icon at the size of its text (unless `className` sizes it): its own artwork, its
+ * corners rounded as an application's are; with none, a filler of the same size — the Kernel's
+ * own mark for the Kernel.
  */
-export function DomainIcon({ svg, className }: { svg?: string; className?: string }) {
+export function DomainIcon({
+  svg,
+  origin,
+  className,
+}: {
+  svg?: string
+  /** the Domain's origin: the Kernel, which declares no icon, is drawn as itself */
+  origin?: string
+  className?: string
+}) {
   const src = useMemo(() => (svg ? imageOf(svg) : undefined), [svg])
   const box = cn('inline-block h-[1.15em] w-[1.15em] shrink-0 rounded-[24%]', className)
   if (src)
@@ -79,6 +90,16 @@ export function DomainIcon({ svg, className }: { svg?: string; className?: strin
         data-domain-icon="declared"
         className={cn(box, 'object-cover')}
       />
+    )
+  if (origin === KERNEL_ORIGIN)
+    return (
+      <span
+        aria-hidden
+        data-domain-icon="kernel"
+        className={cn(box, 'inline-grid place-items-center text-muted-foreground')}
+      >
+        <Hexagon className="h-[86%] w-[86%]" strokeWidth={2.2} />
+      </span>
     )
   return (
     <span

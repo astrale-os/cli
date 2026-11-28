@@ -157,11 +157,8 @@ describe('Structure with a Domain drawn whole', () => {
       [peerClass('Ticket')],
       ['class.Member'],
     ])
-    // a card counts every relationship it takes part in, wherever declared
-    expect(node(scene, peerClass('Ticket'))!.counts).toContainEqual({
-      label: 'relationships',
-      value: 5,
-    })
+    // a Class's card counts nothing: its Properties and relationships are read on it
+    expect(node(scene, peerClass('Ticket'))!.counts).toBeUndefined()
   })
 
   test('a Class both Domains reach is drawn once, by the open Domain', () => {

@@ -47,13 +47,12 @@ test('Structure reads what a Class is, and leaves what it does to Behavior', asy
   ).toBeVisible()
   await expect(relationships.locator('[data-inspector-link="class.SettledBy"]')).toBeVisible()
 
-  // its own properties first; the inherited ones fold under their base, then read as such
+  // its own properties first, then the inherited ones, each named by the Class it comes from
   const properties = panel.locator('[data-inspector-property]')
-  expect(await refsOf(properties)).toEqual([
-    'class.Invoice.property.paid',
-    'class.Invoice.property.total',
-  ])
-  await panel.getByRole('button', { name: /2 inherited from Document/ }).click()
+  await expect(
+    panel.locator('[data-inspector-inherited] [data-value-from="Document"]'),
+  ).toHaveCount(2)
+  await expect(panel.locator('[data-inspector-inherited]')).toContainText('Document.issuedOn')
   expect(await refsOf(properties)).toEqual([
     'class.Invoice.property.paid',
     'class.Invoice.property.total',
@@ -174,17 +173,24 @@ test('Behavior reads what changes a Class and what it does', async ({ page }) =>
   await expect(panel.locator('[data-inspector-reaches]')).toContainText('ledger.record')
 })
 
-test('the ancestry names each base, and each opens its Class', async ({ page }) => {
+test('the lineage draws each Class it extends over it, and each opens its Class', async ({
+  page,
+}) => {
   await openSchema(page)
   await sceneBox(page, 'class.Invoice').click()
   const panel = inspector(page)
-  const ancestry = panel.locator('[data-class-ancestry]')
-  await expect(ancestry).toContainText('Extends')
-  await ancestry.locator('[data-inspector-link="class.Document"]').click()
+  // the Class it extends is drawn over it, joined by an "is a" line; the Class itself under it
+  const lineage = panel.locator('[data-class-lineage]')
+  await expect(lineage.locator('[data-lineage-parent="Document"]')).toHaveCount(1)
+  await expect(lineage.locator('[data-lineage-self]')).toHaveText('Invoice')
+  await lineage.locator('[data-inspector-link="class.Document"]').click()
   await expect(panel.getByRole('heading', { name: 'Document', exact: true })).toBeVisible()
   await expect(sceneBox(page, 'class.Document')).toHaveAttribute('data-selected', 'true')
-  // an abstract root extends nothing: the line is simply absent
-  await expect(panel.locator('[data-class-ancestry]')).toHaveCount(0)
+  // an abstract root extends nothing: no Class stands over it, those that extend it under it
+  await expect(lineage.locator('[data-lineage-parent]')).toHaveCount(0)
+  await expect(
+    lineage.locator('[data-lineage-children] [data-class-chip="class.Invoice"]'),
+  ).toBeVisible()
 })
 
 /** Where an element's targeting ring lands, and the inner box of what clips it (itself, by default). */
@@ -222,8 +228,9 @@ const ringAndClip = (target: Locator, clipped: boolean) =>
 test('the targeting ring draws whole on the first and last property rows', async ({ page }) => {
   await openSchema(page)
   await sceneBox(page, 'class.Invoice').click()
+  // its own two, then the two it inherits
   const rows = inspector(page).locator('[data-inspector-property]')
-  await expect(rows).toHaveCount(2)
+  await expect(rows).toHaveCount(4)
 
   await page.keyboard.press('c')
   await expect(page.locator('body[data-target-mode]')).toHaveCount(1)

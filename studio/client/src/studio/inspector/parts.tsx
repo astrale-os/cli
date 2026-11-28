@@ -6,7 +6,7 @@ import type { Bump } from '@shared/contracts/versions'
  * (18 title · 13 body · 12 secondary · 11 labels), no boxes inside the page, mono for
  * identifiers only.
  */
-import { type LucideIcon, TextSearch } from 'lucide-react'
+import { CircleHelp, type LucideIcon, TextSearch } from 'lucide-react'
 import {
   createContext,
   type KeyboardEvent,
@@ -20,6 +20,7 @@ import {
 
 import { AnchorButton, useRevealedAnchor } from '@/components/anchor'
 import { DescriptionText } from '@/components/studio-kit'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useUI } from '@/lib/store'
 import { anchorData, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
@@ -31,6 +32,7 @@ import type { LensSwitch } from './switches'
 
 import { GLYPHS } from '../canvas/glyphs'
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
+import { DomainIcon } from '../domain-icon'
 import {
   BUMP_MARKS,
   ClassGlyph,
@@ -277,15 +279,18 @@ export const sentenceText = (phrases: readonly Phrase[]) =>
   phrases.map((phrase) => (typeof phrase === 'string' ? phrase : phrase.text)).join('')
 
 /**
- * A value's line, for a Property and a callable's field alike: its kind's mark, its name —
- * heavier with a mark after it when it is required — then its type at the far edge (the Classes
- * of a reference as chips) and its other marks.
+ * A value's line, for a Property and a callable's field alike: its kind's mark, its name — a
+ * name weighs, a required one more, with a mark after it — what it says of itself behind a "?",
+ * then its type at the far edge (the Classes of a reference as chips) and its other marks. A
+ * value another Class declares is named by it first (`Named.name`), with that Class's Domain.
  */
 export function ValueHead({
   name,
   value,
   required,
   marks = [],
+  description,
+  from,
   domainId,
   children,
 }: {
@@ -293,6 +298,10 @@ export function ValueHead({
   value: ValueType
   required: boolean
   marks?: readonly PropertyMark[]
+  /** what it says of itself: read on the "?" after its name */
+  description?: string
+  /** the Class that declares it, when it is inherited, and that Class's Domain */
+  from?: { readonly link: ClassLink; readonly origin: string; readonly icon?: string }
   domainId: string
   /** after it all: its comment button */
   children?: ReactNode
@@ -303,20 +312,68 @@ export function ValueHead({
       <span
         className={cn(
           // The name says which value it is: its type gives way first.
-          'max-w-[65%] shrink-0 truncate font-mono text-[12.5px] leading-5',
-          required ? 'font-semibold' : 'text-foreground/85',
+          'flex max-w-[68%] shrink-0 items-center gap-1 font-mono text-[12.5px] leading-5',
+          required ? 'font-bold' : 'font-medium',
         )}
-        title={name}
+        title={from ? `${from.link.name}.${name}` : name}
       >
-        {name}
+        {from && (
+          <DomainIcon
+            origin={from.origin}
+            {...(from.icon ? { svg: from.icon } : {})}
+            className="h-3.5 w-3.5"
+          />
+        )}
+        <span className="min-w-0 truncate">
+          {from && (
+            <span data-value-from={from.link.name} className="font-normal text-muted-foreground">
+              <Link
+                target={from.link.open ? from.link.target : undefined}
+                domainId={domainId}
+                mono
+                title={`Inherited from ${from.link.name}${from.link.domain === undefined ? '' : ` (${from.link.domain})`}`}
+                className="text-[1em] decoration-transparent hover:decoration-foreground/50"
+              >
+                {from.link.name}
+              </Link>
+              .
+            </span>
+          )}
+          {name}
+        </span>
       </span>
       {required && <RequiredMark />}
+      {description !== undefined && <DescriptionHint text={description} />}
       <span className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 text-[12px] text-muted-foreground">
         <TypeOf value={value} domainId={domainId} />
       </span>
       <PropertyMarks marks={marks} />
       {children}
     </div>
+  )
+}
+
+/** What a value says of itself, behind a "?": read on hover or focus, out of the list's way. */
+function DescriptionHint({ text }: { text: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          data-value-description=""
+          aria-label={text}
+          className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          <CircleHelp aria-hidden className="h-3.5 w-3.5" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent
+        side="top"
+        className="max-w-72 whitespace-pre-line px-2.5 py-1.5 text-[12px] leading-relaxed"
+      >
+        {text}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -353,15 +410,6 @@ function TypeOf({ value, domainId }: { value: ValueType; domainId: string }) {
       ))}
       {refs.length > 2 && <span className="shrink-0">+{refs.length - 2}</span>}
     </>
-  )
-}
-
-/** What a value says of itself, under its name, quieter. */
-export function ValueNote({ text }: { text: string }) {
-  return (
-    <p className="line-clamp-2 pl-6 text-[12px] leading-relaxed text-muted-foreground" title={text}>
-      {text}
-    </p>
   )
 }
 
@@ -422,8 +470,9 @@ export function Joined({
 }
 
 /**
- * The page's title block: what kind of thing it is, its name, and what it says of itself.
- * `anchor` is its comment anchor: the block is commentable, and shows its open threads.
+ * The page's title block: its icon, large, beside its name; under the name, small, what kind of
+ * thing it is where that says more than the name does; then what it says of itself. `anchor` is
+ * its comment anchor: the block is commentable, and shows its open threads.
  */
 export function Title({
   kicker,
@@ -436,7 +485,8 @@ export function Title({
   file,
   children,
 }: {
-  kicker: ReactNode
+  /** what kind of thing it is, and where it lives; none when the name and icon say it */
+  kicker?: ReactNode
   name: string
   mono?: boolean
   icon?: ReactNode
@@ -448,26 +498,38 @@ export function Title({
 }) {
   return (
     <header className="space-y-2.5 pr-8">
-      <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center gap-2.5">
         {icon !== undefined && (
-          <span className="flex shrink-0 [&_svg]:h-3.5 [&_svg]:w-3.5">{icon}</span>
+          <span
+            data-title-icon=""
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-border/70 bg-muted/50 text-[20px] [&>span]:h-5 [&>span]:w-5 [&_svg]:h-5 [&_svg]:w-5"
+          >
+            {icon}
+          </span>
         )}
-        <span className="min-w-0 truncate">{kicker}</span>
-      </div>
-      <div className="flex items-start gap-2">
-        <h2
-          className={cn(
-            'min-w-0 flex-1 break-words text-[18px] font-semibold leading-tight tracking-tight',
-            mono && 'font-mono text-[16px] tracking-normal',
+        <div className="min-w-0 flex-1">
+          <h2
+            className={cn(
+              'break-words text-[19px] font-semibold leading-tight tracking-tight',
+              mono && 'font-mono text-[16px] tracking-normal',
+            )}
+          >
+            {name}
+          </h2>
+          {kicker !== undefined && kicker !== '' && (
+            <div
+              data-title-kicker=""
+              className="mt-0.5 truncate text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+            >
+              {kicker}
+            </div>
           )}
-        >
-          {name}
-        </h2>
+        </div>
         <AnchorButton
           domainId={domainId}
           anchorRef={{ ref: anchor, kind: 'schema', ...(file === undefined ? {} : { file }) }}
           excerpt={name}
-          className="mt-0.5"
+          className="self-start"
         />
       </div>
       {description !== undefined && (

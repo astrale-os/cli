@@ -45,7 +45,8 @@ test('a Kernel Class the Schema builds on is drawn quiet, linked by "is a", and 
   await indexRow(page, IDENTITY).click()
   const read = inspector(page)
   await expect(read.getByRole('heading', { name: 'Identity', exact: true })).toBeVisible()
-  await expect(read).toContainText(/Class\s*·\s*Kernel/i)
+  // under its name, only what the name does not say: the Domain it is another's
+  await expect(read.locator('[data-title-kicker]')).toHaveText(/^kernel$/i)
   for (const property of ['sub', 'iss']) await expect(read).toContainText(property)
   // what it can do is Behavior's to say, even off that lens's canvas
   await page.keyboard.press('2')

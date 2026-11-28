@@ -496,7 +496,6 @@ function projectPart(
 
   const nodes: SceneNode[] = drawnLocal.map(({ name, member, module }) => {
     const id = classTarget(own(name), home)
-    const properties = Object.keys(member.properties).length
     return {
       id,
       ...(beside ? { anchor: `class.${name}`, ...filed } : {}),
@@ -506,10 +505,6 @@ function projectPart(
       ...groupOf(module),
       ...classIcon(bundle, own(name), member),
       tone: 'node',
-      counts: [
-        { label: 'properties', value: properties },
-        { label: 'relationships', value: 0 },
-      ],
       badges: inheritanceBadges(bundle, member.extendsRefs ?? [], (ref) =>
         Boolean(drawnParent(ref)),
       ),
@@ -538,10 +533,6 @@ function projectPart(
       group,
       ...classIcon(bundle, ref, member),
       tone: 'muted',
-      counts: [
-        { label: 'properties', value: Object.keys(member?.properties ?? {}).length },
-        { label: 'relationships', value: 0 },
-      ],
       // A Kernel base says what it is itself: `Identity` is an identity.
       badges: inheritanceBadges(bundle, parents, (parent) => Boolean(drawnParent(parent)), [
         ref,
@@ -700,7 +691,8 @@ export function composeStructure(
     }),
   )
 
-  // Each node counts the relationships it takes part in, wherever they are declared.
+  // A Domain's stand-in counts the relationships that land on it, wherever they are declared: a
+  // Class's card counts nothing, its Properties and relationships are read on it and in the panel.
   const links = parts.flatMap((part) => part.links)
   const relationshipCount = new Map<string, number>()
   for (const link of links) {

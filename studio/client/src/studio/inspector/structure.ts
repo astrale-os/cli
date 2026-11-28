@@ -8,7 +8,7 @@ import type { IrClass, IrEndpoint, JsonSchema, StudioSchemaBundle } from '@share
 import type { IrClassRef } from '@shared/schema/identity'
 
 import { nodePathAccepts } from '@shared/contracts/schema'
-import { classRefKey } from '@shared/schema/identity'
+import { classRefKey, parseClassRefKey } from '@shared/schema/identity'
 
 import { describe, friendlyFieldType } from '@/lib/value-type'
 
@@ -17,11 +17,13 @@ import {
   ancestryOfClass,
   inheritedGroupsOfClass,
   isKernelImplementationClass,
+  isKernelTraitClass,
   type KernelRole,
   kernelRolesOfClass,
   resolveClass,
 } from '../../schema-studio/inheritance'
 import { moduleHues, moduleLabel, moduleOfMember } from '../../schema-studio/modules'
+import { domainIconOf } from '../domain-icon'
 import { endsHolding } from '../lenses/deletion'
 import { type Lifetime, lifetimesOf } from '../lenses/lifetimes'
 import { isIdentityClass } from '../lenses/structure'
@@ -115,6 +117,8 @@ export interface PropertyLine extends ValueType {
   readonly state?: StateMachine
   /** the Class that declares it, when the Class on screen inherits it */
   readonly from?: ClassLink
+  /** the Domain of that Class: its origin, and the icon it declares when the bundle reads one */
+  readonly fromDomain?: { readonly origin: string; readonly icon?: string }
   /** its comment anchor: `<declaring Class's selection id>.property.<name>` */
   readonly anchor: string
 }
@@ -182,7 +186,29 @@ interface Identity {
   readonly parents: readonly ClassLink[]
   /** the parents' own ancestors, nearest first */
   readonly ancestors: readonly ClassLink[]
+  /** what it extends and what extends it, as a reader draws it */
+  readonly lineage: Lineage
   readonly properties: readonly PropertyLine[]
+}
+
+/** A Class of a lineage, with the Classes it extends in turn. */
+export interface LineageNode {
+  readonly link: ClassLink
+  readonly parents: readonly LineageNode[]
+}
+
+/**
+ * A Class's place among those it extends and those that extend it. The Kernel bases nearly every
+ * Class carries (`Named`, `Descriptable`, `Timestamped`…) are traits, listed apart and compact;
+ * `Node` and `Edge`, which everything is, are not said at all; every other Class it extends is a
+ * parent, drawn with its own parents above it.
+ */
+export interface Lineage {
+  /** however far up they are picked up, nearest first */
+  readonly traits: readonly ClassLink[]
+  readonly parents: readonly LineageNode[]
+  /** the Classes the bundle holds that extend it directly */
+  readonly children: readonly ClassLink[]
 }
 
 export interface ClassStructure extends Identity {
@@ -293,6 +319,7 @@ export function structureOf(
       .slice(1)
       .flat()
       .map((ancestor) => classLink(bundle, ancestor)),
+    lineage: lineageOf(bundle, ref, cls, levels.flat()),
     properties: propertiesOf(bundle, anchor, ref, cls),
   }
   if (cls.type !== 'edge' || cls.endpoints === undefined || cls.endpoints.length < 2) {
@@ -560,6 +587,43 @@ type Metadata = {
 }
 
 /** A Class's Properties: its own first, then each ancestor's, nearest first. */
+/** A Class's lineage: its traits apart, its other parents as a tree, the Classes that extend it. */
+function lineageOf(
+  bundle: StudioSchemaBundle,
+  ref: IrClassRef,
+  cls: IrClass,
+  ancestors: readonly IrClassRef[],
+): Lineage {
+  const own = classRefKey(ref)
+  const above = (refs: readonly IrClassRef[], seen: ReadonlySet<string>): LineageNode[] =>
+    refs.flatMap((parent) => {
+      const key = classRefKey(parent)
+      if (seen.has(key) || isKernelImplementationClass(parent)) return []
+      return [
+        {
+          link: classLink(bundle, parent),
+          parents: above(resolveClass(bundle, parent)?.extendsRefs ?? [], new Set([...seen, key])),
+        },
+      ]
+    })
+  const ir = bundle.ir!
+  const extending = (member: IrClass) =>
+    (member.extendsRefs ?? []).some((parent) => classRefKey(parent) === own)
+  const children = [
+    ...Object.entries(ir.classes)
+      .filter(([, member]) => extending(member))
+      .map(([name]): IrClassRef => ({ origin: ir.domain, kind: 'class', name })),
+    ...Object.entries(ir.importedClassesByKey)
+      .filter(([, member]) => extending(member))
+      .flatMap(([key]) => parseClassRefKey(key) ?? []),
+  ].filter((child) => classRefKey(child) !== own)
+  return {
+    traits: ancestors.filter(isKernelTraitClass).map((trait) => classLink(bundle, trait)),
+    parents: above(cls.extendsRefs ?? [], new Set([own])),
+    children: children.map((child) => classLink(bundle, child)),
+  }
+}
+
 function propertiesOf(
   bundle: StudioSchemaBundle,
   anchor: string,
@@ -573,9 +637,12 @@ function propertiesOf(
     const owner = resolveClass(bundle, group.ref)
     if (owner === undefined) return []
     const from = classLink(bundle, group.ref)
+    const icon = domainIconOf(bundle, group.ref.origin)
+    const fromDomain = { origin: group.ref.origin, ...(icon ? { icon } : {}) }
     return group.props.map(([name, schema]) => ({
       ...propertyLine(bundle, name, schema, owner, `${from.target}.property.${name}`),
       from,
+      fromDomain,
     }))
   })
   return [...own, ...inherited]

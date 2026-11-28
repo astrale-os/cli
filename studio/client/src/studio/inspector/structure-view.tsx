@@ -1,3 +1,5 @@
+import { KERNEL_ORIGIN } from '@shared/contracts/workspace'
+
 /**
  * The Structure lens of the Inspector: what exists. A Class's place in the Schema, its
  * Properties, then the relationships it stands in; a relationship's two ends, then its Properties. Methods, call rules
@@ -6,16 +8,16 @@
 import { AnchorButton } from '@/components/anchor'
 
 import { TONE_COLOR } from '../canvas/tones'
+import { DomainIcon } from '../domain-icon'
 import { StateDiagram } from '../state-diagram/state-diagram'
+import './lineage.css'
 import { ClassGlyph, CountMark, LifetimeMark } from './marks'
 import {
   ClassChip,
   ClassName,
-  Disclosure,
   Empty,
-  Fact,
   Fold,
-  Joined,
+  Link,
   Meta,
   Phrases,
   Section,
@@ -23,12 +25,12 @@ import {
   Sublabel,
   useAnchorReveal,
   ValueHead,
-  ValueNote,
 } from './parts'
 import {
   type ClassStructure,
   type DeletionLine,
   type EndLine,
+  type LineageNode,
   type PropertyLine,
   type RelationshipLine,
   type RelationshipStructure,
@@ -68,30 +70,102 @@ export function StructureView({
   )
 }
 
-/** What it extends: its parents as links, then the bases above them, quieter. */
+/**
+ * What it extends and what extends it. The Classes it extends are drawn above it, each over its
+ * own, joined by "is a" lines; those that extend it stand under it. The Kernel bases nearly every
+ * Class carries are said apart, in one quiet line: they would crowd the drawing and tell little.
+ */
 function Lineage({ structure, domainId }: { structure: Structure; domainId: string }) {
-  if (structure.parents.length === 0) return null
+  const { traits, parents, children } = structure.lineage
+  if (traits.length === 0 && parents.length === 0 && children.length === 0) return null
+  const drawn = parents.length > 0 || children.length > 0
   return (
-    <div data-class-ancestry="" className="-mt-3 space-y-1.5">
-      <Fact label="Extends">
-        <Joined
-          items={structure.parents.map((parent) => (
-            <ClassName key={parent.target} link={parent} domainId={domainId} />
+    <div data-class-lineage="" className="-mt-3 space-y-2.5">
+      {drawn && (
+        <div className="lineage" data-lineage-graph="">
+          <div className="lineage-node">
+            <Above nodes={parents} domainId={domainId} />
+            <span
+              data-lineage-self=""
+              className="inline-flex max-w-full items-center rounded-md border border-foreground/35 bg-card px-2 text-[12.5px] font-semibold leading-[22px]"
+            >
+              <span className="truncate">{structure.name}</span>
+            </span>
+            {children.length > 0 && (
+              <>
+                <span aria-hidden className="lineage-head" />
+                <span aria-hidden className="lineage-stem" />
+                <div
+                  data-lineage-children=""
+                  className="flex max-w-full flex-wrap justify-center gap-1"
+                >
+                  {children.slice(0, CHILDREN_SHOWN).map((child) => (
+                    <ClassChip key={child.target} link={child} domainId={domainId} />
+                  ))}
+                  {children.length > CHILDREN_SHOWN && (
+                    <span className="self-center text-[11.5px] text-muted-foreground">
+                      +{children.length - CHILDREN_SHOWN} more
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {traits.length > 0 && (
+        <div
+          data-lineage-traits=""
+          title={`Kernel bases it carries: ${traits.map((trait) => trait.name).join(', ')}`}
+          className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] text-muted-foreground"
+        >
+          <DomainIcon origin={KERNEL_ORIGIN} className="h-3.5 w-3.5" />
+          {traits.map((trait) => (
+            <span
+              key={trait.target}
+              data-lineage-trait={trait.name}
+              className="rounded-full border border-border/80 px-1.5 leading-[17px]"
+            >
+              <Link
+                target={trait.open ? trait.target : undefined}
+                domainId={domainId}
+                className="font-normal decoration-transparent hover:decoration-foreground/50"
+              >
+                {trait.name}
+              </Link>
+            </span>
           ))}
-        />
-        {structure.ancestors.length > 0 && (
-          <span className="text-[12px] text-muted-foreground">
-            {' '}
-            · and through {structure.parents.length === 1 ? 'it' : 'them'}{' '}
-            <Joined
-              items={structure.ancestors.map((ancestor) => (
-                <ClassName key={ancestor.target} link={ancestor} domainId={domainId} />
-              ))}
-            />
-          </span>
-        )}
-      </Fact>
+        </div>
+      )}
     </div>
+  )
+}
+
+/** How many of the Classes that extend it are drawn under it; the rest are counted. */
+const CHILDREN_SHOWN = 8
+
+/** The Classes a Class extends, side by side over it, each over its own; then the line down to it. */
+function Above({ nodes, domainId }: { nodes: readonly LineageNode[]; domainId: string }) {
+  if (nodes.length === 0) return null
+  return (
+    <>
+      <div className="lineage-parents">
+        {nodes.map((node) => (
+          <div
+            key={node.link.target}
+            className="lineage-branch"
+            data-lineage-parent={node.link.name}
+          >
+            <div className="lineage-node">
+              <Above nodes={node.parents} domainId={domainId} />
+              <ClassChip link={node.link} domainId={domainId} />
+              <span aria-hidden className="lineage-head" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <span aria-hidden className="lineage-stem" />
+    </>
   )
 }
 
@@ -185,9 +259,11 @@ function Relationship({
     >
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] leading-5">
         <ClassGlyph link={line.relationship} className="text-[14px]" />
-        <span data-relationship-verb="">{says.verb}</span>
+        <span data-relationship-verb="" className="font-medium">
+          {says.verb}
+        </span>
         <CountMark count={says.count} />
-        {says.role !== undefined && <span>{says.role}</span>}
+        {says.role !== undefined && <span className="font-medium">{says.role}</span>}
         {says.others.map((other) => (
           <ClassChip key={other.target} link={other} domainId={domainId} />
         ))}
@@ -414,7 +490,6 @@ function End({ end, label, domainId }: { end: EndLine; label: string; domainId: 
 function Properties({ structure, domainId }: { structure: Structure; domainId: string }) {
   const own = structure.properties.filter((line) => line.from === undefined)
   const inherited = structure.properties.filter((line) => line.from !== undefined)
-  const bases = [...new Map(inherited.map((line) => [line.from!.target, line.from!])).values()]
   if (structure.properties.length === 0)
     return (
       <Section label="Properties" kind="properties">
@@ -440,31 +515,17 @@ function Properties({ structure, domainId }: { structure: Structure; domainId: s
       ) : (
         <Empty>None of its own.</Empty>
       )}
-      {bases.map((base) => {
-        const lines = inherited.filter((line) => line.from!.target === base.target)
-        return (
-          <Disclosure
-            key={base.target}
-            label={
-              <>
-                {lines.length} inherited from {base.name}
-                {base.domain === undefined ? '' : ` (${base.domain})`}
-              </>
-            }
-          >
-            <div className="divide-y divide-border/60">
-              {lines.map((line) => (
-                <Property
-                  key={line.anchor}
-                  line={line}
-                  owner={structure.name}
-                  domainId={domainId}
-                />
-              ))}
-            </div>
-          </Disclosure>
-        )
-      })}
+      {/* what it inherits follows, each named by the Class it comes from */}
+      {inherited.length > 0 && (
+        <div
+          data-inspector-inherited=""
+          className="divide-y divide-border/60 border-t border-border/60"
+        >
+          {inherited.map((line) => (
+            <Property key={line.anchor} line={line} owner={structure.name} domainId={domainId} />
+          ))}
+        </div>
+      )}
     </Section>
   )
 }
@@ -497,6 +558,8 @@ function Property({
         value={line}
         required={required}
         marks={line.marks}
+        {...(line.description === undefined ? {} : { description: line.description })}
+        {...(line.from && line.fromDomain ? { from: { link: line.from, ...line.fromDomain } } : {})}
         domainId={domainId}
       >
         <AnchorButton
@@ -506,7 +569,6 @@ function Property({
           className="self-center"
         />
       </ValueHead>
-      {line.description !== undefined && <ValueNote text={line.description} />}
       {line.state !== undefined && <States state={line.state} title={`${owner} · ${line.name}`} />}
     </div>
   )

@@ -1,0 +1,70 @@
+/* A Class's lineage as a small graph: the Classes it extends above it, each over a stub that
+   meets one rail, then the Class itself, then the Classes that extend it. Lines only: every box
+   is a Class chip. */
+.lineage {
+  --lineage-line: color-mix(in oklch, var(--color-muted-foreground) 55%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.lineage-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+/* the Classes a Class extends, side by side over it */
+.lineage-parents {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.lineage-branch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 5px 9px;
+}
+/* from a parent down to the rail */
+.lineage-branch::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  height: 9px;
+  background: var(--lineage-line);
+}
+/* the rail: from the first parent's stub to the last one's */
+.lineage-branch::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--lineage-line);
+}
+.lineage-branch:first-child::before {
+  left: 50%;
+}
+.lineage-branch:last-child::before {
+  right: 50%;
+}
+.lineage-branch:only-child::before {
+  display: none;
+}
+/* from the rail down to the Class, and from the Class down to those that extend it */
+.lineage-stem {
+  width: 1px;
+  height: 9px;
+  background: var(--lineage-line);
+}
+/* "is a": the head stands under what is extended, pointing at it */
+.lineage-head {
+  width: 9px;
+  height: 6px;
+  background: var(--lineage-line);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}

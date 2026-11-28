@@ -44,7 +44,6 @@ import {
   useAnchorReveal,
   ValueHead,
   ValueLine,
-  ValueNote,
 } from './parts'
 import { opening, withArticle } from './words'
 
@@ -677,9 +676,9 @@ function Fields({
             name={field.name}
             value={field}
             required={field.required}
+            {...(field.description === undefined ? {} : { description: field.description })}
             domainId={domainId}
           />
-          {field.description !== undefined && <ValueNote text={field.description} />}
         </div>
       )}
     />

@@ -308,8 +308,6 @@ export function projectData(model: DatasetModel, input: DataSceneInput): DataSce
     })
     for (const path of cls.nodes) {
       const node = model.nodes.get(path)!
-      const edges =
-        (model.outgoing.get(path)?.length ?? 0) + (model.incoming.get(path)?.length ?? 0)
       const rows: SceneRow[] = node.properties
         .filter((line) => line.depth === 0)
         .slice(0, ROWS_SHOWN)
@@ -349,10 +347,6 @@ export function projectData(model: DatasetModel, input: DataSceneInput): DataSce
         // an identity wears its emblem whatever its Class is drawn as
         ...(identities.has(path) ? { emblem: NODE_IDENTITY } : {}),
         tone: verdict?.outcome === 'refused' ? 'muted' : cls.local ? 'node' : 'core',
-        counts: [
-          { label: 'properties', value: top },
-          ...(edges > 0 ? [{ label: 'edges', value: edges }] : []),
-        ],
         ...(badges.length > 0 ? { badges } : {}),
         ...(rows.length > 0 ? { rows } : {}),
         keywords: [path, cls.name, ...node.variables],
