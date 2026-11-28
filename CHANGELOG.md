@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.184](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.183...cli/v1.0.0-beta.184) (2026-11-28)
+
+
+### Bug Fixes
+
+* **commands:** invite through Admin when the Instance's Shell is too old ([#843](https://github.com/astrale-os/cli/issues/843)) ([39bba10](https://github.com/astrale-os/cli/commit/39bba10955fb49f5873bbea8973f30841e68346d))
+
 ## [1.0.0-beta.183](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.182...cli/v1.0.0-beta.183) (2026-11-28)
 
 
