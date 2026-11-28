@@ -39,15 +39,23 @@ Behavior:
   Inviting the same email again resends it; with --expires-in-days the
   invitation takes that lifetime, without it keeps the one it had.
 
-  --expires-in-days needs a Shell that knows the field; an older Shell refuses
-  it (EXPIRES_IN_DAYS_UNSUPPORTED) and the command asks to retry without it.
+  --expires-in-days needs a Shell that knows the field; on an older Shell the
+  command refuses it (EXPIRES_IN_DAYS_UNSUPPORTED) before writing anything and
+  asks to retry without it.
   Running the command again also finishes an invitation whose earlier run
   stopped after the account was created.
 
-  An Instance whose Shell is too old for this path (no workspace profiles, or
-  an older User.create) is invited through Admin's Instance.inviteUser
-  instead, with a warning. That fallback grants member access only, and needs
-  you to manage the Instance in Admin.
+  Before writing anything, the command reads the Instance's installed Shell
+  schema (or, when the Kernel does not serve it, its workspace profile Role)
+  to check that User.create and Invitation.send exist with the expected input.
+  An Instance whose Shell is too old for this path is invited through Admin's
+  deprecated Instance.inviteUser instead, with a warning on stderr. That
+  fallback grants member access only (--profile admin is refused with
+  SHELL_UPGRADE_REQUIRED), ignores --name, keeps --expires-in-days, and needs
+  you to manage the Instance in Admin. A probe that fails for another reason
+  (network, sign-in) fails the command; it never guesses a path.
+
+  JSON output carries "path": "shell" or "admin".
 
 Examples:
   $ astrale instance invite my-app person@example.com
@@ -90,11 +98,17 @@ Examples:
         { success: () => `Invitation sent to ${email}` },
       )
 
-      if (outputForMachine(invitation, opts)) return
-      if (invitation.via === 'admin') {
+      // Warnings go to stderr in every output mode, so the JSON on stdout stays clean.
+      if (invitation.path === 'admin') {
         log.warn(
-          `  This Instance's Shell is too old to invite (${invitation.reason}): invited through Admin's Instance.inviteUser instead. Upgrade its Shell to invite through it.`,
+          `This Instance's Shell is older than the Shell invitation path; inviting through Admin (Instance.inviteUser, deprecated) instead. (${invitation.reason})`,
         )
+        if (invitation.nameIgnored) {
+          log.warn('--name is ignored: Admin Instance.inviteUser takes no displayed name.')
+        }
+      }
+      if (outputForMachine(invitation, opts)) return
+      if (invitation.path === 'admin') {
         log.dim(`  invitation: ${invitation.invitation.id}`)
         log.dim(`  state: ${invitation.invitation.state}`)
         log.dim('  profile: member')
