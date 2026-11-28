@@ -125,9 +125,12 @@ export function useStudioEventSync(): void {
         switch (effect.type) {
           case 'invalidate-domain':
             invalidateDomain(effect.domainId)
+            // a Domain's sources changed: so did what differs from HEAD
+            void queryClient.invalidateQueries({ queryKey: qk.repository })
             break
           case 'invalidate-workspace':
             void queryClient.invalidateQueries({ queryKey: qk.workspace })
+            void queryClient.invalidateQueries({ queryKey: qk.repository })
             break
           case 'invalidate-agent':
             void queryClient.invalidateQueries({

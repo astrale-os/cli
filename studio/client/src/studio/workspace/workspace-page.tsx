@@ -7,11 +7,15 @@ import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 import { Layers, Plus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { useRepository } from '@/lib/hooks'
 
 import type { DomainFacts, Fact } from './facts'
 
 import { BadgeView } from '../canvas/parts'
 import { Empty, Fold, Meta, Page, Section } from '../inspector/parts'
+import { RepositoryFacts } from '../repository/repository-facts'
+import { RepositoryMark } from '../repository/repository-mark'
+import { repositoryStanding } from '../repository/words'
 import { originOf, valueOf } from './facts'
 import { Callout, PageHeader, SelectLine } from './header'
 import { DomainGlyph, WORKSPACE_SECTIONS } from './marks'
@@ -52,6 +56,7 @@ export function WorkspacePage({
   onNewDomain: () => void
 }) {
   const { causes, sentences: attention } = attentionSentences(domains)
+  const { data: repository } = useRepository()
   const unjudged = domains.filter((domain) => !judged.has(domain.summary.id)).length
   const origins = new Set(domains.map(originOf))
   return (
@@ -80,6 +85,17 @@ export function WorkspacePage({
           what="the Workspace's sources"
           onRetry={onRereadLocals}
         />
+      )}
+
+      {repository && (
+        <Section
+          label="Folder"
+          kind={WORKSPACE_SECTIONS.folder}
+          hint={<RepositoryMark standing={repositoryStanding(repository)} />}
+          data-workspace-section="folder"
+        >
+          <RepositoryFacts repository={repository} />
+        </Section>
       )}
 
       {attention.length + causes.length > 0 && (

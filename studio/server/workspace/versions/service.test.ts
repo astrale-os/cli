@@ -1,4 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { createVersions } from './service'
 import {
@@ -150,4 +153,55 @@ test('each dependency names its built-against revision, its workspace copy and i
     dependencies: [],
     error: "The Domain's installed SDK does not admit its current Schema.",
   })
+})
+
+test('a standing says where the folder stands in git against the commit its Publication records', async () => {
+  const issues = project({ id: 'issues', version: '0.9.2' })
+  const git = (...args: string[]) =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=Studio',
+        '-c',
+        'user.email=studio@example.dev',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      { cwd: issues.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    ).trim()
+  const standingOf = (commit?: string) =>
+    createVersions(
+      fakeContext({
+        domains: [issues],
+        bundles: { issues: admittedBundle('issues', ISSUES, LOCAL) },
+        cli: () =>
+          answered(
+            indexStdout(ISSUES, [
+              publication('0.9.1', revision('0.9.1'), commit === undefined ? {} : { commit }),
+            ]),
+          ),
+      }).context,
+    ).standing(issues)
+
+  // outside a repository there is nothing to say
+  expect((await standingOf()).since).toBeUndefined()
+
+  git('init', '-b', 'main')
+  writeFileSync(join(issues.root, '.gitignore'), 'node_modules\n')
+  git('add', '.')
+  git('commit', '-m', 'published')
+  const published = git('rev-parse', 'HEAD')
+  expect((await standingOf(published)).since).toEqual({ changed: 0, commits: 0 })
+
+  writeFileSync(join(issues.root, 'notes.md'), 'one\n')
+  git('add', '.')
+  git('commit', '-m', 'since')
+  writeFileSync(join(issues.root, 'draft.md'), 'two\n')
+  expect((await standingOf(published)).since).toEqual({ changed: 1, commits: 1 })
+  // a Publication that records no commit: only the folder against HEAD is said
+  expect((await standingOf()).since).toEqual({ changed: 1 })
+  // a commit this repository does not hold
+  expect((await standingOf('f'.repeat(40))).since).toEqual({ changed: 1, elsewhere: true })
 })

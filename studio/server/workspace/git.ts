@@ -54,3 +54,36 @@ export async function gitCommit(root: string): Promise<{ commit: string; dirty: 
   if (status === null) return null
   return { commit: head, dirty: status.length > 0 }
 }
+
+/**
+ * How the Domain in `root` stands against `commit`, the commit its latest Publication records:
+ * the commits made since that touch the Domain's folder, when `HEAD` descends from it; `elsewhere`
+ * when it does not, or when this repository holds no such commit. Null outside a repository,
+ * without git, or before the first commit.
+ */
+export async function gitCommitsSince(
+  root: string,
+  commit: string,
+): Promise<{ commits: number } | 'elsewhere' | null> {
+  if (!detectGit(root).hasGit || !COMMIT_SHA.test(commit)) return null
+  if ((await git(root, ['rev-parse', '--verify', 'HEAD'])) === null) return null
+  const descends = await captureProcess(
+    ['git', '-C', root, 'merge-base', '--is-ancestor', commit, 'HEAD'],
+    { timeoutMs: GIT_TIMEOUT_MS },
+  )
+  if (descends.timedOut || descends.spawnError) return null
+  // 1 says it is no ancestor; anything else but 0, that the repository does not hold the commit
+  if (descends.exitCode !== 0) return 'elsewhere'
+  const count = (await git(root, ['rev-list', '--count', `${commit}..HEAD`, '--', '.']))?.trim()
+  return count !== undefined && /^\d+$/.test(count) ? { commits: Number(count) } : null
+}
+
+/**
+ * The files under the Domain's folder that differ from `HEAD`: tracked changes and untracked
+ * files; ignored files never count. Null outside a repository or without git.
+ */
+export async function gitChanged(root: string): Promise<number | null> {
+  if (!detectGit(root).hasGit) return null
+  const status = await git(root, ['status', '--porcelain', '--untracked-files=normal', '--', '.'])
+  return status === null ? null : status.split('\n').filter((line) => line !== '').length
+}

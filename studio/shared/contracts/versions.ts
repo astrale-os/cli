@@ -182,9 +182,27 @@ export type PublicationRelation =
   /** Not determined: the local revision or version is unknown, or the index could not be read. */
   | { kind: 'undetermined'; reason: string }
 
+/**
+ * Where a Domain's folder stands in git: against `HEAD`, and against the commit its latest
+ * Publication records. What the line "0.8.4 + 3 commits · uncommitted changes" is made of.
+ */
+export interface DomainSince {
+  /** Files under the Domain's folder that differ from `HEAD`; ignored files never count. */
+  changed: number
+  /**
+   * Commits since the latest Publication's commit that touch the Domain's folder. None when that
+   * Publication records no commit, or when `elsewhere`.
+   */
+  commits?: number
+  /** `HEAD` does not descend from the latest Publication's commit, or the repository lacks it. */
+  elsewhere?: true
+}
+
 /** Where a workspace Domain stands against the registry. */
 export interface DomainStanding {
   local: DomainLocal
+  /** Its folder's standing in git; none outside a repository. */
+  since?: DomainSince
   index: Remote<RegistryIndex>
   /** The highest-precedence Publication, yanked ones included, when the index lists one. */
   latest?: PublicationSummary

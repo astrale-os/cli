@@ -12,6 +12,8 @@ import { readWorkspaceUiState, updateWorkspaceUiState } from '../state/workspace
 import { buildCatalog } from '../workspace/catalog'
 import { createDomain } from '../workspace/create'
 import { detectGit } from '../workspace/git'
+import { initRepository, readRepositoryShared } from '../workspace/repository'
+import { workspaceRoot } from '../workspace/root'
 import { getStudioRuntime } from '../workspace/runtime'
 import { versions } from '../workspace/versions/service'
 import { badRequest, json, readJsonRecord, type Notify } from './http'
@@ -89,6 +91,18 @@ export async function handleWorkspaceRoute(
       }),
     )
     return json({ refreshed: domains.length })
+  }
+
+  if (path === '/api/workspace/repository') {
+    if (req.method === 'GET') return json(await readRepositoryShared(workspaceRoot()))
+    if (req.method === 'POST') {
+      const body = await readJsonRecord(req)
+      if (body.action !== 'init') return badRequest('unknown repository action')
+      const result = await initRepository(workspaceRoot())
+      // every Domain's standing reads git: the Workspace is read again
+      if (result.ok) notify({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
+      return json(result)
+    }
   }
 
   if (path === '/api/workspace/create' && req.method === 'POST') {

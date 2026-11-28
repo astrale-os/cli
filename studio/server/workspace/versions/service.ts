@@ -7,11 +7,13 @@ import type {
   DependencyStanding,
   DomainDependencies,
   DomainLocal,
+  DomainSince,
   DomainStanding,
   LocalCopy,
 } from '../../../shared/contracts/versions'
 import type { DomainHandle } from '../../domain/registry'
 
+import { gitChanged, gitCommitsSince } from '../git'
 import { createChangeJudge, type ChangeJudge } from './changes'
 import { defaultVersionsContext, type VersionsContext } from './context'
 import { createCompatibilityJudge, type CompatibilityJudge } from './judge'
@@ -70,9 +72,11 @@ export function createVersions(context: VersionsContext): Versions {
             }
           : await registry.index(local.origin, { fresh: options.fresh === true })
       const latest = index.status === 'ok' ? index.value.publications[0] : undefined
+      const since = await sinceOf(handle.root, latest?.commit)
       return {
         local,
         index,
+        ...(since === undefined ? {} : { since }),
         ...(latest === undefined ? {} : { latest }),
         relation: relationOf(local, index),
         carriedBy: index.status === 'ok' ? carriersOf(index.value, local.revision) : [],
@@ -121,4 +125,21 @@ let shared: Versions | undefined
 /** The process's service, over the real CLI, the workspace registry and the bundle cache. */
 export function versions(): Versions {
   return (shared ??= createVersions(defaultVersionsContext))
+}
+
+/** A Domain folder's standing in git, against `HEAD` and the commit its latest Publication records. */
+async function sinceOf(
+  root: string,
+  published: string | undefined,
+): Promise<DomainSince | undefined> {
+  const [changed, since] = await Promise.all([
+    gitChanged(root),
+    published === undefined ? null : gitCommitsSince(root, published),
+  ])
+  if (changed === null) return undefined
+  return {
+    changed,
+    ...(since === 'elsewhere' ? { elsewhere: true as const } : {}),
+    ...(since !== null && since !== 'elsewhere' ? { commits: since.commits } : {}),
+  }
 }

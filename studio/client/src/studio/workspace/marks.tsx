@@ -20,6 +20,7 @@ import {
   CloudUpload,
   Equal,
   FileDiff,
+  FolderGit2,
   Library,
   type LucideIcon,
   Milestone,
@@ -269,6 +270,7 @@ export const WORKSPACE_SECTIONS = {
   domains: { glyph: GLYPHS.module, tone: 'node' },
   others: { glyph: GLYPHS.module, tone: 'muted' },
   registry: { glyph: Library, tone: 'muted' },
+  folder: { glyph: FolderGit2, tone: 'muted' },
 } as const satisfies Record<string, SectionMark>
 
 /** A section's mark in the hue of what it judges, or its own when nothing is judged yet. */

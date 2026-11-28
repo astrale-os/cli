@@ -81,6 +81,14 @@ beside its icon: the one its Schema declares (`defineSchema`'s `icon`), else a f
 size. On every lens the canvas frames what it draws as the open Domain: one area, named and
 versioned; on Structure, a Domain drawn whole stands in an area of its own beside it.
 
+The header says, at every level, which folder the Studio reads and whether it is a git
+repository: a branch mark (lit in a repository, dotted when the folder differs from `HEAD`, struck
+through where there is none) and what is checked out. Opened, it reads the folder in full: its
+path, its repository and where the folder is in it, the branch against its upstream, what differs
+from `HEAD`, and the repository's working trees with this one marked. A folder that is no
+repository offers **Initialize a repository**: `git init` there and a `.gitignore` line for the
+Studio's cache; nothing is committed. It is the one git command the Studio runs that writes.
+
 Every level has the same layout: an **Index** listing what the canvas draws, the **Scene canvas**,
 and a panel that reads the selection in sentences (the **Inspector** at the Domain level). The
 canvas and the Index draw one Scene, projected from the level's data by the lens; a selection made
@@ -93,6 +101,14 @@ Publications it holds against; a dependency outside the workspace (the Kernel, S
 card. The panel reads the Workspace, a Domain, a dependency link or an outside Domain, and starts a
 Publish. Every fact read from the registry keeps its own state: one that cannot be read is marked,
 and nothing else is blanked.
+
+The Workspace page opens on its **Folder**: the same reading as the header's repository chip.
+
+In a repository, a Domain's standing on its page opens on one line: its last published version, the commits
+made since that touch its folder, and whether its folder differs from `HEAD` — `0.8.4 + 3 commits
+· uncommitted changes`. The commits are counted from the commit that Publication records; a
+Publication `HEAD` does not descend from reads `published from another line`, and one that records
+no commit counts none.
 
 **Domain level**, one Domain's Schema:
 
@@ -419,7 +435,7 @@ client/src/
 
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
 introspection results), `workspace.ts` (persisted and workspace state), `agent.ts` (the agent
-protocol), `runtime.ts` (runtime configuration, events), `versions.ts` (the Workspace level:
+protocol), `runtime.ts` (runtime configuration, events), `repository.ts` (the Workspace's folder and its git repository), `versions.ts` (the Workspace level:
 Publications, change reports, compatibility, Publish, registry read limits) and `scenarios.ts`.
 Contracts never import server or client code.
 

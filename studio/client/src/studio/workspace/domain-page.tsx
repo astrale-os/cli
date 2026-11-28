@@ -6,7 +6,7 @@
 
 import type { ChangeReport, DomainLocal, DomainStanding } from '@shared/contracts/versions'
 
-import { CloudUpload, FileCode2 } from 'lucide-react'
+import { CloudUpload, FileCode2, GitCommitHorizontal } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { relativeTime } from '@/lib/time'
@@ -18,6 +18,7 @@ import type { FactName } from './use-facts'
 import { BadgeView } from '../canvas/parts'
 import { TONE_TEXT } from '../canvas/tones'
 import { Disclosure, Empty, Fact, Fold, Meta, Page, Section } from '../inspector/parts'
+import { sinceLine } from '../repository/words'
 import { originOf, valueOf } from './facts'
 import { Callout, PageHeader, SelectLine } from './header'
 import {
@@ -327,8 +328,20 @@ function RegistryStanding({
   const latest = standing.latest
   const relation = standing.relation
   const action = relation.kind === 'behind' || relation.kind === 'version-taken'
+  const since = sinceLine(standing)
   return (
     <div className="space-y-2" data-relation={relation.kind}>
+      {/* where the folder stands in git against the last version: read before any sentence */}
+      {since !== undefined && (
+        <p
+          data-since=""
+          title="The last published version, the commits made since that touch this Domain's folder, and whether the folder differs from HEAD"
+          className="flex items-center gap-1.5 font-mono text-[12.5px] font-medium"
+        >
+          <GitCommitHorizontal aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          {since}
+        </p>
+      )}
       {action ? (
         <Callout>{relationSentence(relation, standing.local)}</Callout>
       ) : (

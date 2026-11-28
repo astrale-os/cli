@@ -148,7 +148,7 @@ export function invalidateDomainReads(queryClient: QueryClient, domainId: string
  */
 export function invalidateRefreshed(queryClient: QueryClient, domainIds: readonly string[]): void {
   for (const domainId of domainIds) invalidateDomainReads(queryClient, domainId)
-  for (const queryKey of [qk.workspace, versionsKeys.all, versionsKeys.registry])
+  for (const queryKey of [qk.workspace, qk.repository, versionsKeys.all, versionsKeys.registry])
     void queryClient.invalidateQueries({ queryKey })
   void queryClient.invalidateQueries({
     predicate: (query) =>

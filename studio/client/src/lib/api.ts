@@ -15,6 +15,7 @@ import type {
   HarnessModelCatalog,
   HarnessStatus,
 } from '@shared/contracts/agent'
+import type { RepositoryInit, WorkspaceRepository } from '@shared/contracts/repository'
 import type {
   IntrospectionStatus,
   StudioSettings,
@@ -175,6 +176,10 @@ export const api = {
       '/api/workspace/create',
       { name },
     ),
+  /** The Workspace's folder and the git repository it stands in. */
+  repository: () => get<WorkspaceRepository>('/api/workspace/repository'),
+  /** Makes the Workspace's folder a repository; refused where one already holds it. */
+  initRepository: () => post<RepositoryInit>('/api/workspace/repository', { action: 'init' }),
   catalog: () => get<DomainCatalogEntry[]>('/api/catalog'),
   instances: () => get<InstancesState>('/api/instances'),
   instanceDomains: (name: string) =>
@@ -397,6 +402,7 @@ export const api = {
 
 export const qk = {
   workspace: ['workspace'] as const,
+  repository: ['repository'] as const,
   studioRuntime: ['studio-runtime'] as const,
   workspaceState: ['workspace-state'] as const,
   catalog: ['catalog'] as const,

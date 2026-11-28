@@ -58,6 +58,23 @@ export function useWorkspace() {
   return useQuery({ queryKey: qk.workspace, queryFn: api.workspace })
 }
 
+/** How often the folder's git state is read again while the Studio is in front. */
+const REPOSITORY_REFRESH_MS = 15_000
+
+/**
+ * The Workspace's folder and its git repository. Git changes outside the Studio (a commit, a
+ * checkout, a new worktree), so it is read again when the window comes back to the front and at
+ * a slow beat while it stays there; a change the Studio sees in a Domain's sources reads it too.
+ */
+export function useRepository() {
+  return useQuery({
+    queryKey: qk.repository,
+    queryFn: api.repository,
+    refetchOnWindowFocus: true,
+    refetchInterval: REPOSITORY_REFRESH_MS,
+  })
+}
+
 /** The read-only Kernel, as the schema canvas lists it beside the workspace's Domains. */
 export const KERNEL_DOMAIN: DomainSummary = {
   id: KERNEL_DOMAIN_ID,
