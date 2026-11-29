@@ -24,6 +24,7 @@ import type {
   ViewReachRead,
 } from '../../../../shared/contracts/schema'
 import type { ViewEntry } from './entries'
+import type { PageReach } from './pages'
 
 import { definitionKind, definitionReader } from '../../source-overlay/definitions'
 import { flowCache, quotedSource } from '../../source-overlay/flow'
@@ -36,6 +37,7 @@ import {
   type ModuleGraph,
   type Target,
 } from './modules'
+import { readViewPages } from './pages'
 
 /** What the reading knows of the Domain: its IR, the overlay's definitions and its dependencies. */
 export interface ReachContext {
@@ -825,6 +827,8 @@ function argumentAt(
 }
 
 interface Collected {
+  /** every unit reached: a module-scope declaration, or a module for its loose statements */
+  units: Node[]
   modules: Set<string>
   calls: Array<{ key: string; site: Node }>
   definitions: Array<{ call: CallExpression; site: Node }>
@@ -837,8 +841,13 @@ function collect(
   reading: FrontendReading,
   graph: ModuleGraph,
   entries: readonly string[],
+  /** code to follow from besides: what one route renders, loaded by no module of its own */
+  roots: readonly Node[] = [],
+  /** declarations the reading stops at: it names them and does not follow them */
+  bounds: ReadonlySet<string> = new Set(),
 ): Collected {
   const collected: Collected = {
+    units: [],
     modules: new Set(),
     calls: [],
     definitions: [],
@@ -849,7 +858,7 @@ function collect(
   const queue: Node[] = []
   const reach = (unit: Node) => {
     const key = unitKey(unit)
-    if (units.has(key)) return
+    if (units.has(key) || bounds.has(key)) return
     units.set(key, unit)
     queue.push(unit)
   }
@@ -899,6 +908,7 @@ function collect(
   }
 
   for (const entry of entries) load(entry)
+  for (const root of roots) reach(root)
   const passThroughs: PassThrough[] = []
   const invocations = new Map<string, Node[]>()
   while (queue.length > 0) {
@@ -915,6 +925,7 @@ function collect(
   for (const passThrough of passThroughs) {
     collected.gaps.push(...reading.settle(passThrough, invocations))
   }
+  collected.units = [...units.values()]
   return collected
 }
 
@@ -1012,51 +1023,43 @@ export function readViewReach(
         }
       }
 
-      const calls = new Map<string, SourceSite[]>()
-      for (const { key, site: at } of collected.calls)
-        calls.set(key, [...(calls.get(key) ?? []), site(at)])
-      const definitions = new Map<string, { link: DefinitionLink; sites: SourceSite[] }>()
-      const ownDefinitions = new Map<string, DefinitionLink>()
-      for (const { call, site: at } of collected.definitions) {
-        const found = identify(call)
-        if (!found) {
-          gap({
-            ...site(call),
-            reason: `declares a definition whose id the reading cannot tell: ${quotedSource(call)}`,
-          })
-          continue
+      /** What a collection names, as the reading reports it; an id it cannot tell goes to `lost`. */
+      const factsOf = (from: Collected, lost: (value: SourceGap) => void) => {
+        const calls = new Map<string, SourceSite[]>()
+        for (const { key, site: at } of from.calls)
+          calls.set(key, [...(calls.get(key) ?? []), site(at)])
+        const definitions = new Map<string, { link: DefinitionLink; sites: SourceSite[] }>()
+        const ownDefinitions = new Map<string, DefinitionLink>()
+        for (const { call, site: at } of from.definitions) {
+          const found = identify(call)
+          if (!found) {
+            lost({
+              ...site(call),
+              reason: `declares a definition whose id the reading cannot tell: ${quotedSource(call)}`,
+            })
+            continue
+          }
+          const key = `${found.link.kind}:${found.link.id}`
+          const held = definitions.get(key)
+          definitions.set(key, { link: found.link, sites: [...(held?.sites ?? []), site(at)] })
+          if (found.own) ownDefinitions.set(key, found.link)
         }
-        const key = `${found.link.kind}:${found.link.id}`
-        const held = definitions.get(key)
-        definitions.set(key, { link: found.link, sites: [...(held?.sites ?? []), site(at)] })
-        if (found.own) ownDefinitions.set(key, found.link)
-      }
-      const reads = new Map<string, { definitions: Set<string>; sites: SourceSite[] }>()
-      const readOf = (name: string) => {
-        let held = reads.get(name)
-        if (!held) {
-          held = { definitions: new Set(), sites: [] }
-          reads.set(name, held)
+        const reads = new Map<string, { definitions: Set<string>; sites: SourceSite[] }>()
+        const readOf = (name: string) => {
+          let held = reads.get(name)
+          if (!held) {
+            held = { definitions: new Set(), sites: [] }
+            reads.set(name, held)
+          }
+          return held
         }
-        return held
-      }
-      for (const { link } of definitions.values()) {
-        for (const effect of link.effects ?? []) {
-          if (effect.kind === 'read') readOf(effect.class).definitions.add(link.id)
+        for (const { link } of definitions.values()) {
+          for (const effect of link.effects ?? []) {
+            if (effect.kind === 'read') readOf(effect.class).definitions.add(link.id)
+          }
         }
-      }
-      for (const { class: name, site: at } of collected.classReads)
-        readOf(name).sites.push(site(at))
-
-      const shared = slugs.length > 1
-      for (const slug of slugs) {
-        const result: ViewReachRead = {
-          status: 'read',
-          scope: shared ? 'frontend' : 'view',
-          sharedWith: slugs.filter((other) => other !== slug),
-          entries: entry.modules.map((module) => relToRoot(context.root, module)),
-          ...(entry.inferred ? { inferred: entry.inferred } : {}),
-          files: collected.modules.size,
+        for (const { class: name, site: at } of from.classReads) readOf(name).sites.push(site(at))
+        return {
           calls: [...calls]
             .map(([key, sites]) => ({ key, sites: uniqueSites(sites) }))
             .sort((left, right) => left.key.localeCompare(right.key)),
@@ -1076,9 +1079,37 @@ export function readViewReach(
           ownDefinitions: [...ownDefinitions.values()].sort((left, right) =>
             left.id.localeCompare(right.id),
           ),
+        }
+      }
+      const { ownDefinitions, ...facts } = factsOf(collected, gap)
+      // Its pages: the same code, followed from each route its router declares.
+      const pageReach = (from: Collected): PageReach => {
+        const { ownDefinitions: _own, ...named } = factsOf(from, () => {})
+        return { facts: named, units: from.units.flatMap(scanRoots) }
+      }
+      const pages = readViewPages(graph, {
+        entries: entry.modules.map((module) => relToRoot(context.root, module)),
+        whole: pageReach(collected),
+        reach: (roots, bounds) =>
+          pageReach(collect(reading, graph, [], roots, new Set(bounds.map(unitKey)))),
+        site,
+      })
+
+      const shared = slugs.length > 1
+      for (const slug of slugs) {
+        const result: ViewReachRead = {
+          status: 'read',
+          scope: shared ? 'frontend' : 'view',
+          sharedWith: slugs.filter((other) => other !== slug),
+          entries: entry.modules.map((module) => relToRoot(context.root, module)),
+          ...(entry.inferred ? { inferred: entry.inferred } : {}),
+          files: collected.modules.size,
+          ...facts,
+          ownDefinitions,
           gaps: [...gaps.values()].sort(
             (left, right) => bySite(left, right) || left.reason.localeCompare(right.reason),
           ),
+          pages,
         }
         reaches.set(slug, result)
       }

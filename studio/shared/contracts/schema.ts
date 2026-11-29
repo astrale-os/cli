@@ -557,6 +557,65 @@ export interface ViewClassRead {
   sites: SourceSite[]
 }
 
+/** A link a page's code writes to another page: where it leads, and the words on it when written. */
+export interface ViewPageLink {
+  /** the path of the page it leads to, as `ViewPage.path` */
+  to: string
+  /** the words on the link or the button, when the code writes them */
+  label?: string
+  /** where the code writes it, by file then line */
+  sites: SourceSite[]
+}
+
+/**
+ * One page of a View: a route its frontend's router declares, with what the code it renders
+ * reaches and where its links lead. `layout`: a route that declares no page of its own and frames
+ * the pages under it; what it reaches is reached on each of them.
+ */
+export interface ViewPage {
+  /** what names it among its View's pages: its path; for a layout, `layout:` and its path as written */
+  id: string
+  /** its path, normalized: `/issues/$issueId`; `/` for the first page; empty for the root layout */
+  path: string
+  /** what its code calls it: the component the route renders, as written (`NewIssue`) */
+  name?: string
+  /** the parameters its path takes, by name */
+  params: string[]
+  /** where the router declares it */
+  file: string
+  line: number
+  layout?: true
+  /** for a layout: the paths of the pages it frames */
+  frames?: string[]
+  calls: ViewCall[]
+  definitions: ViewDefinitionUse[]
+  reads: ViewClassRead[]
+  /** the pages its links lead to, by path */
+  links: ViewPageLink[]
+  /** links whose target the reading cannot tell: computed, or naming no page it found */
+  unresolved: SourceGap[]
+}
+
+/** How a frontend declares its pages, as the reading recognized it. */
+export type ViewRouter =
+  /** `createFileRoute('/path')`: TanStack Router, a route per file */
+  | 'tanstack-file'
+  /** `createRoute({ path, getParentRoute })`: TanStack Router, routes built in code */
+  | 'tanstack-code'
+  /** `<Route path element>` or route objects: React Router */
+  | 'react-router'
+  /** no route declaration found: the View is read as one page */
+  | 'none'
+
+/** A View's pages, read from its frontend's router; one page where it declares no route. */
+export interface ViewPages {
+  router: ViewRouter
+  /** routes the reading found and cannot name as pages: a path the code computes */
+  gaps: SourceGap[]
+  /** layouts first, then pages by path */
+  pages: ViewPage[]
+}
+
 /**
  * What a View's code reaches, read statically from its frontend's entry modules, never executed.
  * `read` carries the facts and, in `gaps`, every place the reading cannot tell more: a reading
@@ -593,6 +652,8 @@ export interface ViewReachRead {
   ownDefinitions: DefinitionLink[]
   /** where the reading cannot tell what the code reaches */
   gaps: SourceGap[]
+  /** its pages and what each reaches, read from the same code */
+  pages: ViewPages
 }
 
 /** Full launch context shown before Studio asks `astrale view` to resolve and open the View. */

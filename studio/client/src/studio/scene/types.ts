@@ -272,6 +272,11 @@ export interface SceneNode {
   /** Read when near: the node's members. */
   rows?: SceneRow[]
   /**
+   * Its rows are what the card is read for: they show from the middle zoom on, and the card
+   * keeps one size from there in, where a card's rows otherwise unfold only when near.
+   */
+  rowsAlways?: true
+  /**
    * The rules that sit on the node, one row each, read from the middle zoom on: a row
    * selects itself, and lights what it walks.
    */

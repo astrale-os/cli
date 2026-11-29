@@ -33,7 +33,7 @@ import { classLink, holdsOf, structureOf } from './structure'
 import { StructureView } from './structure-view'
 import { switchesOf } from './switches'
 import { anchorOf, type InspectorTarget, targetOf } from './target'
-import { ViewPage, ViewsBody } from './views-view'
+import { PageDetail, ViewPage, ViewsBody } from './views-view'
 import { NO_TERMS, termsOf } from './words'
 
 export function Inspector({
@@ -90,6 +90,8 @@ export function Inspector({
       </div>
     )
   if (target.kind === 'view') return <ViewPage bundle={bundle} slug={target.slug} />
+  if (target.kind === 'page')
+    return <PageDetail bundle={bundle} slug={target.slug} page={target.page} />
 
   const heading = headingOf(bundle, target, structure, behavior)
   const users = usersOf(behavior)
@@ -200,7 +202,7 @@ const KIND_WORD = { action: 'Action', workflow: 'Workflow' } as const
 
 function headingOf(
   bundle: StudioSchemaBundle,
-  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' }>,
+  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' }>,
   structure: ReturnType<typeof structureOf>,
   behavior: Behavior | undefined,
 ): Heading {

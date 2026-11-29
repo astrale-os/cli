@@ -453,13 +453,14 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
     ...(box.kind === 'node' ? [...(box.captionBadges ?? []), ...(box.node.badges ?? [])] : []),
     ...(box.kind === 'group' ? (box.group.badges ?? []) : []),
   ].filter((badge) => detail === 'full' || !badge.near)
-  // A group of rows shows its members whenever it is open; a card its own rows when near.
+  // A group of rows shows its members whenever it is open; a card its own rows when near, or
+  // at every detail when they are what it is read for.
   const allRows =
     box.kind === 'group'
       ? box.open
         ? (box.rows ?? []).map(memberRow)
         : []
-      : detail === 'full'
+      : detail === 'full' || node?.rowsAlways
         ? (node?.rows ?? [])
         : []
   const rows = allRows.slice(0, box.kind === 'group' ? CARD.maxMemberRows : CARD.maxRows)

@@ -21,6 +21,7 @@ import { definitionOfTarget, isDefinitionTarget } from '../../schema-studio/defi
 import { classSelectionId } from '../../schema-studio/detail/model'
 import { resolveClass } from '../../schema-studio/inheritance'
 import { integrationOfTarget, isIntegrationTarget } from '../../schema-studio/integrations'
+import { parsePageId } from '../lenses/pages'
 
 export type InspectorTarget =
   | {
@@ -49,6 +50,8 @@ export type InspectorTarget =
   | { readonly kind: 'definition'; readonly id: string; readonly definition: DefinitionLink }
   | { readonly kind: 'integration'; readonly id: string; readonly integration: IntegrationLink }
   | { readonly kind: 'view'; readonly id: string; readonly slug: string }
+  /** a page of a View: `page.<view>:<path>`; whether the View has it is the page's to say */
+  | { readonly kind: 'page'; readonly id: string; readonly slug: string; readonly page: string }
   /** a selection the bundle names nothing for */
   | { readonly kind: 'missing'; readonly id: string }
 
@@ -125,6 +128,8 @@ export function targetOf(bundle: StudioSchemaBundle, id: string): InspectorTarge
       : { kind: 'integration', id, integration }
   }
   if (id.startsWith(VIEW_ANCHOR)) return { kind: 'view', id, slug: id.slice(VIEW_ANCHOR.length) }
+  const page = parsePageId(id)
+  if (page) return { kind: 'page', id, ...page }
   if (id.startsWith('class.') || id.startsWith('edge.')) {
     const token = id.slice(id.indexOf('.') + 1)
     const imported = parseClassRefKey(token)

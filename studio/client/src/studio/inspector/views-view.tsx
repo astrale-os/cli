@@ -7,6 +7,8 @@
 import type {
   StudioSchemaBundle,
   ViewClassRead,
+  ViewPage as ViewPageFacts,
+  ViewPages,
   ViewReach,
   ViewReachRead,
 } from '@shared/contracts/schema'
@@ -24,6 +26,15 @@ import { definitionTarget } from '../../schema-studio/definitions'
 import { moduleLabel } from '../../schema-studio/modules'
 import { GLYPHS } from '../canvas/glyphs'
 import { TONE_COLOR } from '../canvas/tones'
+import {
+  nameWords,
+  pageId,
+  pagePlace,
+  pageReaches,
+  pagesOf,
+  pageTitle,
+  ROUTER_WORDS,
+} from '../lenses/pages'
 import {
   classOfRead,
   openBlocker,
@@ -96,6 +107,7 @@ export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: s
         <>
           <ViewFactsBlock view={view} />
           <OpenView domainId={bundle.domainId} view={view} />
+          <Pages view={view} domainId={bundle.domainId} />
           <Reaches bundle={bundle} view={view} />
         </>
       )}
@@ -237,7 +249,6 @@ function Reaches({ bundle, view }: { bundle: StudioSchemaBundle; view: ViewFacts
 }
 
 function ReachRead({ bundle, reach }: { bundle: StudioSchemaBundle; reach: ViewReachRead }) {
-  const domainId = bundle.domainId
   const nothing =
     reach.calls.length === 0 &&
     reach.definitions.length === 0 &&
@@ -274,6 +285,34 @@ function ReachRead({ bundle, reach }: { bundle: StudioSchemaBundle; reach: ViewR
           <Empty>Its code calls and reads nothing of the Domain.</Empty>
         </Section>
       )}
+      <ReachFacts bundle={bundle} facts={reach} />
+      {reach.ownDefinitions.length > 0 && (
+        <Section label="Its own definitions" count={reach.ownDefinitions.length}>
+          <Empty>
+            Declared in the View’s code, so the Studio does not read their effects:{' '}
+            {reach.ownDefinitions.map((definition) => definition.id).join(', ')}.
+          </Empty>
+        </Section>
+      )}
+      {reach.gaps.length > 0 && <Untold gaps={reach.gaps} />}
+    </>
+  )
+}
+
+/**
+ * What some code reaches, as three lists: the functions it calls, the Classes it reads, the
+ * definitions it uses, each where the code names it. A View's whole code and one page's alike.
+ */
+function ReachFacts({
+  bundle,
+  facts: reach,
+}: {
+  bundle: StudioSchemaBundle
+  facts: Pick<ViewReachRead, 'calls' | 'reads' | 'definitions'>
+}) {
+  const domainId = bundle.domainId
+  return (
+    <>
       {reach.calls.length > 0 && (
         <Section label="Calls" kind="calls" count={reach.calls.length} data-inspector-view-calls="">
           <Fold
@@ -341,15 +380,6 @@ function ReachRead({ bundle, reach }: { bundle: StudioSchemaBundle; reach: ViewR
           />
         </Section>
       )}
-      {reach.ownDefinitions.length > 0 && (
-        <Section label="Its own definitions" count={reach.ownDefinitions.length}>
-          <Empty>
-            Declared in the View’s code, so the Studio does not read their effects:{' '}
-            {reach.ownDefinitions.map((definition) => definition.id).join(', ')}.
-          </Empty>
-        </Section>
-      )}
-      {reach.gaps.length > 0 && <Untold gaps={reach.gaps} />}
     </>
   )
 }
@@ -379,6 +409,262 @@ const callableExists = (bundle: StudioSchemaBundle, key: string) => {
 const classRefOf = (bundle: StudioSchemaBundle, read: ViewClassRead) =>
   classOfRead(read.class, bundle.ir?.domain ?? bundle.domainId)
 
+/** A page by its name, opening it; after it, its path, or for a layout how many pages it frames. */
+function PageName({
+  view,
+  page,
+  pages,
+  domainId,
+}: {
+  view: Pick<ViewFacts, 'slug'>
+  page: ViewPageFacts
+  /** how many pages the View has, layouts aside */
+  pages: number
+  domainId: string
+}) {
+  const place = pagePlace(page, pages)
+  return (
+    <>
+      <GLYPHS.view
+        aria-hidden
+        className="mr-[0.3em] inline-block h-[1em] w-[1em] align-[-0.15em]"
+        style={{ color: page.layout ? undefined : TONE_COLOR.view }}
+      />
+      <Link target={pageId(view.slug, page.id)} domainId={domainId}>
+        {pageTitle(page)}
+      </Link>
+      {place !== undefined && (
+        <span
+          className={
+            page.layout
+              ? 'ml-1.5 text-[12px] text-muted-foreground'
+              : 'ml-1.5 font-mono text-[11.5px] text-muted-foreground'
+          }
+        >
+          {place}
+        </span>
+      )}
+    </>
+  )
+}
+
+const countPages = (read: ViewPages) => read.pages.filter((page) => !page.layout).length
+
+/** A View's pages, as its router declares them; none said for a View read as one page. */
+function Pages({ view, domainId }: { view: ViewFacts; domainId: string }) {
+  const read = pagesOf(view)
+  if (read === undefined) return null
+  if (read.router === 'none')
+    return (
+      <Section label="Pages" kind="views" data-inspector-view-pages="none">
+        <Empty>
+          {read.gaps.length > 0
+            ? `It is read as one page: ${read.gaps.map((gap) => gap.reason).join('; ')}.`
+            : 'Its frontend declares no route the Studio knows: it is read as one page, whatever it shows.'}
+        </Empty>
+      </Section>
+    )
+  const pages = countPages(read)
+  return (
+    <Section label="Pages" kind="views" count={pages} data-inspector-view-pages={read.router}>
+      <Meta>
+        Read from {ROUTER_WORDS[read.router]}.
+        {read.gaps.length > 0 &&
+          ` ${read.gaps.length} ${read.gaps.length === 1 ? 'route is' : 'routes are'} not read: ${read.gaps.length === 1 ? 'its path is' : 'their paths are'} computed.`}
+      </Meta>
+      <Fold
+        items={read.pages}
+        limit={12}
+        render={(page) => (
+          <p key={page.id} className="text-[13px] leading-relaxed">
+            <PageName view={view} page={page} pages={pages} domainId={domainId} />
+          </p>
+        )}
+      />
+    </Section>
+  )
+}
+
+/**
+ * The Inspector's page for one page of a View: what its code calls it, where its router declares
+ * it, where its links lead and which pages lead to it, and what the code it renders reaches.
+ */
+export function PageDetail({
+  bundle,
+  slug,
+  page: pageKey,
+}: {
+  bundle: StudioSchemaBundle
+  slug: string
+  /** the page's id among its View's pages */
+  page: string
+}) {
+  const { data: anatomy } = useAnatomy(bundle.domainId)
+  const domainId = bundle.domainId
+  const view = useMemo(
+    () => viewsOf(bundle, anatomy).find((each) => each.slug === slug),
+    [anatomy, bundle, slug],
+  )
+  const read = view === undefined ? undefined : pagesOf(view)
+  const page = read?.pages.find((each) => each.id === pageKey)
+  const id = pageId(slug, pageKey)
+  const whole = read?.router === 'none'
+  const pages = read === undefined ? 0 : countPages(read)
+  const name = page === undefined ? pageKey : whole ? nameWords(slug) : pageTitle(page)
+  const from =
+    read === undefined || page === undefined || page.layout
+      ? []
+      : read.pages.filter(
+          (other) => other !== page && other.links.some((link) => link.to === page.path),
+        )
+  const framed =
+    read === undefined || page?.frames === undefined
+      ? []
+      : read.pages.filter((other) => !other.layout && page.frames!.includes(other.path))
+  return (
+    <Page
+      domainId={domainId}
+      data-comment-outline-inset=""
+      data-inspector-page={id}
+      data-anchor-ref={id}
+      data-anchor-excerpt={name}
+      data-commentable=""
+    >
+      <Title
+        kicker={`${page?.layout ? 'Layout' : 'Page'} · ${slug}`}
+        name={name}
+        icon={<GLYPHS.view style={{ color: TONE_COLOR.view }} />}
+        domainId={domainId}
+        anchor={id}
+        {...(page === undefined ? {} : { file: page.file })}
+      />
+      {view === undefined || read === undefined || page === undefined ? (
+        <Empty>
+          {anatomy === undefined
+            ? 'Reading the Domain’s sources…'
+            : `The View ${slug} has no such page.`}
+        </Empty>
+      ) : (
+        <>
+          <div className="-mt-3 space-y-1.5" data-inspector-page-facts="">
+            {whole ? (
+              <Fact label="Pages">
+                <span className="text-muted-foreground">
+                  Its frontend declares no route the Studio knows: this is the whole View, read as
+                  one page.
+                </span>
+              </Fact>
+            ) : page.layout ? (
+              <Fact label="Frames">
+                <span className="text-muted-foreground">
+                  {framed.length >= pages
+                    ? 'Every page: what it reaches is reached on each.'
+                    : `${framed.length} of the View’s ${pages} pages: what it reaches is reached on each.`}
+                </span>
+              </Fact>
+            ) : (
+              <Fact label="Path">
+                <span className="break-all font-mono text-[12px]">{page.path}</span>
+                {page.params.length > 0 && (
+                  <span className="text-muted-foreground"> · takes {page.params.join(', ')}</span>
+                )}
+              </Fact>
+            )}
+            <Fact label="Declared">
+              <span className="break-all font-mono text-[11.5px] text-muted-foreground">
+                {where(page.file, page.line)}
+              </span>
+            </Fact>
+            <Fact label="View">
+              <Link target={view.id} domainId={domainId}>
+                {view.slug}
+              </Link>
+            </Fact>
+          </div>
+
+          {page.layout && framed.length > 0 && framed.length < pages && (
+            <Section
+              label="Frames"
+              kind="views"
+              count={framed.length}
+              data-inspector-page-frames=""
+            >
+              <Fold
+                items={framed}
+                limit={12}
+                render={(other) => (
+                  <p key={other.id} className="text-[13px] leading-relaxed">
+                    <PageName view={view} page={other} pages={pages} domainId={domainId} />
+                  </p>
+                )}
+              />
+            </Section>
+          )}
+          {page.links.length > 0 && (
+            <Section
+              label="Goes to"
+              kind="views"
+              count={page.links.length}
+              data-inspector-page-links=""
+            >
+              <Fold
+                items={page.links}
+                limit={12}
+                render={(link) => {
+                  const target = read.pages.find((each) => !each.layout && each.path === link.to)
+                  return (
+                    <div key={link.to} className="space-y-0.5" data-page-link={link.to}>
+                      <p className="text-[13px] leading-relaxed">
+                        {target ? (
+                          <PageName view={view} page={target} pages={pages} domainId={domainId} />
+                        ) : (
+                          <span className="font-mono text-[12px]">{link.to}</span>
+                        )}
+                      </p>
+                      {link.label !== undefined && <Meta>by “{link.label}”</Meta>}
+                      <Sites sites={link.sites} />
+                    </div>
+                  )
+                }}
+              />
+            </Section>
+          )}
+          {from.length > 0 && (
+            <Section
+              label="Reached from"
+              kind="views"
+              count={from.length}
+              data-inspector-page-from=""
+            >
+              <Fold
+                items={from}
+                limit={12}
+                render={(other) => (
+                  <p key={other.id} className="text-[13px] leading-relaxed">
+                    <PageName view={view} page={other} pages={pages} domainId={domainId} />
+                  </p>
+                )}
+              />
+            </Section>
+          )}
+          {page.calls.length + page.reads.length + page.definitions.length === 0 ? (
+            <Section label="Reaches" kind="calls">
+              <Empty>
+                {page.layout
+                  ? 'Its own code calls and reads nothing of the Domain.'
+                  : 'The code it renders calls and reads nothing of the Domain.'}
+              </Empty>
+            </Section>
+          ) : (
+            <ReachFacts bundle={bundle} facts={page} />
+          )}
+          {page.unresolved.length > 0 && <Untold gaps={page.unresolved} />}
+        </>
+      )}
+    </Page>
+  )
+}
+
 /**
  * The Views lens's answer about a Class, a function or a definition: the Views whose code reaches
  * it, as read from source, and the Views whose code could not be read in full, so a View left
@@ -389,7 +675,7 @@ export function ViewsBody({
   target,
 }: {
   bundle: StudioSchemaBundle
-  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' }>
+  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' }>
 }) {
   const published = publicationOf(bundle.domainId) !== undefined
   const { data: anatomy } = useAnatomy(bundle.domainId)
@@ -444,6 +730,7 @@ export function ViewsBody({
                 {how === 'calls' ? 'calls it' : how === 'reads' ? 'reads it' : 'uses it'}
                 {shared && ', through the frontend it shares'}
               </span>
+              <PagesReaching view={view} what={what} domain={domain} domainId={bundle.domainId} />
             </p>
           ))}
         </div>
@@ -461,8 +748,39 @@ export function ViewsBody({
   )
 }
 
+/** The pages of a View whose own code reaches `what`, each by its name; none said for one page. */
+function PagesReaching({
+  view,
+  what,
+  domain,
+  domainId,
+}: {
+  view: ViewFacts
+  what: Reachable
+  domain: string
+  domainId: string
+}) {
+  const read = pagesOf(view)
+  if (read === undefined || read.router === 'none') return null
+  const pages = read.pages.filter((page) => pageReaches(page, what, domain))
+  if (pages.length === 0) return null
+  return (
+    <span className="block pl-[1.3em] text-[12.5px]" data-inspector-pages-reaching="">
+      <span className="text-muted-foreground">on </span>
+      {pages.map((page, index) => (
+        <span key={page.id}>
+          {index > 0 && <span className="text-muted-foreground">, </span>}
+          <Link target={pageId(view.slug, page.id)} domainId={domainId}>
+            {pageTitle(page)}
+          </Link>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function reachableOf(
-  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' }>,
+  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' }>,
 ): Reachable | undefined {
   switch (target.kind) {
     case 'class':
@@ -476,7 +794,7 @@ function reachableOf(
   }
 }
 
-function nameOf(target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'class' }>) {
+function nameOf(target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' | 'class' }>) {
   return target.kind === 'function'
     ? target.key
     : target.kind === 'definition'

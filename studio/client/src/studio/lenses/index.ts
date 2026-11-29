@@ -10,6 +10,7 @@ import type { LensOption, LensOptions, Projector, Scene } from '../scene/types'
 
 import { BEHAVIOR_OPTIONS, behaviorFocus, projectBehavior } from './behavior'
 import { type LensId, type LensName, LENS_NAMES } from './keys'
+import { projectViews, VIEWS_OPTIONS } from './pages'
 import { projectRules, RULES_OPTIONS, rulesFocus } from './rules'
 import {
   composeStructure,
@@ -19,7 +20,6 @@ import {
   STRUCTURE_OPTIONS,
   type StructureComposition,
 } from './structure'
-import { projectViews, VIEWS_OPTIONS } from './views'
 
 /**
  * What of a selection changes what a lens draws: the projector's focus, or nothing. A

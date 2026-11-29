@@ -138,7 +138,7 @@ no commit counts none.
 | Structure | Node Classes as cards and relationships as links, grouped by module. Classes of another Domain or of the Kernel that a relationship end accepts are drawn quiet, framed by their Domain. The **Domains** control draws other Domains whole beside the open one (below). An option draws inheritance. A Class that is or extends Kernel `Identity` keeps its own icon and wears the identity's emblem, a fingerprint, at the right end of its card, of its Index row and of its chip. A card counts and lists nothing, at any zoom: its relationships are its links, and its Properties are read in the Inspector. Selected, a Class reads under its name what it extends as a small graph (each Class it extends over it, those that extend it under it; the Kernel bases nearly every Class carries in one quiet line, `Node` never), then its Properties — its own, then the inherited ones named `Base.name` with their Domain's icon, a description behind a `?` — then its relationships; a state Property draws its machine as a small diagram (states by how far they are from the initial one, one arrow per pair of states), which names where a state goes when it is pointed at and opens large with every event on its arrow. |
 | Behavior | Integrations, functions and the Classes they change, in three bands: each function links to the Classes it creates, updates, deletes, transitions, links or unlinks, and to the Integrations it calls. What the source reading cannot follow is said on the node. |
 | Rules | The Structure map with each Class card listing the rules on it: who may read, create, update, delete or call (Policies) and what must hold (constraints). A slot the Schema writes no Policy for says whom the Kernel admits in its place: `Owning Domain only`, or `Everyone`. The Index lists the Policies in words, those whose names open alike gathered under what they share (`Owns or belongs to Project` › `… of Issue`), then the forms of constraint. A rule opens on a page drawn by `@astrale-os/visual`. |
-| Views | Each View the Domain declares as a card: what it says of itself, how it is built (single-page app, inline HTML), where it mounts, the entrypoint first and marked, and where its sources do not back it (no code found, no client route). Views in more than one module are framed by module. A client route no View mounts is counted, not drawn. Where the sources say what a View's code reaches, the canvas reads in three bands: the Views, the functions their code calls, and the Classes those functions change, under the ids Behavior gives them; the `reads` option also draws the Classes each View reads, dashed. A View whose code cannot be read in full says so on its card. |
+| Views | A View page by page. The View is a card, the door: how it is built, where it mounts, the entrypoint marked, and where its sources do not back it (no code found, code not read). Each page its frontend's router declares is a card after it: what its code calls it, its path, the Classes it reads and what it can do, by the Class it does it to. A link the code writes is a line to the page it leads to, with the words on it. The canvas reads in columns by how many clicks a page is from the one the View opens on; a page no link read leads to stands last. A layout stands with the View and says how many pages it frames. A View whose frontend declares no route is one card, which says so. |
 
 The **Domains** control of the Structure canvas lists the open Domain, every other Domain of the
 Workspace and each Domain outside it the open one depends on (the Kernel, Shell). Each other
@@ -363,12 +363,34 @@ which is why the server binds loopback only and answers only the Studio's own pa
 
 ## Views
 
-A Domain's Views are drawn by its Views lens (`4`, or ⌘K → Views). A View selected there, or from
-the Index, opens its page in the Inspector: how it is built, where it mounts and is declared, what
-its code calls and reads as read from its sources (or that it is not read, and why), and one
-action, **Open**, beside the active instance it opens on, chosen there. When it cannot open, **Open** is disabled and the reason stands beside it: no
-active instance, an active instance you do not own, or a Publication, whose bundle holds no View
-code. A function, Class or definition selected under Views lists the Views whose code reaches it.
+A Domain's Views are drawn by its Views lens (`4`, or ⌘K → Views), page by page. Everything on it
+is read from the frontend's sources, never run:
+
+- **Pages** are the routes its router declares, recognized by how they are written, wherever
+  they are written: TanStack Router's route per file (`createFileRoute`) and routes built in code
+  (`createRoute`), React Router's routes nested in JSX (`<Route>`) and route objects
+  (`createBrowserRouter`, `useRoutes`), descendant routes under the page that renders them
+  included. A frontend that declares none of these is one page; nothing is inferred from a
+  folder's layout or a file's name. A route whose path the code computes is counted, not drawn.
+- **What a page reaches** is what the code its route renders reaches, followed one declaration at
+  a time: the functions it calls, the Queries and Mutations it uses, the Classes those read. A
+  feature imported through an index module counts only for what the page uses of it. A layout
+  reaches what it renders itself, on each page it frames.
+- **Links** are the `to` and `href` a page's code writes and the targets of its `navigate` and
+  `redirect` calls, each led to the page it names, with the words on it where the code writes
+  them all. A link whose target the code computes is said on its page's card; an `href` that names
+  no page leads out of the View and is none.
+
+A page selected opens its panel in the Inspector: its path and the parameters it takes, where its
+router declares it, where it leads and which pages lead to it, and what its code calls, reads and
+uses, each a way to that function, Class or definition. A function, Class or definition selected
+under Views lists the Views whose code reaches it, and on which pages.
+
+A View selected opens its own page: how it is built, where it mounts and is declared, its pages,
+what its code calls and reads as a whole (or that it is not read, and why), and one action,
+**Open**, beside the active instance it opens on, chosen there. When it cannot open, **Open** is
+disabled and the reason stands beside it: no active instance, an active instance you do not own,
+or a Publication, whose bundle holds no View code.
 
 A View opens by its canonical
 ViewPath, `/:<origin>:view.<name>`, through `astrale view` as the instance owner: the CLI resolves
