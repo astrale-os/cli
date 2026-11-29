@@ -16,6 +16,7 @@ import { parseClassRefKey } from '@shared/schema/identity'
 
 import { resolveClass } from '../../schema-studio/inheritance'
 import { moduleHues, moduleOfMember } from '../../schema-studio/modules'
+import { valueStanding } from '../../schema-studio/property-order'
 import { originShort } from '../lenses/structure'
 import { shortRevision } from '../workspace/words'
 import { coreEdgeId, dataEntries, displayName, lastSeg, nodeAnchor } from './names'
@@ -190,8 +191,15 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** How deep a nested value is read part by part before the rest is written as JSON. */
 const NESTED_DEPTH = 2
 
-/** Properties in reading order, each nested object read part by part, `NESTED_DEPTH` deep. */
-export function propertyLines(data: Readonly<Record<string, unknown>> | undefined): PropertyLine[] {
+/**
+ * Properties in reading order, each nested object read part by part, `NESTED_DEPTH` deep. With
+ * `standing`, where its Class's Schema puts each value, they follow it, by name within one
+ * standing; without, they stay as the dataset serves them.
+ */
+export function propertyLines(
+  data: Readonly<Record<string, unknown>> | undefined,
+  standing?: (key: string) => number,
+): PropertyLine[] {
   const lines: PropertyLine[] = []
   const nested = (key: string, value: Record<string, unknown>, depth: number) => {
     for (const [name, part] of Object.entries(value)) {
@@ -202,7 +210,10 @@ export function propertyLines(data: Readonly<Record<string, unknown>> | undefine
       } else lines.push({ key: at, label: name, value: words(part), depth })
     }
   }
-  for (const entry of dataEntries({ ...data })) {
+  const entries = dataEntries({ ...data })
+  if (standing)
+    entries.sort((a, b) => standing(a.key) - standing(b.key) || a.label.localeCompare(b.label))
+  for (const entry of entries) {
     if (isRecord(entry.value) && Object.keys(entry.value).length > 0) {
       lines.push({ key: entry.key, label: entry.label, value: '', depth: 0 })
       nested(entry.key, entry.value, 1)
@@ -243,6 +254,18 @@ function build(dataset: StudioDataset, bundle: StudioSchemaBundle | undefined): 
   ))
     for (const path of paths) variablesOf.set(path, [...(variablesOf.get(path) ?? []), name])
 
+  const standings = new Map<string, (key: string) => number>()
+  /** Where the Schema puts each value of a Class; nothing when the Schema is not read. */
+  const standingOf = (ref: { key: string; name: string; origin: string }) => {
+    if (!bundle?.ir) return undefined
+    let standing = standings.get(ref.key)
+    if (!standing) {
+      standing = valueStanding(bundle, { origin: ref.origin, kind: 'class', name: ref.name })
+      standings.set(ref.key, standing)
+    }
+    return standing
+  }
+
   const classes = new Map<string, DataClass & { nodes: string[] }>()
   const classOf = new Map<string, DataClass>()
   const nodes = new Map<string, DataNode>()
@@ -278,7 +301,7 @@ function build(dataset: StudioDataset, bundle: StudioSchemaBundle | undefined): 
       id: nodeId(node.path),
       classTarget: cls.target,
       label: displayName(node),
-      properties: propertyLines(node.data),
+      properties: propertyLines(node.data, standingOf(ref)),
       variables: variablesOf.get(node.path) ?? [],
     }
     if (!nodes.has(node.path)) {
@@ -300,7 +323,7 @@ function build(dataset: StudioDataset, bundle: StudioSchemaBundle | undefined): 
       relationTarget: ref.origin === origin ? `class.${ref.name}` : `class.${ref.key}`,
       from: edge.from,
       to: edge.to,
-      properties: propertyLines(edge.data),
+      properties: propertyLines(edge.data, standingOf(ref)),
     }
     outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), model])
     incoming.set(edge.to, [...(incoming.get(edge.to) ?? []), model])

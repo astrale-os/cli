@@ -23,6 +23,12 @@ import {
   resolveClass,
 } from '../../schema-studio/inheritance'
 import { moduleHues, moduleLabel, moduleOfMember } from '../../schema-studio/modules'
+import {
+  inReadingOrder,
+  isRequiredProperty,
+  type PropertyMetadata as Metadata,
+  propertyMetadataOf,
+} from '../../schema-studio/property-order'
 import { domainIconOf } from '../domain-icon'
 import { endsHolding } from '../lenses/deletion'
 import { type Lifetime, lifetimesOf } from '../lenses/lifetimes'
@@ -574,19 +580,6 @@ export function holdsOf(rules: DomainRules, target: string): string[] {
 
 // ── Properties ──
 
-type Metadata = {
-  readonly required?: boolean
-  readonly description?: string
-  readonly immutable?: 'create' | 'once'
-  readonly auto?: { readonly on?: readonly string[] }
-  readonly searchable?: true
-  readonly state?: {
-    readonly initial?: string
-    readonly transitions?: Readonly<Record<string, Readonly<Record<string, string>>>>
-  }
-}
-
-/** A Class's Properties: its own first, then each ancestor's, nearest first. */
 /** A Class's lineage: its traits apart, its other parents as a tree, the Classes that extend it. */
 function lineageOf(
   bundle: StudioSchemaBundle,
@@ -624,14 +617,18 @@ function lineageOf(
   }
 }
 
+/**
+ * A Class's Properties: its own first, then each ancestor's, nearest first; those of one Class in
+ * reading order.
+ */
 function propertiesOf(
   bundle: StudioSchemaBundle,
   anchor: string,
   ref: IrClassRef,
   cls: IrClass,
 ): PropertyLine[] {
-  const own = Object.entries(cls.properties).map(([name, schema]) =>
-    propertyLine(bundle, name, schema, cls, `${anchor}.property.${name}`),
+  const own = inReadingOrder(cls, Object.entries(cls.properties), ([name]) => name).map(
+    ([name, schema]) => propertyLine(bundle, name, schema, cls, `${anchor}.property.${name}`),
   )
   const inherited = inheritedGroupsOfClass(bundle, ref).flatMap((group) => {
     const owner = resolveClass(bundle, group.ref)
@@ -639,7 +636,7 @@ function propertiesOf(
     const from = classLink(bundle, group.ref)
     const icon = domainIconOf(bundle, group.ref.origin)
     const fromDomain = { origin: group.ref.origin, ...(icon ? { icon } : {}) }
-    return group.props.map(([name, schema]) => ({
+    return inReadingOrder(owner, group.props, ([name]) => name).map(([name, schema]) => ({
       ...propertyLine(bundle, name, schema, owner, `${from.target}.property.${name}`),
       from,
       fromDomain,
@@ -655,8 +652,8 @@ function propertyLine(
   owner: IrClass,
   anchor: string,
 ): PropertyLine {
-  const metadata = (owner.propertyMetadata?.[name] ?? {}) as Metadata
-  const required = metadata.required ?? (owner.required ?? []).includes(name)
+  const metadata = propertyMetadataOf(owner, name)
+  const required = isRequiredProperty(owner, name)
   const description =
     (typeof schema.description === 'string' ? schema.description : undefined) ??
     metadata.description ??

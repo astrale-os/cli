@@ -47,17 +47,18 @@ test('Structure reads what a Class is, and leaves what it does to Behavior', asy
   ).toBeVisible()
   await expect(relationships.locator('[data-inspector-link="class.SettledBy"]')).toBeVisible()
 
-  // its own properties first, then the inherited ones, each named by the Class it comes from
+  // its own properties first, then the inherited ones, each named by the Class it comes from;
+  // within a Class, what every one holds before what one may hold
   const properties = panel.locator('[data-inspector-property]')
   await expect(
     panel.locator('[data-inspector-inherited] [data-value-from="Document"]'),
   ).toHaveCount(2)
   await expect(panel.locator('[data-inspector-inherited]')).toContainText('Document.issuedOn')
   expect(await refsOf(properties)).toEqual([
-    'class.Invoice.property.paid',
     'class.Invoice.property.total',
-    'class.Document.property.issuedOn',
+    'class.Invoice.property.paid',
     'class.Document.property.reference',
+    'class.Document.property.issuedOn',
   ])
 
   // no methods here: the Inspector points at the lens that reads them
