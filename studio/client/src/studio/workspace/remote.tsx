@@ -79,6 +79,14 @@ export function RemoteNotice({
     >
       <p className="font-medium">{words.headline}</p>
       <p className="text-muted-foreground">{words.remedy}</p>
+      {words.command && (
+        <code
+          data-remote-command=""
+          className="block w-fit select-all rounded border bg-background px-1.5 py-0.5 font-mono text-[12px]"
+        >
+          {words.command}
+        </code>
+      )}
       <p className="break-words text-[12px] text-muted-foreground">
         <span className="text-foreground/80">{failure.message}</span>
         {failure.code && <span className="ml-1.5 font-mono text-[11px]">{failure.code}</span>}

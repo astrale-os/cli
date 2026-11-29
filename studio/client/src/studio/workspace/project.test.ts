@@ -346,7 +346,7 @@ describe('changes on a card', () => {
       {
         label: 'signed out',
         tone: 'muted',
-        title: 'Sign in with the astrale CLI, then read again.',
+        title: 'Sign in from a terminal with astrale setup, then read again.',
       },
     ])
     // the judgement refused in turn: still said once

@@ -21,7 +21,7 @@ import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
-import { counted, failureWords } from '../workspace/words'
+import { counted, type FailureWords, failureWords } from '../workspace/words'
 
 const TRIGGER =
   'inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[13px] transition-colors hover:bg-accent'
@@ -76,14 +76,12 @@ export function PublicationCrumb({
           {read ? (
             <PublishedSummary bundle={read} />
           ) : bundle.isError ? (
-            <p className="text-[12.5px] text-muted-foreground">
-              {
-                failureWords(
-                  remoteFailureOf(bundle.error) ?? { status: 'failed' },
-                  `${origin} ${version}`,
-                ).headline
-              }
-            </p>
+            <PublicationUnread
+              words={failureWords(
+                remoteFailureOf(bundle.error) ?? { status: 'failed' },
+                `${origin} ${version}`,
+              )}
+            />
           ) : (
             <p className="text-[12.5px] text-muted-foreground">
               Reading {origin} {version} from the registry…
@@ -232,6 +230,21 @@ function PublishedSummary({ bundle }: { bundle: PublishedSchemaBundle }) {
           },
         ]}
       />
+    </div>
+  )
+}
+
+/** Why the Publication is not read, and what ends it. */
+function PublicationUnread({ words }: { words: FailureWords }) {
+  return (
+    <div className="space-y-1 text-[12.5px] text-muted-foreground">
+      <p>{words.headline}</p>
+      <p>{words.remedy}</p>
+      {words.command && (
+        <code className="block w-fit select-all rounded border bg-background px-1.5 py-0.5 font-mono text-[12px] text-foreground">
+          {words.command}
+        </code>
+      )}
     </div>
   )
 }

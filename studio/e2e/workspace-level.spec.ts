@@ -56,7 +56,7 @@ test('the Workspace draws its Domains, what they depend on, and says it in sente
   // the registry cannot be read signed out: the page says so, and how to fix it
   const registry = workspace.locator('[data-remote-status="signed-out"]').first()
   await expect(registry).toBeVisible()
-  await expect(registry).toContainText('Signed out')
+  await expect(registry).toContainText('Not signed in')
 })
 
 test('the Workspace map keeps its arrangement on this machine, for a reload and another browser', async ({

@@ -115,9 +115,12 @@ export function capital(text: string): string {
 
 // ─── Remote facts ────────────────────────────────────────────────────────────
 
+/** The CLI command that signs this machine in: the Studio reads the registry as the CLI does. */
+export const SIGN_IN_COMMAND = 'astrale setup'
+
 /** What ends a refusal whose cause lies outside every Domain, in the words of the button that reads again. */
 const SESSION_REMEDY = {
-  'signed-out': 'Sign in with the astrale CLI, then read again.',
+  'signed-out': `Sign in from a terminal with ${SIGN_IN_COMMAND}, then read again.`,
   offline: 'Check the connection, then read again.',
 } as const
 
@@ -126,6 +129,8 @@ export interface FailureWords {
   headline: string
   /** what to do about it */
   remedy: string
+  /** the command that does it, when one does: shown apart, to be copied */
+  command?: string
 }
 
 /**
@@ -136,8 +141,9 @@ export function failureWords(failure: Pick<RemoteFailure, 'status'>, what: strin
   switch (failure.status) {
     case 'signed-out':
       return {
-        headline: `Signed out: this Studio's astrale session cannot read ${what}.`,
+        headline: `Not signed in: the astrale CLI on this machine has no session, so the Studio cannot read ${what}.`,
         remedy: SESSION_REMEDY['signed-out'],
+        command: SIGN_IN_COMMAND,
       }
     case 'offline':
       return {
@@ -738,7 +744,8 @@ function sessionStatuses(domain: DomainFacts): Set<SessionCause['status']> {
 }
 
 const SESSION_HEADLINE: Record<SessionCause['status'], string> = {
-  'signed-out': "Signed out: this Studio's astrale session cannot read the registry",
+  'signed-out':
+    'Not signed in: the astrale CLI on this machine has no session to read the registry with',
   offline: 'The registry could not be reached',
 }
 

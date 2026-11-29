@@ -274,7 +274,12 @@ test('each registry failure reads as itself, and a read again opens the Publicat
     [FAILING.failed]: { answer: 'unreadable' },
   })
   const cases = [
-    [UNSERVED, '0.0.0', 'signed-out', `Signed out: this Studio's astrale session cannot read`],
+    [
+      UNSERVED,
+      '0.0.0',
+      'signed-out',
+      `Not signed in: the astrale CLI on this machine has no session, so the Studio cannot read`,
+    ],
     [FAILING.offline, '1.0.0', 'offline', 'The registry could not be reached for'],
     [FAILING.refused, '1.0.0', 'refused', 'The registry refused to answer'],
     [FAILING['not-found'], '1.0.0', 'not-found', 'The registry has nothing readable for'],

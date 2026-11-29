@@ -123,8 +123,8 @@ describe('each Remote status says what happened and what to do', () => {
   const statuses: Array<[RemoteFailure['status'], string, string]> = [
     [
       'signed-out',
-      "Signed out: this Studio's astrale session cannot read the Publications of shell.astrale.ai.",
-      'Sign in with the astrale CLI, then read again.',
+      'Not signed in: the astrale CLI on this machine has no session, so the Studio cannot read the Publications of shell.astrale.ai.',
+      'Sign in from a terminal with astrale setup, then read again.',
     ],
     [
       'offline',
@@ -152,6 +152,8 @@ describe('each Remote status says what happened and what to do', () => {
       expect(failureWords(failure(status), 'the Publications of shell.astrale.ai')).toEqual({
         headline,
         remedy,
+        // signing in is one command, said apart so it can be copied
+        ...(status === 'signed-out' ? { command: 'astrale setup' } : {}),
       })
     })
   }
@@ -438,7 +440,7 @@ describe('what asks for action', () => {
         status: 'signed-out',
         domainIds: ['admin', 'issues', 'shell'],
         sentence:
-          "Signed out: this Studio's astrale session cannot read the registry, so Admin, Issues and Shell are not judged against it. Sign in with the astrale CLI, then read again.",
+          'Not signed in: the astrale CLI on this machine has no session to read the registry with, so Admin, Issues and Shell are not judged against it. Sign in from a terminal with astrale setup, then read again.',
       },
     ])
     // no Domain repeats it
