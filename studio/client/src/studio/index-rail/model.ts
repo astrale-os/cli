@@ -7,7 +7,7 @@
  * lists each Domain under a row of its own, in the Scene's order, its groups and items inside.
  */
 
-import type { RuleOp, Scene, SceneEmblem, SceneGlyph, SceneTone } from '../scene/types'
+import type { RuleOp, Scene, SceneEmblem, SceneIcon, SceneTone } from '../scene/types'
 
 import { linkName } from '../scene/types'
 
@@ -55,7 +55,7 @@ export interface IndexItemRow {
   label: string
   sublabel?: string
   tone?: SceneTone
-  icon?: { svg?: string; glyph?: SceneGlyph }
+  icon?: SceneIcon
   /** worn at its end: what it is besides what its icon says (`SceneNode.emblem`) */
   emblem?: SceneEmblem
   /** read at its end: the operations a Policy decides, each by its own mark */

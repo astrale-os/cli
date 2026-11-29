@@ -16,6 +16,7 @@ import {
   MAP_DOMAIN_BUDGET,
   OUTSIDE_GROUP,
   dependencyLinkId,
+  dependencyVerdict,
   domainNodeId,
   linkVerdict,
   originNodeId,
@@ -24,6 +25,7 @@ import {
 } from './project'
 import {
   ADMIN_LOCAL,
+  ADMIN_ON_KERNEL,
   ADMIN_ON_SHELL,
   ISSUES_INDEX,
   ISSUES_LOCAL,
@@ -57,13 +59,10 @@ describe('the Workspace map', () => {
       sublabel: '0.1.0-beta.63',
       tone: 'node',
     })
-    expect(badges(scene, domainNodeId('admin'))).toEqual([
-      'never published',
-      "changes can't be judged",
-    ])
-    expect(admin.badges?.[1]?.title).toBe(
-      'Project definition may contain only domain, environments, entrypoints, and tests.',
-    )
+    // Admin's Project declares no Environment: the platform judges no changes of it, and the
+    // card says so where it publishes, not as a warning
+    expect(badges(scene, domainNodeId('admin'))).toEqual(['never published'])
+    expect(admin.rows?.find((row) => row.label === 'publishes to')?.detail).toBe('no Environment')
     const issues = node(scene, domainNodeId('issues'))
     expect(issues).toMatchObject({ label: 'Issues', sublabel: '0.8.8' })
     expect(issues.badges?.[0]).toEqual({ label: 'behind 0.9.1', tone: 'warning' })
@@ -80,6 +79,49 @@ describe('the Workspace map', () => {
     expect(issues.keywords).toEqual(['issues.astrale.ai', '@astrale-domains/issues'])
   })
 
+  test('each Domain is drawn by its own icon: its Schema’s, or what a dependent holds of it', () => {
+    const art = (name: string) => `<svg><title>${name}</title></svg>`
+    const drawn = projectWorkspace([
+      adminFacts({
+        local: ready({
+          ...ADMIN_LOCAL,
+          icon: art('admin'),
+          dependencies: ADMIN_LOCAL.dependencies.map((dependency) =>
+            dependency.alias === 'kernel'
+              ? dependency
+              : { ...dependency, icon: art(`${dependency.alias}, as Admin holds it`) },
+          ),
+        }),
+      }),
+      issuesFacts({ local: ready({ ...ISSUES_LOCAL, icon: art('issues') }) }),
+    ])
+    const icon = (id: string) => node(drawn, id).icon
+    expect(icon(domainNodeId('admin'))).toEqual({
+      domain: { origin: 'admin.astrale.ai', svg: art('admin') },
+    })
+    // a workspace Domain's own reading stands over a dependent's
+    expect(icon(domainNodeId('issues'))).toEqual({
+      domain: { origin: 'issues.astrale.ai', svg: art('issues') },
+    })
+    expect(icon(originNodeId('shell.astrale.ai'))).toEqual({
+      domain: { origin: 'shell.astrale.ai', svg: art('shell, as Admin holds it') },
+    })
+    // the Kernel declares none: it is drawn by its own mark, as any Domain without one by a filler
+    expect(icon(originNodeId('kernel.astrale.ai'))).toEqual({
+      domain: { origin: 'kernel.astrale.ai' },
+    })
+    expect(node(scene, domainNodeId('admin')).icon).toEqual({
+      domain: { origin: 'admin.astrale.ai' },
+    })
+    // the Index lists a Domain by the same icon
+    const row = indexRows(drawn, { query: '', hidden: new Set() }, new Set()).find(
+      (candidate) => candidate.type === 'item' && candidate.id === domainNodeId('admin'),
+    )
+    expect(row).toMatchObject({
+      icon: { domain: { origin: 'admin.astrale.ai', svg: art('admin') } },
+    })
+  })
+
   test('Domains outside the Workspace are quieter cards, never absent', () => {
     const kernel = node(scene, originNodeId('kernel.astrale.ai'))
     const shell = node(scene, originNodeId('shell.astrale.ai'))
@@ -87,16 +129,11 @@ describe('the Workspace map', () => {
       kind: 'other Domain',
       tone: 'muted',
       group: OUTSIDE_GROUP,
-      sublabel: 'not in this Workspace',
+      sublabel: 'ships with the SDK',
     })
-    expect(kernel.badges).toEqual([
-      {
-        label: 'not found',
-        tone: 'muted',
-        title:
-          'No Domain kernel.astrale.ai is readable by this caller: it is absent, or the caller holds neither domain_installer nor domain_admin on it.',
-      },
-    ])
+    // the registry carries nothing of the Kernel: its card says no registry answer
+    expect(kernel.badges).toBeUndefined()
+    expect(shell).toMatchObject({ sublabel: 'not in this Workspace' })
     expect(shell.badges?.map((badge) => badge.label)).toEqual(['6 Publications'])
     expect(scene.groups).toEqual([{ id: OUTSIDE_GROUP, label: 'Outside this Workspace' }])
     // a workspace Domain depended on is linked to its own card, not drawn again outside
@@ -118,13 +155,7 @@ describe('the Workspace map', () => {
         'success',
         undefined,
       ],
-      [
-        dependencyLinkId('admin', 'kernel'),
-        'Admin → Kernel',
-        '29b082a7 · not found',
-        'muted',
-        true,
-      ],
+      [dependencyLinkId('admin', 'kernel'), 'Admin → Kernel', '29b082a7', undefined, undefined],
       [
         dependencyLinkId('admin', 'shell'),
         'Admin → Shell',
@@ -132,13 +163,7 @@ describe('the Workspace map', () => {
         'warning',
         undefined,
       ],
-      [
-        dependencyLinkId('issues', 'kernel'),
-        'Issues → Kernel',
-        '29b082a7 · not found',
-        'muted',
-        true,
-      ],
+      [dependencyLinkId('issues', 'kernel'), 'Issues → Kernel', '29b082a7', undefined, undefined],
       [
         dependencyLinkId('issues', 'shell'),
         'Issues → Shell',
@@ -473,11 +498,33 @@ describe('a link verdict', () => {
     })
   })
 
+  test('nothing is judged, or awaited, of a dependency the registry carries nothing of', () => {
+    expect(linkVerdict(ready(null), ADMIN_ON_KERNEL)).toEqual({ breaks: false, judged: true })
+    // while the other verdicts are still read, the Kernel's link says only its revision
+    const reading = projectWorkspace([issuesFacts({ compatibility: LOADING })])
+    const labels = Object.fromEntries(reading.links.map((link) => [link.id, link.label]))
+    expect(labels[dependencyLinkId('issues', 'kernel')]).toBe('29b082a7')
+    expect(labels[dependencyLinkId('issues', 'shell')]).toBe('0.3.0 · judging…')
+    expect(dependencyVerdict(issuesFacts({ compatibility: LOADING }), 'kernel.astrale.ai')).toEqual(
+      { breaks: false, judged: true },
+    )
+    // a workspace copy of it is still judged, and said when it breaks
+    const local = {
+      domainId: 'kernel',
+      verdict: ok({ ...okValue(okValue(ADMIN_ON_SHELL.publications!)[4]!.verdict) }),
+    }
+    expect(linkVerdict(ready(null), { ...ADMIN_ON_KERNEL, local })).toEqual({
+      label: 'breaks the workspace copy',
+      breaks: true,
+      judged: true,
+    })
+  })
+
   test('a workspace copy that breaks is said even when the registry cannot answer', () => {
     const local = {
       domainId: 'issues',
       verdict: ok({
-        ...okValue(okValue(ADMIN_ON_SHELL.publications)[4]!.verdict),
+        ...okValue(okValue(ADMIN_ON_SHELL.publications!)[4]!.verdict),
       }),
     }
     expect(

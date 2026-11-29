@@ -9,6 +9,7 @@ import {
   ADMIN_ON_SHELL,
   GROUP_PROPERTIES,
   ISSUES_INDEX,
+  ISSUES_LOCAL,
   NOT_FOUND,
   REVISION,
   ROLE_MISSING,
@@ -303,7 +304,13 @@ describe('dependency compatibility in sentences', () => {
     )
     expect(
       builtAgainstSentence(
-        dependencyStanding('kernel', 'kernel.astrale.ai', REVISION.kernel, NOT_FOUND),
+        dependencyStanding('shell', 'shell.astrale.ai', REVISION.shell030, NOT_FOUND),
+      ),
+    ).toBe('Built against shell.astrale.ai revision a51bf60f.')
+    // the registry carries nothing of the Kernel: only the revision is said
+    expect(
+      builtAgainstSentence(
+        dependencyStanding('kernel', 'kernel.astrale.ai', REVISION.kernel, null),
       ),
     ).toBe('Built against kernel.astrale.ai revision 29b082a7.')
   })
@@ -403,8 +410,8 @@ describe('what asks for action', () => {
       sentences: [
         {
           domainId: 'admin',
-          sentence:
-            "Admin has changes that can't be judged and does not hold against 2 versions of Shell. The reason given: “Project definition may contain only domain, environments, entrypoints, and tests.”",
+          // its Project declares no Environment: its unjudged changes ask nothing
+          sentence: 'Admin does not hold against 2 versions of Shell.',
         },
         {
           domainId: 'issues',
@@ -451,6 +458,13 @@ describe('what asks for action', () => {
     const offline = failure('offline', 'fetch failed', 'NETWORK')
     const attention = attentionSentences([
       issuesFacts({ changes: ready(offline) }),
+      issuesFacts({
+        summary: summary('ops', 'ops.test'),
+        local: ready({ ...ISSUES_LOCAL, domainId: 'ops', origin: 'ops.test' }),
+        standing: LOADING,
+        changes: ready(failure('failed', 'spawn ENOEXEC\nat spawn')),
+        compatibility: LOADING,
+      }),
       adminFacts({ compatibility: LOADING }),
     ])
     expect(attention.causes).toEqual([
@@ -466,10 +480,10 @@ describe('what asks for action', () => {
         domainId: 'issues',
         sentence: 'Issues declares 0.8.8 below the latest Publication, 0.9.1.',
       },
+      // the platform's own reason, its first line; Admin declares no Environment and says nothing
       {
-        domainId: 'admin',
-        sentence:
-          "Admin has changes that can't be judged. The reason given: “Project definition may contain only domain, environments, entrypoints, and tests.”",
+        domainId: 'ops',
+        sentence: "Ops has changes that can't be judged. The reason given: “spawn ENOEXEC”",
       },
     ])
   })

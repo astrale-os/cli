@@ -3,7 +3,7 @@
  * Domains outside it are depended on, and the registry.
  */
 
-import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
+import { isRegistryOrigin, WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 import { Layers, Plus } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -166,7 +166,7 @@ export function WorkspacePage({
                   data-workspace-domain={domain.summary.id}
                   trailing={standing && <BadgeView badge={standing} />}
                 >
-                  <DomainGlyph className="mr-1.5" />
+                  <DomainGlyph origin={originOf(domain)} className="mr-1.5" />
                   <span className="font-medium">{domainName(originOf(domain))}</span>
                   <span className="ml-1.5 font-mono text-[12px] text-muted-foreground">
                     {local?.declared ?? ''}
@@ -195,13 +195,19 @@ export function WorkspacePage({
                 onSelect={() => onSelect(originNodeId(origin))}
                 trailing="Read →"
               >
-                <DomainGlyph outside className="mr-1.5" />
+                <DomainGlyph origin={origin} outside className="mr-1.5" />
                 <span className="font-medium">{domainName(origin)}</span>
                 <span className="ml-1.5 font-mono text-[12px] text-muted-foreground">{origin}</span>
               </SelectLine>
             )}
           />
-          <Meta>Depended on by workspace Domains; read from the registry.</Meta>
+          <Meta>
+            {others.every(isRegistryOrigin)
+              ? 'Depended on by workspace Domains; read from the registry.'
+              : others.some(isRegistryOrigin)
+                ? 'Depended on by workspace Domains; read from the registry, except the Kernel, whose Schema ships with the SDK.'
+                : 'Depended on by workspace Domains. The Kernel’s Schema ships with the SDK.'}
+          </Meta>
         </Section>
       )}
 

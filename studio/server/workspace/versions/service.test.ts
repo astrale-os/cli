@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { KERNEL_ORIGIN } from '../../../shared/contracts/workspace'
 import { createVersions } from './service'
 import {
   admittedBundle,
@@ -153,6 +154,61 @@ test('each dependency names its built-against revision, its workspace copy and i
     dependencies: [],
     error: "The Domain's installed SDK does not admit its current Schema.",
   })
+})
+
+test('local facts carry the icon the Schema declares, and the icon of each dependency it holds', async () => {
+  const drawn = (size: number) => `<svg viewBox="0 0 ${size} ${size}"/>`
+  const billing = project({ id: 'billing' })
+  const bundle = admittedBundle('billing', 'billing.test', revision('billing'), {
+    kernel: { origin: KERNEL_ORIGIN, revision: revision('kernel') },
+    ledger: { origin: 'ledger.test', revision: revision('ledger') },
+  })
+  const { context, recorded } = fakeContext({
+    domains: [billing],
+    bundles: {
+      billing: {
+        ...bundle,
+        schemaRoot: {
+          ...(bundle.schemaRoot as object),
+          icon: { small: { svg: drawn(24) }, large: { svg: drawn(512) } },
+        },
+        schemaClosure: [
+          { origin: KERNEL_ORIGIN },
+          { origin: 'ledger.test', icon: { medium: { svg: drawn(64) } } },
+        ],
+      },
+    },
+  })
+  const [local] = await createVersions(context).locals()
+  expect(local).toMatchObject({ origin: 'billing.test', icon: drawn(24) })
+  expect(local!.dependencies).toEqual([
+    { alias: 'kernel', origin: KERNEL_ORIGIN, revision: revision('kernel') },
+    { alias: 'ledger', origin: 'ledger.test', revision: revision('ledger'), icon: drawn(64) },
+  ])
+  expect(recorded.cli).toEqual([])
+})
+
+test('a dependency on the Kernel names its built-against revision and asks the registry nothing', async () => {
+  const billing = project({ id: 'billing' })
+  const { context, recorded } = fakeContext({
+    domains: [billing],
+    bundles: {
+      billing: admittedBundle('billing', 'billing.test', revision('billing'), {
+        kernel: { origin: KERNEL_ORIGIN, revision: revision('kernel') },
+      }),
+    },
+  })
+  expect((await createVersions(context).dependencies(billing)).dependencies).toEqual([
+    {
+      alias: 'kernel',
+      origin: KERNEL_ORIGIN,
+      builtAgainst: revision('kernel'),
+      local: null,
+      index: null,
+      carriedBy: [],
+    },
+  ])
+  expect(recorded.cli).toEqual([])
 })
 
 test('a standing says where the folder stands in git against the commit its Publication records', async () => {

@@ -2,15 +2,18 @@
  * A dependency link, and a Domain the workspace does not hold.
  *
  * - A link reads one dependent against every readable version of one dependency.
- * - A Domain outside the workspace (the Kernel, Shell…) reads its Publications as the registry
- *   lists them to this session, and every workspace Domain that depends on it.
+ * - A Domain outside the workspace (Shell…) reads its Publications as the registry lists them to
+ *   this session, and every workspace Domain that depends on it.
+ * - The Kernel has no Publications (`isRegistryOrigin`): its link says the revision built against,
+ *   its page the revision each workspace Domain is built against.
  */
 
 import type { DependencyStanding, Remote, RegistryIndex } from '@shared/contracts/versions'
 
 import { REGISTRY_READ_LIMIT_MS } from '@shared/contracts/versions'
-import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
+import { isRegistryOrigin, WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 import { GitCompareArrows } from 'lucide-react'
+import { type ReactNode } from 'react'
 
 import { Chip } from '@/components/studio-kit'
 import { Button } from '@/components/ui/button'
@@ -26,14 +29,14 @@ import { PageHeader, SelectLine } from './header'
 import { DomainGlyph, linksTone, toned, VerdictBadge, WORKSPACE_SECTIONS } from './marks'
 import {
   dependencyLinkId,
+  dependencyVerdict,
   domainNodeId,
-  linkVerdict,
   originNodeId,
   standingBadge,
   verdictTone,
 } from './project'
 import { Reading, RemoteNotice } from './remote'
-import { counted, domainName, shortRevision } from './words'
+import { counted, domainName, KERNEL_UNPUBLISHED, shortRevision } from './words'
 
 type Refresh = (domainId: string, facts?: readonly FactName[]) => Promise<void>
 type OpenPublished = (origin: string, version: string) => void
@@ -73,10 +76,10 @@ export function DependencyPage({
       </Page>
     )
   const target = domains.find((candidate) => originOf(candidate) === origin)
-  const verdict = linkVerdict(
-    domain.compatibility,
-    valueOf(domain.compatibility)?.dependencies.find((entry) => entry.origin === origin),
-  )
+  const revision = standing?.builtAgainst ?? declared?.revision
+  const verdict = dependencyVerdict(domain, origin)
+  // versions are judged where the registry carries some, or the Workspace holds a copy
+  const versioned = isRegistryOrigin(origin) || target !== undefined
   return (
     <Page domainId={id} data-workspace-page="dependency" data-dependency={`${id}:${alias}`}>
       <PageHeader
@@ -96,33 +99,65 @@ export function DependencyPage({
           Read {domainName(origin)}
         </Button>
       </PageHeader>
-      <PublishedSchemas
-        home={home}
-        origin={origin}
-        standing={standing}
-        reading={domain.dependencies.status === 'loading'}
-        onOpenPublished={onOpenPublished}
-        onRetry={() => refresh(id, ['dependencies'])}
-      />
-      <Section
-        label="Version by version"
-        kind={toned(
-          WORKSPACE_SECTIONS.verdicts,
-          verdict.label === undefined ? undefined : verdictTone(verdict),
-        )}
-        data-workspace-section="verdicts"
-      >
-        <DependencyVerdicts
-          domainId={id}
-          dependentOrigin={home}
-          standing={standing}
+      {isRegistryOrigin(origin) ? (
+        <PublishedSchemas
+          home={home}
           origin={origin}
-          compatibility={domain.compatibility}
-          copyStanding={target && standingBadge(target)}
-          onRetry={() => refresh(id, ['dependencies', 'compatibility'])}
+          standing={standing}
+          reading={domain.dependencies.status === 'loading'}
+          onOpenPublished={onOpenPublished}
+          onRetry={() => refresh(id, ['dependencies'])}
         />
-      </Section>
+      ) : (
+        <Section
+          label="Built against"
+          kind={WORKSPACE_SECTIONS.published}
+          data-workspace-section="built-against"
+        >
+          <KernelSchema>
+            {revision && (
+              <>
+                {domainName(home)} is built against {domainName(origin)} Schema revision{' '}
+                <span className="font-mono text-[12px]" title={revision}>
+                  {shortRevision(revision)}
+                </span>
+                .{' '}
+              </>
+            )}
+          </KernelSchema>
+        </Section>
+      )}
+      {versioned && (
+        <Section
+          label="Version by version"
+          kind={toned(
+            WORKSPACE_SECTIONS.verdicts,
+            verdict.label === undefined ? undefined : verdictTone(verdict),
+          )}
+          data-workspace-section="verdicts"
+        >
+          <DependencyVerdicts
+            domainId={id}
+            dependentOrigin={home}
+            standing={standing}
+            origin={origin}
+            compatibility={domain.compatibility}
+            copyStanding={target && standingBadge(target)}
+            onRetry={() => refresh(id, ['dependencies', 'compatibility'])}
+          />
+        </Section>
+      )}
     </Page>
+  )
+}
+
+/** What is said of the Kernel where another Domain's Publications are read. */
+function KernelSchema({ children }: { children?: ReactNode }) {
+  return (
+    <p className="text-[13px] leading-relaxed" data-kernel-unpublished="">
+      {children}
+      {KERNEL_UNPUBLISHED}
+    </p>
   )
 }
 
@@ -239,17 +274,13 @@ export function OriginPage({
 }) {
   const dependents = dependentsOf(domains, origin)
   const indexes = dependents.flatMap((dependent) =>
-    dependent.standing ? [dependent.standing.index] : [],
+    dependent.standing?.index ? [dependent.standing.index] : [],
   )
   const index: Remote<RegistryIndex> | undefined =
     indexes.find((candidate) => candidate.status === 'ok') ?? indexes[0]
   const reading = dependents.some((dependent) => dependent.domain.dependencies.status === 'loading')
-  const verdicts = dependents.map(({ domain }) =>
-    linkVerdict(
-      domain.compatibility,
-      valueOf(domain.compatibility)?.dependencies.find((entry) => entry.origin === origin),
-    ),
-  )
+  const verdicts = dependents.map(({ domain }) => dependencyVerdict(domain, origin))
+  const published = isRegistryOrigin(origin)
   const retry = () =>
     Promise.all(
       dependents.map((dependent) => refresh(dependent.domain.summary.id, ['dependencies'])),
@@ -258,61 +289,67 @@ export function OriginPage({
     <Page domainId={WORKSPACE_MAP_ID} data-workspace-page="origin" data-origin={origin}>
       <PageHeader
         kicker="Domain outside this Workspace"
-        icon={<DomainGlyph outside />}
+        icon={<DomainGlyph origin={origin} outside />}
         name={domainName(origin)}
         sublabel={origin}
       />
-      <p className="text-[13px] leading-relaxed">
-        {origin} is not in this Workspace. What is known of it comes from the registry and from the
-        Schemas that depend on it.
-      </p>
-      <Section
-        label="Publications"
-        kind={WORKSPACE_SECTIONS.publications}
-        count={index?.status === 'ok' ? index.value.publications.length : undefined}
-        data-workspace-section="publications"
-      >
-        {!index ? (
-          <Meta>{reading ? `Reading the Publications of ${origin}…` : 'Not read yet.'}</Meta>
-        ) : index.status !== 'ok' ? (
-          <RemoteNotice failure={index} what={`the Publications of ${origin}`} onRetry={retry} />
-        ) : index.value.publications.length === 0 ? (
-          <Empty>The registry lists no Publication of {origin}.</Empty>
-        ) : (
-          <Fold
-            rows
-            limit={10}
-            items={index.value.publications}
-            more={(count) => `Show ${count} more Publications`}
-            render={(publication) => (
-              <div
-                key={publication.version}
-                className="flex items-baseline gap-2 py-1.5 text-[13px]"
-              >
-                <span className="font-mono font-medium">{publication.version}</span>
-                {publication.yanked && <Chip tone="warning">yanked</Chip>}
-                <span
-                  className="font-mono text-[12px] text-muted-foreground"
-                  title={publication.schemaRevision}
+      {published ? (
+        <p className="text-[13px] leading-relaxed">
+          {origin} is not in this Workspace. What is known of it comes from the registry and from
+          the Schemas that depend on it.
+        </p>
+      ) : (
+        <KernelSchema>{origin} is not in this Workspace. </KernelSchema>
+      )}
+      {published && (
+        <Section
+          label="Publications"
+          kind={WORKSPACE_SECTIONS.publications}
+          count={index?.status === 'ok' ? index.value.publications.length : undefined}
+          data-workspace-section="publications"
+        >
+          {!index ? (
+            <Meta>{reading ? `Reading the Publications of ${origin}…` : 'Not read yet.'}</Meta>
+          ) : index.status !== 'ok' ? (
+            <RemoteNotice failure={index} what={`the Publications of ${origin}`} onRetry={retry} />
+          ) : index.value.publications.length === 0 ? (
+            <Empty>The registry lists no Publication of {origin}.</Empty>
+          ) : (
+            <Fold
+              rows
+              limit={10}
+              items={index.value.publications}
+              more={(count) => `Show ${count} more Publications`}
+              render={(publication) => (
+                <div
+                  key={publication.version}
+                  className="flex items-baseline gap-2 py-1.5 text-[13px]"
                 >
-                  {shortRevision(publication.schemaRevision)}
-                </span>
-                <span className="ml-auto text-[12px] text-muted-foreground">
-                  {relativeTime(publication.publishedAt)}
-                </span>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  aria-label={`Open ${domainName(origin)} ${publication.version} read-only`}
-                  onClick={() => onOpenPublished(origin, publication.version)}
-                >
-                  Open read-only
-                </Button>
-              </div>
-            )}
-          />
-        )}
-      </Section>
+                  <span className="font-mono font-medium">{publication.version}</span>
+                  {publication.yanked && <Chip tone="warning">yanked</Chip>}
+                  <span
+                    className="font-mono text-[12px] text-muted-foreground"
+                    title={publication.schemaRevision}
+                  >
+                    {shortRevision(publication.schemaRevision)}
+                  </span>
+                  <span className="ml-auto text-[12px] text-muted-foreground">
+                    {relativeTime(publication.publishedAt)}
+                  </span>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-label={`Open ${domainName(origin)} ${publication.version} read-only`}
+                    onClick={() => onOpenPublished(origin, publication.version)}
+                  >
+                    Open read-only
+                  </Button>
+                </div>
+              )}
+            />
+          )}
+        </Section>
+      )}
       <Section
         label="Used by"
         kind={toned(WORKSPACE_SECTIONS.dependencies, linksTone(verdicts))}
@@ -332,9 +369,9 @@ export function OriginPage({
                 <div key={domain.summary.id} className="space-y-0.5">
                   <SelectLine
                     onSelect={() => onSelect(dependencyLinkId(domain.summary.id, alias))}
-                    trailing="Version by version →"
+                    trailing={published ? 'Version by version →' : 'Read →'}
                   >
-                    <DomainGlyph className="mr-1.5" />
+                    <DomainGlyph origin={originOf(domain)} className="mr-1.5" />
                     <span className="font-medium">{domainName(originOf(domain))}</span>
                     {verdict.label !== undefined && (
                       <VerdictBadge
@@ -347,7 +384,7 @@ export function OriginPage({
                     {standing
                       ? standing.carriedBy.length > 0
                         ? `Built against ${standing.carriedBy.join(', ')}.`
-                        : `Built against revision ${shortRevision(standing.builtAgainst)}${standing.index.status === 'ok' ? ', which no Publication carries' : ''}.`
+                        : `Built against revision ${shortRevision(standing.builtAgainst)}${standing.index?.status === 'ok' ? ', which no Publication carries' : ''}.`
                       : 'Reading what it is built against…'}
                   </Meta>
                 </div>

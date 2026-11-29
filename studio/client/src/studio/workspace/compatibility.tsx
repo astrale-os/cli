@@ -297,7 +297,7 @@ function Verdicts({
           {tallySentence(counts, dependent, dependency.origin)}
         </p>
       )}
-      {dependency.publications.status !== 'ok' && (
+      {dependency.publications && dependency.publications.status !== 'ok' && (
         <RemoteNotice
           failure={dependency.publications}
           what={`the Publications of ${dependency.origin}`}
@@ -370,7 +370,7 @@ function firstJudgedAt(
 ): { at: string; sdk: string } | undefined {
   const verdicts = [
     ...(dependency.local ? [dependency.local.verdict] : []),
-    ...(dependency.publications.status === 'ok'
+    ...(dependency.publications?.status === 'ok'
       ? dependency.publications.value.map((publication) => publication.verdict)
       : []),
   ]

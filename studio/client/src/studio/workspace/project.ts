@@ -2,13 +2,14 @@
  * The Workspace map: a pure projector from what the Workspace level knows to a Scene, so the
  * Workspace moves, selects and remembers on the Studio's own canvas like every other level.
  *
- * - Each workspace Domain is one card: its name, its declared version, where it stands against
- *   its last Publication, the bump its changes require once judged, and its build state.
+ * - Each workspace Domain is one card: its icon and name, its declared version, where it stands
+ *   against its last Publication, the bump its changes require once judged, and its build state.
  * - Each dependency is one link, from the dependent to the Domain it depends on. Its line says
  *   what its two cards do not: the revision the dependent is built against, and the verdict on
  *   the dependency's Publications, in the verdict's tone. The Index names it by its ends.
  * - A dependency that is no workspace Domain (the Kernel, Shell…) is a quieter card: nothing a
- *   Schema depends on is silently absent.
+ *   Schema depends on is silently absent. The Kernel's says where its Schema comes from, and its
+ *   links only the revision built against: the registry carries nothing of it to judge.
  * - The map leads its links across or down, whichever reads it larger whole: a workspace of few
  *   Domains stands as a stack, what each depends on below it.
  * - Every fact still being read, not asked for, or unreadable says so on the card or the link.
@@ -24,6 +25,8 @@ import type {
   RemoteFailure,
 } from '@shared/contracts/versions'
 
+import { isRegistryOrigin } from '@shared/contracts/workspace'
+
 import type {
   Scene,
   SceneBadge,
@@ -37,7 +40,7 @@ import type {
 import type { DomainFacts, Fact } from './facts'
 
 import { listed } from '../scene/types'
-import { domainOfOrigin, originOf, valueOf } from './facts'
+import { domainIconsOf, domainOfOrigin, originOf, valueOf } from './facts'
 import {
   bumpWords,
   counted,
@@ -50,6 +53,7 @@ import {
   shortRevision,
   tally,
   tallyLabel,
+  unjudgedWithoutEnvironment,
 } from './words'
 
 /** The most workspace Domains the map draws; the rest are counted. */
@@ -157,7 +161,8 @@ export function standingBadge(domain: DomainFacts): SceneBadge | undefined {
 /**
  * What a card says of its changes. A judgement the session refuses — its index read already
  * refused, or its own read — is said once, as the session's cause: never as a judgement still
- * running, nor as a change that cannot be judged.
+ * running, nor as a change that cannot be judged. A Project that declares no Environment has
+ * nothing to publish: its unjudged changes are no badge.
  */
 function changesBadges(domain: DomainFacts): SceneBadge[] {
   const changes = domain.changes
@@ -170,6 +175,8 @@ function changesBadges(domain: DomainFacts): SceneBadge[] {
   const report = changes.value
   if (report.status !== 'ok' && isSession(report.status))
     return refused ? [] : [sessionBadge(report.status)]
+  // nothing to publish, so nothing to judge: the card's "publishes to" row says it
+  if (unjudgedWithoutEnvironment(valueOf(domain.local), report)) return []
   if (report.status !== 'ok')
     return [{ label: "changes can't be judged", tone: 'warning', title: report.message }]
   const badges: SceneBadge[] = []
@@ -244,7 +251,13 @@ function domainRows(domain: DomainFacts, local: DomainLocal | undefined): SceneR
   return rows
 }
 
-function domainNode(domain: DomainFacts): SceneNode {
+/** A Domain's card icon: its own artwork when it declares one (`SceneIcon.domain`). */
+function domainIcon(origin: string, icons: ReadonlyMap<string, string>): SceneNode['icon'] {
+  const svg = icons.get(origin)
+  return { domain: { origin, ...(svg === undefined ? {} : { svg }) } }
+}
+
+function domainNode(domain: DomainFacts, icons: ReadonlyMap<string, string>): SceneNode {
   const local = valueOf(domain.local)
   const origin = originOf(domain)
   const report = valueOf(domain.changes)
@@ -269,7 +282,7 @@ function domainNode(domain: DomainFacts): SceneNode {
       : domain.local.status === 'loading'
         ? '…'
         : undefined,
-    icon: { glyph: 'module' },
+    icon: domainIcon(origin, icons),
     tone: 'node',
     ...(counts.length > 0 ? { counts } : {}),
     ...(badges.length > 0 ? { badges } : {}),
@@ -279,9 +292,13 @@ function domainNode(domain: DomainFacts): SceneNode {
 }
 
 /** What any dependent's dependencies answer says of a Domain outside the workspace. */
-function otherDomainNode(origin: string, standings: readonly DependencyStanding[]): SceneNode {
+function otherDomainNode(
+  origin: string,
+  standings: readonly DependencyStanding[],
+  icons: ReadonlyMap<string, string>,
+): SceneNode {
   const index =
-    standings.find((standing) => standing.index.status === 'ok')?.index ?? standings[0]?.index
+    standings.find((standing) => standing.index?.status === 'ok')?.index ?? standings[0]?.index
   const badges: SceneBadge[] = []
   if (index?.status === 'ok') {
     const publications = index.value.publications
@@ -296,9 +313,9 @@ function otherDomainNode(origin: string, standings: readonly DependencyStanding[
     kind: 'other Domain',
     shape: 'card',
     label: domainName(origin),
-    sublabel: 'not in this Workspace',
+    sublabel: isRegistryOrigin(origin) ? 'not in this Workspace' : 'ships with the SDK',
     group: OUTSIDE_GROUP,
-    icon: { glyph: 'module' },
+    icon: domainIcon(origin, icons),
     tone: 'muted',
     ...(badges.length > 0 ? { badges } : {}),
     keywords: [origin],
@@ -315,7 +332,7 @@ function builtAgainstWords(standing: DependencyStanding | undefined): string | u
   const revision = shortRevision(standing.builtAgainst)
   if (standing.local?.atBuiltAgainst === true && standing.carriedBy.length === 0)
     return 'workspace copy'
-  if (standing.index.status !== 'ok') return revision
+  if (standing.index?.status !== 'ok') return revision
   if (standing.carriedBy.length === 0) return `${revision}, unpublished`
   const [first, second] = standing.carriedBy
   const more = standing.carriedBy.length - 2
@@ -342,6 +359,11 @@ export function linkVerdict(
   if (compatibility.status !== 'ready' || !dependency) return { breaks: false, judged: false }
   const localBreaks =
     dependency.local?.verdict.status === 'ok' && !dependency.local.verdict.value.compatible
+  // no Publication to judge against: only a workspace copy can break
+  if (dependency.publications === null)
+    return localBreaks
+      ? { label: 'breaks the workspace copy', breaks: true, judged: true }
+      : NOTHING_TO_JUDGE
   if (dependency.publications.status !== 'ok')
     return {
       label: localBreaks ? `breaks the workspace copy` : statusWords(dependency.publications),
@@ -356,6 +378,20 @@ export function linkVerdict(
   return { label, breaks: counts.breaks > 0 || localBreaks, judged: counts.unknown === 0 }
 }
 
+const NOTHING_TO_JUDGE: LinkVerdict = { breaks: false, judged: true }
+
+/**
+ * The verdict `domain`'s link to its dependency `origin` carries. Nothing is awaited of a
+ * dependency the registry carries nothing of: its link says a verdict only once one is read.
+ */
+export function dependencyVerdict(domain: DomainFacts, origin: string): LinkVerdict {
+  const dependency = valueOf(domain.compatibility)?.dependencies.find(
+    (candidate) => candidate.origin === origin,
+  )
+  if (!dependency && !isRegistryOrigin(origin)) return NOTHING_TO_JUDGE
+  return linkVerdict(domain.compatibility, dependency)
+}
+
 /** A verdict's tone: it breaks, it holds, or it is not known yet. */
 export function verdictTone(verdict: LinkVerdict): SceneTone {
   return verdict.breaks ? 'warning' : verdict.judged ? 'success' : 'muted'
@@ -364,7 +400,8 @@ export function verdictTone(verdict: LinkVerdict): SceneTone {
 /** The Workspace map of `domains`, in the order given. */
 export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
   const drawn = domains.slice(0, MAP_DOMAIN_BUDGET)
-  const nodes: SceneNode[] = drawn.map(domainNode)
+  const icons = domainIconsOf(domains)
+  const nodes: SceneNode[] = drawn.map((domain) => domainNode(domain, icons))
   const links: SceneLink[] = []
   const others = new Map<string, DependencyStanding[]>()
 
@@ -372,7 +409,6 @@ export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
     const local = valueOf(domain.local)
     if (!local) continue
     const standings = valueOf(domain.dependencies)?.dependencies ?? []
-    const matrix = valueOf(domain.compatibility)
     for (const dependency of local.dependencies) {
       const standing = standings.find((candidate) => candidate.alias === dependency.alias)
       const home = domainOfOrigin(drawn, dependency.origin)
@@ -384,10 +420,7 @@ export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
         if (standing) seen.push(standing)
         others.set(dependency.origin, seen)
       }
-      const verdict = linkVerdict(
-        domain.compatibility,
-        matrix?.dependencies.find((candidate) => candidate.origin === dependency.origin),
-      )
+      const verdict = dependencyVerdict(domain, dependency.origin)
       links.push({
         id: dependencyLinkId(domain.summary.id, dependency.alias),
         kind: 'dependency',
@@ -405,7 +438,7 @@ export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
   for (const [origin, standings] of [...others].sort(([left], [right]) =>
     left.localeCompare(right),
   ))
-    nodes.push(otherDomainNode(origin, standings))
+    nodes.push(otherDomainNode(origin, standings, icons))
 
   const folded: SceneFold[] = []
   if (domains.length > drawn.length)

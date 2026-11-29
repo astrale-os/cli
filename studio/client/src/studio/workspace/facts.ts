@@ -74,6 +74,27 @@ export function domainOfOrigin(
   )
 }
 
+/**
+ * The icon each Domain declares, by origin: a workspace Domain's own, and a Domain outside the
+ * Workspace by what a dependent's Schema holds of it.
+ */
+export function domainIconsOf(domains: readonly DomainFacts[]): Map<string, string> {
+  const icons = new Map<string, string>()
+  for (const domain of domains) {
+    const local = valueOf(domain.local)
+    if (!local) continue
+    for (const dependency of local.dependencies)
+      if (dependency.icon !== undefined && !icons.has(dependency.origin))
+        icons.set(dependency.origin, dependency.icon)
+  }
+  // a Domain's own reading of its icon stands over a dependent's, built against an older one
+  for (const domain of domains) {
+    const local = valueOf(domain.local)
+    if (local?.icon !== undefined && local.origin !== null) icons.set(local.origin, local.icon)
+  }
+  return icons
+}
+
 /** The Domain's origin: its Schema's once read, else the one the workspace scan found. */
 export function originOf(domain: DomainFacts): string {
   return valueOf(domain.local)?.origin ?? domain.summary.origin

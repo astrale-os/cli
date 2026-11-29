@@ -3,6 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import type { CapturedProcess } from '../../process'
 import type { IslandRequest } from './island'
 
+import { KERNEL_ORIGIN } from '../../../shared/contracts/workspace'
 import { createCompatibilityJudge } from './judge'
 import { createRegistryReader } from './registry'
 import {
@@ -120,7 +121,7 @@ test('a matrix judges every revision once, in one island run, and every carrier 
   expect(matrix).toMatchObject({ domainId: 'admin', origin: 'admin.astrale.ai', revision: ADMIN })
   const [dependency] = matrix.dependencies
   expect(dependency).toMatchObject({ origin: SHELL, builtAgainst: BUILT })
-  if (dependency?.publications.status !== 'ok') throw new Error('publications unread')
+  if (dependency?.publications?.status !== 'ok') throw new Error('publications unread')
   const verdicts = dependency.publications.value.map(({ version, yanked, verdict }) => {
     if (verdict.status !== 'ok') throw new Error(verdict.message)
     return [
@@ -149,6 +150,32 @@ test('a matrix judges every revision once, in one island run, and every carrier 
       },
     },
   })
+})
+
+test('nothing is judged against the Kernel: no index is read and no island runs for it', async () => {
+  const billing = project({ id: 'billing' })
+  const fake = fakeContext({
+    domains: [billing],
+    bundles: {
+      billing: admittedBundle('billing', 'billing.test', revision('billing'), {
+        kernel: { origin: KERNEL_ORIGIN, revision: revision('kernel') },
+      }),
+    },
+  })
+  const judge = createCompatibilityJudge(fake.context, createRegistryReader(fake.context))
+  expect((await judge.matrix(billing, { fresh: true })).dependencies).toEqual([
+    {
+      origin: KERNEL_ORIGIN,
+      builtAgainst: revision('kernel'),
+      publications: null,
+      local: null,
+    },
+  ])
+  expect(await judge.verdict(billing, { origin: KERNEL_ORIGIN, version: '1.0.0' })).toMatchObject({
+    status: 'not-found',
+  })
+  expect(fake.recorded.cli).toEqual([])
+  expect(fake.recorded.island).toEqual([])
 })
 
 test('a verdict is kept by the judging SDK and both revisions; concurrent asks share one run', async () => {

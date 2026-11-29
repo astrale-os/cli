@@ -618,7 +618,13 @@ function ItemRowView({
       onFocus={() => onHover(row.id)}
       onClick={onSelect}
     >
-      {row.icon?.svg ? (
+      {row.icon?.domain ? (
+        <DomainIcon
+          origin={row.icon.domain.origin}
+          {...(row.icon.domain.svg ? { svg: row.icon.domain.svg } : {})}
+          className={cn('h-3.5 w-3.5', wrapped && 'mt-0.5')}
+        />
+      ) : row.icon?.svg ? (
         <SchemaIcon
           svg={row.icon.svg}
           className={cn('h-3.5 w-3.5 shrink-0', wrapped && 'mt-0.5', tone)}

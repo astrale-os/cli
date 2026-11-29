@@ -109,7 +109,7 @@ function RegistryDomainItem({
       <Disclosure
         label={
           <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
-            <DomainGlyph outside={!inWorkspace} className="self-center" />
+            <DomainGlyph origin={domain.origin} outside={!inWorkspace} className="self-center" />
             <span className="font-medium text-foreground">
               {domain.name ?? domainName(domain.origin)}
             </span>

@@ -23,6 +23,7 @@ import type { RegistryReader } from './registry'
 
 import { isSchemaRevision } from '../../../shared/contracts/schema'
 import { REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
+import { isRegistryOrigin } from '../../../shared/contracts/workspace'
 import { introspectionScheduler } from '../../introspect/scheduler'
 import { asJsonArray, asJsonRecord } from '../../json'
 import { dependenciesOf, findWorkspaceDomain } from './local'
@@ -399,13 +400,15 @@ export function createCompatibilityJudge(
       const reads = await Promise.all(
         dependencies.map(async (dependency) => ({
           dependency,
-          index: await registry.index(dependency.origin, { fresh: options.fresh === true }),
+          index: isRegistryOrigin(dependency.origin)
+            ? await registry.index(dependency.origin, { fresh: options.fresh === true })
+            : null,
           local: await localTarget(dependency.origin),
         })),
       )
       const wanted: Wanted[] = []
       for (const { dependency, index, local } of reads) {
-        if (index.status === 'ok') {
+        if (index?.status === 'ok') {
           for (const revision of new Set(
             index.value.publications.map((entry) => entry.schemaRevision),
           )) {
@@ -435,30 +438,32 @@ export function createCompatibilityJudge(
           origin: dependency.origin,
           builtAgainst: dependency.revision,
           publications:
-            index.status === 'ok'
-              ? {
-                  status: 'ok',
-                  value: index.value.publications.map((publication) => ({
-                    version: publication.version,
-                    yanked: publication.yanked,
-                    verdict: verdictOf(
-                      dependent,
-                      sdk,
-                      {
-                        kind: 'publication',
-                        origin: dependency.origin,
-                        version: publication.version,
-                        revision: publication.schemaRevision,
-                      },
-                      carriersOf(index.value, publication.schemaRevision).filter(
-                        (version) => version !== publication.version,
+            index === null
+              ? null
+              : index.status === 'ok'
+                ? {
+                    status: 'ok',
+                    value: index.value.publications.map((publication) => ({
+                      version: publication.version,
+                      yanked: publication.yanked,
+                      verdict: verdictOf(
+                        dependent,
+                        sdk,
+                        {
+                          kind: 'publication',
+                          origin: dependency.origin,
+                          version: publication.version,
+                          revision: publication.schemaRevision,
+                        },
+                        carriersOf(index.value, publication.schemaRevision).filter(
+                          (version) => version !== publication.version,
+                        ),
+                        judgedOf(dependency.origin, publication.schemaRevision),
                       ),
-                      judgedOf(dependency.origin, publication.schemaRevision),
-                    ),
-                  })),
-                  readAt: index.readAt,
-                }
-              : index,
+                    })),
+                    readAt: index.readAt,
+                  }
+                : index,
           local:
             local === null
               ? null

@@ -9,6 +9,8 @@
  *   names one release forever, so a fetched bundle is kept for the process.
  * - `domains` is the caller's own Query of Admin's `Domain` Nodes: no CLI command lists the
  *   registry's Domains.
+ * - An origin the registry carries nothing of (`isRegistryOrigin`: the Kernel) is answered
+ *   `not-found` without a command.
  */
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -28,6 +30,7 @@ import type { VersionsContext } from './context'
 import { AdminContract } from '../../../../src/admin/contract'
 import { isSchemaRevision } from '../../../shared/contracts/schema'
 import { isOrigin, isVersion, REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
+import { isRegistryOrigin } from '../../../shared/contracts/workspace'
 import {
   asBoolean,
   asJsonArray,
@@ -80,6 +83,7 @@ export function createRegistryReader(context: VersionsContext): RegistryReader {
     const what = `domain versions ${origin}`
     if (!isOrigin(origin))
       return { status: 'failed', message: `${origin} is not a Domain origin.`, readAt: readAt() }
+    if (!isRegistryOrigin(origin)) return unpublished(origin, readAt())
     const run = await context.cli(['domain', 'versions', origin, ...MACHINE], {
       timeoutMs: INDEX_TIMEOUT_MS,
     })
@@ -102,6 +106,7 @@ export function createRegistryReader(context: VersionsContext): RegistryReader {
         readAt: readAt(),
       }
     }
+    if (!isRegistryOrigin(origin)) return unpublished(origin, readAt())
     let file: string
     try {
       file = join(await context.scratch(), `${randomUUID()}.bundle`)
@@ -211,6 +216,15 @@ export function createRegistryReader(context: VersionsContext): RegistryReader {
       if (origin === undefined) indexes.clear()
       else indexes.delete(origin)
     },
+  }
+}
+
+/** The answer about an origin the registry carries nothing of: no command is run for it. */
+function unpublished(origin: string, readAt: string): RemoteFailure {
+  return {
+    status: 'not-found',
+    message: `The registry carries no Publication of ${origin}: its Schema ships with the SDK a Domain is built with.`,
+    readAt,
   }
 }
 

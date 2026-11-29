@@ -1,6 +1,7 @@
 /**
  * What a workspace Domain is on disk: its package, the Schema revision its installed SDK admits,
- * its git provenance and the Environments its Project declares. Nothing here touches the network.
+ * the icon its Schema declares, its git provenance and the Environments its Project declares.
+ * Nothing here touches the network.
  */
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -11,6 +12,7 @@ import type { DomainHandle } from '../../domain/registry'
 import type { VersionsContext } from './context'
 
 import { isSchemaRevision } from '../../../shared/contracts/schema'
+import { domainIconOf } from '../../../shared/schema/domain-icon'
 import { analyzeProjectConfig } from '../../domain/registry'
 import { unreadSchemaReason } from '../../introspect/bundle'
 import { asJsonRecord, asString, parseJson } from '../../json'
@@ -19,7 +21,7 @@ import { gitCommit } from '../git'
 /** What the sources are now: the version Publish would give them and their Schema revision. */
 export type DomainSources = Pick<
   DomainLocal,
-  'origin' | 'packageName' | 'declared' | 'revision' | 'revisionError' | 'dependencies'
+  'origin' | 'icon' | 'packageName' | 'declared' | 'revision' | 'revisionError' | 'dependencies'
 >
 
 export async function readSources(
@@ -37,13 +39,19 @@ export async function readSources(
   const revision = admittedRevision(bundle)
   const root = asJsonRecord(bundle?.schemaRoot)
   const { name, version } = await manifest
+  const origin = asString(root?.origin) ?? bundle?.ir?.domain ?? null
+  const icon = origin === null ? undefined : domainIconOf(bundle, origin)
   return {
-    origin: asString(root?.origin) ?? bundle?.ir?.domain ?? null,
+    origin,
+    ...(icon === undefined ? {} : { icon }),
     packageName: name,
     declared: version,
     revision,
     ...(revision === null ? { revisionError: readError ?? revisionErrorOf(bundle) } : {}),
-    dependencies: dependenciesOf(root?.dependencies),
+    dependencies: dependenciesOf(root?.dependencies).map((dependency) => {
+      const drawn = domainIconOf(bundle, dependency.origin)
+      return drawn === undefined ? dependency : { ...dependency, icon: drawn }
+    }),
   }
 }
 

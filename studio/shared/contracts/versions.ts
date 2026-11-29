@@ -149,6 +149,8 @@ export interface DomainLocal {
   domainId: string
   /** The Schema's origin, once its Schema has been read. */
   origin: string | null
+  /** The icon the Schema declares, as SVG markup (`domainIconOf`); none when it declares none. */
+  icon?: string
   /** `package.json` `name`. */
   packageName: string | null
   /** `package.json` `version`: the version Publish gives the release. */
@@ -160,8 +162,11 @@ export interface DomainLocal {
   /** Null outside a git repository, without git, or before the first commit. */
   git: GitState | null
   environments: DeclaredEnvironments
-  /** The revision of each dependency the Schema is built against, under its declared alias. */
-  dependencies: Array<PublishedDependency & { alias: string }>
+  /**
+   * The revision of each dependency the Schema is built against, under its declared alias, with
+   * the icon the dependency's Schema declares when this Schema's closure holds one.
+   */
+  dependencies: Array<PublishedDependency & { alias: string; icon?: string }>
 }
 
 /** How the local Domain relates to its Publications. */
@@ -298,8 +303,11 @@ export interface DependencyStanding {
   builtAgainst: SchemaRevision
   /** The workspace Domain of this origin, when the workspace holds one. */
   local: LocalCopy | null
-  /** Every Publication of the dependency the caller may read. */
-  index: Remote<RegistryIndex>
+  /**
+   * Every Publication of the dependency the caller may read; null for a dependency the registry
+   * carries none of (`isRegistryOrigin`).
+   */
+  index: Remote<RegistryIndex> | null
   /** The published versions whose Schema revision is the built-against one. */
   carriedBy: string[]
 }
@@ -373,10 +381,13 @@ export interface CompatibilityVerdict {
 export interface DependencyCompatibility {
   origin: string
   builtAgainst: SchemaRevision
-  /** Each Publication, highest first, with its verdict; the index read's failure otherwise. */
+  /**
+   * Each Publication, highest first, with its verdict; the index read's failure otherwise; null
+   * for a dependency the registry carries none of (`isRegistryOrigin`).
+   */
   publications: Remote<
     Array<{ version: string; yanked: boolean; verdict: Remote<CompatibilityVerdict> }>
-  >
+  > | null
   /** The workspace copy's verdict, when the workspace holds one. */
   local: { domainId: string; verdict: Remote<CompatibilityVerdict> } | null
 }

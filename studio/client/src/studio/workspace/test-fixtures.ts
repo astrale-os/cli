@@ -65,7 +65,7 @@ export function readyValue<T>(fact: Fact<T>): T {
 
 export const NOT_FOUND = failure(
   'not-found',
-  'No Domain kernel.astrale.ai is readable by this caller: it is absent, or the caller holds neither domain_installer nor domain_admin on it.',
+  'No Domain shell.astrale.ai is readable by this caller: it is absent, or the caller holds neither domain_installer nor domain_admin on it.',
   'REGISTRY_DOMAIN_NOT_FOUND',
 )
 
@@ -181,7 +181,8 @@ export function dependencyStanding(
   alias: string,
   origin: string,
   builtAgainst: SchemaRevision,
-  idx: Remote<RegistryIndex>,
+  /** null for the Kernel, which the registry carries nothing of */
+  idx: Remote<RegistryIndex> | null,
   local: DependencyStanding['local'] = null,
 ): DependencyStanding {
   return {
@@ -191,7 +192,7 @@ export function dependencyStanding(
     local,
     index: idx,
     carriedBy:
-      idx.status === 'ok'
+      idx?.status === 'ok'
         ? idx.value.publications
             .filter((entry) => entry.schemaRevision === builtAgainst)
             .map((entry) => entry.version)
@@ -340,7 +341,7 @@ export const ADMIN_ON_SHELL: DependencyCompatibility = {
 export const ADMIN_ON_KERNEL: DependencyCompatibility = {
   origin: 'kernel.astrale.ai',
   builtAgainst: REVISION.kernel,
-  publications: NOT_FOUND,
+  publications: null,
   local: null,
 }
 
@@ -407,7 +408,7 @@ export function issuesFacts(overrides: Partial<DomainFacts> = {}): DomainFacts {
     standing: ready(standing(ISSUES_LOCAL, { kind: 'behind', latest: '0.9.1' }, ISSUES_INDEX)),
     dependencies: ready(
       dependencies(ISSUES_LOCAL, [
-        dependencyStanding('kernel', 'kernel.astrale.ai', REVISION.kernel, NOT_FOUND),
+        dependencyStanding('kernel', 'kernel.astrale.ai', REVISION.kernel, null),
         dependencyStanding('shell', 'shell.astrale.ai', REVISION.shell030, SHELL_INDEX),
       ]),
     ),
@@ -436,7 +437,7 @@ export function adminFacts(overrides: Partial<DomainFacts> = {}): DomainFacts {
           revision: REVISION.issues,
           atBuiltAgainst: true,
         }),
-        dependencyStanding('kernel', 'kernel.astrale.ai', REVISION.kernel, NOT_FOUND),
+        dependencyStanding('kernel', 'kernel.astrale.ai', REVISION.kernel, null),
         dependencyStanding('shell', 'shell.astrale.ai', REVISION.shell030, SHELL_INDEX),
       ]),
     ),

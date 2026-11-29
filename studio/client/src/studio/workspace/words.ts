@@ -13,10 +13,12 @@ import type {
   DeclaredEnvironments,
   DependencyCompatibility,
   DependencyStanding,
+  DomainLocal,
   GitState,
   ObservedValue,
   PublicationChange,
   PublicationRelation,
+  Remote,
   RemoteFailure,
   UnsatisfiedAssessment,
 } from '@shared/contracts/versions'
@@ -228,6 +230,22 @@ export function gitSentence(git: GitState | null): string {
     : `At commit ${commit}, with a clean working tree.`
 }
 
+/**
+ * Whether a change report went unjudged because the Project cannot publish: it declares no
+ * Environment, and the platform judges the changes of a Project that declares one. That is the
+ * Project's state, said where it publishes: it asks nothing of the author's changes.
+ */
+export function unjudgedWithoutEnvironment(
+  local: DomainLocal | undefined,
+  answer: Remote<ChangeReport>,
+): boolean {
+  return answer.status === 'failed' && local !== undefined && !local.environments.declared
+}
+
+/** What the Changes section says of such a report. */
+export const UNJUDGED_WITHOUT_ENVIRONMENT =
+  'Not judged: the Project declares no Environment, and the platform judges the changes of a Project that can publish. Declare one in astrale.config.ts to have them judged.'
+
 /** The Environments a Domain can publish to. */
 export function environmentsSentence(environments: DeclaredEnvironments): string {
   if (!environments.declared)
@@ -435,6 +453,10 @@ export function reportVerdict(report: ChangeReport): ReportSentence[] {
 
 // ─── Dependencies and compatibility ──────────────────────────────────────────
 
+/** Why the Kernel has no versions to read or judge against (`isRegistryOrigin`). */
+export const KERNEL_UNPUBLISHED =
+  'The Kernel has no Publications: its Schema ships with the SDK a Domain is built with.'
+
 /** Which versions of a dependency carry the revision this Domain is built against. */
 export function builtAgainstSentence(dependency: DependencyStanding): string {
   const origin = dependency.origin
@@ -448,7 +470,7 @@ export function builtAgainstSentence(dependency: DependencyStanding): string {
         : copy.atBuiltAgainst === false
           ? ' The workspace copy has moved past it.'
           : ' The workspace copy has no known revision.'
-  if (dependency.index.status !== 'ok')
+  if (dependency.index?.status !== 'ok')
     return `Built against ${origin} revision ${revision}.${local}`
   const carriers = dependency.carriedBy
   if (carriers.length === 0)
@@ -498,7 +520,7 @@ export interface CompatibilityTally {
 
 /** How the readable Publications of one dependency judge, counted. */
 export function tally(dependency: DependencyCompatibility): CompatibilityTally | undefined {
-  if (dependency.publications.status !== 'ok') return undefined
+  if (dependency.publications?.status !== 'ok') return undefined
   const result: CompatibilityTally = { holds: 0, breaks: 0, unknown: 0, total: 0, breaking: [] }
   for (const publication of dependency.publications.value) {
     result.total += 1
@@ -675,7 +697,7 @@ export interface VerdictGroup {
 }
 
 type DependencyCompatibilityVerdict = Extract<
-  DependencyCompatibility['publications'],
+  NonNullable<DependencyCompatibility['publications']>,
   { status: 'ok' }
 >['value'][number]['verdict']
 
@@ -684,7 +706,7 @@ type DependencyCompatibilityVerdict = Extract<
  * (`sameRevisionAs`) shown once. Undefined when the index itself could not be read.
  */
 export function verdictGroups(dependency: DependencyCompatibility): VerdictGroup[] | undefined {
-  if (dependency.publications.status !== 'ok') return undefined
+  if (dependency.publications?.status !== 'ok') return undefined
   const groups: VerdictGroup[] = []
   const placed = new Map<string, VerdictGroup>()
   for (const publication of dependency.publications.value) {
@@ -736,10 +758,10 @@ function sessionStatuses(domain: DomainFacts): Set<SessionCause['status']> {
   if (domain.changes.status === 'ready') statuses.push(domain.changes.value.status)
   if (domain.dependencies.status === 'ready')
     for (const dependency of domain.dependencies.value.dependencies)
-      statuses.push(dependency.index.status)
+      if (dependency.index) statuses.push(dependency.index.status)
   if (domain.compatibility.status === 'ready')
     for (const dependency of domain.compatibility.value.dependencies)
-      statuses.push(dependency.publications.status)
+      if (dependency.publications) statuses.push(dependency.publications.status)
   return new Set(statuses.filter(isSessionStatus))
 }
 
@@ -759,7 +781,8 @@ export interface Attention {
  * What asks the author to act. A session cause, said once: the Domains it leaves unjudged and
  * what ends it. Then one sentence per Domain: a version below or already taken, a version that
  * does not reach its changes' bump, a change report that cannot be judged for a reason of its
- * own, a dependency version that breaks. Domains with nothing to say are left out.
+ * own (a Project that declares no Environment is not one: it has nothing to publish), a
+ * dependency version that breaks. Domains with nothing to say are left out.
  */
 export function attentionSentences(domains: readonly DomainFacts[]): Attention {
   const unjudged = new Map<SessionCause['status'], string[]>()
@@ -790,7 +813,7 @@ export function attentionSentences(domains: readonly DomainFacts[]): Attention {
       if (answer.status === 'ok') {
         const next = nextVersion(answer.value)
         if (next) parts.push(`must declare ${next} for its changes`)
-      } else if (!isSessionStatus(answer.status)) {
+      } else if (!isSessionStatus(answer.status) && !unjudgedWithoutEnvironment(local, answer)) {
         parts.push(UNJUDGED[answer.status])
         if (answer.status !== 'not-found') reason = answer.message.split('\n')[0]?.trim()
       }

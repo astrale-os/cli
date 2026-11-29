@@ -115,13 +115,25 @@ and a panel that reads the selection in sentences (the **Inspector** at the Doma
 canvas and the Index draw one Scene, projected from the level's data by the lens; a selection made
 on either, from ⌘K, or from a comment is the same selection.
 
-**Workspace level** (no lens). One card per workspace Domain: its declared version, where it stands
-against its last Publication, the version bump its changes require, and its build state. Each
-dependency is a link labelled with the version built against and how many of the dependency's
+**Workspace level** (no lens). One card per workspace Domain: its icon, its declared version, where
+it stands against its last Publication, the version bump its changes require, and its build state.
+Each dependency is a link labelled with the version built against and how many of the dependency's
 Publications it holds against; a dependency outside the workspace (the Kernel, Shell) is a quieter
 card. The panel reads the Workspace, a Domain, a dependency link or an outside Domain, and starts a
 Publish. Every fact read from the registry keeps its own state: one that cannot be read is marked,
 and nothing else is blanked.
+
+A Domain is drawn by the icon its Schema declares, on its card, in the Index and in the panel: a
+workspace Domain's own, a Domain outside the workspace by what a dependent's Schema holds of it, a
+filler for one that declares none, the Kernel by its own mark.
+
+The Kernel has no Publications: its Schema ships with the SDK a Domain is built with. The registry
+is never asked about it; its card says so, its links carry only the Kernel Schema revision each
+Domain is built against, and no version of it is judged.
+
+A Project that declares no Environment has nothing to publish, and the platform judges no changes
+of it: its card reads `publishes to: no Environment`, its Changes section says so, and it is not
+listed among what asks for action.
 
 The Workspace page opens on its **Folder**: the folder's and the checkout's readings together.
 

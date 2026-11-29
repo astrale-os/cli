@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { AdminContract } from '../../../../src/admin/contract'
 import { isOrigin, isVersion } from '../../../shared/contracts/versions'
+import { KERNEL_ORIGIN } from '../../../shared/contracts/workspace'
 import { createRegistryReader, decodeRegistryIndex, INDEX_TTL_MS } from './registry'
 import {
   answered,
@@ -56,9 +57,9 @@ test('fresh reads of one origin join the read in flight; one after a Publish ask
     registry.index(ORIGIN, { fresh: true }),
   ]
   // another origin is read on its own
-  const other = registry.index('kernel.astrale.ai', { fresh: true })
+  const other = registry.index('shell.astrale.ai', { fresh: true })
   await Bun.sleep(0)
-  expect(recorded.cli.map((args) => args[2])).toEqual([ORIGIN, 'kernel.astrale.ai'])
+  expect(recorded.cli.map((args) => args[2])).toEqual([ORIGIN, 'shell.astrale.ai'])
 
   // a Publish forgets the origin: the read after it does not join the one before it
   registry.forget(ORIGIN)
@@ -82,20 +83,20 @@ test('fresh reads of one origin join the read in flight; one after a Publish ask
 test("a read the registry did not answer is retried; the registry's refusal stands like a list", async () => {
   const answers = [
     answered('', '{"error":"IDP_SESSION_MISSING","message":"Not signed in."}', 1),
-    registryError('REGISTRY_DOMAIN_NOT_FOUND', 'Absent.', { origin: 'kernel.astrale.ai' }),
+    registryError('REGISTRY_DOMAIN_NOT_FOUND', 'Absent.', { origin: 'shell.astrale.ai' }),
   ]
   const { context, recorded } = fakeContext({ domains: [], cli: () => answers.shift()! })
   const registry = createRegistryReader(context)
-  expect(await registry.index('kernel.astrale.ai')).toMatchObject({
+  expect(await registry.index('shell.astrale.ai')).toMatchObject({
     status: 'signed-out',
     code: 'IDP_SESSION_MISSING',
   })
-  expect(await registry.index('kernel.astrale.ai')).toMatchObject({
+  expect(await registry.index('shell.astrale.ai')).toMatchObject({
     status: 'not-found',
     code: 'REGISTRY_DOMAIN_NOT_FOUND',
     message: 'Absent.',
   })
-  expect(await registry.index('kernel.astrale.ai')).toMatchObject({ status: 'not-found' })
+  expect(await registry.index('shell.astrale.ai')).toMatchObject({ status: 'not-found' })
   expect(recorded.cli).toHaveLength(2)
 })
 
@@ -123,6 +124,17 @@ test('no argument that is not an origin or a version ever reaches the CLI', asyn
   const registry = createRegistryReader(context)
   expect((await registry.index('--help')).status).toBe('failed')
   expect((await registry.bundleFile(ORIGIN, '--output=/etc/passwd')).status).toBe('failed')
+  expect(recorded.cli).toEqual([])
+})
+
+test('the Kernel is answered without a command: the registry carries nothing of it', async () => {
+  const { context, recorded } = fakeContext({ domains: [] })
+  const registry = createRegistryReader(context)
+  expect(await registry.index(KERNEL_ORIGIN, { fresh: true })).toMatchObject({
+    status: 'not-found',
+    message: expect.stringContaining('carries no Publication of kernel.astrale.ai'),
+  })
+  expect((await registry.bundleFile(KERNEL_ORIGIN, '1.0.0')).status).toBe('not-found')
   expect(recorded.cli).toEqual([])
 })
 

@@ -6,6 +6,7 @@
 
 import type { ChangeReport, DomainLocal, DomainStanding } from '@shared/contracts/versions'
 
+import { isRegistryOrigin } from '@shared/contracts/workspace'
 import { CloudUpload, FileCode2, GitCommitHorizontal } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -31,7 +32,7 @@ import {
   VerdictBadge,
   WORKSPACE_SECTIONS,
 } from './marks'
-import { dependencyLinkId, linkVerdict, standingBadge } from './project'
+import { dependencyLinkId, dependencyVerdict, standingBadge } from './project'
 import { isRunning, usePublishRuns } from './publish'
 import { FactView, RemoteNotice, RetryButton } from './remote'
 import {
@@ -43,6 +44,8 @@ import {
   nextVersion,
   relationSentence,
   shortRevision,
+  unjudgedWithoutEnvironment,
+  UNJUDGED_WITHOUT_ENVIRONMENT,
 } from './words'
 
 export interface DomainPageProps {
@@ -79,21 +82,16 @@ export function DomainPage({
       ? domain.changes.value.value
       : undefined
   // the hue each list of links wears on the map: the worst of their verdicts
-  const verdictOn = (of: DomainFacts, target: string) =>
-    linkVerdict(
-      of.compatibility,
-      valueOf(of.compatibility)?.dependencies.find((entry) => entry.origin === target),
-    )
   const dependenciesTone = linksTone(
-    (local?.dependencies ?? []).map((dependency) => verdictOn(domain, dependency.origin)),
+    (local?.dependencies ?? []).map((dependency) => dependencyVerdict(domain, dependency.origin)),
   )
-  const dependentsTone = linksTone(dependents.map((other) => verdictOn(other, origin)))
+  const dependentsTone = linksTone(dependents.map((other) => dependencyVerdict(other, origin)))
 
   return (
     <Page domainId={id} data-workspace-page="domain" data-domain-name={name}>
       <PageHeader
         kicker="Workspace Domain"
-        icon={<DomainGlyph />}
+        icon={<DomainGlyph origin={origin} />}
         name={name}
         sublabel={
           local?.packageName && local.packageName !== origin
@@ -159,6 +157,12 @@ export function DomainPage({
           {(answer) =>
             answer.status === 'ok' ? (
               <Changes report={answer.value} origin={origin} domainId={id} />
+            ) : unjudgedWithoutEnvironment(local, answer) ? (
+              <Empty>
+                <span title={answer.message} data-unjudged="no-environment">
+                  {UNJUDGED_WITHOUT_ENVIRONMENT}
+                </span>
+              </Empty>
             ) : (
               <RemoteNotice
                 failure={answer}
@@ -222,7 +226,7 @@ export function DomainPage({
                   onSelect={() => onSelect(dependencyLinkId(other.summary.id, alias))}
                   trailing="Compatibility →"
                 >
-                  <DomainGlyph className="mr-1.5" />
+                  <DomainGlyph origin={originOf(other)} className="mr-1.5" />
                   {domainName(originOf(other))}
                 </SelectLine>
               )
@@ -437,7 +441,6 @@ function Dependencies({
   if (!local) return <Meta>Reading the sources…</Meta>
   if (local.dependencies.length === 0) return <Empty>{name} depends on no other Domain.</Empty>
   const standings = valueOf(domain.dependencies)
-  const matrix = valueOf(domain.compatibility)
   return (
     <div className="space-y-1">
       {domain.dependencies.status === 'error' && (
@@ -455,10 +458,7 @@ function Dependencies({
         more={(count) => `Show ${count} more dependencies`}
         render={(dependency) => {
           const standing = standings?.dependencies.find((entry) => entry.alias === dependency.alias)
-          const compatibility = matrix?.dependencies.find(
-            (entry) => entry.origin === dependency.origin,
-          )
-          const verdict = linkVerdict(domain.compatibility, compatibility)
+          const verdict = dependencyVerdict(domain, dependency.origin)
           return (
             <div
               key={dependency.alias}
@@ -467,9 +467,10 @@ function Dependencies({
             >
               <SelectLine
                 onSelect={() => onSelect(dependencyLinkId(id, dependency.alias))}
-                trailing="Version by version →"
+                trailing={isRegistryOrigin(dependency.origin) ? 'Version by version →' : 'Read →'}
               >
                 <DomainGlyph
+                  origin={dependency.origin}
                   className="mr-1.5"
                   outside={!domains.some((other) => originOf(other) === dependency.origin)}
                 />

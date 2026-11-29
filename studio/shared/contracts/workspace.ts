@@ -347,6 +347,14 @@ export const REQUEST_LIMITS = {
 export const KERNEL_ORIGIN = 'kernel.astrale.ai'
 
 /**
+ * Whether the registry carries Publications of `origin`. It carries none of the Kernel, whose
+ * Schema ships with the SDK a Domain is built with: the registry is never asked about it.
+ */
+export function isRegistryOrigin(origin: string): boolean {
+  return origin !== KERNEL_ORIGIN
+}
+
+/**
  * Studio's id for the read-only Kernel Domain. Not a workspace Domain: it has no project on
  * disk, so it never appears in `/api/workspace`. Workspace ids are `<name>-<hash>`, so this
  * one cannot collide with them.

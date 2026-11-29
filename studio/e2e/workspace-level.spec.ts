@@ -1,7 +1,12 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { ChangeReport, Remote } from '../shared/contracts/versions'
+import type {
+  ChangeReport,
+  DomainDependencies,
+  DomainLocal,
+  Remote,
+} from '../shared/contracts/versions'
 
 import { autoArrange, bareOffset, drag, layoutWrite, placeOf } from './arrange'
 import { expect, FIXTURE_ID, PEER_ID, sceneBox, sceneCanvas, test, type Page } from './test'
@@ -37,7 +42,7 @@ test('the Workspace draws its Domains, what they depend on, and says it in sente
   // a Domain depended on but not held is drawn too, and says so
   const kernel = sceneBox(page, 'origin:kernel.astrale.ai')
   await expect(kernel).toContainText('Kernel')
-  await expect(kernel).toContainText('not in this Workspace')
+  await expect(kernel).toContainText('ships with the SDK')
   await expect(sceneBox(page, 'origin:payments.studio-demo.astrale.ai')).toContainText('Payments')
   for (const alias of ['kernel', 'payments'])
     await expect(
@@ -57,6 +62,34 @@ test('the Workspace draws its Domains, what they depend on, and says it in sente
   const registry = workspace.locator('[data-remote-status="signed-out"]').first()
   await expect(registry).toBeVisible()
   await expect(registry).toContainText('Not signed in')
+})
+
+test('each Domain is drawn by its own icon, on the map and in the panel', async ({ page }) => {
+  // neither fixture Domain declares an icon: Ops is given one, as its local facts would carry it
+  const art =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#2563eb"/></svg>'
+  await page.route('**/api/versions', async (route) => {
+    const locals = (await (await route.fetch()).json()) as DomainLocal[]
+    await route.fulfill({
+      json: locals.map((local) => (local.domainId === PEER_ID ? { ...local, icon: art } : local)),
+    })
+  })
+  await openWorkspace(page)
+  const icon = (id: string) => sceneBox(page, id).locator('[data-domain-icon]')
+  await expect(icon(`domain:${PEER_ID}`)).toHaveAttribute('data-domain-icon', 'declared')
+  await expect(icon(`domain:${PEER_ID}`)).toHaveAttribute('src', /^data:image\/svg\+xml/)
+  // a Domain that declares none keeps a filler of the same size; the Kernel wears its own mark
+  await expect(icon(`domain:${FIXTURE_ID}`)).toHaveAttribute('data-domain-icon', 'none')
+  await expect(icon('origin:kernel.astrale.ai')).toHaveAttribute('data-domain-icon', 'kernel')
+  const domains = page.locator(
+    '[data-workspace-page="workspace"] [data-workspace-section="domains"]',
+  )
+  await expect(
+    domains.locator(`[data-workspace-domain="${PEER_ID}"] [data-domain-icon="declared"]`),
+  ).toHaveCount(1)
+  await expect(
+    domains.locator(`[data-workspace-domain="${FIXTURE_ID}"] [data-domain-icon="none"]`),
+  ).toHaveCount(1)
 })
 
 test('the Workspace map keeps its arrangement on this machine, for a reload and another browser', async ({
@@ -161,6 +194,54 @@ test('a Domain reads as its standing, its changes, where it publishes, and its d
     })
   await page.mouse.click(middle.x, middle.y)
   await expect(page.locator('[data-workspace-page="dependency"]')).toBeVisible()
+})
+
+test('the Kernel has no Publications: the registry is never asked about it, and its pages say so', async ({
+  page,
+  request,
+}) => {
+  // the server's answer holds no registry read of the Kernel, and one of every other dependency
+  const answer = await request.get(
+    `/api/domain/${encodeURIComponent(FIXTURE_ID)}/versions/dependencies`,
+  )
+  const read = Object.fromEntries(
+    ((await answer.json()) as DomainDependencies).dependencies.map((dependency) => [
+      dependency.origin,
+      dependency.index?.status ?? null,
+    ]),
+  )
+  expect(read).toEqual({
+    'kernel.astrale.ai': null,
+    'payments.studio-demo.astrale.ai': 'signed-out',
+  })
+  await openWorkspace(page)
+  // signed out, every registry fact says so: the Kernel's card says none, it has none to read
+  const kernel = sceneBox(page, 'origin:kernel.astrale.ai')
+  await expect(sceneBox(page, 'origin:payments.studio-demo.astrale.ai')).toContainText('signed out')
+  await expect(kernel).not.toContainText('signed out')
+
+  await kernel.click()
+  const origin = page.locator('[data-workspace-page="origin"]')
+  await expect(origin).toHaveAttribute('data-origin', 'kernel.astrale.ai')
+  await expect(origin.locator('[data-kernel-unpublished]')).toContainText(
+    'The Kernel has no Publications: its Schema ships with the SDK a Domain is built with.',
+  )
+  await expect(origin.locator('[data-workspace-section="publications"]')).toHaveCount(0)
+  await expect(origin.locator('[data-remote-status]')).toHaveCount(0)
+  await expect(origin.locator('[data-workspace-section="used-by"]')).toContainText('Crm')
+
+  // its link reads the revision built against, and judges no version
+  await sceneBox(page, `domain:${FIXTURE_ID}`).click()
+  await page
+    .locator('[data-workspace-section="dependencies"] [data-dependency="kernel.astrale.ai"] button')
+    .first()
+    .click()
+  const dependency = page.locator('[data-workspace-page="dependency"]')
+  await expect(dependency.locator('[data-workspace-section="built-against"]')).toContainText(
+    /Crm is built against Kernel Schema revision [0-9a-f]{8}\./,
+  )
+  await expect(dependency.locator('[data-workspace-section="verdicts"]')).toHaveCount(0)
+  await expect(dependency.locator('[data-remote-status]')).toHaveCount(0)
 })
 
 /** The look the dialog takes, stubbed: accepted, nothing to compare. The server never issued it. */

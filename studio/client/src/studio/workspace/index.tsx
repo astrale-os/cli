@@ -31,6 +31,8 @@ import { arrange, defaultCollapsed } from '../scene/arrange'
 import { isolateScene } from '../scene/focus'
 import { DependencyPage, OriginPage } from './dependency-page'
 import { DomainPage } from './domain-page'
+import { domainIconsOf } from './facts'
+import { DomainIcons } from './marks'
 import { projectWorkspace, targetOf } from './project'
 import { PublishDialog } from './publish-dialog'
 import { useWorkspaceView } from './selection'
@@ -71,6 +73,7 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
   const target = targetOf(selected)
   const facts = useWorkspaceFacts(workspaceDomains, target, everything)
   const scene = useMemo(() => projectWorkspace(facts.domains), [facts.domains])
+  const icons = useMemo(() => domainIconsOf(facts.domains), [facts.domains])
 
   // A selection the map no longer draws — a Domain removed, a dependency dropped — is let go.
   const drawn = useMemo(
@@ -253,68 +256,72 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
   const reading = facts.locals.status === 'loading' && workspaceDomains.length > 0
 
   return (
-    <div className="flex h-full flex-col" data-testid="workspace-level">
-      <div className="flex min-h-0 flex-1">
-        <IndexRail
-          scene={shown}
-          domainId={WORKSPACE_MAP_ID}
-          selected={shownSelection}
-          collapsed={isolated ? NOTHING : collapsed}
-          onToggleGroup={onToggleGroup}
-          onSelect={selectAndReveal}
-          onClearSelection={() => select(undefined)}
-        />
-        <div className="relative min-w-0 flex-1">
-          {reading ? (
-            <div
-              role="status"
-              data-testid="scene-canvas-status"
-              className="flex h-full flex-col items-center justify-center gap-1.5 bg-canvas text-muted-foreground"
-            >
-              <span>Reading the Workspace…</span>
-            </div>
-          ) : workspaceDomains.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-1 bg-canvas px-6 text-center">
-              <p className="text-sm font-medium">This Workspace holds no Domain.</p>
-              <p className="text-[13px] text-muted-foreground">
-                The registry is still listed in the panel.
-              </p>
-            </div>
-          ) : (
-            <SceneCanvas
-              key={WORKSPACE_MAP_ID}
-              scene={shown}
-              arrangement={arrangement}
-              domainId={WORKSPACE_MAP_ID}
-              selected={shownSelection}
-              revealTarget={reveal}
-              isolated={isolated ? isolatedId : undefined}
-              insets={insets}
-              pins={isolated ? new Map() : pins}
-              onPlace={onPlace}
-              onAutoArrange={pins.size > 0 && !isolated ? onAutoArrange : undefined}
-              onFrame={onFrame}
-              onSelect={onSelect}
-              onRevealed={revealed}
-              onToggleGroup={onToggleGroup}
-              onIsolate={onIsolate}
-            />
+    <DomainIcons value={icons}>
+      <div className="flex h-full flex-col" data-testid="workspace-level">
+        <div className="flex min-h-0 flex-1">
+          <IndexRail
+            scene={shown}
+            domainId={WORKSPACE_MAP_ID}
+            selected={shownSelection}
+            collapsed={isolated ? NOTHING : collapsed}
+            onToggleGroup={onToggleGroup}
+            onSelect={selectAndReveal}
+            onClearSelection={() => select(undefined)}
+          />
+          <div className="relative min-w-0 flex-1">
+            {reading ? (
+              <div
+                role="status"
+                data-testid="scene-canvas-status"
+                className="flex h-full flex-col items-center justify-center gap-1.5 bg-canvas text-muted-foreground"
+              >
+                <span>Reading the Workspace…</span>
+              </div>
+            ) : workspaceDomains.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center gap-1 bg-canvas px-6 text-center">
+                <p className="text-sm font-medium">This Workspace holds no Domain.</p>
+                <p className="text-[13px] text-muted-foreground">
+                  The registry is still listed in the panel.
+                </p>
+              </div>
+            ) : (
+              <SceneCanvas
+                key={WORKSPACE_MAP_ID}
+                scene={shown}
+                arrangement={arrangement}
+                domainId={WORKSPACE_MAP_ID}
+                selected={shownSelection}
+                revealTarget={reveal}
+                isolated={isolated ? isolatedId : undefined}
+                insets={insets}
+                pins={isolated ? new Map() : pins}
+                onPlace={onPlace}
+                onAutoArrange={pins.size > 0 && !isolated ? onAutoArrange : undefined}
+                onFrame={onFrame}
+                onSelect={onSelect}
+                onRevealed={revealed}
+                onToggleGroup={onToggleGroup}
+                onIsolate={onIsolate}
+              />
+            )}
+            {!panelOpen && (
+              <PanelOpener label="Workspace panel" onOpen={() => setPanelOpen(true)} />
+            )}
+          </div>
+          {panelOpen && (
+            <PanelShell onClose={() => (shownSelection ? select(undefined) : setPanelOpen(false))}>
+              {page}
+            </PanelShell>
           )}
-          {!panelOpen && <PanelOpener label="Workspace panel" onOpen={() => setPanelOpen(true)} />}
         </div>
-        {panelOpen && (
-          <PanelShell onClose={() => (shownSelection ? select(undefined) : setPanelOpen(false))}>
-            {page}
-          </PanelShell>
-        )}
+        <PublishDialog
+          domain={publishDomain}
+          open={publishDomain !== undefined}
+          onOpenChange={(open) => {
+            if (!open) openPublish(undefined)
+          }}
+        />
       </div>
-      <PublishDialog
-        domain={publishDomain}
-        open={publishDomain !== undefined}
-        onOpenChange={(open) => {
-          if (!open) openPublish(undefined)
-        }}
-      />
-    </div>
+    </DomainIcons>
   )
 }

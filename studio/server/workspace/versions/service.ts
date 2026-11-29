@@ -13,6 +13,7 @@ import type {
 } from '../../../shared/contracts/versions'
 import type { DomainHandle } from '../../domain/registry'
 
+import { isRegistryOrigin } from '../../../shared/contracts/workspace'
 import { gitChanged, gitCommitsSince } from '../git'
 import { createChangeJudge, type ChangeJudge } from './changes'
 import { defaultVersionsContext, type VersionsContext } from './context'
@@ -97,7 +98,9 @@ export function createVersions(context: VersionsContext): Versions {
       const dependencies: DependencyStanding[] = await Promise.all(
         sources.dependencies.map(async ({ alias, origin, revision }) => {
           const [index, local] = await Promise.all([
-            registry.index(origin, { fresh: options.fresh === true }),
+            isRegistryOrigin(origin)
+              ? registry.index(origin, { fresh: options.fresh === true })
+              : null,
             localCopy(origin, revision),
           ])
           return {
@@ -106,7 +109,7 @@ export function createVersions(context: VersionsContext): Versions {
             builtAgainst: revision,
             local,
             index,
-            carriedBy: index.status === 'ok' ? carriersOf(index.value, revision) : [],
+            carriedBy: index?.status === 'ok' ? carriersOf(index.value, revision) : [],
           }
         }),
       )

@@ -225,6 +225,12 @@ export interface SceneIcon {
   /** Authored SVG markup; the renderer sanitizes it. Wins over `glyph`. */
   svg?: string
   glyph?: SceneGlyph
+  /**
+   * The node is a Domain: drawn as a Domain is wherever it is named (`DomainIcon`), by the
+   * artwork its Schema declares in its own colours, a filler without one, the Kernel by its own
+   * mark. Wins over `svg` and `glyph`.
+   */
+  domain?: { origin: string; svg?: string }
 }
 
 export interface SceneNode {

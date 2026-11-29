@@ -183,7 +183,13 @@ export const BoxView = memo(function BoxView({
               <ChevronRight className="h-3.5 w-3.5" />
             )}
           </button>
-        ) : far ? null : icon?.svg ? (
+        ) : far ? null : icon?.domain ? (
+          <DomainIcon
+            origin={icon.domain.origin}
+            {...(icon.domain.svg ? { svg: icon.domain.svg } : {})}
+            className="h-4 w-4"
+          />
+        ) : icon?.svg ? (
           <SchemaIcon svg={icon.svg} className="h-4 w-4" style={{ color: mark }} />
         ) : (
           <GlyphIcon className="h-4 w-4 shrink-0" style={{ color: mark }} />

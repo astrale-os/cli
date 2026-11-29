@@ -1,6 +1,6 @@
 /**
  * The Workspace level's marks. Wherever the map marks something the page wears the same mark: a
- * Domain its card's glyph; a dependency's verdict its link's tone (`verdictTone`), as a badge the map's badge colours paint
+ * Domain its card's icon; a dependency's verdict its link's tone (`verdictTone`), as a badge the map's badge colours paint
  * (`TONE_CHIP`); what became of a Key of the Schema the tone of the Schema's verb that would do
  * it — added creates, removed deletes, changed updates; and a Key its Schema mark — a Class its
  * icon in its module's hue, a property, a method, a function, a Policy, an Integration their
@@ -9,7 +9,6 @@
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 import type { Bump, ChangeReport, PublicationChange } from '@shared/contracts/versions'
-import type { ReactNode } from 'react'
 
 import { parseClassRefKey } from '@shared/schema/identity'
 import { useQuery } from '@tanstack/react-query'
@@ -29,6 +28,7 @@ import {
   Server,
   TriangleAlert,
 } from 'lucide-react'
+import { createContext, type ReactNode, useContext } from 'react'
 
 import { api } from '@/lib/api'
 import { bundleQueryOptions } from '@/lib/domain-queries'
@@ -39,6 +39,7 @@ import type { LinkVerdict } from './project'
 
 import { GLYPHS } from '../canvas/glyphs'
 import { TONE_CHIP, TONE_COLOR, TONE_TEXT } from '../canvas/tones'
+import { DomainIcon } from '../domain-icon'
 import {
   BUMP_MARKS,
   ClassGlyph,
@@ -61,24 +62,34 @@ import {
 } from './words'
 
 /**
- * A Domain as the map draws its card: the module glyph, in a workspace Domain's tone, or muted for
- * one outside the Workspace.
+ * The icon each Domain of the Workspace level declares, by origin (`domainIconsOf`): provided
+ * once by the level, read wherever a page names a Domain.
+ */
+export const DomainIcons = createContext<ReadonlyMap<string, string>>(new Map())
+
+/**
+ * A Domain as the map draws its card: the icon its Schema declares, a filler without one, the
+ * Kernel by its own mark.
  */
 export function DomainGlyph({
+  origin,
   outside = false,
   className,
 }: {
+  /** the Domain named, drawn by the icon its Schema declares (`DomainIcons`) */
+  origin: string
   outside?: boolean
   className?: string
 }) {
-  const Glyph = GLYPHS.module
+  const svg = useContext(DomainIcons).get(origin)
   return (
-    <Glyph
-      aria-hidden
-      data-domain-mark={outside ? 'outside' : 'workspace'}
-      className={cn('inline-block h-3.5 w-3.5 shrink-0 align-[-0.15em]', className)}
-      style={{ color: TONE_COLOR[outside ? 'muted' : 'node'] }}
-    />
+    <span data-domain-mark={outside ? 'outside' : 'workspace'} className="contents">
+      <DomainIcon
+        origin={origin}
+        {...(svg === undefined ? {} : { svg })}
+        className={cn('h-3.5 w-3.5 align-[-0.15em]', className)}
+      />
+    </span>
   )
 }
 
