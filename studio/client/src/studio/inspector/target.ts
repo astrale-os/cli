@@ -17,7 +17,11 @@ import { parseClassRefKey } from '@shared/schema/identity'
 import { handlerLinkFor } from '@/lib/callable'
 import { viewAnchor } from '@/lib/views'
 
-import { definitionOfTarget, isDefinitionTarget } from '../../schema-studio/definitions'
+import {
+  definitionOfTarget,
+  foreignCallableOf,
+  isDefinitionTarget,
+} from '../../schema-studio/definitions'
 import { classSelectionId } from '../../schema-studio/detail/model'
 import { resolveClass } from '../../schema-studio/inheritance'
 import { integrationOfTarget, isIntegrationTarget } from '../../schema-studio/integrations'
@@ -42,6 +46,11 @@ export type InspectorTarget =
       readonly name: string
       /** the Class a Method is declared on; none for a Domain function */
       readonly owner?: string
+      /**
+       * the Domain that declares it, when another one does: a Method of a Class this Schema
+       * names, which a function here calls (`function.<origin>:class.<Class>.<method>`)
+       */
+      readonly origin?: string
       readonly callable: IrCallable
       readonly static: boolean
       readonly abstract: boolean
@@ -69,7 +78,7 @@ export const callableTargetOf = (key: string) => `function.${key}`
  * (`class.X.method.m`), every other target under its selection id.
  */
 export function anchorOf(target: InspectorTarget): string {
-  return target.kind === 'function' && target.owner !== undefined
+  return target.kind === 'function' && target.owner !== undefined && target.origin === undefined
     ? `class.${target.owner}.method.${target.name}`
     : target.id
 }
@@ -79,6 +88,23 @@ export function targetOf(bundle: StudioSchemaBundle, id: string): InspectorTarge
   if (ir === null) return { kind: 'missing', id }
   if (id.startsWith('function.')) {
     const key = id.slice('function.'.length)
+    const foreign = foreignCallableOf(key)
+    if (foreign) {
+      const method = resolveClass(bundle, foreign.ref)?.methods[foreign.method]
+      return method === undefined || foreign.ref.origin === ir.domain
+        ? { kind: 'missing', id }
+        : {
+            kind: 'function',
+            id,
+            key,
+            name: foreign.method,
+            owner: foreign.ref.name,
+            origin: foreign.ref.origin,
+            callable: method,
+            static: method.static,
+            abstract: method.abstract,
+          }
+    }
     const dot = key.indexOf('.')
     if (dot < 0) {
       const callable = ir.functions[key]

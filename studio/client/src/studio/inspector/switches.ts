@@ -139,6 +139,8 @@ function rulesWords(
     return parts.join('; ')
   }
   if (target.kind === 'function') {
+    // who may call another Domain's Method is that Domain's to say
+    if (target.origin !== undefined) return undefined
     const site = callRuleOf(rules, ruleTargetOf(target), target.callable.auth, target.abstract)
     const { auth } = target.callable
     if (auth === 'anonymous' || auth === 'authenticated') return contractAdmits(auth)
@@ -163,5 +165,7 @@ function rulesWords(
 
 /** The selection id rules key a callable by: `class.X.method.m`, `function.f`. */
 export function ruleTargetOf(target: Extract<InspectorTarget, { kind: 'function' }>): string {
-  return target.owner === undefined ? target.id : `class.${target.owner}.method.${target.name}`
+  return target.owner === undefined || target.origin !== undefined
+    ? target.id
+    : `class.${target.owner}.method.${target.name}`
 }

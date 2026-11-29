@@ -1,5 +1,8 @@
+import type { StudioSchemaBundle } from '@shared/contracts/schema'
+
 import {
   expect,
+  FIXTURE_ID,
   indexRow,
   inspector,
   lensButton,
@@ -11,7 +14,7 @@ import {
 } from './test'
 
 /**
- * Behavior answers "what can happen": the outside world it reaches, the functions that run,
+ * Behavior answers "what can happen": what it reaches outside the Domain, the functions that run,
  * and the graph they change, as three bands. At rest every Class a function changes carries
  * its verb tallies, and one ribbon runs from each module to each thing its functions reach.
  * Selecting a function opens its module: its mutations, and what each changes, light up.
@@ -46,7 +49,7 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
 
   const bands = sceneCanvas(page).locator('.scene-band')
   await expect(bands).toHaveCount(3)
-  await expect(bands.nth(0)).toHaveText(/outside world/i)
+  await expect(bands.nth(0)).toHaveText(/outside the domain/i)
   await expect(bands.nth(1)).toHaveText(/functions/i)
   await expect(bands.nth(2)).toHaveText(/^graph$/i)
 
@@ -171,4 +174,66 @@ test('a Function with no receiver reads like a method: the Class it works on, it
   await expect(read.locator('[data-method-returns]')).toContainText('Stream of text')
   await expect(read).toContainText('Its contract admits everyone')
   await expect(sceneBox(page, 'class.Invoice')).not.toHaveAttribute('data-emphasis', 'lit')
+})
+
+/*
+ * A function may call a Method of another Domain. Behavior draws that Domain as one box outside
+ * the open Domain's functions, the Methods called its rows, and the call at rest. The Method
+ * called has a page: whose it is, what it takes and which functions here call it — what it does
+ * is its own Domain's to say.
+ *
+ * No handler of the fixture calls into another Domain, so the server's reading of one is stood in
+ * for: `Invoice.settle` calling the Kernel's `Identity.whoami`, a Method the fixture's Schema
+ * already holds. How a handler's calls are read from its source is the server's tests'.
+ */
+test('a call into another Domain is drawn at rest, and the Method called has a page', async ({
+  page,
+}) => {
+  const WHOAMI = 'kernel.astrale.ai:class.Identity.whoami'
+  const CALLED = `function.${WHOAMI}`
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      const settle = bundle.overlay.handlerLinks.find(
+        (link) => link.owner === 'Invoice' && link.method === 'settle',
+      )
+      if (settle) settle.calls = [...(settle.calls ?? []), WHOAMI]
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  // the other Domain, among what is outside this one; its Method a row, listed under it
+  await expect(sceneCanvas(page).locator('.scene-band').first()).toHaveText('Outside the Domain')
+  const row = sceneCanvas(page).locator(`.scene-box-row[data-select-id="${CALLED}"]`)
+  await expect(row).toBeVisible()
+  await expect(row).toContainText('whoami')
+  await expect(indexRow(page, CALLED)).toBeVisible()
+  // the call leaves the Domain: it is drawn before anything is selected
+  await expect.poll(() => ribbonTitles(page)).toContain('billing → Kernel · calls 1')
+
+  // the Method's page: whose it is and who calls it here, not what it does
+  await indexRow(page, CALLED).click()
+  const read = inspector(page)
+  await expect(read.getByRole('heading', { name: 'Identity.whoami', exact: true })).toBeVisible()
+  await expect(read.locator('[data-title-kicker]')).toHaveText(/Method of Identity · Kernel/i)
+  await expect(read.locator('[data-function-domain="kernel.astrale.ai"]')).toContainText('Kernel')
+  await expect(read.locator('[data-inspector-function-changes]')).toHaveCount(0)
+  await expect(read).toContainText('Called by')
+
+  // the caller names it by its Domain, and its line to it lights
+  await read.locator('[data-callable-name="Invoice.settle"]').getByRole('button').click()
+  await expect(indexRow(page, 'function.Invoice.settle')).toHaveAttribute('aria-selected', 'true')
+  const call = read.locator('[data-callable-domain="kernel.astrale.ai"]')
+  await expect(call).toContainText('Identity.whoami')
+  await expect(call).toContainText('of Kernel')
+  await expect(linkMark(page, `calls:function.Invoice.settle:${CALLED}`)).toHaveAttribute(
+    'data-emphasis',
+    'lit',
+  )
 })

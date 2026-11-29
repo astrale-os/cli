@@ -193,7 +193,10 @@ export interface HandlerLink {
   kernelCalls?: string[]
   /** ids of the Query and Mutation definitions the handler reaches, itself or through authored helpers */
   definitions?: string[]
-  /** other callables the handler reaches the same way, keyed `Class.method` */
+  /**
+   * other callables the handler reaches the same way, keyed `Class.method`; a Method of another
+   * Domain's Class, by that Class's Key: `<origin>:class.<Class>.<method>`
+   */
   calls?: string[]
   /** Integration operations the handler reaches the same way, keyed `key.operation` */
   integrations?: string[]

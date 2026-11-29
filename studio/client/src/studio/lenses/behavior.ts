@@ -63,11 +63,12 @@ import type {
   VerbTone,
 } from '../scene/types'
 
-import { callableKeyOf, effectClass } from '../../schema-studio/definitions'
+import { callableKeyOf, effectClass, foreignCallableOf } from '../../schema-studio/definitions'
 import { isKernelClass, resolveClass } from '../../schema-studio/inheritance'
 import { integrationTarget, replayLabel } from '../../schema-studio/integrations'
 import { moduleHues, moduleLabel, moduleOfMember } from '../../schema-studio/modules'
 import { listed } from '../scene/types'
+import { domainName } from '../workspace/words'
 import { consequencesOf } from './deletion'
 import { classIcon, classTarget, endpointRefs, lineage, originShort } from './structure'
 
@@ -96,15 +97,26 @@ export const BEHAVIOR_OPTIONS: LensOption[] = [
   },
 ]
 
-/** The columns the flow reads in, left to right: outside, functions, mutations, the graph. */
+/**
+ * The columns the flow reads in, left to right: outside (the Integrations, and the functions of
+ * other Domains this one calls), functions, mutations, the graph.
+ */
 const COLUMN = { integrations: 0, functions: 1, mutations: 2, changed: 3 } as const
 
 /** The bands' headings: what each one holds. */
 const BANDS = [
-  { column: COLUMN.integrations, label: 'Outside world' },
+  { column: COLUMN.integrations, label: 'Outside the Domain' },
   { column: COLUMN.functions, label: 'Functions' },
   { column: COLUMN.changed, label: 'Graph' },
 ]
+
+/** A function of another Domain, as the Index and the canvas name its kind. */
+const FOREIGN_KIND = 'foreign function'
+const KIND_WORDS: Scene['kindWords'] = {
+  [FOREIGN_KIND]: { one: 'In another Domain', many: 'In other Domains' },
+}
+/** The box of another Domain's functions this one calls. */
+const foreignGroup = (origin: string) => `domain.${origin}`
 
 /** A target reached by this share of the functions, and by at least `HUB_LEAST`, is a hub. */
 export const HUB_SHARE = 0.5
@@ -188,7 +200,7 @@ export interface FunctionModel {
   reads: string[]
   /** the Integration operations it reaches, `key.operation` */
   calls: string[]
-  /** the functions it calls, by selection id */
+  /** the functions it calls, by selection id: its Domain's, and other Domains' (`foreign`) */
   callees: string[]
   /** where the reading cannot tell what it does */
   gaps: string[]
@@ -225,6 +237,17 @@ export interface BehaviorModel {
   classes: ReadonlyMap<string, IrClassRef>
   /** every Integration declared or reached, by key; absent when only reached */
   integrations: ReadonlyMap<string, IntegrationLink | undefined>
+  /** every Method of another Domain a function calls, by selection id */
+  foreign: ReadonlyMap<string, ForeignFunction>
+}
+
+/** A Method of another Domain's Class that a function of this one calls. */
+export interface ForeignFunction {
+  /** `function.<origin>:class.<Class>.<method>` */
+  id: string
+  /** the Class it is declared on */
+  owner: IrClassRef
+  method: string
 }
 
 const WRITES: ReadonlySet<DefinitionEffect['kind']> = new Set([
@@ -543,7 +566,24 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
         .map((mutation) => mutation.id)
     : []
 
-  const model = { domain, handlers: sourced, functions, mutations, unused, classes, integrations }
+  const foreign = new Map<string, ForeignFunction>()
+  for (const fn of functions) {
+    for (const id of fn.callees) {
+      const called = foreignCallableOf(id.slice('function.'.length))
+      if (called) foreign.set(id, { id, owner: called.ref, method: called.method })
+    }
+  }
+
+  const model = {
+    domain,
+    handlers: sourced,
+    functions,
+    mutations,
+    unused,
+    classes,
+    integrations,
+    foreign,
+  }
   models.set(bundle, model)
   return model
 }
@@ -643,6 +683,14 @@ function unsafeOf(model: BehaviorModel, calls: readonly string[]): string[] {
  * The marks a function's row wears: a dot per verb, a plug when it reaches an Integration,
  * the functions it calls, and "can't tell" where the reading cannot follow it.
  */
+/** A called function in words: `Class.method`, of its Domain when it is another one's. */
+function calleeWords(model: BehaviorModel, callee: string): string {
+  const foreign = model.foreign.get(callee)
+  return foreign
+    ? `${foreign.owner.name}.${foreign.method} of ${domainName(foreign.owner.origin)}`
+    : callee.slice('function.'.length)
+}
+
 function functionSigns(
   model: BehaviorModel,
   fn: FunctionModel,
@@ -670,7 +718,7 @@ function functionSigns(
       shape: 'text',
       text: `calls ${callees.length}`,
       tone: 'call',
-      title: `calls ${listed(callees.map((callee) => callee.slice('function.'.length)))}`,
+      title: `calls ${listed(callees.map((callee) => calleeWords(model, callee)))}`,
     })
   }
   if (fn.gaps.length > 0)
@@ -775,7 +823,9 @@ function behaviorIndex(
       { id: MUTATIONS_GROUP, label: 'Mutations' },
     ],
     entries: [
-      ...nodes.filter((node) => node.kind === 'function').map((node) => entry(node, node.group)),
+      ...nodes
+        .filter((node) => node.kind === 'function' || node.kind === FOREIGN_KIND)
+        .map((node) => entry(node, node.group)),
       ...nodes
         .filter((node) => node.kind === 'integration')
         .map((node) => entry(node, INTEGRATIONS_GROUP)),
@@ -931,9 +981,11 @@ export function projectBehavior(
       })
     }
 
-    // A call between two functions is a mark on the caller's row, drawn while lit.
+    // A call between two functions is a mark on the caller's row, drawn while lit. A call into
+    // another Domain leaves this one: it is drawn at rest, as a call to an Integration is.
     for (const callee of fn.callees) {
-      if (!functionIds.has(callee)) continue
+      const abroad = model.foreign.has(callee)
+      if (!functionIds.has(callee) && !abroad) continue
       links.push({
         id: `calls:${fn.id}:${callee}`,
         opens: callee,
@@ -943,7 +995,7 @@ export function projectBehavior(
         to: { nodes: [callee] },
         directed: true,
         tone: 'call',
-        ...(showCalls ? {} : { latent: true }),
+        ...(showCalls || abroad ? {} : { latent: true }),
       })
     }
 
@@ -1026,7 +1078,7 @@ export function projectBehavior(
       signs: functionSigns(
         model,
         fn,
-        fn.callees.filter((callee) => functionIds.has(callee)),
+        fn.callees.filter((callee) => functionIds.has(callee) || model.foreign.has(callee)),
       ),
       rows,
       keywords: [
@@ -1174,6 +1226,39 @@ export function projectBehavior(
     })
   }
 
+  // Each other Domain called is one box in the outside column, the Methods called its rows.
+  const abroad = [...model.foreign.values()].sort(
+    (left, right) =>
+      left.owner.origin.localeCompare(right.owner.origin) || left.id.localeCompare(right.id),
+  )
+  const callers = new Map<string, number>()
+  for (const fn of functions)
+    for (const callee of fn.callees) callers.set(callee, (callers.get(callee) ?? 0) + 1)
+  for (const called of abroad) {
+    const by = callers.get(called.id) ?? 0
+    nodes.push({
+      id: called.id,
+      kind: FOREIGN_KIND,
+      shape: 'card',
+      column: COLUMN.integrations,
+      label: called.method,
+      sublabel: called.owner.name,
+      group: foreignGroup(called.owner.origin),
+      icon: { glyph: 'function' },
+      tone: 'muted',
+      counts: [],
+      signs: [
+        {
+          shape: 'text',
+          text: `called by ${by}`,
+          tone: 'call',
+          title: `${functionsWord(by)} of this Domain ${by === 1 ? 'calls' : 'call'} it`,
+        },
+      ],
+      keywords: [called.owner.name, domainName(called.owner.origin), called.owner.origin],
+    })
+  }
+
   // Every module is one box, its functions its rows; the box says how many.
   const groups: SceneGroup[] = modules.map((module) => {
     const count = functions.filter((fn) => fn.module === module).length
@@ -1185,6 +1270,17 @@ export function projectBehavior(
       caption: functionsWord(count),
     }
   })
+
+  for (const origin of new Set(abroad.map((called) => called.owner.origin))) {
+    const count = abroad.filter((called) => called.owner.origin === origin).length
+    groups.push({
+      id: foreignGroup(origin),
+      label: domainName(origin),
+      members: 'rows',
+      // a module of this Domain may bear the same name: the box says it is a Domain
+      caption: `Domain · ${functionsWord(count)} called`,
+    })
+  }
 
   const folded: SceneFold[] = []
   const unchanged = Object.entries(bundle.ir.classes).filter(
@@ -1224,6 +1320,7 @@ export function projectBehavior(
     trunkLabel: 'labels',
     lines: 'ribbons',
     bands: BANDS,
+    kindWords: KIND_WORDS,
     index: behaviorIndex(model, nodes, groups),
     ...(nodes.length === 0
       ? { empty: 'The Schema declares no function: nothing here runs or changes the graph.' }

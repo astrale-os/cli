@@ -6,9 +6,13 @@
  */
 import type { SourceGap } from '@shared/contracts/schema'
 
+import { domainAddressOf } from '@shared/contracts/workspace'
+import { ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
 
 import { AnchorButton } from '@/components/anchor'
+import { useSchemaDomains } from '@/lib/hooks'
+import { useUI } from '@/lib/store'
 
 import type {
   CallableLink,
@@ -39,6 +43,7 @@ import {
   Fold,
   Joined,
   Meta,
+  openTarget,
   Section,
   Sublabel,
   useAnchorReveal,
@@ -56,15 +61,54 @@ function Callables({ items, domainId }: { items: readonly CallableLink[]; domain
     <Joined
       limit={8}
       items={items.map((each) => (
-        <CallableName
-          key={each.key}
-          target={each.target}
-          name={each.key}
-          glyph="function"
-          domainId={domainId}
-        />
+        <span key={each.key} data-callable-domain={each.foreign?.origin}>
+          <CallableName
+            target={each.target}
+            name={each.foreign?.name ?? each.key}
+            glyph="function"
+            domainId={domainId}
+          />
+          {each.foreign && <span className="text-muted-foreground"> of {each.foreign.domain}</span>}
+        </span>
       ))}
     />
+  )
+}
+
+/**
+ * Where another Domain's Method is read whole: in its own Domain, when the folder holds it. The
+ * button opens it there, on the Behavior lens.
+ */
+function ReadThere({ foreign }: { foreign: NonNullable<FunctionBehavior['foreign']> }) {
+  const { data: domains } = useSchemaDomains()
+  const there = domains?.find(
+    (domain) => domain.origin === foreign.origin && domainAddressOf(domain.id).kind === 'workspace',
+  )
+  return (
+    <Fact label="Declared by">
+      <span data-function-domain={foreign.origin}>
+        {foreign.domain}
+        <span className="text-muted-foreground">
+          : what it writes and reads is that Domain’s to say.
+        </span>
+      </span>
+      {there && (
+        <button
+          type="button"
+          data-open-function-domain={there.id}
+          onClick={() => {
+            const ui = useUI.getState()
+            ui.openDomain(there.id)
+            ui.setLens('behavior')
+            openTarget(`function.${foreign.name}`, there.id)
+          }}
+          className="mt-1 flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          Open in {foreign.domain}
+          <ArrowUpRight aria-hidden className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </Fact>
   )
 }
 
@@ -484,28 +528,31 @@ export function FunctionFacts({
           )}
         </Fact>
       )}
-      <Fact label="Handler">
-        {handler !== undefined ? (
-          <span
-            className={
-              behavior.handlers && behavior.flavor === undefined && !behavior.abstract
-                ? 'text-warning'
-                : 'text-muted-foreground'
-            }
-          >
-            {handler}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">
-            {behavior.flavor === undefined ? undefined : opening(withArticle(behavior.flavor))}
-          </span>
-        )}
-        {behavior.source !== undefined && (
-          <span className="block break-all font-mono text-[11.5px] text-muted-foreground">
-            {where(behavior.source.file, behavior.source.line)}
-          </span>
-        )}
-      </Fact>
+      {behavior.foreign !== undefined && <ReadThere foreign={behavior.foreign} />}
+      {behavior.foreign === undefined && (
+        <Fact label="Handler">
+          {handler !== undefined ? (
+            <span
+              className={
+                behavior.handlers && behavior.flavor === undefined && !behavior.abstract
+                  ? 'text-warning'
+                  : 'text-muted-foreground'
+              }
+            >
+              {handler}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">
+              {behavior.flavor === undefined ? undefined : opening(withArticle(behavior.flavor))}
+            </span>
+          )}
+          {behavior.source !== undefined && (
+            <span className="block break-all font-mono text-[11.5px] text-muted-foreground">
+              {where(behavior.source.file, behavior.source.line)}
+            </span>
+          )}
+        </Fact>
+      )}
       {behavior.kernelCalls.length > 0 && (
         <Fact label="Kernel">
           <span className="font-mono text-[12px]">{behavior.kernelCalls.join(', ')}</span>
@@ -546,43 +593,45 @@ export function FunctionBehaviorView({
           <ValueLine value={behavior.output} domainId={domainId} />
         )}
       </Section>
-      <Section
-        label="Writes"
-        kind="writes"
-        count={behavior.changes.length || undefined}
-        tally={[
-          ...new Set(
-            behavior.changes.flatMap((step) =>
-              step.effects.flatMap((effect) => (effect.verb ? [effect.verb] : [])),
+      {behavior.foreign === undefined && (
+        <Section
+          label="Writes"
+          kind="writes"
+          count={behavior.changes.length || undefined}
+          tally={[
+            ...new Set(
+              behavior.changes.flatMap((step) =>
+                step.effects.flatMap((effect) => (effect.verb ? [effect.verb] : [])),
+              ),
             ),
-          ),
-        ]}
-        data-inspector-function-changes=""
-      >
-        {behavior.changes.length === 0 ? (
-          <Empty>
-            {!behavior.handlers
-              ? `${NO_HANDLERS}: what it writes, reads and reaches is read from them.`
-              : behavior.flavor === undefined
-                ? 'Nothing is read: no handler is linked.'
-                : 'Nothing: its handler reaches no mutation.'}
-          </Empty>
-        ) : (
-          <>
-            {behavior.changes.length > 1 && (
-              <Meta>
-                Each mutation’s effects in source order; the reading does not give the order between
-                mutations.
-              </Meta>
-            )}
-            <div className="space-y-4">
-              {behavior.changes.map((step) => (
-                <Step key={step.definition.id} step={step} domainId={domainId} />
-              ))}
-            </div>
-          </>
-        )}
-      </Section>
+          ]}
+          data-inspector-function-changes=""
+        >
+          {behavior.changes.length === 0 ? (
+            <Empty>
+              {!behavior.handlers
+                ? `${NO_HANDLERS}: what it writes, reads and reaches is read from them.`
+                : behavior.flavor === undefined
+                  ? 'Nothing is read: no handler is linked.'
+                  : 'Nothing: its handler reaches no mutation.'}
+            </Empty>
+          ) : (
+            <>
+              {behavior.changes.length > 1 && (
+                <Meta>
+                  Each mutation’s effects in source order; the reading does not give the order
+                  between mutations.
+                </Meta>
+              )}
+              <div className="space-y-4">
+                {behavior.changes.map((step) => (
+                  <Step key={step.definition.id} step={step} domainId={domainId} />
+                ))}
+              </div>
+            </>
+          )}
+        </Section>
+      )}
       {behavior.preconditions.length > 0 && (
         <PreconditionsSection
           preconditions={behavior.preconditions}
@@ -635,7 +684,9 @@ export function FunctionBehaviorView({
                 <Callables items={behavior.calls} domainId={domainId} />
               </p>
             )}
-            {behavior.calls.length === 0 && <Empty>It calls no other function.</Empty>}
+            {behavior.calls.length === 0 && behavior.foreign === undefined && (
+              <Empty>It calls no other function.</Empty>
+            )}
             {behavior.calledBy.length > 0 && (
               <p>
                 <span className="text-muted-foreground">Called by </span>

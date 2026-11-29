@@ -82,8 +82,21 @@ function moduleBindings(source: SourceFile): Set<string> {
 }
 
 /**
+ * The Method of another Domain a handler names, by its Class's Key: `<origin>:class.<Class>.<m>`.
+ * The Schema holds the Classes of the Domains it depends on that it names, with their Methods;
+ * a Class name two of them share with that Method names neither.
+ */
+function foreignCallable(ir: SchemaIR, owner: string, method: string): string | undefined {
+  const keys = Object.entries(ir.importedClassesByKey)
+    .filter(([, member]) => member.name === owner && member.methods[method] !== undefined)
+    .map(([key]) => key)
+  return keys.length === 1 ? `${keys[0]}.${method}` : undefined
+}
+
+/**
  * The callables a function names as `Class.methods.m` or `Class.static.methods.m`,
- * keyed `Class.m`. A source reading: handing a callable on is how a handler calls it,
+ * keyed `Class.m`; a Method of a Class of another Domain, by that Class's Key
+ * (`foreignCallable`). A source reading: handing a callable on is how a handler calls it,
  * while reading one of its fields (`….methods.m.key`) only names it.
  */
 function namedCallables(body: Node, ir: SchemaIR | null): string[] {
@@ -104,7 +117,12 @@ function namedCallables(body: Node, ir: SchemaIR | null): string[] {
         ? owner.getText()
         : undefined
     const method = access.getName()
-    if (ownerName && ir.classes[ownerName]?.methods[method]) keys.add(`${ownerName}.${method}`)
+    if (!ownerName) continue
+    // the Domain's own Class answers first: a Schema names its own Classes bare
+    const key = ir.classes[ownerName]?.methods[method]
+      ? `${ownerName}.${method}`
+      : foreignCallable(ir, ownerName, method)
+    if (key) keys.add(key)
   }
   return [...keys]
 }

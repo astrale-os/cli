@@ -32,6 +32,17 @@ export function callableKeyOf(link: HandlerLink): string {
   return link.ownerKind === 'function' ? link.method : callableKey(link.owner, link.method)
 }
 
+/**
+ * A Method of another Domain's Class, as a handler that calls it keys it:
+ * `<origin>:class.<Class>.<method>`. A callable of the Domain itself is none.
+ */
+export function foreignCallableOf(key: string): { ref: IrClassRef; method: string } | undefined {
+  const dot = key.lastIndexOf('.')
+  if (dot < 0) return undefined
+  const ref = parseClassRefKey(key.slice(0, dot))
+  return ref ? { ref, method: key.slice(dot + 1) } : undefined
+}
+
 /** The callables whose handlers reach each thing `reached` names, by its key, sorted. */
 export function reachUsers(
   links: readonly HandlerLink[],

@@ -70,7 +70,11 @@ export function RulesView({
     case 'function':
       return (
         <Section label="Call" kind="calls" data-inspector-call="">
-          <CallerRule rules={rules} target={target} />
+          {target.origin === undefined ? (
+            <CallerRule rules={rules} target={target} />
+          ) : (
+            <Empty>Who may call it is its own Domain’s to say: it is read there.</Empty>
+          )}
         </Section>
       )
     case 'definition':

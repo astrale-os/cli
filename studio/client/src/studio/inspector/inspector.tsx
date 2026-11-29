@@ -236,11 +236,12 @@ function headingOf(
       return {
         kicker: [
           target.owner === undefined ? 'Function' : `Method of ${target.owner}`,
+          fn?.foreign?.domain,
           flavor ?? (target.abstract ? 'Contract' : undefined),
         ]
           .filter((each) => each !== undefined)
           .join(' · '),
-        name: target.key,
+        name: fn?.foreign?.name ?? target.key,
         mono: true,
         icon:
           fn?.flavor === 'workflow' ? <Workflow /> : fn?.flavor === 'action' ? <Zap /> : <Braces />,

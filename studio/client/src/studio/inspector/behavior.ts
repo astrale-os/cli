@@ -34,6 +34,7 @@ import {
   callableKeyOf,
   definitionTarget,
   effectClass,
+  foreignCallableOf,
   reachUsers,
 } from '../../schema-studio/definitions'
 import {
@@ -44,6 +45,7 @@ import {
 import { integrationTarget, replayLabel, replayMeaning } from '../../schema-studio/integrations'
 import { edgeEndsOf, edgeVerb, readsHandlers } from '../lenses/behavior'
 import { type Consequence, consequencesOf, type DeletionOutcome } from '../lenses/deletion'
+import { domainName } from '../workspace/words'
 import {
   acceptsOf,
   type ClassLink,
@@ -61,8 +63,10 @@ import { articleOf, NO_TERMS, type Terms } from './words'
 /** A function or Method named on the page, with the selection that opens it. */
 export interface CallableLink {
   readonly target: string
-  /** `Class.method`, or a function's name */
+  /** `Class.method`, or a function's name; a Method of another Domain, by its Class's Key */
   readonly key: string
+  /** the Domain that declares it, when another one does, and the name it is read by there */
+  readonly foreign?: { readonly origin: string; readonly domain: string; readonly name: string }
   readonly kind?: 'action' | 'workflow'
 }
 
@@ -300,6 +304,11 @@ export interface FunctionBehavior {
   readonly kernelCalls: readonly string[]
   /** the Class a Method is declared on, or the Classes a function's input points at */
   readonly on: readonly ClassLink[]
+  /**
+   * the Domain that declares it, when another one does: this Schema knows what it takes and
+   * returns, and which of its own functions call it; what it does is that Domain's to say
+   */
+  readonly foreign?: { readonly origin: string; readonly domain: string; readonly name: string }
   readonly description?: string
   readonly input: readonly FieldLine[]
   readonly output: ValueType & { readonly fields: readonly FieldLine[] }
@@ -378,7 +387,21 @@ function indexOf(bundle: StudioSchemaBundle): Index {
 }
 
 function callableOf(key: string, link: HandlerLink | undefined): CallableLink {
-  return { target: callableTargetOf(key), key, ...(link === undefined ? {} : { kind: link.kind }) }
+  const foreign = foreignCallableOf(key)
+  return {
+    target: callableTargetOf(key),
+    key,
+    ...(link === undefined ? {} : { kind: link.kind }),
+    ...(foreign === undefined
+      ? {}
+      : {
+          foreign: {
+            origin: foreign.ref.origin,
+            domain: domainName(foreign.ref.origin),
+            name: `${foreign.ref.name}.${foreign.method}`,
+          },
+        }),
+  }
 }
 
 const callable = (index: Index, key: string) =>
@@ -801,7 +824,13 @@ function functionBehavior(
   const domain = bundle.ir?.domain
   const on =
     target.owner !== undefined
-      ? [classLink(bundle, { origin: domain ?? '', kind: 'class', name: target.owner })]
+      ? [
+          classLink(bundle, {
+            origin: target.origin ?? domain ?? '',
+            kind: 'class',
+            name: target.owner,
+          }),
+        ]
       : nodePathsIn(declared.input).map((ref) => classLink(bundle, ref))
   const steps = (link?.definitions ?? []).flatMap((id) => {
     const definition = index.definitions.get(id)
@@ -809,11 +838,13 @@ function functionBehavior(
   })
   const integrations = bundle.overlay.integrations
   const span =
-    bundle.overlay.sourceSpans[
-      target.owner === undefined
-        ? `function.${target.key}`
-        : `class.${target.owner}.method.${target.name}`
-    ]
+    target.origin !== undefined
+      ? undefined
+      : bundle.overlay.sourceSpans[
+          target.owner === undefined
+            ? `function.${target.key}`
+            : `class.${target.owner}.method.${target.name}`
+        ]
   const file = link?.handlerFile ?? link?.wiringFile ?? span?.file
   const line =
     link?.handlerFile !== undefined
@@ -832,6 +863,15 @@ function functionBehavior(
     static: target.static,
     abstract: target.abstract,
     on,
+    ...(target.origin === undefined
+      ? {}
+      : {
+          foreign: {
+            origin: target.origin,
+            domain: domainName(target.origin),
+            name: `${target.owner}.${target.name}`,
+          },
+        }),
     ...(description === undefined ? {} : { description }),
     input: fieldsOf(bundle, declared.input),
     output: outputOf(bundle, declared),
@@ -856,7 +896,14 @@ function functionBehavior(
         ...(meaning === undefined ? {} : { meaning }),
       }
     }),
-    calls: (link?.calls ?? []).map((key) => callable(index, key)).sort(byKey),
+    // its own Domain's first, then what it calls in other Domains
+    calls: (link?.calls ?? [])
+      .map((key) => callable(index, key))
+      .sort(
+        (left, right) =>
+          Number(left.foreign !== undefined) - Number(right.foreign !== undefined) ||
+          byKey(left, right),
+      ),
     calledBy: (index.callers.get(target.key) ?? []).map((key) => callable(index, key)),
     untold: [...(link?.integrationGaps ?? []), ...steps.flatMap((step) => step.gaps)],
     ...(file === undefined ? {} : { source: { file, ...(line === undefined ? {} : { line }) } }),

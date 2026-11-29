@@ -365,6 +365,73 @@ function archiveFirst(context) {
     ])
   })
 
+  test('a handler that calls a Method of another Domain names it by that Domain’s Class', () => {
+    const root = mkdtempSync(join(tmpdir(), 'studio-foreign-calls-'))
+    roots.push(root)
+    mkdirSync(join(root, 'functions'))
+    writeFileSync(
+      join(root, 'functions/escalate.ts'),
+      `import { defineWorkflow } from '@astrale-os/sdk/workflow'
+
+export const escalate = defineWorkflow()(
+  'Issue.rename',
+  { errors: {} },
+  async ({ input, dependencies, step }) => {
+    // another Domain's Method, handed on through the dependency
+    const bill = await step.run('bill', () =>
+      dependencies.billing.self.invoke(
+        (billing) => billing.classes.Invoice.static.methods.open,
+        input,
+      ),
+    )
+    await dependencies.billing.self.invoke((billing) => billing.classes.Invoice.methods.send, bill)
+    // a Class two dependencies declare with the Method names neither
+    await dependencies.desk.self.invoke((desk) => desk.classes.Ticket.methods.close, input)
+    // only named by its key: not called
+    return dependencies.billing.classes.Invoice.methods.cancel.key
+  },
+)
+`,
+    )
+    const method = ir.classes.Issue!.methods.rename!
+    const foreign = (origin: string, name: string, methods: string[]): IrClass => ({
+      type: 'node',
+      name,
+      origin,
+      ref: { origin, kind: 'class', name },
+      properties: {},
+      methods: Object.fromEntries(methods.map((each) => [each, { ...method, name: each }])),
+    })
+    const withDependencies: SchemaIR = {
+      ...ir,
+      importedClassesByKey: {
+        'billing.example:class.Invoice': foreign('billing.example', 'Invoice', [
+          'open',
+          'send',
+          'cancel',
+        ]),
+        'desk.example:class.Ticket': foreign('desk.example', 'Ticket', ['close']),
+        'help.example:class.Ticket': foreign('help.example', 'Ticket', ['close']),
+      },
+    }
+    const project = newProject()
+    project.addSourceFileAtPath(join(root, 'functions/escalate.ts'))
+    expect(
+      buildHandlerLinks({
+        ir: withDependencies,
+        domainRoot: root,
+        project,
+        definitionIds: new Map(),
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        owner: 'Issue',
+        method: 'rename',
+        calls: ['billing.example:class.Invoice.open', 'billing.example:class.Invoice.send'],
+      }),
+    ])
+  })
+
   test('reads what each Mutation does, in both forms, through helpers, closures and branches', () => {
     const root = mkdtempSync(join(tmpdir(), 'studio-mutation-effects-'))
     roots.push(root)
