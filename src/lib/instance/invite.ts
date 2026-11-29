@@ -4,15 +4,12 @@ import { call, ResponseError } from '@astrale-os/sdk/client'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { K } from '@astrale-os/sdk/schema'
 
-import type { InvitationInfo } from '../../admin/instance/model'
 import type { ConnectionContext } from '../../connection'
 import type { ConnectionOptions } from '../../connection/target'
 
 import { withClientSession } from '../../connection'
 import { acceptExecutionReceipt, type ExecutionReceipt } from '../../connection/execution'
 import { AstraleError } from '../../errors'
-import { inviteOwnedInstance } from '../admin/instances'
-import { readInstances, resolveInstanceKey, type InstanceStore } from './bookmarks'
 
 /**
  * An invitation into an Instance goes through that Instance's own Shell, as the Instance's
@@ -123,7 +120,7 @@ export async function inviteThroughShell(
 ): Promise<InstanceInvitation> {
   return refusingWithoutInviteAuthority(async () => {
     const role = await caller.graph.get(profileRole(request.profile))
-    if (role === null) throw new ShellCannotInvite(`it has no workspace.${request.profile} profile`)
+    if (role === null) throw shellUpgradeRequired(`it has no workspace.${request.profile} profile`)
     const created = acceptCreatedUser(
       await creatingUser(() =>
         shell.session.call(
@@ -174,26 +171,28 @@ export async function inviteThroughShell(
 
 /**
  * The Instance's Shell is older than the invitation path: it has no profile Role (before shell#444,
- * 6 Nov) or its `User.create` does not take this input (before shell#507, 21 Nov). Thrown before any
- * write, so the invitation can go through Admin's `Instance.inviteUser` instead.
+ * 6 Nov) or its `User.create` does not take this input (before shell#507, 21 Nov). Raised before any
+ * write: the Shell installed on the Instance must be upgraded first.
  */
-export class ShellCannotInvite extends Error {
-  constructor(readonly why: string) {
-    super(`This Instance's Shell cannot invite: ${why}.`)
-    this.name = 'ShellCannotInvite'
-  }
+function shellUpgradeRequired(reason: string, cause?: unknown): AstraleError {
+  return new AstraleError(
+    'SHELL_UPGRADE_REQUIRED',
+    `This Instance's Shell is too old to invite (${reason}).`,
+    'Nothing was written. Upgrade the Shell installed on the Instance, then run the same command again.',
+    cause === undefined ? undefined : { cause },
+  )
 }
 
-/** `User.create` writes nothing when the Kernel refuses it, so an older Shell's refusal is a clean fallback. */
+/** `User.create` writes nothing when the Kernel refuses it, so an older Shell's refusal leaves no trace. */
 async function creatingUser<Value>(create: () => Promise<Value>): Promise<Value> {
   try {
     return await create()
   } catch (cause) {
     if (cause instanceof ResponseError && cause.code === CALLABLE_NOT_FOUND) {
-      throw new ShellCannotInvite('it has no User.create')
+      throw shellUpgradeRequired('it has no User.create', cause)
     }
     if (cause instanceof ResponseError && refusesOlderUserCreate(cause)) {
-      throw new ShellCannotInvite('its User.create takes another input')
+      throw shellUpgradeRequired('its User.create takes another input', cause)
     }
     throw cause
   }
@@ -424,34 +423,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** An invitation sent through Admin because the Instance's Shell is too old to send it. */
-export interface AdminFallbackInvitation {
-  readonly path: 'admin'
-  /** Why the Shell could not invite. */
-  readonly reason: string
-  readonly email: string
-  /** Admin's `Instance.inviteUser` always grants member access. */
-  readonly profile: 'member'
-  /** Whether `--name` was given: Admin's `Instance.inviteUser` takes no name. */
-  readonly nameIgnored: boolean
-  readonly expiresInDays?: number
-  readonly invitation: InvitationInfo
-}
-
-export type InstanceInvitationOutcome =
-  | (InstanceInvitation & { readonly path: 'shell' })
-  | AdminFallbackInvitation
+/**
+ * `path` is always `shell`: it stays in the JSON output that 1.0.0-beta.184 and 1.0.0-beta.185
+ * documented, when an older Shell could still be invited through Admin.
+ */
+export type InstanceInvitationOutcome = InstanceInvitation & { readonly path: 'shell' }
 
 export interface InviteDependencies {
   readonly connect?: typeof withClientSession
-  readonly adminInvite?: typeof inviteOwnedInstance
-  /** The identifier Admin knows the Instance by: the slug its bookmark records, else the one given. */
-  readonly adminIdentifier?: (instance: string) => Promise<string>
 }
-
-type ShellDecision =
-  | { readonly kind: 'shell'; readonly invitation: InstanceInvitation }
-  | { readonly kind: 'admin'; readonly reason: string }
 
 /**
  * Invite one email into the Instance `instance` names (a bookmark or one of your instances' slugs),
@@ -459,9 +439,7 @@ type ShellDecision =
  * then run with the credential their Domain is exchanged for, and the profile grant is a graph
  * write made as the caller itself, as `astrale mutate` makes it.
  *
- * An Instance whose Shell predates this path is invited through Admin's deprecated
- * `Instance.inviteUser`, which grants member access whatever the Shell. It needs the caller to manage
- * the Instance in Admin, and cannot give the admin profile.
+ * An Instance whose Shell predates this path fails with `SHELL_UPGRADE_REQUIRED` before any write.
  */
 export async function inviteToInstance(
   options: ConnectionOptions,
@@ -471,13 +449,13 @@ export async function inviteToInstance(
 ): Promise<InstanceInvitationOutcome> {
   const connect = dependencies.connect ?? withClientSession
   const target: ConnectionOptions = { ...withoutTarget(options), instance }
-  const decision = await connect(
+  const invitation = await connect(
     target,
-    async (caller): Promise<ShellDecision> => {
+    async (caller) => {
       const support = await refusingWithoutInviteAuthority(() =>
         probeShellInvitation(caller, request.profile),
       )
-      if (!support.supported) return { kind: 'admin', reason: support.reason }
+      if (!support.supported) throw shellUpgradeRequired(support.reason)
       if (request.expiresInDays !== undefined && support.expiresInDays === false) {
         throw new AstraleError(
           'EXPIRES_IN_DAYS_UNSUPPORTED',
@@ -485,63 +463,15 @@ export async function inviteToInstance(
           'Nothing was written: the same command without --expires-in-days sends the invitation with the default 7 days.',
         )
       }
-      try {
-        const invitation = await connect(
-          target,
-          (shell) => inviteThroughShell(shell, caller, request),
-          { principal: 'callable', path: SHELL_INVITATION_SEND },
-        )
-        return { kind: 'shell', invitation }
-      } catch (cause) {
-        // A Shell the probe could not fully read still refuses an older path before any write.
-        if (cause instanceof ShellCannotInvite) return { kind: 'admin', reason: cause.why }
-        throw cause
-      }
+      // A Shell the probe could not fully read still refuses an older path before any write.
+      return connect(target, (shell) => inviteThroughShell(shell, caller, request), {
+        principal: 'callable',
+        path: SHELL_INVITATION_SEND,
+      })
     },
     { principal: 'caller' },
   )
-  if (decision.kind === 'shell') {
-    return Object.freeze({ path: 'shell' as const, ...decision.invitation })
-  }
-  if (request.profile !== 'member') {
-    throw new AstraleError(
-      'SHELL_UPGRADE_REQUIRED',
-      `This Instance's Shell cannot invite (${decision.reason}), and Admin's Instance.inviteUser can only invite a member.`,
-      'Invite without --profile admin, or upgrade the Shell installed on the Instance first.',
-    )
-  }
-  const identifier = await (dependencies.adminIdentifier ?? bookmarkedAdminSlug)(instance)
-  const invitation = await (dependencies.adminInvite ?? inviteOwnedInstance)(
-    withoutTarget(options),
-    identifier,
-    request.email,
-    request.expiresInDays,
-  )
-  return Object.freeze({
-    path: 'admin' as const,
-    reason: decision.reason,
-    email: request.email,
-    profile: 'member' as const,
-    nameIgnored: request.name !== undefined,
-    ...(request.expiresInDays === undefined ? {} : { expiresInDays: request.expiresInDays }),
-    invitation,
-  })
-}
-
-/**
- * A bookmark may carry another name than the Instance's Admin slug, so Admin is given the slug the
- * bookmark records. A name that is no bookmark, or a registry that cannot be read, goes to Admin as
- * given; Admin resolves it as a slug or a Node path, or says it does not know it.
- */
-async function bookmarkedAdminSlug(instance: string): Promise<string> {
-  let store: InstanceStore
-  try {
-    store = await readInstances()
-  } catch {
-    return instance
-  }
-  const key = resolveInstanceKey(store, instance)
-  return (key === null ? undefined : store.instances[key]?.slug) ?? instance
+  return Object.freeze({ path: 'shell' as const, ...invitation })
 }
 
 function withoutTarget(options: ConnectionOptions): ConnectionOptions {
