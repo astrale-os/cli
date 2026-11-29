@@ -7,7 +7,6 @@ import {
   ClipboardCheck,
   Eye,
   Fingerprint,
-  GitFork,
   Globe,
   Layers,
   ListChecks,
@@ -53,7 +52,6 @@ export const GLYPH_COLOR: Partial<Record<SceneGlyph, string>> = {
 /** The pictogram each lens option's toggle wears: what turning it on draws. */
 export const OPTION_GLYPHS: Record<LensOptionIcon, LucideIcon> = {
   domains: Globe,
-  inheritance: GitFork,
   unwritten: CircleDashed,
   mutations: PencilLine,
   reads: Eye,

@@ -33,14 +33,18 @@ test('the Index lists exactly what the canvas draws, in each lens', async ({ pag
   for (const id of ['module.billing', 'module.support', 'area.payments.studio-demo.astrale.ai'])
     expect(listed).toContain(id)
   // and nothing listed is missing from the canvas: the open Domain's own area heads the list,
-  // the area of the Domain it reaches follows
+  // the area of the Domain it reaches follows, then the Kernel's, whose Identity a Class extends
   const regions = await sceneCanvas(page)
     .locator('[data-region-id]')
     .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.regionId!))
   const areas = await sceneCanvas(page)
     .locator('.scene-area')
     .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.areaId!))
-  expect(areas).toEqual(['area.crm.studio-demo.astrale.ai', 'area.payments.studio-demo.astrale.ai'])
+  expect(areas).toEqual([
+    'area.crm.studio-demo.astrale.ai',
+    'area.payments.studio-demo.astrale.ai',
+    'area.kernel.astrale.ai',
+  ])
   for (const id of listed)
     expect([...boxes, ...links, ...regions, ...areas], `${id} is drawn`).toContain(id)
 
@@ -111,8 +115,10 @@ test('the Index narrows by text and by kind, and Enter selects the first match',
   await expect(filter).toHaveValue('')
   await expect(indexRow(page, 'class.Ticket')).toBeVisible()
 
+  // Structure names its kinds as the Schema does: a card a Node Class, a link an Edge Class
+  await expect(rail.getByRole('button', { name: /^Node Classes/ })).toBeVisible()
   // a kind toggled off leaves the list; toggled back, it returns
-  const relationships = rail.getByRole('button', { name: /^Relationships/ })
+  const relationships = rail.getByRole('button', { name: /^Edge Classes/ })
   await expect(relationships).toHaveAttribute('aria-pressed', 'true')
   await relationships.click()
   await expect(relationships).toHaveAttribute('aria-pressed', 'false')

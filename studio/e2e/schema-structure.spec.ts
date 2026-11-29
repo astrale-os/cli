@@ -67,10 +67,8 @@ test('a Domain opens on its Schema in Structure, every relationship drawn', asyn
   for (const id of relationships)
     await expect(sceneLink(page, id)).not.toHaveAttribute('data-hidden')
 
-  // what Structure does not state is counted, never silently dropped
-  const folded = page.getByTestId('scene-folded')
-  await expect(folded).toContainText('Functions and methods')
-  await expect(folded).toContainText('read in the Behavior lens')
+  // the canvas is the Schema's structure alone: no chip sends the reader to another lens
+  await expect(page.getByTestId('scene-folded')).toHaveCount(0)
 })
 
 test('a union end meets its Classes at a junction, each reached by its own fan', async ({
@@ -138,7 +136,12 @@ test('Classes of another Domain stand in its own area, and fold into one card wh
 
 test('the folded count opens the lens that reads what it folds', async ({ page }) => {
   await openSchema(page)
-  await page.getByTestId('scene-folded').click()
+  await page.keyboard.press('2')
   await expect(lensButton(page, 'behavior')).toHaveAttribute('aria-pressed', 'true')
-  await expect(sceneCanvas(page).locator('.scene-band')).toHaveCount(3)
+  // Behavior counts the Classes nothing changes: they are Structure's to draw
+  const folded = page.getByTestId('scene-folded').filter({ hasText: 'Unchanged Classes' })
+  await expect(folded).toContainText('read in the Structure lens')
+  await folded.click()
+  await expect(lensButton(page, 'structure')).toHaveAttribute('aria-pressed', 'true')
+  await expect(sceneBox(page, 'class.Invoice')).toBeVisible()
 })

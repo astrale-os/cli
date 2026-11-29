@@ -58,6 +58,11 @@ export interface Scene {
    */
   areas?: SceneArea[]
   /**
+   * What the Index calls a kind, one and several, where the kind's own word is not what this
+   * Scene's reader calls it.
+   */
+  kindWords?: Record<string, { one: string; many: string }>
+  /**
    * What the Index lists instead of the nodes and links: entries of their own, grouped by
    * these groups (never drawn on the canvas), each a selection target.
    */
@@ -534,13 +539,7 @@ export function listed(names: readonly string[], most = 3): string {
 
 /** A toggle a lens offers; the canvas stores its value and hands it back to the projector. */
 /** What a lens option's toggle pictures: what turning it on draws. */
-export type LensOptionIcon =
-  | 'domains'
-  | 'inheritance'
-  | 'unwritten'
-  | 'mutations'
-  | 'reads'
-  | 'calls'
+export type LensOptionIcon = 'domains' | 'unwritten' | 'mutations' | 'reads' | 'calls'
 
 export interface LensOption {
   id: string

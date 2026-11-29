@@ -231,8 +231,10 @@ function grouped(
   return rows
 }
 
-/** Kind names as the filter chips read them. */
-export function kindLabel(kind: string, count: number): string {
+/** Kind names as the filter chips read them: the Scene's words for a kind, else the kind's own. */
+export function kindLabel(kind: string, count: number, words?: Scene['kindWords']): string {
+  const said = words?.[kind]
+  if (said) return count === 1 ? said.one : said.many
   const plural =
     count === 1
       ? kind

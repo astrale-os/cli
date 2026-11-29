@@ -320,7 +320,7 @@ export function IndexRail({
                         : 'border-dashed text-muted-foreground hover:text-foreground',
                     )}
                   >
-                    {kindLabel(kind, count)}
+                    {kindLabel(kind, count, scene?.kindWords)}
                     <span className="tabular-nums text-muted-foreground">{count}</span>
                   </button>
                 )

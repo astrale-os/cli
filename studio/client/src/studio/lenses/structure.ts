@@ -19,7 +19,8 @@
  * and is drawn once: by its own Domain's area, else by the first area that reaches it, the
  * open Domain's first.
  *
- * Options: `inheritance` also draws the named parents no end accepts, with their "is a" links.
+ * Inheritance is always drawn: a named parent no end accepts stands on the canvas too, with its
+ * "is a" link.
  */
 
 import type { IrClass, IrEndpoint, StudioSchemaBundle } from '@shared/contracts/schema'
@@ -54,15 +55,7 @@ import { domainIconOf } from '../domain-icon'
 import { domainName } from '../workspace/words'
 import { type Lifetime, lifetimesOf } from './lifetimes'
 
-export const STRUCTURE_OPTIONS: LensOption[] = [
-  {
-    id: 'inheritance',
-    label: 'Inheritance',
-    description: 'Also draw the parents no relationship accepts, each with its “is a” link',
-    default: false,
-    icon: 'inheritance',
-  },
-]
+export const STRUCTURE_OPTIONS: LensOption[] = []
 
 /** The most Classes one Structure scene states; past it the rest is counted, not drawn. */
 export const STRUCTURE_NODE_BUDGET = 600
@@ -266,7 +259,6 @@ interface PartContext {
   declared: ReadonlySet<string>
   /** the reached Classes and Domain nodes a part drew: none is drawn twice */
   taken: Set<string>
-  inheritance: boolean
   /** a Domain drawn whole beside the open one: its id, which its comments are filed under */
   beside?: { domainId: string; label: string }
 }
@@ -374,24 +366,22 @@ function projectPart(
     }
   })
 
-  // With inheritance asked for, the named parents no end accepts are drawn too, and theirs
-  // in turn: the chain up to the Kernel scaffolding, which stays a badge. A parent of a hidden
-  // Domain stays a badge; one its own area draws is drawn there.
-  if (context.inheritance) {
-    const queue = [
-      ...drawnLocal.flatMap(({ member }) => member.extendsRefs ?? []),
-      ...[...foreign.values()].flatMap(({ member }) => member?.extendsRefs ?? []),
-    ]
-    while (queue.length > 0) {
-      const parent = queue.shift()!
-      if (parent.origin === domain || isKernelImplementationClass(parent)) continue
-      const share = shareOf(parent.origin)
-      const target = classTarget(parent, home)
-      if (share === 'hidden' || (share === 'whole' && context.declared.has(target))) continue
-      if (taken.has(target)) continue
-      nodeFor(parent)
-      queue.push(...(foreign.get(target)?.member?.extendsRefs ?? []))
-    }
+  // The named parents no end accepts are drawn too, and theirs in turn: the chain up to the
+  // Kernel scaffolding, which stays a badge. A parent of a hidden Domain stays a badge; one its
+  // own area draws is drawn there.
+  const parents = [
+    ...drawnLocal.flatMap(({ member }) => member.extendsRefs ?? []),
+    ...[...foreign.values()].flatMap(({ member }) => member?.extendsRefs ?? []),
+  ]
+  while (parents.length > 0) {
+    const parent = parents.shift()!
+    if (parent.origin === domain || isKernelImplementationClass(parent)) continue
+    const share = shareOf(parent.origin)
+    const target = classTarget(parent, home)
+    if (share === 'hidden' || (share === 'whole' && context.declared.has(target))) continue
+    if (taken.has(target)) continue
+    nodeFor(parent)
+    parents.push(...(foreign.get(target)?.member?.extendsRefs ?? []))
   }
 
   /** The node a parent is drawn as, when it is on the canvas as a Class of its own. */
@@ -493,21 +483,6 @@ function projectPart(
     })
   }
 
-  if (!beside) {
-    const functions = Object.keys(ir.functions).length
-    const methods = Object.values(ir.classes).reduce(
-      (total, member) => total + Object.keys(member.methods).length,
-      0,
-    )
-    if (functions + methods > 0) {
-      folded.push({
-        label: 'Functions and methods',
-        count: functions + methods,
-        reason: 'read in the Behavior lens',
-        lens: 'behavior',
-      })
-    }
-  }
   return { nodes, links, groups, folded, reached }
 }
 
@@ -601,7 +576,7 @@ function reachedArea(sources: readonly StudioSchemaBundle[], origin: string): Sc
  */
 export function composeStructure(
   bundle: StudioSchemaBundle,
-  options: LensOptions,
+  _options: LensOptions,
   composition: StructureComposition,
 ): Scene {
   const ir = bundle.ir
@@ -615,7 +590,6 @@ export function composeStructure(
     }
   }
   const home = ir.domain
-  const showInheritance = options.inheritance === true
   const whole: ComposedDomain[] = []
   for (const domain of composition.whole) {
     const origin = domain.bundle.ir?.domain
@@ -650,7 +624,6 @@ export function composeStructure(
       drawn,
       declared,
       taken,
-      inheritance: showInheritance,
       ...(index === 0
         ? {}
         : { beside: { domainId: source.domainId, label: whole[index - 1]!.label } }),
@@ -717,7 +690,6 @@ export function composeStructure(
       'structure',
       bundle.domainId,
       bundle.renderFingerprint,
-      showInheritance ? 'inheritance' : '',
       // every other Domain is drawn as reached unless the composition says otherwise
       'dependencies',
       ...hidden.map((origin) => `hidden=${origin}`),
@@ -736,6 +708,14 @@ export function composeStructure(
     groups: parts.flatMap((part, index) => inArea(part.groups, index)),
     folded: parts.flatMap((part) => part.folded),
     areas,
+    kindWords: KIND_WORDS,
     ...(nodes.length === 0 ? { empty: 'The Schema declares no Class.' } : {}),
   }
+}
+
+/** A card here is a Node Class and a link an Edge Class; the Kernel's are named by the Kernel. */
+const KIND_WORDS: Scene['kindWords'] = {
+  class: { one: 'Node Class', many: 'Node Classes' },
+  'kernel class': { one: 'Kernel', many: 'Kernel' },
+  relationship: { one: 'Edge Class', many: 'Edge Classes' },
 }

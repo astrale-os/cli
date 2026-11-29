@@ -175,10 +175,8 @@ function ChoiceList({
                 })}
               </div>
             </div>
-            {(choice.note ?? choice.noWhole) && (
-              <p className="text-[11px] leading-snug text-muted-foreground">
-                {choice.note ?? choice.noWhole}
-              </p>
+            {choice.note && (
+              <p className="text-[11px] leading-snug text-muted-foreground">{choice.note}</p>
             )}
           </li>
         ))}

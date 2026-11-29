@@ -526,7 +526,7 @@ export function projectRules(
     nodes,
     links,
     groups,
-    folded: structure.folded.filter((fold) => fold.lens !== 'behavior'),
+    folded: structure.folded,
     lineWeight: 'thin',
     index: indexOf(rules),
     ...(nodes.length === 0

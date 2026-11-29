@@ -70,7 +70,7 @@ describe('Structure with every other Domain reached', () => {
         hue: 0,
       },
     ])
-    expect(scene.key).toStartWith(`structure:home-id:home-id-render::dependencies:area=${HOME}@`)
+    expect(scene.key).toStartWith(`structure:home-id:home-id-render:dependencies:area=${HOME}@`)
     expect(scene.key).toContain(`reached=${PEER}@Peer@`)
     const ticket = node(scene, peerClass('Ticket'))!
     expect(ticket).toMatchObject({ kind: 'imported class', tone: 'muted', area: `area.${PEER}` })

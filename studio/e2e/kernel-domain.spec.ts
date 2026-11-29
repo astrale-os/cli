@@ -4,7 +4,7 @@ import { expect, indexRow, inspector, openSchema, sceneBox, sceneCanvas, test } 
  * The Kernel is no Domain of the Workspace: its Classes come onto a Schema's canvas where that
  * Schema builds on them, quiet, and read in the Inspector like any other — read-only, with what
  * they can do in Behavior. The fixture's Person extends the Kernel's Identity; no relationship's
- * end accepts Identity, so it is drawn only when Inheritance asks for the parents.
+ * end accepts Identity, and it is drawn all the same: a named parent always is.
  */
 
 const IDENTITY = 'class.kernel.astrale.ai:class.Identity'
@@ -14,15 +14,10 @@ test('a Kernel Class the Schema builds on is drawn quiet, linked by "is a", and 
 }) => {
   await openSchema(page)
   const identity = sceneBox(page, IDENTITY)
-  // a parent no end accepts stays off the canvas until asked for
-  await expect(identity).toHaveCount(0)
-  const inheritance = sceneCanvas(page).locator(
-    '[data-canvas-chrome] button[aria-label="Inheritance"]',
-  )
-  await expect(inheritance).toHaveAttribute('aria-pressed', 'false')
-  await inheritance.click()
-  await expect(inheritance).toHaveAttribute('aria-pressed', 'true')
-
+  // a parent no end accepts is on the canvas without being asked for: no control draws or hides it
+  await expect(
+    sceneCanvas(page).locator('[data-canvas-chrome] button[aria-label="Inheritance"]'),
+  ).toHaveCount(0)
   await expect(identity).toBeVisible()
   await expect(identity).toHaveAttribute('data-muted', 'true')
   await expect(
@@ -53,8 +48,7 @@ test('a Kernel Class the Schema builds on is drawn quiet, linked by "is a", and 
   await expect(read.locator('[data-inspector-methods]')).toContainText('whoami')
 
   await page.keyboard.press('1')
-  await inheritance.click()
-  await expect(identity).toHaveCount(0)
+  await expect(identity).toBeVisible()
 })
 
 /*
@@ -65,7 +59,6 @@ test('a Class of another Domain stands in that Domain’s own area, named and ma
   page,
 }) => {
   await openSchema(page)
-  await sceneCanvas(page).locator('[data-canvas-chrome] button[aria-label="Inheritance"]').click()
   const identity = sceneBox(page, IDENTITY)
   await expect(identity).toBeVisible()
   const kernel = sceneCanvas(page).locator('.scene-area[data-area-id="area.kernel.astrale.ai"]')
