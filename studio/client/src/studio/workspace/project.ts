@@ -6,7 +6,8 @@
  *   against its last Publication, the bump its changes require once judged, and its build state.
  * - Each dependency is one link, from the dependent to the Domain it depends on. Its line says
  *   what its two cards do not: the revision the dependent is built against, and the verdict on
- *   the dependency's Publications, in the verdict's tone. The Index names it by its ends.
+ *   the dependency's Publications above it, in the verdict's tone: a version the dependent is
+ *   past never warns. The Index names it by its ends.
  * - A dependency that is no workspace Domain (the Kernel, Shell…) is a quieter card: nothing a
  *   Schema depends on is silently absent. The Kernel's says where its Schema comes from, and its
  *   links only the revision built against: the registry carries nothing of it to judge.

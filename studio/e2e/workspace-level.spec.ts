@@ -1,8 +1,11 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import type { SchemaRevision } from '../shared/contracts/schema'
 import type {
   ChangeReport,
+  CompatibilityMatrix,
+  CompatibilityVerdict,
   DomainDependencies,
   DomainLocal,
   Remote,
@@ -242,6 +245,115 @@ test('the Kernel has no Publications: the registry is never asked about it, and 
   )
   await expect(dependency.locator('[data-workspace-section="verdicts"]')).toHaveCount(0)
   await expect(dependency.locator('[data-remote-status]')).toHaveCount(0)
+})
+
+test('a dependency warns only of versions above the one built against, in the warning hue', async ({
+  page,
+}) => {
+  // Crm built against Payments 0.1.0: 0.2.0, newer, breaks; 0.0.9, which it is past, breaks too
+  const sha = (seed: string) => `sha256:${seed.repeat(64).slice(0, 64)}` as SchemaRevision
+  const verdict = (version: string, compatible: boolean): Remote<CompatibilityVerdict> => ({
+    status: 'ok',
+    readAt: new Date().toISOString(),
+    value: {
+      dependent: { domainId: FIXTURE_ID, origin: 'crm.studio-demo.astrale.ai', revision: sha('c') },
+      target: {
+        kind: 'publication',
+        origin: 'payments.studio-demo.astrale.ai',
+        version,
+        revision: sha(version.slice(-1)),
+      },
+      sameRevisionAs: [],
+      compatible,
+      equivalent: version === '0.1.0',
+      unsatisfied: [],
+      evidence: { structure: 'sha256:structure', meaning: 'sha256:meaning' },
+      scope: { capabilities: 'not-judged', held: false },
+      judgedBy: { sdk: '0.0.0' },
+      judgedAt: new Date().toISOString(),
+    },
+  })
+  const matrix: CompatibilityMatrix = {
+    domainId: FIXTURE_ID,
+    origin: 'crm.studio-demo.astrale.ai',
+    revision: sha('c'),
+    dependencies: [
+      {
+        origin: 'payments.studio-demo.astrale.ai',
+        builtAgainst: sha('0'),
+        publications: {
+          status: 'ok',
+          readAt: new Date().toISOString(),
+          value: [
+            {
+              version: '0.2.0',
+              yanked: false,
+              revision: sha('2'),
+              verdict: verdict('0.2.0', false),
+            },
+            {
+              version: '0.1.0',
+              yanked: false,
+              revision: sha('0'),
+              verdict: verdict('0.1.0', true),
+            },
+            {
+              version: '0.0.9',
+              yanked: false,
+              revision: sha('9'),
+              verdict: verdict('0.0.9', false),
+            },
+          ],
+        },
+        local: null,
+      },
+    ],
+  }
+  await page.route('**/api/domain/*/versions/compatibility*', (route) =>
+    route.fulfill({ json: matrix }),
+  )
+  await openWorkspace(page)
+  await sceneBox(page, `domain:${FIXTURE_ID}`).click()
+  const link = sceneCanvas(page).locator(
+    `g.scene-link[data-select-id="dependency:${FIXTURE_ID}:payments"]`,
+  )
+  await expect(sceneCanvas(page).locator('.scene-label', { hasText: 'newer' })).toHaveText(
+    /breaks on 1 of 1 newer$/,
+  )
+  // at rest the line keeps the warning's own hue, an amber: more green than blue, and not a red
+  const [red, green, blue] = await link.locator('.scene-link-stroke').evaluate((stroke) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const context = canvas.getContext('2d')!
+    context.fillStyle = getComputedStyle(stroke).stroke
+    context.fillRect(0, 0, 1, 1)
+    return [...context.getImageData(0, 0, 1, 1).data]
+  })
+  expect(red).toBeGreaterThan(green!)
+  expect(green! - blue!).toBeGreaterThan(25)
+
+  await page.keyboard.press('Escape')
+  const workspace = page.locator('[data-workspace-page="workspace"]')
+  // one sentence per Domain: whatever else it says of Crm here, it says this
+  await expect(workspace).toContainText(
+    /Crm [^.]*does not hold against 1 newer version of Payments\./,
+  )
+
+  // on the link's page every version is still read; the one below is marked as past
+  await sceneBox(page, `domain:${FIXTURE_ID}`).click()
+  await page
+    .locator(
+      '[data-workspace-section="dependencies"] [data-dependency="payments.studio-demo.astrale.ai"] button',
+    )
+    .first()
+    .click()
+  const verdicts = page.locator(
+    '[data-workspace-page="dependency"] [data-workspace-section="verdicts"]',
+  )
+  await expect(verdicts).toContainText('0.2.0 breaks it.')
+  await expect(verdicts).toContainText('Crm is past 0.0.9, which no longer holds.')
+  await expect(verdicts.locator('[data-verdict-row="0.0.9"]')).toContainText('past')
+  await expect(verdicts.locator('[data-verdict-row="0.2.0"]')).not.toContainText('past')
 })
 
 /** The look the dialog takes, stubbed: accepted, nothing to compare. The server never issued it. */

@@ -505,62 +505,170 @@ export function verdictSentence(
   return `${name} does not hold against ${target}: ${counted(verdict.unsatisfied.length, 'requirement')} ${verdict.unsatisfied.length === 1 ? 'is' : 'are'} unsatisfied.`
 }
 
+/**
+ * How a dependency's Publications judge, counted over the versions a verdict matters on: those
+ * above the one the Domain is built against. A Domain is past every version below it, and a
+ * break there asks nothing of it.
+ *
+ * - `newer`: a Publication carries the built-against revision, and every version above the
+ *   highest that does is counted.
+ * - `newest`: none does, so nothing places the Domain among the versions. The newest one, which a
+ *   new binding would choose, is counted alone.
+ */
 export interface CompatibilityTally {
-  /** Publications judged compatible */
+  scope: 'newer' | 'newest'
+  /** counted versions judged compatible */
   holds: number
-  /** Publications judged incompatible */
+  /** counted versions judged incompatible */
   breaks: number
-  /** Publications whose verdict could not be read */
+  /** counted versions whose verdict could not be read */
   unknown: number
-  /** every Publication listed */
+  /** every counted version */
   total: number
-  /** the versions that break, highest first */
+  /** the counted versions that break, highest first */
   breaking: string[]
+  /** the newest Publication a new binding would choose, when one is listed */
+  newest?: string
+  /** the versions not counted that do not hold, highest first: said on the page, never a warning */
+  past: string[]
+  /** every Publication listed */
+  listed: number
 }
 
-/** How the readable Publications of one dependency judge, counted. */
+type JudgedPublication = Extract<
+  NonNullable<DependencyCompatibility['publications']>,
+  { status: 'ok' }
+>['value'][number]
+
+/** The Publications a verdict matters on, and how they were chosen (`CompatibilityTally`). */
+function consideredOf(
+  dependency: DependencyCompatibility,
+  publications: readonly JudgedPublication[],
+): { scope: CompatibilityTally['scope']; versions: readonly JudgedPublication[]; newest?: string } {
+  // highest first, yanked ones chosen only when all are: what a line reference binds to
+  const newest = (publications.find((publication) => !publication.yanked) ?? publications[0])
+    ?.version
+  const carrier = publications.findIndex(
+    (publication) => publication.revision === dependency.builtAgainst,
+  )
+  return carrier === -1
+    ? {
+        scope: 'newest',
+        versions: publications.filter((publication) => publication.version === newest),
+        ...(newest === undefined ? {} : { newest }),
+      }
+    : {
+        scope: 'newer',
+        versions: publications.slice(0, carrier),
+        ...(newest === undefined ? {} : { newest }),
+      }
+}
+
 export function tally(dependency: DependencyCompatibility): CompatibilityTally | undefined {
   if (dependency.publications?.status !== 'ok') return undefined
-  const result: CompatibilityTally = { holds: 0, breaks: 0, unknown: 0, total: 0, breaking: [] }
-  for (const publication of dependency.publications.value) {
-    result.total += 1
-    if (publication.verdict.status !== 'ok') result.unknown += 1
-    else if (publication.verdict.value.compatible) result.holds += 1
-    else {
+  const publications = dependency.publications.value
+  const { scope, versions, newest } = consideredOf(dependency, publications)
+  const result: CompatibilityTally = {
+    scope,
+    holds: 0,
+    breaks: 0,
+    unknown: 0,
+    total: versions.length,
+    breaking: [],
+    ...(newest === undefined ? {} : { newest }),
+    past: [],
+    listed: publications.length,
+  }
+  for (const publication of publications) {
+    const breaks = publication.verdict.status === 'ok' && !publication.verdict.value.compatible
+    if (!versions.includes(publication)) {
+      if (breaks) result.past.push(publication.version)
+    } else if (publication.verdict.status !== 'ok') result.unknown += 1
+    else if (breaks) {
       result.breaks += 1
       result.breaking.push(publication.version)
-    }
+    } else result.holds += 1
   }
   return result
 }
 
-/** A dependency's compatibility in a few words: how many of its Publications still hold. */
-export function tallyLabel(counts: CompatibilityTally): string {
-  if (counts.total === 0) return 'no Publications'
-  if (counts.breaks === 0 && counts.unknown === 0)
-    return counts.total === 1 ? 'holds on its one version' : `holds on all ${counts.total}`
-  if (counts.breaks > 0) return `breaks on ${counts.breaks} of ${counts.total}`
-  return `holds on ${counts.holds} of ${counts.total}; ${counts.unknown} can't tell`
+/**
+ * The versions the Domain is past: those below the highest Publication that carries the revision
+ * it is built against. None when no Publication carries it.
+ */
+export function pastVersions(dependency: DependencyCompatibility): ReadonlySet<string> {
+  if (dependency.publications?.status !== 'ok') return new Set()
+  const publications = dependency.publications.value
+  const carrier = publications.findIndex(
+    (publication) => publication.revision === dependency.builtAgainst,
+  )
+  return new Set(
+    carrier === -1
+      ? []
+      : publications
+          .slice(carrier + 1)
+          .filter((publication) => publication.revision !== dependency.builtAgainst)
+          .map((publication) => publication.version),
+  )
 }
 
-/** A dependency's compatibility as a sentence. */
-export function tallySentence(counts: CompatibilityTally, name: string, origin: string): string {
-  if (counts.total === 0) return `The registry lists no Publication of ${origin}.`
-  const parts: string[] = []
+/** A dependency's compatibility in a few words: how the versions that matter judge. */
+export function tallyLabel(counts: CompatibilityTally): string {
+  if (counts.listed === 0) return 'no Publications'
+  if (counts.scope === 'newest') {
+    if (counts.unknown > 0) return "can't tell on the newest"
+    return counts.breaks > 0 ? 'breaks on the newest' : 'holds on the newest'
+  }
+  if (counts.total === 0) return 'the newest'
   if (counts.breaks === 0 && counts.unknown === 0)
+    return counts.total === 1 ? 'holds on the newer one' : `holds on all ${counts.total} newer`
+  if (counts.breaks > 0) return `breaks on ${counts.breaks} of ${counts.total} newer`
+  return `holds on ${counts.holds} of ${counts.total} newer; ${counts.unknown} can't tell`
+}
+
+/** A dependency's compatibility as sentences. */
+export function tallySentence(counts: CompatibilityTally, name: string, origin: string): string {
+  if (counts.listed === 0) return `The registry lists no Publication of ${origin}.`
+  const parts: string[] = []
+  const several = counts.past.length !== 1
+  if (counts.scope === 'newest') {
+    parts.push(
+      `No Publication of ${origin} carries the revision ${name} is built against, so only the newest, ${counts.newest}, is judged for it.`,
+    )
+    parts.push(
+      counts.unknown > 0
+        ? 'Its verdict could not be read.'
+        : counts.breaks > 0
+          ? `${name} does not hold against it.`
+          : `${name} holds against it.`,
+    )
+    if (counts.past.length > 0)
+      parts.push(
+        `Of the other versions, ${joined(counts.past)} ${several ? 'do' : 'does'} not hold.`,
+      )
+    return parts.join(' ')
+  }
+  const newer = `${origin} newer than the one it is built against`
+  if (counts.total === 0)
+    parts.push(`${name} is built against the newest Publication of ${origin}.`)
+  else if (counts.breaks === 0 && counts.unknown === 0)
     parts.push(
       counts.total === 1
-        ? `${name} holds against the one Publication of ${origin}.`
-        : `${name} holds against all ${counts.total} Publications of ${origin}.`,
+        ? `${name} holds against the one Publication of ${newer}.`
+        : `${name} holds against all ${counts.total} Publications of ${newer}.`,
     )
   else {
     parts.push(
-      `${name} holds against ${counts.holds} of ${counts.total} Publications of ${origin}.`,
+      `${name} holds against ${counts.holds} of the ${counts.total} Publications of ${newer}.`,
     )
     if (counts.breaks > 0)
       parts.push(`${joined(counts.breaking)} ${counts.breaks === 1 ? 'breaks' : 'break'} it.`)
     if (counts.unknown > 0) parts.push(`${counted(counts.unknown, 'verdict')} could not be read.`)
   }
+  if (counts.past.length > 0)
+    parts.push(
+      `${name} is past ${joined(counts.past)}, which no longer ${several ? 'hold' : 'holds'}.`,
+    )
   return parts.join(' ')
 }
 
@@ -782,7 +890,8 @@ export interface Attention {
  * what ends it. Then one sentence per Domain: a version below or already taken, a version that
  * does not reach its changes' bump, a change report that cannot be judged for a reason of its
  * own (a Project that declares no Environment is not one: it has nothing to publish), a
- * dependency version that breaks. Domains with nothing to say are left out.
+ * dependency version above the one built against that breaks (`CompatibilityTally`). Domains
+ * with nothing to say are left out.
  */
 export function attentionSentences(domains: readonly DomainFacts[]): Attention {
   const unjudged = new Map<SessionCause['status'], string[]>()
@@ -821,9 +930,13 @@ export function attentionSentences(domains: readonly DomainFacts[]): Attention {
     if (domain.compatibility.status === 'ready') {
       const breaking = domain.compatibility.value.dependencies.flatMap((dependency) => {
         const counts = tally(dependency)
-        return counts && counts.breaks > 0
-          ? [`${counted(counts.breaks, 'version')} of ${domainName(dependency.origin)}`]
-          : []
+        if (!counts || counts.breaks === 0) return []
+        const name = domainName(dependency.origin)
+        return [
+          counts.scope === 'newest'
+            ? `the newest version of ${name}`
+            : `${counted(counts.breaks, 'newer version')} of ${name}`,
+        ]
       })
       if (breaking.length > 0) parts.push(`does not hold against ${joined(breaking)}`)
     }

@@ -122,6 +122,12 @@ test('a matrix judges every revision once, in one island run, and every carrier 
   const [dependency] = matrix.dependencies
   expect(dependency).toMatchObject({ origin: SHELL, builtAgainst: BUILT })
   if (dependency?.publications?.status !== 'ok') throw new Error('publications unread')
+  // each says the revision it carries: what places the built-against one among the versions
+  expect(dependency.publications.value.map((entry) => entry.revision)).toEqual([
+    NEWER,
+    BUILT,
+    BUILT,
+  ])
   const verdicts = dependency.publications.value.map(({ version, yanked, verdict }) => {
     if (verdict.status !== 'ok') throw new Error(verdict.message)
     return [

@@ -446,6 +446,7 @@ export function createCompatibilityJudge(
                     value: index.value.publications.map((publication) => ({
                       version: publication.version,
                       yanked: publication.yanked,
+                      revision: publication.schemaRevision,
                       verdict: verdictOf(
                         dependent,
                         sdk,

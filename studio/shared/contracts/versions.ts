@@ -382,11 +382,17 @@ export interface DependencyCompatibility {
   origin: string
   builtAgainst: SchemaRevision
   /**
-   * Each Publication, highest first, with its verdict; the index read's failure otherwise; null
-   * for a dependency the registry carries none of (`isRegistryOrigin`).
+   * Each Publication, highest first, with the Schema revision it carries and its verdict; the
+   * index read's failure otherwise; null for a dependency the registry carries none of
+   * (`isRegistryOrigin`).
    */
   publications: Remote<
-    Array<{ version: string; yanked: boolean; verdict: Remote<CompatibilityVerdict> }>
+    Array<{
+      version: string
+      yanked: boolean
+      revision: SchemaRevision
+      verdict: Remote<CompatibilityVerdict>
+    }>
   > | null
   /** The workspace copy's verdict, when the workspace holds one. */
   local: { domainId: string; verdict: Remote<CompatibilityVerdict> } | null

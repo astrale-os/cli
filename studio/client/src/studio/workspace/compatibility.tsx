@@ -31,6 +31,7 @@ import {
   domainName,
   joined,
   keyText,
+  pastVersions,
   tally,
   tallySentence,
   unsatisfiedParts,
@@ -288,6 +289,7 @@ function Verdicts({
   const name = domainName(dependency.origin)
   const groups = verdictGroups(dependency)
   const counts = tally(dependency)
+  const past = pastVersions(dependency)
   const local = dependency.local
   const judgedAt = firstJudgedAt(dependency)
   return (
@@ -336,6 +338,8 @@ function Verdicts({
                     ]
                   : []),
                 ...(group.versions.length > 1 ? ['one revision'] : []),
+                // below the version built against: what it says of the Domain asks nothing of it
+                ...(group.versions.every((version) => past.has(version)) ? ['past'] : []),
               ]
               return (
                 <VerdictRow

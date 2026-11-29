@@ -4,6 +4,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { LOADING, ready } from './facts'
 import {
+  ADMIN_BEHIND_SHELL,
+  ADMIN_LOCAL,
   ADMIN_ON_ISSUES,
   ADMIN_ON_KERNEL,
   ADMIN_ON_SHELL,
@@ -18,7 +20,9 @@ import {
   dependencyStanding,
   failure,
   issuesFacts,
+  matrix,
   ok,
+  okValue,
   readyValue,
   report,
   standing,
@@ -37,6 +41,7 @@ import {
   gitSentence,
   keyText,
   nextVersion,
+  pastVersions,
   reasonSentence,
   relationLabel,
   relationNeedsAction,
@@ -315,34 +320,94 @@ describe('dependency compatibility in sentences', () => {
     ).toBe('Built against kernel.astrale.ai revision 29b082a7.')
   })
 
-  test('a tally of the Publications', () => {
+  test('a tally counts the versions above the one built against; the Domain is past the rest', () => {
+    // built against 0.3.0: 0.4.0 alone is newer, and it holds; 0.1.1 and 0.1.0 break, and are past
     const counts = tally(ADMIN_ON_SHELL)!
     expect(counts).toEqual({
-      holds: 4,
-      breaks: 2,
+      scope: 'newer',
+      holds: 1,
+      breaks: 0,
       unknown: 0,
-      total: 6,
-      breaking: ['0.1.1', '0.1.0'],
+      total: 1,
+      breaking: [],
+      newest: '0.4.0',
+      past: ['0.1.1', '0.1.0'],
+      listed: 6,
     })
-    expect(tallyLabel(counts)).toBe('breaks on 2 of 6')
+    expect(tallyLabel(counts)).toBe('holds on the newer one')
     expect(tallySentence(counts, 'Admin', 'shell.astrale.ai')).toBe(
-      'Admin holds against 4 of 6 Publications of shell.astrale.ai. 0.1.1 and 0.1.0 break it.',
+      'Admin holds against the one Publication of shell.astrale.ai newer than the one it is built against. Admin is past 0.1.1 and 0.1.0, which no longer hold.',
     )
-    expect(tallyLabel(tally(ADMIN_ON_ISSUES)!)).toBe('holds on all 3')
+    expect([...pastVersions(ADMIN_ON_SHELL)]).toEqual(['0.2.1', '0.2.0', '0.1.1', '0.1.0'])
     expect(tally(ADMIN_ON_KERNEL)).toBeUndefined()
   })
 
-  test('a verdict that could not be read is counted apart', () => {
-    const counts = tally({
-      ...ADMIN_ON_ISSUES,
-      publications: ok([
-        { version: '0.9.1', yanked: false, verdict: ok(verdict('0.9.1', REVISION.issues091)) },
-        { version: '0.9.0', yanked: false, verdict: failure('failed', 'compare crashed') },
-      ]),
+  test('a newer version that breaks is what a tally says', () => {
+    // built against 0.1.1: 0.4.0, 0.3.0 and 0.2.1 are newer, and 0.4.0 breaks
+    const counts = tally(ADMIN_BEHIND_SHELL)!
+    expect(counts).toMatchObject({
+      scope: 'newer',
+      holds: 2,
+      breaks: 1,
+      total: 3,
+      breaking: ['0.4.0'],
+      past: ['0.1.0'],
+    })
+    expect(tallyLabel(counts)).toBe('breaks on 1 of 3 newer')
+    expect(tallySentence(counts, 'Admin', 'shell.astrale.ai')).toBe(
+      'Admin holds against 2 of the 3 Publications of shell.astrale.ai newer than the one it is built against. 0.4.0 breaks it. Admin is past 0.1.0, which no longer holds.',
+    )
+    expect([...pastVersions(ADMIN_BEHIND_SHELL)]).toEqual(['0.1.0'])
+  })
+
+  test('built against the newest version, nothing is newer', () => {
+    const counts = tally({ ...ADMIN_ON_SHELL, builtAgainst: REVISION.shell040 })!
+    expect(counts).toMatchObject({ scope: 'newer', total: 0, breaks: 0, past: ['0.1.1', '0.1.0'] })
+    expect(tallyLabel(counts)).toBe('the newest')
+    expect(tallySentence(counts, 'Admin', 'shell.astrale.ai')).toBe(
+      'Admin is built against the newest Publication of shell.astrale.ai. Admin is past 0.1.1 and 0.1.0, which no longer hold.',
+    )
+  })
+
+  test('built against a revision no Publication carries, the newest version alone is counted', () => {
+    // nothing places the Domain among the versions: the one a new binding would choose is judged
+    const counts = tally(ADMIN_ON_ISSUES)!
+    expect(counts).toMatchObject({
+      scope: 'newest',
+      holds: 1,
+      total: 1,
+      newest: '0.9.1',
+      listed: 3,
+    })
+    expect(tallyLabel(counts)).toBe('holds on the newest')
+    const unplaced = tally({ ...ADMIN_ON_SHELL, builtAgainst: REVISION.issues })!
+    expect(unplaced).toMatchObject({ scope: 'newest', breaks: 0, past: ['0.1.1', '0.1.0'] })
+    expect(tallySentence(unplaced, 'Admin', 'shell.astrale.ai')).toBe(
+      'No Publication of shell.astrale.ai carries the revision Admin is built against, so only the newest, 0.4.0, is judged for it. Admin holds against it. Of the other versions, 0.1.1 and 0.1.0 do not hold.',
+    )
+    const breaking = tally({ ...ADMIN_BEHIND_SHELL, builtAgainst: REVISION.issues })!
+    expect(tallyLabel(breaking)).toBe('breaks on the newest')
+    // a yanked version is never the one a new binding takes
+    const [newest, ...rest] = okValue(ADMIN_BEHIND_SHELL.publications!)
+    const yanked = tally({
+      ...ADMIN_BEHIND_SHELL,
+      builtAgainst: REVISION.issues,
+      publications: ok([{ ...newest!, yanked: true }, ...rest]),
     })!
-    expect(tallyLabel(counts)).toBe("holds on 1 of 2; 1 can't tell")
-    expect(tallySentence(counts, 'Admin', 'issues.astrale.ai')).toBe(
-      'Admin holds against 1 of 2 Publications of issues.astrale.ai. 1 verdict could not be read.',
+    expect(yanked).toMatchObject({ newest: '0.3.0', breaks: 0 })
+    expect(tally({ ...ADMIN_ON_SHELL, publications: ok([]) })).toMatchObject({ listed: 0 })
+    expect(tallyLabel(tally({ ...ADMIN_ON_SHELL, publications: ok([]) })!)).toBe('no Publications')
+  })
+
+  test('a verdict that could not be read is counted apart', () => {
+    const [newest, ...rest] = okValue(ADMIN_BEHIND_SHELL.publications!)
+    const counts = tally({
+      ...ADMIN_BEHIND_SHELL,
+      publications: ok([{ ...newest!, verdict: failure('failed', 'compare crashed') }, ...rest]),
+    })!
+    expect(tallyLabel(counts)).toBe("holds on 2 of 3 newer; 1 can't tell")
+    expect(tallySentence(counts, 'Admin', 'shell.astrale.ai')).toBe(
+      'Admin holds against 2 of the 3 Publications of shell.astrale.ai newer than the one it is built against. 1 verdict could not be read. Admin is past 0.1.0, which no longer holds.',
     )
   })
 
@@ -408,17 +473,29 @@ describe('what asks for action', () => {
     expect(attentionSentences([adminFacts(), issuesFacts()])).toEqual({
       causes: [],
       sentences: [
-        {
-          domainId: 'admin',
-          // its Project declares no Environment: its unjudged changes ask nothing
-          sentence: 'Admin does not hold against 2 versions of Shell.',
-        },
+        // Admin says nothing: its Project declares no Environment, so its unjudged changes ask
+        // nothing, and the versions of Shell that break are below the one it is built against
         {
           domainId: 'issues',
           sentence: 'Issues declares 0.8.8 below the latest Publication, 0.9.1.',
         },
       ],
     })
+  })
+
+  test('a dependency version that breaks asks for action only above the one built against', () => {
+    const against = (dependency: typeof ADMIN_BEHIND_SHELL) =>
+      attentionSentences([
+        adminFacts({ compatibility: ready(matrix(ADMIN_LOCAL, [dependency])) }),
+      ]).sentences.map((entry) => entry.sentence)
+    expect(against(ADMIN_ON_SHELL)).toEqual([])
+    expect(against(ADMIN_BEHIND_SHELL)).toEqual([
+      'Admin does not hold against 1 newer version of Shell.',
+    ])
+    // built against a revision no Publication carries: the newest version stands for them
+    expect(against({ ...ADMIN_BEHIND_SHELL, builtAgainst: REVISION.issues })).toEqual([
+      'Admin does not hold against the newest version of Shell.',
+    ])
   })
 
   test('signed out, the cause and what ends it are said once for every Domain it leaves unjudged', () => {

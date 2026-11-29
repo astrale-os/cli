@@ -960,12 +960,13 @@ body[data-target-mode] .scene-canvas * {
     fill 160ms ease,
     stroke 160ms ease;
 }
-/* A verb is what the link says: its hue shows at rest, a little softer than when lit. */
+/* A verb is what the link says: its hue shows at rest, a little softer than when lit. Mixed in
+   oklab, which keeps the hue: in oklch the mix turns it towards the grey's, an amber to a red. */
 .scene-link[data-verb] .scene-link-stroke {
-  stroke: color-mix(in oklch, var(--link-tone) 70%, var(--color-scene-link));
+  stroke: color-mix(in oklab, var(--link-tone) 70%, var(--color-scene-link));
 }
 .scene-link[data-verb] .scene-link-arrow {
-  fill: color-mix(in oklch, var(--link-tone) 70%, var(--color-scene-link));
+  fill: color-mix(in oklab, var(--link-tone) 70%, var(--color-scene-link));
 }
 /* A relationship is a thing of the Schema, not a connector: its line wears the relationships'
    hue at rest and carries more weight than a line that only joins two cards. These rules
@@ -1134,8 +1135,9 @@ body[data-target-mode] .scene-canvas * {
 .scene-label[data-selected] {
   color: var(--color-schema-edge);
 }
+/* In oklab, as its line: the hue is kept. */
 .scene-label[data-verb] {
-  color: color-mix(in oklch, var(--label-tone) 82%, var(--color-muted-foreground));
+  color: color-mix(in oklab, var(--label-tone) 82%, var(--color-muted-foreground));
 }
 .scene-label[data-verb][data-emphasis='lit'],
 .scene-label[data-verb][data-selected] {

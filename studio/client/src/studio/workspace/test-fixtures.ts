@@ -296,44 +296,43 @@ export function verdict(
   }
 }
 
-/** Admin against Shell: 4 of 6 hold, 0.2.1 and 0.2.0 share a revision, 0.1.1 and 0.1.0 break. */
+/** A matrix entry: the Publication carries the revision its verdict judged. */
+export function judged(
+  version: string,
+  yanked: boolean,
+  verdict: CompatibilityVerdict,
+): Extract<
+  NonNullable<DependencyCompatibility['publications']>,
+  { status: 'ok' }
+>['value'][number] {
+  return { version, yanked, revision: verdict.target.revision, verdict: ok(verdict) }
+}
+
+/**
+ * Admin against Shell, built against 0.3.0: the one newer version holds; of those it is past,
+ * 0.2.1 and 0.2.0 share a revision, 0.1.1 and 0.1.0 break.
+ */
 export const ADMIN_ON_SHELL: DependencyCompatibility = {
   origin: 'shell.astrale.ai',
   builtAgainst: REVISION.shell030,
   publications: ok([
-    { version: '0.4.0', yanked: false, verdict: ok(verdict('0.4.0', REVISION.shell040)) },
-    {
-      version: '0.3.0',
-      yanked: false,
-      verdict: ok(verdict('0.3.0', REVISION.shell030, { equivalent: true })),
-    },
-    {
-      version: '0.2.1',
-      yanked: false,
-      verdict: ok(verdict('0.2.1', REVISION.shell020, { sameRevisionAs: ['0.2.0'] })),
-    },
-    {
-      version: '0.2.0',
-      yanked: true,
-      verdict: ok(verdict('0.2.0', REVISION.shell020, { sameRevisionAs: ['0.2.1'] })),
-    },
-    {
-      version: '0.1.1',
-      yanked: false,
-      verdict: ok(
-        verdict('0.1.1', REVISION.shell011, {
-          compatible: false,
-          unsatisfied: [GROUP_PROPERTIES, ROLE_MISSING],
-        }),
-      ),
-    },
-    {
-      version: '0.1.0',
-      yanked: false,
-      verdict: ok(
-        verdict('0.1.0', REVISION.shell010, { compatible: false, unsatisfied: [GROUP_PROPERTIES] }),
-      ),
-    },
+    judged('0.4.0', false, verdict('0.4.0', REVISION.shell040)),
+    judged('0.3.0', false, verdict('0.3.0', REVISION.shell030, { equivalent: true })),
+    judged('0.2.1', false, verdict('0.2.1', REVISION.shell020, { sameRevisionAs: ['0.2.0'] })),
+    judged('0.2.0', true, verdict('0.2.0', REVISION.shell020, { sameRevisionAs: ['0.2.1'] })),
+    judged(
+      '0.1.1',
+      false,
+      verdict('0.1.1', REVISION.shell011, {
+        compatible: false,
+        unsatisfied: [GROUP_PROPERTIES, ROLE_MISSING],
+      }),
+    ),
+    judged(
+      '0.1.0',
+      false,
+      verdict('0.1.0', REVISION.shell010, { compatible: false, unsatisfied: [GROUP_PROPERTIES] }),
+    ),
   ]),
   local: null,
 }
@@ -349,9 +348,9 @@ export const ADMIN_ON_ISSUES: DependencyCompatibility = {
   origin: 'issues.astrale.ai',
   builtAgainst: REVISION.issues,
   publications: ok([
-    { version: '0.9.1', yanked: false, verdict: ok(verdict('0.9.1', REVISION.issues091)) },
-    { version: '0.9.0', yanked: false, verdict: ok(verdict('0.9.0', REVISION.issues091)) },
-    { version: '0.8.9', yanked: false, verdict: ok(verdict('0.8.9', REVISION.issues091)) },
+    judged('0.9.1', false, verdict('0.9.1', REVISION.issues091)),
+    judged('0.9.0', false, verdict('0.9.0', REVISION.issues091)),
+    judged('0.8.9', false, verdict('0.8.9', REVISION.issues091)),
   ]),
   local: {
     domainId: 'issues',
@@ -369,17 +368,47 @@ export const ADMIN_ON_ISSUES: DependencyCompatibility = {
   },
 }
 
-/** Issues against Shell: every Publication holds. */
+/** Issues against Shell, built against 0.3.0: every Publication holds. */
 export const ISSUES_ON_SHELL: DependencyCompatibility = {
   origin: 'shell.astrale.ai',
   builtAgainst: REVISION.shell030,
   publications: ok(
-    ['0.4.0', '0.3.0', '0.2.1', '0.2.0', '0.1.1', '0.1.0'].map((version) => ({
-      version,
-      yanked: false,
-      verdict: ok(verdict(version, REVISION.shell030)),
-    })),
+    (
+      [
+        ['0.4.0', REVISION.shell040],
+        ['0.3.0', REVISION.shell030],
+        ['0.2.1', REVISION.shell020],
+        ['0.2.0', REVISION.shell020],
+        ['0.1.1', REVISION.shell011],
+        ['0.1.0', REVISION.shell010],
+      ] as const
+    ).map(([version, revision]) => judged(version, false, verdict(version, revision))),
   ),
+  local: null,
+}
+
+/**
+ * Admin against Shell had it been built against 0.1.1: of the newer versions, 0.4.0 no longer
+ * holds; 0.1.0, which it is past, does not either.
+ */
+export const ADMIN_BEHIND_SHELL: DependencyCompatibility = {
+  origin: 'shell.astrale.ai',
+  builtAgainst: REVISION.shell011,
+  publications: ok([
+    judged(
+      '0.4.0',
+      false,
+      verdict('0.4.0', REVISION.shell040, { compatible: false, unsatisfied: [ROLE_MISSING] }),
+    ),
+    judged('0.3.0', false, verdict('0.3.0', REVISION.shell030)),
+    judged('0.2.1', false, verdict('0.2.1', REVISION.shell020)),
+    judged('0.1.1', false, verdict('0.1.1', REVISION.shell011, { equivalent: true })),
+    judged(
+      '0.1.0',
+      false,
+      verdict('0.1.0', REVISION.shell010, { compatible: false, unsatisfied: [GROUP_PROPERTIES] }),
+    ),
+  ]),
   local: null,
 }
 

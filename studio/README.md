@@ -117,15 +117,22 @@ on either, from ⌘K, or from a comment is the same selection.
 
 **Workspace level** (no lens). One card per workspace Domain: its icon, its declared version, where
 it stands against its last Publication, the version bump its changes require, and its build state.
-Each dependency is a link labelled with the version built against and how many of the dependency's
-Publications it holds against; a dependency outside the workspace (the Kernel, Shell) is a quieter
-card. The panel reads the Workspace, a Domain, a dependency link or an outside Domain, and starts a
+Each dependency is a link labelled with the version built against and how it holds against the
+dependency's Publications above that one; a dependency outside the workspace (the Kernel, Shell) is
+a quieter card. The panel reads the Workspace, a Domain, a dependency link or an outside Domain, and starts a
 Publish. Every fact read from the registry keeps its own state: one that cannot be read is marked,
 and nothing else is blanked.
 
 A Domain is drawn by the icon its Schema declares, on its card, in the Index and in the panel: a
 workspace Domain's own, a Domain outside the workspace by what a dependent's Schema holds of it, a
 filler for one that declares none, the Kernel by its own mark.
+
+A dependency's verdict counts the versions above the one the Domain is built against: `holds on all
+3 newer`, `breaks on 1 of 3 newer` (in the warning hue, and listed among what asks for action),
+`the newest` when nothing is above it. A Domain is past every version below it: one that no longer
+holds is read on the link's page, marked `past`, and warns nowhere. When no Publication carries the
+revision built against, nothing places the Domain among the versions, and the newest one, which a
+new binding would choose, is judged alone (`holds on the newest`).
 
 The Kernel has no Publications: its Schema ships with the SDK a Domain is built with. The registry
 is never asked about it; its card says so, its links carry only the Kernel Schema revision each

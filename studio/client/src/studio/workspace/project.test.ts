@@ -22,8 +22,10 @@ import {
   originNodeId,
   projectWorkspace,
   targetOf,
+  verdictTone,
 } from './project'
 import {
+  ADMIN_BEHIND_SHELL,
   ADMIN_LOCAL,
   ADMIN_ON_KERNEL,
   ADMIN_ON_SHELL,
@@ -151,7 +153,7 @@ describe('the Workspace map', () => {
       [
         dependencyLinkId('admin', 'issues'),
         'Admin → Issues',
-        'workspace copy · holds on all 3',
+        'workspace copy · holds on the newest',
         'success',
         undefined,
       ],
@@ -159,15 +161,16 @@ describe('the Workspace map', () => {
       [
         dependencyLinkId('admin', 'shell'),
         'Admin → Shell',
-        '0.3.0 · breaks on 2 of 6',
-        'warning',
+        // the versions that break are below 0.3.0: Admin is past them, and its link holds
+        '0.3.0 · holds on the newer one',
+        'success',
         undefined,
       ],
       [dependencyLinkId('issues', 'kernel'), 'Issues → Kernel', '29b082a7', undefined, undefined],
       [
         dependencyLinkId('issues', 'shell'),
         'Issues → Shell',
-        '0.3.0 · holds on all 6',
+        '0.3.0 · holds on the newer one',
         'success',
         undefined,
       ],
@@ -178,7 +181,7 @@ describe('the Workspace map', () => {
     expect(listed[0]).toMatchObject({
       id: dependencyLinkId('admin', 'issues'),
       label: 'Admin → Issues',
-      sublabel: 'workspace copy · holds on all 3',
+      sublabel: 'workspace copy · holds on the newest',
     })
     const toIssues = scene.links[0]!
     expect(toIssues.from.nodes).toEqual([domainNodeId('admin')])
@@ -491,11 +494,19 @@ describe('a link verdict', () => {
       title: 'down',
     })
     expect(linkVerdict(IDLE, undefined)).toEqual({ breaks: false, judged: false })
-    expect(linkVerdict(ready(null), ADMIN_ON_SHELL)).toEqual({
-      label: 'breaks on 2 of 6',
+    // a version above the one built against that breaks is a warning; one below it is not
+    expect(linkVerdict(ready(null), ADMIN_BEHIND_SHELL)).toEqual({
+      label: 'breaks on 1 of 3 newer',
       breaks: true,
       judged: true,
     })
+    expect(verdictTone(linkVerdict(ready(null), ADMIN_BEHIND_SHELL))).toBe('warning')
+    expect(linkVerdict(ready(null), ADMIN_ON_SHELL)).toEqual({
+      label: 'holds on the newer one',
+      breaks: false,
+      judged: true,
+    })
+    expect(verdictTone(linkVerdict(ready(null), ADMIN_ON_SHELL))).toBe('success')
   })
 
   test('nothing is judged, or awaited, of a dependency the registry carries nothing of', () => {
@@ -531,7 +542,7 @@ describe('a link verdict', () => {
       linkVerdict(ready(null), { ...ADMIN_ON_SHELL, publications: failure('offline'), local }),
     ).toMatchObject({ label: 'breaks the workspace copy', breaks: true })
     expect(linkVerdict(ready(null), { ...ADMIN_ON_SHELL, local })).toMatchObject({
-      label: 'breaks on 2 of 6 · breaks the workspace copy',
+      label: 'holds on the newer one · breaks the workspace copy',
       breaks: true,
     })
   })
