@@ -115,6 +115,13 @@ and a panel that reads the selection in sentences (the **Inspector** at the Doma
 canvas and the Index draw one Scene, projected from the level's data by the lens; a selection made
 on either, from ⌘K, or from a comment is the same selection.
 
+**Lines** are drawn curved or with right angles, as the reader chooses for every canvas of the
+Workspace: the last button of the canvas toolbar, or Settings → Appearance. The choice changes the
+drawing only. The same routes join the same cards, round the same boxes; relationships between the
+same two cards still share one line, a union end still meets its Classes at a junction, and a name
+still rides its line. Curved, a line of two bends is one S from port to port, and a bend beside a
+box is drawn tighter until it clears it. Behavior's ribbons are drawn one way.
+
 **Workspace level** (no lens). One card per workspace Domain: its icon, its declared version, where
 it stands against its last Publication, the version bump its changes require, and its build state.
 Each dependency is a link labelled with the version built against and how it holds against the

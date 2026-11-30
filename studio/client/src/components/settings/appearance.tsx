@@ -35,8 +35,8 @@ export function AppearanceSettings() {
           <SettingSelect value={theme} options={THEMES} onValue={setTheme} />
         </SettingRow>
         <SettingRow
-          label="Edges"
-          description="How this workspace's Schema and Tests canvases draw relationships."
+          label="Lines"
+          description="How this workspace's canvases draw the lines between cards: curved, or with right angles. The canvas toolbar switches it too."
         >
           <SettingSelect value={edgeStyle} options={EDGE_STYLES} onValue={setEdgeStyle} />
         </SettingRow>

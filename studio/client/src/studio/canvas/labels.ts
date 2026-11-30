@@ -1,5 +1,6 @@
 /**
- * Where link labels sit. A label rides its own line — one with no room by it is left out —
+ * Where link labels sit. A label rides its own line, as the canvas draws it (`lineShapeOf`) —
+ * one with no room by it is left out —
  * and never covers a box or a region's name; labels avoid one another, and the order they are placed in depends only on the
  * scene — never on what is selected or hovered — so opening one trunk never moves another
  * trunk's label.
@@ -25,6 +26,7 @@ import {
 import { listed, HUED_TONES } from '../scene/types'
 import { atRest, faintLines, nameDrawn } from './emphasis'
 import { REGION_HEADER, trunkSpread } from './layout'
+import { lineShapeOf } from './line-shape'
 import {
   memberOffsets,
   offsetPolyline,
@@ -216,9 +218,11 @@ export function closedLabels(
   const texts = new Map<string, string>()
   const tones = new Map<string, SceneTone>()
   const rest = atRest(faintLines(scene, arrangement))
+  const shape = lineShapeOf(placement)
   for (const trunk of arrangement.trunks) {
-    const route = placement.routes.get(trunk.id)
-    if (!route || !nameDrawn(trunk.id, rest)) continue
+    const laid = placement.routes.get(trunk.id)
+    if (!laid || !nameDrawn(trunk.id, rest)) continue
+    const route = shape.trace(laid)
     const members = membersOf(scene, trunk)
     const text = trunkLabel(scene, trunk)
     if (text === '') continue
@@ -263,8 +267,10 @@ export function openLabels(
   marks = ends,
   named: (id: string) => boolean = () => true,
 ): PlacedLabel[] {
-  const route = placement.routes.get(trunk.id)
-  if (!route) return []
+  const laid = placement.routes.get(trunk.id)
+  if (!laid) return []
+  const shape = lineShapeOf(placement)
+  const route = shape.trace(laid)
   const others = standing
     .filter((label) => label.id !== trunk.id)
     .map((label) => ({
@@ -278,7 +284,10 @@ export function openLabels(
     ...boxObstacles(arrangement, placement, measure),
     ...others,
   ])
-  const routes = memberRoutes(trunk, route)
+  // each member's own line, as drawn: beside the trunk's route, then bent like it
+  const routes = new Map(
+    [...memberRoutes(trunk, laid)].map(([id, points]) => [id, shape.trace(points)]),
+  )
   const links = new Map(scene.links.map((link) => [link.id, link]))
   const requests: EdgeLabelRequest[] = []
   const texts = new Map<

@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Arrangement } from '../scene/arrange'
 import type { Scene } from '../scene/types'
 import type { Frame } from './frame'
+import type { LineStyle } from './line-shape'
 import type { Detail } from './metrics'
 
 import { workerEngine } from './elk'
@@ -42,6 +43,8 @@ export function useFrame(
   arrangement: Arrangement,
   detail: Detail,
   pins: Pins,
+  /** how the frame's lines are drawn: the reader's choice (`Placement.lines`) */
+  lines: LineStyle = 'orthogonal',
 ): Frame | undefined {
   const [laid, setLaid] = useState<Laid>()
   const key = keyOf(arrangement, detail)
@@ -77,6 +80,14 @@ export function useFrame(
   return useMemo(() => {
     if (!laid) return undefined
     const pinned = pinPlacement(laid.auto, laid.arrangement, laidPins)
-    return { scene: laid.scene, arrangement: laid.arrangement, ...pinned, laidWith: laidPins }
-  }, [laid, laidPins])
+    // drawn curved, the same placement: nothing is laid out again for it
+    const placement = lines === 'curved' ? { ...pinned.placement, lines } : pinned.placement
+    return {
+      scene: laid.scene,
+      arrangement: laid.arrangement,
+      placement,
+      pins: pinned.pins,
+      laidWith: laidPins,
+    }
+  }, [laid, laidPins, lines])
 }

@@ -8,6 +8,7 @@ import type { Point, Rect } from './geometry'
 import type { PlacedLabel } from './labels'
 
 import { overlaps } from './geometry'
+import { lineShapeOf } from './line-shape'
 import { pointAt, polylineLength } from './routes'
 
 /** A step chip's side, as `.scene-step` draws it. */
@@ -102,8 +103,10 @@ function spotsOf(
       ],
     }
   }
-  const route = place.trunk ? placement.routes.get(place.trunk) : undefined
-  if (!route || route.length < 2) return { spots: [] }
+  const laid = place.trunk ? placement.routes.get(place.trunk) : undefined
+  if (!laid || laid.length < 2) return { spots: [] }
+  // on the line as drawn
+  const route = lineShapeOf(placement).trace(laid)
   const length = polylineLength(route)
   return {
     spots: ALONG.map((share) => {

@@ -29,8 +29,9 @@ import { RuleMark as RuleMarkView } from '../rules/rule-mark'
 import { HUED_TONES, linkName } from '../scene/types'
 import { lineEmphasis, nameDrawn } from './emphasis'
 import { memberRoutes, type PlacedLabel, runsBackwards } from './labels'
+import { type LineShape, lineShapeOf, RIGHT_ANGLES } from './line-shape'
 import { ribbonShapes } from './ribbons'
-import { arrowHead, reversed, roundedPath, trimEnd } from './routes'
+import { arrowHead, reversed, trimEnd } from './routes'
 import { TONE_COLOR } from './tones'
 
 const ARROW = 7
@@ -70,6 +71,8 @@ interface LinkMarkProps {
   excerpt?: string
   hoverId: string
   selectId?: string
+  /** how the canvas draws its lines: with right angles, or curved */
+  shape: LineShape
 }
 
 /** One drawn line: a trunk at rest, or one member of an open trunk. */
@@ -91,9 +94,17 @@ const LinkMark = memo(function LinkMark({
   excerpt,
   hoverId,
   selectId,
+  shape,
 }: LinkMarkProps) {
-  const ordered = arrowAtStart ? reversed(points) : points
-  const line = directed ? trimEnd(ordered, ARROW - 1) : ordered
+  // a curved line lands along its last segment, as a right-angled one: the arrowhead is the same
+  const drawn = useMemo(() => {
+    const ordered = arrowAtStart ? reversed(points) : points
+    return {
+      hit: shape.path(points),
+      stroke: shape.path(directed ? trimEnd(ordered, ARROW - 1) : ordered),
+      arrow: directed ? arrowHead(ordered, ARROW) : undefined,
+    }
+  }, [shape, points, arrowAtStart, directed])
   return (
     <g
       className="scene-link"
@@ -109,9 +120,9 @@ const LinkMark = memo(function LinkMark({
       {...(anchor ? anchorData(anchor, excerpt, anchorDomain) : {})}
       style={{ '--link-tone': STROKE[tone], '--link-weight': weight } as CSSProperties}
     >
-      <path className="scene-link-hit" d={roundedPath(points)} />
-      <path className="scene-link-stroke" data-dashed={dashed || undefined} d={roundedPath(line)} />
-      {directed && <path className="scene-link-arrow" d={arrowHead(ordered, ARROW)} />}
+      <path className="scene-link-hit" d={drawn.hit} />
+      <path className="scene-link-stroke" data-dashed={dashed || undefined} d={drawn.stroke} />
+      {drawn.arrow && <path className="scene-link-arrow" d={drawn.arrow} />}
     </g>
   )
 })
@@ -183,6 +194,7 @@ export const LinksLayer = memo(function LinksLayer({
     () => (arrangement.lines === 'ribbons' ? ribbonShapes(arrangement, placement.boxes) : []),
     [arrangement, placement.boxes],
   )
+  const shape = lineShapeOf(placement)
   const { bounds } = placement
   return (
     <svg
@@ -213,7 +225,7 @@ export const LinksLayer = memo(function LinksLayer({
             data-junction-id={fan.junction}
             data-hover-id={fan.junction}
             data-emphasis={emphasis}
-            d={roundedPath(route)}
+            d={shape.path(route)}
           />
         )
       })}
@@ -280,6 +292,8 @@ export const LinksLayer = memo(function LinksLayer({
               excerpt={linkName(link)}
               hoverId={link.from.nodes[0] ?? id}
               selectId={link.opens ?? link.id}
+              // a ribbon's line is its own curve already
+              shape={RIGHT_ANGLES}
             />
           )
         })}
@@ -312,6 +326,7 @@ export const LinksLayer = memo(function LinksLayer({
               excerpt={single?.label}
               hoverId={trunk.id}
               selectId={single?.opens ?? single?.id}
+              shape={shape}
             />
             {members.length > 1 &&
               members.map((link) => (
@@ -334,6 +349,7 @@ export const LinksLayer = memo(function LinksLayer({
                   excerpt={linkName(link)}
                   hoverId={trunk.id}
                   selectId={link.opens ?? link.id}
+                  shape={shape}
                 />
               ))}
           </g>

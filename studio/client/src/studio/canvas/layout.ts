@@ -43,6 +43,11 @@ export interface Placement {
   /** area id → its frame, on a canvas of several Domains */
   areas?: ReadonlyMap<string, Rect>
   bounds: Rect
+  /**
+   * How its routes are drawn (`lineShapeOf`): curved when the reader chose so, else with right
+   * angles. The routes are the same either way.
+   */
+  lines?: 'curved'
 }
 
 export const REGION_HEADER = 30

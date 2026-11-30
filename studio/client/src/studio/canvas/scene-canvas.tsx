@@ -21,12 +21,14 @@
  *   moves. On a canvas of several Domains, each Domain's area drags by its name, and a card
  *   dragged stays in its area, which grows around it. "Auto-arrange" forgets what was placed
  *   in the lens.
+ * - Routed lines are drawn with right angles or curved, as the reader chooses for every canvas
+ *   (`line-shape.ts`): the routes, the trunks and the junctions are the same either way.
  * - Keys: `F` isolates the selection's neighbourhood, `Esc` backs out, `.` fits, arrows
  *   walk to the nearest box that way.
  */
 
 import './scene-canvas.css'
-import { Focus, LayoutGrid, Maximize, Minus, Plus, X } from 'lucide-react'
+import { CornerDownRight, Focus, LayoutGrid, Maximize, Minus, Plus, Spline, X } from 'lucide-react'
 import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
@@ -92,6 +94,7 @@ import {
   type PlacedLabel,
   spokenLabels,
 } from './labels'
+import { lineShapeOf } from './line-shape'
 import { LabelsLayer, LinksLayer } from './links'
 import { measureText } from './measure'
 import { type BoxModel, boxModel, READING_ZOOM, rulesLegible, spokenScale } from './metrics'
@@ -450,7 +453,9 @@ export function SceneCanvas({
   const setHovered = useCanvas((state) => state.setHovered)
   const pointedStep = useCanvas((state) => state.step)
 
-  const ready = useFrame(scene, arrangement, tier === 'near' ? 'full' : 'compact', pins)
+  const edgeStyle = useUI((state) => state.edgeStyle)
+  const setEdgeStyle = useUI((state) => state.setEdgeStyle)
+  const ready = useFrame(scene, arrangement, tier === 'near' ? 'full' : 'compact', pins, edgeStyle)
   const [shown, setShown] = useState<Frame | null>(null)
   const shownRef = useRef<Frame | null>(null)
   const [leaving, setLeaving] = useState<Frame | null>(null)
@@ -978,13 +983,14 @@ export function SceneCanvas({
           ? arranged.trunks.find((candidate) => candidate.id === place.trunk)
           : undefined
         const route = trunk ? placement.routes.get(trunk.id) : undefined
-        const points =
-          curve ??
-          (trunk && route
+        const laid =
+          trunk && route
             ? open.has(trunk.id)
               ? memberRoutes(trunk, route).get(id)
               : route
-            : undefined)
+            : undefined
+        // a ribbon's curve is its line already; a route is read as the canvas draws it
+        const points = curve ?? (laid && lineShapeOf(placement).trace(laid))
         if (points) lines.set(id, points)
       }
       return spokenLabels(drawn, arranged, placement, lines, measureText, spoken)
@@ -1801,6 +1807,21 @@ export function SceneCanvas({
             >
               <LayoutGrid />
             </ZoomButton>
+            {/* ribbons are drawn one way; routed lines as the reader chooses, on every canvas */}
+            {arrangement.lines !== 'ribbons' && (
+              <ZoomButton
+                label="Lines"
+                hint={
+                  edgeStyle === 'curved'
+                    ? 'Lines are curved — draw them with right angles'
+                    : 'Lines have right angles — draw them curved'
+                }
+                data-line-style={edgeStyle}
+                onClick={() => setEdgeStyle(edgeStyle === 'curved' ? 'orthogonal' : 'curved')}
+              >
+                {edgeStyle === 'curved' ? <Spline /> : <CornerDownRight />}
+              </ZoomButton>
+            )}
           </CanvasToolbar>
         </div>
       </div>
@@ -1840,6 +1861,7 @@ function ZoomButton({
   disabled,
   onClick,
   children,
+  ...data
 }: {
   label: string
   shortcut?: string
@@ -1848,7 +1870,7 @@ function ZoomButton({
   disabled?: boolean
   onClick: () => void
   children: ReactNode
-}) {
+} & Record<`data-${string}`, string | undefined>) {
   return (
     <button
       type="button"
@@ -1856,6 +1878,7 @@ function ZoomButton({
       title={hint ?? (shortcut ? `${label} (${shortcut})` : label)}
       disabled={disabled}
       onClick={onClick}
+      {...data}
       className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40 [&_svg]:h-3.5 [&_svg]:w-3.5"
     >
       {children}
