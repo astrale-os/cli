@@ -32,6 +32,10 @@ together, and the parent of every subsection.
 A flow is complete only when initial, loading, empty, ready, submitting, success, failure,
 unauthorized and disabled states are modeled.
 
+- Every control that starts a Kernel call (button, icon button, switch, checkbox, menu item, row
+  action) changes visibly within 100 ms of the click, never only once the call returns: the switch
+  flips optimistically or shows a spinner in place of its thumb, the icon becomes a spinner, the
+  control stays disabled until the call settles. A click with no visible change is a bug.
 - Loading at the waiting scope only: inside the submitted button, or a layout-matching skeleton per
   section on first load. One indicator per action.
 - No duplicate submission; input kept on failure; feedback next to the affected control.
