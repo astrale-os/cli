@@ -33,10 +33,10 @@ A flow is complete only when initial, loading, empty, ready, submitting, success
 unauthorized and disabled states are modeled.
 
 - Every control that starts a Kernel call (button, icon button, switch, checkbox, menu item, row
-  action) changes visibly within 100 ms of the click, never only once the call returns. Choose per
-  action: short, predictable and low-risk (toggle, rename, reversible delete) applies the result
-  optimistically and rolls back with the error on failure; longer or likely to fail shows a spinner
-  in the control itself, disabled until the call settles. A click with no visible change is a bug.
+  action) must change visibly within 100 ms of the click: either apply the result optimistically
+  (roll back with the error on failure) or show a pending indicator in the control, disabled until
+  the call settles. A click with no visible change is a bug. Prefer optimistic for short,
+  predictable, low-risk actions (toggle, rename, reversible delete); a pending indicator otherwise.
 - Loading at the waiting scope only: inside the submitted button, or a layout-matching skeleton per
   section on first load. One indicator per action.
 - No duplicate submission; input kept on failure; feedback next to the affected control.
