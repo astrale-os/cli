@@ -3,8 +3,8 @@
  * moved one of them.
  *
  * - A line leaves and enters by the sides its two ends face each other with: left and right
- *   while there is room across between them, else top and bottom; ends that overlap are
- *   joined round their right. Where a box stands between two ends and no turn clears it, both
+ *   where they stand further apart across than down, or have no room between them down, else
+ *   top and bottom; ends that overlap are joined round their right. Where a box stands between two ends and no turn clears it, both
  *   ends leave by the same side and the line passes round it, if that way is clear.
  * - It runs straight where the two sides face each other level, else turns twice, its
  *   middle run moved clear of other boxes where the room between the ends allows.
@@ -44,7 +44,7 @@ const across = (side: Side) => side === 'left' || side === 'right'
 function sidesOf(a: Rect, b: Rect): [Side, Side] {
   const gapX = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width))
   const gapY = Math.max(b.y - (a.y + a.height), a.y - (b.y + b.height))
-  if (gapX >= RUN || (gapX > 0 && gapX >= gapY))
+  if ((gapX >= RUN && (gapX >= gapY || gapY < RUN)) || (gapX > 0 && gapX >= gapY))
     return centre(b).x >= centre(a).x ? ['right', 'left'] : ['left', 'right']
   if (gapY > 0) return centre(b).y >= centre(a).y ? ['bottom', 'top'] : ['top', 'bottom']
   return ['right', 'right']

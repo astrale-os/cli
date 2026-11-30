@@ -109,9 +109,10 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
   await expect(area(page, CRM)).not.toHaveAttribute('data-reached', 'true')
   await expect(sceneBox(page, of(CRM, 'Invoice'))).toBeVisible()
   await expect(sceneBox(page, of(CRM, 'Invoice'))).not.toHaveAttribute('data-muted', 'true')
-  expect(await apart(page, `[data-area-id="area.${OPS}"]`, `[data-area-id="area.${CRM}"]`)).toBe(
-    true,
-  )
+  // once the areas have come to rest where the new layout stands them
+  await expect
+    .poll(() => apart(page, `[data-area-id="area.${OPS}"]`, `[data-area-id="area.${CRM}"]`))
+    .toBe(true)
   await restsInCanvas(page, area(page, OPS))
   await restsInCanvas(page, area(page, CRM))
   // the relationship from Ops's Region to Crm's Team runs between the two areas

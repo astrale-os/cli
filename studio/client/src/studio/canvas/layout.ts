@@ -1,5 +1,7 @@
 /**
- * Where every box goes: an Arrangement and its box sizes in, positions and routes out.
+ * Where every box goes when a Scene leads its links: an Arrangement and its box sizes in,
+ * positions and routes out. A Scene whose links lead nowhere is a network, laid out in
+ * `network.ts`; `place.ts` is the one way in to both.
  *
  * ELK's layered algorithm places boxes left to right along their links — or top to bottom,
  * for a Scene that leads them either way and lays out squarer so — with each

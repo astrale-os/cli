@@ -15,10 +15,11 @@ import type { LineStyle } from './line-shape'
 import type { Detail } from './metrics'
 
 import { workerEngine } from './elk'
-import { loopLabelSizes } from './labels'
-import { layoutArrangement, type Placement } from './layout'
+import { lineLabelSizes } from './labels'
+import { type Placement } from './layout'
 import { measureText } from './measure'
 import { pinPlacement, type Pins } from './pins'
+import { placeArrangement } from './place'
 
 const CACHE_SIZE = 24
 const cache = new Map<string, Placement>()
@@ -58,12 +59,12 @@ export function useFrame(
       setLaid({ scene, arrangement, auto: cached })
       return
     }
-    void layoutArrangement(
+    void placeArrangement(
       arrangement,
       detail,
       measureText,
       workerEngine,
-      loopLabelSizes(scene, arrangement, measureText),
+      lineLabelSizes(scene, arrangement, measureText),
     ).then((auto) => {
       remember(key, auto)
       if (live) setLaid({ scene, arrangement, auto })

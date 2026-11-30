@@ -41,9 +41,11 @@ export interface Scene {
   /**
    * Which way links lead, in a Scene of routes: `across` (the default), left to right; `either`,
    * across or down, whichever lays the Scene out with the shorter longer side — a map read whole
-   * in one pane then reads at the largest zoom it can, few layers or many cards to a layer.
+   * in one pane then reads at the largest zoom it can, few layers or many cards to a layer;
+   * `none`, nowhere — a network, as a Schema's relationships are — laid out by what is linked to
+   * what: the linked close, the most linked in the middle.
    */
-  flow?: 'across' | 'either'
+  flow?: 'across' | 'either' | 'none'
   /** Quiet headings over columns: what each column holds. */
   bands?: SceneBand[]
   /**

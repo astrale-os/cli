@@ -708,6 +708,8 @@ export function composeStructure(
     groups: parts.flatMap((part, index) => inArea(part.groups, index)),
     folded: parts.flatMap((part) => part.folded),
     areas,
+    // a Schema's relationships are a network, not a flow: laid out by what is linked to what
+    flow: 'none',
     kindWords: KIND_WORDS,
     ...(nodes.length === 0 ? { empty: 'The Schema declares no Class.' } : {}),
   }

@@ -133,18 +133,23 @@ function boxObstacles(
 export const MARKS_H = 12
 
 /**
- * The room each loop keeps beside its box for its labels: closed, its name; open, its
- * members' names stacked, each with its constraints under it, as `stackedNames` draws them.
- * Layout reserves it, so a loop's label never lands on a neighbour.
+ * The room each line's name takes, for the layout to keep. A loop's stands beside its box:
+ * closed, its name; open, its members' names stacked, each with its constraints under it, as
+ * `stackedNames` draws them — so a loop's label never lands on a neighbour. Any other line's is
+ * its name at rest, along its line.
  */
-export function loopLabelSizes(
+export function lineLabelSizes(
   scene: Scene,
   arrangement: Arrangement,
   measure: TextMeasure,
 ): Map<string, { width: number; height: number }> {
   const sizes = new Map<string, { width: number; height: number }>()
   for (const trunk of arrangement.trunks) {
-    if (trunk.from !== trunk.to) continue
+    if (trunk.from !== trunk.to) {
+      const name = trunkLabel(scene, trunk)
+      if (name !== '') sizes.set(trunk.id, labelSize(name, measure))
+      continue
+    }
     const closed = labelSize(trunkLabel(scene, trunk), measure)
     const open = membersOf(scene, trunk).map((link) =>
       labelSize(link.label, measure, link.marks?.length ? link.marks.join(' · ') : undefined),

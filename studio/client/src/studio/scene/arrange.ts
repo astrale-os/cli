@@ -170,7 +170,7 @@ export interface Arrangement {
   /** how links travel at rest, as the Scene asks */
   lines: 'routes' | 'ribbons'
   /** which way links lead, as the Scene asks */
-  flow: 'across' | 'either'
+  flow: 'across' | 'either' | 'none'
   bands: SceneBand[]
   boxes: Box[]
   regions: Region[]

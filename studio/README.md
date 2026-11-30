@@ -115,6 +115,17 @@ and a panel that reads the selection in sentences (the **Inspector** at the Doma
 canvas and the Index draw one Scene, projected from the level's data by the lens; a selection made
 on either, from ⌘K, or from a comment is the same selection.
 
+**Auto-arrange** lays a canvas out by what its Scene is. A Schema's relationships are a network,
+not a flow, so Structure and Rules are laid out by what is linked to what: linked cards stand close
+and the most linked stands in the middle (several arrangements are tried and the least tangled
+kept); no two cards crowd each other; a module stands among the others as one frame; a Domain the
+Schema only reaches is one tidy column or row of the Classes reached, on the side where its lines
+are shortest; a junction that leads into another Domain stands just outside that Domain's frame;
+and the whole is turned the way a landscape pane reads it larger. The same Schema is always laid
+out the same way, and a card the reader placed stays where it was put. A Scene that leads its
+links — the Workspace map, a dataset — is laid out in layers along them, and Behavior and Views in
+their columns.
+
 **Lines** are drawn curved or with right angles, as the reader chooses for every canvas of the
 Workspace: the last button of the canvas toolbar, or Settings → Appearance. The choice changes the
 drawing only. The same routes join the same cards, round the same boxes; relationships between the
