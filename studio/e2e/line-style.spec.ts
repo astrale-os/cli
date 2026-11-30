@@ -21,8 +21,8 @@ const drawn = (page: Page) =>
       })),
     )
 
-/** The longest arm of a path's bends: a right angle's corner is 8 at most. */
-const widestBend = (d: string) => {
+/** The longest arm of a path's rounded corners: a right angle's corner is 8 at most. */
+const widestCorner = (d: string) => {
   let widest = 0
   let pen = { x: 0, y: 0 }
   for (const [, command, numbers] of d.matchAll(/([MLQ])([^MLQ]*)/g)) {
@@ -38,6 +38,9 @@ const widestBend = (d: string) => {
   }
   return widest
 }
+
+/** A sweep: one curve, or a few, from end to end. */
+const sweeps = (d: string) => d.includes('C')
 
 /** How far each visible name stands from the line it names, on screen. */
 const namesOffTheirLines = (page: Page) =>
@@ -77,8 +80,8 @@ test('lines are drawn curved or with right angles, as the reader chooses, and no
   await expect(lines(page)).toHaveAttribute('data-line-style', 'curved')
   const curved = await drawn(page)
   expect(curved.length).toBeGreaterThan(3)
-  // a curved line bends wide: far wider than a right angle's corner
-  expect(Math.max(...curved.map((line) => widestBend(line.d)))).toBeGreaterThan(24)
+  // most lines are one sweep from card to card: no right-angled route is followed jog by jog
+  expect(curved.filter((line) => sweeps(line.d)).length).toBeGreaterThan(curved.length / 2)
   const junctions = await sceneCanvas(page).locator('.scene-fan').count()
 
   // zoomed in, names are drawn
@@ -110,7 +113,10 @@ test('lines are drawn curved or with right angles, as the reader chooses, and no
   // the same lines between the same cards, the same junctions: only their drawing differs
   expect(angled.map((line) => line.id)).toEqual(curved.map((line) => line.id))
   expect(await sceneCanvas(page).locator('.scene-fan').count()).toBe(junctions)
-  for (const line of angled) expect(widestBend(line.d), line.id).toBeLessThanOrEqual(8.05)
+  for (const line of angled) {
+    expect(sweeps(line.d), line.id).toBe(false)
+    expect(widestCorner(line.d), line.id).toBeLessThanOrEqual(8.05)
+  }
   expect(angled.some((line, index) => line.d !== curved[index]!.d)).toBe(true)
 
   // the choice is the Workspace's: Settings says the same, and a reload keeps it
@@ -131,5 +137,48 @@ test('a dragged card keeps its curved lines', async ({ page }) => {
   const after = await drawn(page)
   expect(after.map((line) => line.id)).toEqual(before.map((line) => line.id))
   expect(after.some((line, index) => line.d !== before[index]!.d)).toBe(true)
-  expect(Math.max(...after.map((line) => widestBend(line.d)))).toBeGreaterThan(24)
+  expect(after.filter((line) => sweeps(line.d)).length).toBeGreaterThan(after.length / 2)
+})
+
+test('inheritance lines wear their own hue, and every arrowhead reads at its end', async ({
+  page,
+}) => {
+  await openSchema(page)
+  // an "is a" line is dashed, and purple at rest: more blue than green, and not the grey of a
+  // line that only joins two cards
+  const inherits = sceneCanvas(page).locator('g.scene-link[data-inherits]:not([data-hidden])')
+  await expect(inherits.first()).toBeVisible()
+  const hue = (selector: string) =>
+    inherits
+      .first()
+      .locator(selector)
+      .evaluate((element) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 1
+        const context = canvas.getContext('2d')!
+        context.fillStyle = getComputedStyle(element).stroke
+        context.fillRect(0, 0, 1, 1)
+        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+      })
+  for (const part of ['.scene-link-stroke', '.scene-link-arrow']) {
+    const [red, green, blue] = (await hue(part)) as [number, number, number]
+    expect(blue - green, part).toBeGreaterThan(25)
+    expect(red - green, part).toBeGreaterThan(10)
+  }
+  await expect(inherits.first().locator('.scene-link-stroke')).toHaveAttribute(
+    'data-dashed',
+    'true',
+  )
+
+  // an arrowhead is as long as it is easy to see, on every directed line
+  const heads = await sceneCanvas(page)
+    .locator('g.scene-link:not([data-hidden]) .scene-link-arrow')
+    .evaluateAll((arrows) =>
+      arrows.map((arrow) => {
+        const box = (arrow as SVGPathElement).getBBox()
+        return Math.max(box.width, box.height)
+      }),
+    )
+  expect(heads.length).toBeGreaterThan(3)
+  for (const head of heads) expect(head).toBeGreaterThanOrEqual(8.9)
 })

@@ -31,13 +31,17 @@ import { lineEmphasis, nameDrawn } from './emphasis'
 import { memberRoutes, type PlacedLabel, runsBackwards } from './labels'
 import { type LineShape, lineShapeOf, RIGHT_ANGLES } from './line-shape'
 import { ribbonShapes } from './ribbons'
-import { arrowHead, reversed, trimEnd } from './routes'
+import { arrowHead, reversed } from './routes'
 import { TONE_COLOR } from './tones'
 
-const ARROW = 7
+/** An arrowhead's length; its line stops a little inside it. */
+const ARROW = 10
+const ARROW_INSET = ARROW - 2
 
 /** The kind every lens gives a relationship's link. */
 const RELATIONSHIP = 'relationship'
+/** The kind of an "is a" link. */
+const INHERITANCE = 'extends'
 
 /** A line's hue: its tone's, but a function's lines read as inheritance does. */
 const STROKE: Record<SceneTone, string> = { ...TONE_COLOR, fn: 'var(--color-edge-inherit)' }
@@ -59,6 +63,8 @@ interface LinkMarkProps {
   tone: SceneTone
   /** the line is a relationship of the Schema, whatever a lens says of it */
   relationship: boolean
+  /** an "is a" line: it wears inheritance's hue at rest too */
+  inherits?: boolean
   /** faint until lit: the link reaches a hub */
   ambient: boolean
   emphasis: Emphasis
@@ -73,6 +79,8 @@ interface LinkMarkProps {
   selectId?: string
   /** how the canvas draws its lines: with right angles, or curved */
   shape: LineShape
+  /** the route it runs beside, whose way it takes: its trunk's, for a member */
+  like?: readonly Point[] | undefined
 }
 
 /** One drawn line: a trunk at rest, or one member of an open trunk. */
@@ -84,6 +92,7 @@ const LinkMark = memo(function LinkMark({
   dashed,
   tone,
   relationship,
+  inherits,
   ambient,
   emphasis,
   selected,
@@ -95,16 +104,22 @@ const LinkMark = memo(function LinkMark({
   hoverId,
   selectId,
   shape,
+  like,
 }: LinkMarkProps) {
   // a curved line lands along its last segment, as a right-angled one: the arrowhead is the same
   const drawn = useMemo(() => {
     const ordered = arrowAtStart ? reversed(points) : points
     return {
-      hit: shape.path(points),
-      stroke: shape.path(directed ? trimEnd(ordered, ARROW - 1) : ordered),
+      hit: shape.path(points, like),
+      // the stroke stops under its arrowhead: the same line, a little shorter at that end
+      stroke: shape.path(
+        points,
+        like,
+        directed ? (arrowAtStart ? { start: ARROW_INSET } : { end: ARROW_INSET }) : undefined,
+      ),
       arrow: directed ? arrowHead(ordered, ARROW) : undefined,
     }
-  }, [shape, points, arrowAtStart, directed])
+  }, [shape, points, like, arrowAtStart, directed])
   return (
     <g
       className="scene-link"
@@ -116,6 +131,7 @@ const LinkMark = memo(function LinkMark({
       data-hidden={hidden || undefined}
       data-verb={HUED_TONES.has(tone) || undefined}
       data-relationship={relationship || undefined}
+      data-inherits={inherits || undefined}
       data-ambient={ambient || undefined}
       {...(anchor ? anchorData(anchor, excerpt, anchorDomain) : {})}
       style={{ '--link-tone': STROKE[tone], '--link-weight': weight } as CSSProperties}
@@ -315,6 +331,7 @@ export const LinksLayer = memo(function LinksLayer({
               dashed={members.every((link) => link.dashed === true)}
               tone={toneOf(members)}
               relationship={members.every((link) => link.kind === RELATIONSHIP)}
+              inherits={members.every((link) => link.kind === INHERITANCE)}
               ambient={members.every((link) => link.ambient === true)}
               emphasis={emphasis}
               selected={single !== undefined && single.id === selected}
@@ -339,6 +356,7 @@ export const LinksLayer = memo(function LinksLayer({
                   dashed={link.dashed === true}
                   tone={link.tone ?? 'edge'}
                   relationship={link.kind === RELATIONSHIP}
+                  inherits={link.kind === INHERITANCE}
                   ambient={link.ambient === true}
                   emphasis={lineEmphasis(link.id, focus)}
                   selected={link.id === selected}
@@ -350,6 +368,7 @@ export const LinksLayer = memo(function LinksLayer({
                   hoverId={trunk.id}
                   selectId={link.opens ?? link.id}
                   shape={shape}
+                  like={route}
                 />
               ))}
           </g>

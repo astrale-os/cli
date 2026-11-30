@@ -1000,6 +1000,17 @@ body[data-target-mode] .scene-canvas * {
   stroke-width: calc(1px * var(--stroke-unit));
   stroke-linejoin: round;
 }
+/* Inheritance says what a Class is, not what it is linked to: its dashed line and its open
+   head wear inheritance's own hue at rest too, a little softer than when lit. */
+/* (`:where`: no heavier than a lit or selected line's rules, which come after and win.) */
+.scene-link:where([data-inherits]) .scene-link-stroke[data-dashed] {
+  stroke: color-mix(in oklab, var(--link-tone) 78%, var(--color-canvas));
+  stroke-width: calc(1.25px * var(--stroke-unit));
+}
+.scene-link:where([data-inherits]) .scene-link-stroke[data-dashed] + .scene-link-arrow {
+  stroke: color-mix(in oklab, var(--link-tone) 78%, var(--color-canvas));
+  stroke-width: calc(1.25px * var(--stroke-unit));
+}
 .scene-link[data-emphasis='lit'] .scene-link-stroke,
 .scene-link:hover .scene-link-stroke {
   stroke: var(--link-tone);

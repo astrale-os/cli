@@ -37,6 +37,8 @@ import {
 } from './routes'
 
 export const LABEL_H = 16
+/** The room an end's count leaves at its end of the line, for the arrowhead. */
+const ARROW_ROOM = 14
 const LABEL_PAD_X = 6
 /** The restrict mark before an end's count: its glyph and the gap after it. */
 export const RESTRICT_W = 13
@@ -76,12 +78,14 @@ export function trunkLabel(scene: Scene, trunk: Trunk): string {
   return listed([...new Set(membersOf(scene, trunk).map((link) => link.label))].filter(Boolean))
 }
 
-/** The hue every member of a trunk says (a verb, a rule), when they all say the same one. */
+/**
+ * The hue every member of a trunk says (a verb, a rule), when they all say the same one. An
+ * "is a" line says inheritance's, at rest as lit.
+ */
 function verbOf(links: readonly SceneLink[]): SceneTone | undefined {
   const tone = links[0]?.tone
-  return tone && HUED_TONES.has(tone) && links.every((link) => link.tone === tone)
-    ? tone
-    : undefined
+  if (!tone || !links.every((link) => link.tone === tone)) return undefined
+  return HUED_TONES.has(tone) || links.every((link) => link.kind === 'extends') ? tone : undefined
 }
 
 /**
@@ -286,7 +290,7 @@ export function openLabels(
   ])
   // each member's own line, as drawn: beside the trunk's route, then bent like it
   const routes = new Map(
-    [...memberRoutes(trunk, laid)].map(([id, points]) => [id, shape.trace(points)]),
+    [...memberRoutes(trunk, laid)].map(([id, points]) => [id, shape.trace(points, laid)]),
   )
   const links = new Map(scene.links.map((link) => [link.id, link]))
   const requests: EdgeLabelRequest[] = []
@@ -353,7 +357,8 @@ export function openLabels(
           ? { ...size, width: size.width + (count ? RESTRICT_W : RESTRICT_W - 4) }
           : size,
         obstacles,
-        preferredDistance: 16,
+        // past the arrowhead, which a count never covers
+        preferredDistance: ARROW_ROOM + size.width / 2,
         maxPathDistance: Math.min(72, length / 2),
       })
     }

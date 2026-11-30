@@ -989,8 +989,9 @@ export function SceneCanvas({
               ? memberRoutes(trunk, route).get(id)
               : route
             : undefined
-        // a ribbon's curve is its line already; a route is read as the canvas draws it
-        const points = curve ?? (laid && lineShapeOf(placement).trace(laid))
+        // a ribbon's curve is its line already; a route is read as the canvas draws it, a
+        // member beside its trunk
+        const points = curve ?? (laid && lineShapeOf(placement).trace(laid, route))
         if (points) lines.set(id, points)
       }
       return spokenLabels(drawn, arranged, placement, lines, measureText, spoken)

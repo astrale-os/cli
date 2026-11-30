@@ -119,8 +119,13 @@ on either, from ⌘K, or from a comment is the same selection.
 Workspace: the last button of the canvas toolbar, or Settings → Appearance. The choice changes the
 drawing only. The same routes join the same cards, round the same boxes; relationships between the
 same two cards still share one line, a union end still meets its Classes at a junction, and a name
-still rides its line. Curved, a line of two bends is one S from port to port, and a bend beside a
-box is drawn tighter until it clears it. Behavior's ribbons are drawn one way.
+still rides its line. Curved, a line is the simplest curve that leaves and enters its cards the way
+its route does and passes through no card: one sweep from card to card where nothing stands in it;
+else a sweep led through the middle of one or two of the route's own runs; else the route itself,
+each bend as wide as the cards beside it allow. Behavior's ribbons are drawn one way.
+
+A directed line ends in an arrowhead its end's count never covers. An "is a" line is dashed and
+wears inheritance's own hue, a purple, at rest as when lit, with its name.
 
 **Workspace level** (no lens). One card per workspace Domain: its icon, its declared version, where
 it stands against its last Publication, the version bump its changes require, and its build state.
