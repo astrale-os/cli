@@ -126,13 +126,7 @@ export const BoxView = memo(function BoxView({
   const far = tier === 'far'
   const pill = box.kind === 'node' && box.node.shape === 'pill'
   const emblem = box.kind === 'node' ? box.node.emblem : undefined
-  const header = headerOf(
-    model,
-    far,
-    box.kind === 'group',
-    pill ? PILL.height : CARD.headerH,
-    emblem !== undefined,
-  )
+  const header = headerOf(model, far, pill ? PILL.height : CARD.headerH, emblem !== undefined)
   const open = box.kind === 'group' && box.open === true
   const icon = box.kind === 'node' ? box.node.icon : undefined
   const GlyphIcon = box.kind === 'group' ? Layers : icon?.glyph ? GLYPHS[icon.glyph] : BoxIcon
@@ -183,7 +177,7 @@ export const BoxView = memo(function BoxView({
               <ChevronRight className="h-3.5 w-3.5" />
             )}
           </button>
-        ) : far ? null : icon?.domain ? (
+        ) : icon?.domain ? (
           <DomainIcon
             origin={icon.domain.origin}
             {...(icon.domain.svg ? { svg: icon.domain.svg } : {})}
@@ -564,23 +558,26 @@ function Signs({ signs }: { signs: readonly SceneSign[] }) {
 const FAR_ZOOM = 1.6
 
 /**
- * From afar a card is its name — and the name of the frame it is drawn instead of — at one size
- * on every card (`FAR_ZOOM`, smaller only for a name the card cannot hold at it), then as many
- * counts as fit beside it. The header keeps its height: the card is the size the layout gave it.
+ * From afar a card is its icon and its name — and the name of the frame it is drawn instead of —
+ * at one size on every card (`FAR_ZOOM`, smaller only for a name the card cannot hold at it),
+ * then as many counts as fit beside it. The icon grows with the name: it is what tells a card
+ * from the others before its name is read. The header keeps its height: the card is the size the
+ * layout gave it.
  */
 function headerOf(
   model: BoxModel,
   far: boolean,
-  toggle: boolean,
   height: number,
   emblem: boolean,
 ): { style: CSSProperties; counts: number; emblem: boolean } {
   if (!far) return { style: { height }, counts: model.counts.length, emblem }
   // The zoom scales the header's padding with its text, so both are measured together.
   const room = model.width - CARD.border * 2
+  // a module's toggle stands where a card's icon does
   let used =
     CARD.padX * 2 +
-    (toggle ? CARD.icon + CARD.gap : 0) +
+    CARD.icon +
+    CARD.gap +
     measureText(model.title, 'title') +
     (model.frame ? 6 + measureText(model.frame, 'sublabel') : 0)
   // A card's first count is read at every zoom: the name grows only as far as leaves it room.

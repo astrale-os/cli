@@ -182,3 +182,28 @@ test('inheritance lines wear their own hue, and every arrowhead reads at its end
   expect(heads.length).toBeGreaterThan(3)
   for (const head of heads) expect(head).toBeGreaterThanOrEqual(8.9)
 })
+
+test('zoomed far out, a card keeps its icon, grown with its name', async ({ page }) => {
+  await openSchema(page)
+  const canvas = sceneCanvas(page)
+  const header = canvas.locator('.scene-box[data-box-id="class.Team"] .scene-box-header')
+  const near = await header.locator('svg').first().boundingBox()
+  for (let step = 0; step < 6; step += 1) {
+    if ((await canvas.getAttribute('data-tier')) === 'far') break
+    await page.getByRole('button', { name: 'Zoom out' }).click()
+  }
+  await expect(canvas).toHaveAttribute('data-tier', 'far')
+  // the icon is still drawn before the name, and both are larger than the zoom alone would leave
+  // them: the header is scaled up inside its card
+  await expect(header.locator('svg').first()).toBeVisible()
+  const zoom = Number(
+    await header.evaluate((element) => (element as HTMLElement).style.zoom || '1'),
+  )
+  expect(zoom).toBeGreaterThan(1)
+  const far = await header.locator('svg').first().boundingBox()
+  const scale = await canvas
+    .locator('.scene-world')
+    .evaluate((world) => new DOMMatrix(getComputedStyle(world).transform).a)
+  expect(far!.width / scale).toBeGreaterThan(16 * 1.05)
+  expect(near!.width).toBeGreaterThan(0)
+})
