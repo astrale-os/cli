@@ -37,6 +37,7 @@ import { GLYPH_COLOR, GLYPHS } from './glyphs'
 import { REGION_HEADER } from './layout'
 import { measureText } from './measure'
 import {
+  badgeWidth,
   type BoxModel,
   CARD,
   namesIn,
@@ -45,7 +46,7 @@ import {
   RULE,
   type RuleGroup,
 } from './metrics'
-import { TONE_CHIP, TONE_COLOR } from './tones'
+import { TONE_CHIP, TONE_COLOR, TONE_TEXT } from './tones'
 
 function Pin({ domainId, anchor, excerpt }: { domainId: string; anchor: string; excerpt: string }) {
   const kind = concreteAnchorKind(anchor)
@@ -616,16 +617,22 @@ export function EmblemMark({ emblem, className }: { emblem: SceneEmblem; classNa
   )
 }
 
-/** A card's badge: its label in its tone's chip colours, outlined where it is declared only. */
+/**
+ * A card's badge: its label in its tone's chip colours, outlined where it is declared only; a
+ * state, as a dot in its tone before its word.
+ */
 export function BadgeView({ badge }: { badge: SceneBadge }) {
+  const tone = badge.tone ?? 'muted'
   return (
     <span
       title={badge.title}
       data-badge={badge.label}
       data-badge-tone={badge.tone}
       data-outline={badge.outline || undefined}
-      className={cn('scene-box-badge', TONE_CHIP[badge.tone ?? 'muted'])}
+      data-dot={badge.dot || undefined}
+      className={cn('scene-box-badge', badge.dot ? TONE_TEXT[tone] : TONE_CHIP[tone])}
     >
+      {badge.dot && <span aria-hidden className="scene-box-badge-dot" />}
       {badge.label}
     </span>
   )
@@ -704,8 +711,7 @@ const REGION_HEADER_ROOM = 6 + 8 + 20 + 4 + 4
 /** Whether a region's marks fit on its header beside its name, as wide as the frame is. */
 function fitsBeside(group: SceneGroup, width: number): boolean {
   const marks = (group.badges ?? []).reduce(
-    (total, badge) =>
-      total + measureText(badge.label, 'badge') + CARD.badgePadX * 2 + CARD.badgeGap,
+    (total, badge) => total + badgeWidth(badge, measureText) + CARD.badgeGap,
     0,
   )
   return REGION_HEADER_ROOM + measureText(group.label, 'regionName') + marks <= width

@@ -41,6 +41,8 @@ export interface IndexGroupRow {
   collapsed: boolean
   /** the Domain's area it is listed under, on a Scene of several */
   area?: string
+  /** listed quieter (`SceneGroup.quiet`) */
+  quiet?: true
 }
 
 export interface IndexItemRow {
@@ -64,6 +66,8 @@ export interface IndexItemRow {
   matched?: string
   /** the Domain's area it is listed under, on a Scene of several */
   area?: string
+  /** listed under a quiet group (`SceneGroup.quiet`) */
+  quiet?: true
 }
 
 export type IndexRow = IndexAreaRow | IndexGroupRow | IndexItemRow
@@ -96,6 +100,7 @@ function listedItems(scene: Scene): IndexItemRow[] {
       type: 'item',
       id: entry.id,
       ...(entry.anchor ? { anchor: entry.anchor } : {}),
+      ...(entry.anchorDomain ? { anchorDomain: entry.anchorDomain } : {}),
       ...(entry.group ? { group: entry.group } : {}),
       kind: entry.kind,
       label: entry.label,
@@ -224,8 +229,12 @@ function grouped(
       ...(group.hue !== undefined ? { hue: group.hue } : {}),
       count: members.length,
       collapsed: shut,
+      ...(group.quiet ? { quiet: true as const } : {}),
     })
-    if (!shut) rows.push(...members)
+    if (!shut)
+      rows.push(
+        ...(group.quiet ? members.map((row) => ({ ...row, quiet: true as const })) : members),
+      )
   }
   rows.push(...items.filter((item) => !item.group || !known.has(item.group)))
   return rows

@@ -226,7 +226,7 @@ export function closedLabels(
   const requests: EdgeLabelRequest[] = []
   const texts = new Map<string, string>()
   const tones = new Map<string, SceneTone>()
-  const rest = atRest(faintLines(scene, arrangement))
+  const rest = atRest(faintLines(scene, arrangement), scene.linkNames !== 'focus')
   const shape = lineShapeOf(placement)
   for (const trunk of arrangement.trunks) {
     const laid = placement.routes.get(trunk.id)

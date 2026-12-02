@@ -42,9 +42,8 @@ const placement = gridPlacement(
 const faint = faintLines(scene, arrangement)
 const trunkOf = (id: string) => arrangement.linkPlace.get(id)!.trunk!
 const focusOn = (id: string): LineFocus => ({
+  ...atRest(faint),
   lit: neighbourhood(scene, arrangement, id),
-  asLit: new Set(),
-  faint,
 })
 
 /** Every name the canvas would place under `focus`: closed trunks' and open trunks' alike. */
@@ -107,5 +106,19 @@ describe('a line and its name read by one rule', () => {
     expect(onAb.map((label) => label.id)).not.toContain('ab2')
     expect(named(onAb)).toEqual(['ab_name'])
     expect(onAb.filter((label) => label.end).map((label) => label.id)).toEqual(['ab', 'ab'])
+  })
+
+  test('a map that names its lines on focus names none at rest, and those under the pointer', () => {
+    const quiet = atRest(faint, false)
+    expect(nameDrawn('bc', quiet)).toBe(false)
+    expect(nameDrawn(trunkOf('bc'), quiet)).toBe(false)
+    const pointed = { ...quiet, pointed: new Set(['bc', trunkOf('bc')]) }
+    expect(nameDrawn('bc', pointed)).toBe(true)
+    expect(nameDrawn('ab', pointed)).toBe(false)
+    expect(nameDrawn('ab', { ...focusOn('A'), namesAtRest: false })).toBe(true)
+    // the pointer never names a dimmed line beside a focus
+    expect(nameDrawn('bc', { ...focusOn('A'), namesAtRest: false, pointed: new Set(['bc']) })).toBe(
+      false,
+    )
   })
 })

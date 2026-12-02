@@ -31,6 +31,11 @@ export interface Scene {
    */
   trunkLabel?: 'count' | 'labels'
   /**
+   * When a link says its name: `rest` (the default), at rest as when lit; `focus`, only once lit
+   * or under the pointer, for a map whose lines say what they mean by their tone and dash.
+   */
+  linkNames?: 'rest' | 'focus'
+  /**
    * How links travel at rest. `routes` (the default): each link is drawn, bundled into a
    * trunk with the links between the same two ends, along orthogonal routes. `ribbons`: the
    * links between two boxes of different columns travel as one ribbon — a smooth band as
@@ -113,6 +118,8 @@ export interface SceneEntry {
   id: string
   /** The comment anchor, when it is not the id (`SceneNode.anchor`). */
   anchor?: string
+  /** The Domain a comment on the entry is filed under, when not the canvas's (`SceneNode`). */
+  anchorDomain?: string
   kind: string
   label: string
   /** Read after the label, quieter, e.g. `12 places`. */
@@ -345,6 +352,8 @@ export interface SceneBadge {
   near?: boolean
   /** Drawn as an outline: what would happen, as declared, not what is. */
   outline?: boolean
+  /** Drawn as a state: a dot in its tone before its word, no chip. */
+  dot?: boolean
 }
 
 export interface SceneRow {
@@ -512,6 +521,8 @@ export interface SceneGroup {
   label: string
   /** Its label is a phrase, read in its own case (`Owns or belongs to Project`), not a heading. */
   phrase?: true
+  /** Listed quieter in the Index: what stands beside the Scene's own rather than in it. */
+  quiet?: true
   /** The group's hue on the colour wheel. */
   hue?: number
   /**

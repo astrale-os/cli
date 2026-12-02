@@ -912,9 +912,17 @@ export function SceneCanvas({
   // How every line reads and which names are drawn, by one rule (`canvas/emphasis.ts`): the
   // lines a Scene of ribbons draws alone under the pointer read as lit.
   const faint = useMemo(() => (frame ? faintLines(frame.scene, frame.arrangement) : NONE), [frame])
+  // what the pointer opens: a trunk, its links, and the links it draws alone
+  const pointed = useMemo(() => {
+    const ids = new Set<string>(peek?.links ?? NONE)
+    for (const trunk of frame?.arrangement.trunks ?? [])
+      if (peek?.trunks.has(trunk.id)) for (const id of [trunk.id, ...trunk.links]) ids.add(id)
+    return ids
+  }, [frame, peek])
+  const namesAtRest = frame?.scene.linkNames !== 'focus'
   const lineFocus = useMemo<LineFocus>(
-    () => ({ lit, asLit: alone ? peekedLinks : NONE, faint }),
-    [alone, faint, lit, peekedLinks],
+    () => ({ lit, asLit: alone ? peekedLinks : NONE, faint, namesAtRest, pointed }),
+    [alone, faint, lit, namesAtRest, peekedLinks, pointed],
   )
   const headings = useMemo(
     () => (frame ? bandHeadings(frame.arrangement, frame.placement.boxes) : []),

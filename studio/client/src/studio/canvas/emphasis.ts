@@ -6,7 +6,8 @@
  * A line — a scene link, or the trunk several travel in — is lit when the focus lights it or
  * the pointer draws it as if lit; beside a focus, every other line is dimmed; with no focus,
  * it is at rest. A name is drawn only on a line that reads in full: never on a dimmed line, and
- * never on a hub's faint line (`ambient`) until it is lit. A name on a line drawn faint would
+ * never on a hub's faint line (`ambient`) until it is lit; in a Scene that names its lines only on
+ * focus (`Scene.linkNames`), never at rest but under the pointer. A name on a line drawn faint would
  * float over the cards the focus leaves lit, naming nothing the eye can follow; and a name
  * not drawn takes no room from one that is.
  */
@@ -28,11 +29,15 @@ export interface LineFocus {
   readonly asLit: ReadonlySet<string>
   /** the lines drawn faint at rest (`faintLines`) */
   readonly faint: ReadonlySet<string>
+  /** whether a line at rest says its name (`Scene.linkNames`); else only under the pointer */
+  readonly namesAtRest: boolean
+  /** the lines under the pointer: a trunk it opens, and its links */
+  readonly pointed: ReadonlySet<string>
 }
 
 /** The focus of a canvas where nothing is lit, nor under the pointer. */
-export function atRest(faint: ReadonlySet<string>): LineFocus {
-  return { lit: null, asLit: NONE, faint }
+export function atRest(faint: ReadonlySet<string>, namesAtRest = true): LineFocus {
+  return { lit: null, asLit: NONE, faint, namesAtRest, pointed: NONE }
 }
 
 /** How the line `id` reads: lit, dimmed beside the focus, or at rest. */
@@ -42,10 +47,15 @@ export function lineEmphasis(id: string, focus: LineFocus): Emphasis {
   return lit ? 'dim' : 'rest'
 }
 
-/** Whether the line `id` says its name: when it is lit, or at rest unless it is drawn faint. */
+/**
+ * Whether the line `id` says its name: when it is lit, or at rest unless it is drawn faint — and,
+ * where names wait for focus, only under the pointer.
+ */
 export function nameDrawn(id: string, focus: LineFocus): boolean {
   const emphasis = lineEmphasis(id, focus)
-  return emphasis === 'lit' || (emphasis === 'rest' && !focus.faint.has(id))
+  if (emphasis === 'lit') return true
+  if (emphasis === 'dim' || focus.faint.has(id)) return false
+  return focus.namesAtRest || focus.pointed.has(id)
 }
 
 /** The lines drawn faint at rest: links that reach a hub, and trunks of nothing else. */
