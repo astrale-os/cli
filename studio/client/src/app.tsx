@@ -55,6 +55,7 @@ import { loadDataLevel } from '@/studio/data/load'
 import { datasetName } from '@/studio/data/model'
 import { DATA_TAB_NAMES, type DataTab, isDataTab } from '@/studio/data/tabs'
 import { DataWait } from '@/studio/data/wait'
+import { DependencyBar } from '@/studio/dependencies/bar'
 import { isLensId, LENS_NAMES, type LensId } from '@/studio/lenses/keys'
 import { Reading, RemoteNotice } from '@/studio/workspace/remote'
 
@@ -669,11 +670,18 @@ export function App() {
                 />
               )
             ) : level === 'data' && scopedDomainId ? (
-              <DataRouter
-                domainId={scopedDomainId}
-                origin={originOf(domains, scopedDomainId)}
-                tab={dataTab}
-              />
+              <div className="flex h-full flex-col">
+                {/* the Data level lists a Domain's datasets from its sources; reading them
+                    takes its dependencies */}
+                <DependencyBar domainId={scopedDomainId} lead="Reading sources only" />
+                <div className="relative min-h-0 flex-1">
+                  <DataRouter
+                    domainId={scopedDomainId}
+                    origin={originOf(domains, scopedDomainId)}
+                    tab={dataTab}
+                  />
+                </div>
+              </div>
             ) : scopedDomainId ? (
               <SchemaRouter domainId={scopedDomainId} />
             ) : (

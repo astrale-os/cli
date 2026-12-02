@@ -150,11 +150,9 @@ test('only a bundle that holds a Schema seeds the baseline, and the first one st
     domainId: 'notes',
     renderFingerprint: 'sha-none',
     schemaMode: ir ? 'canonical-preview' : 'unavailable',
-    extractedBy: ir ? 'runtime-bun' : 'static-tsmorph-fallback',
-    depsInstalled: true,
     ir,
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
-    error: ir ? null : { message: 'schema failed to compile' },
+    error: ir ? null : { kind: 'source', message: 'schema failed to compile' },
     extractedAt: new Date().toISOString(),
   })
 

@@ -15,6 +15,7 @@ import type {
   HarnessModelCatalog,
   HarnessStatus,
 } from '@shared/contracts/agent'
+import type { InstallRun, InstallStart } from '@shared/contracts/dependencies'
 import type {
   FolderPick,
   RecentFolder,
@@ -173,6 +174,11 @@ export const api = {
   workspace: () => get<DomainSummary[]>('/api/workspace'),
   studioRuntime: () => get<StudioRuntime>('/api/workspace/runtime'),
   refreshWorkspace: () => post<{ refreshed: number }>('/api/workspace/refresh', {}),
+  /** The install runs of this Studio: the one under way at each install root, or its last. */
+  installRuns: () => get<InstallRun[]>('/api/workspace/install'),
+  /** Installs the dependencies of the Domains named, or of every one that needs it. */
+  installDependencies: (domainIds?: readonly string[]) =>
+    post<InstallStart>('/api/workspace/install', domainIds ? { domainIds } : {}),
   workspaceState: () => get<WorkspaceUiState>('/api/workspace/state'),
   /** `workspace`: the Workspace the page read its state from; another's is refused (409). */
   updateWorkspaceState: (
@@ -424,6 +430,7 @@ export const api = {
 
 export const qk = {
   workspace: ['workspace'] as const,
+  installs: ['installs'] as const,
   repository: ['repository'] as const,
   recentFolders: ['recent-folders'] as const,
   studioRuntime: ['studio-runtime'] as const,

@@ -4,18 +4,19 @@ import { expect, test } from 'bun:test'
 
 import { type StudioEventEffect, studioEventEffects } from './studio-events'
 
-const AGENT: StudioEventEffect[] = [
+const RECONNECT: StudioEventEffect[] = [
   { type: 'invalidate-agent' },
   { type: 'invalidate-agent-history' },
   { type: 'invalidate-chats' },
+  { type: 'invalidate-installs' },
 ]
 
 test('each event invalidates its own scope: domain, workspace, chats, or all on reconnect', () => {
   expect(studioEventEffects({ type: 'hello', domains: ['billing'] })).toEqual([
     { type: 'invalidate-domain', domainId: 'billing' },
-    ...AGENT,
+    ...RECONNECT,
   ])
-  expect(studioEventEffects({ type: 'hello', domains: [] })).toEqual(AGENT)
+  expect(studioEventEffects({ type: 'hello', domains: [] })).toEqual(RECONNECT)
   expect(
     studioEventEffects({ type: 'schema-diff', domainId: 'billing', renderFingerprint: 'r2' }),
   ).toEqual([{ type: 'invalidate-domain', domainId: 'billing' }, { type: 'invalidate-workspace' }])

@@ -12,6 +12,29 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+/** Where an island failed: finding the SDK, building the module graph, evaluating it, admitting it. */
+export type IslandStage = 'sdk' | 'build' | 'evaluate' | 'admit'
+
+/** One message of a failed build, where Bun placed it. */
+export interface BuildLog {
+  message: string
+  file?: string
+  line?: number
+  column?: number
+}
+
+/** A failure an island reports with where it happened, for the server to classify. */
+export class IslandError extends Error {
+  constructor(
+    message: string,
+    readonly stage: IslandStage,
+    readonly logs: readonly BuildLog[] = [],
+    options?: { cause?: unknown },
+  ) {
+    super(message, options)
+  }
+}
+
 /** The `@astrale-os/sdk` package a Domain reads: the nearest installed copy, from the Domain up. */
 export function installedSdkRoot(root: string): string | null {
   for (let directory = root; ; directory = dirname(directory)) {
@@ -24,7 +47,7 @@ export function installedSdkRoot(root: string): string | null {
 /** Resolve one `@astrale-os/sdk` export subpath from the Domain's own installed SDK. */
 export async function installedSdkExport(root: string, subpath: string): Promise<string> {
   const packageRoot = installedSdkRoot(root)
-  if (packageRoot === null) throw new Error(`Cannot find @astrale-os/sdk from ${root}`)
+  if (packageRoot === null) throw new IslandError(`Cannot find @astrale-os/sdk from ${root}`, 'sdk')
   const manifestPath = join(packageRoot, 'package.json')
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
     exports?: Record<string, string | { import?: string; default?: string; types?: string }>
@@ -35,20 +58,38 @@ export async function installedSdkExport(root: string, subpath: string): Promise
       ? exported
       : (exported?.import ?? exported?.default ?? exported?.types)
   if (target) return join(packageRoot, target)
-  throw new Error(`${manifestPath} does not export @astrale-os/sdk/${subpath.slice(2)}`)
+  throw new IslandError(
+    `${manifestPath} does not export @astrale-os/sdk/${subpath.slice(2)}`,
+    'sdk',
+  )
 }
 
-function buildFailure(cause: unknown): Error {
-  if (cause && typeof cause === 'object') {
-    const errors = (cause as { errors?: unknown[] }).errors
-    if (Array.isArray(errors) && errors.length > 0) {
-      const details = errors
-        .map((entry) => (entry instanceof Error ? entry.message : String(entry)))
-        .join('\n')
-      return new Error(details, { cause })
-    }
+/** A build message as Bun reports it: its text, and where it is when Bun knows. */
+function buildLog(entry: unknown): BuildLog {
+  const message =
+    entry instanceof Error || (typeof entry === 'object' && entry !== null && 'message' in entry)
+      ? String((entry as { message: unknown }).message)
+      : String(entry)
+  const position = (entry as { position?: { file?: unknown; line?: unknown; column?: unknown } })
+    ?.position
+  return {
+    message,
+    ...(typeof position?.file === 'string' && position.file ? { file: position.file } : {}),
+    ...(typeof position?.line === 'number' ? { line: position.line } : {}),
+    ...(typeof position?.column === 'number' ? { column: position.column } : {}),
   }
-  return cause instanceof Error ? cause : new Error(String(cause))
+}
+
+function logLine(log: BuildLog): string {
+  return `${log.file ? `${log.file}:${log.line ?? 0}:${log.column ?? 0}: ` : ''}${log.message}`
+}
+
+function buildFailure(cause: unknown, label: string): IslandError {
+  const errors = (cause as { errors?: unknown[] } | null)?.errors
+  const logs = Array.isArray(errors) && errors.length > 0 ? errors.map(buildLog) : [buildLog(cause)]
+  return new IslandError(logs.map(logLine).join('\n') || `${label} bundle failed`, 'build', logs, {
+    cause,
+  })
 }
 
 /**
@@ -78,20 +119,11 @@ export async function evaluateIsland(input: {
       format: 'cjs',
       packages: 'bundle',
     }).catch((cause: unknown) => {
-      throw buildFailure(cause)
+      throw buildFailure(cause, input.label)
     })
-    if (!built.success) {
-      const details = built.logs
-        .map((log) => {
-          const position = log.position
-          const location = position ? `${position.file}:${position.line}:${position.column}: ` : ''
-          return `${location}${log.message}`
-        })
-        .join('\n')
-      throw new Error(details || `${input.label} bundle failed`)
-    }
+    if (!built.success) throw buildFailure({ errors: built.logs }, input.label)
     const output = built.outputs.find((candidate) => candidate.kind === 'entry-point')
-    if (!output) throw new Error(`${input.label} bundle produced no entrypoint`)
+    if (!output) throw new IslandError(`${input.label} bundle produced no entrypoint`, 'build')
     const source = await output.text()
 
     process.chdir(input.projectRoot)
@@ -104,7 +136,14 @@ export async function evaluateIsland(input: {
       filename: string,
       directory: string,
     ) => void
-    factory(module.exports, require, module, output.path, dirname(output.path))
+    try {
+      factory(module.exports, require, module, output.path, dirname(output.path))
+    } catch (cause) {
+      const error = cause instanceof Error ? cause : new Error(String(cause))
+      throw Object.assign(new IslandError(error.message, 'evaluate', [], { cause }), {
+        stack: error.stack,
+      })
+    }
     const island = module.exports as {
       authored?: Record<string, unknown>
       sdk?: Record<string, unknown>
@@ -120,11 +159,19 @@ export async function evaluateIsland(input: {
   }
 }
 
-/** Every extractor answers on stdout, errors included, and never crashes the caller. */
+/**
+ * Every extractor answers on stdout, errors included, and never crashes the caller. A failure
+ * that is not an `IslandError` happened after the module was evaluated: reading what it exports.
+ */
 export function reportFailure(cause: unknown): never {
   const error = cause instanceof Error ? cause : new Error(String(cause))
+  const stage: IslandStage = error instanceof IslandError ? error.stage : 'admit'
+  const logs = error instanceof IslandError ? error.logs : []
   process.stdout.write(
-    JSON.stringify({ ok: false, error: { message: error.message, stack: error.stack ?? '' } }),
+    JSON.stringify({
+      ok: false,
+      error: { message: error.message, stack: error.stack ?? '', stage, logs },
+    }),
   )
   process.exit(0)
 }

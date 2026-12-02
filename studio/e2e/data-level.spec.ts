@@ -231,7 +231,7 @@ test('a dataset that stops loading while open says where and why, and comes back
     const body = (await response.json()) as StudioDatasets
     body.datasets = body.datasets.map((entry) =>
       entry.path === './tests/datasets/support-desk.ts'
-        ? { status: 'failed', path: entry.path, error: { message: failure } }
+        ? { status: 'failed', path: entry.path, error: { kind: 'source', message: failure } }
         : entry,
     )
     await route.fulfill({ response, json: body })

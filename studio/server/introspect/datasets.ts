@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
 import type {
+  ReadFailure,
   StudioCoreEdge,
   StudioCoreNode,
   StudioDataset,
@@ -19,9 +20,15 @@ import type {
 import type { DomainHandle } from '../domain/registry'
 
 import { parseClassRefKey, parseSchemaRefKey, schemaRefKey } from '../../shared/schema/identity'
-import { analyzeProjectConfig, depsInstalled } from '../domain/registry'
-import { asJsonArray, asJsonRecord, asString, asStringArray, parseJson } from '../json'
-import { runExtractorIsland } from './runtime'
+import {
+  dependencyState,
+  readableDependencies,
+  type ReadableDependencies,
+} from '../domain/dependencies'
+import { analyzeProjectConfig } from '../domain/registry'
+import { asJsonArray, asJsonRecord, asString, asStringArray } from '../json'
+import { dependencyFailure, studioFailure } from './read-failure'
+import { readIsland } from './runtime'
 
 const EXTRACTOR = new URL('./dataset-extractor.ts', import.meta.url).pathname
 
@@ -45,9 +52,7 @@ interface DatasetJson {
   references: Record<string, string>
 }
 
-type DatasetExtractResult =
-  | { ok: true; dataset: DatasetJson }
-  | { ok: false; error: { message: string } }
+type DatasetExtractResult = { ok: true; dataset: DatasetJson } | { ok: false; error: ReadFailure }
 
 /** The Dataset module coordinates `astrale.config.ts` declares through `defineProject`, in order. */
 function datasetReferences(handle: DomainHandle): readonly string[] {
@@ -121,39 +126,25 @@ export function decodeDatasetJson(value: unknown): DatasetJson | undefined {
 /** Spawn the Dataset extractor island for one module, from a neutral directory. */
 async function runtimeExtractDataset(
   modulePath: string,
-  domainDir: string,
+  dependencies: ReadableDependencies,
   timeoutMs = 60_000,
 ): Promise<DatasetExtractResult> {
-  try {
-    const { stdout: out, stderr } = await runExtractorIsland(
-      '__studio-datasets',
-      EXTRACTOR,
-      [modulePath, domainDir],
-      timeoutMs,
-    )
-    if (!out.trim()) {
-      return {
-        ok: false,
-        error: { message: stderr.trim() || 'dataset extractor produced no output' },
-      }
+  const read = await readIsland(
+    '__studio-datasets',
+    EXTRACTOR,
+    [modulePath, dependencies.domainRoot],
+    dependencies,
+    timeoutMs,
+  )
+  if (!read.ok) return { ok: false, error: read.failure }
+  const dataset = decodeDatasetJson(read.answer.dataset)
+  if (!dataset) {
+    return {
+      ok: false,
+      error: studioFailure('its Dataset reader answered an invalid Dataset envelope.'),
     }
-    const parsed = asJsonRecord(parseJson(out))
-    if (!parsed) return { ok: false, error: { message: 'dataset extractor produced invalid JSON' } }
-    if (parsed.ok !== true) {
-      const message = asString(asJsonRecord(parsed.error)?.message) ?? 'dataset extraction failed'
-      return { ok: false, error: { message } }
-    }
-    const dataset = decodeDatasetJson(parsed.dataset)
-    if (!dataset) {
-      return {
-        ok: false,
-        error: { message: 'dataset extractor produced an invalid Dataset envelope' },
-      }
-    }
-    return { ok: true, dataset }
-  } catch (e: unknown) {
-    return { ok: false, error: { message: String((e as Error)?.message ?? e) } }
   }
+  return { ok: true, dataset }
 }
 
 /** Local Class name for the Dataset's own Schema; the exact key for imported Classes. */
@@ -204,26 +195,23 @@ export async function buildDatasets(
 ): Promise<StudioDatasets> {
   const datasets: (StudioDataset | StudioDatasetFailure)[] = []
   const seen = new Map<string, string>()
-  const installed = depsInstalled(handle.root)
+  const state = dependencyState(handle.root)
+  const dependencies = readableDependencies(handle.root, state)
   for (const path of datasetReferences(handle)) {
     const absolute = resolve(dirname(handle.configFile), path)
     if (!existsSync(absolute)) {
       datasets.push({
         status: 'failed',
         path,
-        error: { message: `Dataset module not found at ${absolute}` },
+        error: { kind: 'source', message: `Dataset module not found at ${absolute}` },
       })
       continue
     }
-    if (!installed) {
-      datasets.push({
-        status: 'failed',
-        path,
-        error: { message: 'dependencies not installed — run `pnpm install` in the domain' },
-      })
+    if (!dependencies) {
+      datasets.push({ status: 'failed', path, error: dependencyFailure(state) })
       continue
     }
-    const extracted = await runtimeExtractDataset(absolute, handle.root, timeoutMs)
+    const extracted = await runtimeExtractDataset(absolute, dependencies, timeoutMs)
     if (!extracted.ok) {
       datasets.push({ status: 'failed', path, error: extracted.error })
       continue
@@ -233,7 +221,10 @@ export async function buildDatasets(
       datasets.push({
         status: 'failed',
         path,
-        error: { message: `Dataset id ${extracted.dataset.id} is already defined by ${previous}` },
+        error: {
+          kind: 'source',
+          message: `Dataset id ${extracted.dataset.id} is already defined by ${previous}`,
+        },
       })
       continue
     }

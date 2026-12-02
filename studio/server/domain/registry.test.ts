@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import { scanWorkspace } from '../workspace/scan'
 import {
   analyzeProjectConfig,
-  depsInstalled,
+  declaredOrigin,
   getDomain,
   isDomainDir,
   registerDomain,
@@ -269,10 +269,35 @@ test('an edit is seen on the very next analysis, even at the same size and mtime
   expect(resolveDomainEntry(root)).toBeNull()
 })
 
-test('dependencies count as installed only with the semantic SDK', () => {
-  const root = domainDir()
-  mkdirSync(join(root, 'node_modules/@astrale-os/kernel-core'), { recursive: true })
-  expect(depsInstalled(root)).toBe(false)
-  mkdirSync(join(root, 'node_modules/@astrale-os/sdk'), { recursive: true })
-  expect(depsInstalled(root)).toBe(true)
+test('reads the origin the Schema declares, through a local const and one re-export, else none', () => {
+  const originOf = (files: Record<string, string>) => {
+    const root = domainDir(files)
+    return declaredOrigin({ root, schemaIndex: join(root, 'schema/index.ts') })
+  }
+  const SCHEMA = `import { defineSchema } from '@astrale-os/sdk/schema'
+const origin = 'notes.astrale.ai'
+export const schema = defineSchema(origin, {})
+`
+  expect(originOf({ 'schema/index.ts': SCHEMA })).toBe('notes.astrale.ai')
+  expect(
+    originOf({
+      'schema/index.ts':
+        "export { schema } from './schema.js'\nexport { limits } from './limits.js'\n",
+      'schema/schema.ts': SCHEMA,
+      'schema/limits.ts': 'export const limits = {}\n',
+    }),
+  ).toBe('notes.astrale.ai')
+  // computed, or ambiguous: no answer rather than a wrong one
+  expect(
+    originOf({
+      'schema/index.ts': SCHEMA.replace("'notes.astrale.ai'", 'process.env.ORIGIN!'),
+    }),
+  ).toBeNull()
+  expect(
+    originOf({
+      'schema/index.ts': "export * from './a.js'\nexport * from './b.js'\n",
+      'schema/a.ts': SCHEMA,
+      'schema/b.ts': SCHEMA.replace('notes', 'issues'),
+    }),
+  ).toBeNull()
 })

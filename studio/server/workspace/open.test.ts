@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
+import type { DependencyState } from '../../shared/contracts/dependencies'
 import type { bootDomain } from '../domain/boot'
 
 import { releasePreparation, reserveRun } from '../agent/run/live-state'
@@ -51,6 +52,13 @@ function workspace(...domains: string[]): string {
   return root
 }
 
+const OK: DependencyState = {
+  status: 'ok',
+  installRoot: '/',
+  lockfile: '/pnpm-lock.yaml',
+  command: { cwd: '/', argv: ['pnpm', 'install', '--frozen-lockfile'] },
+}
+
 /** Booting, stood in for: which Domains came online, and which were stopped. */
 function booting() {
   const booted: string[] = []
@@ -59,7 +67,7 @@ function booting() {
     booted.push(handle.root)
     return {
       origin: handle.id,
-      depsInstalled: true,
+      dependencies: OK,
       renderFingerprint: 'sha-test',
       stop: () => stopped.push(handle.root),
     }
@@ -196,7 +204,7 @@ describe('opening another folder', () => {
     const slow = (async (handle) => {
       booted.push(handle.root)
       await new Promise<void>((resolve) => release.push(resolve))
-      return { origin: handle.id, depsInstalled: true, renderFingerprint: 'sha', stop: () => {} }
+      return { origin: handle.id, dependencies: OK, renderFingerprint: 'sha', stop: () => {} }
     }) as typeof bootDomain
     initWorkspaceRoot(shop)
     void indexDomains(resolveTarget(shop), slow)

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import type { DomainHandle } from '../domain/registry'
 
+import { readableDependencies } from '../domain/dependencies'
 import { buildBundle } from './bundle'
 import { renderFingerprintOf } from './hash'
 import { runtimeExtract } from './runtime'
@@ -58,7 +59,8 @@ function currentFixture(): DomainHandle {
 
 test('the authored SDK admits the Schema; the bundle carries its revision, Core and imports', async () => {
   const handle = currentFixture()
-  const extracted = await runtimeExtract(handle.schemaIndex, handle.root)
+  const extracted = await runtimeExtract(handle.schemaIndex, readableDependencies(handle.root)!)
+  if (!extracted.ok) throw new Error(extracted.failure.message)
   expect(extracted).toMatchObject({
     ok: true,
     schemaMode: 'canonical-admitted',
@@ -94,7 +96,11 @@ for (const [fixture, origin] of [
 ] as const) {
   test(`the browser ${fixture} is admitted by its actual installed SDK before serving Studio`, async () => {
     const root = join(import.meta.dir, '../../e2e', fixture)
-    const extracted = await runtimeExtract(join(root, 'schema/index.ts'), root)
+    const extracted = await runtimeExtract(
+      join(root, 'schema/index.ts'),
+      readableDependencies(root)!,
+    )
+    if (!extracted.ok) throw new Error(extracted.failure.message)
     expect(extracted).toMatchObject({
       ok: true,
       schemaMode: 'canonical-admitted',
@@ -104,3 +110,31 @@ for (const [fixture, origin] of [
     expect(extracted.revision).toMatch(/^sha256:[0-9a-f]{64}$/)
   })
 }
+
+test('an installed SDK that lacks what the Domain imports is a dependency failure, never raw text', async () => {
+  const handle = currentFixture()
+  // the Domain was written against a newer SDK than the one installed
+  writeFileSync(
+    handle.schemaIndex,
+    `import { defineSchema, domainIconFromTheFuture } from '@astrale-os/sdk/schema'
+export const schema = defineSchema('documents.runtime.test', { name: 'Test', icon: domainIconFromTheFuture })
+`,
+  )
+  const extracted = await runtimeExtract(handle.schemaIndex, readableDependencies(handle.root)!)
+  if (extracted.ok) throw new Error('the read should have failed')
+  expect(extracted.failure).toMatchObject({
+    kind: 'dependencies',
+    message:
+      'The installed @astrale-os/sdk does not export "domainIconFromTheFuture", which the Domain imports.',
+  })
+  expect(extracted.failure.details).toContain('No matching export')
+})
+
+test('a mistake in the Domain’s own sources is a source failure, placed in its file', async () => {
+  const handle = currentFixture()
+  writeFileSync(handle.schemaIndex, `export const schema = {\n  name: 'Test',,\n}\n`)
+  const extracted = await runtimeExtract(handle.schemaIndex, readableDependencies(handle.root)!)
+  if (extracted.ok) throw new Error('the read should have failed')
+  expect(extracted.failure).toMatchObject({ kind: 'source', file: 'schema/index.ts' })
+  expect(extracted.failure.message).toStartWith('schema/index.ts:2: ')
+})

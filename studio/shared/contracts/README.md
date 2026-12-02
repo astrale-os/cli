@@ -11,7 +11,9 @@ Client and server import each definition from its one semantic owner:
   compatibility, the registry's Domains, and Publish. It depends on `schema.ts` only.
 - `scenarios.ts` owns a dataset's Scenarios, as written below `.domain-studio/` and as
   their route writes them. It depends on nothing.
+- `dependencies.ts` owns a Domain's dependency state and the install runs that bring it in
+  line. It depends on nothing.
 - `../schema/identity.ts` owns pure canonical reference/key identity helpers.
 
-Allowed dependency direction is identity → schema → workspace → agent → runtime.
+Allowed dependency direction is identity, dependencies → schema → workspace → agent → runtime.
 Shared contracts never import server or client implementations.

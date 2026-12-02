@@ -4,7 +4,7 @@
  * imports `astrale.config.ts` or `domain.ts`: a Dataset module reaches the Schema
  * only, so a broken adapter or Runtime cannot take the demo data down with it.
  */
-import { evaluateIsland, installedSdkExport, reportFailure } from './island'
+import { evaluateIsland, installedSdkExport, IslandError, reportFailure } from './island'
 
 const modulePath = process.argv[2]
 const projectRoot = process.argv[3] ?? process.cwd()
@@ -20,8 +20,9 @@ async function main(): Promise<void> {
   try {
     sdkPath = await installedSdkExport(projectRoot, './testing')
   } catch (cause) {
-    throw new Error(
+    throw new IslandError(
       `${cause instanceof Error ? cause.message : String(cause)} — Datasets need an @astrale-os/sdk that exports ./testing; upgrade the domain's SDK.`,
+      'sdk',
     )
   }
   const island = await evaluateIsland({

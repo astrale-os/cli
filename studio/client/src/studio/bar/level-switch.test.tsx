@@ -20,7 +20,7 @@ const KERNEL = { id: KERNEL_DOMAIN_ID, origin: 'kernel.astrale.ai' }
 const SUPPORT: StudioDatasets['datasets'][number] = {
   status: 'failed',
   path: './tests/datasets/support.ts',
-  error: { message: 'Dataset module not found' },
+  error: { kind: 'source', message: 'Dataset module not found' },
 }
 
 /** The switch's two segments as they show at `level`, the Domain's datasets known. */

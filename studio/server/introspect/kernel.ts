@@ -7,43 +7,51 @@
 import { resolve } from 'node:path'
 
 import type { DomainAnatomy, StudioSchemaBundle } from '../../shared/contracts/schema'
+import type { ReadFailure } from '../../shared/contracts/schema'
 
 import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN } from '../../shared/contracts/workspace'
-import { allDomains, depsInstalled } from '../domain/registry'
+import { readableDependencies, type ReadableDependencies } from '../domain/dependencies'
+import { allDomains } from '../domain/registry'
 import { studioSettings } from '../state/settings'
 import { renderFingerprintOf } from './hash'
 import { runtimeExtract } from './runtime'
 import { introspectionScheduler } from './scheduler'
 
-/** A project able to supply the Kernel Schema: the root its SDK is installed under. */
-interface KernelSource {
-  readonly root: string
-}
-
-/** Studio's own checkout, used only when no workspace Domain has its dependencies installed. */
+/** Studio's own checkout, used only when no workspace Domain's dependencies can be read. */
 const STUDIO_ROOT = resolve(import.meta.dir, '..', '..')
 
 const bundles = new Map<string, Promise<StudioSchemaBundle>>()
 
-/** The workspace Domain whose SDK supplies the Kernel: the first one, by id, with deps installed. */
-function kernelSource(): KernelSource {
-  const domain = allDomains()
-    .filter((handle) => depsInstalled(handle.root))
-    .sort((left, right) => left.id.localeCompare(right.id))[0]
-  return { root: domain?.root ?? STUDIO_ROOT }
+/**
+ * The project whose SDK supplies the Kernel: the first workspace Domain, by id, whose dependencies
+ * can be read; Studio's own checkout when none can. Null when nothing can.
+ */
+function kernelSource(): ReadableDependencies | null {
+  const roots = [
+    ...allDomains()
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .map((handle) => handle.root),
+    STUDIO_ROOT,
+  ]
+  for (const root of roots) {
+    const dependencies = readableDependencies(root)
+    if (dependencies) return dependencies
+  }
+  return null
 }
 
 export function getKernelBundle(): Promise<StudioSchemaBundle> {
   const source = kernelSource()
-  const cached = bundles.get(source.root)
+  const key = source?.domainRoot ?? ''
+  const cached = bundles.get(key)
   if (cached) return cached
   const built = introspectionScheduler
     .schedule('kernel', 'reader', () => buildKernelBundle(source))
     .promise.catch((error: unknown) => {
-      bundles.delete(source.root)
+      bundles.delete(key)
       throw error
     })
-  bundles.set(source.root, built)
+  bundles.set(key, built)
   return built
 }
 
@@ -52,24 +60,29 @@ export function invalidateKernel(): void {
   bundles.clear()
 }
 
-async function buildKernelBundle(source: KernelSource): Promise<StudioSchemaBundle> {
-  if (!depsInstalled(source.root)) {
-    return unavailableBundle(
-      'install the dependencies of a Domain (`pnpm install`) so Studio can read the Kernel its SDK ships.',
-    )
+async function buildKernelBundle(source: ReadableDependencies | null): Promise<StudioSchemaBundle> {
+  if (source === null) {
+    return unavailableBundle({
+      kind: 'dependencies',
+      message:
+        'The Kernel Schema is read with a Domain’s SDK: install the dependencies of a Domain.',
+    })
   }
-  const result = await runtimeExtract('--kernel', source.root, studioSettings().introspectTimeoutMs)
-  if (!result.ok) return unavailableBundle(result.error?.message ?? 'extraction failed')
+  const result = await runtimeExtract('--kernel', source, studioSettings().introspectTimeoutMs)
+  if (!result.ok) {
+    return unavailableBundle({
+      ...result.failure,
+      message: `Kernel Schema unavailable: ${result.failure.message}`,
+    })
+  }
   const ir = result.ir
   return {
     domainId: KERNEL_DOMAIN_ID,
     renderFingerprint: renderFingerprintOf(result.root ?? ir),
     schemaMode: result.schemaMode,
     ...(result.revision === null ? {} : { schemaRevision: result.revision }),
-    extractedBy: 'runtime-bun',
-    depsInstalled: true,
     ir,
-    ...(result.root === null ? {} : { schemaRoot: result.root }),
+    schemaRoot: result.root,
     ...(result.closure === null ? {} : { schemaClosure: result.closure }),
     // The Kernel has no authored sources here: no handler links, no source spans.
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
@@ -78,16 +91,14 @@ async function buildKernelBundle(source: KernelSource): Promise<StudioSchemaBund
   }
 }
 
-function unavailableBundle(reason: string): StudioSchemaBundle {
+function unavailableBundle(failure: ReadFailure): StudioSchemaBundle {
   return {
     domainId: KERNEL_DOMAIN_ID,
-    renderFingerprint: renderFingerprintOf({ kernel: 'unavailable', reason }),
+    renderFingerprint: renderFingerprintOf({ kernel: 'unavailable', reason: failure.message }),
     schemaMode: 'unavailable',
-    extractedBy: 'runtime-bun',
-    depsInstalled: false,
     ir: null,
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
-    error: { message: `Kernel Schema unavailable: ${reason}` },
+    error: failure,
     extractedAt: new Date().toISOString(),
   }
 }

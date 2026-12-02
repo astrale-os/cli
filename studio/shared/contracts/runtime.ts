@@ -6,6 +6,7 @@
  */
 
 import type { AgentAccess, AgentContextUsage, AgentEvent, AgentRun } from './agent'
+import type { InstallRun } from './dependencies'
 
 export type IntrospectionPriority = 'reader' | 'background'
 export type IntrospectionPhase =
@@ -66,6 +67,10 @@ export type StudioEvent =
   | { type: 'agent-draft'; chatId: string; runId: string; id: string; offset: number; text: string }
   /** the agent reported how full its context window is, mid-turn */
   | { type: 'agent-context'; chatId: string; runId: string; context: AgentContextUsage }
+  /** An install started or ended at an install root: the run as it now stands. */
+  | { type: 'install'; run: InstallRun }
+  /** The lines an install running at `root` wrote since the last of these, oldest first. */
+  | { type: 'install-output'; root: string; lines: readonly string[] }
   | { type: 'hello'; domains: string[] }
   | { type: 'workspace'; domains: string[] }
   /** The Studio now reads another folder: nothing a page shows belongs to it any more. */

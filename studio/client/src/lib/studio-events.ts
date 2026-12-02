@@ -1,4 +1,5 @@
 import type { AgentContextUsage, AgentEvent, AgentRun } from '@shared/contracts/agent'
+import type { InstallRun } from '@shared/contracts/dependencies'
 import type { StudioEvent } from '@shared/contracts/runtime'
 
 import { useQueryClient } from '@tanstack/react-query'
@@ -9,12 +10,16 @@ import { scenariosWritten } from '@/studio/data/use-scenarios'
 import { useAgentLive } from './agent'
 import { qk } from './api'
 import { useInvalidateDomain } from './hooks'
+import { putInstallOutput, putInstallRun } from './installs'
 import { startAgainAtWorkspace } from './reopen'
 import { useEventStream } from './sse'
 
 export type StudioEventEffect =
   | { type: 'invalidate-domain'; domainId: string }
   | { type: 'invalidate-workspace' }
+  | { type: 'invalidate-installs' }
+  | { type: 'put-install-run'; run: InstallRun }
+  | { type: 'put-install-output'; root: string; lines: readonly string[] }
   /** the Studio reads another folder: the page starts again from its Workspace level */
   | { type: 'reopen' }
   | { type: 'invalidate-agent'; chatId?: string }
@@ -46,6 +51,7 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
         { type: 'invalidate-agent' },
         { type: 'invalidate-agent-history' },
         { type: 'invalidate-chats' },
+        { type: 'invalidate-installs' },
       ]
     case 'workspace':
       return [{ type: 'invalidate-workspace' }]
@@ -105,6 +111,10 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
       ]
     case 'datasets':
       return [{ type: 'invalidate-datasets', domainId: event.domainId }]
+    case 'install':
+      return [{ type: 'put-install-run', run: event.run }]
+    case 'install-output':
+      return [{ type: 'put-install-output', root: event.root, lines: event.lines }]
     case 'scenarios':
       return [{ type: 'read-scenarios', domainId: event.domainId, revisions: event.revisions }]
     case 'anatomy-diff':
@@ -139,6 +149,15 @@ export function useStudioEventSync(): void {
           case 'invalidate-workspace':
             void queryClient.invalidateQueries({ queryKey: qk.workspace })
             void queryClient.invalidateQueries({ queryKey: qk.repository })
+            break
+          case 'invalidate-installs':
+            void queryClient.invalidateQueries({ queryKey: qk.installs })
+            break
+          case 'put-install-run':
+            putInstallRun(queryClient, effect.run)
+            break
+          case 'put-install-output':
+            putInstallOutput(queryClient, effect.root, effect.lines)
             break
           case 'invalidate-agent':
             void queryClient.invalidateQueries({

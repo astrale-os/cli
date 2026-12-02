@@ -26,6 +26,8 @@ import { useSchemaDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { useUI } from '@/lib/store'
 import { isModuleRef } from '@/lib/targets'
+import { DependencyBar } from '@/studio/dependencies/bar'
+import { DependencySetup } from '@/studio/dependencies/setup'
 
 import type { Frame } from './canvas/frame'
 import type { Pins } from './canvas/pins'
@@ -518,7 +520,14 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
 
   return (
     <div className="flex h-full flex-col" data-testid="schema-level" data-lens={lens.id}>
-      <ErrorBanner messages={[...errors, ...(bundle?.error ? [bundle.error.message] : [])]} />
+      {/* a dependency failure has its own page, in place of the canvas: never the raw text */}
+      <ErrorBanner
+        messages={[
+          ...errors,
+          ...(bundle?.error && bundle.error.kind !== 'dependencies' ? [bundle.error.message] : []),
+        ]}
+      />
+      {bundle?.ir && <DependencyBar domainId={domainId} lead="Showing the Schema as last read" />}
       <div className="flex min-h-0 flex-1">
         <IndexRail
           // The Index lists what the lens draws at rest: the boxes a focus adds come and go
@@ -545,6 +554,8 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
                 }
               />
             )
+          ) : !bundle.ir && bundle.error?.kind === 'dependencies' ? (
+            <DependencySetup domainId={domainId} failure={bundle.error} />
           ) : !bundle.ir ? (
             <CanvasStatus title="No compiled schema available." />
           ) : !arrangementRead ? null : scene && arrangement && shown ? (

@@ -16,6 +16,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import type { WorkspaceOpen } from '../../shared/contracts/repository'
 import type { DomainHandle } from '../domain/registry'
 
+import { commandLine, needsInstall, NEEDS_INSTALL_WORDS } from '../../shared/contracts/dependencies'
 import { anyRunActive } from '../agent/run/live-state'
 import { broadcast } from '../api/sse'
 import { bootDomain } from '../domain/boot'
@@ -60,13 +61,14 @@ export function indexDomains(
   const worker = async (): Promise<void> => {
     for (let h = stopped ? undefined : queue.shift(); h; h = stopped ? undefined : queue.shift()) {
       try {
-        const { origin, depsInstalled, renderFingerprint, stop } = await boot(h, {
+        const { origin, dependencies, renderFingerprint, stop } = await boot(h, {
           background: true,
         })
         stoppers.set(h.id, stop)
-        console.log(
-          `    ${progress()}  ${origin}${depsInstalled ? '' : ' [deps not installed — static fallback]'}`,
-        )
+        const note = needsInstall(dependencies)
+          ? ` [dependencies ${NEEDS_INSTALL_WORDS[dependencies.status]}: ${commandLine(dependencies.command)}]`
+          : ''
+        console.log(`    ${progress()}  ${origin}${note}`)
         broadcast({ type: 'schema-diff', domainId: h.id, renderFingerprint })
       } catch (error) {
         failed++

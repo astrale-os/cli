@@ -84,7 +84,6 @@ function admittedRevision(bundle: StudioSchemaBundle | null): SchemaRevision | n
 
 function revisionErrorOf(bundle: StudioSchemaBundle | null): string {
   if (bundle === null || bundle.error) return unreadSchemaReason(bundle)
-  if (!bundle.depsInstalled) return "The Domain's dependencies are not installed."
   if (bundle.schemaMode === 'canonical-preview') {
     return "The Domain's installed SDK does not admit its current Schema."
   }

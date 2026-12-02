@@ -53,8 +53,6 @@ function entry(mutate: (bundle: Record<string, any>) => void = () => {}): Record
     renderFingerprint: 'render-hash',
     schemaMode: 'canonical-admitted',
     schemaRevision: `sha256:${'a'.repeat(64)}`,
-    extractedBy: 'runtime-bun',
-    depsInstalled: true,
     ir,
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
     schemaRoot: { format: 'astrale.dsl', version: 'v1', origin: 'notes.example.dev' },
@@ -83,6 +81,8 @@ test('a persisted bundle is admitted by its known structure, and refused when co
       bundle.schemaClosure = []
     },
     (bundle: Record<string, any>) => delete bundle.schemaRevision,
+    (bundle: Record<string, any>) => (bundle.error = { message: 'no kind' }),
+    (bundle: Record<string, any>) => (bundle.error = { kind: 'compiler', message: 'unknown' }),
     (bundle: Record<string, any>) => (bundle.schemaRevision = 'sha256:not-a-revision'),
     (bundle: Record<string, any>) => (bundle.ir.classes = { Broken: null }),
     (bundle: Record<string, any>) => (bundle.overlay.handlerLinks = [{ owner: 'Thing' }]),
@@ -153,13 +153,14 @@ const effect: DefinitionEffect = {
 }
 
 test('a failed bundle stands briefly, then asks to be retried; a good one stands for good', () => {
-  const failed = (extractedAt: string, error: StudioSchemaBundle['error'] = { message: 'x' }) =>
+  const failed = (
+    extractedAt: string,
+    error: StudioSchemaBundle['error'] = { kind: 'source', message: 'x' },
+  ) =>
     ({
       domainId: 'notes',
       renderFingerprint: 'sha-none',
       schemaMode: 'unavailable',
-      extractedBy: 'static-tsmorph-fallback',
-      depsInstalled: true,
       ir: null,
       overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
       error,

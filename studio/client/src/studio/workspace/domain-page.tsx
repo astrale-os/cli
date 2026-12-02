@@ -18,6 +18,7 @@ import type { FactName } from './use-facts'
 
 import { BadgeView } from '../canvas/parts'
 import { TONE_TEXT } from '../canvas/tones'
+import { DependencyCallout } from '../dependencies/bar'
 import { Disclosure, Empty, Fact, Fold, Meta, Page, Section } from '../inspector/parts'
 import { sinceLine } from '../repository/words'
 import { originOf, valueOf } from './facts'
@@ -277,12 +278,7 @@ function LocalStanding({ domain }: { domain: DomainFacts }) {
           ? `Declares ${local.declared} in package.json: the version a Publish gives the release.`
           : 'package.json declares no version: a Publish needs one.'}
       </p>
-      {!domain.summary.depsInstalled && (
-        <Callout>
-          Its dependencies are not installed: its SDK cannot judge its Schema. Install them, then
-          read again.
-        </Callout>
-      )}
+      <DependencyCallout domainId={domain.summary.id} />
       {local.revision === null && (
         <Callout>
           The Schema revision is unknown:{' '}

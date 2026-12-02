@@ -6,10 +6,10 @@
  * Flow: validate the slug → `create-astrale-domain <slug> --yes` in the
  * workspace root (the managed `astrale` adapter is its default; the scaffold
  * names no instance, the operator picks one when installing the URL a deploy
- * prints) → `pnpm install` in the new dir so the domain is fully
- * introspectable + deployable → register + (re)boot it (the live watcher may
- * have already booted a deps-less static fallback while we were installing; we
- * stop that and boot fresh) → warm its bundle. The caller broadcasts the
+ * prints) → its first `pnpm install`, through the Studio's install runner, which
+ * writes the lockfile every later install keeps → register + (re)boot it (the live
+ * watcher may have already booted it, with its dependencies missing, while we were
+ * installing; we stop that and boot fresh) → warm its bundle. The caller broadcasts the
  * `workspace` event so every client refetches the domain list.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -17,6 +17,7 @@ import { join } from 'node:path'
 
 import { SCAFFOLDER } from '../../../src/lib/scaffolder'
 import { bootDomain } from '../domain/boot'
+import { runInstall } from '../domain/install'
 import { registerDomain } from '../domain/registry'
 import { findSchemaDefinition } from '../introspect/anatomy/schema-definition'
 import { getBundle } from '../introspect/cache'
@@ -35,9 +36,8 @@ interface CreateDomainResult {
   output: string
 }
 
-/** How long the scaffold may take, and the install after it; past either, its process group ends. */
+/** How long the scaffold may take; past it, its process group ends. */
 const SCAFFOLD_TIMEOUT_MS = 5 * 60_000
-const INSTALL_TIMEOUT_MS = 10 * 60_000
 
 /** One step of the flow, through the Studio's runner: its exit code and both streams. */
 async function run(
@@ -92,10 +92,15 @@ export async function createDomain(rawName: string): Promise<CreateDomainResult>
   //     origin is `<name>.example.dev` until someone — or the agent — sets the real one).
   annotateOrigin(dir, scaffolded.schemaDirName)
 
-  // 2. Install deps so the domain is fully introspectable + deployable. Best-effort:
-  //    a scaffolded-but-uninstalled domain still loads (static fallback), so a failed
-  //    install is a soft warning, not a hard failure.
-  const install = await run(['pnpm', 'install'], dir, INSTALL_TIMEOUT_MS)
+  // 2. The Domain's first install, which writes its lockfile (every later one is frozen to it).
+  //    Best-effort: a Domain whose install failed still opens, and says what its dependencies
+  //    need, so a failed install is a soft warning, not a hard failure.
+  const lines: string[] = []
+  const failed = await runInstall(
+    { cwd: dir, argv: ['pnpm', 'install'] },
+    { onLine: (line) => lines.push(line) },
+  )
+  const install = { output: [...lines, ...(failed ? [failed.message] : [])].join('\n') }
 
   // 3. Register + boot with deps present. The live watcher may have already booted a
   //    deps-less fallback for this dir mid-install — stop it and boot fresh.
