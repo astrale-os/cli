@@ -57,6 +57,12 @@ export function WorkspacePage({
   const asks = asksOf(domains)
   const { data: repository } = useRepository()
   const unjudged = domains.filter((domain) => !judged.has(domain.summary.id)).length
+  // "nothing asks" is said once every fact is read, never while one is still on its way
+  const reading = domains.some((domain) =>
+    [domain.local, domain.standing, domain.dependencies, domain.changes, domain.compatibility].some(
+      (fact) => fact.status === 'loading',
+    ),
+  )
   const origins = new Set(domains.map(originOf))
   const undrawn = domains.slice(MAP_DOMAIN_BUDGET)
   return (
@@ -94,7 +100,8 @@ export function WorkspacePage({
         <AsksSection asks={asks} onSelect={onSelect} onReadAgain={onReadAgain} />
       ) : (
         domains.length > 0 &&
-        unjudged === 0 && (
+        unjudged === 0 &&
+        !reading && (
           <p className="text-[13px] text-muted-foreground" data-workspace-quiet="">
             Nothing asks for action.
           </p>

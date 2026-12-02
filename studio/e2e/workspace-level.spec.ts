@@ -144,6 +144,8 @@ test('each Domain is drawn by its own icon, on the map and in the Index', async 
   await expect(
     indexRow(page, `domain:${FIXTURE_ID}`).locator('[data-domain-icon="none"]'),
   ).toHaveCount(1)
+  // a read still in flight when the test ends is no failure of it
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
 test('the Project map keeps its arrangement on this machine, for a reload and another browser', async ({
@@ -359,7 +361,8 @@ test('a dependency warns only of versions above the one built against, in the wa
       },
     ],
   }
-  await page.route('**/api/domain/*/versions/compatibility*', (route) =>
+  // Crm's alone: Ops is read as it is, so the cause is Crm's alone too
+  await page.route(`**/api/domain/${FIXTURE_ID}/versions/compatibility*`, (route) =>
     route.fulfill({ json: matrix }),
   )
   await openWorkspace(page)
