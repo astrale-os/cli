@@ -1,7 +1,7 @@
 # Domain Studio
 
 Domain Studio is a local web application for reading and changing Astrale Domains. It reads a
-workspace's Domains from their sources, and any published version of a Domain from the registry,
+Project's Domains from their sources, and any published version of a Domain from the registry,
 and draws each one at three levels through four lenses. A comment or a question can be attached
 to anything it draws; a local Claude Code or Codex agent, run under your own login, reads those
 threads, edits the Domain on disk and answers in place.
@@ -13,7 +13,7 @@ threads, edits the Domain on disk and answers in place.
   `same-origin` or `none` (under `--dev` also `same-site` from the Vite origin); anything else is
   refused (403) on every method. A client with neither header passes on `Host` alone.
 - What a Domain id names is read in one place (`domainAddressOf` in
-  `shared/contracts/workspace.ts`): a workspace Domain, the Kernel, a Publication, or nothing. A
+  `shared/contracts/workspace.ts`): a Project Domain, the Kernel, a Publication, or nothing. A
   Publication and the Kernel are read-only everywhere in the Studio; the server refuses their
   writes in one place (403), all but the reader's own arrangement, and every request to an id that
   names nothing (404). A Publication is arranged only once this Studio has opened it: the write
@@ -35,7 +35,7 @@ The Studio lives in the CLI repository (`cli/studio`) and is launched by `astral
 ```bash
 astrale studio                 # start the Studio on the current directory and print its URL
 astrale studio --open          # …and open it in a browser
-astrale studio ./my-domain     # a workspace, a Domain directory or an astrale.config.ts
+astrale studio ./my-domain     # a Project, a Domain directory or an astrale.config.ts
 astrale studio --harness codex # lock this process to one agent harness
 astrale studio --port 4400     # an exact port: used as given, or an error if busy
 ```
@@ -55,8 +55,8 @@ drawn.
 
 ## Levels, lenses and tabs
 
-The Studio reads at three levels. The breadcrumb in the header (Workspace › Domain) opens the
-Workspace or another Domain; the **Schema | Data** switch beside it chooses whether the Domain's
+The Studio reads at three levels. The breadcrumb in the header (Project › Domain) opens the
+Project or another Domain; the **Schema | Data** switch beside it chooses whether the Domain's
 Schema or one of its datasets is read (`S` and `D`, or ⌘K). The switch is a mode, drawn as one:
 the level read is filled in its own colour.
 
@@ -83,7 +83,7 @@ versioned; on Structure, every other Domain drawn stands in an area of its own b
 
 The header's top-left says where the Studio reads, one meaning per element:
 
-- **Home**, the Astrale symbol, opens the Workspace overview; it is lit when that is what is on
+- **Home**, the Astrale symbol, opens the Project overview; it is lit when that is what is on
   screen.
 - **The folder** crumb names the repository read (a linked worktree by its repository, a folder
   that is no repository by its own name), quietly, since it rarely changes. Opened, a menu as an
@@ -103,7 +103,7 @@ main — shop`), so several Studios open on the working trees of one repository 
 
 **Opening another folder** (chosen under the folder crumb, or another working tree under the checkout crumb)
 points the running Studio at that folder: its Domains replace the ones read, the watcher follows,
-and the page starts again from its Workspace level. A Domain both folders hold stays as it is. It
+and the page starts again from its Project level. A Domain both folders hold stays as it is. It
 is refused, with nothing changed, for a path that holds no Domain, and while an agent turn or a
 Publish is running in the folder being left. The Studio's own state is kept per folder, so each
 one comes back as it was left. The dialog and the file manager open on the machine the server
@@ -123,11 +123,11 @@ Schema only reaches is one tidy column or row of the Classes reached, on the sid
 are shortest; a junction that leads into another Domain stands just outside that Domain's frame;
 and the whole is turned the way a landscape pane reads it larger. The same Schema is always laid
 out the same way, and a card the reader placed stays where it was put. A Scene that leads its
-links — the Workspace map, a dataset — is laid out in layers along them, and Behavior and Views in
+links — the Project map, a dataset — is laid out in layers along them, and Behavior and Views in
 their columns.
 
 **Lines** are drawn curved or with right angles, as the reader chooses for every canvas of the
-Workspace: the last button of the canvas toolbar, or Settings → Appearance. The choice changes the
+Project: the last button of the canvas toolbar, or Settings → Appearance. The choice changes the
 drawing only. The same routes join the same cards, round the same boxes; relationships between the
 same two cards still share one line, a union end still meets its Classes at a junction, and a name
 still rides its line. Curved, a line is the simplest curve that leaves and enters its cards the way
@@ -138,16 +138,30 @@ each bend as wide as the cards beside it allow. Behavior's ribbons are drawn one
 A directed line ends in an arrowhead its end's count never covers. An "is a" line is dashed and
 wears inheritance's own hue, a purple, at rest as when lit, with its name.
 
-**Workspace level** (no lens). One card per workspace Domain: its icon, its declared version, where
-it stands against its last Publication, the version bump its changes require, and its build state.
-Each dependency is a link labelled with the version built against and how it holds against the
-dependency's Publications above that one; a dependency outside the workspace (the Kernel, Shell) is
-a quieter card. The panel reads the Workspace, a Domain, a dependency link or an outside Domain, and starts a
-Publish. Every fact read from the registry keeps its own state: one that cannot be read is marked,
-and nothing else is blanked.
+**Project level** (no lens; `workspace` in code and in its address). It reads at a glance and says
+more only where the reader asks:
+
+- **The Index** lists the Project's Domains, each by its icon, name and version, then, quieter, the
+  Domains outside the Project they depend on (the Kernel, Shell). It lists no line.
+- **The map** draws one card per Project Domain: its icon, its declared version and its state as a
+  dot and a word or two (`behind`, `needs 0.10.0`, `unjudged`, `signed out`), whose sentence is
+  read on hover or once the card is selected. Each dependency is a line in its verdict's tone,
+  dashed while not judged. At rest a line says nothing: its words, the versions built against and
+  the verdict, are drawn on a selected Domain's lines and on the line under the pointer. A
+  dependency outside the Project is a quieter card in its own area. No revision or commit hash is
+  drawn: they are read on a Domain's or a dependency's page.
+- **The panel** reads the Project, a Domain, a dependency link or an outside Domain, and starts a
+  Publish. On the Project it lists what asks for action, one row per cause: its Domains' icons,
+  a Domain's name or a count, and the state in a word or two (`7 Domains · registry unreachable`).
+  Opened, a row says its sentence, what ends it, the command to copy, the reason and code the
+  registry or the platform gave, **Read again**, and each Domain it concerns, selected on the map
+  at a click. The registry and the folder's working trees are folded until opened.
+
+Every fact read from the registry keeps its own state: one that cannot be read is marked, and
+nothing else is blanked.
 
 A Domain is drawn by the icon its Schema declares, on its card, in the Index and in the panel: a
-workspace Domain's own, a Domain outside the workspace by what a dependent's Schema holds of it, a
+Project Domain's own, a Domain outside the Project by what a dependent's Schema holds of it, a
 filler for one that declares none, the Kernel by its own mark.
 
 A dependency's verdict counts the versions above the one the Domain is built against: `holds on all
@@ -158,14 +172,16 @@ revision built against, nothing places the Domain among the versions, and the ne
 new binding would choose, is judged alone (`holds on the newest`).
 
 The Kernel has no Publications: its Schema ships with the SDK a Domain is built with. The registry
-is never asked about it; its card says so, its links carry only the Kernel Schema revision each
-Domain is built against, and no version of it is judged.
+is never asked about it; its links carry no words (the Kernel Schema revision each Domain is built
+against is read on the link's page), and no version of it is judged.
 
 A Project that declares no Environment has nothing to publish, and the platform judges no changes
 of it: its card reads `publishes to: no Environment`, its Changes section says so, and it is not
 listed among what asks for action.
 
-The Workspace page opens on its **Folder**: the folder's and the checkout's readings together.
+The Project page opens on its **Folder**: its path, the branch checked out against its upstream, and
+what is uncommitted. The commit is the branch's title; the repository's working trees are folded
+under their count.
 
 In a repository, a Domain's standing on its page opens on one line: its last published version, the commits
 made since that touch its folder, and whether something there is uncommitted — `0.8.4 + 3 commits
@@ -183,7 +199,7 @@ no commit counts none.
 | Views | A View page by page. The View is a card, the door: how it is built, where it mounts, the entrypoint marked, and where its sources do not back it (no code found, code not read). Each page its frontend's router declares is a card after it: what its code calls it, its path, the Classes it reads and what it can do, by the Class it does it to. A link the code writes is a line to the page it leads to, with the words on it. The canvas reads in columns by how many clicks a page is from the one the View opens on; a page no link read leads to stands last. A layout stands with the View and says how many pages it frames. A View whose frontend declares no route is one card, which says so. |
 
 The **Domains** control of the Structure canvas lists the open Domain, every other Domain of the
-Workspace and each Domain outside it the open one depends on (the Kernel, Shell). Each other
+Project and each Domain outside it the open one depends on (the Kernel, Shell). Each other
 Domain is drawn one of three ways:
 
 - **Hidden**: none of its Classes; each relationship that reaches it ends on one card for it.
@@ -191,7 +207,7 @@ Domain is drawn one of three ways:
   quiet, in that Domain's own area — outside the open Domain's, one per Domain however many
   Domains reach it, named with the Domain's icon (the Kernel's own mark for the Kernel).
 - **Whole**: every Class it declares, in an area of its own beside the open Domain's. Only a
-  Domain whose Schema the Studio reads (a Workspace Domain, the Kernel) can be drawn whole: the
+  Domain whose Schema the Studio reads (a Project Domain, the Kernel) can be drawn whole: the
   Classes the open Domain imports never stand in for one.
 
 Each Domain drawn whole is a framed area named with its version, its modules framed inside it, laid
@@ -266,11 +282,11 @@ keeps at most 500 Scenarios (`SCENARIO_LIMITS` in `shared/contracts/scenarios.ts
 
 ## Publications
 
-Any published version of a Domain opens at `/publication/<origin>/<version>`, from the Workspace
+Any published version of a Domain opens at `/publication/<origin>/<version>`, from the Project
 level or by address. The CLI reads the registry's index and downloads and verifies the release's
-bundle; the Studio decodes it with an installed `@astrale-os/sdk` (the workspace Domain of that
-origin, else the workspace's newest installed SDK) and projects it into the same render IR as a
-workspace Domain.
+bundle; the Studio decodes it with an installed `@astrale-os/sdk` (the Project Domain of that
+origin, else the Project's newest installed SDK) and projects it into the same render IR as a
+Project Domain.
 
 - It is read-only: it takes no comment, import request or agent edit, and every surface that would
   write says so in place. Ask answers from its Schema. That an Ask about a Publication or the
@@ -292,7 +308,7 @@ workspace Domain.
 The Kernel (`@kernel`) is read-only like a Publication. Its Classes come onto a Schema's canvas
 where that Schema builds on them, quiet, and read in the Inspector like any other, the parents no
 relationship end accepts included. The Studio reads the
-Kernel Schema shipped by a workspace Domain's installed `@astrale-os/sdk`, through the same
+Kernel Schema shipped by a Project Domain's installed `@astrale-os/sdk`, through the same
 extractor island as an authored Schema, so it is the Kernel that Domain is built against.
 
 ## Addresses
@@ -301,11 +317,11 @@ The URL names the place, so a reload, a pasted link, Back and Forward land where
 
 | Address | Place |
 | --- | --- |
-| `/workspace` | The Workspace level. `?domain=<id>`, `?origin=<origin>` or `?domain=<id>&dependency=<alias>` names the map's selection. |
-| `/domain/<id>?lens=<lens>&select=<ref>` | A workspace Domain's Schema. |
+| `/workspace` | The Project level. `?domain=<id>`, `?origin=<origin>` or `?domain=<id>&dependency=<alias>` names the map's selection. |
+| `/domain/<id>?lens=<lens>&select=<ref>` | A Project Domain's Schema. |
 | `/domain/<id>/data?dataset=<path>&tab=<tab>&select=<id>&as=<identity>&verdict=<id>&scenario=<id>&step=<id>` | The Data level. Without `dataset`, the Domain's Datasets page. The retired `/domain/<id>/tests?dataset=<path>` lands here, on the same dataset under Access, and says so. |
 | `/publication/<origin>/<version>?lens=<lens>&select=<ref>` | One Publication, read-only. |
-| `/` | No place: the Workspace's saved UI state decides. |
+| `/` | No place: the Project's saved UI state decides. |
 
 `<lens>` is `structure`, `behavior`, `rules` or `views`; `<tab>` is `query`, `access` or
 `scenarios`. A part of an address that names nothing is reported, and the rest still opens.
@@ -329,7 +345,7 @@ The work panel docks at the bottom (the default), left or right, and holds two t
 | **Agent** | The chat tabs and the selected conversation. Each tab is its own conversation, agent and model. Documents dropped in join the Domain's `.domain-studio/context/docs/`, and every turn lists them by path. |
 | **Comments** | Open threads; opening one takes the canvas to what it points at. Resolved threads are hidden. |
 
-A workspace holds several conversations at once. Each tab keeps its own transcript, model,
+A Project holds several conversations at once. Each tab keeps its own transcript, model,
 harness-native session id and running turn, persisted under `$ASTRALE_HOME/studio/agent/`: two tabs
 can work at the same time, and both survive a restart.
 
@@ -350,8 +366,8 @@ for the model in use: Claude ends at Max plus the Studio's Ultracode, Codex goes
 model without reasoning (Haiku) shows no meter. Left untouched, it runs the level the agent's own
 configuration sets; a fork to the other agent carries the level to its nearest rung there.
 
-**New domain**, on the Workspace page, opens one composer: a name and a first message. Sending runs
-`create-astrale-domain <name> --yes` through `npx` in the workspace root (at `SCAFFOLDER_RANGE` in
+**New domain**, on the Project page, opens one composer: a name and a first message. Sending runs
+`create-astrale-domain <name> --yes` through `npx` in the Project root (at `SCAFFOLDER_RANGE` in
 the CLI's `src/lib/scaffolder.ts`; the scaffold names no instance), then `pnpm install` in the new
 Domain, stages the attached files into its `.domain-studio/context/docs/`, and opens its first turn
 with the message as the Domain's creation brief. A name alone does not send. A refusal (a taken
@@ -483,8 +499,8 @@ The Studio home is `$ASTRALE_HOME/studio/` (`~/.astrale/studio/` by default):
 | --- | --- |
 | `settings.json` | Studio settings. |
 | `harness-gateway.json` | The model-gateway configuration, mode `0600`. |
-| `agent/` | Chats, transcripts, attachments and session ids, for every workspace. |
-| `workspaces/<name>-<hash>/` | One workspace's UI state (`ui.json`), the Workspace map's arrangement (`layout.json`) and its active chat. |
+| `agent/` | Chats, transcripts, attachments and session ids, for every Project. |
+| `workspaces/<name>-<hash>/` | One Project's UI state (`ui.json`), the Project map's arrangement (`layout.json`) and its active chat. |
 | `kernel/` | The Kernel canvas's arrangement. |
 | `publications/<origin>/` | A Publication's canvas arrangement. |
 
@@ -525,7 +541,7 @@ client/src/
 
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
 introspection results), `workspace.ts` (persisted and workspace state), `agent.ts` (the agent
-protocol), `runtime.ts` (runtime configuration, events), `repository.ts` (the Workspace's folder and its git repository), `versions.ts` (the Workspace level:
+protocol), `runtime.ts` (runtime configuration, events), `repository.ts` (the Project's folder and its git repository), `versions.ts` (the Project level:
 Publications, change reports, compatibility, Publish, registry read limits) and `scenarios.ts`.
 Contracts never import server or client code.
 
@@ -553,8 +569,8 @@ From the CLI checkout root:
 ```bash
 bun --version                                        # 1.4.4
 pnpm install
-bun bin/astrale.ts studio --dev <workspace>          # Vite HMR + a watched server
-ASTRALE_STUDIO_PUBLISH=off bun bin/astrale.ts studio --dev <workspace>
+bun bin/astrale.ts studio --dev <project>            # Vite HMR + a watched server
+ASTRALE_STUDIO_PUBLISH=off bun bin/astrale.ts studio --dev <project>
 ```
 
 `--dev` runs a Vite dev server (client HMR) and `bun --watch server/index.ts` (server reload), and

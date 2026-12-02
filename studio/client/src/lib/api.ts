@@ -481,7 +481,7 @@ export const versionsApi = {
     get<DomainDependencies>(withQuery(`${d(id)}/versions/dependencies`, freshQuery(fresh))),
   compatibility: (id: string, fresh?: boolean) =>
     get<CompatibilityMatrix>(withQuery(`${d(id)}/versions/compatibility`, freshQuery(fresh))),
-  /** One verdict: against a published `version` of `origin`, or its workspace copy. */
+  /** One verdict: against a published `version` of `origin`, or its Project copy. */
   verdict: (id: string, origin: string, target: { version: string } | { local: true }) =>
     get<Remote<CompatibilityVerdict>>(
       withQuery(

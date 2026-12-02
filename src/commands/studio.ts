@@ -211,11 +211,12 @@ async function pickPort(
 
 export default {
   name: 'studio',
-  description: 'Launch the local Domain Studio GUI for a workspace',
+  description: 'Launch the local Domain Studio GUI for a Project',
   arguments: [
     {
       name: 'path',
-      description: 'Workspace, domain dir, or astrale.config.ts to open (default: current dir)',
+      description:
+        'Project folder, Domain dir, or astrale.config.ts to open (default: current dir)',
       required: false,
     },
   ],
@@ -242,8 +243,9 @@ export default {
 Behavior:
   Launches the Domain Studio — a local web GUI to author and inspect a domain —
   pointed at <path> (the current directory by default), so you can run it from
-  any workspace. The production Studio and its Bun 1.4 runtime are embedded in
-  the standalone Astrale executable; no separate Bun or Node install is needed.
+  any Project. It opens on the Project: its Domains on a map, what asks for
+  action beside it. The production Studio and its Bun 1.4 runtime are embedded
+  in the standalone Astrale executable; no separate Bun or Node install is needed.
 
   Port: binds the first free loopback port in 4319-4338, so a studio (or any
   other server) already answering on localhost simply pushes it to the next port
@@ -466,7 +468,7 @@ Examples:
 
       if (!isMachine(opts))
         log.step(
-          `Starting Domain Studio${dev ? ' (dev)' : ''} — ${displayUrl}  (indexing the workspace…)`,
+          `Starting Domain Studio${dev ? ' (dev)' : ''} — ${displayUrl}  (indexing the Project…)`,
         )
       // The server binds before indexing so the UI can still serve early, but the
       // readiness endpoint only succeeds after every initial domain has settled.

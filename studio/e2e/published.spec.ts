@@ -295,7 +295,7 @@ test('each registry failure reads as itself, and a read again opens the Publicat
     )
     // the bar still names it, read-only, and the Workspace is one step away
     await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${origin}@${version}`)
-    await expect(failure.getByRole('button', { name: 'Back to the Workspace' })).toBeVisible()
+    await expect(failure.getByRole('button', { name: 'Back to the Project' })).toBeVisible()
     await expect(sceneCanvas(page)).toHaveCount(0)
   }
 

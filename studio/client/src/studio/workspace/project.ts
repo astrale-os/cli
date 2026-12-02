@@ -1,21 +1,23 @@
 /**
- * The Workspace map: a pure projector from what the Workspace level knows to a Scene, so the
- * Workspace moves, selects and remembers on the Studio's own canvas like every other level.
+ * The Project map: a pure projector from what the Project level knows to a Scene, so the
+ * Project moves, selects and remembers on the Studio's own canvas like every other level.
  *
- * - Each workspace Domain is one card: its icon and name, its declared version, where it stands
- *   against its last Publication, the bump its changes require once judged, and its build state.
- * - Each dependency is one link, from the dependent to the Domain it depends on. Its line says
- *   what its two cards do not: the revision the dependent is built against, and the verdict on
- *   the dependency's Publications above it, in the verdict's tone: a version the dependent is
- *   past never warns. The Index names it by its ends.
- * - A dependency that is no workspace Domain (the Kernel, Shell…) is a quieter card: nothing a
- *   Schema depends on is silently absent. The Kernel's says where its Schema comes from, and its
- *   links only the revision built against: the registry carries nothing of it to judge.
- * - The map leads its links across or down, whichever reads it larger whole: a workspace of few
+ * - Each Domain of the Project is one card: its icon and name, its declared version, and its
+ *   states, each a dot and a word whose sentence is read on hover: where it stands against its
+ *   last Publication, the bump its changes require once judged, and its build state.
+ * - Each dependency is one line, from the dependent to the Domain it depends on, that says what
+ *   it means by its tone and dash: the verdict on the dependency's Publications above the one
+ *   the dependent is built against — a version the dependent is past never warns. Its words (the
+ *   versions built against, the verdict) are read once it is lit or under the pointer.
+ * - A dependency outside the Project (the Kernel, Shell…) is a quieter card: nothing a Schema
+ *   depends on is silently absent. The Kernel's lines say no verdict: the registry carries
+ *   nothing of it to judge.
+ * - The map leads its links across or down, whichever reads it larger whole: a Project of few
  *   Domains stands as a stack, what each depends on below it.
+ * - The Index lists the Domains only, the Project's first, those outside it quieter.
  * - Every fact still being read, not asked for, or unreadable says so on the card or the link.
  *
- * The cost guard: past `MAP_DOMAIN_BUDGET` workspace Domains the rest are counted, not drawn.
+ * The cost guard: past `MAP_DOMAIN_BUDGET` Project Domains the rest are counted, not drawn.
  */
 
 import type {
@@ -32,6 +34,7 @@ import type {
   Scene,
   SceneBadge,
   SceneCount,
+  SceneEntry,
   SceneFold,
   SceneLink,
   SceneNode,
@@ -50,35 +53,38 @@ import {
   nextVersion,
   relationLabel,
   relationNeedsAction,
+  relationSentence,
   requiredBump,
-  shortRevision,
   tally,
   tallyLabel,
   unjudgedWithoutEnvironment,
 } from './words'
 
-/** The most workspace Domains the map draws; the rest are counted. */
+/** The most Project Domains the map draws; the rest are counted. */
 export const MAP_DOMAIN_BUDGET = 160
 
-/** The selection target of a workspace Domain's card. */
+/** The selection target of a Project Domain's card. */
 export function domainNodeId(domainId: string): string {
   return `domain:${domainId}`
 }
 
-/** The selection target of a Domain the workspace does not hold, by its origin. */
+/** The selection target of a Domain the Project does not hold, by its origin. */
 export function originNodeId(origin: string): string {
   return `origin:${origin}`
 }
 
-/** The group of the Domains the workspace does not hold. */
+/** The group of the Domains the Project does not hold. */
 export const OUTSIDE_GROUP = 'group:outside'
+
+/** The Index's group of the Project's own Domains. */
+export const PROJECT_GROUP = 'group:project'
 
 /** The selection target of one dependency link. */
 export function dependencyLinkId(domainId: string, alias: string): string {
   return `dependency:${domainId}:${alias}`
 }
 
-/** What a selection target names on the Workspace map. */
+/** What a selection target names on the Project map. */
 export type WorkspaceTarget =
   | { kind: 'domain'; domainId: string }
   | { kind: 'origin'; origin: string }
@@ -113,14 +119,16 @@ const isSession = (status: string): status is SessionStatus =>
   status === 'signed-out' || status === 'offline'
 
 /**
- * A registry read the session refused, said as the Workspace panel says it: the cause in two
+ * A registry read the session refused, said as the Project panel says it: the cause in two
  * words, with the one thing that ends it as its title.
  */
 function sessionBadge(status: SessionStatus): SceneBadge {
+  const words = failureWords({ status }, 'the registry')
   return {
     label: statusWords({ status }),
     tone: 'muted',
-    title: failureWords({ status }, 'the registry').remedy,
+    title: `${words.headline} ${words.remedy}`,
+    dot: true,
   }
 }
 
@@ -131,16 +139,19 @@ function indexRefusal(domain: DomainFacts): SessionStatus | undefined {
 }
 
 /**
- * A local version's relation to the registry's Publications as the map's Domain card says it: in
- * the warning tone where it asks the author to act before publishing, in the Domain's tone ahead
- * of them, quiet otherwise. A page beside the map wears the same badge (`BadgeView`).
+ * A local version's relation to the registry's Publications as the map's Domain card says it, a
+ * state whose sentence is its title: in the warning tone where it asks the author to act before
+ * publishing, in the Domain's tone ahead of them, quiet otherwise. A page beside the map wears
+ * the same badge (`BadgeView`).
  */
-export function relationBadge(relation: PublicationRelation): SceneBadge {
-  const label = relationLabel(relation)
-  if (relationNeedsAction(relation)) return { label, tone: 'warning' }
-  if (relation.kind === 'ahead') return { label, tone: 'node' }
-  if (relation.kind === 'undetermined') return { label, tone: 'muted', title: relation.reason }
-  return { label, tone: 'muted' }
+export function relationBadge(
+  relation: PublicationRelation,
+  facts: { origin: string | null; declared: string | null },
+): SceneBadge {
+  const state = { label: relationLabel(relation), title: relationSentence(relation, facts) }
+  if (relationNeedsAction(relation)) return { ...state, tone: 'warning', dot: true }
+  if (relation.kind === 'ahead') return { ...state, tone: 'node', dot: true }
+  return { ...state, tone: 'muted', dot: true }
 }
 
 /**
@@ -152,10 +163,17 @@ export function standingBadge(domain: DomainFacts): SceneBadge | undefined {
   const standing = domain.standing
   const refused = indexRefusal(domain)
   if (refused) return sessionBadge(refused)
-  if (standing.status === 'loading') return { label: 'reading the registry…', tone: 'muted' }
+  if (standing.status === 'loading')
+    return { label: 'reading…', tone: 'muted', title: 'Reading the registry…', dot: true }
   if (standing.status === 'error')
-    return { label: "can't tell", tone: 'muted', title: standing.message }
-  if (standing.status === 'ready') return relationBadge(standing.value.relation)
+    return { label: "can't tell", tone: 'muted', title: standing.message, dot: true }
+  if (standing.status === 'ready') {
+    const local = valueOf(domain.local)
+    return relationBadge(standing.value.relation, {
+      origin: originOf(domain),
+      declared: local?.declared ?? null,
+    })
+  }
   return undefined
 }
 
@@ -169,59 +187,74 @@ function changesBadges(domain: DomainFacts): SceneBadge[] {
   const changes = domain.changes
   const refused = indexRefusal(domain)
   if (changes.status === 'loading')
-    return refused ? [] : [{ label: 'judging changes…', tone: 'muted' }]
-  if (changes.status === 'error')
-    return [{ label: "changes can't be judged", tone: 'warning', title: changes.message }]
+    return refused
+      ? []
+      : [{ label: 'judging…', tone: 'muted', title: 'Judging its changes…', dot: true }]
+  if (changes.status === 'error') return [unjudgedBadge(changes.message)]
   if (changes.status !== 'ready') return []
   const report = changes.value
   if (report.status !== 'ok' && isSession(report.status))
     return refused ? [] : [sessionBadge(report.status)]
   // nothing to publish, so nothing to judge: the card's "publishes to" row says it
   if (unjudgedWithoutEnvironment(valueOf(domain.local), report)) return []
-  if (report.status !== 'ok')
-    return [{ label: "changes can't be judged", tone: 'warning', title: report.message }]
-  const badges: SceneBadge[] = []
+  if (report.status !== 'ok') return [unjudgedBadge(report.message)]
   const bump = requiredBump(report.value)
-  if (bump !== undefined && report.value.changes.length > 0)
-    badges.push({
-      label: `${bump} bump`,
-      tone: 'muted',
-      title: `The changes since ${report.value.baseline ?? 'the last Publication'} require ${bumpWords(bump)}.`,
-    })
+  if (bump === undefined || report.value.changes.length === 0) return []
+  const required = `The changes since ${report.value.baseline ?? 'the last Publication'} require ${bumpWords(bump)}.`
   const next = nextVersion(report.value)
+  // a version that does not reach the bump says which one would: the bump is in its title
   if (next !== undefined)
-    badges.push({
-      label: `declare ${next}`,
-      tone: 'warning',
-      title: `${report.value.declared} does not reach the bump its changes require.`,
-    })
-  return badges
+    return [
+      {
+        label: `needs ${next}`,
+        tone: 'warning',
+        title: `${required} ${report.value.declared} does not reach it: declare ${next}.`,
+        dot: true,
+      },
+    ]
+  return [{ label: `${bump} bump`, tone: 'muted', title: required, dot: true }]
+}
+
+/** Changes the registry or the platform could not judge, with their reason as the title. */
+function unjudgedBadge(reason: string): SceneBadge {
+  return {
+    label: 'unjudged',
+    tone: 'warning',
+    title: `Its changes can't be judged: ${reason}`,
+    dot: true,
+  }
 }
 
 function buildBadges(domain: DomainFacts, local: DomainLocal | undefined): SceneBadge[] {
   const badges: SceneBadge[] = []
   if (!domain.summary.depsInstalled)
     badges.push({
-      label: 'dependencies not installed',
+      label: 'not installed',
       tone: 'warning',
-      title: 'Install the Domain’s dependencies: its SDK judges its Schema.',
+      title: 'Its dependencies are not installed: install them, since its SDK judges its Schema.',
+      dot: true,
     })
   if (local && local.revision === null)
     badges.push({
-      label: 'Schema not admitted',
+      label: 'not admitted',
       tone: 'warning',
-      title: local.revisionError ?? 'The installed SDK does not admit the current Schema.',
+      title: `Its Schema is not admitted: ${local.revisionError ?? 'the installed SDK does not admit the current Schema.'}`,
+      dot: true,
     })
   if (domain.local.status === 'error')
-    badges.push({ label: 'sources unreadable', tone: 'warning', title: domain.local.message })
+    badges.push({
+      label: 'unreadable',
+      tone: 'warning',
+      title: `Its sources are unreadable: ${domain.local.message}`,
+      dot: true,
+    })
   return badges
 }
 
+/** A card's rows, read near: what it publishes, and where. Revisions and commits stay on its page. */
 function domainRows(domain: DomainFacts, local: DomainLocal | undefined): SceneRow[] {
   const id = domainNodeId(domain.summary.id)
   const rows: SceneRow[] = []
-  if (local?.revision)
-    rows.push({ id: `${id}:revision`, label: 'revision', detail: shortRevision(local.revision) })
   const standing = valueOf(domain.standing)
   if (standing?.latest)
     rows.push({
@@ -240,14 +273,6 @@ function domainRows(domain: DomainFacts, local: DomainLocal | undefined): SceneR
           ? listed(names)
           : 'unreadable',
     })
-    rows.push({
-      id: `${id}:git`,
-      label: 'git',
-      detail:
-        local.git === null
-          ? 'no commit'
-          : `${local.git.commit.slice(0, 7)}${local.git.dirty ? ' · dirty' : ''}`,
-    })
   }
   return rows
 }
@@ -264,7 +289,6 @@ function domainNode(domain: DomainFacts, icons: ReadonlyMap<string, string>): Sc
   const report = valueOf(domain.changes)
   const counts: SceneCount[] = []
   if (report?.status === 'ok') counts.push({ label: 'changes', value: report.value.changes.length })
-  if (local) counts.push({ label: 'dependencies', value: local.dependencies.length })
   const standing = standingBadge(domain)
   const badges = [
     ...(standing ? [standing] : []),
@@ -292,7 +316,7 @@ function domainNode(domain: DomainFacts, icons: ReadonlyMap<string, string>): Sc
   }
 }
 
-/** What any dependent's dependencies answer says of a Domain outside the workspace. */
+/** What any dependent's dependencies answer says of a Domain outside the Project. */
 function otherDomainNode(
   origin: string,
   standings: readonly DependencyStanding[],
@@ -303,18 +327,22 @@ function otherDomainNode(
   const badges: SceneBadge[] = []
   if (index?.status === 'ok') {
     const publications = index.value.publications
-    badges.push({ label: counted(publications.length, 'Publication'), tone: 'muted' })
+    badges.push({
+      label: counted(publications.length, 'Publication'),
+      tone: 'muted',
+      title: `The registry lists ${counted(publications.length, 'Publication')} of ${origin}.`,
+      dot: true,
+    })
   } else if (index && isSession(index.status)) {
     badges.push(sessionBadge(index.status))
   } else if (index) {
-    badges.push({ label: statusWords(index), tone: 'muted', title: index.message })
+    badges.push({ label: statusWords(index), tone: 'muted', title: index.message, dot: true })
   }
   return {
     id: originNodeId(origin),
     kind: 'other Domain',
     shape: 'card',
     label: domainName(origin),
-    sublabel: isRegistryOrigin(origin) ? 'not in this Workspace' : 'ships with the SDK',
     group: OUTSIDE_GROUP,
     icon: domainIcon(origin, icons),
     tone: 'muted',
@@ -325,16 +353,16 @@ function otherDomainNode(
 
 /**
  * The revision a dependent is built against, as its link says it: the versions that carry it
- * (`0.3.0`, `0.8.7/0.8.8 +1`), `workspace copy` when it is the workspace Domain's own and
- * unpublished, else the revision itself, said unpublished when the registry carries it nowhere.
+ * (`0.3.0`, `0.8.7/0.8.8 +1`), `Project copy` when it is the Project Domain's own and
+ * unpublished, `unpublished` when the registry carries it nowhere. The revision itself is read on
+ * the dependency's page, never on the map.
  */
 function builtAgainstWords(standing: DependencyStanding | undefined): string | undefined {
   if (!standing) return undefined
-  const revision = shortRevision(standing.builtAgainst)
   if (standing.local?.atBuiltAgainst === true && standing.carriedBy.length === 0)
-    return 'workspace copy'
-  if (standing.index?.status !== 'ok') return revision
-  if (standing.carriedBy.length === 0) return `${revision}, unpublished`
+    return 'Project copy'
+  if (standing.index?.status !== 'ok') return undefined
+  if (standing.carriedBy.length === 0) return 'unpublished'
   const [first, second] = standing.carriedBy
   const more = standing.carriedBy.length - 2
   return `${second ? `${first}/${second}` : first}${more > 0 ? ` +${more}` : ''}`
@@ -360,22 +388,20 @@ export function linkVerdict(
   if (compatibility.status !== 'ready' || !dependency) return { breaks: false, judged: false }
   const localBreaks =
     dependency.local?.verdict.status === 'ok' && !dependency.local.verdict.value.compatible
-  // no Publication to judge against: only a workspace copy can break
+  // no Publication to judge against: only a Project copy can break
   if (dependency.publications === null)
     return localBreaks
-      ? { label: 'breaks the workspace copy', breaks: true, judged: true }
+      ? { label: 'breaks the Project copy', breaks: true, judged: true }
       : NOTHING_TO_JUDGE
   if (dependency.publications.status !== 'ok')
     return {
-      label: localBreaks ? `breaks the workspace copy` : statusWords(dependency.publications),
+      label: localBreaks ? 'breaks the Project copy' : statusWords(dependency.publications),
       breaks: localBreaks,
       judged: localBreaks,
       title: dependency.publications.message,
     }
   const counts = tally(dependency)!
-  const label = localBreaks
-    ? `${tallyLabel(counts)} · breaks the workspace copy`
-    : tallyLabel(counts)
+  const label = localBreaks ? `${tallyLabel(counts)} · breaks the Project copy` : tallyLabel(counts)
   return { label, breaks: counts.breaks > 0 || localBreaks, judged: counts.unknown === 0 }
 }
 
@@ -398,7 +424,7 @@ export function verdictTone(verdict: LinkVerdict): SceneTone {
   return verdict.breaks ? 'warning' : verdict.judged ? 'success' : 'muted'
 }
 
-/** The Workspace map of `domains`, in the order given. */
+/** The Project map of `domains`, in the order given. */
 export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
   const drawn = domains.slice(0, MAP_DOMAIN_BUDGET)
   const icons = domainIconsOf(domains)
@@ -446,7 +472,7 @@ export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
     folded.push({
       label: 'Domains',
       count: domains.length - drawn.length,
-      reason: `not drawn: the map draws at most ${MAP_DOMAIN_BUDGET}; the Workspace panel lists every one`,
+      reason: `not drawn: the map draws at most ${MAP_DOMAIN_BUDGET}; the Project panel lists every one`,
     })
   const unjudged = drawn.filter((domain) => domain.changes.status === 'idle').length
   if (unjudged > 0)
@@ -456,16 +482,42 @@ export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
       reason: 'select a Domain to judge its changes and compatibility',
     })
 
-  const groups = others.size > 0 ? [{ id: OUTSIDE_GROUP, label: 'Outside this Workspace' }] : []
+  const outside = { id: OUTSIDE_GROUP, label: 'Outside this Project' }
   const scene: Omit<Scene, 'key'> = {
     nodes,
     links,
-    groups,
+    groups: others.size > 0 ? [outside] : [],
     folded,
     trunkLabel: 'labels',
+    linkNames: 'focus',
     flow: 'either',
+    index: {
+      groups: [
+        { id: PROJECT_GROUP, label: 'This Project' },
+        { ...outside, quiet: true },
+      ],
+      entries: nodes.map(indexEntry),
+    },
   }
   return { key: `workspace:${digest(JSON.stringify(scene))}`, ...scene }
+}
+
+/**
+ * A Domain as the Index lists it: its icon, name and version, under the Project's group or, quieter,
+ * the outside one. One kind for both, so the Index offers no filter: its two groups are enough.
+ */
+function indexEntry(node: SceneNode): SceneEntry {
+  return {
+    id: node.id,
+    ...(node.anchor ? { anchor: node.anchor } : {}),
+    ...(node.anchorDomain ? { anchorDomain: node.anchorDomain } : {}),
+    kind: 'Domain',
+    label: node.label,
+    ...(node.sublabel ? { sublabel: node.sublabel } : {}),
+    group: node.group ?? PROJECT_GROUP,
+    ...(node.icon ? { icon: node.icon } : {}),
+    ...(node.keywords ? { keywords: node.keywords } : {}),
+  }
 }
 
 /** A short, stable digest of a string (FNV-1a), for the Scene's key. */

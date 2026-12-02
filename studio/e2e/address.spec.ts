@@ -117,10 +117,7 @@ test('a Schema address naming what is gone lands on what holds it, and says so o
   await page.goto('/domain/ledger-gone?lens=cubist')
   await expect(page.getByTestId('workspace-level')).toBeVisible()
   await reportedOnce(page, 'The address names the lens “cubist”, which the Studio does not know.')
-  await reportedOnce(
-    page,
-    'This Workspace holds no Domain ledger-gone: the Workspace is open instead.',
-  )
+  await reportedOnce(page, 'This Project holds no Domain ledger-gone: the Project is open instead.')
   await expect.poll(() => here(page)).toBe('/workspace')
 })
 
@@ -404,12 +401,12 @@ test('a Workspace address naming what the map does not draw says so once', async
   )
   await reportedOnce(
     page,
-    `The Workspace map draws no dependency “ledger” of ${ORIGIN}: ${ORIGIN} is selected instead.`,
+    `The Project map draws no dependency “ledger” of ${ORIGIN}: ${ORIGIN} is selected instead.`,
   )
   await expect.poll(() => here(page)).toBe(`/workspace?domain=${encodeURIComponent(FIXTURE_ID)}`)
 
   await page.goto('/workspace?domain=ledger-gone')
   await expect(page.locator('[data-workspace-page="workspace"]')).toBeVisible({ timeout: 60_000 })
-  await reportedOnce(page, 'The Workspace map draws no Domain ledger-gone: nothing is selected.')
+  await reportedOnce(page, 'The Project map draws no Domain ledger-gone: nothing is selected.')
   await expect.poll(() => here(page)).toBe('/workspace')
 })

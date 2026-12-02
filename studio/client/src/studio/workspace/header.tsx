@@ -1,6 +1,11 @@
-/** The Workspace pages' title block: what the page is about, its name, and what it offers. */
+/** The Project pages' title block: what the page is about, its name, and what it offers. */
 
-import type { ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { type ReactNode, useId, useState } from 'react'
+
+import { cn } from '@/lib/utils'
+
+import { SectionGlyph, type SectionKind, type SectionMark } from '../inspector/marks'
 
 export function PageHeader({
   kicker,
@@ -79,5 +84,55 @@ export function SelectLine({
         </span>
       )}
     </button>
+  )
+}
+
+/**
+ * A section read on demand: its heading is the button that opens it, and says, closed, its count
+ * and its state in a word or two. Closed by default.
+ */
+export function FoldingSection({
+  label,
+  kind,
+  count,
+  state,
+  children,
+  ...rest
+}: {
+  label: string
+  kind?: SectionKind | SectionMark
+  count?: number
+  /** what a closed section says of itself: a word or two */
+  state?: ReactNode
+  children: ReactNode
+} & Record<`data-${string}`, string | undefined>) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <section className="space-y-2.5" data-open={open || undefined} {...rest}>
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((value) => !value)}
+          className="group flex w-full items-baseline gap-1.5 rounded-sm text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          {kind !== undefined && <SectionGlyph kind={kind} />}
+          {label}
+          {count !== undefined && <span className="font-normal tabular-nums">{count}</span>}
+          <ChevronRight
+            aria-hidden
+            className={cn('h-3 w-3 self-center transition-transform', open && 'rotate-90')}
+          />
+          {state !== undefined && (
+            <span className="ml-auto text-[11px] font-normal normal-case tracking-normal">
+              {state}
+            </span>
+          )}
+        </button>
+      </h3>
+      {open && <div id={id}>{children}</div>}
+    </section>
   )
 }

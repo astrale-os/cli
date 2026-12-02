@@ -30,7 +30,8 @@ import {
   verdict,
 } from './test-fixtures'
 import {
-  attentionSentences,
+  askState,
+  asksOf,
   builtAgainstSentence,
   changeSentence,
   changesByBump,
@@ -60,29 +61,29 @@ import {
 
 const FACTS = { origin: 'issues.astrale.ai', declared: '0.8.8' }
 
-describe('each PublicationRelation reads as a badge and a sentence', () => {
+describe('each PublicationRelation reads as a state and a sentence', () => {
   const cases: Array<[PublicationRelation, string, boolean, string]> = [
     [
       { kind: 'never-published', registered: true },
-      'never published',
+      'unpublished',
       false,
       'Never published: the registry lists issues.astrale.ai, but no Publication of it.',
     ],
     [
       { kind: 'never-published', registered: false },
-      'never published',
+      'unpublished',
       false,
       'Never published: the registry has no Domain issues.astrale.ai this session can read. It is absent, or this session may not read it.',
     ],
     [
       { kind: 'same-revision', latest: '0.9.1' },
-      'same revision as 0.9.1',
+      'published',
       false,
       'Same revision as the latest Publication, 0.9.1: these sources carry the Schema it published.',
     ],
     [
       { kind: 'ahead', latest: '0.8.7' },
-      'ahead of 0.8.7',
+      'ahead',
       false,
       'Ahead: 0.8.8 is above the latest Publication, 0.8.7, whose Schema revision differs.',
     ],
@@ -94,7 +95,7 @@ describe('each PublicationRelation reads as a badge and a sentence', () => {
     ],
     [
       { kind: 'behind', latest: '0.9.1' },
-      'behind 0.9.1',
+      'behind',
       true,
       'Behind: 0.8.8 is below the latest Publication, 0.9.1, whose Schema revision differs from these sources.',
     ],
@@ -305,7 +306,7 @@ describe('dependency compatibility in sentences', () => {
         }),
       ),
     ).toBe(
-      'Built against issues.astrale.ai revision ce5f0919, which no Publication carries. The workspace copy is at that revision.',
+      'Built against issues.astrale.ai revision ce5f0919, which no Publication carries. The Project copy is at that revision.',
     )
     expect(
       builtAgainstSentence(
@@ -469,36 +470,56 @@ describe('dependency compatibility in sentences', () => {
 })
 
 describe('what asks for action', () => {
-  test('the Workspace as it was read', () => {
-    expect(attentionSentences([adminFacts(), issuesFacts()])).toEqual({
-      causes: [],
-      sentences: [
-        // Admin says nothing: its Project declares no Environment, so its unjudged changes ask
-        // nothing, and the versions of Shell that break are below the one it is built against
-        {
-          domainId: 'issues',
-          sentence: 'Issues declares 0.8.8 below the latest Publication, 0.9.1.',
-        },
-      ],
-    })
+  test('the Project as it was read', () => {
+    // Admin asks nothing: its Project declares no Environment, so its unjudged changes ask
+    // nothing, and the versions of Shell that break are below the one it is built against
+    const asks = asksOf([adminFacts(), issuesFacts()])
+    expect(asks).toEqual([
+      {
+        key: 'behind:',
+        state: 'behind',
+        tone: 'warning',
+        domains: [
+          {
+            domainId: 'issues',
+            origin: 'issues.astrale.ai',
+            name: 'Issues',
+            detail: 'behind 0.9.1',
+          },
+        ],
+        sentence: 'Declares a version below the latest Publication: 0.8.8 against 0.9.1.',
+        remedy: 'Raise the version before publishing.',
+        readAgain: false,
+      },
+    ])
+    // one Domain's closed row reads its own words
+    expect(askState(asks[0]!)).toBe('behind 0.9.1')
   })
 
   test('a dependency version that breaks asks for action only above the one built against', () => {
     const against = (dependency: typeof ADMIN_BEHIND_SHELL) =>
-      attentionSentences([
-        adminFacts({ compatibility: ready(matrix(ADMIN_LOCAL, [dependency])) }),
-      ]).sentences.map((entry) => entry.sentence)
+      asksOf([adminFacts({ compatibility: ready(matrix(ADMIN_LOCAL, [dependency])) })]).map(
+        (ask) => [ask.state, askState(ask), ask.sentence],
+      )
     expect(against(ADMIN_ON_SHELL)).toEqual([])
     expect(against(ADMIN_BEHIND_SHELL)).toEqual([
-      'Admin does not hold against 1 newer version of Shell.',
+      [
+        'breaks on Shell',
+        'breaks on 1 newer Shell',
+        'Does not hold against 1 newer version of Shell.',
+      ],
     ])
     // built against a revision no Publication carries: the newest version stands for them
     expect(against({ ...ADMIN_BEHIND_SHELL, builtAgainst: REVISION.issues })).toEqual([
-      'Admin does not hold against the newest version of Shell.',
+      [
+        'breaks on Shell',
+        'breaks on the newest Shell',
+        'Does not hold against the newest version of Shell.',
+      ],
     ])
   })
 
-  test('signed out, the cause and what ends it are said once for every Domain it leaves unjudged', () => {
+  test('signed out is one quiet ask, first, for every Domain it leaves unjudged', () => {
     const signedOut = failure('signed-out', 'No default identity.', 'NO_IDENTITY')
     const unread = ready(
       standing(
@@ -508,7 +529,7 @@ describe('what asks for action', () => {
       ),
     )
     const judging = { standing: unread, changes: ready(signedOut), compatibility: LOADING }
-    const attention = attentionSentences([
+    const asks = asksOf([
       adminFacts(judging),
       issuesFacts(judging),
       // still judging its changes: where it stands went unread for the same cause
@@ -519,21 +540,57 @@ describe('what asks for action', () => {
         changes: LOADING,
       }),
     ])
-    expect(attention.causes).toEqual([
-      {
-        status: 'signed-out',
-        domainIds: ['admin', 'issues', 'shell'],
-        sentence:
-          'Not signed in: the astrale CLI on this machine has no session to read the registry with, so Admin, Issues and Shell are not judged against it. Sign in from a terminal with astrale setup, then read again.',
-      },
-    ])
     // no Domain repeats it
-    expect(attention.sentences).toEqual([])
+    expect(asks).toHaveLength(1)
+    const [ask] = asks
+    expect(ask).toMatchObject({
+      key: 'session:signed-out',
+      state: 'signed out',
+      tone: 'muted',
+      command: 'astrale setup',
+      readAgain: true,
+    })
+    expect(ask!.domains.map((domain) => domain.domainId)).toEqual(['admin', 'issues', 'shell'])
+    expect(askState(ask!)).toBe('signed out')
   })
 
-  test('out of reach, said once; a Domain keeps what is its own to say', () => {
+  test("Domains that share a cause share one ask; the reason is the ask's only when shared", () => {
+    const refused = (id: string, message: string) =>
+      issuesFacts({
+        summary: summary(id, `${id}.test`),
+        local: ready({ ...ISSUES_LOCAL, domainId: id, origin: `${id}.test` }),
+        standing: LOADING,
+        changes: ready(failure('refused', message, 'REGISTRY_ACCESS_DENIED')),
+        compatibility: LOADING,
+      })
+    const shared = asksOf([refused('ops', 'Denied.\nmore'), refused('crm', 'Denied.')])
+    expect(shared).toHaveLength(1)
+    expect(shared[0]).toMatchObject({
+      key: 'unjudged:refused:REGISTRY_ACCESS_DENIED',
+      state: 'registry refused',
+      reason: 'Denied.',
+      code: 'REGISTRY_ACCESS_DENIED',
+      readAgain: true,
+    })
+    expect(shared[0]!.domains).toEqual([
+      { domainId: 'ops', origin: 'ops.test', name: 'Ops' },
+      { domainId: 'crm', origin: 'crm.test', name: 'Crm' },
+    ])
+    expect(askState(shared[0]!)).toBe('registry refused')
+
+    // one code, two reasons: each Domain keeps its own
+    const apart = asksOf([refused('ops', 'Denied to ops.'), refused('crm', 'Denied to crm.')])
+    expect(apart).toHaveLength(1)
+    expect(apart[0]!.reason).toBeUndefined()
+    expect(apart[0]!.domains.map((domain) => domain.reason)).toEqual([
+      'Denied to ops.',
+      'Denied to crm.',
+    ])
+  })
+
+  test('out of reach is said once; a Domain keeps what is its own to say', () => {
     const offline = failure('offline', 'fetch failed', 'NETWORK')
-    const attention = attentionSentences([
+    const asks = asksOf([
       issuesFacts({ changes: ready(offline) }),
       issuesFacts({
         summary: summary('ops', 'ops.test'),
@@ -544,28 +601,18 @@ describe('what asks for action', () => {
       }),
       adminFacts({ compatibility: LOADING }),
     ])
-    expect(attention.causes).toEqual([
-      {
-        status: 'offline',
-        domainIds: ['issues'],
-        sentence:
-          'The registry could not be reached, so Issues is not judged against it. Check the connection, then read again.',
-      },
-    ])
-    expect(attention.sentences).toEqual([
-      {
-        domainId: 'issues',
-        sentence: 'Issues declares 0.8.8 below the latest Publication, 0.9.1.',
-      },
-      // the platform's own reason, its first line; Admin declares no Environment and says nothing
-      {
-        domainId: 'ops',
-        sentence: "Ops has changes that can't be judged. The reason given: “spawn ENOEXEC”",
-      },
-    ])
+    expect(asks.map((ask) => [ask.key, askState(ask), ask.domains.map((d) => d.domainId)])).toEqual(
+      [
+        ['session:offline', 'registry unreachable', ['issues']],
+        ['behind:', 'behind 0.9.1', ['issues']],
+        // the platform's own reason, its first line; Admin declares no Environment and asks nothing
+        ['unjudged:failed:spawn ENOEXEC', "can't judge", ['ops']],
+      ],
+    )
+    expect(asks[2]!.reason).toBe('spawn ENOEXEC')
   })
 
-  test('a refused version and a taken one', () => {
+  test("a taken version and one below its changes' bump", () => {
     const facts = issuesFacts({
       standing: ready({
         ...readyValue(issuesFacts().standing),
@@ -575,8 +622,13 @@ describe('what asks for action', () => {
         ok(report({ baseline: '0.9.1', accepted: false, next: '0.10.0', level: 'minor' })),
       ),
     })
-    expect(attentionSentences([facts]).sentences[0]!.sentence).toBe(
-      'Issues declares 0.8.8, which is already published under another Schema revision and must declare 0.10.0 for its changes.',
-    )
+    expect(asksOf([facts]).map((ask) => [askState(ask), ask.sentence, ask.remedy])).toEqual([
+      [
+        '0.8.8 taken',
+        'Declares 0.8.8, already published under another Schema revision.',
+        'Raise the version before publishing.',
+      ],
+      ['needs 0.10.0', 'Declares 0.8.8, below the bump its changes require.', 'Declare 0.10.0.'],
+    ])
   })
 })
