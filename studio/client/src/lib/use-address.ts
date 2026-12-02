@@ -109,7 +109,7 @@ function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void 
   }
   const { domainId } = address
   if (!readable(domains, domainId)) {
-    reportMissing(`This Workspace holds no Domain ${domainId}: the Workspace is open instead.`, {
+    reportMissing(`This Project holds no Domain ${domainId}: the Project is open instead.`, {
       level: 'workspace',
     })
     ui.openWorkspace()

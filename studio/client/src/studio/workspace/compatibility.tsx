@@ -1,6 +1,6 @@
 /**
  * One dependency's compatibility, version by version: the revision built against and the
- * Publications that carry it, then each readable version (and the workspace copy) with the
+ * Publications that carry it, then each readable version (and the Project copy) with the
  * verdict of the DSL's `compare`, and every requirement a version breaks, with where it is used.
  */
 
@@ -151,7 +151,7 @@ function Breaks({
   )
 }
 
-/** One row: versions of one revision, or the workspace copy, and their verdict. */
+/** One row: versions of one revision, or the Project copy, and their verdict. */
 function VerdictRow({
   label,
   versions,
@@ -165,10 +165,10 @@ function VerdictRow({
   domainId,
 }: {
   label: string
-  /** the versions the verdict stands for; none for the workspace copy */
+  /** the versions the verdict stands for; none for the Project copy */
   versions?: readonly string[]
   marks: string[]
-  /** the workspace copy's standing against its own Publications, as its map card says it */
+  /** the Project copy's standing against its own Publications, as its map card says it */
   standing?: SceneBadge | undefined
   verdict: Remote<CompatibilityVerdict>
   target: string
@@ -228,7 +228,7 @@ export function DependencyVerdicts({
   standing: DependencyStanding | undefined
   origin: string
   compatibility: Fact<CompatibilityMatrix>
-  /** where the dependency's workspace copy stands against its Publications, when it has one */
+  /** where the dependency's Project copy stands against its Publications, when it has one */
   copyStanding?: SceneBadge | undefined
   onRetry: () => Promise<unknown>
 }) {
@@ -309,11 +309,11 @@ function Verdicts({
       <div className="divide-y divide-border/60">
         {local && (
           <VerdictRow
-            label="workspace copy"
+            label="Project copy"
             marks={[]}
             standing={copyStanding}
             verdict={local.verdict}
-            target={`the workspace copy of ${name}`}
+            target={`the Project copy of ${name}`}
             home={home}
             dependent={dependent}
             origin={dependency.origin}

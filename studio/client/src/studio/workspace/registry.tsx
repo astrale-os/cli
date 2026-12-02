@@ -1,9 +1,10 @@
 /**
- * The registry, as this session may read it: its Domains, then each Domain's Publications
- * (yanked ones marked), each of which opens read-only at the Schema level.
+ * The registry, as this session may read it, folded until opened: closed, how many Domains it
+ * lists or why it lists none; opened, its Domains, then each Domain's Publications (yanked ones
+ * marked), each of which opens read-only at the Schema level.
  *
  * Every read has its own status: a registry that cannot be reached says so here, and never
- * blanks what the Workspace knows from its own sources.
+ * blanks what the Project knows from its own sources.
  */
 
 import type { RegistryDomain } from '@shared/contracts/versions'
@@ -16,18 +17,20 @@ import { versionsApi, versionsKeys } from '@/lib/api'
 import { answerLifetime, readAgain } from '@/lib/domain-queries'
 import { relativeTime } from '@/lib/time'
 
-import { Disclosure, Empty, Fold, Meta, Section } from '../inspector/parts'
+import { Disclosure, Empty, Fold, Meta } from '../inspector/parts'
 import { factOf } from './facts'
+import { FoldingSection } from './header'
 import { DomainGlyph, WORKSPACE_SECTIONS } from './marks'
+import { statusWords } from './project'
 import { FactView, RemoteNotice, RetryButton } from './remote'
-import { counted, domainName, shortRevision } from './words'
+import { domainName, shortRevision } from './words'
 
 /** How many registry Domains, and Publications of one, are listed before the rest are folded. */
 export const REGISTRY_DOMAINS_SHOWN = 12
 export const PUBLICATIONS_SHOWN = 8
 
 export interface RegistrySectionProps {
-  /** Origins the workspace holds, marked in the listing. */
+  /** Origins the Project holds, marked in the listing. */
   workspaceOrigins: ReadonlySet<string>
   /** Opens a Publication read-only at the Schema level. */
   onOpenPublished: (origin: string, version: string) => void
@@ -43,12 +46,18 @@ export function RegistrySection({ workspaceOrigins, onOpenPublished }: RegistryS
   const fact = factOf(query, true)
   const answer = query.data
   return (
-    <Section
+    <FoldingSection
       label="Registry"
       kind={WORKSPACE_SECTIONS.registry}
       count={answer?.status === 'ok' ? answer.value.domains.length : undefined}
+      state={
+        query.isPending
+          ? 'reading…'
+          : answer && answer.status !== 'ok'
+            ? statusWords(answer)
+            : undefined
+      }
       data-workspace-section="registry"
-      hint={answer ? <RetryButton onRetry={() => query.refetch()} label="Read again" /> : undefined}
     >
       <FactView
         fact={fact}
@@ -67,12 +76,6 @@ export function RegistrySection({ workspaceOrigins, onOpenPublished }: RegistryS
             <Empty>The registry lists no Domain this session may read.</Empty>
           ) : (
             <div className="space-y-2">
-              <p className="text-[13px] leading-relaxed">
-                {counted(listing.value.domains.length, 'Domain')} registered on{' '}
-                {listing.value.admin}, as this session may read them.
-                {!listing.value.complete &&
-                  ' The listing stopped at its page bound: more may exist.'}
-              </p>
               <Fold
                 limit={REGISTRY_DOMAINS_SHOWN}
                 items={listing.value.domains}
@@ -86,12 +89,22 @@ export function RegistrySection({ workspaceOrigins, onOpenPublished }: RegistryS
                   />
                 )}
               />
-              <Meta>Read {relativeTime(listing.readAt)}.</Meta>
+              <div className="flex items-center gap-2">
+                <Meta>
+                  On {listing.value.admin}, read {relativeTime(listing.readAt)}.
+                  {!listing.value.complete && ' The listing stopped at its page bound.'}
+                </Meta>
+                <RetryButton
+                  onRetry={() => query.refetch()}
+                  label="Read again"
+                  className="ml-auto"
+                />
+              </div>
             </div>
           )
         }
       </FactView>
-    </Section>
+    </FoldingSection>
   )
 }
 
@@ -114,7 +127,7 @@ function RegistryDomainItem({
               {domain.name ?? domainName(domain.origin)}
             </span>
             <span className="font-mono text-[11px]">{domain.origin}</span>
-            {inWorkspace && <Chip tone="outline">in this Workspace</Chip>}
+            {inWorkspace && <Chip tone="outline">in this Project</Chip>}
           </span>
         }
       >
@@ -202,15 +215,17 @@ function PublicationRow({
   return (
     <div className="py-1.5" data-publication={version}>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px]">
-        <span className="font-mono font-medium">{version}</span>
+        <span
+          className="font-mono font-medium"
+          title={`Schema revision ${shortRevision(revision)}`}
+        >
+          {version}
+        </span>
         {yanked && (
           <Chip tone="warning" title="A yanked version is never chosen by a line reference.">
             yanked
           </Chip>
         )}
-        <span className="font-mono text-[12px] text-muted-foreground" title={revision}>
-          {shortRevision(revision)}
-        </span>
         <span className="text-[12px] text-muted-foreground">{relativeTime(publishedAt)}</span>
         <Button
           size="xs"

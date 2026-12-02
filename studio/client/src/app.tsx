@@ -75,7 +75,7 @@ function WorkspaceRouter(props: WorkspaceLevelProps) {
     <Suspense
       fallback={
         <div className="h-full flex items-center justify-center text-muted-foreground">
-          Loading workspace…
+          Loading the Project…
         </div>
       }
     >
@@ -248,7 +248,7 @@ function PublicationRouter({
             onClick={openWorkspace}
             className="text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
-            Back to the Workspace
+            Back to the Project
           </button>
         </div>
       </div>
@@ -709,7 +709,7 @@ function EmptyWorkspace() {
   const setNewDomainOpen = useUI((s) => s.setNewDomainOpen)
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-      This workspace has no domain yet.
+      This Project has no Domain yet.
       <button
         type="button"
         onClick={() => setNewDomainOpen(true)}

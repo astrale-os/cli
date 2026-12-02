@@ -157,9 +157,7 @@ export function ChatTabs({
 /** What a file of the tabs holds, as a sentence's subject. */
 function fileWords(file: UnreadableChatFile): string {
   if (file.chatId !== undefined) return 'A chat'
-  return file.path.endsWith('chat-order.json')
-    ? 'The tabs’ order'
-    : 'The tab this workspace opens on'
+  return file.path.endsWith('chat-order.json') ? 'The tabs’ order' : 'The tab this Project opens on'
 }
 
 /**

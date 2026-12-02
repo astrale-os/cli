@@ -103,12 +103,12 @@ export function DomainsControl({
         </div>
         {choices.length === 0 ? (
           <p className="px-3.5 py-3 text-[12px] text-muted-foreground">
-            {home.label} depends on no other Domain, and the Workspace holds no other.
+            {home.label} depends on no other Domain, and the Project holds no other.
           </p>
         ) : (
           <div className="space-y-3 px-3.5 pb-3.5 pt-3">
-            <ChoiceList title="In the Workspace" choices={inside} onChoose={onChoose} />
-            <ChoiceList title="Outside the Workspace" choices={outside} onChoose={onChoose} />
+            <ChoiceList title="In the Project" choices={inside} onChoose={onChoose} />
+            <ChoiceList title="Outside the Project" choices={outside} onChoose={onChoose} />
           </div>
         )}
       </PopoverContent>

@@ -100,7 +100,7 @@ export function PublicationCrumb({
               openWorkspace()
             }}
           >
-            Back to the Workspace
+            Back to the Project
           </Option>
           {local && (
             <Option
@@ -109,7 +109,7 @@ export function PublicationCrumb({
                 openDomain(local.id)
               }}
             >
-              {origin} <span className="text-[11.5px]">as this Workspace holds it</span>
+              {origin} <span className="text-[11.5px]">as this Project holds it</span>
             </Option>
           )}
           {open && (
@@ -160,7 +160,7 @@ function Dependents({
   if (dependents.length === 0)
     return (
       <p className="px-2 py-1 text-[12px] text-muted-foreground">
-        No workspace Domain is built against {origin}.
+        No Domain of this Project is built against {origin}.
       </p>
     )
   return (

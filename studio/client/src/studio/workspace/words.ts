@@ -1,5 +1,5 @@
 /**
- * The Workspace level's sentences: where a Domain stands against its Publications, what changed
+ * The Project level's sentences: where a Domain stands against its Publications, what changed
  * since the last one and why each change costs its bump, what a dependency version still
  * satisfies, and why a remote fact is not known. Pure: every function reads only the server's
  * answer it is given, so each sentence restates the platform's judgement and never makes one.
@@ -172,19 +172,19 @@ export function failureWords(failure: Pick<RemoteFailure, 'status'>, what: strin
 
 // ─── Standing ────────────────────────────────────────────────────────────────
 
-/** A relation in a few words, as a card's badge reads it. */
+/** A relation as a card's state reads it, in a word or two: its sentence is read on hover. */
 export function relationLabel(relation: PublicationRelation): string {
   switch (relation.kind) {
     case 'never-published':
-      return 'never published'
+      return 'unpublished'
     case 'same-revision':
-      return `same revision as ${relation.latest}`
+      return 'published'
     case 'ahead':
-      return `ahead of ${relation.latest}`
+      return 'ahead'
     case 'version-taken':
       return 'version taken'
     case 'behind':
-      return `behind ${relation.latest}`
+      return 'behind'
     case 'undetermined':
       return "can't tell"
   }
@@ -466,10 +466,10 @@ export function builtAgainstSentence(dependency: DependencyStanding): string {
     copy === null
       ? ''
       : copy.atBuiltAgainst === true
-        ? ' The workspace copy is at that revision.'
+        ? ' The Project copy is at that revision.'
         : copy.atBuiltAgainst === false
-          ? ' The workspace copy has moved past it.'
-          : ' The workspace copy has no known revision.'
+          ? ' The Project copy has moved past it.'
+          : ' The Project copy has no known revision.'
   if (dependency.index?.status !== 'ok')
     return `Built against ${origin} revision ${revision}.${local}`
   const carriers = dependency.carriedBy
@@ -497,7 +497,7 @@ export function verdictSentence(
     ? joined(versions)
     : verdict.target.kind === 'publication'
       ? verdict.target.version
-      : 'the workspace copy'
+      : 'the Project copy'
   if (verdict.compatible && verdict.equivalent)
     return `${target} ${several ? 'mean' : 'means'} exactly what ${name} was built against.`
   if (verdict.compatible)
@@ -836,31 +836,19 @@ export function verdictGroups(dependency: DependencyCompatibility): VerdictGroup
   return groups
 }
 
-// ─── The Workspace at a glance ───────────────────────────────────────────────
-
-/** Why a Domain's changes went unjudged, as the end of a sentence that names it. */
-const UNJUDGED: Record<Exclude<RemoteFailure['status'], SessionCause['status']>, string> = {
-  'not-found': "has changes that can't be judged: the registry has nothing readable for it",
-  refused: "has changes that can't be judged: the registry refused the read",
-  failed: "has changes that can't be judged",
-}
+// ─── What asks for action ────────────────────────────────────────────────────
 
 /**
  * A cause outside every Domain that keeps the registry unread: the session is signed out, or the
- * registry is out of reach. It is said once for the Workspace, with the one thing that ends it.
+ * registry is out of reach. It is one ask for every Domain it leaves unjudged.
  */
-export interface SessionCause {
-  status: 'signed-out' | 'offline'
-  /** the Domains it leaves unjudged, in the Workspace's order */
-  domainIds: string[]
-  sentence: string
-}
+export type SessionStatus = Extract<RemoteFailure['status'], 'signed-out' | 'offline'>
 
-const isSessionStatus = (status: string): status is SessionCause['status'] =>
+const isSessionStatus = (status: string): status is SessionStatus =>
   status === 'signed-out' || status === 'offline'
 
 /** The session causes that kept any of a Domain's registry reads unanswered. */
-function sessionStatuses(domain: DomainFacts): Set<SessionCause['status']> {
+function sessionStatuses(domain: DomainFacts): Set<SessionStatus> {
   const statuses: string[] = []
   if (domain.standing.status === 'ready') statuses.push(domain.standing.value.index.status)
   if (domain.changes.status === 'ready') statuses.push(domain.changes.value.status)
@@ -873,92 +861,218 @@ function sessionStatuses(domain: DomainFacts): Set<SessionCause['status']> {
   return new Set(statuses.filter(isSessionStatus))
 }
 
-const SESSION_HEADLINE: Record<SessionCause['status'], string> = {
-  'signed-out':
-    'Not signed in: the astrale CLI on this machine has no session to read the registry with',
-  offline: 'The registry could not be reached',
-}
-
-/** What asks the author to act: the causes shared by every Domain, then one sentence per Domain. */
-export interface Attention {
-  causes: SessionCause[]
-  sentences: Array<{ domainId: string; sentence: string }>
+/** One Domain an ask concerns. */
+export interface AskedDomain {
+  domainId: string
+  origin: string
+  name: string
+  /** what the ask says of this Domain in a few words, when more than its state: `needs 0.10.0` */
+  detail?: string
+  /** the reason it was given, where the Domains of one ask were given different ones */
+  reason?: string
 }
 
 /**
- * What asks the author to act. A session cause, said once: the Domains it leaves unjudged and
- * what ends it. Then one sentence per Domain: a version below or already taken, a version that
- * does not reach its changes' bump, a change report that cannot be judged for a reason of its
- * own (a Project that declares no Environment is not one: it has nothing to publish), a
- * dependency version above the one built against that breaks (`CompatibilityTally`). Domains
- * with nothing to say are left out.
+ * One thing that asks the author to act, as the Project panel lists it: its state in a word or
+ * two and the Domains it concerns, one row; opened, its sentence, what ends it, the command that
+ * does, and the reason given. One cause shared by several Domains is one ask.
  */
-export function attentionSentences(domains: readonly DomainFacts[]): Attention {
-  const unjudged = new Map<SessionCause['status'], string[]>()
-  const names = new Map<string, string>()
-  const sentences: Array<{ domainId: string; sentence: string }> = []
-  for (const domain of domains) {
-    const local = domain.local.status === 'ready' ? domain.local.value : undefined
-    const name = domainName(local?.origin ?? domain.summary.origin)
-    names.set(domain.summary.id, name)
-    for (const status of sessionStatuses(domain))
-      unjudged.set(status, [...(unjudged.get(status) ?? []), domain.summary.id])
-    const parts: string[] = []
-    if (domain.standing.status === 'ready') {
-      const relation = domain.standing.value.relation
-      if (relation.kind === 'behind')
-        parts.push(
-          `declares ${local?.declared ?? 'a version'} below the latest Publication, ${relation.latest}`,
-        )
-      if (relation.kind === 'version-taken')
-        parts.push(
-          `declares ${local?.declared ?? 'a version'}, which is already published under another Schema revision`,
-        )
-    }
-    // a reason of the Domain's own is the platform's or the registry's words, said after it
-    let reason: string | undefined
-    if (domain.changes.status === 'ready') {
-      const answer = domain.changes.value
-      if (answer.status === 'ok') {
-        const next = nextVersion(answer.value)
-        if (next) parts.push(`must declare ${next} for its changes`)
-      } else if (!isSessionStatus(answer.status) && !unjudgedWithoutEnvironment(local, answer)) {
-        parts.push(UNJUDGED[answer.status])
-        if (answer.status !== 'not-found') reason = answer.message.split('\n')[0]?.trim()
-      }
-    }
-    if (domain.compatibility.status === 'ready') {
-      const breaking = domain.compatibility.value.dependencies.flatMap((dependency) => {
-        const counts = tally(dependency)
-        if (!counts || counts.breaks === 0) return []
-        const name = domainName(dependency.origin)
-        return [
-          counts.scope === 'newest'
-            ? `the newest version of ${name}`
-            : `${counted(counts.breaks, 'newer version')} of ${name}`,
-        ]
+export interface Ask {
+  key: string
+  /** a word or two: `signed out`, `registry refused`, `behind` */
+  state: string
+  /** the session's causes are quiet: nothing in a Domain is wrong */
+  tone: 'warning' | 'muted'
+  /** in the Project's order */
+  domains: AskedDomain[]
+  sentence: string
+  /** what ends it */
+  remedy?: string
+  /** the command that does, shown apart to be copied */
+  command?: string
+  /** the registry's or the platform's own words, their first line */
+  reason?: string
+  /** the CLI's error code */
+  code?: string
+  /** a registry read: reading again is what shows it ended */
+  readAgain: boolean
+}
+
+/** An ask's state as its closed row reads it: one Domain's own words, else the shared state. */
+export function askState(ask: Pick<Ask, 'state' | 'domains'>): string {
+  const [only, ...rest] = ask.domains
+  return rest.length === 0 && only?.detail ? only.detail : ask.state
+}
+
+type AskPart = Omit<Ask, 'key' | 'domains' | 'readAgain'> & {
+  /** asks of one kind and one cause are one */
+  kind: string
+  detail?: string
+  readAgain?: boolean
+}
+
+const SESSION_ASKS: Record<SessionStatus, Omit<Ask, 'key' | 'domains'>> = {
+  'signed-out': {
+    state: 'signed out',
+    tone: 'muted',
+    sentence:
+      'Not signed in: the astrale CLI on this machine has no session to read the registry with.',
+    remedy: 'Sign in from a terminal, then read again.',
+    command: SIGN_IN_COMMAND,
+    readAgain: true,
+  },
+  offline: {
+    state: 'registry unreachable',
+    tone: 'muted',
+    sentence: 'The registry could not be reached.',
+    remedy: SESSION_REMEDY.offline,
+    readAgain: true,
+  },
+}
+
+/** Why a Domain's changes went unjudged, as its ask says it. */
+const UNJUDGED: Record<Exclude<RemoteFailure['status'], SessionStatus>, AskPart> = {
+  'not-found': {
+    kind: 'unjudged:not-found',
+    state: 'not in the registry',
+    tone: 'warning',
+    sentence:
+      "Changes can't be judged: the registry has nothing readable for this Domain. It is absent, or this session may not read it.",
+    readAgain: true,
+  },
+  refused: {
+    kind: 'unjudged:refused',
+    state: 'registry refused',
+    tone: 'warning',
+    sentence: "Changes can't be judged: the registry refused the read.",
+    readAgain: true,
+  },
+  failed: {
+    kind: 'unjudged:failed',
+    state: "can't judge",
+    tone: 'warning',
+    sentence: "Changes can't be judged.",
+    readAgain: true,
+  },
+}
+
+/** What asks a Domain to act that is its own: never the session's cause, said once for all. */
+function askParts(domain: DomainFacts, local: DomainLocal | undefined): AskPart[] {
+  const parts: AskPart[] = []
+  const declared = local?.declared ?? 'its version'
+  if (domain.standing.status === 'ready') {
+    const relation = domain.standing.value.relation
+    if (relation.kind === 'behind')
+      parts.push({
+        kind: 'behind',
+        state: 'behind',
+        tone: 'warning',
+        detail: `behind ${relation.latest}`,
+        sentence: `Declares a version below the latest Publication: ${declared} against ${relation.latest}.`,
+        remedy: 'Raise the version before publishing.',
       })
-      if (breaking.length > 0) parts.push(`does not hold against ${joined(breaking)}`)
-    }
-    if (local && local.revision === null) parts.push('has a Schema its SDK does not admit')
-    if (parts.length > 0)
-      sentences.push({
-        domainId: domain.summary.id,
-        sentence: `${name} ${joined(parts)}.${reason ? ` The reason given: “${reason}”` : ''}`,
+    if (relation.kind === 'version-taken')
+      parts.push({
+        kind: 'version-taken',
+        state: 'version taken',
+        tone: 'warning',
+        detail: `${declared} taken`,
+        sentence: `Declares ${declared}, already published under another Schema revision.`,
+        remedy: 'Raise the version before publishing.',
       })
   }
-  const causes = (['signed-out', 'offline'] as const).flatMap((status): SessionCause[] => {
-    const domainIds = unjudged.get(status)
-    if (!domainIds) return []
-    const named = joined(domainIds.map((id) => names.get(id)!))
-    const verb = domainIds.length === 1 ? 'is' : 'are'
-    return [
-      {
-        status,
-        domainIds,
-        sentence: `${SESSION_HEADLINE[status]}, so ${named} ${verb} not judged against it. ${SESSION_REMEDY[status]}`,
-      },
-    ]
+  if (domain.changes.status === 'ready') {
+    const answer = domain.changes.value
+    if (answer.status === 'ok') {
+      const next = nextVersion(answer.value)
+      if (next)
+        parts.push({
+          kind: 'next-version',
+          state: 'version too low',
+          tone: 'warning',
+          detail: `needs ${next}`,
+          sentence: `Declares ${declared}, below the bump its changes require.`,
+          remedy: `Declare ${next}.`,
+        })
+    } else if (!isSessionStatus(answer.status) && !unjudgedWithoutEnvironment(local, answer)) {
+      const reason =
+        answer.status === 'not-found' ? undefined : answer.message.split('\n')[0]?.trim()
+      parts.push({
+        ...UNJUDGED[answer.status],
+        ...(reason ? { reason } : {}),
+        ...(answer.code ? { code: answer.code } : {}),
+      })
+    }
+  }
+  if (domain.compatibility.status === 'ready')
+    for (const dependency of domain.compatibility.value.dependencies) {
+      const counts = tally(dependency)
+      if (!counts || counts.breaks === 0) continue
+      const name = domainName(dependency.origin)
+      parts.push({
+        kind: `breaks:${dependency.origin}`,
+        state: `breaks on ${name}`,
+        tone: 'warning',
+        detail:
+          counts.scope === 'newest'
+            ? `breaks on the newest ${name}`
+            : `breaks on ${counts.breaks} newer ${name}`,
+        sentence: `Does not hold against ${counts.scope === 'newest' ? `the newest version of ${name}` : `${counted(counts.breaks, 'newer version')} of ${name}`}.`,
+      })
+    }
+  if (local && local.revision === null)
+    parts.push({
+      kind: 'not-admitted',
+      state: 'Schema not admitted',
+      tone: 'warning',
+      sentence: 'The installed SDK does not admit its Schema.',
+      ...(local.revisionError ? { reason: local.revisionError.split('\n')[0]!.trim() } : {}),
+    })
+  return parts
+}
+
+/**
+ * What asks the author to act, one ask per cause. A session cause first, said once for every
+ * Domain it leaves unjudged. Then, per cause, the Domains it concerns: a version below or already
+ * taken, a version that does not reach its changes' bump, a change report that cannot be judged
+ * for a reason of its own (a Project that declares no Environment is not one: it has nothing to
+ * publish) — one ask per error code, else per reason — a dependency version above the one built
+ * against that breaks (`CompatibilityTally`), a Schema its SDK does not admit. Domains with
+ * nothing to say are left out.
+ */
+export function asksOf(domains: readonly DomainFacts[]): Ask[] {
+  const sessions = new Map<SessionStatus, AskedDomain[]>()
+  const asks = new Map<string, Ask>()
+  for (const domain of domains) {
+    const local = domain.local.status === 'ready' ? domain.local.value : undefined
+    const id = domain.summary.id
+    const origin = local?.origin ?? domain.summary.origin
+    const name = domainName(origin)
+    for (const status of sessionStatuses(domain))
+      sessions.set(status, [...(sessions.get(status) ?? []), { domainId: id, origin, name }])
+    for (const { kind, detail, readAgain = false, ...part } of askParts(domain, local)) {
+      const key = `${kind}:${part.code ?? part.reason ?? ''}`
+      const asked: AskedDomain = {
+        domainId: id,
+        origin,
+        name,
+        ...(detail ? { detail } : {}),
+        ...(part.reason ? { reason: part.reason } : {}),
+      }
+      const ask = asks.get(key)
+      if (ask) ask.domains.push(asked)
+      else asks.set(key, { key, ...part, domains: [asked], readAgain })
+    }
+  }
+  // a reason every Domain of an ask was given is the ask's; else each keeps its own
+  for (const ask of asks.values()) {
+    if (new Set(ask.domains.map((domain) => domain.reason)).size === 1)
+      for (const domain of ask.domains) delete domain.reason
+    else delete ask.reason
+  }
+  const session = (['signed-out', 'offline'] as const).flatMap((status): Ask[] => {
+    const asked = sessions.get(status)
+    return asked ? [{ key: `session:${status}`, ...SESSION_ASKS[status], domains: asked }] : []
   })
-  return { causes, sentences }
+  return [...session, ...asks.values()]
 }

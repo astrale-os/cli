@@ -1,10 +1,11 @@
 /**
- * The Workspace level: the Domains of the workspace and of the registry, where each stands
- * against its Publications, what its dependencies still accept, and Publish.
+ * The Project level (the `workspace` level in code): the Domains of the Project and of the
+ * registry, where each stands against its Publications, what its dependencies still accept, and
+ * Publish.
  *
  * The map is the Studio's own Scene canvas, drawn from a pure projection of the versions
- * answers (`projectWorkspace`); the Index lists the same Scene, and the panel reads the selection
- * in sentences. Every fact keeps its own state: a registry that cannot be reached marks what it
+ * answers (`projectWorkspace`); the Index lists its Domains, and the panel reads the selection —
+ * with nothing selected, what asks for action, one row per cause. Every fact keeps its own state: a registry that cannot be reached marks what it
  * could not answer and blanks nothing else.
  */
 
@@ -106,7 +107,7 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
             : `dependency “${named.alias}” of ${originOf(named.domainId)}`
       useWorkspaceView.getState().select(nearest)
       reportMissing(
-        `The Workspace map draws no ${what}: ${nearest ? `${originOf(nearest.slice('domain:'.length))} is selected instead` : 'nothing is selected'}.`,
+        `The Project map draws no ${what}: ${nearest ? `${originOf(nearest.slice('domain:'.length))} is selected instead` : 'nothing is selected'}.`,
         { level: 'workspace' },
       )
     }
@@ -148,7 +149,7 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
   )
   const onAutoArrange = useCallback(() => {
     const before = reset()
-    toast('The Workspace map is arranged automatically again', {
+    toast('The Project map is arranged automatically again', {
       action: { label: 'Undo', onClick: () => place(before) },
     })
   }, [place, reset])
@@ -190,13 +191,6 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [select])
 
-  const others = useMemo(
-    () =>
-      scene.nodes
-        .filter((node) => node.id.startsWith('origin:'))
-        .map((node) => node.id.slice('origin:'.length)),
-    [scene],
-  )
   const shownTarget = targetOf(shownSelection)
   const domainOf = (domainId: string) =>
     facts.domains.find((domain) => domain.summary.id === domainId)
@@ -239,7 +233,6 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
       <WorkspacePage
         domains={facts.domains}
         locals={facts.locals}
-        others={others}
         judged={facts.judged}
         everything={everything}
         onJudgeEverything={judgeEverything}
@@ -275,11 +268,11 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
                 data-testid="scene-canvas-status"
                 className="flex h-full flex-col items-center justify-center gap-1.5 bg-canvas text-muted-foreground"
               >
-                <span>Reading the Workspace…</span>
+                <span>Reading the Project…</span>
               </div>
             ) : workspaceDomains.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-1 bg-canvas px-6 text-center">
-                <p className="text-sm font-medium">This Workspace holds no Domain.</p>
+                <p className="text-sm font-medium">This Project holds no Domain.</p>
                 <p className="text-[13px] text-muted-foreground">
                   The registry is still listed in the panel.
                 </p>
@@ -304,9 +297,7 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
                 onIsolate={onIsolate}
               />
             )}
-            {!panelOpen && (
-              <PanelOpener label="Workspace panel" onOpen={() => setPanelOpen(true)} />
-            )}
+            {!panelOpen && <PanelOpener label="Project panel" onOpen={() => setPanelOpen(true)} />}
           </div>
           {panelOpen && (
             <PanelShell onClose={() => (shownSelection ? select(undefined) : setPanelOpen(false))}>

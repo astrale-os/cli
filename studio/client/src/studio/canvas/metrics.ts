@@ -77,6 +77,10 @@ export const CARD = {
   badgeRowH: 22,
   badgePadX: 6,
   badgeGap: 4,
+  /** a state badge (`SceneBadge.dot`): its dot, the gap after it, and its padding */
+  badgeDot: 6,
+  badgeDotGap: 4,
+  badgeDotPadX: 2,
   rowH: 20,
   rowsPad: 6,
   maxRows: 14,
@@ -305,6 +309,14 @@ export function signsWidth(signs: readonly SceneSign[] | undefined, measure: Tex
   )
 }
 
+/** A badge's width, as the card draws it: a chip, or a state's dot and word. */
+export function badgeWidth(badge: SceneBadge, measure: TextMeasure): number {
+  const text = measure(badge.label, 'badge')
+  return badge.dot
+    ? text + CARD.badgeDot + CARD.badgeDotGap + CARD.badgeDotPadX * 2
+    : text + CARD.badgePadX * 2
+}
+
 const tallyWidth = (tally: SceneTally, measure: TextMeasure) =>
   Math.ceil(measure(tally.label, 'badge')) + CARD.tallyDot + CARD.tallyGap + CARD.tallyPadX * 2
 
@@ -473,10 +485,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   if (badges.length > 0) {
     const badgesWidth =
       CARD.padX * 2 +
-      badges.reduce(
-        (total, badge) => total + measure(badge.label, 'badge') + CARD.badgePadX * 2,
-        0,
-      ) +
+      badges.reduce((total, badge) => total + badgeWidth(badge, measure), 0) +
       CARD.badgeGap * (badges.length - 1)
     natural = Math.max(natural, badgesWidth)
   }

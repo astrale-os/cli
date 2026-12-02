@@ -104,7 +104,7 @@ export function publicationSummary(domainId: string): DomainSummary | undefined 
 /**
  * The Domains the schema canvas can draw: the Publication being read, if one is, then the
  * Kernel, then the workspace's. The Publication comes first: it is the Domain of its own origin
- * the reader asked for, ahead of a workspace copy of it. Only the schema canvas reads the Kernel
+ * the reader asked for, ahead of a Project copy of it. Only the schema canvas reads the Kernel
  * and Publications; the agent, comments, Core, Tests and Process keep to the workspace. A
  * workspace that holds the Kernel's own sources already draws it from there.
  */

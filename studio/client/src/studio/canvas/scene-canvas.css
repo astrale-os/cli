@@ -214,6 +214,21 @@ body[data-target-mode] .scene-canvas * {
   line-height: 17px;
   white-space: nowrap;
 }
+/* A state: a dot in its tone before its word, no chip (`CARD.badgeDot`). */
+.scene-box-badge[data-dot] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+  background: transparent;
+}
+.scene-box-badge-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: currentColor;
+}
 /* What would happen, as declared: an outline in its hue, the same size as a badge. */
 .scene-box-badge[data-outline] {
   padding: 0 5px;

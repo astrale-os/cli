@@ -12,13 +12,23 @@ import type {
 } from '../shared/contracts/versions'
 
 import { autoArrange, bareOffset, drag, layoutWrite, placeOf } from './arrange'
-import { expect, FIXTURE_ID, PEER_ID, sceneBox, sceneCanvas, test, type Page } from './test'
+import {
+  expect,
+  FIXTURE_ID,
+  indexRail,
+  indexRow,
+  PEER_ID,
+  sceneBox,
+  sceneCanvas,
+  test,
+  type Page,
+} from './test'
 
 /**
- * The Workspace level reads the Domains of the Workspace as cards, what they depend on as
- * links, the selected Domain as sentences, and the registry. This Studio's astrale home is
- * fresh and signed in to nothing, so every registry fact answers "signed out" — a state the
- * page must state, not hide.
+ * The Project level (the `workspace` level in code) reads the Domains of the Project as cards,
+ * what they depend on as links, what asks for action as one row per cause, the selected Domain as
+ * sentences, and the registry. This Studio's astrale home is fresh and signed in to nothing, so
+ * every registry fact answers "signed out" — a state the page must state, not hide.
  *
  * Publish is guarded twice over here: the E2E server runs with `ASTRALE_STUDIO_PUBLISH=off`,
  * so the Studio refuses every Publish before anything runs, and the look the dialog confirms
@@ -34,40 +44,84 @@ async function openWorkspace(page: Page) {
   await expect(page.getByTestId('workspace-level')).toBeVisible()
 }
 
-test('the Workspace draws its Domains, what they depend on, and says it in sentences', async ({
+test('the Project draws its Domains and what they depend on; the Index lists them in two groups', async ({
   page,
 }) => {
   await openWorkspace(page)
   const crm = sceneBox(page, `domain:${FIXTURE_ID}`)
   await expect(crm).toContainText('Crm')
   await expect(crm).toContainText('0.0.0')
+  // a state is a dot and a word; its sentence is the badge's title
+  await expect(crm.locator('.scene-box-badge[data-dot]').first()).toHaveText('signed out')
   await expect(sceneBox(page, `domain:${PEER_ID}`)).toContainText('Ops')
-  // a Domain depended on but not held is drawn too, and says so
-  const kernel = sceneBox(page, 'origin:kernel.astrale.ai')
-  await expect(kernel).toContainText('Kernel')
-  await expect(kernel).toContainText('ships with the SDK')
+  // a Domain depended on but not held is drawn too, outside the Project
+  await expect(sceneBox(page, 'origin:kernel.astrale.ai')).toContainText('Kernel')
   await expect(sceneBox(page, 'origin:payments.studio-demo.astrale.ai')).toContainText('Payments')
   for (const alias of ['kernel', 'payments'])
     await expect(
       sceneCanvas(page).locator(`g.scene-link[data-select-id="dependency:${FIXTURE_ID}:${alias}"]`),
     ).toBeVisible()
+  // at rest no line says its name; a selected Domain's lines do
+  await expect(sceneCanvas(page).locator('.scene-label')).toHaveCount(0)
+  await crm.click()
+  await expect(sceneCanvas(page).locator('.scene-label').first()).toBeVisible()
+  await page.keyboard.press('Escape')
 
-  const workspace = page.locator('[data-workspace-page="workspace"]')
-  await expect(workspace).toContainText('This Workspace holds 2 Domains.')
-  await expect(workspace).toContainText(
-    '2 Domains outside it are depended on: Kernel and Payments.',
-  )
-  const domains = workspace.locator('[data-workspace-section="domains"]')
-  await expect(domains.locator(`[data-workspace-domain="${FIXTURE_ID}"]`)).toContainText('Crm')
-  await expect(domains.locator(`[data-workspace-domain="${PEER_ID}"]`)).toContainText('Ops')
-
-  // the registry cannot be read signed out: the page says so, and how to fix it
-  const registry = workspace.locator('[data-remote-status="signed-out"]').first()
-  await expect(registry).toBeVisible()
-  await expect(registry).toContainText('Not signed in')
+  // the Index: the Project's Domains first, the ones outside it quieter, and no line
+  const rail = indexRail(page)
+  await expect(rail.locator('[data-index-row]')).toHaveText([
+    /This Project\s*2/,
+    /Crm/,
+    /Ops/,
+    /Outside this Project\s*2/,
+    /Kernel/,
+    /Payments/,
+  ])
+  await expect(indexRow(page, `domain:${FIXTURE_ID}`)).not.toHaveAttribute('data-index-quiet')
+  await expect(indexRow(page, 'origin:kernel.astrale.ai')).toHaveAttribute('data-index-quiet')
+  await expect(rail.locator('[data-index-row^="dependency:"]')).toHaveCount(0)
 })
 
-test('each Domain is drawn by its own icon, on the map and in the panel', async ({ page }) => {
+test('the Project panel asks for action in one row per cause, said in full once opened', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  const workspace = page.locator('[data-workspace-page="workspace"]')
+  // signed out: one quiet row for every Domain it leaves unjudged, its words behind a click
+  const signedOut = workspace.locator('[data-workspace-ask="session:signed-out"]')
+  await expect(signedOut.getByRole('button')).toHaveText(/2 Domains\s*signed out/)
+  await expect(signedOut.locator('[data-workspace-ask-state]')).toHaveAttribute(
+    'data-workspace-ask-state',
+    'muted',
+  )
+  await expect(signedOut.locator('[data-workspace-ask-detail]')).toHaveCount(0)
+  await signedOut.getByRole('button', { name: /2 Domains/ }).click()
+  await expect(signedOut.getByRole('button', { name: /2 Domains/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
+  const detail = signedOut.locator('[data-workspace-ask-detail]')
+  await expect(detail).toContainText('Not signed in')
+  await expect(detail.locator('[data-remote-command]')).toHaveText('astrale setup')
+  // each Domain it concerns is selected on the map at a click
+  await detail.locator(`[data-workspace-ask-domain="${FIXTURE_ID}"]`).click()
+  await expect(page.locator('[data-workspace-page="domain"]')).toHaveAttribute(
+    'data-domain-name',
+    'Crm',
+  )
+  await page.keyboard.press('Escape')
+
+  // the registry is read on demand: folded, its state on its row
+  const registry = workspace.getByRole('button', { name: /^registry/i })
+  await expect(registry).toHaveAttribute('aria-expanded', 'false')
+  await expect(registry).toContainText('signed out')
+  await registry.click()
+  await expect(workspace.locator('[data-remote-status="signed-out"]').first()).toContainText(
+    'Not signed in',
+  )
+})
+
+test('each Domain is drawn by its own icon, on the map and in the Index', async ({ page }) => {
   // neither fixture Domain declares an icon: Ops is given one, as its local facts would carry it
   const art =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#2563eb"/></svg>'
@@ -84,18 +138,17 @@ test('each Domain is drawn by its own icon, on the map and in the panel', async 
   // a Domain that declares none keeps a filler of the same size; the Kernel wears its own mark
   await expect(icon(`domain:${FIXTURE_ID}`)).toHaveAttribute('data-domain-icon', 'none')
   await expect(icon('origin:kernel.astrale.ai')).toHaveAttribute('data-domain-icon', 'kernel')
-  const domains = page.locator(
-    '[data-workspace-page="workspace"] [data-workspace-section="domains"]',
-  )
   await expect(
-    domains.locator(`[data-workspace-domain="${PEER_ID}"] [data-domain-icon="declared"]`),
+    indexRow(page, `domain:${PEER_ID}`).locator('[data-domain-icon="declared"]'),
   ).toHaveCount(1)
   await expect(
-    domains.locator(`[data-workspace-domain="${FIXTURE_ID}"] [data-domain-icon="none"]`),
+    indexRow(page, `domain:${FIXTURE_ID}`).locator('[data-domain-icon="none"]'),
   ).toHaveCount(1)
+  // a read still in flight when the test ends is no failure of it
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
-test('the Workspace map keeps its arrangement on this machine, for a reload and another browser', async ({
+test('the Project map keeps its arrangement on this machine, for a reload and another browser', async ({
   page,
   browser,
   baseURL,
@@ -108,14 +161,13 @@ test('the Workspace map keeps its arrangement on this machine, for a reload and 
   // nothing placed yet: there is nothing to forget
   await expect(autoArrange(page)).toBeDisabled()
   // The map is read once its cards say all they will, and are laid out for it: what a card says
-  // sets its width, and so where the cards beside it stand. Here every Domain's changes end as
-  // "can't be judged".
-  for (const id of [crm, ops])
-    await expect(sceneBox(page, id)).toContainText("changes can't be judged")
+  // sets its width, and so where the cards beside it stand. Here every Domain's changes end
+  // unjudged.
+  for (const id of [crm, ops]) await expect(sceneBox(page, id)).toContainText('unjudged')
   await expect(sceneCanvas(page)).not.toHaveAttribute('data-laying-out', /.*/)
   const arranged = await placeOf(page, ops, crm)
 
-  // the drop is written to the Workspace's record, under the map's lens, and to no Domain
+  // the drop is written to the Project's record, under the map's lens, and to no Domain
   const placedWrite = layoutWrite(page, 'set')
   const { dx, dy } = await bareOffset(page, ops)
   await drag(page, ops, dx, dy)
@@ -156,7 +208,7 @@ test('the Workspace map keeps its arrangement on this machine, for a reload and 
   // Auto-arrange forgets the placement, on screen and on disk; its Undo restores both
   const forgotten = layoutWrite(page, 'reset')
   await autoArrange(page).click()
-  await expect(page.getByText('The Workspace map is arranged automatically again')).toBeVisible()
+  await expect(page.getByText('The Project map is arranged automatically again')).toBeVisible()
   await expect.poll(() => placeOf(page, ops, crm)).toEqual(arranged)
   expect((await forgotten).ok()).toBe(true)
   expect((await written()).map).toBeUndefined()
@@ -309,7 +361,8 @@ test('a dependency warns only of versions above the one built against, in the wa
       },
     ],
   }
-  await page.route('**/api/domain/*/versions/compatibility*', (route) =>
+  // Crm's alone: Ops is read as it is, so the cause is Crm's alone too
+  await page.route(`**/api/domain/${FIXTURE_ID}/versions/compatibility*`, (route) =>
     route.fulfill({ json: matrix }),
   )
   await openWorkspace(page)
@@ -333,10 +386,14 @@ test('a dependency warns only of versions above the one built against, in the wa
   expect(green! - blue!).toBeGreaterThan(25)
 
   await page.keyboard.press('Escape')
-  const workspace = page.locator('[data-workspace-page="workspace"]')
-  // one sentence per Domain: whatever else it says of Crm here, it says this
-  await expect(workspace).toContainText(
-    /Crm [^.]*does not hold against 1 newer version of Payments\./,
+  // one row for the cause, its state in a few words; its sentence once opened
+  const ask = page.locator(
+    '[data-workspace-page="workspace"] [data-workspace-ask="breaks:payments.studio-demo.astrale.ai:"]',
+  )
+  await expect(ask.getByRole('button')).toHaveText(/Crm\s*breaks on 1 newer Payments/)
+  await ask.getByRole('button').click()
+  await expect(ask.locator('[data-workspace-ask-detail]')).toContainText(
+    'Does not hold against 1 newer version of Payments.',
   )
 
   // on the link's page every version is still read; the one below is marked as past

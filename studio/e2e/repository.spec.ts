@@ -26,7 +26,7 @@ test('home, the folder and the checkout each read as themselves', async ({
 
   await openSchema(page)
   // home is the Astrale symbol; it is lit only on the overview it opens
-  await expect(home(page)).toHaveAttribute('aria-label', 'Workspace overview')
+  await expect(home(page)).toHaveAttribute('aria-label', 'Project overview')
   await expect(home(page)).not.toHaveAttribute('aria-current', 'page')
   await expect(home(page).locator('svg')).toHaveCount(1)
   // the tab says what is read, in which checkout, of which repository

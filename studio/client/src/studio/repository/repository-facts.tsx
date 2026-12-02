@@ -3,7 +3,8 @@
  * copied, and another folder to open. `CheckoutFacts`: what is checked out there — its branch
  * against its upstream, what is uncommitted, the repository's working trees, each one a folder to
  * open; where the folder is no repository, the one action that makes it one. The header's two
- * crumbs open one each; the Workspace page reads both (`RepositoryFacts`).
+ * crumbs open one each, in full; the Project page reads both (`RepositoryFacts`), compact: the
+ * commit on hover, the working trees folded.
  */
 
 import type { RepositoryState, WorkspaceRepository, Worktree } from '@shared/contracts/repository'
@@ -13,13 +14,14 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  ChevronRight,
   Copy,
   FolderOpen,
   GitBranch,
   GitBranchPlus,
   SquareArrowOutUpRight,
 } from 'lucide-react'
-import { type FormEvent, type ReactNode, useState } from 'react'
+import { type FormEvent, type ReactNode, useId, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -161,18 +163,27 @@ export function PathField({
   )
 }
 
-/** Both readings, one under the other. */
+/** Both readings, one under the other, compact. */
 export function RepositoryFacts({ repository }: { repository: WorkspaceRepository }) {
   return (
     <div className="space-y-3">
       <FolderFacts repository={repository} />
-      <CheckoutFacts repository={repository} />
+      <CheckoutFacts repository={repository} compact />
     </div>
   )
 }
 
-/** What is checked out in the folder, or that it is no repository. */
-export function CheckoutFacts({ repository }: { repository: WorkspaceRepository }) {
+/**
+ * What is checked out in the folder, or that it is no repository. Compact, the commit is read on
+ * hover and the working trees once opened.
+ */
+export function CheckoutFacts({
+  repository,
+  compact = false,
+}: {
+  repository: WorkspaceRepository
+  compact?: boolean
+}) {
   const { git } = repository
   const folder = useOpenFolder()
   if (git === null)
@@ -185,12 +196,21 @@ export function CheckoutFacts({ repository }: { repository: WorkspaceRepository 
     <div className="space-y-3" data-repository-facts="git">
       <div className="space-y-1">
         <Row label="Branch">
-          <span data-repository-branch="" className="font-mono text-[12px] font-medium">
+          <span
+            data-repository-branch=""
+            title={
+              compact && git.head !== undefined && git.branch !== undefined
+                ? `${git.branch} at ${shortCommit(git.head)}`
+                : undefined
+            }
+            className="font-mono text-[12px] font-medium"
+          >
             {checkedOut(git)}
           </span>
           {git.head === undefined ? (
             <span className="text-muted-foreground"> · no commit yet</span>
           ) : (
+            !compact &&
             git.branch !== undefined && (
               <span className="font-mono text-[11.5px] text-muted-foreground">
                 {' '}
@@ -210,7 +230,7 @@ export function CheckoutFacts({ repository }: { repository: WorkspaceRepository 
         </Row>
       </div>
       {git.worktrees.length > 1 && (
-        <Worktrees state={git} onOpen={folder.open} opening={folder.opening} />
+        <Worktrees state={git} folded={compact} onOpen={folder.open} opening={folder.opening} />
       )}
       {folder.error !== undefined && (
         <p
@@ -317,33 +337,77 @@ function UpstreamMark({ state }: { state: Pick<RepositoryState, 'upstream'> }) {
   )
 }
 
-/** The repository's working trees: this one marked, each other one a folder to open. */
+/**
+ * The repository's working trees: this one marked, each other one a folder to open. `folded`, they
+ * are listed once their heading is opened.
+ */
 function Worktrees({
+  state,
+  folded,
+  onOpen,
+  opening,
+}: {
+  state: RepositoryState
+  folded: boolean
+  onOpen: (path: string) => void
+  opening: boolean
+}) {
+  const [open, setOpen] = useState(!folded)
+  const id = useId()
+  const heading = (
+    <>
+      Working trees <span className="font-normal tabular-nums">{state.worktrees.length}</span>
+    </>
+  )
+  return (
+    <div className="space-y-1 border-t border-border/60 pt-2.5" data-repository-worktrees="">
+      {folded ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((value) => !value)}
+          className="flex items-center gap-1 rounded-sm text-[11px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          {heading}
+          <ChevronRight
+            aria-hidden
+            className={cn('h-3 w-3 transition-transform', open && 'rotate-90')}
+          />
+        </button>
+      ) : (
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          {heading}
+        </div>
+      )}
+      {open && <WorktreeList id={id} state={state} onOpen={onOpen} opening={opening} />}
+    </div>
+  )
+}
+
+function WorktreeList({
+  id,
   state,
   onOpen,
   opening,
 }: {
+  id: string
   state: RepositoryState
   onOpen: (path: string) => void
   opening: boolean
 }) {
   return (
-    <div className="space-y-1 border-t border-border/60 pt-2.5" data-repository-worktrees="">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Working trees <span className="font-normal tabular-nums">{state.worktrees.length}</span>
-      </div>
-      <ul className="max-h-52 space-y-0.5 overflow-y-auto">
-        {state.worktrees.map((tree) => (
-          <li key={tree.path}>
-            <WorktreeRow
-              tree={tree}
-              disabled={opening}
-              onOpen={() => onOpen(folderIn(tree, state))}
-            />
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul id={id} className="max-h-52 space-y-0.5 overflow-y-auto">
+      {state.worktrees.map((tree) => (
+        <li key={tree.path}>
+          <WorktreeRow
+            tree={tree}
+            disabled={opening}
+            onOpen={() => onOpen(folderIn(tree, state))}
+          />
+        </li>
+      ))}
+    </ul>
   )
 }
 

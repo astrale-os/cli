@@ -242,7 +242,7 @@ function PublishedSchemas({
   )
 }
 
-/** Who in the workspace depends on `origin`, under which alias. */
+/** Who in the Project depends on `origin`, under which alias. */
 export function dependentsOf(
   domains: readonly DomainFacts[],
   origin: string,
@@ -288,18 +288,18 @@ export function OriginPage({
   return (
     <Page domainId={WORKSPACE_MAP_ID} data-workspace-page="origin" data-origin={origin}>
       <PageHeader
-        kicker="Domain outside this Workspace"
+        kicker="Outside this Project"
         icon={<DomainGlyph origin={origin} outside />}
         name={domainName(origin)}
         sublabel={origin}
       />
       {published ? (
         <p className="text-[13px] leading-relaxed">
-          {origin} is not in this Workspace. What is known of it comes from the registry and from
-          the Schemas that depend on it.
+          {origin} is not in this Project. What is known of it comes from the registry and from the
+          Schemas that depend on it.
         </p>
       ) : (
-        <KernelSchema>{origin} is not in this Workspace. </KernelSchema>
+        <KernelSchema>{origin} is not in this Project. </KernelSchema>
       )}
       {published && (
         <Section
@@ -357,7 +357,7 @@ export function OriginPage({
         data-workspace-section="used-by"
       >
         {dependents.length === 0 ? (
-          <Empty>No workspace Domain depends on {origin} any more.</Empty>
+          <Empty>No Domain of this Project depends on {origin} any more.</Empty>
         ) : (
           <Fold
             items={dependents}
@@ -394,7 +394,7 @@ export function OriginPage({
         )}
         {dependents.length > 0 && (
           <Meta>
-            {counted(dependents.length, 'workspace Domain')} built against {origin}.
+            {counted(dependents.length, 'Project Domain')} built against {origin}.
           </Meta>
         )}
       </Section>

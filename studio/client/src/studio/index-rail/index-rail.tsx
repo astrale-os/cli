@@ -360,6 +360,7 @@ export function IndexRail({
                   domainId={groupOf.get(row.id)?.anchorDomain ?? domainId}
                   anchor={groupOf.get(row.id)?.anchor}
                   inArea={row.area !== undefined}
+                  quiet={row.quiet === true}
                   onToggle={() => onToggleGroup(row.id)}
                   onSelect={() => onSelect(row.id)}
                   onHover={setHovered}
@@ -488,6 +489,7 @@ function GroupRowView({
   domainId,
   anchor,
   inArea,
+  quiet,
   onToggle,
   onSelect,
   onHover,
@@ -506,6 +508,8 @@ function GroupRowView({
   anchor?: string
   /** listed under a Domain's row */
   inArea: boolean
+  /** listed quieter: what stands beside the Scene's own (`SceneGroup.quiet`) */
+  quiet: boolean
   onToggle: () => void
   onSelect: () => void
   onHover: (id: string | null) => void
@@ -558,6 +562,7 @@ function GroupRowView({
         className={cn(
           'min-w-0 flex-1 truncate font-semibold',
           phrase ? 'text-[12.5px]' : 'text-[11.5px] uppercase tracking-wide',
+          quiet && 'font-medium text-muted-foreground/80',
         )}
         style={{ color: tint?.text }}
       >
@@ -601,9 +606,11 @@ function ItemRowView({
       data-comment-outline-inset=""
       {...commentTarget(row.anchor ?? row.id, row.label, row.anchorDomain ?? domainId)}
       title={wrapped ? row.label : undefined}
+      data-index-quiet={row.quiet}
       className={cn(
         ROW,
         wrapped && 'h-auto min-h-7 items-start py-1 leading-[18px]',
+        row.quiet && !selected && 'text-muted-foreground [&_svg]:opacity-60 [&_img]:opacity-60',
         row.area ? (row.group ? 'pl-10' : 'pl-[22px]') : row.group ? 'pl-7' : 'pl-2.5',
         selected
           ? 'bg-accent font-medium text-foreground before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary'

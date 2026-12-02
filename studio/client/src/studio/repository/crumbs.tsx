@@ -1,5 +1,5 @@
 /**
- * The header's first three elements, one meaning each. Home: the Workspace overview, under the
+ * The header's first three elements, one meaning each. Home: the Project overview, under the
  * Astrale symbol. The folder crumb: which repository is read, quiet, since it rarely changes;
  * opened, a menu: the folder with copy and reveal, Open Folder…, the folders read lately. The checkout crumb: the git mark and what is
  * checked out, with a dot when something is uncommitted; opened, the branch in full and the
@@ -24,15 +24,15 @@ import { checkoutLabel, checkoutSentence, repositoryName, repositoryStanding } f
 const TRIGGER =
   'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-[13px] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
 
-/** Home: the Workspace overview. Lit when that is what is on screen. */
+/** Home: the Project overview. Lit when that is what is on screen. */
 export function HomeButton({ current, onOpen }: { current: boolean; onOpen: () => void }) {
   return (
     <button
       type="button"
       data-testid="level-workspace"
-      aria-label="Workspace overview"
+      aria-label="Project overview"
       aria-current={current ? 'page' : undefined}
-      title="Workspace overview"
+      title="Project overview"
       onClick={onOpen}
       className={cn(
         'grid h-7 w-7 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',

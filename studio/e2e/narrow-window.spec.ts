@@ -179,7 +179,7 @@ test.describe('at 800 × 600', () => {
     await expect(page.getByTestId('schema-level')).toBeVisible()
     await page.getByTestId('level-workspace').click()
     await expect(page.getByTestId('workspace-level')).toBeVisible()
-    const opener = page.getByRole('button', { name: 'Workspace panel' })
+    const opener = page.getByRole('button', { name: 'Project panel' })
     const panel = page.getByTestId('detail-panel')
     await expect(opener.or(panel)).toBeVisible()
     if (await opener.isVisible()) await opener.click()

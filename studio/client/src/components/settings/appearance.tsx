@@ -36,7 +36,7 @@ export function AppearanceSettings() {
         </SettingRow>
         <SettingRow
           label="Lines"
-          description="How this workspace's canvases draw the lines between cards: curved, or with right angles. The canvas toolbar switches it too."
+          description="How this Project's canvases draw the lines between cards: curved, or with right angles. The canvas toolbar switches it too."
         >
           <SettingSelect value={edgeStyle} options={EDGE_STYLES} onValue={setEdgeStyle} />
         </SettingRow>

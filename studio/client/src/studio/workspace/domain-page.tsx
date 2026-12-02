@@ -90,7 +90,7 @@ export function DomainPage({
   return (
     <Page domainId={id} data-workspace-page="domain" data-domain-name={name}>
       <PageHeader
-        kicker="Workspace Domain"
+        kicker="Project Domain"
         icon={<DomainGlyph origin={origin} />}
         name={name}
         sublabel={
@@ -210,7 +210,7 @@ export function DomainPage({
         data-workspace-section="dependents"
       >
         {dependents.length === 0 ? (
-          <Empty>No workspace Domain depends on {name}.</Empty>
+          <Empty>No other Domain of this Project depends on {name}.</Empty>
         ) : (
           <Fold
             items={dependents}
