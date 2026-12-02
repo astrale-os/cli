@@ -30,7 +30,7 @@ const stale: StudioDataset = { ...desk, path: './tests/datasets/stale.ts', schem
 const broken: StudioDatasetFailure = {
   status: 'failed',
   path: './tests/datasets/broken.ts',
-  error: { message: 'Dataset edge source nobody is not a Node of this Dataset.' },
+  error: { kind: 'source', message: 'Dataset edge source nobody is not a Node of this Dataset.' },
 }
 
 const page = (props: Partial<Parameters<typeof DatasetsView>[0]>) =>

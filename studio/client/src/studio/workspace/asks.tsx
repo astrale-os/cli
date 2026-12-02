@@ -17,6 +17,7 @@ import { SelectLine } from './header'
 import { DomainGlyph, WORKSPACE_SECTIONS } from './marks'
 import { domainNodeId } from './project'
 import { RetryButton } from './remote'
+import { State } from './state'
 import { askState } from './words'
 
 /** How many of an ask's Domains its closed row draws the icon of. */
@@ -87,7 +88,9 @@ function AskRow({
         <span className="min-w-0 flex-1 truncate font-medium">
           {several ? `${ask.domains.length} Domains` : only?.name}
         </span>
-        <State tone={ask.tone}>{askState(ask)}</State>
+        <State tone={ask.tone} data-workspace-ask-state={ask.tone} className="max-w-[55%]">
+          {askState(ask)}
+        </State>
       </button>
       {open && (
         <div
@@ -172,22 +175,6 @@ function AskIcons({ domains }: { domains: readonly AskedDomain[] }) {
           <DomainGlyph origin={domain.origin} />
         </span>
       ))}
-    </span>
-  )
-}
-
-/** A state in a word or two: a dot in its tone, then its words. */
-function State({ tone, children }: { tone: Ask['tone']; children: string }) {
-  return (
-    <span
-      data-workspace-ask-state={tone}
-      className={cn(
-        'inline-flex max-w-[55%] shrink-0 items-center gap-1.5 text-[12px]',
-        tone === 'warning' ? 'text-warning' : 'text-muted-foreground',
-      )}
-    >
-      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
-      <span className="truncate">{children}</span>
     </span>
   )
 }

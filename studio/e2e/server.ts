@@ -27,6 +27,8 @@ const child = Bun.spawn([executable, serverEntry, fixture, '--port', port, '--no
     ASTRALE_STUDIO_PUBLISH: 'off',
     // The build this run made for itself (see `e2e/build.ts`), never the shared `client/dist`.
     DOMAIN_STUDIO_DIST: e2eDist,
+    // An install a spec asks for downloads nothing: see `fake-pnpm.sh`.
+    DOMAIN_STUDIO_PNPM: join(import.meta.dir, 'fake-pnpm.sh'),
     // The model picker probes every agent, which would download Studio's pinned
     // builds (~200 MB) into that fresh home on every run. Browser tests drive no
     // real agent, so they keep whatever the PATH has, as before the pin.

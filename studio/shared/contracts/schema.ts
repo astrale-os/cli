@@ -5,6 +5,8 @@
  * is owned by `../schema/identity`; SDK admission owns schema semantics.
  */
 
+import type { DependencyState } from './dependencies'
+
 import {
   classRefKey,
   isIrClassRef,
@@ -463,10 +465,21 @@ export interface SchemaOverlay {
   sourceSpans: Record<string, SourceSpan>
 }
 
-export interface BundleError {
-  message: string
-  file?: string
-}
+/**
+ * Why a Domain could not be read, classified where the failure happens:
+ *
+ * - `dependencies`: its packages are not installed as its lockfile pins them, or an installed
+ *   `@astrale-os/*` package does not provide what its sources import. `dependencies` is the state
+ *   the read saw; absent for the read-only Kernel, which no single Domain owns.
+ * - `source`: the Domain's own sources do not build or evaluate; `file` is where, when known.
+ * - `studio`: Studio itself failed (the reader did not start, did not answer, or answered nonsense).
+ *
+ * `message` is the one thing to say; `details` keeps the raw text the reader produced.
+ */
+export type ReadFailure =
+  | { kind: 'dependencies'; message: string; details?: string; dependencies?: DependencyState }
+  | { kind: 'source'; message: string; details?: string; file?: string }
+  | { kind: 'studio'; message: string; details?: string }
 
 export interface StudioSchemaBundle {
   domainId: string
@@ -475,8 +488,7 @@ export interface StudioSchemaBundle {
   schemaMode: 'canonical-admitted' | 'canonical-preview' | 'unavailable'
   /** DSL-owned revision, present only after installed SDK admission. */
   schemaRevision?: SchemaRevision
-  extractedBy: 'runtime-bun' | 'static-tsmorph-fallback'
-  depsInstalled: boolean
+  /** Null when the Domain could not be read (`error` says why); the overlay is then read statically. */
   ir: SchemaIR | null
   /**
    * Portable canonical V1 document emitted by the domain. `schemaMode` records
@@ -491,8 +503,8 @@ export interface StudioSchemaBundle {
    */
   schemaClosure?: unknown[]
   overlay: SchemaOverlay
-  /** present when the runtime import failed to compile (render state, not a crash) */
-  error?: BundleError | null
+  /** Why the Schema could not be read: a render state, not a crash. */
+  error?: ReadFailure | null
   extractedAt: string
 }
 
@@ -787,7 +799,7 @@ export interface StudioDataset {
 export interface StudioDatasetFailure {
   status: 'failed'
   path: string
-  error: { message: string }
+  error: ReadFailure
 }
 
 /** Every Dataset the project references, extracted on demand and never deployed. */

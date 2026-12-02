@@ -37,6 +37,7 @@ astrale studio                 # start the Studio on the current directory and p
 astrale studio --open          # …and open it in a browser
 astrale studio ./my-domain     # a Project, a Domain directory or an astrale.config.ts
 astrale studio --harness codex # lock this process to one agent harness
+astrale studio --install       # install Domain dependencies that are missing or out of date first
 astrale studio --port 4400     # an exact port: used as given, or an error if busy
 ```
 
@@ -49,9 +50,56 @@ A Domain is found through the default-exported `defineProject` of its `astrale.c
 statically: no adapter or runtime code runs. The Studio follows the Project's `domain` binding to
 its `defineDomain` module, then that module's `schema` binding to the authored Schema. Datasets
 come from `tests: tests({ datasets: [...] })`, Environments from `environments`. Local bindings
-and SDK import aliases are followed; dynamically constructed values are not. A Domain whose
-dependencies are installed is read through its own SDK; without them, its source anatomy is
-drawn.
+and SDK import aliases are followed; dynamically constructed values are not. A Domain is read
+through the SDK it installs, and only once its dependencies are installed as its lockfile pins
+(see [Dependencies](#dependencies)); until then, the Studio says what they need in place of
+its canvas.
+
+## Dependencies
+
+Each Domain has one dependency state, computed in one place (`dependencyState` in
+`server/domain/dependencies.ts`) and sent with the Domain (`DomainSummary.dependencies`):
+
+| State | Means |
+| --- | --- |
+| `ok` | What is installed is what `pnpm-lock.yaml` pins. |
+| `missing` | Nothing is installed. |
+| `stale` | Something else is installed: which direct dependencies differ (pinned and installed versions), and how many packages below them. |
+| `no-lockfile` | No `pnpm-lock.yaml` pins the Domain. The Studio never installs it (an install would write a lockfile); it shows the command instead. |
+| `install-failed` | The last install at its install root failed, and the Domain is still `missing` or `stale`. |
+
+The install root is the nearest directory with a `pnpm-lock.yaml` that lists the Domain as an
+importer: the Domain's own folder when it has its own lockfile, its pnpm workspace's root when it is
+a member. When more than one does, the one whose `node_modules` holds the SDK the Domain resolves
+wins. A `stale` install is found by comparing each direct dependency's installed `package.json`
+with the version the lockfile pins, and the snapshots the lockfile reaches with those of the
+lockfile pnpm last installed from (`node_modules/.pnpm/lock.yaml`).
+
+The extractors take a `ReadableDependencies` proof, made only from an `ok` state or a `no-lockfile`
+one whose SDK is installed: a `missing` or `stale` Domain is never handed to the bundler. A failed
+read is classified where it happens (`ReadFailure`, `kind`: `dependencies`, `source` or `studio`);
+a bundler's unresolved import or missing export inside an installed `@astrale-os/*` package is a
+dependency failure too. The raw text is kept as `details` only.
+
+`POST /api/workspace/install` (`{ domainIds? }`, every Domain that needs it when absent) runs
+`pnpm install --frozen-lockfile` once per install root: a second request for a root joins the run
+under way. The run never writes a lockfile, streams its output as `install-output` events, is
+stopped with its whole process group after 10 minutes, and then reads its Domains again; a failed
+run leaves them `install-failed` until the next one starts. `GET` lists the runs. Every two seconds
+the server also compares each Domain's lockfiles and `node_modules` with what it last saw, so an
+install made in a terminal brings the Domain back by itself. `DOMAIN_STUDIO_PNPM` names another
+program to run for `pnpm`.
+
+The page scales what it says to what is affected, each state a dot and a word or two: a line on
+the Project level with one Install for every Domain that needs it, and an `install needed` state on
+each such Domain's card, in place of what an unread Schema cannot say; in place of the canvas of a
+Domain that cannot be read, the state, the packages that differ and one Install, with the run's
+output, then the canvas once the Domain is read again; above a Domain that opens anyway (its Data
+level, or a Schema read before), a slim line with the same Install.
+
+Before it opens, `astrale studio` lists the Domains whose dependencies are `missing` or `stale` and,
+on a terminal, offers to install them; `--install` installs them without asking. `--json` and
+non-TTY runs never ask, and give each Domain's state under `dependencies` in their output.
 
 ## Levels, lenses and tabs
 
@@ -540,7 +588,7 @@ client/src/
 ```
 
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
-introspection results), `workspace.ts` (persisted and workspace state), `agent.ts` (the agent
+introspection results), `dependencies.ts` (a Domain's dependency state and its installs), `workspace.ts` (persisted and workspace state), `agent.ts` (the agent
 protocol), `runtime.ts` (runtime configuration, events), `repository.ts` (the Project's folder and its git repository), `versions.ts` (the Project level:
 Publications, change reports, compatibility, Publish, registry read limits) and `scenarios.ts`.
 Contracts never import server or client code.
@@ -606,6 +654,7 @@ is rewriting. Playwright then starts the real server (`e2e/server.ts`) on the fi
 
 - `ASTRALE_HOME` at `test-results/astrale-home`, so no run reads or writes your home;
 - `ASTRALE_STUDIO_PUBLISH=off`;
+- `DOMAIN_STUDIO_PNPM` at `e2e/fake-pnpm.sh`, an install that downloads nothing;
 - `e2e/registry-cli.ts` as the server's CLI: the real CLI, except that the registry index and bundle
   reads of an origin a spec serves are answered from `test-results/registry/<origin>.json`. An
   origin no spec serves reaches the real CLI, which that fresh home has signed in to nothing. No

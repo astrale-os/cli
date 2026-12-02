@@ -1,3 +1,4 @@
+import type { DependencyState } from '../../shared/contracts/dependencies'
 import type { DomainHandle } from './registry'
 
 /**
@@ -10,11 +11,12 @@ import type { DomainHandle } from './registry'
 import { getBundle } from '../introspect/cache'
 import { seedBaseline } from '../state/baseline'
 import { initDotDir } from '../state/store'
+import { dependencyState } from './dependencies'
 import { watchDomain } from './watch'
 
 interface BootedDomain {
   origin: string
-  depsInstalled: boolean
+  dependencies: DependencyState
   /** identifies the render this boot produced, so clients can be told it landed */
   renderFingerprint: string
   /** stops the domain's file watcher */
@@ -37,7 +39,7 @@ export async function bootDomain(
   const stop = watchDomain(handle)
   return {
     origin: bundle?.ir?.domain ?? handle.origin ?? handle.id,
-    depsInstalled: !!bundle?.depsInstalled,
+    dependencies: dependencyState(handle.root),
     renderFingerprint: bundle?.renderFingerprint ?? 'sha-none',
     stop,
   }

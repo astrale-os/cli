@@ -74,12 +74,18 @@ export function summary(
   origin: string,
   overrides: Partial<DomainSummary> = {},
 ): DomainSummary {
+  const path = `/workspace/${origin.split('.')[0]}`
   return {
     id,
     origin,
-    path: `/workspace/${origin.split('.')[0]}`,
+    path,
     schemaDir: 'schema',
-    depsInstalled: true,
+    dependencies: {
+      status: 'ok',
+      installRoot: path,
+      lockfile: `${path}/pnpm-lock.yaml`,
+      command: { cwd: path, argv: ['pnpm', 'install', '--frozen-lockfile'] },
+    },
     hasGit: false,
     configFile: 'astrale.config.ts',
     ...overrides,

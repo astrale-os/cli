@@ -42,6 +42,7 @@ import {
   summary,
   unjudged,
 } from './test-fixtures'
+import { asksOf } from './words'
 
 const node = (scene: ReturnType<typeof projectWorkspace>, id: string): SceneNode => {
   const found = scene.nodes.find((candidate) => candidate.id === id)
@@ -460,7 +461,18 @@ describe('changes on a card', () => {
   test('build problems are said on the card', () => {
     const scene = projectWorkspace([
       adminFacts({
-        summary: summary('admin', 'admin.astrale.ai', { depsInstalled: false }),
+        summary: summary('admin', 'admin.astrale.ai', {
+          dependencies: {
+            status: 'stale',
+            installRoot: '/workspace/admin',
+            lockfile: '/workspace/admin/pnpm-lock.yaml',
+            command: { cwd: '/workspace/admin', argv: ['pnpm', 'install', '--frozen-lockfile'] },
+            differences: [
+              { name: '@astrale-os/sdk', locked: '0.6.0-beta.76', installed: '0.6.0-beta.18' },
+            ],
+            transitive: 4,
+          },
+        }),
         local: ready({
           ...ADMIN_LOCAL,
           revision: null,
@@ -468,9 +480,36 @@ describe('changes on a card', () => {
         }),
       }),
     ])
-    expect(badges(scene, domainNodeId('admin'))).toContain('not installed')
+    // dependencies that keep the Schema unread are its one cause, said once, first
+    expect(badges(scene, domainNodeId('admin'))).toEqual(['install needed'])
+    // and its unread Schema asks nothing of its own: the Project's install line asks for it
     expect(
-      node(scene, domainNodeId('admin')).badges?.find((badge) => badge.label === 'not admitted')
+      asksOf([
+        adminFacts({
+          summary: summary('admin', 'admin.astrale.ai', {
+            dependencies: {
+              status: 'missing',
+              installRoot: '/workspace/admin',
+              lockfile: '/workspace/admin/pnpm-lock.yaml',
+              command: { cwd: '/workspace/admin', argv: ['pnpm', 'install', '--frozen-lockfile'] },
+            },
+          }),
+          local: ready({ ...ADMIN_LOCAL, revision: null }),
+        }),
+      ]),
+    ).toEqual([])
+    // installed as pinned, a Schema the SDK refuses is said as such
+    const refused = projectWorkspace([
+      adminFacts({
+        local: ready({
+          ...ADMIN_LOCAL,
+          revision: null,
+          revisionError: 'The SDK refused the Schema.',
+        }),
+      }),
+    ])
+    expect(
+      node(refused, domainNodeId('admin')).badges?.find((badge) => badge.label === 'not admitted')
         ?.title,
     ).toBe('Its Schema is not admitted: The SDK refused the Schema.')
     const unreadable = projectWorkspace([

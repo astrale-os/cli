@@ -12,6 +12,7 @@ import { openUrl, run, spawnHandle } from '../lib/proc'
 import { selfInvocation } from '../lib/self-invocation'
 import { fatal, log } from '../lib/terminal/log'
 import { isMachine, output, RAW_OUTPUT_OPTIONS, type RawOutputOpts } from '../lib/terminal/output'
+import { type DomainDependencies, prepareDependencies } from './studio-dependencies'
 
 type StudioOpts = RawOutputOpts & {
   port?: string
@@ -19,6 +20,7 @@ type StudioOpts = RawOutputOpts & {
   dev?: boolean
   prod?: boolean
   harness?: string
+  install?: boolean
 }
 
 // Uncommon, safe bands in the IANA Registered range (well below the OS
@@ -209,6 +211,30 @@ async function pickPort(
   return p
 }
 
+/**
+ * The Domains' dependencies, checked (and installed, when asked) before the Studio opens. A check
+ * that cannot run is said and skipped: the Studio still shows each Domain's state.
+ */
+async function checkDependencies(
+  target: string,
+  project: string,
+  opts: StudioOpts,
+): Promise<DomainDependencies[] | undefined> {
+  try {
+    return await prepareDependencies(target, project, {
+      install: opts.install === true,
+      machine: isMachine(opts),
+    })
+  } catch (error) {
+    if (!isMachine(opts)) {
+      log.warn(
+        `Could not check the Domains' dependencies: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    return undefined
+  }
+}
+
 export default {
   name: 'studio',
   description: 'Launch the local Domain Studio GUI for a Project',
@@ -237,6 +263,10 @@ export default {
       description: 'Lock the agent harness for this Studio process',
       choices: ['claude', 'codex'],
     },
+    {
+      flags: '--install',
+      description: 'Install Domain dependencies that are missing or out of date, without asking',
+    },
     ...RAW_OUTPUT_OPTIONS,
   ],
   afterHelpText: `
@@ -261,18 +291,26 @@ Behavior:
   By default the command just PRINTS the URL — it does not pop a browser (that's
   invasive when you already have a tab open). Pass --open to launch one.
 
+  Dependencies: before opening, each Domain's installed dependencies are
+  checked against its pnpm-lock.yaml. On a terminal, Domains whose
+  dependencies are missing or out of date are listed with an offer to install
+  them (pnpm install --frozen-lockfile, which never changes a lockfile);
+  --install installs them without asking. --json and non-TTY runs never ask,
+  and report each Domain's state under "dependencies".
+
   Agent harness: choose Claude Code or Codex per domain in Studio Settings. Pass
   --harness claude|codex to lock this process to one harness. Each harness uses
   its existing local authentication and keeps an independent resumable session.
 
   The command stays attached and supervises its child processes; Ctrl-C tears
   them all down (a second Ctrl-C force-kills). With --json it prints a
-  { url, port, mode, workspace } descriptor.
+  { url, port, mode, workspace, dependencies } descriptor.
 
 Examples:
   $ astrale studio                 # start the studio + print its URL (no browser)
   $ astrale studio --open          # …and open it in a browser
   $ astrale studio ./my-domain
+  $ astrale studio --install       # install missing dependencies first
   $ astrale studio --harness codex
   $ astrale studio --port 4400
   $ astrale studio --dev           # live-edit the studio itself (from source)
@@ -288,6 +326,7 @@ Examples:
       const workspaceDirectory = statSync(workspace).isFile() ? dirname(workspace) : workspace
 
       const cliDescriptor = encodeStudioCliDescriptor()
+      const dependencies = await checkDependencies(workspace, workspaceDirectory, opts)
 
       // Default to PROD — serve the prebuilt client. It always renders, is what a
       // published/global install runs, and avoids dev's heavy source-module graph.
@@ -494,7 +533,24 @@ Examples:
       }
       const ready = readiness === 'ready'
       if (isMachine(opts)) {
-        output({ url: displayUrl, port: studioPort, mode: dev ? 'dev' : 'prod', workspace }, opts)
+        output(
+          {
+            url: displayUrl,
+            port: studioPort,
+            mode: dev ? 'dev' : 'prod',
+            workspace,
+            ...(dependencies
+              ? {
+                  dependencies: dependencies.map(({ domain, root, state }) => ({
+                    domain,
+                    root,
+                    ...state,
+                  })),
+                }
+              : {}),
+          },
+          opts,
+        )
       } else {
         if (ready) log.success(`Domain Studio ready${dev ? ' (dev — live reload)' : ''}`)
         else

@@ -1,6 +1,7 @@
 /** Workspace-wide routes that do not require a DomainHandle. */
 import { agentWorkspace } from '../agent/workspace'
-import { allDomains, depsInstalled } from '../domain/registry'
+import { dependencyState } from '../domain/dependencies'
+import { allDomains } from '../domain/registry'
 import { listInstances, setActiveInstance } from '../instances/active'
 import { listInstanceDomains } from '../instances/domains'
 import { introspectionStatus, invalidate, rebuildAndAnnounce } from '../introspect/cache'
@@ -13,6 +14,7 @@ import { buildCatalog } from '../workspace/catalog'
 import { createDomain } from '../workspace/create'
 import { pickFolder, recentFolders, revealFolder } from '../workspace/folders'
 import { detectGit } from '../workspace/git'
+import { installDomains, installer } from '../workspace/install'
 import { openWorkspace } from '../workspace/open'
 import { initRepository, readRepositoryShared } from '../workspace/repository'
 import { workspaceRoot } from '../workspace/root'
@@ -46,11 +48,28 @@ export async function handleWorkspaceRoute(
       origin: handle.origin || handle.id,
       path: handle.root,
       schemaDir: handle.schemaDirName,
-      depsInstalled: depsInstalled(handle.root),
+      dependencies: dependencyState(handle.root),
       hasGit: detectGit(handle.root).hasGit,
       configFile: handle.configFile,
     }))
     return json(domains)
+  }
+
+  // Install the dependencies of the Domains named (every one that needs it when none are): the
+  // runs start or are joined here and stream over the events; this answers at once.
+  if (path === '/api/workspace/install') {
+    if (req.method === 'GET') return json(installer.runs())
+    if (req.method === 'POST') {
+      const body = await readJsonRecord(req)
+      const named = body.domainIds
+      if (
+        named !== undefined &&
+        !(Array.isArray(named) && named.every((id) => typeof id === 'string'))
+      )
+        return badRequest('domainIds is a list of Domain ids')
+      return json(installDomains(named as string[] | undefined))
+    }
+    return badRequest('GET or POST')
   }
 
   if (path === '/api/workspace/state') {

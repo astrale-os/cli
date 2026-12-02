@@ -10,30 +10,39 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { SchemaIR, SchemaRevision, StudioSchemaBundle } from '../../shared/contracts/schema'
+import type {
+  ReadFailure,
+  SchemaIR,
+  SchemaRevision,
+  StudioSchemaBundle,
+} from '../../shared/contracts/schema'
+import type { ReadableDependencies } from '../domain/dependencies'
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
 import { studioCliCommand } from '../cli'
+import { asJsonRecord, parseJson } from '../json'
 import { captureProcess } from '../process'
 import { isCanonicalDomainSchemaV1 } from './canonical-schema'
+import { classifyIslandFailure, decodeIslandFailure, studioFailure } from './read-failure'
 
 const EXTRACTOR = new URL('./extractor.ts', import.meta.url).pathname
 
-interface RuntimeExtractResult {
-  ok: boolean
-  ir: SchemaIR | null
-  /** Portable canonical V1 document. Null only for failures. */
-  root: unknown | null
-  /**
-   * The admitted root's dependency Schemas (canonical V1 documents). Null for a preview, a
-   * failure, or an extractor that predates it.
-   */
-  closure: unknown[] | null
-  schemaMode: StudioSchemaBundle['schemaMode']
-  /** Present only when the Domain's installed SDK admitted `root`. */
-  revision: SchemaRevision | null
-  error?: { message: string }
-}
+type RuntimeExtractResult =
+  | {
+      ok: true
+      ir: SchemaIR
+      /** Portable canonical V1 document. */
+      root: unknown
+      /**
+       * The admitted root's dependency Schemas (canonical V1 documents). Null for a preview, or an
+       * extractor that predates it.
+       */
+      closure: unknown[] | null
+      schemaMode: Exclude<StudioSchemaBundle['schemaMode'], 'unavailable'>
+      /** Present only when the Domain's installed SDK admitted `root`. */
+      revision: SchemaRevision | null
+    }
+  | { ok: false; failure: ReadFailure }
 
 /** One extractor island run: its stdout, plus its stderr when stdout was blank. */
 interface IslandOutput {
@@ -90,59 +99,91 @@ export async function runExtractorIsland(
   }
 }
 
-function extractFailure(error: { message: string }): RuntimeExtractResult {
-  return {
-    ok: false,
-    ir: null,
-    root: null,
-    closure: null,
-    schemaMode: 'unavailable',
-    revision: null,
-    error,
+/**
+ * Run one island whose dependencies were checked, and take its JSON answer: the parsed success,
+ * or its failure classified. Never throws.
+ */
+export async function readIsland(
+  cliMode: string,
+  extractorPath: string,
+  args: readonly string[],
+  dependencies: ReadableDependencies,
+  timeoutMs: number,
+): Promise<{ ok: true; answer: Record<string, unknown> } | { ok: false; failure: ReadFailure }> {
+  let output: IslandOutput
+  try {
+    output = await runExtractorIsland(cliMode, extractorPath, args, timeoutMs)
+  } catch (error) {
+    return {
+      ok: false,
+      failure: studioFailure(error instanceof Error ? error.message : String(error)),
+    }
   }
+  if (!output.stdout.trim()) {
+    return {
+      ok: false,
+      failure: studioFailure('its reader produced no output.', output.stderr.trim() || undefined),
+    }
+  }
+  const answer = asJsonRecord(parseJson(output.stdout))
+  if (!answer) {
+    return {
+      ok: false,
+      failure: studioFailure('its reader answered something other than JSON.', output.stdout),
+    }
+  }
+  if (answer.ok !== true) {
+    return {
+      ok: false,
+      failure: classifyIslandFailure(
+        decodeIslandFailure(answer.error),
+        dependencies.domainRoot,
+        dependencies.state,
+      ),
+    }
+  }
+  return { ok: true, answer }
 }
 
+/**
+ * Read a Domain's Schema (or, with `--kernel`, the Kernel its SDK ships) with dependencies a
+ * state check found readable. Never throws: a failure comes back classified.
+ */
 export async function runtimeExtract(
   schemaIndexPath: string,
-  domainDir: string,
+  dependencies: ReadableDependencies,
   timeoutMs = 60_000,
 ): Promise<RuntimeExtractResult> {
-  try {
-    const { stdout: out, stderr } = await runExtractorIsland(
-      '__studio-extractor',
-      EXTRACTOR,
-      [schemaIndexPath, domainDir],
-      timeoutMs,
-    )
-    if (!out.trim()) {
-      return extractFailure({ message: stderr.trim() || 'extractor produced no output' })
-    }
-    const parsed = JSON.parse(out)
-    if (!parsed.ok) return extractFailure(parsed.error ?? { message: 'extraction failed' })
-    const schemaMode = parsed.schemaMode
-    const revision = parsed.revision
-    const validMode = schemaMode === 'canonical-admitted' || schemaMode === 'canonical-preview'
-    const validRevision =
-      schemaMode === 'canonical-admitted' ? isSchemaRevision(revision) : revision == null
-    const validRoot = parsed.root !== null && parsed.root !== undefined
-    const closure = parsed.closure ?? null
-    const validClosure =
-      closure === null ||
-      (schemaMode === 'canonical-admitted' &&
-        Array.isArray(closure) &&
-        closure.every(isCanonicalDomainSchemaV1))
-    if (!validMode || !validRevision || !validRoot || !validClosure) {
-      return extractFailure({ message: 'extractor produced an invalid schema admission envelope' })
-    }
-    return {
-      ok: true,
-      ir: parsed.ir as SchemaIR,
-      root: parsed.root,
-      closure,
-      schemaMode,
-      revision: revision ?? null,
-    }
-  } catch (e: any) {
-    return extractFailure({ message: String(e?.message ?? e) })
+  const read = await readIsland(
+    '__studio-extractor',
+    EXTRACTOR,
+    [schemaIndexPath, dependencies.domainRoot],
+    dependencies,
+    timeoutMs,
+  )
+  if (!read.ok) return read
+  const parsed = read.answer
+  const schemaMode = parsed.schemaMode
+  const revision = parsed.revision
+  const validMode = schemaMode === 'canonical-admitted' || schemaMode === 'canonical-preview'
+  const validRevision =
+    schemaMode === 'canonical-admitted' ? isSchemaRevision(revision) : revision == null
+  const validRoot = parsed.root !== null && parsed.root !== undefined
+  const closure = parsed.closure ?? null
+  const validClosure =
+    closure === null ||
+    (schemaMode === 'canonical-admitted' &&
+      Array.isArray(closure) &&
+      closure.every(isCanonicalDomainSchemaV1))
+  if (!validMode || !validRevision || !validRoot || !validClosure || !asJsonRecord(parsed.ir)) {
+    return { ok: false, failure: studioFailure('its reader answered an invalid Schema admission.') }
+  }
+  return {
+    ok: true,
+    ir: parsed.ir as SchemaIR,
+    root: parsed.root,
+    closure: closure as unknown[] | null,
+    schemaMode,
+    revision: (revision as SchemaRevision | undefined) ?? null,
   }
 }

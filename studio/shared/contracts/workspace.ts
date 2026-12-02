@@ -6,6 +6,7 @@
  * Server stores consume these types; they do not redeclare persisted state.
  */
 
+import type { DependencyState } from './dependencies'
 import type { SchemaRevision } from './schema'
 
 import { PUBLISHED_DOMAIN_PREFIX, publicationOf, type PublicationAddress } from './versions'
@@ -220,7 +221,11 @@ export interface DomainSummary {
   origin: string
   path: string
   schemaDir: string
-  depsInstalled: boolean
+  /**
+   * Whether its packages are installed as its lockfile pins them. Null for what has nothing on
+   * disk to install: the Kernel, a Publication.
+   */
+  dependencies: DependencyState | null
   hasGit: boolean
   configFile: string
 }

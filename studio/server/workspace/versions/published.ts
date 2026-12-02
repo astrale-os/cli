@@ -21,6 +21,7 @@ import type { RegistryReader } from './registry'
 import { compareVersions } from '../../../../src/admin/registry/order'
 import { isSchemaRevision } from '../../../shared/contracts/schema'
 import { publishedDomainId, REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
+import { readableDependencies } from '../../domain/dependencies'
 import { renderFingerprintOf } from '../../introspect/hash'
 import { introspectionScheduler } from '../../introspect/scheduler'
 import { asJsonArray, asJsonRecord } from '../../json'
@@ -64,13 +65,16 @@ export function createPublishedViewer(
   async function decodingProject(
     origin: string,
   ): Promise<{ root: string; sdk: string; domainId?: string } | null> {
+    // only an SDK installed as its Domain's lockfile pins it decodes anything
+    const sdkOf = (root: string) =>
+      readableDependencies(root) === null ? null : installedSdkVersion(root)
     const own = await findWorkspaceDomain(context, origin)
-    const ownSdk = own ? installedSdkVersion(own.root) : null
+    const ownSdk = own ? sdkOf(own.root) : null
     if (own && ownSdk) return { root: own.root, sdk: ownSdk, domainId: own.id }
     const installed = context
       .domains()
       .flatMap((handle) => {
-        const sdk = installedSdkVersion(handle.root)
+        const sdk = sdkOf(handle.root)
         return sdk === null ? [] : [{ root: handle.root, sdk, domainId: handle.id }]
       })
       .sort(
@@ -78,7 +82,7 @@ export function createPublishedViewer(
           newestFirst(left.sdk, right.sdk) || left.domainId.localeCompare(right.domainId),
       )
     if (installed[0]) return installed[0]
-    const studioSdk = installedSdkVersion(STUDIO_ROOT)
+    const studioSdk = sdkOf(STUDIO_ROOT)
     return studioSdk === null ? null : { root: STUDIO_ROOT, sdk: studioSdk }
   }
 
@@ -185,8 +189,6 @@ export function createPublishedViewer(
       renderFingerprint: renderFingerprintOf(document.root),
       schemaMode: 'canonical-admitted',
       schemaRevision: document.revision,
-      extractedBy: 'runtime-bun',
-      depsInstalled: true,
       ir,
       schemaRoot: document.root,
       schemaClosure: closure,

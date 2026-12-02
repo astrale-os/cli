@@ -26,6 +26,7 @@ import type {
 import type { DomainFacts } from './facts'
 
 import { withArticle } from '../inspector/words'
+import { keptUnread } from './facts'
 
 // ─── Names ───────────────────────────────────────────────────────────────────
 
@@ -1038,7 +1039,8 @@ function askParts(domain: DomainFacts, local: DomainLocal | undefined): AskPart[
  * for a reason of its own (a Project that declares no Environment is not one: it has nothing to
  * publish) — one ask per error code, else per reason — a dependency version above the one built
  * against that breaks (`CompatibilityTally`), a Schema its SDK does not admit. Domains with
- * nothing to say are left out.
+ * nothing to say are left out, and so is what a Domain its dependencies keep unread would say of
+ * itself: the Project's install line asks for that.
  */
 export function asksOf(domains: readonly DomainFacts[]): Ask[] {
   const sessions = new Map<SessionStatus, AskedDomain[]>()
@@ -1050,6 +1052,8 @@ export function asksOf(domains: readonly DomainFacts[]): Ask[] {
     const name = domainName(origin)
     for (const status of sessionStatuses(domain))
       sessions.set(status, [...(sessions.get(status) ?? []), { domainId: id, origin, name }])
+    // what follows from an unread Schema is not asked: the Project's install line asks for it
+    if (keptUnread(domain)) continue
     for (const { kind, detail, readAgain = false, ...part } of askParts(domain, local)) {
       const key = `${kind}:${part.code ?? part.reason ?? ''}`
       const asked: AskedDomain = {

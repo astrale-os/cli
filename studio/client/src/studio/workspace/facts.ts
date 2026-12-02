@@ -17,6 +17,8 @@ import type {
 } from '@shared/contracts/versions'
 import type { DomainSummary } from '@shared/contracts/workspace'
 
+import { canRead } from '@shared/contracts/dependencies'
+
 export type Fact<T> =
   /** Not asked for: the cost guard leaves it until the Domain is selected. */
   | { status: 'idle' }
@@ -98,4 +100,13 @@ export function domainIconsOf(domains: readonly DomainFacts[]): Map<string, stri
 /** The Domain's origin: its Schema's once read, else the one the workspace scan found. */
 export function originOf(domain: DomainFacts): string {
   return valueOf(domain.local)?.origin ?? domain.summary.origin
+}
+
+/**
+ * Whether its dependencies keep the Domain from being read: no Schema, so nothing that follows
+ * from one (revision, judgement, relation) can be said of it until they are installed.
+ */
+export function keptUnread(domain: DomainFacts): boolean {
+  const state = domain.summary.dependencies
+  return state != null && !canRead(state)
 }

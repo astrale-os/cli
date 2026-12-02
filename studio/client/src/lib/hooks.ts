@@ -81,7 +81,7 @@ export const KERNEL_DOMAIN: DomainSummary = {
   origin: KERNEL_ORIGIN,
   path: '',
   schemaDir: '',
-  depsInstalled: true,
+  dependencies: null,
   hasGit: false,
   configFile: '',
 }
@@ -95,7 +95,7 @@ export function publicationSummary(domainId: string): DomainSummary | undefined 
     origin: publication.origin,
     path: '',
     schemaDir: '',
-    depsInstalled: true,
+    dependencies: null,
     hasGit: false,
     configFile: '',
   }

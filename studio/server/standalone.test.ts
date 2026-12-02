@@ -76,8 +76,9 @@ if (mode === '__studio-extractor') {
   print({ isDomainDir: isDomainDir(args[0]!), domain, schema: domain && resolveSchemaEntry(args[0]!, domain) })
 } else {
   const { runtimeExtract } = await import(${module('introspect/runtime.ts')})
+  const { readableDependencies } = await import(${module('domain/dependencies.ts')})
   process.env[STUDIO_CLI_DESCRIPTOR_ENV] = JSON.stringify({ version: 1, executable: process.execPath, args: [] })
-  print(await runtimeExtract(args[0]!, args[1]!))
+  print(await runtimeExtract(args[0]!, readableDependencies(args[1]!)!))
 }
 `,
   })

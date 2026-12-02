@@ -297,17 +297,6 @@ export function allDomains(): DomainHandle[] {
   return [...registry.values()]
 }
 
-/** Studio's current project model always requires the semantic SDK Schema facade. */
-export function depsInstalled(root: string): boolean {
-  if (existsSync(join(root, 'node_modules', '@astrale-os', 'sdk'))) return true
-  try {
-    Bun.resolveSync('@astrale-os/sdk/schema', root)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /**
  * Parsed config/Domain definition sources, keyed by path and reused while the file's text is
  * byte-identical. The workspace rescan analyzes every domain twice (`isDomainDir`, then

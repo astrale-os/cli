@@ -27,8 +27,9 @@ import type {
 } from '../../shared/contracts/schema'
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
+import { diskDependencyState } from '../domain/dependencies'
 import { getDomain } from '../domain/registry'
-import { asBoolean, asFiniteNumber, asJsonRecord, asString } from '../json'
+import { asFiniteNumber, asJsonRecord, asString } from '../json'
 import { hashAnatomyFiles } from '../state/baseline'
 import { studioSettings } from '../state/settings'
 import { readJson, writeJson } from '../state/store'
@@ -38,6 +39,7 @@ import { isCanonicalDomainSchemaV1 } from './canonical-schema'
 import { invalidateClientPackage, resolveClientPackage } from './client-package'
 import { buildDatasets } from './datasets'
 import { installedSdkRoot } from './island'
+import { decodeReadFailure } from './read-failure'
 import { schemaExtractorCommand } from './runtime'
 import { introspectionScheduler, type ScheduledWork } from './scheduler'
 import { decodeSchemaIR } from './schema-ir-json'
@@ -84,12 +86,16 @@ const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
  * v15: a precondition carries the conditions and loops it is stated under.
  * v16: a definition carries its input: each field its type declares and what `build` compares it
  * with.
+ * v17: a Schema is read only with dependencies installed as pinned; a failure is classified
+ * (`ReadFailure`), and `depsInstalled`/`extractedBy` are gone.
  */
-const BUNDLE_CACHE_VERSION = 16
+const BUNDLE_CACHE_VERSION = 17
 const LOCKFILES = ['bun.lock', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
 const TOOL_INPUTS = [
   'introspect/cache.ts',
   'domain/registry.ts',
+  'domain/dependencies.ts',
+  'introspect/read-failure.ts',
   'introspect/bundle.ts',
   'introspect/runtime.ts',
   'introspect/extractor.ts',
@@ -100,6 +106,7 @@ const TOOL_INPUTS = [
   'introspect/hash.ts',
   'state/baseline.ts',
   '../shared/contracts/schema.ts',
+  '../shared/contracts/dependencies.ts',
   '../shared/schema/identity.ts',
 ]
 /** Directories whose every module reads sources into the bundle: a new reader is keyed too. */
@@ -273,8 +280,6 @@ function decodeBundle(value: unknown): StudioSchemaBundle | undefined {
   const schemaMode = (['canonical-admitted', 'canonical-preview', 'unavailable'] as const).find(
     (candidate) => candidate === record.schemaMode,
   )
-  const extractedBy = record.extractedBy
-  const depsInstalled = asBoolean(record.depsInstalled)
   const ir = record.ir === null ? null : decodeSchemaIR(record.ir)
   const overlay = decodeOverlay(record.overlay)
   const extractedAt = asString(record.extractedAt)
@@ -282,8 +287,6 @@ function decodeBundle(value: unknown): StudioSchemaBundle | undefined {
     !domainId ||
     renderFingerprint === undefined ||
     !schemaMode ||
-    (extractedBy !== 'runtime-bun' && extractedBy !== 'static-tsmorph-fallback') ||
-    depsInstalled === undefined ||
     ir === undefined ||
     !overlay ||
     !extractedAt
@@ -307,32 +310,21 @@ function decodeBundle(value: unknown): StudioSchemaBundle | undefined {
   ) {
     return undefined
   }
-  const errorRecord = record.error === null ? null : asJsonRecord(record.error)
-  const errorMessage = asString(errorRecord?.message)
-  if (record.error !== undefined && record.error !== null && errorMessage === undefined) {
-    return undefined
-  }
+  const error =
+    record.error === undefined || record.error === null
+      ? record.error
+      : decodeReadFailure(record.error)
+  if (error === undefined && record.error !== undefined) return undefined
   return {
     domainId,
     renderFingerprint,
     schemaMode,
     ...(schemaRevision === undefined ? {} : { schemaRevision }),
-    extractedBy,
-    depsInstalled,
     ir,
     ...(record.schemaRoot === undefined ? {} : { schemaRoot: record.schemaRoot }),
     ...(schemaClosure === undefined ? {} : { schemaClosure }),
     overlay,
-    ...(record.error === undefined
-      ? {}
-      : record.error === null
-        ? { error: null }
-        : {
-            error: {
-              message: errorMessage!,
-              ...(typeof errorRecord!.file === 'string' ? { file: errorRecord!.file } : {}),
-            },
-          }),
+    ...(error === undefined ? {} : { error }),
     extractedAt,
   }
 }
@@ -404,6 +396,8 @@ export function bundleCacheKey(root: string, schemaDirName: string, domainFile: 
     hash.update(`${file}\0${digest}\0`)
   }
   for (const file of governingLockfiles(root)) hashFileIfPresent(hash, `lockfile:${file}`, file)
+  // whether the Schema may be read at all, and with what: installed as pinned, missing, stale
+  hash.update(`dependencies\0${JSON.stringify(diskDependencyState(root))}\0`)
   // the SDK the extractor admits the Schema with: absent, installed, reinstalled, bumped
   const sdk = installedSdkRoot(root)
   if (sdk === null) hash.update('sdk\0none\0')

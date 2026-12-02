@@ -28,6 +28,7 @@ export interface ChildOptions {
   readonly timeoutMs: number
   /** the caller gave up: a waiting child leaves the queue, a running one is killed */
   readonly signal?: AbortSignal
+  readonly onStdout?: (chunk: string) => void
   readonly onStderr?: (chunk: string) => void
 }
 
@@ -174,6 +175,7 @@ async function run(command: readonly string[], options: ChildOptions): Promise<C
       stderrStream.setEncoding('utf8')
       stdoutStream.on('data', (chunk: string) => {
         stdout += chunk
+        options.onStdout?.(chunk)
       })
       stderrStream.on('data', (chunk: string) => {
         stderr += chunk

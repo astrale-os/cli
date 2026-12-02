@@ -19,6 +19,7 @@ import { allDomains } from './domain/registry'
 import { captureProcess } from './process'
 import { studioFetch } from './serve'
 import { rememberFolder } from './workspace/folders'
+import { watchDependencies } from './workspace/install'
 import { indexDomains, watchRoot as watchWorkspaceRoot } from './workspace/open'
 import { initWorkspaceRoot, stoppers, workspaceRoot } from './workspace/root'
 import { initStudioRuntime } from './workspace/runtime'
@@ -87,6 +88,8 @@ async function indexWorkspace(): Promise<void> {
   // The watcher starts only once the initial set is live; an opening of another folder
   // meanwhile has started its own.
   if (resolve(workspaceRoot()) === watchRoot) watchWorkspaceRoot(watchRoot)
+  // an install made in a terminal, or a branch switch, reads the Domains it touched again
+  watchDependencies()
 
   console.log(
     `\n  ✓ workspace indexed — every canvas opens from cache now` +

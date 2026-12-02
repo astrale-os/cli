@@ -14,7 +14,6 @@ import { dirname, join } from 'node:path'
 import { scanWorkspace } from '../workspace/scan'
 import {
   analyzeProjectConfig,
-  depsInstalled,
   getDomain,
   isDomainDir,
   registerDomain,
@@ -267,12 +266,4 @@ test('an edit is seen on the very next analysis, even at the same size and mtime
   expect(isDomainDir(root)).toBe(false)
   rmSync(join(root, 'astrale.config.ts'))
   expect(resolveDomainEntry(root)).toBeNull()
-})
-
-test('dependencies count as installed only with the semantic SDK', () => {
-  const root = domainDir()
-  mkdirSync(join(root, 'node_modules/@astrale-os/kernel-core'), { recursive: true })
-  expect(depsInstalled(root)).toBe(false)
-  mkdirSync(join(root, 'node_modules/@astrale-os/sdk'), { recursive: true })
-  expect(depsInstalled(root)).toBe(true)
 })

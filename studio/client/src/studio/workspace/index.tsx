@@ -27,6 +27,7 @@ import { PanelOpener, PanelShell } from '../../schema-studio/panel-shell'
 import { SceneCanvas } from '../canvas/scene-canvas'
 import { useCanvas } from '../canvas/store'
 import { useLensPins } from '../canvas/use-lens-pins'
+import { InstallBanner } from '../dependencies/banner'
 import { IndexRail } from '../index-rail/index-rail'
 import { arrange, defaultCollapsed } from '../scene/arrange'
 import { isolateScene } from '../scene/focus'
@@ -251,6 +252,7 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
   return (
     <DomainIcons value={icons}>
       <div className="flex h-full flex-col" data-testid="workspace-level">
+        <InstallBanner />
         <div className="flex min-h-0 flex-1">
           <IndexRail
             scene={shown}

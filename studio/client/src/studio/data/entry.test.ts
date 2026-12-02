@@ -23,7 +23,7 @@ const ready = (name: string): StudioDataset => ({
 const failed = (name: string): StudioDatasetFailure => ({
   status: 'failed',
   path: `./tests/datasets/${name}.ts`,
-  error: { message: 'Dataset module not found' },
+  error: { kind: 'source', message: 'Dataset module not found' },
 })
 
 const TRIAGE = ready('triage')

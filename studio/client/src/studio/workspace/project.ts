@@ -28,6 +28,7 @@ import type {
   RemoteFailure,
 } from '@shared/contracts/versions'
 
+import { commandLine, NEEDS_INSTALL_WORDS, needsInstall } from '@shared/contracts/dependencies'
 import { isRegistryOrigin } from '@shared/contracts/workspace'
 
 import type {
@@ -44,7 +45,7 @@ import type {
 import type { DomainFacts, Fact } from './facts'
 
 import { listed } from '../scene/types'
-import { domainIconsOf, domainOfOrigin, originOf, valueOf } from './facts'
+import { domainIconsOf, domainOfOrigin, keptUnread, originOf, valueOf } from './facts'
 import {
   bumpWords,
   counted,
@@ -160,6 +161,8 @@ export function relationBadge(
  * before the read starts.
  */
 export function standingBadge(domain: DomainFacts): SceneBadge | undefined {
+  const blocked = dependencyBadge(domain)
+  if (blocked) return blocked
   const standing = domain.standing
   const refused = indexRefusal(domain)
   if (refused) return sessionBadge(refused)
@@ -184,6 +187,7 @@ export function standingBadge(domain: DomainFacts): SceneBadge | undefined {
  * nothing to publish: its unjudged changes are no badge.
  */
 function changesBadges(domain: DomainFacts): SceneBadge[] {
+  if (dependencyBadge(domain)) return []
   const changes = domain.changes
   const refused = indexRefusal(domain)
   if (changes.status === 'loading')
@@ -225,15 +229,40 @@ function unjudgedBadge(reason: string): SceneBadge {
   }
 }
 
-function buildBadges(domain: DomainFacts, local: DomainLocal | undefined): SceneBadge[] {
-  const badges: SceneBadge[] = []
-  if (!domain.summary.depsInstalled)
-    badges.push({
-      label: 'not installed',
+/**
+ * What a Domain's dependencies say while they keep it from being read, a state whose sentence is
+ * its title: its standing, in place of everything that follows from an unread Schema (no
+ * revision, no judgement, no relation).
+ */
+export function dependencyBadge(domain: DomainFacts): SceneBadge | undefined {
+  const state = domain.summary.dependencies
+  if (!state || !keptUnread(domain)) return undefined
+  const unread = 'its Schema is read once they are installed.'
+  if (state.status === 'install-failed')
+    return {
+      label: 'install failed',
       tone: 'warning',
-      title: 'Its dependencies are not installed: install them, since its SDK judges its Schema.',
+      title: `Its dependencies failed to install: ${unread}`,
       dot: true,
-    })
+    }
+  if (needsInstall(state))
+    return {
+      label: 'install needed',
+      tone: 'warning',
+      title: `Its dependencies are ${NEEDS_INSTALL_WORDS[state.status]}: ${unread}`,
+      dot: true,
+    }
+  return {
+    label: 'no lockfile',
+    tone: 'warning',
+    title: `Its dependencies are not installed, and no lockfile pins them: ${commandLine(state.command)}`,
+    dot: true,
+  }
+}
+
+function buildBadges(domain: DomainFacts, local: DomainLocal | undefined): SceneBadge[] {
+  if (dependencyBadge(domain)) return []
+  const badges: SceneBadge[] = []
   if (local && local.revision === null)
     badges.push({
       label: 'not admitted',

@@ -18,7 +18,7 @@ import { RepositoryFacts } from '../repository/repository-facts'
 import { RepositoryMark } from '../repository/repository-mark'
 import { repositoryName, repositoryStanding } from '../repository/words'
 import { AsksSection } from './asks'
-import { originOf, valueOf } from './facts'
+import { keptUnread, originOf, valueOf } from './facts'
 import { Callout, PageHeader, SelectLine } from './header'
 import { DomainGlyph, WORKSPACE_SECTIONS } from './marks'
 import { domainNodeId, MAP_DOMAIN_BUDGET, standingBadge } from './project'
@@ -101,7 +101,9 @@ export function WorkspacePage({
       ) : (
         domains.length > 0 &&
         unjudged === 0 &&
-        !reading && (
+        !reading &&
+        // a Domain its dependencies keep unread asks from the Project's install line
+        !domains.some(keptUnread) && (
           <p className="text-[13px] text-muted-foreground" data-workspace-quiet="">
             Nothing asks for action.
           </p>

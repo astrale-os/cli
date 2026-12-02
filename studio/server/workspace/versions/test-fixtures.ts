@@ -85,8 +85,6 @@ export function admittedBundle(
     renderFingerprint: `sha-${id}`,
     schemaMode: 'canonical-admitted',
     schemaRevision,
-    extractedBy: 'runtime-bun',
-    depsInstalled: true,
     ir: { domain: origin } as StudioSchemaBundle['ir'],
     schemaRoot: { format: 'astrale.dsl', version: 'v1', origin, dependencies },
     schemaClosure: [],

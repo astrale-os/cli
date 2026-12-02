@@ -51,8 +51,6 @@ export function bundle(
     domainId: 'local',
     renderFingerprint: 'fixture',
     schemaMode: 'canonical-admitted',
-    extractedBy: 'runtime-bun',
-    depsInstalled: true,
     ir: {
       version: 'v1',
       format: 'astrale.dsl',
