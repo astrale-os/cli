@@ -12,6 +12,7 @@ import { getBundle } from '../introspect/cache'
 import { seedBaseline } from '../state/baseline'
 import { initDotDir } from '../state/store'
 import { dependencyState } from './dependencies'
+import { declaredOrigin } from './registry'
 import { watchDomain } from './watch'
 
 interface BootedDomain {
@@ -36,6 +37,9 @@ export async function bootDomain(
     options.background === true ? 'background' : 'reader',
   )
   seedBaseline(handle, bundle)
+  // unread, it is named by the origin its sources declare; its first read replaces it
+  if (!bundle?.ir && handle.origin === undefined)
+    handle.origin = declaredOrigin(handle) ?? undefined
   const stop = watchDomain(handle)
   return {
     origin: bundle?.ir?.domain ?? handle.origin ?? handle.id,

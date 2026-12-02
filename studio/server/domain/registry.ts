@@ -31,6 +31,7 @@ const registry = new Map<string, DomainHandle>()
 const DOMAIN_MODULES = new Set(['@astrale-os/sdk/domain', '@astrale-os/sdk'])
 const PROJECT_MODULES = new Set(['@astrale-os/sdk/project', '@astrale-os/sdk'])
 const TESTING_MODULES = new Set(['@astrale-os/sdk/testing'])
+const SCHEMA_MODULES = new Set(['@astrale-os/sdk/schema', '@astrale-os/sdk'])
 
 /** What `astrale.config.ts` declares through `defineProject`, read statically. */
 interface ProjectConfigAnalysis {
@@ -231,6 +232,38 @@ export function resolveSchemaEntry(root: string, domainFile: string): string | n
     if (selected !== null) return selected
   }
   return null
+}
+
+/**
+ * The origin a Domain's Schema declares (`defineSchema('<origin>', …)`), read without importing
+ * it: in the Schema module, else in the modules it re-exports, one level down. Only a literal,
+ * directly or through a local `const`, and only one: anything else is no answer. It names a
+ * Domain its dependencies keep from being read, which has no other name than its id.
+ */
+export function declaredOrigin(handle: Pick<DomainHandle, 'root' | 'schemaIndex'>): string | null {
+  const root = resolve(handle.root)
+  const entry = addSourceFile(handle.schemaIndex)
+  if (entry === null) return null
+  const origins = new Set(originsIn(entry))
+  if (origins.size === 0)
+    for (const declaration of entry.getExportDeclarations()) {
+      const specifier = declaration.getModuleSpecifierValue()
+      const file = specifier ? resolveAuthoredModule(root, entry, specifier) : null
+      const source = file ? addSourceFile(file) : null
+      if (source) for (const origin of originsIn(source)) origins.add(origin)
+    }
+  const [only, ...rest] = origins
+  return only !== undefined && rest.length === 0 ? only : null
+}
+
+function originsIn(source: SourceFile): string[] {
+  return source.getDescendantsOfKind(SyntaxKind.CallExpression).flatMap((call) => {
+    if (!isSdkCall(call, source, 'defineSchema', SCHEMA_MODULES)) return []
+    const origin = resolveLocalValue(call.getArguments()[0], source)
+    return origin && (Node.isStringLiteral(origin) || Node.isNoSubstitutionTemplateLiteral(origin))
+      ? [origin.getLiteralValue()]
+      : []
+  })
 }
 
 export function isDomainDir(root: string): boolean {
