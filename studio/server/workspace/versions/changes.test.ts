@@ -5,17 +5,17 @@ import type { RegistryIndex, Remote } from '../../../shared/contracts/versions'
 import type { CapturedProcess } from '../../process'
 
 import { createChangeJudge, decodeDiffReport, judgementKey, LOOK_TTL_MS } from './changes'
-import { createRegistryReader } from './registry'
+import { createRegistryReader } from './registry/reader'
 import {
   admittedBundle,
   answered,
   disposeProjects,
   fakeContext,
-  indexStdout,
+  listed,
   project,
   publication,
-  registryError,
   revision,
+  unanswered,
 } from './test-fixtures'
 
 afterEach(disposeProjects)
@@ -52,7 +52,7 @@ const diffReport = (extra: Record<string, unknown> = {}) =>
   })
 
 function setup(options: {
-  index?: () => CapturedProcess
+  index?: () => Remote<RegistryIndex>
   run?: (command: string[]) => CapturedProcess | Promise<CapturedProcess>
   tooling?: boolean
   sdk?: string | null
@@ -72,10 +72,10 @@ function setup(options: {
     domains: [handle],
     bundles,
     now: () => now,
-    cli: options.index ?? (() => answered(indexStdout(ORIGIN, [publication('1.0.0', PUBLISHED)]))),
+    registry: { index: options.index ?? (() => listed(ORIGIN, [publication('1.0.0', PUBLISHED)])) },
     run: options.run ?? (() => answered(diffReport(), '\x1b[33m!\x1b[0m icon is 30 KiB\n')),
   })
-  const registry = createRegistryReader(fake.context)
+  const registry = createRegistryReader(fake.context.registry, fake.context)
   return {
     handle,
     bundles,
@@ -127,7 +127,7 @@ test('a judgement is kept by its inputs: asking again is a new look, not a new r
   expect(recorded.run).toHaveLength(1)
   const again = await judge.report(handle, { fresh: true })
   expect(recorded.run).toHaveLength(1)
-  expect(recorded.cli).toHaveLength(2)
+  expect(recorded.registry).toHaveLength(2)
   if (first.status !== 'ok' || again.status !== 'ok') throw new Error('no report')
   expect(again.value.look).not.toBe(first.value.look)
   expect({ ...again.value, look: '' }).toEqual({ ...first.value, look: '' })
@@ -138,7 +138,7 @@ test('a judgement is kept by its inputs: asking again is a new look, not a new r
 })
 
 test('a judgement is not kept when build digests decide it or its inputs are not all known', async () => {
-  const same = setup({ index: () => answered(indexStdout(ORIGIN, [publication('1.0.0', LOCAL)])) })
+  const same = setup({ index: () => listed(ORIGIN, [publication('1.0.0', LOCAL)]) })
   await same.judge.report(same.handle)
   await same.judge.report(same.handle)
   expect(same.recorded.run).toHaveLength(2)
@@ -162,7 +162,7 @@ test('a judgement is not kept when build digests decide it or its inputs are not
 
 test("a registry failure the platform names keeps the CLI's code and status", async () => {
   const { handle, judge } = setup({
-    index: () => registryError('IDP_SESSION_MISSING', 'Not signed in.'),
+    index: () => unanswered('signed-out', 'Not signed in.', 'IDP_SESSION_MISSING'),
     run: () =>
       answered(
         '',

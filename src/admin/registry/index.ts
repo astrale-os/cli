@@ -1,6 +1,6 @@
 export { connectAdminRegistry, type AdminRegistryApi, type AdminRegistryContext } from './client'
 export { exactPublicationReference, publishRequest, registryOrigin } from './decode'
-export { registryFailure } from './failure'
+export { registryErrorDocument, registryFailure } from './failure'
 export {
   RegistryError,
   type PublicationSummaryV1,

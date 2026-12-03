@@ -1,17 +1,15 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import type { CapturedProcess } from '../../process'
 import type { IslandRequest } from './island'
 
 import { DIFFERENCES_LIMIT, judgementOf, OBSERVED_VALUE_LIMIT } from './island'
 import { createPublishedViewer } from './published'
-import { createRegistryReader } from './registry'
+import { createRegistryReader } from './registry/reader'
 import {
   admittedBundle,
-  answered,
   disposeProjects,
   fakeContext,
-  indexStdout,
+  listed,
   project,
   publication,
   revision,
@@ -33,6 +31,7 @@ function setup(
   const issues = project({ id: 'issues', sdk: '0.6.0-beta.62' })
   const newer = project({ id: 'kernel-qa', sdk: '0.6.0-beta.71' })
   const shell = project({ id: 'shell', sdk: '0.6.0-beta.60' })
+  const files: string[] = []
   const fake = fakeContext({
     domains: options.ownCopy === false ? [issues, newer] : [issues, newer, shell],
     bundles: {
@@ -40,21 +39,14 @@ function setup(
       'kernel-qa': admittedBundle('kernel-qa', 'kernel-qa.astrale.test', revision('qa')),
       shell: admittedBundle('shell', SHELL, revision('shell-edited')),
     },
-    cli: (args): CapturedProcess =>
-      args[0] === 'domain'
-        ? answered(
-            indexStdout(SHELL, [
-              publication('0.1.0', PUBLISHED, { yanked: options.yanked?.() ?? false }),
-            ]),
-          )
-        : answered(
-            JSON.stringify({
-              format: 'astrale.registry-bundle',
-              version: 1,
-              publication: { origin: SHELL, version: '0.1.0' },
-              bundle: { digest: BUNDLE_DIGEST },
-            }),
-          ),
+    registry: {
+      index: () =>
+        listed(SHELL, [publication('0.1.0', PUBLISHED, { yanked: options.yanked?.() ?? false })]),
+      bundle: (_origin, _version, file) => {
+        files.push(file)
+        return { status: 'ok', value: { digest: BUNDLE_DIGEST, size: 3 }, readAt: '' }
+      },
+    },
     island:
       options.island ??
       ((request) =>
@@ -69,12 +61,15 @@ function setup(
             }
           : { ok: false, error: { message: 'project expected' } }),
   })
-  const viewer = createPublishedViewer(fake.context, createRegistryReader(fake.context))
-  return { viewer, shell, newer, recorded: fake.recorded }
+  const viewer = createPublishedViewer(
+    fake.context,
+    createRegistryReader(fake.context.registry, fake.context),
+  )
+  return { viewer, shell, newer, files, recorded: fake.recorded }
 }
 
 test('a published version opens as a read-only Schema bundle, decoded by its own Domain when present', async () => {
-  const { viewer, shell, recorded } = setup()
+  const { viewer, shell, files, recorded } = setup()
   const answer = await viewer.open(SHELL, '0.1.0')
   if (answer.status !== 'ok') throw new Error(answer.message)
   expect(answer.value).toMatchObject({
@@ -102,8 +97,7 @@ test('a published version opens as a read-only Schema bundle, decoded by its own
     origin: SHELL,
     revision: PUBLISHED,
   })
-  const bundleArgs = recorded.cli.find((args) => args[0] === '__domain-registry')!
-  expect(request?.op === 'project' && request.bundleFile).toBe(bundleArgs[4]!)
+  expect(request?.op === 'project' && request.bundleFile).toBe(files[0]!)
 })
 
 test('without its own Domain, the workspace SDK that is newest decodes it', async () => {
@@ -124,7 +118,7 @@ test('an opened version is kept by its release; only its yank is read again', as
   const again = await viewer.open(SHELL, '0.1.0', { fresh: true })
   expect(again.status === 'ok' && again.value.publication.yanked).toBe(true)
   expect(recorded.island).toHaveLength(1)
-  expect(recorded.cli.filter((args) => args[0] === '__domain-registry')).toHaveLength(1)
+  expect(recorded.registry.filter((asked) => 'bundle' in asked)).toHaveLength(1)
 })
 
 test('a reader who asks again while a version is opened joins that opening', async () => {

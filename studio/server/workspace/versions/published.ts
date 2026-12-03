@@ -16,7 +16,7 @@ import type {
   Remote,
 } from '../../../shared/contracts/versions'
 import type { VersionsContext } from './context'
-import type { RegistryReader } from './registry'
+import type { RegistryReader } from './registry/reader'
 
 import { compareVersions } from '../../../../src/admin/registry/order'
 import { isSchemaRevision } from '../../../shared/contracts/schema'

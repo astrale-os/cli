@@ -26,7 +26,7 @@ import type {
 } from '../../../shared/contracts/versions'
 import type { DomainHandle } from '../../domain/registry'
 import type { VersionsContext } from './context'
-import type { RegistryReader } from './registry'
+import type { RegistryReader } from './registry/reader'
 
 import { REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
 import { asBoolean, asJsonArray, asJsonRecord, asString, parseJson } from '../../json'

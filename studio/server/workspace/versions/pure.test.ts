@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { cliFailure, commandRefusal, registryRefusal, statusOfRefusal } from './failure'
+import { statusOfRefusal } from './failure'
 import { markedMessages, MarkedLineReader, type MarkedLine } from './marks'
 import { baselineOf, carriersOf, relationOf } from './relation'
 import { publication, revision } from './test-fixtures'
@@ -24,45 +24,6 @@ test('a CLI refusal maps to the status of the remote fact it denies', () => {
   expect(unavailable({ reason: 'transport' })).toBe('offline')
   expect(unavailable({ reason: 'response-invalid', retryable: true })).toBe('offline')
   expect(unavailable({ reason: 'response-invalid' })).toBe('failed')
-})
-
-test('only the machine error documents the CLI composed are read, never raw diagnostics', () => {
-  expect(
-    registryRefusal(
-      '{"error":{"code":"REGISTRY_FORBIDDEN","message":"No.","details":{"origin":"x"}}}',
-    ),
-  ).toEqual({ code: 'REGISTRY_FORBIDDEN', message: 'No.', details: { origin: 'x' } })
-  expect(registryRefusal('{"format":"astrale.registry-index"}')).toBeUndefined()
-  expect(
-    commandRefusal(
-      'Bun v1 crashed\n{"error":"NO_IDENTITY","message":"No identity.","hint":"Run astrale setup."}\n',
-    ),
-  ).toEqual({ code: 'NO_IDENTITY', message: 'No identity. Run astrale setup.' })
-
-  const base = { exitCode: 1, stdout: '', stderr: 'TypeError: secret stack', timedOut: false }
-  expect(cliFailure(base, 'domain versions x', at)).toEqual({
-    status: 'failed',
-    message: 'astrale domain versions x answered nothing this Studio can read (exit 1).',
-    readAt: at,
-  })
-  expect(cliFailure({ ...base, timedOut: true }, 'status', at).status).toBe('offline')
-  expect(cliFailure({ ...base, exitCode: -1, spawnError: 'ENOENT' }, 'status', at)).toEqual({
-    status: 'failed',
-    message: 'astrale status could not start: ENOENT',
-    readAt: at,
-  })
-  expect(
-    cliFailure(
-      { ...base, stdout: '{"error":{"code":"REGISTRY_DOMAIN_NOT_FOUND","message":"Absent."}}' },
-      'x',
-      at,
-    ),
-  ).toEqual({
-    status: 'not-found',
-    code: 'REGISTRY_DOMAIN_NOT_FOUND',
-    message: 'Absent.',
-    readAt: at,
-  })
 })
 
 test('marked platform lines stream as they complete; unmarked output is only counted', () => {

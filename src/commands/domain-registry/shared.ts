@@ -5,7 +5,12 @@ import type { AdminRegistryApi } from '../../admin/registry'
 import type { KernelCommandOpts } from '../../connection'
 import type { AdminTargetCommandOpts } from '../../lib/admin/target'
 
-import { connectAdminRegistry, RegistryError, registryFailure } from '../../admin/registry'
+import {
+  connectAdminRegistry,
+  RegistryError,
+  registryErrorDocument,
+  registryFailure,
+} from '../../admin/registry'
 import { withAdminClientSession } from '../../connection'
 import { resolveTimeoutMs } from '../../connection/session'
 import { AstraleError } from '../../errors'
@@ -13,15 +18,6 @@ import { printFailureDebug } from '../../lib/terminal/log'
 import { log } from '../../lib/terminal/log'
 
 export type RegistryCommandOpts = KernelCommandOpts & AdminTargetCommandOpts
-
-/** The CT29 error document every registry command prints on stdout in machine mode. */
-interface RegistryErrorDocument {
-  readonly error: {
-    readonly code: string
-    readonly message: string
-    readonly details?: Readonly<Record<string, unknown>>
-  }
-}
 
 export interface RegistryCommandDependencies {
   /** Opens the configured Admin target with the caller's own credential. */
@@ -72,22 +68,6 @@ function registryDocument(value: unknown, notation: 'json' | 'yaml' = 'json'): s
   if (notation === 'yaml')
     return `${yamlStringify(value, { indent: 2, lineWidth: 120 }).trimEnd()}\n`
   return `${JSON.stringify(value, null, 2)}\n`
-}
-
-function registryErrorDocument(error: AstraleError): RegistryErrorDocument {
-  const details =
-    error instanceof RegistryError
-      ? error.details
-      : error.hint === undefined
-        ? undefined
-        : Object.freeze({ hint: error.hint })
-  return Object.freeze({
-    error: Object.freeze({
-      code: error.code,
-      message: error.message,
-      ...(details === undefined ? {} : { details }),
-    }),
-  })
 }
 
 /** Read the whole of stdin, bounded: the publish request is one small JSON document. */

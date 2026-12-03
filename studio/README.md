@@ -208,6 +208,16 @@ more only where the reader asks:
 Every fact read from the registry keeps its own state: one that cannot be read is marked, and
 nothing else is blanked.
 
+The registry is read in the Studio's own process, by the CLI's registry code, and no command is
+started for it. Your CLI session is the credential: the CLI's connection module resolves the Admin
+target and your identity, opens the session for one read and closes it, and the Studio is handed
+the registry's answers alone; it never reads your configuration or holds a key or a token. One
+session answers every origin asked together, four at a time: Admin's Query has no predicate that
+names several origins, so a Project's indexes are batched, not asked in one Query. An index stays
+fresh for a minute, is then served while one read replaces it, and **Read again** asks at once;
+"signed out" and "unreachable" are never kept. A refusal keeps the CLI's code and message, and a
+Domain that is absent and one you may not read are the same answer.
+
 A Domain is drawn by the icon its Schema declares, on its card, in the Index and in the panel: a
 Project Domain's own, a Domain outside the Project by what a dependent's Schema holds of it, a
 filler for one that declares none, the Kernel by its own mark.
@@ -331,8 +341,8 @@ keeps at most 500 Scenarios (`SCENARIO_LIMITS` in `shared/contracts/scenarios.ts
 ## Publications
 
 Any published version of a Domain opens at `/publication/<origin>/<version>`, from the Project
-level or by address. The CLI reads the registry's index and downloads and verifies the release's
-bundle; the Studio decodes it with an installed `@astrale-os/sdk` (the Project Domain of that
+level or by address. The CLI's registry code reads the registry's index and downloads and verifies
+the release's bundle against its digest and size; the Studio decodes it with an installed `@astrale-os/sdk` (the Project Domain of that
 origin, else the Project's newest installed SDK) and projects it into the same render IR as a
 Project Domain.
 
@@ -568,10 +578,12 @@ shared/
 server/
   index.ts          process composition and lifecycle
   api.ts, api/      the HTTP router and one handler per capability
+  reads/            read mechanics: a fact cache (fresh, stale-while-revalidate), batching, limits
   domain/           Domain registration, boot and file watching
   introspect/       extraction islands, canonical projection, source overlay, bundle cache, diff
   workspace/        workspace scan, Domain creation, updates, Git
   workspace/versions/  registry reads, Publications, change reports, compatibility, Publish
+    registry/       the registry port, its in-process CLI-session adapter, and its reader
   state/            the allow-listed store under `.domain-studio/` and the Studio home
   agent/            harness adapters, chats, runs, Ask and their routes
   handoff/          what an agent turn is handed
@@ -655,10 +667,11 @@ is rewriting. Playwright then starts the real server (`e2e/server.ts`) on the fi
 - `ASTRALE_HOME` at `test-results/astrale-home`, so no run reads or writes your home;
 - `ASTRALE_STUDIO_PUBLISH=off`;
 - `DOMAIN_STUDIO_PNPM` at `e2e/fake-pnpm.sh`, an install that downloads nothing;
-- `e2e/registry-cli.ts` as the server's CLI: the real CLI, except that the registry index and bundle
-  reads of an origin a spec serves are answered from `test-results/registry/<origin>.json`. An
-  origin no spec serves reaches the real CLI, which that fresh home has signed in to nothing. No
-  test reaches the network.
+- `DOMAIN_STUDIO_REGISTRY` at `e2e/registry-adapter.ts`: the Studio's registry, except that the
+  index and bundle reads of an origin a spec serves are answered from
+  `test-results/registry/<origin>.json`, through the same adapter the Studio reads Admin with. An
+  origin no spec serves reaches the CLI's own session, which that fresh home has signed in to
+  nothing. No test reaches the network.
 
 Before each run, `e2e/reset-state.ts` clears what the suite writes into the fixture (layouts,
 comments, Scenarios, documents) and keeps `.cache/`. Outside CI, Playwright reuses a server already

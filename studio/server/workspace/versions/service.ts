@@ -21,7 +21,7 @@ import { createCompatibilityJudge, type CompatibilityJudge } from './judge'
 import { findWorkspaceDomain, readLocal, readSources } from './local'
 import { createPublisher, type Publisher } from './publish'
 import { createPublishedViewer, type PublishedViewer } from './published'
-import { createRegistryReader, type RegistryReader } from './registry'
+import { createRegistryReader, type RegistryReader } from './registry/reader'
 import { carriersOf, relationOf } from './relation'
 
 export interface Versions {
@@ -37,7 +37,7 @@ export interface Versions {
 }
 
 export function createVersions(context: VersionsContext): Versions {
-  const registry = createRegistryReader(context)
+  const registry = createRegistryReader(context.registry, context)
   const changes = createChangeJudge(context, registry)
   const readAt = () => new Date(context.now()).toISOString()
 

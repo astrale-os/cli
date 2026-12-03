@@ -1,6 +1,6 @@
 /**
  * Everything the Workspace-level modules reach outside themselves, as one injectable value: the
- * `astrale` CLI, the Domain's own commands, the versions island, the workspace's Domains and
+ * Admin registry, the Domain's own commands, the versions island, the workspace's Domains and
  * their bundles, a scratch directory and the clock. Routes use the default context; tests pass
  * fakes, so no test ever starts a real command or reaches the network.
  */
@@ -12,17 +12,15 @@ import { join } from 'node:path'
 import type { StudioSchemaBundle } from '../../../shared/contracts/schema'
 import type { DomainHandle } from '../../domain/registry'
 import type { IslandRequest } from './island'
+import type { RegistryPort } from './registry/port'
 
-import { captureStudioCli } from '../../cli'
 import { allDomains, getDomain } from '../../domain/registry'
 import { getBundle } from '../../introspect/cache'
 import { captureProcess, type CapturedProcess, type ChildOptions } from '../../process'
 import { runIsland } from './island-runner'
+import { createCliSessionRegistry } from './registry/cli-session'
 
-/** Runs the `astrale` CLI the Studio was launched by. The credential never leaves it. */
-export type CliRunner = (args: readonly string[], options: ChildOptions) => Promise<CapturedProcess>
-
-/** Runs any other command to completion, such as the Domain's own `astrale-domain`. */
+/** Runs a command to completion, such as the Domain's own `astrale-domain`. */
 export type ProcessRunner = (
   command: readonly string[],
   options: ChildOptions,
@@ -32,7 +30,8 @@ export type ProcessRunner = (
 export type IslandRunner = (request: IslandRequest, timeoutMs: number) => Promise<unknown>
 
 export interface VersionsContext {
-  cli: CliRunner
+  /** The Admin registry, asked through the caller's own CLI session. */
+  registry: RegistryPort
   run: ProcessRunner
   island: IslandRunner
   domains(): DomainHandle[]
@@ -66,11 +65,36 @@ export function publishSwitchOf(
   }
 }
 
+/**
+ * The registry this Studio reads: the CLI's Admin session, in this process. An E2E run names a
+ * module in `DOMAIN_STUDIO_REGISTRY` whose `adaptRegistry(port)` answers the origins it serves and
+ * hands every other read to that session, as it does `DOMAIN_STUDIO_CLI_DESCRIPTOR` for commands.
+ */
+function studioRegistry(): RegistryPort {
+  const session = createCliSessionRegistry()
+  const adapter = process.env.DOMAIN_STUDIO_REGISTRY
+  if (!adapter) return session
+  let adapted: Promise<RegistryPort> | undefined
+  const port = () =>
+    (adapted ??= import(adapter).then(
+      (module: { adaptRegistry(port: RegistryPort): RegistryPort }) =>
+        module.adaptRegistry(session),
+    ))
+  return {
+    indexes: async (origins) => (await port()).indexes(origins),
+    bundle: async (origin, version, file) => (await port()).bundle(origin, version, file),
+    domains: async () => (await port()).domains(),
+  }
+}
+
 let scratchDirectory: Promise<string> | undefined
 
 export const defaultVersionsContext: VersionsContext = {
-  cli: captureStudioCli,
-  run: captureProcess,
+  registry: studioRegistry(),
+  // A Studio started by a Bun that is the `astrale` binary (`BUN_BE_BUN=1`) hands that down, and
+  // the `astrale` the platform tooling starts would then answer as Bun.
+  run: (command, options) =>
+    captureProcess(command, { ...options, env: { ...options.env, BUN_BE_BUN: '0' } }),
   island: runIsland,
   domains: allDomains,
   domain: getDomain,

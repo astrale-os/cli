@@ -7,14 +7,13 @@ import { KERNEL_ORIGIN } from '../../../shared/contracts/workspace'
 import { createVersions } from './service'
 import {
   admittedBundle,
-  answered,
   disposeProjects,
   fakeContext,
-  indexStdout,
+  listed,
   project,
   publication,
-  registryError,
   revision,
+  unanswered,
 } from './test-fixtures'
 
 afterEach(disposeProjects)
@@ -45,21 +44,22 @@ function setup() {
         schemaMode: 'canonical-preview',
       },
     },
-    cli: (args) => {
-      if (args[2] === ISSUES) {
-        return answered(
-          indexStdout(ISSUES, [
+    registry: {
+      index: (origin) => {
+        if (origin === ISSUES) {
+          return listed(ISSUES, [
             publication('0.9.1', revision('0.9.1')),
             publication('0.9.0', revision('0.9.0')),
             publication('0.8.9', revision('0.8.9')),
-          ]),
+          ])
+        }
+        if (origin === 'admin.astrale.ai') return listed(origin, [])
+        return unanswered(
+          'not-found',
+          `No Domain ${origin} is readable by this caller.`,
+          'REGISTRY_DOMAIN_NOT_FOUND',
         )
-      }
-      if (args[2] === 'admin.astrale.ai') return answered(indexStdout('admin.astrale.ai', []))
-      return registryError(
-        'REGISTRY_DOMAIN_NOT_FOUND',
-        `No Domain ${args[2]} is readable by this caller.`,
-      )
+      },
     },
   })
   return { issues, admin, unread, versions: createVersions(fake.context), recorded: fake.recorded }
@@ -98,7 +98,7 @@ test('local facts are read from disk alone', async () => {
   expect(locals[2]?.revisionError).toBe(
     "The Domain's installed SDK does not admit its current Schema.",
   )
-  expect(recorded.cli).toEqual([])
+  expect(recorded.registry).toEqual([])
 })
 
 test('a standing names the latest Publication and how the sources relate to it', async () => {
@@ -120,7 +120,32 @@ test('a standing names the latest Publication and how the sources relate to it',
     relation: { kind: 'never-published', registered: false },
   })
   expect(standing.latest).toBeUndefined()
-  expect(recorded.cli).toHaveLength(3)
+  expect(recorded.registry).toHaveLength(3)
+})
+
+test('a Project read cold is one registry question and starts no command; read warm, it asks nothing', async () => {
+  const { versions, issues, admin, unread, recorded } = setup()
+  // as the Project level asks: every Domain's standing and dependencies at once
+  const open = () =>
+    Promise.all(
+      [issues, admin, unread].flatMap((handle) => [
+        versions.standing(handle),
+        versions.dependencies(handle),
+      ]),
+    )
+  await open()
+  expect(recorded.registry).toHaveLength(1)
+  const [question] = recorded.registry
+  expect(question && 'indexes' in question && [...question.indexes].sort()).toEqual([
+    'admin.astrale.ai',
+    ISSUES,
+    'shell.astrale.ai',
+    'unread.test',
+  ])
+  expect(recorded.run).toEqual([])
+  await open()
+  expect(recorded.registry).toHaveLength(1)
+  expect(recorded.run).toEqual([])
 })
 
 test('each dependency names its built-against revision, its workspace copy and its carriers', async () => {
@@ -185,7 +210,7 @@ test('local facts carry the icon the Schema declares, and the icon of each depen
     { alias: 'kernel', origin: KERNEL_ORIGIN, revision: revision('kernel') },
     { alias: 'ledger', origin: 'ledger.test', revision: revision('ledger'), icon: drawn(64) },
   ])
-  expect(recorded.cli).toEqual([])
+  expect(recorded.registry).toEqual([])
 })
 
 test('a dependency on the Kernel names its built-against revision and asks the registry nothing', async () => {
@@ -208,7 +233,7 @@ test('a dependency on the Kernel names its built-against revision and asks the r
       carriedBy: [],
     },
   ])
-  expect(recorded.cli).toEqual([])
+  expect(recorded.registry).toEqual([])
 })
 
 test('a standing says where the folder stands in git against the commit its Publication records', async () => {
@@ -232,12 +257,12 @@ test('a standing says where the folder stands in git against the commit its Publ
       fakeContext({
         domains: [issues],
         bundles: { issues: admittedBundle('issues', ISSUES, LOCAL) },
-        cli: () =>
-          answered(
-            indexStdout(ISSUES, [
+        registry: {
+          index: () =>
+            listed(ISSUES, [
               publication('0.9.1', revision('0.9.1'), commit === undefined ? {} : { commit }),
             ]),
-          ),
+        },
       }).context,
     ).standing(issues)
 
