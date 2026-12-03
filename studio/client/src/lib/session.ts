@@ -53,6 +53,7 @@ function ownApi(url: URL): boolean {
 export function installSession(): void {
   const held = takeSession()
   if (held === null) return
+  launchedByApp = true
   const send = window.fetch.bind(window)
   const sendWithSession = (input: RequestInfo | URL, init?: RequestInit) => {
     const target = input instanceof Request ? input.url : String(input)
@@ -64,11 +65,15 @@ export function installSession(): void {
   window.fetch = Object.assign(sendWithSession, window.fetch)
 }
 
+/** Whether an app loaded this page: it holds a session, which only an app's bootstrap hands. */
+let launchedByApp = false
+
 let told = false
 
 /**
- * Say the page has drawn its first screen: once per load, after the frame that shows it. The app
- * that loaded the page hears it as `rendered`; a page outside an app is told nothing back.
+ * Say the page has drawn its first screen: once per load, after the frame that shows it, on
+ * `<html data-studio-rendered>`. The app that loaded the page also hears it as `rendered`; a page
+ * no app loaded (a terminal's Studio, a browser tab) sends nothing.
  */
 export function markRendered(): void {
   if (told) return
@@ -76,7 +81,7 @@ export function markRendered(): void {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       document.documentElement.dataset.studioRendered = 'true'
-      void fetch(SESSION_ROUTES.rendered, { method: 'POST' }).catch(() => {})
+      if (launchedByApp) void fetch(SESSION_ROUTES.rendered, { method: 'POST' }).catch(() => {})
     }),
   )
 }

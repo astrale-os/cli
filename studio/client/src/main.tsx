@@ -30,14 +30,15 @@ function ThemedToaster() {
 /**
  * The Studio is launched with a Project open, or with none: then it offers to open one, and the
  * page starts again once one is. Which, the launch says (`/api/launch`); read once per page. Its
- * first screen drawn, the page says so to the app that loaded it (lib/session.ts).
+ * first screen drawn, the page says so to the app that loaded it (lib/session.ts): the Project's
+ * once `App` is past "Connecting to studio…", else the no-Project page, or the refusal.
  */
 function ProjectGate({ children }: { children: ReactNode }) {
   const launch = useQuery({ queryKey: qk.launch, queryFn: api.launch, staleTime: Infinity })
-  const settled = launch.isSuccess
+  const final = launch.isError || (launch.isSuccess && launch.data.project === null)
   useEffect(() => {
-    if (settled) markRendered()
-  }, [settled])
+    if (final) markRendered()
+  }, [final])
   if (launch.isPending)
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground">

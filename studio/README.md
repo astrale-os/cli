@@ -112,8 +112,11 @@ line, the server's included, goes to stderr. `--json` writes the same events wit
   another Domain, is killed with everything it started, and the launch ends with `error`
   `STUDIO_TIMEOUT`, exit 1. `failed` counts the Domains that could not be indexed (the Studio says
   why). `workspace` is the Project opened at launch, `null` with none.
-- `rendered` is the page's own word that it drew (two animation frames after its first screen);
-  the page also sets `data-studio-rendered="true"` on `<html>`. Show the webview on it.
+- `rendered` is the page's own word that it drew its first real screen, two animation frames
+  after it: a level with what it reads answered (never "Connecting to studio…" or a level's loading
+  line), the no-Project page, or the refusal of a page that could not reach its API. The page also
+  sets `data-studio-rendered="true"` on `<html>`. Show the webview on it, and on a deadline of the
+  app's own after `ready` for a page that never loaded its script.
 
 **The launch token.** The app passes a secret of 32 characters or more in `ASTRALE_STUDIO_TOKEN`,
 never on the command line, where `ps` shows it. The CLI reads it and takes it out of its own
