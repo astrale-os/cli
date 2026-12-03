@@ -8,8 +8,8 @@
  * replaces it; a failed one stands for `FAILED_BUNDLE_TTL_MS` at most, in memory or on disk.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 
 import type {
   IntrospectionPriority,
@@ -38,9 +38,10 @@ import { buildBundle, dependencyOrigins } from './bundle'
 import { isCanonicalDomainSchemaV1 } from './canonical-schema'
 import { invalidateClientPackage, resolveClientPackage } from './client-package'
 import { buildDatasets } from './datasets'
+import { extractionDigest } from './extraction-digest'
 import { installedSdkRoot } from './island'
 import { decodeReadFailure } from './read-failure'
-import { schemaExtractorCommand } from './runtime'
+import { schemaExtractorKey } from './runtime'
 import { introspectionScheduler, type ScheduledWork } from './scheduler'
 import { decodeSchemaIR } from './schema-ir-json'
 import { IntrospectionTimer, introspectionTimings, recordIntrospectionPhase } from './timing'
@@ -70,11 +71,10 @@ const datasets = new Map<string, Promise<StudioDatasets>>()
 
 const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
 /**
- * Bump whenever extraction or the overlay can produce a DIFFERENT answer from the
- * same sources. The key below hashes the domain's files and this server's own
- * sources — but a shipped standalone has no sources on disk to hash, so there the
- * version is the only thing that can retire a bundle a newer Studio would compose
- * differently. v8: source locations include registered Policies and Views.
+ * Bump whenever extraction or the overlay can produce a DIFFERENT answer from the same sources
+ * and the change lies outside the sources `extraction-digest.ts` digests: the key moves on its
+ * own with those, wherever the Studio runs, the standalone included.
+ * v8: source locations include registered Policies and Views.
  * v9: a handler link's wiring file is its declaring module, not the handler's.
  * v10: dependency admission uses the inspected SDK's canonical compatibility owner.
  * v11: the overlay reads Query/Mutation definitions, the runtime's Integrations, and what
@@ -92,41 +92,6 @@ const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
  */
 const BUNDLE_CACHE_VERSION = 18
 const LOCKFILES = ['bun.lock', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
-const TOOL_INPUTS = [
-  'introspect/cache.ts',
-  'domain/registry.ts',
-  'domain/dependencies.ts',
-  'introspect/read-failure.ts',
-  'introspect/bundle.ts',
-  'introspect/runtime.ts',
-  'introspect/extractor.ts',
-  'introspect/island.ts',
-  'introspect/canonical-schema.ts',
-  'introspect/dependency-footprint.ts',
-  'introspect/overlay.ts',
-  'introspect/hash.ts',
-  'state/baseline.ts',
-  '../shared/contracts/schema.ts',
-  '../shared/contracts/dependencies.ts',
-  '../shared/schema/identity.ts',
-]
-/** Directories whose every module reads sources into the bundle: a new reader is keyed too. */
-const TOOL_INPUT_DIRS = ['introspect/source-overlay']
-
-/** The tool inputs as server-relative paths; none where the sources are not on disk. */
-function toolInputs(serverRoot: string): string[] {
-  const modules = TOOL_INPUT_DIRS.flatMap((dir) => {
-    try {
-      return readdirSync(join(serverRoot, dir))
-        .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
-        .sort()
-        .map((name) => `${dir}/${name}`)
-    } catch {
-      return []
-    }
-  })
-  return [...TOOL_INPUTS, ...modules]
-}
 
 interface BundleCacheEntry {
   version: number
@@ -357,17 +322,6 @@ function realPathOf(path: string): string {
   }
 }
 
-/** A program file as it is on disk: where it resolves, its size and its modification time. */
-function hashProgramFile(hash: ReturnType<typeof createHash>, label: string, part: string): void {
-  if (!isAbsolute(part)) return void hash.update(`${label}\0${part}\0`)
-  try {
-    const stat = statSync(part)
-    hash.update(`${label}\0${realPathOf(part)}\0${stat.size}\0${stat.mtimeMs}\0`)
-  } catch {
-    hash.update(`${label}\0${part}\0missing\0`)
-  }
-}
-
 /**
  * The lockfiles that pin what a Domain's imports resolve to: those of the nearest directory,
  * from the Domain up, that has any (a workspace package is pinned by its workspace's lockfile).
@@ -380,17 +334,18 @@ function governingLockfiles(root: string): string[] {
 }
 
 /**
- * What a bundle is derived from, as one digest: the Domain's sources, the extractor program
- * that read them, the SDK and packages they resolve to, and this Studio's own sources. Any
- * of them changing gives another key, so an entry never outlives what it was derived from.
+ * What a bundle is derived from, as one digest: the Domain's sources, the SDK and packages they
+ * resolve to, the extraction of the program that read them and of this Studio, which composes
+ * the overlay. Any of them changing gives another key, so an entry never outlives what it was
+ * derived from; another build of the same extraction keeps it.
  */
 export function bundleCacheKey(root: string, schemaDirName: string, domainFile: string): string {
   const hash = createHash('sha256')
   hash.update(`domain-studio-bundle-cache-v${BUNDLE_CACHE_VERSION}\0`)
   hash.update(`schema-dir:${schemaDirName}\0`)
-  // this server's Bun composes the overlay; the extractor program reads the Schema
-  hash.update(`bun:${Bun.version}\0`)
-  for (const part of schemaExtractorCommand()) hashProgramFile(hash, 'extractor', part)
+  // this server composes the overlay; the extractor program reads the Schema
+  hash.update(`studio:${extractionDigest()}\0`)
+  hash.update(`extractor:${schemaExtractorKey()}\0`)
 
   const files = hashAnatomyFiles(root, schemaDirName, domainFile)
   for (const [file, digest] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b))) {
@@ -403,12 +358,6 @@ export function bundleCacheKey(root: string, schemaDirName: string, domainFile: 
   const sdk = installedSdkRoot(root)
   if (sdk === null) hash.update('sdk\0none\0')
   else hashFileIfPresent(hash, `sdk:${realPathOf(sdk)}`, join(sdk, 'package.json'))
-
-  const serverRoot = join(import.meta.dir, '..')
-  for (const file of toolInputs(serverRoot)) {
-    const abs = join(serverRoot, file)
-    hashFileIfPresent(hash, `tool:${relative(serverRoot, abs)}`, abs)
-  }
 
   return hash.digest('hex')
 }

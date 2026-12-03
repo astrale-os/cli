@@ -200,7 +200,8 @@ test('a bundle is keyed to the program that extracts it, the lockfile that pins 
   })
   changesKey(() => writeFileSync(join(sdk, 'package.json'), '{"version":"1.0.1"}'))
 
-  // the program that runs the extractor, which need not be this server's Bun
+  // the program that runs the extractor, which need not be this server's Bun, as a CLI that
+  // names no extraction of its own gives it: its files as they are on disk
   const previous = process.env[STUDIO_CLI_DESCRIPTOR_ENV]
   try {
     for (const name of ['bun-a', 'bun-b']) {
@@ -215,6 +216,43 @@ test('a bundle is keyed to the program that extracts it, the lockfile that pins 
       })
     }
     changesKey(() => writeFileSync(join(workspace, 'bun-b'), 'bun-b, upgraded in place'))
+  } finally {
+    if (previous === undefined) delete process.env[STUDIO_CLI_DESCRIPTOR_ENV]
+    else process.env[STUDIO_CLI_DESCRIPTOR_ENV] = previous
+  }
+})
+
+test('a bundle outlives a new build of the same extraction, and no other extraction', () => {
+  const workspace = mkdtempSync(join(tmpdir(), 'studio-bundle-extraction-'))
+  roots.push(workspace)
+  const root = join(workspace, 'notes')
+  mkdirSync(join(root, 'schema'), { recursive: true })
+  writeFileSync(join(root, 'schema/index.ts'), 'export const schema = {}\n')
+  const key = () => bundleCacheKey(root, 'schema', join(root, 'domain.ts'))
+  const program = join(workspace, 'astrale')
+  const launchedBy = (executable: string, extraction: string) => {
+    process.env[STUDIO_CLI_DESCRIPTOR_ENV] = JSON.stringify({
+      version: 1,
+      executable,
+      args: [],
+      extraction,
+    })
+  }
+  const previous = process.env[STUDIO_CLI_DESCRIPTOR_ENV]
+  try {
+    writeFileSync(program, 'build 1')
+    launchedBy(program, 'a'.repeat(64))
+    const first = key()
+    // the sidecar rebuilt from the same sources: other bytes, another time, another place
+    writeFileSync(program, 'build 2, a little longer')
+    expect(key()).toBe(first)
+    const moved = join(workspace, 'astrale-moved')
+    writeFileSync(moved, 'build 3')
+    launchedBy(moved, 'a'.repeat(64))
+    expect(key()).toBe(first)
+    // what it extracts with changed
+    launchedBy(moved, 'b'.repeat(64))
+    expect(key()).not.toBe(first)
   } finally {
     if (previous === undefined) delete process.env[STUDIO_CLI_DESCRIPTOR_ENV]
     else process.env[STUDIO_CLI_DESCRIPTOR_ENV] = previous

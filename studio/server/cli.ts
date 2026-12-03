@@ -16,6 +16,8 @@ interface StudioCliDescriptor {
   version: 1
   executable: string
   args: string[]
+  /** The CLI's own extraction digest (`extractionDigest`); absent from a CLI that predates it. */
+  extraction?: string
 }
 
 interface StudioCliResult {
@@ -45,7 +47,22 @@ function decodeStudioCliDescriptor(value: string | undefined): StudioCliDescript
   ) {
     return null
   }
-  return { version: 1, executable: parsed.executable, args }
+  const extraction =
+    typeof parsed.extraction === 'string' && /^[0-9a-f]{64}$/u.test(parsed.extraction)
+      ? { extraction: parsed.extraction }
+      : {}
+  return { version: 1, executable: parsed.executable, args, ...extraction }
+}
+
+/**
+ * The extraction the launching CLI names on its descriptor: its digest, `undefined` from a CLI
+ * that names none, or null when the Studio runs outside `astrale studio`.
+ */
+export function studioCliExtraction(
+  encodedDescriptor = process.env[STUDIO_CLI_DESCRIPTOR_ENV],
+): string | undefined | null {
+  const descriptor = decodeStudioCliDescriptor(encodedDescriptor)
+  return descriptor === null ? null : descriptor.extraction
 }
 
 export function studioCliCommand(
