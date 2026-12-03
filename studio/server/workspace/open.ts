@@ -7,7 +7,8 @@
  * folder's Domains are indexed behind the answer. A Domain both folders hold stays as it is.
  *
  * It is refused while something that works in the current folder is under way (an agent turn, a
- * Publish), and for a folder that holds no Domain: nothing changes then.
+ * Publish), and for a folder that holds no Domain: nothing changes then. A Studio started with no
+ * Project open opens its first one the same way.
  */
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -23,7 +24,7 @@ import { bootDomain } from '../domain/boot'
 import { allDomains, arrangeDomains, unregisterDomain } from '../domain/registry'
 import { invalidate } from '../introspect/cache'
 import { rememberFolder } from './folders'
-import { initWorkspaceRoot, stoppers, workspaceRoot } from './root'
+import { initWorkspaceRoot, projectRoot, stoppers, workspaceRoot } from './root'
 import { retargetStudioRuntime } from './runtime'
 import { resolveTarget } from './scan'
 import { versions } from './versions/service'
@@ -46,18 +47,22 @@ let opening = false
 
 /**
  * Bring `domains` online behind an open port, announcing each as it lands, then the Workspace.
- * Answers how many failed. Stopped early, it has booted only what it had started.
+ * Answers how many failed. Stopped early, it has booted only what it had started. `landed` hears
+ * each Domain as it lands or fails, counted.
  */
 export function indexDomains(
   domains: readonly DomainHandle[],
   boot: Boot = bootDomain,
+  landed: (done: number, total: number) => void = () => {},
 ): Promise<{ failed: number }> {
   const queue = [...domains]
   let stopped = false
   let done = 0
   let failed = 0
-  const progress = () =>
-    `${String(++done).padStart(String(domains.length).length)}/${domains.length}`
+  const progress = () => {
+    landed(++done, domains.length)
+    return `${String(done).padStart(String(domains.length).length)}/${domains.length}`
+  }
   const worker = async (): Promise<void> => {
     for (let h = stopped ? undefined : queue.shift(); h; h = stopped ? undefined : queue.shift()) {
       try {
@@ -136,7 +141,9 @@ export async function openWorkspace(path: string, boot: Boot = bootDomain): Prom
   const single = target.endsWith('astrale.config.ts')
   if (!single && !statSync(target).isDirectory()) return refused(`${target} is not a folder.`)
   const root = single ? dirname(target) : target
-  if (root === resolve(workspaceRoot())) return refused('This folder is the one already open.')
+  const current = projectRoot()
+  if (current !== null && root === resolve(current))
+    return refused('This folder is the one already open.')
   if (anyRunActive())
     return refused(
       'An agent turn is running here: wait for it to end, or stop it, then open the folder.',
@@ -172,7 +179,7 @@ export async function openWorkspace(path: string, boot: Boot = bootDomain): Prom
     // a Domain kept from the folder left is listed where this folder's scan finds it
     arrangeDomains(found.map((domain) => domain.id))
     // the folder left is a recent one too, whatever was kept of it before
-    rememberFolder(resolve(workspaceRoot()))
+    if (current !== null) rememberFolder(resolve(current))
     initWorkspaceRoot(root)
     rememberFolder(root)
     retargetStudioRuntime(target)

@@ -6,7 +6,8 @@
  * events stream and the page's files:
  *
  * - `Host` names this server: `localhost`, `127.0.0.1` or `[::1]` at its port, the host it was
- *   bound to when that is not a wildcard, and under `--dev` the Vite dev server's. A page at
+ *   bound to when that is not a wildcard, and under `--dev` the Vite dev server's. Under
+ *   `--embedded`, the reported origin alone: `127.0.0.1` at its port. A page at
  *   another name rebound to this address (DNS rebinding) is same-origin with itself, not with
  *   the Studio, and names its own host.
  * - `Origin`, when present, is exactly `http://` one of those hosts.
@@ -38,11 +39,15 @@ function hostName(name: string): string {
   return lower.includes(':') && !lower.startsWith('[') ? `[${lower}]` : lower
 }
 
-/** The audience of a server bound to `boundHost` at `port`, with a Vite dev origin under `--dev`. */
+/**
+ * The audience of a server bound to `boundHost` at `port`, with a Vite dev origin under `--dev`.
+ * `only`: the bound host alone, as an embedded Studio answers the one origin it reported.
+ */
 export function studioAudience(input: {
   port: number
   boundHost?: string
   devOrigin?: string
+  only?: boolean
 }): Audience {
   const hosts = new Set<string>()
   const origins = new Set<string>()
@@ -54,8 +59,9 @@ export function studioAudience(input: {
       origins.add(`http://${name}`)
     }
   }
-  for (const name of LOOPBACK_NAMES) admit(name, input.port)
   const bound = hostName(input.boundHost ?? '')
+  if (!input.only || WILDCARD_HOSTS.has(bound))
+    for (const name of LOOPBACK_NAMES) admit(name, input.port)
   if (!WILDCARD_HOSTS.has(bound)) admit(bound, input.port)
   let devOrigin: string | undefined
   if (input.devOrigin) {

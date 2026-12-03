@@ -13,11 +13,52 @@
  *
  * Never throws: a child that could not start answers `exitCode` -1 and why. Long-lived children
  * with a lifecycle of their own — an agent harness session, a View session server — are not
- * run here.
+ * run here, but are held here too (`holdChild`): a Studio that stops puts down every child it
+ * holds, by its process group (`stopChildren`).
  */
+import type { ChildProcess } from 'node:child_process'
 import type { Readable } from 'node:stream'
 
 import { spawn } from 'node:child_process'
+
+/** Every child the Studio started and has not seen exit. Each leads its own process group. */
+const held = new Set<ChildProcess>()
+
+/** Hold `child` among those a stopping Studio puts down; it is let go once it exits. */
+export function holdChild(child: ChildProcess): void {
+  held.add(child)
+  const release = () => held.delete(child)
+  child.once('exit', release)
+  child.once('error', release)
+}
+
+/** How many children are held now. */
+export const heldChildren = (): number => held.size
+
+function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  try {
+    if (process.platform !== 'win32' && child.pid !== undefined) process.kill(-child.pid, signal)
+    else child.kill(signal)
+  } catch {
+    try {
+      child.kill(signal)
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+/**
+ * Put down every child held, each with its whole process group: SIGTERM, then SIGKILL for any
+ * still running after `graceMs`. Answers once none is held, or once SIGKILL is sent.
+ */
+export async function stopChildren(graceMs: number): Promise<void> {
+  if (held.size === 0) return
+  for (const child of held) signalGroup(child, 'SIGTERM')
+  const deadline = Date.now() + graceMs
+  while (held.size > 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25))
+  for (const child of held) signalGroup(child, 'SIGKILL')
+}
 
 /** How one child is run. */
 export interface ChildOptions {
@@ -154,6 +195,7 @@ async function run(command: readonly string[], options: ChildOptions): Promise<C
         stdio: grouped ? ['pipe', 'pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'],
         detached: grouped,
       })
+      holdChild(proc)
       let stdout = ''
       let stderr = ''
       let timedOut = false

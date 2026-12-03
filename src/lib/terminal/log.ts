@@ -17,13 +17,14 @@ export const log = {
 }
 
 /**
- * Refuse the command with one typed failure and exit 1: its code, message and hint, as one JSON line
+ * Refuse the command with one typed failure and exit 1, or the `exitCode` the command names: its
+ * code, message and hint, as one JSON line
  * on stderr for `--json` / `--ci` / a non-TTY stdout. Only a typed failure is accepted here; any
  * other value propagates to the binary's one report (`reportFailure`), which prints UNEXPECTED_ERROR.
  */
 export function fatal(
   error: AstraleError,
-  opts?: MachineOpts & { readonly debug?: boolean },
+  opts?: MachineOpts & { readonly debug?: boolean; readonly exitCode?: number },
 ): never {
   if (isMachine(opts)) {
     const payload: Record<string, unknown> = { error: error.code, message: error.message }
@@ -37,7 +38,7 @@ export function fatal(
     if (error.hint) log.dim(`  ${error.hint}`)
   }
   if (opts?.debug) printFailureDebug(error, '')
-  process.exit(1)
+  process.exit(opts?.exitCode ?? 1)
 }
 
 /**

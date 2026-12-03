@@ -57,7 +57,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  * Opening another folder: the Studio reads its Domains from then on. The page is read again from
  * its Workspace level, since nothing on screen belongs to the folder being left.
  */
-function useOpenFolder() {
+export function useOpenFolder() {
   const [error, setError] = useState<string>()
   const open = useMutation({
     mutationFn: api.openWorkspace,

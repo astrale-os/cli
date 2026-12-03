@@ -340,7 +340,7 @@ export function useWorkspaceDocuments() {
 
 /** Invalidate a domain's derived reads (used by the SSE bridge). Memoized so its
  *  identity is stable — otherwise it churns the SSE onEvent callback, which would
- *  tear down and reopen the EventSource on every render and drop live frames. */
+ *  tear down and reopen the events stream on every render and drop live frames. */
 export function useInvalidateDomain() {
   const qc = useQueryClient()
   return useCallback((id: string) => invalidateDomainReads(qc, id), [qc])

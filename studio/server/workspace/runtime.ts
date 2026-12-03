@@ -9,10 +9,13 @@ import { createFactCache } from '../reads/fact-cache'
 
 // Captured in this process, never read from the mutable installation on disk.
 const runningVersion = pkg.version
-let launch: { target: string; port: number } | undefined
+let launch: { target: string | null; port: number } | undefined
 
-/** Preserve the original target (including a config file) and the actual listening port. */
-export function initStudioRuntime(target: string, port: number): void {
+/**
+ * Preserve the original target (including a config file; null when the Studio started with no
+ * Project) and the actual listening port.
+ */
+export function initStudioRuntime(target: string | null, port: number): void {
   launch = { target, port }
 }
 
@@ -32,7 +35,7 @@ export async function getStudioRuntime(): Promise<StudioRuntime> {
     installedVersion,
     restartCommand: studioCliCommand([
       'studio',
-      launch.target,
+      ...(launch.target === null ? [] : [launch.target]),
       '--port',
       String(launch.port),
       ...(process.env.DOMAIN_STUDIO_DEV === '1' ? ['--dev'] : []),

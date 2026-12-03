@@ -66,3 +66,22 @@ test('a path that names no file is the shell; a client that takes no gzip gets i
   expect(plain.headers.get('content-encoding')).toBeNull()
   expect(await read(plain)).toContain('/assets/index-CCCCCCCC.js')
 })
+
+test('a shell handed markup for its head carries it there, uncompressed, uncached, naming no referrer', async () => {
+  const dist = build('DDDDDDDD')
+  const serve = staticFiles(dist)
+  const meta = '<meta name="a" content="b">'
+  const handed = serve('/', browser('/'), meta)
+  expect(handed.headers.get('content-encoding')).toBeNull()
+  expect(handed.headers.get('cache-control')).toBe('no-store')
+  expect(handed.headers.get('referrer-policy')).toBe('no-referrer')
+  // a shell with no <head> takes it after its doctype, never ahead of it
+  expect(await handed.text()).toStartWith(`<!doctype html>${meta}<script`)
+  writeFileSync(join(dist, 'index.html'), '<!DOCTYPE html><html><head lang="en"><title>S</title>')
+  expect(await serve('/', browser('/'), meta).text()).toBe(
+    `<!DOCTYPE html><html><head lang="en">${meta}<title>S</title>`,
+  )
+  // an asset is never handed anything
+  const bundle = serve('/assets/index-DDDDDDDD.js', browser('/assets/index-DDDDDDDD.js'), meta)
+  expect(await read(bundle)).toBe("console.log('DDDDDDDD')")
+})

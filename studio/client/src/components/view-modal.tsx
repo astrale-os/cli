@@ -58,7 +58,7 @@ export function ViewModal({
     let openedSessionId: string | null = null
     setSession({ phase: 'launching' })
     void api
-      .launchView(domainId, view.slug, { preparationId: runtime.preparationId })
+      .launchView(domainId, view.slug, { preparationId: runtime.preparationId, page: pageId })
       .then((result) => {
         if (result.status === 'ready') {
           openedSessionId = result.sessionId
@@ -84,12 +84,13 @@ export function ViewModal({
     if (session.phase !== 'ready') return
     const releaseOnPageExit = () => {
       const url = `/api/domain/${encodeURIComponent(domainId)}/views/sessions/release`
-      navigator.sendBeacon(
-        url,
-        new Blob([JSON.stringify({ sessionId: session.session.sessionId, page: pageId })], {
-          type: 'application/json',
-        }),
-      )
+      // A keepalive fetch outlives the page like a beacon, and carries the page's session.
+      void fetch(url, {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId: session.session.sessionId, page: pageId }),
+      }).catch(() => {})
     }
     window.addEventListener('pagehide', releaseOnPageExit)
     return () => window.removeEventListener('pagehide', releaseOnPageExit)

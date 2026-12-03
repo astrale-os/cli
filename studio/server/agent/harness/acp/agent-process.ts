@@ -11,6 +11,7 @@ import { Readable, Writable } from 'node:stream'
 
 import type { AcpProvider } from './command'
 
+import { holdChild } from '../../../process'
 import { childEnvironment, terminateProcessTree } from '../process'
 
 const MAX_STDERR = 16_000
@@ -49,6 +50,8 @@ export function spawnAcpAgent(
     env: childEnvironment(env),
     detached: process.platform !== 'win32',
   })
+  // a Studio that stops puts the agent down with every process it started
+  holdChild(child)
 
   let stderr = ''
   let exited = false

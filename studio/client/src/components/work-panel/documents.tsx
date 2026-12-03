@@ -249,15 +249,14 @@ function DomainDocumentChips({
                 {face}
               </button>
             ) : (
-              <a
-                href={api.docUrl(domainId, doc.id)}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => api.openDoc(domainId, doc.id)}
                 title={`${doc.name} in ${domainLabel} — ${fmtSize(doc.size)}`}
                 className="flex min-w-0 items-center gap-1.5 pr-1"
               >
                 {face}
-              </a>
+              </button>
             )}
             <button
               type="button"
