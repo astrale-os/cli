@@ -1,4 +1,4 @@
-/** Bounds on work the Studio cannot see the end of: concurrency, and time. */
+/** Bounds on work the Studio cannot see the end of: concurrency, time, and what is held. */
 
 /** `run` over `items` with at most `limit` in flight; answers in item order. */
 export async function mapLimit<T, R>(
@@ -28,4 +28,14 @@ export function withDeadline<T>(work: Promise<T>, ms: number, late: () => T): Pr
     timer = setTimeout(() => resolve(late()), ms)
   })
   return Promise.race([work, deadline]).finally(() => clearTimeout(timer))
+}
+
+/** Holds `value` as the most recent entry of `map`, dropping the oldest beyond `limit`. */
+export function remember<K, V>(map: Map<K, V>, key: K, value: V, limit: number): void {
+  map.delete(key)
+  map.set(key, value)
+  for (const oldest of map.keys()) {
+    if (map.size <= limit) break
+    map.delete(oldest)
+  }
 }
