@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { posix } from 'node:path'
 import { Project, SyntaxKind } from 'ts-morph'
 import { parse, parseAllDocuments } from 'yaml'
 
@@ -18,6 +20,20 @@ const dependencyFields = [
   'optionalDependencies',
   'peerDependencies',
 ]
+/**
+ * The one exception to registry resolution: a package Astrale does not publish yet, vendored in
+ * this repository as the archive its own source builds (studio/vendor/README.md says from where).
+ * It is named here, lies in studio/vendor/, is tracked by git, and the lock pins its bytes.
+ */
+const vendoredPackages = [
+  {
+    manifest: 'studio/package.json',
+    name: '@astrale-os/visual',
+    specifier: /^file:vendor\/astrale-os-visual-[0-9A-Za-z.+-]+\.tgz$/u,
+  },
+]
+/** package name → its archive, from the repository root */
+const vendoredArchives = new Map()
 const checkedFiles = [
   'package.json',
   'studio/package.json',
@@ -59,6 +75,11 @@ for (const path of [
   const manifest = JSON.parse(await readFile(path, 'utf8'))
   for (const field of dependencyFields) {
     for (const [name, specifier] of Object.entries(manifest[field] ?? {})) {
+      const archive = vendoredArchive(path, name, specifier)
+      if (archive !== undefined) {
+        vendoredArchives.set(name, archive)
+        continue
+      }
       assert.doesNotMatch(
         specifier,
         /^(?:file|link|workspace):/,
@@ -71,6 +92,14 @@ for (const path of [
       )
     }
   }
+}
+
+for (const archive of vendoredArchives.values()) {
+  assert.notEqual(
+    execFileSync('git', ['ls-files', '--', archive], { encoding: 'utf8' }).trim(),
+    '',
+    `${archive} must be tracked in this repository`,
+  )
 }
 
 const workspaceConfig = parse(await readFile('pnpm-workspace.yaml', 'utf8'))
@@ -326,6 +355,20 @@ const lock = qualificationLocks[0]
 assert.equal(lock.settings?.autoInstallPeers, true, 'pnpm must auto-install SDK peer dependencies')
 for (const [locator, snapshot] of Object.entries(lock.packages ?? {})) {
   if (!locator.startsWith('@astrale-os/') && !locator.startsWith('@astrale-domains/')) continue
+  const archive = vendoredArchiveOf(locator)
+  if (archive !== undefined) {
+    assert.equal(
+      snapshot.resolution?.tarball,
+      `file:${archive}`,
+      `${locator} must resolve from its vendored archive`,
+    )
+    assert.equal(
+      snapshot.resolution?.integrity,
+      await integrityOf(archive),
+      `${locator} must pin the bytes of ${archive}`,
+    )
+    continue
+  }
   assert.match(
     snapshot.resolution?.tarball ?? '',
     /^https:\/\/registry\.npmjs\.org\//u,
@@ -367,6 +410,28 @@ for (const path of ['pnpm-workspace.yaml', 'pnpm-lock.yaml']) {
 }
 
 console.log('verified CLI public dependency closure excludes private Kernel packages')
+
+/** The archive a manifest's dependency names, when it is a vendored package's own. */
+function vendoredArchive(manifest, name, specifier) {
+  const vendored = vendoredPackages.find(
+    (entry) => entry.manifest === manifest && entry.name === name,
+  )
+  if (vendored === undefined || !vendored.specifier.test(specifier)) return undefined
+  return posix.join(posix.dirname(manifest), specifier.slice('file:'.length))
+}
+
+/** The vendored archive a lock package resolves from, when it is one the manifests name. */
+function vendoredArchiveOf(locator) {
+  for (const [name, archive] of vendoredArchives)
+    if (locator === `${name}@file:${archive}`) return archive
+  return undefined
+}
+
+async function integrityOf(path) {
+  return `sha512-${createHash('sha512')
+    .update(await readFile(path))
+    .digest('base64')}`
+}
 
 function peerVersion(resolution, peer) {
   const start = resolution.indexOf(`${peer}@`)

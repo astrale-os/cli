@@ -234,8 +234,8 @@ importers:
         specifier: 0.7.0-beta.27
         version: 0.7.0-beta.27(@astrale-os/sdk@0.6.0-beta.71(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.14))(oxlint@1.78.0)(zod@4.6.7))
       '@astrale-os/visual':
-        specifier: file:../../../../workbench/.worktrees/visual-studio-host/modules/visual/.cache/package
-        version: file:../../../workbench/.worktrees/visual-studio-host/modules/visual/.cache/package(react@19.2.8)(zod@4.6.7)
+        specifier: file:vendor/astrale-os-visual-0.1.0.tgz
+        version: file:studio/vendor/astrale-os-visual-0.1.0.tgz(react@19.2.8)(zod@4.6.7)
       '@radix-ui/react-collapsible':
         specifier: ^1.1.0
         version: 1.1.20(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -505,8 +505,9 @@ packages:
       react: ^18.3.1 || ^19.0.0
       react-dom: ^18.3.1 || ^19.0.0
 
-  '@astrale-os/visual@file:../../../workbench/.worktrees/visual-studio-host/modules/visual/.cache/package':
-    resolution: {directory: ../../../workbench/.worktrees/visual-studio-host/modules/visual/.cache/package, type: directory}
+  '@astrale-os/visual@file:studio/vendor/astrale-os-visual-0.1.0.tgz':
+    resolution: {integrity: sha512-0BDETmT7u25e1qkh0jxZADtQqlS/CjBXjlo0XivzWZmsCj1tfZNyMm/i1SARJUqLaFhym8hfGGSIV9yMiHn62Q==, tarball: file:studio/vendor/astrale-os-visual-0.1.0.tgz}
+    version: 0.1.0
     peerDependencies:
       react: ^19.0.0
     peerDependenciesMeta:
@@ -4429,7 +4430,7 @@ snapshots:
       - '@types/react-dom'
       - date-fns
 
-  '@astrale-os/visual@file:../../../workbench/.worktrees/visual-studio-host/modules/visual/.cache/package(react@19.2.8)(zod@4.6.7)':
+  '@astrale-os/visual@file:studio/vendor/astrale-os-visual-0.1.0.tgz(react@19.2.8)(zod@4.6.7)':
     dependencies:
       '@astrale-os/kernel-core': 1.0.0-beta.46(zod@4.6.7)
       '@astrale-os/kernel-dsl': 1.0.0-beta.34
