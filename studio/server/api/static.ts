@@ -28,8 +28,15 @@ function acceptsGzip(req: Request): boolean {
   return (req.headers.get('accept-encoding') ?? '').toLowerCase().includes('gzip')
 }
 
+/**
+ * The built files: an asset by name, else the HTML shell. `head`, when given, is markup the shell
+ * carries in its `<head>` for this one load (the session a bootstrap handed it): that shell is
+ * neither compressed nor cached, and names no referrer.
+ */
+export type StaticFiles = (pathname: string, req: Request, head?: string) => Response
+
 /** Serve the files of one build folder: the assets by name, the shell for every other path. */
-export function staticFiles(dist: string): (pathname: string, req: Request) => Response {
+export function staticFiles(dist: string): StaticFiles {
   const gzipped = new Map<string, Packed>()
 
   function staticBody(file: string, req: Request): { body: BodyInit; encoding?: string } {
@@ -65,7 +72,7 @@ export function staticFiles(dist: string): (pathname: string, req: Request) => R
     })
   }
 
-  return (pathname, req) => {
+  return (pathname, req, head) => {
     const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\//, '')
     const file = join(dist, rel)
     if (existsSync(file) && !file.endsWith('/') && rel !== 'index.html') {
@@ -78,6 +85,20 @@ export function staticFiles(dist: string): (pathname: string, req: Request) => R
       })
     }
     const index = join(dist, 'index.html')
+    if (existsSync(index) && head !== undefined) {
+      const shell = readFileSync(index, 'utf8')
+      // inside the head, else after the doctype: never ahead of it, which would drop the page into quirks mode
+      const opening = /<head(?:\s[^>]*)?>/i.exec(shell) ?? /<!doctype[^>]*>/i.exec(shell)
+      const at = opening ? opening.index + opening[0].length : 0
+      const body = shell.slice(0, at) + head + shell.slice(at)
+      return new Response(body, {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+          'referrer-policy': 'no-referrer',
+        },
+      })
+    }
     if (existsSync(index)) {
       // NEVER cache the HTML shell: it references the CURRENT hashed bundle. A stale
       // shell would point at an asset a later build deleted → 404 → the app never

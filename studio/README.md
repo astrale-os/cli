@@ -11,7 +11,9 @@ threads, edits the Domain on disk and answers in place.
   server's port (plus a non-wildcard bound host, plus the Vite dev host under `--dev`), and an
   `Origin`, when present, is exactly `http://` one of those. `Sec-Fetch-Site`, when present, is
   `same-origin` or `none` (under `--dev` also `same-site` from the Vite origin); anything else is
-  refused (403) on every method. A client with neither header passes on `Host` alone.
+  refused (403) on every method. A client with neither header passes on `Host` alone. A Studio
+  launched with `--embedded` answers its reported origin alone, and besides only the app that
+  started it and the pages it loaded (see [Embedding](#embedding)).
 - What a Domain id names is read in one place (`domainAddressOf` in
   `shared/contracts/workspace.ts`): a Project Domain, the Kernel, a Publication, or nothing. A
   Publication and the Kernel are read-only everywhere in the Studio; the server refuses their
@@ -39,7 +41,12 @@ astrale studio ./my-domain     # a Project, a Domain directory or an astrale.con
 astrale studio --harness codex # lock this process to one agent harness
 astrale studio --install       # install Domain dependencies that are missing or out of date first
 astrale studio --port 4400     # an exact port: used as given, or an error if busy
+astrale studio --json          # the launch's events on stdout, progress on stderr
+astrale studio --embedded      # started by an app: see Embedding
 ```
+
+Without a path, in a folder that holds no Project, the Studio starts with none and offers to open
+one.
 
 Without `--port`, the Studio binds the first free loopback port in 4319–4338. It serves the
 prebuilt client embedded in the standalone executable, whose Bun 1.4 runtime it also uses: an end
@@ -54,6 +61,131 @@ and SDK import aliases are followed; dynamically constructed values are not. A D
 through the SDK it installs, and only once its dependencies are installed as its lockfile pins
 (see [Dependencies](#dependencies)); until then, the Studio says what they need in place of
 its canvas.
+
+## Embedding
+
+An app that shows the Studio in its own window (a desktop shell above all) starts
+`astrale studio --embedded`, reads its events from stdout, and loads the page in a webview. This
+is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `1`), on `hello`, on
+`ready` and on `/api/launch`; a change that an app built against an earlier version would misread
+raises it. The definitions are in `shared/contracts/launch.ts`; the server keeps its half in
+`server/launch/` (start-up and shutdown, the token's gate, the parent link, the report channel)
+and the CLI the other in `src/commands/studio-launch.ts`. `scripts/studio-conformance.mjs` checks
+a real binary against it, the way an app runs it:
+
+```bash
+node scripts/studio-conformance.mjs -- ./astrale          # or: -- bun bin/astrale.ts
+```
+
+```bash
+ASTRALE_STUDIO_TOKEN=<32+ random characters> ASTRALE_STUDIO_LAUNCH=<generation> \
+  astrale studio --embedded [path] [--port n]
+```
+
+**`--embedded`** turns on, together: a launch token is required; machine output (the events alone
+on stdout); no Project unless `path` is given, never the working folder; any free loopback port
+unless `--port` names one; the Studio answers its reported origin alone; and it ends with the app.
+`--open`, `--dev` and `--install` are refused with it (exit 2).
+
+**Events.** stdout carries NDJSON and nothing else: one JSON object per line, each at most 4096
+bytes (`STUDIO_EVENT_MAX_BYTES`, newline excluded), its `event` and `launch` first. Every other
+line, the server's included, goes to stderr. `--json` writes the same events without a token.
+
+| event       | fields                                                                     | when                                              |
+| ----------- | -------------------------------------------------------------------------- | ------------------------------------------------- |
+| `hello`     | `contract`, `cli` (version), `pid`                                         | first, before anything is tried, even a refusal   |
+| `progress`  | `phase`: `assets`, `server` or `index` (with `done`, `total`)              | while it starts; never after `ready`              |
+| `listening` | `url`, `port`, `server` (its pid)                                          | the server bound its port; nothing may load yet   |
+| `ready`     | `contract`, `url`, `port`, `pid`, `server`, `mode`, `workspace`, `failed`, `bootstrap` | indexed, and the server answered the token |
+| `rendered`  | —                                                                          | after `ready`, each time a page draws its first screen |
+| `error`     | `code`, `message`, `exit`                                                  | the launch failed, or the Studio did after `ready`; the process exits with `exit` next |
+
+- `launch` is the launch generation: the app's `ASTRALE_STUDIO_LAUNCH` (1 to 64 of `A-Z a-z 0-9
+  _ . : -`; anything else is refused, exit 2), else one the CLI draws. It is on every event and on
+  `/api/launch`, so an app that restarted the Studio drops whatever a former launch still says.
+- `pid` is `astrale studio`: the process the app signals. `server` is the server it supervises.
+- `url` is always `http://127.0.0.1:<port>`. The server binds the port itself (`--port 0`) and
+  reports it on a private channel, so no port is checked free and then lost to another process.
+- `ready` comes only once the index is done and the CLI has called `GET /api/launch` with the token
+  and found this contract, this launch and the server it spawned answering there. Without that,
+  there is no `ready`: a server that does not bind within 60 s, or goes 180 s without indexing
+  another Domain, is killed with everything it started, and the launch ends with `error`
+  `STUDIO_TIMEOUT`, exit 1. `failed` counts the Domains that could not be indexed (the Studio says
+  why). `workspace` is the Project opened at launch, `null` with none.
+- `rendered` is the page's own word that it drew (two animation frames after its first screen);
+  the page also sets `data-studio-rendered="true"` on `<html>`. Show the webview on it.
+
+**The launch token.** The app passes a secret of 32 characters or more in `ASTRALE_STUDIO_TOKEN`,
+never on the command line, where `ps` shows it. The CLI reads it and takes it out of its own
+environment; the server, handed it in its environment, reads it once and takes it out too, so no
+process the Studio starts (agents, extraction, installs) inherits it. Without `--embedded` a token
+is ignored. Under a token, every API request (`/api/…`, the events stream included) is refused
+(401, `no-store`) unless it carries one of:
+
+- `Authorization: Bearer <token>`: the app itself, and the CLI.
+- `x-astrale-studio-session: <session>`: a page the app loaded. The app loads the document with
+  the one-use bootstrap of `ready` in `x-astrale-studio-bootstrap` (a request header on the
+  webview's navigation); `POST /api/session/bootstrap` with the bearer mints another
+  (`{ bootstrap, expiresInMs }`) for a second window. A bootstrap loads one document, within two
+  minutes, and is read on a document navigation only (`Sec-Fetch-Dest: document`, or none): an
+  asset or a fetch that carries it on neither spends it nor is refused. A replayed, expired or
+  unknown one is refused: 401, no session, and the page's public files as the body, so a reload
+  that re-sent it goes on with the session its tab already holds. The document it loads carries
+  the session in `<meta name="astrale-studio-session">`, is `no-store` and `no-referrer`; the page
+  takes the session out of the document at once, keeps it in this tab's `sessionStorage`, and sends
+  it on every request to its own API, the events stream included (read with `fetch`, not
+  `EventSource`). Images and documents the page shows are fetched the same way.
+- the agent's bridge routes (`/api/agent/bridge/…`) carry their own run-scoped grant.
+
+No cookie is set: a cookie of one loopback port is sent to every other, a View preview's included.
+No secret is ever in a URL, a log line or an error message. The token, the session and the
+bootstraps live in memory only and are new for every launch. The page's files, and a document
+loaded without a bootstrap, are public and hold no secret.
+
+The host/origin guard runs first, token or not. Under `--embedded` it answers the reported origin
+alone: `Host` exactly `127.0.0.1:<port>` (not `localhost`, not `[::1]`), and an `Origin`, when
+present, exactly `http://127.0.0.1:<port>`. A page on another port (a View preview), another
+origin, or another name for this one is refused (403) before any credential is read.
+
+**No Project.** `astrale studio --embedded` without a path, and `astrale studio` without a path in a
+folder that holds no Project, start with none. The page then offers to open one (the system's
+folder dialog, a folder read lately, or a typed path); the API answers only `/api/launch`,
+`/api/ready`, `/api/events` and `/api/workspace/{recent,pick,open}`, and refuses everything else
+with 409 `{ error, project: null }`. `POST /api/workspace/open { path }` opens one; every page,
+told by the `folder` event, starts again from it. The app can open one the same way, with the
+bearer. `GET /api/launch` answers `{ contract, launch, pid, project, indexed, auth }`;
+`GET /api/ready` 204 once the Project is indexed, 503 before.
+
+**Lifecycle.** The Studio ends with the app that started it, however the app ends:
+
+- `astrale studio --embedded` stops when the pipe the app holds on its stdin closes (what is
+  written there is ignored), or when it is handed to another parent process. Keep stdin a pipe,
+  open, for the Studio's lifetime; close it to stop the Studio (exit 0).
+- The server inherits that same pipe and watches it from its start, and the private channel
+  `astrale studio` holds (fd 3) as well: killed outright, before `ready` or after, neither leaves
+  the other behind.
+- On SIGTERM, SIGINT or the app's end, the server hands back the View sessions it opened, closes
+  its port and puts down every child it holds (agent processes, extraction islands, installs),
+  each by its process group: SIGTERM, then SIGKILL after two seconds. `astrale studio` does the
+  same to the server's group, SIGKILL after five.
+- What outlives the Studio, on purpose: the CLI's View session server (`astrale view`), which also
+  serves Views opened from a terminal. Each session the Studio opened is handed back as it stops;
+  a View the operator popped out into a browser tab is held by that tab until the tab leaves or the
+  session's idle budget (8 h) runs out. A server killed outright hands back nothing; its sessions
+  end on that budget.
+
+**Exit status** (`STUDIO_EXIT`), with the `error` event's `code`:
+
+| status | meaning                                                                                      |
+| ------ | -------------------------------------------------------------------------------------------- |
+| 0      | stopped because its app went away                                                            |
+| 1      | failed: did not start (`STUDIO_START_FAILED`, `STUDIO_CONTRACT_MISMATCH`), timed out (`STUDIO_TIMEOUT`), or the server stopped on its own (`STUDIO_SERVER_EXITED`) |
+| 2      | the flags do not go together, or the launch generation is not one (`INVALID_FLAG`)           |
+| 3      | the port asked for is taken, or none of the range is free (`STUDIO_PORT_BUSY`)               |
+| 4      | the folder named does not exist (`FILE_NOT_FOUND`), or holds no Project (`STUDIO_NO_PROJECT`) |
+| 5      | `--embedded` without a token, or one shorter than 32 characters (`STUDIO_TOKEN_MISSING`)     |
+| 130    | stopped by SIGINT                                                                            |
+| 143    | stopped by SIGTERM                                                                           |
 
 ## Dependencies
 
@@ -98,8 +230,10 @@ output, then the canvas once the Domain is read again; above a Domain that opens
 level, or a Schema read before), a slim line with the same Install.
 
 Before it opens, `astrale studio` lists the Domains whose dependencies are `missing` or `stale` and,
-on a terminal, offers to install them; `--install` installs them without asking. `--json` and
-non-TTY runs never ask, and give each Domain's state under `dependencies` in their output.
+on a terminal, offers to install them; `--install` installs them without asking. `--json`,
+`--embedded` and non-TTY runs never ask and check nothing before starting (`--install` aside,
+which `--embedded` refuses): each Domain's state is on `/api/workspace`, and the page offers the
+install.
 
 ## Levels, lenses and tabs
 
@@ -576,7 +710,9 @@ shared/
   contracts/        the wire and disk contracts both sides import (see contracts/README.md)
   schema/           canonical reference identity helpers
 server/
-  index.ts          process composition and lifecycle
+  index.ts          the server's entry
+  launch/           start-up and shutdown, the launch token's gate, the parent link
+  serve.ts          the request handler: guard, gate, launch state, events, API, page
   api.ts, api/      the HTTP router and one handler per capability
   reads/            read mechanics: a fact cache (fresh, stale-while-revalidate), batching, limits
   domain/           Domain registration, boot and file watching
@@ -602,7 +738,8 @@ client/src/
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
 introspection results), `dependencies.ts` (a Domain's dependency state and its installs), `workspace.ts` (persisted and workspace state), `agent.ts` (the agent
 protocol), `runtime.ts` (runtime configuration, events), `repository.ts` (the Project's folder and its git repository), `versions.ts` (the Project level:
-Publications, change reports, compatibility, Publish, registry read limits) and `scenarios.ts`.
+Publications, change reports, compatibility, Publish, registry read limits), `scenarios.ts` and
+`launch.ts` (the embedding contract: token, events, exit status, bootstrap and session).
 Contracts never import server or client code.
 
 The server parses each JSON body once as an untrusted record; a capability route admits only the

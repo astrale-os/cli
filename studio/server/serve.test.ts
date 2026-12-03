@@ -1,11 +1,23 @@
 /**
  * Only the Studio's own page, and clients that are not browsers, drive the server: one guard
- * before every route — the API, the events stream, the page.
+ * before every route — the API, the events stream, the page. A Studio launched with a token
+ * answers only its parent and the pages it let in; one launched with no Project answers only
+ * what opens one.
  */
 import { afterEach, expect, test } from 'bun:test'
 
+import {
+  SESSION_ROUTES,
+  STUDIO_BOOTSTRAP_HEADER,
+  STUDIO_CONTRACT,
+  STUDIO_SESSION_HEADER,
+  STUDIO_SESSION_META,
+  type LaunchState,
+  type StudioBootstrap,
+} from '../shared/contracts/launch'
 import { studioAudience } from './api/guard'
 import { broadcast } from './api/sse'
+import { sessionGate } from './launch/session'
 import { studioFetch } from './serve'
 import { disposeTestDomains, testDomain } from './test-domain'
 
@@ -15,15 +27,46 @@ const PORT = 4319
 const STUDIO = `127.0.0.1:${PORT}`
 const REBOUND = `attacker.example:${PORT}`
 
-function server(dev?: string) {
+const TOKEN = 'a-launch-token-of-at-least-32-characters'
+
+let rendered = 0
+afterEach(() => (rendered = 0))
+
+function server(
+  dev?: string,
+  options: { token?: string; project?: string | null; indexed?: boolean } = {},
+) {
+  const gate = sessionGate({ token: options.token })
+  const launch = (): LaunchState => ({
+    contract: STUDIO_CONTRACT,
+    launch: options.token === undefined ? null : 'launch-1',
+    pid: process.pid,
+    project: options.project === undefined ? '/a/project' : options.project,
+    indexed: options.indexed ?? true,
+    auth: gate.guarded ? 'token' : 'none',
+  })
   return studioFetch({
-    audience: () => studioAudience({ port: PORT, boundHost: '127.0.0.1', devOrigin: dev }),
-    ready: () => true,
+    audience: () =>
+      studioAudience({
+        port: PORT,
+        boundHost: '127.0.0.1',
+        devOrigin: dev,
+        only: options.token !== undefined,
+      }),
+    session: () => gate,
+    launch,
+    rendered: () => rendered++,
     domains: () => [],
     notify: () => {},
-    serveStatic: () => new Response('the page'),
+    // the built page: its shell, with what the server puts in its head
+    serveStatic: (_path, _req, head) =>
+      new Response(`<html><head>${head ?? ''}</head>the page</html>`, {
+        headers: head === undefined ? {} : { 'cache-control': 'no-store' },
+      }),
   })
 }
+
+const PAGE = '<html><head></head>the page</html>'
 
 /** A request as it reaches the server: its URL built from `Host`, as Bun builds it. */
 function request(
@@ -110,7 +153,7 @@ test("the Studio's own page and clients that are not browsers are answered", asy
     const own = { 'sec-fetch-site': 'same-origin', origin: `http://${host}` }
     expect((await fetch(request(host, layout, write(place, own)))).status).toBe(200)
     const page = await fetch(request(host, '/', { headers: { 'sec-fetch-site': 'none' } }))
-    expect(await page.text()).toBe('the page')
+    expect(await page.text()).toBe(PAGE)
   }
   expect((await (await fetch(request(STUDIO, layout))).json()).lenses).toEqual({
     structure: { 'class.Injected': { x: 1, y: 2 } },
@@ -144,4 +187,227 @@ test('a server bound to another address answers that address, not any name', () 
     `127.0.0.1:${PORT}`,
     `[::1]:${PORT}`,
   ])
+})
+
+/** The first frame of an events stream, then the stream is let go. */
+async function firstFrame(response: Response): Promise<string> {
+  const reader = response.body!.getReader()
+  const { value } = await reader.read()
+  await reader.cancel()
+  return new TextDecoder().decode(value)
+}
+
+const bearer = { authorization: `Bearer ${TOKEN}` }
+
+/** What the app does: a bootstrap on its bearer, then the document loaded with it. */
+async function load(fetch: ReturnType<typeof server>, bootstrap?: string) {
+  const handed =
+    bootstrap ??
+    (
+      (await (
+        await fetch(request(STUDIO, SESSION_ROUTES.bootstrap, { method: 'POST', headers: bearer }))
+      ).json()) as StudioBootstrap
+    ).bootstrap
+  const page = await fetch(
+    request(STUDIO, '/', {
+      headers: { [STUDIO_BOOTSTRAP_HEADER]: handed, 'sec-fetch-site': 'none' },
+    }),
+  )
+  const html = await page.clone().text()
+  const session = new RegExp(`<meta name="${STUDIO_SESSION_META}" content="([^"]+)">`).exec(
+    html,
+  )?.[1]
+  return { bootstrap: handed, page, html, session }
+}
+
+test('with a launch token, the API answers neither a bare page nor anyone without a credential', async () => {
+  const fetch = server(undefined, { token: TOKEN })
+  const own = { 'sec-fetch-site': 'same-origin', origin: `http://${STUDIO}` }
+  for (const path of ['/api/workspace', '/api/events', '/api/launch', '/api/ready']) {
+    const refused = await fetch(request(STUDIO, path, { headers: own }))
+    expect(refused.status).toBe(401)
+    expect(refused.headers.get('cache-control')).toBe('no-store')
+  }
+  // the page's files are public and hold no secret: a document loaded without a bootstrap
+  const bare = await fetch(request(STUDIO, '/', { headers: { 'sec-fetch-site': 'none' } }))
+  expect(bare.status).toBe(200)
+  expect(await bare.text()).toBe(PAGE)
+  const wrong = await fetch(
+    request(STUDIO, '/api/launch', { headers: { authorization: 'Bearer not-this-token' } }),
+  )
+  expect(await wrong.json()).toEqual({
+    error: 'This credential is not this Studio’s.',
+    session: true,
+  })
+  // the refused stream registered no listener
+  expect(broadcast({ type: 'workspace', domains: [] })).toBe(0)
+})
+
+test('the app is answered on its bearer, the events stream included', async () => {
+  const fetch = server(undefined, { token: TOKEN })
+  const launch = await fetch(request(STUDIO, '/api/launch', { headers: bearer }))
+  expect(launch.headers.get('cache-control')).toBe('no-store')
+  expect(await launch.json()).toEqual({
+    contract: STUDIO_CONTRACT,
+    launch: 'launch-1',
+    pid: process.pid,
+    project: '/a/project',
+    indexed: true,
+    auth: 'token',
+  })
+  expect((await fetch(request(STUDIO, '/api/ready', { headers: bearer }))).status).toBe(204)
+  const events = await fetch(request(STUDIO, '/api/events', { headers: bearer }))
+  expect(events.headers.get('content-type')).toBe('text/event-stream')
+  expect(await firstFrame(events)).toStartWith('data: {"type":"hello"')
+})
+
+test('a bootstrapped load is handed the session, uncached; its fetches and its events stream carry it', async () => {
+  const fetch = server(undefined, { token: TOKEN })
+  const { page, html, session } = await load(fetch)
+  expect(page.status).toBe(200)
+  expect(page.headers.get('cache-control')).toBe('no-store')
+  expect(session).toBeString()
+  // the session is a secret of the launch, never the token itself
+  expect(html).not.toContain(TOKEN)
+  expect(session).not.toBe(TOKEN)
+
+  const own = {
+    [STUDIO_SESSION_HEADER]: session!,
+    'sec-fetch-site': 'same-origin',
+    origin: `http://${STUDIO}`,
+  }
+  expect((await fetch(request(STUDIO, '/api/workspace', { headers: own }))).status).toBe(200)
+  const events = await fetch(request(STUDIO, '/api/events', { headers: own }))
+  expect(events.status).toBe(200)
+  expect(await firstFrame(events)).toStartWith('data: {"type":"hello"')
+  // the page cannot mint a bootstrap of its own
+  expect(
+    (await fetch(request(STUDIO, SESSION_ROUTES.bootstrap, { method: 'POST', headers: own })))
+      .status,
+  ).toBe(401)
+})
+
+test('a replayed bootstrap is refused and hands nothing', async () => {
+  const fetch = server(undefined, { token: TOKEN })
+  const first = await load(fetch)
+  expect(first.session).toBeString()
+  const again = await load(fetch, first.bootstrap)
+  expect(again.page.status).toBe(401)
+  expect(again.page.headers.get('cache-control')).toBe('no-store')
+  expect(again.session).toBeUndefined()
+  // the public page, as with no bootstrap: a reload that re-sent it goes on with its tab's session
+  expect(again.html).toBe(PAGE)
+  // an asset the page loads, the spent bootstrap carried on, is served
+  const asset = await fetch(
+    request(STUDIO, '/assets/index.js', {
+      headers: { [STUDIO_BOOTSTRAP_HEADER]: first.bootstrap, 'sec-fetch-dest': 'script' },
+    }),
+  )
+  expect(asset.status).toBe(200)
+})
+
+test("another launch's session, on another port, opens nothing here", async () => {
+  const here = server(undefined, { token: TOKEN })
+  const other = server(undefined, { token: TOKEN })
+  const { session } = await load(other)
+  const refused = await here(
+    request(STUDIO, '/api/workspace', { headers: { [STUDIO_SESSION_HEADER]: session! } }),
+  )
+  expect(refused.status).toBe(401)
+})
+
+test('an embedded Studio answers its reported origin only: another origin, a preview iframe, another name', async () => {
+  const fetch = server(undefined, { token: TOKEN })
+  const { session } = await load(fetch)
+  const held = { [STUDIO_SESSION_HEADER]: session! }
+  // a View preview on another loopback port, carrying a session it stole
+  const preview = await fetch(
+    request(STUDIO, '/api/workspace', {
+      headers: { ...held, 'sec-fetch-site': 'same-site', origin: 'http://127.0.0.1:5199' },
+    }),
+  )
+  expect(preview.status).toBe(403)
+  // a foreign site
+  const foreign = await fetch(
+    request(STUDIO, '/api/workspace', {
+      headers: { ...bearer, 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' },
+    }),
+  )
+  expect(foreign.status).toBe(403)
+  // the same Studio under another loopback name than the one it reported
+  for (const host of [`localhost:${PORT}`, `[::1]:${PORT}`]) {
+    const renamed = await fetch(request(host, '/api/launch', { headers: bearer }))
+    expect(renamed.status).toBe(403)
+  }
+  // a rebound page carrying the token is refused by the guard, before the gate
+  const rebound = await fetch(
+    request(REBOUND, '/api/launch', {
+      headers: { ...bearer, 'sec-fetch-site': 'same-origin', origin: `http://${REBOUND}` },
+    }),
+  )
+  expect(rebound.status).toBe(403)
+})
+
+test('the page says it has drawn, by POST and with its session', async () => {
+  const fetch = server(undefined, { token: TOKEN })
+  const { session } = await load(fetch)
+  const own = { [STUDIO_SESSION_HEADER]: session! }
+  expect((await fetch(request(STUDIO, SESSION_ROUTES.rendered, { method: 'POST' }))).status).toBe(
+    401,
+  )
+  expect((await fetch(request(STUDIO, SESSION_ROUTES.rendered, { headers: own }))).status).toBe(405)
+  expect(rendered).toBe(0)
+  expect(
+    (await fetch(request(STUDIO, SESSION_ROUTES.rendered, { method: 'POST', headers: own })))
+      .status,
+  ).toBe(204)
+  expect(rendered).toBe(1)
+})
+
+test("the agent's bridge routes are left to their own grant", async () => {
+  const fetch = server(undefined, { token: TOKEN })
+  const bridge = await fetch(
+    request(STUDIO, '/api/agent/bridge/domains', write({ token: 'no-such-grant' })),
+  )
+  // past the gate: the bridge itself answers, and refuses a call with no grant of its own
+  expect((await bridge.json()).error).toBe('invalid or expired bridge token')
+})
+
+test('without a token, the Studio answers as it always has, and hands no session', async () => {
+  const fetch = server()
+  expect((await (await fetch(request(STUDIO, '/api/launch'))).json()).auth).toBe('none')
+  const page = await fetch(request(STUDIO, '/', { headers: { [STUDIO_BOOTSTRAP_HEADER]: 'x' } }))
+  expect(await page.text()).toBe(PAGE)
+})
+
+test('an API route that does not exist is told so', async () => {
+  const missing = await server()(request(STUDIO, '/api/no-such-route'))
+  expect(missing.status).toBe(404)
+  expect((await missing.json()).error).toBeString()
+})
+
+test('with no Project open, only what opens one answers', async () => {
+  const fetch = server(undefined, { project: null })
+  expect(await (await fetch(request(STUDIO, '/api/launch'))).json()).toMatchObject({
+    project: null,
+    indexed: true,
+  })
+  expect((await fetch(request(STUDIO, '/api/ready'))).status).toBe(204)
+  expect((await fetch(request(STUDIO, '/api/workspace/recent'))).status).toBe(200)
+  for (const path of ['/api/workspace', '/api/domain/x/layout', '/api/agent/sessions']) {
+    const refused = await fetch(request(STUDIO, path))
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toEqual({
+      error: 'No Project is open: open a folder first.',
+      project: null,
+    })
+  }
+  // the page itself still loads, to say so
+  expect(await (await fetch(request(STUDIO, '/'))).text()).toBe(PAGE)
+})
+
+test('readiness waits for the index', async () => {
+  expect((await server(undefined, { indexed: false })(request(STUDIO, '/api/ready'))).status).toBe(
+    503,
+  )
 })

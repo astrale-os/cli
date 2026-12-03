@@ -13,6 +13,9 @@ Client and server import each definition from its one semantic owner:
   their route writes them. It depends on nothing.
 - `dependencies.ts` owns a Domain's dependency state and the install runs that bring it in
   line. It depends on nothing.
+- `launch.ts` owns the embedding contract: the launch token and generation, the events on stdout,
+  the server's reports to `astrale studio`, `/api/launch`, the bootstrap and session headers and
+  the exit status of `astrale studio`. It depends on nothing.
 - `../schema/identity.ts` owns pure canonical reference/key identity helpers.
 
 Allowed dependency direction is identity, dependencies → schema → workspace → agent → runtime.

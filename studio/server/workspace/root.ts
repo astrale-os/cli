@@ -22,3 +22,6 @@ export function initWorkspaceRoot(root: string): void {
 
 /** The directory the studio scans for domains — where `create new` scaffolds a sibling. */
 export const workspaceRoot = (): string => state.root
+
+/** The folder of the Project open now, or null while the Studio has none open. */
+export const projectRoot = (): string | null => state.root || null

@@ -7,6 +7,7 @@
  * offered only where that is the reader's own: a server bound to loopback. Nothing here throws.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
 import type { FolderPick, RecentFolder } from '../../shared/contracts/repository'
@@ -120,7 +121,8 @@ function pickCommand(
 export async function pickFolder(start: string, signal?: AbortSignal): Promise<FolderPick> {
   const away = notThisMachine()
   if (away !== undefined) return { status: 'unavailable', reason: away }
-  const dialog = pickCommand(isFolder(start) ? start : dirname(start))
+  // with no Project open, the dialog opens on the reader's home
+  const dialog = pickCommand(start === '' ? homedir() : isFolder(start) ? start : dirname(start))
   if (dialog === undefined)
     return { status: 'unavailable', reason: 'This system has no folder dialog the Studio knows.' }
   const run = await captureProcess(dialog.command, {

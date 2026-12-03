@@ -16,6 +16,7 @@ import type {
   HarnessStatus,
 } from '@shared/contracts/agent'
 import type { InstallRun, InstallStart } from '@shared/contracts/dependencies'
+import type { LaunchState } from '@shared/contracts/launch'
 import type {
   FolderPick,
   RecentFolder,
@@ -197,6 +198,8 @@ export const api = {
   repository: () => get<WorkspaceRepository>('/api/workspace/repository'),
   /** Makes the Workspace's folder a repository; refused where one already holds it. */
   initRepository: () => post<RepositoryInit>('/api/workspace/repository', { action: 'init' }),
+  /** This launch: its contract, and the Project open now, if any. */
+  launch: () => get<LaunchState>('/api/launch'),
   /** The folders the Studio read lately on this machine, without the one being read. */
   recentFolders: () => get<RecentFolder[]>('/api/workspace/recent'),
   /** Opens the system's folder dialog on the Studio's machine; answers once the reader chose. */
@@ -226,7 +229,7 @@ export const api = {
   anatomy: (id: string) => get<DomainAnatomy>(`${d(id)}/anatomy`),
   viewRuntime: (id: string, slug: string) =>
     get<ViewRuntime>(`${d(id)}/views/${encodeURIComponent(slug)}/runtime`),
-  launchView: (id: string, slug: string, request: { preparationId: string }) =>
+  launchView: (id: string, slug: string, request: { preparationId: string; page: string }) =>
     post<ViewSessionResult>(`${d(id)}/views/${encodeURIComponent(slug)}/session`, request),
   releaseViewSession: (id: string, sessionId: string, page: string) =>
     post<{ ok: true }>(`${d(id)}/views/sessions/release`, { sessionId, page }),
@@ -394,7 +397,23 @@ export const api = {
     post<{ ok: boolean }>(`${d(id)}/context/documents/delete`, { id: docId }),
   updateDocument: (id: string, docId: string, content: string) =>
     post<DocMeta>(`${d(id)}/context/documents/update`, { id: docId, content }),
-  docUrl: docRawPath,
+  /**
+   * Open a document the Studio cannot edit in a tab of its own. Read with the page's session (a
+   * tab opened on the API's address would carry none) and shown from memory; the tab is opened
+   * within the click, so no popup blocker takes it.
+   */
+  openDoc: (id: string, docId: string) => {
+    const tab = window.open('about:blank', '_blank')
+    if (tab) tab.opener = null
+    void fetch(docRawPath(id, docId))
+      .then((answer) => (answer.ok ? answer.blob() : Promise.reject(new Error(answer.statusText))))
+      .then((blob) => {
+        const url = URL.createObjectURL(blob)
+        if (tab) tab.location.href = url
+        setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      })
+      .catch(() => tab?.close())
+  },
   docContent: (id: string, docId: string) => fetch(docRawPath(id, docId)).then((r) => r.text()),
 
   /** The layout record of a Domain, or of the Workspace map (`WORKSPACE_MAP_ID`). */
@@ -427,6 +446,7 @@ export const api = {
 }
 
 export const qk = {
+  launch: ['launch'] as const,
   workspace: ['workspace'] as const,
   installs: ['installs'] as const,
   repository: ['repository'] as const,

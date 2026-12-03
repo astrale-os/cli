@@ -1,11 +1,14 @@
 import BRAND_ICON from '@astrale-os/ui/brand/icons/tile-blue/favicon-32.png'
-import { QueryClientProvider } from '@tanstack/react-query'
-import { StrictMode } from 'react'
+import { QueryClientProvider, useQuery } from '@tanstack/react-query'
+import { StrictMode, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Toaster } from 'sonner'
 
 import { App } from './app'
+import { NoProject } from './components/no-project'
+import { api, qk, refusalOf } from './lib/api'
 import { queryClient } from './lib/query'
+import { installSession, markRendered } from './lib/session'
 import { useUI } from './lib/store'
 import { CANVAS_SIZES } from './studio/canvas/metrics'
 import './styles.css'
@@ -24,10 +27,42 @@ function ThemedToaster() {
   return <Toaster theme={theme} position="bottom-right" richColors closeButton />
 }
 
+/**
+ * The Studio is launched with a Project open, or with none: then it offers to open one, and the
+ * page starts again once one is. Which, the launch says (`/api/launch`); read once per page. Its
+ * first screen drawn, the page says so to the app that loaded it (lib/session.ts).
+ */
+function ProjectGate({ children }: { children: ReactNode }) {
+  const launch = useQuery({ queryKey: qk.launch, queryFn: api.launch, staleTime: Infinity })
+  const settled = launch.isSuccess
+  useEffect(() => {
+    if (settled) markRendered()
+  }, [settled])
+  if (launch.isPending)
+    return (
+      <div className="h-full flex items-center justify-center text-muted-foreground">
+        Connecting to studio…
+      </div>
+    )
+  if (launch.isError)
+    return (
+      <div className="h-full flex items-center justify-center text-muted-foreground">
+        {refusalOf(launch.error)}
+      </div>
+    )
+  if (launch.data.project === null) return <NoProject />
+  return children
+}
+
+// Before anything is fetched: every request to this Studio's API carries the page's session.
+installSession()
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      <ProjectGate>
+        <App />
+      </ProjectGate>
       <ThemedToaster />
     </QueryClientProvider>
   </StrictMode>,
