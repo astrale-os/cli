@@ -9,7 +9,7 @@ import type { bootDomain } from '../domain/boot'
 import { releasePreparation, reserveRun } from '../agent/run/live-state'
 import { allDomains, unregisterDomain } from '../domain/registry'
 import { pickFolder, recentFolders, rememberFolder } from './folders'
-import { indexDomains, openWorkspace, quiesce } from './open'
+import { indexDomains, openWorkspace, quiesce, workUnderWay } from './open'
 import { displayPath } from './repository'
 import { initWorkspaceRoot, stoppers, workspaceRoot } from './root'
 import { resolveTarget } from './scan'
@@ -178,13 +178,16 @@ describe('opening another folder', () => {
     expect(stopped).toEqual([])
   })
 
-  test('is refused while an agent turn works in the folder', async () => {
+  test('is refused while an agent turn works in the folder, which is work under way', async () => {
     const shop = workspace('billing')
     const desk = workspace('tickets')
     const { boot } = booting()
     await reading(shop, boot)
+    expect(workUnderWay()).toEqual([])
     const turn = reserveRun('chat-open-test')!
     try {
+      // what an app reads on `GET /api/launch` before it closes the Studio
+      expect(workUnderWay()).toEqual([{ kind: 'agent-turn', count: 1 }])
       expect(await openWorkspace(desk, boot)).toMatchObject({
         ok: false,
         error: expect.stringContaining('An agent turn is running here'),

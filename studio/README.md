@@ -203,7 +203,7 @@ path); the API answers only `/api/launch`, `/api/ready`, `/api/events` and
 told by the `folder` event, starts again from it, and a page that was not listening when it was
 opened reads `/api/launch` on each `hello` of its events stream and starts again if a Project is
 open. The app can open one the same way, with the bearer. `GET /api/launch` answers
-`{ contract, launch, pid, project, indexed, auth }`; `GET /api/ready` 204 once the Project is
+`{ contract, launch, pid, project, indexed, auth, work }`; `GET /api/ready` 204 once the Project is
 indexed, 503 before.
 
 **Lifecycle.** The Studio ends with the app that started it, however the app ends:
@@ -228,6 +228,17 @@ indexed, 503 before.
   a View the operator popped out into a browser tab is held by that tab until the tab leaves or the
   session's idle budget (8 h) runs out. A server killed outright hands back nothing; its sessions
   end on that budget.
+
+**Work under way.** Stopping the Studio cuts short what it is doing. `work` on `GET /api/launch`
+lists it, empty when nothing is (`StudioWork`):
+
+- `{ kind: 'agent-turn', count }`: `count` chats have an agent turn starting, queued or running;
+- `{ kind: 'publish', domains }`: a Publish of each of `domains` is running;
+- `{ kind: 'opening' }`: another folder is being opened.
+
+Before it closes the Studio on the operator's word (a window closed, the app quit), an app reads
+it with the bearer and, when it is not empty, asks whether to stop anyway. The Studio itself
+refuses to open another folder while any of it is under way, for the same reasons.
 
 **Exit status** (`STUDIO_EXIT`), with the `error` event's `code`:
 

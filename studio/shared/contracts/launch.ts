@@ -196,7 +196,19 @@ export interface LaunchState {
   /** whether the Project's Domains are indexed (true while none is open) */
   indexed: boolean
   auth: 'token' | 'none'
+  /** what is under way that stopping the Studio would cut short; empty when nothing is */
+  work: StudioWork[]
 }
+
+/**
+ * Something under way in the open Project that stopping the Studio would cut short: an agent turn
+ * (`count` chats have one), a Publish (of `domains`), or another folder being opened. The Studio
+ * refuses to open another folder while any is; an app asks before it closes the Studio.
+ */
+export type StudioWork =
+  | { kind: 'agent-turn'; count: number }
+  | { kind: 'publish'; domains: string[] }
+  | { kind: 'opening' }
 
 /**
  * The header the app loads the page with, carrying a one-use bootstrap credential. Only on the

@@ -71,3 +71,6 @@ export function versions(): Versions {
   })
   return (shared = service)
 }
+
+/** The Domains a Publish is running for; none before the service is first asked for. */
+export const publishing = (): string[] => shared?.publisher.running() ?? []

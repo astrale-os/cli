@@ -29,13 +29,15 @@ export function isRunActive(chatId: string): boolean {
   return starting.has(chatId) || status === 'running' || status === 'queued'
 }
 
-/** Whether any chat has a turn starting, queued or running. */
-export function anyRunActive(): boolean {
-  if (starting.size > 0) return true
-  for (const run of runs.values())
-    if (run.status === 'running' || run.status === 'queued') return true
-  return false
+/** How many chats have a turn starting, queued or running. */
+export function activeRunCount(): number {
+  let active = 0
+  for (const chatId of new Set([...starting, ...runs.keys()])) if (isRunActive(chatId)) active++
+  return active
 }
+
+/** Whether any chat has a turn starting, queued or running. */
+export const anyRunActive = (): boolean => activeRunCount() > 0
 
 /** Reserve a chat synchronously before asynchronous run preparation begins. */
 export function reserveRun(chatId: string): AbortController | null {

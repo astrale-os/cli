@@ -44,6 +44,7 @@ function server(
     project: options.project === undefined ? '/a/project' : options.project,
     indexed: options.indexed ?? true,
     auth: gate.guarded ? 'token' : 'none',
+    work: [],
   })
   return studioFetch({
     audience: () =>
@@ -254,6 +255,7 @@ test('the app is answered on its bearer, the events stream included', async () =
     project: '/a/project',
     indexed: true,
     auth: 'token',
+    work: [],
   })
   expect((await fetch(request(STUDIO, '/api/ready', { headers: bearer }))).status).toBe(204)
   const events = await fetch(request(STUDIO, '/api/events', { headers: bearer }))

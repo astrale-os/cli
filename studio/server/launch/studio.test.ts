@@ -143,6 +143,7 @@ test('a Studio launched with no Project answers only what opens one, then opens 
     project: null,
     indexed: expect.any(Boolean),
     auth: 'none',
+    work: [],
   })
   const refused = await get('/api/workspace')
   expect(refused.status).toBe(409)

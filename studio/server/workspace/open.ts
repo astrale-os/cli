@@ -14,11 +14,12 @@ import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
+import type { StudioWork } from '../../shared/contracts/launch'
 import type { WorkspaceOpen } from '../../shared/contracts/repository'
 import type { DomainHandle } from '../domain/registry'
 
 import { commandLine, needsInstall, NEEDS_INSTALL_WORDS } from '../../shared/contracts/dependencies'
-import { anyRunActive } from '../agent/run/live-state'
+import { activeRunCount, anyRunActive } from '../agent/run/live-state'
 import { broadcast } from '../api/sse'
 import { bootDomain } from '../domain/boot'
 import { allDomains, arrangeDomains, unregisterDomain } from '../domain/registry'
@@ -27,7 +28,7 @@ import { rememberFolder } from './folders'
 import { initWorkspaceRoot, projectRoot, stoppers, workspaceRoot } from './root'
 import { retargetStudioRuntime } from './runtime'
 import { resolveTarget } from './scan'
-import { versions } from './versions/service'
+import { publishing } from './versions/service'
 import { watchWorkspace } from './watch'
 
 /**
@@ -133,6 +134,28 @@ function targetOf(path: string): string | undefined {
 
 const refused = (error: string): WorkspaceOpen => ({ ok: false, error })
 
+/**
+ * What is under way in the open folder that opening another, or stopping the Studio, would cut
+ * short: what `GET /api/launch` answers as `work`.
+ */
+export function workUnderWay(): StudioWork[] {
+  const work: StudioWork[] = []
+  const turns = activeRunCount()
+  if (turns > 0) work.push({ kind: 'agent-turn', count: turns })
+  const domains = publishing()
+  if (domains.length > 0) work.push({ kind: 'publish', domains })
+  if (opening) work.push({ kind: 'opening' })
+  return work
+}
+
+/** Why another folder is not opened, by what is under way. */
+const BUSY: Record<StudioWork['kind'], string> = {
+  'agent-turn':
+    'An agent turn is running here: wait for it to end, or stop it, then open the folder.',
+  publish: 'A Publish is running here: wait for it to end, then open the folder.',
+  opening: 'Another folder is being opened.',
+}
+
 /** Point the Studio at another folder. Nothing changes unless it answers `ok`. */
 export async function openWorkspace(path: string, boot: Boot = bootDomain): Promise<WorkspaceOpen> {
   const target = targetOf(path)
@@ -144,13 +167,8 @@ export async function openWorkspace(path: string, boot: Boot = bootDomain): Prom
   const current = projectRoot()
   if (current !== null && root === resolve(current))
     return refused('This folder is the one already open.')
-  if (anyRunActive())
-    return refused(
-      'An agent turn is running here: wait for it to end, or stop it, then open the folder.',
-    )
-  if (versions().publisher.running().length > 0)
-    return refused('A Publish is running here: wait for it to end, then open the folder.')
-  if (opening) return refused('Another folder is being opened.')
+  const [busy] = workUnderWay()
+  if (busy) return refused(BUSY[busy.kind])
 
   // Registers what it finds; a folder that holds no Domain registers nothing and stops nothing.
   const prior = new Map(allDomains().map((domain) => [domain.id, domain]))
