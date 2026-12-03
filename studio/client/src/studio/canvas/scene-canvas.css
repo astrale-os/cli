@@ -140,8 +140,8 @@ body[data-target-mode] .scene-canvas * {
 .scene-box-toggle {
   flex: none;
   display: inline-flex;
-  width: 16px;
-  height: 16px;
+  width: var(--card-icon);
+  height: var(--card-icon);
   align-items: center;
   justify-content: center;
   border-radius: 4px;
@@ -155,14 +155,14 @@ body[data-target-mode] .scene-canvas * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-title);
+  font-weight: var(--weight-semibold);
   line-height: 1;
 }
 .scene-box-sublabel {
   margin-left: -2px;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-sublabel);
   color: var(--color-muted-foreground);
 }
 .scene-box-counts {
@@ -170,13 +170,15 @@ body[data-target-mode] .scene-canvas * {
   flex: none;
   gap: 10px;
   margin-left: auto;
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--font-count);
+  font-weight: var(--weight-medium);
   color: var(--color-muted-foreground);
 }
 /* An emblem stands at the header's right end: after the counts, or alone there. */
 .scene-box-emblem {
   flex: none;
+  width: var(--card-emblem);
+  height: var(--card-emblem);
   margin-left: auto;
 }
 .scene-box-counts + .scene-box-emblem {
@@ -188,8 +190,8 @@ body[data-target-mode] .scene-canvas * {
   gap: 3px;
 }
 .scene-box-count-dot {
-  width: 5px;
-  height: 5px;
+  width: calc(var(--card-count-icon) - 6px);
+  height: calc(var(--card-count-icon) - 6px);
   margin: 0 3px;
   border-radius: 9999px;
   background: currentColor;
@@ -201,31 +203,31 @@ body[data-target-mode] .scene-canvas * {
   right: 12px;
   display: flex;
   gap: 4px;
-  height: 22px;
+  height: var(--card-badge-row);
   align-items: center;
   overflow: hidden;
 }
 .scene-box-badge {
-  height: 17px;
+  height: calc(var(--card-badge-row) - 5px);
   padding: 0 6px;
   border-radius: 4px;
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 17px;
+  font-size: var(--font-badge);
+  font-weight: var(--weight-medium);
+  line-height: calc(var(--card-badge-row) - 5px);
   white-space: nowrap;
 }
 /* A state: a dot in its tone before its word, no chip (`CARD.badgeDot`). */
 .scene-box-badge[data-dot] {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--card-badge-dot-gap);
   padding: 0 2px;
   background: transparent;
 }
 .scene-box-badge-dot {
   flex: none;
-  width: 6px;
-  height: 6px;
+  width: var(--card-badge-dot);
+  height: var(--card-badge-dot);
   border-radius: 9999px;
   background: currentColor;
 }
@@ -234,7 +236,7 @@ body[data-target-mode] .scene-canvas * {
   padding: 0 5px;
   border: 1px dashed currentColor;
   background: transparent;
-  line-height: 15px;
+  line-height: calc(var(--card-badge-row) - 7px);
 }
 
 /* A card's note: its author's words, quiet, in the lines `NOTE` measured (`FONTS.ruleText`). */
@@ -311,20 +313,21 @@ body[data-target-mode] .scene-canvas * {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 20px;
+  height: var(--card-row-h);
   padding: 0 12px;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--font-row);
+  font-weight: var(--weight-medium);
 }
 .scene-box-row-icon {
-  width: 12px;
-  height: 12px;
+  width: var(--card-row-icon);
+  height: var(--card-row-icon);
   margin-right: -2px;
   color: color-mix(in oklch, var(--box-mark) 80%, var(--color-muted-foreground));
 }
 .scene-box-row-name-mark {
-  width: 11px;
-  height: 11px;
+  width: var(--card-row-mark);
+  height: var(--card-row-mark);
   margin-left: -4px;
   color: var(--color-muted-foreground);
 }
@@ -341,7 +344,8 @@ body[data-target-mode] .scene-canvas * {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-sans);
-  font-size: 10.5px;
+  font-size: var(--font-row-detail);
+  font-weight: var(--weight-regular);
   color: var(--color-muted-foreground);
 }
 .scene-box-row-marks {
@@ -357,11 +361,12 @@ body[data-target-mode] .scene-canvas * {
 }
 .scene-box-row-mark[data-mark='unsafe'] {
   color: var(--color-warning);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 .scene-box-row-more {
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--font-row-detail);
+  font-weight: var(--weight-regular);
   color: var(--color-muted-foreground);
 }
 
@@ -372,20 +377,20 @@ body[data-target-mode] .scene-canvas * {
   align-items: center;
   gap: 4px;
   box-sizing: border-box;
-  height: 18px;
+  height: var(--card-tally-h);
   padding: 0 6px;
   border-radius: 4px;
   background: color-mix(in oklch, var(--tally-tone) 9%, transparent);
-  /* in oklab: through oklch the text would turn toward the foreground's faint blue, a gold to green */
-  color: color-mix(in oklab, var(--tally-tone) 78%, var(--color-foreground));
-  font-size: 10.5px;
-  font-weight: 500;
+  /* the verb's ink (`TONE_INK`): its hue as a word, readable where the hue alone is light */
+  color: var(--tally-ink);
+  font-size: var(--font-badge);
+  font-weight: var(--weight-medium);
   white-space: nowrap;
 }
 .scene-box-tally-dot {
   flex: none;
-  width: 6px;
-  height: 6px;
+  width: var(--card-tally-dot);
+  height: var(--card-tally-dot);
   border-radius: 9999px;
   background: var(--tally-tone);
 }
@@ -423,14 +428,14 @@ body[data-target-mode] .scene-canvas * {
   font-family: var(--font-sans);
 }
 .scene-row-sign-dot {
-  width: 6px;
-  height: 6px;
+  width: calc(var(--card-sign-dot) - 2px);
+  height: calc(var(--card-sign-dot) - 2px);
   margin: 0 1px;
   border-radius: 9999px;
 }
 .scene-row-sign-glyph {
   display: inline-flex;
-  width: 13px;
+  width: var(--card-sign-glyph);
   justify-content: center;
 }
 /* a pictogram with the count it marks, `CARD.signCountGap` apart: 1px each side, as a glyph alone */
@@ -439,17 +444,17 @@ body[data-target-mode] .scene-canvas * {
   align-items: center;
   gap: 2px;
   padding: 0 1px;
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 15px;
+  font-size: var(--font-badge);
+  font-weight: var(--weight-semibold);
+  line-height: 16px;
 }
 .scene-row-sign-text {
   padding: 0 4px;
   border-radius: 3px;
   background: color-mix(in oklch, currentColor 10%, transparent);
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 15px;
+  font-size: var(--font-badge);
+  font-weight: var(--weight-semibold);
+  line-height: 16px;
 }
 
 /* ── rules: a card's rule rows, each in the hue of the operation it decides ── */
@@ -477,6 +482,8 @@ body[data-target-mode] .scene-canvas * {
 }
 .scene-rule {
   --rule-tone: var(--color-rule-who);
+  /* its words: the tone drawn toward the text, or a verb's own ink (`TONE_INK`) */
+  --rule-ink: color-mix(in oklch, var(--rule-tone) 85%, var(--color-foreground));
   position: absolute;
   box-sizing: border-box;
   display: flex;
@@ -543,10 +550,10 @@ body[data-target-mode] .scene-canvas * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: color-mix(in oklch, var(--rule-tone) 85%, var(--color-foreground));
+  color: var(--rule-ink);
   font-family: var(--font-mono);
   font-size: 10.5px;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   line-height: 15px;
 }
 .scene-rule-text {
@@ -641,10 +648,11 @@ body[data-target-mode] .scene-canvas * {
   overflow: hidden;
   border-radius: 6px;
   background: color-mix(in oklch, var(--rule-tone) 22%, transparent);
-  color: color-mix(in oklch, var(--rule-tone) 70%, var(--color-foreground));
+  /* the row's ink drawn further toward the text: on its wash, a verb's yellow reads too */
+  color: color-mix(in oklch, var(--rule-ink) 82%, var(--color-foreground));
   font-family: var(--font-mono);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   line-height: 1;
   white-space: nowrap;
 }
@@ -716,7 +724,7 @@ body[data-target-mode] .scene-canvas * {
   box-shadow: 0 0 0 2px var(--color-canvas);
   color: var(--color-background);
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   transition: opacity 160ms ease;
@@ -746,7 +754,7 @@ body[data-target-mode] .scene-canvas * {
   align-items: flex-end;
   color: var(--color-muted-foreground);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -814,8 +822,8 @@ body[data-target-mode] .scene-canvas * {
 }
 .scene-region-label {
   white-space: nowrap;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--font-region-name);
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.02em;
   color: var(--region-text);
 }
@@ -900,13 +908,13 @@ body[data-target-mode] .scene-canvas * {
 }
 .scene-area-icon {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 .scene-area-label {
   flex: none;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.01em;
   color: color-mix(in oklab, var(--area-tone) 62%, var(--color-foreground));
 }
@@ -1150,9 +1158,9 @@ body[data-target-mode] .scene-canvas * {
      constraints under it. */
   background: var(--color-canvas);
   color: var(--color-muted-foreground);
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 16px;
+  font-size: var(--font-link-label);
+  font-weight: var(--weight-medium);
+  line-height: var(--label-h);
   text-align: center;
   white-space: nowrap;
   transition:
@@ -1165,7 +1173,7 @@ body[data-target-mode] .scene-canvas * {
   }
 }
 .scene-label[data-end] {
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   font-variant-numeric: tabular-nums;
 }
 .scene-label[data-emphasis='lit'] {
@@ -1175,18 +1183,18 @@ body[data-target-mode] .scene-canvas * {
 .scene-label[data-selected] {
   color: var(--color-schema-edge);
 }
-/* In oklab, as its line: the hue is kept. */
+/* In its verb's ink (`TONE_INK`), quieter at rest; in oklab, as its line: the hue is kept. */
 .scene-label[data-verb] {
-  color: color-mix(in oklab, var(--label-tone) 82%, var(--color-muted-foreground));
+  color: color-mix(in oklab, var(--label-ink) 82%, var(--color-muted-foreground));
 }
 .scene-label[data-verb][data-emphasis='lit'],
 .scene-label[data-verb][data-selected] {
-  color: var(--label-tone);
+  color: var(--label-ink);
 }
 /* A name several lines share: the count of them after it. */
 .scene-label-count {
   margin-left: 4px;
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   font-variant-numeric: tabular-nums;
   color: var(--color-muted-foreground);
 }
@@ -1206,9 +1214,9 @@ body[data-target-mode] .scene-canvas * {
 /* Constraints read on their own line under the name (`MARKS_H` tall). */
 .scene-label-marks {
   display: block;
-  font-size: 9.5px;
-  font-weight: 400;
-  line-height: 12px;
+  font-size: var(--font-link-marks);
+  font-weight: var(--weight-regular);
+  line-height: var(--marks-h);
   color: var(--color-muted-foreground);
 }
 

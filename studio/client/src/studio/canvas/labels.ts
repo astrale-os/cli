@@ -36,7 +36,7 @@ import {
   samplePolyline,
 } from './routes'
 
-export const LABEL_H = 16
+export const LABEL_H = 18
 /** The room an end's count leaves at its end of the line, for the arrowhead. */
 const ARROW_ROOM = 14
 const LABEL_PAD_X = 6
@@ -130,7 +130,7 @@ function boxObstacles(
 }
 
 /** The line a label's constraints take, under its name: the label grows taller, not wider. */
-export const MARKS_H = 12
+export const MARKS_H = 13
 
 /**
  * The room each line's name takes, for the layout to keep. A loop's stands beside its box:

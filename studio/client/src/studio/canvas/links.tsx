@@ -32,7 +32,7 @@ import { memberRoutes, type PlacedLabel, runsBackwards } from './labels'
 import { type LineShape, lineShapeOf, RIGHT_ANGLES } from './line-shape'
 import { ribbonShapes } from './ribbons'
 import { arrowHead, reversed } from './routes'
-import { TONE_COLOR } from './tones'
+import { TONE_COLOR, TONE_INK } from './tones'
 
 /** An arrowhead's length; its line stops a little inside it. */
 const ARROW = 10
@@ -45,6 +45,8 @@ const INHERITANCE = 'extends'
 
 /** A line's hue: its tone's, but a function's lines read as inheritance does. */
 const STROKE: Record<SceneTone, string> = { ...TONE_COLOR, fn: 'var(--color-edge-inherit)' }
+/** A line's name in its tone: as a word, in the tone's ink; the inheritance hue as its line. */
+const LABEL_INK: Record<SceneTone, string> = { ...TONE_INK, fn: STROKE.fn }
 
 /** The one hue every link says, when they agree; mixed verbs read neutral until opened. */
 function toneOf(links: readonly SceneLink[]): SceneTone {
@@ -434,7 +436,7 @@ export const LabelsLayer = memo(function LabelsLayer({
                 transformOrigin: '0 0',
                 width: label.width / (label.scale ?? 1),
                 height: label.height / (label.scale ?? 1),
-                ...(label.tone ? { '--label-tone': STROKE[label.tone] } : {}),
+                ...(label.tone ? { '--label-ink': LABEL_INK[label.tone] } : {}),
               } as CSSProperties
             }
           >

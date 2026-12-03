@@ -66,14 +66,18 @@ export function domainChoices(
   const home = bundle.ir?.domain
   if (home === undefined) return []
   const homeLabel = domainName(home)
+  const reached = reachedOrigins(bundle)
   const choice = (origin: string, place: DomainChoice['place']): DomainChoice => {
-    const canWhole = readable.workspace.has(origin) || readable.outside.has(origin)
+    const domainId = readable.workspace.get(origin) ?? readable.outside.get(origin)
+    const canWhole = domainId !== undefined
     const asked: DrawnAs = shares[origin] ?? 'reached'
     const drawn: DrawnAs = asked === 'whole' && !canWhole ? 'reached' : asked
     return {
       origin,
       label: domainName(origin),
+      ...(domainId === undefined ? {} : { domainId }),
       place,
+      reaches: reached.has(origin),
       drawn,
       ...(canWhole
         ? {}

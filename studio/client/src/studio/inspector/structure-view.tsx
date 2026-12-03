@@ -1,11 +1,16 @@
 import { KERNEL_ORIGIN } from '@shared/contracts/workspace'
-
 /**
  * The Structure lens of the Inspector: what exists. A Class's place in the Schema, its
  * Properties, then the relationships it stands in; a relationship's two ends, then its Properties. Methods, call rules
  * and Policies are other questions and never appear here.
  */
+import { ChevronRight } from 'lucide-react'
+import { type ReactNode, useId, useState } from 'react'
+
 import { AnchorButton } from '@/components/anchor'
+import { cn } from '@/lib/utils'
+
+import type { Lifetime } from '../lenses/lifetimes'
 
 import { TONE_COLOR } from '../canvas/tones'
 import { DomainIcon } from '../domain-icon'
@@ -19,6 +24,7 @@ import {
   Fold,
   Link,
   Meta,
+  OpenRow,
   Phrases,
   Section,
   sentenceText,
@@ -27,10 +33,12 @@ import {
   ValueHead,
 } from './parts'
 import {
+  type ClassLink,
   type ClassStructure,
   type DeletionLine,
   type EndLine,
   type LineageNode,
+  type Predicate,
   type PropertyLine,
   type RelationshipLine,
   type RelationshipStructure,
@@ -177,6 +185,7 @@ function ClassBody({ structure, domainId }: { structure: ClassStructure; domainI
   const through = [
     ...new Map(inherited.map((line) => [line.through!.target, line.through!])).values(),
   ]
+  const lifetimes = lifetimesAt(structure)
   return (
     <Section
       label="Relationships"
@@ -191,11 +200,13 @@ function ClassBody({ structure, domainId }: { structure: ClassStructure; domainI
           {own.length > 0 && (
             <Fold
               items={own}
+              tight
               render={(line) => (
                 <Relationship
                   key={`${line.relationship.target}:${line.end}`}
                   line={line}
                   names={[structure.name]}
+                  lifetime={lifetimes.get(endKey(line))}
                   domainId={domainId}
                 />
               )}
@@ -211,11 +222,13 @@ function ClassBody({ structure, domainId }: { structure: ClassStructure; domainI
                 <Fold
                   items={lines}
                   limit={3}
+                  tight
                   render={(line) => (
                     <Relationship
                       key={`${line.relationship.target}:${line.end}`}
                       line={line}
                       names={[structure.name, base.name]}
+                      lifetime={lifetimes.get(endKey(line))}
                       domainId={domainId}
                     />
                   )}
@@ -233,66 +246,132 @@ function ClassBody({ structure, domainId }: { structure: ClassStructure; domainI
 const repeats = (role: string, names: readonly string[]) =>
   names.some((name) => role.replace(/_/g, '').toLowerCase() === name.toLowerCase())
 
+/** An end of a relationship, by the relationship and the end: where a relationship row and a deletion row meet. */
+const endKey = (line: { relationship: ClassLink; end: 'source' | 'target' }) =>
+  `${line.relationship.target}:${line.end}`
+
+/** What deleting one of the Class's Nodes does to the link at each end it stands at. */
+function lifetimesAt(structure: ClassStructure): ReadonlyMap<string, Lifetime> {
+  const { deletion } = structure
+  if (deletion === undefined) return new Map()
+  return new Map([
+    ...deletion.restricts.map((line) => [endKey(line), 'restrict' as const] as const),
+    ...deletion.detaches.map((line) => [endKey(line), 'detach' as const] as const),
+  ])
+}
+
 /**
- * One relationship from the Class's end, drawn as marks: the relationship's glyph, what it says
- * (`is assigned to`), how many as the Schema writes it, the other end's Classes as chips; under
- * it, quieter, the relationship's name, the end's role when it says more than the Class's name,
- * and its constraints. The sentence it says is read on hover.
+ * One relationship said from an end, on one line: the relationship's glyph, what it says
+ * (`is assigned to`), how many as the Schema writes it, the other end's Classes as chips. The
+ * line opens what is technical about it — the relationship's name, the end's role, its
+ * constraints — under it; its sentence is its name for assistive technology and on hover.
+ */
+function SaysRow({
+  relationship,
+  says,
+  sentence,
+  details,
+  domainId,
+  ...data
+}: {
+  relationship: ClassLink
+  says: Predicate
+  sentence: string
+  details: ReactNode
+  domainId: string
+} & Record<`data-${string}`, string | undefined>) {
+  return (
+    <OpenRow label={sentence} details={details} detailsClassName="pl-[20px]" {...data}>
+      <ClassGlyph link={relationship} className="text-[14px]" />
+      <span data-relationship-verb="" className="font-medium">
+        {says.verb}
+      </span>
+      <CountMark count={says.count} />
+      {says.role !== undefined && <span className="font-medium">{says.role}</span>}
+      {says.others.map((other) => (
+        <ClassChip key={other.target} link={other} domainId={domainId} />
+      ))}
+    </OpenRow>
+  )
+}
+
+/** What deleting one of the Class's Nodes does to a link, in words, after its other details. */
+const LIFETIME_SAID: Record<Lifetime, string> = {
+  restrict: 'deleting one is refused while linked',
+  detach: 'deleting one unlinks it',
+}
+
+/**
+ * One relationship from the Class's end, on one line (`SaysRow`); it opens the relationship's
+ * name, the end's role when it says more than the Class's name, its constraints, and what
+ * deleting one of the Class's Nodes does to the link.
  */
 function Relationship({
   line,
   names,
+  lifetime,
   domainId,
 }: {
   line: RelationshipLine
   /** the Class and the base it is reached through: a role equal to one of them is not repeated */
   names: readonly string[]
+  lifetime: Lifetime | undefined
   domainId: string
 }) {
-  const { says } = line
+  const notes = [
+    ...(repeats(line.role, names) ? [] : [`as ${line.role.replaceAll('_', ' ')}`]),
+    ...(line.endAccepts === undefined ? [] : [`its end accepts ${line.endAccepts} Classes`]),
+    ...line.constraints,
+    ...(lifetime === undefined ? [] : [LIFETIME_SAID[lifetime]]),
+  ]
   return (
-    <div
+    <SaysRow
       data-inspector-relationship={line.relationship.target}
       data-inspector-end-at={line.end}
-      title={sentenceText(line.sentence)}
-      className="space-y-0.5"
-    >
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] leading-5">
-        <ClassGlyph link={line.relationship} className="text-[14px]" />
-        <span data-relationship-verb="" className="font-medium">
-          {says.verb}
-        </span>
-        <CountMark count={says.count} />
-        {says.role !== undefined && <span className="font-medium">{says.role}</span>}
-        {says.others.map((other) => (
-          <ClassChip key={other.target} link={other} domainId={domainId} />
-        ))}
-      </div>
-      <Meta className="pl-[20px]">
-        <ClassName link={line.relationship} domainId={domainId} mono glyph={false} />
-        {!repeats(line.role, names) && (
-          <>
-            {' · as '}
-            <span className="font-mono text-[11.5px]">{line.role}</span>
-          </>
-        )}
-        {line.endAccepts !== undefined && <> · its end accepts {line.endAccepts} Classes</>}
-        {line.constraints.length > 0 && <> · {line.constraints.join(' · ')}</>}
-      </Meta>
-    </div>
+      relationship={line.relationship}
+      says={line.says}
+      sentence={sentenceText(line.sentence)}
+      domainId={domainId}
+      details={
+        <>
+          <ClassName link={line.relationship} domainId={domainId} mono glyph={false} />
+          {notes.map((note) => (
+            <span key={note}> · {note}</span>
+          ))}
+        </>
+      }
+    />
   )
 }
 
 // ── when one is deleted ──
 
+/** Each way a deletion meets a link, in a few words and in full. */
+const DELETION_GROUPS: Record<Lifetime, { label: string; title: (name: string) => string }> = {
+  restrict: {
+    label: 'Refused while linked',
+    title: (name) =>
+      `Deleting a ${name} is refused while it has one of these links, unless the same change deletes the link`,
+  },
+  detach: {
+    label: 'Unlinks',
+    title: (name) => `Deleting a ${name} removes these links with it`,
+  },
+}
+
 /**
  * What deleting one of the Class's Nodes does to the links it stands in, as the Kernel's
- * lifetimes say: the links that refuse the deletion unless the same change deletes them, then
- * those that go with it. Over the relationships of the Domain on screen.
+ * lifetimes say, over the relationships of the Domain on screen: at rest, one line for the
+ * links that refuse the deletion and one for those that go with it, each with its count and
+ * mark; each opens its links.
  */
 function WhenDeleted({ structure, domainId }: { structure: ClassStructure; domainId: string }) {
   const { deletion, name } = structure
   const count = deletion ? deletion.restricts.length + deletion.detaches.length : 0
+  // a link a relationship row says is read in the same sentence here
+  const sentences = new Map(
+    structure.relationships.map((line) => [endKey(line), sentenceText(line.sentence)]),
+  )
   return (
     <Section
       label="When deleted"
@@ -305,50 +384,24 @@ function WhenDeleted({ structure, domainId }: { structure: ClassStructure; domai
       ) : count === 0 ? (
         <Empty>Deleting one unlinks nothing.</Empty>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-px">
           {deletion.restricts.length > 0 && (
-            <div className="space-y-2" data-inspector-deletion-group="restrict">
-              <Sublabel>
-                <span className="inline-flex items-center gap-1.5">
-                  <LifetimeMark lifetime="restrict" />
-                  Refused while it has one, unless the same change deletes the link
-                </span>
-              </Sublabel>
-              <Fold
-                items={deletion.restricts}
-                limit={5}
-                render={(line) => (
-                  <DeletionRow
-                    key={`${line.relationship.target}:${line.role}`}
-                    line={line}
-                    name={name}
-                    domainId={domainId}
-                  />
-                )}
-              />
-            </div>
+            <DeletionGroup
+              lifetime="restrict"
+              lines={deletion.restricts}
+              name={name}
+              sentences={sentences}
+              domainId={domainId}
+            />
           )}
           {deletion.detaches.length > 0 && (
-            <div className="space-y-2" data-inspector-deletion-group="detach">
-              <Sublabel>
-                <span className="inline-flex items-center gap-1.5">
-                  <LifetimeMark lifetime="detach" />
-                  Unlinked with it
-                </span>
-              </Sublabel>
-              <Fold
-                items={deletion.detaches}
-                limit={5}
-                render={(line) => (
-                  <DeletionRow
-                    key={`${line.relationship.target}:${line.role}`}
-                    line={line}
-                    name={name}
-                    domainId={domainId}
-                  />
-                )}
-              />
-            </div>
+            <DeletionGroup
+              lifetime="detach"
+              lines={deletion.detaches}
+              name={name}
+              sentences={sentences}
+              domainId={domainId}
+            />
           )}
         </div>
       )}
@@ -356,40 +409,109 @@ function WhenDeleted({ structure, domainId }: { structure: ClassStructure; domai
   )
 }
 
-/** One link a deletion meets: the relationship and the Classes at its other end; under it, how. */
+/** One way a deletion meets links: its mark, its words and its count; it opens the links. */
+function DeletionGroup({
+  lifetime,
+  lines,
+  name,
+  sentences,
+  domainId,
+}: {
+  lifetime: Lifetime
+  lines: readonly DeletionLine[]
+  name: string
+  /** the sentences of the Class's relationship rows, by end */
+  sentences: ReadonlyMap<string, string>
+  domainId: string
+}) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const { label, title } = DELETION_GROUPS[lifetime]
+  return (
+    <div data-inspector-deletion-group={lifetime}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        title={title(name)}
+        onClick={() => setOpen((value) => !value)}
+        className="group/deleted -mx-1.5 flex min-h-7 w-[calc(100%+0.75rem)] items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[13px] leading-5 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      >
+        <LifetimeMark lifetime={lifetime} className="text-[14px]" />
+        <span className="font-medium">{label}</span>
+        <span className="tabular-nums text-muted-foreground">{lines.length}</span>
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            'ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform',
+            open && 'rotate-90',
+          )}
+        />
+      </button>
+      {open && (
+        <div id={id} className="space-y-px pb-1 pl-5">
+          {lines.map((line) => (
+            <DeletionRow
+              key={`${line.relationship.target}:${line.role}`}
+              line={line}
+              name={name}
+              sentence={sentences.get(endKey(line))}
+              domainId={domainId}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One link a deletion meets, on one line as its relationship row is (`SaysRow`); it opens how. */
 function DeletionRow({
   line,
   name,
+  sentence,
   domainId,
 }: {
   line: DeletionLine
   name: string
+  /** its relationship row's sentence, where the Class has one for this end */
+  sentence: string | undefined
   domainId: string
 }) {
   const notes = [
     ...(line.through ? [`as a ${line.through.name}`] : []),
     ...(repeats(line.role, line.through ? [name, line.through.name] : [name])
       ? []
-      : [`at its ${line.role} end`]),
+      : [`at its ${line.role.replaceAll('_', ' ')} end`]),
     ...(line.any ? ['which accepts any Node'] : []),
     ...(line.always ? [`every ${name} has one`] : []),
     ...(line.declared ? ['declared'] : []),
   ]
   return (
-    <div
+    <SaysRow
       data-inspector-deletion-row={line.relationship.target}
       data-inspector-deletion-role={line.role}
-      className="space-y-0.5"
-    >
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] leading-5">
-        <ClassName link={line.relationship} domainId={domainId} mono />
-        <span className="text-muted-foreground">with</span>
-        {line.others.map((other) => (
-          <ClassChip key={other.target} link={other} domainId={domainId} />
-        ))}
-      </div>
-      {notes.length > 0 && <Meta className="pl-[20px]">{notes.join(' · ')}</Meta>}
-    </div>
+      relationship={line.relationship}
+      says={line.says}
+      sentence={
+        sentence ??
+        [
+          line.relationship.name,
+          line.says.verb,
+          line.says.count.words,
+          ...line.says.others.map((other) => other.name),
+        ].join(' ')
+      }
+      domainId={domainId}
+      details={
+        <>
+          <ClassName link={line.relationship} domainId={domainId} mono glyph={false} />
+          {notes.map((note) => (
+            <span key={note}> · {note}</span>
+          ))}
+        </>
+      }
+    />
   )
 }
 

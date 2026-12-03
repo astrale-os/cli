@@ -38,6 +38,7 @@ import { GLYPH_COLOR, GLYPHS } from './glyphs'
 import { REGION_HEADER } from './layout'
 import { measureText } from './measure'
 import {
+  BADGES_ZOOM,
   badgeWidth,
   type BoxModel,
   CARD,
@@ -47,7 +48,7 @@ import {
   RULE,
   type RuleGroup,
 } from './metrics'
-import { TONE_CHIP, TONE_COLOR, TONE_TEXT } from './tones'
+import { INKED, TONE_CHIP, TONE_COLOR, TONE_INK, TONE_TEXT } from './tones'
 
 function Pin({ domainId, anchor, excerpt }: { domainId: string; anchor: string; excerpt: string }) {
   const kind = concreteAnchorKind(anchor)
@@ -63,6 +64,8 @@ export interface BoxViewProps {
   rect: Rect
   hue?: number
   tier: Tier
+  /** how many times their size names, icons and state marks are drawn at the zoom shown (`readingScale`) */
+  reading?: number
   emphasis: Emphasis
   selected: boolean
   /** the pointer is on this box or on what it stands for */
@@ -107,6 +110,7 @@ export const BoxView = memo(function BoxView({
   rect,
   hue,
   tier,
+  reading = 1,
   emphasis,
   selected,
   hovered,
@@ -128,7 +132,15 @@ export const BoxView = memo(function BoxView({
   const far = tier === 'far'
   const pill = box.kind === 'node' && box.node.shape === 'pill'
   const emblem = box.kind === 'node' ? box.node.emblem : undefined
-  const header = headerOf(model, far, pill ? PILL.height : CARD.headerH, emblem !== undefined)
+  const signed = pill && !far && box.node.signs !== undefined && box.node.signs.length > 0
+  const header = headerOf(
+    model,
+    far,
+    signed ? 1 : reading,
+    pill ? PILL.height : CARD.headerH,
+    emblem !== undefined,
+  )
+  const badgesZoom = badgesZoomOf(model, reading)
   const open = box.kind === 'group' && box.open === true
   const icon = box.kind === 'node' ? box.node.icon : undefined
   const GlyphIcon = box.kind === 'group' ? Layers : icon?.glyph ? GLYPHS[icon.glyph] : BoxIcon
@@ -183,12 +195,12 @@ export const BoxView = memo(function BoxView({
           <DomainIcon
             origin={icon.domain.origin}
             {...(icon.domain.svg ? { svg: icon.domain.svg } : {})}
-            className="h-4 w-4"
+            className="size-(--card-icon)"
           />
         ) : icon?.svg ? (
-          <SchemaIcon svg={icon.svg} className="h-4 w-4" style={{ color: mark }} />
+          <SchemaIcon svg={icon.svg} className="size-(--card-icon)" style={{ color: mark }} />
         ) : (
-          <GlyphIcon className="h-4 w-4 shrink-0" style={{ color: mark }} />
+          <GlyphIcon className="size-(--card-icon) shrink-0" style={{ color: mark }} />
         )}
         <span className="scene-box-title">{model.title}</span>
         {(far ? model.frame : model.sublabel) && (
@@ -206,9 +218,9 @@ export const BoxView = memo(function BoxView({
                 className="scene-box-count"
               >
                 {count.label === 'relationships' || count.label === 'links inside' ? (
-                  <Spline className="h-[11px] w-[11px]" />
+                  <Spline className="size-(--card-count-icon)" />
                 ) : count.label === 'nodes' ? (
-                  <BoxIcon className="h-[11px] w-[11px]" />
+                  <BoxIcon className="size-(--card-count-icon)" />
                 ) : (
                   <span className="scene-box-count-dot" />
                 )}
@@ -231,6 +243,7 @@ export const BoxView = memo(function BoxView({
                 top: tally.y,
                 width: tally.width,
                 '--tally-tone': TONE_COLOR[tally.tone ?? 'muted'],
+                '--tally-ink': TONE_INK[tally.tone ?? 'muted'],
               } as CSSProperties
             }
           >
@@ -239,7 +252,14 @@ export const BoxView = memo(function BoxView({
           </span>
         ))}
       {!far && model.badges.length > 0 && (
-        <div className="scene-box-badges" style={{ top: model.badgesTop }}>
+        <div
+          className="scene-box-badges"
+          style={
+            badgesZoom === 1
+              ? { top: model.badgesTop }
+              : { top: model.badgesTop / badgesZoom, zoom: badgesZoom }
+          }
+        >
           {model.badges.map((badge) => (
             <BadgeView key={badge.label} badge={badge} />
           ))}
@@ -399,6 +419,7 @@ function RuleRowView({
           right: CARD.padX - 4,
           padding: `${RULE.padY}px 4px`,
           ...(rule.op ? { '--rule-tone': TONE_COLOR[rule.op] } : {}),
+          ...(rule.op && INKED.has(rule.op) ? { '--rule-ink': TONE_INK[rule.op] } : {}),
         } as CSSProperties
       }
     >
@@ -530,6 +551,7 @@ function Signs({ signs }: { signs: readonly SceneSign[] }) {
     <span className="scene-row-signs">
       {signs.map((sign, index) => {
         const color = TONE_COLOR[sign.tone ?? 'muted']
+        const ink = TONE_INK[sign.tone ?? 'muted']
         const key = `${sign.shape}:${sign.glyph ?? sign.text ?? sign.tone ?? ''}:${index}`
         if (sign.shape === 'dot')
           return (
@@ -548,15 +570,15 @@ function Signs({ signs }: { signs: readonly SceneSign[] }) {
               title={sign.title}
               className="scene-row-sign-glyph"
               data-count={sign.text === undefined ? undefined : ''}
-              style={{ color }}
+              style={{ color: sign.text === undefined ? color : ink }}
             >
-              <Glyph className="h-[11px] w-[11px]" />
+              <Glyph className="size-[calc(var(--card-sign-glyph)-2px)]" />
               {sign.text}
             </span>
           )
         }
         return (
-          <span key={key} title={sign.title} className="scene-row-sign-text" style={{ color }}>
+          <span key={key} title={sign.title} className="scene-row-sign-text" style={{ color: ink }}>
             {sign.text}
           </span>
         )
@@ -565,48 +587,71 @@ function Signs({ signs }: { signs: readonly SceneSign[] }) {
   )
 }
 
-const FAR_ZOOM = 1.6
+/** A count's room on a card's header line: its icon, its figure, and the gap before it. */
+const countWidth = (count: BoxModel['counts'][number]) =>
+  CARD.countGap + CARD.countIcon + 3 + measureText(String(count.value), 'count')
 
 /**
- * From afar a card is its icon and its name — and the name of the frame it is drawn instead of —
- * at one size on every card (`FAR_ZOOM`, smaller only for a name the card cannot hold at it),
- * then as many counts as fit beside it. The icon grows with the name: it is what tells a card
- * from the others before its name is read. The header keeps its height: the card is the size the
- * layout gave it.
+ * A card's header at the map's reading scale (`readingScale`, `FAR_ZOOM` from afar): its icon,
+ * its name, what is said beside it — its sublabel, from afar the name of the frame it is drawn
+ * instead of — and its first count, and its emblem, which says what the card is, as large as the
+ * card holds them, up to the scale; then as many other counts as fit at that size. The icon grows
+ * with the name: it is what tells a card from the others before its name is read. The header
+ * keeps its height: the card is the size the layout gave it.
  */
 function headerOf(
   model: BoxModel,
   far: boolean,
+  reading: number,
   height: number,
   emblem: boolean,
 ): { style: CSSProperties; counts: number; emblem: boolean } {
-  if (!far) return { style: { height }, counts: model.counts.length, emblem }
+  const whole = { style: { height }, counts: model.counts.length, emblem }
+  if (reading <= 1) return whole
   // The zoom scales the header's padding with its text, so both are measured together.
   const room = model.width - CARD.border * 2
-  // a module's toggle stands where a card's icon does
+  // What is said beside the name is a fact (a Node's Class, a Domain's version): read at every
+  // zoom, the name grows only as far as leaves it room. A module's toggle stands where a card's
+  // icon does.
+  const aside = far ? model.frame : model.sublabel
   let used =
     CARD.padX * 2 +
     CARD.icon +
     CARD.gap +
     measureText(model.title, 'title') +
-    (model.frame ? 6 + measureText(model.frame, 'sublabel') : 0)
-  // A card's first count is read at every zoom: the name grows only as far as leaves it room.
+    (aside ? 6 + measureText(aside, 'sublabel') : 0)
+  // So is a card's first count.
   const first = model.counts[0]
-  const kept = first
-    ? CARD.countGap + CARD.countIcon + 3 + measureText(String(first.value), 'count')
-    : 0
-  // So is its emblem, which says what the card is.
+  const kept = first ? countWidth(first) : 0
+  // And its emblem, which says what the card is.
   const worn = emblem ? CARD.gap + CARD.emblem : 0
-  const zoom = Math.min(FAR_ZOOM, Math.max(1, room / (used + worn + kept)))
-  const shown = emblem && (used + worn) * zoom <= room
+  const zoom = Math.min(reading, Math.max(1, room / (used + worn + kept)))
+  // A card the layout measured whole reads whole where it has no room to grow.
+  if (zoom === 1 && !far) return whole
+  const shown = emblem && (used + worn) * zoom <= room + 0.5
   if (shown) used += worn
   let counts = 0
   for (const count of model.counts) {
-    used += CARD.countGap + CARD.countIcon + 3 + measureText(String(count.value), 'count')
-    if (used * zoom > room) break
+    used += countWidth(count)
+    // what the zoom was set to hold, held to the pixel
+    if (used * zoom > room + 0.5) break
     counts += 1
   }
   return { style: { height: height / zoom, zoom }, counts, emblem: shown }
+}
+
+/**
+ * A card's state badges at the map's reading scale, where they end the card: as large as their
+ * row holds them, up to `BADGES_ZOOM`, which keeps them inside the card's foot.
+ */
+function badgesZoomOf(model: BoxModel, reading: number): number {
+  if (reading <= 1 || model.badges.length === 0) return 1
+  if (model.note || model.rows.length > 0 || model.rules.length > 0) return 1
+  const width =
+    CARD.padX * 2 +
+    model.badges.reduce((total, badge) => total + badgeWidth(badge, measureText), 0) +
+    CARD.badgeGap * (model.badges.length - 1)
+  return Math.min(reading, BADGES_ZOOM, Math.max(1, (model.width - CARD.border * 2) / width))
 }
 
 /** A glyph beside a name, in the colour around it: said in words on hover when it has any, else a picture only. */
@@ -642,10 +687,10 @@ export function EmblemMark({ emblem, className }: { emblem: SceneEmblem; classNa
       aria-label={emblem.title}
       title={emblem.title}
       data-emblem={emblem.glyph}
-      className={cn('inline-flex shrink-0', className)}
+      className={cn('inline-flex size-3.5 shrink-0', className)}
       style={{ color: GLYPH_COLOR[emblem.glyph] }}
     >
-      <Glyph aria-hidden className="h-[14px] w-[14px]" />
+      <Glyph aria-hidden className="size-full" />
     </span>
   )
 }
@@ -742,13 +787,21 @@ export const BandHeading = memo(function BandHeading({
 const REGION_HEADER_ROOM = 6 + 8 + 20 + 4 + 4
 
 /** Whether a region's marks fit on its header beside its name, as wide as the frame is. */
-function fitsBeside(group: SceneGroup, width: number): boolean {
+function fitsBeside(group: SceneGroup, width: number, zoom = 1): boolean {
   const marks = (group.badges ?? []).reduce(
     (total, badge) => total + badgeWidth(badge, measureText) + CARD.badgeGap,
     0,
   )
-  return REGION_HEADER_ROOM + measureText(group.label, 'regionName') + marks <= width
+  return REGION_HEADER_ROOM + measureText(group.label, 'regionName') * zoom + marks <= width
 }
+
+/** A frame's name at the map's reading scale (`readingScale`): as large as its frame's width holds it. */
+function nameZoom(reading: number, room: number, name: number): number {
+  return reading <= 1 ? 1 : Math.min(reading, Math.max(1, room / name))
+}
+
+/** An area's header around its name: its padding, its icon and the gap after it (`.scene-area-header`). */
+const AREA_NAME_ROOM = 16 * 2 + 20 + 8
 
 /** A module region: a soft frame around its cards, its name on top. */
 export const RegionView = memo(function RegionView({
@@ -756,6 +809,7 @@ export const RegionView = memo(function RegionView({
   rect,
   members,
   tier,
+  reading = 1,
   emphasis,
   selected,
   domainId,
@@ -765,6 +819,8 @@ export const RegionView = memo(function RegionView({
   rect: Rect
   members: number
   tier: Tier
+  /** how many times its size its name is drawn at the zoom shown (`readingScale`) */
+  reading?: number
   emphasis: Emphasis
   selected: boolean
   domainId: string
@@ -774,6 +830,12 @@ export const RegionView = memo(function RegionView({
   // One card needs no frame around it: its module's name above it says the same.
   const framed = members > 1
   const anchor = group.anchor ?? group.id
+  const far = tier === 'far'
+  const marked = !far && group.badges !== undefined && group.badges.length > 0
+  // The name grows first; its marks move to the frame's edge where they no longer fit beside it.
+  const zoom = far
+    ? 1
+    : nameZoom(reading, rect.width - REGION_HEADER_ROOM, measureText(group.label, 'regionName'))
   return (
     <div
       data-region-id={group.id}
@@ -814,16 +876,19 @@ export const RegionView = memo(function RegionView({
         >
           <ChevronDown className="h-3.5 w-3.5" />
         </button>
-        <span className={cn('scene-region-label', tier === 'far' && 'scene-region-label-far')}>
+        <span
+          className={cn('scene-region-label', far && 'scene-region-label-far')}
+          style={zoom === 1 ? undefined : { zoom }}
+        >
           {group.label}
         </span>
-        {tier !== 'far' && group.badges && group.badges.length > 0 && (
+        {marked && (
           <span
             className="scene-region-badges"
             // Beside its name when they fit; else on the frame's edge, never cut.
-            data-on-edge={fitsBeside(group, rect.width) ? undefined : true}
+            data-on-edge={fitsBeside(group, rect.width, zoom) ? undefined : true}
           >
-            {group.badges.map((badge) => (
+            {group.badges!.map((badge) => (
               <BadgeView key={badge.label} badge={badge} />
             ))}
           </span>
@@ -843,11 +908,20 @@ export const AreaView = memo(function AreaView({
   area,
   rect,
   tier,
+  reading = 1,
 }: {
   area: SceneArea
   rect: Rect
   tier: Tier
+  /** how many times its size its name is drawn at the zoom shown (`readingScale`) */
+  reading?: number
 }) {
+  const far = tier === 'far'
+  // Its icon and name grow together, as far as the frame's width holds them; the version
+  // after them gives way first.
+  const zoom = far
+    ? 1
+    : nameZoom(reading, rect.width, AREA_NAME_ROOM + measureText(area.label, 'title'))
   return (
     <div
       data-area-id={area.id}
@@ -864,10 +938,10 @@ export const AreaView = memo(function AreaView({
       }
     >
       <div
-        className={cn('scene-area-header', tier === 'far' && 'scene-area-header-far')}
+        className={cn('scene-area-header', far && 'scene-area-header-far')}
         data-area-header={area.id}
         {...commentTarget(domainAnchorRef(area.origin), area.label, area.domainId)}
-        style={{ height: AREA_HEADER }}
+        style={zoom === 1 ? { height: AREA_HEADER } : { height: AREA_HEADER / zoom, zoom }}
       >
         <DomainIcon
           origin={area.origin}

@@ -13,6 +13,7 @@ import {
   type EffectLine,
   mayChangersOf,
   preconditionsOf,
+  writesByClass,
 } from './behavior'
 import { targetOf } from './target'
 
@@ -326,5 +327,63 @@ describe('a mutation’s writes', () => {
     // a self relationship's two ends read as one row; two writes alike say how many
     expect(arranged[2]).toMatchObject({ times: 2, selfRoles: ['blocker', 'blocked'] })
     expect(arranged[3]).toMatchObject({ times: 2 })
+  })
+
+  test('at rest, a line per Class: its verbs, a link verb counting its relationships, a link the end’s it creates', () => {
+    const [project, issue, tag] = ['class.Project', 'class.Issue', 'class.Tag'].map(link)
+    const contains = { ...link('class.contains'), relationship: true }
+    const tagged = { ...link('class.tagged'), relationship: true }
+    const about = link('class.about')
+    const reports = link('class.reports')
+    const step = (id: string, effects: EffectLine[]) => ({
+      definition: { target: `mutation.${id}`, id, kind: 'mutation' as const },
+      effects,
+      preconditions: [],
+      gaps: [],
+    })
+    const writes = writesByClass([
+      step('project.create-issue', [
+        effect('update', 1, { verb: 'update', subject: project as never }),
+        effect('create', 2, { verb: 'create', subject: issue as never }),
+        // both ends are written: the link is the created Issue's
+        effect('create', 3, {
+          verb: 'link',
+          subject: contains as never,
+          relationship: contains as never,
+          ends: [[project as never], [issue as never]],
+        }),
+        effect('create', 4, {
+          verb: 'link',
+          subject: tagged as never,
+          relationship: tagged as never,
+          ends: [[issue as never], [tag as never]],
+        }),
+      ]),
+      step('project.delete', [
+        effect('delete', 5, {
+          verb: 'delete',
+          subject: project as never,
+          deletion: [
+            { outcome: 'unlinked', lifetime: 'restrict', relationships: [about as never] },
+            { outcome: 'detached', relationships: [reports as never] },
+          ],
+        }),
+      ]),
+    ])
+    expect(writes.map((each) => each.subject.target)).toEqual(['class.Project', 'class.Issue'])
+    const [onProject, onIssue] = writes
+    expect(onProject!.verbs.map((each) => [each.verb, each.relationships.length])).toEqual([
+      ['update', 0],
+      ['delete', 0],
+      ['unlink', 1],
+    ])
+    expect(onProject!.meets).toEqual([{ outcome: 'detached', relationships: [reports as never] }])
+    expect(new Set(onProject!.rows.map((row) => row.by.id))).toEqual(
+      new Set(['project.create-issue', 'project.delete']),
+    )
+    expect(onIssue!.verbs.map((each) => [each.verb, each.relationships.length])).toEqual([
+      ['create', 0],
+      ['link', 2],
+    ])
   })
 })

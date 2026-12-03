@@ -31,6 +31,7 @@ import {
   ruleOwnerOf,
   ruleRowOf,
   ruleSiteOf,
+  rowSiteOf,
 } from './lenses/rules'
 import { originShort } from './lenses/structure'
 import { admissionLabel, markOf, opOf } from './rules/admission'
@@ -481,7 +482,7 @@ export function FoldRows({
   return (
     <div className="divide-y divide-border/60">
       {rows.map((row) => {
-        const site = ruleSiteOf(bundle, row.id)
+        const site = rowSiteOf(bundle, row)
         const names = row.names ?? []
         const mark = row.marks?.[0]
         return (

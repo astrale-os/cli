@@ -39,21 +39,34 @@ export type FontRole =
   | 'ruleGlance'
   | 'ruleGlanceInner'
 
-export const FONTS: Record<FontRole, { weight: number; size: number; mono?: boolean }> = {
-  title: { weight: 600, size: 13 },
-  sublabel: { weight: 400, size: 11 },
-  count: { weight: 500, size: 11 },
-  badge: { weight: 500, size: 10.5 },
-  row: { weight: 400, size: 11.5, mono: true },
-  rowDetail: { weight: 400, size: 10.5 },
-  linkLabel: { weight: 500, size: 10.5 },
-  linkMarks: { weight: 400, size: 9.5 },
-  regionName: { weight: 600, size: 11.5 },
-  ruleLabel: { weight: 500, size: 10.5, mono: true },
-  ruleText: { weight: 400, size: 12 },
+/**
+ * A step of the Studio's type weight (`--weight-<step>` in styles.css): a name or a fact
+ * `medium`, a card's name `semibold`, quiet words `regular`. Measured and drawn alike.
+ */
+export type Weight = 'regular' | 'medium' | 'semibold'
+
+/** Each step's value where no stylesheet is read (tests): the scale's own, in styles.css. */
+export const WEIGHTS: Record<Weight, number> = { regular: 400, medium: 550, semibold: 640 }
+
+/**
+ * The canvas's type: sized so a card's name, its icon and its state marks read at the zoom a
+ * Project or a Domain's map rests at, and from afar.
+ */
+export const FONTS: Record<FontRole, { weight: Weight; size: number; mono?: boolean }> = {
+  title: { weight: 'semibold', size: 15 },
+  sublabel: { weight: 'regular', size: 12 },
+  count: { weight: 'medium', size: 12 },
+  badge: { weight: 'medium', size: 11.5 },
+  row: { weight: 'medium', size: 12, mono: true },
+  rowDetail: { weight: 'regular', size: 11 },
+  linkLabel: { weight: 'medium', size: 11.5 },
+  linkMarks: { weight: 'regular', size: 10 },
+  regionName: { weight: 'semibold', size: 12.5 },
+  ruleLabel: { weight: 'medium', size: 10.5, mono: true },
+  ruleText: { weight: 'regular', size: 12 },
   /** a row read as a mark, at the glance tier; a fold's row in `ruleGlanceInner` */
-  ruleGlance: { weight: 600, size: 15, mono: true },
-  ruleGlanceInner: { weight: 600, size: 13, mono: true },
+  ruleGlance: { weight: 'semibold', size: 15, mono: true },
+  ruleGlanceInner: { weight: 'semibold', size: 13, mono: true },
 }
 
 export type TextMeasure = (text: string, font: FontRole) => number
@@ -67,43 +80,45 @@ export const CARD = {
   /** the card's border, on each side */
   border: 1,
   padX: 12,
-  headerH: 40,
-  icon: 16,
+  headerH: 46,
+  /** the card's icon: its kind before its name is read, in proportion to the name */
+  icon: 20,
   /** an emblem at the right end of the header */
-  emblem: 14,
+  emblem: 16,
   gap: 8,
-  minW: 176,
-  maxW: 320,
-  badgeRowH: 22,
+  minW: 192,
+  maxW: 340,
+  badgeRowH: 24,
   badgePadX: 6,
   badgeGap: 4,
   /** a state badge (`SceneBadge.dot`): its dot, the gap after it, and its padding */
-  badgeDot: 6,
-  badgeDotGap: 4,
+  badgeDot: 8,
+  badgeDotGap: 5,
   badgeDotPadX: 2,
-  rowH: 20,
+  rowH: 22,
   rowsPad: 6,
   /** a row's icon before its label, its mark after it, each with its gap */
-  rowIcon: 12,
+  rowIcon: 14,
   rowIconGap: 6,
-  rowMark: 11,
+  rowMark: 12,
   rowMarkGap: 4,
   maxRows: 14,
-  countIcon: 11,
+  /** a count's icon, or its dot: the dot is the icon's room less 3px each side */
+  countIcon: 13,
   countGap: 10,
   /** a tally: its dot, the gap after it, its padding, its height, and the line it takes */
-  tallyDot: 6,
+  tallyDot: 8,
   tallyPadX: 6,
   tallyGap: 4,
-  tallyH: 18,
-  tallyLineH: 20,
+  tallyH: 20,
+  tallyLineH: 22,
   /** the lines a card's tallies wrap into below its header, at most, room allowing */
   tallyLines: 2,
   /** the widest a card grows to read its tallies on its header line */
-  tallyBesideW: 440,
+  tallyBesideW: 460,
   /** a sign: a dot's width, a glyph's, a word's padding, and the gap between two */
-  signDot: 8,
-  signGlyph: 13,
+  signDot: 9,
+  signGlyph: 14,
   /** between a pictogram and the count after it */
   signCountGap: 2,
   signPadX: 4,
@@ -111,6 +126,37 @@ export const CARD = {
   /** the most rows a group of rows shows */
   maxMemberRows: 60,
 } as const
+
+const px = (value: number) => `${value}px`
+
+/**
+ * What the layout measures, as the canvas's stylesheet draws it: custom properties set on the
+ * document's root, so each part of a card is drawn at the size its room was measured for.
+ */
+export const CANVAS_SIZES: Readonly<Record<`--${string}`, string>> = {
+  '--font-title': px(FONTS.title.size),
+  '--font-sublabel': px(FONTS.sublabel.size),
+  '--font-count': px(FONTS.count.size),
+  '--font-badge': px(FONTS.badge.size),
+  '--font-row': px(FONTS.row.size),
+  '--font-row-detail': px(FONTS.rowDetail.size),
+  '--font-link-label': px(FONTS.linkLabel.size),
+  '--font-link-marks': px(FONTS.linkMarks.size),
+  '--font-region-name': px(FONTS.regionName.size),
+  '--card-icon': px(CARD.icon),
+  '--card-emblem': px(CARD.emblem),
+  '--card-count-icon': px(CARD.countIcon),
+  '--card-badge-row': px(CARD.badgeRowH),
+  '--card-badge-dot': px(CARD.badgeDot),
+  '--card-badge-dot-gap': px(CARD.badgeDotGap),
+  '--card-row-h': px(CARD.rowH),
+  '--card-row-icon': px(CARD.rowIcon),
+  '--card-row-mark': px(CARD.rowMark),
+  '--card-tally-h': px(CARD.tallyH),
+  '--card-tally-dot': px(CARD.tallyDot),
+  '--card-sign-dot': px(CARD.signDot),
+  '--card-sign-glyph': px(CARD.signGlyph),
+}
 
 /**
  * A card's note (`SceneNode.note`): its author's words under its header and badges, measured
@@ -234,9 +280,29 @@ export function spokenScale(zoom: number): number {
   return exact <= 1 ? 1 : 2 ** (Math.ceil(Math.log2(exact) * 4) / 4)
 }
 
+/** The least a card's name reads at on screen once the map is zoomed out, in px: an Index name's. */
+export const NAME_READ = 12.5
+
+/** The most a card's header is drawn larger than its size: from afar, a name fills its card up to it. */
+export const FAR_ZOOM = 1.6
+
+/** The most a card's state badges are drawn larger: as far as their row's room under the header allows. */
+export const BADGES_ZOOM = 1.3
+
+/**
+ * How many times their size a card's name, icon and state marks are drawn at `zoom`, so the name
+ * reads at `NAME_READ` at least: 1 where it already does, else in steps of an eighth of an
+ * octave, so a zoom redraws the cards only where it crosses one; at most `FAR_ZOOM`. Each card
+ * draws them as large as its room allows, up to this.
+ */
+export function readingScale(zoom: number): number {
+  const exact = NAME_READ / (FONTS.title.size * zoom)
+  return exact <= 1 ? 1 : Math.min(FAR_ZOOM, 2 ** (Math.ceil(Math.log2(exact) * 8) / 8))
+}
+
 /** A pill: one line, its name and qualifier, between the cards it links. */
 export const PILL = {
-  height: 30,
+  height: 34,
   padX: 10,
   minW: 96,
   maxW: 260,

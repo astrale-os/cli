@@ -32,14 +32,25 @@ const OPS = 'ops.studio-demo.astrale.ai'
 const of = (origin: string, name: string) => `class.${origin}:class.${name}`
 const area = (page: Page, origin: string) =>
   page.locator(`.scene-area[data-area-id="area.${origin}"]`)
-const way = (page: Page, origin: string, drawn: 'hidden' | 'reached' | 'whole') =>
+/** A way a Domain may be drawn other than reached, the default: a toggle on its row. */
+const way = (page: Page, origin: string, drawn: 'hidden' | 'whole') =>
   page.locator(`[data-domain-choice="${origin}"][data-drawn="${drawn}"]`)
+const row = (page: Page, origin: string) => page.locator(`[data-domain-row="${origin}"]`)
+
+/** Unfold every group of the open control: the Domains the open one does not reach fold. */
+async function unfold(page: Page) {
+  const folds = page.locator('[data-domains-fold]:not([data-domains-fold="open"])')
+  while ((await folds.count()) > 0) await folds.first().click()
+}
 
 /** Open the control, draw `origin` as asked, and close it again. */
 async function draw(page: Page, origin: string, drawn: 'hidden' | 'reached' | 'whole') {
   await page.getByTestId('domains-control').click()
-  await way(page, origin, drawn).click()
-  await expect(way(page, origin, drawn)).toHaveAttribute('aria-checked', 'true')
+  await unfold(page)
+  // reached is no toggle of its own: the way pressed now, pressed again
+  if (drawn === 'reached') await row(page, origin).locator('[aria-pressed="true"]').click()
+  else await way(page, origin, drawn).click()
+  await expect(row(page, origin)).toHaveAttribute('data-drawn-as', drawn)
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('domains-popover')).toHaveCount(0)
 }
@@ -98,7 +109,9 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
   const popover = page.getByTestId('domains-popover')
   await expect(popover.locator('[data-domain-home]')).toContainText('Ops')
   await expect(popover.locator(`[data-domain-row="${CRM}"]`)).toContainText('Crm')
-  await expect(way(page, CRM, 'reached')).toHaveAttribute('aria-checked', 'true')
+  // reached, the default, wears no mark
+  await expect(row(page, CRM)).toHaveAttribute('data-drawn-as', 'reached')
+  await expect(row(page, CRM).locator('[aria-pressed="true"]')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await draw(page, CRM, 'whole')
 
@@ -117,7 +130,8 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
   await restsInCanvas(page, area(page, CRM))
   // the relationship from Ops's Region to Crm's Team runs between the two areas
   await expect(sceneLink(page, 'class.ServedBy')).toBeVisible()
-  await expect(page.getByTestId('domains-control')).toContainText('2')
+  // the control counts the Domains drawn otherwise than reached
+  await expect(page.locator('[data-domains-changed]')).toHaveText('1')
 
   // the choice is the Domain's, on the server, for this lens
   const layout = async () =>
@@ -234,6 +248,7 @@ test('from the other side, the relationship comes in; a lens that reads one Doma
 }) => {
   await openSchema(page)
   await page.getByTestId('domains-control').click()
+  await unfold(page)
   // a Domain whose Schema the Studio cannot read is never drawn whole
   await expect(way(page, 'payments.studio-demo.astrale.ai', 'whole')).toBeDisabled()
   await page.keyboard.press('Escape')

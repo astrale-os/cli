@@ -204,7 +204,11 @@ export interface EffectLine {
   readonly verb?: ChangeVerb
   /** `creates an Operation`, `moves an Operation from accepted to succeeded on commit` */
   readonly words: readonly Phrase[]
+  /** the Class it writes or reads: a Node's, or the relationship of a link */
+  readonly subject: ClassLink
   readonly relationship?: ClassLink
+  /** a link's two ends, by the Classes each accepts */
+  readonly ends?: readonly [readonly ClassLink[], readonly ClassLink[]]
   readonly file: string
   readonly line: number
   /** a Node deletion's links, by what becomes of them: refused, untold, unlinked, detached */
@@ -244,6 +248,85 @@ export function arrangeWrites(effects: readonly EffectLine[]): EffectLine[] {
       rest.length === 0 ? first! : { ...first!, times: rest.length + 1 },
     ),
   ]
+}
+
+/**
+ * A Class a function's mutations write, as its Writes read at rest: its verbs in the order first
+ * written, the links its deletions leave to the Kernel, and each row it stands for. A link's
+ * writes are its end's: the end whose Class the mutations create, else one they write, else the
+ * one Class its first end accepts; a link whose ends each accept several Classes is its
+ * relationship's own.
+ */
+export interface ClassWrites {
+  readonly subject: ClassLink
+  /** a link verb's relationships, counted; a Node verb's none */
+  readonly verbs: readonly {
+    readonly verb: ChangeVerb
+    readonly relationships: readonly ClassLink[]
+  }[]
+  /** a deletion's links the mutations leave to the Kernel: refused, untold or detached */
+  readonly meets: readonly (DeletionMeets & {
+    readonly outcome: Exclude<DeletionOutcome, 'unlinked'>
+  })[]
+  readonly rows: readonly { readonly effect: EffectLine; readonly by: DefinitionRef }[]
+}
+
+export function writesByClass(steps: readonly DefinitionStep[]): ClassWrites[] {
+  const rows = steps.flatMap((step) =>
+    arrangeWrites(step.effects).map((effect) => ({ effect, by: step.definition })),
+  )
+  const nodes = rows.filter(({ effect }) => effect.relationship === undefined)
+  const created = new Set(
+    nodes.flatMap(({ effect }) => (effect.kind === 'create' ? [effect.subject.target] : [])),
+  )
+  const written = new Set(nodes.map(({ effect }) => effect.subject.target))
+  const subjectOf = ({ subject, ends }: EffectLine): ClassLink => {
+    const sole = (ends ?? []).flatMap((accepted) => (accepted.length === 1 ? [accepted[0]!] : []))
+    return (
+      sole.find((end) => created.has(end.target)) ??
+      sole.find((end) => written.has(end.target)) ??
+      sole[0] ??
+      subject
+    )
+  }
+  const classes = new Map<string, { subject: ClassLink; rows: ClassWrites['rows'][number][] }>()
+  for (const row of rows) {
+    const subject = subjectOf(row.effect)
+    const at = classes.get(subject.target) ?? { subject, rows: [] }
+    at.rows.push(row)
+    classes.set(subject.target, at)
+  }
+  const add = (into: Map<string, ClassLink[]>, key: string, links: readonly ClassLink[]) => {
+    const list = into.get(key) ?? []
+    for (const link of links) if (!list.some((each) => each.target === link.target)) list.push(link)
+    into.set(key, list)
+  }
+  return [...classes.values()].map(({ subject, rows }) => {
+    const verbs = new Map<string, ClassLink[]>()
+    const meets = new Map<string, ClassLink[]>()
+    for (const { effect } of rows) {
+      if (effect.verb !== undefined)
+        add(verbs, effect.verb, effect.relationship ? [effect.relationship] : [])
+      for (const each of effect.deletion ?? [])
+        add(
+          each.outcome === 'unlinked' ? verbs : meets,
+          each.outcome === 'unlinked' ? 'unlink' : each.outcome,
+          each.relationships,
+        )
+    }
+    return {
+      subject,
+      verbs: [...verbs].map(([verb, relationships]) => ({
+        verb: verb as ChangeVerb,
+        relationships,
+      })),
+      meets: [...meets].map(([outcome, relationships]) => ({
+        outcome: outcome as Exclude<DeletionOutcome, 'unlinked'>,
+        relationships,
+      })),
+      rows,
+    }
+  })
 }
 
 export interface DefinitionStep {
@@ -1161,7 +1244,16 @@ export function effectLine(
     kind: effect.kind,
     ...(verb ? { verb } : {}),
     words,
+    subject: relationship ?? classLink(bundle, ref),
     ...(relationship === undefined ? {} : { relationship }),
+    ...(edge
+      ? {
+          ends: [
+            ends[0]!.map((accepted) => classLink(bundle, accepted)),
+            ends[1]!.map((accepted) => classLink(bundle, accepted)),
+          ] as const,
+        }
+      : {}),
     ...(self
       ? {
           selfRoles: [

@@ -64,6 +64,7 @@ import {
   policyRuleOf,
   type RuleSite,
   rulesOf,
+  sharedCallSite,
   SLOT_ORDER,
 } from '../rules/model'
 import { placesWord, policyIndex } from '../rules/policy-names'
@@ -273,6 +274,12 @@ export function ruleSiteOf(bundle: StudioSchemaBundle, id: string): RuleSite | u
   return declared ? callableOf(rules, target, '', declared).site : undefined
 }
 
+/** The site a row reads: one naming several callables reads their call rule as theirs together. */
+export function rowSiteOf(bundle: StudioSchemaBundle, row: SceneRule): RuleSite | undefined {
+  const site = ruleSiteOf(bundle, row.id)
+  return site && (row.names?.length ?? 0) > 1 ? sharedCallSite(site) : site
+}
+
 /**
  * A callable: its call rule's id, its selection id (`function.Host.rename`, `function.f`) and
  * name, and its call rule, or what its contract opens it to: anyone, or anyone signed in.
@@ -338,7 +345,12 @@ function callRowsOf(
     .sort((a, b) => Number(quietCall(a[0]!)) - Number(quietCall(b[0]!)))
     .map((same) => {
       const [first, ...rest] = same
-      const row = callRow(first!, label, domain)
+      // A row naming several callables reads their rule as theirs together.
+      const row = callRow(
+        rest.length > 0 && first!.site ? { ...first!, site: sharedCallSite(first!.site) } : first!,
+        label,
+        domain,
+      )
       const also = [...(row.also ?? []), ...rest.map((callable) => callable.id)]
       return weigh(
         {

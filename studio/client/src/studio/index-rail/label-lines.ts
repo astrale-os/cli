@@ -78,10 +78,14 @@ export function linesApart(
 let context: CanvasRenderingContext2D | null | undefined
 const cache = new Map<string, number>()
 
-/** Text measured as `element` renders it, at `size` px in its font. */
-export function measureIn(element: Element, size: number): Measure {
+/**
+ * Text measured as `element` renders it, at `size` px in its font: at its own weight, or at a
+ * step of the weight scale (`--weight-*`) when the text sets one.
+ */
+export function measureIn(element: Element, size: number, weight?: 'medium'): Measure {
   const style = getComputedStyle(element)
-  const font = `${style.fontWeight} ${size}px ${style.fontFamily}`
+  const stepped = weight && style.getPropertyValue(`--weight-${weight}`).trim()
+  const font = `${stepped || style.fontWeight} ${size}px ${style.fontFamily}`
   return (text) => {
     context ??= document.createElement('canvas').getContext('2d')
     if (!context) return text.length * size * 0.56

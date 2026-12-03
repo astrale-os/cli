@@ -119,18 +119,25 @@ test('Classes of another Domain stand in its own area, and fold into one card wh
 
   // hidden, the other Domain is one card, and the links that reach it still draw
   await page.getByTestId('domains-control').click()
-  const way = (drawn: string) =>
-    page.locator(`[data-domain-choice="${PAYMENTS}"][data-drawn="${drawn}"]`)
-  await expect(way('reached')).toHaveAttribute('aria-checked', 'true')
-  await way('hidden').click()
-  await expect(way('hidden')).toHaveAttribute('aria-checked', 'true')
+  const row = page.locator(`[data-domain-row="${PAYMENTS}"]`)
+  const hide = row.locator('[data-drawn="hidden"]')
+  // reached, the default, wears no mark; hiding is one click
+  await expect(row).toHaveAttribute('data-drawn-as', 'reached')
+  await expect(row.locator('[aria-pressed="true"]')).toHaveCount(0)
+  await expect(page.locator('[data-domains-reset]')).toHaveCount(0)
+  await hide.click()
+  await expect(hide).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-domains-changed]')).toHaveText('1')
   await expect(sceneBox(page, `domain.${PAYMENTS}`)).toBeVisible()
   await expect(sceneBox(page, foreign('Payout'))).toHaveCount(0)
   await expect(frame).toHaveCount(0)
   for (const id of ['class.ProcessedBy', 'class.PaidOutBy'])
     await expect(sceneLink(page, id)).toBeVisible()
 
-  await way('reached').click()
+  // one click resets every choice, and the control wears no count
+  await page.locator('[data-domains-reset]').click()
+  await expect(row).toHaveAttribute('data-drawn-as', 'reached')
+  await expect(page.locator('[data-domains-changed]')).toHaveCount(0)
   await expect(sceneBox(page, foreign('Payout'))).toBeVisible()
 })
 

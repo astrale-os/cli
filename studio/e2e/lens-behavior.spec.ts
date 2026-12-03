@@ -133,12 +133,22 @@ test('selecting a function opens what it runs: its mutation and what that change
     await expect(linkMark(page, mark)).toHaveAttribute('data-emphasis', 'lit')
   await expect.poll(() => ribbonTitles(page)).not.toContain('billing → Payment · creates 1')
 
-  // the Inspector reads the function: what it changes, as sentences, and what it reaches
+  // the Inspector reads the function: a line per Class it writes, its verbs in their tones, the
+  // link the created Payment's; a line opens its writes in words and the mutation that writes them
   const changes = inspector(page).locator('[data-inspector-function-changes]')
-  await expect(changes).toContainText('crm.invoice.settle')
-  await expect(changes).toContainText('updates an Invoice')
-  await expect(changes).toContainText('creates a Payment')
-  await expect(changes).toContainText('links an Invoice to a Payment')
+  await expect(
+    changes.locator('[data-writes-class="class.Invoice"] [data-write-verb="update"]'),
+  ).toHaveText('updates')
+  const payment = changes.locator('[data-writes-class="class.Payment"]')
+  await expect(payment.locator('[data-write-verb="create"]')).toHaveText('creates')
+  await expect(payment.locator('[data-write-verb="link"]')).toContainText('links')
+  await expect(changes).not.toContainText('crm.invoice.settle')
+  const opens = payment.getByRole('button', { name: 'Payment: creates, links 1' })
+  await expect(opens).toHaveAttribute('aria-expanded', 'false')
+  await opens.click()
+  await expect(opens).toHaveAttribute('aria-expanded', 'true')
+  await expect(payment).toContainText('links an Invoice to a Payment')
+  await expect(payment).toContainText('crm.invoice.settle')
   await expect(inspector(page).locator('[data-inspector-reaches]')).toContainText('ledger')
   await expect(inspector(page)).toContainText('actions/invoice.ts:6')
 
@@ -162,8 +172,9 @@ test('a Function with no receiver reads like a method: the Class it works on, it
   await expect(read.locator('[data-inspector-link="class.Invoice"]').first()).toBeVisible()
   await expect(read.locator('[data-method-returns]')).toContainText('Yes / no')
   const changes = read.locator('[data-inspector-function-changes]')
-  await expect(changes).toContainText('crm.invoice.reconcile')
-  await expect(changes).toContainText('updates an Invoice')
+  await expect(
+    changes.locator('[data-writes-class="class.Invoice"] [data-write-verb="update"]'),
+  ).toHaveText('updates')
   await expect(read).toContainText('Its contract admits anyone signed in')
   await expect(sceneBox(page, 'class.Invoice')).toHaveAttribute('data-emphasis', 'lit')
 
