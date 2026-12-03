@@ -1,8 +1,8 @@
 /**
  * Everything the Workspace-level modules reach outside themselves, as one injectable value: the
- * Admin registry, the Domain's own commands, the versions island, the workspace's Domains and
- * their bundles, a scratch directory and the clock. Routes use the default context; tests pass
- * fakes, so no test ever starts a real command or reaches the network.
+ * Admin registry, the Domain's own commands and git, the versions island, the workspace's Domains
+ * and their bundles, a scratch directory, the pages listening, and the clock. Routes use the
+ * default context; tests pass fakes, so no test ever starts a real command or reaches the network.
  */
 import { rmSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
@@ -14,17 +14,12 @@ import type { DomainHandle } from '../../domain/registry'
 import type { IslandRequest } from './island'
 import type { RegistryPort } from './registry/port'
 
+import { broadcast } from '../../api/sse'
 import { allDomains, getDomain } from '../../domain/registry'
 import { getBundle } from '../../introspect/cache'
-import { captureProcess, type CapturedProcess, type ChildOptions } from '../../process'
+import { captureProcess, type ChildRunner } from '../../process'
 import { runIsland } from './island-runner'
 import { createCliSessionRegistry } from './registry/cli-session'
-
-/** Runs a command to completion, such as the Domain's own `astrale-domain`. */
-export type ProcessRunner = (
-  command: readonly string[],
-  options: ChildOptions,
-) => Promise<CapturedProcess>
 
 /** Answers one versions-island request with the SDK installed in `request.projectRoot`. */
 export type IslandRunner = (request: IslandRequest, timeoutMs: number) => Promise<unknown>
@@ -32,7 +27,8 @@ export type IslandRunner = (request: IslandRequest, timeoutMs: number) => Promis
 export interface VersionsContext {
   /** The Admin registry, asked through the caller's own CLI session. */
   registry: RegistryPort
-  run: ProcessRunner
+  /** Runs a command to completion, such as `git` or the Domain's own `astrale-domain`. */
+  run: ChildRunner
   island: IslandRunner
   domains(): DomainHandle[]
   domain(id: string): DomainHandle | undefined
@@ -42,6 +38,8 @@ export interface VersionsContext {
   scratch(): Promise<string>
   /** Whether this Studio's Publish route may start a Publish: `publishSwitchOf`. */
   publishing(): boolean
+  /** Tells every page the Project read holds a new answer. */
+  announce(): void
   now(): number
 }
 
@@ -116,5 +114,17 @@ export const defaultVersionsContext: VersionsContext = {
     const publish = publishSwitchOf(process.env.ASTRALE_STUDIO_PUBLISH)
     return 'publishing' in publish && publish.publishing
   },
+  announce: announceProject,
   now: Date.now,
+}
+
+/** How long answers that land together wait to be announced as one. */
+const ANNOUNCE_MS = 50
+let announcing: ReturnType<typeof setTimeout> | undefined
+
+function announceProject(): void {
+  announcing ??= setTimeout(() => {
+    announcing = undefined
+    broadcast({ type: 'project' })
+  }, ANNOUNCE_MS)
 }

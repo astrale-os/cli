@@ -114,6 +114,8 @@ export async function handleWorkspaceRoute(
         notify({ type: 'datasets', domainId: handle.id })
       }),
     )
+    // the Project read asks again too, past what it held; the page is told what it finds
+    versions().project.changed()
     return json({ refreshed: domains.length })
   }
 

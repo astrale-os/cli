@@ -1,7 +1,8 @@
 /**
  * What a workspace Domain is on disk: its package, the Schema revision its installed SDK admits,
  * the icon its Schema declares, its git provenance and the Environments its Project declares.
- * Nothing here touches the network.
+ * Nothing here touches the network or starts a process: git is read by the caller, once per
+ * repository.
  */
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -16,7 +17,7 @@ import { domainIconOf } from '../../../shared/schema/domain-icon'
 import { analyzeProjectConfig } from '../../domain/registry'
 import { unreadSchemaReason } from '../../introspect/bundle'
 import { asJsonRecord, asString, parseJson } from '../../json'
-import { gitCommit } from '../git'
+import { commitOf, type GitTree } from '../git'
 
 /** What the sources are now: the version Publish would give them and their Schema revision. */
 export type DomainSources = Pick<
@@ -55,15 +56,16 @@ export async function readSources(
   }
 }
 
+/** The Domain's local facts; `tree` is the working tree it stands in, as git last read it. */
 export async function readLocal(
   context: VersionsContext,
   handle: DomainHandle,
+  tree: GitTree | null,
 ): Promise<DomainLocal> {
-  const [sources, git] = await Promise.all([readSources(context, handle), gitCommit(handle.root)])
   return {
     domainId: handle.id,
-    ...sources,
-    git,
+    ...(await readSources(context, handle)),
+    git: tree === null ? null : commitOf(tree),
     environments: analyzeProjectConfig(handle.root).environments,
   }
 }

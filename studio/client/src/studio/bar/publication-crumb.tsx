@@ -15,8 +15,12 @@ import { type ReactNode, useState } from 'react'
 
 import { Chip, MetaGrid } from '@/components/studio-kit'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { versionsApi, versionsKeys } from '@/lib/api'
-import { bundleQueryOptions, remoteFailureOf } from '@/lib/domain-queries'
+import {
+  bundleQueryOptions,
+  localsOf,
+  projectQueryOptions,
+  remoteFailureOf,
+} from '@/lib/domain-queries'
 import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef } from '@/lib/targets'
 import { cn } from '@/lib/utils'
@@ -150,7 +154,7 @@ function Dependents({
   domains: readonly DomainSummary[]
   onOpen: (domainId: string) => void
 }) {
-  const locals = useQuery({ queryKey: versionsKeys.locals, queryFn: versionsApi.locals })
+  const locals = useQuery({ ...projectQueryOptions, select: localsOf })
   const dependents = (locals.data ?? []).flatMap((local) =>
     local.dependencies
       .filter((dependency) => dependency.origin === origin)

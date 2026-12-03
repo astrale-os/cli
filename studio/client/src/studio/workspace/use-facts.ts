@@ -1,28 +1,28 @@
 /**
- * What the Workspace level reads, one query per fact, so each fact loads, fails and refreshes on
- * its own and a failed registry never blanks the sources on disk.
+ * What the Workspace level reads. Each fact loads, fails and refreshes on its own, and a failed
+ * registry never blanks the sources on disk.
  *
- * - Every workspace Domain's local facts, its standing and its dependencies are read at once:
- *   they are one index read per origin, which the server shares.
+ * - Every workspace Domain's local facts, its standing and its dependencies are one read, the
+ *   Project read (`projectQueryOptions`): the server answers at once with what it holds, each fact
+ *   in its own state, and says when it holds more.
  * - The change report and the compatibility matrix are heavy (one platform command, one compare
  *   per Schema revision): they are read for every Domain only in a small workspace, otherwise for
- *   the Domains the reader asks about, two at a time.
- * - Every query is keyed by what the sources are now (revision, version, commit), so an edit on
- *   disk is a new question, never a stale answer.
+ *   the Domains the reader asks about, two at a time. Each is keyed by what the sources are now
+ *   (revision, version, commit), so an edit on disk is a new question, never a stale answer.
  */
 
-import type { DomainLocal } from '@shared/contracts/versions'
+import type { DomainLocal, ProjectRead, Reading } from '@shared/contracts/versions'
 import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 
 import { versionsApi, versionsKeys } from '@/lib/api'
-import { answerLifetime, readAgain } from '@/lib/domain-queries'
+import { answerLifetime, projectQueryOptions, readAgain } from '@/lib/domain-queries'
 
 import type { WorkspaceTarget } from './project'
 
-import { type DomainFacts, type Fact, factOf } from './facts'
+import { type DomainFacts, type Fact, LOADING, factOf, ready } from './facts'
 
 /** A workspace this small has every Domain judged at once. */
 export const EAGER_JUDGE_LIMIT = 8
@@ -92,19 +92,35 @@ export function judgedDomains(
 
 export type FactName = 'standing' | 'dependencies' | 'changes' | 'compatibility'
 
+/**
+ * A fact of the Project read as the page shows it; a read held stale is a ready fact being read
+ * again.
+ */
+export function factOfReading<T>(reading: Reading<T> | undefined): Fact<T> {
+  switch (reading?.state) {
+    case undefined:
+    case 'reading':
+      return LOADING
+    case 'known':
+      return ready(reading.value)
+    case 'stale':
+      return ready(reading.value, true)
+    case 'unreadable':
+      return { status: 'error', message: reading.message }
+  }
+}
+
 export interface WorkspaceFacts {
   domains: DomainFacts[]
   /** The Domains whose change report and compatibility are read. */
   judged: ReadonlySet<string>
-  /** The Studio's own list of workspace sources. */
-  locals: Fact<DomainLocal[]>
+  /** The Project read itself: whether the Studio answered it. */
+  project: Fact<ProjectRead>
   /** Reads facts of one Domain again, past every cache: the registry's and the server's. */
   refresh: (domainId: string, facts?: readonly FactName[]) => Promise<void>
-  /** Reads the local facts again. */
-  rereadLocals: () => Promise<void>
+  /** Asks for the Project read again. */
+  rereadProject: () => Promise<void>
 }
-
-const SOURCE_KEYS = new Set(['bundle', 'anatomy', 'env', 'workspace'])
 
 /** Every fact of `domains`; the heavy ones as `judgedDomains` chooses. */
 export function useWorkspaceFacts(
@@ -113,67 +129,30 @@ export function useWorkspaceFacts(
   everything: boolean,
 ): WorkspaceFacts {
   const queryClient = useQueryClient()
-  const localsQuery = useQuery({
-    queryKey: versionsKeys.locals,
-    queryFn: versionsApi.locals,
-    staleTime: 0,
-    // edits happen in another window: coming back asks the disk again
-    refetchOnWindowFocus: true,
-  })
-
-  // The Studio tells its own queries when sources change; the local facts follow them.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (event.type !== 'updated' || event.action.type !== 'invalidate') return
-      const head = event.query.queryKey[0]
-      if (typeof head !== 'string' || !SOURCE_KEYS.has(head)) return
-      clearTimeout(timer)
-      timer = setTimeout(
-        () => void queryClient.invalidateQueries({ queryKey: versionsKeys.locals }),
-        300,
-      )
-    })
-    return () => {
-      clearTimeout(timer)
-      unsubscribe()
-    }
-  }, [queryClient])
-
-  const localsFact = factOf(localsQuery, true)
-  const localOf = useCallback(
-    (domainId: string): DomainLocal | undefined =>
-      localsQuery.data?.find((entry) => entry.domainId === domainId),
-    [localsQuery.data],
+  const projectQuery = useQuery(projectQueryOptions)
+  const projectFact = factOf(projectQuery, true)
+  const readOf = useCallback(
+    (domainId: string) => projectQuery.data?.domains.find((entry) => entry.domainId === domainId),
+    [projectQuery.data],
   )
+  const localOf = (domainId: string): DomainLocal | undefined => {
+    const local = readOf(domainId)?.local
+    return local?.state === 'known' || local?.state === 'stale' ? local.value : undefined
+  }
   const marks = domains.map((domain) => sourceMark(localOf(domain.id)))
-  const readable = localsQuery.data !== undefined
-  const judged = judgedDomains(domains, localsQuery.data, target, everything)
+  const locals = domains.flatMap((domain) => localOf(domain.id) ?? [])
+  const judged = judgedDomains(domains, locals, target, everything)
   // the reader's own question goes ahead of the background ones
   const urgent = (domainId: string) =>
     target !== undefined && 'domainId' in target && target.domainId === domainId
+  // a heavy fact is asked of sources once they are read
+  const askable = (domainId: string) => localOf(domainId) !== undefined && judged.has(domainId)
 
-  const standing = useQueries({
-    queries: domains.map((domain, index) => ({
-      queryKey: [...versionsKeys.standing(domain.id), marks[index]],
-      queryFn: () => versionsApi.standing(domain.id),
-      enabled: readable,
-      ...answerLifetime(60_000),
-    })),
-  })
-  const dependencies = useQueries({
-    queries: domains.map((domain, index) => ({
-      queryKey: [...versionsKeys.dependencies(domain.id), marks[index]],
-      queryFn: () => versionsApi.dependencies(domain.id),
-      enabled: readable,
-      ...answerLifetime(60_000),
-    })),
-  })
   const changes = useQueries({
     queries: domains.map((domain, index) => ({
       queryKey: [...versionsKeys.changes(domain.id), marks[index]],
       queryFn: () => judge(() => versionsApi.changes(domain.id), urgent(domain.id)),
-      enabled: readable && judged.has(domain.id),
+      enabled: askable(domain.id),
       ...answerLifetime(Number.POSITIVE_INFINITY),
       retry: false,
     })),
@@ -182,27 +161,23 @@ export function useWorkspaceFacts(
     queries: domains.map((domain, index) => ({
       queryKey: [...versionsKeys.compatibility(domain.id), marks[index]],
       queryFn: () => judge(() => versionsApi.compatibility(domain.id), urgent(domain.id)),
-      enabled: readable && judged.has(domain.id),
+      enabled: askable(domain.id),
       ...answerLifetime(Number.POSITIVE_INFINITY),
       retry: false,
     })),
   })
 
   const facts = domains.map((summary, index): DomainFacts => {
-    const local = localOf(summary.id)
-    const localFact: Fact<DomainLocal> =
-      local !== undefined
-        ? { status: 'ready', value: local, refreshing: localsQuery.isFetching }
-        : localsFact.status === 'ready'
-          ? { status: 'error', message: 'The Studio lists no sources for this Domain.' }
-          : (localsFact as Fact<DomainLocal>)
+    const read = readOf(summary.id)
+    // the Studio gave no answer: every fact of the Project read says why
+    const failed = projectFact.status === 'error' ? projectFact : undefined
     return {
       summary,
-      local: localFact,
-      standing: factOf(standing[index]!, readable),
-      dependencies: factOf(dependencies[index]!, readable),
-      changes: factOf(changes[index]!, readable && judged.has(summary.id)),
-      compatibility: factOf(compatibility[index]!, readable && judged.has(summary.id)),
+      local: failed ?? factOfReading(read?.local),
+      standing: failed ?? factOfReading(read?.standing),
+      dependencies: failed ?? factOfReading(read?.dependencies),
+      changes: factOf(changes[index]!, askable(summary.id)),
+      compatibility: factOf(compatibility[index]!, askable(summary.id)),
     }
   })
   // One array per answer, so the map lays out again only when something it draws changed.
@@ -228,24 +203,21 @@ export function useWorkspaceFacts(
       domainId: string,
       which: readonly FactName[] = ['standing', 'dependencies', 'changes', 'compatibility'],
     ) => {
+      const local = queryClient
+        .getQueryData<ProjectRead>(versionsKeys.project)
+        ?.domains.find((entry) => entry.domainId === domainId)?.local
       const mark = sourceMark(
-        queryClient
-          .getQueryData<DomainLocal[]>(versionsKeys.locals)
-          ?.find((entry) => entry.domainId === domainId),
+        local?.state === 'known' || local?.state === 'stale' ? local.value : undefined,
       )
+      // where it stands and its dependencies are one read of the Project's
+      const project = async () =>
+        queryClient.setQueryData(
+          versionsKeys.project,
+          await versionsApi.refreshProject({ domainIds: [domainId], fresh: true }),
+        )
       const reads: Record<FactName, () => Promise<unknown>> = {
-        standing: () =>
-          readAgain(queryClient, {
-            queryKey: [...versionsKeys.standing(domainId), mark],
-            queryFn: () => versionsApi.standing(domainId, true),
-            staleTime: 0,
-          }),
-        dependencies: () =>
-          readAgain(queryClient, {
-            queryKey: [...versionsKeys.dependencies(domainId), mark],
-            queryFn: () => versionsApi.dependencies(domainId, true),
-            staleTime: 0,
-          }),
+        standing: project,
+        dependencies: project,
         changes: () =>
           readAgain(queryClient, {
             queryKey: [...versionsKeys.changes(domainId), mark],
@@ -262,17 +234,17 @@ export function useWorkspaceFacts(
           }),
       }
       // a failed read is shown where its fact is shown; nothing more to do with it here
-      await Promise.allSettled(which.map((name) => reads[name]()))
+      await Promise.allSettled([...new Set(which.map((name) => reads[name]))].map((read) => read()))
     },
     [queryClient],
   )
 
-  const rereadLocals = useCallback(
-    () => queryClient.invalidateQueries({ queryKey: versionsKeys.locals }),
+  const rereadProject = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: versionsKeys.project }),
     [queryClient],
   )
 
-  return { domains: stable, judged, locals: localsFact, refresh, rereadLocals }
+  return { domains: stable, judged, project: projectFact, refresh, rereadProject }
 }
 
 /** A fact's identity for memoisation: its state and, once read, the answer's own object. */

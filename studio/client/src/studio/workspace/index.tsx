@@ -84,14 +84,14 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
   )
   const shownSelection = selected && drawn.has(selected) ? selected : undefined
 
-  // A selection an address named is checked once the map draws everything it can: one it does
-  // not draw lands on its Domain, else on nothing, and is said once. While the Workspace's own
-  // reads fail, nothing can tell, and the selection stays as named.
+  // A selection an address named is checked once the map draws everything it can, every Domain's
+  // sources read: one it does not draw lands on its Domain, else on nothing, and is said once.
+  // While the Workspace's own reads fail, nothing can tell, and the selection stays as named.
   const arrived = useWorkspaceView((state) => state.arrived)
-  const mapRead = facts.locals.status === 'ready' || workspaceDomains.length === 0
+  const mapRead = facts.domains.every((domain) => domain.local.status !== 'loading')
   useEffect(() => {
     if (!arrived) return
-    if (facts.locals.status === 'error') return useWorkspaceView.getState().settleArrival()
+    if (facts.project.status === 'error') return useWorkspaceView.getState().settleArrival()
     if (!mapRead) return
     if (!drawn.has(arrived)) {
       const named = targetOf(arrived)
@@ -113,7 +113,7 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
       )
     }
     useWorkspaceView.getState().settleArrival()
-  }, [arrived, drawn, facts.locals.status, mapRead, workspaceDomains])
+  }, [arrived, drawn, facts.project.status, mapRead, workspaceDomains])
 
   // Where the reader placed cards and which groups they shut, kept like a Schema map's: in a
   // layout record, the scanned workspace's, so a reload and another browser find it again.
@@ -233,13 +233,13 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
     page = (
       <WorkspacePage
         domains={facts.domains}
-        locals={facts.locals}
+        project={facts.project}
         judged={facts.judged}
         everything={everything}
         onJudgeEverything={judgeEverything}
         onSelect={selectAndReveal}
         onOpenPublished={onOpenPublished}
-        onRereadLocals={facts.rereadLocals}
+        onRereadProject={facts.rereadProject}
         onReadAgain={(domainIds) => Promise.all(domainIds.map((id) => facts.refresh(id)))}
         onNewDomain={() => setNewDomainOpen(true)}
       />
@@ -247,7 +247,8 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
   }
 
   const publishDomain = publishing ? domainOf(publishing) : undefined
-  const reading = facts.locals.status === 'loading' && workspaceDomains.length > 0
+  // only until the Studio first answers: it answers at once, with what it holds
+  const reading = facts.project.status === 'loading' && workspaceDomains.length > 0
 
   return (
     <DomainIcons value={icons}>

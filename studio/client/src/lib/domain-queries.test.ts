@@ -15,11 +15,9 @@ import {
 
 const ID = 'issues'
 const VERSIONS = [
-  [...versionsKeys.standing(ID), 'mark'],
+  versionsKeys.project,
   [...versionsKeys.changes(ID), 'mark'],
-  [...versionsKeys.dependencies(ID), 'mark'],
   [...versionsKeys.compatibility(ID), 'mark'],
-  versionsKeys.locals,
   versionsKeys.registryDomains,
   versionsKeys.registryVersions('issues.astrale.ai'),
 ]
@@ -134,7 +132,7 @@ test('a refusal stands no longer than a failed bundle, wherever an answer carrie
 
 test('a refusal kept by the page goes stale after it has stood, and Read again always reads', async () => {
   const queryClient = new QueryClient()
-  const key = [...versionsKeys.standing(ID), 'mark']
+  const key = [...versionsKeys.changes(ID), 'mark']
   const lifetime = answerLifetime(Number.POSITIVE_INFINITY)
   let reads = 0
   const read = () => {

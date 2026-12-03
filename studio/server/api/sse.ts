@@ -1,6 +1,7 @@
 /**
  * A tiny server-sent-events hub. One-directional server→client; the
- * studio is read-only so the client never pushes here (it uses POST).
+ * studio is read-only so the client never pushes here (it uses POST). What is broadcast is also
+ * heard inside the server by its observers (`observe`).
  */
 import type { StudioEvent } from '../../shared/contracts/runtime'
 
@@ -41,8 +42,17 @@ export function sseResponse(domains: string[]): Response {
   })
 }
 
+const observers = new Set<(event: StudioEvent) => void>()
+
+/** Hears every event broadcast from now on, inside this server, until the returned stop. */
+export function observe(listener: (event: StudioEvent) => void): () => void {
+  observers.add(listener)
+  return () => observers.delete(listener)
+}
+
 /** Broadcast an event and report how many clients were registered at dispatch start. */
 export function broadcast(event: StudioEvent): number {
+  for (const listener of observers) listener(event)
   const recipients = clients.size
   const payload = encoder.encode(frame(event))
   for (const [id, c] of clients) {

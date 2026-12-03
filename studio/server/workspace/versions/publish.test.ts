@@ -94,7 +94,11 @@ function setup(
   })
   const registry = createRegistryReader(fake.context.registry, fake.context)
   const changes = createChangeJudge(fake.context, registry)
-  const publisher = createPublisher(fake.context, registry, changes)
+  // the Domains whose Project read Publish asked to read again
+  const reread: Array<string | undefined> = []
+  const publisher = createPublisher(fake.context, registry, changes, {
+    changed: (domainId) => reread.push(domainId),
+  })
   async function look(handle = issues): Promise<string> {
     const report = await changes.report(handle)
     if (report.status !== 'ok') throw new Error(report.message)
@@ -107,6 +111,7 @@ function setup(
     changes,
     publisher,
     look,
+    reread,
     recorded: fake.recorded,
     advance: (ms: number) => {
       now += ms
@@ -291,6 +296,7 @@ test('Publish streams the platform marks as they come and ends with its report',
   await fixture.look()
   expect(fixture.recorded.registry.length).toBe(reads + 1)
   expect(fixture.recorded.run.filter(({ command }) => command[1] === 'diff')).toHaveLength(2)
+  expect(fixture.reread).toEqual(['issues'])
   expect(fixture.publisher.running()).toEqual([])
 })
 

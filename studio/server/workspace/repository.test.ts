@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { STUDIO_CACHE_IGNORE } from '../../shared/contracts/repository'
-import { gitChanged, gitCommitsSince } from './git'
+import { changedUnder, commitOf, gitCommitsSince, readGitTree } from './git'
 import {
   coalesced,
   displayPath,
@@ -221,7 +221,7 @@ describe('initializing a repository', () => {
 })
 
 describe('a Domain’s folder against the commit its Publication records', () => {
-  test('counts the commits since that touch the folder, and what differs from HEAD under it', async () => {
+  test('counts the commits since that touch the folder', async () => {
     const root = repository()
     const published = git(root, 'rev-parse', 'HEAD')
     const billing = join(root, 'billing')
@@ -234,10 +234,29 @@ describe('a Domain’s folder against the commit its Publication records', () =>
     git(root, 'commit', '-m', 'support changes')
     expect(await gitCommitsSince(billing, published)).toEqual({ commits: 1 })
     expect(await gitCommitsSince(join(root, 'support'), published)).toEqual({ commits: 1 })
-    expect(await gitChanged(billing)).toBe(0)
-    writeFileSync(join(billing, 'c.md'), 'c\n')
-    expect(await gitChanged(billing)).toBe(1)
-    expect(await gitChanged(join(root, 'support'))).toBe(0)
+  })
+
+  test('one status reads the whole tree; each folder counts what differs under it', async () => {
+    const root = repository()
+    const head = git(root, 'rev-parse', 'HEAD')
+    expect(await readGitTree(root)).toEqual({ top: root, head, changes: [] })
+    writeFileSync(join(root, 'billing', 'c d.md'), 'c\n')
+    git(root, 'mv', join('support', 'package.json'), join('support', 'e f.json'))
+    // a Domain not committed yet: git names only the untracked folder that holds it
+    mkdirSync(join(root, 'ledger', 'schema'), { recursive: true })
+    writeFileSync(join(root, 'ledger', 'schema', 'index.ts'), '\n')
+    const tree = (await readGitTree(root))!
+    expect([...tree.changes].sort()).toEqual([
+      ['billing/c d.md'],
+      ['ledger/'],
+      ['support/e f.json', 'support/package.json'],
+    ])
+    expect(
+      ['billing', 'support', join('ledger', 'schema'), '.'].map((folder) =>
+        changedUnder(tree, join(root, folder)),
+      ),
+    ).toEqual([1, 1, 1, 3])
+    expect(commitOf(tree)).toEqual({ commit: head, dirty: true })
   })
 
   test('a commit HEAD does not descend from, or the repository lacks, is elsewhere', async () => {
@@ -252,10 +271,8 @@ describe('a Domain’s folder against the commit its Publication records', () =>
     expect(await gitCommitsSince(join(root, 'billing'), 'f'.repeat(40))).toBe('elsewhere')
   })
 
-  test('outside a repository there is nothing to say', async () => {
-    const root = folder()
-    expect(await gitChanged(root)).toBeNull()
-    expect(await gitCommitsSince(root, 'f'.repeat(40))).toBeNull()
+  test('where git answers nothing, there is no tree', async () => {
+    expect(await readGitTree(folder())).toBeNull()
   })
 })
 
