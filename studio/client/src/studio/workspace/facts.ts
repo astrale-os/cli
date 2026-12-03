@@ -4,7 +4,7 @@
  * never blanks the others: the local facts stand on their own.
  *
  * A fact is the Studio server's answer. A remote fact inside it (`Remote<T>`) carries the
- * registry's own status; `error` here means the Studio server itself gave no answer.
+ * registry's own status; `error` here means the Studio itself could not read the fact.
  */
 
 import type {
@@ -24,7 +24,7 @@ export type Fact<T> =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'ready'; value: T; /** a newer answer is being read */ refreshing: boolean }
-  /** The Studio server gave no answer. */
+  /** The Studio could not read it: the server gave no answer, or said why. */
   | { status: 'error'; message: string }
 
 export const IDLE: Fact<never> = { status: 'idle' }

@@ -43,9 +43,7 @@ import type {
   ChangeReport,
   CompatibilityMatrix,
   CompatibilityVerdict,
-  DomainDependencies,
-  DomainLocal,
-  DomainStanding,
+  ProjectRead,
   PublishEvent,
   PublishRefusal,
   PublishRequest,
@@ -476,16 +474,18 @@ const withQuery = (path: string, ...parts: string[]) => {
 }
 const param = (name: string, value: string) => `${name}=${encodeURIComponent(value)}`
 
-/** Workspace level: versions, changes, dependencies, compatibility, the registry and Publish. */
+/** Workspace level: the Project read, changes, compatibility, the registry and Publish. */
 export const versionsApi = {
-  /** Every workspace Domain on disk; never waits on the network. */
-  locals: () => get<DomainLocal[]>('/api/versions'),
-  standing: (id: string, fresh?: boolean) =>
-    get<DomainStanding>(withQuery(`${d(id)}/versions`, freshQuery(fresh))),
+  /** Every workspace Domain's local facts, standing and dependencies, as held: answered at once. */
+  project: () => get<ProjectRead>('/api/project'),
+  /**
+   * The Domains named read again (every one when none), past the registry's kept answers when
+   * `fresh`.
+   */
+  refreshProject: (request: { domainIds?: string[]; fresh?: boolean }) =>
+    post<ProjectRead>('/api/project/refresh', request),
   changes: (id: string, fresh?: boolean) =>
     get<Remote<ChangeReport>>(withQuery(`${d(id)}/versions/changes`, freshQuery(fresh))),
-  dependencies: (id: string, fresh?: boolean) =>
-    get<DomainDependencies>(withQuery(`${d(id)}/versions/dependencies`, freshQuery(fresh))),
   compatibility: (id: string, fresh?: boolean) =>
     get<CompatibilityMatrix>(withQuery(`${d(id)}/versions/compatibility`, freshQuery(fresh))),
   /** One verdict: against a published `version` of `origin`, or its Project copy. */
@@ -544,10 +544,8 @@ export const versionsApi = {
 export const versionsKeys = {
   /** Every versions fact: the keys below, the registry's aside. */
   all: ['versions'] as const,
-  locals: ['versions', 'locals'] as const,
-  standing: (id: string) => ['versions', 'standing', id] as const,
+  project: ['versions', 'project'] as const,
   changes: (id: string) => ['versions', 'changes', id] as const,
-  dependencies: (id: string) => ['versions', 'dependencies', id] as const,
   compatibility: (id: string) => ['versions', 'compatibility', id] as const,
   verdict: (id: string, origin: string, target: string) =>
     ['versions', 'verdict', id, origin, target] as const,

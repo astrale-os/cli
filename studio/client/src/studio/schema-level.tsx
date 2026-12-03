@@ -20,8 +20,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { ErrorBanner } from '@/components/error-banner'
-import { api, qk, versionsApi, versionsKeys } from '@/lib/api'
-import { bundleQueryOptions } from '@/lib/domain-queries'
+import { api, qk } from '@/lib/api'
+import { bundleQueryOptions, localsOf, projectQueryOptions } from '@/lib/domain-queries'
 import { useSchemaDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { useUI } from '@/lib/store'
@@ -181,11 +181,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     [bundle, composes, readable, shares],
   )
   const whole = useQueries({ queries: wholeIds.map(bundleQueryOptions), combine: readWhole })
-  const { data: locals } = useQuery({
-    queryKey: versionsKeys.locals,
-    queryFn: versionsApi.locals,
-    enabled: composes,
-  })
+  const { data: locals } = useQuery({ ...projectQueryOptions, select: localsOf, enabled: composes })
   const readOrigins = useMemo(
     () => new Set(whole.bundles.map((each) => each.ir!.domain)),
     [whole.bundles],

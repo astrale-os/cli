@@ -8,7 +8,7 @@ import { useCallback } from 'react'
 import { scenariosWritten } from '@/studio/data/use-scenarios'
 
 import { useAgentLive } from './agent'
-import { qk } from './api'
+import { qk, versionsKeys } from './api'
 import { useInvalidateDomain } from './hooks'
 import { putInstallOutput, putInstallRun } from './installs'
 import { startAgainAtWorkspace } from './reopen'
@@ -16,7 +16,10 @@ import { useEventStream } from './sse'
 
 export type StudioEventEffect =
   | { type: 'invalidate-domain'; domainId: string }
+  /** a Domain's sources changed: so did what differs from HEAD */
+  | { type: 'invalidate-repository' }
   | { type: 'invalidate-workspace' }
+  | { type: 'invalidate-project' }
   | { type: 'invalidate-installs' }
   | { type: 'put-install-run'; run: InstallRun }
   | { type: 'put-install-output'; root: string; lines: readonly string[] }
@@ -48,6 +51,9 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
           type: 'invalidate-domain',
           domainId,
         })),
+        ...(event.domains.length > 0 ? [{ type: 'invalidate-repository' } as const] : []),
+        // what the Project read holds may have changed while the page was not listening
+        { type: 'invalidate-project' },
         { type: 'invalidate-agent' },
         { type: 'invalidate-agent-history' },
         { type: 'invalidate-chats' },
@@ -55,6 +61,8 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
       ]
     case 'workspace':
       return [{ type: 'invalidate-workspace' }]
+    case 'project':
+      return [{ type: 'invalidate-project' }]
     case 'folder':
       return [{ type: 'reopen' }]
     case 'agent-event':
@@ -121,7 +129,10 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
     case 'comments':
     case 'compile-error':
     case 'resolving':
-      return [{ type: 'invalidate-domain', domainId: event.domainId }]
+      return [
+        { type: 'invalidate-domain', domainId: event.domainId },
+        { type: 'invalidate-repository' },
+      ]
   }
 }
 
@@ -140,8 +151,12 @@ export function useStudioEventSync(): void {
         switch (effect.type) {
           case 'invalidate-domain':
             invalidateDomain(effect.domainId)
-            // a Domain's sources changed: so did what differs from HEAD
+            break
+          case 'invalidate-repository':
             void queryClient.invalidateQueries({ queryKey: qk.repository })
+            break
+          case 'invalidate-project':
+            void queryClient.invalidateQueries({ queryKey: versionsKeys.project })
             break
           case 'reopen':
             startAgainAtWorkspace()

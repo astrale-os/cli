@@ -35,9 +35,17 @@ export function project(options: {
   environments?: string
   sdk?: string | null
   tooling?: boolean
+  /** The folder it is made in, as `<within>/<id>`; a temporary folder of its own otherwise. */
+  within?: string
 }): DomainHandle {
-  const root = mkdtempSync(join(tmpdir(), 'studio-versions-'))
-  roots.push(root)
+  let root: string
+  if (options.within === undefined) {
+    root = mkdtempSync(join(tmpdir(), 'studio-versions-'))
+    roots.push(root)
+  } else {
+    root = join(options.within, options.id)
+    mkdirSync(root, { recursive: true })
+  }
   writeFileSync(
     join(root, 'package.json'),
     JSON.stringify({ name: `@test/${options.id}`, version: options.version ?? '1.0.0' }),
@@ -74,6 +82,13 @@ export default defineProject({ domain${environments} })
     schemaDir: join(root, 'schema'),
     schemaIndex: join(root, 'schema', 'index.ts'),
   }
+}
+
+/** A temporary folder, removed with the projects. */
+export function folder(): string {
+  const root = mkdtempSync(join(tmpdir(), 'studio-versions-folder-'))
+  roots.push(root)
+  return root
 }
 
 export function disposeProjects(): void {
@@ -188,6 +203,8 @@ export interface Recorded {
   registry: RegistryQuestion[]
   run: Array<{ command: string[]; options: ChildOptions }>
   island: IslandRequest[]
+  /** How many times the Project read announced a new answer. */
+  announced: number
 }
 
 export function fakeContext(input: {
@@ -199,7 +216,7 @@ export function fakeContext(input: {
   now?: () => number
   publishing?: boolean
 }): { context: VersionsContext; recorded: Recorded } {
-  const recorded: Recorded = { registry: [], run: [], island: [] }
+  const recorded: Recorded = { registry: [], run: [], island: [], announced: 0 }
   const scratch = mkdtempSync(join(tmpdir(), 'studio-versions-scratch-'))
   roots.push(scratch)
   const context: VersionsContext = {
@@ -219,6 +236,9 @@ export function fakeContext(input: {
     bundle: async (id) => input.bundles?.[id] ?? null,
     scratch: async () => scratch,
     publishing: () => input.publishing ?? true,
+    announce: () => {
+      recorded.announced += 1
+    },
     now: input.now ?? (() => Date.parse('2026-11-26T12:00:00.000Z')),
   }
   return { context, recorded }

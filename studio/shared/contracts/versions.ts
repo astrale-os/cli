@@ -216,6 +216,33 @@ export interface DomainStanding {
   carriedBy: string[]
 }
 
+// ─── The Project read ────────────────────────────────────────────────────────
+
+/**
+ * A fact as the Project read holds it. `reading`: asked, nothing held yet. `known`: held.
+ * `stale`: held, and a newer read is under way. `unreadable`: the Studio could not read it. A
+ * remote answer inside a fact carries the registry's own status (`Remote`).
+ */
+export type Reading<T> =
+  | { state: 'reading' }
+  | { state: 'known'; value: T }
+  | { state: 'stale'; value: T }
+  | { state: 'unreadable'; message: string }
+
+/** Everything the Project read holds of one workspace Domain. */
+export interface ProjectDomainRead {
+  domainId: string
+  /** Its sources on disk and in git; never waits on the network. */
+  local: Reading<DomainLocal>
+  standing: Reading<DomainStanding>
+  dependencies: Reading<DomainDependencies>
+}
+
+/** Every workspace Domain, in the order the Project lists them, as far as it is read now. */
+export interface ProjectRead {
+  domains: ProjectDomainRead[]
+}
+
 // ─── Changes since the last Publication ──────────────────────────────────────
 
 export type Bump = 'patch' | 'minor' | 'major'
