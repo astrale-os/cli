@@ -170,16 +170,13 @@ test("the registry Domains are the caller's own Query of Admin Domain Nodes, pag
   ]
   const cursors: Array<string | undefined> = []
   const { open } = opener(
-    {},
     {
-      target: { slug: 'admin', url: 'https://admin.example.test' } as never,
-      graph: {
-        query: async (_query: unknown, options: { page: { after?: string } }) => {
-          cursors.push(options.page.after)
-          return pages.shift()
-        },
-      } as never,
+      domains: async (page) => {
+        cursors.push(page.after)
+        return pages.shift() as never
+      },
     },
+    { target: { slug: 'admin', url: 'https://admin.example.test' } as never },
   )
   const listing = await createCliSessionRegistry({ open }).domains()
   expect(listing).toMatchObject({
@@ -197,13 +194,11 @@ test("the registry Domains are the caller's own Query of Admin Domain Nodes, pag
   expect(cursors).toEqual([undefined, 'c1'])
 
   const endless = opener(
-    {},
     {
-      target: { url: 'https://admin.example.test' } as never,
-      graph: {
-        query: async () => ({ result: { kind: 'nodes', nodes: [] }, page: { next: 'more' } }),
-      } as never,
+      domains: async () =>
+        ({ result: { kind: 'nodes', nodes: [] }, page: { next: 'more' } }) as never,
     },
+    { target: { url: 'https://admin.example.test' } as never },
   )
   const bounded = await createCliSessionRegistry({ open: endless.open }).domains()
   expect(bounded.status === 'ok' && bounded.value).toMatchObject({
