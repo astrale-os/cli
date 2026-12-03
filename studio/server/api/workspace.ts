@@ -197,7 +197,8 @@ export async function handleWorkspaceRoute(
       const call = asJsonRecord(item)
       const source = call?.source
       const method = asString(call?.method)
-      if ((source !== 'finder' && source !== 'identities') || !method) return []
+      if ((source !== 'finder' && source !== 'identities' && source !== 'graph') || !method)
+        return []
       return [{ source, method, input: asJsonRecord(call?.input) ?? {} } as const]
     })
     if (calls.length === 0 || calls.length > 64) return badRequest('1 to 64 reads')

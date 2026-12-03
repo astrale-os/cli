@@ -8,7 +8,7 @@
 
 import type { FinderSource } from '@astrale-os/ui/finder'
 import type { IdentityFinderSource } from '@astrale-os/ui/identity-finder'
-import type { LiveAnswer, LiveCall, LiveSource } from '@shared/contracts/live'
+import type { LiveAnswer, LiveCall, LiveGraph, LiveSource } from '@shared/contracts/live'
 
 /** How long a read waits for others to travel with it. */
 const GATHER_MS = 8
@@ -81,9 +81,30 @@ function createReader(instance: string) {
   }
 }
 
+/** A bounded count: `more` means there are more than `value`. */
+export interface LiveCount {
+  readonly value: number
+  readonly more: boolean
+}
+
 interface LiveSources {
   finder: FinderSource
   identities: IdentityFinderSource
+  /** the graph's own counts: Nodes of Classes, or Edges of relationships, one Query count each */
+  graph: {
+    count(input: {
+      nodes?: readonly string[]
+      edges?: readonly string[]
+      upTo: number
+      signal: AbortSignal
+    }): Promise<LiveCount>
+    around(input: {
+      id: string
+      origin: string
+      steps: readonly { via: string; direction: 'outgoing' | 'incoming' }[]
+      signal: AbortSignal
+    }): Promise<LiveGraph>
+  }
 }
 
 const sources = new Map<string, LiveSources>()
@@ -106,6 +127,10 @@ export function liveSourcesOf(instance: string): LiveSources {
     identities: {
       kinds: (input) => read('identities', 'kinds', input),
       identities: (input) => read('identities', 'identities', input),
+    },
+    graph: {
+      count: (input) => read('graph', 'count', input),
+      around: (input) => read('graph', 'around', input),
     },
   }
   sources.set(instance, made)

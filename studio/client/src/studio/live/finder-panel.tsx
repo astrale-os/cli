@@ -6,8 +6,6 @@
  * a row opens its preview instead of being chosen.
  */
 
-import type { CSSProperties, MouseEvent, ReactNode } from 'react'
-
 import {
   Finder,
   FinderAddRule,
@@ -39,48 +37,155 @@ import {
   useFinder,
 } from '@astrale-os/ui/finder'
 import { formatFinderCount, formatFinderValue, initialsOf } from '@astrale-os/ui/finder'
-import { ArrowDown, ArrowUp, Box, ChevronRight, ListFilter, X } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  Box,
+  ChevronRight,
+  Columns3,
+  ListFilter,
+  Waypoints,
+  X,
+} from 'lucide-react'
+import {
+  createContext,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  useContext,
+  useState,
+} from 'react'
 
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 import { useLiveInstance } from '../project/use-project'
+import { type AroundNode, LiveGraphMode, showOnGraph } from './live-graph'
 import { liveSourcesOf } from './sources'
 
 const noop = () => {}
 
-/** Live's Query tab: the Finder over the instance Live is on, opened on the open Domain. */
-export function LiveQuery({ origin }: { origin: string }) {
-  const { name } = useLiveInstance()
-  if (!name) return <Note>Choose an instance for Live.</Note>
-  return <LiveFinder instance={name} origin={origin} />
+type QueryMode = 'graph' | 'finder'
+
+const MODE_KEY = 'astrale-studio.live-query-mode'
+
+/** The mode last chosen, on this browser: Graph until the Finder is chosen. */
+function rememberedMode(): QueryMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'finder' ? 'finder' : 'graph'
+  } catch {
+    return 'graph'
+  }
 }
 
-export function LiveFinder({ instance, origin }: { instance: string; origin?: string }) {
+const MODES = [
+  { value: 'graph', label: 'Graph', icon: Waypoints },
+  { value: 'finder', label: 'Finder', icon: Columns3 },
+] as const
+
+/**
+ * Live's Query tab, on the instance Live is on, in two modes: the Domain's Queries run and drawn
+ * as a graph (`./live-graph.tsx`), or the Finder exploring the instance's data from the open
+ * Domain. The mode last chosen is kept.
+ */
+export function LiveQuery({ domainId, origin }: { domainId: string; origin: string }) {
+  const { name } = useLiveInstance()
+  const [mode, setMode] = useState<QueryMode>(rememberedMode)
+  const choose = (next: QueryMode) => {
+    setMode(next)
+    try {
+      localStorage.setItem(MODE_KEY, next)
+    } catch {
+      // kept for the page only
+    }
+  }
+  if (!name) return <Note>Choose an instance for Live.</Note>
   return (
-    <Finder
-      // another instance is another graph: the Finder starts over on it
-      key={instance}
-      source={liveSourcesOf(instance).finder}
-      maximum={1}
-      {...(origin ? { defaultPlace: { domain: origin } } : {})}
-      onConfirm={noop}
-      onCancel={noop}
-      data-testid="live-finder"
-      className="@container/finder flex h-full min-h-0 min-w-0 flex-col bg-background text-[13px] text-foreground"
-    >
-      <Bar />
-      <div className="relative flex min-h-0 flex-1 border-t @max-2xl/finder:flex-col">
-        <DomainsColumn />
-        <ClassesColumn />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <RulesBar />
-          <NodesTable />
+    <div className="flex h-full min-h-0 flex-col" data-testid="live-query" data-mode={mode}>
+      <div className="flex h-10 shrink-0 items-center border-b px-2">
+        <div
+          role="radiogroup"
+          aria-label="How Query reads the instance"
+          className="inline-flex gap-0.5 rounded-md bg-muted/45 p-0.5"
+        >
+          {MODES.map(({ value, label, icon: Icon }) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={mode === value}
+              data-live-mode={value}
+              onClick={() => choose(value)}
+              className={cn(
+                'inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                mode === value
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden />
+              {label}
+            </button>
+          ))}
         </div>
-        <PreviewPanel />
       </div>
-    </Finder>
+      <div className="min-h-0 flex-1">
+        {mode === 'graph' ? (
+          <LiveGraphMode domainId={domainId} origin={origin} instance={name} />
+        ) : (
+          <LiveFinder
+            instance={name}
+            origin={origin}
+            onShow={(node) => {
+              showOnGraph(domainId, name, node)
+              choose('graph')
+            }}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Shows a Node of the Finder on the graph; absent where there is no graph to show it on. */
+const ShowContext = createContext<((node: AroundNode) => void) | undefined>(undefined)
+
+export function LiveFinder({
+  instance,
+  origin,
+  onShow,
+}: {
+  instance: string
+  origin?: string
+  onShow?: (node: AroundNode) => void
+}) {
+  return (
+    <ShowContext.Provider value={onShow}>
+      <Finder
+        // another instance is another graph: the Finder starts over on it
+        key={instance}
+        source={liveSourcesOf(instance).finder}
+        maximum={1}
+        {...(origin ? { defaultPlace: { domain: origin } } : {})}
+        onConfirm={noop}
+        onCancel={noop}
+        data-testid="live-finder"
+        className="@container/finder flex h-full min-h-0 min-w-0 flex-col bg-background text-[13px] text-foreground"
+      >
+        <Bar />
+        <div className="relative flex min-h-0 flex-1 border-t @max-2xl/finder:flex-col">
+          <DomainsColumn />
+          <ClassesColumn />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <RulesBar />
+            <NodesTable />
+          </div>
+          <PreviewPanel />
+        </div>
+      </Finder>
+    </ShowContext.Provider>
   )
 }
 
@@ -558,6 +663,7 @@ function PreviewPanel() {
 
 function PreviewDetail({ detail }: { detail: FinderNodeDetail }) {
   const finder = useFinder()
+  const show = useContext(ShowContext)
   const nodeClass = finder.classOf(detail.class)
   const properties = detail.properties.filter(
     (property) =>
@@ -581,6 +687,28 @@ function PreviewDetail({ detail }: { detail: FinderNodeDetail }) {
           </p>
           <p className="text-xs text-muted-foreground">{nodeClass?.name ?? detail.class}</p>
         </div>
+        {show && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Show on the graph"
+                data-testid="finder-show-on-graph"
+                className={iconButton}
+                onClick={() =>
+                  show({
+                    id: detail.id,
+                    class: detail.class,
+                    label: detail.name ?? nodeClass?.name ?? 'A Node',
+                  })
+                }
+              >
+                <Waypoints className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Show on the graph</TooltipContent>
+          </Tooltip>
+        )}
         <button
           type="button"
           aria-label="Close the preview"

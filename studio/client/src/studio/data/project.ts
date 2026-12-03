@@ -152,6 +152,8 @@ export interface DataSceneInput {
   readonly focus?: readonly string[]
   /** the paths of the dataset's identities */
   readonly identities?: ReadonlySet<string>
+  /** a Node's path is not written under its name: an instance's Node ids say nothing to a reader */
+  readonly pathless?: boolean
   /** the identity Access reads as: a Node's path, or the anyone choice */
   readonly as?: string
   /** what `as` may read, once every Node is decided */
@@ -340,8 +342,9 @@ export function projectData(model: DatasetModel, input: DataSceneInput): DataSce
         id: node.id,
         kind: 'node',
         shape: 'card',
-        label: node.label,
-        ...(node.label === path ? {} : { sublabel: path }),
+        // without a name, a pathless Node is called by its Class: its id says nothing to a reader
+        label: input.pathless && node.label === path ? cls.name : node.label,
+        ...(node.label === path || input.pathless ? {} : { sublabel: path }),
         group: cls.target,
         icon: cls.icon ? { svg: cls.icon } : { glyph: 'class' },
         // an identity wears its emblem whatever its Class is drawn as

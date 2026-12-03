@@ -44,10 +44,10 @@ interface HeldByClass {
  */
 function heldBy(
   bundle: StudioSchemaBundle,
-  model: DatasetModel,
+  tally: CountedClasses,
   drawn: ReadonlySet<string>,
 ): Map<string, HeldByClass> {
-  const domain = bundle.ir?.domain ?? model.origin
+  const domain = bundle.ir?.domain ?? tally.origin
   const held = new Map<string, HeldByClass>()
   const add = (target: string, nodes: number, through?: string) => {
     let known = held.get(target)
@@ -55,44 +55,78 @@ function heldBy(
     known.nodes += nodes
     if (through) known.through.push(through)
   }
-  for (const cls of model.classes) {
+  for (const cls of tally.classes) {
     if (drawn.has(cls.target)) {
-      add(cls.target, cls.nodes.length)
+      add(cls.target, cls.nodes)
       continue
     }
     const ancestor = ancestorsOf(bundle, { origin: cls.origin, kind: 'class', name: cls.name })
       .map((key) => parseClassRefKey(key))
       .map((ref) => (ref ? classTarget(ref, domain) : undefined))
       .find((target) => target !== undefined && drawn.has(target))
-    if (ancestor) add(ancestor, cls.nodes.length, cls.name)
+    if (ancestor) add(ancestor, cls.nodes, cls.name)
   }
   return held
 }
 
-function measuredNode(node: SceneNode, held: ReadonlyMap<string, HeldByClass>): SceneNode {
+/** How many Nodes each Class holds, wherever they are counted: a dataset, an instance. */
+export interface CountedClasses {
+  readonly origin: string
+  readonly classes: readonly {
+    readonly target: string
+    readonly origin: string
+    readonly name: string
+    readonly nodes: number
+  }[]
+}
+
+function measuredNode(
+  node: SceneNode,
+  held: ReadonlyMap<string, HeldByClass>,
+  holder: string,
+  missing: ReadonlySet<string>,
+): SceneNode {
   if (node.kind !== 'class' && node.kind !== 'imported class' && node.kind !== 'kernel class')
     return node
   const { nodes, through } = held.get(node.id) ?? { nodes: 0, through: [] }
   const as = through.length > 0 ? `, as ${through.join(', ')}` : ''
   const { rules: _rules, tallies: _tallies, ...rest } = node
+  if (missing.has(node.id))
+    return {
+      ...rest,
+      badges: [
+        {
+          label: `not on ${holder.replace(/^The /u, 'the ')}`,
+          tone: 'warning',
+          title: `${holder} does not declare this Class: what it runs predates it.`,
+        },
+      ],
+      absent: true,
+    }
   return {
     ...rest,
     counts: [{ label: nodes === 1 ? 'Node' : 'Nodes', value: nodes }],
     badges: [
       nodes === 0
-        ? { label: 'no Node', tone: 'muted', title: 'The dataset holds no Node of this Class.' }
+        ? { label: 'no Node', tone: 'muted', title: `${holder} holds no Node of this Class.` }
         : {
             label: `${counted(nodes)} ${nodes === 1 ? 'Node' : 'Nodes'}${as}`,
             tone: 'node',
-            title: `The dataset holds ${counted(nodes)} of this Class${as}.`,
+            title: `${holder} holds ${counted(nodes)} of this Class${as}.`,
           },
     ],
     ...(nodes === 0 ? { absent: true as const } : {}),
   }
 }
 
-function measuredLink(link: SceneLink, measure: Measure): SceneLink {
+function measuredLink(
+  link: SceneLink,
+  measure: Pick<Measure, 'relations'>,
+  missing: ReadonlySet<string>,
+): SceneLink {
   if (link.kind !== 'relationship') return link
+  if (missing.has(link.id))
+    return { ...link, name: link.name ?? link.label, dashed: true, tone: 'warning' }
   const relation = measure.relations.get(link.id)
   if (!relation) return link
   const broken = relation.ends?.some((end) => end.below > 0 || end.above > 0) ?? false
@@ -115,13 +149,40 @@ export function measuredScene(
   measure: Measure,
   key: string,
 ): Scene {
+  return countedScene(
+    bundle,
+    {
+      origin: model.origin,
+      classes: model.classes.map((cls) => ({
+        target: cls.target,
+        origin: cls.origin,
+        name: cls.name,
+        nodes: cls.nodes.length,
+      })),
+    },
+    measure,
+    key,
+  )
+}
+
+/** The Schema's Structure with what each Class and relationship holds, however it was counted. */
+export function countedScene(
+  bundle: StudioSchemaBundle,
+  tally: CountedClasses,
+  measure: Pick<Measure, 'relations'>,
+  key: string,
+  /** who holds the Nodes, as the cards say it */
+  holder = 'The dataset',
+  /** the Classes and relationships `holder` does not declare, by selection id */
+  missing: ReadonlySet<string> = new Set(),
+): Scene {
   const structure = projectStructure(bundle, {})
-  const held = heldBy(bundle, model, new Set(structure.nodes.map((node) => node.id)))
+  const held = heldBy(bundle, tally, new Set(structure.nodes.map((node) => node.id)))
   return {
     ...structure,
     key: `measure:${key}:${structure.key}`,
-    nodes: structure.nodes.map((node) => measuredNode(node, held)),
-    links: structure.links.map((link) => measuredLink(link, measure)),
+    nodes: structure.nodes.map((node) => measuredNode(node, held, holder, missing)),
+    links: structure.links.map((link) => measuredLink(link, measure, missing)),
     folded: [],
   }
 }

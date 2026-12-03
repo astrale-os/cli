@@ -1,6 +1,6 @@
 /**
- * Live, at the Project and the Domain levels: one button, grey while off, green and breathing while
- * on. Off is Build, the code in the folder; on, the Studio reads what one instance runs, as its root
+ * Live, at the Project and the Domain levels: one button, `Live` and grey while off, `Connected`
+ * with its icon green and breathing while on. Off is Build, the code in the folder; on, the Studio reads what one instance runs, as its root
  * or as someone it is viewed as. Beside it in Live, the selector says which instance and as whom.
  *
  * View as searches the instance's Identities (`../live/view-as.tsx`). Viewing an instance as anyone
@@ -82,26 +82,32 @@ export function LiveButton({ differs = false }: { differs?: boolean }) {
           <TooltipTrigger asChild>
             <button
               type="button"
-              aria-label="Live"
               aria-pressed={on}
               data-testid="live-button"
               data-live={on ? 'on' : 'off'}
-              {...(on ? { 'data-live-pulse': '' } : {})}
               onClick={toggleLive}
               className={cn(
-                'relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
-                on
-                  ? 'bg-success text-primary-foreground'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                'relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md pl-1.5 pr-2.5 text-[13px] transition-colors duration-200 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
+                on ? 'font-medium text-success' : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              <Radio className="h-4 w-4" aria-hidden />
+              {/* on air: the icon green and breathing; off, grey like its word */}
+              <span
+                {...(on ? { 'data-live-pulse': '' } : {})}
+                className={cn(
+                  'grid h-5 w-5 shrink-0 place-items-center rounded-full transition-colors duration-200',
+                  on && 'bg-success text-primary-foreground',
+                )}
+              >
+                <Radio className={on ? 'h-3 w-3' : 'h-4 w-4'} aria-hidden />
+              </span>
+              <span>{on ? 'Connected' : 'Live'}</span>
               {differs && (
                 <span
                   data-drift=""
                   role="img"
                   aria-label="The Draft differs from what is installed"
-                  className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-warning ring-2 ring-card"
+                  className="absolute left-5 top-1 h-1.5 w-1.5 rounded-full bg-warning ring-2 ring-card"
                 />
               )}
             </button>

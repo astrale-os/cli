@@ -613,7 +613,7 @@ export function App() {
               )
             ) : level === 'data' && scopedDomainId && live && dataTab === 'query' ? (
               // in Live, Query explores the instance's own data, from the open Domain
-              <LiveQuery origin={originOf(domains, scopedDomainId)} />
+              <LiveQuery domainId={scopedDomainId} origin={originOf(domains, scopedDomainId)} />
             ) : level === 'data' && scopedDomainId ? (
               <div className="flex h-full flex-col">
                 {/* the Data level lists a Domain's datasets from its sources; reading them

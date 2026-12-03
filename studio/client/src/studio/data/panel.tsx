@@ -114,6 +114,8 @@ export interface DataPanelProps {
   pinning?: Pinning
   /** under Scenarios: the Scenario steps that involve the Node or Edge selected */
   steps?: ReactNode
+  /** a Node's path is not shown: an instance's Node ids say nothing to a reader */
+  pathless?: boolean
   onSelect: (id: string | undefined) => void
   onLight: (verdict: string) => void
   onIdentity: (identity: string) => void
@@ -193,6 +195,19 @@ const pickIdOf = (model: DatasetModel, path: string) =>
   model.outside.has(path) ? outsideId(path) : nodeId(path)
 
 /** Properties as a small table: the name, then the value; a nested value's parts indented under it. */
+/**
+ * A drawing a property holds (`<svg …>`), as an image address: an SVG shown as an image runs no
+ * script, so it is encoded, never sanitized.
+ */
+function drawingOf(value: string): string | undefined {
+  if (!/^\s*<svg[\s>]/iu.test(value)) return undefined
+  const source = value.trim()
+  const rooted = /^<svg\b[^>]*\bxmlns\s*=/iu.test(source)
+    ? source
+    : source.replace(/^<svg\b/iu, '<svg xmlns="http://www.w3.org/2000/svg"')
+  return `data:image/svg+xml;utf8,${encodeURIComponent(rooted)}`
+}
+
 function PropertyTable({ lines }: { lines: readonly PropertyLine[] }) {
   if (lines.length === 0) return <Empty>No property is set.</Empty>
   return (
@@ -208,14 +223,20 @@ function PropertyTable({ lines }: { lines: readonly PropertyLine[] }) {
             >
               {line.label}
             </th>
-            <td
-              title={line.value.length > VALUE_SHOWN ? line.value : undefined}
-              className="break-words py-1.5 font-mono text-[12px] text-foreground/90"
-            >
-              {line.value.length > VALUE_SHOWN
-                ? `${line.value.slice(0, VALUE_SHOWN)}…`
-                : line.value}
-            </td>
+            {drawingOf(line.value) ? (
+              <td className="py-1.5">
+                <img src={drawingOf(line.value)} alt="" className="h-6 w-6 object-contain" />
+              </td>
+            ) : (
+              <td
+                title={line.value.length > VALUE_SHOWN ? line.value : undefined}
+                className="break-words py-1.5 font-mono text-[12px] text-foreground/90"
+              >
+                {line.value.length > VALUE_SHOWN
+                  ? `${line.value.slice(0, VALUE_SHOWN)}…`
+                  : line.value}
+              </td>
+            )}
           </tr>
         ))}
       </tbody>
@@ -618,9 +639,11 @@ function NodePage(props: DataPanelProps & { node: DataNode }) {
               <span className="text-muted-foreground"> · an identity</span>
             )}
           </Fact>
-          <Fact label="Path">
-            <span className="break-all font-mono text-[12px]">{node.path}</span>
-          </Fact>
+          {!props.pathless && (
+            <Fact label="Path">
+              <span className="break-all font-mono text-[12px]">{node.path}</span>
+            </Fact>
+          )}
           {node.variables.length > 0 && <Fact label="Named">{node.variables.join(', ')}</Fact>}
         </div>
       </Title>

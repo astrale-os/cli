@@ -16,7 +16,7 @@ import {
   type KernelClient,
 } from '@astrale-os/shell'
 
-import type { LiveAnswer, LiveCall } from '../../shared/contracts/live'
+import type { LiveAnswer, LiveCall, LiveQueryResult } from '../../shared/contracts/live'
 import type { RootAccess } from '../../shared/contracts/workspace'
 
 import { withClientSession } from '../../../src/connection'
@@ -24,6 +24,7 @@ import { lookupManagedInstance } from '../../../src/connection/session'
 import { resolveConnectionTarget } from '../../../src/connection/target'
 import { readConfig } from '../../../src/lib/config'
 import { LIVE_METHODS } from '../../shared/contracts/live'
+import { aroundOf, countOf, type GraphClient, runLiveQuery } from './live-query'
 import { rootAccessOf } from './root'
 
 /** A session left unread this long is closed. */
@@ -34,6 +35,13 @@ const TARGET_MS = 60_000
 interface Lease {
   readonly finder: GraphFinderSource
   readonly identities: DisposableGraphIdentitySource
+  /** the graph's own counts, one Query count each */
+  readonly graph: {
+    count(input: Record<string, unknown>): Promise<unknown>
+    around(input: Record<string, unknown>): Promise<unknown>
+  }
+  /** the session's graph, for a Domain's Query to read through */
+  readonly client: GraphClient
   touch(): void
   close(): void
 }
@@ -86,7 +94,42 @@ function open(instance: string, identity: string): { lease: Promise<Lease>; ende
         timer = setTimeout(close, IDLE_MS)
       }
       touch()
-      opened({ finder: createGraphFinderSource(kernel), identities, touch, close })
+      const client = context.graph as unknown as GraphClient
+      opened({
+        finder: createGraphFinderSource(kernel),
+        identities,
+        graph: {
+          count: ({ nodes, edges, upTo, signal }) =>
+            countOf(
+              client,
+              {
+                ...(Array.isArray(nodes) ? { nodes: nodes as string[] } : {}),
+                ...(Array.isArray(edges) ? { edges: edges as string[] } : {}),
+              },
+              typeof upTo === 'number' ? upTo : 10_000,
+              signal as AbortSignal,
+            ),
+          around: ({ id, origin, steps, signal }) =>
+            aroundOf(
+              client,
+              {
+                id: String(id),
+                origin: String(origin ?? ''),
+                steps: (Array.isArray(steps) ? steps : []).flatMap((step) => {
+                  const { via, direction } = (step ?? {}) as Record<string, unknown>
+                  return typeof via === 'string' &&
+                    (direction === 'outgoing' || direction === 'incoming')
+                    ? [{ via, direction }]
+                    : []
+                }),
+              },
+              signal as AbortSignal,
+            ),
+        },
+        client,
+        touch,
+        close,
+      })
     })
   })
   // a session that never opened refuses the lease with its reason
@@ -108,28 +151,33 @@ function leaseOf(instance: string, identity: string): Promise<Lease> {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
+/** The instance's root lease, or why there is none. */
+async function rootLease(instance: string): Promise<Lease | { refused: string }> {
+  let root: RootAccess
+  try {
+    root = await rootOf(instance)
+  } catch (error) {
+    return { refused: message(error) }
+  }
+  if (root.status === 'none') return { refused: 'You hold no root identity on this instance.' }
+  if (root.status === 'unproven') return { refused: root.reason }
+  try {
+    const lease = await leaseOf(instance, root.identity)
+    lease.touch()
+    return lease
+  } catch (error) {
+    return { refused: message(error) }
+  }
+}
+
 /** Run each read as the instance's root; each answers apart, so one refusal leaves the others. */
 export async function liveRead(
   instance: string,
   calls: readonly LiveCall[],
   signal: AbortSignal,
 ): Promise<LiveAnswer[]> {
-  const refuse = (error: string) => calls.map((): LiveAnswer => ({ ok: false, error }))
-  let root: RootAccess
-  try {
-    root = await rootOf(instance)
-  } catch (error) {
-    return refuse(message(error))
-  }
-  if (root.status === 'none') return refuse('You hold no root identity on this instance.')
-  if (root.status === 'unproven') return refuse(root.reason)
-  let lease: Lease
-  try {
-    lease = await leaseOf(instance, root.identity)
-  } catch (error) {
-    return refuse(message(error))
-  }
-  lease.touch()
+  const lease = await rootLease(instance)
+  if ('refused' in lease) return calls.map((): LiveAnswer => ({ ok: false, error: lease.refused }))
   return Promise.all(
     calls.map(async (call): Promise<LiveAnswer> => {
       const allowed: readonly string[] = LIVE_METHODS[call.source]
@@ -145,4 +193,22 @@ export async function liveRead(
       }
     }),
   )
+}
+
+/** A Domain's Query, from the Domain's own module, run on `instance` as its root. */
+export async function liveQuery(input: {
+  readonly instance: string
+  readonly root: string
+  readonly schema: string
+  readonly origin: string
+  readonly file: string
+  readonly exported: string
+  readonly value: unknown
+  readonly signal: AbortSignal
+}): Promise<LiveQueryResult> {
+  const lease = await rootLease(input.instance)
+  if ('refused' in lease) return { ok: false, kind: 'refused', error: lease.refused }
+  const result = await runLiveQuery({ ...input, graph: lease.client })
+  lease.touch()
+  return result
 }
