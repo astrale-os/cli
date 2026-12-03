@@ -17,7 +17,7 @@ test('what slides under a still pointer is not pointed at: the old focus lights 
   // The reader clicks a row: the pointer came to rest on it.
   expect(watch.pointed(120, 248)).toBe(true)
   watch.moved(120, 248)
-  // The camera glides to frame the new focus, or the Index reflows as it filters: another
+  // The camera glides to frame the new focus, or the Index reflows as a group shuts: another
   // element reports the pointer over it, at the very pixel the pointer rests on.
   expect(watch.pointed(120, 248)).toBe(false)
   expect(watch.pointed(120, 248)).toBe(false)

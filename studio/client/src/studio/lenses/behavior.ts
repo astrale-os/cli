@@ -47,6 +47,8 @@ import { callableOutputSchema, nodePathsIn } from '@shared/contracts/schema'
 import { publicationOf } from '@shared/contracts/versions'
 import { classRefKey, type IrClassRef } from '@shared/schema/identity'
 
+import { FUNCTION_KIND_WORDS, type FunctionKind, functionKindOf } from '@/lib/callable'
+
 import type {
   LensOption,
   LensOptions,
@@ -112,9 +114,6 @@ const BANDS = [
 
 /** A function of another Domain, as the Index and the canvas name its kind. */
 const FOREIGN_KIND = 'foreign function'
-const KIND_WORDS: Scene['kindWords'] = {
-  [FOREIGN_KIND]: { one: 'In another Domain', many: 'In other Domains' },
-}
 /** The box of another Domain's functions this one calls. */
 const foreignGroup = (origin: string) => `domain.${origin}`
 
@@ -193,6 +192,10 @@ export interface FunctionModel {
   owner?: string
   module: string
   link?: HandlerLink
+  /** undefined where nothing tells (`functionKindOf`) */
+  kind?: FunctionKind
+  /** its contract declares a schedule that starts it */
+  scheduled: boolean
   abstract: boolean
   /** the mutations its handler reaches, by selection id, in the handler's order */
   mutations: string[]
@@ -248,6 +251,8 @@ export interface ForeignFunction {
   /** the Class it is declared on */
   owner: IrClassRef
   method: string
+  kind?: FunctionKind
+  scheduled: boolean
 }
 
 const WRITES: ReadonlySet<DefinitionEffect['kind']> = new Set([
@@ -524,6 +529,7 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
         ? moduleOfMember(bundle, member?.type === 'edge' ? 'edge' : 'class', owner, SCHEMA_DIR)
         : moduleOfMember(bundle, 'function', name, SCHEMA_DIR),
       ...(link ? { link } : {}),
+      ...kindOf(declared, link),
       abstract,
       mutations: used,
       reads: [...reads].sort(),
@@ -570,7 +576,9 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
   for (const fn of functions) {
     for (const id of fn.callees) {
       const called = foreignCallableOf(id.slice('function.'.length))
-      if (called) foreign.set(id, { id, owner: called.ref, method: called.method })
+      if (!called) continue
+      const declared = resolveClass(bundle, called.ref)?.methods[called.method]
+      foreign.set(id, { id, owner: called.ref, method: called.method, ...kindOf(declared) })
     }
   }
 
@@ -646,9 +654,28 @@ const className = (model: BehaviorModel, id: string) => {
 
 const functionsWord = (count: number) => `${count} ${count === 1 ? 'function' : 'functions'}`
 
+/** A callable's kind, and whether a schedule starts it. */
+function kindOf(
+  declared: IrCallable | undefined,
+  link?: HandlerLink,
+): Pick<FunctionModel, 'kind' | 'scheduled'> {
+  const kind = functionKindOf(declared, link)
+  return { ...(kind ? { kind } : {}), scheduled: declared?.scheduled === true }
+}
+
+/** The marks around a function's name: its kind before it, a clock after it when a schedule starts it. */
+function kindMarks({
+  kind,
+  scheduled,
+}: Pick<FunctionModel, 'kind' | 'scheduled'>): Pick<SceneNode, 'icon' | 'nameMark'> {
+  return {
+    icon: { glyph: kind ?? 'function', title: kind ? FUNCTION_KIND_WORDS[kind] : 'Function' },
+    ...(scheduled ? { nameMark: { glyph: 'schedule', title: 'Scheduled' } } : {}),
+  }
+}
+
 function functionBadges(fn: FunctionModel): SceneBadge[] {
   const badges: SceneBadge[] = []
-  if (fn.link?.kind === 'workflow') badges.push({ label: 'workflow', tone: 'fn' })
   if (fn.abstract) badges.push({ label: 'abstract' })
   if (fn.link && !fn.link.implemented) badges.push({ label: 'not implemented' })
   if (fn.gaps.length > 0)
@@ -790,8 +817,8 @@ const UNUSED = 'no function uses it'
 
 /**
  * What the Behavior Index lists: the functions by module and the Integrations they reach, as
- * the canvas draws them, and every mutation a function uses, behind its kind chip — selected,
- * one is drawn between its functions and what it changes, as the `mutations` option draws it.
+ * the canvas draws them, and the mutations in a group listed shut — selected, one is drawn
+ * between its functions and what it changes, as the `mutations` option draws it.
  * Classes are not listed: what a function changes is read from it.
  */
 function behaviorIndex(
@@ -802,17 +829,14 @@ function behaviorIndex(
   const entry = (node: SceneNode, group: string | undefined): SceneEntry => ({
     id: node.id,
     ...(node.anchor ? { anchor: node.anchor } : {}),
-    kind: node.kind,
     label: node.label,
     ...(node.sublabel ? { sublabel: node.sublabel } : {}),
     ...(group ? { group } : {}),
     ...(node.tone ? { tone: node.tone } : {}),
     ...(node.icon ? { icon: node.icon } : {}),
-    ...(node.keywords ? { keywords: node.keywords } : {}),
+    ...(node.nameMark ? { nameMark: node.nameMark } : {}),
   })
-  const users = new Map<string, string[]>()
-  for (const fn of model.functions)
-    for (const id of fn.mutations) users.set(id, [...(users.get(id) ?? []), fn.key])
+  const used = new Set(model.functions.flatMap((fn) => fn.mutations))
   const mutations = [...model.mutations.values()].sort((left, right) =>
     left.label.localeCompare(right.label),
   )
@@ -833,9 +857,8 @@ function behaviorIndex(
         const verbs = [...new Set(mutation.changes.map((change) => VERB_WORDS[change.verb]))]
         return {
           id: mutation.id,
-          kind: 'mutation',
           label: mutation.label,
-          ...(users.has(mutation.id)
+          ...(used.has(mutation.id)
             ? verbs.length > 0
               ? { sublabel: verbs.join(' · ') }
               : {}
@@ -843,11 +866,10 @@ function behaviorIndex(
           group: MUTATIONS_GROUP,
           tone: 'fn' as const,
           icon: { glyph: 'mutation' as const },
-          keywords: [mutation.definition.id, ...(users.get(mutation.id) ?? [])],
         }
       }),
     ],
-    hiddenKinds: ['mutation'],
+    shut: [MUTATIONS_GROUP],
   }
 }
 
@@ -1071,7 +1093,7 @@ export function projectBehavior(
       label: fn.label,
       ...(fn.owner ? { sublabel: fn.owner } : {}),
       group: `module.${fn.module}`,
-      icon: { glyph: 'function' },
+      ...kindMarks(fn),
       tone: 'fn',
       counts: fn.mutations.length > 0 ? [{ label: 'mutations', value: fn.mutations.length }] : [],
       badges: functionBadges(fn),
@@ -1081,11 +1103,6 @@ export function projectBehavior(
         fn.callees.filter((callee) => functionIds.has(callee) || model.foreign.has(callee)),
       ),
       rows,
-      keywords: [
-        ...(fn.owner ? [fn.owner] : []),
-        ...fn.mutations.map((id) => mutations.get(id)!.label),
-        ...fn.calls,
-      ],
     }
   })
 
@@ -1105,7 +1122,6 @@ export function projectBehavior(
       icon: { glyph: 'mutation' },
       tone: unused.has(id) ? 'muted' : 'fn',
       signs: preconditionSigns(mutation),
-      keywords: [mutation.definition.id],
     })
   }
 
@@ -1219,10 +1235,6 @@ export function projectBehavior(
             }),
           }
         : {}),
-      keywords: [
-        ...(integration?.id ? [integration.id] : []),
-        ...(operations?.map((o) => o.name) ?? []),
-      ],
     })
   }
 
@@ -1244,7 +1256,7 @@ export function projectBehavior(
       label: called.method,
       sublabel: called.owner.name,
       group: foreignGroup(called.owner.origin),
-      icon: { glyph: 'function' },
+      ...kindMarks(called),
       tone: 'muted',
       counts: [],
       signs: [
@@ -1255,7 +1267,6 @@ export function projectBehavior(
           title: `${functionsWord(by)} of this Domain ${by === 1 ? 'calls' : 'call'} it`,
         },
       ],
-      keywords: [called.owner.name, domainName(called.owner.origin), called.owner.origin],
     })
   }
 
@@ -1320,7 +1331,6 @@ export function projectBehavior(
     trunkLabel: 'labels',
     lines: 'ribbons',
     bands: BANDS,
-    kindWords: KIND_WORDS,
     index: behaviorIndex(model, nodes, groups),
     ...(nodes.length === 0
       ? { empty: 'The Schema declares no function: nothing here runs or changes the graph.' }

@@ -316,6 +316,18 @@ body[data-target-mode] .scene-canvas * {
   font-family: var(--font-mono);
   font-size: 11.5px;
 }
+.scene-box-row-icon {
+  width: 12px;
+  height: 12px;
+  margin-right: -2px;
+  color: color-mix(in oklch, var(--box-mark) 80%, var(--color-muted-foreground));
+}
+.scene-box-row-name-mark {
+  width: 11px;
+  height: 11px;
+  margin-left: -4px;
+  color: var(--color-muted-foreground);
+}
 .scene-box-row-label {
   min-width: 0;
   overflow: hidden;

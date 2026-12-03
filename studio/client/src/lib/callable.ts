@@ -1,4 +1,10 @@
-import type { HandlerLink, IrCallableAuth, IrFunction, IrMethod } from '@shared/contracts/schema'
+import type {
+  HandlerLink,
+  IrCallable,
+  IrCallableAuth,
+  IrFunction,
+  IrMethod,
+} from '@shared/contracts/schema'
 
 import { Globe, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react'
 
@@ -24,6 +30,26 @@ export function handlerLinkFor(
   return links.find(
     (link) => link.owner === owner && link.method === method && link.ownerKind === ownerKind,
   )
+}
+
+/** What implements a callable: an Action runs within its call, a Workflow step by step after it. */
+export type FunctionKind = HandlerLink['kind']
+
+export const FUNCTION_KIND_WORDS: Record<FunctionKind, string> = {
+  action: 'Action',
+  workflow: 'Workflow',
+}
+
+/**
+ * A callable's kind: a Workflow where its contract is durable, which no Action implements; else
+ * what its handler is defined as. Undefined where nothing tells: no handler is read for it (it is
+ * abstract, another Domain's, or a Publication's), and its contract fits either.
+ */
+export function functionKindOf(
+  declared: Pick<IrCallable, 'durable'> | undefined,
+  link: Pick<HandlerLink, 'kind'> | undefined,
+): FunctionKind | undefined {
+  return declared?.durable ? 'workflow' : link?.kind
 }
 
 /** Derive the display verdict only from the canonical callable contract. */

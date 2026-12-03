@@ -86,6 +86,11 @@
   background: color-mix(in oklch, var(--mark-tone) 14%, transparent);
   color: var(--mark-tone);
 }
+/* the column of an operation a row does not decide */
+.op-mark-none {
+  flex: none;
+  width: 14px;
+}
 .op-mark svg {
   width: 70%;
   height: 70%;

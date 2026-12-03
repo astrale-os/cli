@@ -26,6 +26,7 @@ import type { IrClassRef } from '@shared/schema/identity'
 import { nodePathsIn } from '@shared/contracts/schema'
 import { classRefKey } from '@shared/schema/identity'
 
+import { type FunctionKind, functionKindOf } from '@/lib/callable'
 import { describe, fieldChildren } from '@/lib/value-type'
 
 import type { Lifetime } from '../lenses/lifetimes'
@@ -67,7 +68,7 @@ export interface CallableLink {
   readonly key: string
   /** the Domain that declares it, when another one does, and the name it is read by there */
   readonly foreign?: { readonly origin: string; readonly domain: string; readonly name: string }
-  readonly kind?: 'action' | 'workflow'
+  readonly kind?: FunctionKind
 }
 
 /** A mutation or query named on the page. */
@@ -293,7 +294,12 @@ export interface FunctionBehavior {
   readonly key: string
   /** whether the bundle holds the handler sources what it does is read from (`readsHandlers`) */
   readonly handlers: boolean
-  readonly flavor?: 'action' | 'workflow'
+  /** what its handler is defined as, undefined when none is linked */
+  readonly flavor?: FunctionKind
+  /** its kind, undefined where nothing tells (`functionKindOf`): its contract may tell it alone */
+  readonly runsAs?: FunctionKind
+  /** its contract declares a schedule that starts it */
+  readonly scheduled: boolean
   readonly static: boolean
   readonly abstract: boolean
   /** false for a stub (`todo()`), undefined when no handler is linked */
@@ -358,7 +364,8 @@ export type Behavior = ClassBehavior | FunctionBehavior | DefinitionBehavior | I
 // ── the overlay, indexed once per bundle ──
 
 interface Index {
-  readonly callables: ReadonlyMap<string, CallableLink>
+  /** a callable as the page names it, by its key */
+  readonly callable: (key: string) => CallableLink
   readonly links: ReadonlyMap<string, HandlerLink>
   readonly definitions: ReadonlyMap<string, DefinitionLink>
   /** definition id → callable keys whose handlers reach it */
@@ -372,11 +379,11 @@ function indexOf(bundle: StudioSchemaBundle): Index {
   let index = indexes.get(bundle)
   if (index === undefined) {
     const { handlerLinks, definitions } = bundle.overlay
+    const links = new Map(handlerLinks.map((link) => [callableKeyOf(link), link]))
     index = {
-      callables: new Map(
-        handlerLinks.map((link) => [callableKeyOf(link), callableOf(callableKeyOf(link), link)]),
-      ),
-      links: new Map(handlerLinks.map((link) => [callableKeyOf(link), link])),
+      callable: (key) =>
+        callableOf(key, functionKindOf(declaredCallable(bundle, key), links.get(key))),
+      links,
       definitions: new Map(definitions.map((definition) => [definition.id, definition])),
       users: reachUsers(handlerLinks, (link) => link.definitions),
       callers: reachUsers(handlerLinks, (link) => link.calls),
@@ -386,12 +393,22 @@ function indexOf(bundle: StudioSchemaBundle): Index {
   return index
 }
 
-function callableOf(key: string, link: HandlerLink | undefined): CallableLink {
+/** What a callable's Schema declares of it, this Domain's or another's. */
+function declaredCallable(bundle: StudioSchemaBundle, key: string): IrCallable | undefined {
+  const foreign = foreignCallableOf(key)
+  if (foreign !== undefined) return resolveClass(bundle, foreign.ref)?.methods[foreign.method]
+  const dot = key.lastIndexOf('.')
+  return dot < 0
+    ? bundle.ir?.functions[key]
+    : bundle.ir?.classes[key.slice(0, dot)]?.methods[key.slice(dot + 1)]
+}
+
+function callableOf(key: string, kind: FunctionKind | undefined): CallableLink {
   const foreign = foreignCallableOf(key)
   return {
     target: callableTargetOf(key),
     key,
-    ...(link === undefined ? {} : { kind: link.kind }),
+    ...(kind === undefined ? {} : { kind }),
     ...(foreign === undefined
       ? {}
       : {
@@ -403,9 +420,6 @@ function callableOf(key: string, link: HandlerLink | undefined): CallableLink {
         }),
   }
 }
-
-const callable = (index: Index, key: string) =>
-  index.callables.get(key) ?? callableOf(key, undefined)
 
 const definitionRef = (definition: Pick<DefinitionLink, 'kind' | 'id'>): DefinitionRef => ({
   target: definitionTarget(definition),
@@ -602,12 +616,12 @@ function classBehavior(bundle: StudioSchemaBundle, ref: IrClassRef, terms: Terms
     readers: [...readers]
       .filter((key) => !changers.has(key))
       .sort()
-      .map((key) => callable(index, key)),
+      .map((key) => index.callable(key)),
     untold,
     methods: methodsOf(bundle, ref, index),
     functions: Object.entries(bundle.ir?.functions ?? {})
       .filter(([, fn]) => nodePathsIn(fn.input).some((each) => classRefKey(each) === self))
-      .map(([name]) => callable(index, name))
+      .map(([name]) => index.callable(name))
       .sort(byKey),
   }
 }
@@ -623,7 +637,7 @@ function methodsOf(bundle: StudioSchemaBundle, ref: IrClassRef, index: Index): M
     method: IrMethod,
     from?: ClassLink,
   ): MethodLine => ({
-    fn: callable(index, `${owner.name}.${name}`),
+    fn: index.callable(`${owner.name}.${name}`),
     name,
     static: method.static,
     abstract: method.abstract,
@@ -668,7 +682,7 @@ interface Move {
 
 function changeBy(index: Index, key: string, entry: Changing): ChangeBy {
   return {
-    fn: callable(index, key),
+    fn: index.callable(key),
     definitions: [...entry.definitions.values()]
       .filter((each) => each.sure || !entry.sure)
       .map((each) => each.ref),
@@ -702,7 +716,7 @@ function lifecyclesOf(
   const structure = structureOf(bundle, ref)
   if (structure === undefined) return []
   const keys = (found: readonly Move[]) =>
-    [...new Set(found.flatMap((move) => move.users))].sort().map((key) => callable(index, key))
+    [...new Set(found.flatMap((move) => move.users))].sort().map((key) => index.callable(key))
   return structure.properties.flatMap((property) => {
     if (property.state === undefined) return []
     const machine: StateMachine = property.state
@@ -720,7 +734,7 @@ function lifecyclesOf(
       for (const move of written)
         if (!move.sure && move.through !== undefined)
           for (const key of move.users)
-            if (!sure.has(key)) base.set(key, { fn: callable(index, key), through: move.through })
+            if (!sure.has(key)) base.set(key, { fn: index.callable(key), through: move.through })
       return {
         ...step,
         by,
@@ -736,7 +750,7 @@ function lifecyclesOf(
         ...(machine.initial === undefined ? {} : { initial: machine.initial }),
         states: machine.states,
         steps,
-        loose: looseOf(steps, own, (key) => callable(index, key)),
+        loose: looseOf(steps, own, (key) => index.callable(key)),
         untold: keys(own.filter((move) => move.effect.event === undefined)),
       },
     ]
@@ -853,11 +867,14 @@ function functionBehavior(
         ? link.wiringLine
         : span?.startLine
   const description = span?.doc ?? declared.description
+  const runsAs = functionKindOf(declared, link)
   return {
     kind: 'function',
     key: target.key,
     handlers: readsHandlers(bundle),
     ...(link === undefined ? {} : { flavor: link.kind, implemented: link.implemented }),
+    ...(runsAs === undefined ? {} : { runsAs }),
+    scheduled: declared.scheduled === true,
     ...(link?.unlinked === true ? { unlinked: true } : {}),
     kernelCalls: link?.kernelCalls ?? [],
     static: target.static,
@@ -898,13 +915,13 @@ function functionBehavior(
     }),
     // its own Domain's first, then what it calls in other Domains
     calls: (link?.calls ?? [])
-      .map((key) => callable(index, key))
+      .map((key) => index.callable(key))
       .sort(
         (left, right) =>
           Number(left.foreign !== undefined) - Number(right.foreign !== undefined) ||
           byKey(left, right),
       ),
-    calledBy: (index.callers.get(target.key) ?? []).map((key) => callable(index, key)),
+    calledBy: (index.callers.get(target.key) ?? []).map((key) => index.callable(key)),
     untold: [...(link?.integrationGaps ?? []), ...steps.flatMap((step) => step.gaps)],
     ...(file === undefined ? {} : { source: { file, ...(line === undefined ? {} : { line }) } }),
   }
@@ -1022,7 +1039,7 @@ function definitionBehavior(
       .map((name) => effectClass(bundle.ir?.domain ?? '', name))
       .filter((ref) => resolveClass(bundle, ref) !== undefined)
       .map((ref) => classLink(bundle, ref)),
-    usedBy: (index.users.get(definition.id) ?? []).map((key) => callable(index, key)),
+    usedBy: (index.users.get(definition.id) ?? []).map((key) => index.callable(key)),
     source: { file: definition.file, line: definition.line },
   }
 }
@@ -1195,12 +1212,12 @@ function integrationBehavior(bundle: StudioSchemaBundle, key: string): Integrati
         replay,
         ...(label === undefined ? {} : { label }),
         ...(meaning === undefined ? {} : { meaning }),
-        users: (users.get(`${prefix}${name}`) ?? []).map((each) => callable(index, each)),
+        users: (users.get(`${prefix}${name}`) ?? []).map((each) => index.callable(each)),
       }
     }),
     untold: bundle.overlay.handlerLinks
       .filter((link) => (link.integrationGaps?.length ?? 0) > 0)
-      .map((link) => callable(index, callableKeyOf(link)))
+      .map((link) => index.callable(callableKeyOf(link)))
       .sort(byKey),
     ...(integration.file === undefined
       ? {}

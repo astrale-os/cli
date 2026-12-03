@@ -4,45 +4,36 @@
  * its collapsed modules — so pointing at a row points at the card, and the reverse.
  *
  * Keyboard: ↑/↓ move between rows, ← / → close and open a module (or step to its header),
- * Enter selects; from the search field ↓ enters the list and Enter selects the first match.
+ * Enter selects.
  *
  * On a canvas of several Domains each Domain is a row of its own, which opens and shuts in the
  * Index alone: the canvas draws every area it lists.
  *
- * The filter filters the canvas too: what it leaves out steps back there (`onFilter`). Every
- * entry is told apart at the rail's width, its count in view (`linesApart`).
+ * Every entry is told apart at the rail's width (`linesApart`).
  */
 
-import { ChevronDown, ChevronRight, PanelLeftClose, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, PanelLeftClose } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
-import type { Scene } from '../scene/types'
+import type { RuleOp, Scene } from '../scene/types'
 
 import { moduleTint } from '../../schema-studio/palette'
 import { SchemaIcon } from '../../schema-studio/schema-icon'
 import { ModulesSidebar, useRailCollapse } from '../../schema-studio/sidebar'
 import { commentTarget } from '../canvas/comment-target'
-import { GLYPHS } from '../canvas/glyphs'
-import { EmblemMark } from '../canvas/parts'
+import { EmblemMark, GlyphMark } from '../canvas/parts'
 import { pointing } from '../canvas/pointer'
 import { useCanvas } from '../canvas/store'
 import { TONE_TEXT } from '../canvas/tones'
 import { DATA_ACCENT, DATA_GLYPH } from '../data/accent'
 import { DomainIcon } from '../domain-icon'
-import { OpMarks } from '../rules/rule-mark'
+import { columnsFrom, opColumns, OpMarks } from '../rules/rule-mark'
 import { linesApart, measureIn } from './label-lines'
-import {
-  type IndexAreaRow,
-  type IndexItemRow,
-  type IndexRow,
-  indexKinds,
-  indexRows,
-  kindLabel,
-} from './model'
+import { type IndexAreaRow, type IndexItemRow, type IndexRow, indexRows } from './model'
 
 export interface IndexRailProps {
   scene: Scene | undefined
@@ -52,8 +43,6 @@ export interface IndexRailProps {
   onToggleGroup: (group: string) => void
   onSelect: (id: string) => void
   onClearSelection: () => void
-  /** the entries the filter keeps while it filters, else null: the canvas steps the rest back */
-  onFilter?: (ids: readonly string[] | null) => void
   /** it lists a dataset: its header wears the Data level's glyph and accent */
   dataLevel?: boolean
 }
@@ -69,7 +58,19 @@ const ROW_CHROME = {
   end: 8,
   mark: 14,
   markGap: 2,
+  /** the mark right after a name (`SceneNode.nameMark`) and the gap before it */
+  nameMark: 12,
+  nameMarkGap: 4,
 } as const
+
+/** How a row's name fits the rail: its lines, and whether its detail has room after them. */
+interface NameFit {
+  lines: readonly string[]
+  detail: boolean
+}
+
+/** A row's whole name: the word that links it to its group's, then its own. */
+const nameOf = (row: IndexItemRow) => (row.lead ? `${row.lead} ${row.label}` : row.label)
 
 export function IndexRail({
   scene,
@@ -79,19 +80,8 @@ export function IndexRail({
   onToggleGroup,
   onSelect,
   onClearSelection,
-  onFilter,
   dataLevel = false,
 }: IndexRailProps) {
-  const [query, setQuery] = useState('')
-  // The kinds whose chip was pressed: shown when the Scene lists them behind it, else hidden.
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
-  const hidden = useMemo(() => {
-    const off = new Set(scene?.index?.hiddenKinds ?? [])
-    const result = new Set<string>()
-    for (const kind of new Set([...off, ...toggled]))
-      if (off.has(kind) !== toggled.has(kind)) result.add(kind)
-    return result as ReadonlySet<string>
-  }, [scene, toggled])
   const hovered = useCanvas((state) => state.hovered)
   const setHovered = useCanvas((state) => state.setHovered)
   const listRef = useRef<HTMLDivElement>(null)
@@ -111,23 +101,7 @@ export function IndexRail({
   const toggle = (row: IndexRow) =>
     row.type === 'area' ? toggleArea(row.id) : onToggleGroup(row.id)
 
-  const kinds = useMemo(() => (scene ? indexKinds(scene) : []), [scene])
-  const rows = useMemo(
-    () => (scene ? indexRows(scene, { query, hidden }, shut) : []),
-    [hidden, query, scene, shut],
-  )
-  // What the filter keeps, whatever is collapsed or hidden in the list, steps forward on the canvas.
-  const kept = useMemo(
-    () =>
-      scene && query.trim()
-        ? indexRows(scene, { query, hidden: new Set() }, new Set())
-            .filter((row) => row.type === 'item')
-            .map((row) => row.id)
-        : null,
-    [query, scene],
-  )
-  useEffect(() => onFilter?.(kept), [kept, onFilter])
-  useEffect(() => () => onFilter?.(null), [onFilter])
+  const rows = useMemo(() => (scene ? indexRows(scene, shut) : []), [scene, shut])
 
   // Each name in the room its row leaves it at the rail's width.
   const [width, setWidth] = useState(0)
@@ -138,41 +112,60 @@ export function IndexRail({
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  const lines = useMemo(() => {
+  const columns = useMemo(
+    () => opColumns(rows.map((row) => (row.type === 'item' ? (row.ops ?? []) : []))),
+    [rows],
+  )
+  const fits = useMemo(() => {
     const element = listRef.current
     const items = rows.filter((row): row is IndexItemRow => row.type === 'item')
-    if (!element || width === 0) return new Map<string, string[]>()
+    if (!element || width === 0) return new Map<string, NameFit>()
     const name = measureIn(element, 12.5)
-    const count = measureIn(element, 11)
-    const fitted = linesApart(
-      items.map((row) => {
-        // A count keeps its width; a keyword the filter matched, or a sublabel, gives way to
-        // the name.
-        const marks = (row.ops?.length ?? 0) + (row.emblem ? 1 : 0)
-        const room =
-          width -
-          (row.group ? ROW_CHROME.grouped : ROW_CHROME.loose) -
-          (row.area ? ROW_CHROME.area : 0) -
-          ROW_CHROME.glyph -
-          ROW_CHROME.gap -
-          ROW_CHROME.end -
-          (marks > 0
-            ? marks * ROW_CHROME.mark + (marks - 1) * ROW_CHROME.markGap + ROW_CHROME.gap
-            : 0)
-        const beside = Math.min(
-          row.matched ? count(`· ${row.matched}`) : row.sublabel ? count(row.sublabel) : 0,
-          room * 0.4,
-        )
-        return { name: row.label, room: room - (beside > 0 ? beside + ROW_CHROME.gap : 0) }
-      }),
-      name,
+    const beside = measureIn(element, 11)
+    const placed = items.map((row) => {
+      const marks =
+        (row.ops?.length ? columnsFrom(columns, row.ops).length : 0) + (row.emblem ? 1 : 0)
+      const room =
+        width -
+        (row.group ? ROW_CHROME.grouped : ROW_CHROME.loose) -
+        (row.area ? ROW_CHROME.area : 0) -
+        ROW_CHROME.glyph -
+        ROW_CHROME.gap -
+        ROW_CHROME.end -
+        (row.nameMark ? ROW_CHROME.nameMarkGap + ROW_CHROME.nameMark : 0) -
+        (marks > 0
+          ? marks * ROW_CHROME.mark + (marks - 1) * ROW_CHROME.markGap + ROW_CHROME.gap
+          : 0)
+      // a sublabel gives way to the name
+      const sublabel = row.sublabel ? Math.min(beside(row.sublabel), room * 0.4) : 0
+      return {
+        name: nameOf(row),
+        room: room - (sublabel > 0 ? sublabel + ROW_CHROME.gap : 0),
+      }
+    })
+    const lines = linesApart(placed, name)
+    return new Map(
+      items.map((row, index): [string, NameFit] => [
+        row.id,
+        {
+          lines: lines[index]!,
+          detail:
+            row.detail !== undefined &&
+            Math.max(...lines[index]!.map(name)) + ROW_CHROME.gap + beside(row.detail) <=
+              placed[index]!.room,
+        },
+      ]),
     )
-    return new Map(items.map((row, index) => [row.id, fitted[index]!]))
-  }, [rows, width])
+  }, [rows, width, columns])
   const groupOf = useMemo(
     () => new Map((scene?.index?.groups ?? scene?.groups ?? []).map((group) => [group.id, group])),
     [scene],
   )
+  // One list reads its headings one way: each in its own case as soon as one is a phrase, and
+  // each with a swatch only where one has a hue.
+  const headings = [...groupOf.values()]
+  const phrases = headings.some((group) => group.phrase)
+  const swatches = headings.some((group) => group.hue !== undefined)
 
   // A selection made on the canvas brings its row into view.
   useEffect(() => {
@@ -244,27 +237,6 @@ export function IndexRail({
     }
   }
 
-  const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      focusRow(rowElements()[0])
-    } else if (event.key === 'Enter') {
-      const first = rows.find((row): row is IndexItemRow => row.type === 'item')
-      if (first) onSelect(first.id)
-    } else if (event.key === 'Escape' && query) {
-      event.preventDefault()
-      setQuery('')
-    }
-  }
-
-  const toggleKind = (kind: string) =>
-    setToggled((current) => {
-      const next = new Set(current)
-      if (next.has(kind)) next.delete(kind)
-      else next.add(kind)
-      return next
-    })
-
   // The row Tab lands on: the selection when it is listed, the first row otherwise.
   const tabStop = rows.some((row) => row.id === selected) ? selected : rows[0]?.id
 
@@ -280,54 +252,6 @@ export function IndexRail({
         {...targetSurface('index')}
         className="flex h-full flex-col"
       >
-        <div className="space-y-2 border-b px-2.5 pb-2.5 pt-2">
-          <label className="flex h-8 items-center gap-2 rounded-md border bg-background px-2 text-[12px] focus-within:border-ring">
-            <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <input
-              type="search"
-              value={query}
-              placeholder="Filter the canvas"
-              aria-label="Filter the Index"
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={onSearchKey}
-              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
-            />
-            {query && (
-              <button
-                type="button"
-                aria-label="Clear the filter"
-                onClick={() => setQuery('')}
-                className="grid h-5 w-5 place-items-center rounded text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </label>
-          {kinds.length > 1 && (
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Kinds">
-              {kinds.map(({ kind, count }) => {
-                const shown = !hidden.has(kind)
-                return (
-                  <button
-                    key={kind}
-                    type="button"
-                    aria-pressed={shown}
-                    onClick={() => toggleKind(kind)}
-                    className={cn(
-                      'inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] transition-colors',
-                      shown
-                        ? 'border-transparent bg-accent text-foreground'
-                        : 'border-dashed text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {kindLabel(kind, count, scene?.kindWords)}
-                    <span className="tabular-nums text-muted-foreground">{count}</span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </div>
         <ScrollArea className="min-h-0 flex-1">
           <div
             ref={listRef}
@@ -351,7 +275,9 @@ export function IndexRail({
                   id={row.id}
                   label={row.label}
                   hue={groupOf.get(row.id)?.hue}
-                  phrase={groupOf.get(row.id)?.phrase === true}
+                  joining={groupOf.get(row.id)?.joining}
+                  phrase={phrases}
+                  swatch={swatches}
                   count={row.count}
                   collapsed={row.collapsed}
                   selected={selected === row.id}
@@ -369,7 +295,8 @@ export function IndexRail({
                 <ItemRowView
                   key={row.id}
                   row={row}
-                  lines={lines.get(row.id)}
+                  fit={fits.get(row.id)}
+                  columns={columns}
                   selected={selected === row.id}
                   hovered={hovered === row.id}
                   tabStop={tabStop === row.id}
@@ -381,11 +308,7 @@ export function IndexRail({
             )}
             {scene && rows.length === 0 && (
               <p className="px-4 py-6 text-center text-[12px] text-muted-foreground">
-                {query
-                  ? `Nothing on the canvas matches “${query}”.`
-                  : kinds.length > 0
-                    ? 'Nothing listed for these kinds.'
-                    : (scene.index?.empty ?? 'Nothing to list.')}
+                {scene.index?.empty ?? 'Nothing to list.'}
               </p>
             )}
           </div>
@@ -479,7 +402,9 @@ function AreaRowView({
 function GroupRowView({
   id,
   label,
+  joining,
   phrase,
+  swatch,
   hue,
   count,
   collapsed,
@@ -496,8 +421,12 @@ function GroupRowView({
 }: {
   id: string
   label: string
+  /** read after it, quieter: the word that links it to each of its rows */
+  joining?: string | undefined
   /** read in its own case, not as a heading */
   phrase: boolean
+  /** its hue before its name */
+  swatch: boolean
   hue?: number
   count: number
   collapsed: boolean
@@ -515,6 +444,7 @@ function GroupRowView({
   onHover: (id: string | null) => void
 }) {
   const tint = hue === undefined ? undefined : moduleTint(hue)
+  const name = joining ? `${label} ${joining}` : label
   return (
     <div
       role="treeitem"
@@ -527,6 +457,7 @@ function GroupRowView({
       {...commentTarget(anchor ?? id, label, domainId)}
       className={cn(
         ROW,
+        phrase && 'h-auto min-h-7 py-[5px] leading-[18px]',
         inArea ? 'mt-1 pl-[18px]' : 'mt-1 pl-1.5',
         selected ? 'bg-accent' : hovered ? 'bg-accent/60' : 'hover:bg-accent/40',
       )}
@@ -539,7 +470,7 @@ function GroupRowView({
       <button
         type="button"
         tabIndex={-1}
-        aria-label={`${collapsed ? 'Open' : 'Close'} ${label}`}
+        aria-label={`${collapsed ? 'Open' : 'Close'} ${name}`}
         onClick={(event) => {
           event.stopPropagation()
           onToggle()
@@ -552,21 +483,23 @@ function GroupRowView({
           <ChevronDown className="h-3.5 w-3.5" />
         )}
       </button>
+      {swatch && (
+        <span
+          aria-hidden
+          className="h-2 w-2 shrink-0 rounded-[3px]"
+          style={{ background: tint?.mark ?? 'var(--color-muted-foreground)' }}
+        />
+      )}
       <span
-        aria-hidden
-        className="h-2 w-2 shrink-0 rounded-[3px]"
-        style={{ background: tint?.mark ?? 'var(--color-muted-foreground)' }}
-      />
-      <span
-        title={phrase ? label : undefined}
         className={cn(
-          'min-w-0 flex-1 truncate font-semibold',
-          phrase ? 'text-[12.5px]' : 'text-[11.5px] uppercase tracking-wide',
+          'min-w-0 flex-1 font-semibold',
+          phrase ? 'break-words text-[12.5px]' : 'truncate text-[11.5px] uppercase tracking-wide',
           quiet && 'font-medium text-muted-foreground/80',
         )}
         style={{ color: tint?.text }}
       >
         {label}
+        {joining && <span className="font-normal text-muted-foreground"> {joining}</span>}
       </span>
       <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{count}</span>
     </div>
@@ -575,7 +508,8 @@ function GroupRowView({
 
 function ItemRowView({
   row,
-  lines,
+  fit,
+  columns,
   selected,
   hovered,
   tabStop,
@@ -584,8 +518,10 @@ function ItemRowView({
   onHover,
 }: {
   row: IndexItemRow
-  /** its name's lines, when it takes more than one */
-  lines?: readonly string[]
+  /** how its name fits, once the rail is measured */
+  fit?: NameFit | undefined
+  /** the operations the list's marks are drawn from (`opColumns`) */
+  columns: readonly RuleOp[]
   selected: boolean
   hovered: boolean
   tabStop: boolean
@@ -593,9 +529,10 @@ function ItemRowView({
   onSelect: () => void
   onHover: (id: string | null) => void
 }) {
-  const Glyph = GLYPHS[row.icon?.glyph ?? 'class']
   const tone = TONE_TEXT[row.tone ?? 'node']
-  const wrapped = lines !== undefined && lines.length > 1
+  const wrapped = fit !== undefined && fit.lines.length > 1
+  const lines = fit?.lines ?? [nameOf(row)]
+  const { icon } = row
   return (
     <div
       role="treeitem"
@@ -605,10 +542,11 @@ function ItemRowView({
       data-tree-row=""
       data-comment-outline-inset=""
       {...commentTarget(row.anchor ?? row.id, row.label, row.anchorDomain ?? domainId)}
-      title={wrapped ? row.label : undefined}
+      title={row.title ?? (wrapped ? nameOf(row) : undefined)}
       data-index-quiet={row.quiet}
       className={cn(
         ROW,
+        'group/row',
         wrapped && 'h-auto min-h-7 items-start py-1 leading-[18px]',
         row.quiet && !selected && 'text-muted-foreground [&_svg]:opacity-60 [&_img]:opacity-60',
         row.area ? (row.group ? 'pl-10' : 'pl-[22px]') : row.group ? 'pl-7' : 'pl-2.5',
@@ -625,49 +563,70 @@ function ItemRowView({
       onFocus={() => onHover(row.id)}
       onClick={onSelect}
     >
-      {row.icon?.domain ? (
+      {icon?.domain ? (
         <DomainIcon
-          origin={row.icon.domain.origin}
-          {...(row.icon.domain.svg ? { svg: row.icon.domain.svg } : {})}
+          origin={icon.domain.origin}
+          {...(icon.domain.svg ? { svg: icon.domain.svg } : {})}
           className={cn('h-3.5 w-3.5', wrapped && 'mt-0.5')}
         />
-      ) : row.icon?.svg ? (
+      ) : icon?.svg ? (
         <SchemaIcon
-          svg={row.icon.svg}
+          svg={icon.svg}
           className={cn('h-3.5 w-3.5 shrink-0', wrapped && 'mt-0.5', tone)}
         />
       ) : (
-        <Glyph aria-hidden className={cn('h-3.5 w-3.5 shrink-0', wrapped && 'mt-0.5', tone)} />
+        <GlyphMark
+          glyph={icon?.glyph ?? 'class'}
+          title={icon?.title}
+          className={cn('h-3.5 w-3.5', wrapped && 'mt-0.5', tone)}
+        />
       )}
-      {wrapped ? (
-        <span className="flex min-w-0 shrink-0 flex-col" data-index-lines={lines.length}>
-          {lines.map((line, index) => (
-            <span key={index} className="truncate">
-              {line}
-            </span>
-          ))}
-        </span>
-      ) : (
-        // measured to fit, the name keeps its width and what follows it gives way
-        <span className={cn('min-w-0 truncate', lines !== undefined && 'shrink-0')}>
-          {row.label}
-        </span>
-      )}
-      {row.matched ? (
-        <span className="min-w-0 shrink truncate text-[11px] text-muted-foreground">
-          · {row.matched}
-        </span>
-      ) : (
-        row.sublabel && (
-          <span
-            className="min-w-0 shrink truncate text-[11px] text-muted-foreground"
-            title={row.sublabel}
-          >
-            {row.sublabel}
+      {/* measured to fit, the name keeps its width and what follows it gives way */}
+      <span
+        data-index-name=""
+        className={cn('flex min-w-0 flex-col', fit !== undefined && 'shrink-0')}
+        {...(wrapped ? { 'data-index-lines': lines.length } : {})}
+      >
+        {lines.map((line, index) => (
+          <span key={index} className="truncate">
+            {index === 0 && row.lead && line.startsWith(row.lead) ? (
+              <>
+                <span className="text-muted-foreground">{row.lead}</span>
+                {line.slice(row.lead.length)}
+              </>
+            ) : (
+              line
+            )}
           </span>
-        )
+        ))}
+      </span>
+      {row.nameMark && (
+        <GlyphMark
+          {...row.nameMark}
+          className={cn('-ml-0.5 h-3 w-3 text-muted-foreground', wrapped && 'mt-[3px]')}
+        />
       )}
-      {row.ops && <OpMarks ops={row.ops} className={cn('ml-auto', wrapped && 'mt-0.5')} />}
+      {row.sublabel && (
+        <span
+          className="min-w-0 shrink truncate text-[11px] text-muted-foreground"
+          title={row.sublabel}
+        >
+          {row.sublabel}
+        </span>
+      )}
+      {row.detail && fit?.detail && (
+        <span
+          className={cn(
+            'shrink-0 text-[11px] font-normal text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus/row:opacity-100',
+            (selected || hovered) && 'opacity-100',
+          )}
+        >
+          {row.detail}
+        </span>
+      )}
+      {row.ops && (
+        <OpMarks ops={row.ops} columns={columns} className={cn('ml-auto', wrapped && 'mt-0.5')} />
+      )}
       {row.emblem && (
         <EmblemMark
           emblem={row.emblem}

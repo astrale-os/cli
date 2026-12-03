@@ -341,7 +341,6 @@ function domainNode(domain: DomainFacts, icons: ReadonlyMap<string, string>): Sc
     ...(counts.length > 0 ? { counts } : {}),
     ...(badges.length > 0 ? { badges } : {}),
     rows: domainRows(domain, local),
-    keywords: [origin, ...(local?.packageName ? [local.packageName] : [])],
   }
 }
 
@@ -376,7 +375,6 @@ function otherDomainNode(
     icon: domainIcon(origin, icons),
     tone: 'muted',
     ...(badges.length > 0 ? { badges } : {}),
-    keywords: [origin],
   }
 }
 
@@ -533,19 +531,17 @@ export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
 
 /**
  * A Domain as the Index lists it: its icon, name and version, under the Project's group or, quieter,
- * the outside one. One kind for both, so the Index offers no filter: its two groups are enough.
+ * the outside one.
  */
 function indexEntry(node: SceneNode): SceneEntry {
   return {
     id: node.id,
     ...(node.anchor ? { anchor: node.anchor } : {}),
     ...(node.anchorDomain ? { anchorDomain: node.anchorDomain } : {}),
-    kind: 'Domain',
     label: node.label,
     ...(node.sublabel ? { sublabel: node.sublabel } : {}),
     group: node.group ?? PROJECT_GROUP,
     ...(node.icon ? { icon: node.icon } : {}),
-    ...(node.keywords ? { keywords: node.keywords } : {}),
   }
 }
 

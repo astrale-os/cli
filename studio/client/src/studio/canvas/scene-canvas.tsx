@@ -149,8 +149,6 @@ export interface SceneCanvasProps {
    * is, each step numbered beside what it stands at by the panel's own numbers
    */
   walk?: OwnWalk
-  /** what the Index filter keeps, as scene ids, while it filters: the rest steps back */
-  filter?: readonly string[]
   /** a scene id to bring into view, once */
   revealTarget?: string | null
   /** the id `F` isolated, when the scene is an isolated one */
@@ -291,19 +289,6 @@ interface Peek {
 
 const NONE: ReadonlySet<string> = new Set()
 
-/** A focus lighting nothing: everything steps back. */
-const nothingLit = (): Neighbourhood => ({
-  focus: '',
-  boxes: new Set(),
-  links: new Set(),
-  nodes: new Set(),
-  trunks: new Set(),
-  ribbons: new Set(),
-  fans: new Set(),
-  regions: new Set(),
-  rules: new Set(),
-})
-
 /**
  * What hovering opens: a trunk, a junction's fans, or a box's whole neighbourhood — nothing
  * dims. In a Scene of ribbons: a ribbon, or a box's ribbons, come forward; a node drawn as a
@@ -393,7 +378,6 @@ export function SceneCanvas({
   spotlightLinks = 'among',
   // `walk` is also the keyboard's step to the nearest box
   walk: panelWalk,
-  filter,
   revealTarget,
   isolated,
   insets: given,
@@ -825,8 +809,6 @@ export function SceneCanvas({
       rulesLit(drawn, arranged, ids) ?? standingFor(drawn, arranged, ids, links)
     const chosen = (): Neighbourhood | null => {
       if (spotlight && spotlight.length > 0) return standing(spotlight, spotlightLinks)
-      // A filter keeping nothing the map draws steps everything back.
-      if (filter) return (filter.length > 0 ? standing(filter) : null) ?? nothingLit()
       if (!selected) return null
       // A Policy lights the rows of the sites it sits on, and walks its own rule.
       const own = ownWalkOf(drawn, selected)
@@ -840,7 +822,7 @@ export function SceneCanvas({
     // A panel's walk lights with all of that, its steps numbered as the panel numbers them.
     const walked = panelWalk ? rulesLit(drawn, arranged, [], panelWalk) : null
     return walked?.walk ? litTogether(chosen(), walked) : chosen()
-  }, [filter, lights, panelWalk, selected, shown, spotlight, spotlightLinks])
+  }, [lights, panelWalk, selected, shown, spotlight, spotlightLinks])
   // The rules a selection lights, whose places the canvas's edge points to past the frame: a
   // rule selected, or those that stand for a selection the map does not draw (a Policy).
   const selectedRules = useMemo(() => {

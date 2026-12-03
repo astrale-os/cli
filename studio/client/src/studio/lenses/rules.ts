@@ -66,7 +66,7 @@ import {
   rulesOf,
   SLOT_ORDER,
 } from '../rules/model'
-import { policyIndex } from '../rules/policy-names'
+import { placesWord, policyIndex } from '../rules/policy-names'
 import { phraseIn } from './rule-phrase'
 import { walkOf, walkStepsOf } from './rule-walk'
 import { classIcon, classTarget, endpointRefs, originShort, projectStructure } from './structure'
@@ -759,21 +759,9 @@ function ownWalk(policy: PolicyRule): Pick<SceneEntry, 'walk' | 'steps'> {
   return walk.length > 0 ? { walk, steps: stepsNumbered(policy.reading.rule) } : {}
 }
 
-/** The Index: the Policies that sit somewhere, by family (`policyIndex`), then the forms of constraint, each counted by place. */
+/** The Index: the Policies that sit somewhere, by family (`policyIndex`), then the forms of constraint. */
 function indexOf(rules: DomainRules): NonNullable<Scene['index']> {
-  const places = (count: number) => plural(count, 'place')
-  const policies = policyIndex(rules, WHO_GROUP, (policy, label, group) => ({
-    id: policy.target,
-    kind: 'policy',
-    label,
-    sublabel:
-      policy.origin === rules.origin
-        ? places(policy.sitsOn.length)
-        : `${originShort(policy.origin)} · ${places(policy.sitsOn.length)}`,
-    group,
-    tone: 'who',
-    icon: { glyph: 'policy' },
-    ...(policy.description ? { keywords: [policy.description] } : {}),
+  const policies = policyIndex(rules, WHO_GROUP, (policy) => ({
     ...decided(rules, policy.sitsOn),
     ...ownWalk(policy),
   }))
@@ -791,15 +779,14 @@ function indexOf(rules: DomainRules): NonNullable<Scene['index']> {
   ))
     entries.push({
       id,
-      kind: 'constraint',
       label: form.label,
-      sublabel: places(form.count),
+      detail: placesWord(form.count),
       group: WHAT_GROUP,
       tone: 'what',
       icon: { glyph: 'constraint' },
     })
   return {
-    groups: [...policies.groups, { id: WHAT_GROUP, label: 'Constraints' }],
+    groups: [...policies.groups, { id: WHAT_GROUP, label: 'Constraints', phrase: true }],
     entries,
     ...(entries.length === 0 ? { empty: 'No rule is written: the Kernel’s defaults apply.' } : {}),
   }

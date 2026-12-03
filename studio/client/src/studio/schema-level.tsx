@@ -292,12 +292,6 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     () => (bundle && shown ? standIns(bundle, shown, selected) : undefined),
     [bundle, selected, shown],
   )
-  // What the Index filter keeps, read through this lens: the rest steps back on the canvas.
-  const [filtered, setFiltered] = useState<readonly string[] | null>(null)
-  const filterIds = useMemo(
-    () => (bundle && shown && filtered ? spotlit(bundle, shown, filtered) : undefined),
-    [bundle, filtered, shown],
-  )
   // What a panel points at (`useCanvas.spotlight`), read through this lens.
   const spotlight = useCanvas((state) => state.spotlight)
   const spotlightIds = useMemo(
@@ -383,13 +377,18 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   )
   // Groups the Index lists but the canvas never draws (`Scene.index`) open and shut in the
   // Index alone: the lens's stored modules are the canvas's.
-  const [shutIndex, setShutIndex] = useState<ReadonlySet<string>>(NOTHING)
+  const [turnedIndex, setTurnedIndex] = useState<ReadonlySet<string>>(NOTHING)
   const listsOwn = atRest?.index !== undefined
+  const shutIndex = useMemo(() => {
+    const shut = new Set(atRest?.index?.shut)
+    for (const group of turnedIndex) if (!shut.delete(group)) shut.add(group)
+    return shut
+  }, [atRest, turnedIndex])
   const onIndexToggle = useCallback(
     (group: string) => {
       if (!listsOwn) return onToggleGroup(group)
-      setShutIndex((shut) => {
-        const next = new Set(shut)
+      setTurnedIndex((turned) => {
+        const next = new Set(turned)
         if (next.has(group)) next.delete(group)
         else next.add(group)
         return next
@@ -539,7 +538,6 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
           onToggleGroup={onIndexToggle}
           onSelect={onIndexSelect}
           onClearSelection={clearSelection}
-          onFilter={setFiltered}
         />
 
         <div className="relative min-w-0 flex-1">
@@ -569,7 +567,6 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
               selected={selected}
               lights={lights}
               spotlight={spotlightIds}
-              filter={filterIds}
               revealTarget={reveal}
               isolated={isolated ? isolatedId : undefined}
               insets={insets}

@@ -213,13 +213,6 @@ function rowsOf(
   return rows
 }
 
-/** What a card's search matches of what its code reaches. */
-const keywordsOf = (reach: Pick<ViewPage, 'calls' | 'reads' | 'definitions'>) => [
-  ...reach.calls.map((call) => call.key),
-  ...reach.definitions.map((use) => use.id),
-  ...reach.reads.map((read) => className(read.class)),
-]
-
 const untoldBadge = (count: number, what: string, title: string): SceneBadge[] =>
   count === 0
     ? []
@@ -358,12 +351,6 @@ function viewNode(
     ],
     ...(view.description === undefined ? {} : { note: view.description }),
     ...(rows.length > 0 ? { rows, rowsAlways: true as const } : {}),
-    keywords: [
-      ...(view.description === undefined ? [] : [view.description]),
-      ...(kind === undefined ? [] : [kind]),
-      ...(view.entrypoint ? ['entrypoint'] : []),
-      ...(whole ? keywordsOf(whole) : []),
-    ],
   }
 }
 
@@ -394,7 +381,6 @@ function pageNode(
       'Links whose target the code computes, or that name no page read',
     ),
     ...(rows.length > 0 ? { rows, rowsAlways: true as const } : {}),
-    keywords: [page.path, ...(page.name === undefined ? [] : [page.name]), ...keywordsOf(page)],
   }
 }
 

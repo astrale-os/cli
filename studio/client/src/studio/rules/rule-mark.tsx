@@ -146,12 +146,52 @@ export const OP_GLYPHS: Record<RuleOp, LucideIcon> = {
   call: Workflow,
 }
 
-/** The operations a Policy decides, each its glyph in its hue: what the Index reads at its end. */
-export function OpMarks({ ops, className }: { ops: readonly RuleOp[]; className?: string }) {
+/** What deciding an operation decides, in words. */
+const OP_DECIDES: Record<RuleOp, string> = {
+  read: 'Decides who may read',
+  traverse: 'Decides who may traverse',
+  create: 'Decides who may create',
+  update: 'Decides who may update',
+  delete: 'Decides who may delete',
+  call: 'Decides who may call',
+}
+
+/**
+ * The operations a list's marks are drawn from, in the one order they are read in: a column each,
+ * so a row's marks stand under the same ones of the row above.
+ */
+export const opColumns = (rows: readonly (readonly RuleOp[])[]): RuleOp[] => {
+  const used = new Set(rows.flat())
+  return (Object.keys(OP_GLYPHS) as RuleOp[]).filter((op) => used.has(op))
+}
+
+/** The columns a row's marks take, from its first to the last: all it needs of the list's. */
+export const columnsFrom = (columns: readonly RuleOp[], ops: readonly RuleOp[]) =>
+  columns.slice(
+    Math.max(
+      0,
+      columns.findIndex((op) => ops.includes(op)),
+    ),
+  )
+
+/**
+ * The operations a Policy decides, each its glyph in its hue, said in words on hover. In a list,
+ * each stands in its operation's column (`opColumns`).
+ */
+export function OpMarks({
+  ops,
+  columns = ops,
+  className,
+}: {
+  ops: readonly RuleOp[]
+  columns?: readonly RuleOp[]
+  className?: string
+}) {
   if (ops.length === 0) return null
   return (
     <span className={cn('rule-marks', className)} data-rule-ops={ops.join(' ')}>
-      {ops.map((op) => {
+      {columnsFrom(columns, ops).map((op) => {
+        if (!ops.includes(op)) return <span key={op} aria-hidden className="op-mark-none" />
         const Glyph = OP_GLYPHS[op]
         return (
           <span
@@ -159,8 +199,8 @@ export function OpMarks({ ops, className }: { ops: readonly RuleOp[]; className?
             className="op-mark"
             data-op-mark={op}
             role="img"
-            aria-label={op}
-            title={op}
+            aria-label={OP_DECIDES[op]}
+            title={OP_DECIDES[op]}
             style={{ '--mark-tone': TONE_COLOR[op] } as CSSProperties}
           >
             <Glyph aria-hidden />

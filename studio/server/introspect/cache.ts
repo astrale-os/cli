@@ -88,8 +88,9 @@ const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
  * with.
  * v17: a Schema is read only with dependencies installed as pinned; a failure is classified
  * (`ReadFailure`), and `depsInstalled`/`extractedBy` are gone.
+ * v18: a callable carries whether its contract is durable and whether a schedule starts it.
  */
-const BUNDLE_CACHE_VERSION = 17
+const BUNDLE_CACHE_VERSION = 18
 const LOCKFILES = ['bun.lock', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
 const TOOL_INPUTS = [
   'introspect/cache.ts',

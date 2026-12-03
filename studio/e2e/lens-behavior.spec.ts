@@ -237,3 +237,49 @@ test('a call into another Domain is drawn at rest, and the Method called has a p
     'lit',
   )
 })
+
+/*
+ * What runs is told by an icon before its name, in the Index as on the canvas, and a schedule
+ * that starts it by a clock after it. No SDK published today declares a schedule, so the Schema
+ * of one that does is stood in for: `Invoice.remind` runs durably, and a schedule starts it.
+ */
+test('each function wears its kind, and a clock where a schedule starts it, in the Index and on the canvas', async ({
+  page,
+}) => {
+  await page.route(
+    (url) => url.pathname.endsWith('/bundle') && url.pathname.includes(FIXTURE_ID),
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      const remind = bundle.ir!.classes.Invoice!.methods.remind!
+      remind.durable = true
+      remind.scheduled = true
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+  await expect(sceneCanvas(page).locator('.scene-band')).toHaveCount(3)
+
+  const drawn = (id: string) => sceneCanvas(page).locator(`.scene-box-row[data-select-id="${id}"]`)
+  const marksOf = (id: string) =>
+    Promise.all(
+      [indexRow(page, id), drawn(id)].map((row) =>
+        row
+          .locator('[role="img"]')
+          .evaluateAll((marks) =>
+            marks
+              .map((mark) => mark.getAttribute('aria-label'))
+              .filter((word) => /^(Action|Workflow|Function|Scheduled)$/.test(word ?? '')),
+          ),
+      ),
+    )
+  const both = (...words: string[]) => [words, words]
+  // an Action, by its handler; a Workflow, by its contract; one no handler was read for, by neither
+  await expect.poll(() => marksOf('function.Invoice.settle')).toEqual(both('Action'))
+  await expect.poll(() => marksOf('function.Invoice.remind')).toEqual(both('Workflow', 'Scheduled'))
+  await expect.poll(() => marksOf('function.exportLedger')).toEqual(both('Function'))
+  // each says its word on hover
+  await expect(drawn('function.Invoice.remind').getByTitle('Scheduled')).toBeVisible()
+  await expect(indexRow(page, 'function.Invoice.remind').getByTitle('Workflow')).toBeVisible()
+})

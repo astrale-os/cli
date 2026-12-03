@@ -58,12 +58,13 @@ describe('Policies listed', () => {
       'staffsDeskOfTicket',
     ])
     expect(listing.entries.get('staffsDesk')).toEqual({
-      label: 'staffs Desk',
+      label: 'Desk',
       phrase: 'staffs Desk',
       family: 'staffs-desk',
     })
     expect(listing.entries.get('staffsDeskOfTicket')).toEqual({
-      label: '… of Ticket',
+      lead: 'of',
+      label: 'Ticket',
       phrase: 'staffs Desk of Ticket',
       family: 'staffs-desk',
     })
@@ -100,7 +101,19 @@ describe('Policies listed', () => {
       CLASSES,
     )
     expect(picked.families.map((family) => family.label)).toEqual(['Owner'])
-    expect(picked.entries.get('ownerOfDesk')?.label).toBe('… of Desk')
     expect(picked.entries.get('seesA')?.family).toBeUndefined()
+  })
+
+  test('the word that joins every Policy of a family to its opening is the family’s', () => {
+    const picked = listPolicies(
+      ['contributeToTicket', 'contributeToDesk', 'contributeToSupportPlan'],
+      CLASSES,
+    )
+    expect(picked.families).toMatchObject([{ label: 'Contribute', joining: 'to' }])
+    expect([...picked.entries.values()].map(({ lead, label }) => [lead, label])).toEqual([
+      [undefined, 'Desk'],
+      [undefined, 'SupportPlan'],
+      [undefined, 'Ticket'],
+    ])
   })
 })

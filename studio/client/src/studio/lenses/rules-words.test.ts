@@ -119,44 +119,36 @@ const desk = rulesMap(helpDesk('desk.example.dev', true))
 const rowOf = (scene: Scene, id: string): SceneRule | undefined =>
   scene.nodes.flatMap((node) => node.rules ?? []).find((row) => row.id === id)
 
+const policiesOf = (scene: Scene) =>
+  scene.index!.entries.filter((entry) => entry.id.startsWith('policy.'))
+
 describe('the Index', () => {
   test('lists the Policies in words, under the family their names open with, the rest after', () => {
     expect(desk.index!.groups).toEqual([
       { id: 'policies.is-desk', label: 'Is Desk', phrase: true },
-      { id: 'rules.who', label: 'Other Policies' },
-      { id: 'rules.what', label: 'Constraints' },
+      { id: 'rules.who', label: 'Other Policies', phrase: true },
+      { id: 'rules.what', label: 'Constraints', phrase: true },
     ])
     expect(
-      desk
-        .index!.entries.filter((entry) => entry.kind === 'policy')
-        .map((entry) => [entry.group, entry.label, entry.sublabel]),
+      policiesOf(desk).map((entry) => [entry.group, entry.label, entry.title, entry.detail]),
     ).toEqual([
-      ['policies.is-desk', '… lead', '1 place'],
-      ['policies.is-desk', '… member', '2 places'],
-      ['policies.is-desk', '… owner', '1 place'],
-      ['rules.who', 'raised Ticket', '1 place'],
+      ['policies.is-desk', 'lead', 'is Desk lead', '1 place'],
+      ['policies.is-desk', 'member', 'is Desk member', '2 places'],
+      ['policies.is-desk', 'owner', 'is Desk owner', '1 place'],
+      ['rules.who', 'raised Ticket', 'raised Ticket', '1 place'],
     ])
-  })
-
-  test('a Policy is found by its name as written, its whole phrase and its description', () => {
-    const member = desk.index!.entries.find(
-      (entry) => entry.id === 'policy.desk.example.dev:policy.isDeskMember',
-    )!
-    expect(member.keywords).toEqual([
-      'isDeskMember',
-      'is Desk member',
-      'The caller is a member of this Desk.',
-    ])
+    // a Policy of the Domain needs nothing beside its name
+    expect(policiesOf(desk).every((entry) => entry.sublabel === undefined)).toBe(true)
   })
 
   test('with no family, the Policies are listed under one group of their own', () => {
     const alone = rulesMap(helpDesk('tickets.example.dev', false))
     expect(alone.index!.groups).toEqual([
-      { id: 'rules.who', label: 'Policies' },
-      { id: 'rules.what', label: 'Constraints' },
+      { id: 'rules.who', label: 'Policies', phrase: true },
+      { id: 'rules.what', label: 'Constraints', phrase: true },
     ])
-    expect(alone.index!.entries.filter((entry) => entry.kind === 'policy')).toMatchObject([
-      { group: 'rules.who', label: 'raised Ticket', keywords: ['raisedTicket', 'raised Ticket'] },
+    expect(policiesOf(alone)).toMatchObject([
+      { group: 'rules.who', label: 'raised Ticket', title: 'raised Ticket' },
     ])
   })
 })

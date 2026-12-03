@@ -268,6 +268,10 @@ function projectFunction(name: string, value: unknown): IrFunction {
       : {}),
     ...(auth === undefined ? {} : { auth }),
     ...(declaration.policy === undefined ? {} : { policy: jsonCopy(declaration.policy) }),
+    ...(asRecord(declaration.execution)?.durable === true ? { durable: true as const } : {}),
+    ...(arrayOf(declaration.trigger).some((each) => asRecord(each)?.kind === 'schedule')
+      ? { scheduled: true as const }
+      : {}),
   }
 }
 

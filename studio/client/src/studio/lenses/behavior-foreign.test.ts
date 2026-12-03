@@ -4,7 +4,6 @@ import { describe, expect, test } from 'bun:test'
 
 import { bundle, classRef, importClass, nodeClass } from '../../schema-studio/__tests__/fixture'
 import { foreignCallableOf } from '../../schema-studio/definitions'
-import { indexKinds, kindLabel } from '../index-rail/model'
 import { behaviorOf } from '../inspector/behavior'
 import { anchorOf, targetOf } from '../inspector/target'
 import { behaviorModel, projectBehavior } from './behavior'
@@ -127,16 +126,13 @@ describe('a function that calls into another Domain', () => {
     })
   })
 
-  test('the Index lists them under their Domain, a kind of their own', () => {
+  test('the Index lists them under their Domain', () => {
     const scene = projectBehavior(shipping(), {})
     expect(
       scene
         .index!.entries.filter((entry) => entry.group === `domain.${BILLING}`)
         .map((entry) => entry.label),
     ).toEqual(['open', 'send', 'void'])
-    const kinds = indexKinds(scene)
-    expect(kinds).toContainEqual({ kind: 'foreign function', count: 3 })
-    expect(kindLabel('foreign function', 3, scene.kindWords)).toBe('In other Domains')
   })
 
   test('its page says whose it is, what it takes and who calls it here; what it does is not this Domain’s', () => {

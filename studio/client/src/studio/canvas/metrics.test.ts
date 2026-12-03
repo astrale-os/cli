@@ -127,6 +127,38 @@ describe('what a card says of itself', () => {
   })
 })
 
+describe('a row of a box', () => {
+  test('makes room for the icon before its name and the mark after it', () => {
+    const widthOf = (marks: Pick<SceneNode, 'icon' | 'nameMark'>) => {
+      const scene: Scene = {
+        key: 'rows',
+        nodes: [
+          {
+            id: 'function.sweep',
+            kind: 'function',
+            shape: 'card',
+            label: 'sweepExpiredInvitations',
+            group: 'module.jobs',
+            ...marks,
+          },
+        ],
+        links: [],
+        groups: [{ id: 'module.jobs', label: 'jobs', members: 'rows' }],
+        folded: [],
+      }
+      return boxModels(arrange(scene, { collapsed: new Set() }), 'compact', estimateText).get(
+        'module.jobs',
+      )!.width
+    }
+    const bare = widthOf({})
+    const kind = widthOf({ icon: { glyph: 'workflow' } })
+    expect(kind).toBeGreaterThan(bare)
+    expect(
+      widthOf({ icon: { glyph: 'workflow' }, nameMark: { glyph: 'schedule', title: 'Scheduled' } }),
+    ).toBeGreaterThan(kind)
+  })
+})
+
 describe('what a card unfolds when near', () => {
   /** A Scene's box models in the middle and near: its compact and full details. */
   const byZoom = (scene: Scene) => {
