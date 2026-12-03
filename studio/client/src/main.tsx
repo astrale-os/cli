@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { Toaster } from 'sonner'
 
 import { App } from './app'
+import { HostTitlebar } from './components/host-chrome'
 import { api, qk, refusalOf } from './lib/api'
 import { queryClient } from './lib/query'
 import { installSession, markFirstScreen } from './lib/session'
@@ -48,7 +49,8 @@ function ProjectGate({ children }: { children: ReactNode }) {
     )
   if (launch.isError)
     return (
-      <div className="h-full flex items-center justify-center text-muted-foreground">
+      <div className="relative h-full flex items-center justify-center text-muted-foreground">
+        <HostTitlebar />
         {refusalOf(launch.error)}
       </div>
     )

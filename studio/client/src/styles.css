@@ -409,3 +409,20 @@ html[data-resizing] * {
   cursor: var(--resize-cursor) !important;
   user-select: none !important;
 }
+
+/* An app that draws its window controls over the page (components/host-chrome.tsx): the top bar
+   leaves them their room, and drags the window by its empty stretches, never by a control.
+   Unlayered, so it wins over the bar's own padding utility. */
+:root[data-studio-host-chrome] [data-studio-titlebar] {
+  padding-inline-start: calc(var(--studio-host-inset-start, 0px) + 0.75rem);
+}
+:root[data-studio-host-chrome] [data-tauri-drag-region] {
+  -webkit-app-region: drag;
+  -webkit-user-select: none;
+  user-select: none;
+}
+:root[data-studio-host-chrome]
+  [data-tauri-drag-region]
+  :is(button, a, input, select, textarea, [role], [tabindex]) {
+  -webkit-app-region: no-drag;
+}

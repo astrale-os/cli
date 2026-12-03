@@ -19,6 +19,7 @@ import { CommandPalette } from '@/components/command-palette'
 import { CommentDraftPopover } from '@/components/comment-draft-popover'
 import { CommentModeOverlay } from '@/components/comment-mode'
 import { NewDomainDialog } from '@/components/create-domain'
+import { dragRegion, titlebar } from '@/components/host-chrome'
 import { SettingsDialog } from '@/components/settings/dialog'
 import { StudioRuntimeNotice } from '@/components/studio-runtime-notice'
 import { Tour } from '@/components/tour'
@@ -498,9 +499,12 @@ export function App() {
   return (
     <TooltipProvider delayDuration={250}>
       <div className="flex h-full flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-card px-3">
+        <header
+          {...titlebar()}
+          className="flex h-12 shrink-0 items-center gap-2 border-b bg-card px-3"
+        >
           {/* where you are */}
-          <div className="flex min-w-0 flex-1 items-center">
+          <div {...dragRegion()} className="flex min-w-0 flex-1 items-center">
             <LevelBreadcrumb
               domains={domains}
               domainId={scopedDomainId}
@@ -526,7 +530,10 @@ export function App() {
           )}
 
           {/* what you can do: on a narrow window, as wide as its controls, and no wider */}
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-1 max-lg:flex-none">
+          <div
+            {...dragRegion()}
+            className="flex min-w-0 flex-1 items-center justify-end gap-1 max-lg:flex-none"
+          >
             <StudioRuntimeNotice />
             {level === 'workspace' && !atHome && <ProjectActions />}
             {level !== 'workspace' && scopedDomainId && (

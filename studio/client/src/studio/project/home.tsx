@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query'
 import { FolderOpen, Plus } from 'lucide-react'
 import { useMemo } from 'react'
 
+import { HostTitlebar } from '@/components/host-chrome'
 import { Surface } from '@/components/studio-kit'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -80,7 +81,12 @@ export function NoProjectHome() {
   useEventStream((event: StudioEvent) => reopenOnProject(event))
   return (
     <TooltipProvider delayDuration={250}>
-      <Projects />
+      <div className="flex h-full flex-col bg-canvas">
+        <HostTitlebar inFlow />
+        <div className="min-h-0 flex-1">
+          <Projects />
+        </div>
+      </div>
     </TooltipProvider>
   )
 }
