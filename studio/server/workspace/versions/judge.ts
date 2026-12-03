@@ -3,9 +3,12 @@
  * dependency-scoped `compare` with the Domain's own installed SDK, in the versions island.
  *
  * A verdict reads exactly three things: the judging SDK, the dependent's Schema revision and the
- * target's Schema revision. It is kept by those three for the life of the process, so every
- * version that carries a revision shares one verdict, and a matrix computes only what it lacks:
- * one island run judges every missing target of one Domain at once.
+ * target's Schema revision. It is kept on this machine by those three, under the format of the
+ * island's judgement, so every version that carries a revision shares one verdict, a Studio
+ * started again judges nothing it judged before, and a matrix computes only what it lacks: one
+ * island run judges every missing target of one Domain at once.
+ *
+ * An SDK is named by its version: a linked SDK rebuilt under the same version is not told apart.
  */
 import type { SchemaRevision } from '../../../shared/contracts/schema'
 import type {
@@ -13,8 +16,11 @@ import type {
   CompatibilityTarget,
   CompatibilityVerdict,
   DependencyCompatibility,
+  PublicationSummary,
+  RegistryIndex,
   Remote,
   RemoteFailure,
+  UnsatisfiedAssessment,
 } from '../../../shared/contracts/versions'
 import type { DomainHandle } from '../../domain/registry'
 import type { VersionsContext } from './context'
@@ -26,13 +32,17 @@ import { REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
 import { isRegistryOrigin } from '../../../shared/contracts/workspace'
 import { introspectionScheduler } from '../../introspect/scheduler'
 import { asJsonArray, asJsonRecord } from '../../json'
+import { createShelf } from '../../reads/disk-store'
 import { mapLimit } from '../../reads/limits'
+import { JUDGEMENT_FORMAT } from './island'
 import { dependenciesOf, findWorkspaceDomain } from './local'
 import { carriersOf } from './relation'
 import { installedSdkVersion } from './sdk'
 
 const ISLAND_TIMEOUT_MS = REGISTRY_STEP_LIMITS_MS.judgement
 const BUNDLE_FETCHES = 3
+/** Verdicts held decoded in memory at most; every other one is read back from disk. */
+const VERDICTS_HELD = 256
 
 /** A workspace Domain's admitted Schema, ready to be judged or judged against. */
 interface Admitted {
@@ -67,7 +77,13 @@ export function createCompatibilityJudge(
   context: VersionsContext,
   registry: RegistryReader,
 ): CompatibilityJudge {
-  const kept = new Map<string, Judged>()
+  const verdicts = createShelf(context.store, `verdicts.${JUDGEMENT_FORMAT}`, {
+    memory: VERDICTS_HELD,
+    decode: (document) => {
+      const record = asJsonRecord(document)
+      return typeof record?.judgedAt === 'string' ? judgedFrom(record, record.judgedAt) : undefined
+    },
+  })
   const pending = new Map<string, Promise<Remote<Judged>>>()
   const readAt = () => new Date(context.now()).toISOString()
   const failed = (message: string): RemoteFailure => ({
@@ -113,17 +129,13 @@ export function createCompatibilityJudge(
   ): Promise<Map<string, Remote<Judged>>> {
     const keyOf = (target: { origin: string; revision: string }) =>
       JSON.stringify([sdk, dependent.revision, target.origin, target.revision])
-    const answers = new Map<string, Remote<Judged>>()
     const awaited = new Map<string, Promise<Remote<Judged>>>()
-    const missing: Array<{ key: string; target: Wanted; settle(answer: Remote<Judged>): void }> = []
+    type Asked = { key: string; target: Wanted; settle(answer: Remote<Judged>): void }
+    const asked: Asked[] = []
+    // Claimed before anything is awaited, so a reader asking meanwhile joins rather than repeats.
     for (const target of wanted) {
       const key = keyOf(target)
-      if (answers.has(key) || awaited.has(key)) continue
-      const held = kept.get(key)
-      if (held) {
-        answers.set(key, { status: 'ok', value: held, readAt: held.judgedAt })
-        continue
-      }
+      if (awaited.has(key)) continue
       const running = pending.get(key)
       if (running) {
         awaited.set(key, running)
@@ -133,11 +145,18 @@ export function createCompatibilityJudge(
       const promise = new Promise<Remote<Judged>>((resolve) => (settle = resolve))
       pending.set(key, promise)
       awaited.set(key, promise)
-      missing.push({ key, target, settle })
+      asked.push({ key, target, settle })
     }
 
-    if (missing.length > 0) {
+    if (asked.length > 0) {
       try {
+        const kept = await Promise.all(asked.map((entry) => verdicts.get(entry.key)))
+        const missing: Asked[] = []
+        asked.forEach((entry, index) => {
+          const held = kept[index]
+          if (held === undefined) missing.push(entry)
+          else entry.settle({ status: 'ok', value: held, readAt: held.judgedAt })
+        })
         const sources = await mapLimit(missing, BUNDLE_FETCHES, (entry) => entry.target.source())
         const targets: CompareTarget[] = []
         missing.forEach((entry, index) => {
@@ -153,18 +172,23 @@ export function createCompatibilityJudge(
         const results = targets.length === 0 ? new Map() : await compare(dependent, targets)
         for (const entry of missing) {
           const result = results.get(entry.key)
-          if (result?.status === 'ok') kept.set(entry.key, result.value)
           if (result !== undefined) entry.settle(result)
+        }
+        // every reader is answered before what was judged is written down
+        for (const entry of missing) {
+          const result = results.get(entry.key)
+          if (result?.status === 'ok') await verdicts.put(entry.key, result.value)
         }
       } catch (error) {
         // Settling twice is a no-op, so this answers exactly the targets still waiting.
         const message = error instanceof Error ? error.message : String(error)
-        for (const entry of missing) entry.settle(failed(message))
+        for (const entry of asked) entry.settle(failed(message))
       } finally {
-        for (const entry of missing) pending.delete(entry.key)
+        for (const entry of asked) pending.delete(entry.key)
       }
     }
 
+    const answers = new Map<string, Remote<Judged>>()
     for (const [key, promise] of awaited) answers.set(key, await promise)
     return new Map(wanted.map((target) => [keyOf(target), answers.get(keyOf(target))!]))
   }
@@ -210,28 +234,19 @@ export function createCompatibilityJudge(
       return results
     }
     for (const entry of entries) {
-      const result = asJsonRecord(entry) as Record<string, any> | undefined
+      const result = asJsonRecord(entry)
       if (typeof result?.id !== 'string') continue
+      const judged = result.ok === true ? judgedFrom(result, judgedAt) : undefined
       results.set(
         result.id,
-        result.ok === true
-          ? {
-              status: 'ok',
-              value: {
-                compatible: result.compatible === true,
-                equivalent: result.equivalent === true,
-                unsatisfied: Array.isArray(result.unsatisfied) ? result.unsatisfied : [],
-                evidence: {
-                  structure: String(result.evidence?.structure ?? ''),
-                  meaning: String(result.evidence?.meaning ?? ''),
-                },
-                judgedAt,
-              },
-              readAt: judgedAt,
-            }
+        judged !== undefined
+          ? { status: 'ok', value: judged, readAt: judgedAt }
           : {
               status: 'failed',
-              message: String(result.message ?? 'The comparison failed.'),
+              message:
+                result.ok === true
+                  ? 'The compatibility island answered a verdict this Studio cannot read.'
+                  : String(result.message ?? 'The comparison failed.'),
               readAt: judgedAt,
             },
       )
@@ -277,8 +292,9 @@ export function createCompatibilityJudge(
   }
 
   const publicationSource =
-    (origin: string, version: string) => async (): Promise<Remote<CompareTarget['source']>> => {
-      const file = await registry.bundleFile(origin, version)
+    (origin: string, publication: PublicationSummary) =>
+    async (): Promise<Remote<CompareTarget['source']>> => {
+      const file = await registry.bundleFile(origin, publication)
       return file.status === 'ok'
         ? { status: 'ok', value: { bundleFile: file.value.file }, readAt: file.readAt }
         : file
@@ -368,7 +384,7 @@ export function createCompatibilityJudge(
       const wanted = {
         origin: request.origin,
         revision: publication.schemaRevision,
-        source: publicationSource(request.origin, carriers[0] ?? publication.version),
+        source: publicationSource(request.origin, carrierOf(index.value, publication)),
       }
       const [judged] = (await judge(dependent, sdk, [wanted])).values()
       return verdictOf(
@@ -410,13 +426,12 @@ export function createCompatibilityJudge(
       const wanted: Wanted[] = []
       for (const { dependency, index, local } of reads) {
         if (index?.status === 'ok') {
-          for (const revision of new Set(
-            index.value.publications.map((entry) => entry.schemaRevision),
-          )) {
-            const carrier = carriersOf(index.value, revision)[0]!
+          for (const publication of index.value.publications) {
+            const carrier = carrierOf(index.value, publication)
+            if (carrier !== publication) continue
             wanted.push({
               origin: dependency.origin,
-              revision,
+              revision: publication.schemaRevision,
               source: publicationSource(dependency.origin, carrier),
             })
           }
@@ -496,5 +511,38 @@ export function createCompatibilityJudge(
         dependencies: compatibility,
       }
     },
+  }
+}
+
+/**
+ * The Publication whose bundle stands for `publication`'s Schema revision: the highest version
+ * that carries it, so every version of one revision is judged from one bundle.
+ */
+function carrierOf(index: RegistryIndex, publication: PublicationSummary): PublicationSummary {
+  return (
+    index.publications.find((entry) => entry.schemaRevision === publication.schemaRevision) ??
+    publication
+  )
+}
+
+/** A verdict as the island answers it (`IslandJudgement`), whole or not at all. */
+function judgedFrom(answer: Record<string, unknown>, judgedAt: string): Judged | undefined {
+  const evidence = asJsonRecord(answer.evidence)
+  const { compatible, equivalent, unsatisfied } = answer
+  if (
+    typeof compatible !== 'boolean' ||
+    typeof equivalent !== 'boolean' ||
+    !Array.isArray(unsatisfied) ||
+    typeof evidence?.structure !== 'string' ||
+    typeof evidence.meaning !== 'string'
+  ) {
+    return undefined
+  }
+  return {
+    compatible,
+    equivalent,
+    unsatisfied: unsatisfied as UnsatisfiedAssessment[],
+    evidence: { structure: evidence.structure, meaning: evidence.meaning },
+    judgedAt,
   }
 }

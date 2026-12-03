@@ -3,12 +3,14 @@ import { join } from 'node:path'
 
 import type { RegistryIndex, Remote } from '../../../shared/contracts/versions'
 import type { CapturedProcess } from '../../process'
+import type { DiskStore } from '../../reads/disk-store'
 
 import { createChangeJudge, decodeDiffReport, judgementKey, LOOK_TTL_MS } from './changes'
 import { createRegistryReader } from './registry/reader'
 import {
   admittedBundle,
   answered,
+  diskStore,
   disposeProjects,
   fakeContext,
   listed,
@@ -57,6 +59,7 @@ function setup(options: {
   tooling?: boolean
   sdk?: string | null
   bundle?: boolean
+  store?: DiskStore
 }) {
   const handle = project({
     id: 'issues',
@@ -71,6 +74,7 @@ function setup(options: {
   const fake = fakeContext({
     domains: [handle],
     bundles,
+    store: options.store,
     now: () => now,
     registry: { index: options.index ?? (() => listed(ORIGIN, [publication('1.0.0', PUBLISHED)])) },
     run: options.run ?? (() => answered(diffReport(), '\x1b[33m!\x1b[0m icon is 30 KiB\n')),
@@ -120,8 +124,9 @@ test("a report relays the platform's judgement, gives each level its reason and 
   })
 })
 
-test('a judgement is kept by its inputs: asking again is a new look, not a new run', async () => {
-  const { handle, recorded, judge } = setup({})
+test('a judgement is kept on this machine by its inputs: asking again, in any Studio, is a new look, not a new run', async () => {
+  const store = diskStore()
+  const { handle, recorded, judge } = setup({ store })
   const [first, joined] = await Promise.all([judge.report(handle), judge.report(handle)])
   expect(joined).toBe(first)
   expect(recorded.run).toHaveLength(1)
@@ -133,8 +138,13 @@ test('a judgement is kept by its inputs: asking again is a new look, not a new r
   expect({ ...again.value, look: '' }).toEqual({ ...first.value, look: '' })
   judge.forget('issues')
   expect(judge.look(again.value.look)).toBeUndefined()
-  await judge.report(handle)
-  expect(recorded.run).toHaveLength(2)
+
+  const another = setup({ store, run: () => answered('') })
+  const kept = await another.judge.report(another.handle)
+  expect(another.recorded.run).toEqual([])
+  if (kept.status !== 'ok') throw new Error(kept.message)
+  expect(another.judge.look(kept.value.look)).toMatchObject({ domainId: 'issues', revision: LOCAL })
+  expect({ ...kept.value, look: '' }).toEqual({ ...first.value, look: '' })
 })
 
 test('a judgement is not kept when build digests decide it or its inputs are not all known', async () => {

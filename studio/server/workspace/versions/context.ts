@@ -1,8 +1,9 @@
 /**
  * Everything the Workspace-level modules reach outside themselves, as one injectable value: the
  * Admin registry, the Domain's own commands and git, the versions island, the workspace's Domains
- * and their bundles, a scratch directory, the pages listening, and the clock. Routes use the
- * default context; tests pass fakes, so no test ever starts a real command or reaches the network.
+ * and their bundles, the facts kept on this machine, a scratch directory, the pages listening, and
+ * the clock. Routes use the default context; tests pass fakes, so no test ever starts a real
+ * command or reaches the network.
  */
 import { rmSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
@@ -11,6 +12,7 @@ import { join } from 'node:path'
 
 import type { StudioSchemaBundle } from '../../../shared/contracts/schema'
 import type { DomainHandle } from '../../domain/registry'
+import type { DiskStore } from '../../reads/disk-store'
 import type { IslandRequest } from './island'
 import type { RegistryPort } from './registry/port'
 
@@ -18,6 +20,8 @@ import { broadcast } from '../../api/sse'
 import { allDomains, getDomain } from '../../domain/registry'
 import { getBundle } from '../../introspect/cache'
 import { captureProcess, type ChildRunner } from '../../process'
+import { createDiskStore } from '../../reads/disk-store'
+import { studioCache } from '../../state/home'
 import { runIsland } from './island-runner'
 import { createCliSessionRegistry } from './registry/cli-session'
 
@@ -34,6 +38,8 @@ export interface VersionsContext {
   domain(id: string): DomainHandle | undefined
   /** The Domain's Studio bundle; `rebuild` reads its sources again. */
   bundle(id: string, rebuild?: boolean): Promise<StudioSchemaBundle | null>
+  /** Facts that never change, kept on this machine for every Studio process. */
+  store: DiskStore
   /** A directory this process owns, for downloaded Publication bundles, removed at its exit. */
   scratch(): Promise<string>
   /** Whether this Studio's Publish route may start a Publish: `publishSwitchOf`. */
@@ -87,6 +93,9 @@ function studioRegistry(): RegistryPort {
 
 let scratchDirectory: Promise<string> | undefined
 
+/** How many bytes of facts this machine keeps at most. */
+const STORE_BOUND = 256 * 1024 * 1024
+
 export const defaultVersionsContext: VersionsContext = {
   registry: studioRegistry(),
   // A Studio started by a Bun that is the `astrale` binary (`BUN_BE_BUN=1`) hands that down, and
@@ -97,6 +106,7 @@ export const defaultVersionsContext: VersionsContext = {
   domains: allDomains,
   domain: getDomain,
   bundle: (id, rebuild = false) => getBundle(id, rebuild),
+  store: createDiskStore({ root: join(studioCache(), 'facts'), bound: STORE_BOUND }),
   scratch: () =>
     (scratchDirectory ??= mkdtemp(join(tmpdir(), 'astrale-studio-publications-')).then(
       (directory) => {
