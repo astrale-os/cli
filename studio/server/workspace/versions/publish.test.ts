@@ -8,13 +8,13 @@ import type { CapturedProcess, ChildOptions } from '../../process'
 import { createChangeJudge, LOOK_TTL_MS } from './changes'
 import { defaultVersionsContext, publishSwitchOf } from './context'
 import { createPublisher, decodePublishReport } from './publish'
-import { createRegistryReader } from './registry'
+import { createRegistryReader } from './registry/reader'
 import {
   admittedBundle,
   answered,
   disposeProjects,
   fakeContext,
-  indexStdout,
+  listed,
   project,
   publication,
   revision,
@@ -82,7 +82,7 @@ function setup(
     bundles,
     now: () => now,
     publishing: options.publishing,
-    cli: (args) => answered(indexStdout(args[2]!, [publication('1.0.0', revision('published'))])),
+    registry: { index: (origin) => listed(origin, [publication('1.0.0', revision('published'))]) },
     run: (command, runOptions) => {
       if (command[1] === 'diff' && runOptions.cwd === shell.root) {
         return answered(diffReport(true, 'shell.astrale.ai', '1.0.0'))
@@ -92,7 +92,7 @@ function setup(
       return options.publish(command, runOptions)
     },
   })
-  const registry = createRegistryReader(fake.context)
+  const registry = createRegistryReader(fake.context.registry, fake.context)
   const changes = createChangeJudge(fake.context, registry)
   const publisher = createPublisher(fake.context, registry, changes)
   async function look(handle = issues): Promise<string> {
@@ -287,9 +287,9 @@ test('Publish streams the platform marks as they come and ends with its report',
   expect(fixture.publishes().map(({ options }) => options.cwd)).toEqual([fixture.issues.root])
   // The look is spent, and what Publish changed is read again.
   expect(fixture.changes.look(look)).toBeUndefined()
-  const reads = fixture.recorded.cli.length
+  const reads = fixture.recorded.registry.length
   await fixture.look()
-  expect(fixture.recorded.cli.length).toBe(reads + 1)
+  expect(fixture.recorded.registry.length).toBe(reads + 1)
   expect(fixture.recorded.run.filter(({ command }) => command[1] === 'diff')).toHaveLength(2)
   expect(fixture.publisher.running()).toEqual([])
 })

@@ -1,8 +1,8 @@
 /**
- * The registry an E2E run reads. The Studio server's `astrale` (`registry-cli.ts`) answers its
- * two registry reads, `domain versions` and `__domain-registry bundle`, from one file per origin
- * that a spec writes here. An origin with no file reaches the real CLI, which this run's fresh
- * home has signed in to nothing, so it answers "signed out". Nothing reaches the network.
+ * The registry an E2E run reads. The Studio server's registry (`registry-adapter.ts`) answers its
+ * reads of an origin, its index and a Publication's bundle, from one file per origin that a spec
+ * writes here. An origin with no file reaches the CLI's own session, which this run's fresh home
+ * has signed in to nothing, so it answers "signed out". Nothing reaches the network.
  */
 import type { APIRequestContext } from '@playwright/test'
 
@@ -50,7 +50,7 @@ export async function serveRegistry(answers: Record<string, RegistryAnswer>): Pr
 
 /**
  * Serve nothing any more, and make the server forget what it was served: a fresh read of each
- * origin now reaches the real CLI, whose "signed out" the server does not keep.
+ * origin now reaches the CLI's own session, whose "signed out" the server does not keep.
  */
 export async function clearRegistry(
   request: APIRequestContext,

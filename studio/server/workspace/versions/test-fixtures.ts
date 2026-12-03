@@ -1,18 +1,24 @@
 /**
  * Test support for the Workspace level: on-disk projects with a package, a Project definition and
- * a linked (never executed) `astrale-domain`, admitted bundles, and a context whose CLI, process
- * runner and island are scripted. No test reaches the network or starts a platform command.
+ * a linked (never executed) `astrale-domain`, admitted bundles, and a context whose registry,
+ * process runner and island are scripted. No test reaches the network or starts a platform command.
  */
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { SchemaRevision, StudioSchemaBundle } from '../../../shared/contracts/schema'
-import type { PublicationSummary } from '../../../shared/contracts/versions'
+import type {
+  PublicationSummary,
+  RegistryDomains,
+  RegistryIndex,
+  Remote,
+} from '../../../shared/contracts/versions'
 import type { DomainHandle } from '../../domain/registry'
 import type { CapturedProcess, ChildOptions } from '../../process'
 import type { VersionsContext } from './context'
 import type { IslandRequest } from './island'
+import type { BundleWritten, RegistryPort } from './registry/port'
 
 const roots: string[] = []
 
@@ -113,8 +119,20 @@ export function publication(
   }
 }
 
-export function indexStdout(origin: string, publications: PublicationSummary[]): string {
-  return JSON.stringify({ format: 'astrale.registry-index', version: 1, origin, publications })
+const READ_AT = '2026-11-26T12:00:00.000Z'
+
+/** The registry's index of `origin`, as it answers one. */
+export function listed(origin: string, publications: PublicationSummary[]): Remote<RegistryIndex> {
+  return { status: 'ok', value: { origin, publications }, readAt: READ_AT }
+}
+
+/** A registry read that produced no fact, with the status it stands for. */
+export function unanswered(
+  status: Exclude<Remote<unknown>['status'], 'ok'>,
+  message = `${status} answer`,
+  code?: string,
+): Remote<never> {
+  return { status, message, readAt: READ_AT, ...(code === undefined ? {} : { code }) }
 }
 
 export const answered = (stdout: string, stderr = '', exitCode = 0): CapturedProcess => ({
@@ -124,11 +142,50 @@ export const answered = (stdout: string, stderr = '', exitCode = 0): CapturedPro
   timedOut: false,
 })
 
-export const registryError = (code: string, message: string, details?: object) =>
-  answered(JSON.stringify({ error: { code, message, ...(details ? { details } : {}) } }), '', 1)
+/** What a test's registry answers; a read it does not script fails the test. */
+export interface ScriptedRegistry {
+  index?: (origin: string) => Remote<RegistryIndex> | Promise<Remote<RegistryIndex>>
+  bundle?: (
+    origin: string,
+    version: string,
+    file: string,
+  ) => Remote<BundleWritten> | Promise<Remote<BundleWritten>>
+  domains?: () => Remote<RegistryDomains> | Promise<Remote<RegistryDomains>>
+}
+
+/** Each question the registry was asked: the origins of one `indexes`, a bundle, the Domains. */
+export type RegistryQuestion = { indexes: string[] } | { bundle: string } | { domains: true }
+
+export function scriptedRegistry(
+  script: ScriptedRegistry,
+  asked: RegistryQuestion[],
+): RegistryPort {
+  const unexpected = (what: string): never => {
+    throw new Error(`unexpected registry read: ${what}`)
+  }
+  return {
+    async indexes(origins) {
+      asked.push({ indexes: [...origins] })
+      const index = script.index ?? unexpected
+      return new Map(
+        await Promise.all(origins.map(async (origin) => [origin, await index(origin)] as const)),
+      )
+    },
+    async bundle(origin, version, file) {
+      asked.push({ bundle: `${origin}@${version}` })
+      if (!script.bundle) return unexpected('bundle')
+      return script.bundle(origin, version, file)
+    },
+    async domains() {
+      asked.push({ domains: true })
+      if (!script.domains) return unexpected('domains')
+      return script.domains()
+    },
+  }
+}
 
 export interface Recorded {
-  cli: string[][]
+  registry: RegistryQuestion[]
   run: Array<{ command: string[]; options: ChildOptions }>
   island: IslandRequest[]
 }
@@ -136,21 +193,17 @@ export interface Recorded {
 export function fakeContext(input: {
   domains: DomainHandle[]
   bundles?: Record<string, StudioSchemaBundle | null>
-  cli?: (args: string[]) => CapturedProcess | Promise<CapturedProcess>
+  registry?: ScriptedRegistry
   run?: (command: string[], options: ChildOptions) => CapturedProcess | Promise<CapturedProcess>
   island?: (request: IslandRequest) => unknown
   now?: () => number
   publishing?: boolean
 }): { context: VersionsContext; recorded: Recorded } {
-  const recorded: Recorded = { cli: [], run: [], island: [] }
+  const recorded: Recorded = { registry: [], run: [], island: [] }
   const scratch = mkdtempSync(join(tmpdir(), 'studio-versions-scratch-'))
   roots.push(scratch)
   const context: VersionsContext = {
-    cli: async (args) => {
-      recorded.cli.push([...args])
-      if (!input.cli) throw new Error(`unexpected CLI call: ${args.join(' ')}`)
-      return input.cli([...args])
-    },
+    registry: scriptedRegistry(input.registry ?? {}, recorded.registry),
     run: async (command, options) => {
       recorded.run.push({ command: [...command], options })
       if (!input.run) throw new Error(`unexpected command: ${command.join(' ')}`)

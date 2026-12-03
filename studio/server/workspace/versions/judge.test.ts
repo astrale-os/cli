@@ -1,21 +1,21 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import type { CapturedProcess } from '../../process'
+import type { Remote } from '../../../shared/contracts/versions'
 import type { IslandRequest } from './island'
+import type { BundleWritten } from './registry/port'
 
 import { KERNEL_ORIGIN } from '../../../shared/contracts/workspace'
 import { createCompatibilityJudge } from './judge'
-import { createRegistryReader } from './registry'
+import { createRegistryReader } from './registry/reader'
 import {
   admittedBundle,
-  answered,
   disposeProjects,
   fakeContext,
-  indexStdout,
+  listed,
   project,
   publication,
-  registryError,
   revision,
+  unanswered,
 } from './test-fixtures'
 
 afterEach(disposeProjects)
@@ -37,17 +37,11 @@ const unsatisfied = {
   usages: [{ origin: 'admin.astrale.ai', relation: 'reads' }],
 }
 
-function bundleDocument(args: string[]): CapturedProcess {
-  const [origin, version] = args[2]!.split('@')
-  return answered(
-    JSON.stringify({
-      format: 'astrale.registry-bundle',
-      version: 1,
-      publication: { origin, version },
-      bundle: { digest: `sha256:${'d'.repeat(64)}` },
-    }),
-  )
-}
+const fetched = (): Remote<BundleWritten> => ({
+  status: 'ok',
+  value: { digest: `sha256:${'d'.repeat(64)}`, size: 3 },
+  readAt: '',
+})
 
 /** Compatible unless the target is the newer revision, which drops a property Admin reads. */
 function island(request: IslandRequest) {
@@ -68,7 +62,7 @@ function island(request: IslandRequest) {
 
 function setup(
   options: {
-    bundleFile?: (args: string[]) => CapturedProcess
+    bundle?: (version: string) => Remote<BundleWritten>
     island?: (request: IslandRequest) => unknown
     shellCopy?: boolean
   } = {},
@@ -83,19 +77,21 @@ function setup(
       }),
       shell: admittedBundle('shell', SHELL, EDITED),
     },
-    cli: (args) =>
-      args[0] === 'domain'
-        ? answered(
-            indexStdout(SHELL, [
-              publication('0.2.0', NEWER),
-              publication('0.1.1', BUILT),
-              publication('0.1.0', BUILT, { yanked: true }),
-            ]),
-          )
-        : (options.bundleFile ?? bundleDocument)(args),
+    registry: {
+      index: (origin) =>
+        listed(origin, [
+          publication('0.2.0', NEWER),
+          publication('0.1.1', BUILT),
+          publication('0.1.0', BUILT, { yanked: true }),
+        ]),
+      bundle: (_origin, version) => (options.bundle ?? fetched)(version),
+    },
     island: options.island ?? island,
   })
-  const judge = createCompatibilityJudge(fake.context, createRegistryReader(fake.context))
+  const judge = createCompatibilityJudge(
+    fake.context,
+    createRegistryReader(fake.context.registry, fake.context),
+  )
   return { admin, shell, judge, recorded: fake.recorded }
 }
 
@@ -114,9 +110,10 @@ test('a matrix judges every revision once, in one island run, and every carrier 
     ],
   )
   // One bundle per revision, from its highest carrier.
-  expect(
-    recorded.cli.filter((args) => args[0] === '__domain-registry').map((args) => args[2]),
-  ).toEqual([`${SHELL}@0.2.0`, `${SHELL}@0.1.1`])
+  expect(recorded.registry.flatMap((asked) => ('bundle' in asked ? [asked.bundle] : []))).toEqual([
+    `${SHELL}@0.2.0`,
+    `${SHELL}@0.1.1`,
+  ])
 
   expect(matrix).toMatchObject({ domainId: 'admin', origin: 'admin.astrale.ai', revision: ADMIN })
   const [dependency] = matrix.dependencies
@@ -168,7 +165,10 @@ test('nothing is judged against the Kernel: no index is read and no island runs 
       }),
     },
   })
-  const judge = createCompatibilityJudge(fake.context, createRegistryReader(fake.context))
+  const judge = createCompatibilityJudge(
+    fake.context,
+    createRegistryReader(fake.context.registry, fake.context),
+  )
   expect((await judge.matrix(billing, { fresh: true })).dependencies).toEqual([
     {
       origin: KERNEL_ORIGIN,
@@ -180,7 +180,7 @@ test('nothing is judged against the Kernel: no index is read and no island runs 
   expect(await judge.verdict(billing, { origin: KERNEL_ORIGIN, version: '1.0.0' })).toMatchObject({
     status: 'not-found',
   })
-  expect(fake.recorded.cli).toEqual([])
+  expect(fake.recorded.registry).toEqual([])
   expect(fake.recorded.island).toEqual([])
 })
 
@@ -225,10 +225,10 @@ test('what is not a dependency, a version or a workspace copy is not found', asy
 
 test("a bundle that cannot be fetched fails only its revision's verdicts, with the CLI's status", async () => {
   const { admin, judge, recorded } = setup({
-    bundleFile: (args) =>
-      args[2] === `${SHELL}@0.2.0`
-        ? registryError('REGISTRY_FORBIDDEN', 'Not readable.')
-        : bundleDocument(args),
+    bundle: (version) =>
+      version === '0.2.0'
+        ? unanswered('refused', 'Not readable.', 'REGISTRY_FORBIDDEN')
+        : fetched(),
   })
   const matrix = await judge.matrix(admin)
   const publications = matrix.dependencies[0]?.publications
@@ -241,7 +241,9 @@ test("a bundle that cannot be fetched fails only its revision's verdicts, with t
   ])
   // A failure is not kept: the next ask fetches again.
   await judge.verdict(admin, { origin: SHELL, version: '0.2.0' })
-  expect(recorded.cli.filter((args) => args[2] === `${SHELL}@0.2.0`)).toHaveLength(2)
+  expect(
+    recorded.registry.filter((asked) => 'bundle' in asked && asked.bundle === `${SHELL}@0.2.0`),
+  ).toHaveLength(2)
 })
 
 test('an island that fails answers every waiting verdict, and nothing of it is kept', async () => {
@@ -280,7 +282,7 @@ test('a Domain without an admitted Schema is not judged', async () => {
       },
     },
   })
-  const judge = createCompatibilityJudge(context, createRegistryReader(context))
+  const judge = createCompatibilityJudge(context, createRegistryReader(context.registry, context))
   expect(await judge.matrix(admin)).toMatchObject({
     revision: null,
     dependencies: [],
@@ -289,5 +291,5 @@ test('a Domain without an admitted Schema is not judged', async () => {
   expect(await judge.verdict(admin, { origin: SHELL, version: '0.1.0' })).toMatchObject({
     status: 'failed',
   })
-  expect([...recorded.cli, ...recorded.island]).toEqual([])
+  expect([...recorded.registry, ...recorded.island]).toEqual([])
 })

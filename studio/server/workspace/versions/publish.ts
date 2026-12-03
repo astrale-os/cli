@@ -22,7 +22,7 @@ import type {
 import type { DomainHandle } from '../../domain/registry'
 import type { ChangeJudge } from './changes'
 import type { VersionsContext } from './context'
-import type { RegistryReader } from './registry'
+import type { RegistryReader } from './registry/reader'
 
 import { analyzeProjectConfig } from '../../domain/registry'
 import { asBoolean, asJsonRecord, asString, parseJson } from '../../json'

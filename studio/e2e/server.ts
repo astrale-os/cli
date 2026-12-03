@@ -9,8 +9,9 @@ import { join } from 'node:path'
 import { e2eDist, e2ePort as port, studioRoot } from './dist'
 
 const executable = process.execPath
-// The real CLI, but for the registry reads of the origins a spec serves (see `registry.ts`).
-const cliEntry = join(import.meta.dir, 'registry-cli.ts')
+const cliEntry = join(studioRoot, '..', 'bin', 'astrale.ts')
+// The Studio's registry, but for the origins a spec serves (see `registry.ts`).
+const registryAdapter = join(import.meta.dir, 'registry-adapter.ts')
 const serverEntry = join(studioRoot, 'server', 'index.ts')
 const fixture = join(import.meta.dir, 'fixture')
 const astraleHome = join(studioRoot, 'test-results', 'astrale-home')
@@ -34,6 +35,7 @@ const child = Bun.spawn([executable, serverEntry, fixture, '--port', port, '--no
     // real agent, so they keep whatever the PATH has, as before the pin.
     DOMAIN_STUDIO_CLAUDE_BIN: process.env.DOMAIN_STUDIO_CLAUDE_BIN ?? 'claude',
     DOMAIN_STUDIO_CODEX_BIN: process.env.DOMAIN_STUDIO_CODEX_BIN ?? 'codex',
+    DOMAIN_STUDIO_REGISTRY: registryAdapter,
     DOMAIN_STUDIO_CLI_DESCRIPTOR: JSON.stringify({
       version: 1,
       executable,

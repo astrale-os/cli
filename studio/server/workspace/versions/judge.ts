@@ -19,13 +19,14 @@ import type {
 import type { DomainHandle } from '../../domain/registry'
 import type { VersionsContext } from './context'
 import type { CompareTarget, IslandDocument, IslandJudgement } from './island'
-import type { RegistryReader } from './registry'
+import type { RegistryReader } from './registry/reader'
 
 import { isSchemaRevision } from '../../../shared/contracts/schema'
 import { REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
 import { isRegistryOrigin } from '../../../shared/contracts/workspace'
 import { introspectionScheduler } from '../../introspect/scheduler'
 import { asJsonArray, asJsonRecord } from '../../json'
+import { mapLimit } from '../../reads/limits'
 import { dependenciesOf, findWorkspaceDomain } from './local'
 import { carriersOf } from './relation'
 import { installedSdkVersion } from './sdk'
@@ -496,22 +497,4 @@ export function createCompatibilityJudge(
       }
     },
   }
-}
-
-/** `run` over `items` with at most `limit` in flight, answers in item order. */
-async function mapLimit<T, R>(
-  items: T[],
-  limit: number,
-  run: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const answers = new Array<R>(items.length)
-  let next = 0
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next++
-      answers[index] = await run(items[index]!)
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
-  return answers
 }

@@ -115,7 +115,7 @@ function captureDetail(
 }
 
 /** Run the launching Astrale CLI with `args` and capture it; a missing descriptor is a spawn failure. */
-export async function captureStudioCli(
+async function captureStudioCli(
   args: readonly string[],
   options: ChildOptions,
 ): Promise<CapturedProcess> {
