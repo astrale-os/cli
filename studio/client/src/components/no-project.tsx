@@ -8,11 +8,11 @@
 
 import type { StudioEvent } from '@shared/contracts/runtime'
 
+import { AstraleMark } from '@astrale-os/ui/brand'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Folder, FolderOpen } from 'lucide-react'
 import { useState } from 'react'
 
-import { AstraleMark } from '@/components/astrale-mark'
 import { Button } from '@/components/ui/button'
 import { api, qk } from '@/lib/api'
 import { startAgainAtWorkspace } from '@/lib/reopen'
