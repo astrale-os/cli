@@ -22,6 +22,14 @@ export function studioHome(): string {
   return join(astraleHome(), 'studio')
 }
 
+/**
+ * What the studio keeps only to answer faster, beside the CLI's other caches: dropping it loses
+ * nothing.
+ */
+export function studioCache(): string {
+  return join(astraleHome(), 'cache', 'studio')
+}
+
 /** Chats, harness session ids and transcripts shared by every Studio workspace. */
 export function agentStateRoot(): string {
   return join(studioHome(), 'agent')
