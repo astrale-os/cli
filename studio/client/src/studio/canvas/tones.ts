@@ -29,7 +29,8 @@ export const TONE_COLOR: Record<SceneTone, string> = {
   traverse: 'var(--op-traverse)',
 }
 
-/** The tone as text: a glyph in the Index, a verb in a sentence. */
+/** The tone as text: a glyph in the Index, a verb in a sentence. A verb wears its ink, readable
+ *  where its hue alone is light. */
 export const TONE_TEXT: Record<SceneTone, string> = {
   node: 'text-schema-node',
   edge: 'text-schema-edge',
@@ -37,12 +38,12 @@ export const TONE_TEXT: Record<SceneTone, string> = {
   core: 'text-schema-core',
   fn: 'text-schema-function',
   muted: 'text-muted-foreground',
-  create: 'text-verb-create',
-  update: 'text-verb-update',
-  delete: 'text-verb-delete',
-  transition: 'text-verb-transition',
-  link: 'text-verb-link',
-  unlink: 'text-verb-unlink',
+  create: 'text-verb-create-ink',
+  update: 'text-verb-update-ink',
+  delete: 'text-verb-delete-ink',
+  transition: 'text-verb-transition-ink',
+  link: 'text-verb-link-ink',
+  unlink: 'text-verb-unlink-ink',
   call: 'text-verb-call',
   warning: 'text-warning',
   success: 'text-success',
@@ -60,12 +61,12 @@ export const TONE_CHIP: Record<SceneTone, string> = {
   core: 'bg-schema-core/10 text-schema-core',
   fn: 'bg-schema-function/10 text-schema-function',
   muted: 'bg-muted text-muted-foreground',
-  create: 'bg-verb-create/10 text-verb-create',
-  update: 'bg-verb-update/10 text-verb-update',
-  delete: 'bg-verb-delete/10 text-verb-delete',
-  transition: 'bg-verb-transition/10 text-verb-transition',
-  link: 'bg-verb-link/10 text-verb-link',
-  unlink: 'bg-verb-unlink/10 text-verb-unlink',
+  create: 'bg-verb-create/10 text-verb-create-ink',
+  update: 'bg-verb-update/10 text-verb-update-ink',
+  delete: 'bg-verb-delete/10 text-verb-delete-ink',
+  transition: 'bg-verb-transition/10 text-verb-transition-ink',
+  link: 'bg-verb-link/10 text-verb-link-ink',
+  unlink: 'bg-verb-unlink/10 text-verb-unlink-ink',
   call: 'bg-verb-call/10 text-verb-call',
   warning: 'bg-warning/12 text-warning',
   success: 'bg-success/12 text-success',

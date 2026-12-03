@@ -376,7 +376,8 @@ body[data-target-mode] .scene-canvas * {
   padding: 0 6px;
   border-radius: 4px;
   background: color-mix(in oklch, var(--tally-tone) 9%, transparent);
-  color: color-mix(in oklch, var(--tally-tone) 78%, var(--color-foreground));
+  /* in oklab: through oklch the text would turn toward the foreground's faint blue, a gold to green */
+  color: color-mix(in oklab, var(--tally-tone) 78%, var(--color-foreground));
   font-size: 10.5px;
   font-weight: 500;
   white-space: nowrap;
