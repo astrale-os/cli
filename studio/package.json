@@ -26,7 +26,7 @@
     "@agentclientprotocol/sdk": "2.1.0",
     "@astrale-os/sdk": "0.6.0-beta.71",
     "@astrale-os/shell": "0.7.0-beta.27",
-    "@astrale-os/visual": "file:../../../../workbench/.worktrees/visual-studio-host/modules/visual/.cache/package",
+    "@astrale-os/visual": "file:vendor/astrale-os-visual-0.1.0.tgz",
     "@radix-ui/react-collapsible": "^1.1.0",
     "@radix-ui/react-dialog": "^1.1.6",
     "@radix-ui/react-hover-card": "^1.1.0",
