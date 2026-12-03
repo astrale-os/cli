@@ -73,7 +73,8 @@ export async function clearRegistry(
   await readProjectAgain(request)
 }
 
-async function readProjectAgain(request: APIRequestContext): Promise<void> {
+/** Have the Studio read the Project again, as the bar's refresh does. */
+export async function readProjectAgain(request: APIRequestContext): Promise<void> {
   const answer = await request.post('/api/project/refresh', { data: { fresh: true } })
   if (!answer.ok()) throw new Error(`The Project was not read again: ${answer.status()}`)
 }

@@ -11,6 +11,7 @@ import type {
 } from '../shared/contracts/versions'
 
 import { autoArrange, bareOffset, drag, layoutWrite, placeOf } from './arrange'
+import { readProjectAgain } from './registry'
 import {
   expect,
   FIXTURE_ID,
@@ -474,6 +475,9 @@ test('Publish asks for every guard, then the Studio refuses it before anything r
   const untracked = join(import.meta.dirname, `.publish-spec-${process.pid}.tmp`)
   writeFileSync(untracked, '')
   try {
+    // The Studio watches no untracked file: as after any change made outside it, the Project is
+    // read again rather than served from a read an earlier spec made within its freshness.
+    await readProjectAgain(request)
     const bundle = (await (
       await request.get(`/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle`)
     ).json()) as { schemaRevision: string }
