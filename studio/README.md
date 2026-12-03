@@ -206,6 +206,55 @@ open. The app can open one the same way, with the bearer. `GET /api/launch` answ
 `{ contract, launch, pid, project, indexed, auth, work }`; `GET /api/ready` 204 once the Project is
 indexed, 503 before.
 
+**Navigation.** The page's own requests are laid out here so that an app can judge each request
+its webview reports, even when it cannot tell which frame made it or whether a click did:
+
+- **Top level.** The page never navigates its window off its origin: it reloads, or moves within
+  `http://127.0.0.1:<port>`. An app lets those through and refuses any other top-level navigation
+  in its webview.
+- **Frames.** The page frames one thing: a View's preview, from the CLI's View session server, at
+  `http://127.0.0.1:<view port>/s/<session>/`. The frame is sandboxed without top navigation, so it
+  cannot move the Studio's page, and its navigations stay inside it. An app whose navigation hook
+  cannot tell a frame from the window lets loopback `http://127.0.0.1:*` through there (the page
+  itself makes no top-level navigation to it) and refuses every other scheme and host.
+- **Popups** (new-window requests). The page makes them only on a click, always with
+  `target="_blank" rel="noreferrer"`: links out (an agent's links, an instance's address) and a
+  View popped out of its preview. An app opens `http:`, `https:` and `mailto:` ones in the system's
+  browser or mail app and refuses the rest.
+- **Downloads.** Under an app (a page that holds a session), a document the Studio cannot edit
+  is handed over as a download: a `blob:` URL, named after the document, that the app saves or
+  opens with the system. In a browser, it opens in a tab instead. A View's frame may ask for
+  downloads too.
+
+The shell's content security policy enforces the rest. Scripts come from the page's own files,
+plus the shell's one inline script, allowed by its hash. Connections go to its own origin alone.
+Images come from the page itself, `data:` or `blob:`, never another origin, so markup an agent
+writes cannot send anything out through an image. Frames come only from `http://127.0.0.1:*`.
+There are no plugins and no `<base>`, and nothing may frame the page (`frame-ancestors 'none'`).
+Every file is sent `nosniff`. `--dev` (Vite) has no policy, and `--embedded` refuses it.
+
+**Window chrome.** An app that draws its window controls over the page (an overlay title bar)
+sets two things on `<html>` in an initialization script, before the page's own runs:
+
+- `data-studio-host-chrome`, with any value, for example `macos`;
+- the CSS variable `--studio-host-inset-start`: the room its controls take, for example `84px`.
+
+The Studio's 48 px top bar then starts after that room. The bar and its empty stretches carry
+`data-tauri-drag-region`; no control in it does. The no-Project page and a refusal draw an empty
+48 px strip that does the same. Without the attribute nothing changes, and a native title bar
+needs none of this.
+
+**Storage.** What the page keeps in the browser is a convenience of its origin, and nothing more:
+
+- `localStorage` holds the theme, the lens, the Data tab, the chat tabs' side and width, the
+  stage's state, the last datasets and the agent's unread marks;
+- `sessionStorage` holds the tab's session.
+
+The origin is `http://127.0.0.1:<port>`, so a new port starts from the defaults (the theme follows
+the system's). An app that wants them kept reuses the port it remembers (`--port`), and takes a
+free one on `STUDIO_PORT_BUSY`. What matters is on disk (§ On-disk state): settings, chats,
+comments, layouts and the folders read lately. No cookie is set.
+
 **Lifecycle.** The Studio ends with the app that started it, however the app ends:
 
 - `astrale studio --embedded` stops when the pipe the app holds on its stdin closes (what is
