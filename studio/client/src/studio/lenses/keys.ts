@@ -33,13 +33,7 @@ export const LENS_NAMES: readonly LensName[] = [
     shortcut: '3',
     available: true,
   },
-  {
-    id: 'views',
-    label: 'Interfaces',
-    question: 'What people see and use',
-    shortcut: '4',
-    available: true,
-  },
+  { id: 'views', label: 'Views', question: 'What people see', shortcut: '4', available: true },
 ]
 
 export const lensName = (id: LensId): LensName => LENS_NAMES.find((lens) => lens.id === id)!

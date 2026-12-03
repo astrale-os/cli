@@ -9,13 +9,13 @@ import { useQueries } from '@tanstack/react-query'
 import {
   ArrowRight,
   Box,
+  CircleDashed,
   Database,
+  Dices,
   ExternalLink,
-  FileCode,
   Hammer,
   RotateCcw,
   Server,
-  Shapes,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
@@ -39,7 +39,7 @@ import { DomainGlyph, useMarkingBundle, WORKSPACE_SECTIONS } from '../workspace/
 import { RetryButton } from '../workspace/remote'
 import { domainName } from '../workspace/words'
 import { type DatasetChoice, ImportDialog, ResetDialog } from './dialogs'
-import { classDataOf, type Seed, seedOf } from './fixtures'
+import { classDataOf, SAMPLE_DRAWS, type Seed, seedOf } from './fixtures'
 import { compact, type InstalledDomain, nodeOfOrigin } from './live'
 import { StateWord } from './parts'
 import { useProjectView } from './store'
@@ -53,16 +53,51 @@ function useDatasetChoices(
   const queries = useQueries({
     queries: domains.map((domain) => ({ ...datasetsQueryOptions(domain.summary.id), enabled })),
   })
-  const choices = domains.flatMap((domain, index): DatasetChoice[] =>
-    (queries[index]?.data?.datasets ?? []).map((dataset) => ({
-      id: `${domain.summary.id}:${dataset.path}`,
-      label: datasetLabel(dataset),
-      origin: originOf(domain),
-      ...(dataset.status === 'ready' ? { nodes: dataset.nodes.length } : {}),
-      nowhere: !installed.some((one) => one.origin === originOf(domain)),
-    })),
+  const nowhere = (origin: string) => !installed.some((one) => one.origin === origin)
+  const declared = domains.flatMap((domain, index): DatasetChoice[] => {
+    const origin = originOf(domain)
+    const read = queries[index]?.data
+    return [
+      ...(read?.datasets ?? []).map((dataset): DatasetChoice => ({
+        id: `${domain.summary.id}:${dataset.path}`,
+        kind: 'static',
+        label: datasetLabel(dataset),
+        origin,
+        ...(dataset.status === 'ready' ? { nodes: dataset.nodes.length } : {}),
+        nowhere: nowhere(origin),
+      })),
+      ...(read?.draws ?? []).map((draw): DatasetChoice => ({
+        id: `${domain.summary.id}:${draw.path}`,
+        kind: 'dynamic',
+        label: draw.id,
+        origin,
+        sizes: draw.sizes,
+        nowhere: nowhere(origin),
+      })),
+    ]
+  })
+  const reading = queries.some((query) => query.isPending && query.isFetching)
+  // no Domain declares a generated one yet: samples stand in, on the first Domain installed there
+  const host = domains.map(originOf).find((origin) => !nowhere(origin))
+  const samples =
+    reading || declared.some((one) => one.kind === 'dynamic') || !host
+      ? []
+      : SAMPLE_DRAWS.map((draw): DatasetChoice => ({
+          id: `sample:${draw.id}`,
+          kind: 'dynamic',
+          label: draw.label,
+          origin: host,
+          sizes: draw.sizes,
+          nowhere: false,
+          sample: true,
+        }))
+  // one list, by Domain, the kinds mixed
+  const choices = [...declared, ...samples].sort(
+    (left, right) =>
+      domainName(left.origin).localeCompare(domainName(right.origin)) ||
+      Number(left.nowhere) - Number(right.nowhere),
   )
-  return { choices, reading: queries.some((query) => query.isPending && query.isFetching) }
+  return { choices, reading }
 }
 
 export function InstancePage({
@@ -230,7 +265,8 @@ function useSeed(instance: string): Seed {
   return kept ?? seedOf(instance)
 }
 
-const SEED_GLYPH = { static: FileCode, dynamic: Shapes, empty: Database } as const
+/** The same marks as the Dataset list: generated ones carry dice. */
+const SEED_GLYPH = { static: Database, dynamic: Dices, empty: CircleDashed } as const
 
 /** `Seed data · ● modified`: what the instance started from, and whether its data moved since. */
 function SeedLine({ instance, onReset }: { instance: string; onReset: () => void }) {
@@ -246,18 +282,7 @@ function SeedLine({ instance, onReset }: { instance: string; onReset: () => void
       data-modified={seed.modified ? 'yes' : 'no'}
     >
       <Glyph className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      <span
-        className="min-w-0 truncate font-medium"
-        title={
-          seed.kind === 'static'
-            ? 'Declared in code'
-            : seed.kind === 'dynamic'
-              ? 'Generated'
-              : undefined
-        }
-      >
-        {label}
-      </span>
+      <span className="min-w-0 truncate font-medium">{label}</span>
       {seed.kind === 'dynamic' && (
         <span className="shrink-0 tabular-nums text-muted-foreground">{compact(seed.size)}</span>
       )}

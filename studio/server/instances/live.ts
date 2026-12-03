@@ -1,0 +1,148 @@
+/**
+ * An instance's graph, read live as its root. The Finder and the identity finder read through the
+ * Shell's own sources (`@astrale-os/shell`): every read is one Query under one session, here the
+ * root identity's, opened through the CLI as `astrale -i <instance> --as <root>` would open it.
+ *
+ * A session is kept while it is used and closed after a while without a read, so a column of the
+ * Finder does not pay a credential exchange. Only a proven root opens one: Live is offered on
+ * nothing else, and the server, not the browser, picks the identity.
+ */
+
+import {
+  createGraphFinderSource,
+  createGraphIdentitySource,
+  type DisposableGraphIdentitySource,
+  type GraphFinderSource,
+  type KernelClient,
+} from '@astrale-os/shell'
+
+import type { LiveAnswer, LiveCall } from '../../shared/contracts/live'
+import type { RootAccess } from '../../shared/contracts/workspace'
+
+import { withClientSession } from '../../../src/connection'
+import { lookupManagedInstance } from '../../../src/connection/session'
+import { resolveConnectionTarget } from '../../../src/connection/target'
+import { readConfig } from '../../../src/lib/config'
+import { LIVE_METHODS } from '../../shared/contracts/live'
+import { rootAccessOf } from './root'
+
+/** A session left unread this long is closed. */
+const IDLE_MS = 3 * 60_000
+/** Where an instance stands, kept this long: its address and issuer change only when recreated. */
+const TARGET_MS = 60_000
+
+interface Lease {
+  readonly finder: GraphFinderSource
+  readonly identities: DisposableGraphIdentitySource
+  touch(): void
+  close(): void
+}
+
+const leases = new Map<string, Promise<Lease>>()
+const targets = new Map<string, { at: number; url: string; issuer: string }>()
+
+/** The instance's address and issuer, as the CLI resolves them: its bookmarks and cached directory. */
+async function targetOf(instance: string): Promise<{ url: string; issuer: string }> {
+  const kept = targets.get(instance)
+  if (kept && Date.now() - kept.at < TARGET_MS) return kept
+  const target = await resolveConnectionTarget({ instance }, await readConfig(), {
+    managed: (slug) => lookupManagedInstance(slug, { instance }),
+  })
+  const found = { at: Date.now(), url: target.url, issuer: target.kernelIssuer }
+  targets.set(instance, found)
+  return found
+}
+
+/** Whether the user holds `instance`'s root, proven against its published keys. */
+export async function rootOf(instance: string): Promise<RootAccess> {
+  const { url, issuer } = await targetOf(instance)
+  return (await rootAccessOf([{ url, issuer }])).get(issuer) ?? { status: 'none' }
+}
+
+/** Open a session as `identity`, held until it is closed or left idle; `ended` settles then. */
+function open(instance: string, identity: string): { lease: Promise<Lease>; ended: Promise<void> } {
+  let opened!: (lease: Lease) => void
+  const lease = new Promise<Lease>((resolve) => {
+    opened = resolve
+  })
+  const ended = withClientSession({ instance, as: identity }, (context) => {
+    return new Promise<void>((done) => {
+      // the narrow client the Shell's sources read through: Queries, and a Domain's schema bundle
+      const kernel = {
+        url: context.target.url,
+        session: context.session,
+        graph: context.graph,
+        auth: context.auth,
+      } as unknown as KernelClient
+      const identities = createGraphIdentitySource(kernel)
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const close = () => {
+        clearTimeout(timer)
+        identities.dispose()
+        done()
+      }
+      const touch = () => {
+        clearTimeout(timer)
+        timer = setTimeout(close, IDLE_MS)
+      }
+      touch()
+      opened({ finder: createGraphFinderSource(kernel), identities, touch, close })
+    })
+  })
+  // a session that never opened refuses the lease with its reason
+  return { lease: Promise.race([lease, ended.then(() => lease)]), ended }
+}
+
+function leaseOf(instance: string, identity: string): Promise<Lease> {
+  const key = `${instance}\n${identity}`
+  const kept = leases.get(key)
+  if (kept) return kept
+  const { lease, ended } = open(instance, identity)
+  leases.set(key, lease)
+  const forget = () => {
+    if (leases.get(key) === lease) leases.delete(key)
+  }
+  ended.then(forget, forget)
+  return lease
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/** Run each read as the instance's root; each answers apart, so one refusal leaves the others. */
+export async function liveRead(
+  instance: string,
+  calls: readonly LiveCall[],
+  signal: AbortSignal,
+): Promise<LiveAnswer[]> {
+  const refuse = (error: string) => calls.map((): LiveAnswer => ({ ok: false, error }))
+  let root: RootAccess
+  try {
+    root = await rootOf(instance)
+  } catch (error) {
+    return refuse(message(error))
+  }
+  if (root.status === 'none') return refuse('You hold no root identity on this instance.')
+  if (root.status === 'unproven') return refuse(root.reason)
+  let lease: Lease
+  try {
+    lease = await leaseOf(instance, root.identity)
+  } catch (error) {
+    return refuse(message(error))
+  }
+  lease.touch()
+  return Promise.all(
+    calls.map(async (call): Promise<LiveAnswer> => {
+      const allowed: readonly string[] = LIVE_METHODS[call.source]
+      if (!allowed.includes(call.method)) return { ok: false, error: `No read ${call.method}.` }
+      const source = lease[call.source] as unknown as Record<
+        string,
+        (input: Record<string, unknown>) => Promise<unknown>
+      >
+      try {
+        return { ok: true, value: await source[call.method]!({ ...call.input, signal }) }
+      } catch (error) {
+        return { ok: false, error: message(error) }
+      }
+    }),
+  )
+}

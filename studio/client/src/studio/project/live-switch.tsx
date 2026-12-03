@@ -3,7 +3,8 @@
  * on. Off is Build, the code in the folder; on, the Studio reads what one instance runs, as its root
  * or as someone it is viewed as. Beside it in Live, the selector says which instance and as whom.
  *
- * Viewing an instance as anyone takes its root identity, so Live is offered only on an instance the
+ * View as searches the instance's Identities (`../live/view-as.tsx`). Viewing an instance as anyone
+ * takes its root identity, so Live is offered only on an instance the
  * user holds root on, proven against the keys the instance publishes (`server/instances/root.ts`).
  * Every other instance is listed below, locked, with why. The first time, Live asks which instance;
  * the Project remembers it.
@@ -11,7 +12,7 @@
 
 import type { InstanceInfo } from '@shared/contracts/workspace'
 
-import { Check, ChevronsUpDown, Lock, Radio, Server, ShieldCheck, UserRound } from 'lucide-react'
+import { Check, ChevronsUpDown, Lock, Radio, Server, UserRound, UsersRound } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -20,8 +21,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useInstances } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
+import { ViewAs } from '../live/view-as'
 import { useWorkspaceView } from '../workspace/selection'
-import { PEOPLE, personOf } from './fixtures'
 import { drifts } from './live'
 import { useProjectView } from './store'
 import { useLiveInstance, useProjectFacts } from './use-project'
@@ -134,8 +135,7 @@ export function LiveButton({ differs = false }: { differs?: boolean }) {
 export function InstanceSelector() {
   const on = useProjectView((state) => state.mode === 'live')
   const goLive = useProjectView((state) => state.goLive)
-  const viewAs = useProjectView((state) => state.viewAs)
-  const viewer = personOf(useProjectView((state) => state.viewer))
+  const viewer = useProjectView((state) => state.viewer)
   const select = useWorkspaceView((state) => state.select)
   const { root, name, info } = useLiveInstance()
   const [open, setOpen] = useState(false)
@@ -164,14 +164,18 @@ export function InstanceSelector() {
               data-viewing-as={viewer.id}
               className="inline-flex min-w-0 items-center gap-1 border-l border-border pl-1.5 font-normal"
             >
-              <UserRound className="h-3.5 w-3.5 shrink-0 text-identity" aria-hidden />
-              <span className="truncate">as {viewer.name}</span>
+              {viewer.round ? (
+                <UserRound className="h-3.5 w-3.5 shrink-0 text-identity" aria-hidden />
+              ) : (
+                <UsersRound className="h-3.5 w-3.5 shrink-0 text-identity" aria-hidden />
+              )}
+              <span className="max-w-40 truncate">as {viewer.name}</span>
             </span>
           )}
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
         </button>
       </PopoverTrigger>
-      <PopoverContent side="bottom" align="end" data-testid="instance-menu" className="w-72 p-1.5">
+      <PopoverContent side="bottom" align="end" data-testid="instance-menu" className="w-80 p-1.5">
         <MenuLabel>Instance</MenuLabel>
         <InstanceChoices
           current={name}
@@ -184,34 +188,11 @@ export function InstanceSelector() {
         />
         <div className="-mx-1.5 my-1.5 h-px bg-border" />
         <MenuLabel>View as</MenuLabel>
-        <div role="group" aria-label="View as" data-testid="view-as">
-          <Choice
-            current={!viewer}
-            onPick={() => {
-              setOpen(false)
-              viewAs(undefined)
-            }}
-            icon={<ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />}
-            label="You"
-            trailing="Root"
-            {...(info?.root?.status === 'proven' ? { title: info.root.identity } : {})}
-            data-viewer="root"
-          />
-          {PEOPLE.map((person) => (
-            <Choice
-              key={person.id}
-              current={viewer?.id === person.id}
-              onPick={() => {
-                setOpen(false)
-                viewAs(person.id)
-              }}
-              icon={<UserRound className="h-3.5 w-3.5 shrink-0 text-identity" aria-hidden />}
-              label={person.name}
-              trailing={person.role}
-              data-viewer={person.id}
-            />
-          ))}
-        </div>
+        <ViewAs
+          instance={name}
+          {...(info?.root?.status === 'proven' ? { root: info.root.identity } : {})}
+          onDone={() => setOpen(false)}
+        />
       </PopoverContent>
     </Popover>
   )

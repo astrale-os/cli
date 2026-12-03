@@ -49,6 +49,7 @@ import { type DataTab, isDataTab } from '@/studio/data/tabs'
 import { DataWait } from '@/studio/data/wait'
 import { DependencyBar } from '@/studio/dependencies/bar'
 import { isLensId, type LensId } from '@/studio/lenses/keys'
+import { LiveQuery } from '@/studio/live/finder-panel'
 import { leaveSample, SAMPLE } from '@/studio/project/fixtures'
 import { ProjectsHome } from '@/studio/project/home'
 import {
@@ -225,7 +226,7 @@ const PUBLISHED_READS: Partial<Record<LensId, string>> = {
   behavior:
     'Behavior reads the published Schema: every function and Method, where it is declared, and the Classes its signature names. What a function reads, writes and calls is read from its handler source, which a published bundle does not hold: the map draws what each declaration names, and none of its effects.',
   views:
-    'Interfaces reads the published Schema: every View it declares. A published bundle holds no View code, so none of them opens here.',
+    'Views reads the published Schema: every View it declares. A published bundle holds no View code, so none of them opens here.',
 }
 
 /**
@@ -610,6 +611,9 @@ export function App() {
                   lens={lens}
                 />
               )
+            ) : level === 'data' && scopedDomainId && live && dataTab === 'query' ? (
+              // in Live, Query explores the instance's own data, from the open Domain
+              <LiveQuery origin={originOf(domains, scopedDomainId)} />
             ) : level === 'data' && scopedDomainId ? (
               <div className="flex h-full flex-col">
                 {/* the Data level lists a Domain's datasets from its sources; reading them

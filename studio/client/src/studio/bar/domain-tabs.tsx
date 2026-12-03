@@ -1,5 +1,5 @@
 /**
- * A Domain's tabs, in two groups. Structure, Behavior, Rules and Interfaces read the code: they are
+ * A Domain's tabs, in two groups. Structure, Behavior, Rules and Views read the code: they are
  * always there. Query, Access and Scenarios read data, which Live gives: greyed and glyph-only while
  * Live is off, named once it is on, behind a divider and Live's own dot.
  *

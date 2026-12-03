@@ -1,12 +1,13 @@
 /**
- * datasets.ts — the demo Datasets a project references from `astrale.config.ts`.
+ * datasets.ts — the demo Datasets a project references from `astrale.config.ts`. A module that
+ * declares a Draw (a Dataset generated at a size) is listed apart, read from its source.
  *
  * References are read STATICALLY from `defineProject` in the configuration (never executed), then each
  * module is extracted in its own Bun island (see dataset-extractor.ts) and projected into
  * the Node and Edge shape the Data level reads. Never throws: every failure is data.
  */
-import { existsSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { basename, dirname, extname, resolve } from 'node:path'
 
 import type {
   ReadFailure,
@@ -15,6 +16,7 @@ import type {
   StudioDataset,
   StudioDatasetFailure,
   StudioDatasets,
+  StudioDraw,
   StudioSchemaBundle,
 } from '../../shared/contracts/schema'
 import type { DomainHandle } from '../domain/registry'
@@ -187,6 +189,45 @@ export function projectDataset(
   }
 }
 
+/**
+ * A referenced module that declares a Draw, not a Dataset: how it is declared says which kind it
+ * is. Its id and sizes are read from the source as written; a Draw is never run to be listed.
+ */
+export function drawOf(path: string, source: string): StudioDraw | undefined {
+  const at = /\bdefineDraw\s*\(/u.exec(source)?.index
+  if (at === undefined) return undefined
+  // what the Draw's own call states, not the Releases and Shapes declared around it
+  const declared = callAt(source, source.indexOf('(', at))
+  const id = /\bid\s*:\s*['"`]([^'"`]+)['"`]/u.exec(declared)?.[1]
+  const sizes = [...declared.matchAll(/\bsize\s*:\s*([\d_]+)/gu)]
+    .map((match) => Number(match[1]!.replaceAll('_', '')))
+    .filter((size) => Number.isSafeInteger(size) && size > 0)
+  return {
+    path,
+    id: id ?? basename(path, extname(path)),
+    sizes: [...new Set(sizes)].sort((left, right) => left - right),
+  }
+}
+
+/** The text of the call whose parenthesis opens at `open`, to its closing one. */
+function callAt(source: string, open: number): string {
+  let depth = 0
+  for (let index = open; index < source.length; index += 1) {
+    const char = source[index]
+    if (char === '(') depth += 1
+    else if (char === ')' && --depth === 0) return source.slice(open, index + 1)
+  }
+  return source.slice(open)
+}
+
+function readSource(path: string): string {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
 /** Extract every referenced Dataset of one domain. Missing or broken modules become failures. */
 export async function buildDatasets(
   handle: DomainHandle,
@@ -194,6 +235,7 @@ export async function buildDatasets(
   timeoutMs = 60_000,
 ): Promise<StudioDatasets> {
   const datasets: (StudioDataset | StudioDatasetFailure)[] = []
+  const draws: StudioDraw[] = []
   const seen = new Map<string, string>()
   const state = dependencyState(handle.root)
   const dependencies = readableDependencies(handle.root, state)
@@ -205,6 +247,11 @@ export async function buildDatasets(
         path,
         error: { kind: 'source', message: `Dataset module not found at ${absolute}` },
       })
+      continue
+    }
+    const draw = drawOf(path, readSource(absolute))
+    if (draw) {
+      draws.push(draw)
       continue
     }
     if (!dependencies) {
@@ -231,5 +278,10 @@ export async function buildDatasets(
     seen.set(extracted.dataset.id, path)
     datasets.push(projectDataset(path, extracted.dataset, bundle))
   }
-  return { domainId: handle.id, datasets, extractedAt: new Date().toISOString() }
+  return {
+    domainId: handle.id,
+    datasets,
+    ...(draws.length > 0 ? { draws } : {}),
+    extractedAt: new Date().toISOString(),
+  }
 }

@@ -53,7 +53,7 @@ export function useLiveInstance(): LiveInstance {
   const { data: repository } = useRepository()
   const root = repository?.root
   const name = useProjectView((state) => (root ? state.instances[root] : undefined))
-  const viewer = useProjectView((state) => state.viewer)
+  const viewer = useProjectView((state) => state.viewer?.id)
   const { data: instances } = useInstances()
   const query = useInstanceDomains(name)
   const installed = useMemo((): Installed => {

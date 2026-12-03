@@ -3,7 +3,7 @@
  * and says so.
  */
 
-import { FileCode, Loader2, type LucideIcon, Shapes } from 'lucide-react'
+import { Dices, Loader2 } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 
 import { DomainGlyph } from '../workspace/marks'
 import { counted, domainName } from '../workspace/words'
-import { GENERATED_SHAPES, type GeneratedShape, type Seed, simulate, SIZES } from './fixtures'
+import { type Seed, simulate, SIZES } from './fixtures'
 import { compact } from './live'
 
 const INPUT =
@@ -194,29 +194,31 @@ export function ResetDialog({
   )
 }
 
-/** A Dataset a Domain of the Project declares in code, with `defineDataset`. */
-export interface DatasetChoice {
+/**
+ * A Dataset a Domain of the Project declares. Its kind is how it is declared: Node by Node
+ * (`defineDataset`, static), or generated from Shapes at a size (`defineDraw`, dynamic).
+ */
+export type DatasetChoice = {
   id: string
   label: string
   origin: string
-  nodes?: number
   /** its Domain is not installed there: it has nowhere to go */
   nowhere: boolean
-}
+  /** a fixture standing for a declaration no Domain makes yet */
+  sample?: boolean
+} & ({ kind: 'static'; nodes?: number } | { kind: 'dynamic'; sizes: readonly number[] })
 
-/** `4 counts · 2 ratios · 1 bias`: what a Shape states, by kind. */
-const shapeTerms = (shape: GeneratedShape) =>
-  [
-    counted(shape.counts, 'count'),
-    counted(shape.ratios, 'ratio'),
-    shape.biases > 0 && counted(shape.biases, 'bias', 'biases'),
-  ]
-    .filter(Boolean)
-    .join(' · ')
+/** `1K–100K`: the sizes a generated Dataset can be drawn at. */
+const sizeRange = (sizes: readonly number[]) =>
+  sizes.length === 0
+    ? undefined
+    : sizes.length === 1
+      ? compact(sizes[0]!)
+      : `${compact(sizes[0]!)}–${compact(sizes[sizes.length - 1]!)}`
 
 /**
- * The Dataset an instance starts from: one a Domain declares in code, or one the dataset
- * generation draws from a Shape at a chosen size. It replaces what the instance holds.
+ * The Dataset an instance starts from, any one the Project's Domains declare, in one list: a
+ * generated one is drawn at the size chosen under it. It replaces what the instance holds.
  */
 export function ImportDialog({
   instance,
@@ -236,13 +238,15 @@ export function ImportDialog({
   useEffect(() => {
     if (props.open) setChosen(undefined)
   }, [props.open])
-  const written = datasets.find((dataset) => `static:${dataset.id}` === chosen && !dataset.nowhere)
-  const shape = GENERATED_SHAPES.find((one) => `dynamic:${one.id}` === chosen)
-  const seed: Seed | undefined = written
-    ? { kind: 'static', label: written.label, origin: written.origin, modified: false }
-    : shape
-      ? { kind: 'dynamic', label: shape.name, size, modified: false }
-      : undefined
+  const picked = datasets.find((dataset) => dataset.id === chosen && !dataset.nowhere)
+  const sizes = picked?.kind === 'dynamic' && picked.sizes.length > 0 ? picked.sizes : SIZES
+  // a size the chosen Dataset is not declared at is its middle one
+  const drawn = sizes.includes(size) ? size : sizes[Math.floor(sizes.length / 2)]!
+  const seed: Seed | undefined = !picked
+    ? undefined
+    : picked.kind === 'static'
+      ? { kind: 'static', label: picked.label, origin: picked.origin, modified: false }
+      : { kind: 'dynamic', label: picked.label, size: drawn, modified: false }
   const importIt = async () => {
     if (!seed) return
     setBusy(true)
@@ -259,48 +263,37 @@ export function ImportDialog({
           <DialogTitle>Import a Dataset into {instance}</DialogTitle>
           <DialogDescription>It replaces what {instance} holds.</DialogDescription>
         </DialogHeader>
-        <div role="radiogroup" aria-label="Dataset" className="-mx-2 space-y-3">
-          <DatasetGroup icon={FileCode} label="Declared in code" kind="static">
-            {datasets.length === 0 ? (
-              <p className="px-2 py-1.5 text-[12.5px] text-muted-foreground">
-                {reading ? 'Reading the Datasets…' : 'No Domain of this Project declares one.'}
-              </p>
-            ) : (
-              datasets.map((dataset) => (
+        <div
+          role="radiogroup"
+          aria-label="Dataset"
+          data-testid="dataset-list"
+          className="-mx-2 max-h-80 overflow-y-auto"
+        >
+          {datasets.length === 0 ? (
+            <p className="px-2 py-1.5 text-[12.5px] text-muted-foreground">
+              {reading ? 'Reading the Datasets…' : 'No Domain of this Project declares one.'}
+            </p>
+          ) : (
+            datasets.map((dataset) => (
+              <div key={dataset.id}>
                 <DatasetLine
-                  key={dataset.id}
-                  id={`static:${dataset.id}`}
+                  dataset={dataset}
                   chosen={chosen}
                   onChoose={setChosen}
-                  disabled={dataset.nowhere}
-                  glyph={<DomainGlyph origin={dataset.origin} className="h-4 w-4" />}
-                  label={dataset.label}
                   trailing={
                     dataset.nowhere
                       ? `${domainName(dataset.origin)} not installed`
-                      : dataset.nodes !== undefined && counted(dataset.nodes, 'Node')
+                      : dataset.kind === 'dynamic'
+                        ? sizeRange(dataset.sizes)
+                        : dataset.nodes !== undefined && counted(dataset.nodes, 'Node')
                   }
                 />
-              ))
-            )}
-          </DatasetGroup>
-          <DatasetGroup icon={Shapes} label="Generated" kind="dynamic">
-            {GENERATED_SHAPES.map((one) => (
-              <div key={one.id}>
-                <DatasetLine
-                  id={`dynamic:${one.id}`}
-                  chosen={chosen}
-                  onChoose={setChosen}
-                  glyph={<Shapes className="h-4 w-4 text-muted-foreground" aria-hidden />}
-                  label={one.name}
-                  trailing={shapeTerms(one)}
-                />
-                {shape?.id === one.id && (
-                  <SizeChoice size={size} onSize={setSize} disabled={busy} />
+                {picked?.id === dataset.id && dataset.kind === 'dynamic' && (
+                  <SizeChoice sizes={sizes} size={drawn} onSize={setSize} disabled={busy} />
                 )}
               </div>
-            ))}
-          </DatasetGroup>
+            ))
+          )}
         </div>
         <div className="flex justify-end gap-2">
           <Button
@@ -321,48 +314,23 @@ export function ImportDialog({
   )
 }
 
-function DatasetGroup({
-  icon: Icon,
-  label,
-  kind,
-  children,
-}: {
-  icon: LucideIcon
-  label: string
-  kind: 'static' | 'dynamic'
-  children: ReactNode
-}) {
-  return (
-    <section data-dataset-kind={kind} aria-label={label}>
-      <h3 className="flex items-center gap-1.5 px-2 pb-1 text-[11.5px] font-medium text-muted-foreground">
-        <Icon className="h-3.5 w-3.5" aria-hidden />
-        {label}
-      </h3>
-      {children}
-    </section>
-  )
-}
-
 function DatasetLine({
-  id,
+  dataset,
   chosen,
   onChoose,
-  disabled = false,
-  glyph,
-  label,
   trailing,
 }: {
-  id: string
+  dataset: DatasetChoice
   chosen: string | undefined
   onChoose: (id: string) => void
-  disabled?: boolean
-  glyph: ReactNode
-  label: string
   trailing?: ReactNode
 }) {
+  const disabled = dataset.nowhere
   return (
     <label
-      data-dataset={id}
+      data-dataset={dataset.id}
+      data-dataset-kind={dataset.kind}
+      {...(dataset.sample ? { 'data-sample': '' } : {})}
       className={cn(
         'flex items-center gap-2.5 rounded-md px-2 py-2 text-[13px]',
         disabled ? 'text-muted-foreground' : 'cursor-pointer hover:bg-accent',
@@ -371,24 +339,35 @@ function DatasetLine({
       <input
         type="radio"
         name="dataset"
-        checked={chosen === id}
+        checked={chosen === dataset.id}
         disabled={disabled}
-        onChange={() => onChoose(id)}
+        onChange={() => onChoose(dataset.id)}
         className="h-4 w-4 shrink-0 accent-primary"
       />
-      {glyph}
-      <span className="min-w-0 truncate font-medium">{label}</span>
-      <span className="ml-auto shrink-0 text-[12px] text-muted-foreground">{trailing}</span>
+      <DomainGlyph origin={dataset.origin} className="h-4 w-4" />
+      <span className="min-w-0 truncate font-medium">{dataset.label}</span>
+      {dataset.kind === 'dynamic' && (
+        <Dices
+          role="img"
+          aria-label="Generated at a size"
+          className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+        />
+      )}
+      <span className="ml-auto shrink-0 text-[12px] tabular-nums text-muted-foreground">
+        {trailing}
+      </span>
     </label>
   )
 }
 
-/** How large a generated Dataset is drawn, chosen once its Shape is. */
+/** How large a generated Dataset is drawn, chosen once it is. */
 function SizeChoice({
+  sizes,
   size,
   onSize,
   disabled,
 }: {
+  sizes: readonly number[]
   size: number
   onSize: (size: number) => void
   disabled: boolean
@@ -402,7 +381,7 @@ function SizeChoice({
     >
       <span className="text-muted-foreground">Size</span>
       <div className="flex items-center rounded-md border p-0.5">
-        {SIZES.map((one) => (
+        {sizes.map((one) => (
           <button
             key={one}
             type="button"

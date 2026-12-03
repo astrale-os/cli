@@ -4,9 +4,10 @@ import { dependencyState } from '../domain/dependencies'
 import { allDomains } from '../domain/registry'
 import { listInstances, setActiveInstance } from '../instances/active'
 import { listInstanceDomains } from '../instances/domains'
+import { liveRead } from '../instances/live'
 import { introspectionStatus, invalidate, rebuildAndAnnounce } from '../introspect/cache'
 import { invalidateKernel } from '../introspect/kernel'
-import { asString } from '../json'
+import { asJsonArray, asJsonRecord, asString } from '../json'
 import { operandProblem } from '../process'
 import { storedSettings, updateStudioSettings } from '../state/settings'
 import { readWorkspaceUiState, updateWorkspaceUiState } from '../state/workspace-ui'
@@ -186,6 +187,21 @@ export async function handleWorkspaceRoute(
     const problem = operandProblem(name, 'the instance name')
     if (problem) return badRequest(problem)
     return json(await listInstanceDomains(name))
+  }
+  if (path === '/api/live/read' && req.method === 'POST') {
+    const body = await readJsonRecord(req)
+    const name = (asString(body.instance) ?? '').trim()
+    const problem = operandProblem(name, 'the instance name')
+    if (problem) return badRequest(problem)
+    const calls = (asJsonArray(body.calls) ?? []).flatMap((item) => {
+      const call = asJsonRecord(item)
+      const source = call?.source
+      const method = asString(call?.method)
+      if ((source !== 'finder' && source !== 'identities') || !method) return []
+      return [{ source, method, input: asJsonRecord(call?.input) ?? {} } as const]
+    })
+    if (calls.length === 0 || calls.length > 64) return badRequest('1 to 64 reads')
+    return json(await liveRead(name, calls, req.signal))
   }
   if (path === '/api/instances/use' && req.method === 'POST') {
     const body = await readJsonRecord(req)

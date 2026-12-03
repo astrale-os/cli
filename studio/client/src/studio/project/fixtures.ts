@@ -2,10 +2,10 @@
  * Everything the v2 Project prototype shows that no backend answers yet, in this one module, so
  * each piece can be replaced by a real read:
  *
- * - `dataOf`, `classDataOf`: how much data an installed Domain holds (Live).
- * - `PEOPLE`: who Live can be viewed as.
- * - `GENERATED_SHAPES`, `SIZES`: the Datasets the dataset generation draws (a Shape: counts against
- *   a size, ratios between Classes, biases in how values fall), which Studio does not read yet.
+ * - `dataOf`, `classDataOf`: how much data an installed Domain holds (Live), and how much of it
+ *   whoever Live is viewed as sees: the Identities are the instance's, what they see is not read.
+ * - `SAMPLE_DRAWS`, `SIZES`: Datasets generated at a size (a Draw of Shapes), listed while no
+ *   Domain of the Project declares one: none can yet, the SDK lists `defineDataset` modules only.
  * - `seedOf`: which Dataset an instance started from, and whether its data moved since: no
  *   backend records either.
  * - `simulate`: what Publish, Reset, Import and the New Project dialogs do: wait, and change nothing.
@@ -31,29 +31,13 @@ function seed(text: string): number {
 
 // ─── Live ────────────────────────────────────────────────────────────────────
 
-/** Someone Live can be viewed as. */
-export interface Person {
-  id: string
-  name: string
-  role: string
-  /** how much of the data they see, for the counts to move */
-  sees: number
-}
-
-export const PEOPLE: readonly Person[] = [
-  { id: 'maya', name: 'Maya', role: 'Administrator', sees: 1 },
-  { id: 'theo', name: 'Theo', role: 'Member', sees: 0.4 },
-  { id: 'anyone', name: 'Anyone', role: 'Not signed in', sees: 0.05 },
-]
-
-export const personOf = (id: string | undefined): Person | undefined =>
-  PEOPLE.find((person) => person.id === id)
-
 /** How many Nodes an installed Domain holds on an instance, as `viewer` sees them. */
 export function dataOf(instance: string, origin: string, viewer?: string): number {
   const draw = seed(`${instance}/${origin}`)
   const whole = draw % 5 === 0 ? (draw % 9) + 1 : (draw % 900) + 12
-  return Math.round(whole * (personOf(viewer)?.sees ?? 1))
+  // whoever it is viewed as sees a share of it, the same share on every read
+  const sees = viewer === undefined ? 1 : ((seed(`sees/${viewer}`) % 90) + 5) / 100
+  return Math.round(whole * sees)
 }
 
 /** The same count, shared out among a Domain's Classes. */
@@ -71,26 +55,21 @@ export function classDataOf(total: number, classes: readonly string[]): [string,
 
 // ─── Datasets on an instance ─────────────────────────────────────────────────
 
-/**
- * A Shape the dataset generation draws from: how many of each Class against a size, the ratios
- * between Classes, the biases in how values fall. Drawn at a size, it is a Dataset.
- */
-export interface GeneratedShape {
-  id: string
-  name: string
-  counts: number
-  ratios: number
-  biases: number
-}
-
-export const GENERATED_SHAPES: readonly GeneratedShape[] = [
-  { id: 'even', name: 'Even spread', counts: 4, ratios: 2, biases: 0 },
-  { id: 'long-tail', name: 'Long tail', counts: 4, ratios: 3, biases: 2 },
-  { id: 'few-large', name: 'A few large accounts', counts: 3, ratios: 2, biases: 3 },
-]
-
 /** The sizes a generated Dataset is drawn at, in Nodes. */
 export const SIZES = [1_000, 10_000, 100_000] as const
+
+/** A Dataset generated from Shapes at a size, as a Domain would declare it with `defineDraw`. */
+export interface SampleDraw {
+  id: string
+  label: string
+  sizes: readonly number[]
+}
+
+export const SAMPLE_DRAWS: readonly SampleDraw[] = [
+  { id: 'even', label: 'Even spread', sizes: SIZES },
+  { id: 'long-tail', label: 'Long tail', sizes: SIZES },
+  { id: 'few-large', label: 'A few large accounts', sizes: SIZES },
+]
 
 /** What an instance started from, and whether its data moved since. */
 export type Seed = { modified: boolean } & (
@@ -105,10 +84,10 @@ export function seedOf(instance: string): Seed {
   const modified = draw % 3 !== 0
   if (draw % 4 === 0) return { kind: 'empty', modified }
   if (draw % 2 === 0) {
-    const shape = GENERATED_SHAPES[(draw >>> 2) % GENERATED_SHAPES.length]!
+    const sample = SAMPLE_DRAWS[(draw >>> 2) % SAMPLE_DRAWS.length]!
     return {
       kind: 'dynamic',
-      label: shape.name,
+      label: sample.label,
       size: SIZES[(draw >>> 4) % SIZES.length]!,
       modified,
     }

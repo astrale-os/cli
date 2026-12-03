@@ -12,12 +12,22 @@ import type { Seed } from './fixtures'
 
 export type Mode = 'build' | 'live'
 
+/** An Identity of the instance Live is viewed as, as the identity finder chose it. */
+export interface Viewer {
+  id: string
+  name: string
+  /** its concrete Class */
+  class: string
+  /** a person's, drawn round; a group, a Role or a service account is drawn square */
+  round: boolean
+}
+
 interface ProjectView {
   mode: Mode
   /** the instance each Project is read Live on, by the Project's folder */
   instances: Record<string, string>
-  /** who Live is viewed as; none reads as the CLI's own identity */
-  viewer?: string
+  /** who Live is viewed as; none reads as the instance's root */
+  viewer?: Viewer
   /** the Projects home is on screen */
   home: boolean
   publishing: boolean
@@ -28,7 +38,7 @@ interface ProjectView {
   setMode: (mode: Mode) => void
   /** remembers the Project's instance, and reads it */
   goLive: (root: string, instance: string) => void
-  viewAs: (viewer: string | undefined) => void
+  viewAs: (viewer: Viewer | undefined) => void
   setHome: (home: boolean) => void
   setPublishing: (publishing: boolean) => void
   markPublished: (versions: Record<string, string>) => void
