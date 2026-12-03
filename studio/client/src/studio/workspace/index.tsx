@@ -307,6 +307,11 @@ export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevel
                 onAutoArrange={pins.size > 0 && !isolated ? onAutoArrange : undefined}
                 onFrame={onFrame}
                 onSelect={onSelect}
+                onOpen={(id) => {
+                  // a Domain of the Project opens on a double click; anything else stays selected
+                  const target = targetOf(id)
+                  if (target?.kind === 'domain') onOpenDomain(target.domainId)
+                }}
                 onRevealed={revealed}
                 onToggleGroup={onToggleGroup}
                 onIsolate={onIsolate}

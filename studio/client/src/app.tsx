@@ -7,15 +7,7 @@ import {
   REGISTRY_READ_LIMIT_MS,
 } from '@shared/contracts/versions'
 import { useMutation, usePrefetchQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  type LucideIcon,
-  MessagesSquare,
-  Network,
-  Plus,
-  RefreshCw,
-  Search,
-  Settings,
-} from 'lucide-react'
+import { MessagesSquare, Plus, RefreshCw, Search, Settings } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -48,24 +40,24 @@ import { useStudioEventSync } from '@/lib/studio-events'
 import { useAddress } from '@/lib/use-address'
 import { cn } from '@/lib/utils'
 import { useWorkspaceUiSync } from '@/lib/workspace-ui'
+import { BUILD_TABS, DomainTabs, LIVE_TABS } from '@/studio/bar/domain-tabs'
 import { LevelBreadcrumb } from '@/studio/bar/level-breadcrumb'
-import { LEVEL_SHORTCUTS, LevelSwitch } from '@/studio/bar/level-switch'
-import { GLYPHS } from '@/studio/canvas/glyphs'
 import { openChosenDataset, switchToData } from '@/studio/data/entry'
 import { loadDataLevel } from '@/studio/data/load'
 import { datasetName } from '@/studio/data/model'
-import { DATA_TAB_NAMES, type DataTab, isDataTab } from '@/studio/data/tabs'
+import { type DataTab, isDataTab } from '@/studio/data/tabs'
 import { DataWait } from '@/studio/data/wait'
 import { DependencyBar } from '@/studio/dependencies/bar'
-import { isLensId, LENS_NAMES, type LensId } from '@/studio/lenses/keys'
+import { isLensId, type LensId } from '@/studio/lenses/keys'
 import { leaveSample, SAMPLE } from '@/studio/project/fixtures'
 import { ProjectsHome } from '@/studio/project/home'
 import {
-  askForLive,
   InstanceSelector,
-  MODE_SHORTCUTS,
-  ModeSwitch,
-} from '@/studio/project/mode-switch'
+  LIVE_SHORTCUT,
+  LiveButton,
+  ProjectLiveButton,
+  toggleLive,
+} from '@/studio/project/live-switch'
 import { PublishButton } from '@/studio/project/publish'
 import { useProjectView } from '@/studio/project/store'
 import { Reading, RemoteNotice } from '@/studio/workspace/remote'
@@ -102,8 +94,8 @@ function WorkspaceRouter(props: WorkspaceLevelProps) {
 }
 
 /**
- * What the Project's header offers: what the mode acts on, then the mode. The slot left of the
- * switch is Publish in Build and the instance in Live, so the switch stays under the pointer.
+ * What the Project's header offers: what Live acts on, then Live. The slot left of the button is
+ * Publish while Live is off and the instance while it is on, so the button stays under the pointer.
  */
 function ProjectActions() {
   const mode = useProjectView((s) => s.mode)
@@ -122,7 +114,7 @@ function ProjectActions() {
       <span className="mr-1 flex min-w-0 items-center">
         {mode === 'live' ? <InstanceSelector /> : <PublishButton />}
       </span>
-      <ModeSwitch />
+      <ProjectLiveButton />
       <span className="mx-1 h-4 w-px shrink-0 bg-border" />
     </>
   )
@@ -344,100 +336,6 @@ function PublicationWithoutData({
   )
 }
 
-/** Each lens by the glyph of what it draws: a graph, a function, a Policy, a View. */
-const LENS_ICONS: Record<LensId, LucideIcon> = {
-  structure: Network,
-  behavior: GLYPHS.function,
-  rules: GLYPHS.policy,
-  views: GLYPHS.view,
-}
-
-const LENS_TAB =
-  'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-colors max-xl:px-2 disabled:cursor-default disabled:text-muted-foreground/55'
-
-/** Below this width a tab other than the current one shows its glyph alone; its name stays its accessible name. */
-const LENS_LABEL_NARROW = 'max-[1400px]:sr-only'
-
-/** Each tab of the Data level by the glyph of what it reads: a Query, a Policy, a Scenario. */
-const DATA_TAB_ICONS: Record<DataTab, LucideIcon> = {
-  query: GLYPHS.query,
-  access: GLYPHS.policy,
-  scenarios: GLYPHS.scenario,
-}
-
-/** One question of the switch, as a tab. */
-interface Question {
-  id: string
-  label: string
-  question: string
-  shortcut: string
-  icon: LucideIcon
-}
-
-/**
- * The questions asked of what is shown, as tabs. A Schema is read through its lenses, a dataset
- * through the Data level's own tabs: the two levels ask different things, so the switch lists
- * different tabs. On a narrow window every tab but the current one is its glyph alone.
- */
-function QuestionSwitch({
-  level,
-  questions,
-  active,
-  onChange,
-}: {
-  level: 'schema' | 'data'
-  questions: readonly Question[]
-  active: string
-  onChange: (id: string) => void
-}) {
-  return (
-    <nav
-      aria-label={level === 'data' ? 'Data tab' : 'Lens'}
-      data-testid="lens-switch"
-      data-switch-level={level}
-      data-tour="lenses"
-      className="flex shrink-0 items-center gap-0.5 rounded-lg bg-muted p-0.5"
-    >
-      {questions.map(({ id, label, question, shortcut, icon: Icon }) => {
-        const current = id === active
-        return (
-          <Tooltip key={id}>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-pressed={current}
-                {...(level === 'data' ? { 'data-tab': id } : { 'data-lens': id })}
-                onClick={() => onChange(id)}
-                className={cn(
-                  LENS_TAB,
-                  current
-                    ? 'bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.06)]'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                <span className={current ? undefined : LENS_LABEL_NARROW}>{label}</span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="max-w-72">
-              {question}
-              <span className="ml-1.5 text-muted-foreground">{shortcut}</span>
-            </TooltipContent>
-          </Tooltip>
-        )
-      })}
-    </nav>
-  )
-}
-
-const SCHEMA_QUESTIONS: readonly Question[] = LENS_NAMES.filter((lens) => lens.available).map(
-  (lens) => ({ ...lens, icon: LENS_ICONS[lens.id] }),
-)
-const DATA_QUESTIONS: readonly Question[] = DATA_TAB_NAMES.map((tab) => ({
-  ...tab,
-  icon: DATA_TAB_ICONS[tab.id],
-}))
-
 /** A header action: icon only, its name and shortcut in the tooltip. */
 function IconAction({
   label,
@@ -491,6 +389,7 @@ export function App() {
   const workspaceUiReady = useWorkspaceUiSync()
   const level = useUI((s) => s.level)
   const atHome = useProjectView((s) => s.home) && level === 'workspace'
+  const live = useProjectView((s) => s.mode === 'live')
   const sectionDomainId = useUI((s) => s.readerDomainId)
   const selectionDomainId = useUI((s) => s.selectionDomainId)
   const setSectionDomainId = useUI((s) => s.setReaderDomain)
@@ -543,6 +442,11 @@ export function App() {
     clearSelection()
   }
 
+  // data is Live's: turning Live off reads the Schema again
+  useEffect(() => {
+    if (!live && level === 'data') useUI.getState().openSchema()
+  }, [live, level])
+
   // the Projects home is left by reading anything of a Project
   useEffect(() => {
     if (level !== 'workspace') useProjectView.getState().setHome(false)
@@ -557,15 +461,14 @@ export function App() {
     if (agentSnap?.run) setRun(agentSnap.run)
   }, [agentSnap, setRun])
 
-  // global hotkeys, all ignored while typing: C toggles comment mode, A toggles ask mode, S and D
-  // switch a Domain to its Schema and its Data, a digit switches lens, or tab at the Data level
+  // global hotkeys, all ignored while typing: C toggles comment mode, A toggles ask mode, L toggles
+  // Live, a digit reads a tab of the Domain shown
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
-      const lens = LENS_NAMES.find((name) => name.available && name.shortcut === e.key)
-      const tab = DATA_TAB_NAMES.find((name) => name.shortcut === e.key)
+      const tab = [...BUILD_TABS, ...LIVE_TABS].find((one) => one.shortcut === e.key)
       const key = e.key.toUpperCase()
       const ui = useUI.getState()
       if (key === 'C') {
@@ -574,32 +477,20 @@ export function App() {
       } else if (key === 'A') {
         e.preventDefault()
         toggleAskMode()
-      } else if (ui.level === 'workspace' && key === MODE_SHORTCUTS.build) {
-        if (useProjectView.getState().home) return
+      } else if (key === LIVE_SHORTCUT) {
+        if (ui.level === 'workspace' && useProjectView.getState().home) return
         e.preventDefault()
-        useProjectView.getState().setMode('build')
-      } else if (ui.level === 'workspace' && key === MODE_SHORTCUTS.live) {
-        if (useProjectView.getState().home) return
+        toggleLive()
+      } else if (tab && ui.level !== 'workspace') {
+        // a digit reads one tab of the Domain shown: a Live one only in Live, never on a Publication
         e.preventDefault()
-        askForLive()
-      } else if (key === LEVEL_SHORTCUTS.schema && ui.level === 'data') {
-        e.preventDefault()
-        ui.openSchema()
-      } else if (key === LEVEL_SHORTCUTS.data && ui.level === 'domain') {
-        // a Publication carries no dataset
-        const shown = shownDomainId(ui, domains ?? [])
-        if (!shown || publicationOf(shown)) return
-        e.preventDefault()
-        switchToData(shown)
-      } else if (ui.level === 'data') {
-        // at the Data level a digit asks the dataset another question
-        if (!tab) return
-        e.preventDefault()
-        ui.setDataTab(tab.id)
-      } else if (lens && ui.level === 'domain') {
-        // a lens reads one Domain: at the Workspace level its key does nothing
-        e.preventDefault()
-        setLens(lens.id)
+        if (isLensId(tab.id)) setLens(tab.id)
+        else if (isDataTab(tab.id) && useProjectView.getState().mode === 'live') {
+          const shown = shownDomainId(ui, domains ?? [])
+          if (!shown || publicationOf(shown)) return
+          ui.setDataTab(tab.id)
+          switchToData(shown)
+        }
       }
     }
     window.addEventListener('keydown', h)
@@ -629,22 +520,19 @@ export function App() {
 
           {/* what you ask — of a Schema through its lenses, of a dataset through the Data
               level's tabs: the Workspace level has neither */}
-          {level === 'data' ? (
-            <QuestionSwitch
-              level="data"
-              questions={DATA_QUESTIONS}
-              active={dataTab}
-              onChange={(id) => isDataTab(id) && setDataTab(id)}
+          {level !== 'workspace' && (
+            <DomainTabs
+              active={level === 'data' ? dataTab : lens}
+              live={live}
+              liveUnavailable={publication ? 'A published version carries no data' : undefined}
+              onPick={(id) => {
+                if (isLensId(id)) setLens(id)
+                else if (isDataTab(id) && scopedDomainId) {
+                  setDataTab(id)
+                  switchToData(scopedDomainId)
+                }
+              }}
             />
-          ) : (
-            level !== 'workspace' && (
-              <QuestionSwitch
-                level="schema"
-                questions={SCHEMA_QUESTIONS}
-                active={lens}
-                onChange={(id) => isLensId(id) && setLens(id)}
-              />
-            )
           )}
 
           {/* what you can do: on a narrow window, as wide as its controls, and no wider */}
@@ -653,14 +541,8 @@ export function App() {
             {level === 'workspace' && !atHome && <ProjectActions />}
             {level !== 'workspace' && scopedDomainId && (
               <>
-                <LevelSwitch
-                  domain={{
-                    id: scopedDomainId,
-                    origin: publication?.origin ?? originOf(domains, scopedDomainId),
-                  }}
-                  dataLevel={level === 'data'}
-                  publication={publication !== undefined}
-                />
+                <InstanceSelector />
+                <LiveButton />
                 <span className="mx-1 h-4 w-px bg-border" />
               </>
             )}

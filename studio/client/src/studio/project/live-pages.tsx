@@ -1,6 +1,7 @@
 /**
- * The panel in Live: the instance with nothing selected (what it runs, whom it is viewed as,
- * importing a Dataset, resetting it), and one Domain installed there, or not.
+ * The panel in Live: the instance with nothing selected (the Dataset it started from and whether
+ * its data moved since, what it runs, importing a Dataset, resetting to it), and one Domain
+ * installed there, or not. Whom it is viewed as is chosen beside Live, with the instance.
  */
 
 import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
@@ -8,23 +9,21 @@ import { useQueries } from '@tanstack/react-query'
 import {
   ArrowRight,
   Box,
-  Check,
-  ChevronsUpDown,
   Database,
   ExternalLink,
+  FileCode,
   Hammer,
   RotateCcw,
   Server,
-  UserRound,
+  Shapes,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { instancePageUrl } from '@/components/instance-switcher'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { datasetsQueryOptions } from '@/lib/hooks'
-import { cn } from '@/lib/utils'
 
 import type { SceneBadge } from '../scene/types'
 import type { DomainFacts } from '../workspace/facts'
@@ -40,7 +39,7 @@ import { DomainGlyph, useMarkingBundle, WORKSPACE_SECTIONS } from '../workspace/
 import { RetryButton } from '../workspace/remote'
 import { domainName } from '../workspace/words'
 import { type DatasetChoice, ImportDialog, ResetDialog } from './dialogs'
-import { classDataOf, PEOPLE, personOf } from './fixtures'
+import { classDataOf, type Seed, seedOf } from './fixtures'
 import { compact, type InstalledDomain, nodeOfOrigin } from './live'
 import { StateWord } from './parts'
 import { useProjectView } from './store'
@@ -79,7 +78,9 @@ export function InstancePage({
   const [importing, setImporting] = useState(false)
   const [resetting, setResetting] = useState(false)
   const there = useMemo(() => (installed.status === 'ready' ? installed.domains : []), [installed])
-  const datasets = useDatasetChoices(domains, there, importing || resetting)
+  const datasets = useDatasetChoices(domains, there, importing)
+  const seed = useSeed(name)
+  const setSeed = useProjectView((state) => state.setSeed)
   const used = new Set(domains.map(originOf))
   const ours = there.filter((one) => used.has(one.origin))
   const others = there.filter((one) => !used.has(one.origin))
@@ -107,7 +108,15 @@ export function InstancePage({
         )}
       </PageHeader>
 
-      {installed.status !== 'failed' && <ViewAs />}
+      {installed.status !== 'failed' && (
+        <Section
+          label="Data"
+          kind={{ glyph: Database, tone: 'muted' }}
+          data-workspace-section="seed"
+        >
+          <SeedLine instance={name} onReset={() => setResetting(true)} />
+        </Section>
+      )}
 
       {installed.status === 'reading' && (
         <Section label="Installed" kind={WORKSPACE_SECTIONS.domains}>
@@ -164,28 +173,20 @@ export function InstancePage({
               />
             </FoldingSection>
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="-ml-2.5 text-muted-foreground hover:text-destructive"
-            onClick={() => setResetting(true)}
-            data-action="reset-instance"
-          >
-            <RotateCcw />
-            Reset…
-          </Button>
         </>
       )}
       <ImportDialog
         instance={name}
         datasets={datasets.choices}
         reading={datasets.reading}
+        onImported={(imported) => setSeed(name, imported)}
         open={importing}
         onOpenChange={setImporting}
       />
       <ResetDialog
         instance={name}
-        datasets={datasets.choices.filter((dataset) => !dataset.nowhere)}
+        seed={seed}
+        onReset={() => setSeed(name, { ...seed, modified: false })}
         open={resetting}
         onOpenChange={setResetting}
       />
@@ -223,50 +224,73 @@ function InstalledLine({ domain, onSelect }: { domain: InstalledDomain; onSelect
   )
 }
 
-/** Whose eyes the instance is read with: yourself, until you choose. */
-function ViewAs() {
-  const viewer = personOf(useProjectView((state) => state.viewer))
-  const viewAs = useProjectView((state) => state.viewAs)
-  const [open, setOpen] = useState(false)
-  const choices = [{ id: undefined, name: 'You', role: '' }, ...PEOPLE]
+/** The Dataset an instance started from: what Import or Reset last said, else the fixture. */
+function useSeed(instance: string): Seed {
+  const kept = useProjectView((state) => state.seeds[instance])
+  return kept ?? seedOf(instance)
+}
+
+const SEED_GLYPH = { static: FileCode, dynamic: Shapes, empty: Database } as const
+
+/** `Seed data · ● modified`: what the instance started from, and whether its data moved since. */
+function SeedLine({ instance, onReset }: { instance: string; onReset: () => void }) {
+  const seed = useSeed(instance)
+  const Glyph = SEED_GLYPH[seed.kind]
+  const label = seed.kind === 'empty' ? 'Started empty' : seed.label
+  const to = seed.kind === 'empty' ? 'empty' : seed.label
   return (
-    <div className="flex items-center gap-2 text-[13px]" data-testid="view-as">
-      <span className="text-muted-foreground">View as</span>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            data-testid="view-as-trigger"
-            className="inline-flex min-w-0 items-center gap-1.5 rounded-md border bg-background px-2 py-1 font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          >
-            <UserRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate">{viewer?.name ?? 'You'}</span>
-            <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent side="bottom" align="start" role="menu" className="w-60 p-1">
-          {choices.map((choice) => {
-            const current = choice.id === viewer?.id
-            return (
-              <button
-                key={choice.name}
-                type="button"
-                role="menuitemradio"
-                aria-checked={current}
-                onClick={() => {
-                  setOpen(false)
-                  viewAs(choice.id)
-                }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-              >
-                <Check className={cn('h-3.5 w-3.5 shrink-0', !current && 'invisible')} />
-                <span className="font-medium">{choice.name}</span>
-                <span className="ml-auto text-[12px] text-muted-foreground">{choice.role}</span>
-              </button>
-            )
-          })}
-        </PopoverContent>
-      </Popover>
+    <div
+      className="flex min-w-0 items-center gap-2 text-[13px]"
+      data-testid="instance-seed"
+      data-seed-kind={seed.kind}
+      data-modified={seed.modified ? 'yes' : 'no'}
+    >
+      <Glyph className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <span
+        className="min-w-0 truncate font-medium"
+        title={
+          seed.kind === 'static'
+            ? 'Declared in code'
+            : seed.kind === 'dynamic'
+              ? 'Generated'
+              : undefined
+        }
+      >
+        {label}
+      </span>
+      {seed.kind === 'dynamic' && (
+        <span className="shrink-0 tabular-nums text-muted-foreground">{compact(seed.size)}</span>
+      )}
+      <span aria-hidden className="text-muted-foreground/50">
+        ·
+      </span>
+      <StateWord
+        badge={
+          seed.modified
+            ? { label: 'modified', tone: 'warning', dot: true }
+            : { label: 'unchanged', tone: 'muted', dot: true }
+        }
+      />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="ml-auto inline-flex">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+              aria-label={`Reset to ${to}`}
+              disabled={!seed.modified}
+              onClick={onReset}
+              data-action="reset-instance"
+            >
+              <RotateCcw />
+            </Button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          {seed.modified ? `Reset to ${to}` : 'Unchanged since it started'}
+        </TooltipContent>
+      </Tooltip>
     </div>
   )
 }

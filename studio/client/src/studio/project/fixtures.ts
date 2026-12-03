@@ -4,6 +4,10 @@
  *
  * - `dataOf`, `classDataOf`: how much data an installed Domain holds (Live).
  * - `PEOPLE`: who Live can be viewed as.
+ * - `GENERATED_SHAPES`, `SIZES`: the Datasets the dataset generation draws (a Shape: counts against
+ *   a size, ratios between Classes, biases in how values fall), which Studio does not read yet.
+ * - `seedOf`: which Dataset an instance started from, and whether its data moved since: no
+ *   backend records either.
  * - `simulate`: what Publish, Reset, Import and the New Project dialogs do: wait, and change nothing.
  * - `SAMPLE_PROJECTS`, `recentFacts`: the Projects home beyond the Project that is open.
  * - `withSample`: an opt-in set of Draft changes (`?sample=1`, off with `?sample=0`), to see the
@@ -63,6 +67,53 @@ export function classDataOf(total: number, classes: readonly string[]): [string,
   const [most] = shares
   if (most) most[1] += total - shares.reduce((all, [, count]) => all + count, 0)
   return shares
+}
+
+// ─── Datasets on an instance ─────────────────────────────────────────────────
+
+/**
+ * A Shape the dataset generation draws from: how many of each Class against a size, the ratios
+ * between Classes, the biases in how values fall. Drawn at a size, it is a Dataset.
+ */
+export interface GeneratedShape {
+  id: string
+  name: string
+  counts: number
+  ratios: number
+  biases: number
+}
+
+export const GENERATED_SHAPES: readonly GeneratedShape[] = [
+  { id: 'even', name: 'Even spread', counts: 4, ratios: 2, biases: 0 },
+  { id: 'long-tail', name: 'Long tail', counts: 4, ratios: 3, biases: 2 },
+  { id: 'few-large', name: 'A few large accounts', counts: 3, ratios: 2, biases: 3 },
+]
+
+/** The sizes a generated Dataset is drawn at, in Nodes. */
+export const SIZES = [1_000, 10_000, 100_000] as const
+
+/** What an instance started from, and whether its data moved since. */
+export type Seed = { modified: boolean } & (
+  | { kind: 'static'; label: string; origin?: string }
+  | { kind: 'dynamic'; label: string; size: number }
+  | { kind: 'empty' }
+)
+
+/** The Dataset an instance started from, until Import or Reset says otherwise. */
+export function seedOf(instance: string): Seed {
+  const draw = seed(`seed/${instance}`)
+  const modified = draw % 3 !== 0
+  if (draw % 4 === 0) return { kind: 'empty', modified }
+  if (draw % 2 === 0) {
+    const shape = GENERATED_SHAPES[(draw >>> 2) % GENERATED_SHAPES.length]!
+    return {
+      kind: 'dynamic',
+      label: shape.name,
+      size: SIZES[(draw >>> 4) % SIZES.length]!,
+      modified,
+    }
+  }
+  return { kind: 'static', label: 'Seed data', modified }
 }
 
 /** Stands for an action no backend answers yet: it waits, and changes nothing. */

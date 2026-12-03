@@ -68,16 +68,16 @@ export function draftOf(domain: DomainFacts): Draft {
       kind: 'blocked',
       badge: { label: 'unreadable', tone: 'warning', title: domain.local.message, dot: true },
     }
-  if (local && local.revision === null)
+  if (local && local.revision === null) {
+    // no revision is a refusal only when the SDK refused it: a read that failed or timed out (a
+    // busy machine, dependencies still installing) leaves none either, and says why on hover
+    const reason = local.revisionError ?? 'The Schema could not be read.'
+    if (!/does not admit/i.test(reason)) return unknown('not read', reason)
     return {
       kind: 'blocked',
-      badge: {
-        label: 'invalid Schema',
-        tone: 'warning',
-        title: local.revisionError ?? 'The installed SDK does not admit its Schema.',
-        dot: true,
-      },
+      badge: { label: 'invalid Schema', tone: 'warning', title: reason, dot: true },
     }
+  }
 
   // the comparison answers everything; what the registry says alone is known sooner
   const { changes, standing } = domain

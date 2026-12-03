@@ -6,6 +6,7 @@ import { matchAdminInstance, ownershipReason } from '../../../src/lib/admin/owne
 import { runStudioCliJson, runStudioCliText } from '../cli'
 import { asJsonRecord, decodeEach, type JsonRecord } from '../json'
 import { operandProblem } from '../process'
+import { rootAccessOf } from './root'
 
 /** How long one listing of the instances may take; past it the listing reads as unavailable. */
 const LIST_TIMEOUT_MS = 20_000
@@ -54,7 +55,27 @@ export async function listInstances(): Promise<InstancesState> {
     astraleJson(['instance', 'list', '--admin-only', '--json']),
   ])
   const active = typeof local?.active === 'string' ? local.active : await studioActiveInstanceName()
-  return instancesState(local, managed, active)
+  const state = instancesState(local, managed, active)
+  // which of them the user holds the root of, by each one's issuer
+  const issuers = new Map<string, { url: string; issuer: string | null }>()
+  for (const item of [...records(managed?.instances), ...records(local?.bookmarks)]) {
+    const name = typeof item.name === 'string' ? item.name : item.slug
+    if (typeof name !== 'string') continue
+    issuers.set(name, {
+      url: typeof item.url === 'string' ? item.url : '',
+      issuer: typeof item.issuer === 'string' ? item.issuer : null,
+    })
+  }
+  const access = await rootAccessOf([...issuers.values()])
+  return {
+    ...state,
+    instances: state.instances.map((instance) => {
+      // a listing cut short knows no issuer: its root is not known, which is not "none"
+      const issuer = issuers.get(instance.name)?.issuer
+      if (!issuer) return instance
+      return { ...instance, root: access.get(issuer) ?? { status: 'none' } }
+    }),
+  }
 }
 
 /**
