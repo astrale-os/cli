@@ -77,18 +77,27 @@ function setup(
     shell: admittedBundle('shell', 'shell.astrale.ai', revision('shell')),
   }
   let now = Date.parse('2026-11-26T12:00:00.000Z')
+  // a Publish that ran is listed from then on
+  let published = false
   const fake = fakeContext({
     domains: [issues, shell],
     bundles,
     now: () => now,
     publishing: options.publishing,
-    registry: { index: (origin) => listed(origin, [publication('1.0.0', revision('published'))]) },
+    registry: {
+      index: (origin) =>
+        listed(origin, [
+          ...(published ? [publication('1.1.0', LOCAL)] : []),
+          publication('1.0.0', revision('published')),
+        ]),
+    },
     run: (command, runOptions) => {
       if (command[1] === 'diff' && runOptions.cwd === shell.root) {
         return answered(diffReport(true, 'shell.astrale.ai', '1.0.0'))
       }
       if (command[1] === 'diff') return answered(diffReport(options.accepted ?? true))
       if (!options.publish) throw new Error('publish was not expected to run')
+      published = true
       return options.publish(command, runOptions)
     },
   })

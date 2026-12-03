@@ -1,15 +1,19 @@
 import { afterEach, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 
 import type { RegistryIndex, Remote } from '../../../../shared/contracts/versions'
 
 import { isOrigin, isVersion } from '../../../../shared/contracts/versions'
 import { KERNEL_ORIGIN } from '../../../../shared/contracts/workspace'
 import {
+  diskStore,
   disposeProjects,
   fakeContext,
   listed,
   publication,
   revision,
+  served,
   unanswered,
 } from '../test-fixtures'
 import { createRegistryReader, INDEX_FRESH_MS } from './reader'
@@ -111,37 +115,65 @@ test('the Kernel and anything that is not an origin or a version are answered wi
     throw new Error('asked')
   })
   expect((await registry.index('--help')).status).toBe('failed')
-  expect((await registry.bundleFile(ORIGIN, '--output=/etc/passwd')).status).toBe('failed')
+  const hostile = publication('--output=/etc/passwd', revision('a'))
+  expect((await registry.bundleFile(ORIGIN, hostile)).status).toBe('failed')
   expect(await registry.index(KERNEL_ORIGIN, { fresh: true })).toMatchObject({
     status: 'not-found',
     message: expect.stringContaining('carries no Publication of kernel.astrale.ai'),
   })
-  expect((await registry.bundleFile(KERNEL_ORIGIN, '1.0.0')).status).toBe('not-found')
+  const kernel = publication('1.0.0', revision('k'))
+  expect((await registry.bundleFile(KERNEL_ORIGIN, kernel)).status).toBe('not-found')
   expect(asked).toEqual([])
 })
 
+const BYTES = 'the bundle of shell 0.9.1'
+const DIGEST = `sha256:${createHash('sha256').update(BYTES).digest('hex')}`
+const RELEASE = publication('0.9.1', revision('a'))
+
 test('a Publication bundle is fetched once into scratch; one not fetched is asked again', async () => {
-  const files: string[] = []
   let refuse = true
+  const serve = served(BYTES)
   const { context, recorded } = fakeContext({
     domains: [],
     registry: {
-      bundle: (_origin, _version, file) => {
-        files.push(file)
-        if (refuse) return unanswered('offline')
-        return { status: 'ok', value: { digest: `sha256:${'c'.repeat(64)}`, size: 3 }, readAt: '' }
-      },
+      bundle: (origin, version, file) =>
+        refuse ? unanswered('offline') : serve(origin, version, file),
     },
   })
   const registry = createRegistryReader(context.registry, context)
-  expect((await registry.bundleFile(ORIGIN, '0.9.1')).status).toBe('offline')
+  expect((await registry.bundleFile(ORIGIN, RELEASE)).status).toBe('offline')
   refuse = false
-  const first = await registry.bundleFile(ORIGIN, '0.9.1')
-  expect(await registry.bundleFile(ORIGIN, '0.9.1')).toBe(first)
-  expect(first.status === 'ok' && first.value).toEqual({
-    file: files[1]!,
-    digest: `sha256:${'c'.repeat(64)}`,
-  })
-  expect(files[1]!.startsWith(await context.scratch())).toBe(true)
+  const first = await registry.bundleFile(ORIGIN, RELEASE)
+  expect(await registry.bundleFile(ORIGIN, RELEASE)).toBe(first)
+  if (first.status !== 'ok') throw new Error(first.message)
+  expect(first.value.digest).toBe(DIGEST)
+  expect(first.value.file.startsWith(await context.scratch())).toBe(true)
   expect(recorded.registry).toHaveLength(2)
+})
+
+test("a bundle is kept on this machine, and read back only while its bytes are its digest's", async () => {
+  const store = diskStore()
+  const studio = () => {
+    const { context, recorded } = fakeContext({
+      domains: [],
+      store,
+      registry: { bundle: served(BYTES) },
+    })
+    return { registry: createRegistryReader(context.registry, context), context, recorded }
+  }
+  await studio().registry.bundleFile(ORIGIN, RELEASE)
+
+  const another = studio()
+  const kept = await another.registry.bundleFile(ORIGIN, RELEASE)
+  if (kept.status !== 'ok') throw new Error(kept.message)
+  expect(another.recorded.registry).toEqual([])
+  expect(kept.value).toEqual({ file: kept.value.file, digest: DIGEST })
+  expect(kept.value.file.startsWith(await another.context.scratch())).toBe(true)
+  expect(await readFile(kept.value.file, 'utf8')).toBe(BYTES)
+
+  await store.write('bundles', DIGEST, Buffer.from(BYTES.toUpperCase()))
+  const third = studio()
+  const fetched = await third.registry.bundleFile(ORIGIN, RELEASE)
+  expect(third.recorded.registry).toEqual([{ bundle: `${ORIGIN}@0.9.1` }])
+  expect(fetched.status === 'ok' && (await readFile(fetched.value.file, 'utf8'))).toBe(BYTES)
 })

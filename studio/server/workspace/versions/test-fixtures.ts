@@ -1,9 +1,12 @@
 /**
  * Test support for the Workspace level: on-disk projects with a package, a Project definition and
  * a linked (never executed) `astrale-domain`, admitted bundles, and a context whose registry,
- * process runner and island are scripted. No test reaches the network or starts a platform command.
+ * process runner and island are scripted, with a store of its own unless it is handed one. No test
+ * reaches the network or starts a platform command.
  */
+import { createHash } from 'node:crypto'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -16,9 +19,12 @@ import type {
 } from '../../../shared/contracts/versions'
 import type { DomainHandle } from '../../domain/registry'
 import type { CapturedProcess, ChildOptions } from '../../process'
+import type { DiskStore } from '../../reads/disk-store'
 import type { VersionsContext } from './context'
 import type { IslandRequest } from './island'
 import type { BundleWritten, RegistryPort } from './registry/port'
+
+import { createDiskStore } from '../../reads/disk-store'
 
 const roots: string[] = []
 
@@ -168,6 +174,22 @@ export interface ScriptedRegistry {
   domains?: () => Remote<RegistryDomains> | Promise<Remote<RegistryDomains>>
 }
 
+/** A registry serving `bytes` as every bundle asked: written where asked, with their digest. */
+export function served(
+  bytes: string,
+): (origin: string, version: string, file: string) => Promise<Remote<BundleWritten>> {
+  const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+  return async (_origin, _version, file) => {
+    await writeFile(file, bytes)
+    return { status: 'ok', value: { digest, size: Buffer.byteLength(bytes) }, readAt: READ_AT }
+  }
+}
+
+/** A store of its own on disk, removed with the projects. */
+export function diskStore(): DiskStore {
+  return createDiskStore({ root: folder(), bound: 64 * 1024 * 1024 })
+}
+
 /** Each question the registry was asked: the origins of one `indexes`, a bundle, the Domains. */
 export type RegistryQuestion = { indexes: string[] } | { bundle: string } | { domains: true }
 
@@ -215,6 +237,8 @@ export function fakeContext(input: {
   island?: (request: IslandRequest) => unknown
   now?: () => number
   publishing?: boolean
+  /** The facts kept on this machine: share one to stand for another Studio process. */
+  store?: DiskStore
 }): { context: VersionsContext; recorded: Recorded } {
   const recorded: Recorded = { registry: [], run: [], island: [], announced: 0 }
   const scratch = mkdtempSync(join(tmpdir(), 'studio-versions-scratch-'))
@@ -234,6 +258,7 @@ export function fakeContext(input: {
     domains: () => input.domains,
     domain: (id) => input.domains.find((handle) => handle.id === id),
     bundle: async (id) => input.bundles?.[id] ?? null,
+    store: input.store ?? diskStore(),
     scratch: async () => scratch,
     publishing: () => input.publishing ?? true,
     announce: () => {
