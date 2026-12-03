@@ -7,7 +7,7 @@
  * lists each Domain under a row of its own, in the Scene's order, its groups and items inside.
  */
 
-import type { RuleOp, Scene, SceneEmblem, SceneIcon, SceneTone } from '../scene/types'
+import type { RuleOp, Scene, SceneBadge, SceneEmblem, SceneIcon, SceneTone } from '../scene/types'
 
 import { linkName } from '../scene/types'
 
@@ -69,6 +69,8 @@ export interface IndexItemRow {
   nameMark?: SceneEmblem
   /** read at its end: the operations a Policy decides, each by its own mark */
   ops?: RuleOp[]
+  /** read at its end: the one state it is in (`SceneEntry.state`) */
+  state?: SceneBadge
   /** the Domain's area it is listed under, on a Scene of several */
   area?: string
   /** listed under a quiet group (`SceneGroup.quiet`) */
@@ -99,6 +101,8 @@ function listedItems(scene: Scene): IndexItemRow[] {
       ...(entry.emblem ? { emblem: entry.emblem } : {}),
       ...(entry.nameMark ? { nameMark: entry.nameMark } : {}),
       ...(entry.ops?.length ? { ops: entry.ops } : {}),
+      ...(entry.state ? { state: entry.state } : {}),
+      ...(entry.quiet ? { quiet: entry.quiet } : {}),
     }))
   const nodes: IndexItemRow[] = scene.nodes.map((node) => ({
     type: 'item',

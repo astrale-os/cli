@@ -1,19 +1,15 @@
 /**
- * The Project level (the `workspace` level in code): the Domains of the Project and of the
- * registry, where each stands against its Publications, what its dependencies still accept, and
- * Publish.
+ * The Project level (the `workspace` level in code), in its two modes. Build reads the folder: the
+ * Project's Domains and what each Draft changes since its published version. Live reads one
+ * instance: what is installed there, with its data.
  *
- * The map is the Studio's own Scene canvas, drawn from a pure projection of the versions
- * answers (`projectWorkspace`); the Index lists its Domains, and the panel reads the selection —
- * with nothing selected, what asks for action, one row per cause. Every fact keeps its own state: a registry that cannot be reached marks what it
+ * The map is the Studio's own Scene canvas, drawn from a pure projection of the versions answers
+ * (`projectWorkspace`, then `liveScene` in Live); the Index lists its Domains, and the panel reads
+ * the selection. Every fact keeps its own state: a registry that cannot be reached marks what it
  * could not answer and blanks nothing else.
  */
 
-import {
-  type DomainSummary,
-  isReadOnlyDomainId,
-  WORKSPACE_MAP_ID,
-} from '@shared/contracts/workspace'
+import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 
@@ -29,20 +25,25 @@ import { useCanvas } from '../canvas/store'
 import { useLensPins } from '../canvas/use-lens-pins'
 import { InstallBanner } from '../dependencies/banner'
 import { IndexRail } from '../index-rail/index-rail'
+import {
+  DependencyLinePage,
+  DraftPage,
+  officialVersion,
+  OutsidePage,
+  ProjectPage,
+} from '../project/build-pages'
+import { liveScene } from '../project/live'
+import { InstalledPage, InstancePage } from '../project/live-pages'
+import { useProjectView } from '../project/store'
+import { useLiveInstance, useProjectFacts } from '../project/use-project'
 import { arrange, defaultCollapsed } from '../scene/arrange'
 import { isolateScene } from '../scene/focus'
-import { DependencyPage, OriginPage } from './dependency-page'
-import { DomainPage } from './domain-page'
 import { domainIconsOf } from './facts'
 import { DomainIcons } from './marks'
 import { projectWorkspace, targetOf } from './project'
-import { PublishDialog } from './publish-dialog'
 import { useWorkspaceView } from './selection'
-import { useWorkspaceFacts } from './use-facts'
-import { WorkspacePage } from './workspace-page'
 
 export interface WorkspaceLevelProps {
-  domains: DomainSummary[]
   /** Read one workspace Domain at the Schema level. */
   onOpenDomain: (domainId: string) => void
   /** Read one Publication read-only at the Schema level. */
@@ -54,27 +55,25 @@ const MAP_LENS = 'map'
 const SCOPE = `${WORKSPACE_MAP_ID}:${MAP_LENS}`
 const NOTHING: ReadonlySet<string> = new Set()
 
-export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: WorkspaceLevelProps) {
-  // The Kernel is read-only and has no sources to publish: it appears as the Domain others depend on.
-  const workspaceDomains = useMemo(
-    () => domains.filter((domain) => !isReadOnlyDomainId(domain.id)),
-    [domains],
-  )
-
+export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevelProps) {
   const selected = useWorkspaceView((state) => state.selected)
   const reveal = useWorkspaceView((state) => state.reveal)
   const panelOpen = useWorkspaceView((state) => state.panelOpen)
-  const everything = useWorkspaceView((state) => state.everything)
-  const publishing = useWorkspaceView((state) => state.publishing)
   const select = useWorkspaceView((state) => state.select)
   const revealed = useWorkspaceView((state) => state.revealed)
   const setPanelOpen = useWorkspaceView((state) => state.setPanelOpen)
-  const judgeEverything = useWorkspaceView((state) => state.judgeEverything)
-  const openPublish = useWorkspaceView((state) => state.openPublish)
 
-  const target = targetOf(selected)
-  const facts = useWorkspaceFacts(workspaceDomains, target, everything)
-  const scene = useMemo(() => projectWorkspace(facts.domains), [facts.domains])
+  const { workspaceDomains, ...facts } = useProjectFacts()
+  const live = useLiveInstance()
+  const setMode = useProjectView((state) => state.setMode)
+  // Live is read on an instance: without one, there is only Build
+  const inLive = useProjectView((state) => state.mode === 'live') && live.name !== undefined
+  const installed = live.installed.status === 'ready' ? live.installed.domains : undefined
+  const built = useMemo(() => projectWorkspace(facts.domains), [facts.domains])
+  const scene = useMemo(
+    () => (inLive ? liveScene(built, installed) : built),
+    [built, inLive, installed],
+  )
   const icons = useMemo(() => domainIconsOf(facts.domains), [facts.domains])
 
   // A selection the map no longer draws — a Domain removed, a dependency dropped — is let go.
@@ -185,7 +184,7 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
-      if (useWorkspaceView.getState().publishing) return
+      if (useProjectView.getState().publishing) return
       select(undefined)
     }
     window.addEventListener('keydown', onKeyDown)
@@ -196,47 +195,57 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
   const domainOf = (domainId: string) =>
     facts.domains.find((domain) => domain.summary.id === domainId)
 
+  const shownDomain =
+    shownTarget && shownTarget.kind !== 'origin' ? domainOf(shownTarget.domainId) : undefined
+
   let page: ReactNode
-  if (shownTarget?.kind === 'domain' && domainOf(shownTarget.domainId)) {
-    page = (
-      <DomainPage
-        domain={domainOf(shownTarget.domainId)!}
-        domains={facts.domains}
+  if (shownTarget?.kind === 'domain' && shownDomain) {
+    page = inLive ? (
+      <InstalledPage
+        domain={shownDomain}
+        live={live}
         onOpenDomain={onOpenDomain}
-        onSelect={selectAndReveal}
-        onPublish={openPublish}
-        refresh={facts.refresh}
+        onBuild={() => setMode('build')}
+      />
+    ) : (
+      <DraftPage
+        domain={shownDomain}
+        onOpenDomain={onOpenDomain}
+        onRetry={() => facts.refresh(shownDomain.summary.id)}
       />
     )
-  } else if (shownTarget?.kind === 'dependency' && domainOf(shownTarget.domainId)) {
+  } else if (shownTarget?.kind === 'dependency' && shownDomain) {
     page = (
-      <DependencyPage
-        domain={domainOf(shownTarget.domainId)!}
+      <DependencyLinePage
+        domain={shownDomain}
         alias={shownTarget.alias}
         domains={facts.domains}
+        judged={!inLive}
         onSelect={selectAndReveal}
-        onOpenPublished={onOpenPublished}
-        refresh={facts.refresh}
       />
     )
   } else if (shownTarget?.kind === 'origin') {
+    const { origin } = shownTarget
     page = (
-      <OriginPage
-        origin={shownTarget.origin}
+      <OutsidePage
+        origin={origin}
+        version={
+          inLive
+            ? installed?.find((one) => one.origin === origin)?.version
+            : officialVersion(facts.domains, origin)
+        }
         domains={facts.domains}
         onSelect={selectAndReveal}
         onOpenPublished={onOpenPublished}
-        refresh={facts.refresh}
       />
     )
+  } else if (inLive) {
+    page = <InstancePage live={live} domains={facts.domains} onSelect={selectAndReveal} />
   } else {
     page = (
-      <WorkspacePage
+      <ProjectPage
         domains={facts.domains}
         project={facts.project}
-        judged={facts.judged}
-        everything={everything}
-        onJudgeEverything={judgeEverything}
         onSelect={selectAndReveal}
         onOpenPublished={onOpenPublished}
         onRereadProject={facts.rereadProject}
@@ -246,14 +255,17 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
     )
   }
 
-  const publishDomain = publishing ? domainOf(publishing) : undefined
   // only until the Studio first answers: it answers at once, with what it holds
   const reading = facts.project.status === 'loading' && workspaceDomains.length > 0
 
   return (
     <DomainIcons value={icons}>
-      <div className="flex h-full flex-col" data-testid="workspace-level">
-        <InstallBanner />
+      <div
+        className="flex h-full flex-col"
+        data-testid="workspace-level"
+        data-mode={inLive ? 'live' : 'build'}
+      >
+        {!inLive && <InstallBanner />}
         <div className="flex min-h-0 flex-1">
           <IndexRail
             scene={shown}
@@ -300,7 +312,12 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
                 onIsolate={onIsolate}
               />
             )}
-            {!panelOpen && <PanelOpener label="Project panel" onOpen={() => setPanelOpen(true)} />}
+            {!panelOpen && (
+              <PanelOpener
+                label={inLive ? 'Instance panel' : 'Project panel'}
+                onOpen={() => setPanelOpen(true)}
+              />
+            )}
           </div>
           {panelOpen && (
             <PanelShell onClose={() => (shownSelection ? select(undefined) : setPanelOpen(false))}>
@@ -308,13 +325,6 @@ export function WorkspaceLevel({ domains, onOpenDomain, onOpenPublished }: Works
             </PanelShell>
           )}
         </div>
-        <PublishDialog
-          domain={publishDomain}
-          open={publishDomain !== undefined}
-          onOpenChange={(open) => {
-            if (!open) openPublish(undefined)
-          }}
-        />
       </div>
     </DomainIcons>
   )

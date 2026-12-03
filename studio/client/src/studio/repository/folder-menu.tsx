@@ -7,11 +7,13 @@
 import type { RecentFolder, WorkspaceRepository } from '@shared/contracts/repository'
 
 import { useQuery } from '@tanstack/react-query'
-import { Check, Copy, Folder, FolderOpen, SquareArrowOutUpRight } from 'lucide-react'
+import { Check, Copy, Folder, FolderOpen, LayoutGrid, SquareArrowOutUpRight } from 'lucide-react'
 
 import { api, qk } from '@/lib/api'
+import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
+import { useProjectView } from '../project/store'
 import { PathField, revealLabel, useFolderActions } from './repository-facts'
 import { repositoryName, trimPath } from './words'
 
@@ -20,7 +22,15 @@ const ITEM =
 const ICON_BUTTON =
   'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
 
-export function FolderMenu({ repository }: { repository: WorkspaceRepository }) {
+export function FolderMenu({
+  repository,
+  onClose,
+}: {
+  repository: WorkspaceRepository
+  onClose: () => void
+}) {
+  const openWorkspace = useUI((state) => state.openWorkspace)
+  const setHome = useProjectView((state) => state.setHome)
   const actions = useFolderActions(repository)
   // read when the menu opens: what was read lately changes only by opening folders
   const { data: recent = [] } = useQuery({ queryKey: qk.recentFolders, queryFn: api.recentFolders })
@@ -65,6 +75,20 @@ export function FolderMenu({ repository }: { repository: WorkspaceRepository }) 
       </div>
 
       <div className="border-t border-border/60 pt-1">
+        <button
+          type="button"
+          role="menuitem"
+          data-action="all-projects"
+          onClick={() => {
+            onClose()
+            openWorkspace()
+            setHome(true)
+          }}
+          className={ITEM}
+        >
+          <LayoutGrid aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate font-medium">All Projects</span>
+        </button>
         <button
           type="button"
           role="menuitem"

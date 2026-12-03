@@ -1,0 +1,59 @@
+/**
+ * What the Project prototype remembers: Build or Live, the instance each Project is read Live on,
+ * who Live is viewed as, whether the Projects home is open, and — until the page is reloaded —
+ * the versions Publish was pressed for, which are published nowhere.
+ */
+
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+
+export type Mode = 'build' | 'live'
+
+interface ProjectView {
+  mode: Mode
+  /** the instance each Project is read Live on, by the Project's folder */
+  instances: Record<string, string>
+  /** who Live is viewed as; none reads as the CLI's own identity */
+  viewer?: string
+  /** the Projects home is on screen */
+  home: boolean
+  publishing: boolean
+  /** Domain id → the version Publish was pressed for */
+  published: Record<string, string>
+  setMode: (mode: Mode) => void
+  /** remembers the Project's instance, and reads it */
+  goLive: (root: string, instance: string) => void
+  viewAs: (viewer: string | undefined) => void
+  setHome: (home: boolean) => void
+  setPublishing: (publishing: boolean) => void
+  markPublished: (versions: Record<string, string>) => void
+}
+
+export const useProjectView = create<ProjectView>()(
+  persist(
+    (set) => ({
+      mode: 'build',
+      instances: {},
+      home: false,
+      publishing: false,
+      published: {},
+      setMode: (mode) => set({ mode }),
+      goLive: (root, instance) =>
+        set((state) => ({
+          mode: 'live',
+          instances: { ...state.instances, [root]: instance },
+          // who it was viewed as is the other instance's
+          ...(state.instances[root] === instance ? {} : { viewer: undefined }),
+        })),
+      viewAs: (viewer) => set({ viewer }),
+      setHome: (home) => set({ home }),
+      setPublishing: (publishing) => set({ publishing }),
+      markPublished: (versions) =>
+        set((state) => ({ published: { ...state.published, ...versions } })),
+    }),
+    {
+      name: 'studio.project',
+      partialize: ({ mode, instances }) => ({ mode, instances }),
+    },
+  ),
+)

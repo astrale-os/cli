@@ -58,6 +58,16 @@ import { DATA_TAB_NAMES, type DataTab, isDataTab } from '@/studio/data/tabs'
 import { DataWait } from '@/studio/data/wait'
 import { DependencyBar } from '@/studio/dependencies/bar'
 import { isLensId, LENS_NAMES, type LensId } from '@/studio/lenses/keys'
+import { leaveSample, SAMPLE } from '@/studio/project/fixtures'
+import { ProjectsHome } from '@/studio/project/home'
+import {
+  askForLive,
+  InstanceSelector,
+  MODE_SHORTCUTS,
+  ModeSwitch,
+} from '@/studio/project/mode-switch'
+import { PublishButton } from '@/studio/project/publish'
+import { useProjectView } from '@/studio/project/store'
 import { Reading, RemoteNotice } from '@/studio/workspace/remote'
 
 const LazySchemaLevel = lazy(() =>
@@ -88,6 +98,33 @@ function WorkspaceRouter(props: WorkspaceLevelProps) {
       <LazyWorkspaceLevel {...props} />
       <OnScreen place={{ level: 'workspace' }} />
     </Suspense>
+  )
+}
+
+/**
+ * What the Project's header offers: what the mode acts on, then the mode. The slot left of the
+ * switch is Publish in Build and the instance in Live, so the switch stays under the pointer.
+ */
+function ProjectActions() {
+  const mode = useProjectView((s) => s.mode)
+  return (
+    <>
+      {SAMPLE && (
+        <button
+          type="button"
+          onClick={leaveSample}
+          title="Sample changes are shown. Click to read the folder again."
+          className="mr-1 h-7 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-accent"
+        >
+          Sample data
+        </button>
+      )}
+      <span className="mr-1 flex min-w-0 items-center">
+        {mode === 'live' ? <InstanceSelector /> : <PublishButton />}
+      </span>
+      <ModeSwitch />
+      <span className="mx-1 h-4 w-px shrink-0 bg-border" />
+    </>
   )
 }
 
@@ -453,6 +490,7 @@ export function App() {
   const { data: domains } = useWorkspace()
   const workspaceUiReady = useWorkspaceUiSync()
   const level = useUI((s) => s.level)
+  const atHome = useProjectView((s) => s.home) && level === 'workspace'
   const sectionDomainId = useUI((s) => s.readerDomainId)
   const selectionDomainId = useUI((s) => s.selectionDomainId)
   const setSectionDomainId = useUI((s) => s.setReaderDomain)
@@ -505,6 +543,11 @@ export function App() {
     clearSelection()
   }
 
+  // the Projects home is left by reading anything of a Project
+  useEffect(() => {
+    if (level !== 'workspace') useProjectView.getState().setHome(false)
+  }, [level])
+
   useStudioEventSync()
 
   // keep the merge-forward agent store in sync with the authoritative snapshot —
@@ -531,6 +574,14 @@ export function App() {
       } else if (key === 'A') {
         e.preventDefault()
         toggleAskMode()
+      } else if (ui.level === 'workspace' && key === MODE_SHORTCUTS.build) {
+        if (useProjectView.getState().home) return
+        e.preventDefault()
+        useProjectView.getState().setMode('build')
+      } else if (ui.level === 'workspace' && key === MODE_SHORTCUTS.live) {
+        if (useProjectView.getState().home) return
+        e.preventDefault()
+        askForLive()
       } else if (key === LEVEL_SHORTCUTS.schema && ui.level === 'data') {
         e.preventDefault()
         ui.openSchema()
@@ -599,6 +650,7 @@ export function App() {
           {/* what you can do: on a narrow window, as wide as its controls, and no wider */}
           <div className="flex min-w-0 flex-1 items-center justify-end gap-1 max-lg:flex-none">
             <StudioRuntimeNotice />
+            {level === 'workspace' && !atHome && <ProjectActions />}
             {level !== 'workspace' && scopedDomainId && (
               <>
                 <LevelSwitch
@@ -612,32 +664,36 @@ export function App() {
                 <span className="mx-1 h-4 w-px bg-border" />
               </>
             )}
-            <IconAction
-              label="Refresh domains"
-              disabled={refreshDomains.isPending}
-              onClick={() => refreshDomains.mutate()}
-            >
-              <RefreshCw className={cn('h-4 w-4', refreshDomains.isPending && 'animate-spin')} />
-            </IconAction>
+            {!atHome && (
+              <IconAction
+                label="Refresh domains"
+                disabled={refreshDomains.isPending}
+                onClick={() => refreshDomains.mutate()}
+              >
+                <RefreshCw className={cn('h-4 w-4', refreshDomains.isPending && 'animate-spin')} />
+              </IconAction>
+            )}
             <IconAction label="Search" shortcut="⌘K" onClick={() => setPaletteOpen(true)}>
               <Search className="h-4 w-4" />
             </IconAction>
-            <IconAction
-              label="Comment mode"
-              shortcut="C"
-              tour="comment"
-              active={commentMode}
-              onClick={() => toggleCommentMode()}
-            >
-              <MessagesSquare className="h-4 w-4" />
-            </IconAction>
+            {!atHome && (
+              <IconAction
+                label="Comment mode"
+                shortcut="C"
+                tour="comment"
+                active={commentMode}
+                onClick={() => toggleCommentMode()}
+              >
+                <MessagesSquare className="h-4 w-4" />
+              </IconAction>
+            )}
             {/* Settings are the studio's, not a domain's — the gear is always there. */}
             <IconAction label="Settings" onClick={() => setSettingsOpen(true)}>
               <Settings className="h-4 w-4" />
             </IconAction>
             {/* the panel's own composer is the way to reach the agent while it is open —
                 and the bottom dock always has one under the view, open or not */}
-            {!panelOpen && panelSide !== 'bottom' && (
+            {!atHome && !panelOpen && panelSide !== 'bottom' && (
               <>
                 <span className="mx-1 h-4 w-px bg-border" />
                 <span data-tour="agent" className="contents">
@@ -658,12 +714,10 @@ export function App() {
           )}
         >
           <main className="relative min-h-0 flex-1 overflow-hidden">
-            {level === 'workspace' ? (
-              <WorkspaceRouter
-                domains={domains}
-                onOpenDomain={openDomain}
-                onOpenPublished={openPublished}
-              />
+            {atHome ? (
+              <ProjectsHome />
+            ) : level === 'workspace' ? (
+              <WorkspaceRouter onOpenDomain={openDomain} onOpenPublished={openPublished} />
             ) : publication && scopedDomainId ? (
               level === 'data' ? (
                 <PublicationWithoutData domainId={scopedDomainId} publication={publication} />
@@ -693,7 +747,10 @@ export function App() {
               <EmptyWorkspace />
             )}
           </main>
-          <WorkPanel />
+          {/* the agent works in one Project: the Projects home has none */}
+          <div className={atHome ? 'hidden' : 'contents'}>
+            <WorkPanel />
+          </div>
         </div>
       </div>
 

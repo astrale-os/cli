@@ -128,6 +128,9 @@ export function createChangeJudge(context: VersionsContext, registry: RegistryRe
     const run = await context.run([command, 'diff', '--json'], {
       cwd: handle.root,
       timeoutMs: DIFF_TIMEOUT_MS,
+      // a Studio run by the CLI's own Bun hands this down, and the `astrale` the diff starts
+      // would then answer as Bun
+      env: { BUN_BE_BUN: '0' },
     })
     const answer: DiffAnswer = { stdout: run.stdout, stderr: run.stderr, judgedAt: readAt() }
     const judgement = judgementOf(answer, revision)

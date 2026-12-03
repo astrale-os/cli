@@ -60,7 +60,7 @@ function Crumb({
   label: string
   className?: string
   children: ReactNode
-  content: ReactNode
+  content: (close: () => void) => ReactNode
   /** what it opens is a menu: its items reach its edges */
   menu?: boolean
 } & Record<`data-${string}`, string | undefined>) {
@@ -86,22 +86,29 @@ function Crumb({
         data-testid={`${testId}-popover`}
         className={cn('w-[21rem] overflow-y-auto', menu ? 'p-1.5' : 'p-3')}
       >
-        {content}
+        {content(() => setOpen(false))}
       </PopoverContent>
     </Popover>
   )
 }
 
 /** Which repository, or folder, is read. */
-export function FolderCrumb({ repository }: { repository: WorkspaceRepository }) {
-  const name = repositoryName(repository)
+export function FolderCrumb({
+  repository,
+  home,
+}: {
+  repository: WorkspaceRepository
+  /** every Project is on screen, not this one */
+  home: boolean
+}) {
+  const name = home ? 'Projects' : repositoryName(repository)
   return (
     <Crumb
       testId="folder"
-      label={`${name}: the folder read`}
+      label={home ? 'Projects' : `${name}: switch Project`}
       className="shrink-0 font-medium text-muted-foreground hover:text-foreground"
       menu
-      content={<FolderMenu repository={repository} />}
+      content={(close) => <FolderMenu repository={repository} onClose={close} />}
     >
       <span data-folder-name="" className="max-w-40 truncate">
         {name}
@@ -119,7 +126,7 @@ export function CheckoutCrumb({ repository }: { repository: WorkspaceRepository 
       label={checkoutSentence(repository)}
       data-repository={standing}
       className="gap-1.5 pl-1"
-      content={<CheckoutFacts repository={repository} />}
+      content={() => <CheckoutFacts repository={repository} />}
     >
       <RepositoryMark standing={standing} className="h-5 w-5" />
       <span

@@ -51,16 +51,13 @@ export function checkoutSentence(repository: WorkspaceRepository): string {
 }
 
 /**
- * The browser tab's title: what is read, then which checkout, then the repository — so several
- * Studios open on the working trees of one repository are told apart by their tabs.
- * `issues.astrale.ai · main — shop`; at the Workspace level, `shop · main`.
+ * The browser tab's title: what is read, then the Project. `issues.astrale.ai — shop`; at the
+ * Project level, `shop`.
  */
 export function tabTitle(repository: WorkspaceRepository | undefined, reading?: string): string {
   if (repository === undefined) return reading ?? 'Domain Studio'
   const name = repositoryName(repository)
-  const checkout = repository.git === null ? undefined : checkedOut(repository.git)
-  if (reading === undefined) return checkout === undefined ? name : `${name} · ${checkout}`
-  return checkout === undefined ? `${reading} — ${name}` : `${reading} · ${checkout} — ${name}`
+  return reading === undefined ? name : `${reading} — ${name}`
 }
 
 /** `clean`, `1 uncommitted file`, `12 uncommitted files`. */
