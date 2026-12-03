@@ -448,7 +448,6 @@ function projectPart(
       badges: inheritanceBadges(bundle, member.extendsRefs ?? [], (ref) =>
         Boolean(drawnParent(ref)),
       ),
-      keywords: Object.keys(member.properties),
     }
   })
 
@@ -710,14 +709,6 @@ export function composeStructure(
     areas,
     // a Schema's relationships are a network, not a flow: laid out by what is linked to what
     flow: 'none',
-    kindWords: KIND_WORDS,
     ...(nodes.length === 0 ? { empty: 'The Schema declares no Class.' } : {}),
   }
-}
-
-/** A card here is a Node Class and a link an Edge Class; the Kernel's are named by the Kernel. */
-const KIND_WORDS: Scene['kindWords'] = {
-  class: { one: 'Node Class', many: 'Node Classes' },
-  'kernel class': { one: 'Kernel', many: 'Kernel' },
-  relationship: { one: 'Edge Class', many: 'Edge Classes' },
 }

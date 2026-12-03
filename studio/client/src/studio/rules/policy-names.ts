@@ -7,9 +7,12 @@
  * declares keeping its name. Names are code and stay as written wherever code is read; this is
  * how a list says them.
  *
- * A family is the longest opening three Policies or more share, picked to save the most words:
- * `owns or belongs to Project` holds `… of Issue`, `… of Tag`; the Policy whose whole name is
- * the opening is listed by it, first. A Policy no family holds is listed alone, in words.
+ * A family is the longest opening three Policies or more share, picked to save the most words;
+ * under it a Policy reads as what tells it apart: `owns or belongs to Project` holds `Issue` and
+ * `Tag`, each after a quiet `of`. The word that joins them is the family's when every Policy of it
+ * takes the same one (`contribute` *to* `Desk`, `Ticket`). The Policy whose whole name is the
+ * opening comes first, by the opening's last word (`Project`). A Policy no family holds is listed
+ * alone, in words.
  */
 
 import { parseClassRefKey } from '@shared/schema/identity'
@@ -17,10 +20,12 @@ import { parseClassRefKey } from '@shared/schema/identity'
 import type { SceneEntry, SceneGroup } from '../scene/types'
 import type { DomainRules, PolicyRule } from './model'
 
+import { originShort } from '../lenses/structure'
+
 /** A name's parts, where a word starts: a capital after a lower-case letter or a digit, an acronym's end, a separator. */
 const PARTS = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[\s._:-]+/u
 
-/** Words that join others: a family's opening never ends on one. */
+/** Words that join others: a family's opening never ends on one, and no row's name starts with one. */
 const JOINING = new Set([
   'a',
   'an',
@@ -80,6 +85,8 @@ export interface PolicyFamily {
   readonly id: string
   /** `Owns or belongs to Project` */
   readonly label: string
+  /** what joins the opening to each of its Policies, when it is the same for all: `to` */
+  readonly joining?: string
   /** its Policies' names, the one that is the opening first, then by what follows */
   readonly names: readonly string[]
 }
@@ -91,13 +98,22 @@ export interface PolicyListing {
   readonly entries: ReadonlyMap<
     string,
     {
-      /** as its row reads: `… of Issue` under its family, `authored Comment` alone */
+      /** what joins it to its family's opening, when the family's `joining` does not: `of` */
+      readonly lead?: string
+      /** as its row reads: `Issue` under its family, `authored Comment` alone */
       readonly label: string
       /** the whole name in words: `owns or belongs to Project of Issue` */
       readonly phrase: string
       readonly family?: string
     }
   >
+}
+
+/** What follows a family's opening, its leading joining words apart from the name they join. */
+function joined(words: readonly string[]): { lead: string; label: string } {
+  const named = words.findIndex((word) => !JOINING.has(word.toLowerCase()))
+  const at = named < 0 ? 0 : named
+  return { lead: words.slice(0, at).join(' '), label: words.slice(at).join(' ') }
 }
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -140,20 +156,32 @@ export function listPolicies(
   }
   families.sort((a, b) => b.names.length - a.names.length)
 
-  const entries = new Map<string, { label: string; phrase: string; family?: string }>()
+  const entries = new Map<
+    string,
+    { lead?: string; label: string; phrase: string; family?: string }
+  >()
   const listed: PolicyFamily[] = families.map(({ opening, names: members }) => {
     const id = opening.join('-').toLowerCase()
-    const rest = (name: string) => words.get(name)!.slice(opening.length).join(' ')
-    const ordered = [...members].sort((a, b) => rest(a).localeCompare(rest(b)))
+    const rest = (name: string) => words.get(name)!.slice(opening.length)
+    const said = new Map(members.map((name) => [name, joined(rest(name))]))
+    const ordered = [...members].sort((a, b) => rest(a).join(' ').localeCompare(rest(b).join(' ')))
+    const leads = new Set([...said.values()].map(({ lead }) => lead))
+    const joining = leads.size === 1 ? [...leads][0]! : ''
     for (const name of ordered) {
-      const phrase = words.get(name)!.join(' ')
+      const { lead, label } = said.get(name)!
       entries.set(name, {
-        label: rest(name) === '' ? phrase : `… ${rest(name)}`,
-        phrase,
+        ...(lead !== '' && joining === '' ? { lead } : {}),
+        label: label === '' ? opening.at(-1)! : label,
+        phrase: words.get(name)!.join(' '),
         family: id,
       })
     }
-    return { id, label: capitalized(opening.join(' ')), names: ordered }
+    return {
+      id,
+      label: capitalized(opening.join(' ')),
+      ...(joining === '' ? {} : { joining }),
+      names: ordered,
+    }
   })
   for (const name of left) {
     const phrase = words.get(name)!.join(' ')
@@ -205,15 +233,18 @@ export const familyGroup = (family: string) => `${FAMILY_GROUP}${family}`
 /** Whether an Index group is a family of Policies. */
 export const isPolicyGroup = (group: string) => group.startsWith(FAMILY_GROUP)
 
+/** How many places a rule sits on, as its row says it while pointed at. */
+export const placesWord = (count: number) => `${count} ${count === 1 ? 'place' : 'places'}`
+
 /**
  * A Domain's listed Policies as the Index lists them: a group per family, then `rest` for those
- * no family holds (`Policies`, or `Other Policies` beside families); each Policy an entry `entry`
- * makes, given the label its row reads and the group it is listed under.
+ * no family holds (`Policies`, or `Other Policies` beside families). Each Policy reads as what
+ * tells it apart under its group, another Domain's by that Domain too; `more` adds to its entry.
  */
 export function policyIndex(
   rules: DomainRules,
   rest: string,
-  entry: (policy: PolicyRule, label: string, group: string) => SceneEntry,
+  more: (policy: PolicyRule) => Partial<SceneEntry> = () => ({}),
 ): { groups: SceneGroup[]; entries: SceneEntry[] } {
   const listing = policyListing(rules)
   const byName = new Map<string, PolicyRule>()
@@ -221,10 +252,19 @@ export function policyIndex(
     if (isListedPolicy(rules, policy) && !byName.has(policy.name)) byName.set(policy.name, policy)
   const made = (name: string, group: string): SceneEntry => {
     const policy = byName.get(name)!
-    const said = listing.entries.get(name)!
-    const one = entry(policy, said.label, group)
-    // found by its name as written and by its whole phrase, whatever its row reads
-    return { ...one, keywords: [...new Set([name, said.phrase, ...(one.keywords ?? [])])] }
+    const { lead, label, phrase } = listing.entries.get(name)!
+    return {
+      id: policy.target,
+      ...(lead === undefined ? {} : { lead }),
+      label,
+      title: phrase,
+      ...(policy.origin === rules.origin ? {} : { sublabel: originShort(policy.origin) }),
+      detail: placesWord(policy.sitsOn.length),
+      group,
+      tone: 'who',
+      icon: { glyph: 'policy' },
+      ...more(policy),
+    }
   }
   const alone = [...byName.keys()].filter((name) => listing.entries.get(name)?.family === undefined)
   return {
@@ -232,10 +272,17 @@ export function policyIndex(
       ...listing.families.map((family) => ({
         id: familyGroup(family.id),
         label: family.label,
+        ...(family.joining === undefined ? {} : { joining: family.joining }),
         phrase: true as const,
       })),
       ...(alone.length > 0
-        ? [{ id: rest, label: listing.families.length > 0 ? 'Other Policies' : 'Policies' }]
+        ? [
+            {
+              id: rest,
+              label: listing.families.length > 0 ? 'Other Policies' : 'Policies',
+              phrase: true as const,
+            },
+          ]
         : []),
     ],
     entries: [

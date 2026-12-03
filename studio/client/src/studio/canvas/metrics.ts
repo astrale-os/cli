@@ -83,6 +83,11 @@ export const CARD = {
   badgeDotPadX: 2,
   rowH: 20,
   rowsPad: 6,
+  /** a row's icon before its label, its mark after it, each with its gap */
+  rowIcon: 12,
+  rowIconGap: 6,
+  rowMark: 11,
+  rowMarkGap: 4,
   maxRows: 14,
   countIcon: 11,
   countGap: 10,
@@ -391,7 +396,9 @@ function headerWidth(
 function rowWidth(row: SceneRow, measure: TextMeasure): number {
   return (
     CARD.padX * 2 +
+    (row.icon ? CARD.rowIcon + CARD.rowIconGap : 0) +
     measure(row.label, 'row') +
+    (row.nameMark ? CARD.rowMarkGap + CARD.rowMark : 0) +
     CARD.gap +
     Math.min(140, measure(row.detail ?? '', 'rowDetail')) +
     (row.marks?.length ?? 0) * 14 +
@@ -797,13 +804,15 @@ export function fitLines(text: string, room: number, most: number, measure: Text
   return lines
 }
 
-/** A member node as its group's row: its name, its qualifier, its signs. */
+/** A member node as its group's row: its icon, its name and the mark after it, its qualifier, its signs. */
 function memberRow(node: SceneNode): SceneRow {
   return {
     id: node.id,
     ...(node.anchor ? { anchor: node.anchor } : {}),
     ...(node.anchorDomain ? { anchorDomain: node.anchorDomain } : {}),
+    ...(node.icon ? { icon: node.icon } : {}),
     label: node.label,
+    ...(node.nameMark ? { nameMark: node.nameMark } : {}),
     ...(node.sublabel ? { detail: node.sublabel } : {}),
     ...(node.signs && node.signs.length > 0 ? { signs: node.signs } : {}),
   }

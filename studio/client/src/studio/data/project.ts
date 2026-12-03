@@ -349,7 +349,6 @@ export function projectData(model: DatasetModel, input: DataSceneInput): DataSce
         tone: verdict?.outcome === 'refused' ? 'muted' : cls.local ? 'node' : 'core',
         ...(badges.length > 0 ? { badges } : {}),
         ...(rows.length > 0 ? { rows } : {}),
-        keywords: [path, cls.name, ...node.variables],
       }
       indexNodes.push(scene)
       if (own.has(path)) nodes.push(scene)
@@ -429,7 +428,6 @@ export function projectData(model: DatasetModel, input: DataSceneInput): DataSce
       ...(end.kind === 'external' ? { sublabel: end.path } : {}),
       icon: { glyph: end.kind === 'domain' ? 'module' : 'class' },
       tone: 'muted',
-      keywords: [end.path],
     }
     nodes.push(scene)
     indexNodes.push(scene)

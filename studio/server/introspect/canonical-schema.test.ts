@@ -156,6 +156,26 @@ describe('canonical Schema projection', () => {
     ])
   })
 
+  test('a callable says it is durable, and that a schedule starts it, only where its contract does', () => {
+    const { search } = schema.functions
+    const { ir } = extractCanonicalSchemaFromSdk(sdk, {
+      ...schema,
+      functions: {
+        search,
+        rebuild: { ...search, execution: { durable: true } },
+        // the installed SDK declares no trigger yet: the shape is the one it will accept
+        sweep: {
+          ...search,
+          trigger: [{ kind: 'schedule', name: 'nightly', calendar: '0 3 * * *', timezone: 'UTC' }],
+        },
+      },
+    } as unknown as CanonicalDomainSchemaV1)
+    const { search: plain, rebuild, sweep } = ir.functions
+    expect([plain?.durable, plain?.scheduled]).toEqual([undefined, undefined])
+    expect([rebuild?.durable, rebuild?.scheduled]).toEqual([true, undefined])
+    expect([sweep?.durable, sweep?.scheduled]).toEqual([undefined, true])
+  })
+
   test('falls back to a preview when the Domain cannot compare dependency meaning', () => {
     const rejecting = {
       compareMeaning() {

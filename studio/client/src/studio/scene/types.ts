@@ -65,11 +65,6 @@ export interface Scene {
    */
   areas?: SceneArea[]
   /**
-   * What the Index calls a kind, one and several, where the kind's own word is not what this
-   * Scene's reader calls it.
-   */
-  kindWords?: Record<string, { one: string; many: string }>
-  /**
    * What the Index lists instead of the nodes and links: entries of their own, grouped by
    * these groups (never drawn on the canvas), each a selection target.
    */
@@ -78,8 +73,8 @@ export interface Scene {
     entries: SceneEntry[]
     /** What the Index says while it lists none: what the lens found none of. */
     empty?: string
-    /** Kinds listed behind their chip, left out until it is pressed. */
-    hiddenKinds?: string[]
+    /** The groups listed shut until the reader opens them: more than the canvas draws at rest. */
+    shut?: string[]
   }
 }
 
@@ -120,17 +115,23 @@ export interface SceneEntry {
   anchor?: string
   /** The Domain a comment on the entry is filed under, when not the canvas's (`SceneNode`). */
   anchorDomain?: string
-  kind: string
+  /** A word that links the label to its group's, read before it, quieter: `of`. */
+  lead?: string
   label: string
-  /** Read after the label, quieter, e.g. `12 places`. */
+  /** Read after the label, quieter, e.g. the Domain it is another's. */
   sublabel?: string
+  /** Read after the label only while its row is pointed at, focused or selected: `12 places`. */
+  detail?: string
+  /** Its whole name, on hover, when its row reads a part of it. */
+  title?: string
   /** The id of the index group it is listed under. */
   group?: string
   tone?: SceneTone
   icon?: SceneIcon
   /** Worn at the row's right end, as a node's (`SceneNode.emblem`). */
   emblem?: SceneEmblem
-  keywords?: string[]
+  /** Right after the label, as a node's (`SceneNode.nameMark`). */
+  nameMark?: SceneEmblem
   /** For a Policy, the operations it decides, in slot order: what the Index reads after it. */
   ops?: RuleOp[]
   /**
@@ -212,6 +213,9 @@ export type SceneGlyph =
   | 'class'
   | 'relationship'
   | 'function'
+  | 'action'
+  | 'workflow'
+  | 'schedule'
   | 'mutation'
   | 'integration'
   | 'identity'
@@ -234,6 +238,8 @@ export interface SceneIcon {
   /** Authored SVG markup; the renderer sanitizes it. Wins over `glyph`. */
   svg?: string
   glyph?: SceneGlyph
+  /** The kind the glyph tells, in words, where the glyph alone tells it: `Workflow`. */
+  title?: string
   /**
    * The node is a Domain: drawn as a Domain is wherever it is named (`DomainIcon`), by the
    * artwork its Schema declares in its own colours, a filler without one, the Kernel by its own
@@ -252,7 +258,7 @@ export interface SceneNode {
    * Workspace map); else the canvas's own.
    */
   anchorDomain?: string
-  /** What the node is (`class`, `function`); the Index names and filters by it. */
+  /** What the node is (`class`, `function`). */
   kind: string
   /** A card holds counts, badges and rows; a pill is its name alone, a step between cards. */
   shape: 'card' | 'pill'
@@ -274,6 +280,8 @@ export interface SceneNode {
    * zoom, in the glyph's own colour: an identity, whatever its Class's icon.
    */
   emblem?: SceneEmblem
+  /** A small mark right after its name where it reads as a row: a function a schedule starts. */
+  nameMark?: SceneEmblem
   tone?: SceneTone
   /** Read at every zoom. */
   counts?: SceneCount[]
@@ -313,8 +321,6 @@ export interface SceneNode {
    * declares it. A hint, weighed above any link.
    */
   beside?: string
-  /** Extra words the Index search matches. */
-  keywords?: string[]
 }
 
 /** A phrase that counts, e.g. `updated by 11`. */
@@ -358,11 +364,15 @@ export interface SceneBadge {
 
 export interface SceneRow {
   id: string
+  /** Before the label, for a member of a group of rows: its node's icon. */
+  icon?: SceneIcon
   /** The comment anchor of the member the row stands for. */
   anchor?: string
   /** The Domain a comment on the row is filed under, when not the canvas's (`SceneNode`). */
   anchorDomain?: string
   label: string
+  /** Right after the label (`SceneNode.nameMark`). */
+  nameMark?: SceneEmblem
   /** Read after the label, e.g. the value a Node's Property holds. */
   detail?: string
   /** Short flags, e.g. `unsafe`. */
@@ -449,7 +459,7 @@ export interface SceneLink {
   anchor?: string
   /** The selection target a click opens, for a link that is not one itself (`extends`). */
   opens?: string
-  /** What the link is (`relationship`, `extends`); the Index names and filters by it. */
+  /** What the link is (`relationship`, `extends`). */
   kind: string
   /** What the line says. */
   label: string
@@ -521,6 +531,8 @@ export interface SceneGroup {
   label: string
   /** Its label is a phrase, read in its own case (`Owns or belongs to Project`), not a heading. */
   phrase?: true
+  /** The word that links the label to each member's, read after it, quieter: `to`. */
+  joining?: string
   /** Listed quieter in the Index: what stands beside the Scene's own rather than in it. */
   quiet?: true
   /** The group's hue on the colour wheel. */

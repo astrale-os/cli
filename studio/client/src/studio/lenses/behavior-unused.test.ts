@@ -16,7 +16,7 @@ describe('a mutation no function uses', () => {
 
   test('is listed with the mutations, saying no function uses it', () => {
     const entry = projectBehavior(bundle, {}).index?.entries.find((one) => one.id === UNUSED)
-    expect(entry).toMatchObject({ kind: 'mutation', sublabel: 'no function uses it' })
+    expect(entry).toMatchObject({ icon: { glyph: 'mutation' }, sublabel: 'no function uses it' })
   })
 
   test('is not drawn at rest, where mutations fold into the functions that use them', () => {

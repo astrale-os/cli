@@ -3,8 +3,10 @@
 import {
   AppWindow,
   Box,
+  Braces,
   CircleDashed,
   ClipboardCheck,
+  Clock,
   Eye,
   Fingerprint,
   Globe,
@@ -18,8 +20,9 @@ import {
   Search,
   ShieldCheck,
   Spline,
-  SquareFunction,
+  Waypoints,
   Workflow,
+  Zap,
 } from 'lucide-react'
 
 import type { LensOptionIcon, SceneGlyph } from '../scene/types'
@@ -27,7 +30,12 @@ import type { LensOptionIcon, SceneGlyph } from '../scene/types'
 export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   class: Box,
   relationship: Spline,
-  function: SquareFunction,
+  // a function whose kind nothing tells, and functions as a whole
+  function: Braces,
+  action: Zap,
+  // a run that goes from step to step; `Workflow` is the call's (`OP_GLYPHS`)
+  workflow: Waypoints,
+  schedule: Clock,
   mutation: PencilLine,
   integration: Plug,
   identity: Fingerprint,

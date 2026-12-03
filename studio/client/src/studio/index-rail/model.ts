@@ -26,7 +26,7 @@ export interface IndexAreaRow {
   origin: string
   /** the Domain a comment on the row is filed under */
   domainId: string
-  /** items listed under it, after filtering */
+  /** items listed under it */
   count: number
   collapsed: boolean
 }
@@ -36,7 +36,7 @@ export interface IndexGroupRow {
   id: string
   label: string
   hue?: number
-  /** items listed under it, after filtering */
+  /** items listed under it */
   count: number
   collapsed: boolean
   /** the Domain's area it is listed under, on a Scene of several */
@@ -53,17 +53,22 @@ export interface IndexItemRow {
   /** The Domain a comment on the row is filed under, when not the canvas's (`SceneNode`). */
   anchorDomain?: string
   group?: string
-  kind: string
+  /** a word that links the name to its group's, read before it, quieter (`SceneEntry.lead`) */
+  lead?: string
   label: string
   sublabel?: string
+  /** read after the name only while the row is pointed at, focused or selected */
+  detail?: string
+  /** its whole name, on hover, when the row reads a part of it */
+  title?: string
   tone?: SceneTone
   icon?: SceneIcon
   /** worn at its end: what it is besides what its icon says (`SceneNode.emblem`) */
   emblem?: SceneEmblem
+  /** right after its name (`SceneNode.nameMark`) */
+  nameMark?: SceneEmblem
   /** read at its end: the operations a Policy decides, each by its own mark */
   ops?: RuleOp[]
-  /** a keyword the query matched, when it was not the label itself */
-  matched?: string
   /** the Domain's area it is listed under, on a Scene of several */
   area?: string
   /** listed under a quiet group (`SceneGroup.quiet`) */
@@ -71,24 +76,6 @@ export interface IndexItemRow {
 }
 
 export type IndexRow = IndexAreaRow | IndexGroupRow | IndexItemRow
-
-export interface IndexFilter {
-  query: string
-  /** kinds left out */
-  hidden: ReadonlySet<string>
-}
-
-export interface IndexKind {
-  kind: string
-  count: number
-}
-
-/** Every kind the Index lists for this Scene, in order of first appearance. */
-export function indexKinds(scene: Scene): IndexKind[] {
-  const counts = new Map<string, number>()
-  for (const item of listedItems(scene)) counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1)
-  return [...counts].map(([kind, count]) => ({ kind, count }))
-}
 
 /**
  * What the Index lists: the Scene's own entries when it gives them, else every node, and
@@ -102,12 +89,15 @@ function listedItems(scene: Scene): IndexItemRow[] {
       ...(entry.anchor ? { anchor: entry.anchor } : {}),
       ...(entry.anchorDomain ? { anchorDomain: entry.anchorDomain } : {}),
       ...(entry.group ? { group: entry.group } : {}),
-      kind: entry.kind,
+      ...(entry.lead ? { lead: entry.lead } : {}),
       label: entry.label,
       ...(entry.sublabel ? { sublabel: entry.sublabel } : {}),
+      ...(entry.detail ? { detail: entry.detail } : {}),
+      ...(entry.title ? { title: entry.title } : {}),
       ...(entry.tone ? { tone: entry.tone } : {}),
       ...(entry.icon ? { icon: entry.icon } : {}),
       ...(entry.emblem ? { emblem: entry.emblem } : {}),
+      ...(entry.nameMark ? { nameMark: entry.nameMark } : {}),
       ...(entry.ops?.length ? { ops: entry.ops } : {}),
     }))
   const nodes: IndexItemRow[] = scene.nodes.map((node) => ({
@@ -117,12 +107,12 @@ function listedItems(scene: Scene): IndexItemRow[] {
     ...(node.anchorDomain ? { anchorDomain: node.anchorDomain } : {}),
     ...(node.group ? { group: node.group } : {}),
     ...(node.area ? { area: node.area } : {}),
-    kind: node.kind,
     label: node.label,
     ...(node.sublabel ? { sublabel: node.sublabel } : {}),
     ...(node.tone ? { tone: node.tone } : {}),
     ...(node.icon ? { icon: node.icon } : {}),
     ...(node.emblem ? { emblem: node.emblem } : {}),
+    ...(node.nameMark ? { nameMark: node.nameMark } : {}),
   }))
   // A link that only draws something another item owns (`opens`) is not listed twice.
   const links: IndexItemRow[] = scene.links
@@ -134,7 +124,6 @@ function listedItems(scene: Scene): IndexItemRow[] {
       ...(link.anchorDomain ? { anchorDomain: link.anchorDomain } : {}),
       ...(link.group ? { group: link.group } : {}),
       ...(link.area ? { area: link.area } : {}),
-      kind: link.kind,
       label: linkName(link),
       ...(link.name !== undefined && link.label ? { sublabel: link.label } : {}),
       ...(link.tone ? { tone: link.tone } : {}),
@@ -143,49 +132,20 @@ function listedItems(scene: Scene): IndexItemRow[] {
   return [...nodes, ...links]
 }
 
-function keywordsOf(scene: Scene): Map<string, string[]> {
-  const keywords = new Map<string, string[]>()
-  if (scene.index) {
-    for (const entry of scene.index.entries)
-      if (entry.keywords) keywords.set(entry.id, entry.keywords)
-    return keywords
-  }
-  for (const node of scene.nodes) if (node.keywords) keywords.set(node.id, node.keywords)
-  for (const link of scene.links) {
-    const words = [link.from.role, link.to.role].filter((word): word is string => Boolean(word))
-    if (words.length > 0) keywords.set(link.id, words)
-  }
-  return keywords
-}
-
 /**
- * The rows the Index shows: each group's header, then its items, nodes before links. A
- * query shows every match whatever is collapsed; groups with nothing left are dropped.
+ * The rows the Index shows: each group's header, then its items, nodes before links. A group
+ * that holds nothing is left out.
  */
-export function indexRows(
-  scene: Scene,
-  filter: IndexFilter,
-  collapsed: ReadonlySet<string>,
-): IndexRow[] {
-  const query = filter.query.trim().toLowerCase()
-  const keywords = keywordsOf(scene)
-  const matches = (item: IndexItemRow): IndexItemRow | undefined => {
-    if (filter.hidden.has(item.kind)) return undefined
-    if (!query) return item
-    if (item.label.toLowerCase().includes(query)) return item
-    if (item.sublabel?.toLowerCase().includes(query)) return item
-    const keyword = keywords.get(item.id)?.find((word) => word.toLowerCase().includes(query))
-    return keyword ? { ...item, matched: keyword } : undefined
-  }
-  const items = listedItems(scene).flatMap((item) => matches(item) ?? [])
+export function indexRows(scene: Scene, collapsed: ReadonlySet<string>): IndexRow[] {
+  const items = listedItems(scene)
   const groups = scene.index?.groups ?? scene.groups
   const areas = scene.index ? undefined : scene.areas
-  if (!areas?.length) return grouped(items, groups, collapsed, Boolean(query))
+  if (!areas?.length) return grouped(items, groups, collapsed)
   const rows: IndexRow[] = []
   for (const area of areas) {
     const inside = items.filter((item) => item.area === area.id)
     if (inside.length === 0) continue
-    const shut = !query && collapsed.has(area.id)
+    const shut = collapsed.has(area.id)
     rows.push({
       type: 'area',
       id: area.id,
@@ -201,7 +161,7 @@ export function indexRows(
     })
     if (shut) continue
     const own = groups.filter((group) => group.area === area.id)
-    for (const row of grouped(inside, own, collapsed, Boolean(query)))
+    for (const row of grouped(inside, own, collapsed))
       rows.push(row.type === 'group' ? { ...row, area: area.id } : row)
   }
   const known = new Set(areas.map((area) => area.id))
@@ -214,14 +174,13 @@ function grouped(
   items: readonly IndexItemRow[],
   groups: Scene['groups'],
   collapsed: ReadonlySet<string>,
-  querying: boolean,
 ): (IndexGroupRow | IndexItemRow)[] {
   const known = new Set(groups.map((group) => group.id))
   const rows: (IndexGroupRow | IndexItemRow)[] = []
   for (const group of groups) {
     const members = items.filter((item) => item.group === group.id)
     if (members.length === 0) continue
-    const shut = !querying && collapsed.has(group.id)
+    const shut = collapsed.has(group.id)
     rows.push({
       type: 'group',
       id: group.id,
@@ -238,19 +197,4 @@ function grouped(
   }
   rows.push(...items.filter((item) => !item.group || !known.has(item.group)))
   return rows
-}
-
-/** Kind names as the filter chips read them: the Scene's words for a kind, else the kind's own. */
-export function kindLabel(kind: string, count: number, words?: Scene['kindWords']): string {
-  const said = words?.[kind]
-  if (said) return count === 1 ? said.one : said.many
-  const plural =
-    count === 1
-      ? kind
-      : kind.endsWith('s')
-        ? `${kind}es`
-        : kind.endsWith('y')
-          ? `${kind.slice(0, -1)}ies`
-          : `${kind}s`
-  return plural.charAt(0).toUpperCase() + plural.slice(1)
 }

@@ -45,7 +45,6 @@ import { SceneCanvas } from '../canvas/scene-canvas'
 import { useCanvas } from '../canvas/store'
 import { useLensPins } from '../canvas/use-lens-pins'
 import { IndexRail } from '../index-rail/index-rail'
-import { originShort } from '../lenses/structure'
 import { isPolicyGroup, policyIndex } from '../rules/policy-names'
 import { arrange, arrangementKey } from '../scene/arrange'
 import { isolateScene } from '../scene/focus'
@@ -661,13 +660,13 @@ function DatasetLevel({
       )
     }
     if (tab === 'access' && rules) {
-      const { groups, entries } = policiesListed(rules)
+      const { groups, entries } = policyIndex(rules, POLICIES)
       return entries.length > 0
         ? withGroups(
             atRest.index,
             groups,
             entries,
-            `policies:${entries.map((entry) => `${entry.id}=${entry.sublabel}`).join(',')}`,
+            `policies:${entries.map((entry) => `${entry.id}=${entry.detail}`).join(',')}`,
           )
         : undefined
     }
@@ -1008,34 +1007,11 @@ function involving(model: DatasetModel, path: string | undefined, edge: number |
 function scenarioEntries(judged: readonly JudgedScenario[]): SceneEntry[] {
   return judged.map((one) => ({
     id: `${SCENARIO_ENTRY}${one.scenario.id}`,
-    kind: 'scenario',
     label: one.scenario.name,
     sublabel: one.standing,
     group: SCENARIOS,
     tone: one.broken.length > 0 ? ('delete' as const) : ('call' as const),
     icon: { glyph: 'scenario' as const },
-    keywords: one.steps.map((step) => step.ask),
-  }))
-}
-
-/**
- * The Domain's Policies as the Index lists them, as its Schema's Rules lens does: its own, and
- * another Domain's that one of its places checks, by family, each counted by the places it sits on.
- */
-function policiesListed(rules: DomainRules) {
-  const places = (count: number) => `${count} ${count === 1 ? 'place' : 'places'}`
-  return policyIndex(rules, POLICIES, (policy, label, group) => ({
-    id: policy.target,
-    kind: 'policy',
-    label,
-    sublabel:
-      policy.origin === rules.origin
-        ? places(policy.sitsOn.length)
-        : `${originShort(policy.origin)} · ${places(policy.sitsOn.length)}`,
-    group,
-    tone: 'who',
-    icon: { glyph: 'policy' },
-    ...(policy.description ? { keywords: [policy.description] } : {}),
   }))
 }
 
@@ -1052,20 +1028,17 @@ function withGroups(
   const nodes = index.nodes.map((node) => ({
     id: node.id,
     ...(node.anchor ? { anchor: node.anchor } : {}),
-    kind: node.kind,
     label: node.label,
     ...(node.sublabel ? { sublabel: node.sublabel } : {}),
     ...(node.group ? { group: node.group } : {}),
     ...(node.tone ? { tone: node.tone } : {}),
     ...(node.icon ? { icon: node.icon } : {}),
-    ...(node.keywords ? { keywords: node.keywords } : {}),
   }))
   const links = index.links
     .filter((link) => link.opens === undefined)
     .map((link) => ({
       id: link.id,
       ...(link.anchor ? { anchor: link.anchor } : {}),
-      kind: link.kind,
       label: link.label,
       ...(link.group ? { group: link.group } : {}),
       ...(link.tone ? { tone: link.tone } : {}),

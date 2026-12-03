@@ -177,9 +177,11 @@ test('the Index lists the rules; selecting one lights every place it applies (U5
   const rested = await places(page)
   const policy = policyRow(page, 'mayReadTicket')
   await expect(policy).toBeVisible()
-  // each entry says how many places it applies to
-  await expect(policy).toContainText('2 places')
-  await expect(policyRow(page, 'mayManageInvoice')).toContainText('1 place')
+  // how many places it applies to waits for the pointer, or the selection
+  const placesSaid = policy.getByText('2 places', { exact: true })
+  await expect(placesSaid).toHaveCSS('opacity', '0')
+  await policy.hover()
+  await expect(placesSaid).toHaveCSS('opacity', '1')
   await policy.click()
   await expect(rule(page, 'class.Ticket', 'class.Ticket#read')).toHaveAttribute('data-lit', 'lit')
   await expect(sceneBox(page, 'class.Ticket')).toHaveAttribute('data-emphasis', 'lit')
@@ -195,7 +197,7 @@ test('the Index lists the rules; selecting one lights every place it applies (U5
   expect(await places(page)).toEqual(rested)
 })
 
-test('Policies whose names open alike are one family in the Index, each by the rest of its words', async ({
+test('Policies whose names open alike are one family in the Index, each by what tells it apart', async ({
   page,
 }) => {
   await openRules(page)
@@ -216,14 +218,20 @@ test('Policies whose names open alike are one family in the Index, each by the r
     'rules.who',
     policy('mayManageInvoice'),
   ])
-  await expect(policyRow(page, 'mayReadOpportunity')).toContainText('… Opportunity')
-  await expect(policyRow(page, 'mayReadTicket')).toContainText('… Ticket')
-  await expect(policyRow(page, 'mayManageInvoice')).toContainText('may manage Invoice')
+  const name = (policy: string) => policyRow(page, policy).locator('[data-index-name]')
+  await expect(name('mayReadOpportunity')).toHaveText('Opportunity')
+  await expect(name('mayReadTicket')).toHaveText('Ticket')
+  await expect(name('mayManageInvoice')).toHaveText('may manage Invoice')
+  // its whole name in words is one hover away
+  await expect(policyRow(page, 'mayReadTicket')).toHaveAttribute('title', 'may read Ticket')
 
-  // a Policy is still found by its name as written
-  await indexRail(page).getByLabel('Filter the Index').fill('mayReadTicket')
-  await expect(indexRail(page).locator('[data-index-row^="policy."]')).toHaveCount(1)
-  await expect(policyRow(page, 'mayReadTicket')).toBeVisible()
+  // each says in words what it decides, an operation in the same column on every row
+  const mark = (policy: string, op: string) =>
+    policyRow(page, policy).locator(`[data-op-mark="${op}"]`)
+  await expect(mark('mayReadTicket', 'read')).toHaveAttribute('title', 'Decides who may read')
+  await expect(mark('mayManageInvoice', 'call')).toHaveAttribute('title', 'Decides who may call')
+  const left = async (policy: string, op: string) => (await mark(policy, op).boundingBox())!.x
+  expect(await left('mayReadOpportunity', 'read')).toBe(await left('mayReadTicket', 'read'))
 })
 
 /**

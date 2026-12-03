@@ -7,14 +7,16 @@
  */
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
-import { Braces, MousePointerClick, PenLine, Plug, Search, Workflow, Zap } from 'lucide-react'
+import { MousePointerClick, PenLine, Plug, Search } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 
 import { EmptyState } from '@/components/studio-kit'
+import { FUNCTION_KIND_WORDS } from '@/lib/callable'
 import { useUI } from '@/lib/store'
 
 import type { CallableLink } from './behavior'
 
+import { GLYPHS } from '../canvas/glyphs'
 import { rulesOf } from '../rules/model'
 import { type Behavior, behaviorOf } from './behavior'
 import {
@@ -198,8 +200,6 @@ interface Heading {
   readonly file?: string
 }
 
-const KIND_WORD = { action: 'Action', workflow: 'Workflow' } as const
-
 function headingOf(
   bundle: StudioSchemaBundle,
   target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' }>,
@@ -232,19 +232,23 @@ function headingOf(
     }
     case 'function': {
       const fn = behavior?.kind === 'function' ? behavior : undefined
-      const flavor = fn?.flavor === undefined ? undefined : KIND_WORD[fn.flavor]
+      const kind = fn?.runsAs
+      const KindGlyph = GLYPHS[kind ?? 'function']
       return {
         kicker: [
           target.owner === undefined ? 'Function' : `Method of ${target.owner}`,
           fn?.foreign?.domain,
-          flavor ?? (target.abstract ? 'Contract' : undefined),
+          kind === undefined
+            ? target.abstract
+              ? 'Contract'
+              : undefined
+            : FUNCTION_KIND_WORDS[kind],
         ]
           .filter((each) => each !== undefined)
           .join(' · '),
         name: fn?.foreign?.name ?? target.key,
         mono: true,
-        icon:
-          fn?.flavor === 'workflow' ? <Workflow /> : fn?.flavor === 'action' ? <Zap /> : <Braces />,
+        icon: <KindGlyph />,
         ...(fn?.description === undefined ? {} : { description: fn.description }),
         ...(fn?.source === undefined ? {} : { file: fn.source.file }),
       }

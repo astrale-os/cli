@@ -205,12 +205,11 @@ test('several datasets are cards on their page; the one open says what it holds'
   await expect(sceneBox(page, 'class.Company')).not.toHaveAttribute('data-absent')
   await expect(sceneBox(page, 'class.Ticket')).toHaveAttribute('data-absent', 'true')
 
-  // under Access, the Index lists the Domain's Policies in words, each with where it sits
+  // under Access, the Index lists the Domain's Policies in words, as Rules does
   await page.keyboard.press('2')
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access')
-  await expect(policyRow(page, 'mayReadTicket')).toContainText('2 places')
+  await expect(policyRow(page, 'mayReadTicket').locator('[data-index-name]')).toHaveText('Ticket')
   await expect(policyRow(page, 'mayManageInvoice')).toContainText('may manage Invoice')
-  await expect(policyRow(page, 'mayManageInvoice')).toContainText('1 place')
 })
 
 test('a Domain that references no dataset says so on Data, which opens a page with none to open', async ({

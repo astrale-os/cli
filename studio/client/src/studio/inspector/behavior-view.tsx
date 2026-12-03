@@ -65,7 +65,7 @@ function Callables({ items, domainId }: { items: readonly CallableLink[]; domain
           <CallableName
             target={each.target}
             name={each.foreign?.name ?? each.key}
-            glyph="function"
+            glyph={each.kind ?? 'function'}
             domainId={domainId}
           />
           {each.foreign && <span className="text-muted-foreground"> of {each.foreign.domain}</span>}
@@ -149,7 +149,7 @@ function CallableList({
           key={each.key}
           target={each.target}
           name={each.key}
-          glyph="function"
+          glyph={each.kind ?? 'function'}
           domainId={domainId}
         />
       ))}
@@ -301,10 +301,12 @@ function Changer({ by, domainId }: { by: ChangeBy; domainId: string }) {
   return (
     <div className="space-y-0.5">
       <p className="text-[13px] leading-relaxed">
-        <CallableName target={by.fn.target} name={by.fn.key} glyph="function" domainId={domainId} />
-        {by.fn.kind !== undefined && (
-          <span className="text-[12px] text-muted-foreground"> · {by.fn.kind}</span>
-        )}
+        <CallableName
+          target={by.fn.target}
+          name={by.fn.key}
+          glyph={by.fn.kind ?? 'function'}
+          domainId={domainId}
+        />
       </p>
       <Meta>
         {'with '}
@@ -395,7 +397,7 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
                           <CallableName
                             target={fn.target}
                             name={fn.key}
-                            glyph="function"
+                            glyph={fn.kind ?? 'function'}
                             domainId={domainId}
                           />
                           {', which names '}
@@ -456,7 +458,6 @@ function Method({ method, domainId }: { method: MethodLine; domainId: string }) 
   const anchor = `${method.from?.target ?? `class.${method.fn.key.slice(0, method.fn.key.indexOf('.'))}`}.method.${method.name}`
   const reveal = useAnchorReveal(anchor, method.fn.key)
   const marks = [
-    method.fn.kind,
     method.static ? 'static' : undefined,
     method.abstract ? 'contract' : undefined,
   ].filter((mark) => mark !== undefined)
@@ -469,7 +470,7 @@ function Method({ method, domainId }: { method: MethodLine; domainId: string }) 
       <CallableName
         target={method.open ? method.fn.target : undefined}
         name={method.name}
-        glyph="function"
+        glyph={method.fn.kind ?? 'function'}
         domainId={domainId}
       />
       {method.from !== undefined && (
@@ -553,6 +554,7 @@ export function FunctionFacts({
           )}
         </Fact>
       )}
+      {behavior.scheduled && <Fact label="Started by">A schedule</Fact>}
       {behavior.kernelCalls.length > 0 && (
         <Fact label="Kernel">
           <span className="font-mono text-[12px]">{behavior.kernelCalls.join(', ')}</span>

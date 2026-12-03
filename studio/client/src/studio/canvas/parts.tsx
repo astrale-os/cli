@@ -18,6 +18,7 @@ import type {
   SceneArea,
   SceneBadge,
   SceneEmblem,
+  SceneGlyph,
   SceneGroup,
   SceneRow,
   SceneSign,
@@ -260,7 +261,15 @@ export const BoxView = memo(function BoxView({
               {...(model.memberRows ? memberRowData(row, selectedId, hoveredId, litNodes) : {})}
               {...commentTarget(row.anchor, row.label, row.anchorDomain)}
             >
+              {row.icon?.glyph && (
+                <GlyphMark
+                  glyph={row.icon.glyph}
+                  title={row.icon.title}
+                  className="scene-box-row-icon"
+                />
+              )}
               <span className="scene-box-row-label">{row.label}</span>
+              {row.nameMark && <GlyphMark {...row.nameMark} className="scene-box-row-name-mark" />}
               {row.detail && <span className="scene-box-row-detail">{row.detail}</span>}
               {row.signs && row.signs.length > 0 && <Signs signs={row.signs} />}
               {row.marks && row.marks.length > 0 && (
@@ -598,6 +607,30 @@ function headerOf(
     counts += 1
   }
   return { style: { height: height / zoom, zoom }, counts, emblem: shown }
+}
+
+/** A glyph beside a name, in the colour around it: said in words on hover when it has any, else a picture only. */
+export function GlyphMark({
+  glyph,
+  title,
+  className,
+}: {
+  glyph: SceneGlyph
+  title?: string | undefined
+  className?: string
+}) {
+  const Glyph = GLYPHS[glyph]
+  return (
+    <span
+      {...(title === undefined
+        ? { 'aria-hidden': true }
+        : { role: 'img', 'aria-label': title, title })}
+      data-glyph={glyph}
+      className={cn('inline-flex shrink-0', className)}
+    >
+      <Glyph aria-hidden className="h-full w-full" />
+    </span>
+  )
 }
 
 /** An emblem: its glyph in the glyph's own colour, said in words on hover. */

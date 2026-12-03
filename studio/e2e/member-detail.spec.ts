@@ -160,7 +160,9 @@ test('Behavior reads what changes a Class and what it does', async ({ page }) =>
   ])
   await expect(panel.locator('[data-anchor-ref="class.Document.method.archive"]')).toHaveCount(0)
   await expect(methods.nth(1)).toContainText('static')
-  await expect(methods.nth(2)).toContainText('action · contract')
+  // its kind is its icon's to say
+  await expect(methods.nth(2).getByRole('img', { name: 'Action', exact: true })).toBeVisible()
+  await expect(methods.nth(2)).toContainText('contract')
 
   // a method opens its function: what it does, takes, returns and changes
   await methods.nth(2).locator('[data-inspector-link="function.Invoice.settle"]').click()

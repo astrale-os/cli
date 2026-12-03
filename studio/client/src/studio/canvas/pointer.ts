@@ -1,6 +1,6 @@
 /**
  * Whether the reader pointed at something. Content moving under a still pointer — the camera
- * gliding to frame a selection, the Index's rows reflowing as it filters — brings another
+ * gliding to frame a selection, the Index's rows reflowing as a group shuts — brings another
  * element under it, and the browser reports the pointer over that element. That is not a
  * hover: lit by it, the lines of whatever slid under the pointer would read as part of the
  * new focus. A pointer-over counts only where the pointer itself last moved somewhere else.

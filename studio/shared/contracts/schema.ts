@@ -79,7 +79,7 @@ export function isSchemaRevision(value: unknown): value is SchemaRevision {
  * Version of Studio's lossy canonical-schema -> render-IR projection. Persisted
  * baselines must match this value before their IR can be compared.
  */
-export const STUDIO_SCHEMA_PROJECTION_VERSION = 4
+export const STUDIO_SCHEMA_PROJECTION_VERSION = 5
 
 export type IrCallableAuth = 'anonymous' | 'authenticated' | 'authorized'
 
@@ -108,6 +108,10 @@ export interface IrCallable {
   description?: string
   auth?: IrCallableAuth
   policy?: unknown
+  /** Its contract is durable (`execution: { durable: true }`): only a Workflow implements it. */
+  durable?: true
+  /** Its contract declares a schedule that starts it (`trigger: onSchedule(…)`). */
+  scheduled?: true
 }
 
 export interface IrMethod extends IrCallable {

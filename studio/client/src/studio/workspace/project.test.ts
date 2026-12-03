@@ -85,7 +85,6 @@ describe('the Project map', () => {
       ['latest', '0.9.1'],
       ['publishes to', 'development · production'],
     ])
-    expect(issues.keywords).toEqual(['issues.astrale.ai', '@astrale-domains/issues'])
   })
 
   test('the map shows no hash: revisions and commits are read on a page', () => {
@@ -102,22 +101,22 @@ describe('the Project map', () => {
   })
 
   test('the Index lists the Project’s Domains first, the ones outside it quieter, and no line', () => {
-    const rows = indexRows(scene, { query: '', hidden: new Set() }, new Set())
+    const rows = indexRows(scene, new Set())
     expect(
       rows.map((row) =>
         row.type === 'group'
           ? ['group', row.label, row.count, row.quiet ?? false]
           : row.type === 'item'
-            ? [row.kind, row.label, row.sublabel, row.quiet ?? false]
+            ? ['item', row.label, row.sublabel, row.quiet ?? false]
             : [row.type],
       ),
     ).toEqual([
       ['group', 'This Project', 2, false],
-      ['Domain', 'Admin', '0.1.0-beta.63', false],
-      ['Domain', 'Issues', '0.8.8', false],
+      ['item', 'Admin', '0.1.0-beta.63', false],
+      ['item', 'Issues', '0.8.8', false],
       ['group', 'Outside this Project', 2, true],
-      ['Domain', 'Kernel', undefined, true],
-      ['Domain', 'Shell', undefined, true],
+      ['item', 'Kernel', undefined, true],
+      ['item', 'Shell', undefined, true],
     ])
     expect(rows[1]).toMatchObject({ id: domainNodeId('admin'), group: PROJECT_GROUP })
   })
@@ -156,7 +155,7 @@ describe('the Project map', () => {
       domain: { origin: 'admin.astrale.ai' },
     })
     // the Index lists a Domain by the same icon
-    const row = indexRows(drawn, { query: '', hidden: new Set() }, new Set()).find(
+    const row = indexRows(drawn, new Set()).find(
       (candidate) => candidate.type === 'item' && candidate.id === domainNodeId('admin'),
     )
     expect(row).toMatchObject({
