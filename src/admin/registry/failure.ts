@@ -232,3 +232,29 @@ function pick(
 ): Readonly<Record<string, unknown>> {
   return Object.fromEntries(keys.filter((key) => key in details).map((key) => [key, details[key]]))
 }
+
+/** The CT29 error document every registry command prints on stdout in machine mode. */
+export interface RegistryErrorDocument {
+  readonly error: {
+    readonly code: string
+    readonly message: string
+    readonly details?: Readonly<Record<string, unknown>>
+  }
+}
+
+/** The refusal a registry command composes for its caller: a CLI error keeps only its hint. */
+export function registryErrorDocument(error: AstraleError): RegistryErrorDocument {
+  const details =
+    error instanceof RegistryError
+      ? error.details
+      : error.hint === undefined
+        ? undefined
+        : Object.freeze({ hint: error.hint })
+  return Object.freeze({
+    error: Object.freeze({
+      code: error.code,
+      message: error.message,
+      ...(details === undefined ? {} : { details }),
+    }),
+  })
+}
