@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -47,13 +47,17 @@ function launchPath(): string {
   return entry
 }
 
+/** A fake CLI that answers `--version` and counts its runs in `<entry>.runs`. */
 function replaceCli(entry: string, version: string, exitCode = 0): void {
   writeFileSync(
     `${entry}.next`,
-    `if (JSON.stringify(process.argv.slice(2)) !== '["--version"]') process.exit(91);\nif (process.env.ASTRALE_TELEMETRY_NO_TRIGGER !== '1') process.exit(92);\nconsole.log(${JSON.stringify(version)}); process.exit(${exitCode})\n`,
+    `require('node:fs').appendFileSync(${JSON.stringify(`${entry}.runs`)}, 'run\\n');\nif (JSON.stringify(process.argv.slice(2)) !== '["--version"]') process.exit(91);\nif (process.env.ASTRALE_TELEMETRY_NO_TRIGGER !== '1') process.exit(92);\nconsole.log(${JSON.stringify(version)}); process.exit(${exitCode})\n`,
   )
   renameSync(`${entry}.next`, entry)
 }
+
+const runsOf = (entry: string) =>
+  existsSync(`${entry}.runs`) ? readFileSync(`${entry}.runs`, 'utf8').split('\n').length - 1 : 0
 
 test('a replaced CLI changes the installed version, never the running one or the restart mode', async () => {
   const entry = launchPath()
@@ -92,4 +96,24 @@ test('an unreadable or malformed installation cannot claim that Studio is curren
     replaceCli(entry, text, code)
     await expect(getStudioRuntime()).rejects.toThrow()
   }
+})
+
+test('an unchanged installation answers without starting the CLI; a replaced entry or package is read again', async () => {
+  const entry = launchPath()
+  const manifest = join(entry, '..', 'package.json')
+  writeFileSync(manifest, '{"version":"1.0.0"}')
+  replaceCli(entry, '1.0.0')
+  expect((await getStudioRuntime()).installedVersion).toBe('1.0.0')
+  expect((await getStudioRuntime()).installedVersion).toBe('1.0.0')
+  expect(runsOf(entry)).toBe(1)
+
+  replaceCli(entry, '1.1.0')
+  expect((await getStudioRuntime()).installedVersion).toBe('1.1.0')
+  expect(runsOf(entry)).toBe(2)
+
+  // a source checkout reads its version from the package.json above its entry
+  writeFileSync(`${manifest}.next`, '{"version":"1.2.0"}')
+  renameSync(`${manifest}.next`, manifest)
+  await getStudioRuntime()
+  expect(runsOf(entry)).toBe(3)
 })
