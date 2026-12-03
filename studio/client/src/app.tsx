@@ -225,7 +225,7 @@ const PUBLISHED_READS: Partial<Record<LensId, string>> = {
   behavior:
     'Behavior reads the published Schema: every function and Method, where it is declared, and the Classes its signature names. What a function reads, writes and calls is read from its handler source, which a published bundle does not hold: the map draws what each declaration names, and none of its effects.',
   views:
-    'Views reads the published Schema: every View it declares. A published bundle holds no View code, so none of them opens here.',
+    'Interfaces reads the published Schema: every View it declares. A published bundle holds no View code, so none of them opens here.',
 }
 
 /**
