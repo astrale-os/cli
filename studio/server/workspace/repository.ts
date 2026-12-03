@@ -19,8 +19,10 @@ import type {
   WorkspaceRepository,
   Worktree,
 } from '../../shared/contracts/repository'
+import type { StudioEvent } from '../../shared/contracts/runtime'
 
 import { STUDIO_CACHE_IGNORE } from '../../shared/contracts/repository'
+import { broadcast, observe } from '../api/sse'
 import { type CapturedProcess, captureProcess } from '../process'
 
 /** How long one git command may take; past it, it answers nothing. */
@@ -154,7 +156,7 @@ export async function readRepository(root: string): Promise<WorkspaceRepository>
  * read that follows it. The one under way may predate what a caller just saw change, so its
  * answer is never handed to a later caller; a burst of callers costs two reads, not one each.
  */
-export function coalesced<T>(read: (key: string) => Promise<T>): (key: string) => Promise<T> {
+function coalesced<T>(read: (key: string) => Promise<T>): (key: string) => Promise<T> {
   const reads = new Map<string, { current: Promise<T>; next?: Promise<T> }>()
   const begin = (key: string): Promise<T> => {
     const entry: { current: Promise<T>; next?: Promise<T> } = {
@@ -176,8 +178,84 @@ export function coalesced<T>(read: (key: string) => Promise<T>): (key: string) =
   }
 }
 
-/** `readRepository`, shared by the callers of one moment: a change of sources announces itself in bursts. */
-export const readRepositoryShared = coalesced(readRepository)
+/** How long a read of the repository stands before a reader has it read again. */
+export const REPOSITORY_FRESH_MS = 5_000
+
+export interface RepositoryReader {
+  /** The folder's repository: what was last read of it, or, the first time, a read. */
+  read(root: string): Promise<WorkspaceRepository>
+  /** Files may have changed: what is held is read again now, and a reader waits for that read. */
+  changed(): void
+}
+
+/**
+ * The Workspace's repository, answered at once from what was last read of its folder, unless files
+ * may have changed since (`changed`): a reader then waits for the read that sees them. What is held
+ * is also read again in the background once older than `REPOSITORY_FRESH_MS` at a read. A burst of
+ * either costs two reads. A read that changes what the folder says is announced, and the page asks
+ * again.
+ */
+export function createRepositoryReader(context: {
+  read(root: string): Promise<WorkspaceRepository>
+  announce(): void
+  now(): number
+}): RepositoryReader {
+  let held: { root: string; answer: WorkspaceRepository; says: string; at: number } | undefined
+  /** The read begun after the last change, until it lands. */
+  let behind: Promise<WorkspaceRepository> | undefined
+  const reread = coalesced(async (root) => {
+    const at = context.now()
+    const answer = await context.read(root)
+    const says = JSON.stringify(answer)
+    const announced = held?.root === root && held.says !== says
+    held = { root, answer, says, at }
+    if (announced) context.announce()
+    return answer
+  })
+  return {
+    async read(root) {
+      if (held?.root !== root) return reread(root)
+      if (behind) return behind
+      // a read in the background that fails leaves what is held as it was
+      if (context.now() - held.at >= REPOSITORY_FRESH_MS) void reread(root).catch(() => undefined)
+      return held.answer
+    },
+    changed() {
+      if (!held) return
+      const { root, answer } = held
+      const next = reread(root).catch(() => answer)
+      behind = next
+      void next.then(() => {
+        if (behind === next) behind = undefined
+      })
+    },
+  }
+}
+
+/** The events that say files of the Workspace may have changed, or its repository was made. */
+const CHANGES_FILES = new Set<StudioEvent['type']>([
+  'anatomy-diff',
+  'comments',
+  'compile-error',
+  'resolving',
+  'workspace',
+])
+
+let shared: RepositoryReader | undefined
+
+/** The process's reader of the Workspace's repository; it follows the server's announcements. */
+export function repository(): RepositoryReader {
+  if (shared) return shared
+  const reader = createRepositoryReader({
+    read: readRepository,
+    announce: () => broadcast({ type: 'repository' }),
+    now: Date.now,
+  })
+  observe((event) => {
+    if (CHANGES_FILES.has(event.type)) reader.changed()
+  })
+  return (shared = reader)
+}
 
 /** `.gitignore` in `root` ignores the Studio's cache; true when the line had to be written. */
 function ignoreStudioCache(root: string): boolean {

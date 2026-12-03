@@ -22,6 +22,7 @@ import type {
 import type { DomainHandle } from '../../domain/registry'
 import type { ChangeJudge } from './changes'
 import type { VersionsContext } from './context'
+import type { ProjectReader } from './project'
 import type { RegistryReader } from './registry/reader'
 
 import { analyzeProjectConfig } from '../../domain/registry'
@@ -49,6 +50,7 @@ export function createPublisher(
   context: VersionsContext,
   registry: RegistryReader,
   changes: ChangeJudge,
+  project: Pick<ProjectReader, 'changed'>,
 ): Publisher {
   const running = new Set<string>()
 
@@ -214,6 +216,7 @@ export function createPublisher(
         running.delete(handle.id)
         if (origin !== null) registry.forget(origin)
         changes.forget(handle.id)
+        project.changed(handle.id)
         if (open) {
           open = false
           controller.close()

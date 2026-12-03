@@ -6,7 +6,7 @@ import {
   publishedDomainId,
   REGISTRY_READ_LIMIT_MS,
 } from '@shared/contracts/versions'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, usePrefetchQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type LucideIcon,
   MessagesSquare,
@@ -37,6 +37,7 @@ import { api } from '@/lib/api'
 import {
   bundleQueryOptions,
   invalidateRefreshed,
+  projectQueryOptions,
   readPublicationAgain,
   remoteFailureOf,
 } from '@/lib/domain-queries'
@@ -70,8 +71,12 @@ const LazyWorkspaceLevel = lazy(() =>
   import('./studio/workspace/index').then(({ WorkspaceLevel }) => ({ default: WorkspaceLevel })),
 )
 
-/** The Workspace level: every Domain, none of them read through a lens. */
+/**
+ * The Workspace level: every Domain, none of them read through a lens. The Project read starts
+ * beside the level's code, not once it has loaded.
+ */
 function WorkspaceRouter(props: WorkspaceLevelProps) {
+  usePrefetchQuery(projectQueryOptions)
   return (
     <Suspense
       fallback={

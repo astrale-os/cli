@@ -73,6 +73,10 @@ export type StudioEvent =
   | { type: 'install-output'; root: string; lines: readonly string[] }
   | { type: 'hello'; domains: string[] }
   | { type: 'workspace'; domains: string[] }
+  /** The Project read holds a new answer: `GET /api/project` says what. */
+  | { type: 'project' }
+  /** The Workspace's repository reads otherwise: `GET /api/workspace/repository` says how. */
+  | { type: 'repository' }
   /** The Studio now reads another folder: nothing a page shows belongs to it any more. */
   | { type: 'folder'; root: string }
 

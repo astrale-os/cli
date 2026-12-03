@@ -77,24 +77,37 @@ function setup(
     shell: admittedBundle('shell', 'shell.astrale.ai', revision('shell')),
   }
   let now = Date.parse('2026-11-26T12:00:00.000Z')
+  // a Publish that ran is listed from then on
+  let published = false
   const fake = fakeContext({
     domains: [issues, shell],
     bundles,
     now: () => now,
     publishing: options.publishing,
-    registry: { index: (origin) => listed(origin, [publication('1.0.0', revision('published'))]) },
+    registry: {
+      index: (origin) =>
+        listed(origin, [
+          ...(published ? [publication('1.1.0', LOCAL)] : []),
+          publication('1.0.0', revision('published')),
+        ]),
+    },
     run: (command, runOptions) => {
       if (command[1] === 'diff' && runOptions.cwd === shell.root) {
         return answered(diffReport(true, 'shell.astrale.ai', '1.0.0'))
       }
       if (command[1] === 'diff') return answered(diffReport(options.accepted ?? true))
       if (!options.publish) throw new Error('publish was not expected to run')
+      published = true
       return options.publish(command, runOptions)
     },
   })
   const registry = createRegistryReader(fake.context.registry, fake.context)
   const changes = createChangeJudge(fake.context, registry)
-  const publisher = createPublisher(fake.context, registry, changes)
+  // the Domains whose Project read Publish asked to read again
+  const reread: Array<string | undefined> = []
+  const publisher = createPublisher(fake.context, registry, changes, {
+    changed: (domainId) => reread.push(domainId),
+  })
   async function look(handle = issues): Promise<string> {
     const report = await changes.report(handle)
     if (report.status !== 'ok') throw new Error(report.message)
@@ -107,6 +120,7 @@ function setup(
     changes,
     publisher,
     look,
+    reread,
     recorded: fake.recorded,
     advance: (ms: number) => {
       now += ms
@@ -291,6 +305,7 @@ test('Publish streams the platform marks as they come and ends with its report',
   await fixture.look()
   expect(fixture.recorded.registry.length).toBe(reads + 1)
   expect(fixture.recorded.run.filter(({ command }) => command[1] === 'diff')).toHaveLength(2)
+  expect(fixture.reread).toEqual(['issues'])
   expect(fixture.publisher.running()).toEqual([])
 })
 

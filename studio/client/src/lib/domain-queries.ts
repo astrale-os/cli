@@ -1,4 +1,4 @@
-import type { RemoteFailure } from '@shared/contracts/versions'
+import type { DomainLocal, ProjectRead, RemoteFailure } from '@shared/contracts/versions'
 
 import { publicationOf } from '@shared/contracts/versions'
 import {
@@ -8,7 +8,7 @@ import {
   queryOptions,
 } from '@tanstack/react-query'
 
-import { ApiError, api, qk, versionsKeys } from './api'
+import { ApiError, api, qk, versionsApi, versionsKeys } from './api'
 
 /**
  * A Domain's bundle. A Publication's is a published version, which never changes: once read it
@@ -115,6 +115,29 @@ export function remoteFailureOf(error: unknown): RemoteFailure | undefined {
       return body as RemoteFailure
   } catch {}
   return undefined
+}
+
+/**
+ * The Project read: every workspace Domain's local facts, standing and dependencies, as the
+ * server holds them. It answers at once; the server says when it holds a new answer (the
+ * `project` event), a page coming back into focus asks again, and a refusal is asked again once
+ * it has stood.
+ */
+export const projectQueryOptions = queryOptions({
+  queryKey: versionsKeys.project,
+  queryFn: versionsApi.project,
+  ...answerLifetime(0),
+  refetchOnWindowFocus: true,
+})
+
+/** Every workspace Domain's local facts, once each is read; undefined while one still is. */
+export function localsOf(read: ProjectRead): DomainLocal[] | undefined {
+  const locals: DomainLocal[] = []
+  for (const { local } of read.domains) {
+    if (local.state === 'reading') return undefined
+    if (local.state !== 'unreadable') locals.push(local.value)
+  }
+  return locals
 }
 
 export const anatomyQueryOptions = (domainId: string) =>

@@ -5,7 +5,9 @@
  * marked as published so no editing surface treats it as a workspace Domain.
  *
  * A Publication names one release forever, so a projected version is kept by origin, version and
- * release digest; the decoding SDK is recorded with it.
+ * release digest; the decoding SDK is recorded with it. A projection is kept for the life of the
+ * process only: this Studio's own projection code derives it, and no key on disk names that code.
+ * The bundle it is projected from is the registry's, and the reader keeps it on disk.
  */
 import { resolve } from 'node:path'
 
@@ -25,6 +27,7 @@ import { readableDependencies } from '../../domain/dependencies'
 import { renderFingerprintOf } from '../../introspect/hash'
 import { introspectionScheduler } from '../../introspect/scheduler'
 import { asJsonArray, asJsonRecord } from '../../json'
+import { remember } from '../../reads/limits'
 import { findWorkspaceDomain } from './local'
 import { installedSdkVersion } from './sdk'
 
@@ -134,7 +137,7 @@ export function createPublishedViewer(
         readAt: readAt(),
       }
     }
-    const bundle = await registry.bundleFile(origin, version)
+    const bundle = await registry.bundleFile(origin, publication)
     if (bundle.status !== 'ok') return bundle
 
     let answer: unknown
@@ -209,13 +212,8 @@ export function createPublishedViewer(
         },
       },
     }
-    kept.delete(key)
-    kept.set(key, value)
+    remember(kept, key, value, KEPT)
     opened.set(`${origin}@${version}`, value.renderFingerprint)
-    for (const oldest of kept.keys()) {
-      if (kept.size <= KEPT) break
-      kept.delete(oldest)
-    }
     return { status: 'ok', value, readAt: extractedAt }
   }
 }

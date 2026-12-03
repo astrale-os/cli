@@ -18,9 +18,13 @@ function recordingVersions() {
       return { answered: name }
     }
   const service = {
-    locals: answer('locals'),
-    standing: answer('standing'),
-    dependencies: answer('dependencies'),
+    project: {
+      read: () => {
+        calls.push(['read'])
+        return { answered: 'read' }
+      },
+      refresh: answer('refresh'),
+    },
     registry: { domains: answer('domains'), index: answer('index') },
     changes: { report: answer('report') },
     compatibility: { matrix: answer('matrix'), verdict: answer('verdict') },
@@ -38,6 +42,8 @@ function recordingVersions() {
 }
 
 const get = (path: string) => new Request(`http://studio.test${path}`)
+const post = (path: string, body: unknown) =>
+  new Request(`http://studio.test${path}`, { method: 'POST', body: JSON.stringify(body) })
 
 function domainContext(
   path: string,
@@ -57,24 +63,33 @@ function domainContext(
 
 test('workspace routes answer from the service; the address is checked before it is used', async () => {
   const { calls, versionsOf } = recordingVersions()
-  const route = (path: string) =>
-    handleVersionsRoute(get(path), new URL(`http://studio.test${path}`), versionsOf)
-  expect(await (await route('/api/versions'))!.json()).toEqual({ answered: 'locals' })
+  const route = (path: string, req = get(path)) =>
+    handleVersionsRoute(req, new URL(`http://studio.test${path}`), versionsOf)
+  expect(await (await route('/api/project'))!.json()).toEqual({ answered: 'read' })
+  await route('/api/project/refresh', post('/api/project/refresh', {}))
+  await route(
+    '/api/project/refresh',
+    post('/api/project/refresh', { domainIds: ['issues'], fresh: true }),
+  )
   await route('/api/registry/domains')
   await route('/api/registry/versions?origin=shell.astrale.ai&fresh=1')
-  expect(calls).toEqual([['locals'], ['domains'], ['index', 'shell.astrale.ai', { fresh: true }]])
+  expect(calls).toEqual([
+    ['read'],
+    ['refresh', { fresh: false }],
+    ['refresh', { domainIds: ['issues'], fresh: true }],
+    ['domains'],
+    ['index', 'shell.astrale.ai', { fresh: true }],
+  ])
   expect((await route('/api/registry/versions?origin=--json'))!.status).toBe(400)
-  expect(calls).toHaveLength(3)
+  const refused = (body: unknown) =>
+    route('/api/project/refresh', post('/api/project/refresh', body))
+  expect((await refused({ domainIds: 'issues' }))!.status).toBe(400)
+  expect((await refused({ fresh: 'yes' }))!.status).toBe(400)
+  expect(calls).toHaveLength(5)
   // A Publication's Schema is read as a Domain's, at /api/domain/@registry:<origin>@<version>.
   expect(await route('/api/registry/schema?origin=shell.astrale.ai&version=0.1.0')).toBeNull()
   expect(await route('/api/elsewhere')).toBeNull()
-  expect(
-    await handleVersionsRoute(
-      new Request('http://studio.test/api/versions', { method: 'POST' }),
-      new URL('http://studio.test/api/versions'),
-      versionsOf,
-    ),
-  ).toBeNull()
+  expect(await route('/api/project', post('/api/project', {}))).toBeNull()
 })
 
 test('Domain routes reach the service under their own paths', async () => {
@@ -84,21 +99,20 @@ test('Domain routes reach the service under their own paths', async () => {
     context.url = new URL(`${context.url.href}${query}`)
     return handleDomainVersionsRoute(context, versionsOf)
   }
-  await route('/versions')
   await route('/versions/changes', '?fresh=1')
-  await route('/versions/dependencies')
   await route('/versions/compatibility')
   await route('/versions/compatibility', '?origin=shell.astrale.ai&version=0.1.0')
   await route('/versions/compatibility', '?origin=shell.astrale.ai&local=1')
   expect(calls).toEqual([
-    ['standing', 'handle', { fresh: false }],
     ['report', 'handle', { fresh: true }],
-    ['dependencies', 'handle', { fresh: false }],
     ['matrix', 'handle', { fresh: false }],
     ['verdict', 'handle', { origin: 'shell.astrale.ai', version: '0.1.0' }],
     ['verdict', 'handle', { origin: 'shell.astrale.ai', local: true }],
   ])
   expect((await route('/versions/compatibility', '?origin=shell.astrale.ai'))!.status).toBe(400)
+  // where a Domain stands and its dependencies are the Project read's
+  expect(await route('/versions')).toBeNull()
+  expect(await route('/versions/dependencies')).toBeNull()
   expect(await route('/versioning')).toBeNull()
   expect(await route('/versions/unknown')).toBeNull()
 })

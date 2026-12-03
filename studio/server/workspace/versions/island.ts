@@ -151,6 +151,12 @@ async function compareAll(
   return { ok: true, op: 'compare', results }
 }
 
+/**
+ * The format of what `judgementOf` answers. Verdicts are kept on disk under it, so a change that
+ * judges one `Comparison` differently, or carries it differently, is a new format.
+ */
+export const JUDGEMENT_FORMAT = 1
+
 /** The verdict of one `Comparison`: before is what the dependent requires, after what is provided. */
 export function judgementOf(comparison: AnyRecord): IslandJudgement {
   const entries: AnyRecord[] = Array.isArray(comparison.entries) ? comparison.entries : []

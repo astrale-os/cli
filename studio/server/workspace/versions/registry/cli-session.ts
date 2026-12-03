@@ -1,5 +1,3 @@
-import { Query } from '@astrale-os/sdk/query'
-
 /**
  * The registry read through the CLI's own Admin session, in this process: the code
  * `astrale domain versions` and `__domain-registry bundle` run, without starting either.
@@ -25,7 +23,6 @@ import type {
 } from '../../../../shared/contracts/versions'
 import type { BundleWritten, RegistryPort } from './port'
 
-import { AdminContract } from '../../../../../src/admin/contract'
 import {
   connectAdminRegistry,
   registryErrorDocument,
@@ -122,18 +119,12 @@ export function createCliSessionRegistry(
     },
 
     domains() {
-      const read = open(async (_registry, session): Promise<Remote<RegistryDomains>> => {
-        const query = Query.from({ nodes: [AdminContract.classes.Domain] }).select({
-          kind: 'nodes',
-          projection: { kind: 'value' },
-        })
+      const read = open(async (registry, session): Promise<Remote<RegistryDomains>> => {
         const domains: RegistryDomain[] = []
         const admin = session.target.slug ?? session.target.url
         let after: string | undefined
         for (let page = 0; page < DOMAIN_PAGES; page += 1) {
-          const response = await session.graph.query(query, {
-            page: { size: DOMAIN_PAGE, ...(after === undefined ? {} : { after }) },
-          })
+          const response = await registry.domains({ size: DOMAIN_PAGE, after })
           const nodes = response.result.kind === 'nodes' ? response.result.nodes : undefined
           const decoded = nodes && decodeDomainNodes(nodes)
           if (decoded === undefined) return unreadable('its Domains')

@@ -1,16 +1,15 @@
 /**
- * Workspace-level routes: versions, changes, dependencies and compatibility of workspace Domains,
- * the registry, and Publish. A remote fact answers inside the body with its own status, so a route
- * answers 200 with whatever is known; only a malformed request or a refused Publish is an HTTP
- * error. `?fresh=1` reads registry indexes again instead of the briefly kept answers. Routes use
- * the process's service unless a test passes its own.
+ * Workspace-level routes: the Project read, the change report and compatibility of workspace
+ * Domains, the registry, and Publish. A remote fact answers inside the body with its own status,
+ * so a route answers 200 with whatever is known; only a malformed request or a refused Publish is
+ * an HTTP error. `?fresh=1` reads registry indexes again instead of the briefly kept answers.
+ * Routes use the process's service unless a test passes its own.
  *
- * - GET  /api/versions                                  every workspace Domain on disk
+ * - GET  /api/project                                   every workspace Domain, as far as read now
+ * - POST /api/project/refresh  {domainIds?, fresh?}     read again; answers once read
  * - GET  /api/registry/domains                          the registry's Domains
  * - GET  /api/registry/versions?origin=                 one origin's Publications
- * - GET  /api/domain/:id/versions                       where the Domain stands
  * - GET  /api/domain/:id/versions/changes               the platform's change report (a look)
- * - GET  /api/domain/:id/versions/dependencies          its dependencies and their versions
  * - GET  /api/domain/:id/versions/compatibility         verdicts for every dependency version
  *        ?origin=&version=  |  ?origin=&local=1         one verdict
  * - POST /api/domain/:id/versions/publish               Publish, streamed as NDJSON events
@@ -19,7 +18,7 @@ import type { DomainRouteContext } from './http'
 
 import { isOrigin, isVersion } from '../../shared/contracts/versions'
 import { versions, type Versions } from '../workspace/versions/service'
-import { badRequest, json } from './http'
+import { badRequest, json, readJsonRecord } from './http'
 
 const fresh = (url: URL) => url.searchParams.get('fresh') === '1'
 
@@ -39,8 +38,24 @@ export async function handleVersionsRoute(
   versionsOf: () => Versions = versions,
 ): Promise<Response | null> {
   const path = url.pathname
+  if (path === '/api/project/refresh' && req.method === 'POST') {
+    const body = await readJsonRecord(req)
+    const { domainIds, fresh } = body
+    if (
+      domainIds !== undefined &&
+      !(Array.isArray(domainIds) && domainIds.every((id) => typeof id === 'string'))
+    )
+      return badRequest('domainIds is a list of Domain ids')
+    if (fresh !== undefined && typeof fresh !== 'boolean') return badRequest('fresh is a boolean')
+    return json(
+      await versionsOf().project.refresh({
+        ...(domainIds === undefined ? {} : { domainIds: domainIds as string[] }),
+        fresh: fresh === true,
+      }),
+    )
+  }
   if (req.method !== 'GET') return null
-  if (path === '/api/versions') return json(await versionsOf().locals())
+  if (path === '/api/project') return json(versionsOf().project.read())
   if (path === '/api/registry/domains') return json(await versionsOf().registry.domains())
   if (path === '/api/registry/versions') {
     const address = addressOf(url, false)
@@ -55,7 +70,7 @@ export async function handleDomainVersionsRoute(
   versionsOf: () => Versions = versions,
 ): Promise<Response | null> {
   const { req, url, rest, handle, body } = context
-  if (rest !== '/versions' && !rest.startsWith('/versions/')) return null
+  if (!rest.startsWith('/versions/')) return null
   const service = versionsOf()
 
   if (req.method === 'POST' && rest === '/versions/publish') {
@@ -67,12 +82,8 @@ export async function handleDomainVersionsRoute(
   }
   if (req.method !== 'GET') return null
 
-  if (rest === '/versions') return json(await service.standing(handle, { fresh: fresh(url) }))
   if (rest === '/versions/changes') {
     return json(await service.changes.report(handle, { fresh: fresh(url) }))
-  }
-  if (rest === '/versions/dependencies') {
-    return json(await service.dependencies(handle, { fresh: fresh(url) }))
   }
   if (rest === '/versions/compatibility') {
     if (!url.searchParams.has('origin')) {

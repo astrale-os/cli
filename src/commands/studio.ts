@@ -255,7 +255,7 @@ export default {
     {
       flags: '--dev',
       description:
-        'Live-edit mode for hacking on the studio itself (Vite HMR + server reload; needs the source checkout)',
+        'Live-edit mode for hacking on the studio itself (Vite HMR + server reload; needs the source checkout). Opens slower than the default: Vite compiles the client module by module on first load, and each server reload drops what the Studio held in memory',
     },
     { flags: '--prod', description: 'Serve the prebuilt client (the default)' },
     {

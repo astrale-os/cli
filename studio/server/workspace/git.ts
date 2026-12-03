@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 
-import { captureProcess } from '../process'
+import { captureProcess, type ChildRunner } from '../process'
 
 /** How long one git command may take; past it, it answers nothing. */
 const GIT_TIMEOUT_MS = 15_000
@@ -41,49 +41,92 @@ export async function gitDiff(root: string, schemaDirName: string): Promise<stri
 const COMMIT_SHA = /^[0-9a-f]{40}$/
 
 /**
- * The provenance a deploy of the Project in `root` records (SDK `deploymentCommit`): HEAD, and
- * whether tracked changes or untracked files exist anywhere in the working tree; ignored files
- * never count. Null outside a git repository, without git, before the first commit, or for a
+ * A working tree as one `git status` saw it: `HEAD`, and every change from it, tracked or
+ * untracked (ignored files never count). A change is its path relative to `top`, an untracked
+ * directory's ending in `/`; a rename is its new path and the one it had.
+ */
+export interface GitTree {
+  readonly top: string
+  /** Null before the first commit, or for a repository whose commits are not SHA-1. */
+  readonly head: string | null
+  readonly changes: ReadonlyArray<readonly string[]>
+}
+
+/**
+ * The working tree whose root is `top` (`detectGit`), read with one git command. Null where git
+ * answers nothing: not a repository, or no git.
+ */
+export async function readGitTree(
+  top: string,
+  run: ChildRunner = captureProcess,
+): Promise<GitTree | null> {
+  const status = await run(
+    ['git', '-C', top, 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=normal'],
+    { timeoutMs: GIT_TIMEOUT_MS },
+  )
+  if (status.exitCode !== 0 || status.timedOut || status.spawnError) return null
+  let head: string | null = null
+  const changes: string[][] = []
+  const entries = status.stdout.split('\0')
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]!
+    const fields = entry.split(' ')
+    // each kind has a fixed count of fields before its path, which may hold spaces
+    const pathAfter = (count: number) => fields.slice(count).join(' ')
+    if (entry.startsWith('# branch.oid ')) {
+      const oid = entry.slice('# branch.oid '.length)
+      head = COMMIT_SHA.test(oid) ? oid : null
+    } else if (fields[0] === '1') changes.push([pathAfter(8)])
+    // a rename's path is followed by the one it had, as an entry of its own
+    else if (fields[0] === '2') changes.push([pathAfter(9), entries[(index += 1)] ?? ''])
+    else if (fields[0] === 'u') changes.push([pathAfter(10)])
+    else if (fields[0] === '?') changes.push([pathAfter(1)])
+  }
+  return { top, head, changes }
+}
+
+/**
+ * The provenance a deploy of the Project records (SDK `deploymentCommit`): `HEAD`, and whether
+ * anything differs from it anywhere in the working tree. Null before the first commit or for a
  * repository whose commits are not SHA-1.
  */
-export async function gitCommit(root: string): Promise<{ commit: string; dirty: boolean } | null> {
-  if (!detectGit(root).hasGit) return null
-  const head = (await git(root, ['rev-parse', '--verify', 'HEAD']))?.trim()
-  if (!head || !COMMIT_SHA.test(head)) return null
-  const status = await git(root, ['status', '--porcelain', '--untracked-files=normal'])
-  if (status === null) return null
-  return { commit: head, dirty: status.length > 0 }
+export function commitOf(tree: GitTree): { commit: string; dirty: boolean } | null {
+  return tree.head === null ? null : { commit: tree.head, dirty: tree.changes.length > 0 }
+}
+
+/** The changes under the folder `root` of the tree: in it, or an untracked directory holding it. */
+export function changedUnder(tree: GitTree, root: string): number {
+  const folder = relative(tree.top, resolve(root)).split('\\').join('/')
+  const holds = (path: string) =>
+    folder === '' ||
+    path === folder ||
+    path.startsWith(`${folder}/`) ||
+    (path.endsWith('/') && `${folder}/`.startsWith(path))
+  return tree.changes.filter((paths) => paths.some(holds)).length
 }
 
 /**
  * How the Domain in `root` stands against `commit`, the commit its latest Publication records:
  * the commits made since that touch the Domain's folder, when `HEAD` descends from it; `elsewhere`
- * when it does not, or when this repository holds no such commit. Null outside a repository,
- * without git, or before the first commit.
+ * when it does not, or when this repository holds no such commit. Asked of a repository that has
+ * a `HEAD` (`GitTree.head`); null for a `commit` that is not one, or when git answers nothing.
  */
 export async function gitCommitsSince(
   root: string,
   commit: string,
+  run: ChildRunner = captureProcess,
 ): Promise<{ commits: number } | 'elsewhere' | null> {
-  if (!detectGit(root).hasGit || !COMMIT_SHA.test(commit)) return null
-  if ((await git(root, ['rev-parse', '--verify', 'HEAD'])) === null) return null
-  const descends = await captureProcess(
-    ['git', '-C', root, 'merge-base', '--is-ancestor', commit, 'HEAD'],
-    { timeoutMs: GIT_TIMEOUT_MS },
-  )
+  if (!COMMIT_SHA.test(commit)) return null
+  const descends = await run(['git', '-C', root, 'merge-base', '--is-ancestor', commit, 'HEAD'], {
+    timeoutMs: GIT_TIMEOUT_MS,
+  })
   if (descends.timedOut || descends.spawnError) return null
   // 1 says it is no ancestor; anything else but 0, that the repository does not hold the commit
   if (descends.exitCode !== 0) return 'elsewhere'
-  const count = (await git(root, ['rev-list', '--count', `${commit}..HEAD`, '--', '.']))?.trim()
-  return count !== undefined && /^\d+$/.test(count) ? { commits: Number(count) } : null
-}
-
-/**
- * The files under the Domain's folder that differ from `HEAD`: tracked changes and untracked
- * files; ignored files never count. Null outside a repository or without git.
- */
-export async function gitChanged(root: string): Promise<number | null> {
-  if (!detectGit(root).hasGit) return null
-  const status = await git(root, ['status', '--porcelain', '--untracked-files=normal', '--', '.'])
-  return status === null ? null : status.split('\n').filter((line) => line !== '').length
+  const counted = await run(
+    ['git', '-C', root, 'rev-list', '--count', `${commit}..HEAD`, '--', '.'],
+    { timeoutMs: GIT_TIMEOUT_MS },
+  )
+  const count = counted.exitCode === 0 && !counted.timedOut ? counted.stdout.trim() : ''
+  return /^\d+$/.test(count) ? { commits: Number(count) } : null
 }

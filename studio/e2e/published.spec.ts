@@ -50,7 +50,7 @@ const RETRIED = 'retry.studio-demo.astrale.ai'
 
 const SERVED_ORIGINS = [PAYMENTS, RETRIED, ...Object.values(FAILING)]
 
-test.beforeEach(async () => serveRegistry({ [PAYMENTS]: PUBLICATIONS }))
+test.beforeEach(async ({ request }) => serveRegistry(request, { [PAYMENTS]: PUBLICATIONS }))
 test.afterEach(async ({ request }) => clearRegistry(request, SERVED_ORIGINS))
 
 const crumb = (page: Page) => page.getByTestId('level-domain')
@@ -254,8 +254,9 @@ test('a Publication writes nothing into any Domain folder: its arrangement is ke
 
 test('each registry failure reads as itself, and a read again opens the Publication', async ({
   page,
+  request,
 }) => {
-  await serveRegistry({
+  await serveRegistry(request, {
     [FAILING.offline]: {
       answer: 'refusal',
       code: 'CONNECTION_ERROR',
@@ -300,13 +301,13 @@ test('each registry failure reads as itself, and a read again opens the Publicat
   }
 
   // once the registry answers, a read again opens it
-  await serveRegistry({
+  await serveRegistry(request, {
     [RETRIED]: { answer: 'refusal', code: 'CONNECTION_ERROR', message: 'Down for now.' },
   })
   await page.goto(`/publication/${RETRIED}/1.0.0`)
   const offline = page.locator('[data-publication-status="offline"]')
   await expect(offline).toContainText('Down for now.')
-  await serveRegistry({ [RETRIED]: PUBLICATIONS })
+  await serveRegistry(request, { [RETRIED]: PUBLICATIONS })
   await offline.locator('[data-workspace-retry]').click()
   await expect(sceneBox(page, 'class.PaymentProcessor')).toBeVisible({ timeout: 60_000 })
   // 1.0.0 predates Payouts

@@ -31,24 +31,25 @@ export const DOMAINS_SHOWN = 12
 
 export function WorkspacePage({
   domains,
-  locals,
+  project,
   judged,
   everything,
   onJudgeEverything,
   onSelect,
   onOpenPublished,
-  onRereadLocals,
+  onRereadProject,
   onReadAgain,
   onNewDomain,
 }: {
   domains: readonly DomainFacts[]
-  locals: Fact<unknown>
+  /** The Project read: whether the Studio answered it. */
+  project: Fact<unknown>
   judged: ReadonlySet<string>
   everything: boolean
   onJudgeEverything: () => void
   onSelect: (id: string) => void
   onOpenPublished: (origin: string, version: string) => void
-  onRereadLocals: () => Promise<unknown>
+  onRereadProject: () => Promise<unknown>
   /** Reads every registry fact of these Domains again, past every cache. */
   onReadAgain: (domainIds: readonly string[]) => Promise<unknown>
   /** Opens the composer that starts a new Domain of this Project. */
@@ -77,11 +78,11 @@ export function WorkspacePage({
           New domain
         </Button>
       </PageHeader>
-      {locals.status === 'error' && (
+      {project.status === 'error' && (
         <ServerNotice
-          message={locals.message}
+          message={project.message}
           what="the Project's sources"
-          onRetry={onRereadLocals}
+          onRetry={onRereadProject}
         />
       )}
 

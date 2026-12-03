@@ -6,12 +6,12 @@ import type {
   ChangeReport,
   CompatibilityMatrix,
   CompatibilityVerdict,
-  DomainDependencies,
-  DomainLocal,
+  ProjectRead,
   Remote,
 } from '../shared/contracts/versions'
 
 import { autoArrange, bareOffset, drag, layoutWrite, placeOf } from './arrange'
+import { readProjectAgain } from './registry'
 import {
   expect,
   FIXTURE_ID,
@@ -125,11 +125,11 @@ test('each Domain is drawn by its own icon, on the map and in the Index', async 
   // neither fixture Domain declares an icon: Ops is given one, as its local facts would carry it
   const art =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#2563eb"/></svg>'
-  await page.route('**/api/versions', async (route) => {
-    const locals = (await (await route.fetch()).json()) as DomainLocal[]
-    await route.fulfill({
-      json: locals.map((local) => (local.domainId === PEER_ID ? { ...local, icon: art } : local)),
-    })
+  await page.route('**/api/project', async (route) => {
+    const read = (await (await route.fetch()).json()) as ProjectRead
+    for (const domain of read.domains)
+      if (domain.domainId === PEER_ID && 'value' in domain.local) domain.local.value.icon = art
+    await route.fulfill({ json: read })
   })
   await openWorkspace(page)
   const icon = (id: string) => sceneBox(page, id).locator('[data-domain-icon]')
@@ -256,19 +256,20 @@ test('the Kernel has no Publications: the registry is never asked about it, and 
   request,
 }) => {
   // the server's answer holds no registry read of the Kernel, and one of every other dependency
-  const answer = await request.get(
-    `/api/domain/${encodeURIComponent(FIXTURE_ID)}/versions/dependencies`,
-  )
-  const read = Object.fromEntries(
-    ((await answer.json()) as DomainDependencies).dependencies.map((dependency) => [
-      dependency.origin,
-      dependency.index?.status ?? null,
-    ]),
-  )
-  expect(read).toEqual({
-    'kernel.astrale.ai': null,
-    'payments.studio-demo.astrale.ai': 'signed-out',
-  })
+  const indexes = async () => {
+    const read = (await (await request.get('/api/project')).json()) as ProjectRead
+    const dependencies = read.domains.find((domain) => domain.domainId === FIXTURE_ID)?.dependencies
+    if (dependencies?.state !== 'known') return dependencies?.state
+    return Object.fromEntries(
+      dependencies.value.dependencies.map((dependency) => [
+        dependency.origin,
+        dependency.index?.status ?? null,
+      ]),
+    )
+  }
+  await expect
+    .poll(indexes)
+    .toEqual({ 'kernel.astrale.ai': null, 'payments.studio-demo.astrale.ai': 'signed-out' })
   await openWorkspace(page)
   // signed out, every registry fact says so: the Kernel's card says none, it has none to read
   const kernel = sceneBox(page, 'origin:kernel.astrale.ai')
@@ -439,8 +440,8 @@ async function stubLook(page: Page, revision: string) {
 test("the bar's refresh reads again where a Domain stands, its changes and its dependencies", async ({
   page,
 }) => {
-  const base = `/api/domain/${encodeURIComponent(FIXTURE_ID)}/versions`
-  const paths = [base, `${base}/changes`, `${base}/dependencies`]
+  // where every Domain stands and its dependencies are the Project read
+  const paths = ['/api/project', `/api/domain/${encodeURIComponent(FIXTURE_ID)}/versions/changes`]
   const answered = new Map<string, number>()
   page.on('requestfinished', (request) => {
     const path = new URL(request.url()).pathname
@@ -474,6 +475,9 @@ test('Publish asks for every guard, then the Studio refuses it before anything r
   const untracked = join(import.meta.dirname, `.publish-spec-${process.pid}.tmp`)
   writeFileSync(untracked, '')
   try {
+    // The Studio watches no untracked file: as after any change made outside it, the Project is
+    // read again rather than served from a read an earlier spec made within its freshness.
+    await readProjectAgain(request)
     const bundle = (await (
       await request.get(`/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle`)
     ).json()) as { schemaRevision: string }

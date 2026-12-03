@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import type { Remote } from '../../../shared/contracts/versions'
+import type { DiskStore } from '../../reads/disk-store'
 import type { IslandRequest } from './island'
 import type { BundleWritten } from './registry/port'
 
@@ -9,6 +10,7 @@ import { createCompatibilityJudge } from './judge'
 import { createRegistryReader } from './registry/reader'
 import {
   admittedBundle,
+  diskStore,
   disposeProjects,
   fakeContext,
   listed,
@@ -65,12 +67,14 @@ function setup(
     bundle?: (version: string) => Remote<BundleWritten>
     island?: (request: IslandRequest) => unknown
     shellCopy?: boolean
+    store?: DiskStore
   } = {},
 ) {
   const admin = project({ id: 'admin' })
   const shell = project({ id: 'shell' })
   const fake = fakeContext({
     domains: options.shellCopy === false ? [admin] : [admin, shell],
+    store: options.store,
     bundles: {
       admin: admittedBundle('admin', 'admin.astrale.ai', ADMIN, {
         shell: { origin: SHELL, revision: BUILT },
@@ -109,11 +113,10 @@ test('a matrix judges every revision once, in one island run, and every carrier 
       [EDITED, 'document'],
     ],
   )
-  // One bundle per revision, from its highest carrier.
-  expect(recorded.registry.flatMap((asked) => ('bundle' in asked ? [asked.bundle] : []))).toEqual([
-    `${SHELL}@0.2.0`,
-    `${SHELL}@0.1.1`,
-  ])
+  // One bundle per revision, from its highest carrier; the two are fetched at once, in any order.
+  expect(
+    recorded.registry.flatMap((asked) => ('bundle' in asked ? [asked.bundle] : [])).sort(),
+  ).toEqual([`${SHELL}@0.1.1`, `${SHELL}@0.2.0`])
 
   expect(matrix).toMatchObject({ domainId: 'admin', origin: 'admin.astrale.ai', revision: ADMIN })
   const [dependency] = matrix.dependencies
@@ -184,8 +187,9 @@ test('nothing is judged against the Kernel: no index is read and no island runs 
   expect(fake.recorded.island).toEqual([])
 })
 
-test('a verdict is kept by the judging SDK and both revisions; concurrent asks share one run', async () => {
-  const { admin, judge, recorded } = setup()
+test('a verdict is kept on this machine by the judging SDK and both revisions; concurrent asks share one run', async () => {
+  const store = diskStore()
+  const { admin, judge, recorded } = setup({ store })
   const [first, second] = await Promise.all([judge.matrix(admin), judge.matrix(admin)])
   expect(second).toEqual(first)
   expect(recorded.island).toHaveLength(1)
@@ -202,6 +206,12 @@ test('a verdict is kept by the judging SDK and both revisions; concurrent asks s
     value: { target: { kind: 'local', revision: EDITED } },
   })
   expect(recorded.island).toHaveLength(1)
+
+  // Another Studio reads the index, and fetches no bundle and runs no island.
+  const another = setup({ store, island: () => ({ ok: false, error: { message: 'ran' } }) })
+  expect(await another.judge.matrix(another.admin)).toEqual(first)
+  expect(another.recorded.island).toEqual([])
+  expect(another.recorded.registry).toEqual([{ indexes: [SHELL] }])
 })
 
 test('what is not a dependency, a version or a workspace copy is not found', async () => {
