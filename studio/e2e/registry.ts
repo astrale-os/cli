@@ -41,16 +41,25 @@ export type RegistryAnswer =
 
 export const registryFile = (origin: string): string => join(REGISTRY_DIR, `${origin}.json`)
 
-/** Serve these origins from now on, each as it says. */
-export async function serveRegistry(answers: Record<string, RegistryAnswer>): Promise<void> {
+/**
+ * Serve these origins from now on, each as it says, and have the Studio read the Project again, as
+ * a read again does once the registry answers: the Project read holds what it last read, an
+ * earlier spec's "signed out" included, until its facts outlive their freshness.
+ */
+export async function serveRegistry(
+  request: APIRequestContext,
+  answers: Record<string, RegistryAnswer>,
+): Promise<void> {
   await mkdir(REGISTRY_DIR, { recursive: true })
   for (const [origin, answer] of Object.entries(answers))
     await writeFile(registryFile(origin), JSON.stringify(answer))
+  await readProjectAgain(request)
 }
 
 /**
  * Serve nothing any more, and make the server forget what it was served: a fresh read of each
- * origin now reaches the CLI's own session, whose "signed out" the server does not keep.
+ * origin, and of the Project, now reaches the CLI's own session, whose "signed out" the server
+ * does not keep.
  */
 export async function clearRegistry(
   request: APIRequestContext,
@@ -61,4 +70,10 @@ export async function clearRegistry(
     const id = publishedDomainId(origin, '0.0.0')
     await request.get(`/api/domain/${encodeURIComponent(id)}/bundle?fresh=1`)
   }
+  await readProjectAgain(request)
+}
+
+async function readProjectAgain(request: APIRequestContext): Promise<void> {
+  const answer = await request.post('/api/project/refresh', { data: { fresh: true } })
+  if (!answer.ok()) throw new Error(`The Project was not read again: ${answer.status()}`)
 }
