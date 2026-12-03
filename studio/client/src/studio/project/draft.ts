@@ -11,12 +11,20 @@
 
 import type { PublicationChange } from '@shared/contracts/versions'
 
+import { commandLine, NEEDS_INSTALL_WORDS, needsInstall } from '@shared/contracts/dependencies'
+
 import type { SceneBadge, SceneTone } from '../scene/types'
 import type { DomainFacts } from '../workspace/facts'
 
-import { domainOfOrigin, originOf, valueOf } from '../workspace/facts'
-import { dependencyBadge, statusWords } from '../workspace/project'
-import { counted, facetWords, failureWords, keyWords, nextVersion } from '../workspace/words'
+import { domainOfOrigin, keptUnread, originOf, valueOf } from '../workspace/facts'
+import {
+  counted,
+  facetWords,
+  failureWords,
+  keyWords,
+  nextVersion,
+  statusWords,
+} from '../workspace/words'
 
 /** One thing that changed since the published version. */
 export interface ChangeRow {
@@ -99,7 +107,7 @@ export function draftOf(domain: DomainFacts): Draft {
   if (valueOf(standing)?.relation.kind === 'never-published')
     return { kind: 'new', next: local?.declared ?? undefined }
   if (index && index.status !== 'ok') {
-    const words = failureWords(index, 'the registry')
+    const words = failureWords(index, originOf(domain))
     return unknown(statusWords(index), `${words.headline} ${words.remedy ?? ''}`.trim())
   }
   if (standing.status === 'error') return unknown("can't tell", standing.message)
@@ -199,8 +207,6 @@ export interface Candidate {
   next: string
   /** the other candidates it cannot go without, by id */
   requires: readonly string[]
-  /** why it cannot go: the folder holds what no commit does */
-  held?: string
 }
 
 /** Every Domain whose Draft differs from what is published, in the Project's order. */
@@ -229,7 +235,6 @@ export function candidatesOf(domains: readonly DomainFacts[]): Candidate[] {
         draft,
         next: draft.next ?? '0.1.0',
         requires,
-        ...(local?.git?.dirty ? { held: 'not committed' } : {}),
       },
     ]
   })
@@ -268,4 +273,35 @@ export function requiredBy(
   id: string,
 ): Candidate[] {
   return candidates.filter((one) => chosen.has(one.id) && one.requires.includes(id))
+}
+
+/**
+ * What a Domain's dependencies say while they keep it from being read, a state whose sentence is
+ * its title: its standing, in place of everything that follows from an unread Schema (no
+ * revision, no judgement, no relation).
+ */
+export function dependencyBadge(domain: DomainFacts): SceneBadge | undefined {
+  const state = domain.summary.dependencies
+  if (!state || !keptUnread(domain)) return undefined
+  const unread = 'its Schema is read once they are installed.'
+  if (state.status === 'install-failed')
+    return {
+      label: 'install failed',
+      tone: 'warning',
+      title: `Its dependencies failed to install: ${unread}`,
+      dot: true,
+    }
+  if (needsInstall(state))
+    return {
+      label: 'install needed',
+      tone: 'warning',
+      title: `Its dependencies are ${NEEDS_INSTALL_WORDS[state.status]}: ${unread}`,
+      dot: true,
+    }
+  return {
+    label: 'no lockfile',
+    tone: 'warning',
+    title: `Its dependencies are not installed, and no lockfile pins them: ${commandLine(state.command)}`,
+    dot: true,
+  }
 }

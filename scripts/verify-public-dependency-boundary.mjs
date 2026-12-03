@@ -281,9 +281,10 @@ for (const facade of ['@astrale-os/sdk', '@astrale-os/shell']) {
     true,
     `studio/package.json dependencies must declare ${facade}`,
   )
+  // the CLI declares a facade among its dependencies when the Studio server it compiles runs it
   assert.equal(
     studioManifest.dependencies[facade],
-    cliManifest.devDependencies?.[facade],
+    cliManifest.dependencies?.[facade] ?? cliManifest.devDependencies?.[facade],
     `CLI and Studio must qualify the same exact ${facade} publication`,
   )
 }

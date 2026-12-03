@@ -1,6 +1,7 @@
 /**
- * View as: whom Live reads an instance as. At rest it lists only the user, as root, and whom it is
- * viewed as now; typing searches the instance's Identities, every kind of them (people, groups,
+ * View as: whom Live is to view an instance as. The choice is kept, not applied yet: every read
+ * stays the root's, as the menu says above it. At rest it lists only the user, as root, and whom
+ * it was chosen as; typing searches the instance's Identities, every kind of them (people, groups,
  * Roles, service accounts…), with the identity finder of `@astrale-os/ui`, styled as the Shell's
  * identity browser and read as the instance's root (`./sources.ts`).
  */

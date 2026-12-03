@@ -3,7 +3,6 @@ import {
   expect,
   indexRow,
   lensButton,
-  levelButton,
   openSchema,
   sceneBox,
   sceneCanvas,
@@ -51,6 +50,17 @@ async function readable(page: Page, locator: Locator, least = LETTERS) {
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(window.width)
   expect(box.width).toBeGreaterThanOrEqual(least)
+}
+
+/** A name on screen whole, however short, or else a few letters of it. */
+async function named(page: Page, locator: Locator) {
+  await readable(page, locator, GLYPH)
+  const whole = await locator.evaluate((element) =>
+    [element, ...element.querySelectorAll('*')].every(
+      (part) => part.scrollWidth <= part.clientWidth,
+    ),
+  )
+  if (!whole) await readable(page, locator)
 }
 
 const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
@@ -109,9 +119,11 @@ test.describe('at 800 × 600', () => {
 
     // every crumb and every lens is on screen, and a lens still switches: the lens in use by
     // its name, the others by their glyph (their names stay their accessible names)
-    // home is its symbol, the checkout its mark; the Domain keeps a few letters of its name
+    // home is its symbol; the folder and the Domain keep a few letters of their names
     await readable(page, page.getByTestId('level-workspace'), GLYPH)
-    await readable(page, page.getByTestId('checkout-crumb'), GLYPH)
+    // the folder crumb waits for the repository read, a few git commands, slow under load
+    await expect(page.getByTestId('folder-crumb')).toBeVisible({ timeout: 30_000 })
+    await named(page, page.getByTestId('folder-crumb'))
     await readable(page, page.getByTestId('level-domain'))
     await readable(page, lensButton(page, 'structure'))
     for (const lens of ['behavior', 'rules', 'views'] as const) {
@@ -129,28 +141,40 @@ test.describe('at 800 × 600', () => {
     expect(await width(canvas)).toBe(open)
   })
 
-  test('the Schema | Data switch keeps the level in use by name, the other by its glyph', async ({
+  test('the Domain tabs keep the one in use by name, the others by their glyph, Live ones too', async ({
     page,
   }) => {
     await openSchema(page)
-    await readable(page, levelButton(page, 'schema'))
-    await readable(page, levelButton(page, 'data'), GLYPH)
-    await expect(levelButton(page, 'data')).toHaveAccessibleName(/data/i)
+    // Live off, its tabs are glyphs that say why they are closed
+    for (const tab of ['query', 'access', 'scenarios'] as const) {
+      await readable(page, dataTabButton(page, tab), GLYPH)
+      await expect(dataTabButton(page, tab)).toBeDisabled()
+      await expect(dataTabButton(page, tab)).toHaveAccessibleName(new RegExp(tab, 'i'))
+    }
     await readable(page, page.getByTestId('level-domain'))
     await noSidewaysScroll(page)
 
-    await levelButton(page, 'data').click()
-    await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready')
-    await readable(page, levelButton(page, 'data'))
-    await readable(page, levelButton(page, 'schema'), GLYPH)
-    await expect(levelButton(page, 'schema')).toHaveAccessibleName(/schema/i)
-    await readable(page, page.getByTestId('level-domain'))
-    // the Data level's tabs read alike: the one in use by name, the others by their glyph
-    await readable(page, dataTabButton(page, 'query'))
-    for (const tab of ['access', 'scenarios'] as const) {
+    // in Live the Data level's tabs read alike: the one in use by name, the others by their glyph.
+    // No instance holds this suite's root: Live is turned on as a Project remembers it.
+    await page.evaluate(() =>
+      localStorage.setItem(
+        'studio.project',
+        JSON.stringify({ state: { mode: 'live', instances: {} }, version: 0 }),
+      ),
+    )
+    await page.reload()
+    await dataTabButton(page, 'access').click()
+    // the spec's first dataset read extracts it cold
+    await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready', {
+      timeout: 60_000,
+    })
+    await readable(page, dataTabButton(page, 'access'))
+    for (const tab of ['query', 'scenarios'] as const) {
       await readable(page, dataTabButton(page, tab), GLYPH)
       await expect(dataTabButton(page, tab)).toHaveAccessibleName(new RegExp(tab, 'i'))
     }
+    await readable(page, lensButton(page, 'structure'), GLYPH)
+    await readable(page, page.getByTestId('level-domain'))
     await noSidewaysScroll(page)
   })
 

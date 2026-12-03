@@ -3,8 +3,8 @@
  * overview, which names no Domain. The folder crumb names the Project and switches it
  * (`repository/crumbs.tsx`). The Domain crumb switches Domain, read at
  * the same level (at the Data level, on its Datasets page). A Publication's crumb names its origin
- * and version, read-only. Whether a Domain's Schema or its Data is read is the Schema | Data
- * switch's (`level-switch.tsx`).
+ * and version, read-only. Whether a Domain's code or its data is read is the Domain tabs'
+ * (`domain-tabs.tsx`).
  */
 
 import type { DomainSummary } from '@shared/contracts/workspace'

@@ -10,9 +10,7 @@ import type { DomainFacts } from '../workspace/facts'
 
 import { originOf, valueOf } from '../workspace/facts'
 import { domainNodeId, originNodeId } from '../workspace/project'
-import { counted } from '../workspace/words'
 import { draftOf } from './draft'
-import { dataOf } from './fixtures'
 
 export interface InstalledDomain {
   origin: string
@@ -20,18 +18,12 @@ export interface InstalledDomain {
   version?: string
   /** it was deployed from a Draft past that version */
   past: boolean
-  /** how many Nodes it holds */
-  data: number
 }
 
 const VERSION = /^(\d+\.\d+\.\d+(?:-[\w.]+)?)/
 
 /** The instance's Domains, with no commit, preview name or hash. */
-export function installedDomains(
-  instance: string,
-  domains: readonly InstanceDomain[],
-  viewer?: string,
-): InstalledDomain[] {
+export function installedDomains(domains: readonly InstanceDomain[]): InstalledDomain[] {
   return domains
     .map((domain): InstalledDomain => {
       const version = domain.version ?? VERSION.exec(domain.name)?.[1]
@@ -39,7 +31,6 @@ export function installedDomains(
         origin: domain.origin,
         ...(version ? { version } : {}),
         past: / \+ \d+ commit/.test(domain.name) || version === undefined,
-        data: dataOf(instance, domain.origin, viewer),
       }
     })
     .sort((left, right) => left.origin.localeCompare(right.origin))
@@ -65,25 +56,9 @@ export function drifts(
 const INSTALLED: SceneBadge = { label: 'installed', tone: 'success', dot: true }
 const NOT_INSTALLED: SceneBadge = { label: 'not installed', tone: 'muted' }
 
-const compactCount = new Intl.NumberFormat('en', {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-})
-
-/** `12`, `1.2K`: a count where there is no room for more. */
-export const compact = (count: number): string => compactCount.format(count)
-
-/** The Index says how much is there by its count, where every card says it is installed. */
+/** The Index marks only what the instance does not run: every card says the rest is installed. */
 function indexState(node: SceneNode, there: InstalledDomain | undefined): { state?: SceneBadge } {
-  if (there)
-    return {
-      state: {
-        label: compact(there.data),
-        tone: 'success',
-        title: `Installed, with ${counted(there.data, 'Node')}`,
-        dot: true,
-      },
-    }
+  if (there) return {}
   return node.badges?.[0] ? { state: node.badges[0] } : {}
 }
 
@@ -106,14 +81,13 @@ export function liveScene(scene: Scene, installed: readonly InstalledDomain[] | 
     return {
       ...card,
       ...(there.version ? { sublabel: there.version } : {}),
-      counts: [{ label: 'nodes', value: there.data }],
       badges: [INSTALLED],
     }
   })
   const byId = new Map(nodes.map((node) => [node.id, node]))
   return {
     ...scene,
-    key: `${scene.key}:live:${nodes.map((node) => `${node.sublabel ?? ''}${node.absent ? '-' : '+'}${node.counts?.[0]?.value ?? ''}`).join(',')}`,
+    key: `${scene.key}:live:${nodes.map((node) => `${node.sublabel ?? ''}${node.absent ? '-' : '+'}`).join(',')}`,
     nodes,
     links: scene.links.map(({ tone: _tone, label: _label, ...link }) => ({
       ...link,

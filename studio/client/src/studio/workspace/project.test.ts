@@ -1,4 +1,4 @@
-import type { PublicationRelation, RemoteFailure } from '@shared/contracts/versions'
+import type { RemoteFailure } from '@shared/contracts/versions'
 
 import { describe, expect, test } from 'bun:test'
 
@@ -10,6 +10,7 @@ import { layoutArrangement } from '../canvas/layout'
 import { estimateText, FONTS, READING_ZOOM, SECONDARY_TEXT } from '../canvas/metrics'
 import { fitViewport } from '../canvas/viewport'
 import { indexRows } from '../index-rail/model'
+import { draftOf } from '../project/draft'
 import { arrange } from '../scene/arrange'
 import { type DomainFacts, IDLE, LOADING, ready } from './facts'
 import {
@@ -28,13 +29,14 @@ import {
 import {
   ADMIN_BEHIND_SHELL,
   ADMIN_LOCAL,
+  ADMIN_ON_ISSUES,
   ADMIN_ON_KERNEL,
   ADMIN_ON_SHELL,
-  ISSUES_INDEX,
   ISSUES_LOCAL,
   adminFacts,
   failure,
   issuesFacts,
+  matrix,
   ok,
   okValue,
   report,
@@ -52,51 +54,64 @@ const node = (scene: ReturnType<typeof projectWorkspace>, id: string): SceneNode
 const badges = (scene: ReturnType<typeof projectWorkspace>, id: string) =>
   (node(scene, id).badges ?? []).map((badge) => badge.label)
 
+/** Issues as published: 0.9.1, and nothing changed since. */
+const SAME = report({ baseline: '0.9.1' })
+
+/** Issues with one Class added since 0.9.1. */
+const CHANGED = report({
+  baseline: '0.9.1',
+  level: 'minor',
+  effective: 'minor',
+  accepted: false,
+  next: '0.10.0',
+  changes: [
+    {
+      subject: 'issues.astrale.ai:class.Label',
+      facet: 'class.reference',
+      state: 'added',
+      bump: 'minor',
+      reason: 'addition',
+    },
+  ],
+})
+
 /** A hash as the map would show one: seven hex digits or more. */
 const HASH = /\b[0-9a-f]{7,}\b/
 
 describe('the Project map', () => {
   const scene = projectWorkspace([adminFacts(), issuesFacts()])
 
-  test('each Project Domain is one card: name, declared version, its state in a word', () => {
+  test('each Project Domain is one card: its name, the version published, one state at most', () => {
     const admin = node(scene, domainNodeId('admin'))
-    expect(admin).toMatchObject({
-      kind: 'Domain',
-      label: 'Admin',
-      sublabel: '0.1.0-beta.63',
-      tone: 'node',
-    })
-    // Admin's Project declares no Environment: the platform judges no changes of it, and the
-    // card says so where it publishes, not as a warning
-    expect(badges(scene, domainNodeId('admin'))).toEqual(['unpublished'])
-    expect(admin.rows?.find((row) => row.label === 'publishes to')?.detail).toBe('no Environment')
-    const issues = node(scene, domainNodeId('issues'))
-    expect(issues).toMatchObject({ label: 'Issues', sublabel: '0.8.8' })
-    // a dot and a word; the sentence is read on hover or selection
-    expect(issues.badges?.[0]).toEqual({
-      label: 'behind',
-      tone: 'warning',
-      dot: true,
-      title:
-        'Behind: 0.8.8 is below the latest Publication, 0.9.1, whose Schema revision differs from these sources.',
-    })
-    expect(issues.counts).toEqual([{ label: 'changes', value: 0 }])
-    expect(issues.rows?.map((row) => [row.label, row.detail])).toEqual([
-      ['latest', '0.9.1'],
-      ['publishes to', 'development · production'],
+    // never published: no version to name, and one word that says so
+    expect(admin).toMatchObject({ kind: 'Domain', label: 'Admin', tone: 'node' })
+    expect(admin.sublabel).toBeUndefined()
+    expect(admin.badges).toEqual([
+      { label: 'new', tone: 'node', title: 'Never published', dot: true },
     ])
+    // nothing else on a card: no counts, no rows of facts
+    expect(admin.counts).toBeUndefined()
+    expect(admin.rows).toBeUndefined()
+    const published = projectWorkspace([issuesFacts({ changes: ready(ok(SAME)) })])
+    // a Draft equal to what is published says nothing but that version
+    expect(node(published, domainNodeId('issues'))).toMatchObject({
+      label: 'Issues',
+      sublabel: '0.9.1',
+    })
+    expect(node(published, domainNodeId('issues')).badges).toBeUndefined()
   })
 
   test('the map shows no hash: revisions and commits are read on a page', () => {
-    const shown = [
-      ...scene.nodes.flatMap((card) => [
-        card.label,
-        card.sublabel,
-        ...(card.badges ?? []).map((badge) => badge.label),
-        ...(card.rows ?? []).map((row) => row.detail),
-      ]),
-      ...scene.links.map((link) => link.label),
-    ].filter((text): text is string => typeof text === 'string')
+    const shown = [scene, projectWorkspace([issuesFacts({ changes: ready(ok(CHANGED)) })])]
+      .flatMap((map) => [
+        ...map.nodes.flatMap((card) => [
+          card.label,
+          card.sublabel,
+          ...(card.badges ?? []).flatMap((badge) => [badge.label, badge.title]),
+        ]),
+        ...map.links.map((link) => link.label),
+      ])
+      .filter((text): text is string => typeof text === 'string')
     expect(shown.filter((text) => HASH.test(text))).toEqual([])
   })
 
@@ -107,13 +122,13 @@ describe('the Project map', () => {
         row.type === 'group'
           ? ['group', row.label, row.count, row.quiet ?? false]
           : row.type === 'item'
-            ? ['item', row.label, row.sublabel, row.quiet ?? false]
+            ? ['item', row.label, row.state?.label, row.quiet ?? false]
             : [row.type],
       ),
     ).toEqual([
       ['group', 'This Project', 2, false],
-      ['item', 'Admin', '0.1.0-beta.63', false],
-      ['item', 'Issues', '0.8.8', false],
+      ['item', 'Admin', 'new', false],
+      ['item', 'Issues', 'new', false],
       ['group', 'Outside this Project', 2, true],
       ['item', 'Kernel', undefined, true],
       ['item', 'Shell', undefined, true],
@@ -167,16 +182,9 @@ describe('the Project map', () => {
     const kernel = node(scene, originNodeId('kernel.astrale.ai'))
     const shell = node(scene, originNodeId('shell.astrale.ai'))
     expect(kernel).toMatchObject({ kind: 'other Domain', tone: 'muted', group: OUTSIDE_GROUP })
-    // the registry carries nothing of the Kernel: its card says no registry answer
+    // read-only: they carry no state of their own
     expect(kernel.badges).toBeUndefined()
-    expect(shell.badges).toEqual([
-      {
-        label: '6 Publications',
-        tone: 'muted',
-        dot: true,
-        title: 'The registry lists 6 Publications of shell.astrale.ai.',
-      },
-    ])
+    expect(shell.badges).toBeUndefined()
     expect(scene.groups).toEqual([{ id: OUTSIDE_GROUP, label: 'Outside this Project' }])
     // a Project Domain depended on is linked to its own card, not drawn again outside
     expect(
@@ -184,43 +192,30 @@ describe('the Project map', () => {
     ).toBe(false)
   })
 
-  test('each dependency is one link, in its verdict’s tone, named only when focused', () => {
-    // the cards it joins name the two Domains; the line says the versions built against and the
-    // verdict, drawn when its Domain is selected or the pointer is on it
+  test('each dependency is one link, quiet unless a newer version breaks it', () => {
     expect(scene.linkNames).toBe('focus')
-    expect(
-      scene.links.map((link) => [link.id, link.name, link.label, link.tone, link.dashed]),
-    ).toEqual([
-      [
-        dependencyLinkId('admin', 'issues'),
-        'Admin → Issues',
-        'Project copy · holds on the newest',
-        'success',
-        undefined,
-      ],
-      // the SDK ships the Kernel: nothing to say but its revision, read on its page
-      [dependencyLinkId('admin', 'kernel'), 'Admin → Kernel', '', undefined, undefined],
-      [
-        dependencyLinkId('admin', 'shell'),
-        'Admin → Shell',
-        // the versions that break are below 0.3.0: Admin is past them, and its link holds
-        '0.3.0 · holds on the newer one',
-        'success',
-        undefined,
-      ],
-      [dependencyLinkId('issues', 'kernel'), 'Issues → Kernel', '', undefined, undefined],
-      [
-        dependencyLinkId('issues', 'shell'),
-        'Issues → Shell',
-        '0.3.0 · holds on the newer one',
-        'success',
-        undefined,
-      ],
+    expect(scene.links.map((link) => [link.id, link.name, link.label, link.tone])).toEqual([
+      [dependencyLinkId('admin', 'issues'), 'Admin → Issues', '', undefined],
+      [dependencyLinkId('admin', 'kernel'), 'Admin → Kernel', '', undefined],
+      [dependencyLinkId('admin', 'shell'), 'Admin → Shell', '', undefined],
+      [dependencyLinkId('issues', 'kernel'), 'Issues → Kernel', '', undefined],
+      [dependencyLinkId('issues', 'shell'), 'Issues → Shell', '', undefined],
     ])
     const toIssues = scene.links[0]!
     expect(toIssues.from.nodes).toEqual([domainNodeId('admin')])
     expect(toIssues.to.nodes).toEqual([domainNodeId('issues')])
     expect(toIssues.directed).toBe(true)
+    // a version above the one built against breaks Admin: its line says so, in the warning tone
+    const breaking = projectWorkspace([
+      adminFacts({
+        compatibility: ready(
+          matrix(ADMIN_LOCAL, [ADMIN_ON_ISSUES, ADMIN_ON_KERNEL, ADMIN_BEHIND_SHELL]),
+        ),
+      }),
+      issuesFacts(),
+    ])
+    const toShell = breaking.links.find((link) => link.id === dependencyLinkId('admin', 'shell'))!
+    expect([toShell.label, toShell.tone]).toEqual(['breaks', 'warning'])
   })
 
   test('the same answers draw the same scene; a new answer draws a new one', () => {
@@ -261,43 +256,49 @@ describe('the Project map', () => {
   })
 })
 
-describe('each PublicationRelation on a card', () => {
-  const cases: Array<[PublicationRelation, string, string]> = [
-    [{ kind: 'never-published', registered: false }, 'unpublished', 'muted'],
-    [{ kind: 'same-revision', latest: '0.9.1' }, 'published', 'muted'],
-    [{ kind: 'ahead', latest: '0.9.1' }, 'ahead', 'node'],
-    [{ kind: 'version-taken', latest: '0.9.1' }, 'version taken', 'warning'],
-    [{ kind: 'behind', latest: '0.9.1' }, 'behind', 'warning'],
-    [{ kind: 'undetermined', reason: 'The local revision is unknown.' }, "can't tell", 'muted'],
-  ]
-  for (const [relation, label, tone] of cases) {
-    test(relation.kind, () => {
-      const scene = projectWorkspace([
-        issuesFacts({ standing: ready(standing(ISSUES_LOCAL, relation, ISSUES_INDEX)) }),
-      ])
-      const badge = node(scene, domainNodeId('issues')).badges?.[0]
-      expect(badge).toMatchObject({ label, tone, dot: true })
-      // the sentence is the title
-      expect(badge?.title).toMatch(/\.$/)
-    })
-  }
+describe('a Draft on a card', () => {
+  const card = (facts: DomainFacts) =>
+    node(projectWorkspace([facts]), domainNodeId(facts.summary.id))
 
-  test('a standing still read, or not answered', () => {
-    const reading = projectWorkspace([issuesFacts({ standing: LOADING })])
-    expect(badges(reading, domainNodeId('issues'))[0]).toBe('reading…')
-    const broken = projectWorkspace([
-      issuesFacts({ standing: { status: 'error', message: 'socket hang up' } }),
+  test('changed: how many things of the Schema changed, since the version published', () => {
+    const issues = card(issuesFacts({ changes: ready(ok(CHANGED)) }))
+    expect(issues.sublabel).toBe('0.9.1')
+    expect(issues.badges).toEqual([
+      {
+        label: '1 change',
+        tone: 'node',
+        title: 'Differs from 0.9.1, the latest published version',
+        dot: true,
+      },
     ])
-    expect(node(broken, domainNodeId('issues')).badges?.[0]).toEqual({
-      label: "can't tell",
-      tone: 'muted',
-      title: 'socket hang up',
-      dot: true,
+    expect(draftOf(issuesFacts({ changes: ready(ok(CHANGED)) }))).toMatchObject({
+      kind: 'changed',
+      next: '0.10.0',
+      rows: [{ sign: '+', name: 'Label', noun: 'Class' }],
     })
   })
-})
 
-describe('each Remote status on the map', () => {
+  test('while it is compared, it says so in a word, and no dot', () => {
+    expect(card(issuesFacts({ changes: LOADING })).badges).toEqual([
+      { label: 'reading…', tone: 'muted', title: 'Comparing it with what is published' },
+    ])
+  })
+
+  test('a comparison that gives no answer keeps the version published, and says why on hover', () => {
+    const issues = card(
+      issuesFacts({ changes: ready(failure('failed', 'the platform refuses its sources')) }),
+    )
+    expect(issues.sublabel).toBe('0.9.1')
+    expect(issues.badges).toEqual([
+      {
+        label: "can't compare",
+        tone: 'muted',
+        title: 'the platform refuses its sources',
+        dot: true,
+      },
+    ])
+  })
+
   const statuses: Array<[RemoteFailure['status'], string]> = [
     ['signed-out', 'signed out'],
     ['offline', 'offline'],
@@ -305,183 +306,44 @@ describe('each Remote status on the map', () => {
     ['refused', 'refused'],
     ['failed', "can't tell"],
   ]
-  for (const [status, words] of statuses) {
-    test(status, () => {
+  for (const [status, words] of statuses)
+    test(`a registry that answers ${status} is said in two words, its sentence on hover`, () => {
       const answer = failure(status, `the registry said ${status}`)
-      const facts = issuesFacts({
-        changes: ready(answer),
-        dependencies: ready({
-          domainId: 'issues',
-          origin: 'issues.astrale.ai',
-          revision: ISSUES_LOCAL.revision,
-          dependencies: [
-            {
-              alias: 'shell',
-              origin: 'shell.astrale.ai',
-              builtAgainst: ISSUES_LOCAL.dependencies[1]!.revision,
-              local: null,
-              index: answer,
-              carriedBy: [],
-            },
-          ],
-        }),
-        compatibility: ready({
-          domainId: 'issues',
-          origin: 'issues.astrale.ai',
-          revision: ISSUES_LOCAL.revision,
-          dependencies: [
-            {
-              origin: 'shell.astrale.ai',
-              builtAgainst: ISSUES_LOCAL.dependencies[1]!.revision,
-              publications: answer,
-              local: null,
-            },
-          ],
-        }),
-      })
-      const scene = projectWorkspace([facts])
-      // the local facts stand: name, version
-      expect(node(scene, domainNodeId('issues'))).toMatchObject({
-        label: 'Issues',
-        sublabel: '0.8.8',
-      })
-      // a cause of the session's is said as the session's, with what ends it; any other is the
-      // Domain's own changes that cannot be judged, in the registry's words
-      const card = node(scene, domainNodeId('issues')).badges ?? []
-      if (status === 'signed-out' || status === 'offline') {
-        expect(card.find((badge) => badge.label === words)?.title).toMatch(/then read again\.$/)
-        expect(card.map((badge) => badge.label)).not.toContain('unjudged')
-      } else
-        expect(card.find((badge) => badge.label === 'unjudged')?.title).toBe(
-          `Its changes can't be judged: the registry said ${status}`,
-        )
-      expect(badges(scene, originNodeId('shell.astrale.ai'))).toEqual([words])
-      const link = scene.links.find(
-        (candidate) => candidate.id === dependencyLinkId('issues', 'shell'),
-      )!
-      // no revision built against: the registry that would say its versions did not answer
-      expect(link.label).toBe(words)
-      expect(link.tone).toBe('muted')
-      expect(link.dashed).toBe(true)
-    })
-  }
-})
-
-describe('changes on a card', () => {
-  test('the required bump, and the version to declare', () => {
-    const scene = projectWorkspace([
-      issuesFacts({
-        changes: ready(
-          ok(
-            report({
-              baseline: '0.9.1',
-              level: 'minor',
-              effective: 'minor',
-              accepted: false,
-              next: '0.10.0',
-              changes: [
-                {
-                  subject: 'issues.astrale.ai:class.Label',
-                  facet: 'class.reference',
-                  state: 'added',
-                  bump: 'minor',
-                  reason: 'addition',
-                },
-              ],
-            }),
+      const issues = card(
+        issuesFacts({
+          changes: ready(answer),
+          standing: ready(
+            standing(ISSUES_LOCAL, { kind: 'undetermined', reason: 'unread' }, answer),
           ),
-        ),
-      }),
-    ])
-    const card = node(scene, domainNodeId('issues')).badges ?? []
-    expect(card.map((badge) => badge.label)).toEqual(['behind', 'needs 0.10.0'])
-    // the bump is the title's
-    expect(card[1]).toEqual({
-      label: 'needs 0.10.0',
-      tone: 'warning',
-      dot: true,
-      title:
-        'The changes since 0.9.1 require a minor bump. 0.8.8 does not reach it: declare 0.10.0.',
+        }),
+      )
+      expect(issues.badges).toHaveLength(1)
+      expect(issues.badges?.[0]).toMatchObject({ label: words, tone: 'muted', dot: true })
+      expect(issues.badges?.[0]?.title).toContain('issues.astrale.ai')
     })
-  })
 
-  test('a registry the session refuses is said once, as the panel says it', () => {
-    const signedOut = failure('signed-out', 'not signed in')
-    const refusedIndex = ready(
-      standing(ISSUES_LOCAL, { kind: 'undetermined', reason: 'unread' }, signedOut),
-    )
-    // its index read refused, the card never says a judgement is running, nor "can't tell"
-    const judging = projectWorkspace([issuesFacts({ standing: refusedIndex, changes: LOADING })])
-    expect(node(judging, domainNodeId('issues')).badges).toEqual([
-      {
-        label: 'signed out',
-        tone: 'muted',
-        dot: true,
-        title:
-          'Not signed in: the astrale CLI on this machine has no session, so the Studio cannot read the registry. Sign in from a terminal with astrale setup, then read again.',
-      },
-    ])
-    // the judgement refused in turn: still said once
-    const judged = projectWorkspace([
-      issuesFacts({ standing: refusedIndex, changes: ready(signedOut) }),
-    ])
-    expect(badges(judged, domainNodeId('issues'))).toEqual(['signed out'])
-    // a change report that fails for a reason of the Domain's own keeps saying so
-    const own = projectWorkspace([
-      issuesFacts({
-        standing: refusedIndex,
-        changes: ready(failure('failed', 'the platform refuses its sources')),
+  test('what keeps the Schema unread is its one state, said once', () => {
+    const stale = adminFacts({
+      summary: summary('admin', 'admin.astrale.ai', {
+        dependencies: {
+          status: 'stale',
+          installRoot: '/workspace/admin',
+          lockfile: '/workspace/admin/pnpm-lock.yaml',
+          command: { cwd: '/workspace/admin', argv: ['pnpm', 'install', '--frozen-lockfile'] },
+          differences: [
+            { name: '@astrale-os/sdk', locked: '0.6.0-beta.76', installed: '0.6.0-beta.18' },
+          ],
+          transitive: 4,
+        },
       }),
-    ])
-    expect(badges(own, domainNodeId('issues'))).toEqual(['signed out', 'unjudged'])
-  })
-
-  test('judging, then folded when never asked for', () => {
-    expect(
-      badges(projectWorkspace([issuesFacts({ changes: LOADING })]), domainNodeId('issues')),
-    ).toContain('judging…')
-    const scene = projectWorkspace([unjudged(issuesFacts()), adminFacts()])
-    expect(scene.folded).toEqual([
-      {
-        label: 'Not judged',
-        count: 1,
-        reason: 'select a Domain to judge its changes and compatibility',
-      },
-    ])
-    const link = scene.links.find(
-      (candidate) => candidate.id === dependencyLinkId('issues', 'shell'),
-    )!
-    // not judged: the line says what it is built against, and no verdict, in no verdict's tone
-    expect(link.label).toBe('0.3.0')
-    expect(link.tone).toBeUndefined()
-    expect(link.dashed).toBe(true)
-  })
-
-  test('build problems are said on the card', () => {
-    const scene = projectWorkspace([
-      adminFacts({
-        summary: summary('admin', 'admin.astrale.ai', {
-          dependencies: {
-            status: 'stale',
-            installRoot: '/workspace/admin',
-            lockfile: '/workspace/admin/pnpm-lock.yaml',
-            command: { cwd: '/workspace/admin', argv: ['pnpm', 'install', '--frozen-lockfile'] },
-            differences: [
-              { name: '@astrale-os/sdk', locked: '0.6.0-beta.76', installed: '0.6.0-beta.18' },
-            ],
-            transitive: 4,
-          },
-        }),
-        local: ready({
-          ...ADMIN_LOCAL,
-          revision: null,
-          revisionError: 'The SDK refused the Schema.',
-        }),
+      local: ready({
+        ...ADMIN_LOCAL,
+        revision: null,
+        revisionError: 'The SDK refused the Schema.',
       }),
-    ])
-    // dependencies that keep the Schema unread are its one cause, said once, first
-    expect(badges(scene, domainNodeId('admin'))).toEqual(['install needed'])
-    // and its unread Schema asks nothing of its own: the Project's install line asks for it
+    })
+    expect(badges(projectWorkspace([stale]), domainNodeId('admin'))).toEqual(['install needed'])
+    // its unread Schema asks nothing of its own: the Project's install line asks for it
     expect(
       asksOf([
         adminFacts({
@@ -497,24 +359,19 @@ describe('changes on a card', () => {
         }),
       ]),
     ).toEqual([])
-    // installed as pinned, a Schema the SDK refuses is said as such
-    const refused = projectWorkspace([
-      adminFacts({
-        local: ready({
-          ...ADMIN_LOCAL,
-          revision: null,
-          revisionError: 'The SDK refused the Schema.',
-        }),
-      }),
+    // installed as pinned, a Schema the SDK does not admit is invalid; one not read in time is
+    // only not read
+    const admitted = (revisionError: string) =>
+      card(adminFacts({ local: ready({ ...ADMIN_LOCAL, revision: null, revisionError }) }))
+        .badges?.[0]
+    expect(admitted('The SDK does not admit the Schema.')).toMatchObject({
+      label: 'invalid Schema',
+      tone: 'warning',
+    })
+    expect(admitted('Timed out after 30 s.')).toMatchObject({ label: 'not read', tone: 'muted' })
+    expect(card(adminFacts({ local: { status: 'error', message: 'EACCES' } })).badges).toEqual([
+      { label: 'unreadable', tone: 'warning', title: 'EACCES', dot: true },
     ])
-    expect(
-      node(refused, domainNodeId('admin')).badges?.find((badge) => badge.label === 'not admitted')
-        ?.title,
-    ).toBe('Its Schema is not admitted: The SDK refused the Schema.')
-    const unreadable = projectWorkspace([
-      adminFacts({ local: { status: 'error', message: 'EACCES' } }),
-    ])
-    expect(badges(unreadable, domainNodeId('admin'))).toContain('unreadable')
   })
 })
 
@@ -592,11 +449,9 @@ describe('a link verdict', () => {
 
   test('nothing is judged, or awaited, of a dependency the registry carries nothing of', () => {
     expect(linkVerdict(ready(null), ADMIN_ON_KERNEL)).toEqual({ breaks: false, judged: true })
-    // while the other verdicts are still read, the Kernel's link says nothing
+    // while the verdicts are still read, no line says anything
     const reading = projectWorkspace([issuesFacts({ compatibility: LOADING })])
-    const labels = Object.fromEntries(reading.links.map((link) => [link.id, link.label]))
-    expect(labels[dependencyLinkId('issues', 'kernel')]).toBe('')
-    expect(labels[dependencyLinkId('issues', 'shell')]).toBe('0.3.0 · judging…')
+    expect(reading.links.map((link) => link.label)).toEqual(['', ''])
     expect(dependencyVerdict(issuesFacts({ compatibility: LOADING }), 'kernel.astrale.ai')).toEqual(
       { breaks: false, judged: true },
     )

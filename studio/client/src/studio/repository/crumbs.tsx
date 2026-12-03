@@ -1,10 +1,8 @@
 /**
- * The header's first three elements, one meaning each. Home: the Project overview, under the
+ * The header's first two elements, one meaning each. Home: the Project overview, under the
  * Astrale symbol. The folder crumb: which repository is read, quiet, since it rarely changes;
- * opened, a menu: the folder with copy and reveal, Open Folder…, the folders read lately. The checkout crumb: the git mark and what is
- * checked out, with a dot when something is uncommitted; opened, the branch in full and the
- * repository's working trees to switch to, or, where the folder is no repository, the offer to
- * make it one.
+ * opened, a menu: the folder with copy and reveal, Open Folder…, the folders read lately. What is
+ * checked out there is the Project page's to say (`RepositoryFacts`).
  */
 
 import type { WorkspaceRepository } from '@shared/contracts/repository'
@@ -17,9 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils'
 
 import { FolderMenu } from './folder-menu'
-import { CheckoutFacts } from './repository-facts'
-import { RepositoryMark } from './repository-mark'
-import { checkoutLabel, checkoutSentence, repositoryName, repositoryStanding } from './words'
+import { repositoryName } from './words'
 
 const TRIGGER =
   'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-[13px] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
@@ -112,31 +108,6 @@ export function FolderCrumb({
     >
       <span data-folder-name="" className="max-w-40 truncate">
         {name}
-      </span>
-    </Crumb>
-  )
-}
-
-/** What is checked out there, with its git mark. */
-export function CheckoutCrumb({ repository }: { repository: WorkspaceRepository }) {
-  const standing = repositoryStanding(repository)
-  return (
-    <Crumb
-      testId="checkout"
-      label={checkoutSentence(repository)}
-      data-repository={standing}
-      className="gap-1.5 pl-1"
-      content={() => <CheckoutFacts repository={repository} />}
-    >
-      <RepositoryMark standing={standing} className="h-5 w-5" />
-      <span
-        data-checkout-label=""
-        className={cn(
-          'max-w-44 truncate text-[12.5px] max-xl:sr-only',
-          repository.git === null ? 'text-muted-foreground' : 'font-mono font-medium',
-        )}
-      >
-        {checkoutLabel(repository)}
       </span>
     </Crumb>
   )

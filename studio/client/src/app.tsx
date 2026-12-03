@@ -50,7 +50,6 @@ import { DataWait } from '@/studio/data/wait'
 import { DependencyBar } from '@/studio/dependencies/bar'
 import { isLensId, type LensId } from '@/studio/lenses/keys'
 import { LiveQuery } from '@/studio/live/finder-panel'
-import { leaveSample, SAMPLE } from '@/studio/project/fixtures'
 import { ProjectsHome } from '@/studio/project/home'
 import {
   InstanceSelector,
@@ -102,16 +101,6 @@ function ProjectActions() {
   const mode = useProjectView((s) => s.mode)
   return (
     <>
-      {SAMPLE && (
-        <button
-          type="button"
-          onClick={leaveSample}
-          title="Sample changes are shown. Click to read the folder again."
-          className="mr-1 h-7 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-accent"
-        >
-          Sample data
-        </button>
-      )}
       <span className="mr-1 flex min-w-0 items-center">
         {mode === 'live' ? <InstanceSelector /> : <PublishButton />}
       </span>

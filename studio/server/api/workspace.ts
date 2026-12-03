@@ -7,7 +7,7 @@ import { listInstanceDomains } from '../instances/domains'
 import { liveRead } from '../instances/live'
 import { introspectionStatus, invalidate, rebuildAndAnnounce } from '../introspect/cache'
 import { invalidateKernel } from '../introspect/kernel'
-import { asJsonArray, asJsonRecord, asString } from '../json'
+import { asString } from '../json'
 import { operandProblem } from '../process'
 import { storedSettings, updateStudioSettings } from '../state/settings'
 import { readWorkspaceUiState, updateWorkspaceUiState } from '../state/workspace-ui'
@@ -23,6 +23,7 @@ import { getStudioRuntime } from '../workspace/runtime'
 import { versions } from '../workspace/versions/service'
 import { badRequest, json, readJsonRecord, type Notify } from './http'
 import { handleLayoutRoute } from './layout'
+import { liveCallsOf, liveInstanceOf } from './live'
 
 export async function handleWorkspaceRoute(
   req: Request,
@@ -190,18 +191,10 @@ export async function handleWorkspaceRoute(
   }
   if (path === '/api/live/read' && req.method === 'POST') {
     const body = await readJsonRecord(req)
-    const name = (asString(body.instance) ?? '').trim()
-    const problem = operandProblem(name, 'the instance name')
-    if (problem) return badRequest(problem)
-    const calls = (asJsonArray(body.calls) ?? []).flatMap((item) => {
-      const call = asJsonRecord(item)
-      const source = call?.source
-      const method = asString(call?.method)
-      if ((source !== 'finder' && source !== 'identities' && source !== 'graph') || !method)
-        return []
-      return [{ source, method, input: asJsonRecord(call?.input) ?? {} } as const]
-    })
-    if (calls.length === 0 || calls.length > 64) return badRequest('1 to 64 reads')
+    const name = liveInstanceOf(body.instance)
+    if (typeof name !== 'string') return badRequest(name.problem)
+    const calls = liveCallsOf(body.calls)
+    if ('problem' in calls) return badRequest(calls.problem)
     return json(await liveRead(name, calls, req.signal))
   }
   if (path === '/api/instances/use' && req.method === 'POST') {

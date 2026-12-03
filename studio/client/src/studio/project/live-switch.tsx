@@ -1,18 +1,18 @@
 /**
  * Live, at the Project and the Domain levels: one button, `Live` and grey while off, `Connected`
- * with its icon green and breathing while on. Off is Build, the code in the folder; on, the Studio reads what one instance runs, as its root
- * or as someone it is viewed as. Beside it in Live, the selector says which instance and as whom.
+ * with its icon green and breathing while on. Off is Build, the code in the folder; on, the Studio
+ * reads what one instance runs, as its root. Beside it in Live, the selector says which instance.
  *
- * View as searches the instance's Identities (`../live/view-as.tsx`). Viewing an instance as anyone
- * takes its root identity, so Live is offered only on an instance the
- * user holds root on, proven against the keys the instance publishes (`server/instances/root.ts`).
- * Every other instance is listed below, locked, with why. The first time, Live asks which instance;
- * the Project remembers it.
+ * Live reads as the instance's root, so it is offered only on an instance the user holds root on,
+ * proven against the keys the instance publishes (`server/instances/root.ts`). Every other
+ * instance is listed below, locked, with why. The first time, Live asks which instance; the
+ * Project remembers it. View as (`../live/view-as.tsx`) chooses whom to view it as; reading as
+ * them is not applied yet, and the menu says so.
  */
 
 import type { InstanceInfo } from '@shared/contracts/workspace'
 
-import { Check, ChevronsUpDown, Lock, Radio, Server, UserRound, UsersRound } from 'lucide-react'
+import { Check, ChevronsUpDown, Lock, Radio, Server } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -28,6 +28,9 @@ import { useProjectView } from './store'
 import { useLiveInstance, useProjectFacts } from './use-project'
 
 export const LIVE_SHORTCUT = 'L'
+
+/** What View as says of itself until reading as someone is applied. */
+export const VIEW_AS_NOT_APPLIED = 'Not applied yet: Live still reads everything as root.'
 
 /** Turns Live on or off from anywhere: the button asks which instance where it has none to use. */
 const TOGGLE_LIVE = 'studio:toggle-live'
@@ -141,7 +144,6 @@ export function LiveButton({ differs = false }: { differs?: boolean }) {
 export function InstanceSelector() {
   const on = useProjectView((state) => state.mode === 'live')
   const goLive = useProjectView((state) => state.goLive)
-  const viewer = useProjectView((state) => state.viewer)
   const select = useWorkspaceView((state) => state.select)
   const { root, name, info } = useLiveInstance()
   const [open, setOpen] = useState(false)
@@ -153,7 +155,7 @@ export function InstanceSelector() {
         <button
           type="button"
           data-testid="instance-selector"
-          aria-label={`Live on ${name}${viewer ? `, viewed as ${viewer.name}` : ''}`}
+          aria-label={`Live on ${name}`}
           className={cn(
             'inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
             open && 'bg-accent',
@@ -165,19 +167,6 @@ export function InstanceSelector() {
             <Server className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
           )}
           <span className="max-w-40 truncate">{name}</span>
-          {viewer && (
-            <span
-              data-viewing-as={viewer.id}
-              className="inline-flex min-w-0 items-center gap-1 border-l border-border pl-1.5 font-normal"
-            >
-              {viewer.round ? (
-                <UserRound className="h-3.5 w-3.5 shrink-0 text-identity" aria-hidden />
-              ) : (
-                <UsersRound className="h-3.5 w-3.5 shrink-0 text-identity" aria-hidden />
-              )}
-              <span className="max-w-40 truncate">as {viewer.name}</span>
-            </span>
-          )}
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
         </button>
       </PopoverTrigger>
@@ -194,6 +183,12 @@ export function InstanceSelector() {
         />
         <div className="-mx-1.5 my-1.5 h-px bg-border" />
         <MenuLabel>View as</MenuLabel>
+        <p
+          className="px-2 pb-1.5 text-[12px] leading-snug text-muted-foreground"
+          data-view-as-note=""
+        >
+          {VIEW_AS_NOT_APPLIED}
+        </p>
         <ViewAs
           instance={name}
           {...(info?.root?.status === 'proven' ? { root: info.root.identity } : {})}

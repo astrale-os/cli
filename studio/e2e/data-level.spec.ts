@@ -19,8 +19,8 @@ import {
  * Under Access and Scenarios the Data level reads a dataset whole on the canvas: its Nodes grouped
  * by Class, its Edges as links, the selection read in sentences in the panel. Under Access it
  * reads the dataset as one of its identities: what that identity cannot read dims, and a selected
- * Node says its verdict, by which rule, and lights the Edges that prove it. Under Query the
- * dataset is asked, never drawn whole (`data-ask.spec.ts`).
+ * Node says its verdict, by which rule, and lights the Edges that prove it. Query, in Live,
+ * reads the instance itself, not a dataset.
  *
  * The fixture's `support-desk` dataset holds Acme, Ann and Bob who work there, the ticket each
  * raised, and an invoice billed to Acme; the Ticket read Policy admits only who raised it.
@@ -47,7 +47,7 @@ test('a dataset read whole draws its Nodes grouped by Class, and a selected Edge
   page,
 }) => {
   await openSupportDesk(page)
-  await page.keyboard.press('2')
+  await page.keyboard.press('6')
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access')
   const nodes = ['acme', 'invoice-1', 'ann', 'bob', 'login', 'printer']
   for (const node of nodes) await expect(sceneBox(page, `core.node.${node}`)).toBeVisible()
@@ -117,7 +117,7 @@ test('read as an identity, what it cannot read dims, and a Node says its verdict
   page,
 }) => {
   await openSupportDesk(page)
-  await page.keyboard.press('2')
+  await page.keyboard.press('6')
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access')
 
   const identity = page.getByTestId('data-identity')
@@ -182,7 +182,7 @@ test('read as an identity, what it cannot read dims, and a Node says its verdict
   await expect(mapStep(2)).toHaveAttribute('data-step', 'core.edge.5')
 
   // the same dataset under Scenarios keeps the drawing and says the Scenarios kept on it
-  await page.keyboard.press('3')
+  await page.keyboard.press('7')
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'scenarios')
   await expect(page.getByTestId('data-scenarios')).toBeVisible()
   await expect(sceneBox(page, 'core.node.printer')).toBeVisible()
@@ -248,7 +248,7 @@ test('a dataset that stops loading while open says where and why, and comes back
     './tests/datasets/support-desk.ts',
   )
   await expect(page.getByTestId('data-level-failed-reason')).toHaveText(failure)
-  await expect(sceneBox(page, 'class.Company')).toHaveCount(0)
+  await expect(sceneBox(page, 'core.node.acme')).toHaveCount(0)
 
   // fixed, it is extracted again and drawn where the reader stands
   await page.unroute('**/api/domain/*/datasets')
@@ -256,6 +256,6 @@ test('a dataset that stops loading while open says where and why, and comes back
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready', {
     timeout: 60_000,
   })
-  await expect(page.getByTestId('data-level')).toHaveAttribute('data-ask', 'measure')
-  await expect(sceneBox(page, 'class.Company')).toBeVisible()
+  await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access')
+  await expect(sceneBox(page, 'core.node.acme')).toBeVisible()
 })

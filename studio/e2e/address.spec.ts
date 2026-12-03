@@ -10,7 +10,7 @@ import {
   FIXTURE_ID,
   indexRow,
   lensButton,
-  levelButton,
+  liveOn,
   openSchema,
   sceneBox,
   scenariosRoute,
@@ -49,15 +49,17 @@ const schemaLevel = (page: Page) => page.getByTestId('schema-level')
 const selected = (page: Page, id: string) =>
   expect(sceneBox(page, id)).toHaveAttribute('data-selected', 'true', { timeout: 60_000 })
 
-/** The address in a browser that has never seen it. */
+/** The address in a browser that has never seen it, in Live when the place is data. */
 async function inAnotherBrowser(
   page: Page,
   address: string,
   lands: (page: Page) => Promise<void>,
+  { live = false } = {},
 ): Promise<void> {
   const other = await page.context().browser()!.newContext()
   try {
     const elsewhere = await other.newPage()
+    if (live) await liveOn(elsewhere)
     await elsewhere.goto(address)
     await lands(elsewhere)
   } finally {
@@ -153,8 +155,11 @@ const walk = (dataset: string): Scenario => ({
   ],
 })
 
-test.describe('the Data level', () => {
-  test.beforeEach(async ({ request }) => clearScenarios(request))
+test.describe('the Data level, in Live', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await liveOn(page)
+    await clearScenarios(request)
+  })
   test.afterEach(async ({ request }) => clearScenarios(request))
 
   test('is addressed by its dataset, tab, open Scenario and step', async ({ page, request }) => {
@@ -165,11 +170,11 @@ test.describe('the Data level', () => {
     expect(put.ok()).toBe(true)
 
     await openSchema(page)
-    await levelButton(page, 'data').click()
+    await dataTabButton(page, 'access').click()
     const level = page.getByTestId('data-level')
     await expect(level).toHaveAttribute('data-state', 'ready')
     const data = `${DOMAIN}/data?dataset=${encodeURIComponent(dataset)}`
-    await expect.poll(() => here(page)).toBe(`${data}&tab=query`)
+    await expect.poll(() => here(page)).toBe(`${data}&tab=access`)
 
     await dataTabButton(page, 'scenarios').click()
     await expect(level).toHaveAttribute('data-tab', 'scenarios')
@@ -193,17 +198,17 @@ test.describe('the Data level', () => {
     }
     await page.reload()
     await lands(page)
-    await inAnotherBrowser(page, address, lands)
+    await inAnotherBrowser(page, address, lands, { live: true })
 
-    // Back: the dataset under Query, then the Schema level it was opened from
+    // Back: the dataset under Access, then the Schema it was opened from
     await page.goBack()
-    await expect(level).toHaveAttribute('data-tab', 'query')
-    await expect.poll(() => here(page)).toBe(`${data}&tab=query`)
+    await expect(level).toHaveAttribute('data-tab', 'access')
+    await expect.poll(() => here(page)).toBe(`${data}&tab=access`)
     await page.goBack()
     await expect(schemaLevel(page)).toBeVisible()
     await expect.poll(() => here(page)).toBe(`${DOMAIN}?lens=structure`)
     await page.goForward()
-    await expect(level).toHaveAttribute('data-tab', 'query')
+    await expect(level).toHaveAttribute('data-tab', 'access')
   })
 
   test('an address naming a step or a Node that is gone opens without it, said once', async ({
@@ -228,15 +233,16 @@ test.describe('the Data level', () => {
     await expect(page.locator('[data-step][data-selected]')).toHaveCount(0)
     await expect.poll(() => here(page)).toBe(`${data}&tab=scenarios&scenario=address-walk`)
 
+    // Query reads the instance, not a dataset: an address naming one under Query reads it under Access
     await page.goto(`${data}&tab=query&select=core.node.carol&as=carol`)
-    await expect(page.getByTestId('data-level')).toHaveAttribute('data-ask', 'measure', {
+    await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access', {
       timeout: 60_000,
     })
     await reportedOnce(
       page,
       'The address names the Node carol and the identity carol, which Support desk does not hold: the dataset is open without them.',
     )
-    await expect.poll(() => here(page)).toBe(`${data}&tab=query`)
+    await expect.poll(() => here(page)).toBe(`${data}&tab=access`)
 
     await page.goto(`${DOMAIN}/data?dataset=tests%2Fdatasets%2Fgone.ts`)
     await reportedOnce(
@@ -244,7 +250,7 @@ test.describe('the Data level', () => {
       `${ORIGIN} declares no dataset tests/datasets/gone.ts: its datasets are listed instead.`,
     )
     await expect(page.getByTestId('datasets-page')).toHaveAttribute('data-state', 'some')
-    await expect.poll(() => here(page)).toBe(`${DOMAIN}/data?tab=query`)
+    await expect.poll(() => here(page)).toBe(`${DOMAIN}/data?tab=access`)
   })
 
   test("a Domain's Datasets page is a place: the palette, reload, Back, Forward and a pasted address reach it", async ({
@@ -258,7 +264,7 @@ test.describe('the Data level', () => {
     await page.getByRole('option', { name: /^Datasets/ }).click()
     const datasets = page.getByTestId('datasets-page')
     await expect(datasets).toHaveAttribute('data-state', 'some', { timeout: 60_000 })
-    const listed = `${DOMAIN}/data?tab=query`
+    const listed = `${DOMAIN}/data?tab=access`
     await expect.poll(() => here(page)).toBe(listed)
 
     // each dataset is a card that says how it stands; one the Schema refuses says why
@@ -284,7 +290,7 @@ test.describe('the Data level', () => {
     await card(dataset).click()
     const level = page.getByTestId('data-level')
     await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-    const opened = `${DOMAIN}/data?dataset=${encodeURIComponent(dataset)}&tab=query`
+    const opened = `${DOMAIN}/data?dataset=${encodeURIComponent(dataset)}&tab=access`
     await expect.poll(() => here(page)).toBe(opened)
     await page.goBack()
     await lands(page)
@@ -293,7 +299,7 @@ test.describe('the Data level', () => {
     await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     await expect.poll(() => here(page)).toBe(opened)
 
-    await inAnotherBrowser(page, listed, lands)
+    await inAnotherBrowser(page, listed, lands, { live: true })
   })
 
   test('the retired Tests address lands on the Data level with the same dataset, said once', async ({

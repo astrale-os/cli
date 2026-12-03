@@ -28,6 +28,9 @@ import { LENS_NAMES, type LensId } from '../lenses/keys'
 
 export type DomainTab = LensId | DataTab
 
+/** Why what reads data cannot, while Live is off. */
+export const LIVE_CLOSED = 'Turn Live on to read data'
+
 export interface DomainTabSpec {
   id: DomainTab
   label: string
@@ -90,7 +93,7 @@ export function DomainTabs({
   liveUnavailable?: string | undefined
   onPick: (id: DomainTab) => void
 }) {
-  const closed = !live ? 'Turn Live on to read data' : liveUnavailable
+  const closed = !live ? LIVE_CLOSED : liveUnavailable
   return (
     <nav
       aria-label="Domain tabs"

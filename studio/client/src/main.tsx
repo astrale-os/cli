@@ -5,12 +5,12 @@ import { createRoot } from 'react-dom/client'
 import { Toaster } from 'sonner'
 
 import { App } from './app'
-import { NoProject } from './components/no-project'
 import { api, qk, refusalOf } from './lib/api'
 import { queryClient } from './lib/query'
 import { installSession, markRendered } from './lib/session'
 import { useUI } from './lib/store'
 import { CANVAS_SIZES } from './studio/canvas/metrics'
+import { NoProjectHome } from './studio/project/home'
 import './styles.css'
 
 // The tab shows the Astrale icon, the UI library's own (index.html leaves it empty until now).
@@ -31,7 +31,8 @@ function ThemedToaster() {
  * The Studio is launched with a Project open, or with none: then it offers to open one, and the
  * page starts again once one is. Which, the launch says (`/api/launch`); read once per page. Its
  * first screen drawn, the page says so to the app that loaded it (lib/session.ts): the Project's
- * once `App` is past "Connecting to studio…", else the no-Project page, or the refusal.
+ * once `App` is past "Connecting to studio…", else the Projects home with no Project open, or the
+ * refusal.
  */
 function ProjectGate({ children }: { children: ReactNode }) {
   const launch = useQuery({ queryKey: qk.launch, queryFn: api.launch, staleTime: Infinity })
@@ -51,7 +52,7 @@ function ProjectGate({ children }: { children: ReactNode }) {
         {refusalOf(launch.error)}
       </div>
     )
-  if (launch.data.project === null) return <NoProject />
+  if (launch.data.project === null) return <NoProjectHome />
   return children
 }
 

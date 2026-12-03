@@ -253,6 +253,26 @@ export interface GraphClient {
   query(document: unknown, options?: unknown): Promise<unknown>
 }
 
+/**
+ * The session's graph narrowed to reading: a Query of `astrale.query/7` (exactly one of list,
+ * exists or count, which the Kernel answers on its query path) passes; anything else, a mutation
+ * or the legacy query form among them, is refused before it leaves the server. Live hands only
+ * this to what it runs as an instance's root.
+ */
+export function readOnlyGraph(graph: GraphClient): GraphClient {
+  return Object.freeze({
+    query(document: unknown, options?: unknown) {
+      const protocol =
+        typeof document === 'object' && document !== null
+          ? (document as { query?: unknown }).query
+          : undefined
+      if (protocol !== QUERY)
+        return Promise.reject(new TypeError(`Live only reads: a Query of ${QUERY}.`))
+      return graph.query(document, options)
+    },
+  })
+}
+
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** A refusal of the Kernel, as opposed to a Query that cannot run. */

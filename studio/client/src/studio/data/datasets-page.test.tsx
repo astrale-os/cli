@@ -83,7 +83,8 @@ test('each Dataset is a card: its title, module, what it holds and how it stands
   expect(admitted).toContain('Help desk')
   expect(admitted).toContain('Two people and the ticket one of them raised.')
   expect(admitted).toContain('data-action="open-dataset"')
-  expect(admitted).toContain('Admitted against this Schema (revision 01234567).')
+  expect(admitted).toContain('Admitted against this Schema.')
+  expect(admitted).not.toContain('01234567')
   const holdings = /data-dataset-holdings=""[^>]*>(.*?)<\/p>/
     .exec(admitted)![1]!
     .replace(/<[^>]+>/g, '')

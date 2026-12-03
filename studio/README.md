@@ -114,9 +114,9 @@ line, the server's included, goes to stderr. `--json` writes the same events wit
   why). `workspace` is the Project opened at launch, `null` with none.
 - `rendered` is the page's own word that it drew its first real screen, two animation frames
   after it: a level with what it reads answered (never "Connecting to studio…" or a level's loading
-  line), the no-Project page, or the refusal of a page that could not reach its API. The page also
-  sets `data-studio-rendered="true"` on `<html>`. Show the webview on it, and on a deadline of the
-  app's own after `ready` for a page that never loaded its script.
+  line), the Projects home with no Project open, or the refusal of a page that could not reach its
+  API. The page also sets `data-studio-rendered="true"` on `<html>`. Show the webview on it, and on
+  a deadline of the app's own after `ready` for a page that never loaded its script.
 
 **The launch token.** The app passes a secret of 32 characters or more in `ASTRALE_STUDIO_TOKEN`,
 never on the command line, where `ps` shows it. The CLI reads it and takes it out of its own
@@ -151,10 +151,11 @@ present, exactly `http://127.0.0.1:<port>`. A page on another port (a View previ
 origin, or another name for this one is refused (403) before any credential is read.
 
 **No Project.** `astrale studio --embedded` without a path, and `astrale studio` without a path in a
-folder that holds no Project, start with none. The page then offers to open one (the system's
-folder dialog, a folder read lately, or a typed path); the API answers only `/api/launch`,
-`/api/ready`, `/api/events` and `/api/workspace/{recent,pick,open}`, and refuses everything else
-with 409 `{ error, project: null }`. `POST /api/workspace/open { path }` opens one; every page,
+folder that holds no Project, start with none. The page is then the Projects home, with no Project
+to lead with: it offers to open one (the system's folder dialog, a folder read lately, or a typed
+path); the API answers only `/api/launch`, `/api/ready`, `/api/events` and
+`/api/workspace/{recent,pick,open}`, and refuses everything else with 409
+`{ error, project: null }`. `POST /api/workspace/open { path }` opens one; every page,
 told by the `folder` event, starts again from it. The app can open one the same way, with the
 bearer. `GET /api/launch` answers `{ contract, launch, pid, project, indexed, auth }`;
 `GET /api/ready` 204 once the Project is indexed, 503 before.

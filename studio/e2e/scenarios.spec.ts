@@ -36,7 +36,7 @@ test('verdicts pinned under Access make a Scenario that Scenarios judges again, 
   await openSupportDesk(page)
 
   // no Scenario yet: Scenarios says what one is, and the first step is one action away
-  await page.keyboard.press('3')
+  await page.keyboard.press('7')
   await expect(level(page)).toHaveAttribute('data-tab', 'scenarios')
   await expect(panel(page).locator('[data-scenario-empty]')).toContainText(
     'A Scenario keeps answers as expected',
@@ -75,7 +75,7 @@ test('verdicts pinned under Access make a Scenario that Scenarios judges again, 
     .toEqual([2])
 
   // under Scenarios the selected Node offers the steps that involve it
-  await page.keyboard.press('3')
+  await page.keyboard.press('7')
   await expect(panel(page).locator('[data-involving-step]')).toHaveCount(1)
   await expect(panel(page).locator('[data-involving-step]')).toContainText('Invoice.settle')
 
@@ -163,7 +163,7 @@ test('verdicts pinned under Access make a Scenario that Scenarios judges again, 
   // reloaded, everything is where it was left
   await page.reload()
   await openSupportDesk(page)
-  await page.keyboard.press('3')
+  await page.keyboard.press('7')
   await expect(level(page)).toHaveAttribute('data-tab', 'scenarios')
   const row = panel(page).locator('[data-scenario-row]')
   await expect(row).toHaveCount(1)
@@ -201,7 +201,7 @@ test('a Scenario written in another window reaches this one without a reload', a
   request,
 }) => {
   await openSupportDesk(page)
-  await page.keyboard.press('3')
+  await page.keyboard.press('7')
   await expect(level(page)).toHaveAttribute('data-tab', 'scenarios')
   await expect(panel(page).locator('[data-scenario-empty]')).toBeVisible()
 

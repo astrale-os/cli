@@ -193,13 +193,15 @@ export function projectDataset(
  * A referenced module that declares a Draw, not a Dataset: how it is declared says which kind it
  * is. Its id and sizes are read from the source as written; a Draw is never run to be listed.
  */
-export function drawOf(path: string, source: string): StudioDraw | undefined {
-  const at = /\bdefineDraw\s*\(/u.exec(source)?.index
+export function drawOf(path: string, written: string): StudioDraw | undefined {
+  const { code, text } = scanned(written)
+  const at = /\bdefineDraw\s*\(/u.exec(code)?.index
   if (at === undefined) return undefined
   // what the Draw's own call states, not the Releases and Shapes declared around it
-  const declared = callAt(source, source.indexOf('(', at))
-  const id = /\bid\s*:\s*['"`]([^'"`]+)['"`]/u.exec(declared)?.[1]
-  const sizes = [...declared.matchAll(/\bsize\s*:\s*([\d_]+)/gu)]
+  const open = code.indexOf('(', at)
+  const length = callAt(code, open).length
+  const id = /\bid\s*:\s*['"`]([^'"`]+)['"`]/u.exec(text.slice(open, open + length))?.[1]
+  const sizes = [...code.slice(open, open + length).matchAll(/\bsize\s*:\s*([\d_]+)/gu)]
     .map((match) => Number(match[1]!.replaceAll('_', '')))
     .filter((size) => Number.isSafeInteger(size) && size > 0)
   return {
@@ -207,6 +209,56 @@ export function drawOf(path: string, source: string): StudioDraw | undefined {
     id: id ?? basename(path, extname(path)),
     sizes: [...new Set(sizes)].sort((left, right) => left - right),
   }
+}
+
+/**
+ * The source as written, position for position: `text` with its comments blanked, `code` with its
+ * strings blanked as well. A Draw named in a comment or a string declares nothing.
+ */
+function scanned(source: string): { code: string; text: string } {
+  let code = ''
+  let text = ''
+  const blank = (char: string) => (char === '\n' ? char : ' ')
+  let quote: string | undefined
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index]!
+    if (quote) {
+      const escaped = char === '\\' ? (source[index + 1] ?? '') : ''
+      const written = char + escaped
+      index += escaped.length
+      if (char === quote) quote = undefined
+      code += quote ? [...written].map(blank).join('') : char
+      text += written
+      continue
+    }
+    const end = commentEnd(source, index)
+    if (end !== undefined) {
+      const comment = [...source.slice(index, end)].map(blank).join('')
+      code += comment
+      text += comment
+      index = end - 1
+      continue
+    }
+    if (char === '"' || char === "'" || char === '`') quote = char
+    code += char
+    text += char
+  }
+  return { code, text }
+}
+
+/** Where the comment opening at `index` ends, if one opens there; a line comment keeps its newline. */
+function commentEnd(source: string, index: number): number | undefined {
+  if (source[index] !== '/') return undefined
+  const next = source[index + 1]
+  if (next === '/') {
+    const end = source.indexOf('\n', index)
+    return end < 0 ? source.length : end
+  }
+  if (next === '*') {
+    const end = source.indexOf('*/', index + 2)
+    return end < 0 ? source.length : end + 2
+  }
+  return undefined
 }
 
 /** The text of the call whose parenthesis opens at `open`, to its closing one. */

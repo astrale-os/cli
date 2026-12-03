@@ -1,14 +1,11 @@
 /**
- * What the Project prototype remembers: Build or Live, the instance each Project is read Live on,
- * who Live is viewed as, whether the Projects home is open, and — until the page is reloaded —
- * the versions Publish was pressed for, which are published nowhere, and the Dataset each instance
- * was last imported or reset to, which none was.
+ * What the Project level remembers: Build or Live, the instance each Project is read Live on, whom
+ * Live is to be viewed as (chosen, not applied yet: Live reads as the root), whether the Projects
+ * home is open, and what the Publish dialog was opened for.
  */
 
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-
-import type { Seed } from './fixtures'
 
 export type Mode = 'build' | 'live'
 
@@ -26,23 +23,19 @@ interface ProjectView {
   mode: Mode
   /** the instance each Project is read Live on, by the Project's folder */
   instances: Record<string, string>
-  /** who Live is viewed as; none reads as the instance's root */
+  /** whom Live is to be viewed as; reads stay the root's until viewing as someone is applied */
   viewer?: Viewer
   /** the Projects home is on screen */
   home: boolean
-  publishing: boolean
-  /** Domain id → the version Publish was pressed for */
-  published: Record<string, string>
-  /** instance → the Dataset Import or Reset was pressed for */
-  seeds: Record<string, Seed>
+  /** the Publish dialog is open: for every Domain to publish, or for one (with what it needs) */
+  publishing: false | { only?: string }
   setMode: (mode: Mode) => void
   /** remembers the Project's instance, and reads it */
   goLive: (root: string, instance: string) => void
   viewAs: (viewer: Viewer | undefined) => void
   setHome: (home: boolean) => void
-  setPublishing: (publishing: boolean) => void
-  markPublished: (versions: Record<string, string>) => void
-  setSeed: (instance: string, seed: Seed) => void
+  openPublish: (only?: string) => void
+  closePublish: () => void
 }
 
 export const useProjectView = create<ProjectView>()(
@@ -52,8 +45,6 @@ export const useProjectView = create<ProjectView>()(
       instances: {},
       home: false,
       publishing: false,
-      published: {},
-      seeds: {},
       setMode: (mode) => set({ mode }),
       goLive: (root, instance) =>
         set((state) => ({
@@ -64,11 +55,8 @@ export const useProjectView = create<ProjectView>()(
         })),
       viewAs: (viewer) => set({ viewer }),
       setHome: (home) => set({ home }),
-      setPublishing: (publishing) => set({ publishing }),
-      markPublished: (versions) =>
-        set((state) => ({ published: { ...state.published, ...versions } })),
-      setSeed: (instance, seed) =>
-        set((state) => ({ seeds: { ...state.seeds, [instance]: seed } })),
+      openPublish: (only) => set({ publishing: only === undefined ? {} : { only } }),
+      closePublish: () => set({ publishing: false }),
     }),
     {
       name: 'studio.project',

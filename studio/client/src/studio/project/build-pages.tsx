@@ -4,8 +4,7 @@
  */
 
 import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
-import { ArrowRight, GitBranchPlus, Layers, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowRight, Layers, Plus, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useRepository } from '@/lib/hooks'
@@ -13,7 +12,7 @@ import { useRepository } from '@/lib/hooks'
 import type { DomainFacts, Fact } from '../workspace/facts'
 
 import { Empty, Fold, Page, Section } from '../inspector/parts'
-import { FolderFacts } from '../repository/repository-facts'
+import { RepositoryFacts } from '../repository/repository-facts'
 import { repositoryName } from '../repository/words'
 import { AsksSection } from '../workspace/asks'
 import { domainOfOrigin, originOf, valueOf } from '../workspace/facts'
@@ -28,9 +27,9 @@ import {
 import { RegistrySection } from '../workspace/registry'
 import { RetryButton, ServerNotice } from '../workspace/remote'
 import { asksOf, domainName } from '../workspace/words'
-import { ConnectRepoDialog } from './dialogs'
 import { draftBadge, draftOf } from './draft'
 import { DraftChanges, StateWord } from './parts'
+import { useProjectView } from './store'
 
 export function ProjectPage({
   domains,
@@ -50,7 +49,6 @@ export function ProjectPage({
   onNewDomain: () => void
 }) {
   const { data: repository } = useRepository()
-  const [connecting, setConnecting] = useState(false)
   // a cause outside every Domain is the Project's to say; a Domain's own state is its card's
   const asks = asksOf(domains).filter((ask) => ask.key.startsWith('session:'))
   const undrawn = domains.slice(MAP_DOMAIN_BUDGET)
@@ -65,15 +63,6 @@ export function ProjectPage({
           <Plus />
           New Domain
         </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => setConnecting(true)}
-          data-action="connect-repo"
-        >
-          <GitBranchPlus />
-          Connect a repo
-        </Button>
       </PageHeader>
 
       {project.status === 'error' && (
@@ -87,7 +76,7 @@ export function ProjectPage({
 
       {repository && (
         <Section label="Folder" kind={WORKSPACE_SECTIONS.folder} data-workspace-section="folder">
-          <FolderFacts repository={repository} />
+          <RepositoryFacts repository={repository} />
         </Section>
       )}
 
@@ -118,7 +107,6 @@ export function ProjectPage({
         workspaceOrigins={new Set(domains.map(originOf))}
         onOpenPublished={onOpenPublished}
       />
-      <ConnectRepoDialog open={connecting} onOpenChange={setConnecting} />
     </Page>
   )
 }
@@ -137,13 +125,22 @@ export function DraftPage({
   const origin = originOf(domain)
   const draft = draftOf(domain)
   const badge = draftBadge(draft)
+  const openPublish = useProjectView((state) => state.openPublish)
   return (
-    <Page domainId={id} data-workspace-page="domain" data-draft={draft.kind}>
-      <PageHeader
-        kicker="Domain"
-        icon={<DomainGlyph origin={origin} />}
-        name={domainName(origin)}
-      />
+    <Page
+      domainId={id}
+      data-workspace-page="domain"
+      data-domain-name={domainName(origin)}
+      data-draft={draft.kind}
+    >
+      <PageHeader kicker="Domain" icon={<DomainGlyph origin={origin} />} name={domainName(origin)}>
+        {(draft.kind === 'changed' || draft.kind === 'new') && (
+          <Button size="sm" variant="outline" onClick={() => openPublish(id)} data-action="publish">
+            <Upload />
+            Publish
+          </Button>
+        )}
+      </PageHeader>
       {draft.kind === 'changed' || draft.kind === 'new' ? (
         <Section
           label={draft.kind === 'new' ? 'Not published yet' : `Since ${draft.published}`}

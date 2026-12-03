@@ -117,6 +117,7 @@ export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevel
   // Where the reader placed cards and which groups they shut, kept like a Schema map's: in a
   // layout record, the scanned workspace's, so a reload and another browser find it again.
   const {
+    ready: arrangementRead,
     pins,
     place,
     reset,
@@ -255,8 +256,11 @@ export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevel
     )
   }
 
-  // only until the Studio first answers: it answers at once, with what it holds
-  const reading = facts.project.status === 'loading' && workspaceDomains.length > 0
+  // only until the Studio first answers: it answers at once, with what it holds. The map waits
+  // for its record too, as a Schema's does: a card dropped before the record is read would be
+  // put back by the read's answer.
+  const reading =
+    (facts.project.status === 'loading' || !arrangementRead) && workspaceDomains.length > 0
 
   return (
     <DomainIcons value={icons}>

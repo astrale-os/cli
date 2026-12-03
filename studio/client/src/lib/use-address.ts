@@ -125,7 +125,9 @@ function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void 
     } else useUI.getState().clearSelection()
     return
   }
-  if (address.tab) ui.setDataTab(address.tab)
+  // a dataset is read under Access and Scenarios: Query, in Live, reads the instance itself
+  if (address.dataset && (address.tab ?? ui.dataTab) === 'query') ui.setDataTab('access')
+  else if (address.tab) ui.setDataTab(address.tab)
   useUI.getState().openDataLevel(address.dataset ?? null)
   if (address.dataset)
     useChecks.setState({ data: { domainId, path: address.dataset, view: address.view } })

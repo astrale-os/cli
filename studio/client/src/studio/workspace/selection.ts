@@ -1,6 +1,6 @@
 /**
  * What the Workspace level remembers while the Studio is open: the selection on the map, whether
- * its panel is shown, whether every Domain is judged, and which Domain's Publish dialog is open.
+ * its panel is shown, and whether every Domain is judged. Publish is the Project's (`project/store`).
  * It outlives leaving the level and coming back; it is never written anywhere but the address.
  */
 
@@ -14,8 +14,6 @@ interface WorkspaceView {
   panelOpen: boolean
   /** every Domain's change report and compatibility are read, whatever the Workspace's size */
   everything: boolean
-  /** the Domain whose Publish dialog is open */
-  publishing?: string
   /** a selection an address named, until the map is read and says whether it draws it */
   arrived?: string
   select: (id: string | undefined, reveal?: boolean) => void
@@ -26,7 +24,6 @@ interface WorkspaceView {
   revealed: () => void
   setPanelOpen: (open: boolean) => void
   judgeEverything: () => void
-  openPublish: (domainId: string | undefined) => void
 }
 
 export const useWorkspaceView = create<WorkspaceView>((set) => ({
@@ -40,5 +37,4 @@ export const useWorkspaceView = create<WorkspaceView>((set) => ({
   revealed: () => set({ reveal: null }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   judgeEverything: () => set({ everything: true }),
-  openPublish: (publishing) => set({ publishing }),
 }))

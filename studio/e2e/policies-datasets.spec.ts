@@ -2,6 +2,7 @@ import type { StudioDataset } from '../shared/contracts/schema'
 
 import {
   clearScenarios,
+  dataTabButton,
   datasetCard,
   datasetLabel,
   FIXTURE_ID,
@@ -9,7 +10,7 @@ import {
   indexRail,
   inspector,
   lensButton,
-  levelButton,
+  liveOn,
   openDatasetCard,
   openSchema,
   sceneBox,
@@ -19,7 +20,7 @@ import {
 } from './test'
 
 /**
- * A Policy judged on a dataset. Selected on the Schema's Rules lens, it is carried into the Data
+ * A Policy judged on a dataset, in Live. Selected on the Schema's Rules lens, it is carried into the Data
  * level's Access tab, on a dataset of its Domain: the panel says how many pairs — an identity of
  * the dataset, or anyone, and a Node or Edge the Policy is decided over — it admits, each pair a
  * sentence; the map lights who it admits to what, and a pair lit, that pair alone; the Kernel's
@@ -40,13 +41,21 @@ const pair = (page: Page, id: string) => panel(page).locator(`[data-policy-pair=
 const policyRow = (page: Page, name: string) =>
   indexRail(page).locator(`[data-index-row^="policy."][data-index-row$=":policy.${name}"]`)
 
-/** Opens the Schema's Rules lens and selects a Policy from its Index row. */
-async function selectPolicy(page: Page, name: string) {
+/** Opens the Schema's Rules lens, in Live unless said, and selects a Policy from its Index row. */
+async function selectPolicy(page: Page, name: string, { live = true } = {}) {
+  if (live) await liveOn(page)
   await openSchema(page)
   await page.keyboard.press('3')
   await expect(lensButton(page, 'rules')).toHaveAttribute('aria-pressed', 'true')
   await policyRow(page, name).click()
 }
+
+test('in Build the way to a dataset stays in sight, closed, and says why', async ({ page }) => {
+  await selectPolicy(page, 'mayReadTicket', { live: false })
+  const carry = inspector(page).locator(`[data-policy-on-dataset="${POLICY}"]`)
+  await expect(carry).toBeDisabled()
+  await expect(carry.locator('..')).toHaveAttribute('title', 'Turn Live on to read data')
+})
 
 test.describe('a Policy carried to a dataset', () => {
   test.beforeEach(async ({ request }) => clearScenarios(request))
@@ -179,9 +188,10 @@ test('several datasets are cards on their page; the one open says what it holds'
   await page.route('**/api/domain/*/datasets', (route) =>
     route.fulfill({ json: { domainId: FIXTURE_ID, datasets, extractedAt: '' } }),
   )
+  await liveOn(page)
   await openSchema(page)
-  // two it can read, none read before: Data opens their page, where one is picked
-  await levelButton(page, 'data').click()
+  // two it can read, none read before: a Live tab opens their page, where one is picked
+  await dataTabButton(page, 'access').click()
   await expect(page.getByTestId('datasets-page')).toHaveAttribute('data-state', 'some')
   await expect(page.locator('[data-dataset-card] [data-action="open-dataset"]')).toHaveText([
     'First scenario',
@@ -190,37 +200,35 @@ test('several datasets are cards on their page; the one open says what it holds'
   await expect(datasetCard(page, 'tests/scenario-0.ts')).toContainText('Description of scenario 0')
   await openDatasetCard(page, 'tests/scenario-0.ts')
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready')
-  // the dataset opens measured against its Schema
-  const measure = page.locator('[data-ask-page="measure"]')
-  await expect(measure).toContainText('Description of scenario 0')
+  // the dataset opens read whole, its panel saying what it is
+  const about = page.locator('[data-data-panel]')
+  await expect(about).toContainText('Description of scenario 0')
 
   // the label leads back to the page: a button, no menu of datasets
   await expect(datasetLabel(page)).not.toHaveAttribute('aria-haspopup')
   await datasetLabel(page).click()
   await expect(page.getByRole('menu')).toHaveCount(0)
   await openDatasetCard(page, 'tests/scenario-1.ts')
-  await expect(measure).toContainText('Description of scenario 1')
-  await expect(measure).not.toContainText('Description of scenario 0')
-  // its one Company counts on the Company card; a Class it holds no Node of stands quiet
-  await expect(sceneBox(page, 'class.Company')).not.toHaveAttribute('data-absent')
-  await expect(sceneBox(page, 'class.Ticket')).toHaveAttribute('data-absent', 'true')
+  await expect(about).toContainText('Description of scenario 1')
+  await expect(about).not.toContainText('Description of scenario 0')
+  await expect(sceneBox(page, 'core.node.company-1')).toBeVisible()
+  await expect(sceneBox(page, 'core.node.company-0')).toHaveCount(0)
 
   // under Access, the Index lists the Domain's Policies in words, as Rules does
-  await page.keyboard.press('2')
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access')
   await expect(policyRow(page, 'mayReadTicket').locator('[data-index-name]')).toHaveText('Ticket')
   await expect(policyRow(page, 'mayManageInvoice')).toContainText('may manage Invoice')
 })
 
-test('a Domain that references no dataset says so on Data, which opens a page with none to open', async ({
+test('a Domain that references no dataset opens a Datasets page with none to open', async ({
   page,
 }) => {
   await page.route('**/api/domain/*/datasets', (route) =>
     route.fulfill({ json: { domainId: FIXTURE_ID, datasets: [], extractedAt: '' } }),
   )
+  await liveOn(page)
   await openSchema(page)
-  await expect(levelButton(page, 'data')).toHaveAttribute('data-hint', 'ask-dataset')
-  await levelButton(page, 'data').click()
+  await dataTabButton(page, 'access').click()
   // nothing to open: the Datasets page says what a Dataset is and how to write one
   const datasets = page.getByTestId('datasets-page')
   await expect(datasets).toHaveAttribute('data-state', 'none')

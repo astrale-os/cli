@@ -6,12 +6,9 @@ import { describe, expect, test } from 'bun:test'
 import {
   changedWords,
   checkedOut,
-  checkoutLabel,
-  checkoutSentence,
   folderIn,
   isLinkedWorktree,
   repositoryName,
-  repositoryStanding,
   sinceLine,
   tabTitle,
   trimPath,
@@ -51,53 +48,10 @@ describe('what is checked out', () => {
   })
 })
 
-describe('the checkout crumb', () => {
-  test('reads the branch in a repository, and says so where there is none', () => {
-    expect(checkoutLabel(repository())).toBe('main')
-    expect(
-      checkoutLabel({
-        root: '/work/shop',
-        display: '/work/shop',
-        git: null,
-        absent: 'not-a-repository',
-      }),
-    ).toBe('no repository')
-    expect(
-      checkoutLabel({
-        root: '/work/shop',
-        display: '/work/shop',
-        git: null,
-        absent: 'git-unavailable',
-      }),
-    ).toBe('git not found')
-  })
-
-  test('stands clean, changed or with no repository', () => {
-    expect(repositoryStanding(repository())).toBe('clean')
-    expect(repositoryStanding(repository({ changed: 3 }))).toBe('changed')
-    expect(
-      repositoryStanding({
-        root: '/work/shop',
-        display: '/work/shop',
-        git: null,
-        absent: 'not-a-repository',
-      }),
-    ).toBe('none')
-  })
-
-  test('says itself in one sentence', () => {
-    expect(checkoutSentence(repository({ changed: 1 }))).toBe(
-      'Checked out: main, 1 uncommitted file',
-    )
-    expect(checkoutSentence(none)).toBe('Not a git repository')
-  })
-})
-
 describe('the browser tab', () => {
-  test('says what is read, in which checkout, of which repository', () => {
-    expect(tabTitle(repository(), 'issues.example.dev')).toBe('issues.example.dev · main — shop')
-    expect(tabTitle(repository())).toBe('shop · main')
-    // no repository: there is no checkout to say
+  test('says what is read, then the Project, and no checkout', () => {
+    expect(tabTitle(repository(), 'issues.example.dev')).toBe('issues.example.dev — shop')
+    expect(tabTitle(repository())).toBe('shop')
     expect(tabTitle(none, 'issues.example.dev')).toBe('issues.example.dev — shop')
     expect(tabTitle(none)).toBe('shop')
     // before the folder is read

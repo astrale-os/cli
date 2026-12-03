@@ -1080,3 +1080,16 @@ export function asksOf(domains: readonly DomainFacts[]): Ask[] {
   })
   return [...session, ...asks.values()]
 }
+
+const STATUS_WORDS: Record<RemoteFailure['status'], string> = {
+  'signed-out': 'signed out',
+  offline: 'offline',
+  'not-found': 'not found',
+  refused: 'refused',
+  failed: "can't tell",
+}
+
+/** A remote failure in two words, as a badge or a link label reads it. */
+export function statusWords(failure: Pick<RemoteFailure, 'status'>): string {
+  return STATUS_WORDS[failure.status]
+}

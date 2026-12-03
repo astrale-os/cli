@@ -2,9 +2,8 @@
  * The folder the Studio reads, as two readings. `FolderFacts`: which folder it is — its path,
  * copied, and another folder to open. `CheckoutFacts`: what is checked out there — its branch
  * against its upstream, what is uncommitted, the repository's working trees, each one a folder to
- * open; where the folder is no repository, the one action that makes it one. The header's two
- * crumbs open one each, in full; the Project page reads both (`RepositoryFacts`), compact: the
- * commit on hover, the working trees folded.
+ * open; where the folder is no repository, the one action that makes it one. The Project page
+ * reads both (`RepositoryFacts`): the commit on hover, the working trees folded.
  */
 
 import type { RepositoryState, WorkspaceRepository, Worktree } from '@shared/contracts/repository'
@@ -75,14 +74,12 @@ export function useOpenFolder() {
 }
 
 /**
- * What a reader does with the folder: choose another through the system's own dialog and open
- * it, copy its path, show it in the file manager. Where the machine offers no dialog (`typing`),
- * the reader types the path instead.
+ * Choosing a folder to open, with or without a Project open: the system's own dialog, the folder
+ * chosen opened. Where the machine offers no dialog (`typing`), the reader types the path instead.
  */
-export function useFolderActions(repository: WorkspaceRepository) {
+export function useChooseFolder() {
   const folder = useOpenFolder()
   const [typing, setTyping] = useState(false)
-  const [copied, setCopied] = useState(false)
   const pick = useMutation({
     mutationFn: api.pickFolder,
     onSuccess: (picked) => {
@@ -91,6 +88,25 @@ export function useFolderActions(repository: WorkspaceRepository) {
     },
     onError: () => setTyping(true),
   })
+  return {
+    /** opens the system's dialog; the folder chosen is opened */
+    choose: () => pick.mutate(),
+    /** the dialog is open, on the Studio's machine */
+    choosing: pick.isPending,
+    open: folder.open,
+    opening: folder.opening,
+    error: folder.error,
+    typing,
+  }
+}
+
+/**
+ * What a reader does with the folder read: choose another (`useChooseFolder`), copy its path,
+ * show it in the file manager.
+ */
+export function useFolderActions(repository: WorkspaceRepository) {
+  const chooser = useChooseFolder()
+  const [copied, setCopied] = useState(false)
   const reveal = useMutation({
     mutationFn: api.revealFolder,
     onSuccess: (shown) => {
@@ -111,14 +127,7 @@ export function useFolderActions(repository: WorkspaceRepository) {
     }
   }
   return {
-    /** opens the system's dialog; the folder chosen is opened */
-    choose: () => pick.mutate(),
-    /** the dialog is open, on the Studio's machine */
-    choosing: pick.isPending,
-    open: folder.open,
-    opening: folder.opening,
-    error: folder.error,
-    typing,
+    ...chooser,
     copy: () => void copy(),
     copied,
     reveal: () => reveal.mutate(),
@@ -163,27 +172,21 @@ export function PathField({
   )
 }
 
-/** Both readings, one under the other, compact. */
+/** Both readings, one under the other. */
 export function RepositoryFacts({ repository }: { repository: WorkspaceRepository }) {
   return (
     <div className="space-y-3">
       <FolderFacts repository={repository} />
-      <CheckoutFacts repository={repository} compact />
+      <CheckoutFacts repository={repository} />
     </div>
   )
 }
 
 /**
- * What is checked out in the folder, or that it is no repository. Compact, the commit is read on
- * hover and the working trees once opened.
+ * What is checked out in the folder, or that it is no repository. The commit is read on hover, and
+ * the working trees once opened: no hash at rest.
  */
-export function CheckoutFacts({
-  repository,
-  compact = false,
-}: {
-  repository: WorkspaceRepository
-  compact?: boolean
-}) {
+function CheckoutFacts({ repository }: { repository: WorkspaceRepository }) {
   const { git } = repository
   const folder = useOpenFolder()
   if (git === null)
@@ -199,7 +202,7 @@ export function CheckoutFacts({
           <span
             data-repository-branch=""
             title={
-              compact && git.head !== undefined && git.branch !== undefined
+              git.head !== undefined && git.branch !== undefined
                 ? `${git.branch} at ${shortCommit(git.head)}`
                 : undefined
             }
@@ -207,16 +210,8 @@ export function CheckoutFacts({
           >
             {checkedOut(git)}
           </span>
-          {git.head === undefined ? (
+          {git.head === undefined && (
             <span className="text-muted-foreground"> · no commit yet</span>
-          ) : (
-            !compact &&
-            git.branch !== undefined && (
-              <span className="font-mono text-[11.5px] text-muted-foreground">
-                {' '}
-                {shortCommit(git.head)}
-              </span>
-            )
           )}
           {git.upstream && <UpstreamMark state={git} />}
         </Row>
@@ -230,7 +225,7 @@ export function CheckoutFacts({
         </Row>
       </div>
       {git.worktrees.length > 1 && (
-        <Worktrees state={git} folded={compact} onOpen={folder.open} opening={folder.opening} />
+        <Worktrees state={git} folded onOpen={folder.open} opening={folder.opening} />
       )}
       {folder.error !== undefined && (
         <p

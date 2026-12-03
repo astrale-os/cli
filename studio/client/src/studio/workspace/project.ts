@@ -22,7 +22,6 @@ import type {
   RemoteFailure,
 } from '@shared/contracts/versions'
 
-import { commandLine, NEEDS_INSTALL_WORDS, needsInstall } from '@shared/contracts/dependencies'
 import { isRegistryOrigin } from '@shared/contracts/workspace'
 
 import type {
@@ -36,14 +35,15 @@ import type {
 } from '../scene/types'
 import type { DomainFacts, Fact } from './facts'
 
-import { draftBadge, draftOf, publishedOf } from '../project/draft'
-import { domainIconsOf, domainOfOrigin, keptUnread, originOf, valueOf } from './facts'
+import { dependencyBadge, draftBadge, draftOf, publishedOf } from '../project/draft'
+import { domainIconsOf, domainOfOrigin, originOf, valueOf } from './facts'
 import {
   domainName,
   failureWords,
   relationLabel,
   relationNeedsAction,
   relationSentence,
+  statusWords,
   tally,
   tallyLabel,
 } from './words'
@@ -85,19 +85,6 @@ export function targetOf(id: string | undefined): WorkspaceTarget | undefined {
   const link = /^dependency:([^:]+):(.+)$/.exec(id)
   if (link) return { kind: 'dependency', domainId: link[1]!, alias: link[2]! }
   return undefined
-}
-
-const STATUS_WORDS: Record<RemoteFailure['status'], string> = {
-  'signed-out': 'signed out',
-  offline: 'offline',
-  'not-found': 'not found',
-  refused: 'refused',
-  failed: "can't tell",
-}
-
-/** A remote failure in two words, as a badge or a link label reads it. */
-export function statusWords(failure: Pick<RemoteFailure, 'status'>): string {
-  return STATUS_WORDS[failure.status]
 }
 
 /** A cause outside every Domain that keeps the registry unread: the session's. */
@@ -165,37 +152,6 @@ export function standingBadge(domain: DomainFacts): SceneBadge | undefined {
     })
   }
   return undefined
-}
-
-/**
- * What a Domain's dependencies say while they keep it from being read, a state whose sentence is
- * its title: its standing, in place of everything that follows from an unread Schema (no
- * revision, no judgement, no relation).
- */
-export function dependencyBadge(domain: DomainFacts): SceneBadge | undefined {
-  const state = domain.summary.dependencies
-  if (!state || !keptUnread(domain)) return undefined
-  const unread = 'its Schema is read once they are installed.'
-  if (state.status === 'install-failed')
-    return {
-      label: 'install failed',
-      tone: 'warning',
-      title: `Its dependencies failed to install: ${unread}`,
-      dot: true,
-    }
-  if (needsInstall(state))
-    return {
-      label: 'install needed',
-      tone: 'warning',
-      title: `Its dependencies are ${NEEDS_INSTALL_WORDS[state.status]}: ${unread}`,
-      dot: true,
-    }
-  return {
-    label: 'no lockfile',
-    tone: 'warning',
-    title: `Its dependencies are not installed, and no lockfile pins them: ${commandLine(state.command)}`,
-    dot: true,
-  }
 }
 
 /** A Domain's card icon: its own artwork when it declares one (`SceneIcon.domain`). */

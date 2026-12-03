@@ -30,16 +30,23 @@ interface RootKey {
  */
 const PROOF_FRESH_MS = 60_000
 
+/** A proof, and when it was asked. */
+interface Proof {
+  access: RootAccess
+  at: number
+}
+
 /** One proof per issuer and set of local root keys; what it is asked of is in its key. */
-const proofs = createFactCache<RootAccess>(
+const proofs = createFactCache<Proof>(
   { freshMs: PROOF_FRESH_MS, keeps: () => true, bound: 64 },
-  (key) => {
+  async (key) => {
     const { url, issuer, keys } = JSON.parse(key) as {
       url: string
       issuer: string
       keys: RootKey[]
     }
-    return prove(url, issuer, keys)
+    const at = Date.now()
+    return { access: await prove(url, issuer, keys), at }
   },
 )
 
@@ -99,7 +106,9 @@ export async function rootAccessOf(
       if (!issuer) return undefined
       const held = keys.get(issuer) ?? []
       if (held.length === 0) return [issuer, { status: 'none' }]
-      const proof = proofs.read(JSON.stringify({ url, issuer, keys: held }))
+      const proof = proofs
+        .read(JSON.stringify({ url, issuer, keys: held }))
+        .then((answer) => answer.access)
       if (deadlineMs === undefined) return [issuer, await proof]
       const late = (): RootAccess => ({
         status: 'unproven',
@@ -110,4 +119,18 @@ export async function rootAccessOf(
     }),
   )
   return new Map(answers.filter((answer) => answer !== undefined))
+}
+
+/**
+ * Root access to one instance for acting as its root: never a stale proof. A proof older than
+ * `PROOF_FRESH_MS` is asked again and waited for, so a key the instance stopped publishing stops
+ * Live within a minute, whatever was proven before.
+ */
+export async function currentRootOf(target: { url: string; issuer: string }): Promise<RootAccess> {
+  const held = (await rootKeysOf()).get(target.issuer) ?? []
+  if (held.length === 0) return { status: 'none' }
+  const key = JSON.stringify({ url: target.url, issuer: target.issuer, keys: held })
+  const proof = await proofs.read(key)
+  if (Date.now() - proof.at < PROOF_FRESH_MS) return proof.access
+  return (await proofs.read(key, { fresh: true })).access
 }
