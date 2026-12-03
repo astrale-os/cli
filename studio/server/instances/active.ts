@@ -10,6 +10,8 @@ import { rootAccessOf } from './root'
 
 /** How long one listing of the instances may take; past it the listing reads as unavailable. */
 const LIST_TIMEOUT_MS = 20_000
+/** How long a listing waits on the proof of each instance's root. */
+const ROOT_PROOF_DEADLINE_MS = 3_000
 /** How long `instance use` may take. */
 const USE_TIMEOUT_MS = 30_000
 
@@ -66,7 +68,8 @@ export async function listInstances(): Promise<InstancesState> {
       issuer: typeof item.issuer === 'string' ? item.issuer : null,
     })
   }
-  const access = await rootAccessOf([...issuers.values()])
+  // a listing waits on no instance's keys for long: a slow one is checked for the next listing
+  const access = await rootAccessOf([...issuers.values()], ROOT_PROOF_DEADLINE_MS)
   return {
     ...state,
     instances: state.instances.map((instance) => {

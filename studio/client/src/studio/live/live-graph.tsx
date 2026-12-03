@@ -535,7 +535,6 @@ function LiveGraphLevel({
     const entries: SceneEntry[] = [
       {
         id: MEASURE,
-        kind: 'measure',
         label: 'Measured against its Schema',
         group: 'live.instance',
         tone: 'muted',
@@ -549,12 +548,10 @@ function LiveGraphLevel({
         groups.push({ id: group, label: `From ${root}` })
       entries.push({
         id: `${QUERY}${each.id}`,
-        kind: 'query',
         label: titleOf(each),
         group,
         tone: 'fn',
         icon: { glyph: 'query' },
-        keywords: [each.id, ...(each.name ? [each.name] : []), ...each.classes],
       })
     }
     return {

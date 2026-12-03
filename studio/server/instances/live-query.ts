@@ -19,6 +19,7 @@ import type { LiveGraph, LiveQueryResult } from '../../shared/contracts/live'
 import type { StudioCoreEdge, StudioCoreNode } from '../../shared/contracts/schema'
 
 import { installedSdkExport } from '../introspect/island'
+import { createFactCache } from '../reads/fact-cache'
 
 const QUERY = 'astrale.query/7'
 /** The most Nodes a run draws; past it the graph says it is cut. */
@@ -38,8 +39,6 @@ interface Island {
     input: unknown,
   ) => Promise<unknown>
 }
-
-const islands = new Map<string, { stamp: string; island: Promise<Island> }>()
 
 /** When the Query's file and the Domain's schema last changed: a newer one is built again. */
 async function stampOf(root: string, file: string, schema: string): Promise<string> {
@@ -112,17 +111,21 @@ async function build(root: string, file: string, schemaPath: string): Promise<Is
   }
 }
 
+/**
+ * Each Query's island, by the module and schema it was built from and when they last changed: a
+ * newer one is another island, and the old one is dropped with the least recently read. Runs that
+ * ask at once share one build; a build that fails is not kept.
+ */
+const islands = createFactCache<Island>(
+  { freshMs: Infinity, keeps: () => true, bound: 24 },
+  (key) => {
+    const [root, file, schema] = key.split('\n') as [string, string, string]
+    return build(root, file, schema)
+  },
+)
+
 async function islandOf(root: string, file: string, schema: string): Promise<Island> {
-  const key = `${root}\n${file}`
-  const stamp = await stampOf(root, file, schema)
-  const kept = islands.get(key)
-  if (kept && kept.stamp === stamp) return kept.island
-  const island = build(root, file, schema)
-  islands.set(key, { stamp, island })
-  island.catch(() => {
-    if (islands.get(key)?.island === island) islands.delete(key)
-  })
-  return island
+  return islands.read(`${root}\n${file}\n${schema}\n${await stampOf(root, file, schema)}`)
 }
 
 // ── What a run read, as a graph ─────────────────────────────────────────────────────────────

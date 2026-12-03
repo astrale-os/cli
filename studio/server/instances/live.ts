@@ -24,6 +24,8 @@ import { lookupManagedInstance } from '../../../src/connection/session'
 import { resolveConnectionTarget } from '../../../src/connection/target'
 import { readConfig } from '../../../src/lib/config'
 import { LIVE_METHODS } from '../../shared/contracts/live'
+import { createFactCache } from '../reads/fact-cache'
+import { mapLimit } from '../reads/limits'
 import { aroundOf, countOf, type GraphClient, runLiveQuery } from './live-query'
 import { rootAccessOf } from './root'
 
@@ -31,6 +33,8 @@ import { rootAccessOf } from './root'
 const IDLE_MS = 3 * 60_000
 /** Where an instance stands, kept this long: its address and issuer change only when recreated. */
 const TARGET_MS = 60_000
+/** Reads of one batch in flight at once on the instance's session. */
+const LIVE_READS = 16
 
 interface Lease {
   readonly finder: GraphFinderSource
@@ -47,23 +51,21 @@ interface Lease {
 }
 
 const leases = new Map<string, Promise<Lease>>()
-const targets = new Map<string, { at: number; url: string; issuer: string }>()
 
 /** The instance's address and issuer, as the CLI resolves them: its bookmarks and cached directory. */
-async function targetOf(instance: string): Promise<{ url: string; issuer: string }> {
-  const kept = targets.get(instance)
-  if (kept && Date.now() - kept.at < TARGET_MS) return kept
-  const target = await resolveConnectionTarget({ instance }, await readConfig(), {
-    managed: (slug) => lookupManagedInstance(slug, { instance }),
-  })
-  const found = { at: Date.now(), url: target.url, issuer: target.kernelIssuer }
-  targets.set(instance, found)
-  return found
-}
+const targets = createFactCache<{ url: string; issuer: string }>(
+  { freshMs: TARGET_MS, keeps: () => true, bound: 64 },
+  async (instance) => {
+    const target = await resolveConnectionTarget({ instance }, await readConfig(), {
+      managed: (slug) => lookupManagedInstance(slug, { instance }),
+    })
+    return { url: target.url, issuer: target.kernelIssuer }
+  },
+)
 
 /** Whether the user holds `instance`'s root, proven against its published keys. */
 export async function rootOf(instance: string): Promise<RootAccess> {
-  const { url, issuer } = await targetOf(instance)
+  const { url, issuer } = await targets.read(instance)
   return (await rootAccessOf([{ url, issuer }])).get(issuer) ?? { status: 'none' }
 }
 
@@ -178,21 +180,19 @@ export async function liveRead(
 ): Promise<LiveAnswer[]> {
   const lease = await rootLease(instance)
   if ('refused' in lease) return calls.map((): LiveAnswer => ({ ok: false, error: lease.refused }))
-  return Promise.all(
-    calls.map(async (call): Promise<LiveAnswer> => {
-      const allowed: readonly string[] = LIVE_METHODS[call.source]
-      if (!allowed.includes(call.method)) return { ok: false, error: `No read ${call.method}.` }
-      const source = lease[call.source] as unknown as Record<
-        string,
-        (input: Record<string, unknown>) => Promise<unknown>
-      >
-      try {
-        return { ok: true, value: await source[call.method]!({ ...call.input, signal }) }
-      } catch (error) {
-        return { ok: false, error: message(error) }
-      }
-    }),
-  )
+  return mapLimit(calls, LIVE_READS, async (call): Promise<LiveAnswer> => {
+    const allowed: readonly string[] = LIVE_METHODS[call.source]
+    if (!allowed.includes(call.method)) return { ok: false, error: `No read ${call.method}.` }
+    const source = lease[call.source] as unknown as Record<
+      string,
+      (input: Record<string, unknown>) => Promise<unknown>
+    >
+    try {
+      return { ok: true, value: await source[call.method]!({ ...call.input, signal }) }
+    } catch (error) {
+      return { ok: false, error: message(error) }
+    }
+  })
 }
 
 /** A Domain's Query, from the Domain's own module, run on `instance` as its root. */

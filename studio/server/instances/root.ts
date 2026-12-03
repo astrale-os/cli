@@ -15,6 +15,8 @@ import type { RootAccess } from '../../shared/contracts/workspace'
 
 import { readIdentities } from '../../../src/identity'
 import { checkIssuerReachability } from '../../../src/lib/meta'
+import { createFactCache } from '../reads/fact-cache'
+import { withDeadline } from '../reads/limits'
 
 /** A local key that signs as an instance's issuer: root, once the instance publishes it. */
 interface RootKey {
@@ -22,11 +24,24 @@ interface RootKey {
   subject: string
 }
 
-/** How long a proof is kept: a proven key for long, a failed check for a little. */
-const PROVEN_MS = 10 * 60_000
-const FAILED_MS = 60_000
+/**
+ * A proof stands this long, then is served while one check in the background replaces it: a
+ * listing of the instances waits on a check only the first time.
+ */
+const PROOF_FRESH_MS = 60_000
 
-const proofs = new Map<string, { at: number; access: RootAccess }>()
+/** One proof per issuer and set of local root keys; what it is asked of is in its key. */
+const proofs = createFactCache<RootAccess>(
+  { freshMs: PROOF_FRESH_MS, keeps: () => true, bound: 64 },
+  (key) => {
+    const { url, issuer, keys } = JSON.parse(key) as {
+      url: string
+      issuer: string
+      keys: RootKey[]
+    }
+    return prove(url, issuer, keys)
+  },
+)
 
 /** The local identities that hold `issuer`'s signing key, by the identity store. */
 async function rootKeysOf(): Promise<Map<string, RootKey[]>> {
@@ -70,25 +85,28 @@ async function prove(url: string, issuer: string, keys: readonly RootKey[]): Pro
   }
 }
 
-/** Root access to each instance, by its issuer: proven against its published keys, then kept. */
+/**
+ * Root access to each instance, by its issuer: proven against its published keys, then kept. Past
+ * `deadlineMs`, a proof still running answers "not checked yet" and lands for the next reader.
+ */
 export async function rootAccessOf(
   instances: readonly { url: string; issuer: string | null }[],
+  deadlineMs?: number,
 ): Promise<Map<string, RootAccess>> {
   const keys = await rootKeysOf()
-  const now = Date.now()
   const answers = await Promise.all(
     instances.map(async ({ url, issuer }): Promise<[string, RootAccess] | undefined> => {
       if (!issuer) return undefined
       const held = keys.get(issuer) ?? []
       if (held.length === 0) return [issuer, { status: 'none' }]
-      const cacheKey = `${issuer}\n${held.map((key) => key.subject).join(',')}`
-      const kept = proofs.get(cacheKey)
-      const fresh =
-        kept && now - kept.at < (kept.access.status === 'proven' ? PROVEN_MS : FAILED_MS)
-      if (fresh) return [issuer, kept.access]
-      const access = await prove(url, issuer, held)
-      proofs.set(cacheKey, { at: Date.now(), access })
-      return [issuer, access]
+      const proof = proofs.read(JSON.stringify({ url, issuer, keys: held }))
+      if (deadlineMs === undefined) return [issuer, await proof]
+      const late = (): RootAccess => ({
+        status: 'unproven',
+        identity: held[0]!.name,
+        reason: 'The instance did not answer in time: its root key is not checked yet.',
+      })
+      return [issuer, await withDeadline(proof, deadlineMs, late)]
     }),
   )
   return new Map(answers.filter((answer) => answer !== undefined))
