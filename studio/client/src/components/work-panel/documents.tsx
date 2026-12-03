@@ -251,7 +251,7 @@ function DomainDocumentChips({
             ) : (
               <button
                 type="button"
-                onClick={() => api.openDoc(domainId, doc.id)}
+                onClick={() => api.openDoc(domainId, doc.id, doc.name)}
                 title={`${doc.name} in ${domainLabel} — ${fmtSize(doc.size)}`}
                 className="flex min-w-0 items-center gap-1.5 pr-1"
               >

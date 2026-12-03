@@ -59,15 +59,19 @@ function server(
     rendered: () => rendered++,
     domains: () => [],
     notify: () => {},
-    // the built page: its shell, with what the server puts in its head
+    // the built page: its shell, with what the server puts in its head, under its policy
     serveStatic: (_path, _req, head) =>
       new Response(`<html><head>${head ?? ''}</head>the page</html>`, {
-        headers: head === undefined ? {} : { 'cache-control': 'no-store' },
+        headers: {
+          'content-security-policy': POLICY,
+          ...(head === undefined ? {} : { 'cache-control': 'no-store' }),
+        },
       }),
   })
 }
 
 const PAGE = '<html><head></head>the page</html>'
+const POLICY = "default-src 'self'"
 
 /** A request as it reaches the server: its URL built from `Host`, as Bun builds it. */
 function request(
@@ -298,6 +302,8 @@ test('a replayed bootstrap is refused and hands nothing', async () => {
   expect(again.page.headers.get('cache-control')).toBe('no-store')
   // its page goes on writing with its tab's session: a same-origin write keeps its real `Origin`
   expect(again.page.headers.get('referrer-policy')).toBe('same-origin')
+  // under the page's own policy, as every shell is
+  expect(again.page.headers.get('content-security-policy')).toBe(POLICY)
   expect(again.session).toBeUndefined()
   // the public page, as with no bootstrap: a reload that re-sent it goes on with its tab's session
   expect(again.html).toBe(PAGE)
