@@ -165,8 +165,8 @@ test('the Data level lists its own tabs and no lens; a digit picks one and the a
 })
 
 test.describe('a Publication', () => {
-  test.beforeEach(async () =>
-    serveRegistry({
+  test.beforeEach(async ({ request }) =>
+    serveRegistry(request, {
       [PAYMENTS]: {
         answer: 'index',
         publications: [
