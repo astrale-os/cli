@@ -113,11 +113,10 @@ test('a matrix judges every revision once, in one island run, and every carrier 
       [EDITED, 'document'],
     ],
   )
-  // One bundle per revision, from its highest carrier.
-  expect(recorded.registry.flatMap((asked) => ('bundle' in asked ? [asked.bundle] : []))).toEqual([
-    `${SHELL}@0.2.0`,
-    `${SHELL}@0.1.1`,
-  ])
+  // One bundle per revision, from its highest carrier; the two are fetched at once, in any order.
+  expect(
+    recorded.registry.flatMap((asked) => ('bundle' in asked ? [asked.bundle] : [])).sort(),
+  ).toEqual([`${SHELL}@0.1.1`, `${SHELL}@0.2.0`])
 
   expect(matrix).toMatchObject({ domainId: 'admin', origin: 'admin.astrale.ai', revision: ADMIN })
   const [dependency] = matrix.dependencies
