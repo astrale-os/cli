@@ -9,10 +9,10 @@
 
 import type { WorkspaceRepository } from '@shared/contracts/repository'
 
+import { AstraleMark } from '@astrale-os/ui/brand'
 import { ChevronsUpDown } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 
-import { AstraleMark } from '@/components/astrale-mark'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
@@ -41,7 +41,7 @@ export function HomeButton({ current, onOpen }: { current: boolean; onOpen: () =
           : 'text-muted-foreground hover:bg-accent hover:text-foreground',
       )}
     >
-      <AstraleMark className="h-[18px] w-[18px]" />
+      <AstraleMark aria-hidden className="size-[18px]" />
     </button>
   )
 }
