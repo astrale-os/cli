@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils'
 
 import type { RuleAdmission, RuleOp, SceneRuleMark } from '../scene/types'
 
-import { TONE_COLOR } from '../canvas/tones'
+import { INKED, TONE_COLOR, TONE_INK } from '../canvas/tones'
 import { admissionLabel, markWords } from './admission'
 import './rule-mark.css'
 
@@ -201,7 +201,12 @@ export function OpMarks({
             role="img"
             aria-label={OP_DECIDES[op]}
             title={OP_DECIDES[op]}
-            style={{ '--mark-tone': TONE_COLOR[op] } as CSSProperties}
+            style={
+              {
+                '--mark-tone': TONE_COLOR[op],
+                ...(INKED.has(op) ? { '--mark-ink': TONE_INK[op] } : {}),
+              } as CSSProperties
+            }
           >
             <Glyph aria-hidden />
           </span>

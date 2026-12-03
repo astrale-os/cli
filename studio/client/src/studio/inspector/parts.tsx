@@ -6,7 +6,7 @@ import type { Bump } from '@shared/contracts/versions'
  * (18 title · 13 body · 12 secondary · 11 labels), no boxes inside the page, mono for
  * identifiers only.
  */
-import { CircleHelp, type LucideIcon, TextSearch } from 'lucide-react'
+import { ChevronRight, CircleHelp, type LucideIcon, TextSearch } from 'lucide-react'
 import {
   createContext,
   type KeyboardEvent,
@@ -598,7 +598,10 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
   return (
     <div className="flex gap-3 text-[13px] leading-relaxed">
       <span className="w-[4.5rem] shrink-0 pt-px text-[12px] text-muted-foreground">{label}</span>
-      <span className="min-w-0 flex-1">{children}</span>
+      {/* a fact reads in the medium weight; what is quiet in it stays regular */}
+      <span className="min-w-0 flex-1 font-medium [&_.text-muted-foreground]:font-normal">
+        {children}
+      </span>
     </div>
   )
 }
@@ -660,10 +663,15 @@ export function Empty({ children }: { children: ReactNode }) {
 export function Meta({
   children,
   className,
+  id,
   ...rest
-}: { children: ReactNode; className?: string } & Record<`data-${string}`, string | undefined>) {
+}: { children: ReactNode; className?: string; id?: string } & Record<
+  `data-${string}`,
+  string | undefined
+>) {
   return (
     <div
+      id={id}
       className={cn(
         'text-[12px] leading-relaxed text-muted-foreground [&_[data-inspector-link]:hover]:decoration-foreground/60 [&_[data-inspector-link]]:decoration-transparent',
         className,
@@ -685,6 +693,7 @@ export function Fold<T>({
   render,
   more = (count) => `Show ${count} more`,
   rows = false,
+  tight = false,
   className,
 }: {
   items: readonly T[]
@@ -692,6 +701,8 @@ export function Fold<T>({
   render: (item: T, index: number) => ReactNode
   more?: (count: number) => string
   rows?: boolean
+  /** one-line rows that mark their own room: no space between them */
+  tight?: boolean
   className?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -700,7 +711,9 @@ export function Fold<T>({
   const hidden = items.length - shown.length
   return (
     <div className={className}>
-      <div className={rows ? 'divide-y divide-border/60' : 'space-y-2'}>{shown.map(render)}</div>
+      <div className={rows ? 'divide-y divide-border/60' : tight ? 'space-y-px' : 'space-y-2'}>
+        {shown.map(render)}
+      </div>
       {hidden > 0 && (
         <button
           type="button"
@@ -747,6 +760,56 @@ export function Disclosure({
         <div id={id} className="mt-2 pl-4">
           {children}
         </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * One line that opens what it leaves unsaid under it: the whole line is its button, the links on
+ * it stand over the button and open what they name. A chevron says it opens: under the pointer,
+ * on focus, on touch, and while open.
+ */
+export function OpenRow({
+  label,
+  children,
+  details,
+  detailsClassName,
+  ...data
+}: {
+  /** the line in words, for who cannot see it */
+  label: string
+  children: ReactNode
+  details: ReactNode
+  detailsClassName?: string
+} & Record<`data-${string}`, string | undefined>) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <div {...data} className="group/open">
+      <div className="relative -mx-1.5 flex min-h-7 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md px-1.5 py-0.5 text-[13px] leading-5 transition-colors hover:bg-accent/50 [&_[data-class-chip]]:relative [&_[data-inspector-link]]:relative">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          aria-label={label}
+          title={label}
+          onClick={() => setOpen((value) => !value)}
+          className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        />
+        {children}
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            'pointer-events-none ml-auto size-3.5 shrink-0 self-center text-muted-foreground opacity-0 transition group-focus-within/open:opacity-100 group-hover/open:opacity-100 [@media(hover:none)]:opacity-100',
+            open && 'rotate-90 opacity-100',
+          )}
+        />
+      </div>
+      {open && (
+        <Meta id={id} className={cn('pb-1', detailsClassName)} data-row-details="">
+          {details}
+        </Meta>
       )}
     </div>
   )

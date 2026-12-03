@@ -32,20 +32,21 @@ test('Structure reads what a Class is, and leaves what it does to Behavior', asy
   await expect(panel.getByRole('heading', { name: 'Invoice', exact: true })).toBeVisible()
   await expect(panel).toContainText('A demand for payment issued to a customer.')
 
-  // its relationships, a row each drawn in marks — the verb, the count, the other Class — that
-  // says its sentence on hover and names the relationship under it
+  // its relationships, a row each drawn in marks — the verb, the count, the other Class — whose
+  // sentence is its name; a row opens the relationship's name under it
   const relationships = panel.locator('[data-inspector-relationships]')
-  const customer = relationships.locator(
-    '[data-inspector-relationship][title="An Invoice has exactly one customer Company"]',
-  )
+  const row = (sentence: string) =>
+    relationships.locator('[data-inspector-relationship]').filter({
+      has: page.getByRole('button', { name: sentence, exact: true }),
+    })
+  const customer = row('An Invoice has exactly one customer Company')
   await expect(customer.locator('[data-count-mark="1"]')).toBeVisible()
   await expect(customer.locator('[data-class-chip="class.Company"]')).toBeVisible()
-  await expect(
-    relationships.locator(
-      '[data-inspector-relationship][title="An Invoice has any number of Payments"]',
-    ),
-  ).toBeVisible()
-  await expect(relationships.locator('[data-inspector-link="class.SettledBy"]')).toBeVisible()
+  const payments = row('An Invoice has any number of Payments')
+  await expect(payments).toBeVisible()
+  await expect(relationships.locator('[data-inspector-link="class.SettledBy"]')).toHaveCount(0)
+  await payments.getByRole('button', { name: 'An Invoice has any number of Payments' }).click()
+  await expect(payments.locator('[data-inspector-link="class.SettledBy"]')).toBeVisible()
 
   // its own properties first, then the inherited ones, each named by the Class it comes from;
   // within a Class, what every one holds before what one may hold
@@ -170,9 +171,9 @@ test('Behavior reads what changes a Class and what it does', async ({ page }) =>
   await expect(panel).toContainText('Record a payment against this invoice.')
   await expect(panel).toContainText('amount')
   await expect(panel).toContainText('Yes / no')
-  await expect(panel.locator('[data-inspector-function-changes]')).toContainText(
-    'creates a Payment',
-  )
+  await expect(
+    panel.locator('[data-writes-class="class.Payment"] [data-write-verb="create"]'),
+  ).toHaveText('creates')
   await expect(panel.locator('[data-inspector-reaches]')).toContainText('ledger.record')
 })
 

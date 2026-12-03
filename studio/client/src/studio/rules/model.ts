@@ -431,6 +431,59 @@ export function callRuleOf(
   }
 }
 
+const shared = new WeakMap<RuleSite, RuleSite>()
+
+/**
+ * A call rule several callables share, read as theirs together: one callable's rule, its action
+ * the callables as one, which a Terminology of the Studio's words `call these` — `on` the target
+ * for Methods, as the reader says one Method — so the sentence speaks for every callable its row
+ * names (`You may call these on a catalog exactly when you are its owner`). Any other site is
+ * returned as it is.
+ */
+export function sharedCallSite(site: RuleSite): RuleSite {
+  if (site.slot !== 'call' || site.reading.status !== 'read') return site
+  const known = shared.get(site)
+  if (known !== undefined) return known
+  const { catalogue, meaning } = site.reading.rule
+  const frame = meaning.frame
+  if (frame.kind !== 'permission' && frame.kind !== 'prohibition') return site
+  const { schema, terminologies } = catalogue.words
+  const action: Key = `${frame.action}#together`
+  const callable = schema.actions[frame.action]?.callable
+  const words = {
+    schema: {
+      ...schema,
+      actions: { ...schema.actions, [action]: { name: 'these', ...(callable && { callable }) } },
+    },
+    terminologies: [
+      ...terminologies,
+      {
+        format: 'astrale.terminology/1' as const,
+        locale: 'en',
+        origin: catalogue.origin,
+        schema: schema.revision,
+        designations: {
+          [action]: {
+            pos: 'action' as const,
+            verb: { lemma: callable === 'method' ? 'call these on' : 'call these' },
+            term: 'these',
+          },
+        },
+      },
+    ],
+  }
+  const together = canonical({ ...meaning, frame: { ...frame, action } }, words.schema)
+  const made: RuleSite = {
+    ...site,
+    reading: {
+      status: 'read',
+      rule: { ...site.reading.rule, catalogue: { ...catalogue, words }, ...together },
+    },
+  }
+  shared.set(site, made)
+  return made
+}
+
 /**
  * What the Kernel admits at a site whose Schema writes no rule, or writes `false`, in the words of
  * its caller rule (Kernel `runtime/authorization/closure`): Root and the Domain that declares the

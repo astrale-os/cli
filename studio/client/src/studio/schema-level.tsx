@@ -451,8 +451,8 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     if (namedOnlyBeside(bundle, selectedClass)) clearSelection()
   }, [bundle, clearSelection, composes, ownSelection, selectedClass])
 
-  const homeLabel = bundle?.ir ? domainName(bundle.ir.domain) : ''
-  const homeVersion = locals?.find((local) => local.domainId === domainId)?.declared ?? undefined
+  const homeOrigin = bundle?.ir?.domain ?? ''
+  const homeLabel = homeOrigin ? domainName(homeOrigin) : ''
   const onChoose = useCallback(
     (origin: string, drawn: DrawnAs, redrawn: () => void) => {
       const before = choices.find((choice) => choice.origin === origin)?.drawn ?? 'reached'
@@ -467,13 +467,13 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
       composes && bundle?.ir
         ? (redrawn: () => void) => (
             <DomainsControl
-              home={{ label: homeLabel, ...(homeVersion ? { version: homeVersion } : {}) }}
+              home={{ label: homeLabel, origin: homeOrigin, domainId }}
               choices={choices}
               onChoose={(origin, drawn) => onChoose(origin, drawn, redrawn)}
             />
           )
         : undefined,
-    [bundle, choices, composes, homeLabel, homeVersion, onChoose],
+    [bundle, choices, composes, domainId, homeLabel, homeOrigin, onChoose],
   )
 
   const { data: introspection } = useQuery({

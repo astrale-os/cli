@@ -120,7 +120,7 @@ export function IndexRail({
     const element = listRef.current
     const items = rows.filter((row): row is IndexItemRow => row.type === 'item')
     if (!element || width === 0) return new Map<string, NameFit>()
-    const name = measureIn(element, 12.5)
+    const name = measureIn(element, 12.5, 'medium')
     const beside = measureIn(element, 11)
     const placed = items.map((row) => {
       const marks =
@@ -548,10 +548,12 @@ function ItemRowView({
         ROW,
         'group/row',
         wrapped && 'h-auto min-h-7 items-start py-1 leading-[18px]',
-        row.quiet && !selected && 'text-muted-foreground [&_svg]:opacity-60 [&_img]:opacity-60',
+        row.quiet && !selected
+          ? 'font-normal text-muted-foreground [&_svg]:opacity-60 [&_img]:opacity-60'
+          : 'font-medium',
         row.area ? (row.group ? 'pl-10' : 'pl-[22px]') : row.group ? 'pl-7' : 'pl-2.5',
         selected
-          ? 'bg-accent font-medium text-foreground before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary'
+          ? 'bg-accent text-foreground before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary'
           : hovered
             ? 'bg-accent/60'
             : 'hover:bg-accent/40',
@@ -608,7 +610,7 @@ function ItemRowView({
       )}
       {row.sublabel && (
         <span
-          className="min-w-0 shrink truncate text-[11px] text-muted-foreground"
+          className="min-w-0 shrink truncate text-[11px] font-normal text-muted-foreground"
           title={row.sublabel}
         >
           {row.sublabel}

@@ -7,16 +7,21 @@
 import type { SourceGap } from '@shared/contracts/schema'
 
 import { domainAddressOf } from '@shared/contracts/workspace'
-import { ArrowUpRight } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowUpRight, TextSearch } from 'lucide-react'
+import { Fragment, useState } from 'react'
 
 import { AnchorButton } from '@/components/anchor'
 import { useSchemaDomains } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
+import { cn } from '@/lib/utils'
 
+import type { DeletionOutcome } from '../lenses/deletion'
+import type { Lifetime } from '../lenses/lifetimes'
 import type {
   CallableLink,
   ChangeBy,
+  ChangeVerb,
+  ClassWrites,
   ChangeGroup,
   ClassBehavior,
   DefinitionBehavior,
@@ -30,12 +35,24 @@ import type {
   MethodLine,
   PreconditionLine,
 } from './behavior'
+import type { ClassLink } from './structure'
 
-import { TONE_COLOR } from '../canvas/tones'
-import { arrangeWrites } from './behavior'
-import { type EffectRow, Effects, Meets, meetsKey, Preconditions } from './effects'
+import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
+import { arrangeWrites, writesByClass } from './behavior'
+import {
+  EffectSaid,
+  type EffectRow,
+  Effects,
+  Meets,
+  MEETS_WORDS,
+  meetsKey,
+  Preconditions,
+  UNLINKS_WORDS,
+} from './effects'
+import { DeletionMark } from './marks'
 import {
   CallableName,
+  ClassChip,
   ClassName,
   Disclosure,
   Empty,
@@ -43,8 +60,10 @@ import {
   Fold,
   Joined,
   Meta,
+  OpenRow,
   openTarget,
   Section,
+  sentenceText,
   Sublabel,
   useAnchorReveal,
   ValueHead,
@@ -599,7 +618,7 @@ export function FunctionBehaviorView({
         <Section
           label="Writes"
           kind="writes"
-          count={behavior.changes.length || undefined}
+          count={writesByClass(behavior.changes).length || undefined}
           tally={[
             ...new Set(
               behavior.changes.flatMap((step) =>
@@ -618,19 +637,7 @@ export function FunctionBehaviorView({
                   : 'Nothing: its handler reaches no mutation.'}
             </Empty>
           ) : (
-            <>
-              {behavior.changes.length > 1 && (
-                <Meta>
-                  Each mutation’s effects in source order; the reading does not give the order
-                  between mutations.
-                </Meta>
-              )}
-              <div className="space-y-4">
-                {behavior.changes.map((step) => (
-                  <Step key={step.definition.id} step={step} domainId={domainId} />
-                ))}
-              </div>
-            </>
+            <Writes steps={behavior.changes} domainId={domainId} />
           )}
         </Section>
       )}
@@ -642,12 +649,20 @@ export function FunctionBehaviorView({
         />
       )}
       {behavior.reads.length > 0 && (
-        <Section label="Reads" kind="reads" count={behavior.reads.length}>
-          <Fold
-            items={behavior.reads}
-            limit={3}
-            render={(step) => <Step key={step.definition.id} step={step} domainId={domainId} />}
-          />
+        <Section
+          label="Reads"
+          kind="reads"
+          count={behavior.reads.length}
+          data-inspector-function-reads=""
+        >
+          <div className="space-y-px">
+            <Fold
+              items={behavior.reads}
+              limit={3}
+              render={(step) => <Read key={step.definition.id} step={step} domainId={domainId} />}
+            />
+          </div>
+          <Gaps steps={behavior.reads} />
         </Section>
       )}
       {behavior.reaches.length > 0 && (
@@ -738,26 +753,260 @@ function Fields({
   )
 }
 
-/** A mutation or query a handler reaches: its id, then what it does in source order. */
-function Step({ step, domainId }: { step: DefinitionStep; domainId: string }) {
+/**
+ * What a function's mutations write, a line per Class: its chip, then its verbs in their tones,
+ * a link verb counting the relationships it writes, and the links a deletion leaves to the
+ * Kernel. A line opens what it stands for: each write's own words, the links by name, and the
+ * mutations that write them.
+ */
+function Writes({ steps, domainId }: { steps: readonly DefinitionStep[]; domainId: string }) {
+  const writes = writesByClass(steps)
   return (
-    <div className="space-y-1">
-      <p className="text-[13px] leading-relaxed">
-        <CallableName
-          target={step.definition.target}
-          name={step.definition.id}
-          glyph={step.definition.kind}
-          domainId={domainId}
+    <>
+      {writes.length > 0 ? (
+        <div className="space-y-px">
+          <Fold
+            items={writes}
+            limit={WRITES_SHOWN}
+            render={(each) => (
+              <ClassWritesRow key={each.subject.target} writes={each} domainId={domainId} />
+            )}
+          />
+        </div>
+      ) : (
+        steps.every((step) => step.gaps.length === 0) && <Empty>No effect is read.</Empty>
+      )}
+      <Gaps steps={steps} />
+    </>
+  )
+}
+
+/** What the reading cannot tell of some steps, said once. */
+function Gaps({ steps }: { steps: readonly DefinitionStep[] }) {
+  const gaps = [...new Set(steps.flatMap((step) => reasons(step.gaps)))]
+  return gaps.length === 0 ? null : <Meta>Can’t tell: {gaps.join('; ')}</Meta>
+}
+
+/** A verb's word at rest, said of the Class the line opens with. */
+const VERB_WORDS: Record<ChangeVerb, string> = {
+  create: 'creates',
+  update: 'updates',
+  delete: 'deletes',
+  transition: 'transitions',
+  link: 'links',
+  unlink: 'unlinks',
+}
+
+/** What a deletion leaves to the Kernel, at rest: its mark, its word, how many relationships. */
+const MEETS_AT_REST: Record<
+  Exclude<DeletionOutcome, 'unlinked'>,
+  { word: string; tone: string }
+> = {
+  refused: { word: 'refused while linked', tone: TONE_TEXT.delete },
+  untold: { word: 'may be refused', tone: TONE_TEXT.warning },
+  detached: { word: 'detaches', tone: 'text-muted-foreground' },
+}
+
+function ClassWritesRow({ writes, domainId }: { writes: ClassWrites; domainId: string }) {
+  const { subject, verbs, meets } = writes
+  const counted = (verb: ChangeVerb, relationships: readonly ClassLink[]) =>
+    verb === 'link' || verb === 'unlink' ? relationships.length : undefined
+  const label = [
+    subject.name,
+    [
+      ...verbs.map(({ verb, relationships }) =>
+        [VERB_WORDS[verb], counted(verb, relationships)]
+          .filter((part) => part !== undefined)
+          .join(' '),
+      ),
+      ...meets.map((each) => `${MEETS_AT_REST[each.outcome].word} ${each.relationships.length}`),
+    ].join(', '),
+  ].join(': ')
+  return (
+    <OpenRow
+      data-writes-class={subject.target}
+      label={label}
+      detailsClassName="space-y-0.5 pl-2"
+      details={<WritesDetails writes={writes} domainId={domainId} />}
+    >
+      <ClassChip link={subject} domainId={domainId} />
+      {[
+        ...verbs.map(({ verb, relationships }) => {
+          const count = counted(verb, relationships)
+          return (
+            <span key={verb} data-write-verb={verb} className="inline-flex items-baseline gap-1">
+              <span className={cn('font-medium', TONE_TEXT[verb])}>{VERB_WORDS[verb]}</span>
+              {count !== undefined && (
+                <span className="tabular-nums text-muted-foreground">{count}</span>
+              )}
+            </span>
+          )
+        }),
+        ...meets.map((each) => {
+          const { word, tone } = MEETS_AT_REST[each.outcome]
+          return (
+            <span
+              key={each.outcome}
+              data-write-meets={each.outcome}
+              className="inline-flex items-center gap-1 text-[12px]"
+            >
+              <DeletionMark outcome={each.outcome} />
+              <span className={tone}>{word}</span>
+              <span className="tabular-nums text-muted-foreground">
+                {each.relationships.length}
+              </span>
+            </span>
+          )
+        }),
+      ].map((mark, index) => (
+        <Fragment key={mark.key}>
+          {index > 0 && (
+            <span aria-hidden className="text-muted-foreground/50">
+              ·
+            </span>
+          )}
+          {mark}
+        </Fragment>
+      ))}
+    </OpenRow>
+  )
+}
+
+/**
+ * What a Class's line stands for: the writes its words alone say all of (`creates`, `updates`,
+ * `deletes`) are not said again; a link's or a move's words are, each with its source on hover;
+ * then a deletion's links by what becomes of them, by name; then the mutations that write it.
+ */
+function WritesDetails({ writes, domainId }: { writes: ClassWrites; domainId: string }) {
+  // a write said alike twice (a move whose event the reading cannot tell, in two places) is said once
+  const said = [
+    ...new Map(
+      writes.rows
+        .filter(({ effect }) => effect.relationship !== undefined || effect.kind === 'transition')
+        .map((row) => {
+          const { words, aside } = rowOf(row.effect)
+          const key = [sentenceText(words), aside, row.effect.relationship?.target].join('|')
+          return [key, row] as const
+        }),
+    ).values(),
+  ]
+  const unlinked = new Map<Lifetime, ClassLink[]>()
+  for (const { effect } of writes.rows)
+    for (const meets of effect.deletion ?? [])
+      if (meets.outcome === 'unlinked')
+        unlinked.set(meets.lifetime, [
+          ...(unlinked.get(meets.lifetime) ?? []),
+          ...meets.relationships,
+        ])
+  const by = [...new Map(writes.rows.map(({ by }) => [by.id, by])).values()]
+  const names = (links: readonly ClassLink[]) => (
+    <Joined
+      items={links.map((link) => (
+        <ClassName key={link.target} link={link} domainId={domainId} mono glyph={false} />
+      ))}
+    />
+  )
+  return (
+    <>
+      {said.map(({ effect }, index) => (
+        <p key={index} data-effect={effect.kind} title={where(effect.file, effect.line)}>
+          <EffectSaid effect={rowOf(effect)} domainId={domainId} />
+        </p>
+      ))}
+      {[...unlinked].map(([lifetime, links]) => (
+        <p
+          key={lifetime}
+          data-deletion-outcome="unlinked"
+          data-deletion-lifetime={lifetime}
+          title={UNLINKS_WORDS[lifetime].title}
+          className="flex items-baseline gap-1.5"
+        >
+          <DeletionMark outcome="unlinked" className="translate-y-[2px]" />
+          <span>
+            <span className={cn('font-medium', TONE_TEXT.unlink)}>unlinks</span> {names(links)}
+            {' · '}
+            {UNLINKS_WORDS[lifetime].said}
+          </span>
+        </p>
+      ))}
+      {writes.meets.map((meets) => (
+        <p
+          key={meets.outcome}
+          data-deletion-outcome={meets.outcome}
+          title={MEETS_WORDS[meets.outcome].title}
+          className="flex items-baseline gap-1.5"
+        >
+          <DeletionMark outcome={meets.outcome} className="translate-y-[2px]" />
+          <span>
+            {MEETS_WORDS[meets.outcome].lead} {names(meets.relationships)}
+          </span>
+        </p>
+      ))}
+      <p data-writes-by="">
+        In{' '}
+        <Joined
+          items={by.map((each) => (
+            <CallableName
+              key={each.id}
+              target={each.target}
+              name={each.id}
+              glyph={each.kind}
+              domainId={domainId}
+            />
+          ))}
         />
       </p>
-      <Effects
-        effects={arrangeWrites(step.effects).map(rowOf)}
-        gaps={reasons(step.gaps)}
-        domainId={domainId}
-        limit={WRITES_SHOWN}
-        more={(count) => `${count} more writes`}
-      />
-    </div>
+    </>
+  )
+}
+
+/**
+ * A query a handler reaches, on one line: the Classes it reads, as chips, in the order it walks
+ * to them. The line opens its walk, step by step, and the query's name.
+ */
+function Read({ step, domainId }: { step: DefinitionStep; domainId: string }) {
+  const classes = [
+    ...new Map(
+      step.effects
+        .flatMap((effect) =>
+          effect.ends === undefined
+            ? [effect.subject]
+            : effect.ends.flatMap((accepted) => (accepted.length === 1 ? accepted : [])),
+        )
+        .map((link) => [link.target, link]),
+    ).values(),
+  ]
+  return (
+    <OpenRow
+      data-reads={step.definition.id}
+      label={`Reads ${classes.map((link) => link.name).join(', ')}`}
+      detailsClassName="space-y-1 pl-2"
+      details={
+        <>
+          <Effects
+            effects={step.effects.map(rowOf)}
+            gaps={[]}
+            domainId={domainId}
+            limit={WRITES_SHOWN}
+            more={(count) => `${count} more`}
+          />
+          <p>
+            In{' '}
+            <CallableName
+              target={step.definition.target}
+              name={step.definition.id}
+              glyph={step.definition.kind}
+              domainId={domainId}
+            />
+          </p>
+        </>
+      }
+    >
+      <TextSearch aria-hidden className="size-3.5 shrink-0 text-schema-function" />
+      {classes.map((link) => (
+        <ClassChip key={link.target} link={link} domainId={domainId} />
+      ))}
+    </OpenRow>
   )
 }
 
@@ -799,12 +1048,12 @@ const rowOf = (effect: EffectLine): EffectRow => ({
   ...(effect.deletion ? { deletion: effect.deletion } : {}),
 })
 
-/** A link row standing for several writes: a self relationship's two roles, or how many. */
-function asideOf({ selfRoles, times }: EffectLine): Pick<EffectRow, 'aside'> {
+/** A link row standing for several effects: a self relationship's two roles, or how many. */
+function asideOf({ kind, selfRoles, times }: EffectLine): Pick<EffectRow, 'aside'> {
   if (selfRoles && times !== undefined)
     return { aside: `as ${selfRoles[0]} and as ${selfRoles[1]}` }
   if (selfRoles) return { aside: `as ${selfRoles[0]} or ${selfRoles[1]}` }
-  return times === undefined ? {} : { aside: `${times} writes` }
+  return times === undefined ? {} : { aside: `${times} ${kind === 'read' ? 'reads' : 'writes'}` }
 }
 
 const reasons = (gaps: readonly SourceGap[]) => gaps.map((gap) => gap.reason)

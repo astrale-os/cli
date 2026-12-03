@@ -6,7 +6,7 @@
  * mark of what it requires, then its parts as the source writes them.
  */
 
-import { type ReactNode, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 
 import { cn } from '@/lib/utils'
 
@@ -20,7 +20,7 @@ import {
   type PreconditionLine,
 } from './behavior'
 import { DeletionMark, PreconditionMark } from './marks'
-import { CallableName, ClassName, Joined, Meta, Phrases } from './parts'
+import { CallableName, ClassName, Joined, Meta, OpenRow, Phrases } from './parts'
 
 /** One thing done, in words. */
 export interface EffectRow {
@@ -79,25 +79,7 @@ export function Effects({
               title={effect.where}
               className={QUIET.has(effect.kind) ? 'text-muted-foreground' : undefined}
             >
-              <Spoken effect={effect} domainId={domainId} />
-              {effect.names !== undefined && effect.names.length > 0 && (
-                <span className="text-[12px] text-muted-foreground">
-                  {' · '}
-                  {effect.names.map((name, at) => (
-                    <span key={at}>
-                      {at > 0 && ', '}
-                      {typeof name === 'string' ? (
-                        <span className="font-mono">{name}</span>
-                      ) : (
-                        <ClassName link={name} domainId={domainId} mono />
-                      )}
-                    </span>
-                  ))}
-                </span>
-              )}
-              {effect.aside !== undefined && (
-                <span className="text-[12px] text-muted-foreground"> · {effect.aside}</span>
-              )}
+              <EffectSaid effect={effect} domainId={domainId} />
               {effect.note !== undefined && (
                 <span className="block text-[12px] text-muted-foreground">{effect.note}</span>
               )}
@@ -209,6 +191,33 @@ export function Meets({ meets, domainId }: { meets: DeletionMeets; domainId: str
   )
 }
 
+/** One thing done, on its line: its words, then what tells it from a change alike, quieter. */
+export function EffectSaid({ effect, domainId }: { effect: EffectRow; domainId: string }) {
+  return (
+    <>
+      <Spoken effect={effect} domainId={domainId} />
+      {effect.names !== undefined && effect.names.length > 0 && (
+        <span className="text-[12px] text-muted-foreground">
+          {' · '}
+          {effect.names.map((name, at) => (
+            <span key={at}>
+              {at > 0 && ', '}
+              {typeof name === 'string' ? (
+                <span className="font-mono">{name}</span>
+              ) : (
+                <ClassName link={name} domainId={domainId} mono />
+              )}
+            </span>
+          ))}
+        </span>
+      )}
+      {effect.aside !== undefined && (
+        <span className="text-[12px] text-muted-foreground"> · {effect.aside}</span>
+      )}
+    </>
+  )
+}
+
 /** Its words, the verb's own in the verb's tone. */
 function Spoken({ effect, domainId }: { effect: EffectRow; domainId: string }) {
   const [first, ...rest] = effect.words
@@ -231,6 +240,27 @@ function Spoken({ effect, domainId }: { effect: EffectRow; domainId: string }) {
  * What a precondition's kind requires, said of the Classes it names: what it requires of them is
  * in its parts, as written, never said again in other words.
  */
+function requiresSaid<T>(kind: PreconditionLine['kind'], classes: T | undefined): (string | T)[] {
+  switch (kind) {
+    case 'node':
+      return ['The ', classes ?? 'Node', ' exists']
+    case 'edge':
+      return classes === undefined ? ['The Edge exists'] : ['The ', classes, ' Edge exists']
+    case 'none':
+      return ['No ', classes ?? 'Node', ' matches']
+    case 'exists':
+      return ['At least one ', classes ?? 'Node', ' matches']
+    case 'count':
+      return ['The number of ', classes ?? 'Node', ' matches is within its bounds']
+    case 'unchanged':
+      return ['The ', classes ?? 'Node', ' matches are exactly those given, in order']
+    case 'query':
+      return classes === undefined
+        ? ['The Query answers what is given']
+        : ['The Query on ', classes, ' answers what is given']
+  }
+}
+
 function Requires({ stated, domainId }: { stated: PreconditionLine; domainId: string }) {
   const classes =
     stated.classes.length === 0 ? undefined : (
@@ -241,22 +271,24 @@ function Requires({ stated, domainId }: { stated: PreconditionLine; domainId: st
         ))}
       />
     )
-  switch (stated.kind) {
-    case 'node':
-      return <>The {classes ?? 'Node'} exists</>
-    case 'edge':
-      return <>The {classes ? <>{classes} Edge</> : 'Edge'} exists</>
-    case 'none':
-      return <>No {classes ?? 'Node'} matches</>
-    case 'exists':
-      return <>At least one {classes ?? 'Node'} matches</>
-    case 'count':
-      return <>The number of {classes ?? 'Node'} matches is within its bounds</>
-    case 'unchanged':
-      return <>The {classes ?? 'Node'} matches are exactly those given, in order</>
-    case 'query':
-      return <>The Query{classes && <> on {classes}</>} answers what is given</>
-  }
+  return (
+    <>
+      {requiresSaid(stated.kind, classes).map((part, index) => (
+        <Fragment key={index}>{part}</Fragment>
+      ))}
+    </>
+  )
+}
+
+const requiresText = (stated: PreconditionLine) => {
+  const names = stated.classes.map((link) => link.name)
+  const classes =
+    names.length === 0
+      ? undefined
+      : names.length === 1
+        ? names[0]
+        : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
+  return requiresSaid(stated.kind, classes).join('')
 }
 
 /**
@@ -275,61 +307,88 @@ export function Preconditions({
   mutations?: boolean
 }) {
   return (
-    <ol className="space-y-2 border-l border-border/70 pl-3">
-      {preconditions.map((stated) => (
-        <li
-          key={`${stated.file}:${stated.line}|${stated.kind}|${stated.terms.map((term) => term.text).join('|')}`}
-          data-precondition={stated.kind}
-          title={`${stated.file}:${stated.line}`}
-          className="space-y-0.5"
-        >
-          <p className="flex items-baseline gap-1.5 text-[13px] leading-relaxed">
-            <PreconditionMark kind={stated.kind} className="translate-y-[2px]" />
-            <span>
+    <div className="space-y-px">
+      {preconditions.map((stated) => {
+        const conditions = stated.under?.length ?? 0
+        return (
+          <OpenRow
+            key={`${stated.file}:${stated.line}|${stated.kind}|${stated.terms.map((term) => term.text).join('|')}`}
+            data-precondition={stated.kind}
+            label={requiresText(stated)}
+            detailsClassName="space-y-0.5 pl-[22px]"
+            details={<Stated stated={stated} mutations={mutations} domainId={domainId} />}
+          >
+            <PreconditionMark kind={stated.kind} className="text-[14px]" />
+            <span className="min-w-0">
               <Requires stated={stated} domainId={domainId} />
+              {conditions > 0 && (
+                <span className="text-[12px] text-muted-foreground">
+                  {' · '}
+                  {conditions === 1 ? 'under a condition' : `under ${conditions} conditions`}
+                </span>
+              )}
+              {stated.gap !== undefined && (
+                <span className="text-[12px] text-warning"> · can’t tell all</span>
+              )}
             </span>
-          </p>
-          {stated.under !== undefined && <Under stated={stated} />}
-          {stated.terms.length > 0 && (
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 pl-[calc(1em+0.375rem)] text-[12px] leading-relaxed">
-              {stated.terms.map((term, index) => (
-                <div key={index} data-precondition-term={term.term} className="contents">
-                  <dt className="font-mono text-muted-foreground">{term.term}</dt>
-                  <dd className="font-mono [overflow-wrap:anywhere]">{term.text}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {stated.name !== undefined && (
-            <p
-              data-precondition-name=""
-              className="pl-[calc(1em+0.375rem)] text-[12px] text-muted-foreground"
-            >
-              Fails as <span className="font-mono text-foreground/90">{stated.name}</span>
-            </p>
-          )}
-          {stated.gap !== undefined && (
-            <Meta className="pl-[calc(1em+0.375rem)]">Can’t tell: {stated.gap}</Meta>
-          )}
-          {mutations && (
-            <Meta className="pl-[calc(1em+0.375rem)]">
-              In{' '}
-              <Joined
-                items={stated.mutations.map((each) => (
-                  <CallableName
-                    key={each.id}
-                    target={each.target}
-                    name={each.id}
-                    glyph="mutation"
-                    domainId={domainId}
-                  />
-                ))}
+          </OpenRow>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * A precondition's parts, under its line: the conditions it is stated under, its parts as the
+ * source writes them, the name a refusal carries, what the reading cannot tell, and where several
+ * mutations are read, those that state it.
+ */
+function Stated({
+  stated,
+  mutations,
+  domainId,
+}: {
+  stated: PreconditionLine
+  mutations: boolean
+  domainId: string
+}) {
+  return (
+    <>
+      {stated.under !== undefined && <Under stated={stated} />}
+      {stated.terms.length > 0 && (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 leading-relaxed text-foreground">
+          {stated.terms.map((term, index) => (
+            <div key={index} data-precondition-term={term.term} className="contents">
+              <dt className="font-mono text-muted-foreground">{term.term}</dt>
+              <dd className="font-mono [overflow-wrap:anywhere]">{term.text}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {stated.name !== undefined && (
+        <p data-precondition-name="">
+          Fails as <span className="font-mono text-foreground/90">{stated.name}</span>
+        </p>
+      )}
+      {stated.gap !== undefined && <p>Can’t tell: {stated.gap}</p>}
+      {mutations && (
+        <p>
+          In{' '}
+          <Joined
+            items={stated.mutations.map((each) => (
+              <CallableName
+                key={each.id}
+                target={each.target}
+                name={each.id}
+                glyph="mutation"
+                domainId={domainId}
               />
-            </Meta>
-          )}
-        </li>
-      ))}
-    </ol>
+            ))}
+          />
+        </p>
+      )}
+      <p className="break-all font-mono text-[11.5px]">{`${stated.file}:${stated.line}`}</p>
+    </>
   )
 }
 
@@ -339,10 +398,7 @@ export function Preconditions({
  */
 function Under({ stated }: { stated: PreconditionLine }) {
   return (
-    <ul
-      data-precondition-under=""
-      className="pb-0.5 pl-[calc(1em+0.375rem)] text-[12px] leading-relaxed text-muted-foreground"
-    >
+    <ul data-precondition-under="" className="pb-0.5 leading-relaxed">
       {stated.under?.map((condition, index) => {
         const said = conditionWords(condition)
         return (

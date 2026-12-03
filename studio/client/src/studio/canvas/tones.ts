@@ -6,6 +6,16 @@
 
 import type { SceneTone } from '../scene/types'
 
+/** The verbs, each with an ink of its own (`--color-verb-<verb>-ink`) but `call`, whose hue is text already. */
+export const INKED: ReadonlySet<string> = new Set([
+  'create',
+  'update',
+  'delete',
+  'transition',
+  'link',
+  'unlink',
+])
+
 /** The tone as a colour: a card's mark, a tally's dot, a sign. */
 export const TONE_COLOR: Record<SceneTone, string> = {
   node: 'var(--color-schema-node)',
@@ -28,6 +38,19 @@ export const TONE_COLOR: Record<SceneTone, string> = {
   read: 'var(--op-read)',
   traverse: 'var(--op-traverse)',
 }
+
+/**
+ * The tone as a word drawn in its hue on the canvas: a verb's ink, any other tone its colour
+ * drawn toward the text, in oklab so the hue holds (a tally's count, a line's verb).
+ */
+export const TONE_INK: Record<SceneTone, string> = Object.fromEntries(
+  Object.entries(TONE_COLOR).map(([tone, color]) => [
+    tone,
+    INKED.has(tone)
+      ? `var(--color-verb-${tone}-ink)`
+      : `color-mix(in oklab, ${color} 78%, var(--color-foreground))`,
+  ]),
+) as Record<SceneTone, string>
 
 /** The tone as text: a glyph in the Index, a verb in a sentence. A verb wears its ink, readable
  *  where its hue alone is light. */
@@ -62,7 +85,7 @@ export const TONE_CHIP: Record<SceneTone, string> = {
   fn: 'bg-schema-function/10 text-schema-function',
   muted: 'bg-muted text-muted-foreground',
   create: 'bg-verb-create/10 text-verb-create-ink',
-  update: 'bg-verb-update/10 text-verb-update-ink',
+  update: 'bg-verb-update/16 text-verb-update-ink',
   delete: 'bg-verb-delete/10 text-verb-delete-ink',
   transition: 'bg-verb-transition/10 text-verb-transition-ink',
   link: 'bg-verb-link/10 text-verb-link-ink',

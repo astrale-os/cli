@@ -89,6 +89,8 @@ import { drawIn, focusLabels, focusView } from './framing'
 import {
   closedLabels,
   curveLabels,
+  LABEL_H,
+  MARKS_H,
   memberRoutes,
   openLabels,
   type PlacedLabel,
@@ -97,7 +99,14 @@ import {
 import { lineShapeOf } from './line-shape'
 import { LabelsLayer, LinksLayer } from './links'
 import { measureText } from './measure'
-import { type BoxModel, boxModel, READING_ZOOM, rulesLegible, spokenScale } from './metrics'
+import {
+  type BoxModel,
+  boxModel,
+  READING_ZOOM,
+  rulesLegible,
+  readingScale,
+  spokenScale,
+} from './metrics'
 import { OffFramePointers } from './off-frame-pointers'
 import { AreaView, BandHeading, BoxView, JunctionView, RegionView } from './parts'
 import { pinPlacement, type Pins, settleDrop } from './pins'
@@ -289,6 +298,12 @@ interface Peek {
 
 const NONE: ReadonlySet<string> = new Set()
 
+/** A link label's measured heights, for the stylesheet to draw at; a card's are on the root (`CANVAS_SIZES`). */
+const CANVAS_STYLE = {
+  '--label-h': `${LABEL_H}px`,
+  '--marks-h': `${MARKS_H}px`,
+} as CSSProperties
+
 /**
  * What hovering opens: a trunk, a junction's fans, or a box's whole neighbourhood — nothing
  * dims. In a Scene of ribbons: a ribbon, or a box's ribbons, come forward; a node drawn as a
@@ -406,6 +421,9 @@ export function SceneCanvas({
   /** how many times their size the names read at every zoom are drawn, far (`spokenScale`) */
   const spokenRef = useRef(1)
   const [spoken, setSpoken] = useState(1)
+  /** how many times their size cards draw their names, icons and state marks (`readingScale`) */
+  const readingRef = useRef(1)
+  const [reading, setReading] = useState(1)
   /** whether rule phrases read at the zoom shown; unknown until the camera first moves */
   const legibleRef = useRef<boolean | null>(null)
   const [pane, setPane] = useState({ width: 0, height: 0 })
@@ -473,6 +491,11 @@ export function SceneCanvas({
     if (nextSpoken !== spokenRef.current) {
       spokenRef.current = nextSpoken
       setSpoken(nextSpoken)
+    }
+    const nextReading = nextTier === 'near' ? 1 : readingScale(destination)
+    if (nextReading !== readingRef.current) {
+      readingRef.current = nextReading
+      setReading(nextReading)
     }
     if (nextTier !== tierRef.current) {
       tierRef.current = nextTier
@@ -1476,6 +1499,7 @@ export function SceneCanvas({
       data-focused={lit ? '' : undefined}
       data-lines={frame?.scene.lineWeight === 'thin' ? 'thin' : undefined}
       className="scene-canvas"
+      style={CANVAS_STYLE}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -1493,7 +1517,15 @@ export function SceneCanvas({
             {frame.arrangement.areas?.map((area) => {
               const rect = frame.placement.areas?.get(area.id)
               if (!rect) return null
-              return <AreaView key={area.id} area={area.area} rect={rect} tier={tier} />
+              return (
+                <AreaView
+                  key={area.id}
+                  area={area.area}
+                  rect={rect}
+                  tier={tier}
+                  reading={reading}
+                />
+              )
             })}
             {frame.arrangement.regions.map((region) => {
               const rect = frame.placement.regions.get(region.id)
@@ -1505,6 +1537,7 @@ export function SceneCanvas({
                   rect={rect}
                   members={region.members.length}
                   tier={tier}
+                  reading={reading}
                   emphasis={regionEmphasis(region.id, region.members)}
                   selected={selected === region.id}
                   domainId={domainId}
@@ -1554,6 +1587,7 @@ export function SceneCanvas({
                   raised={lifted !== undefined}
                   hue={hue}
                   tier={tier}
+                  reading={reading}
                   emphasis={emphasisOf(box.id)}
                   selected={
                     selected !== undefined && selectionOf(frame.arrangement, box.id) === selected
@@ -1601,6 +1635,7 @@ export function SceneCanvas({
                     model={model}
                     rect={rect}
                     tier={tier}
+                    reading={reading}
                     emphasis="rest"
                     selected={false}
                     hovered={false}

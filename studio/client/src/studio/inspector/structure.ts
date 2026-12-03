@@ -237,7 +237,11 @@ export interface Deletion {
 /** One end a Class's Nodes stand at, with what deleting one does to the link. */
 export interface DeletionLine {
   readonly relationship: ClassLink
+  /** the end the Class's Nodes stand at, and its role */
+  readonly end: 'source' | 'target'
   readonly role: string
+  /** what the relationship says of a Node at that end, as its relationship row says it */
+  readonly says: Predicate
   /** the Classes at the other end */
   readonly others: readonly ClassLink[]
   /** every Node there has such a link: deleting one always meets it */
@@ -329,7 +333,7 @@ export function structureOf(
     properties: propertiesOf(bundle, anchor, ref, cls),
   }
   if (cls.type !== 'edge' || cls.endpoints === undefined || cls.endpoints.length < 2) {
-    const deletion = deletionOf(bundle, ref)
+    const deletion = deletionOf(bundle, ref, terms)
     return {
       kind: 'class',
       ...identity,
@@ -541,14 +545,27 @@ function relationshipsOf(
 }
 
 /** What deleting a Node of the Class does to its links, end by end: those that go, those that refuse. */
-function deletionOf(bundle: StudioSchemaBundle, ref: IrClassRef): Deletion | undefined {
+function deletionOf(
+  bundle: StudioSchemaBundle,
+  ref: IrClassRef,
+  terms: Terms,
+): Deletion | undefined {
   const ends = endsHolding(bundle, ref)
-  if (ends === undefined) return undefined
+  const ir = bundle.ir
+  if (ends === undefined || ir === null) return undefined
   const lines = ends.map((end) => ({
     lifetime: end.lifetime,
     line: {
       relationship: classLink(bundle, end.relationship),
+      end: ENDS[end.index],
       role: end.role,
+      says: predicateOf(
+        bundle,
+        terms.relation(classRefKey(end.relationship)),
+        ENDS[end.index],
+        ir.classes[end.relationship.name]!.endpoints![end.index]!,
+        ir.classes[end.relationship.name]!.endpoints![1 - end.index]!,
+      ),
       others: end.others.map((other) => classLink(bundle, other)),
       always: end.always,
       declared: end.declared,
