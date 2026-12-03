@@ -91,7 +91,10 @@ let scratchDirectory: Promise<string> | undefined
 
 export const defaultVersionsContext: VersionsContext = {
   registry: studioRegistry(),
-  run: captureProcess,
+  // A Studio started by a Bun that is the `astrale` binary (`BUN_BE_BUN=1`) hands that down, and
+  // the `astrale` the platform tooling starts would then answer as Bun.
+  run: (command, options) =>
+    captureProcess(command, { ...options, env: { ...options.env, BUN_BE_BUN: '0' } }),
   island: runIsland,
   domains: allDomains,
   domain: getDomain,
