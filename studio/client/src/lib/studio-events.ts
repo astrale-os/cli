@@ -63,6 +63,8 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
       return [{ type: 'invalidate-workspace' }]
     case 'project':
       return [{ type: 'invalidate-project' }]
+    case 'repository':
+      return [{ type: 'invalidate-repository' }]
     case 'folder':
       return [{ type: 'reopen' }]
     case 'agent-event':
@@ -129,10 +131,7 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
     case 'comments':
     case 'compile-error':
     case 'resolving':
-      return [
-        { type: 'invalidate-domain', domainId: event.domainId },
-        { type: 'invalidate-repository' },
-      ]
+      return [{ type: 'invalidate-domain', domainId: event.domainId }]
   }
 }
 

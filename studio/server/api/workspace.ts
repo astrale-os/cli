@@ -16,7 +16,7 @@ import { pickFolder, recentFolders, revealFolder } from '../workspace/folders'
 import { detectGit } from '../workspace/git'
 import { installDomains, installer } from '../workspace/install'
 import { openWorkspace } from '../workspace/open'
-import { initRepository, readRepositoryShared } from '../workspace/repository'
+import { initRepository, repository } from '../workspace/repository'
 import { workspaceRoot } from '../workspace/root'
 import { getStudioRuntime } from '../workspace/runtime'
 import { versions } from '../workspace/versions/service'
@@ -120,7 +120,7 @@ export async function handleWorkspaceRoute(
   }
 
   if (path === '/api/workspace/repository') {
-    if (req.method === 'GET') return json(await readRepositoryShared(workspaceRoot()))
+    if (req.method === 'GET') return json(await repository().read(workspaceRoot()))
     if (req.method === 'POST') {
       const body = await readJsonRecord(req)
       if (body.action !== 'init') return badRequest('unknown repository action')

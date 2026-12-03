@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { STUDIO_CACHE_IGNORE } from '../../shared/contracts/repository'
 import { changedUnder, commitOf, gitCommitsSince, readGitTree } from './git'
 import {
-  coalesced,
+  createRepositoryReader,
+  REPOSITORY_FRESH_MS,
   displayPath,
   initRepository,
   parseStatus,
@@ -276,32 +277,96 @@ describe('a Domain’s folder against the commit its Publication records', () =>
   })
 })
 
-describe('reads shared by the callers of one moment', () => {
-  test('a burst costs two reads: the one under way, and one that follows for everyone else', async () => {
-    let reads = 0
+describe('the repository as the page reads it', () => {
+  /** A reader over a folder whose answer the test sets, with each read held until released. */
+  function reading() {
+    let clock = 0
+    let says = 'clean'
     const release: (() => void)[] = []
-    const read = coalesced(async (key: string) => {
-      const mine = ++reads
-      await new Promise<void>((resolve) => release.push(resolve))
-      return `${key}#${mine}`
+    const state = { reads: 0, announced: 0 }
+    const reader = createRepositoryReader({
+      read: async (root) => {
+        state.reads += 1
+        const answer = { root, display: says, git: null }
+        await new Promise<void>((resolve) => release.push(resolve))
+        return answer
+      },
+      announce: () => (state.announced += 1),
+      now: () => clock,
     })
-    const first = read('shop')
-    const burst = [read('shop'), read('shop'), read('shop')]
-    // another key is its own read
-    const other = read('desk')
-    expect(reads).toBe(2)
-    for (const go of release.splice(0)) go()
-    expect(await first).toBe('shop#1')
-    expect(await other).toBe('desk#2')
-    // the burst never takes the answer of the read that was under way
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    for (const go of release.splice(0)) go()
-    expect(await Promise.all(burst)).toEqual(['shop#3', 'shop#3', 'shop#3'])
-    expect(reads).toBe(3)
-    // once settled, the next caller reads anew
-    const later = read('shop')
-    for (const go of release.splice(0)) go()
-    expect(await later).toBe('shop#4')
+    const settle = async () => {
+      while (release.length) {
+        for (const go of release.splice(0)) go()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+    }
+    return {
+      reader,
+      state,
+      settle,
+      later: (ms: number) => (clock += ms),
+      write: (text: string) => (says = text),
+    }
+  }
+
+  test('what was read answers at once; once stale, it is read again behind it and the change announced', async () => {
+    const { reader, state, settle, later, write } = reading()
+    const first = reader.read('/shop')
+    await settle()
+    expect((await first).display).toBe('clean')
+
+    write('edited')
+    expect((await reader.read('/shop')).display).toBe('clean')
+    expect(state.reads).toBe(1)
+    later(REPOSITORY_FRESH_MS)
+    expect((await reader.read('/shop')).display).toBe('clean')
+    await settle()
+    expect(state).toEqual({ reads: 2, announced: 1 })
+    expect((await reader.read('/shop')).display).toBe('edited')
+
+    // a read that finds nothing new announces nothing
+    later(REPOSITORY_FRESH_MS)
+    await reader.read('/shop')
+    await settle()
+    expect(state).toEqual({ reads: 3, announced: 1 })
+
+    // another folder is never answered with what this one said
+    const other = reader.read('/desk')
+    await settle()
+    expect((await other).root).toBe('/desk')
+  })
+
+  test('changed files are read again, and a reader waits for that read; a burst costs two reads', async () => {
+    const { reader, state, settle, later, write } = reading()
+    // nothing is read for a page that never asked
+    reader.changed()
+    expect(state.reads).toBe(0)
+    const first = reader.read('/shop')
+    await settle()
+    await first
+
+    write('edited')
+    reader.changed()
+    const once = reader.read('/shop')
+    write('edited twice')
+    reader.changed()
+    reader.changed()
+    const twice = reader.read('/shop')
+    expect(state.reads).toBe(2)
+    await settle()
+    // the last read begun after every change
+    expect(state.reads).toBe(3)
+    expect((await once).display).toBe('edited')
+    expect((await twice).display).toBe('edited twice')
+    expect((await reader.read('/shop')).display).toBe('edited twice')
+    expect(state.announced).toBe(2)
+
+    // once that read has landed, what is held answers again, and is read again once stale
+    write('committed')
+    later(REPOSITORY_FRESH_MS)
+    await reader.read('/shop')
+    await settle()
+    expect((await reader.read('/shop')).display).toBe('committed')
   })
 })
 

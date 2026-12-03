@@ -27,13 +27,14 @@ test('each event invalidates its own scope: domain, workspace, chats, or all on 
   expect(studioEventEffects({ type: 'workspace', domains: ['billing'] })).toEqual([
     { type: 'invalidate-workspace' },
   ])
-  // the server says when the Project read holds a new answer; nothing else asks it again
+  // the server says when the Project read or the repository holds a new answer; nothing else
+  // asks them again
   expect(studioEventEffects({ type: 'project' })).toEqual([{ type: 'invalidate-project' }])
+  expect(studioEventEffects({ type: 'repository' })).toEqual([{ type: 'invalidate-repository' }])
   // another folder is read: nothing on the page belongs to it, so the page starts again
   expect(studioEventEffects({ type: 'folder', root: '/work/desk' })).toEqual([{ type: 'reopen' }])
   expect(studioEventEffects({ type: 'comments', domainId: 'billing' })).toEqual([
     { type: 'invalidate-domain', domainId: 'billing' },
-    { type: 'invalidate-repository' },
   ])
   expect(studioEventEffects({ type: 'chats' })).toEqual([{ type: 'invalidate-chats' }])
   expect(
