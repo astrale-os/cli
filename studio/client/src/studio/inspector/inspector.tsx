@@ -234,9 +234,15 @@ function headingOf(
       const fn = behavior?.kind === 'function' ? behavior : undefined
       const kind = fn?.runsAs
       const KindGlyph = GLYPHS[kind ?? 'function']
+      const name = fn?.foreign?.name ?? target.key
       return {
         kicker: [
-          target.owner === undefined ? 'Function' : `Method of ${target.owner}`,
+          // `Comment.delete` already says whose Method it is
+          target.owner === undefined
+            ? 'Function'
+            : name.startsWith(`${target.owner}.`)
+              ? 'Method'
+              : `Method of ${target.owner}`,
           fn?.foreign?.domain,
           kind === undefined
             ? target.abstract
@@ -246,7 +252,7 @@ function headingOf(
         ]
           .filter((each) => each !== undefined)
           .join(' · '),
-        name: fn?.foreign?.name ?? target.key,
+        name,
         mono: true,
         icon: <KindGlyph />,
         ...(fn?.description === undefined ? {} : { description: fn.description }),

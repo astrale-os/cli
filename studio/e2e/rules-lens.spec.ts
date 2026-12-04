@@ -197,6 +197,15 @@ test('the Index lists the rules; selecting one lights every place it applies (U5
   expect(await places(page)).toEqual(rested)
 })
 
+test('a constraint’s page counts its places once, in its Sits on heading', async ({ page }) => {
+  await openRules(page)
+  await indexRail(page).locator('[data-index-row^="constraint."]').first().click()
+  const read = page.locator('[data-rule-page="constraint"]')
+  await expect(read).toBeVisible()
+  await expect(read.getByRole('heading', { name: /^Sits on \d+$/ })).toBeVisible()
+  await expect(read).not.toContainText(/\d+ places?\b/)
+})
+
 test('Policies whose names open alike are one family in the Index, each by what tells it apart', async ({
   page,
 }) => {

@@ -151,6 +151,9 @@ test('selecting a function opens what it runs: its mutation and what that change
   await expect(payment).toContainText('crm.invoice.settle')
   await expect(inspector(page).locator('[data-inspector-reaches]')).toContainText('ledger')
   await expect(inspector(page)).toContainText('actions/invoice.ts:6')
+  // `Invoice.settle` says whose Method it is, its kicker what it runs as: neither is said again
+  await expect(inspector(page).locator('[data-title-kicker]')).toHaveText(/^Method · Action$/i)
+  await expect(inspector(page)).not.toContainText('An action')
 
   // a function is not Structure: that lens says so instead of drawing it
   await page.keyboard.press('1')
@@ -232,7 +235,7 @@ test('a call into another Domain is drawn at rest, and the Method called has a p
   await indexRow(page, CALLED).click()
   const read = inspector(page)
   await expect(read.getByRole('heading', { name: 'Identity.whoami', exact: true })).toBeVisible()
-  await expect(read.locator('[data-title-kicker]')).toHaveText(/Method of Identity · Kernel/i)
+  await expect(read.locator('[data-title-kicker]')).toHaveText(/^Method · Kernel$/i)
   await expect(read.locator('[data-function-domain="kernel.astrale.ai"]')).toContainText('Kernel')
   await expect(read.locator('[data-inspector-function-changes]')).toHaveCount(0)
   await expect(read).toContainText('Called by')
