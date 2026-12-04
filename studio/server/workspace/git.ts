@@ -1,22 +1,69 @@
 /**
  * The one way the Studio asks git: each command through the Studio's runner within
  * `GIT_TIMEOUT_MS`, and one reading of what `git status` prints. A folder git does not know, or a
- * machine without git, reads as no answer: nothing here throws.
+ * machine without git, reads as no answer: nothing here throws, and nothing asks the person.
  */
 import { existsSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { delimiter, dirname, join, relative, resolve } from 'node:path'
 
 import { captureProcess, type CapturedProcess, type ChildRunner } from '../process'
 
 /** How long one git command may take; past it, it answers nothing. */
 const GIT_TIMEOUT_MS = 15_000
 
-/** One git command run in `root`. */
-export const runGit = (
+/** Apple's git, on every Mac: it runs the git of the Command Line Tools or of Xcode. */
+const APPLE_GIT = '/usr/bin/git'
+
+/** What a machine without git answers. */
+const NO_GIT: CapturedProcess = {
+  exitCode: -1,
+  stdout: '',
+  stderr: '',
+  timedOut: false,
+  spawnError: 'no git',
+}
+
+/** Found once, the developer tools stay: no git command asks again. */
+let tools = false
+
+/** One git command run in `root`; none on a Mac whose git is only Apple's installer offer. */
+export async function runGit(
   root: string,
   args: readonly string[],
   run: ChildRunner = captureProcess,
-): Promise<CapturedProcess> => run(['git', '-C', root, ...args], { timeoutMs: GIT_TIMEOUT_MS })
+): Promise<CapturedProcess> {
+  if (!tools) {
+    const found = await developerTools()
+    if (found === false) return NO_GIT
+    tools = found === true
+  }
+  return run(['git', '-C', root, ...args], { timeoutMs: GIT_TIMEOUT_MS })
+}
+
+/**
+ * Whether the git on `path` can answer, where it is Apple's: on a Mac with neither the Command
+ * Line Tools nor Xcode, `/usr/bin/git` answers nothing and opens the system's offer to install
+ * them instead, unasked. Such a Mac has no git. `xcode-select -p` names the developer folder and
+ * never offers anything. Null where git is not Apple's: nothing to ask.
+ */
+export async function developerTools(
+  machine: { platform: string; path: string | undefined; exists: (path: string) => boolean } = {
+    platform: process.platform,
+    path: process.env.PATH,
+    exists: existsSync,
+  },
+  run: ChildRunner = captureProcess,
+): Promise<boolean | null> {
+  if (machine.platform !== 'darwin') return null
+  const git = (machine.path ?? '')
+    .split(delimiter)
+    .filter(Boolean)
+    .map((dir) => join(dir, 'git'))
+    .find(machine.exists)
+  if (git !== APPLE_GIT) return null
+  const folder = await run(['/usr/bin/xcode-select', '-p'], { timeoutMs: GIT_TIMEOUT_MS })
+  return answered(folder) && machine.exists(join(folder.stdout.trim(), 'usr/bin/git'))
+}
 
 /** Whether a git command answered: it ran, in time, and succeeded. */
 export const answered = (result: CapturedProcess): boolean =>
