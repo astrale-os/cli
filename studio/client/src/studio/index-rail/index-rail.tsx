@@ -32,7 +32,7 @@ import { TONE_TEXT } from '../canvas/tones'
 import { DATA_ACCENT, DATA_GLYPH } from '../data/accent'
 import { DomainIcon } from '../domain-icon'
 import { columnsFrom, opColumns, OpMarks } from '../rules/rule-mark'
-import { linesApart, measureIn } from './label-lines'
+import { linesApart, measureIn, sublabelRoom } from './label-lines'
 import { type IndexAreaRow, type IndexItemRow, type IndexRow, indexRows } from './model'
 
 export interface IndexRailProps {
@@ -136,8 +136,9 @@ export function IndexRail({
         (marks > 0
           ? marks * ROW_CHROME.mark + (marks - 1) * ROW_CHROME.markGap + ROW_CHROME.gap
           : 0)
-      // a sublabel gives way to the name
-      const sublabel = row.sublabel ? Math.min(beside(row.sublabel), room * 0.4) : 0
+      const sublabel = row.sublabel
+        ? sublabelRoom(beside(row.sublabel), name(nameOf(row)) + ROW_CHROME.gap, room)
+        : 0
       return {
         name: nameOf(row),
         room: room - (sublabel > 0 ? sublabel + ROW_CHROME.gap : 0),

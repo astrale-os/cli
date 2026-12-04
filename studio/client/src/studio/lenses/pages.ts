@@ -177,6 +177,7 @@ function rowsOf(
     rows.push({
       id: `${id}#reads`,
       label: 'reads',
+      words: true,
       detail: listed(
         things.map((read) => className(read.class)),
         NAMES_SHOWN,
@@ -186,6 +187,7 @@ function rowsOf(
     rows.push({
       id: `${id}#${owner ?? 'functions'}`,
       label: owner ?? 'does',
+      words: true,
       detail: listed(
         calls.map((call) => actionWords(call.name)),
         NAMES_SHOWN,
@@ -196,6 +198,7 @@ function rowsOf(
     rows.push({
       id: `${id}#mutations`,
       label: 'mutations',
+      words: true,
       detail: listed(
         mutations.map((use) => shortId(use.id)),
         NAMES_SHOWN,

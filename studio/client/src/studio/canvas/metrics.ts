@@ -30,6 +30,7 @@ export type FontRole =
   | 'count'
   | 'badge'
   | 'row'
+  | 'rowWords'
   | 'rowDetail'
   | 'linkLabel'
   | 'linkMarks'
@@ -58,6 +59,8 @@ export const FONTS: Record<FontRole, { weight: Weight; size: number; mono?: bool
   count: { weight: 'medium', size: 12 },
   badge: { weight: 'medium', size: 11.5 },
   row: { weight: 'medium', size: 12, mono: true },
+  /** a row whose label is words, not code (`SceneRow.words`) */
+  rowWords: { weight: 'medium', size: 12 },
   rowDetail: { weight: 'regular', size: 11 },
   linkLabel: { weight: 'medium', size: 11.5 },
   linkMarks: { weight: 'regular', size: 10 },
@@ -468,7 +471,7 @@ function rowWidth(row: SceneRow, measure: TextMeasure): number {
   return (
     CARD.padX * 2 +
     (row.icon ? CARD.rowIcon + CARD.rowIconGap : 0) +
-    measure(row.label, 'row') +
+    measure(row.label, row.words ? 'rowWords' : 'row') +
     (row.nameMark ? CARD.rowMarkGap + CARD.rowMark : 0) +
     CARD.gap +
     Math.min(140, measure(row.detail ?? '', 'rowDetail')) +

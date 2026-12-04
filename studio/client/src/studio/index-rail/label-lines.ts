@@ -75,6 +75,23 @@ export function linesApart(
   )
 }
 
+/** The share of its width a sublabel keeps, at the least, when cut to keep a name on one line. */
+const SUBLABEL_KEPT = 2 / 3
+/** The share of a row a sublabel takes, at most, beside a name on more than one line. */
+const SUBLABEL_MOST = 0.4
+
+/**
+ * The width a sublabel `whole` wide takes in a row `room` wide beside a name that takes `named`
+ * on one line. The sublabel gives way to the name: whole where both fit; cut with "…" (its title
+ * says it whole) by up to a third where that keeps the name on one line; else at most 40 % of the
+ * row, and the name breaks onto its lines.
+ */
+export function sublabelRoom(whole: number, named: number, room: number): number {
+  const left = room - named
+  if (left >= whole * SUBLABEL_KEPT) return Math.min(whole, left)
+  return Math.min(whole, room * SUBLABEL_MOST)
+}
+
 let context: CanvasRenderingContext2D | null | undefined
 const cache = new Map<string, number>()
 

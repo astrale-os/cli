@@ -280,6 +280,7 @@ export const BoxView = memo(function BoxView({
             <div
               key={row.id}
               className="scene-box-row"
+              data-words={row.words ? '' : undefined}
               {...(model.memberRows ? memberRowData(row, selectedId, hoveredId, litNodes) : {})}
               {...commentTarget(row.anchor, row.label, row.anchorDomain)}
             >
