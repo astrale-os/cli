@@ -171,7 +171,7 @@ test('a Publication is read-only: no threads, no writes but the reader arrangeme
     expect((await call(versionsOf, rest)).status).toBe(404)
   }
   const anatomy = await (await call(versionsOf, '/anatomy')).json()
-  expect(anatomy).toMatchObject({ overview: { origin: ORIGIN, schemaDir: '' }, views: [], env: [] })
+  expect(anatomy).toEqual({ origin: ORIGIN, views: [], routes: {} })
 })
 
 test('the arrangement is kept on this machine, one record per origin across its versions', async () => {
@@ -228,7 +228,7 @@ test('the API addresses a Publication by its Domain id; a malformed one addresse
   machineHome()
   const anatomy = await dispatch(publishedDomainId(ORIGIN, '0.9.0'), '/anatomy')
   expect(anatomy.status).toBe(200)
-  expect((await anatomy.json()).overview.origin).toBe(ORIGIN)
+  expect((await anatomy.json()).origin).toBe(ORIGIN)
   expect((await dispatch(publishedDomainId(ORIGIN, '0.9.0'), '/publish', post({}))).status).toBe(
     403,
   )

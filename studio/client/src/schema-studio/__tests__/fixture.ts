@@ -86,11 +86,5 @@ export function anatomy(
   views: DomainAnatomy['views'],
   origin = 'local.example.dev',
 ): DomainAnatomy {
-  return {
-    overview: { origin, adapter: 'astrale', requires: [], astraleDeps: {}, schemaDir: 'schema' },
-    views,
-    client: { routes: {}, shell: [], features: [], present: true },
-    env: [],
-    detectedIntegrations: [],
-  }
+  return { origin, views, routes: {} }
 }

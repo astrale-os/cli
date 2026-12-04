@@ -102,8 +102,6 @@ export interface StudioSettings {
   agentAccess: AgentAccess
   /** the starred model for new chats; null ⇒ each harness uses its own default */
   agentModel: AgentModelPreference | null
-  /** folder under the domain root scanned for integrations (default 'integrations') */
-  integrationsDir: string
   /** schema/core extraction subprocess timeout in ms (default 60000) */
   introspectTimeoutMs: number
   /** how often the per-domain instance status refreshes, ms (default 30000) */

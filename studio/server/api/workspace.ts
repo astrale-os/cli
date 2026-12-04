@@ -179,14 +179,7 @@ export async function handleWorkspaceRoute(
     if (req.method === 'POST') {
       const body = await readJsonRecord(req)
       if (body.action !== 'update') return badRequest('unknown settings action')
-      const next = updateStudioSettings(body.settings)
-      // `integrationsDir` is read while composing every domain's anatomy, so a settings
-      // write is news to all of them — not to the one that happened to be on screen.
-      for (const handle of allDomains()) {
-        invalidate(handle.id, 'anatomy')
-        notify({ type: 'anatomy-diff', domainId: handle.id })
-      }
-      return json(next)
+      return json(updateStudioSettings(body.settings))
     }
     return badRequest('GET or POST')
   }

@@ -31,7 +31,6 @@ const PATH = 'settings.json'
 const DEFAULT_SETTINGS: StudioSettings = {
   agentAccess: 'full',
   agentModel: null,
-  integrationsDir: 'integrations',
   introspectTimeoutMs: 60_000,
   instancePollMs: 30000,
   updatesPollMs: 600000,
@@ -49,9 +48,6 @@ function normalizeSettings(input: unknown): Partial<StudioSettings> {
 
   const access = AGENT_ACCESS_LEVELS.find((candidate) => candidate === record.agentAccess)
   if (access) out.agentAccess = access
-
-  const integrationsDir = asString(record.integrationsDir)
-  if (integrationsDir !== undefined) out.integrationsDir = integrationsDir
 
   if ('agentModel' in record) out.agentModel = decodeModelPreference(record.agentModel)
   return out
@@ -71,11 +67,9 @@ function settingProblem(record: JsonRecord): string | undefined {
     const { min, max } = STUDIO_NUMERIC_LIMITS[key]
     return `its ${key} is ${JSON.stringify(record[key])}, not a whole number from ${min} to ${max}`
   }
-  const { agentAccess, agentModel, integrationsDir } = record
+  const { agentAccess, agentModel } = record
   if (agentAccess !== undefined && !AGENT_ACCESS_LEVELS.some((level) => level === agentAccess))
     return `its agentAccess is ${JSON.stringify(agentAccess)}, not one of ${AGENT_ACCESS_LEVELS.join(', ')}`
-  if (integrationsDir !== undefined && typeof integrationsDir !== 'string')
-    return 'its integrationsDir is not text'
   if (agentModel !== undefined && agentModel !== null && decodeModelPreference(agentModel) === null)
     return 'its agentModel names no harness and model'
   return undefined
@@ -95,7 +89,6 @@ const SETTINGS: StateFile<Partial<StudioSettings>> = {
     record: {
       agentAccess: null,
       agentModel: null,
-      integrationsDir: null,
       introspectTimeoutMs: null,
       instancePollMs: null,
       updatesPollMs: null,

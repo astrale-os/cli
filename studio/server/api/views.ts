@@ -20,7 +20,7 @@ async function resolveView(
   const view = anatomy?.views.find((candidate) => candidate.slug === slug)
   if (!view) return { error: notFound() }
   const bundle = await getBundle(id)
-  const origin = bundle?.ir?.domain || anatomy?.overview.origin
+  const origin = bundle?.ir?.domain || anatomy?.origin
   if (!origin) return { error: badRequest('domain origin is unavailable') }
   return { view, origin }
 }
