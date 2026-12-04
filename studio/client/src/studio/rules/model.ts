@@ -198,7 +198,7 @@ function read(source: RulesSource): DomainRules {
   }
 
   const failed = (error: unknown): Unread =>
-    unread(domain.closure ? 'refused' : 'no-closure', messageOf(error))
+    unread(domain.closure ? 'refused' : 'no-closure', { error: messageOf(error) })
   for (const constraint of constraintsOf(root)) {
     const name = constraint.owner
     const target = `class.${name}`
@@ -228,15 +228,9 @@ function read(source: RulesSource): DomainRules {
       target: `policy.${key}`,
       reading:
         policyReadings.get(key) ??
-        (domain.closure
-          ? unread(
-              'unchecked',
-              `No slot, Method or function of ${root.name} checks ${definition.ref.name}, so it has no object to be read over.`,
-            )
-          : unread(
-              'no-closure',
-              `No use of ${root.name} checks ${definition.ref.name} on an object the reader finds without the Schemas ${root.name} depends on.`,
-            )),
+        // No use checks it, or none on an object the reader finds without the Schemas the
+        // root depends on: a Policy is read over the objects its uses check it on.
+        unread(domain.closure ? 'unused' : 'no-closure'),
       sitsOn: checked.get(key) ?? [],
       policies:
         composed.get(key) ??
@@ -256,11 +250,8 @@ function read(source: RulesSource): DomainRules {
         origin: from,
         target: `policy.${key}`,
         reading: defined.has(key)
-          ? unread(
-              'foreign',
-              `${name} is declared by ${from}: its own Domain reads its definition.`,
-            )
-          : unread('missing-policy', `${key} is in no Schema of the Bundle.`),
+          ? unread('foreign', { subject: from })
+          : unread('missing-policy', { subject: key }),
         sitsOn: checked.get(key) ?? [],
         policies: composed.get(key) ?? [],
         partOf: partOf.get(key) ?? [],
@@ -387,7 +378,8 @@ export function sitesOn(rules: DomainRules, target: string): RuleSite[] {
  * The call rule of a Method (`class.X.method.m`, or `edge.X.method.m`) or a function
  * (`function.f`). An authorized callable without a read use is returned unread: why the Domain
  * has no reading; an imported Class's Method, whose rule its own Domain reads (`foreign`); an
- * abstract contract, whose implementations declare its Policy, or any other (`not-enumerated`).
+ * abstract contract, whose implementations declare its Policy (`contract`), or any other
+ * (`not-enumerated`).
  * One open to anyone or to any signed-in caller has no rule (`undefined`).
  */
 export function callRuleOf(
@@ -414,19 +406,8 @@ export function callRuleOf(
     reading:
       rules.unread ??
       (owner?.origin !== undefined && owner.origin !== rules.origin
-        ? unread(
-            'foreign',
-            `${owner.name} is declared by ${owner.origin}: its own Domain reads its rules.`,
-          )
-        : contract
-          ? unread(
-              'not-enumerated',
-              'An abstract contract: each implementation declares its own Policy.',
-            )
-          : unread(
-              'not-enumerated',
-              'The canonical Schema holds no authorized use for this callable, so the reader has no rule for it.',
-            )),
+        ? unread('foreign', { subject: owner.origin })
+        : unread(contract ? 'contract' : 'not-enumerated')),
     policies: [],
   }
 }

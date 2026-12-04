@@ -56,9 +56,7 @@ describe('the Domains a Structure canvas offers', () => {
     const choices = domainChoices(homeDepending(), readable, { [SHELL]: 'whole' }, nothing)
     const shell = choices.find((choice) => choice.origin === SHELL)!
     expect(shell.drawn).toBe('reached')
-    expect(shell.noWhole).toBe(
-      'Only the Classes Home reaches are known here: the Studio cannot read its own Schema.',
-    )
+    expect(shell.noWhole).toBe('Only what Home uses is shown here.')
     // the Kernel, held outside the Workspace, can be
     expect(choices.find((choice) => choice.origin === KERNEL)!.noWhole).toBeUndefined()
     expect(wholeDomainIds(choices, readable)).toEqual([])
@@ -76,7 +74,7 @@ describe('the Domains a Structure canvas offers', () => {
     expect(read.find((choice) => choice.origin === PEER)!.reading).toBeUndefined()
     const failed = domainChoices(homeBundle(), readable, shares, nothing, new Set([PEER]))
     expect(failed.find((choice) => choice.origin === PEER)!.note).toBe(
-      'Its Schema could not be read: it is drawn as reached meanwhile.',
+      'Schema unavailable: only what’s used is shown.',
     )
   })
 

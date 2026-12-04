@@ -241,7 +241,7 @@ describe('a View whose pages are read', () => {
 
   test('a link the reading could not follow is said on its page’s card', () => {
     expect(node(scene, P('/appointments/:id')).badges).toEqual([
-      expect.objectContaining({ label: '1 link not read', tone: 'warning' }),
+      expect.objectContaining({ label: '1 link not shown', tone: 'warning' }),
     ])
     expect(node(scene, P('/book')).badges).toEqual([])
   })
@@ -299,7 +299,7 @@ describe('Views the reading has no pages of', () => {
     )
     expect(scene.nodes.map((each) => [each.id, each.badges?.map((badge) => badge.label)])).toEqual([
       ['view.ghost', ['single-page app', 'no code found']],
-      ['view.broken', ['single-page app', 'code not read']],
+      ['view.broken', ['single-page app', 'code not shown']],
     ])
     expect(node(scene, 'view.broken').badges?.at(-1)?.title).toBe(
       'Its entry module could not be found.',
@@ -353,7 +353,7 @@ describe('several Views', () => {
 
   test('a route the reading could not name is counted, per View', () => {
     expect(scene.folded).toEqual([
-      { label: 'Routes of kiosk not read', count: 1, reason: 'their path is computed' },
+      { label: 'Routes of kiosk not shown', count: 1, reason: 'path computed in code' },
     ])
   })
 

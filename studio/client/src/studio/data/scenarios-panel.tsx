@@ -664,9 +664,6 @@ function Declared({
         tally={[...new Set(declared.changes.map((change) => change.verb))]}
         hint="declared, not applied"
       >
-        {declared.changes.length === 0 && declared.gaps.length > 0 && (
-          <Meta>The reading of {fn} names no write it can tell.</Meta>
-        )}
         <Effects
           effects={declared.changes.map((change) => declaredRow(change, model, domainId))}
           gaps={declared.gaps}

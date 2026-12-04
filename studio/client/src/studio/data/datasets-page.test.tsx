@@ -83,7 +83,7 @@ test('each Dataset is a card: its title, module, what it holds and how it stands
   expect(admitted).toContain('Help desk')
   expect(admitted).toContain('Two people and the ticket one of them raised.')
   expect(admitted).toContain('data-action="open-dataset"')
-  expect(admitted).toContain('Admitted against this Schema.')
+  expect(admitted).toContain('Matches this Schema')
   expect(admitted).not.toContain('01234567')
   const holdings = /data-dataset-holdings=""[^>]*>(.*?)<\/p>/
     .exec(admitted)![1]!
@@ -92,7 +92,7 @@ test('each Dataset is a card: its title, module, what it holds and how it stands
 
   const other = listed.get(stale.path)!
   expect(other).toContain('data-standing="other-revision"')
-  expect(other).toContain('Admitted against another Schema revision')
+  expect(other).toContain('From an earlier Schema: updates soon')
 })
 
 test('a Dataset that could not be read keeps its card, says why, and still opens', () => {
@@ -104,7 +104,7 @@ test('a Dataset that could not be read keeps its card, says why, and still opens
   expect(unreadable).toContain('data-standing="unreadable"')
   // named by its module, since it has no title to show
   expect(unreadable).toContain('>broken</button>')
-  expect(unreadable).toContain('Could not be read, so it holds no Node to draw.')
+  expect(unreadable).toContain('Failed to load. Open it to see why.')
   expect(unreadable).toContain('<pre data-dataset-reason=""')
   expect(unreadable).toContain('Dataset edge source nobody is not a Node of this Dataset.')
   expect(unreadable).toContain('data-action="open-dataset"')

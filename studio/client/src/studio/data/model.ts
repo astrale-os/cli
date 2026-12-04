@@ -141,11 +141,12 @@ export function datasetLabel(entry: StudioDataset | StudioDatasetFailure): strin
   return entry.status === 'ready' ? entry.title?.trim() || entry.id : moduleName(entry.path)
 }
 
-/** How a dataset stands against the Schema shown, in a sentence: admitted against it, or another revision. */
+/**
+ * How a dataset stands against the Schema shown, in a few words: admitted against it, or against
+ * another revision, and so extracted again once the Schema settles.
+ */
 export function admittedSentence(dataset: StudioDataset): string {
-  return dataset.schemaMatch
-    ? 'Admitted against this Schema.'
-    : 'Admitted against another Schema revision: it is read again once the Schema settles.'
+  return dataset.schemaMatch ? 'Matches this Schema' : 'From an earlier Schema: updates soon'
 }
 
 /** The dataset at `path` as its label names it: by its entry once it is read, else by its module. */

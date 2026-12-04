@@ -29,13 +29,13 @@ export const VIEW_KIND: Record<ViewModel['kind'], string | undefined> = {
 /** What a View the Schema declares and no code serves reaches: nothing. */
 const NO_CODE_REACH: ViewReach = {
   status: 'none',
-  reason: 'The Studio found no code serving this View in the Domain’s sources.',
+  reason: 'No code found for this View.',
 }
 
 /** What a Publication's View reaches, as far as its bundle says: no code comes with it. */
 const PUBLISHED_REACH: ViewReach = {
   status: 'none',
-  reason: 'A published bundle holds its Schema alone: no View code comes with it.',
+  reason: 'Source not published.',
 }
 
 /** One View as the lens and the Inspector read it. */
@@ -125,8 +125,8 @@ export function openBlocker(
   instances: readonly InstanceInfo[] | undefined,
   ownerWarning: string | null,
 ): string | undefined {
-  if (view.published) return 'A published bundle holds no View code, so it cannot open here.'
-  if (instances === undefined) return 'Reading the instances…'
+  if (view.published) return 'Source not published, so it can’t open here.'
+  if (instances === undefined) return 'Loading instances…'
   if (!instances.some((instance) => instance.active))
     return 'Choose an instance you own to open it.'
   return ownerWarning ?? undefined

@@ -58,7 +58,7 @@ export function verdictView(verdict: Verdict, origin: string): VerdictView {
             ? 'the Domain that declares it'
             : by.kind === 'contract'
               ? `its contract (${by.auth})`
-              : 'no rule the reader can decide'
+              : 'a rule Studio can’t show'
   return {
     id: verdict.id,
     outcome: verdict.outcome,

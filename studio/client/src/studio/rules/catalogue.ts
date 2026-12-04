@@ -36,7 +36,10 @@ export type RulesSource = Pick<
   'domainId' | 'schemaMode' | 'schemaRoot' | 'schemaClosure'
 >
 
-/** Why a rule, or every rule of a Domain, has no reading. */
+/**
+ * Why a rule, or every rule of a Domain, has no reading. What the Studio shows for each is
+ * `ruleState`'s (`../states`): a few words, never the reasoning.
+ */
 export type UnreadReason =
   /** The Studio holds no canonical Schema the installed SDK admitted for the Domain. */
   | 'not-admitted'
@@ -44,28 +47,38 @@ export type UnreadReason =
   | 'no-closure'
   /** A Policy the rule checks is in no Schema of the Bundle. */
   | 'missing-policy'
-  /** The reader cannot read the rule: the detail is its own message. */
+  /** The reader cannot read the rule: its message is the `error`. */
   | 'refused'
-  /** The Rules language has no form for a declaration the Schema makes. */
-  | 'not-expressible'
+  /** A Property written only when its Node or Edge is created: an invariant reads one graph. */
+  | 'at-creation'
+  /** A Property written while it has no value and never unset: an invariant reads one graph. */
+  | 'set-once'
+  /** A Property the Kernel sets on each create or update: a write's effect, no invariant. */
+  | 'automatic'
+  /** A key tuple that names an Edge slug, which the Rules language does not read. */
+  | 'slug-key'
   /** A Policy of the root that no use checks: the reader reads a Policy over the objects a use checks it on. */
-  | 'unchecked'
-  /** A Policy another Domain declares: the catalogue of that Domain reads its definition. */
+  | 'unused'
+  /** Another Domain's Policy or callable: that Domain's catalogue reads it. */
   | 'foreign'
+  /** An abstract contract's call rule: each implementation declares its own Policy. */
+  | 'contract'
   /** A use the reader enumerates no rule for. */
   | 'not-enumerated'
 
 export interface Unread {
   readonly status: 'unread'
   readonly reason: UnreadReason
-  readonly detail: string
+  /** What the reason names, where its words say it: a Policy's name, a Domain's origin. */
+  readonly subject?: string
+  /** The reader's own message, for whoever debugs the Studio: kept out of what it shows. */
+  readonly error?: string
 }
 
-export const unread = (reason: UnreadReason, detail: string): Unread => ({
-  status: 'unread',
-  reason,
-  detail,
-})
+export const unread = (
+  reason: UnreadReason,
+  about: { subject?: string; error?: string } = {},
+): Unread => ({ status: 'unread', reason, ...about })
 
 /** One Policy use of the root, in the Bundle's order: its rule, or why it has none. */
 export interface PolicyUseReading {
@@ -115,18 +128,10 @@ export function bundleOf(source: RulesSource): Bundle | undefined {
 
 function read(source: RulesSource): DomainCatalogue | Unread {
   const bundle = bundleOf(source)
-  if (bundle === undefined)
-    return unread(
-      'not-admitted',
-      source.schemaMode === 'canonical-admitted'
-        ? 'The Studio sent no canonical Schema with this Domain, so there is none to read its rules from.'
-        : source.schemaMode === 'canonical-preview'
-          ? 'The installed SDK did not admit this Schema: a preview is drawn, but its rules are read only from an admitted Schema.'
-          : 'The Studio could not extract a canonical Schema for this Domain, so there is none to read its rules from.',
-    )
+  if (bundle === undefined) return unread('not-admitted')
   const closure = source.schemaClosure !== undefined
   const failed = (error: unknown): Unread =>
-    unread(closure ? 'refused' : 'no-closure', messageOf(error))
+    unread(closure ? 'refused' : 'no-closure', { error: messageOf(error) })
   let documents: PolicyDocument[]
   let schema: Catalogue['words']['schema']
   let icons: { readonly iconography: Iconography; readonly glyphs: GlyphSet }
@@ -155,7 +160,7 @@ function read(source: RulesSource): DomainCatalogue | Unread {
       read.push({
         id,
         document,
-        failure: unread('missing-policy', `${missing} is in no Schema of the Bundle.`),
+        failure: unread('missing-policy', { subject: missing }),
       })
       continue
     }

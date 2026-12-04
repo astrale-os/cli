@@ -130,7 +130,7 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
   }
   await lensButton(page, 'behavior').click()
   await expect(page.locator('[data-publication-notice="behavior"]')).toContainText(
-    'a published bundle does not hold: the map draws what each declaration names, and none of its effects.',
+    'Source not published: functions show what they declare, not what they do.',
   )
   await lensButton(page, 'structure').click()
 

@@ -38,6 +38,8 @@ import type {
 import type { ClassLink } from './structure'
 
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
+import { StateChip } from '../state-chip'
+import { cantTell, ONLY_IN_USE, SOURCE_NOT_PUBLISHED } from '../states'
 import { arrangeWrites, saidByFields, writesByClass } from './behavior'
 import {
   EffectSaid,
@@ -105,12 +107,7 @@ function ReadThere({ foreign }: { foreign: NonNullable<FunctionBehavior['foreign
   )
   return (
     <Fact label="Declared by">
-      <span data-function-domain={foreign.origin}>
-        {foreign.domain}
-        <span className="text-muted-foreground">
-          : what it writes and reads is that Domain’s to say.
-        </span>
-      </span>
+      <span data-function-domain={foreign.origin}>{foreign.domain}</span>
       {there && (
         <button
           type="button"
@@ -186,8 +183,6 @@ function CallableList({
 }
 
 /** A source location: `file:line`, quiet and selectable. */
-/** Where a Publication's behavior would be read: what its bundle does not hold. */
-const NO_HANDLERS = 'A published bundle holds no handler sources'
 
 const where = (file: string, line?: number) => `${file}${line === undefined ? '' : `:${line}`}`
 
@@ -200,7 +195,6 @@ export function ClassBehaviorView({
   behavior: ClassBehavior
   domainId: string
 }) {
-  const name = behavior.name
   return (
     <>
       <Section
@@ -210,10 +204,7 @@ export function ClassBehaviorView({
         data-inspector-changes=""
       >
         {!behavior.handlers ? (
-          <Empty>
-            {NO_HANDLERS}: what changes {withArticle(behavior.relationship ? `${name} link` : name)}{' '}
-            is read from them.
-          </Empty>
+          <StateChip state={SOURCE_NOT_PUBLISHED} />
         ) : behavior.groups.length === 0 ? (
           <Empty>No function writes it.</Empty>
         ) : (
@@ -259,15 +250,13 @@ export function ClassBehaviorView({
               <p>
                 <Definitions items={behavior.unreached} domainId={domainId} />{' '}
                 <span className="text-muted-foreground">
-                  {behavior.unreached.length === 1 ? 'writes' : 'write'} it, but no function’s
-                  handler is read to reach {behavior.unreached.length === 1 ? 'it' : 'them'}.
+                  {behavior.unreached.length === 1 ? 'writes' : 'write'} it, but no function calls{' '}
+                  {behavior.unreached.length === 1 ? 'it' : 'them'}.
                 </span>
               </p>
             )}
             {behavior.untold.length > 0 && (
-              <Disclosure
-                label={`${plural(behavior.untold.length, 'mutation')} name a Class the reading cannot tell: any of them may write it too`}
-              >
+              <Disclosure label={`${plural(behavior.untold.length, 'mutation')} may also write it`}>
                 <p className="text-[13px] leading-relaxed">
                   <Definitions items={behavior.untold} domainId={domainId} />
                 </p>
@@ -454,16 +443,14 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
           ))}
           {lifecycle.untold.length > 0 && (
             <Meta>
-              <Callables items={lifecycle.untold} domainId={domainId} />{' '}
-              {lifecycle.untold.length === 1 ? 'transitions' : 'transition'} it by an event the
-              reading cannot tell.
+              <Callables items={lifecycle.untold} domainId={domainId} /> may also transition it.
             </Meta>
           )}
           {silent > 0 && (
             <Meta>
               {silent === lifecycle.steps.length
-                ? 'No function is read to make any of these steps.'
-                : `No function is read to make the ${plural(silent, 'greyed step')}.`}
+                ? 'No function makes these steps.'
+                : `No function makes the ${plural(silent, 'greyed step')}.`}
             </Meta>
           )}
         </div>
@@ -518,15 +505,15 @@ export function FunctionFacts({
   domainId: string
 }) {
   const handler = !behavior.handlers
-    ? `${NO_HANDLERS}.`
+    ? SOURCE_NOT_PUBLISHED.label
     : behavior.flavor === undefined
       ? behavior.abstract
-        ? 'None: it is a contract, and each Class that implements it declares its own.'
-        : 'None is linked: the Schema declares it, no source implements it yet.'
+        ? 'Set by each implementation'
+        : 'None yet'
       : behavior.unlinked === true
-        ? 'Declared, but its file was not found.'
+        ? 'File not found'
         : behavior.implemented === false
-          ? 'A stub: its handler is still todo().'
+          ? 'Stub: still todo()'
           : undefined
   // the title's kicker already says what it runs as: the handler's own word only when it differs,
   // or when no file follows to fill the row
@@ -641,13 +628,11 @@ export function FunctionBehaviorView({
           data-inspector-function-changes=""
         >
           {behavior.changes.length === 0 ? (
-            <Empty>
-              {!behavior.handlers
-                ? `${NO_HANDLERS}: what it writes, reads and reaches is read from them.`
-                : behavior.flavor === undefined
-                  ? 'Nothing is read: no handler is linked.'
-                  : 'Nothing: its handler reaches no mutation.'}
-            </Empty>
+            !behavior.handlers ? (
+              <StateChip state={SOURCE_NOT_PUBLISHED} />
+            ) : (
+              <Empty>{behavior.flavor === undefined ? 'No handler yet' : 'None'}</Empty>
+            )
           ) : (
             <Writes steps={behavior.changes} domainId={domainId} />
           )}
@@ -786,7 +771,7 @@ function Writes({ steps, domainId }: { steps: readonly DefinitionStep[]; domainI
           />
         </div>
       ) : (
-        steps.every((step) => step.gaps.length === 0) && <Empty>No effect is read.</Empty>
+        steps.every((step) => step.gaps.length === 0) && <Empty>None</Empty>
       )}
       <Gaps steps={steps} />
     </>
@@ -796,7 +781,7 @@ function Writes({ steps, domainId }: { steps: readonly DefinitionStep[]; domainI
 /** What the reading cannot tell of some steps, said once. */
 function Gaps({ steps }: { steps: readonly DefinitionStep[] }) {
   const gaps = [...new Set(steps.flatMap((step) => reasons(step.gaps)))]
-  return gaps.length === 0 ? null : <Meta>Can’t tell: {gaps.join('; ')}</Meta>
+  return gaps.length === 0 ? null : <StateChip state={cantTell(gaps)} />
 }
 
 /** A verb's word at rest, said of the Class the line opens with. */
@@ -1150,7 +1135,7 @@ export function DefinitionBehaviorView({
       )}
       <Section label="Used by" kind="functions" count={behavior.usedBy.length || undefined}>
         {behavior.usedBy.length === 0 ? (
-          <Empty>No function’s handler is read to reach it.</Empty>
+          <Empty>None</Empty>
         ) : (
           <CallableList items={behavior.usedBy} domainId={domainId} />
         )}
@@ -1202,7 +1187,7 @@ export function IntegrationBehaviorView({
         count={behavior.operations.length || undefined}
       >
         {behavior.operations.length === 0 ? (
-          <Empty>Its operations could not be read, and no function is read to reach one.</Empty>
+          <Empty>None found</Empty>
         ) : (
           <div className="divide-y divide-border/60">
             {behavior.operations.map((operation) => (
@@ -1220,7 +1205,7 @@ export function IntegrationBehaviorView({
                 {operation.meaning !== undefined && <Meta>{operation.meaning}</Meta>}
                 <Meta>
                   {operation.users.length === 0 ? (
-                    'No function is read to reach it.'
+                    'Not used'
                   ) : (
                     <>
                       Reached by <Callables items={operation.users} domainId={domainId} />
@@ -1231,16 +1216,11 @@ export function IntegrationBehaviorView({
             ))}
           </div>
         )}
-        {!behavior.declared && behavior.operations.length > 0 && (
-          <Meta>Its declaration was not read: these are the operations its users name.</Meta>
-        )}
+        {!behavior.declared && behavior.operations.length > 0 && <StateChip state={ONLY_IN_USE} />}
       </Section>
       {behavior.untold.length > 0 && (
         <Section label="Can’t tell" kind="untold" count={behavior.untold.length}>
-          <Meta>
-            These functions hand Integrations on where the reading cannot follow, so it cannot tell
-            whether they reach this one.
-          </Meta>
+          <Meta>These may use it too.</Meta>
           <CallableList items={behavior.untold} domainId={domainId} />
         </Section>
       )}

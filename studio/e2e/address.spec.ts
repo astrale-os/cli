@@ -270,7 +270,7 @@ test.describe('the Data level, in Live', () => {
     // each dataset is a card that says how it stands; one the Schema refuses says why
     const card = (path: string) => datasets.locator(`[data-dataset-card="${path}"]`)
     await expect(card(dataset)).toHaveAttribute('data-standing', 'admitted')
-    await expect(card(dataset)).toContainText('Admitted against this Schema')
+    await expect(card(dataset)).toContainText('Matches this Schema')
     await expect(card(dataset).locator('[data-dataset-holdings]')).toContainText('Nodes')
     const broken = card('./tests/datasets/broken.ts')
     await expect(broken).toHaveAttribute('data-standing', 'unreadable')

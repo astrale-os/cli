@@ -341,7 +341,7 @@ function changesOf(
     const ref = effectClass(domain, effect.class)
     const member = resolveClass(bundle, ref)
     if (!member) {
-      gaps.push(`the schema does not resolve ${effect.class}`)
+      gaps.push(`${effect.class} isn’t in the Schema`)
       return []
     }
     return [{ effect, ref, member }]
@@ -496,15 +496,15 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
     const { key, owner, name, member, declared, abstract } = callable
     const link = handlers.get(key)
     const gaps: string[] = []
-    if (!link && !abstract && sourced) gaps.push('no handler was found for it')
-    if (link?.unlinked) gaps.push('its handler file could not be followed')
+    if (!link && !abstract && sourced) gaps.push('no handler found')
+    if (link?.unlinked) gaps.push('handler file not found')
     for (const gap of link?.integrationGaps ?? []) gaps.push(gap.reason)
     const used: string[] = []
     const reads = new Set<string>()
     for (const id of link?.definitions ?? []) {
       const definition = definitions.get(id)
       if (!definition) {
-        gaps.push(`it reaches ${id}, which the reading cannot find`)
+        gaps.push(`it calls ${id}, which wasn’t found`)
         continue
       }
       for (const effect of definition.effects ?? []) {

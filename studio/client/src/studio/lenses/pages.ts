@@ -210,7 +210,7 @@ function rowsOf(
 const untoldBadge = (count: number, what: string, title: string): SceneBadge[] =>
   count === 0
     ? []
-    : [{ label: `${count} ${what}${count === 1 ? '' : 's'} not read`, tone: 'warning', title }]
+    : [{ label: `${count} ${what}${count === 1 ? '' : 's'} not shown`, tone: 'warning', title }]
 
 /** The columns the canvas reads in: the View and its layouts, then its pages by distance. */
 const COLUMN = { view: 0, first: 1 } as const
@@ -298,7 +298,7 @@ function viewNode(
         ? [
             read!.gaps.length > 0
               ? {
-                  label: 'pages not read',
+                  label: 'pages not shown',
                   tone: 'warning' as const,
                   title: read!.gaps.map((gap) => gap.reason).join('\n'),
                 }
@@ -306,7 +306,7 @@ function viewNode(
                   label: 'one page',
                   tone: 'muted' as const,
                   outline: true,
-                  title: 'Its frontend declares no route the Studio knows: it is read as one page',
+                  title: 'No routes found',
                 },
           ]
         : []),
@@ -316,15 +316,15 @@ function viewNode(
               label: 'declared only',
               tone: 'muted' as const,
               outline: true,
-              title: 'A published bundle holds its Schema alone: no View code comes with it',
+              title: 'Source not published',
             },
           ]
         : reach === undefined || reach.status === 'unread'
           ? [
               {
-                label: 'code not read',
+                label: 'code not shown',
                 tone: 'warning' as const,
-                title: reach?.reason ?? 'The Studio does not read this View’s code.',
+                title: reach?.reason ?? 'Studio can’t show this View’s code yet.',
               },
             ]
           : reach.status === 'none'
@@ -466,9 +466,9 @@ export function projectViews(
       })
     if (read.gaps.length > 0)
       folded.push({
-        label: framed ? `Routes of ${view.slug} not read` : 'Routes not read',
+        label: framed ? `Routes of ${view.slug} not shown` : 'Routes not shown',
         count: read.gaps.length,
-        reason: 'their path is computed',
+        reason: 'path computed in code',
       })
   }
   // The pages no link read leads to stand last, apart from every journey.

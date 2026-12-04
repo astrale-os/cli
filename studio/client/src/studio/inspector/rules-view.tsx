@@ -18,6 +18,8 @@ import { markOf } from '../rules/admission'
 import { callRuleOf, type DomainRules } from '../rules/model'
 import { Admission } from '../rules/rule-mark'
 import { CallRule, RuleSites } from '../rules/rule-view'
+import { StateChip } from '../state-chip'
+import { fromDomain } from '../states'
 import { CallableName, Empty, Fact, Fold, Section } from './parts'
 import { ruleTargetOf } from './switches'
 import { type InspectorTarget, targetOf } from './target'
@@ -73,7 +75,7 @@ export function RulesView({
           {target.origin === undefined ? (
             <CallerRule rules={rules} target={target} />
           ) : (
-            <Empty>Who may call it is its own Domain’s to say: it is read there.</Empty>
+            <StateChip state={fromDomain(target.origin)} />
           )}
         </Section>
       )
@@ -91,10 +93,10 @@ export function RulesView({
           data-inspector-reach=""
         >
           {callers.length === 0 ? (
-            <Empty>No rule of its own.</Empty>
+            <Empty>No rules</Empty>
           ) : (
             <>
-              <Empty>No rule of its own: each function that reaches it decides.</Empty>
+              <Empty>Decided by the functions below</Empty>
               <Fold
                 items={callers}
                 limit={3}

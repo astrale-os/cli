@@ -17,6 +17,8 @@ import { Disclosure, Empty, Joined, Link, Meta, Section } from '../inspector/par
 import { extendersWords } from '../inspector/words'
 import { Staged } from '../stage/staged'
 import { RuleStage } from '../stage/walk-stage'
+import { StateChip } from '../state-chip'
+import { fromDomain, ruleState } from '../states'
 import { admissionLabel, markOf } from './admission'
 import {
   callRuleOf,
@@ -29,7 +31,6 @@ import {
   ruleView,
   sitesOn,
   type Unread,
-  type UnreadReason,
 } from './model'
 import { RuleMark } from './rule-mark'
 import './rules.css'
@@ -62,24 +63,15 @@ export function RuleHost({
   )
 }
 
-const UNREAD: Record<UnreadReason, string> = {
-  'not-admitted': 'no admitted Schema',
-  'no-closure': 'its dependencies were not sent',
-  'missing-policy': 'its Policy is not found',
-  refused: 'the reader refused it',
-  'not-expressible': 'no rule form says it',
-  unchecked: 'nothing checks it',
-  foreign: 'it is another Domain’s',
-  'not-enumerated': 'no use is enumerated',
-}
-
-/** Why a rule has no reading: the reason, then the reader's or the model's detail. */
+/** Why a rule has no sentence: its state, in a few words (`ruleState`). */
 export function UnreadNote({ unread, className }: { unread: Unread; className?: string }) {
   return (
-    <div data-rule-unread={unread.reason} className={cn('text-[12px] leading-relaxed', className)}>
-      <span className="font-medium text-warning">Not read: {UNREAD[unread.reason]}.</span>{' '}
-      <span className="text-muted-foreground">{unread.detail}</span>
-    </div>
+    <StateChip
+      state={ruleState(unread)}
+      data-rule-unread={unread.reason}
+      data-rule-error={unread.error}
+      {...(className === undefined ? {} : { className })}
+    />
   )
 }
 
@@ -354,7 +346,7 @@ export function RuleSites({
       </Section>
     )
   const sites = sitesOn(rules, target)
-  const { name, origin } = classOfTarget(target)
+  const { origin } = classOfTarget(target)
   const domain = domainWord(rules.origin)
   const who = sites.filter((site) => site.kind === 'who')
   const what = sites.filter((site) => site.kind === 'what')
@@ -366,9 +358,9 @@ export function RuleSites({
     return (
       <Section label="Rules">
         {origin !== undefined && origin !== rules.origin ? (
-          <Empty>Declared by {domainWord(origin)}: its rules are read there.</Empty>
+          <StateChip state={fromDomain(origin)} />
         ) : (
-          <Empty>No rule sits on {name}.</Empty>
+          <Empty>No rules</Empty>
         )}
       </Section>
     )
@@ -385,7 +377,7 @@ export function RuleSites({
         count={held.count || undefined}
         data-rule-group="what"
       >
-        {held.count > 0 ? held.body : <Empty>The Schema declares no constraint on {name}.</Empty>}
+        {held.count > 0 ? held.body : <Empty>None</Empty>}
       </Section>
     </>
   )
@@ -577,7 +569,7 @@ export function SitsOn({ rules, policy }: { rules: DomainRules; policy: PolicyRu
   return (
     <Section label="Sits on" count={named.length + through.length || undefined}>
       {named.length + through.length === 0 ? (
-        <Empty>No slot, Method or function checks it.</Empty>
+        <Empty>Nowhere</Empty>
       ) : (
         <div data-policy-sits-on="" className="space-y-1.5 text-[13px] leading-relaxed">
           {named.length > 0 && <p>{links(named)}</p>}

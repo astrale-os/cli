@@ -24,6 +24,8 @@ import { callableTargetOf, targetOf } from '../inspector/target'
 import { withArticle } from '../inspector/words'
 import { behaviorModel, type ChangeVerb, VERB_WORDS } from '../lenses/behavior'
 import { lineage, originShort } from '../lenses/structure'
+import { unread } from '../rules/catalogue'
+import { ruleState } from '../states'
 import {
   type Access,
   callablesOf,
@@ -415,7 +417,12 @@ function answerOf(judging: Judging, step: ScenarioStep, depth: Depth): Answer {
   }
   const found = { verdict, facts: lit, ...(declared ? { declared } : {}) }
   if (verdict.outcome === 'unknown')
-    return { standing: 'unknown', answer: "can't tell", reason: verdict.why, ...found }
+    return {
+      standing: 'unknown',
+      answer: "can't tell",
+      reason: verdict.unread ? ruleState(verdict.unread).label : verdict.why,
+      ...found,
+    }
   // What an allowed verdict holds that a reader would not guess is said after the answer.
   const though = verdict.though ? `, ${verdict.though}` : ''
   if (verdict.outcome === step.expect)
@@ -427,8 +434,7 @@ function answerOf(judging: Judging, step: ScenarioStep, depth: Depth): Answer {
   }
 }
 
-const unreadWhy = (judging: Judging) =>
-  judging.unread?.detail ?? 'The Schema could not be read, so no rule can be decided.'
+const unreadWhy = (judging: Judging) => ruleState(judging.unread ?? unread('not-admitted')).label
 
 /** The standing of a Scenario in words: `5 of 6 as expected · 1 can't tell`. */
 export function standingWords(counts: StandingCounts): string {

@@ -118,9 +118,9 @@ describe('opening a View', () => {
 
   test('says, in one sentence, why it cannot', () => {
     expect(openBlocker({ published: true }, [instance({})], null)).toBe(
-      'A published bundle holds no View code, so it cannot open here.',
+      'Source not published, so it can’t open here.',
     )
-    expect(openBlocker({ published: false }, undefined, null)).toBe('Reading the instances…')
+    expect(openBlocker({ published: false }, undefined, null)).toBe('Loading instances…')
     expect(openBlocker({ published: false }, [], null)).toBe(
       'Choose an instance you own to open it.',
     )

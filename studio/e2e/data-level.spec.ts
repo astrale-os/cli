@@ -204,7 +204,7 @@ test('a dataset its Schema refuses is listed, and opening it says where and why'
   const failed = page.getByTestId('data-level-failed')
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'failed')
   await expect(failed.getByRole('heading', { name: 'broken' })).toBeVisible()
-  await expect(failed).toContainText('This dataset could not be read')
+  await expect(failed).toContainText('This dataset failed to load')
   await expect(page.getByTestId('data-level-failed-path')).toHaveText('./tests/datasets/broken.ts')
   await expect(page.getByTestId('data-level-failed-reason')).toHaveText(
     'Dataset edge source nobody is not a Node of this Dataset.',
@@ -243,7 +243,7 @@ test('a dataset that stops loading while open says where and why, and comes back
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'failed')
   // the same dataset, by its module: the reader stays where it was
   await expect(failed.getByRole('heading', { name: 'support-desk' })).toBeVisible()
-  await expect(failed).toContainText('This dataset could not be read')
+  await expect(failed).toContainText('This dataset failed to load')
   await expect(page.getByTestId('data-level-failed-path')).toHaveText(
     './tests/datasets/support-desk.ts',
   )

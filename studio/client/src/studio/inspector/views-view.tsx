@@ -37,6 +37,14 @@ import {
   viewsOf,
   viewsReaching,
 } from '../lenses/views'
+import { StateChip } from '../state-chip'
+import {
+  EFFECTS_NOT_SHOWN,
+  NOT_SHOWN,
+  onePage,
+  routesNotShown,
+  SOURCE_NOT_PUBLISHED,
+} from '../states'
 import { Untold } from './behavior-view'
 import {
   CallableName,
@@ -122,9 +130,7 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
           kind
         ) : (
           <span className="text-muted-foreground">
-            {view.published
-              ? 'Not known: a published bundle holds no View code.'
-              : 'Not known: no code serving it was found in the Domain’s sources.'}
+            {view.published ? SOURCE_NOT_PUBLISHED.label : 'Code not found'}
           </span>
         )}
       </Fact>
@@ -169,7 +175,7 @@ function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
   const instances = useInstances()
   const list = instances.data?.instances
   const blocker = instances.isError
-    ? 'The instances could not be read, so no View can open.'
+    ? 'Couldn’t load instances.'
     : openBlocker(view, list, list === undefined ? null : activeInstanceWarning(list))
   return (
     <div className="space-y-1.5" data-inspector-open="">
@@ -211,15 +217,13 @@ function Reaches({ bundle, view }: { bundle: StudioSchemaBundle; view: ViewFacts
   if (view.published)
     return (
       <Section label="Reaches" kind="calls" data-inspector-reach="published">
-        <Empty>
-          A published bundle holds no View code: what it calls and reads cannot be read.
-        </Empty>
+        <StateChip state={SOURCE_NOT_PUBLISHED} />
       </Section>
     )
   if (reach === undefined)
     return (
       <Section label="Reaches" kind="calls" data-inspector-reach="unread">
-        <Empty>The Studio does not read what this View’s code calls and reads.</Empty>
+        <StateChip state={NOT_SHOWN} />
       </Section>
     )
   if (reach.status === 'none')
@@ -231,7 +235,7 @@ function Reaches({ bundle, view }: { bundle: StudioSchemaBundle; view: ViewFacts
   if (reach.status === 'unread')
     return (
       <Section label="Reaches" kind="calls" data-inspector-reach="unread">
-        <Empty>{reach.reason}</Empty>
+        <StateChip state={{ ...NOT_SHOWN, hint: reach.reason }} />
         {reach.file !== undefined && (
           <span className="block [overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
             {where(reach.file, reach.line)}
@@ -282,10 +286,10 @@ function ReachRead({ bundle, reach }: { bundle: StudioSchemaBundle; reach: ViewR
       <ReachFacts bundle={bundle} facts={reach} />
       {reach.ownDefinitions.length > 0 && (
         <Section label="Its own definitions" count={reach.ownDefinitions.length}>
-          <Empty>
-            Declared in the View’s code, so the Studio does not read their effects:{' '}
-            {reach.ownDefinitions.map((definition) => definition.id).join(', ')}.
-          </Empty>
+          <p className="text-[13px] leading-relaxed">
+            {reach.ownDefinitions.map((definition) => definition.id).join(', ')}
+          </p>
+          <StateChip state={EFFECTS_NOT_SHOWN} />
         </Section>
       )}
       {reach.gaps.length > 0 && <Untold gaps={reach.gaps} />}
@@ -451,21 +455,15 @@ function Pages({ view, domainId }: { view: ViewFacts; domainId: string }) {
   if (read.router === 'none')
     return (
       <Section label="Pages" kind="views" data-inspector-view-pages="none">
-        <Empty>
-          {read.gaps.length > 0
-            ? `It is read as one page: ${read.gaps.map((gap) => gap.reason).join('; ')}.`
-            : 'Its frontend declares no route the Studio knows: it is read as one page, whatever it shows.'}
-        </Empty>
+        <StateChip
+          state={onePage(read.gaps.length > 0 ? read.gaps.map((gap) => gap.reason) : undefined)}
+        />
       </Section>
     )
   const pages = countPages(read)
   return (
     <Section label="Pages" kind="views" count={pages} data-inspector-view-pages={read.router}>
-      {read.gaps.length > 0 && (
-        <Meta>
-          {`${read.gaps.length} ${read.gaps.length === 1 ? 'route is' : 'routes are'} not read: ${read.gaps.length === 1 ? 'its path is' : 'their paths are'} computed.`}
-        </Meta>
-      )}
+      {read.gaps.length > 0 && <StateChip state={routesNotShown(read.gaps.length)} />}
       <Fold
         items={read.pages}
         limit={12}
@@ -543,10 +541,7 @@ export function PageDetail({
           <div className="-mt-3 space-y-1.5" data-inspector-page-facts="">
             {whole ? (
               <Fact label="Pages">
-                <span className="text-muted-foreground">
-                  Its frontend declares no route the Studio knows: this is the whole View, read as
-                  one page.
-                </span>
+                <StateChip state={onePage()} />
               </Fact>
             ) : page.layout ? (
               <Fact label="Frames">
@@ -643,11 +638,7 @@ export function PageDetail({
           )}
           {page.calls.length + page.reads.length + page.definitions.length === 0 ? (
             <Section label="Reaches" kind="calls">
-              <Empty>
-                {page.layout
-                  ? 'Its own code calls and reads nothing of the Domain.'
-                  : 'The code it renders calls and reads nothing of the Domain.'}
-              </Empty>
+              <Empty>None</Empty>
             </Section>
           ) : (
             <ReachFacts bundle={bundle} facts={page} />
@@ -681,27 +672,20 @@ export function ViewsBody({
     return (
       <Section label="Views" kind="views">
         <Empty>
-          {published
-            ? 'The published Schema declares no View.'
-            : 'This Domain declares no View: nothing here is shown to people.'}
+          {published ? 'The published Schema declares no View.' : 'This Domain declares no View.'}
         </Empty>
       </Section>
     )
   if (published)
     return (
       <Section label="Views" kind="views">
-        <Empty>
-          A published bundle holds no View code: which of its Views reach {name} cannot be read.
-        </Empty>
+        <StateChip state={SOURCE_NOT_PUBLISHED} />
       </Section>
     )
   if (what === undefined)
     return (
       <Section label="Views" kind="views">
-        <Empty>
-          A View reaches the Domain through its functions and definitions, never an Integration
-          directly.
-        </Empty>
+        <Empty>Not used directly by Views</Empty>
       </Section>
     )
   const { reaching, untold } = viewsReaching(views, what, domain)
@@ -731,13 +715,12 @@ export function ViewsBody({
       ) : untold.length === 0 ? (
         <Empty>No View’s code reaches {name}.</Empty>
       ) : null}
-      {untold.length > 0 && (
-        <Meta>
-          {untold.length === views.length
-            ? `What each View’s code reaches is not read, so which of them reach ${name} is not known.`
-            : `The code of ${untold.map((view) => view.slug).join(', ')} could not be read in full: ${untold.length === 1 ? 'it' : 'they'} may reach ${name} too.`}
-        </Meta>
-      )}
+      {untold.length > 0 &&
+        (untold.length === views.length ? (
+          <StateChip state={NOT_SHOWN} />
+        ) : (
+          <Meta>{`${untold.map((view) => view.slug).join(', ')} may also use it.`}</Meta>
+        ))}
     </Section>
   )
 }

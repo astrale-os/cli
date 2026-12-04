@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils'
 import type { ClassLink, Phrase } from './structure'
 
 import { TONE_TEXT } from '../canvas/tones'
+import { StateChip } from '../state-chip'
+import { cantTell } from '../states'
 import {
   type ChangeVerb,
   conditionWords,
@@ -48,7 +50,7 @@ export function Effects({
   effects,
   gaps,
   domainId,
-  empty = 'No effect is read.',
+  empty = 'None',
   limit,
   more = (count) => `${count} more`,
 }: {
@@ -104,7 +106,7 @@ export function Effects({
       ) : gaps.length === 0 ? (
         <Meta>{empty}</Meta>
       ) : null}
-      {gaps.length > 0 && <Meta>Can’t tell: {gaps.join('; ')}</Meta>}
+      {gaps.length > 0 && <StateChip state={cantTell(gaps)} />}
     </>
   )
 }
@@ -113,17 +115,15 @@ export function Effects({
 export const MEETS_WORDS = {
   refused: {
     lead: 'refused while it has',
-    title:
-      'These links restrict: deleting the Node is refused while it has one, and nothing the mutation does deletes them.',
+    title: 'Deleting the Node fails while one of these links remains.',
   },
   untold: {
     lead: 'can’t tell whether it unlinks',
-    title:
-      'These links restrict, and the reading cannot follow all the mutation does: the deletion is refused while one stands.',
+    title: 'Deleting the Node fails if one of these links remains.',
   },
   detached: {
     lead: 'detaches',
-    title: 'These links detach: the Kernel deletes them with the Node.',
+    title: 'Deleted along with the Node.',
   },
 } as const
 
@@ -136,14 +136,12 @@ export const UNLINKS_WORDS = {
   restrict: {
     lead: 'it first from',
     said: 'that would refuse the delete',
-    title:
-      'These links restrict: the Kernel refuses to delete a Node that still has one, unless the same change deletes it. The mutation deletes them itself, so they do not stop the deletion.',
+    title: 'These would block the delete, so the mutation removes them first.',
   },
   detach: {
     lead: 'it from',
     said: 'that would detach anyway',
-    title:
-      'These links detach: the Kernel would delete them with the Node. The mutation deletes them itself.',
+    title: 'These would go with the Node anyway; the mutation removes them itself.',
   },
 } as const
 

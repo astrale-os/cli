@@ -189,7 +189,7 @@ test.describe('a Publication', () => {
   test('reads its declared Views, and says no View code comes with it', async ({ page }) => {
     await page.goto(`/publication/${PAYMENTS}/1.1.0?lens=views`)
     await expect(page.locator('[data-publication-notice="views"]')).toContainText(
-      'A published bundle holds no View code, so none of them opens here.',
+      'Source not published: Views can’t open here.',
       { timeout: 60_000 },
     )
     await expect(page.getByTestId('scene-empty')).toHaveText(
