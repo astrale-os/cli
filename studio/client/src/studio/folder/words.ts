@@ -3,7 +3,7 @@
  * every function takes what the server read and returns words.
  */
 
-import type { ProjectFolder } from '@shared/contracts/repository'
+import type { ProjectFolder } from '@shared/contracts/folder'
 
 /**
  * The browser tab's title: what is read, then the Project. `issues.astrale.ai — shop`; at the

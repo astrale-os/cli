@@ -4,7 +4,7 @@
  * agents' (`FolderFacts`).
  */
 
-import type { ProjectFolder } from '@shared/contracts/repository'
+import type { ProjectFolder } from '@shared/contracts/folder'
 
 import { useMutation } from '@tanstack/react-query'
 import { Check, Copy, FolderOpen, SquareArrowOutUpRight } from 'lucide-react'

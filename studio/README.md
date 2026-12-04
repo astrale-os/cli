@@ -912,7 +912,7 @@ client/src/
 
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
 introspection results), `dependencies.ts` (a Domain's dependency state and its installs), `project.ts` (persisted and Project state), `agent.ts` (the agent
-protocol), `runtime.ts` (runtime configuration, events), `repository.ts` (the Project's folder), `versions.ts` (the Project level:
+protocol), `runtime.ts` (runtime configuration, events), `folder.ts` (the Project's folder), `versions.ts` (the Project level:
 Publications, change reports, compatibility, Publish, registry read limits), `scenarios.ts` and
 `launch.ts` (the embedding contract: token, events, exit status, bootstrap and session).
 Contracts never import server or client code.

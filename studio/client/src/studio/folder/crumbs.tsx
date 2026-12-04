@@ -4,7 +4,7 @@
  * changes; opened, a menu: the folder with copy and reveal, Open Folder…, the folders read lately.
  */
 
-import type { ProjectFolder } from '@shared/contracts/repository'
+import type { ProjectFolder } from '@shared/contracts/folder'
 
 import { AstraleMark } from '@astrale-os/ui/brand'
 import { ChevronsUpDown } from 'lucide-react'

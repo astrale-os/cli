@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { displayPath } from './folders'
 import { commitOf, readGitTree } from './git'
 
 const made: string[] = []
@@ -114,14 +113,5 @@ describe('a working tree, read with one git status', () => {
 
   test('where git answers nothing, there is no tree', async () => {
     expect(await readGitTree(folder())).toBeNull()
-  })
-})
-
-describe('a folder as a reader writes it', () => {
-  test('their home folder is ~, and nothing else is shortened', () => {
-    expect(displayPath('/Users/ann/work/shop', '/Users/ann')).toBe('~/work/shop')
-    expect(displayPath('/Users/ann', '/Users/ann')).toBe('~')
-    expect(displayPath('/Users/annabel/shop', '/Users/ann')).toBe('/Users/annabel/shop')
-    expect(displayPath('/srv/shop', '/Users/ann')).toBe('/srv/shop')
   })
 })

@@ -6,7 +6,7 @@
  * with: the folders opened lately, and Open Folder…. Opening one starts the page again from it.
  */
 
-import type { ProjectFolder } from '@shared/contracts/repository'
+import type { ProjectFolder } from '@shared/contracts/folder'
 import type { StudioEvent } from '@shared/contracts/runtime'
 
 import { useQuery } from '@tanstack/react-query'
@@ -24,7 +24,7 @@ import { startAgainAtProject } from '@/lib/reopen'
 import { useEventStream } from '@/lib/sse'
 
 import { DomainIcon } from '../domain-icon'
-import { PathField, useChooseFolder } from '../repository/repository-facts'
+import { PathField, useChooseFolder } from '../folder/folder-facts'
 import { candidatesOf } from './draft'
 import { domainIconsOf, originOf } from './facts'
 import { StateWord } from './parts'

@@ -1,4 +1,4 @@
-import type { ProjectFolder } from '@shared/contracts/repository'
+import type { ProjectFolder } from '@shared/contracts/folder'
 
 import { describe, expect, test } from 'bun:test'
 

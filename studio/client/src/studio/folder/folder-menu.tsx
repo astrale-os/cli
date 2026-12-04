@@ -4,7 +4,7 @@
  * lately, each one click away. Where the machine offers no dialog, the path is typed.
  */
 
-import type { ProjectFolder } from '@shared/contracts/repository'
+import type { ProjectFolder } from '@shared/contracts/folder'
 
 import { useQuery } from '@tanstack/react-query'
 import { Folder, FolderOpen, LayoutGrid } from 'lucide-react'
@@ -14,7 +14,7 @@ import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
 import { useProjectView } from '../project/store'
-import { PathButtons, PathField, useFolderActions } from './repository-facts'
+import { PathButtons, PathField, useFolderActions } from './folder-facts'
 import { trimPath } from './words'
 
 const ITEM =

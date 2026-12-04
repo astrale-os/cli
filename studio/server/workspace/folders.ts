@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
-import type { FolderPick, ProjectFolder } from '../../shared/contracts/repository'
+import type { FolderPick, ProjectFolder } from '../../shared/contracts/folder'
 
 import { asJsonArray, asJsonRecord, asString, parseJson } from '../json'
 import { captureProcess } from '../process'

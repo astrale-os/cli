@@ -1,7 +1,7 @@
 /**
  * The level breadcrumb: where the Studio reads, one meaning per element. Home opens the Project
  * overview, which names no Domain. The folder crumb names the Project and switches it
- * (`repository/crumbs.tsx`). The Domain crumb switches Domain, read at
+ * (`folder/crumbs.tsx`). The Domain crumb switches Domain, read at
  * the same level (at the Data level, on its Datasets page). A Publication's crumb names its origin
  * and version, read-only. Whether a Domain's code or its data is read is the Domain tabs'
  * (`domain-tabs.tsx`).
@@ -26,10 +26,10 @@ import { anchorData, domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
 import { DomainIcon, useDomainIcon } from '../domain-icon'
+import { FolderCrumb, HomeButton } from '../folder/crumbs'
+import { tabTitle } from '../folder/words'
 import { useProjectView } from '../project/store'
 import { domainName } from '../project/words'
-import { FolderCrumb, HomeButton } from '../repository/crumbs'
-import { tabTitle } from '../repository/words'
 import { type Crowding, FOLDER_CRUMB } from './fold'
 import { PublicationCrumb } from './publication-crumb'
 

@@ -16,6 +16,7 @@ import type {
   HarnessStatus,
 } from '@shared/contracts/agent'
 import type { InstallRun, InstallStart } from '@shared/contracts/dependencies'
+import type { FolderPick, ProjectFolder, ProjectOpen } from '@shared/contracts/folder'
 import type { LaunchState } from '@shared/contracts/launch'
 import type {
   AnchorRef,
@@ -33,7 +34,6 @@ import type {
   ThreadEntry,
   ProjectUiState,
 } from '@shared/contracts/project'
-import type { FolderPick, ProjectFolder, ProjectOpen } from '@shared/contracts/repository'
 import type {
   IntrospectionStatus,
   StudioSettings,
