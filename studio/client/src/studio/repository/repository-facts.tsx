@@ -135,9 +135,45 @@ export function useFolderActions(repository: WorkspaceRepository) {
 }
 
 /** What the system calls showing a folder in its file manager. */
-export function revealLabel(platform = navigator.platform): string {
-  if (/mac/i.test(platform)) return 'Reveal in Finder'
-  return /win/i.test(platform) ? 'Show in File Explorer' : 'Show in the file manager'
+function revealLabel(): string {
+  if (/mac/i.test(navigator.platform)) return 'Reveal in Finder'
+  return /win/i.test(navigator.platform) ? 'Show in File Explorer' : 'Show in the file manager'
+}
+
+/** Beside a folder's path: copy it, or show it in the file manager. */
+export function PathButtons({
+  actions,
+}: {
+  actions: Pick<ReturnType<typeof useFolderActions>, 'copy' | 'copied' | 'reveal'>
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        data-action="copy-path"
+        aria-label="Copy the path"
+        title="Copy the path"
+        onClick={actions.copy}
+        className={ICON_BUTTON}
+      >
+        {actions.copied ? (
+          <Check className="h-3.5 w-3.5 text-success" />
+        ) : (
+          <Copy className="h-3.5 w-3.5" />
+        )}
+      </button>
+      <button
+        type="button"
+        data-action="reveal-folder"
+        aria-label={revealLabel()}
+        title={revealLabel()}
+        onClick={actions.reveal}
+        className={ICON_BUTTON}
+      >
+        <SquareArrowOutUpRight className="h-3.5 w-3.5" />
+      </button>
+    </>
+  )
 }
 
 /** The path a reader types where the machine offers no folder dialog. */
@@ -256,30 +292,7 @@ export function FolderFacts({ repository }: { repository: WorkspaceRepository })
         >
           {trimPath(repository.display, 44)}
         </span>
-        <button
-          type="button"
-          data-action="copy-path"
-          aria-label="Copy the path"
-          title="Copy the path"
-          onClick={actions.copy}
-          className={ICON_BUTTON}
-        >
-          {actions.copied ? (
-            <Check className="h-3.5 w-3.5 text-success" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" />
-          )}
-        </button>
-        <button
-          type="button"
-          data-action="reveal-folder"
-          aria-label={revealLabel()}
-          title={revealLabel()}
-          onClick={actions.reveal}
-          className={ICON_BUTTON}
-        >
-          <SquareArrowOutUpRight className="h-3.5 w-3.5" />
-        </button>
+        <PathButtons actions={actions} />
         <button
           type="button"
           data-action="open-folder"
