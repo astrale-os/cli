@@ -66,13 +66,13 @@ test('an instance the user does not own is listed, greyed with its reason, and c
 test('an active instance the user does not own carries a warning instead of a check', () => {
   const instances = [owned, { ...member, active: true }]
   expect(activeInstanceWarning(instances)).toBe(
-    'You are not the owner of team in Admin (Not owner). Its Views cannot be opened in Studio.',
+    'You do not own team in Admin: Studio cannot open its Views.',
   )
   const html = renderToStaticMarkup(
     <InstanceList instances={instances} switching={null} onPick={() => {}} />,
   )
   expect(html).toContain('role="alert"')
-  expect(html).toContain('You are not the owner of team in Admin')
+  expect(html).toContain('You do not own team in Admin')
   expect(activeInstanceWarning([{ ...owned, active: true }, member])).toBeNull()
 })
 

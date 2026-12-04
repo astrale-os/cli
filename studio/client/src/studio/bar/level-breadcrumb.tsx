@@ -11,6 +11,7 @@ import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { publicationOf } from '@shared/contracts/versions'
 import { isReadOnlyDomainId } from '@shared/contracts/workspace'
+import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronRight, ChevronsUpDown } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 
@@ -18,6 +19,7 @@ import { AnchorButton } from '@/components/anchor'
 import { DomainInstalledChip } from '@/components/instance-domains'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DomainPackageUpdates } from '@/components/updates-badge'
+import { projectQueryOptions } from '@/lib/domain-queries'
 import { useRepository } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef, targetSurface } from '@/lib/targets'
@@ -141,6 +143,8 @@ function DomainCrumb({
 }) {
   const [open, setOpen] = useState(false)
   const icon = useDomainIcon(domain.id)
+  // the list draws each Domain by its icon, which the Project read holds: asked as it opens, once
+  useQuery({ ...projectQueryOptions, enabled: open, staleTime: Number.POSITIVE_INFINITY })
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -179,7 +183,7 @@ function DomainCrumb({
   )
 }
 
-/** A Domain's icon in the list of Domains: its own once its Schema has been read, else the filler. */
+/** A Domain's icon in the list of Domains: its own once the Studio has read it, else the filler. */
 function DomainChoiceIcon({ domainId }: { domainId: string }) {
   const icon = useDomainIcon(domainId)
   return <DomainIcon {...(icon ? { svg: icon } : {})} className="h-4 w-4" />

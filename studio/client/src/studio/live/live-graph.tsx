@@ -536,7 +536,7 @@ function LiveGraphLevel({
     const entries: SceneEntry[] = [
       {
         id: MEASURE,
-        label: 'Measured against its Schema',
+        label: 'Every Class, counted',
         group: 'live.instance',
         tone: 'muted',
         icon: { glyph: 'measure' },
@@ -874,7 +874,7 @@ function GraphBar({
         data-live-bar="measure"
       >
         <Ruler className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="font-medium">Measured against its Schema</span>
+        <span className="font-medium">Every Class, counted</span>
         {measure && measure.missing.size > 0 && (
           <span
             className="flex items-center gap-1 text-[12px] text-warning"

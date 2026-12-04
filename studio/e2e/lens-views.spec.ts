@@ -106,7 +106,7 @@ test('a View opens only on an active instance its user owns', async ({ page }) =
   await page.goto(`${DOMAIN}?lens=views&select=view.overview`)
   await expect(openAction(page)).toBeDisabled({ timeout: 60_000 })
   await expect(openBlocker(page)).toHaveText(
-    'You are not the owner of team in Admin (Not owner). Its Views cannot be opened in Studio.',
+    'You do not own team in Admin: Studio cannot open its Views.',
   )
 
   await page.unrouteAll({ behavior: 'ignoreErrors' })

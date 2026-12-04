@@ -67,9 +67,12 @@ export function Surface({ className, ...props }: React.HTMLAttributes<HTMLDivEle
   return <div className={cn('rounded-lg border bg-card', className)} {...props} />
 }
 
-/** Domain-authored prose, visually distinct from structural labels and values. */
+/**
+ * Domain-authored prose, set apart from structural labels and values by its colour and place,
+ * in the upright face: italics for body copy read as a placeholder.
+ */
 export function DescriptionText({ className, ...props }: React.ComponentPropsWithRef<'p'>) {
-  return <p data-description="" className={cn('italic', className)} {...props} />
+  return <p data-description="" className={className} {...props} />
 }
 
 // ── IconTile: a rounded square holding an icon, tinted by schema role ──

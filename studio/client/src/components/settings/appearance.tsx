@@ -31,19 +31,13 @@ export function AppearanceSettings() {
     <div>
       <SettingsHeading>Appearance</SettingsHeading>
       <div className="divide-y rounded-lg border bg-card">
-        <SettingRow label="Theme" description="Applies to this browser, saved on change.">
+        <SettingRow label="Theme" description="This browser">
           <SettingSelect value={theme} options={THEMES} onValue={setTheme} />
         </SettingRow>
-        <SettingRow
-          label="Lines"
-          description="How this Project's canvases draw the lines between cards: curved, or with right angles. The canvas toolbar switches it too."
-        >
+        <SettingRow label="Lines" description="This Project's canvases">
           <SettingSelect value={edgeStyle} options={EDGE_STYLES} onValue={setEdgeStyle} />
         </SettingRow>
-        <SettingRow
-          label="Chat tabs"
-          description="In a resizable column beside the conversation, or above it with or without each title. Applies to this browser."
-        >
+        <SettingRow label="Chat tabs" description="This browser">
           <SettingSelect value={chatTabsSide} options={CHAT_TABS} onValue={setChatTabsSide} />
         </SettingRow>
       </div>

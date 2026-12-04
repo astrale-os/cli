@@ -27,7 +27,6 @@ import type {
   StudioSchemaBundle,
   ViewPage,
   ViewPages,
-  ViewRouter,
 } from '@shared/contracts/schema'
 
 import { publicationOf } from '@shared/contracts/versions'
@@ -51,14 +50,6 @@ export const VIEWS_OPTIONS: LensOption[] = []
 
 /** How many names a card's row lists before counting the rest. */
 const NAMES_SHOWN = 3
-
-/** How each way of declaring pages is said, after "read from". */
-export const ROUTER_WORDS: Record<ViewRouter, string> = {
-  'tanstack-file': 'its router, a route per file',
-  'tanstack-code': 'its router, routes built in code',
-  'react-router': 'its router',
-  none: 'no route declaration',
-}
 
 /** The selection target of a page: `page.<view>:<its id among the View's pages>`. */
 export const pageId = (slug: string, page: string) => `page.${slug}:${page}`

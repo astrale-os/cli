@@ -13,18 +13,26 @@ import { useQuery } from '@tanstack/react-query'
 import { Blocks, Hexagon } from 'lucide-react'
 import { useMemo } from 'react'
 
-import { bundleQueryOptions } from '@/lib/domain-queries'
+import { bundleQueryOptions, projectQueryOptions } from '@/lib/domain-queries'
 import { cn } from '@/lib/utils'
 
 export { domainIconOf }
 
 /**
- * The icon of the Domain `domainId`, once its Schema has been read: read from what the Studio
- * already holds, never asked for. None for a Domain not read yet, or one that declares none.
+ * The icon of the Domain `domainId`: its compiled Schema's once read, else the one the Project read
+ * found in its sources, which the Studio reads on opening. Read from what the Studio already holds,
+ * never asked for. None for a Domain read nowhere yet, or one that declares none.
  */
 export function useDomainIcon(domainId: string | undefined): string | undefined {
   const { data } = useQuery({ ...bundleQueryOptions(domainId ?? ''), enabled: false })
-  return useMemo(() => (domainId ? domainIconOf(data) : undefined), [data, domainId])
+  const { data: read } = useQuery({ ...projectQueryOptions, enabled: false })
+  return useMemo(() => {
+    if (!domainId) return undefined
+    const local = read?.domains.find((entry) => entry.domainId === domainId)?.local
+    const found =
+      local?.state === 'known' || local?.state === 'stale' ? local.value.icon : undefined
+    return domainIconOf(data) ?? found
+  }, [data, domainId, read])
 }
 
 /** An icon's markup as an image address. */
