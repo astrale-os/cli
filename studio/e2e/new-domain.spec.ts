@@ -3,7 +3,7 @@
  * agent's own composer, centred over the studio, with the name written above it
  * like a title.
  *
- * Nothing here sends: scaffolding shells out to npx and pnpm, which is not
+ * Nothing here sends: scaffolding fetches the scaffolder and runs pnpm, which is not
  * something a browser test should set off. What is pinned is the door — what it
  * opens, what it refuses to send, what it does not carry, and that it closes.
  */

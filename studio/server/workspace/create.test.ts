@@ -42,32 +42,34 @@ test('creation refuses a bad name or a taken folder, scaffolds with no instance,
   const root = mkdtempSync(join(tmpdir(), 'studio-create-'))
   roots.push(root)
   mkdirSync(join(root, 'taken'))
-  // an npx that records its argv and refuses, so nothing is fetched or scaffolded
-  const bin = join(root, '.bin')
-  mkdirSync(bin)
+  // a runtime that records its argv and whether it was asked to be Bun, then refuses, so
+  // nothing is fetched or scaffolded
+  const runtime = join(root, 'bun')
   writeFileSync(
-    join(bin, 'npx'),
-    `#!/bin/sh\nprintf '%s\\n' "$@" > "${join(root, 'argv')}"\necho 'scaffold refused'\nexit 1\n`,
+    runtime,
+    `#!/bin/sh\nprintf '%s\\n' "$BUN_BE_BUN" "$@" > "${join(root, 'argv')}"\necho 'scaffold refused'\nexit 1\n`,
   )
-  chmodSync(join(bin, 'npx'), 0o755)
-  const previous = { root: workspaceRoot(), path: process.env.PATH }
+  chmodSync(runtime, 0o755)
+  const previous = workspaceRoot()
   initWorkspaceRoot(root)
-  process.env.PATH = `${bin}:${previous.path}`
   try {
     for (const name of ['../escape', '.hidden', 'Two words'])
-      expect(await createDomain(name)).toMatchObject({ ok: false, output: '' })
-    expect((await createDomain('taken')).error).toContain('already exists')
+      expect(await createDomain(name, runtime)).toMatchObject({ ok: false, output: '' })
+    expect((await createDomain('taken', runtime)).error).toContain('already exists')
 
-    expect(await createDomain('crm')).toMatchObject({ ok: false, output: 'scaffold refused' })
-    // the shared scaffolder range, non-interactive, naming no instance
+    expect(await createDomain('crm', runtime)).toMatchObject({
+      ok: false,
+      output: 'scaffold refused',
+    })
+    // the Studio's own Bun, the shared scaffolder range, non-interactive, naming no instance
     expect(readFileSync(join(root, 'argv'), 'utf8').trim().split('\n')).toEqual([
-      '--yes',
+      '1',
+      'x',
       SCAFFOLDER,
       'crm',
       '--yes',
     ])
   } finally {
-    initWorkspaceRoot(previous.root)
-    process.env.PATH = previous.path
+    initWorkspaceRoot(previous)
   }
 })

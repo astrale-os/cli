@@ -745,14 +745,14 @@ model without reasoning (Haiku) shows no meter. Left untouched, it runs the leve
 configuration sets; a fork to the other agent carries the level to its nearest rung there.
 
 **New domain**, on the Project page, opens one composer: a name and a first message. Sending runs
-`create-astrale-domain <name> --yes` through `npx` in the Project root (at `SCAFFOLDER_RANGE` in
-the CLI's `src/lib/scaffolder.ts`; the scaffold names no instance), then `pnpm install` in the new
-Domain, stages the attached files into its `.domain-studio/context/docs/`, and opens its first turn
-with the message as the Domain's creation brief. A name alone does not send. A refusal (a taken
-name, an invalid slug) keeps the message and files as typed; a Domain created without its brief
-still opens, with the message in its composer. The name is the slug and, until changed, the origin:
-`crm` scaffolds `crm.example.dev` with a comment marking it a placeholder; a dotted name
-(`crm.acme.dev`) is taken as the origin.
+`create-astrale-domain <name> --yes` through the Studio's own Bun (`bun x`, so no Node is needed) in
+the Project root (at `SCAFFOLDER_RANGE` in the CLI's `src/lib/scaffolder.ts`; the scaffold names no
+instance), then `pnpm install` in the new Domain, stages the attached files into its
+`.domain-studio/context/docs/`, and opens its first turn with the message as the Domain's creation
+brief. A name alone does not send. A refusal (a taken name, an invalid slug) keeps the message and
+files as typed; a Domain created without its brief still opens, with the message in its composer.
+The name is the slug and, until changed, the origin: `crm` scaffolds `crm.example.dev` with a
+comment marking it a placeholder; a dotted name (`crm.acme.dev`) is taken as the origin.
 
 ## Local agent harness
 
