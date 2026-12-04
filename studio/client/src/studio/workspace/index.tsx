@@ -13,6 +13,7 @@ import { KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 
+import { toggled } from '@/lib/set'
 import { useUI } from '@/lib/store'
 import { reportMissing } from '@/lib/use-address'
 
@@ -175,10 +176,7 @@ export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevel
     (group: string) => {
       const frame = shownFrame.current
       if (!isolated && frame && frame.arrangement === arrangement) place(frame.pins)
-      const next = new Set(collapsed)
-      if (next.has(group)) next.delete(group)
-      else next.add(group)
-      collapse([...next], collapsed)
+      collapse([...toggled(collapsed, group)], collapsed)
     },
     [arrangement, collapse, collapsed, isolated, place],
   )

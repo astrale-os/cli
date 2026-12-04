@@ -14,6 +14,7 @@ import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { usePrepareAgentRequest } from '@/lib/chats'
+import { toggled } from '@/lib/set'
 import { useUI } from '@/lib/store'
 
 import type { Pins } from '../../canvas/pins'
@@ -365,14 +366,7 @@ export function AskLevel({ domainId, origin, dataset, bundle }: AskLevelProps) {
           domainId={domainId}
           selected={sceneKey}
           collapsed={indexShut}
-          onToggleGroup={(group) =>
-            setIndexShut((before) => {
-              const next = new Set(before)
-              if (next.has(group)) next.delete(group)
-              else next.add(group)
-              return next
-            })
-          }
+          onToggleGroup={(group) => setIndexShut((before) => toggled(before, group))}
           onSelect={(id) => open(scope, id.startsWith(QUERY) ? id.slice(QUERY.length) : undefined)}
           onClearSelection={() => open(scope, undefined)}
           dataLevel
@@ -431,12 +425,10 @@ export function AskLevel({ domainId, origin, dataset, bundle }: AskLevelProps) {
               onSelect={(id) => select(scope, id)}
               onRevealed={() => {}}
               onToggleGroup={(group) =>
-                setShut((before) => {
-                  const next = new Set(collapsed)
-                  if (next.has(group)) next.delete(group)
-                  else next.add(group)
-                  return { ...before, [sceneKey]: [...next].sort() }
-                })
+                setShut((before) => ({
+                  ...before,
+                  [sceneKey]: [...toggled(collapsed, group)].sort(),
+                }))
               }
               onIsolate={() => {}}
               lens="query"

@@ -40,6 +40,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Skeleton } from '@/components/ui/skeleton'
 import { bundleQueryOptions } from '@/lib/domain-queries'
 import { useBundle } from '@/lib/hooks'
+import { toggled } from '@/lib/set'
 import { cn } from '@/lib/utils'
 
 import type { Pins } from '../canvas/pins'
@@ -661,14 +662,7 @@ function LiveGraphLevel({
         domainId={domainId}
         selected={sceneKey}
         collapsed={indexShut}
-        onToggleGroup={(group) =>
-          setIndexShut((before) => {
-            const next = new Set(before)
-            if (next.has(group)) next.delete(group)
-            else next.add(group)
-            return next
-          })
-        }
+        onToggleGroup={(group) => setIndexShut((before) => toggled(before, group))}
         onSelect={(id) => open(id.startsWith(QUERY) ? id.slice(QUERY.length) : undefined)}
         onClearSelection={() => open(undefined)}
         dataLevel
@@ -722,12 +716,10 @@ function LiveGraphLevel({
             onSelect={select}
             onRevealed={() => {}}
             onToggleGroup={(group) =>
-              setShut((before) => {
-                const next = new Set(collapsed)
-                if (next.has(group)) next.delete(group)
-                else next.add(group)
-                return { ...before, [sceneKey]: [...next].sort() }
-              })
+              setShut((before) => ({
+                ...before,
+                [sceneKey]: [...toggled(collapsed, group)].sort(),
+              }))
             }
             onIsolate={() => {}}
             lens="query"

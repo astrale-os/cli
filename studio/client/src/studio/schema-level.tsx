@@ -25,6 +25,7 @@ import { api, qk } from '@/lib/api'
 import { bundleQueryOptions, projectQueryOptions } from '@/lib/domain-queries'
 import { useDomainSource, useSchemaDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
+import { toggled } from '@/lib/set'
 import { useUI } from '@/lib/store'
 import { isModuleRef } from '@/lib/targets'
 import { DependencyBar } from '@/studio/dependencies/bar'
@@ -336,10 +337,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
       // Opening or closing a module keeps every other box where the reader sees it.
       const frame = shownFrame.current
       if (!isolated && frame && frame.arrangement.key === arrangement?.key) place(frame.pins)
-      const next = new Set(collapsed)
-      if (next.has(group)) next.delete(group)
-      else next.add(group)
-      collapse([...next], collapsed)
+      collapse([...toggled(collapsed, group)], collapsed)
     },
     [arrangement, collapse, collapsed, isolated, opening, place, selection, shut],
   )
@@ -405,12 +403,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const onIndexToggle = useCallback(
     (group: string) => {
       if (!listsOwn) return onToggleGroup(group)
-      setTurnedIndex((turned) => {
-        const next = new Set(turned)
-        if (next.has(group)) next.delete(group)
-        else next.add(group)
-        return next
-      })
+      setTurnedIndex((turned) => toggled(turned, group))
     },
     [listsOwn, onToggleGroup],
   )

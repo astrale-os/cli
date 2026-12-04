@@ -16,6 +16,7 @@ import { ChevronDown, ChevronRight, PanelLeftClose } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { toggled } from '@/lib/set'
 import { domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
@@ -91,13 +92,7 @@ export function IndexRail({
     () => (shutAreas.size > 0 ? new Set([...collapsed, ...shutAreas]) : collapsed),
     [collapsed, shutAreas],
   )
-  const toggleArea = (area: string) =>
-    setShutAreas((current) => {
-      const next = new Set(current)
-      if (next.has(area)) next.delete(area)
-      else next.add(area)
-      return next
-    })
+  const toggleArea = (area: string) => setShutAreas((current) => toggled(current, area))
   const toggle = (row: IndexRow) =>
     row.type === 'area' ? toggleArea(row.id) : onToggleGroup(row.id)
 

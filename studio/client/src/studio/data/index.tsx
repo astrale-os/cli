@@ -27,6 +27,7 @@ import { toast } from 'sonner'
 import { ErrorBanner } from '@/components/error-banner'
 import { useBundle, useDatasets } from '@/lib/hooks'
 import { useOnScreen } from '@/lib/notices'
+import { toggled } from '@/lib/set'
 import { useUI } from '@/lib/store'
 
 import type { Frame } from '../canvas/frame'
@@ -467,10 +468,7 @@ function DatasetLevel({
       // Opening or closing a region keeps every other box where the reader sees it.
       const frame = shownFrame.current
       if (!isolated && frame && frame.arrangement.key === arrangement.key) place(frame.pins)
-      const next = new Set(collapsed)
-      if (next.has(group)) next.delete(group)
-      else next.add(group)
-      setCollapsed(canvasScope, [...next].sort())
+      setCollapsed(canvasScope, [...toggled(collapsed, group)].sort())
     },
     [arrangement, canvasScope, collapsed, isolated, opening, place, selection, setCollapsed, shut],
   )
@@ -694,11 +692,7 @@ function DatasetLevel({
     (group: string) => {
       if (group !== SCENARIOS && group !== POLICIES && !isPolicyGroup(group))
         return onToggleGroup(group)
-      setIndexShut((shut) => {
-        const next = new Set(shut)
-        if (!next.delete(group)) next.add(group)
-        return next
-      })
+      setIndexShut((shut) => toggled(shut, group))
     },
     [onToggleGroup],
   )
