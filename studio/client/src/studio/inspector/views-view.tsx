@@ -117,18 +117,24 @@ export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: s
 function ViewFactsBlock({ view }: { view: ViewFacts }) {
   const kind = VIEW_KIND[view.kind]
   const place = viewPlace(view)
+  // without its code, what its release serves says whether it has any; nothing when none was read
+  const built =
+    kind ?? (view.noCode ? (view.served === false ? 'Declared only' : undefined) : 'Code not found')
   return (
     <div className="-mt-3 space-y-1.5" data-inspector-view-facts="">
-      <Fact label="Built as">
-        {kind !== undefined ? (
-          kind
-        ) : (
-          <span className="text-muted-foreground">
-            {noCodeState(view.noCode)?.label ?? 'Code not found'}
+      {built !== undefined && (
+        <Fact label="Built as">
+          <span className={kind === undefined ? 'text-muted-foreground' : undefined}>{built}</span>
+        </Fact>
+      )}
+      {typeof view.served === 'string' && (
+        <Fact label="Served at">
+          <span data-view-served="" className="[overflow-wrap:anywhere] font-mono text-body">
+            {view.served}
           </span>
-        )}
-      </Fact>
-      {place !== undefined && (
+        </Fact>
+      )}
+      {place !== undefined && (view.mount !== undefined || typeof view.served !== 'string') && (
         <Fact label={view.mount !== undefined ? 'Mounts at' : 'Served at'}>
           <span className="[overflow-wrap:anywhere] font-mono text-body">
             {view.mount ?? view.url}
