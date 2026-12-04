@@ -70,8 +70,15 @@ export type DependencyView =
       state: Extract<DependencyState, { status: 'install-failed' }>
       failure: InstallFailure
     }
-  /** Not installed, and no lockfile pins them: Studio does not install, the reader does. */
-  | { kind: 'unpinned'; state: Extract<DependencyState, { status: 'no-lockfile' }> }
+  /**
+   * Not installed, and no lockfile pins them: Studio installs them when the reader asks, and the
+   * install writes the lockfile. `failure` when the last one at the install root failed.
+   */
+  | {
+      kind: 'unpinned'
+      state: Extract<DependencyState, { status: 'no-lockfile' }>
+      failure?: InstallFailure
+    }
 
 /**
  * What `state`, read at `readAt` (ms), asks of the reader while `runs` stand. A run that
@@ -84,12 +91,13 @@ export function dependencyView(
   readAt = Number.POSITIVE_INFINITY,
 ): DependencyView {
   if (!state) return { kind: 'ready' }
+  const unpinned = state.status === 'no-lockfile' && !state.installed
   const run = runs.find(
     (each) =>
       each.root === state.installRoot &&
       (each.status === 'running' ||
         (each.status === 'succeeded' &&
-          needsInstall(state) &&
+          (needsInstall(state) || unpinned) &&
           Date.parse(each.endedAt ?? '') > readAt)),
   )
   if (run) return { kind: 'installing', state, run }
@@ -101,8 +109,11 @@ export function dependencyView(
       return { kind: 'install', state }
     case 'install-failed':
       return { kind: 'failed', state, failure: state.failure }
-    case 'no-lockfile':
-      return state.installed ? { kind: 'ready' } : { kind: 'unpinned', state }
+    case 'no-lockfile': {
+      if (state.installed) return { kind: 'ready' }
+      const failed = runs.find((each) => each.root === state.installRoot && each.failure)
+      return { kind: 'unpinned', state, ...(failed?.failure ? { failure: failed.failure } : {}) }
+    }
   }
 }
 
@@ -132,11 +143,19 @@ export function useDependencyView(domainId: string): DependencyView {
 
 const READY: DependencyView = { kind: 'ready' }
 
+/** What an install asks for: the Domains (every one that needs it when none), and whether it may
+ *  write the lockfile of those no lockfile pins. */
+export interface InstallRequest {
+  domainIds: readonly string[] | undefined
+  writeLockfile?: boolean
+}
+
 /** Install the dependencies of Domains; the runs come back through the events. */
 export function useInstall() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (domainIds: readonly string[] | undefined) => api.installDependencies(domainIds),
+    mutationFn: ({ domainIds, writeLockfile }: InstallRequest) =>
+      api.installDependencies(domainIds, writeLockfile),
     onSuccess: (start: InstallStart) => {
       for (const run of start.runs) putInstallRun(queryClient, run)
       void queryClient.invalidateQueries({ queryKey: qk.workspace })

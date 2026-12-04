@@ -15,8 +15,15 @@ import { api } from '@/lib/api'
 import { type DependencyView, useDependencyView } from '@/lib/installs'
 
 import { State } from '../workspace/state'
-import { CommandLine, DetailsFold, InstallButton, InstallOutput } from './parts'
-import { belowSentence, differencesOf, viewState } from './words'
+import {
+  CommandLine,
+  DetailsFold,
+  folderTail,
+  InstallButton,
+  InstallOutput,
+  WritesLockfile,
+} from './parts'
+import { belowSentence, differencesOf, stateTone, viewState } from './words'
 
 /** How many differing packages the page lists before saying how many more. */
 const PACKAGES_SHOWN = 8
@@ -77,7 +84,11 @@ function Headline({ children }: { children: ReactNode }) {
   )
 }
 
-/** Dependencies Studio can install, is installing, or failed to. */
+/**
+ * Dependencies Studio can install, is installing, or failed to. Those no lockfile pins install
+ * the same way, by the reader's click, which writes the lockfile: said beside the button, the
+ * command for a terminal folded below it.
+ */
 function Needed({
   view,
   domainId,
@@ -86,25 +97,21 @@ function Needed({
   domainId: string
 }) {
   const { packages, below } = differencesOf(view.state)
+  const unpinned = view.kind === 'unpinned'
+  const failure = view.kind === 'failed' || unpinned ? view.failure : undefined
   return (
     <>
       <div className="space-y-1.5">
         <Headline>
           Dependencies{' '}
-          <State
-            tone={view.kind === 'installing' ? 'muted' : 'warning'}
-            className="ml-1 align-[1px] text-[13px] font-normal"
-          >
+          <State tone={stateTone(view)} className="ml-1 align-[1px] text-[13px] font-normal">
             {viewState(view)}
           </State>
         </Headline>
-        {view.kind === 'failed' && (
+        {failure && (
           <p data-install-failure className="text-[13px] leading-relaxed text-destructive">
-            {view.failure.message}
+            {failure.message}
           </p>
-        )}
-        {view.kind === 'unpinned' && (
-          <p className="text-[13px] leading-relaxed text-muted-foreground">Run it yourself:</p>
         )}
       </div>
 
@@ -115,43 +122,44 @@ function Needed({
         </p>
       )}
 
-      {view.kind === 'unpinned' ? (
-        <CommandLine command={view.state.command} />
-      ) : (
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <InstallButton
-              domainIds={[domainId]}
-              running={view.kind === 'installing'}
-              label={view.kind === 'failed' ? 'Try again' : 'Install'}
-            />
-            {view.kind !== 'failed' && (
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <InstallButton
+            domainIds={[domainId]}
+            running={view.kind === 'installing'}
+            writeLockfile={unpinned}
+            label={failure ? 'Try again' : 'Install'}
+          />
+          {unpinned ? (
+            <WritesLockfile where={view.state.command.cwd} />
+          ) : (
+            !failure && (
               <span className="min-w-0 text-[12px] text-muted-foreground">
                 <code className="font-mono">{view.state.command.argv.join(' ')}</code> in{' '}
                 <code className="font-mono" title={view.state.command.cwd}>
                   {folderTail(view.state.command.cwd)}
                 </code>
               </span>
-            )}
-          </div>
-          {view.kind === 'installing' && <InstallOutput lines={view.run.output} />}
-          {view.kind === 'failed' && (
+            )
+          )}
+        </div>
+        {view.kind === 'installing' && <InstallOutput lines={view.run.output} />}
+        {failure && <InstallOutput lines={failure.output.split('\n').filter(Boolean)} />}
+        {unpinned ? (
+          <DetailsFold label="Run it yourself">
+            <CommandLine command={view.state.command} />
+          </DetailsFold>
+        ) : (
+          failure && (
             <>
-              <InstallOutput lines={view.failure.output.split('\n').filter(Boolean)} />
               <p className="text-[12.5px] text-muted-foreground">Or run it yourself:</p>
               <CommandLine command={view.state.command} />
             </>
-          )}
-        </div>
-      )}
+          )
+        )}
+      </div>
     </>
   )
-}
-
-/** The last two folders of `path`, enough to tell a Domain's own install from its Project's. */
-function folderTail(path: string): string {
-  const parts = path.split(/[/\\]/u).filter(Boolean)
-  return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : path
 }
 
 function Differences({

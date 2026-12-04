@@ -15,7 +15,7 @@ export function dependencyHeadline(state: DependencyState): string {
     case 'install-failed':
       return 'Install failed'
     case 'no-lockfile':
-      return 'Dependencies not installed, no lockfile'
+      return 'Dependencies not installed'
   }
 }
 
@@ -47,8 +47,19 @@ export function viewState(view: Unready): string {
     case 'failed':
       return 'install failed'
     case 'unpinned':
-      return 'no lockfile'
+      return view.failure ? 'install failed' : 'not installed'
   }
+}
+
+/**
+ * The tone a view's state is said in: a warning when something went wrong or differs from what
+ * the lockfile pins; quiet while it installs, and for a Domain nothing was installed for yet, as
+ * a new one is.
+ */
+export function stateTone(view: Unready): 'warning' | 'muted' {
+  if (view.kind === 'installing') return 'muted'
+  if (view.kind === 'unpinned') return view.failure ? 'warning' : 'muted'
+  return 'warning'
 }
 
 /** One cause the Project's line says: the Domains it concerns, and its state. */
@@ -57,6 +68,7 @@ export interface LineCause {
   /** the one Domain's folder, else how many */
   who: string
   state: string
+  tone: 'warning' | 'muted'
 }
 
 const LINE_ORDER: readonly Unready['kind'][] = ['install', 'failed', 'unpinned', 'installing']
@@ -84,7 +96,8 @@ export function lineCauses(
     const states = new Set(group.map(({ view }) => viewState(view)))
     // Domains to install, some missing and some out of date, share one state
     const state = states.size === 1 ? viewState(only.view) : 'to install'
-    return [{ kind, who, state }]
+    const tone = group.some(({ view }) => stateTone(view) === 'warning') ? 'warning' : 'muted'
+    return [{ kind, who, state, tone }]
   })
 }
 

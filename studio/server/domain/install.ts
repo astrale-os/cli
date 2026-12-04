@@ -2,8 +2,9 @@
  * Installing a Domain's dependencies: the one operation that brings what is installed in line
  * with what its lockfile pins, `pnpm install --frozen-lockfile` at the Domain's install root.
  *
- * - It never writes a lockfile. `--frozen-lockfile` fails rather than update one, and a Domain no
- *   lockfile pins is never installed: its state says so, with the command to run by hand.
+ * - It writes a lockfile only when asked. `--frozen-lockfile` fails rather than update one; a
+ *   Domain no lockfile pins is installed (`pnpm install`, which writes it) only when the reader
+ *   asks for that Domain, never on the Studio's own.
  * - It runs through the Studio's runner: past its deadline its whole process group is killed.
  * - One run per install root at a time. A second request for a root joins the run under way.
  * - Its output comes line by line to whoever follows it: the CLI's terminal, the Studio's page.
@@ -112,6 +113,20 @@ export async function runInstall(
 export function installStillDiffers(output: string): InstallFailure {
   return {
     message: 'pnpm install finished, but what is installed still differs from the lockfile.',
+    output,
+    exitCode: 0,
+    timedOut: false,
+    at: new Date().toISOString(),
+  }
+}
+
+/**
+ * What stands after an install that was to write a Domain's lockfile succeeded and none pins the
+ * Domain yet (a folder outside the pnpm workspace it sits in, say).
+ */
+export function installLeftUnpinned(output: string): InstallFailure {
+  return {
+    message: 'pnpm install finished, but no pnpm-lock.yaml pins the Domain yet.',
     output,
     exitCode: 0,
     timedOut: false,

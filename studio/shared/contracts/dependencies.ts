@@ -53,8 +53,9 @@ interface Locked extends DependencyFacts {
  * - `missing`: nothing is installed for the Domain.
  * - `stale`: something is installed, but not what the lockfile pins: `differences` names its direct
  *   dependencies that differ, `transitive` counts the packages below them that do.
- * - `no-lockfile`: no `pnpm-lock.yaml` pins the Domain. Studio never installs for it (an install
- *   would write a lockfile); `installed` says whether the SDK is there to read it with anyway.
+ * - `no-lockfile`: no `pnpm-lock.yaml` pins the Domain. Studio installs for it only when the
+ *   reader asks for that Domain, an install that writes the lockfile; never on its own.
+ *   `installed` says whether the SDK is there to read it with anyway.
  * - `install-failed`: the last install at `installRoot` failed, and the Domain is still `cause`.
  */
 export type DependencyState =
