@@ -14,16 +14,21 @@ import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
-import type { StudioWork } from '../../shared/contracts/launch'
 import type { WorkspaceOpen } from '../../shared/contracts/repository'
 import type { DomainHandle } from '../domain/registry'
 
 import { commandLine, needsInstall, NEEDS_INSTALL_WORDS } from '../../shared/contracts/dependencies'
+import {
+  reportableFolder,
+  STUDIO_FOLDER_MAX_LENGTH,
+  type StudioWork,
+} from '../../shared/contracts/launch'
 import { activeRunCount, anyRunActive } from '../agent/run/live-state'
 import { broadcast } from '../api/sse'
 import { bootDomain } from '../domain/boot'
 import { allDomains, arrangeDomains, unregisterDomain } from '../domain/registry'
 import { invalidate } from '../introspect/cache'
+import { closingRefusal } from '../launch/closing'
 import { rememberFolder } from './folders'
 import { initWorkspaceRoot, projectRoot, stoppers, workspaceRoot } from './root'
 import { retargetStudioRuntime } from './runtime'
@@ -160,15 +165,22 @@ const BUSY: Record<StudioWork['kind'], string> = {
 export async function openWorkspace(path: string, boot: Boot = bootDomain): Promise<WorkspaceOpen> {
   const target = targetOf(path)
   if (target === undefined) return refused('Give the folder’s full path, from / or ~.')
-  if (!existsSync(target)) return refused(`Nothing is at ${target}.`)
   const single = target.endsWith('astrale.config.ts')
-  if (!single && !statSync(target).isDirectory()) return refused(`${target} is not a folder.`)
   const root = single ? dirname(target) : target
+  // the app is told each folder opened (`workspace`): one it could not be told is not opened
+  if (!reportableFolder(root))
+    return refused(
+      `The Studio opens a folder whose path has at most ${STUDIO_FOLDER_MAX_LENGTH} characters, and no control character.`,
+    )
+  if (!existsSync(target)) return refused(`Nothing is at ${target}.`)
+  if (!single && !statSync(target).isDirectory()) return refused(`${target} is not a folder.`)
   const current = projectRoot()
   if (current !== null && root === resolve(current))
     return refused('This folder is the one already open.')
   const [busy] = workUnderWay()
   if (busy) return refused(BUSY[busy.kind])
+  const closing = closingRefusal()
+  if (closing !== undefined) return refused(closing)
 
   // Registers what it finds; a folder that holds no Domain registers nothing and stops nothing.
   const prior = new Map(allDomains().map((domain) => [domain.id, domain]))

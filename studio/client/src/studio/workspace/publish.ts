@@ -199,6 +199,7 @@ const REFUSALS = new Set<PublishRefusal['error']>([
   'publish-running',
   'tooling-missing',
   'invalid-request',
+  'studio-closing',
 ])
 
 function isRefusal(value: unknown): value is PublishRefusal {
@@ -332,6 +333,12 @@ export function refusalAdvice(refusal: Pick<PublishRefusal, 'error'>): RefusalAd
         headline: 'The Studio server could not read the request.',
         remedy: 'Take a fresh look and confirm again.',
         action: 'look-again',
+      }
+    case 'studio-closing':
+      return {
+        headline: 'The app is closing this Studio.',
+        remedy: 'Publish once the Studio is open again.',
+        action: 'try-again',
       }
   }
 }

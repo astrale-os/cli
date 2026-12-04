@@ -6,8 +6,10 @@ import { basename, dirname, join } from 'node:path'
 import type { DependencyState } from '../../shared/contracts/dependencies'
 import type { bootDomain } from '../domain/boot'
 
+import { STUDIO_FOLDER_MAX_LENGTH } from '../../shared/contracts/launch'
 import { releasePreparation, reserveRun } from '../agent/run/live-state'
 import { allDomains, unregisterDomain } from '../domain/registry'
+import { askClose, CLOSING, takeBackClose } from '../launch/closing'
 import { pickFolder, recentFolders, rememberFolder } from './folders'
 import { indexDomains, openWorkspace, quiesce, workUnderWay } from './open'
 import { displayPath } from './repository'
@@ -197,6 +199,34 @@ describe('opening another folder', () => {
       releasePreparation('chat-open-test', turn)
     }
     expect(await openWorkspace(desk, boot)).toMatchObject({ ok: true })
+  })
+
+  test('is refused while a close the app was granted holds, until it is taken back', async () => {
+    const shop = workspace('billing')
+    const desk = workspace('tickets')
+    const { boot, stopped } = booting()
+    await reading(shop, boot)
+    expect(askClose(workUnderWay(), false)).toEqual({ closing: true, work: [] })
+    try {
+      expect(await openWorkspace(desk, boot)).toEqual({ ok: false, error: CLOSING })
+      expect(workspaceRoot()).toBe(shop)
+      expect(stopped).toEqual([])
+    } finally {
+      takeBackClose()
+    }
+    expect(await openWorkspace(desk, boot)).toMatchObject({ ok: true })
+  })
+
+  test('is refused for a folder the app could not be told of', async () => {
+    const shop = workspace('billing')
+    const { boot } = booting()
+    await reading(shop, boot)
+    for (const folder of [join(shop, 'x'.repeat(STUDIO_FOLDER_MAX_LENGTH)), join(shop, 'a\nb')])
+      expect(await openWorkspace(folder, boot)).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(`at most ${STUDIO_FOLDER_MAX_LENGTH} characters`),
+      })
+    expect(workspaceRoot()).toBe(shop)
   })
 
   test('indexing under way gives way: it boots no more Domain of the folder left', async () => {

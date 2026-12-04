@@ -14,8 +14,11 @@ import {
   STUDIO_CONTRACT,
   STUDIO_EVENT_MAX_BYTES,
   STUDIO_EXIT,
+  STUDIO_FOLDER_MAX_LENGTH,
+  STUDIO_LAUNCH_BUDGET,
   STUDIO_LAUNCH_ENV,
   STUDIO_TOKEN_ENV,
+  serverReportOf,
   type LaunchProof,
   type ServerReport,
 } from '../../../studio/shared/contracts/launch'
@@ -213,13 +216,14 @@ function readAll(lines: string) {
 test('the server’s reports are read strictly: a line that is not one breaks the channel, unrepeated', async () => {
   const bootstrap = 'b'.repeat(43)
   const good = readAll(
-    `{"bound":{"port":4400,"pid":7}}\n{"indexed":{"failed":0,"bootstrap":"${bootstrap}"}}\n{"group":{"held":90}}\n`,
+    `{"bound":{"port":4400,"pid":7}}\n{"indexed":{"failed":0,"bootstrap":"${bootstrap}"}}\n{"group":{"held":90}}\n{"workspace":{"root":"/a/b"}}\n`,
   )
   await Bun.sleep(0)
   expect(good.heard).toEqual([
     { bound: { port: 4400, pid: 7 } },
     { indexed: { failed: 0, bootstrap } },
     { group: { held: 90 } },
+    { workspace: { root: '/a/b' } },
   ])
   expect(good.broken).toEqual([])
 
@@ -229,6 +233,11 @@ test('the server’s reports are read strictly: a line that is not one breaks th
     [`{"bound":{"port":0,"pid":7}}\n`, 'not a report'],
     [`{"indexed":{"failed":0,"bootstrap":"short"}}\n`, 'not a report'],
     [`{"bound":{"port":1,"pid":7},"extra":1}\n`, 'not a report'],
+    // a folder is a full path, of a length an event holds, with no control character
+    [`{"workspace":{"root":"a/b"}}\n`, 'not a report'],
+    [`{"workspace":{"root":"/a\\nb"}}\n`, 'not a report'],
+    [`{"workspace":{"root":"/${'w'.repeat(STUDIO_FOLDER_MAX_LENGTH)}"}}\n`, 'not a report'],
+    [`{"workspace":{"root":"/a","name":"a"}}\n`, 'not a report'],
     [`{"rendered":true,"pad":"${'p'.repeat(STUDIO_EVENT_MAX_BYTES)}"}\n`, 'runs past'],
     [`{"rendered":"${'p'.repeat(STUDIO_EVENT_MAX_BYTES + 10)}`, 'runs past'],
   ] as const) {
@@ -254,14 +263,17 @@ test('the reports keep their order: bound first and by the process started, inde
       { group: { held: 50 } },
       { bound: { port: 1, pid: 7 } },
       { committed: true }, // a page the app loaded early: heard, not a break
+      { workspace: { root: '/b' } }, // a folder the app opened early, likewise
       { indexing: { done: 1, total: 1 } },
       { indexed: { failed: 0, bootstrap } },
       { committed: true },
       { rendered: true },
+      { workspace: { root: '/c' } },
       { group: { released: 50 } },
     ]),
   ).toBeUndefined()
   expect(run([{ indexing: { done: 0, total: 1 } }])).toContain('before it reported its port')
+  expect(run([{ workspace: { root: '/b' } }])).toContain('before it reported its port')
   expect(run([{ bound: { port: 1, pid: 8 } }])).toContain('process 8, not of 7')
   expect(run([{ bound: { port: 1, pid: 8 } }], { pid: undefined as never, guarded: true })).toBe(
     undefined,
@@ -379,7 +391,13 @@ test('arguments Commander refuses under --embedded are an error event too', () =
     refuseEmbeddedArguments("error: option '--port <n>' argument missing\n(hint)", env, write),
   ).toBe(STUDIO_EXIT.usage)
   expect(lines.map((line) => JSON.parse(line))).toEqual([
-    expect.objectContaining({ event: 'hello', launch: 'gen-5', contract: STUDIO_CONTRACT }),
+    // the first event gives the app the launch's budget, which its own watchdog allows at least
+    expect.objectContaining({
+      event: 'hello',
+      launch: 'gen-5',
+      contract: STUDIO_CONTRACT,
+      budget: { bindMs: STUDIO_LAUNCH_BUDGET.bindMs, quietMs: STUDIO_LAUNCH_BUDGET.quietMs },
+    }),
     {
       event: 'error',
       launch: 'gen-5',
@@ -415,6 +433,16 @@ test('every event is one line, names its kind and launch first, and fits the bou
   const error = JSON.parse(lines[1]!)
   expect(error).toMatchObject({ event: 'error', launch: 'gen-9', code: 'X', exit: 1 })
   expect(error.message).toEndWith('…')
+  // the longest folder the Studio opens, in characters that take the most bytes, fits its line
+  const deepest = `/${'中'.repeat(STUDIO_FOLDER_MAX_LENGTH - 1)}`
+  expect(serverReportOf({ workspace: { root: deepest } })).toBeDefined()
+  expect(Buffer.byteLength(JSON.stringify({ workspace: { root: deepest } }))).toBeLessThanOrEqual(
+    STUDIO_EVENT_MAX_BYTES,
+  )
+  const longest = launchEvents('x'.repeat(64), (line) => lines.push(line))
+  longest.emit({ event: 'workspace', workspace: `/${'\u{10000}'.repeat(511)}` })
+  longest.emit({ event: 'workspace', workspace: deepest })
+  expect(lines.splice(2).map((line) => JSON.parse(line).workspace)).toHaveLength(2)
   // an event with no message to cut that would not fit is never written
   expect(() =>
     events.emit({

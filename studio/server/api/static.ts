@@ -6,12 +6,15 @@
  * rebuild rewrites in place: it is never cached, since it is what points the
  * browser at the current bundle.
  *
- * The shell also carries the page's content security policy (`shellPolicy`), and every file is
- * served as its own type, never sniffed.
+ * The shell carries the page's content security policy (`shellPolicy`), every other file the same
+ * policy without the shell's inline scripts (`FILE_POLICY`: one loaded as a document or a worker
+ * runs under it), and every file is served as its own type, never sniffed.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+
+import { studioViewOrigins } from '../../shared/contracts/launch'
 
 /** Every file is what its type says it is: no browser reads a file as a script it was not sent as. */
 const NOSNIFF = { 'x-content-type-options': 'nosniff' }
@@ -22,8 +25,8 @@ const INLINE_SCRIPT = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/giu
 /**
  * The content security policy of a shell. The page runs its own files and, of the scripts written
  * into the shell, only those it was built with (by hash: the theme painted before the first
- * frame); it talks to its own origin alone, and frames only the View previews of loopback View
- * sessions, never itself into another page. Styles may be inline: components set them at run time.
+ * frame); it talks to its own origin alone, and frames only the View previews, from the origins
+ * View sessions are served on (`studioViewOrigins`), never itself into another page. Styles may be inline: components set them at run time.
  * Images may be read from memory (`blob:`) or written inline (`data:`), never from another origin:
  * markup an agent writes cannot reach out through one.
  */
@@ -39,13 +42,19 @@ export function shellPolicy(shell: string): string {
     "font-src 'self' data:",
     "connect-src 'self'",
     "worker-src 'self'",
-    'frame-src http://127.0.0.1:*',
+    ['frame-src', ...studioViewOrigins()].join(' '),
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
     "frame-ancestors 'none'",
   ].join('; ')
 }
+
+/**
+ * The policy of every file but the shell: the shell's, with no inline script. A file opened as a
+ * document (an SVG, say) runs none of its own, and the layout worker runs under the page's terms.
+ */
+const FILE_POLICY = shellPolicy('')
 
 /**
  * Text files worth gzipping. The client ships ~1.2 MB of JavaScript and CSS, and
@@ -130,6 +139,7 @@ export function staticFiles(dist: string): StaticFiles {
       return staticResponse(file, req, {
         'cache-control': 'public, max-age=31536000, immutable',
         'content-type': Bun.file(file).type,
+        'content-security-policy': FILE_POLICY,
       })
     }
     const index = join(dist, 'index.html')

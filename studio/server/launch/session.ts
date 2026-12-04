@@ -149,6 +149,9 @@ export function sessionGate(input: GateInput): SessionGate {
         if (!app) return refused(req, 'A bootstrap is given to the launch token alone.')
         return Response.json(bootstrap(), { headers: NO_STORE })
       }
+      // the close disposition is the app's: a page asks nothing of it, its session included
+      if (url.pathname === SESSION_ROUTES.close && !app)
+        return refused(req, 'A close is asked with the launch token alone.')
       if (app) return undefined
       const held = req.headers.get(STUDIO_SESSION_HEADER)
       if (held !== null && same(held.trim(), session)) return undefined

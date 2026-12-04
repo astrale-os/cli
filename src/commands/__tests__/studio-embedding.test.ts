@@ -30,12 +30,14 @@ import {
   STUDIO_CONTRACT,
   STUDIO_EVENT_MAX_BYTES,
   STUDIO_EXIT,
+  STUDIO_LAUNCH_BUDGET,
   STUDIO_LAUNCH_ENV,
   STUDIO_SESSION_HEADER,
   STUDIO_SESSION_META,
   STUDIO_TOKEN_ENV,
   type StudioLaunchEvent,
   type StudioReady,
+  type StudioWorkspace,
 } from '../../../studio/shared/contracts/launch'
 
 const studioModule = fileURLToPath(new URL('../studio.ts', import.meta.url))
@@ -581,6 +583,59 @@ test("an embedded Studio starts its server first: the CLI checks no dependency, 
   expect(JSON.parse(terminal.stdout())).toMatchObject({ dependencies: [{ root }] })
   terminal.child.kill('SIGTERM')
   expect(await terminal.exited).toBe(STUDIO_EXIT.terminated)
+}, 90_000)
+
+test('the app hears each Project the Studio opens, and asks for its close before it ends the launch', async () => {
+  const first = projectOf(() => 'export const schema = {}\n')
+  const second = projectOf(() => 'export const schema = {}\n')
+  const studio = launch({ opts: { embedded: true }, token: TOKEN, launch: 'desktop-8' })
+  const ready = (await eventOf(studio, 'ready')) as StudioReady
+  expect(ready.workspace).toBeNull()
+  // the budget the app's own watchdog allows at least
+  expect(studio.events()[0]).toMatchObject({ event: 'hello', budget: STUDIO_LAUNCH_BUDGET })
+  const app = (path: string, method: string, body?: unknown) =>
+    fetch(`${ready.url}${path}`, {
+      method,
+      headers: { ...bearer, 'content-type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+
+  // a Project opened through the API, whoever asks: the app hears it on its channel
+  const opened = await app('/api/workspace/open', 'POST', { path: first })
+  expect(await opened.json()).toMatchObject({ ok: true, root: first })
+  expect(await eventOf(studio, 'workspace')).toEqual({
+    event: 'workspace',
+    launch: 'desktop-8',
+    workspace: first,
+  })
+  expect(await (await app('/api/launch', 'GET')).json()).toMatchObject({ project: first })
+
+  // nothing is under way: the close is granted at once, and holds new work off
+  const close = await app(SESSION_ROUTES.close, 'POST')
+  expect(close.status).toBe(200)
+  expect(await close.json()).toEqual({ closing: true, work: [] })
+  expect(await (await app('/api/workspace/open', 'POST', { path: second })).json()).toEqual({
+    ok: false,
+    error: expect.stringContaining('closing this Studio'),
+  })
+  // taken back: the Studio goes on, and the app hears the next Project too
+  expect((await app(SESSION_ROUTES.close, 'DELETE')).status).toBe(204)
+  expect(await (await app('/api/workspace/open', 'POST', { path: second })).json()).toMatchObject({
+    ok: true,
+    root: second,
+  })
+  const deadline = Date.now() + 10_000
+  const heard = () =>
+    studio
+      .events()
+      .filter((event) => event.event === 'workspace')
+      .map((event) => (event as StudioWorkspace).workspace)
+  while (heard().length < 2 && Date.now() < deadline) await Bun.sleep(25)
+  expect(heard()).toEqual([first, second])
+
+  studio.child.stdin!.end()
+  expect(await studio.exited).toBe(STUDIO_EXIT.stopped)
+  expect(await nothingLeft(studio.marker)).toEqual([])
 }, 90_000)
 
 test('the launch refusals say hello, then one coded error without a secret, and exit with the status the contract names', async () => {

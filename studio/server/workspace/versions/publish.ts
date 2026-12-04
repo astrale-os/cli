@@ -27,6 +27,7 @@ import type { RegistryReader } from './registry/reader'
 
 import { analyzeProjectConfig } from '../../domain/registry'
 import { asBoolean, asJsonRecord, asString, parseJson } from '../../json'
+import { closingRefusal } from '../../launch/closing'
 import { LOOK_TTL_MS } from './changes'
 import { readSources } from './local'
 import { MarkedLineReader } from './marks'
@@ -132,6 +133,9 @@ export function createPublisher(
     if (changes.look(look.id) === undefined) {
       return refuse(409, 'look-missing', 'That look was spent by another Publish: look again.')
     }
+    // in the step that counts it as under way: a close the app was granted holds it off
+    const closing = closingRefusal()
+    if (closing !== undefined) return refuse(409, 'studio-closing', closing)
 
     changes.spend(look.id)
     running.add(handle.id)

@@ -10,8 +10,10 @@
  */
 import {
   SESSION_ROUTES,
+  STUDIO_SCREEN_ATTRIBUTE,
   STUDIO_SESSION_HEADER,
   STUDIO_SESSION_META,
+  type StudioScreen,
 } from '@shared/contracts/launch'
 
 const KEPT = 'astrale.studio.session'
@@ -96,17 +98,22 @@ function tell(route: string): void {
  * commit that put it in the document: at once, `committed` (`<html data-studio-committed>`), what
  * the app waits on to show its window, so it comes whether the window is visible or not. Then,
  * after the frame that paints it, `rendered` (`<html data-studio-rendered>`): telemetry, which a
- * hidden window, whose frames do not run, says only once shown.
+ * hidden window, whose frames do not run, says only once shown. `<html data-studio-screen>` names
+ * which first screen it is (`StudioScreen`); a `refused` one is no usable Studio, and tells the app
+ * nothing: it holds no session the server would hear it with.
  */
-export function markFirstScreen(): void {
+export function markFirstScreen(screen: StudioScreen): void {
   if (told) return
   told = true
-  document.documentElement.dataset.studioCommitted = 'true'
-  tell(SESSION_ROUTES.committed)
+  const root = document.documentElement
+  root.setAttribute(STUDIO_SCREEN_ATTRIBUTE, screen)
+  root.dataset.studioCommitted = 'true'
+  const usable = screen !== 'refused'
+  if (usable) tell(SESSION_ROUTES.committed)
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      document.documentElement.dataset.studioRendered = 'true'
-      tell(SESSION_ROUTES.rendered)
+      root.dataset.studioRendered = 'true'
+      if (usable) tell(SESSION_ROUTES.rendered)
     }),
   )
 }

@@ -14,6 +14,7 @@ import type { Notify } from '../../api/http'
 import type { StoredChat } from '../chats'
 import type { AgentWorkspace } from '../workspace'
 
+import { closingRefusal } from '../../launch/closing'
 import { UnreadableState } from '../../state/state-file'
 import {
   deleteAttachment,
@@ -438,6 +439,9 @@ export async function submitRun(
   // send, rather than letting the message leave without it.
   const images = resolveAttachments(workspace.stateRoot, chat.id, options?.attachments ?? [])
   if ('error' in images) return images
+  // a close the app was granted holds every new turn off, a queued one too: it waits in its queue
+  const closing = closingRefusal()
+  if (closing !== undefined) return { error: closing }
   const controller = reserveRun(chat.id)
   if (!controller) {
     // Reserving and parking are ONE synchronous decision: nothing can settle the

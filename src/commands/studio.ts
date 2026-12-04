@@ -10,6 +10,7 @@ import { extractionDigest } from '../../studio/server/introspect/extraction-dige
 import {
   STUDIO_CONTRACT,
   STUDIO_EXIT,
+  STUDIO_LAUNCH_BUDGET,
   STUDIO_LAUNCH_ENV,
   STUDIO_STOP_MS,
   STUDIO_TOKEN_ENV,
@@ -314,10 +315,6 @@ export function channelReadiness(options: { bindMs: number; quietMs: number }): 
   }
 }
 
-/** How long the server may take to bind, and to index each Domain after the one before. */
-const BIND_BUDGET_MS = 60_000
-const INDEX_QUIET_MS = 180_000
-
 /**
  * Launch the Studio a plan describes and stay attached until it ends. Under machine output
  * (`--embedded`, `--json`, a non-TTY), stdout carries one thing alone: under `--embedded` this
@@ -578,8 +575,10 @@ async function launchStudio(
 
   // What the server reports on its channel: the bind, each Domain indexed, the end of indexing
   // with the page's bootstrap, the process groups it holds, and once ready each page that showed
-  // its first screen. A report that is not one, or out of order, breaks the launch.
-  const readiness = channelReadiness({ bindMs: BIND_BUDGET_MS, quietMs: INDEX_QUIET_MS })
+  // its first screen and each Project the Studio opened. A report that is not one, or out of
+  // order, breaks the launch. The server binds, then indexes each Domain after the one before,
+  // within the budget `hello` gave the app.
+  const readiness = channelReadiness(STUDIO_LAUNCH_BUDGET)
   const order = reportOrder({
     // under `bun --watch` the server is a process of the watcher's
     pid: dev ? undefined : serverChild.pid,
@@ -589,8 +588,13 @@ async function launchStudio(
   let failedDomains = 0
   let bootstrap: string | undefined
   let readied = false
-  /** pages that showed their first screen before `ready` was written: said right after it */
-  const early: Array<'committed' | 'rendered'> = []
+  /**
+   * pages that showed their first screen, and Projects opened, before `ready` was written: said
+   * right after it, in the order heard, so the last `workspace` is the Project open
+   */
+  const early: Array<
+    { event: 'committed' } | { event: 'rendered' } | { event: 'workspace'; workspace: string }
+  > = []
   let broken: AstraleError | undefined
   const breakChannel = (why: string) => {
     if (broken) return
@@ -621,10 +625,13 @@ async function launchStudio(
       else if ('indexed' in report) {
         failedDomains = report.indexed.failed
         bootstrap = report.indexed.bootstrap
-      } else if ('committed' in report || 'rendered' in report) {
-        const shown = 'committed' in report ? 'committed' : 'rendered'
-        if (readied) events?.emit({ event: shown })
-        else early.push(shown)
+      } else if ('committed' in report || 'rendered' in report || 'workspace' in report) {
+        const said =
+          'workspace' in report
+            ? { event: 'workspace' as const, workspace: report.workspace.root }
+            : { event: 'committed' in report ? ('committed' as const) : ('rendered' as const) }
+        if (readied) events?.emit(said)
+        else early.push(said)
       }
       readiness.heard(report)
     },
@@ -712,7 +719,7 @@ async function launchStudio(
       return endBeforeReady(error instanceof AstraleError ? error : undefined)
     }
     readied = true
-    for (const shown of early.splice(0)) events.emit({ event: shown })
+    for (const said of early.splice(0)) events.emit(said)
   } else if (machine) {
     // `--json` without --embedded: the descriptor it has always printed
     output(

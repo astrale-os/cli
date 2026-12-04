@@ -32,7 +32,7 @@ import {
 import { setBridgePort } from '../agent/bridge/grant'
 import { probeInstalledHarnesses } from '../agent/harness/registry'
 import { studioAudience, type Audience } from '../api/guard'
-import { broadcast } from '../api/sse'
+import { broadcast, observe } from '../api/sse'
 import { staticFiles } from '../api/static'
 import { allDomains } from '../domain/registry'
 import { admitChildren, captureProcess, stopChildren, watchGroups } from '../process'
@@ -46,6 +46,7 @@ import { initStudioRuntime } from '../workspace/runtime'
 import { resolveTarget } from '../workspace/scan'
 import { publishSwitchOf } from '../workspace/versions/context'
 import { launchChannel, type LaunchChannel } from './channel'
+import { askClose, takeBackClose } from './closing'
 import { parentLinkOf, type ParentLink, type ParentWatch } from './parent'
 import { channelReport, noReport, type LaunchReport } from './report'
 import { sessionGate, type SessionGate } from './session'
@@ -189,6 +190,8 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
   // whatever a Studio of this process stopped before, this one starts children, and tells the CLI
   // each group it holds
   admitChildren()
+  // a close an earlier Studio of this process was granted holds nothing off here
+  takeBackClose()
   watchGroups((change) => ports.report.send({ group: change }))
   const timings = process.env.DOMAIN_STUDIO_TIMINGS === '1'
   const discoveryStarted = performance.now()
@@ -258,6 +261,10 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
         session: () => gate,
         launch,
         ...(options.proofKey !== undefined ? { proof } : {}),
+        close: {
+          ask: (interrupt) => askClose(workUnderWay(), interrupt),
+          takeBack: takeBackClose,
+        },
         committed: () => ports.report.send({ committed: true }),
         rendered: () => ports.report.send({ rendered: true }),
         domains: () => allDomains().map((d) => d.id),
@@ -284,6 +291,11 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
 
   const url = `http://127.0.0.1:${port}`
   ports.report.send({ bound: { port, pid: process.pid } })
+  // every Project opened from now on, whoever asked (the page, or the app), is the app's to know:
+  // the CLI says it as `workspace` (opening refuses a folder no report could name)
+  const unobserve = observe((event) => {
+    if (event.type === 'folder') ports.report.send({ workspace: { root: event.root } })
+  })
   console.log(
     `\n  ▸ ${options.embedded ? url : `http://localhost:${port}`}${options.vite ? '  (dev proxy → Vite)' : ''}\n`,
   )
@@ -304,6 +316,7 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
   const stop = (code: number, why?: string): Promise<void> => {
     stopping ??= (async () => {
       if (why) console.log(`\n  Domain Studio stops: ${why}`)
+      unobserve()
       unwatch()
       unwatchDependencies()
       for (const stopWatching of stoppers.values()) stopWatching()

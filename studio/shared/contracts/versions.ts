@@ -514,6 +514,8 @@ export interface PublishRefusal {
     | 'publish-running'
     | 'tooling-missing'
     | 'invalid-request'
+    /** the app is closing the Studio (`POST /api/launch/close`): nothing new starts */
+    | 'studio-closing'
   message: string
 }
 
