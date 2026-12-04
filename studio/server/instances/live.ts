@@ -49,6 +49,8 @@ interface Lease {
   }
   /** the session's graph, for a Domain's Query to read through */
   readonly client: GraphClient
+  /** the instance's Schema service: what is installed, and one installed Domain's Schema */
+  readonly schema: InstanceSchemas
   touch(): void
   close(): void
 }
@@ -99,6 +101,20 @@ function open(instance: string, identity: string): { lease: Promise<Lease>; ende
         session: { schema: { bundle: (origin: string) => context.session.schema.bundle(origin) } },
         graph: client,
       } as unknown as KernelClient
+      const schema: InstanceSchemas = {
+        installed: async () =>
+          (await context.session.schema.installed()).map(({ origin, revision }) => ({
+            origin,
+            revision,
+          })),
+        bundle: async (origin) => {
+          const { domain, bundle } = await context.session.schema.bundle(origin)
+          return {
+            revision: domain.revision,
+            document: { root: bundle.root, closure: [...bundle.closure] },
+          }
+        },
+      }
       const identities = createGraphIdentitySource(kernel)
       let timer: ReturnType<typeof setTimeout> | undefined
       const close = () => {
@@ -143,6 +159,7 @@ function open(instance: string, identity: string): { lease: Promise<Lease>; ende
             ),
         },
         client,
+        schema,
         touch,
         close,
       })
@@ -224,6 +241,65 @@ export async function liveRead(
       return { ok: false, error: message(error) }
     }
   })
+}
+
+/** What an instance's Schema service answers, and all Live reads of it. */
+interface InstanceSchemas {
+  /** every Domain installed, with the Schema revision it runs */
+  installed(): Promise<InstalledRevision[]>
+  /** the Schema an installed Domain runs, as a DSL Bundle's root and closure */
+  bundle(
+    origin: string,
+  ): Promise<{ revision: string; document: { root: unknown; closure: unknown[] } }>
+}
+
+export interface InstalledRevision {
+  origin: string
+  revision: string
+}
+
+/** What an instance answered a Live read, or why it did not: no proven root, or no answer. */
+export type InstanceAnswer<T> =
+  | { ok: true; value: T }
+  | { ok: false; reason: 'refused' | 'unreachable'; message: string }
+
+/** Failures of the network, not of the instance's judgement. */
+const UNREACHABLE =
+  /ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|fetch failed|Unable to connect|timed? ?out|network/i
+
+/** A read of the instance's Schema service as its root, each failure said as what it stands for. */
+async function schemaRead<T>(
+  instance: string,
+  read: (schema: InstanceSchemas) => Promise<T>,
+): Promise<InstanceAnswer<T>> {
+  const lease = await rootLease(instance)
+  if ('refused' in lease)
+    return {
+      ok: false,
+      reason: UNREACHABLE.test(lease.refused) ? 'unreachable' : 'refused',
+      message: lease.refused,
+    }
+  try {
+    const value = await read(lease.schema)
+    lease.touch()
+    return { ok: true, value }
+  } catch (error) {
+    const said = message(error)
+    return { ok: false, reason: UNREACHABLE.test(said) ? 'unreachable' : 'refused', message: said }
+  }
+}
+
+/** The Domains installed on `instance`, read as its root, each with the Schema revision it runs. */
+export function installedOn(instance: string): Promise<InstanceAnswer<InstalledRevision[]>> {
+  return schemaRead(instance, (schema) => schema.installed())
+}
+
+/** The Schema `instance` runs for its installed Domain `origin`, read as its root. */
+export function installedSchemaOf(
+  instance: string,
+  origin: string,
+): Promise<InstanceAnswer<{ revision: string; document: { root: unknown; closure: unknown[] } }>> {
+  return schemaRead(instance, (schema) => schema.bundle(origin))
 }
 
 /** A Domain's Query, from the Domain's own module, run on `instance` as its root. */

@@ -19,10 +19,16 @@ export const readSourceOf = (domainId: string, source: DomainSourceRef): DomainS
   publicationOf(domainId) ? BUILD_SOURCE : source
 
 /**
+ * How often Live asks an instance again what it runs: no event says a deployment landed, so a
+ * page shown asks every half minute, and again when the reader comes back to it.
+ */
+export const LIVE_FRESHNESS = { refetchInterval: 30_000, refetchOnWindowFocus: true } as const
+
+/**
  * A Domain's bundle, read from `source`. A Publication's is a published version, which never
  * changes: once read it is kept for the page's life. One the registry could not give is asked for
  * again when the reader asks (`readPublicationAgain`), and, refused, once its refusal has stood its
- * time.
+ * time. A Live one is asked again as `LIVE_FRESHNESS` says.
  */
 export const bundleQueryOptions = (domainId: string, source: DomainSourceRef) => {
   const read = readSourceOf(domainId, source)
@@ -31,7 +37,9 @@ export const bundleQueryOptions = (domainId: string, source: DomainSourceRef) =>
     queryFn: () => api.bundle(domainId, read),
     ...(publicationOf(domainId)
       ? { ...answerLifetime(Number.POSITIVE_INFINITY), retry: false }
-      : {}),
+      : read.kind === 'live'
+        ? LIVE_FRESHNESS
+        : {}),
   })
 }
 

@@ -9,9 +9,6 @@
  * process only: this Studio's own projection code derives it, and no key on disk names that code.
  * The bundle it is projected from is the registry's, and the reader keeps it on disk.
  */
-import { resolve } from 'node:path'
-
-import type { SchemaIR } from '../../../shared/contracts/schema'
 import type {
   PublicationSummary,
   PublishedSchemaBundle,
@@ -20,22 +17,12 @@ import type {
 import type { VersionsContext } from './context'
 import type { RegistryReader } from './registry/reader'
 
-import { compareVersions } from '../../../../src/admin/registry/order'
-import { isSchemaRevision } from '../../../shared/contracts/schema'
-import { publishedDomainId, REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
-import { readableDependencies } from '../../domain/dependencies'
+import { publishedDomainId } from '../../../shared/contracts/versions'
 import { renderFingerprintOf } from '../../introspect/hash'
-import { introspectionScheduler } from '../../introspect/scheduler'
-import { asJsonArray, asJsonRecord } from '../../json'
 import { remember } from '../../reads/limits'
-import { findWorkspaceDomain } from './local'
-import { installedSdkVersion } from './sdk'
+import { decodingProject, projectSchema } from './decoding'
 
-const ISLAND_TIMEOUT_MS = REGISTRY_STEP_LIMITS_MS.judgement
 const KEPT = 8
-
-/** Studio's own checkout, used only when no workspace Domain has an installed SDK. */
-const STUDIO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 
 export interface PublishedViewer {
   open(
@@ -60,34 +47,6 @@ export function createPublishedViewer(
   /** The openings still running, so a reader who asks again joins one instead of a second. */
   const opening = new Map<string, Promise<Remote<PublishedSchemaBundle>>>()
   const readAt = () => new Date(context.now()).toISOString()
-
-  /**
-   * The project whose SDK decodes the Publication: the workspace Domain of its origin, else the
-   * workspace Domain with the newest installed SDK, else Studio's own.
-   */
-  async function decodingProject(
-    origin: string,
-  ): Promise<{ root: string; sdk: string; domainId?: string } | null> {
-    // only an SDK installed as its Domain's lockfile pins it decodes anything
-    const sdkOf = (root: string) =>
-      readableDependencies(root) === null ? null : installedSdkVersion(root)
-    const own = await findWorkspaceDomain(context, origin)
-    const ownSdk = own ? sdkOf(own.root) : null
-    if (own && ownSdk) return { root: own.root, sdk: ownSdk, domainId: own.id }
-    const installed = context
-      .domains()
-      .flatMap((handle) => {
-        const sdk = sdkOf(handle.root)
-        return sdk === null ? [] : [{ root: handle.root, sdk, domainId: handle.id }]
-      })
-      .sort(
-        (left, right) =>
-          newestFirst(left.sdk, right.sdk) || left.domainId.localeCompare(right.domainId),
-      )
-    if (installed[0]) return installed[0]
-    const studioSdk = sdkOf(STUDIO_ROOT)
-    return studioSdk === null ? null : { root: STUDIO_ROOT, sdk: studioSdk }
-  }
 
   return {
     openedRender: (origin, version) => opened.get(`${origin}@${version}`),
@@ -128,7 +87,7 @@ export function createPublishedViewer(
     version: string,
     publication: PublicationSummary,
   ): Promise<Remote<PublishedSchemaBundle>> {
-    const project = await decodingProject(origin)
+    const project = await decodingProject(context, origin)
     if (project === null) {
       return {
         status: 'failed',
@@ -140,48 +99,18 @@ export function createPublishedViewer(
     const bundle = await registry.bundleFile(origin, publication)
     if (bundle.status !== 'ok') return bundle
 
-    let answer: unknown
-    try {
-      answer = await introspectionScheduler.schedule(
-        `publication:${origin}@${version}`,
-        'reader',
-        () =>
-          context.island(
-            {
-              op: 'project',
-              projectRoot: project.root,
-              bundleFile: bundle.value.file,
-              origin,
-              revision: publication.schemaRevision,
-            },
-            ISLAND_TIMEOUT_MS,
-          ),
-      ).promise
-    } catch (error) {
-      answer = {
-        ok: false,
-        error: { message: error instanceof Error ? error.message : String(error) },
-      }
-    }
-    const document = asJsonRecord(answer)
-    const closure = asJsonArray(document?.closure)
-    const ir = asJsonRecord(document?.ir) as SchemaIR | undefined
-    if (
-      document?.ok !== true ||
-      document.op !== 'project' ||
-      document.revision !== publication.schemaRevision ||
-      !isSchemaRevision(document.revision) ||
-      ir === undefined ||
-      asJsonRecord(document.root) === undefined ||
-      closure === undefined
-    ) {
-      const reason = asJsonRecord(document?.error)?.message
+    const projected = await projectSchema(
+      context,
+      `publication:${origin}@${version}`,
+      project,
+      { bundleFile: bundle.value.file },
+      origin,
+      publication.schemaRevision,
+    )
+    if ('failed' in projected) {
       return {
         status: 'failed',
-        message:
-          typeof reason === 'string'
-            ? `${origin} ${version} could not be opened: ${reason}`
-            : `${origin} ${version} could not be opened: the island answered nothing this Studio can read.`,
+        message: `${origin} ${version} could not be opened: ${projected.failed}`,
         readAt: readAt(),
       }
     }
@@ -189,12 +118,12 @@ export function createPublishedViewer(
     const extractedAt = readAt()
     const value: PublishedSchemaBundle = {
       domainId: publishedDomainId(origin, version),
-      renderFingerprint: renderFingerprintOf(document.root),
+      renderFingerprint: renderFingerprintOf(projected.root),
       schemaMode: 'canonical-admitted',
-      schemaRevision: document.revision,
-      ir,
-      schemaRoot: document.root,
-      schemaClosure: closure,
+      schemaRevision: projected.revision,
+      ir: projected.ir,
+      schemaRoot: projected.root,
+      schemaClosure: projected.closure,
       overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
       error: null,
       extractedAt,
@@ -215,13 +144,5 @@ export function createPublishedViewer(
     remember(kept, key, value, KEPT)
     opened.set(`${origin}@${version}`, value.renderFingerprint)
     return { status: 'ok', value, readAt: extractedAt }
-  }
-}
-
-function newestFirst(left: string, right: string): number {
-  try {
-    return compareVersions(right, left)
-  } catch {
-    return 0
   }
 }

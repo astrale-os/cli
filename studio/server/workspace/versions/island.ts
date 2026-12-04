@@ -5,8 +5,9 @@
  * - `compare` judges a dependent Schema against versions of its dependencies with the DSL's
  *   dependency-scoped `compare`. Capability requirements are not judged (they are not part of the
  *   Schema), and the binding is judged as a new one.
- * - `project` decodes a Publication's bundle, checks it is the Publication's Schema, and projects
- *   it into Studio's render IR, exactly as a workspace Domain's admitted Schema is projected.
+ * - `project` takes a Schema as a Publication's bundle or as an instance serves an installed
+ *   Domain's, checks it is that origin at that Schema revision, and projects it into Studio's
+ *   render IR, exactly as a workspace Domain's admitted Schema is projected.
  *
  * It imports only the island builder, the canonical projection and Node's file system, so the
  * extractor stays free of the Studio server.
@@ -36,9 +37,18 @@ export interface CompareTarget {
   source: { document: IslandDocument } | { bundleFile: string }
 }
 
+/** A Schema to project: a Publication's bundle file, or the document an instance serves. */
+export type ProjectSource = { bundleFile: string } | { document: IslandDocument }
+
 export type IslandRequest =
   | { op: 'compare'; projectRoot: string; dependent: IslandDocument; targets: CompareTarget[] }
-  | { op: 'project'; projectRoot: string; bundleFile: string; origin: string; revision: string }
+  | {
+      op: 'project'
+      projectRoot: string
+      source: ProjectSource
+      origin: string
+      revision: string
+    }
 
 export interface IslandJudgement {
   compatible: boolean
@@ -109,16 +119,22 @@ async function publishedRoot(
   file: string,
   origin: string,
   revision: string,
-): Promise<{ root: CanonicalDomainSchemaV1; closure: readonly unknown[] }> {
-  const decoded = sdk.bundle.decode(new Uint8Array(await readFile(file)))
-  if (decoded.root.origin !== origin) {
-    throw new Error(`The bundle holds ${decoded.root.origin}, not ${origin}.`)
-  }
-  const actual = sdk.schema.revision(decoded.root)
-  if (actual !== revision) {
-    throw new Error(`The bundle's Schema revision is ${actual}, not the published ${revision}.`)
-  }
-  return decoded
+): Promise<CanonicalDomainSchemaV1> {
+  return named(sdk, sdk.bundle.decode(new Uint8Array(await readFile(file))).root, origin, revision)
+}
+
+/** `root`, only as `origin` at `revision`. */
+function named(
+  sdk: VersionsSdk,
+  root: CanonicalDomainSchemaV1,
+  origin: string,
+  revision: string,
+): CanonicalDomainSchemaV1 {
+  if (root.origin !== origin) throw new Error(`The bundle holds ${root.origin}, not ${origin}.`)
+  const actual = sdk.schema.revision(root)
+  if (actual !== revision)
+    throw new Error(`The bundle's Schema revision is ${actual}, not ${revision}.`)
+  return root
 }
 
 async function compareAll(
@@ -132,8 +148,7 @@ async function compareAll(
       const root =
         'document' in target.source
           ? accept(sdk, target.source.document)
-          : (await publishedRoot(sdk, target.source.bundleFile, target.origin, target.revision))
-              .root
+          : await publishedRoot(sdk, target.source.bundleFile, target.origin, target.revision)
       if (root.origin !== target.origin)
         throw new Error(`The target is ${root.origin}, not ${target.origin}.`)
       if (sdk.schema.revision(root) !== target.revision) {
@@ -224,8 +239,12 @@ async function project(
   sdk: VersionsSdk,
   request: Extract<IslandRequest, { op: 'project' }>,
 ): Promise<IslandAnswer> {
-  const decoded = await publishedRoot(sdk, request.bundleFile, request.origin, request.revision)
-  const extraction = extractCanonicalSchemaFromSdk(sdk, decoded.root)
+  const { source, origin, revision } = request
+  const root =
+    'document' in source
+      ? named(sdk, accept(sdk, source.document), origin, revision)
+      : await publishedRoot(sdk, source.bundleFile, origin, revision)
+  const extraction = extractCanonicalSchemaFromSdk(sdk, root)
   if (extraction.status !== 'admitted' || extraction.revision !== request.revision) {
     throw new Error(`The installed SDK does not admit ${request.origin} at ${request.revision}.`)
   }

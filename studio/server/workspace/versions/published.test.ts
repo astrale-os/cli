@@ -97,7 +97,7 @@ test('a published version opens as a read-only Schema bundle, decoded by its own
     origin: SHELL,
     revision: PUBLISHED,
   })
-  expect(request?.op === 'project' && request.bundleFile).toBe(files[0]!)
+  expect(request?.op === 'project' && request.source).toEqual({ bundleFile: files[0]! })
 })
 
 test('without its own Domain, the workspace SDK that is newest decodes it', async () => {

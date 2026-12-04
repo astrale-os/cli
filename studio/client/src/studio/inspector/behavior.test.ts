@@ -312,12 +312,12 @@ describe('a Publication', () => {
   test('holds no handler source: its functions and Classes say so where effects would be listed', () => {
     const published = publishedBehaviorBundle()
     const assign = of(published, 'function.Host.assign', 'function')
-    expect(assign.handlers).toBe(false)
+    expect(assign.noCode).toBe('published')
     expect(assign.untold).toEqual([])
     const provision = of(published, 'function.provision', 'function')
     expect(provision.on.map((link) => link.target)).toEqual(['class.Fleet'])
-    expect(of(published, 'class.Host', 'class').handlers).toBe(false)
-    expect(of(ledger(), 'class.Invoice', 'class').handlers).toBe(true)
+    expect(of(published, 'class.Host', 'class').noCode).toBe('published')
+    expect(of(ledger(), 'class.Invoice', 'class').noCode).toBeUndefined()
   })
 })
 

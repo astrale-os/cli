@@ -9,7 +9,7 @@
  * could not answer and blanks nothing else.
  */
 
-import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
+import { KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 
@@ -17,6 +17,8 @@ import { useUI } from '@/lib/store'
 import { reportMissing } from '@/lib/use-address'
 
 import type { Frame } from '../canvas/frame'
+import type { InstalledDomain } from '../project/live'
+import type { SceneBadge } from '../scene/types'
 
 import { DOCK_CLEARANCE, TOOLBAR_CLEARANCE } from '../../schema-studio/palette'
 import { PanelOpener, PanelShell } from '../../schema-studio/panel-shell'
@@ -48,6 +50,18 @@ export interface WorkspaceLevelProps {
   onOpenDomain: (domainId: string) => void
   /** Read one Publication read-only at the Schema level. */
   onOpenPublished: (origin: string, version: string) => void
+}
+
+/** Where a Domain outside the Project stands on the instance; the Kernel is the instance itself. */
+function outsideState(
+  origin: string,
+  there: InstalledDomain | undefined,
+  instance: string | undefined,
+): SceneBadge | undefined {
+  if (origin === KERNEL_ORIGIN || !instance) return undefined
+  return there
+    ? { label: `installed on ${instance}`, tone: 'success', dot: true }
+    : { label: `not installed on ${instance}`, tone: 'muted' }
 }
 
 /** The map's one reading, as its layout record keys it. */
@@ -84,10 +98,13 @@ export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevel
   const shownSelection = selected && drawn.has(selected) ? selected : undefined
 
   // A selection an address named is checked once the map draws everything it can, every Domain's
-  // sources read: one it does not draw lands on its Domain, else on nothing, and is said once.
-  // While the Workspace's own reads fail, nothing can tell, and the selection stays as named.
+  // sources read and, in Live, what the instance runs: one it does not draw lands on its Domain,
+  // else on nothing, and is said once. While the Workspace's own reads fail, nothing can tell, and
+  // the selection stays as named.
   const arrived = useWorkspaceView((state) => state.arrived)
-  const mapRead = facts.domains.every((domain) => domain.local.status !== 'loading')
+  const mapRead =
+    facts.domains.every((domain) => domain.local.status !== 'loading') &&
+    !(inLive && live.installed.status === 'reading')
   useEffect(() => {
     if (!arrived) return
     if (facts.project.status === 'error') return useWorkspaceView.getState().settleArrival()
@@ -227,12 +244,17 @@ export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevel
     )
   } else if (shownTarget?.kind === 'origin') {
     const { origin } = shownTarget
+    // in Live, the Publication of what the instance runs, when one names it
+    const there = installed?.find((one) => one.origin === origin)
     page = (
       <OutsidePage
         origin={origin}
+        state={inLive && installed ? outsideState(origin, there, live.name) : undefined}
         version={
           inLive
-            ? installed?.find((one) => one.origin === origin)?.version
+            ? there && !there.past
+              ? there.version
+              : undefined
             : officialVersion(facts.domains, origin)
         }
         domains={facts.domains}

@@ -44,7 +44,7 @@ import type {
 } from '@shared/contracts/schema'
 
 import { callableOutputSchema, nodePathsIn } from '@shared/contracts/schema'
-import { publicationOf } from '@shared/contracts/versions'
+import { noCodeOf } from '@shared/contracts/source'
 import { classRefKey, type IrClassRef } from '@shared/schema/identity'
 
 import { FUNCTION_KIND_WORDS, type FunctionKind, functionKindOf } from '@/lib/callable'
@@ -424,10 +424,10 @@ function preconditionSigns(mutation: MutationModel): SceneSign[] {
 
 /**
  * Whether a bundle holds the handler sources what its functions read, write and call is read
- * from. A Publication's holds its Schema only: nothing of what its functions do is read.
+ * from. One without code (`noCodeOf`) holds its Schema only: nothing of what they do is read.
  */
 export function readsHandlers(bundle: StudioSchemaBundle): boolean {
-  return publicationOf(bundle.domainId) === undefined
+  return noCodeOf(bundle) === undefined
 }
 
 const models = new WeakMap<StudioSchemaBundle, BehaviorModel>()

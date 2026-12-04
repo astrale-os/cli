@@ -11,14 +11,25 @@ import type { DomainSource } from './types'
 
 import { sourceOfQuery } from '../../shared/contracts/source'
 import { liveInstanceOf } from '../instances/name'
+import { defaultVersionsContext } from '../workspace/versions/context'
 import { buildSource } from './build'
+import { createLiveSource, instanceReads } from './live'
 
 export type { DomainSource, SourceRead, SourceTarget } from './types'
 
-/** The source a reference names. */
+const live = new Map<string, DomainSource>()
+
+/** The source a reference names: one Live source per instance, which keeps what it projected. */
 export function sourceOf(ref: DomainSourceRef): DomainSource {
-  // Live reads the Project's code until it reads the instance
-  return ref.kind === 'build' ? buildSource : buildSource
+  if (ref.kind === 'build') return buildSource
+  const held = live.get(ref.instance)
+  if (held) return held
+  const source = createLiveSource(
+    ref.instance,
+    instanceReads(() => defaultVersionsContext),
+  )
+  live.set(ref.instance, source)
+  return source
 }
 
 /** The source a request names, or why its instance name is refused. */

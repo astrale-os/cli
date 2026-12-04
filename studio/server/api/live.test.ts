@@ -5,6 +5,12 @@
  */
 import { afterEach, expect, test } from 'bun:test'
 
+import type {
+  InstalledSchema,
+  ReadFailure,
+  StudioSchemaBundle,
+} from '../../shared/contracts/schema'
+
 import {
   STUDIO_BOOTSTRAP_HEADER,
   STUDIO_CONTRACT,
@@ -15,7 +21,7 @@ import { sessionGate } from '../launch/session'
 import { studioFetch } from '../serve'
 import { disposeTestDomains, testDomain } from '../test-domain'
 import { studioAudience } from './guard'
-import { LIVE_CALLS, liveCallsOf } from './live'
+import { LIVE_CALLS, liveCallsOf, unlikeInstalled } from './live'
 
 afterEach(disposeTestDomains)
 
@@ -85,6 +91,33 @@ test("a Domain's live Query names an instance and a Query it declares", async ()
   const undeclared = await route(path, { instance: 'test-instance', query: 'tasks' })
   expect(undeclared?.status).toBe(400)
   expect(await undeclared?.json()).toEqual({ error: 'The Domain declares no Query tasks.' })
+})
+
+test('a Query is built from the code only while the instance runs the Schema the code declares', () => {
+  const revision = `sha256:${'a'.repeat(64)}` as const
+  const bundle = (input: Partial<StudioSchemaBundle>) =>
+    ({ domainId: 'tasks', error: null, ...input }) as StudioSchemaBundle
+  const draft = bundle({ schemaRevision: revision })
+  const on = (installed: Partial<InstalledSchema>, error: ReadFailure | null = null) =>
+    bundle({
+      installed: { instance: 'demo', origin: 'tasks.example', extension: 'none', ...installed },
+      error,
+    })
+  expect(unlikeInstalled(draft, on({ revision }))).toBeUndefined()
+  expect(unlikeInstalled(draft, on({ revision: `sha256:${'b'.repeat(64)}` }))).toEqual({
+    ok: false,
+    kind: 'differs',
+    error: 'demo runs another version of this Domain.',
+  })
+  expect(unlikeInstalled(bundle({}), on({ revision }))?.kind).toBe('differs')
+  const missing = { kind: 'instance', reason: 'not-installed', message: 'Not on demo.' } as const
+  expect(unlikeInstalled(draft, on({}, missing))).toEqual({
+    ok: false,
+    kind: 'differs',
+    error: 'Not on demo.',
+  })
+  const refused = { kind: 'instance', reason: 'unreachable', message: 'No answer.' } as const
+  expect(unlikeInstalled(draft, on({}, refused))?.kind).toBe('refused')
 })
 
 const TOKEN = 'a-launch-token-of-at-least-32-characters'

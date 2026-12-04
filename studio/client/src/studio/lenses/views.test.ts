@@ -98,7 +98,15 @@ describe('the Views a Domain declares', () => {
     const value = domain({ board: 'The team board.' }, [])
     value.bundle.domainId = publishedDomainId(DOMAIN, '1.2.0')
     const [view] = viewsOf(value.bundle, value.anatomy)
-    expect(view).toMatchObject({ slug: 'board', published: true, reach: { status: 'none' } })
+    expect(view).toMatchObject({ slug: 'board', noCode: 'published', reach: { status: 'none' } })
+  })
+
+  test('a Live Domain’s Views are what the instance gives: its Schema alone, yet', () => {
+    const value = domain({ board: 'The team board.' }, [])
+    value.bundle.installed = { instance: 'demo', origin: DOMAIN, extension: 'none' }
+    const [view] = viewsOf(value.bundle, value.anatomy)
+    expect(view).toMatchObject({ slug: 'board', noCode: 'instance', reach: { status: 'none' } })
+    expect(openBlocker(view!, [], null)).toBe('Choose an instance you own to open it.')
   })
 })
 
@@ -113,23 +121,19 @@ describe('opening a View', () => {
   })
 
   test('opens on an active instance its user owns', () => {
-    expect(openBlocker({ published: false }, [instance({})], null)).toBeUndefined()
+    expect(openBlocker({}, [instance({})], null)).toBeUndefined()
   })
 
   test('says, in one sentence, why it cannot', () => {
-    expect(openBlocker({ published: true }, [instance({})], null)).toBe(
+    expect(openBlocker({ noCode: 'published' }, [instance({})], null)).toBe(
       'Source not published, so it can’t open here.',
     )
-    expect(openBlocker({ published: false }, undefined, null)).toBe('Loading instances…')
-    expect(openBlocker({ published: false }, [], null)).toBe(
+    expect(openBlocker({}, undefined, null)).toBe('Loading instances…')
+    expect(openBlocker({}, [], null)).toBe('Choose an instance you own to open it.')
+    expect(openBlocker({}, [instance({ active: false })], null)).toBe(
       'Choose an instance you own to open it.',
     )
-    expect(openBlocker({ published: false }, [instance({ active: false })], null)).toBe(
-      'Choose an instance you own to open it.',
-    )
-    expect(openBlocker({ published: false }, [instance({ owned: false })], 'Not yours.')).toBe(
-      'Not yours.',
-    )
+    expect(openBlocker({}, [instance({ owned: false })], 'Not yours.')).toBe('Not yours.')
   })
 })
 

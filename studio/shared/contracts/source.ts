@@ -6,6 +6,9 @@
  * A read names its source in its query (`?live=<instance>`); a read that names none is Build's. A
  * Publication is the registry's, the same in both modes, so its reads name no source.
  */
+import type { StudioSchemaBundle } from './schema'
+
+import { publicationOf } from './versions'
 
 export type DomainSourceRef =
   | { readonly kind: 'build' }
@@ -38,4 +41,18 @@ export function sourceKey(source: DomainSourceRef): string {
 
 export function sameSource(left: DomainSourceRef, right: DomainSourceRef): boolean {
   return sourceKey(left) === sourceKey(right)
+}
+
+/**
+ * Why a bundle holds a Domain's Schema and none of its code: a Publication's is the registry's
+ * Schema alone (`published`); a Live one is what the instance gives, its Schema alone until the
+ * instance gives the Schema extension too (`instance`). Undefined where the code is read.
+ */
+export type NoCode = 'published' | 'instance'
+
+export function noCodeOf(
+  bundle: Pick<StudioSchemaBundle, 'domainId' | 'installed'>,
+): NoCode | undefined {
+  if (publicationOf(bundle.domainId) !== undefined) return 'published'
+  return bundle.installed?.extension === 'none' ? 'instance' : undefined
 }
