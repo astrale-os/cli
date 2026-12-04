@@ -6,6 +6,7 @@ import {
   publishedDomainId,
   REGISTRY_READ_LIMIT_MS,
 } from '@shared/contracts/versions'
+import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { useMutation, usePrefetchQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessagesSquare, Plus, RefreshCw, Search, Settings } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
@@ -24,6 +25,7 @@ import { SettingsDialog } from '@/components/settings/dialog'
 import { StudioRuntimeNotice } from '@/components/studio-runtime-notice'
 import { Tour } from '@/components/tour'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { UpdatesBadge } from '@/components/updates-badge'
 import { WorkPanel } from '@/components/work-panel'
 import { useAgentLive, useAgentSnapshot } from '@/lib/agent'
 import { api } from '@/lib/api'
@@ -488,6 +490,12 @@ export function App() {
     return () => window.removeEventListener('keydown', h)
   }, [domains, toggleCommentMode, toggleAskMode, setLens])
 
+  // a CLI or skills update is the Studio's, not a Domain's: asked through the Domain shown, else
+  // through the Project's first
+  const updatesDomain =
+    domains?.find((domain) => domain.id === scopedDomainId) ??
+    domains?.find((domain) => !isReadOnlyDomainId(domain.id))
+
   if (!domains || !workspaceUiReady || !arrived) {
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground">
@@ -535,6 +543,9 @@ export function App() {
             className="flex min-w-0 flex-1 items-center justify-end gap-1 max-lg:flex-none"
           >
             <StudioRuntimeNotice />
+            {!atHome && updatesDomain && (
+              <UpdatesBadge domainId={updatesDomain.id} domainPath={updatesDomain.path} />
+            )}
             {level === 'workspace' && !atHome && <ProjectActions />}
             {level !== 'workspace' && scopedDomainId && (
               <>

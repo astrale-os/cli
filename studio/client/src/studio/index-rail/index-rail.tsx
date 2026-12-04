@@ -388,7 +388,7 @@ function AreaRowView({
       />
       <span className="min-w-0 truncate text-[12.5px]">{row.label}</span>
       {row.version && (
-        <span className="shrink-0 font-mono text-[10.5px] font-normal text-muted-foreground">
+        <span className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground">
           {row.version}
         </span>
       )}

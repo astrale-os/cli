@@ -289,10 +289,10 @@ describe('a Publish run', () => {
 
   test('says where it stopped, and what did not run', () => {
     expect(stopSentence({ id: 'ui', why: 'not-published' }, 'ui.example.test', 1)).toBe(
-      'Stopped at Ui: it was not published. The Domain after it was not published.',
+      'Stopped at UI: it was not published. The Domain after it was not published.',
     )
     expect(stopSentence({ id: 'ui', why: 'changed' }, 'ui.example.test', 0)).toBe(
-      'Stopped at Ui: its sources changed since you reviewed them. Review it again.',
+      'Stopped at UI: its sources changed since you reviewed them. Review it again.',
     )
   })
 })

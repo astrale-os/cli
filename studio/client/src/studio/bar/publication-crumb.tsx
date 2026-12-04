@@ -25,7 +25,7 @@ import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
-import { counted, type FailureWords, failureWords } from '../workspace/words'
+import { counted, domainName, type FailureWords, failureWords } from '../workspace/words'
 
 const TRIGGER =
   'inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[13px] transition-colors hover:bg-accent'
@@ -61,8 +61,10 @@ export function PublicationCrumb({
           title="A Publication, read-only"
           className={cn(TRIGGER, 'font-semibold text-foreground')}
         >
-          <span className="truncate">{origin}</span>
-          <span className="shrink-0 font-mono text-[12px] font-medium text-muted-foreground">
+          <span className="truncate" title={origin}>
+            {domainName(origin)}
+          </span>
+          <span className="shrink-0 text-[12px] font-medium tabular-nums text-muted-foreground">
             {version}
           </span>
           <Chip tone="outline" className="shrink-0" data-testid="read-only">

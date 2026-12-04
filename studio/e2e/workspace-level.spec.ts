@@ -50,7 +50,7 @@ test('the Project draws its Domains and what they depend on; the Index lists the
 }) => {
   await openWorkspace(page)
   const crm = sceneBox(page, `domain:${FIXTURE_ID}`)
-  await expect(crm).toContainText('Crm')
+  await expect(crm).toContainText('CRM')
   // a state is a dot and a word; its sentence is the badge's title
   await expect(crm.locator('.scene-box-badge[data-dot]').first()).toHaveText('signed out')
   await expect(sceneBox(page, `domain:${PEER_ID}`)).toContainText('Ops')
@@ -72,7 +72,7 @@ test('the Project draws its Domains and what they depend on; the Index lists the
   const rail = indexRail(page)
   await expect(rail.locator('[data-index-row]')).toHaveText([
     /This Project\s*2/,
-    /Crm/,
+    /CRM/,
     /Ops/,
     /Outside this Project\s*2/,
     /Kernel/,
@@ -108,7 +108,7 @@ test('the Project panel asks for action in one row per cause, said in full once 
   await detail.locator(`[data-workspace-ask-domain="${FIXTURE_ID}"]`).click()
   await expect(page.locator('[data-workspace-page="domain"]')).toHaveAttribute(
     'data-domain-name',
-    'Crm',
+    'CRM',
   )
   await page.keyboard.press('Escape')
 
@@ -228,7 +228,7 @@ test('a Domain reads as what changed since it was published, and its line to a d
   await openWorkspace(page)
   await sceneBox(page, `domain:${FIXTURE_ID}`).click()
   const domain = page.locator('[data-workspace-page="domain"]')
-  await expect(domain).toHaveAttribute('data-domain-name', 'Crm')
+  await expect(domain).toHaveAttribute('data-domain-name', 'CRM')
   // signed out, what changed cannot be told: the page says so in a word, and offers no Publish
   await expect(domain).toHaveAttribute('data-draft', 'unknown')
   await expect(domain).toContainText('signed out')
@@ -238,10 +238,10 @@ test('a Domain reads as what changed since it was published, and its line to a d
   // a selected dependency link reads as its own page: clicked on its line, wherever it bends
   await clickLine(page, 'payments')
   const line = page.locator('[data-workspace-page="dependency"]')
-  await expect(line).toContainText('Crm uses Payments')
+  await expect(line).toContainText('CRM uses Payments')
   // each end is a step away
-  await line.getByRole('button', { name: 'Crm' }).click()
-  await expect(domain).toHaveAttribute('data-domain-name', 'Crm')
+  await line.getByRole('button', { name: 'CRM' }).click()
+  await expect(domain).toHaveAttribute('data-domain-name', 'CRM')
 })
 
 test('the Kernel has no Publications: the registry is never asked about it, and its pages say so', async ({
@@ -273,14 +273,14 @@ test('the Kernel has no Publications: the registry is never asked about it, and 
   await kernel.click()
   const origin = page.locator('[data-workspace-page="origin"]')
   await expect(origin).toContainText('Kernel')
-  await expect(origin).toContainText('Crm')
+  await expect(origin).toContainText('CRM')
   await expect(origin.getByRole('button', { name: 'Open Domain' })).toHaveCount(0)
   await expect(origin.locator('[data-remote-status]')).toHaveCount(0)
 
   // its line judges no version
   await page.goto(`/workspace?domain=${encodeURIComponent(FIXTURE_ID)}&dependency=kernel`)
   const dependency = page.locator('[data-workspace-page="dependency"]')
-  await expect(dependency).toContainText('Crm uses Kernel')
+  await expect(dependency).toContainText('CRM uses Kernel')
   await expect(dependency).not.toContainText('breaks')
   await expect(dependency.locator('[data-remote-status]')).toHaveCount(0)
 })
@@ -384,7 +384,7 @@ test('a dependency warns only of versions above the one built against, in the wa
   await clickLine(page, 'payments')
   const line = page.locator('[data-workspace-page="dependency"]')
   await expect(line).toContainText('breaks')
-  await expect(line).toContainText('A newer Payments no longer gives Crm what it uses.')
+  await expect(line).toContainText('A newer Payments no longer gives CRM what it uses.')
 })
 
 /** Clicks Crm's line to the dependency `alias` at its middle, wherever it bends. */
@@ -509,7 +509,7 @@ test('Publish asks for every guard, then the Studio refuses it before anything r
     const outcome = page.locator('[data-publish-outcome="stopped"]')
     await expect(outcome).toContainText('Nothing ran: the Studio refused before publishing.')
     // nothing was published, and nothing reads as if it were
-    await expect(outcome).toContainText('Stopped at Crm: it was not published.')
+    await expect(outcome).toContainText('Stopped at CRM: it was not published.')
     await expect(outcome).not.toContainText('Domain published')
     expect(publishes).toEqual(['POST'])
   } finally {

@@ -17,7 +17,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { AnchorButton } from '@/components/anchor'
 import { DomainInstalledChip } from '@/components/instance-domains'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { DomainPackageUpdates, UpdatesBadge } from '@/components/updates-badge'
+import { DomainPackageUpdates } from '@/components/updates-badge'
 import { useRepository } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef, targetSurface } from '@/lib/targets'
@@ -27,6 +27,7 @@ import { DomainIcon, useDomainIcon } from '../domain-icon'
 import { useProjectView } from '../project/store'
 import { FolderCrumb, HomeButton } from '../repository/crumbs'
 import { tabTitle } from '../repository/words'
+import { domainName } from '../workspace/words'
 import { PublicationCrumb } from './publication-crumb'
 
 const TRIGGER =
@@ -93,7 +94,6 @@ export function LevelBreadcrumb({
               />
             </>
           )}
-          <UpdatesBadge domainId={domain.id} domainPath={domain.path} />
         </>
       )}
     </nav>
@@ -149,12 +149,12 @@ function DomainCrumb({
           data-testid="level-domain"
           // targeting mode attaches a thread, or an Ask, to the whole Domain from here
           {...anchorData(domainAnchorRef(domain.origin), domain.origin, domain.id)}
-          title="Switch Domain"
+          title={domain.origin}
           // the Domain's name is the last crumb to give way: a few letters of it always read
           className={cn(TRIGGER, 'min-w-18 font-semibold text-foreground')}
         >
           <DomainIcon {...(icon ? { svg: icon } : {})} className="h-[18px] w-[18px]" />
-          <span className="truncate">{domain.origin}</span>
+          <span className="truncate">{domainName(domain.origin)}</span>
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
@@ -170,7 +170,7 @@ function DomainCrumb({
           >
             <span className="flex min-w-0 items-center gap-2">
               <DomainChoiceIcon domainId={candidate.id} />
-              <span className="truncate">{candidate.origin}</span>
+              <span className="truncate">{domainName(candidate.origin)}</span>
             </span>
           </Choice>
         ))}

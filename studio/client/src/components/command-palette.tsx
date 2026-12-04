@@ -33,6 +33,7 @@ import { switchToData } from '@/studio/data/entry'
 import { isDataTab } from '@/studio/data/tabs'
 import { isLensId } from '@/studio/lenses/keys'
 import { useProjectView } from '@/studio/project/store'
+import { domainName } from '@/studio/workspace/words'
 
 /** Each Domain's overviews: the Domains it imports, in the Schema level's right panel, and its
  *  Views, in the Views lens. */
@@ -86,7 +87,7 @@ function Row({
 const ITEM_CLS =
   'flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-foreground outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground'
 
-/** A Domain ⌘K searches, by what names it: its origin, and a Publication's version with it. */
+/** A Domain ⌘K searches, by what names it: its name, and a Publication's version with it. */
 export interface PaletteDomain {
   id: string
   label: string
@@ -103,9 +104,9 @@ export function paletteDomains(
   const publication = shownId === undefined ? undefined : publicationOf(shownId)
   return [
     ...(publication && shownId
-      ? [{ id: shownId, label: `${publication.origin} ${publication.version}` }]
+      ? [{ id: shownId, label: `${domainName(publication.origin)} ${publication.version}` }]
       : []),
-    ...workspace.map((domain) => ({ id: domain.id, label: domain.origin })),
+    ...workspace.map((domain) => ({ id: domain.id, label: domainName(domain.origin) })),
   ]
 }
 

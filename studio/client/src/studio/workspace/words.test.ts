@@ -169,7 +169,10 @@ describe('each Remote status says what happened and what to do', () => {
 describe('names and Keys', () => {
   test('a Domain is named by its origin', () => {
     expect(domainName('shell.astrale.ai')).toBe('Shell')
-    expect(domainName('compact-qa-20261124-bd02.astrale.test')).toBe('Compact-qa-20261124-bd02')
+    expect(domainName('ai-gateway.astrale.ai')).toBe('AI Gateway')
+    expect(domainName('repo-drive.demo.astrale.ai')).toBe('Repo Drive')
+    expect(domainName('crm.studio-demo.astrale.ai')).toBe('CRM')
+    expect(domainName('compact-qa-20261124-bd02.astrale.test')).toBe('Compact QA 20261124 Bd02')
   })
 
   test('a Key says its origin only away from home', () => {
@@ -574,7 +577,7 @@ describe('what asks for action', () => {
     })
     expect(shared[0]!.domains).toEqual([
       { domainId: 'ops', origin: 'ops.test', name: 'Ops' },
-      { domainId: 'crm', origin: 'crm.test', name: 'Crm' },
+      { domainId: 'crm', origin: 'crm.test', name: 'CRM' },
     ])
     expect(askState(shared[0]!)).toBe('registry refused')
 

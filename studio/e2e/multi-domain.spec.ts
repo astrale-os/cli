@@ -98,7 +98,7 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
   await expect(sceneBox(page, of(CRM, 'Invoice'))).toHaveCount(0)
   await expect(area(page, OPS)).toHaveAttribute('data-home', 'true')
   await expect(area(page, CRM)).toHaveAttribute('data-reached', 'true')
-  await expect(area(page, CRM).locator('.scene-area-label')).toHaveText('Crm')
+  await expect(area(page, CRM).locator('.scene-area-label')).toHaveText('CRM')
   expect(await apart(page, `[data-area-id="area.${OPS}"]`, `[data-area-id="area.${CRM}"]`)).toBe(
     true,
   )
@@ -108,7 +108,7 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
   await page.getByTestId('domains-control').click()
   const popover = page.getByTestId('domains-popover')
   await expect(popover.locator('[data-domain-home]')).toContainText('Ops')
-  await expect(popover.locator(`[data-domain-row="${CRM}"]`)).toContainText('Crm')
+  await expect(popover.locator(`[data-domain-row="${CRM}"]`)).toContainText('CRM')
   // reached, the default, wears no mark
   await expect(row(page, CRM)).toHaveAttribute('data-drawn-as', 'reached')
   await expect(row(page, CRM).locator('[aria-pressed="true"]')).toHaveCount(0)
@@ -118,7 +118,7 @@ test('a Domain drawn whole is an area of its own, with the relationships to it, 
   // two framed areas, named, apart, both in view once the canvas fits them
   await expect(area(page, OPS)).toHaveAttribute('data-home', 'true')
   await expect(area(page, OPS).locator('.scene-area-label')).toHaveText('Ops')
-  await expect(area(page, CRM).locator('.scene-area-label')).toHaveText('Crm')
+  await expect(area(page, CRM).locator('.scene-area-label')).toHaveText('CRM')
   await expect(area(page, CRM)).not.toHaveAttribute('data-reached', 'true')
   await expect(sceneBox(page, of(CRM, 'Invoice'))).toBeVisible()
   await expect(sceneBox(page, of(CRM, 'Invoice'))).not.toHaveAttribute('data-muted', 'true')
@@ -209,7 +209,7 @@ test('another Domain drawn whole reads as its own: its page, its comments, and a
   // its page names its Domain, and opens it there
   await invoice.click()
   const beside = page.locator(`[data-inspector-beside="${FIXTURE_ID}"]`)
-  await expect(beside).toContainText('From Crm, drawn beside Ops')
+  await expect(beside).toContainText('From CRM, drawn beside Ops')
   await expect(inspector(page)).toHaveAttribute('data-anchor-excerpt', 'Invoice')
 
   // a comment on it is filed under its Domain, anchored as that Domain names it
@@ -237,7 +237,7 @@ test('another Domain drawn whole reads as its own: its page, its comments, and a
 
   await invoice.click()
   await beside.locator('[data-open-beside]').click()
-  await expect(page.getByTestId('level-domain')).toContainText(CRM)
+  await expect(page.getByTestId('level-domain')).toContainText('CRM')
   await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
   await expect(inspector(page)).toHaveAttribute('data-anchor-excerpt', 'Invoice')
   await expect(page).toHaveURL(/select=class\.Invoice/)

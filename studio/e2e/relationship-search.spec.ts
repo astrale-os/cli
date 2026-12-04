@@ -63,7 +63,7 @@ async function searchParked(page: Page): Promise<void> {
   // listed as a relationship, with the two Classes it runs between
   await expect(
     page.getByRole('option', {
-      name: `${RELATIONSHIP} (crm.studio-demo.astrale.ai · Company → Subscription)`,
+      name: `${RELATIONSHIP} (CRM · Company → Subscription)`,
     }),
   ).toBeVisible()
   await page.keyboard.press('Enter')

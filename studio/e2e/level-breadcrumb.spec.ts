@@ -50,10 +50,10 @@ test('the Project opens the Project map, and a Domain card leads back to its Sch
   await expect(tabs(page)).toHaveCount(0)
 
   const card = sceneBox(page, `domain:${FIXTURE_ID}`)
-  await expect(card).toContainText('Crm')
+  await expect(card).toContainText('CRM')
   await card.click()
   const domainPage = page.locator('[data-workspace-page="domain"]')
-  await expect(domainPage).toHaveAttribute('data-domain-name', 'Crm')
+  await expect(domainPage).toHaveAttribute('data-domain-name', 'CRM')
   await domainPage.locator('[data-action="open-domain"]').click()
 
   // back on the Schema, through the lens it was left in
@@ -195,10 +195,10 @@ test('the Domain crumb switches Domain, and Access reads only what that one decl
   await liveOn(page)
   await openSchema(page)
   const domainCrumb = page.getByTestId('level-domain')
-  await expect(domainCrumb).toContainText('crm.studio-demo.astrale.ai')
+  await expect(domainCrumb).toContainText('CRM')
   await domainCrumb.click()
-  await page.getByRole('menuitemradio', { name: 'ops.studio-demo.astrale.ai' }).click()
-  await expect(domainCrumb).toContainText('ops.studio-demo.astrale.ai')
+  await page.getByRole('menuitemradio', { name: 'Ops' }).click()
+  await expect(domainCrumb).toContainText('Ops')
   await expect(page.getByTestId('schema-level')).toBeVisible()
   await expect(sceneBox(page, 'class.Invoice')).toHaveCount(0)
 
@@ -208,9 +208,9 @@ test('the Domain crumb switches Domain, and Access reads only what that one decl
   await lensButton(page, 'structure').click()
 
   await domainCrumb.click()
-  await page.getByRole('menuitemradio', { name: 'crm.studio-demo.astrale.ai' }).click()
+  await page.getByRole('menuitemradio', { name: 'CRM' }).click()
   await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
-  await expect(crumbs(page)).toContainText('crm.studio-demo.astrale.ai')
+  await expect(crumbs(page)).toContainText('CRM')
 })
 
 /** Counts the turns submitted to the agent from now on: a prepared request is never one. */

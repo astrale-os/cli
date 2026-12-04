@@ -922,8 +922,8 @@ body[data-target-mode] .scene-canvas * {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--color-muted-foreground);
 }
 /* From afar the name and version are read at the size of the frame they head. */
