@@ -1,4 +1,4 @@
-import type { DocMeta } from '@shared/contracts/workspace'
+import type { DocMeta } from '@shared/contracts/project'
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {

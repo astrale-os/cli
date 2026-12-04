@@ -1,4 +1,4 @@
-import type { Comment, DomainSummary } from '@shared/contracts/workspace'
+import type { Comment, DomainSummary } from '@shared/contracts/project'
 
 import { Check, MessageSquare, Paperclip } from 'lucide-react'
 import { useState } from 'react'

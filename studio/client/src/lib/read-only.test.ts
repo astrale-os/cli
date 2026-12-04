@@ -1,5 +1,5 @@
+import { KERNEL_DOMAIN_ID } from '@shared/contracts/project'
 import { publishedDomainId } from '@shared/contracts/versions'
-import { KERNEL_DOMAIN_ID } from '@shared/contracts/workspace'
 import { expect, test } from 'bun:test'
 
 import { readOnlyNotice } from './read-only'

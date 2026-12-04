@@ -1,4 +1,4 @@
-import type { DomainCatalogEntry } from '@shared/contracts/workspace'
+import type { DomainCatalogEntry } from '@shared/contracts/project'
 
 import { Globe, Plus } from 'lucide-react'
 import { useMemo } from 'react'

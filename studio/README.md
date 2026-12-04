@@ -15,7 +15,7 @@ threads, edits the Domain on disk and answers in place.
   launched with `--embedded` answers its reported origin alone, and besides only the app that
   started it and the pages it loaded (see [Embedding](#embedding)).
 - What a Domain id names is read in one place (`domainAddressOf` in
-  `shared/contracts/workspace.ts`): a Project Domain, the Kernel, a Publication, or nothing. A
+  `shared/contracts/project.ts`): a Project Domain, the Kernel, a Publication, or nothing. A
   Publication and the Kernel are read-only everywhere in the Studio; the server refuses their
   writes in one place (403), all but the reader's own arrangement, and every request to an id that
   names nothing (404). A Publication is arranged only once this Studio has opened it: the write
@@ -915,7 +915,7 @@ client/src/
 ```
 
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
-introspection results), `dependencies.ts` (a Domain's dependency state and its installs), `workspace.ts` (persisted and workspace state), `agent.ts` (the agent
+introspection results), `dependencies.ts` (a Domain's dependency state and its installs), `project.ts` (persisted and Project state), `agent.ts` (the agent
 protocol), `runtime.ts` (runtime configuration, events), `repository.ts` (the Project's folder and its git repository), `versions.ts` (the Project level:
 Publications, change reports, compatibility, Publish, registry read limits), `scenarios.ts` and
 `launch.ts` (the embedding contract: token, events, exit status, bootstrap and session).

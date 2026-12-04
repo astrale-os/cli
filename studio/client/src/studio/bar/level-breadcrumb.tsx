@@ -7,10 +7,10 @@
  * (`domain-tabs.tsx`).
  */
 
-import type { DomainSummary } from '@shared/contracts/workspace'
+import type { DomainSummary } from '@shared/contracts/project'
 
+import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { publicationOf } from '@shared/contracts/versions'
-import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronRight, ChevronsUpDown } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'

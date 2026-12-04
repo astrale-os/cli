@@ -13,7 +13,7 @@
  * a module both stand.
  */
 
-import type { DomainShare, LayoutState, NodePosition } from '@shared/contracts/workspace'
+import type { DomainShare, LayoutState, NodePosition } from '@shared/contracts/project'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'

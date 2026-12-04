@@ -5,9 +5,9 @@
  * for the reader to review. The switch's Data segment carries the same hint, quietly.
  */
 
-import type { DomainSummary } from '@shared/contracts/workspace'
+import type { DomainSummary } from '@shared/contracts/project'
 
-import { isReadOnlyDomainId } from '@shared/contracts/workspace'
+import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { ChevronRight, Database, Sparkles } from 'lucide-react'
 
 import { Surface } from '@/components/studio-kit'

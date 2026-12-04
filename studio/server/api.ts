@@ -1,4 +1,4 @@
-import { domainAddressOf } from '../shared/contracts/workspace'
+import { domainAddressOf } from '../shared/contracts/project'
 /**
  * Studio JSON API composition root. It owns only the public `/api/` boundary,
  * workspace-vs-agent-vs-domain addressing, and final 404; who may call it at all is
@@ -9,9 +9,9 @@ import { handleAgentRoute } from './agent/routes'
 import { handleDomainRoute } from './api/domain'
 import { json, notFound, pathSegment, readJsonRecord, refusedBy, type Notify } from './api/http'
 import { handleKernelRoute } from './api/kernel'
+import { handleWorkspaceRoute } from './api/project'
 import { handlePublicationRoute } from './api/publication'
 import { handleVersionsRoute } from './api/versions'
-import { handleWorkspaceRoute } from './api/workspace'
 import { getDomain } from './domain/registry'
 
 /**

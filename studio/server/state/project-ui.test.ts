@@ -3,15 +3,15 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { WORKSPACE_UI_LIMITS } from '../../shared/contracts/workspace'
+import { WORKSPACE_UI_LIMITS } from '../../shared/contracts/project'
 import { workspaceStateRoot } from './home'
-import { UnreadableState } from './state-file'
-import { statePath, writeJson } from './store'
 import {
   emptyWorkspaceUiState,
   readWorkspaceUiState,
   updateWorkspaceUiState as updateOrRefuse,
-} from './workspace-ui'
+} from './project-ui'
+import { UnreadableState } from './state-file'
+import { statePath, writeJson } from './store'
 
 /** The state a patch leaves, failing the test when it is refused. */
 function updateWorkspaceUiState(root: string, patch: unknown) {

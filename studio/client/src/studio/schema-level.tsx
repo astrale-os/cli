@@ -15,7 +15,7 @@
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 import type { ProjectRead } from '@shared/contracts/versions'
 
-import { domainAddressOf } from '@shared/contracts/workspace'
+import { domainAddressOf } from '@shared/contracts/project'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'

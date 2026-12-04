@@ -10,7 +10,7 @@
  * the others fold behind their count, and one click resets every choice.
  */
 
-import type { DomainShare } from '@shared/contracts/workspace'
+import type { DomainShare } from '@shared/contracts/project'
 
 import { ChevronDown, Eye, EyeOff, Globe, Loader2, Maximize2, RotateCcw } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'

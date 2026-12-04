@@ -23,8 +23,8 @@
  * "is a" link.
  */
 
+import type { DomainShare } from '@shared/contracts/project'
 import type { IrClass, IrEndpoint, StudioSchemaBundle } from '@shared/contracts/schema'
-import type { DomainShare } from '@shared/contracts/workspace'
 
 import { classRefKey, type IrClassRef, isIrClassRef } from '@shared/schema/identity'
 

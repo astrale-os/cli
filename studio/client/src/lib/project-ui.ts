@@ -1,4 +1,4 @@
-import type { WorkspaceUiState } from '@shared/contracts/workspace'
+import type { WorkspaceUiState } from '@shared/contracts/project'
 
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'

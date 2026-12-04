@@ -1,3 +1,4 @@
+import type { Comment, ContextItem, DocMeta, ThreadEntry } from '../../shared/contracts/project'
 /**
  * Pure copy-payload projection for a Studio handoff (no IO). It turns studio
  * state into a single Markdown handoff payload that an author agent can paste
@@ -6,7 +7,6 @@
  * {role:'author'} thread entries and merging back by id.
  */
 import type { SchemaRevision } from '../../shared/contracts/schema'
-import type { Comment, ContextItem, DocMeta, ThreadEntry } from '../../shared/contracts/workspace'
 
 interface CopyParts {
   origin: string

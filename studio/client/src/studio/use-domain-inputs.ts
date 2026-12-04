@@ -1,5 +1,5 @@
+import type { DomainSummary } from '@shared/contracts/project'
 import type { DomainAnatomy, StudioSchemaBundle } from '@shared/contracts/schema'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'

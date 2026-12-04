@@ -1,4 +1,4 @@
-import type { AnchorRef, Comment, ThreadEntry } from '@shared/contracts/workspace'
+import type { AnchorRef, Comment, ThreadEntry } from '@shared/contracts/project'
 
 import { Check, Trash2 } from 'lucide-react'
 import { useState } from 'react'

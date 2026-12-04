@@ -3,7 +3,7 @@ import type { StudioEvent } from '../../shared/contracts/runtime'
 import type { DomainHandle } from '../domain/registry'
 import type { JsonRecord } from '../json'
 
-import { REQUEST_LIMITS } from '../../shared/contracts/workspace'
+import { REQUEST_LIMITS } from '../../shared/contracts/project'
 import { asJsonRecord } from '../json'
 import { UnreadableState } from '../state/state-file'
 

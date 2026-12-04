@@ -8,9 +8,9 @@ import type {
   WorkspacePanelUiState,
   WorkspaceRailUiState,
   WorkspaceUiState,
-} from '../../shared/contracts/workspace'
+} from '../../shared/contracts/project'
 
-import { WORKSPACE_UI_LIMITS } from '../../shared/contracts/workspace'
+import { WORKSPACE_UI_LIMITS } from '../../shared/contracts/project'
 import { asBoolean, asFiniteNumber, asJsonRecord, asString, refused, type Decoded } from '../json'
 import { changeStateFile, stateOf, type StateFile } from './state-file'
 const EDGE_STYLES = new Set<WorkspaceUiState['edgeStyle']>(['curved', 'orthogonal'])

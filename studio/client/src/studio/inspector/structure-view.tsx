@@ -1,4 +1,4 @@
-import { KERNEL_ORIGIN } from '@shared/contracts/workspace'
+import { KERNEL_ORIGIN } from '@shared/contracts/project'
 /**
  * The Structure lens of the Inspector: what exists. A Class's place in the Schema, its
  * Properties, then the relationships it stands in; a relationship's two ends, then its Properties. Methods, call rules

@@ -5,7 +5,7 @@ import type { DiskStore } from '../../reads/disk-store'
 import type { IslandRequest } from './island'
 import type { BundleWritten } from './registry/port'
 
-import { KERNEL_ORIGIN } from '../../../shared/contracts/workspace'
+import { KERNEL_ORIGIN } from '../../../shared/contracts/project'
 import { createCompatibilityJudge } from './judge'
 import { createRegistryReader } from './registry/reader'
 import {

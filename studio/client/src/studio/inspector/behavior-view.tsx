@@ -6,7 +6,7 @@
  */
 import type { SourceGap } from '@shared/contracts/schema'
 
-import { domainAddressOf } from '@shared/contracts/workspace'
+import { domainAddressOf } from '@shared/contracts/project'
 import { ArrowUpRight, TextSearch } from 'lucide-react'
 import { Fragment, useState } from 'react'
 

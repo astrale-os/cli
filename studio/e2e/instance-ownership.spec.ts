@@ -1,4 +1,4 @@
-import type { InstancesState } from '@shared/contracts/workspace'
+import type { InstancesState } from '@shared/contracts/project'
 
 import { expect, FIXTURE_ID, test } from './test'
 

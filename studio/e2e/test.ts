@@ -15,12 +15,12 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test'
-import { revisionOf } from '@shared/contracts/scenarios'
 import {
   WORKSPACE_MAP_ID,
   type WorkspacePanelUiState,
   type WorkspaceUiState,
-} from '@shared/contracts/workspace'
+} from '@shared/contracts/project'
+import { revisionOf } from '@shared/contracts/scenarios'
 
 export type { APIRequestContext, Locator, Page }
 export { expect }

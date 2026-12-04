@@ -18,7 +18,7 @@
 
 import type { DependencyCompatibility } from '@shared/contracts/versions'
 
-import { isRegistryOrigin } from '@shared/contracts/workspace'
+import { isRegistryOrigin } from '@shared/contracts/project'
 
 import type {
   Scene,

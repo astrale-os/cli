@@ -1,7 +1,7 @@
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
+import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { publicationOf } from '@shared/contracts/versions'
-import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { parseSchemaRefKey } from '@shared/schema/identity'
 import { Database, ShieldCheck } from 'lucide-react'
 

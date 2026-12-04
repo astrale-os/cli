@@ -4,6 +4,7 @@
  * change report failed; Admin against Shell 0.1.0 and 0.1.1 incompatible; Kernel not found.
  */
 
+import type { DomainSummary } from '@shared/contracts/project'
 import type { SchemaRevision } from '@shared/contracts/schema'
 import type {
   ChangeReport,
@@ -21,7 +22,6 @@ import type {
   RegistryIndex,
   UnsatisfiedAssessment,
 } from '@shared/contracts/versions'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { type DomainFacts, type Fact, IDLE, ready } from './facts'
 

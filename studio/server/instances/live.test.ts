@@ -4,7 +4,7 @@
  */
 import { afterEach, expect, mock, test } from 'bun:test'
 
-import type { RootAccess } from '../../shared/contracts/workspace'
+import type { RootAccess } from '../../shared/contracts/project'
 
 let root: RootAccess = { status: 'none' }
 /** Each session opened, as whom; and what the session's graph was asked. */

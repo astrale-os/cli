@@ -1,5 +1,5 @@
 import type { InstanceState } from '../../../src/admin/instance'
-import type { InstanceInfo, InstancesState } from '../../shared/contracts/workspace'
+import type { InstanceInfo, InstancesState } from '../../shared/contracts/project'
 
 import { studioActiveInstanceName } from '../../../src/commands/studio-views'
 import { matchAdminInstance, ownershipReason } from '../../../src/lib/admin/ownership'

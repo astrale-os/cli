@@ -18,6 +18,22 @@ import type {
 import type { InstallRun, InstallStart } from '@shared/contracts/dependencies'
 import type { LaunchState } from '@shared/contracts/launch'
 import type {
+  AnchorRef,
+  Comment,
+  CommentStore,
+  DocMeta,
+  DomainCatalogEntry,
+  DomainShare,
+  DomainSummary,
+  InstanceDomains,
+  InstancesState,
+  LayoutState,
+  MergeResult,
+  NodePosition,
+  ThreadEntry,
+  WorkspaceUiState,
+} from '@shared/contracts/project'
+import type {
   FolderPick,
   RecentFolder,
   RepositoryInit,
@@ -53,25 +69,9 @@ import type {
   RegistryIndex,
   Remote,
 } from '@shared/contracts/versions'
-import type {
-  AnchorRef,
-  Comment,
-  CommentStore,
-  DocMeta,
-  DomainCatalogEntry,
-  DomainShare,
-  DomainSummary,
-  InstanceDomains,
-  InstancesState,
-  LayoutState,
-  MergeResult,
-  NodePosition,
-  ThreadEntry,
-  WorkspaceUiState,
-} from '@shared/contracts/workspace'
 
+import { WORKSPACE_MAP_ID } from '@shared/contracts/project'
 import { sourceKey, sourceQuery } from '@shared/contracts/source'
-import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 
 import { underApp } from './session'
 

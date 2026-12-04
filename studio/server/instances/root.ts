@@ -11,7 +11,7 @@
 
 import { calculateJwkThumbprint } from 'jose'
 
-import type { RootAccess } from '../../shared/contracts/workspace'
+import type { RootAccess } from '../../shared/contracts/project'
 
 import { readIdentities } from '../../../src/identity'
 import { checkIssuerReachability } from '../../../src/lib/meta'

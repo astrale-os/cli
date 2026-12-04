@@ -1,12 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import { domainAddressOf, isReadOnlyDomainId, KERNEL_DOMAIN_ID, WORKSPACE_MAP_ID } from './project'
 import { publishedDomainId } from './versions'
-import {
-  domainAddressOf,
-  isReadOnlyDomainId,
-  KERNEL_DOMAIN_ID,
-  WORKSPACE_MAP_ID,
-} from './workspace'
 
 test('one reading says what every Domain id names', () => {
   expect(domainAddressOf('crm-1a2b3c4d')).toEqual({ kind: 'workspace', id: 'crm-1a2b3c4d' })

@@ -13,8 +13,8 @@
  *   read, the Studio writes nothing until the dataset is chosen: the entry then names it.
  */
 
+import type { DomainSummary } from '@shared/contracts/project'
 import type { StudioDataset } from '@shared/contracts/schema'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { publicationOf } from '@shared/contracts/versions'
 import { useQuery } from '@tanstack/react-query'

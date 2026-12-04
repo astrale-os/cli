@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { extname } from 'node:path'
 
-import type { DocMeta } from '../../shared/contracts/workspace'
+import type { DocMeta } from '../../shared/contracts/project'
 
 import { asJsonRecord, refused, type Decoded } from '../json'
 import { changeStateFile, stateOf, UnreadableState, type StateFile } from './state-file'

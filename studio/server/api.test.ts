@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { LAYOUT_LIMITS, REQUEST_LIMITS } from '../shared/contracts/workspace'
+import { LAYOUT_LIMITS, REQUEST_LIMITS } from '../shared/contracts/project'
 import { agentWorkspace } from './agent/workspace'
 import { handleApi } from './api'
 import { upsertComment } from './state/comments'

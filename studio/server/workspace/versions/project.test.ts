@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import type { Reading, RegistryIndex, Remote } from '../../../shared/contracts/versions'
 
-import { KERNEL_ORIGIN } from '../../../shared/contracts/workspace'
+import { KERNEL_ORIGIN } from '../../../shared/contracts/project'
 import { captureProcess } from '../../process'
 import { INDEX_FRESH_MS } from './registry/reader'
 import { createVersions } from './service'

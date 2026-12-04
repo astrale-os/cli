@@ -9,7 +9,7 @@
  * could not answer and blanks nothing else.
  */
 
-import { KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
+import { KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/project'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 

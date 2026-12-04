@@ -13,8 +13,8 @@
  *   lets such a selection go (`namedOnlyBeside`).
  */
 
+import type { DomainShare } from '@shared/contracts/project'
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
-import type { DomainShare } from '@shared/contracts/workspace'
 
 import { classRefKey, type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 

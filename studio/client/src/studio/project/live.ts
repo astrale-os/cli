@@ -10,7 +10,7 @@
  * The cards stay where Build draws them; what only the instance runs is added beside them.
  */
 
-import type { InstanceDomain } from '@shared/contracts/workspace'
+import type { InstanceDomain } from '@shared/contracts/project'
 
 import type { Scene, SceneBadge, SceneEntry, SceneNode } from '../scene/types'
 import type { DomainFacts } from './facts'

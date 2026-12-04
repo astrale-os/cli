@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises'
 
 import type { RegistryIndex, Remote } from '../../../../shared/contracts/versions'
 
+import { KERNEL_ORIGIN } from '../../../../shared/contracts/project'
 import { isOrigin, isVersion } from '../../../../shared/contracts/versions'
-import { KERNEL_ORIGIN } from '../../../../shared/contracts/workspace'
 import {
   diskStore,
   disposeProjects,

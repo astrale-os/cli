@@ -1,4 +1,4 @@
-import type { InstanceInfo } from '@shared/contracts/workspace'
+import type { InstanceInfo } from '@shared/contracts/project'
 
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, ExternalLink, Loader2, Server, TriangleAlert } from 'lucide-react'

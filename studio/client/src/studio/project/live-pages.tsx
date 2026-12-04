@@ -3,7 +3,7 @@
  * there, or not. Whom it is viewed as is chosen beside Live, with the instance.
  */
 
-import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
+import { WORKSPACE_MAP_ID } from '@shared/contracts/project'
 import { ArrowRight, Database, ExternalLink, Hammer, Server } from 'lucide-react'
 import { useMemo } from 'react'
 

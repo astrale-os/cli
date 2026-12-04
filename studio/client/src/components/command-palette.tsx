@@ -1,7 +1,7 @@
+import type { DomainSummary } from '@shared/contracts/project'
 import type { DomainIntrospectionTiming } from '@shared/contracts/runtime'
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 import type { DomainSourceRef } from '@shared/contracts/source'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { publicationOf } from '@shared/contracts/versions'
 import { useQueries, useQuery } from '@tanstack/react-query'

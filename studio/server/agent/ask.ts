@@ -1,3 +1,4 @@
+import type { AnchorRef } from '../../shared/contracts/project'
 /**
  * agent/ask.ts — the "side question" channel. A quick, EPHEMERAL aside about one
  * element: it FORKS the workspace's live conversation (so it inherits the full context
@@ -9,16 +10,11 @@
  * parent conversation) so you can ask while a main agent turn is running.
  */
 import type { StudioSchemaBundle } from '../../shared/contracts/schema'
-import type { AnchorRef } from '../../shared/contracts/workspace'
 import type { AskResult } from './harness/adapter'
 import type { AskDomain } from './prompts/ask'
 import type { AgentWorkspace } from './workspace'
 
-import {
-  domainAddressOf,
-  isReadOnlyDomainId,
-  KERNEL_ORIGIN,
-} from '../../shared/contracts/workspace'
+import { domainAddressOf, isReadOnlyDomainId, KERNEL_ORIGIN } from '../../shared/contracts/project'
 import { getBundle } from '../introspect/cache'
 import { getKernelBundle } from '../introspect/kernel'
 import { versions } from '../workspace/versions/service'

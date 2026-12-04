@@ -1,4 +1,4 @@
-import type { WorkspacePanelUiState, WorkspaceUiState } from '@shared/contracts/workspace'
+import type { WorkspacePanelUiState, WorkspaceUiState } from '@shared/contracts/project'
 
 import { publicationOf } from '@shared/contracts/versions'
 import { create } from 'zustand'

@@ -31,7 +31,7 @@ import type { DomainHandle } from '../../domain/registry'
 import type { VersionsContext } from './context'
 import type { RegistryReader } from './registry/reader'
 
-import { isRegistryOrigin } from '../../../shared/contracts/workspace'
+import { isRegistryOrigin } from '../../../shared/contracts/project'
 import { gitTop, readGitTree, type GitTree } from '../git'
 import { readLocal } from './local'
 import { INDEX_FRESH_MS } from './registry/reader'

@@ -1,4 +1,4 @@
-import { domainAddressOf } from '@shared/contracts/workspace'
+import { domainAddressOf } from '@shared/contracts/project'
 
 /**
  * The one rule for the Domains the Studio only reads: the Kernel and every Publication

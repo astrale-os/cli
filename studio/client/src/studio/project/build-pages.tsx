@@ -3,7 +3,7 @@
  * Domain (what changed since its published version, then Open Domain).
  */
 
-import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
+import { WORKSPACE_MAP_ID } from '@shared/contracts/project'
 import { ArrowRight, Layers, Plus, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'

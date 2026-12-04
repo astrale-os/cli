@@ -5,11 +5,11 @@
  * against the origin, saying which of them is built against this version.
  */
 
+import type { DomainSummary } from '@shared/contracts/project'
 import type { PublicationAddress, PublishedSchemaBundle } from '@shared/contracts/versions'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
+import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { BUILD_SOURCE } from '@shared/contracts/source'
-import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronsUpDown, Lock } from 'lucide-react'
 import { type ReactNode, useState } from 'react'

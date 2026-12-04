@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import type { StudioSchemaBundle } from '../../shared/contracts/schema'
 
-import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN } from '../../shared/contracts/workspace'
+import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN } from '../../shared/contracts/project'
 import { handleApi } from '../api'
 import { invalidateKernel } from '../introspect/kernel'
 

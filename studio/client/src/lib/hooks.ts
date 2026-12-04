@@ -1,10 +1,10 @@
+import type { DomainSummary } from '@shared/contracts/project'
 import type { EnvName } from '@shared/contracts/schema'
 import type { DomainSourceRef } from '@shared/contracts/source'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
+import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/project'
 import { BUILD_SOURCE, liveSource } from '@shared/contracts/source'
 import { publicationOf } from '@shared/contracts/versions'
-import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'

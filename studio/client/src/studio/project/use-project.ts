@@ -1,8 +1,8 @@
 /** What the Project's header and its map both read: the same queries, shared. */
 
-import type { InstanceInfo } from '@shared/contracts/workspace'
+import type { InstanceInfo } from '@shared/contracts/project'
 
-import { isReadOnlyDomainId } from '@shared/contracts/workspace'
+import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { useMemo } from 'react'
 
 import {

@@ -1,13 +1,13 @@
+import type { DomainSummary } from '@shared/contracts/project'
 import type { PublicationAddress } from '@shared/contracts/versions'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
+import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { BUILD_SOURCE } from '@shared/contracts/source'
 import {
   publicationOf,
   publishedDomainId,
   REGISTRY_READ_LIMIT_MS,
 } from '@shared/contracts/versions'
-import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { useMutation, usePrefetchQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessagesSquare, Plus, RefreshCw, Search, Settings } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
@@ -39,11 +39,11 @@ import {
 } from '@/lib/domain-queries'
 import { useDatasets, useDomainSource, useLiveInstanceName, useWorkspace } from '@/lib/hooks'
 import { OnScreen, useOnScreen } from '@/lib/notices'
+import { useWorkspaceUiSync } from '@/lib/project-ui'
 import { shownDomainId, useUI } from '@/lib/store'
 import { useStudioEventSync } from '@/lib/studio-events'
 import { useAddress } from '@/lib/use-address'
 import { cn } from '@/lib/utils'
-import { useWorkspaceUiSync } from '@/lib/workspace-ui'
 import { BUILD_TABS, DomainTabs, LIVE_TABS } from '@/studio/bar/domain-tabs'
 import { ACTIONS_RULE, crowding } from '@/studio/bar/fold'
 import { LevelBreadcrumb } from '@/studio/bar/level-breadcrumb'

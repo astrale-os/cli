@@ -1,8 +1,8 @@
 import type { APIRequestContext } from '@playwright/test'
 
+import type { DomainSummary } from '../shared/contracts/project'
 import type { Scenario } from '../shared/contracts/scenarios'
 import type { StudioDatasets } from '../shared/contracts/schema'
-import type { DomainSummary } from '../shared/contracts/workspace'
 
 import {
   clearScenarios,

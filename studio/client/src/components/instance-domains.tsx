@@ -1,4 +1,4 @@
-import type { InstanceDomain } from '@shared/contracts/workspace'
+import type { InstanceDomain } from '@shared/contracts/project'
 
 import { ArrowUp, ExternalLink, Server } from 'lucide-react'
 

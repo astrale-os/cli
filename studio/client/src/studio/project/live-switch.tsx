@@ -10,7 +10,7 @@
  * them is not applied yet, and the menu says so.
  */
 
-import type { InstanceInfo } from '@shared/contracts/workspace'
+import type { InstanceInfo } from '@shared/contracts/project'
 
 import { ChevronsUpDown, Lock, Radio, Server } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
