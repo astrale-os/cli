@@ -2,6 +2,7 @@ import type { APIRequestContext } from '@playwright/test'
 
 import type { Scenario } from '../shared/contracts/scenarios'
 import type { StudioDatasets } from '../shared/contracts/schema'
+import type { DomainSummary } from '../shared/contracts/workspace'
 
 import {
   clearScenarios,
@@ -76,6 +77,17 @@ async function reportedOnce(page: Page, text: string) {
   await page.waitForTimeout(1_000)
   expect(await timesSaid(page, text)).toBe(1)
 }
+
+/** The Project lists its Domains by folder, as it does until each Domain's bundle lands. */
+const listedByFolder = (page: Page) =>
+  page.route('**/api/workspace', async (route) => {
+    const response = await route.fetch()
+    const domains = (await response.json()) as DomainSummary[]
+    await route.fulfill({
+      response,
+      json: domains.map((domain) => ({ ...domain, origin: domain.id })),
+    })
+  })
 
 const schemaLevel = (page: Page) => page.getByTestId('schema-level')
 const selected = (page: Page, id: string) =>
@@ -153,6 +165,15 @@ test('a Schema address naming what is gone lands on what holds it, and says so o
   await reportedOnce(page, 'The address names the lens “cubist”, which the Studio does not know.')
   await reportedOnce(page, 'This Project holds no Domain ledger-gone: the Project is open instead.')
   await expect.poll(() => here(page)).toBe('/workspace')
+})
+
+test('a notice names the Domain by its origin, also while the Project lists it by its folder', async ({
+  page,
+}) => {
+  await listedByFolder(page)
+  await page.goto(`${DOMAIN}?select=class.Ledger`)
+  await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
+  await reportedOnce(page, `${ORIGIN} has no class.Ledger: nothing is selected.`)
 })
 
 // ─── The Data level ───────────────────────────────────────────────────────────
@@ -283,6 +304,17 @@ test.describe('the Data level, in Live', () => {
     )
     await expect(page.getByTestId('datasets-page')).toHaveAttribute('data-state', 'some')
     await expect.poll(() => here(page)).toBe(`${DOMAIN}/data?tab=access`)
+  })
+
+  test('a notice names the Domain by its origin, also while the Project lists it by its folder', async ({
+    page,
+  }) => {
+    await listedByFolder(page)
+    await page.goto(`${DOMAIN}/data?dataset=tests%2Fdatasets%2Fgone.ts`)
+    await reportedOnce(
+      page,
+      `${ORIGIN} declares no dataset tests/datasets/gone.ts: its datasets are listed instead.`,
+    )
   })
 
   test("a Domain's Datasets page is a place: the palette, reload, Back, Forward and a pasted address reach it", async ({

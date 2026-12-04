@@ -76,10 +76,15 @@ const placeOf = (address: Address): Place =>
 const readable = (domains: readonly DomainSummary[], domainId: string) =>
   publicationOf(domainId) !== undefined || domains.some((domain) => domain.id === domainId)
 
-const nameOf = (domains: readonly DomainSummary[], domainId: string) => {
+/**
+ * A Domain's name in a notice. The origin a read carries comes first: until a Domain's bundle
+ * lands, the Project lists it under its folder name, and a notice raised by that very read would
+ * otherwise name the folder.
+ */
+const nameOf = (domains: readonly DomainSummary[], domainId: string, origin?: string) => {
   const publication = publicationOf(domainId)
   if (publication) return `${publication.origin} ${publication.version}`
-  return domains.find((domain) => domain.id === domainId)?.origin ?? domainId
+  return origin || (domains.find((domain) => domain.id === domainId)?.origin ?? domainId)
 }
 
 /** Puts a place into the stores, and keeps what of it the Domain's reads must still confirm. */
@@ -291,7 +296,7 @@ function useSchemaCheck(domains: readonly DomainSummary[]): void {
           else ui.clearSelection()
         }
         reportMissing(
-          `${nameOf(domains, check.domainId)} has no ${check.ref}: ${answer.nearest ? `${answer.nearest} is selected instead` : 'nothing is selected'}.`,
+          `${nameOf(domains, check.domainId, read.ir?.domain)} has no ${check.ref}: ${answer.nearest ? `${answer.nearest} is selected instead` : 'nothing is selected'}.`,
           { level: 'domain', domainId: check.domainId },
         )
       })
@@ -323,8 +328,9 @@ function useDataCheck(domains: readonly DomainSummary[]): void {
         const ui = useUI.getState()
         const still = ui.dataset === check.path && shownDomainId(ui, domains) === check.domainId
         if (still) ui.openDataLevel(null)
+        const origin = datasets.data.datasets.find((one) => one.status === 'ready')?.origin
         reportMissing(
-          `${nameOf(domains, check.domainId)} declares no dataset ${check.path}: its datasets are listed instead.`,
+          `${nameOf(domains, check.domainId, origin)} declares no dataset ${check.path}: its datasets are listed instead.`,
           { level: 'data', domainId: check.domainId },
         )
       })
