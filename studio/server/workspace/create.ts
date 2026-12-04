@@ -4,7 +4,8 @@
  * module operates on an existing one).
  *
  * Flow: validate the slug → `create-astrale-domain <slug> --yes` in the
- * workspace root (the managed `astrale` adapter is its default; the scaffold
+ * workspace root, through the Studio's own Bun, so a Mac without Node or npx scaffolds
+ * too (the managed `astrale` adapter is its default; the scaffold
  * names no instance, the operator picks one when installing the URL a deploy
  * prints) → its first `pnpm install`, through the Studio's install runner, which
  * writes the lockfile every later install keeps → register + (re)boot it (the live
@@ -39,13 +40,22 @@ interface CreateDomainResult {
 /** How long the scaffold may take; past it, its process group ends. */
 const SCAFFOLD_TIMEOUT_MS = 5 * 60_000
 
+/**
+ * The scaffold, run by the Bun this server runs on (`bun x`): a compiled CLI is that Bun once
+ * `BUN_BE_BUN` is set, and a plain Bun ignores it.
+ */
+export function scaffoldCommand(name: string, runtime = process.execPath): readonly string[] {
+  return [runtime, 'x', SCAFFOLDER, name, '--yes']
+}
+
 /** One step of the flow, through the Studio's runner: its exit code and both streams. */
 async function run(
   command: readonly string[],
   cwd: string,
   timeoutMs: number,
+  env?: Record<string, string>,
 ): Promise<{ code: number; output: string }> {
-  const ran = await captureProcess(command, { cwd, timeoutMs })
+  const ran = await captureProcess(command, { cwd, timeoutMs, ...(env ? { env } : {}) })
   if (ran.spawnError) return { code: 1, output: `failed to run ${command[0]}: ${ran.spawnError}` }
   const output = `${ran.stdout}\n${ran.stderr}`.trim()
   if (ran.timedOut)
@@ -56,7 +66,10 @@ async function run(
   return { code: ran.exitCode, output }
 }
 
-export async function createDomain(rawName: string): Promise<CreateDomainResult> {
+export async function createDomain(
+  rawName: string,
+  runtime = process.execPath,
+): Promise<CreateDomainResult> {
   const name = rawName.trim().toLowerCase()
   if (!name || name.length > 64 || !SLUG.test(name)) {
     return {
@@ -77,7 +90,9 @@ export async function createDomain(rawName: string): Promise<CreateDomainResult>
   }
 
   // 1. Scaffold (non-interactive). `--yes` accepts defaults (astrale adapter, template).
-  const scaffold = await run(['npx', '--yes', SCAFFOLDER, name, '--yes'], root, SCAFFOLD_TIMEOUT_MS)
+  const scaffold = await run(scaffoldCommand(name, runtime), root, SCAFFOLD_TIMEOUT_MS, {
+    BUN_BE_BUN: '1',
+  })
   const scaffolded = registerDomain(dir)
   if (!scaffolded) {
     return {
