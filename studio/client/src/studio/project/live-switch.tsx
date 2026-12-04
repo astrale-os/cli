@@ -12,9 +12,10 @@
 
 import type { InstanceInfo } from '@shared/contracts/workspace'
 
-import { Check, ChevronsUpDown, Lock, Radio, Server } from 'lucide-react'
+import { ChevronsUpDown, Lock, Radio, Server } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 
+import { MenuChoice } from '@/components/studio-kit'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -221,42 +222,6 @@ function MenuLabel({ children }: { children: ReactNode }) {
   )
 }
 
-function Choice({
-  current,
-  onPick,
-  icon,
-  label,
-  trailing,
-  title,
-  ...data
-}: {
-  current: boolean
-  onPick: () => void
-  icon: ReactNode
-  label: string
-  trailing?: ReactNode
-  title?: string
-} & Record<`data-${string}`, string>) {
-  return (
-    <button
-      type="button"
-      role="menuitemradio"
-      aria-checked={current}
-      title={title}
-      onClick={onPick}
-      {...data}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-    >
-      {icon}
-      <span className="min-w-0 truncate font-medium">{label}</span>
-      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
-        {trailing}
-        <Check className={cn('h-3.5 w-3.5 text-success', !current && 'invisible')} aria-hidden />
-      </span>
-    </button>
-  )
-}
-
 /** `acme.eu.astrale.ai` → `eu`: what tells two instances apart besides their names. */
 function regionOf(url: string): string | undefined {
   try {
@@ -324,7 +289,7 @@ function InstanceChoices({
         </p>
       )}
       {open.map((instance) => (
-        <Choice
+        <MenuChoice
           key={instance.name}
           current={instance.name === current}
           onPick={() => onPick(instance)}

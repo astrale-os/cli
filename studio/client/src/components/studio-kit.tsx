@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import * as React from 'react'
 
 import { cn } from '@/lib/utils'
@@ -187,5 +188,42 @@ export function EmptyState({
       <p className="text-[13px] font-medium text-muted-foreground">{title}</p>
       {hint && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{hint}</p>}
     </div>
+  )
+}
+
+// ── MenuChoice: one choice of a menu that holds one, its check at the end ──
+export function MenuChoice({
+  current,
+  onPick,
+  icon,
+  label,
+  trailing,
+  title,
+  ...data
+}: {
+  current: boolean
+  onPick: () => void
+  icon: React.ReactNode
+  label: string
+  trailing?: React.ReactNode
+  title?: string
+} & Record<`data-${string}`, string>) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={current}
+      title={title}
+      onClick={onPick}
+      {...data}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+    >
+      {icon}
+      <span className="min-w-0 truncate font-medium">{label}</span>
+      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+        {trailing}
+        <Check className={cn('h-3.5 w-3.5 text-success', !current && 'invisible')} aria-hidden />
+      </span>
+    </button>
   )
 }
