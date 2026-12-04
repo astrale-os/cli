@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 
 import { TONE_TEXT } from '../canvas/tones'
 import { Disclosure, Empty, Joined, Link, Meta, Section } from '../inspector/parts'
+import { extendersWords } from '../inspector/words'
 import { Staged } from '../stage/staged'
 import { RuleStage } from '../stage/walk-stage'
 import { admissionLabel, markOf } from './admission'
@@ -134,10 +135,7 @@ export function RuleNames({ rule, domainId }: { rule: Rule; domainId: string }) 
               <span className="text-muted-foreground"> ({domainWord(from)})</span>
             )}
             {name.folded > 0 && (
-              <span className="text-muted-foreground">
-                {' '}
-                and the {name.folded} {name.folded === 1 ? 'Class' : 'Classes'} that extend it
-              </span>
+              <span className="text-muted-foreground"> and {extendersWords(name.folded)}</span>
             )}
           </span>
         )

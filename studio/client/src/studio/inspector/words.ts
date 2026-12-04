@@ -41,6 +41,10 @@ export function countWords(count: { min: number; max: number | null } | undefine
   return `between ${min} and ${max}`
 }
 
+/** The Classes that extend another, counted: `the Class that extends it`, `the 3 Classes that extend it`. */
+export const extendersWords = (count: number): string =>
+  count === 1 ? 'the Class that extends it' : `the ${count} Classes that extend it`
+
 /**
  * Whether the noun after a count's words is said in the plural: when the count admits more than
  * one, except after `at least one`, which English follows with the singular.
