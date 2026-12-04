@@ -20,9 +20,9 @@ import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
 import type { Scene } from '../scene/types'
 
-import { moduleOfMember } from '../../schema-studio/modules'
 import { rulesOf } from '../rules/model'
 import { rulePlaces } from '../scene/rules'
+import { moduleOfMember } from '../schema/modules'
 import { behaviorModel, type BehaviorModel, type FunctionModel } from './behavior'
 import { constraintSites, DOMAIN_FUNCTIONS, policySites } from './rules'
 

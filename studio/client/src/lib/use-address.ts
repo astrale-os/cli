@@ -24,7 +24,7 @@ import { create } from 'zustand'
 import { datasetLabel, findDataset } from '@/studio/data/model'
 import { datasetScope, useDataView } from '@/studio/data/store'
 import { scenariosQueryOptions } from '@/studio/data/use-scenarios'
-import { useWorkspaceView } from '@/studio/workspace/selection'
+import { useMapView } from '@/studio/project/selection'
 
 import {
   type Address,
@@ -104,7 +104,7 @@ function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void 
   const ui = useUI.getState()
   if (address.level === 'workspace') {
     ui.openWorkspace()
-    useWorkspaceView.getState().arrive(address.map)
+    useMapView.getState().arrive(address.map)
     return
   }
   const { domainId } = address
@@ -113,7 +113,7 @@ function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void 
       level: 'workspace',
     })
     ui.openWorkspace()
-    useWorkspaceView.getState().arrive(undefined)
+    useMapView.getState().arrive(undefined)
     return
   }
   ui.openDomain(domainId)
@@ -178,7 +178,7 @@ function addressNow(): Address | undefined {
     dataset: ui.dataset,
     ...(ui.selectedClass ? { selected: ui.selectedClass } : {}),
     ...(ui.selectionDomainId ? { selectionDomainId: ui.selectionDomainId } : {}),
-    ...(useWorkspaceView.getState().selected ? { map: useWorkspaceView.getState().selected } : {}),
+    ...(useMapView.getState().selected ? { map: useMapView.getState().selected } : {}),
     ...(view ? { view } : {}),
   })
 }
@@ -245,7 +245,7 @@ export function useAddress({
     const onChange = () => write()
     const stops = [
       useUI.subscribe(onChange),
-      useWorkspaceView.subscribe(onChange),
+      useMapView.subscribe(onChange),
       useDataView.subscribe(onChange),
       useChecks.subscribe(onChange),
     ]

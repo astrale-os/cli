@@ -6,7 +6,6 @@ import {
   changedWords,
   checkedOut,
   folderIn,
-  isLinkedWorktree,
   repositoryName,
   tabTitle,
   trimPath,
@@ -123,12 +122,5 @@ describe('the folder in words', () => {
     expect(folderIn({ path: '/work/shop-agent' }, { within: 'domains/billing' })).toBe(
       '/work/shop-agent/domains/billing',
     )
-  })
-
-  test('a linked worktree is told from the main working tree', () => {
-    const main = { path: '/work/shop', branch: 'main', main: true, current: false }
-    const linked = { path: '/work/shop-agent', branch: 'agent/task', main: false, current: true }
-    expect(isLinkedWorktree({ worktrees: [main, linked] })).toBe(true)
-    expect(isLinkedWorktree({ worktrees: [{ ...main, current: true }] })).toBe(false)
   })
 })

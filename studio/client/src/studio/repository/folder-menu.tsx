@@ -7,20 +7,18 @@
 import type { RecentFolder, WorkspaceRepository } from '@shared/contracts/repository'
 
 import { useQuery } from '@tanstack/react-query'
-import { Check, Copy, Folder, FolderOpen, LayoutGrid, SquareArrowOutUpRight } from 'lucide-react'
+import { Folder, FolderOpen, LayoutGrid } from 'lucide-react'
 
 import { api, qk } from '@/lib/api'
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
 import { useProjectView } from '../project/store'
-import { PathField, revealLabel, useFolderActions } from './repository-facts'
+import { PathButtons, PathField, useFolderActions } from './repository-facts'
 import { repositoryName, trimPath } from './words'
 
 const ITEM =
   'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-60'
-const ICON_BUTTON =
-  'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
 
 export function FolderMenu({
   repository,
@@ -48,30 +46,7 @@ export function FolderMenu({
             {trimPath(repository.display, 40)}
           </div>
         </div>
-        <button
-          type="button"
-          data-action="copy-path"
-          aria-label="Copy the path"
-          title="Copy the path"
-          onClick={actions.copy}
-          className={ICON_BUTTON}
-        >
-          {actions.copied ? (
-            <Check className="h-3.5 w-3.5 text-success" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" />
-          )}
-        </button>
-        <button
-          type="button"
-          data-action="reveal-folder"
-          aria-label={revealLabel()}
-          title={revealLabel()}
-          onClick={actions.reveal}
-          className={ICON_BUTTON}
-        >
-          <SquareArrowOutUpRight className="h-3.5 w-3.5" />
-        </button>
+        <PathButtons actions={actions} />
       </div>
 
       <div className="border-t border-border/60 pt-1">

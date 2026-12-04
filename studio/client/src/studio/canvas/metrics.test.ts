@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Scene, SceneNode } from '../scene/types'
 
-import { bundle, edgeClass, nodeClass } from '../../schema-studio/__tests__/fixture'
 import { projectStructure } from '../lenses/structure'
 import { arrange } from '../scene/arrange'
+import { bundle, edgeClass, nodeClass } from '../schema/__tests__/fixture'
 import { boxModels } from './layout'
 import {
   estimateText,

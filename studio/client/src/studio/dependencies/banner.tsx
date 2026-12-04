@@ -9,7 +9,7 @@ import { useMemo } from 'react'
 import { api, qk } from '@/lib/api'
 import { useDependencyViews } from '@/lib/installs'
 
-import { State } from '../workspace/state'
+import { State } from '../project/state'
 import { InstallButton, WritesLockfile } from './parts'
 import { folderName, lineCauses } from './words'
 

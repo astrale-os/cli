@@ -18,9 +18,10 @@ import {
   type IdentityRow,
   useIdentityFinder,
 } from '@astrale-os/ui/identity-finder'
-import { Check, ChevronLeft, ChevronRight, Search, ShieldCheck, UsersRound, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Search, ShieldCheck, UsersRound, X } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from 'react'
 
+import { MenuChoice } from '@/components/studio-kit'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
@@ -148,7 +149,7 @@ function Body({
   if (resting)
     return (
       <div role="group" aria-label="Viewed as">
-        <Resting
+        <MenuChoice
           current={!viewer}
           onPick={asRoot}
           icon={<ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />}
@@ -158,7 +159,7 @@ function Body({
           data-viewer="root"
         />
         {viewer && (
-          <Resting
+          <MenuChoice
             current
             onPick={() => finder.cancel()}
             icon={
@@ -181,42 +182,6 @@ function Body({
       <Opened />
       <Results />
     </div>
-  )
-}
-
-function Resting({
-  current,
-  onPick,
-  icon,
-  label,
-  trailing,
-  title,
-  ...data
-}: {
-  current: boolean
-  onPick: () => void
-  icon: ReactNode
-  label: string
-  trailing?: ReactNode
-  title?: string
-} & Record<`data-${string}`, string>) {
-  return (
-    <button
-      type="button"
-      role="menuitemradio"
-      aria-checked={current}
-      title={title}
-      onClick={onPick}
-      {...data}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-    >
-      {icon}
-      <span className="min-w-0 truncate font-medium">{label}</span>
-      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
-        {trailing}
-        <Check className={cn('h-3.5 w-3.5 text-success', !current && 'invisible')} aria-hidden />
-      </span>
-    </button>
   )
 }
 

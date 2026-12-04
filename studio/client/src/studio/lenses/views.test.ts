@@ -4,7 +4,7 @@ import type { InstanceInfo } from '@shared/contracts/workspace'
 import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'
 
-import { anatomy, bundle } from '../../schema-studio/__tests__/fixture'
+import { anatomy, bundle } from '../schema/__tests__/fixture'
 import { openBlocker, viewsOf, viewsReaching } from './views'
 
 const DOMAIN = 'local.example.dev'

@@ -75,13 +75,3 @@ export function buildViewsModel(anatomy?: DomainAnatomy, bundle?: StudioSchemaBu
 
   return { all, orphanRoutes, hasDrift }
 }
-
-/** Human label + tone for a drift status (tone maps to a Tailwind text color). */
-export function driftLabel(d: ViewDrift): { text: string; tone: 'warn' | 'muted' } | null {
-  switch (d) {
-    case 'missing-impl':
-      return { text: 'no client route', tone: 'warn' }
-    default:
-      return null
-  }
-}

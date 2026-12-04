@@ -62,10 +62,10 @@ import type { Lifetime } from '../lenses/lifetimes'
 import type { SceneTone } from '../scene/types'
 import type { ClassLink, Count, MarkKind, ValueKind } from './structure'
 
-import { moduleTint } from '../../schema-studio/palette'
-import { SchemaIcon } from '../../schema-studio/schema-icon'
 import { GLYPH_COLOR, GLYPHS } from '../canvas/glyphs'
+import { moduleTint } from '../canvas/palette'
 import { TONE_COLOR } from '../canvas/tones'
+import { SchemaIcon } from '../schema-icon'
 
 /** The colour a Class wears: its module's hue, a relationship's, another Domain's quiet one. */
 export function classColor(link: ClassLink): string {

@@ -6,13 +6,7 @@ import type {
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
 
-import {
-  bundle,
-  classRef,
-  edgeClass,
-  nodeClass,
-  nodePath,
-} from '../../../schema-studio/__tests__/fixture'
+import { bundle, classRef, edgeClass, nodeClass, nodePath } from '../../schema/__tests__/fixture'
 
 /**
  * A small ledger Domain for the Inspector's view-models: a `Document` base with a state machine,

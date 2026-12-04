@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import * as React from 'react'
 
 import { cn } from '@/lib/utils'
@@ -8,34 +9,6 @@ import { cn } from '@/lib/utils'
  * thing IS in the schema grammar (node / edge / view / core / function), never
  * a raw colour, so a token change repaints the whole studio.
  */
-
-// ── SectionShell: one consistent frame per section ──
-export function SectionShell({
-  title,
-  subtitle,
-  icon,
-  children,
-}: {
-  title: string
-  subtitle?: string
-  icon?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl px-8 pt-7 pb-16">
-        <header className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
-          {icon && <div className="text-muted-foreground [&_svg]:h-4 [&_svg]:w-4">{icon}</div>}
-          <div className="min-w-0 flex-1 basis-56">
-            <h1 className="text-[15px] font-semibold tracking-tight">{title}</h1>
-            {subtitle && <p className="mt-0.5 text-[13px] text-muted-foreground">{subtitle}</p>}
-          </div>
-        </header>
-        {children}
-      </div>
-    </div>
-  )
-}
 
 // ── Group: a labelled block within a section ──
 export function Group({
@@ -215,5 +188,42 @@ export function EmptyState({
       <p className="text-[13px] font-medium text-muted-foreground">{title}</p>
       {hint && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{hint}</p>}
     </div>
+  )
+}
+
+// ── MenuChoice: one choice of a menu that holds one, its check at the end ──
+export function MenuChoice({
+  current,
+  onPick,
+  icon,
+  label,
+  trailing,
+  title,
+  ...data
+}: {
+  current: boolean
+  onPick: () => void
+  icon: React.ReactNode
+  label: string
+  trailing?: React.ReactNode
+  title?: string
+} & Record<`data-${string}`, string>) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={current}
+      title={title}
+      onClick={onPick}
+      {...data}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+    >
+      {icon}
+      <span className="min-w-0 truncate font-medium">{label}</span>
+      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+        {trailing}
+        <Check className={cn('h-3.5 w-3.5 text-success', !current && 'invisible')} aria-hidden />
+      </span>
+    </button>
   )
 }

@@ -229,7 +229,7 @@ interface UIState {
   /** Read the shown Domain's Schema, the lens and selection kept. */
   openSchema: () => void
   /** Read a Domain's Schema. The selection stays when it is that Domain's: a round trip
-   *  through the Workspace level comes back to it. */
+   *  through the Project level comes back to it. */
   openDomain: (domainId: string) => void
   /** Read the dataset at module `path` through the Data level's tabs, the tab kept; null
    *  shows the Domain's Datasets page. `openSchema` goes back to the Schema. */

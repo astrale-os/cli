@@ -52,7 +52,6 @@ import type { Arrangement, JunctionBox } from '../scene/arrange'
 import type { Scene } from '../scene/types'
 import type { Point, Rect } from './geometry'
 
-import { CanvasIconToggle, CanvasToolbar } from '../../schema-studio/canvas-toolbar'
 import { isJunction } from '../scene/arrange'
 import {
   litTogether,
@@ -115,6 +114,7 @@ import { drawnAlone } from './ribbons'
 import { walkSteps } from './steps'
 import { useCanvas } from './store'
 import { TONE_COLOR } from './tones'
+import { CanvasIconToggle, CanvasToolbar } from './toolbar'
 import { useFrame } from './use-frame'
 import {
   between,

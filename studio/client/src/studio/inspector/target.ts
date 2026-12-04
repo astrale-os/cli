@@ -17,15 +17,11 @@ import { parseClassRefKey } from '@shared/schema/identity'
 import { handlerLinkFor } from '@/lib/callable'
 import { viewAnchor } from '@/lib/views'
 
-import {
-  definitionOfTarget,
-  foreignCallableOf,
-  isDefinitionTarget,
-} from '../../schema-studio/definitions'
-import { classSelectionId } from '../../schema-studio/detail/model'
-import { resolveClass } from '../../schema-studio/inheritance'
-import { integrationOfTarget, isIntegrationTarget } from '../../schema-studio/integrations'
 import { parsePageId } from '../lenses/pages'
+import { definitionOfTarget, foreignCallableOf, isDefinitionTarget } from '../schema/definitions'
+import { resolveClass } from '../schema/inheritance'
+import { integrationOfTarget, isIntegrationTarget } from '../schema/integrations'
+import { classSelectionId } from './model'
 
 export type InspectorTarget =
   | {
@@ -66,9 +62,6 @@ export type InspectorTarget =
 
 /** What every View's anchor starts with: the anchor of no View. */
 const VIEW_ANCHOR = viewAnchor('')
-
-/** The selection id of a Method: the one the Behavior canvas draws it under. */
-export const methodTarget = (owner: string, method: string) => `function.${owner}.${method}`
 
 /** The selection id of a Domain function or Method by its handler key (`Class.method`, `fn`). */
 export const callableTargetOf = (key: string) => `function.${key}`

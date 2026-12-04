@@ -558,12 +558,6 @@ export function walkWords(step: WalkStep): WalkWord[] {
   }
 }
 
-/** A step's phrase as plain text. */
-export const walkPhrase = (step: WalkStep): string =>
-  walkWords(step)
-    .map((word) => word.text)
-    .join('')
-
 /**
  * The Classes a set is said by: those no other member extends. None for a set of every node —
  * the Kernel's `Node` among them, or every node Class of one Domain.

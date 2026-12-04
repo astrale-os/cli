@@ -26,7 +26,7 @@ import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
-import { counted, domainName, type FailureWords, failureWords } from '../workspace/words'
+import { counted, domainName, type FailureWords, failureWords } from '../project/words'
 
 const TRIGGER =
   'inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[13px] transition-colors hover:bg-accent'

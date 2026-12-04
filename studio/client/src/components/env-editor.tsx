@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 
 import { api, qk } from '@/lib/api'
 import { useEnv } from '@/lib/hooks'
+import { toggled } from '@/lib/set'
 import { cn } from '@/lib/utils'
 
 function rowStatus(r: EnvVarRow, value: string): { dot: string; label: string; tone: string } {
@@ -57,12 +58,7 @@ export function EnvEditor({ domainId }: { domainId: string }) {
   const rows = (data?.rows ?? []).filter((r) => edits[r.name] !== null) // hide rows queued for delete
   const dirty = Object.keys(edits).length > 0
   const valueOf = (r: EnvVarRow) => (r.name in edits ? (edits[r.name] ?? '') : r.value)
-  const toggleReveal = (name: string) =>
-    setReveal((s) => {
-      const next = new Set(s)
-      next.has(name) ? next.delete(name) : next.add(name)
-      return next
-    })
+  const toggleReveal = (name: string) => setReveal((s) => toggled(s, name))
 
   return (
     <div>

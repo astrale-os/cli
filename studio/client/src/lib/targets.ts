@@ -26,8 +26,6 @@ import { concreteAnchorKind } from '@shared/comment-anchors'
  * was made (`locateTarget`), never at a namesake on another surface.
  */
 
-type SchemaMemberKind = 'class' | 'edge'
-
 /** The finest targets in the hierarchy: the fields a schema member owns. */
 type MemberFieldKind = 'property' | 'method' | 'endpoint'
 
@@ -75,11 +73,6 @@ export function isModuleRef(ref: string): boolean {
 /** The anchor ref for a whole domain. Keyed by origin — see the hierarchy above. */
 export function domainAnchorRef(origin: string): string {
   return `domain.${origin}`
-}
-
-/** The anchor ref for a schema member (edges live under the `edge.` namespace). */
-export function schemaMemberRef(kind: SchemaMemberKind, name: string): string {
-  return `${kind}.${name}`
 }
 
 /**
