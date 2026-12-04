@@ -18,7 +18,6 @@ import { resolveClass } from '../../schema-studio/inheritance'
 import { moduleHues, moduleOfMember } from '../../schema-studio/modules'
 import { valueStanding } from '../../schema-studio/property-order'
 import { originShort } from '../lenses/structure'
-import { shortRevision } from '../workspace/words'
 import { coreEdgeId, dataEntries, displayName, lastSeg, nodeAnchor } from './names'
 
 /** The module of what a Schema declares at its root: its Classes belong to no module, and wear no hue. */
@@ -145,7 +144,7 @@ export function datasetLabel(entry: StudioDataset | StudioDatasetFailure): strin
 /** How a dataset stands against the Schema shown, in a sentence: admitted against it, or another revision. */
 export function admittedSentence(dataset: StudioDataset): string {
   return dataset.schemaMatch
-    ? `Admitted against this Schema (revision ${shortRevision(dataset.revision)}).`
+    ? 'Admitted against this Schema.'
     : 'Admitted against another Schema revision: it is read again once the Schema settles.'
 }
 

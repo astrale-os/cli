@@ -32,7 +32,8 @@ import {
  *
  * Publish is guarded twice over here: the E2E server runs with `ASTRALE_STUDIO_PUBLISH=off`,
  * so the Studio refuses every Publish before anything runs, and the look the dialog confirms
- * is a stub the server never issued. Only the refusal is ever reached.
+ * is a stub the server never issued. Only the refusal is ever reached, and the dialog says that
+ * nothing ran.
  */
 
 const crumb = (page: Page) => page.getByTestId('level-workspace')
@@ -50,7 +51,6 @@ test('the Project draws its Domains and what they depend on; the Index lists the
   await openWorkspace(page)
   const crm = sceneBox(page, `domain:${FIXTURE_ID}`)
   await expect(crm).toContainText('Crm')
-  await expect(crm).toContainText('0.0.0')
   // a state is a dot and a word; its sentence is the badge's title
   await expect(crm.locator('.scene-box-badge[data-dot]').first()).toHaveText('signed out')
   await expect(sceneBox(page, `domain:${PEER_ID}`)).toContainText('Ops')
@@ -61,10 +61,11 @@ test('the Project draws its Domains and what they depend on; the Index lists the
     await expect(
       sceneCanvas(page).locator(`g.scene-link[data-select-id="dependency:${FIXTURE_ID}:${alias}"]`),
     ).toBeVisible()
-  // at rest no line says its name; a selected Domain's lines do
+  // a line that holds says nothing, selected or not: only one that breaks is labelled
   await expect(sceneCanvas(page).locator('.scene-label')).toHaveCount(0)
   await crm.click()
-  await expect(sceneCanvas(page).locator('.scene-label').first()).toBeVisible()
+  await expect(page.locator('[data-workspace-page="domain"]')).toBeVisible()
+  await expect(sceneCanvas(page).locator('.scene-label')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // the Index: the Project's Domains first, the ones outside it quieter, and no line
@@ -161,9 +162,9 @@ test('the Project map keeps its arrangement on this machine, for a reload and an
   // nothing placed yet: there is nothing to forget
   await expect(autoArrange(page)).toBeDisabled()
   // The map is read once its cards say all they will, and are laid out for it: what a card says
-  // sets its width, and so where the cards beside it stand. Here every Domain's changes end
-  // unjudged.
-  for (const id of [crm, ops]) await expect(sceneBox(page, id)).toContainText('unjudged')
+  // sets its width, and so where the cards beside it stand. Here, signed out, every Domain's
+  // changes end untold.
+  for (const id of [crm, ops]) await expect(sceneBox(page, id)).toContainText('signed out')
   await expect(sceneCanvas(page)).not.toHaveAttribute('data-laying-out', /.*/)
   const arranged = await placeOf(page, ops, crm)
 
@@ -174,8 +175,9 @@ test('the Project map keeps its arrangement on this machine, for a reload and an
   const placedResponse = await placedWrite
   expect(new URL(placedResponse.url()).pathname).toBe('/api/workspace/layout')
   expect(placedResponse.request().postDataJSON()?.lens).toBe('map')
+  // the card stands where it was dropped once the map takes the write in
+  await expect.poll(() => placeOf(page, ops, crm)).not.toEqual(arranged)
   const dropped = await placeOf(page, ops, crm)
-  expect(dropped).not.toEqual(arranged)
   await expect(autoArrange(page)).toBeEnabled()
   const written = async () =>
     (
@@ -220,35 +222,26 @@ test('the Project map keeps its arrangement on this machine, for a reload and an
   await expect.poll(() => placeOf(page, ops, crm)).toEqual(dropped)
 })
 
-test('a Domain reads as its standing, its changes, where it publishes, and its dependencies', async ({
+test('a Domain reads as what changed since it was published, and its line to a dependency as who uses whom', async ({
   page,
 }) => {
   await openWorkspace(page)
   await sceneBox(page, `domain:${FIXTURE_ID}`).click()
   const domain = page.locator('[data-workspace-page="domain"]')
   await expect(domain).toHaveAttribute('data-domain-name', 'Crm')
-  for (const section of ['standing', 'changes', 'publish', 'dependencies'])
-    await expect(domain.locator(`[data-workspace-section="${section}"]`)).toBeVisible()
-  // where it stands against the registry cannot be told signed out
-  await expect(domain.locator('[data-relation="undetermined"]')).toBeVisible()
-  await expect(domain.locator('[data-workspace-section="publish"]')).toContainText(
-    'Publishes to development.',
-  )
-  const dependencies = domain.locator('[data-workspace-section="dependencies"]')
-  await expect(dependencies).toContainText('Kernel')
-  await expect(dependencies).toContainText('Payments')
+  // signed out, what changed cannot be told: the page says so in a word, and offers no Publish
+  await expect(domain).toHaveAttribute('data-draft', 'unknown')
+  await expect(domain).toContainText('signed out')
+  await expect(domain.locator('[data-action="publish"]')).toHaveCount(0)
+  await expect(domain.locator('[data-action="open-domain"]')).toBeVisible()
 
   // a selected dependency link reads as its own page: clicked on its line, wherever it bends
-  const middle = await sceneCanvas(page)
-    .locator(`g.scene-link[data-select-id="dependency:${FIXTURE_ID}:payments"] .scene-link-hit`)
-    .evaluate((el) => {
-      const path = el as SVGPathElement
-      const at = path.getPointAtLength(path.getTotalLength() / 2)
-      const m = path.getScreenCTM()!
-      return { x: at.x * m.a + at.y * m.c + m.e, y: at.x * m.b + at.y * m.d + m.f }
-    })
-  await page.mouse.click(middle.x, middle.y)
-  await expect(page.locator('[data-workspace-page="dependency"]')).toBeVisible()
+  await clickLine(page, 'payments')
+  const line = page.locator('[data-workspace-page="dependency"]')
+  await expect(line).toContainText('Crm uses Payments')
+  // each end is a step away
+  await line.getByRole('button', { name: 'Crm' }).click()
+  await expect(domain).toHaveAttribute('data-domain-name', 'Crm')
 })
 
 test('the Kernel has no Publications: the registry is never asked about it, and its pages say so', async ({
@@ -271,32 +264,24 @@ test('the Kernel has no Publications: the registry is never asked about it, and 
     .poll(indexes)
     .toEqual({ 'kernel.astrale.ai': null, 'payments.studio-demo.astrale.ai': 'signed-out' })
   await openWorkspace(page)
-  // signed out, every registry fact says so: the Kernel's card says none, it has none to read
+  // a card outside the Project is read-only and carries no state of its own
   const kernel = sceneBox(page, 'origin:kernel.astrale.ai')
-  await expect(sceneBox(page, 'origin:payments.studio-demo.astrale.ai')).toContainText('signed out')
+  await expect(sceneBox(page, 'origin:payments.studio-demo.astrale.ai')).toHaveText(/Payments/)
   await expect(kernel).not.toContainText('signed out')
 
+  // its page names who uses it, and no version to open: there is none
   await kernel.click()
   const origin = page.locator('[data-workspace-page="origin"]')
-  await expect(origin).toHaveAttribute('data-origin', 'kernel.astrale.ai')
-  await expect(origin.locator('[data-kernel-unpublished]')).toContainText(
-    'The Kernel has no Publications: its Schema ships with the SDK a Domain is built with.',
-  )
-  await expect(origin.locator('[data-workspace-section="publications"]')).toHaveCount(0)
+  await expect(origin).toContainText('Kernel')
+  await expect(origin).toContainText('Crm')
+  await expect(origin.getByRole('button', { name: 'Open Domain' })).toHaveCount(0)
   await expect(origin.locator('[data-remote-status]')).toHaveCount(0)
-  await expect(origin.locator('[data-workspace-section="used-by"]')).toContainText('Crm')
 
-  // its link reads the revision built against, and judges no version
-  await sceneBox(page, `domain:${FIXTURE_ID}`).click()
-  await page
-    .locator('[data-workspace-section="dependencies"] [data-dependency="kernel.astrale.ai"] button')
-    .first()
-    .click()
+  // its line judges no version
+  await page.goto(`/workspace?domain=${encodeURIComponent(FIXTURE_ID)}&dependency=kernel`)
   const dependency = page.locator('[data-workspace-page="dependency"]')
-  await expect(dependency.locator('[data-workspace-section="built-against"]')).toContainText(
-    /Crm is built against Kernel Schema revision [0-9a-f]{8}\./,
-  )
-  await expect(dependency.locator('[data-workspace-section="verdicts"]')).toHaveCount(0)
+  await expect(dependency).toContainText('Crm uses Kernel')
+  await expect(dependency).not.toContainText('breaks')
   await expect(dependency.locator('[data-remote-status]')).toHaveCount(0)
 })
 
@@ -371,48 +356,49 @@ test('a dependency warns only of versions above the one built against, in the wa
   const link = sceneCanvas(page).locator(
     `g.scene-link[data-select-id="dependency:${FIXTURE_ID}:payments"]`,
   )
-  await expect(sceneCanvas(page).locator('.scene-label', { hasText: 'newer' })).toHaveText(
-    /breaks on 1 of 1 newer$/,
-  )
-  // at rest the line keeps the warning's own hue, an amber: more green than blue, and not a red
-  const [red, green, blue] = await link.locator('.scene-link-stroke').evaluate((stroke) => {
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 1
-    const context = canvas.getContext('2d')!
-    context.fillStyle = getComputedStyle(stroke).stroke
-    context.fillRect(0, 0, 1, 1)
-    return [...context.getImageData(0, 0, 1, 1).data]
-  })
-  expect(red).toBeGreaterThan(green!)
-  expect(green! - blue!).toBeGreaterThan(25)
+  // the line says it breaks, in a word: the versions are on its page
+  await expect(
+    sceneCanvas(page).locator('.scene-labels .scene-label', { hasText: 'breaks' }),
+  ).toHaveText('breaks')
+  // the line keeps the warning's own hue, an amber: more green than blue, and not a red. Read
+  // once the stroke's ease into it ends.
+  const hue = () =>
+    link.locator('.scene-link-stroke').evaluate((stroke) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 1
+      const context = canvas.getContext('2d')!
+      context.fillStyle = getComputedStyle(stroke).stroke
+      context.fillRect(0, 0, 1, 1)
+      const [red, green, blue] = context.getImageData(0, 0, 1, 1).data
+      return { redOverGreen: red! > green!, greenOverBlue: green! - blue! > 25 }
+    })
+  await expect.poll(hue).toEqual({ redOverGreen: true, greenOverBlue: true })
 
   await page.keyboard.press('Escape')
-  // one row for the cause, its state in a few words; its sentence once opened
-  const ask = page.locator(
-    '[data-workspace-page="workspace"] [data-workspace-ask="breaks:payments.studio-demo.astrale.ai:"]',
-  )
-  await expect(ask.getByRole('button')).toHaveText(/Crm\s*breaks on 1 newer Payments/)
-  await ask.getByRole('button').click()
-  await expect(ask.locator('[data-workspace-ask-detail]')).toContainText(
-    'Does not hold against 1 newer version of Payments.',
-  )
+  // the Project page asks only of the session: a Domain's own state is its card's and its line's
+  await expect(
+    page.locator('[data-workspace-page="workspace"] [data-workspace-ask^="breaks:"]'),
+  ).toHaveCount(0)
 
-  // on the link's page every version is still read; the one below is marked as past
-  await sceneBox(page, `domain:${FIXTURE_ID}`).click()
-  await page
-    .locator(
-      '[data-workspace-section="dependencies"] [data-dependency="payments.studio-demo.astrale.ai"] button',
-    )
-    .first()
-    .click()
-  const verdicts = page.locator(
-    '[data-workspace-page="dependency"] [data-workspace-section="verdicts"]',
-  )
-  await expect(verdicts).toContainText('0.2.0 breaks it.')
-  await expect(verdicts).toContainText('Crm is past 0.0.9, which no longer holds.')
-  await expect(verdicts.locator('[data-verdict-row="0.0.9"]')).toContainText('past')
-  await expect(verdicts.locator('[data-verdict-row="0.2.0"]')).not.toContainText('past')
+  // the line's page says it breaks, and on what
+  await clickLine(page, 'payments')
+  const line = page.locator('[data-workspace-page="dependency"]')
+  await expect(line).toContainText('breaks')
+  await expect(line).toContainText('A newer Payments no longer gives Crm what it uses.')
 })
+
+/** Clicks Crm's line to the dependency `alias` at its middle, wherever it bends. */
+async function clickLine(page: Page, alias: string) {
+  const middle = await sceneCanvas(page)
+    .locator(`g.scene-link[data-select-id="dependency:${FIXTURE_ID}:${alias}"] .scene-link-hit`)
+    .evaluate((el) => {
+      const path = el as SVGPathElement
+      const at = path.getPointAtLength(path.getTotalLength() / 2)
+      const m = path.getScreenCTM()!
+      return { x: at.x * m.a + at.y * m.c + m.e, y: at.x * m.b + at.y * m.d + m.f }
+    })
+  await page.mouse.click(middle.x, middle.y)
+}
 
 /** The look the dialog takes, stubbed: accepted, nothing to compare. The server never issued it. */
 async function stubLook(page: Page, revision: string) {
@@ -453,7 +439,7 @@ test("the bar's refresh reads again where a Domain stands, its changes and its d
   await openWorkspace(page)
   await sceneBox(page, `domain:${FIXTURE_ID}`).click()
   const domain = page.locator('[data-workspace-page="domain"]')
-  await expect(domain.locator('[data-relation="undetermined"]')).toBeVisible()
+  await expect(domain).toHaveAttribute('data-draft', 'unknown')
   // every fact is read once, then held
   await expect.poll(() => counts().every((count) => count >= 1)).toBe(true)
   const before = counts()
@@ -463,10 +449,10 @@ test("the bar's refresh reads again where a Domain stands, its changes and its d
   await expect
     .poll(() => counts().every((count, index) => count > before[index]!), { timeout: 30_000 })
     .toBe(true)
-  await expect(domain.locator('[data-relation="undetermined"]')).toBeVisible()
+  await expect(domain).toHaveAttribute('data-draft', 'unknown')
 })
 
-test('Publish asks for every guard, then the Studio refuses it before anything runs', async ({
+test('Publish asks for every guard, then the Studio refuses it before anything runs, and says so', async ({
   page,
   request,
 }) => {
@@ -492,6 +478,9 @@ test('Publish asks for every guard, then the Studio refuses it before anything r
     await page.locator('[data-workspace-page="domain"] [data-action="publish"]').click()
     const dialog = page.locator('[data-publish-dialog="review"]')
     await expect(dialog).toBeVisible()
+    // the Domain it was opened from is the one chosen
+    const row = page.locator('[data-publish-row="crm.studio-demo.astrale.ai"]')
+    await expect(row).toHaveAttribute('data-step', 'chosen')
 
     // nothing is ready until every guard is answered, and each missing one is named
     const confirm = dialog.locator('[data-action="confirm-publish"]')
@@ -515,10 +504,13 @@ test('Publish asks for every guard, then the Studio refuses it before anything r
     expect(publishes).toEqual([])
 
     await confirm.click()
-    const refused = page.locator('[data-publish-result="refused"]')
-    await expect(refused).toBeVisible()
-    await expect(refused).toHaveAttribute('data-refusal', 'publish-disabled')
-    await expect(refused).toContainText('Nothing ran: the Studio refused before publishing.')
+    await expect(row).toHaveAttribute('data-publish-result', 'refused')
+    await expect(row).toHaveAttribute('data-refusal', 'publish-disabled')
+    const outcome = page.locator('[data-publish-outcome="stopped"]')
+    await expect(outcome).toContainText('Nothing ran: the Studio refused before publishing.')
+    // nothing was published, and nothing reads as if it were
+    await expect(outcome).toContainText('Stopped at Crm: it was not published.')
+    await expect(outcome).not.toContainText('Domain published')
     expect(publishes).toEqual(['POST'])
   } finally {
     rmSync(untracked, { force: true })

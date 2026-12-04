@@ -1,10 +1,10 @@
 /**
  * The level breadcrumb: where the Studio reads, one meaning per element. Home opens the Workspace
- * overview, which names no Domain. The folder crumb names the repository read, the checkout crumb
- * what is checked out there (`repository/crumbs.tsx`). The Domain crumb switches Domain, read at
+ * overview, which names no Domain. The folder crumb names the Project and switches it
+ * (`repository/crumbs.tsx`). The Domain crumb switches Domain, read at
  * the same level (at the Data level, on its Datasets page). A Publication's crumb names its origin
- * and version, read-only. Whether a Domain's Schema or its Data is read is the Schema | Data
- * switch's (`level-switch.tsx`).
+ * and version, read-only. Whether a Domain's code or its data is read is the Domain tabs'
+ * (`domain-tabs.tsx`).
  */
 
 import type { DomainSummary } from '@shared/contracts/workspace'
@@ -24,7 +24,8 @@ import { anchorData, domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
 import { DomainIcon, useDomainIcon } from '../domain-icon'
-import { CheckoutCrumb, FolderCrumb, HomeButton } from '../repository/crumbs'
+import { useProjectView } from '../project/store'
+import { FolderCrumb, HomeButton } from '../repository/crumbs'
 import { tabTitle } from '../repository/words'
 import { PublicationCrumb } from './publication-crumb'
 
@@ -44,11 +45,13 @@ export function LevelBreadcrumb({
 }) {
   const atWorkspace = useUI((s) => s.level === 'workspace')
   const openWorkspace = useUI((s) => s.openWorkspace)
+  const home = useProjectView((s) => s.home)
+  const setHome = useProjectView((s) => s.setHome)
   const domain = atWorkspace ? undefined : domains.find((candidate) => candidate.id === domainId)
   // A Publication is no Domain of the Workspace: it has no installs, threads or updates.
   const publication = atWorkspace || !domainId ? undefined : publicationOf(domainId)
   const { data: repository } = useRepository()
-  // the tab says what is read and in which checkout: several Studios are told apart by it
+  // the tab says what is read and in which Project: several Studios are told apart by it
   const reading = publication ? `${publication.origin} ${publication.version}` : domain?.origin
   useEffect(() => {
     document.title = tabTitle(repository, reading)
@@ -60,13 +63,14 @@ export function LevelBreadcrumb({
       {...targetSurface('bar')}
       className="flex min-w-0 items-center"
     >
-      <HomeButton current={atWorkspace} onOpen={openWorkspace} />
-      {repository && (
-        <>
-          <FolderCrumb repository={repository} />
-          <CheckoutCrumb repository={repository} />
-        </>
-      )}
+      <HomeButton
+        current={atWorkspace && !home}
+        onOpen={() => {
+          setHome(false)
+          openWorkspace()
+        }}
+      />
+      {repository && <FolderCrumb repository={repository} home={home && atWorkspace} />}
       {publication && domainId && (
         <>
           <Separator />

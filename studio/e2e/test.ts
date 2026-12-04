@@ -129,13 +129,24 @@ export const lensButton = (
   lens: 'structure' | 'behavior' | 'rules' | 'views',
 ): Locator => page.getByTestId('lens-switch').locator(`button[data-lens="${lens}"]`)
 
-/** One tab of the bar's switch at the Data level. */
+/** One of the Domain's Live tabs, which read a dataset at the Data level. */
 export const dataTabButton = (page: Page, tab: 'query' | 'access' | 'scenarios'): Locator =>
   page.getByTestId('lens-switch').locator(`button[data-tab="${tab}"]`)
 
-/** One segment of the bar's Schema | Data switch. */
-export const levelButton = (page: Page, level: 'schema' | 'data'): Locator =>
-  page.getByTestId('level-switch').locator(`button[data-level="${level}"]`)
+/**
+ * Live on, as a Project remembers it from one visit to the next: the Data level's tabs read only
+ * in Live. Set once per tab, before its first page: turning Live off afterwards stays off.
+ */
+export async function liveOn(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('e2e.live')) return
+    sessionStorage.setItem('e2e.live', 'on')
+    localStorage.setItem(
+      'studio.project',
+      JSON.stringify({ state: { mode: 'live', instances: {} }, version: 0 }),
+    )
+  })
+}
 
 /** The open dataset's label on the Data level's canvas: its name, and the way to every dataset. */
 export const datasetLabel = (page: Page): Locator => page.getByTestId('dataset-label')
@@ -157,14 +168,20 @@ export async function openSchema(page: Page): Promise<void> {
 }
 
 /**
- * Open the fixture's Data level from its Schema and wait for the dataset to be read. Support desk
- * is the one dataset the fixture can read: Data opens it, on the tab last read.
+ * Open the fixture's Data level from its Schema, in Live, and wait for the dataset to be read.
+ * Support desk is the one dataset the fixture can read: Access or Scenarios opens it, on that tab
+ * (Query, in Live, reads the instance itself).
  */
-export async function openSupportDesk(page: Page): Promise<void> {
+export async function openSupportDesk(
+  page: Page,
+  tab: 'access' | 'scenarios' = 'access',
+): Promise<void> {
+  await liveOn(page)
   await openSchema(page)
-  await levelButton(page, 'data').click()
+  await dataTabButton(page, tab).click()
   const level = page.getByTestId('data-level')
-  await expect(level).toHaveAttribute('data-state', 'ready')
+  // a spec's first dataset read extracts it cold
+  await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
   await expect(level).toHaveAttribute('data-dataset', 'support-desk')
 }
 

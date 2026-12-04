@@ -1,6 +1,6 @@
 /**
- * The Workspace's folder and its repository, in the words the header's chip, its popover and the
- * Workspace page read: what branch, how far from its upstream, what differs from `HEAD`, which
+ * The Workspace's folder and its repository, in the words the header's folder crumb and the
+ * Project page read: what branch, how far from its upstream, what differs from `HEAD`, which
  * other working trees exist; and a Domain's line, "0.8.4 + 3 commits · uncommitted changes".
  * Pure: every function takes what the server read and returns words.
  */
@@ -20,47 +20,20 @@ export function folderName(path: string): string {
   return parts.at(-1) ?? path
 }
 
-/** How the folder reads at a glance: the three states its mark draws. */
-export type RepositoryStanding = 'clean' | 'changed' | 'none'
-
-export function repositoryStanding(repository: WorkspaceRepository): RepositoryStanding {
-  if (repository.git === null) return 'none'
-  return repository.git.changed > 0 ? 'changed' : 'clean'
-}
-
 /** What is checked out: the branch, a commit `HEAD` is detached at, or a branch with no commit yet. */
 export function checkedOut(state: Pick<RepositoryState, 'branch' | 'head'>): string {
   if (state.branch !== undefined) return state.branch
   return state.head === undefined ? 'no commit yet' : `detached at ${shortCommit(state.head)}`
 }
 
-/** The checkout crumb's label: what is checked out, or that there is no repository. */
-export function checkoutLabel(repository: WorkspaceRepository): string {
-  if (repository.git !== null) return checkedOut(repository.git)
-  return repository.absent === 'git-unavailable' ? 'git not found' : 'no repository'
-}
-
-/** What the checkout crumb says in one sentence, for a reader who cannot see its mark. */
-export function checkoutSentence(repository: WorkspaceRepository): string {
-  const { git } = repository
-  if (git === null)
-    return repository.absent === 'git-unavailable'
-      ? 'git did not answer on this machine'
-      : 'Not a git repository'
-  return `Checked out: ${checkedOut(git)}, ${changedWords(git.changed)}`
-}
-
 /**
- * The browser tab's title: what is read, then which checkout, then the repository — so several
- * Studios open on the working trees of one repository are told apart by their tabs.
- * `issues.astrale.ai · main — shop`; at the Workspace level, `shop · main`.
+ * The browser tab's title: what is read, then the Project. `issues.astrale.ai — shop`; at the
+ * Project level, `shop`.
  */
 export function tabTitle(repository: WorkspaceRepository | undefined, reading?: string): string {
   if (repository === undefined) return reading ?? 'Domain Studio'
   const name = repositoryName(repository)
-  const checkout = repository.git === null ? undefined : checkedOut(repository.git)
-  if (reading === undefined) return checkout === undefined ? name : `${name} · ${checkout}`
-  return checkout === undefined ? `${reading} — ${name}` : `${reading} · ${checkout} — ${name}`
+  return reading === undefined ? name : `${reading} — ${name}`
 }
 
 /** `clean`, `1 uncommitted file`, `12 uncommitted files`. */

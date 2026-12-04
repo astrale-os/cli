@@ -4,6 +4,7 @@ import { dependencyState } from '../domain/dependencies'
 import { allDomains } from '../domain/registry'
 import { listInstances, setActiveInstance } from '../instances/active'
 import { listInstanceDomains } from '../instances/domains'
+import { liveRead } from '../instances/live'
 import { introspectionStatus, invalidate, rebuildAndAnnounce } from '../introspect/cache'
 import { invalidateKernel } from '../introspect/kernel'
 import { asString } from '../json'
@@ -22,6 +23,7 @@ import { getStudioRuntime } from '../workspace/runtime'
 import { versions } from '../workspace/versions/service'
 import { badRequest, json, readJsonRecord, type Notify } from './http'
 import { handleLayoutRoute } from './layout'
+import { liveCallsOf, liveInstanceOf } from './live'
 
 export async function handleWorkspaceRoute(
   req: Request,
@@ -186,6 +188,14 @@ export async function handleWorkspaceRoute(
     const problem = operandProblem(name, 'the instance name')
     if (problem) return badRequest(problem)
     return json(await listInstanceDomains(name))
+  }
+  if (path === '/api/live/read' && req.method === 'POST') {
+    const body = await readJsonRecord(req)
+    const name = liveInstanceOf(body.instance)
+    if (typeof name !== 'string') return badRequest(name.problem)
+    const calls = liveCallsOf(body.calls)
+    if ('problem' in calls) return badRequest(calls.problem)
+    return json(await liveRead(name, calls, req.signal))
   }
   if (path === '/api/instances/use' && req.method === 'POST') {
     const body = await readJsonRecord(req)

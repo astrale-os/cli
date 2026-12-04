@@ -124,6 +124,18 @@ describe('CLI public dependency qualification', () => {
     })
   })
 
+  it('refuses a Studio that qualifies another Shell publication than the CLI runs', () => {
+    withFixture((directory) => {
+      changeManifest(directory, 'studio/package.json', (manifest) => {
+        manifest.dependencies['@astrale-os/shell'] = '0.0.0'
+      })
+      refusal(
+        directory,
+        /CLI and Studio must qualify the same exact @astrale-os\/shell publication/u,
+      )
+    })
+  })
+
   it('refuses a peer fixture that resolves an SDK through a local archive', () => {
     withFixture((directory) => {
       changePeer(directory, (manifest) => {

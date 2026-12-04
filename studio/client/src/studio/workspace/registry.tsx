@@ -21,8 +21,8 @@ import { Disclosure, Empty, Fold, Meta } from '../inspector/parts'
 import { factOf } from './facts'
 import { FoldingSection } from './header'
 import { DomainGlyph, WORKSPACE_SECTIONS } from './marks'
-import { statusWords } from './project'
 import { FactView, RemoteNotice, RetryButton } from './remote'
+import { statusWords } from './words'
 import { domainName, shortRevision } from './words'
 
 /** How many registry Domains, and Publications of one, are listed before the rest are folded. */

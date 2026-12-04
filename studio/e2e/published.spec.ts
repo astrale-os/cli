@@ -5,11 +5,11 @@ import { publishedDomainId } from '../shared/contracts/versions'
 import { bareOffset, drag, layoutWrite } from './arrange'
 import { clearRegistry, PAYMENTS, serveRegistry, type RegistryAnswer } from './registry'
 import {
+  dataTabButton,
   expect,
   FIXTURE_ID,
   indexRail,
   lensButton,
-  levelButton,
   PEER_ID,
   resetLayout,
   sceneBox,
@@ -55,26 +55,41 @@ test.afterEach(async ({ request }) => clearRegistry(request, SERVED_ORIGINS))
 
 const crumb = (page: Page) => page.getByTestId('level-domain')
 const schemaLevel = (page: Page) => page.getByTestId('schema-level')
-const dependencyPage = (page: Page) => page.locator('[data-workspace-page="dependency"]')
+const outsidePage = (page: Page) => page.locator('[data-workspace-page="origin"]')
 
-async function openPaymentsDependency(page: Page) {
-  await page.goto(`/workspace?domain=${encodeURIComponent(FIXTURE_ID)}&dependency=payments`)
-  await expect(dependencyPage(page)).toBeVisible()
-  return dependencyPage(page).locator('[data-workspace-section="published-schema"]')
-}
-
-test('a dependency opens the Publication it is built against, and the newest, read-only', async ({
+test('the outside Domain a dependency names opens at its newest Publication, read-only', async ({
   page,
 }) => {
-  let published = await openPaymentsDependency(page)
-  await expect(published).toContainText('Crm is built against revision')
-  await expect(published).toContainText(
-    `which Publication 1.1.0 carries. The newest Publication of ${PAYMENTS} is 1.2.0.`,
-  )
-  await published.locator('[data-open-publication="built-against"]').click()
+  // the map's line from Crm to Payments names both ends; Payments is outside the Project
+  await page.goto(`/workspace?domain=${encodeURIComponent(FIXTURE_ID)}&dependency=payments`)
+  const line = page.locator('[data-workspace-page="dependency"]')
+  await expect(line).toContainText('Crm uses Payments')
+  await line.getByRole('button', { name: 'Payments' }).click()
+  await expect(outsidePage(page)).toContainText('Outside this Project')
+  await expect(outsidePage(page)).toContainText('1.2.0')
+  await expect(outsidePage(page)).toContainText('Crm')
+  await outsidePage(page).getByRole('button', { name: 'Open Domain' }).click()
 
-  // the Schema level, on the Publication, marked as one in the bar
-  await expect(page).toHaveURL(new RegExp(`/publication/${PAYMENTS}/1\\.1\\.0(\\?|$)`))
+  await expect(page).toHaveURL(new RegExp(`/publication/${PAYMENTS}/1\\.2\\.0(\\?|$)`))
+  await expect(sceneBox(page, 'class.Refund')).toBeVisible({ timeout: 60_000 })
+  await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.2.0`)
+  await crumb(page).click()
+  const dependent = page.getByRole('menuitem', { name: /crm\.studio-demo\.astrale\.ai/ })
+  await expect(dependent).toContainText('as payments, on another Schema revision')
+
+  // and the bar leads to the Domain that depends on it
+  await dependent.click()
+  await expect(page).toHaveURL(new RegExp(`/domain/${encodeURIComponent(FIXTURE_ID)}(\\?|$)`))
+  await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
+  await expect(crumb(page)).not.toHaveAttribute('data-publication-crumb')
+})
+
+test('the Publication a Domain is built against reads on the lenses of any Domain, read-only', async ({
+  page,
+}) => {
+  await page.goto(`/publication/${PAYMENTS}/1.1.0`)
+
+  // the Schema, on the Publication, marked as one in the bar
   await expect(schemaLevel(page)).toBeVisible()
   await expect(sceneBox(page, 'class.PaymentProcessor')).toBeVisible({ timeout: 60_000 })
   await expect(sceneBox(page, 'class.Payout')).toBeVisible()
@@ -84,13 +99,9 @@ test('a dependency opens the Publication it is built against, and the newest, re
   await expect(page.locator('[data-publication-notice="structure"]')).toContainText(
     `Publication ${PAYMENTS} 1.1.0, read-only.`,
   )
-  // no Publish, no dataset, nothing to install from a Publication: Data says why it is disabled
-  await expect(levelButton(page, 'schema')).toHaveAttribute('aria-pressed', 'true')
-  await expect(levelButton(page, 'data')).toBeDisabled()
-  await levelButton(page, 'data').locator('..').hover()
-  await expect(page.locator('[data-level-reason="data"]')).toHaveText(
-    "A Publication carries no dataset: datasets are read from a Domain's sources.",
-  )
+  // no Publish, no dataset, nothing to install from a Publication: its Live tabs stay closed
+  await expect(page.getByTestId('lens-switch')).toHaveAttribute('data-live', 'off')
+  await expect(dataTabButton(page, 'query')).toBeDisabled()
 
   // Structure, Behavior and Rules read it; Behavior says what a published Schema cannot tell. What a lens
   // finds none of, its canvas and its Index say, instead of a blank
@@ -133,21 +144,11 @@ test('a dependency opens the Publication it is built against, and the newest, re
   await expect(schemaLevel(page)).toHaveAttribute('data-lens', 'behavior')
   await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.1.0`)
 
-  // the dependency's newest version is the other Publication; the lens is the reader's, and stays
-  await lensButton(page, 'structure').click()
-  published = await openPaymentsDependency(page)
-  await published.locator('[data-open-publication="newest"]').click()
-  await expect(page).toHaveURL(new RegExp(`/publication/${PAYMENTS}/1\\.2\\.0(\\?|$)`))
-  await expect(sceneBox(page, 'class.Refund')).toBeVisible({ timeout: 60_000 })
-  await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.2.0`)
+  // and leads back to the Domain built against it
   await crumb(page).click()
-  await expect(dependent).toContainText('as payments, on another Schema revision')
-
-  // and the bar leads to the Domain that depends on it
   await dependent.click()
   await expect(page).toHaveURL(new RegExp(`/domain/${encodeURIComponent(FIXTURE_ID)}(\\?|$)`))
   await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
-  await expect(crumb(page)).not.toHaveAttribute('data-publication-crumb')
 })
 
 test('a Publication has an address: a reload and another browser land on it', async ({
@@ -175,8 +176,19 @@ test('a Publication has an address: a reload and another browser land on it', as
   await expect(crumb(elsewhere)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.1.0`)
   await other.close()
 
-  // datasets are read from sources: the Data level of a Publication says it has none
+  // datasets are read from sources, and only Live reads data: in Build a data address of a
+  // Publication reads its Schema; in Live it says it has none
   await page.goto(`/publication/${PAYMENTS}/1.1.0/data`)
+  await expect(schemaLevel(page)).toBeVisible()
+  await expect(sceneBox(page, 'class.Payout')).toBeVisible({ timeout: 60_000 })
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'studio.project',
+      JSON.stringify({ state: { mode: 'live', instances: {} }, version: 0 }),
+    ),
+  )
+  await page.goto(`/publication/${PAYMENTS}/1.1.0/data`)
+  await expect(dataTabButton(page, 'query')).toBeDisabled()
   const none = page.locator('[data-publication-status="no-datasets"]')
   await expect(none).toContainText('carries no dataset')
   await none.getByRole('button', { name: 'Read its Schema' }).click()

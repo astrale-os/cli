@@ -810,7 +810,20 @@ export interface StudioDatasetFailure {
 export interface StudioDatasets {
   domainId: string
   datasets: (StudioDataset | StudioDatasetFailure)[]
+  /** the referenced modules that declare a Draw instead: a Dataset generated at a size */
+  draws?: StudioDraw[]
   extractedAt: string
+}
+
+/**
+ * A Dataset declared as a Draw (`defineDraw` of the workbench's `dataset` module): Nodes generated
+ * from Shapes at a size, drawn when an instance is prepared. Read from its source, never run.
+ */
+export interface StudioDraw {
+  path: string
+  id: string
+  /** the sizes it is declared at, in Nodes; empty when its source does not state them plainly */
+  sizes: number[]
 }
 
 /** Client-side rendering description derived from a JSON value schema. */

@@ -7,6 +7,7 @@ import { handleCommentRoute } from './comments'
 import { handleDocumentMutation, handleDocumentTransport } from './documents'
 import { notFound, readJsonRecord } from './http'
 import { handleLayoutRoute } from './layout'
+import { handleLiveRoute } from './live'
 import { handleProjectRoute } from './project'
 import { handleScenarioRoute } from './scenarios'
 import { handleSchemaRoute } from './schema'
@@ -46,6 +47,9 @@ export async function handleDomainRoute(input: {
 
   const project = await handleProjectRoute(context)
   if (project) return project
+
+  const live = await handleLiveRoute(context)
+  if (live) return live
 
   if (rest === '/layout')
     return handleLayoutRoute(

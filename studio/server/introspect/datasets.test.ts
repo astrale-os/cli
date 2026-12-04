@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import type { DomainHandle } from '../domain/registry'
 
 import { buildBundle } from './bundle'
-import { buildDatasets, decodeDatasetJson, projectDataset } from './datasets'
+import { buildDatasets, decodeDatasetJson, drawOf, projectDataset } from './datasets'
 
 const roots: string[] = []
 afterEach(() => {
@@ -167,4 +167,48 @@ describe('Dataset extraction', () => {
     expect(missing).toMatchObject({ status: 'failed', path: './tests/datasets/missing.ts' })
     expect((missing as { error: { message: string } }).error.message).toContain('not found')
   }, 120_000)
+})
+
+describe('a Dataset declared as a Draw', () => {
+  const DRAW = `
+    import { defineDraw, defineRelease, defineShape } from '@astrale-os/workbench/dataset'
+    // the Release and the Shapes state sizes of their own, which are not the Draw's
+    const release = defineRelease({ id: 'r1', shapes: [defineShape({ size: 3 })] })
+    export default defineDraw({
+      id: 'support-desk-large',
+      release,
+      sizes: [{ size: 10_000 }, { size: 200 }, { size: 10_000 }],
+    })
+  `
+
+  test('is told by how it is declared, read from its source and never run', () => {
+    expect(drawOf('./tests/datasets/large.ts', DRAW)).toEqual({
+      path: './tests/datasets/large.ts',
+      id: 'support-desk-large',
+      sizes: [200, 10_000],
+    })
+  })
+
+  test('without an id it is named by its file; without plain sizes it states none', () => {
+    expect(drawOf('./tests/datasets/many-tasks.ts', 'export default defineDraw(shapes)')).toEqual({
+      path: './tests/datasets/many-tasks.ts',
+      id: 'many-tasks',
+      sizes: [],
+    })
+  })
+
+  test('a Dataset, or a Draw named only in a comment or a string, is not a Draw', () => {
+    expect(drawOf('./a.ts', "export default defineDataset({ id: 'a', nodes: [] })")).toBeUndefined()
+    expect(
+      drawOf(
+        './b.ts',
+        [
+          '// once a defineDraw(...) of its own',
+          '/* defineDraw({ id: "old", size: 5 }) */',
+          "const note = 'defineDraw(later)'",
+          "export default defineDataset({ id: 'b', nodes: [] })",
+        ].join('\n'),
+      ),
+    ).toBeUndefined()
+  })
 })

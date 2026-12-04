@@ -7,11 +7,9 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { Command } from 'cmdk'
 import {
   AppWindow,
-  ArrowRight,
   Box,
   Braces,
   Database,
-  DraftingCompass,
   Folder,
   Globe,
   Loader2,
@@ -30,11 +28,11 @@ import { introspectionPhaseLabel } from '@/lib/introspection'
 import { shownDomainId, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { folderModules, moduleOfClass } from '@/schema-studio/modules'
-import { LEVEL_SHORTCUTS } from '@/studio/bar/level-switch'
-import { DATA_GLYPH } from '@/studio/data/accent'
+import { BUILD_TABS, LIVE_TABS } from '@/studio/bar/domain-tabs'
 import { switchToData } from '@/studio/data/entry'
-import { DATA_TAB_NAMES } from '@/studio/data/tabs'
-import { LENS_NAMES } from '@/studio/lenses/keys'
+import { isDataTab } from '@/studio/data/tabs'
+import { isLensId } from '@/studio/lenses/keys'
+import { useProjectView } from '@/studio/project/store'
 
 /** Each Domain's overviews: the Domains it imports, in the Schema level's right panel, and its
  *  Views, in the Views lens. */
@@ -321,10 +319,8 @@ export function CommandPalette() {
   const open = useUI((s) => s.paletteOpen)
   const setPaletteOpen = useUI((s) => s.setPaletteOpen)
   const openDataLevel = useUI((s) => s.openDataLevel)
-  const openSchema = useUI((s) => s.openSchema)
   const setLens = useUI((s) => s.setLens)
   const setDataTab = useUI((s) => s.setDataTab)
-  const dataLevel = useUI((s) => s.level === 'data')
   const setTourOpen = useUI((s) => s.setTourOpen)
   const selectClass = useUI((s) => s.selectClass)
   const focusClass = useUI((s) => s.focusClass)
@@ -341,6 +337,10 @@ export function CommandPalette() {
       ? undefined
       : shownDomainId({ readerDomainId, selectionDomainId }, workspace)
   const domains = useMemo(() => paletteDomains(workspace, shownId), [workspace, shownId])
+  // the tabs that read data are offered only in Live, on a Domain that carries data
+  const live = useProjectView((s) => s.mode === 'live')
+  const liveDomainId =
+    live && shownId !== undefined && publicationOf(shownId) === undefined ? shownId : undefined
   const indexCache = useRef<PaletteSearchIndexCache | null>(null)
   const [search, setSearch] = useState('')
   useEffect(() => {
@@ -595,84 +595,49 @@ export function CommandPalette() {
         </Command.Group>
 
         <Command.Group heading="Go to">
-          {shownId !== undefined && (
-            <>
+          {/* the Domain's tabs: those that read the code always, those that read data in Live */}
+          {BUILD_TABS.map((tab) => (
+            <Command.Item
+              key={`tab.${tab.id}`}
+              value={`go to ${tab.label} tab ${tab.question}`}
+              className={ITEM_CLS}
+              onSelect={() => {
+                if (isLensId(tab.id)) setLens(tab.id)
+                close()
+              }}
+            >
+              <Row icon={tab.icon} label={tab.label} meta={`tab · ${tab.shortcut}`} />
+            </Command.Item>
+          ))}
+          {liveDomainId !== undefined &&
+            LIVE_TABS.map((tab) => (
               <Command.Item
-                value="go to schema level declares"
+                key={`tab.${tab.id}`}
+                value={`go to ${tab.label} tab live ${tab.question}`}
                 className={ITEM_CLS}
                 onSelect={() => {
-                  openSchema()
+                  if (isDataTab(tab.id)) setDataTab(tab.id)
+                  switchToData(liveDomainId)
                   close()
                 }}
               >
-                <Row
-                  icon={DraftingCompass}
-                  label="Schema"
-                  meta={`level · ${LEVEL_SHORTCUTS.schema}`}
-                />
+                <Row icon={tab.icon} label={tab.label} meta={`live · ${tab.shortcut}`} />
               </Command.Item>
-              <Command.Item
-                value="go to data level dataset"
-                className={cn(
-                  ITEM_CLS,
-                  'data-[disabled=true]:cursor-default data-[disabled=true]:opacity-55',
-                )}
-                disabled={publicationOf(shownId) !== undefined}
-                onSelect={() => {
-                  switchToData(shownId)
-                  close()
-                }}
-              >
-                <Row
-                  icon={DATA_GLYPH}
-                  label="Data"
-                  meta={
-                    publicationOf(shownId)
-                      ? 'a Publication carries no dataset'
-                      : `level · ${LEVEL_SHORTCUTS.data}`
-                  }
-                />
-              </Command.Item>
-            </>
+            ))}
+          {liveDomainId !== undefined && (
+            <Command.Item
+              value="go to datasets dataset live"
+              className={ITEM_CLS}
+              onSelect={() => {
+                // in Live, Query reads the instance: the datasets are Access's and Scenarios'
+                if (useUI.getState().dataTab === 'query') setDataTab('access')
+                openDataLevel(null)
+                close()
+              }}
+            >
+              <Row icon={Database} label="Datasets" meta="the Domain's datasets, each to open" />
+            </Command.Item>
           )}
-          {/* a dataset is asked through the Data level's tabs, a Schema through its lenses */}
-          {dataLevel
-            ? DATA_TAB_NAMES.map((tab) => (
-                <Command.Item
-                  key={`tab.${tab.id}`}
-                  value={`go to ${tab.label} tab ${tab.question}`}
-                  className={ITEM_CLS}
-                  onSelect={() => {
-                    setDataTab(tab.id)
-                    close()
-                  }}
-                >
-                  <Row icon={ArrowRight} label={tab.label} meta={`data · ${tab.shortcut}`} />
-                </Command.Item>
-              ))
-            : LENS_NAMES.filter((lens) => lens.available).map((lens) => (
-                <Command.Item
-                  key={`lens.${lens.id}`}
-                  value={`go to ${lens.label} lens ${lens.question}`}
-                  className={ITEM_CLS}
-                  onSelect={() => {
-                    setLens(lens.id)
-                    close()
-                  }}
-                >
-                  <Row icon={ArrowRight} label={lens.label} meta={`lens · ${lens.shortcut}`} />
-                </Command.Item>
-              ))}
-          <Command.Item
-            value="go to data datasets dataset level who may policies"
-            className={ITEM_CLS}
-            onSelect={() => {
-              openDataLevel(null)
-              close()
-            }}
-          >
-            <Row icon={Database} label="Datasets" meta="the Domain's datasets, each to open" />
-          </Command.Item>
         </Command.Group>
 
         {!wantsHelp && helpGroup}

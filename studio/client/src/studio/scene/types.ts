@@ -132,6 +132,10 @@ export interface SceneEntry {
   emblem?: SceneEmblem
   /** Right after the label, as a node's (`SceneNode.nameMark`). */
   nameMark?: SceneEmblem
+  /** Read at the row's right end: the one state it is in, as its card's badge says it. */
+  state?: SceneBadge
+  /** Listed quieter than the rest: what it names is not there. */
+  quiet?: true
   /** For a Policy, the operations it decides, in slot order: what the Index reads after it. */
   ops?: RuleOp[]
   /**

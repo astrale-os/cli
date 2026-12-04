@@ -25,7 +25,22 @@ export interface InstanceInfo {
   owned: boolean
   /** Why an entry is not owned, shown beside it: `Not owner`, `Not an Admin instance`, … */
   reason?: string
+  /**
+   * Whether the user holds its root identity, which Live needs to view it as anyone. Absent when
+   * it is not known: a listing cut short gives no issuer to check it against.
+   */
+  root?: RootAccess
 }
+
+/**
+ * Root access to an instance: a local key that signs as the instance's issuer (`astrale instance
+ * root import`), proven when the instance still publishes that key.
+ */
+export type RootAccess =
+  | { status: 'proven'; identity: string }
+  /** a local root key the instance could not be checked against, or no longer publishes */
+  | { status: 'unproven'; identity: string; reason: string }
+  | { status: 'none' }
 
 /** Global (NOT per-domain) — the CLI's instances + which is active. Source of truth: `astrale instance list`. */
 export interface InstancesState {

@@ -180,6 +180,8 @@ export interface SceneCanvasProps {
   /** every frame the canvas comes to show */
   onFrame?: (frame: Frame) => void
   onSelect: (id: string | undefined) => void
+  /** what a double click on a card opens, by the id a click selects; none: it only selects */
+  onOpen?: (id: string) => void
   onRevealed: () => void
   onToggleGroup: (group: string) => void
   /** opens or shuts a fold of a card's rules for good: the map makes room for it */
@@ -404,6 +406,7 @@ export function SceneCanvas({
   onAutoArrange,
   onFrame,
   onSelect,
+  onOpen,
   onRevealed,
   onToggleGroup,
   onToggleFold,
@@ -1376,6 +1379,13 @@ export function SceneCanvas({
     if (region) return onSelect(region)
     onSelect(undefined)
   }
+  const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!onOpen || !frame || !ownTarget(event)) return
+    const target = event.target as Element
+    if (target.closest('[data-canvas-chrome]')) return
+    const box = target.closest<HTMLElement>('[data-box-id]')?.dataset.boxId
+    if (box) onOpen(selectionOf(frame.arrangement, box))
+  }
   const onPointerOver = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (drag.current?.moved || !ownTarget(event)) return
     // What the camera's glide brings under a still pointer is not hovered.
@@ -1510,6 +1520,7 @@ export function SceneCanvas({
         setHovered(null)
       }}
       onClick={onClick}
+      onDoubleClick={onDoubleClick}
     >
       <div ref={worldRef} className="scene-world">
         {frame && (

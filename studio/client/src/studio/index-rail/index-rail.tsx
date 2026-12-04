@@ -629,6 +629,21 @@ function ItemRowView({
       {row.ops && (
         <OpMarks ops={row.ops} columns={columns} className={cn('ml-auto', wrapped && 'mt-0.5')} />
       )}
+      {row.state && (
+        <span
+          data-index-state={row.state.label}
+          title={row.state.title}
+          className={cn(
+            'ml-auto inline-flex shrink-0 items-center gap-1.5 pl-2 text-[11px] font-normal',
+            TONE_TEXT[row.state.tone ?? 'muted'],
+          )}
+        >
+          {row.state.dot && (
+            <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
+          )}
+          {row.state.label}
+        </span>
+      )}
       {row.emblem && (
         <EmblemMark
           emblem={row.emblem}

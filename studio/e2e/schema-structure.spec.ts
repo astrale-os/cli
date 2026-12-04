@@ -3,7 +3,6 @@ import {
   expect,
   fixtureBundle,
   lensButton,
-  levelButton,
   openSchema,
   sceneBox,
   sceneCanvas,
@@ -36,7 +35,8 @@ test('a Domain opens on its Schema in Structure, every relationship drawn', asyn
 }) => {
   await openSchema(page)
   await expect(lensButton(page, 'structure')).toHaveAttribute('aria-pressed', 'true')
-  await expect(levelButton(page, 'schema')).toHaveAttribute('aria-pressed', 'true')
+  // it opens in Build: the Live tabs are there, closed
+  await expect(page.getByTestId('lens-switch')).toHaveAttribute('data-live', 'off')
 
   // the Domain is named with its icon — a filler, for one that declares none — in the header and
   // on the area that frames its Schema
