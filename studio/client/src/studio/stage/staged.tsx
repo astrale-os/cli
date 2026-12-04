@@ -20,7 +20,7 @@ import { ResizeHandle } from '@/components/ui/resize-handle'
 import { AgentAsideButton } from '@/components/work-panel/agent-tab'
 import { cn } from '@/lib/utils'
 
-import { TOOLBAR_CLEARANCE } from '../../schema-studio/palette'
+import { TOOLBAR_CLEARANCE } from '../canvas/palette'
 import { STAGE_CANVAS_FLOOR, STAGE_HEIGHT, stageHeightIn, useStage } from './store'
 
 /**

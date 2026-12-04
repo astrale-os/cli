@@ -9,8 +9,8 @@ import type { DefinitionEffect, DefinitionLink, StudioSchemaBundle } from '@shar
 
 import { classRefKey, type IrClassRef } from '@shared/schema/identity'
 
-import { effectClass } from '../../schema-studio/definitions'
-import { KERNEL_ORIGIN, resolveClass } from '../../schema-studio/inheritance'
+import { effectClass } from '../schema/definitions'
+import { KERNEL_ORIGIN, resolveClass } from '../schema/inheritance'
 import { type Lifetime, lifetimesOf } from './lifetimes'
 import { endpointRefs, lineage } from './structure'
 

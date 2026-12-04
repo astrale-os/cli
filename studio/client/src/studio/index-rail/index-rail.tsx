@@ -21,10 +21,8 @@ import { cn } from '@/lib/utils'
 
 import type { RuleOp, Scene } from '../scene/types'
 
-import { moduleTint } from '../../schema-studio/palette'
-import { SchemaIcon } from '../../schema-studio/schema-icon'
-import { ModulesSidebar, useRailCollapse } from '../../schema-studio/sidebar'
 import { commentTarget } from '../canvas/comment-target'
+import { moduleTint } from '../canvas/palette'
 import { EmblemMark, GlyphMark } from '../canvas/parts'
 import { pointing } from '../canvas/pointer'
 import { useCanvas } from '../canvas/store'
@@ -32,8 +30,10 @@ import { TONE_TEXT } from '../canvas/tones'
 import { DATA_ACCENT, DATA_GLYPH } from '../data/accent'
 import { DomainIcon } from '../domain-icon'
 import { columnsFrom, opColumns, OpMarks } from '../rules/rule-mark'
+import { SchemaIcon } from '../schema-icon'
 import { linesApart, measureIn, sublabelRoom } from './label-lines'
 import { type IndexAreaRow, type IndexItemRow, type IndexRow, indexRows } from './model'
+import { ModulesSidebar, useRailCollapse } from './sidebar'
 
 export interface IndexRailProps {
   scene: Scene | undefined

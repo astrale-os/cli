@@ -7,13 +7,7 @@ import type { IrClass, StudioSchemaBundle } from '@shared/contracts/schema'
 
 import type { StructureComposition } from '../structure'
 
-import {
-  bundle,
-  classRef,
-  edgeClass,
-  importClass,
-  nodeClass,
-} from '../../../schema-studio/__tests__/fixture'
+import { bundle, classRef, edgeClass, importClass, nodeClass } from '../../schema/__tests__/fixture'
 
 export const HOME = 'home.example.dev'
 export const PEER = 'peer.example.dev'

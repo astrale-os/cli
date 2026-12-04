@@ -22,8 +22,6 @@ import { ViewModal } from '@/components/view-modal'
 import { useAnatomy, useInstances } from '@/lib/hooks'
 import { viewAnchor } from '@/lib/views'
 
-import { definitionTarget } from '../../schema-studio/definitions'
-import { moduleLabel } from '../../schema-studio/modules'
 import { GLYPHS } from '../canvas/glyphs'
 import { TONE_COLOR } from '../canvas/tones'
 import { nameWords, pageId, pagePlace, pageReaches, pagesOf, pageTitle } from '../lenses/pages'
@@ -37,6 +35,8 @@ import {
   viewsOf,
   viewsReaching,
 } from '../lenses/views'
+import { definitionTarget } from '../schema/definitions'
+import { moduleLabel } from '../schema/modules'
 import { StateChip } from '../state-chip'
 import { EFFECTS_NOT_SHOWN, NOT_SHOWN, onePage, routesNotShown, noCodeState } from '../states'
 import { Untold } from './behavior-view'

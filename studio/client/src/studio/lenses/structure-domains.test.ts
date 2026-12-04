@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Scene } from '../scene/types'
 
-import { edgeClass, nodeClass } from '../../schema-studio/__tests__/fixture'
+import { edgeClass, nodeClass } from '../schema/__tests__/fixture'
 import {
   domainBundle,
   end,

@@ -2,10 +2,10 @@ import type { HandlerLink, IrClass } from '@shared/contracts/schema'
 
 import { describe, expect, test } from 'bun:test'
 
-import { bundle, classRef, importClass, nodeClass } from '../../schema-studio/__tests__/fixture'
-import { foreignCallableOf } from '../../schema-studio/definitions'
 import { behaviorOf } from '../inspector/behavior'
 import { anchorOf, targetOf } from '../inspector/target'
+import { bundle, classRef, importClass, nodeClass } from '../schema/__tests__/fixture'
+import { foreignCallableOf } from '../schema/definitions'
 import { behaviorModel, projectBehavior } from './behavior'
 
 /**

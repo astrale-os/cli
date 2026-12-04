@@ -14,9 +14,9 @@ import { readOnlyNotice } from '@/lib/read-only'
 import { useUI } from '@/lib/store'
 import { anchorKey } from '@/lib/targets'
 
-import { type ExternalDomain, externalDomains } from './external'
-import { KERNEL_ORIGIN } from './inheritance'
 import { SchemaIcon } from './schema-icon'
+import { type ExternalDomain, externalDomains } from './schema/external'
+import { KERNEL_ORIGIN } from './schema/inheritance'
 
 /**
  * DomainsPanel — the "Imported domains" overview in the RIGHT PANEL (opened from ⌘K). It

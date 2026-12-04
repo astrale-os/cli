@@ -10,13 +10,7 @@ import type { IrClassRef } from '@shared/schema/identity'
 
 import { publishedDomainId } from '@shared/contracts/versions'
 
-import {
-  bundle,
-  classRef,
-  edgeClass,
-  importClass,
-  nodeClass,
-} from '../../../schema-studio/__tests__/fixture'
+import { bundle, classRef, edgeClass, importClass, nodeClass } from '../../schema/__tests__/fixture'
 
 /**
  * A Domain with behavior, as the source reading reports it: Methods over three modules and

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { bundle, classRef, importClass, nodeClass } from '../../schema-studio/__tests__/fixture'
+import { bundle, classRef, importClass, nodeClass } from '../schema/__tests__/fixture'
 import { type LineageNode, structureOf } from './structure'
 
 const KERNEL = 'kernel.astrale.ai'

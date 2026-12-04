@@ -902,8 +902,8 @@ server/
 client/src/
   app.tsx           header, level routing, Publications
   studio/           the three levels: bar, canvas, scene, lenses, index-rail, inspector,
-                    rules, data, workspace, schema-level.tsx, rule-page.tsx
-  schema-studio/    the Imported domains overview, and detail panels
+                    rules, data, workspace, schema-level.tsx and its side pages
+  studio/schema/    the Schema read model: inheritance, Modules, definitions, imports
   components/       shared UI: work panel, comments, Ask, command palette, settings
   lib/              API client, queries, store, addresses, targets, read-only rule
 ```

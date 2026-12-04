@@ -12,7 +12,11 @@ import { classRefKey, parseClassRefKey } from '@shared/schema/identity'
 
 import { describe, friendlyFieldType } from '@/lib/value-type'
 
-import { cardLabel, classSelectionId, originLabel } from '../../schema-studio/detail/model'
+import { domainIconOf } from '../domain-icon'
+import { endsHolding } from '../lenses/deletion'
+import { type Lifetime, lifetimesOf } from '../lenses/lifetimes'
+import { isIdentityClass } from '../lenses/structure'
+import { type DomainRules, ruleView, sitesOn } from '../rules/model'
 import {
   ancestryOfClass,
   inheritedGroupsOfClass,
@@ -21,19 +25,15 @@ import {
   type KernelRole,
   kernelRolesOfClass,
   resolveClass,
-} from '../../schema-studio/inheritance'
-import { moduleHues, moduleLabel, moduleOfMember } from '../../schema-studio/modules'
+} from '../schema/inheritance'
+import { moduleHues, moduleLabel, moduleOfMember } from '../schema/modules'
 import {
   inReadingOrder,
   isRequiredProperty,
   type PropertyMetadata as Metadata,
   propertyMetadataOf,
-} from '../../schema-studio/property-order'
-import { domainIconOf } from '../domain-icon'
-import { endsHolding } from '../lenses/deletion'
-import { type Lifetime, lifetimesOf } from '../lenses/lifetimes'
-import { isIdentityClass } from '../lenses/structure'
-import { type DomainRules, ruleView, sitesOn } from '../rules/model'
+} from '../schema/property-order'
+import { cardLabel, classSelectionId, originLabel } from './model'
 import {
   articleOf,
   countsMany,

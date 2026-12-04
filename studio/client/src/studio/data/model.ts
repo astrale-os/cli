@@ -14,10 +14,10 @@ import type {
 import { ANYONE } from '@shared/contracts/scenarios'
 import { parseClassRefKey } from '@shared/schema/identity'
 
-import { resolveClass } from '../../schema-studio/inheritance'
-import { moduleHues, moduleOfMember } from '../../schema-studio/modules'
-import { valueStanding } from '../../schema-studio/property-order'
 import { originShort } from '../lenses/structure'
+import { resolveClass } from '../schema/inheritance'
+import { moduleHues, moduleOfMember } from '../schema/modules'
+import { valueStanding } from '../schema/property-order'
 import { coreEdgeId, dataEntries, displayName, lastSeg, nodeAnchor } from './names'
 
 /** The module of what a Schema declares at its root: its Classes belong to no module, and wear no hue. */

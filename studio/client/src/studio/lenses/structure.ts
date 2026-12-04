@@ -43,15 +43,15 @@ import type {
   SceneNode,
 } from '../scene/types'
 
+import { domainIconOf } from '../domain-icon'
 import {
   isKernelClass,
   isKernelImplementationClass,
   KERNEL_ORIGIN,
   kernelRolesOfClass,
   resolveClass,
-} from '../../schema-studio/inheritance'
-import { moduleHues, moduleLabel, moduleOfMember } from '../../schema-studio/modules'
-import { domainIconOf } from '../domain-icon'
+} from '../schema/inheritance'
+import { moduleHues, moduleLabel, moduleOfMember } from '../schema/modules'
 import { domainName } from '../workspace/words'
 import { type Lifetime, lifetimesOf } from './lifetimes'
 

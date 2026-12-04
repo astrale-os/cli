@@ -15,7 +15,7 @@ import { type NoCode, noCodeOf } from '@shared/contracts/source'
 import { type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 
 import { buildViewsModel, type ViewModel, viewAnchor } from '../../lib/views'
-import { moduleOfMember } from '../../schema-studio/modules'
+import { moduleOfMember } from '../schema/modules'
 
 const SCHEMA_DIR = 'schema'
 

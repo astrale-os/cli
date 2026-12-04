@@ -32,21 +32,17 @@ import { describe, fieldChildren } from '@/lib/value-type'
 
 import type { Lifetime } from '../lenses/lifetimes'
 
+import { edgeEndsOf, edgeVerb } from '../lenses/behavior'
+import { type Consequence, consequencesOf, type DeletionOutcome } from '../lenses/deletion'
 import {
   callableKeyOf,
   definitionTarget,
   effectClass,
   foreignCallableOf,
   reachUsers,
-} from '../../schema-studio/definitions'
-import {
-  ancestryOfClass,
-  inheritedGroupsOfClass,
-  resolveClass,
-} from '../../schema-studio/inheritance'
-import { integrationTarget, replayLabel, replayMeaning } from '../../schema-studio/integrations'
-import { edgeEndsOf, edgeVerb } from '../lenses/behavior'
-import { type Consequence, consequencesOf, type DeletionOutcome } from '../lenses/deletion'
+} from '../schema/definitions'
+import { ancestryOfClass, inheritedGroupsOfClass, resolveClass } from '../schema/inheritance'
+import { integrationTarget, replayLabel, replayMeaning } from '../schema/integrations'
 import { domainName } from '../workspace/words'
 import {
   acceptsOf,

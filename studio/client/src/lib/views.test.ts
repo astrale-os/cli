@@ -1,7 +1,7 @@
 import { publishedDomainId } from '@shared/contracts/versions'
 import { expect, test } from 'bun:test'
 
-import { anatomy, bundle } from '@/schema-studio/__tests__/fixture'
+import { anatomy, bundle } from '@/studio/schema/__tests__/fixture'
 
 import { buildViewsModel } from './views'
 

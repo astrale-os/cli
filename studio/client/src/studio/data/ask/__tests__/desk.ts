@@ -13,7 +13,7 @@ import {
   edgeClass,
   importClass,
   nodeClass,
-} from '../../../../schema-studio/__tests__/fixture'
+} from '../../../schema/__tests__/fixture'
 
 /**
  * A help desk, small enough to read whole: Desks hold Tickets, a Ticket carries Labels and is

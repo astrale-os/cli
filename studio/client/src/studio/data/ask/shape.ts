@@ -12,10 +12,10 @@ import type { DefinitionLink, IrClass, StudioSchemaBundle } from '@shared/contra
 
 import { classRefKey, type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 
-import { effectClass } from '../../../schema-studio/definitions'
-import { resolveClass } from '../../../schema-studio/inheritance'
 import { classTarget } from '../../lenses/structure'
 import { rulesOf } from '../../rules/model'
+import { effectClass } from '../../schema/definitions'
+import { resolveClass } from '../../schema/inheritance'
 
 /** One Class of the tree: the root, or a Class reached through `via`. */
 export interface ShapeStep {

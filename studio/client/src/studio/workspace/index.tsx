@@ -20,13 +20,13 @@ import type { Frame } from '../canvas/frame'
 import type { InstalledDomain } from '../project/live'
 import type { SceneBadge } from '../scene/types'
 
-import { DOCK_CLEARANCE, TOOLBAR_CLEARANCE } from '../../schema-studio/palette'
-import { PanelOpener, PanelShell } from '../../schema-studio/panel-shell'
+import { DOCK_CLEARANCE, TOOLBAR_CLEARANCE } from '../canvas/palette'
 import { SceneCanvas } from '../canvas/scene-canvas'
 import { useCanvas } from '../canvas/store'
 import { useLensPins } from '../canvas/use-lens-pins'
 import { InstallBanner } from '../dependencies/banner'
 import { IndexRail } from '../index-rail/index-rail'
+import { PanelOpener, PanelShell } from '../panel-shell'
 import {
   DependencyLinePage,
   DraftPage,

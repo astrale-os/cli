@@ -17,8 +17,8 @@ import { classRefKey } from '@shared/schema/identity'
 import type { Binding, ValueBound } from './run'
 import type { QueryShape, ShapeStep } from './shape'
 
-import { effectClass } from '../../../schema-studio/definitions'
-import { resolveClass } from '../../../schema-studio/inheritance'
+import { effectClass } from '../../schema/definitions'
+import { resolveClass } from '../../schema/inheritance'
 import { isA } from './shape'
 
 export interface Slot {

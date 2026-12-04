@@ -8,8 +8,8 @@ import {
   extractCanonicalSchemaFromSdk,
   type SchemaSdk,
 } from '../../../../server/introspect/canonical-schema'
-import { bundle } from '../../schema-studio/__tests__/fixture'
 import { markWords } from '../rules/admission'
+import { bundle } from '../schema/__tests__/fixture'
 import { projectRules } from './rules'
 
 /**
