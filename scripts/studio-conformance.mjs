@@ -6,52 +6,160 @@
  *
  *   node studio-conformance.mjs [--timeout <s>] [--json] -- <astrale command…>
  *
- * e.g. `-- ./binaries/astrale` or `-- bun bin/astrale.ts`; `studio --embedded` is appended. Each
- * launch runs on a home of its own. Exit 0 when every check holds, 1 otherwise; `--json` prints
- * the checks as one JSON object on stdout.
+ * e.g. `-- ./binaries/astrale` or `-- bun bin/astrale.ts`; `studio …` is appended. Each launch
+ * runs on a home of its own, and carries a marker of its own in its environment, by which what it
+ * left behind is found. Exit 0 when every check holds, 1 otherwise; `--json` prints the checks as
+ * one JSON object on stdout. No diagnostic carries a secret of a launch: each is redacted first.
  *
- * Three launches: one driven from hello to the end of its stdin, one whose CLI is killed outright
- * once ready, one refused for want of a token.
+ * The launches:
+ * 1. one driven as an app drives it: the token on stdin, the page loaded with its bootstrap, its
+ *    first screen committed, then ended by closing stdin;
+ * 2. one whose CLI is killed outright once ready;
+ * 3. four on a Project whose Schema never finishes loading, so the server holds work and is never
+ *    ready: the CLI killed, the server killed, SIGTERM, and stdin closed, each before ready;
+ * 4. the refusals: no token, a short one, one in the environment, an argument the command line
+ *    refuses;
+ * 5. a terminal's `studio --json`, which keeps the descriptor it always printed.
+ *
+ * Process inspection (who holds the token, what was left behind) reads `/proc` on Linux and
+ * `ps -E` on macOS.
  */
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /** The contract this script checks. */
-export const CONTRACT = 1
+export const CONTRACT = 2
+/** contract 1's token transport, refused since 2 */
 const TOKEN_ENV = 'ASTRALE_STUDIO_TOKEN'
 const LAUNCH_ENV = 'ASTRALE_STUDIO_LAUNCH'
 const BOOTSTRAP_HEADER = 'x-astrale-studio-bootstrap'
 const SESSION_HEADER = 'x-astrale-studio-session'
+const CHALLENGE_HEADER = 'x-astrale-studio-challenge'
 const SESSION_META = /<meta name="astrale-studio-session" content="([^"]+)">/
+const SECRET = /^[A-Za-z0-9_-]{43}$/
 const EVENT_MAX_BYTES = 4096
 const PHASES = new Set(['assets', 'server', 'index'])
+/** how long a stop may take, from its asking to the CLI's exit (`STUDIO_STOP_MS.supervisorMs`) */
+const STOP_MS = 5_000
+/** the environment variable each launch's processes carry, to find any left behind */
+const MARKER = 'ASTRALE_STUDIO_CONFORMANCE'
+const EXIT = { stopped: 0, failed: 1, usage: 2, tokenMissing: 5, terminated: 143 }
 
-/** One launch of `command studio --embedded`: its events as they come, its stderr, its end. */
-function launch(command, { token, generation, home }) {
-  const env = { ...process.env, ASTRALE_HOME: home, ASTRALE_TELEMETRY: '0' }
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isInt = (value) => Number.isInteger(value)
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Why `event` is not an event of the contract, or nothing when it is one. */
+function eventProblem(event) {
+  if (!isObject(event)) return 'not an object'
+  const keys = Object.keys(event)
+  if (keys[0] !== 'event' || keys[1] !== 'launch') return '`event` and `launch` do not come first'
+  if (typeof event.launch !== 'string') return 'no launch'
+  const only = (...names) =>
+    keys.every((key) => ['event', 'launch', ...names].includes(key))
+      ? undefined
+      : `unknown fields: ${keys.join(', ')}`
+  switch (event.event) {
+    case 'hello':
+      return isInt(event.contract) && typeof event.cli === 'string' && isInt(event.pid)
+        ? only('contract', 'cli', 'pid')
+        : 'hello: contract, cli, pid'
+    case 'listening':
+      return isInt(event.port) &&
+        event.url === `http://127.0.0.1:${event.port}` &&
+        isInt(event.server)
+        ? only('url', 'port', 'server')
+        : 'listening: url, port, server'
+    case 'progress':
+      return PHASES.has(event.phase) &&
+        (event.done === undefined || isInt(event.done)) &&
+        (event.total === undefined || isInt(event.total))
+        ? only('phase', 'done', 'total')
+        : 'progress: phase, done, total'
+    case 'ready':
+      return isInt(event.contract) &&
+        isInt(event.port) &&
+        event.url === `http://127.0.0.1:${event.port}` &&
+        isInt(event.pid) &&
+        isInt(event.server) &&
+        (event.mode === 'prod' || event.mode === 'dev') &&
+        (event.workspace === null || typeof event.workspace === 'string') &&
+        isInt(event.failed) &&
+        (event.bootstrap === undefined || SECRET.test(event.bootstrap))
+        ? only(
+            'contract',
+            'url',
+            'port',
+            'pid',
+            'server',
+            'mode',
+            'workspace',
+            'failed',
+            'bootstrap',
+          )
+        : 'ready: contract, url, port, pid, server, mode, workspace, failed, bootstrap'
+    case 'committed':
+    case 'rendered':
+      return only()
+    case 'error':
+      return typeof event.code === 'string' &&
+        typeof event.message === 'string' &&
+        isInt(event.exit)
+        ? only('code', 'message', 'exit')
+        : 'error: code, message, exit'
+    default:
+      return `unknown event ${JSON.stringify(event.event)}`
+  }
+}
+
+/**
+ * One launch of `command studio <args>`: its events as they come, each checked against the
+ * contract; its stderr; its end. `token` is written as the first line on stdin, which is then
+ * held open until `endStdin` or the launch's end.
+ */
+function launch(command, options) {
+  const {
+    token,
+    envToken,
+    generation,
+    home,
+    cwd,
+    args = ['--embedded'],
+    endStdin = false,
+  } = options
+  const marker = randomBytes(8).toString('hex')
+  const env = { ...process.env, ASTRALE_HOME: home, ASTRALE_TELEMETRY: '0', [MARKER]: marker }
   delete env[TOKEN_ENV]
   delete env[LAUNCH_ENV]
   // the agents are left to the PATH: nothing is downloaded into a home of its own
   env.DOMAIN_STUDIO_CLAUDE_BIN ??= 'claude'
   env.DOMAIN_STUDIO_CODEX_BIN ??= 'codex'
-  if (token !== undefined) env[TOKEN_ENV] = token
-  env[LAUNCH_ENV] = generation
-  const [file, ...args] = command
-  const child = spawn(file, [...args, 'studio', '--embedded'], {
+  if (envToken !== undefined) env[TOKEN_ENV] = envToken
+  if (generation !== undefined) env[LAUNCH_ENV] = generation
+  const [file, ...prefix] = command
+  const child = spawn(file, [...prefix, 'studio', ...args], {
+    cwd,
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
   })
+  child.stdin.on('error', () => {})
+  if (token !== undefined) child.stdin.write(`${token}\n`)
+  if (endStdin) child.stdin.end()
   const events = []
   const malformed = []
   const waiting = new Set()
   let stdout = ''
   let pending = ''
   let stderr = ''
+  const wake = () => {
+    for (const look of Array.from(waiting)) look()
+  }
   child.stdout.setEncoding('utf8').on('data', (chunk) => {
     stdout += chunk
     pending += chunk
@@ -62,20 +170,25 @@ function launch(command, { token, generation, home }) {
       try {
         event = JSON.parse(line)
       } catch {
-        malformed.push(line)
+        malformed.push({ problem: 'not JSON', line: line.slice(0, 200) })
         continue
       }
-      if (Buffer.byteLength(line) > EVENT_MAX_BYTES) malformed.push(line.slice(0, 200))
+      if (Buffer.byteLength(line) > EVENT_MAX_BYTES)
+        malformed.push({ problem: `over ${EVENT_MAX_BYTES} bytes`, line: line.slice(0, 200) })
+      const problem = eventProblem(event)
+      if (problem) malformed.push({ problem, line: line.slice(0, 200) })
       events.push(event)
-      for (const wake of waiting) wake()
+      wake()
     }
   })
   child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk))
   let status
+  let exitedAt
   const exited = new Promise((resolve) =>
     child.once('exit', (code, signal) => {
       status = code ?? signal
-      for (const wake of waiting) wake()
+      exitedAt = Date.now()
+      wake()
       resolve(status)
     }),
   )
@@ -99,12 +212,14 @@ function launch(command, { token, generation, home }) {
     })
   return {
     child,
+    marker,
     events,
     malformed,
     next,
     exited,
     stdout: () => stdout,
     stderr: () => stderr,
+    exitedAt: () => exitedAt,
     /** the exit status within `ms`, else undefined (the process is then killed) */
     exitWithin: async (ms) => {
       let timer
@@ -142,6 +257,14 @@ function ask(port, path, { method = 'GET', headers = {}, stream = false } = {}) 
   })
 }
 
+const jsonOf = (text) => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
 /** Whether `pid` is a process. */
 function alive(pid) {
   try {
@@ -157,45 +280,168 @@ async function goneWithin(pid, ms) {
   const deadline = Date.now() + ms
   while (alive(pid)) {
     if (Date.now() > deadline) return false
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await sleep(50)
   }
   return true
 }
 
-const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
+/** The command line and environment `pid` was started with, as an inspector sees them. */
+function inspect(pid) {
+  if (process.platform === 'linux') {
+    const read = (what) => {
+      try {
+        return readFileSync(`/proc/${pid}/${what}`, 'utf8').replaceAll('\0', ' ')
+      } catch {
+        return ''
+      }
+    }
+    return `${read('cmdline')}\n${read('environ')}`
+  }
+  return spawnSync('ps', ['-E', '-ww', '-o', 'command=', '-p', String(pid)], {
+    encoding: 'utf8',
+  }).stdout
+}
+
+/** The processes that carry `marker` in their environment. */
+function marked(marker) {
+  const tag = `${MARKER}=${marker}`
+  if (process.platform === 'linux')
+    return readdirSync('/proc')
+      .filter((entry) => /^\d+$/.test(entry))
+      .filter((pid) => {
+        try {
+          return readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(tag)
+        } catch {
+          return false
+        }
+      })
+      .map(Number)
+  return spawnSync('ps', ['-E', '-ax', '-ww', '-o', 'pid=,command='], { encoding: 'utf8' })
+    .stdout.split('\n')
+    .filter((line) => line.includes(tag))
+    .map((line) => Number(line.trim().split(/\s+/)[0]))
+}
+
+/** Within `ms`, no process of the launch marked `marker` is left: those left, else []. */
+async function nothingLeftWithin(marker, ms) {
+  const deadline = Date.now() + ms
+  let left = marked(marker)
+  while (left.length > 0 && Date.now() < deadline) {
+    await sleep(100)
+    left = marked(marker)
+  }
+  return left
+}
+
+/** Within `ms`, and while `child` runs, `file` exists. */
+async function appears(file, ms, child) {
+  const deadline = Date.now() + ms
+  while (!existsSync(file) && Date.now() < deadline && child.exitCode === null) await sleep(25)
+  return existsSync(file)
+}
 
 /**
- * Check the contract against `command`. Answers every check, held or not; `log` hears each as it
- * is decided.
+ * A Project in `root` whose one Domain's Schema never finishes loading: the process that reads
+ * it writes its pid to the file answered, then blocks. Work the server holds, never ready. Its
+ * SDK is a stand-in that holds nothing but what the Project calls.
  */
-export async function conform(command, { timeoutMs = 120_000, log = () => {} } = {}) {
-  const checks = []
-  const check = (name, ok, detail) => {
-    const result = { name, ok: Boolean(ok), ...(ok || detail === undefined ? {} : { detail }) }
-    checks.push(result)
-    log(result)
-    return Boolean(ok)
+function barrierProject(root) {
+  const extracting = join(root, 'extracting')
+  const files = {
+    'astrale.config.ts': `import { defineProject } from '@astrale-os/sdk/project'
+import domain from './domain.js'
+export default defineProject({ domain })
+`,
+    'domain.ts': `import { defineDomain } from '@astrale-os/sdk/domain'
+import { schema } from './schema/index.js'
+export default defineDomain({ schema, runtime: {} })
+`,
+    'schema/index.ts': `import { writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(extracting)}, String(process.pid))
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600_000)
+export const schema = {}
+`,
+    'node_modules/@astrale-os/sdk/package.json': JSON.stringify({
+      name: '@astrale-os/sdk',
+      type: 'module',
+      exports: {
+        './project': './project.js',
+        './domain': './domain.js',
+        './schema': './schema.js',
+      },
+    }),
+    'node_modules/@astrale-os/sdk/schema.js': 'export {}\n',
+    'node_modules/@astrale-os/sdk/project.js': 'export const defineProject = (input) => input\n',
+    'node_modules/@astrale-os/sdk/domain.js': 'export const defineDomain = (input) => input\n',
   }
-  const homes = []
-  const home = () => {
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, file)), { recursive: true })
+    writeFileSync(join(root, file), text)
+  }
+  return extracting
+}
+
+/**
+ * Check the contract against `command`. Answers every check, held or not; `log` hears each, in
+ * order, as its launch is decided.
+ */
+export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {}) {
+  // each launch runs in a folder of its own: a path to the command is read from here
+  const command = given.map((part) =>
+    part.includes('/') && existsSync(part) ? resolve(part) : part,
+  )
+  /** every secret seen, kept out of every diagnostic */
+  const secrets = new Set()
+  const redact = (value) => {
+    let text = JSON.stringify(value ?? null)
+    for (const secret of secrets) text = text.split(secret).join('<secret>')
+    // a bootstrap or session nobody was told of yet, as in a malformed line
+    text = text.replace(/[A-Za-z0-9_-]{43}/g, '<secret?>')
+    return JSON.parse(text)
+  }
+  const temporary = []
+  const scratch = () => {
     const path = mkdtempSync(join(tmpdir(), 'astrale-studio-conformance-'))
-    homes.push(path)
+    temporary.push(path)
     return path
   }
+  const token = () => {
+    const value = randomBytes(32).toString('base64url')
+    secrets.add(value)
+    return value
+  }
+  const generation = () => `conformance-${randomBytes(6).toString('hex')}`
   const started = []
-  try {
-    // 1. A launch driven from hello to the end of its stdin.
-    const token = randomBytes(32).toString('base64url')
-    const generation = `conformance-${randomBytes(6).toString('hex')}`
-    const studio = launch(command, { token, generation, home: home() })
+  const start = (options) => {
+    // a folder of its own, which holds no Project: the launch opens one only when named
+    const studio = launch(command, { home: scratch(), cwd: scratch(), ...options })
     started.push(studio)
+    return studio
+  }
+
+  /** A group of checks, decided by one launch, logged in order once it is. */
+  const group = () => {
+    const checks = []
+    const check = (name, ok, detail) => {
+      checks.push({ name, ok: Boolean(ok), ...(ok || detail === undefined ? {} : { detail }) })
+      return Boolean(ok)
+    }
+    return { checks, check }
+  }
+
+  /** 1. A launch driven as an app drives it, from hello to the end of its stdin. */
+  async function driven() {
+    const { checks, check } = group()
+    const secret = token()
+    const launchId = generation()
+    const studio = start({ token: secret, generation: launchId })
     const hello = await studio.next('hello', timeoutMs)
     check('hello is the first event', studio.events[0]?.event === 'hello', studio.events[0])
     check(`hello keeps contract ${CONTRACT}`, hello?.contract === CONTRACT, hello)
-    check('hello names its CLI version', typeof hello?.cli === 'string', hello)
     check('hello names the process the app started', hello?.pid === studio.child.pid, hello)
 
     const ready = await studio.next('ready', timeoutMs)
+    if (ready?.bootstrap) secrets.add(ready.bootstrap)
     if (!check('ready comes before the timeout', ready, studio.stderr().slice(-2_000)))
       return checks
     const listening = studio.events.find((event) => event.event === 'listening')
@@ -207,43 +453,89 @@ export async function conform(command, { timeoutMs = 120_000, log = () => {} } =
         listening.url === ready.url &&
         listening.port === ready.port &&
         listening.server === ready.server,
-      { listening, ready: { ...ready, bootstrap: '…' } },
-    )
-    check(
-      'every progress event names a known phase',
-      studio.events
-        .filter((event) => event.event === 'progress')
-        .every((event) => PHASES.has(event.phase)),
+      { listening, ready },
     )
     check(
       'ready says the contract, origin, processes and the one-use bootstrap',
       ready.contract === CONTRACT &&
-        ready.url === `http://127.0.0.1:${ready.port}` &&
-        Number.isInteger(ready.port) &&
         ready.pid === studio.child.pid &&
-        Number.isInteger(ready.server) &&
         ready.mode === 'prod' &&
         ready.workspace === null &&
-        typeof ready.bootstrap === 'string',
-      { ...ready, bootstrap: typeof ready.bootstrap },
+        SECRET.test(ready.bootstrap ?? ''),
+      ready,
     )
     const { port } = ready
-    const bearer = { authorization: `Bearer ${token}` }
 
+    // finding 1: the token is in no process's command line or environment
+    for (const [who, pid] of [
+      ['the CLI', studio.child.pid],
+      ['the server', ready.server],
+    ]) {
+      const seen = inspect(pid)
+      if (
+        check(
+          `the inspector reads ${who}'s environment`,
+          seen.includes(studio.marker),
+          `${MARKER} not found for ${pid}`,
+        )
+      )
+        check(
+          `the token is in neither the command line nor the environment of ${who}`,
+          !seen.includes(secret),
+        )
+    }
+
+    // finding 5: the server proves itself to a fresh challenge, before any credential goes to it
+    const challenge = randomBytes(24).toString('base64url')
+    const proof = await ask(port, '/api/launch/proof', {
+      headers: { [CHALLENGE_HEADER]: challenge },
+    })
+    const proved = jsonOf(proof.body) ?? {}
+    check(
+      'the proof route answers a challenge with this launch, uncached, without a credential',
+      proof.status === 200 &&
+        proof.headers['cache-control'] === 'no-store' &&
+        proved.contract === CONTRACT &&
+        proved.launch === launchId &&
+        proved.pid === ready.server &&
+        proved.port === port &&
+        proved.indexed === true &&
+        proved.auth === 'token' &&
+        SECRET.test(proved.proof ?? ''),
+      { status: proof.status, proved },
+    )
+    const other = jsonOf(
+      (
+        await ask(port, '/api/launch/proof', {
+          headers: { [CHALLENGE_HEADER]: randomBytes(24).toString('base64url') },
+        })
+      ).body,
+    )
+    check('another challenge, another proof', other?.proof && other.proof !== proved.proof)
+    const unchallenged = await ask(port, '/api/launch/proof')
+    check(
+      'the proof route refuses no challenge (400)',
+      unchallenged.status === 400,
+      unchallenged.status,
+    )
+    const posted = await ask(port, '/api/launch/proof', {
+      method: 'POST',
+      headers: { [CHALLENGE_HEADER]: challenge },
+    })
+    check('the proof route answers GET alone (405)', posted.status === 405, posted.status)
+
+    const bearer = { authorization: `Bearer ${secret}` }
     const none = await ask(port, '/api/launch')
     check('the API refuses a request without credentials (401)', none.status === 401, none.status)
     const wrong = await ask(port, '/api/launch', { headers: { authorization: 'Bearer not-it' } })
     check('the API refuses another token (401)', wrong.status === 401, wrong.status)
     const own = await ask(port, '/api/launch', { headers: bearer })
-    let state = {}
-    try {
-      state = JSON.parse(own.body)
-    } catch {}
+    const state = jsonOf(own.body) ?? {}
     check(
       'the API answers the token with this launch',
       own.status === 200 &&
         state.contract === CONTRACT &&
-        state.launch === generation &&
+        state.launch === launchId &&
         state.pid === ready.server &&
         state.auth === 'token' &&
         state.project === null,
@@ -270,16 +562,28 @@ export async function conform(command, { timeoutMs = 120_000, log = () => {} } =
       preview.status,
     )
 
-    const page = await ask(port, '/', {
-      headers: { [BOOTSTRAP_HEADER]: ready.bootstrap, accept: 'text/html' },
-    })
-    const session = SESSION_META.exec(page.body)?.[1]
+    // finding 12: a bootstrap is spent by a GET of the entry document alone
+    const presented = { [BOOTSTRAP_HEADER]: ready.bootstrap }
+    const elsewhere = [
+      await ask(port, '/index.html', { headers: presented }),
+      await ask(port, '/', { headers: { ...presented, 'sec-fetch-dest': 'empty' } }),
+      await ask(port, '/', { headers: { ...presented, 'sec-fetch-dest': 'iframe' } }),
+      await ask(port, '/', { method: 'POST', headers: presented }),
+    ]
     check(
-      'the bootstrap loads the page once, uncached, with its session',
+      'a bootstrap on another path, a fetch, a frame or a POST hands no session',
+      elsewhere.every((answer) => !SESSION_META.test(answer.body)),
+      elsewhere.map((answer) => answer.status),
+    )
+    const page = await ask(port, '/', { headers: { ...presented, accept: 'text/html' } })
+    const session = SESSION_META.exec(page.body)?.[1]
+    if (session) secrets.add(session)
+    check(
+      'the bootstrap still loads the entry document, once, uncached, with its session',
       page.status === 200 && page.headers['cache-control'] === 'no-store' && session !== undefined,
       { status: page.status, cache: page.headers['cache-control'] },
     )
-    const replayed = await ask(port, '/', { headers: { [BOOTSTRAP_HEADER]: ready.bootstrap } })
+    const replayed = await ask(port, '/', { headers: presented })
     check('a replayed bootstrap is refused (401)', replayed.status === 401, replayed.status)
     check('a replayed bootstrap hands no session', !SESSION_META.test(replayed.body))
     const bare = await ask(port, '/')
@@ -312,87 +616,256 @@ export async function conform(command, { timeoutMs = 120_000, log = () => {} } =
     const pageMint = await ask(port, '/api/session/bootstrap', { method: 'POST', headers: held })
     check('a page cannot mint a bootstrap (401)', pageMint.status === 401, pageMint.status)
     const mint = await ask(port, '/api/session/bootstrap', { method: 'POST', headers: bearer })
-    let minted = {}
-    try {
-      minted = JSON.parse(mint.body)
-    } catch {}
+    const minted = jsonOf(mint.body) ?? {}
+    if (minted.bootstrap) secrets.add(minted.bootstrap)
     check(
       'the token mints another bootstrap',
-      mint.status === 200 && typeof minted.bootstrap === 'string',
+      mint.status === 200 && SECRET.test(minted.bootstrap ?? ''),
       mint.status,
     )
 
+    // finding 2: the reveal waits on the commit, which a hidden window still makes
+    const anonymous = await ask(port, '/api/launch/committed', { method: 'POST' })
+    check('committed refuses no session (401)', anonymous.status === 401, anonymous.status)
+    const commit = await ask(port, '/api/launch/committed', { method: 'POST', headers: held })
+    const committed = commit.status === 204 ? await studio.next('committed', 5_000) : undefined
+    check(
+      'the page’s first screen, committed, is heard as committed',
+      committed !== undefined,
+      commit.status,
+    )
     const drawn = await ask(port, '/api/launch/rendered', { method: 'POST', headers: held })
     const rendered = drawn.status === 204 ? await studio.next('rendered', 5_000) : undefined
     check('the page’s first paint is heard as rendered', rendered !== undefined, drawn.status)
 
+    // finding 8: every line is an event of the contract
     check(
-      'every event is one JSON line within 4096 bytes',
-      studio.malformed.length === 0 &&
-        studio.events.every((event) => isObject(event) && typeof event.event === 'string'),
+      'every event is one JSON line within 4096 bytes, of the contract’s shape',
+      studio.malformed.length === 0,
       studio.malformed,
     )
     check(
       'every event names this launch',
-      studio.events.every((event) => event.launch === generation),
+      studio.events.every((event) => event.launch === launchId),
       studio.events.map((event) => event.launch),
     )
     check('no error event', !studio.events.some((event) => event.event === 'error'))
 
+    const asked = Date.now()
     studio.child.stdin.end()
     const status = await studio.exitWithin(15_000)
-    check('closing stdin stops the Studio, 0', status === 0, status)
+    check('closing stdin stops the Studio, 0', status === EXIT.stopped, status)
+    check(
+      `within the stop deadline (${STOP_MS} ms)`,
+      studio.exitedAt() !== undefined && studio.exitedAt() - asked <= STOP_MS,
+      studio.exitedAt() === undefined ? 'never' : studio.exitedAt() - asked,
+    )
     check('the server ends with it', await goneWithin(ready.server, 10_000), ready.server)
     const after = await ask(port, '/api/launch', { headers: bearer })
     check('the port is closed', after.status === 0, after.status)
-    const secrets = [token, session, ready.bootstrap, minted.bootstrap].filter(Boolean)
+    check(
+      'nothing of the launch is left',
+      (await nothingLeftWithin(studio.marker, 10_000)).length === 0,
+    )
     check(
       'no secret on stderr',
-      secrets.every((secret) => !studio.stderr().includes(secret)),
+      [...secrets].every((value) => !studio.stderr().includes(value)),
     )
     check(
       'neither the token nor the session on stdout',
-      [token, session].filter(Boolean).every((secret) => !studio.stdout().includes(secret)),
+      [secret, session].filter(Boolean).every((value) => !studio.stdout().includes(value)),
     )
+    return checks
+  }
 
-    // 2. A CLI killed outright once ready.
-    const killed = launch(command, {
-      token: randomBytes(32).toString('base64url'),
-      generation: `conformance-${randomBytes(6).toString('hex')}`,
-      home: home(),
+  /** 2. A CLI killed outright once ready. */
+  async function killedOnceReady() {
+    const { checks, check } = group()
+    const studio = start({ token: token(), generation: generation() })
+    const ready = await studio.next('ready', timeoutMs)
+    if (ready?.bootstrap) secrets.add(ready.bootstrap)
+    if (!check('a launch to kill is ready', ready, studio.stderr().slice(-2_000))) return checks
+    studio.child.kill('SIGKILL')
+    check('a CLI killed outright leaves no server behind', await goneWithin(ready.server, 10_000))
+    check(
+      'nor anything of its launch',
+      (await nothingLeftWithin(studio.marker, 10_000)).length === 0,
+    )
+    return checks
+  }
+
+  /**
+   * 3. A launch on the barrier Project, stopped by `stop` once the server holds the work that
+   * keeps it from ready (finding 3, 4, 7).
+   */
+  async function beforeReady(name, stop) {
+    const { checks, check } = group()
+    const project = scratch()
+    const extracting = barrierProject(project)
+    const studio = start({
+      token: token(),
+      generation: generation(),
+      args: ['--embedded', project],
     })
-    started.push(killed)
-    const killedReady = await killed.next('ready', timeoutMs)
-    if (check('a second launch is ready', killedReady, killed.stderr().slice(-2_000))) {
-      killed.child.kill('SIGKILL')
+    const listening = await studio.next('listening', timeoutMs)
+    const working = await appears(extracting, timeoutMs, studio.child)
+    const work = working ? Number(readFileSync(extracting, 'utf8')) : undefined
+    if (
+      !check(
+        `${name}: the server holds work, and is not ready`,
+        listening &&
+          work !== undefined &&
+          work !== listening.server &&
+          work !== studio.child.pid &&
+          !studio.events.some((event) => event.event === 'ready'),
+        { listening, work, events: studio.events.map((event) => event.event) },
+      )
+    )
+      return checks
+    const asked = Date.now()
+    const expected = stop(studio, listening)
+    const status = await studio.exitWithin(expected === undefined ? 10_000 : STOP_MS + 5_000)
+    if (expected !== undefined) {
+      const error = studio.events.find((event) => event.event === 'error')
       check(
-        'a CLI killed outright leaves no server behind',
-        await goneWithin(killedReady.server, 10_000),
-        killedReady.server,
+        `${name}: exits ${expected}${expected === EXIT.failed ? ' with one error' : ', never a failure'}`,
+        status === expected &&
+          (expected === EXIT.failed ? error?.exit === EXIT.failed : error === undefined),
+        { status, events: studio.events },
+      )
+      check(
+        `${name}: within the stop deadline (${STOP_MS} ms)`,
+        studio.exitedAt() !== undefined && studio.exitedAt() - asked <= STOP_MS,
+        studio.exitedAt() === undefined ? 'never' : studio.exitedAt() - asked,
       )
     }
-
-    // 3. A launch with no token.
-    const refused = launch(command, {
-      token: undefined,
-      generation: `conformance-${randomBytes(6).toString('hex')}`,
-      home: home(),
-    })
-    started.push(refused)
-    const refusedStatus = await refused.exitWithin(timeoutMs)
-    const error = refused.events.find((event) => event.event === 'error')
     check(
-      'a launch without a token says hello, then STUDIO_TOKEN_MISSING, and exits 5',
-      refused.events[0]?.event === 'hello' &&
-        error?.code === 'STUDIO_TOKEN_MISSING' &&
-        error?.exit === 5 &&
-        refusedStatus === 5,
-      { status: refusedStatus, events: refused.events },
+      `${name}: the server is gone`,
+      await goneWithin(listening.server, 10_000),
+      listening.server,
     )
+    check(`${name}: the work it held is gone`, await goneWithin(work, 10_000), work)
+    const left = await nothingLeftWithin(studio.marker, 10_000)
+    check(`${name}: nothing of the launch is left`, left.length === 0, left)
+    check(
+      `${name}: every event of the contract's shape`,
+      studio.malformed.length === 0,
+      studio.malformed,
+    )
+    return checks
+  }
+
+  /** 4. The refusals: hello, one coded error that echoes no secret, the status named. */
+  async function refusal(name, options, code, exit) {
+    const { checks, check } = group()
+    const studio = start({ generation: generation(), ...options })
+    const status = await studio.exitWithin(timeoutMs)
+    const [hello, error, ...rest] = studio.events.filter((event) => event.event !== 'progress')
+    check(
+      `${name}: hello, then ${code}, and exit ${exit}`,
+      hello?.event === 'hello' &&
+        hello.contract === CONTRACT &&
+        error?.event === 'error' &&
+        error.code === code &&
+        error.exit === exit &&
+        rest.length === 0 &&
+        status === exit,
+      { status, events: studio.events },
+    )
+    const said = `${studio.stdout()}${studio.stderr()}`
+    check(
+      `${name}: no token echoed`,
+      [options.token, options.envToken]
+        .filter((value) => value !== undefined && value.length >= 8)
+        .every((value) => !said.includes(value)),
+    )
+    return checks
+  }
+
+  /** 5. Finding 10: a terminal's `--json` keeps its descriptor, and no event. */
+  async function terminal() {
+    const { checks, check } = group()
+    const studio = start({ args: ['--json'] })
+    const deadline = Date.now() + timeoutMs
+    while (!studio.stdout().trimEnd().endsWith('}') && studio.child.exitCode === null) {
+      if (Date.now() > deadline) break
+      await sleep(50)
+    }
+    const descriptor = jsonOf(studio.stdout()) ?? {}
+    check(
+      'studio --json prints one descriptor: url, port, mode, workspace',
+      isInt(descriptor.port) &&
+        descriptor.url === `http://localhost:${descriptor.port}` &&
+        descriptor.mode === 'prod' &&
+        descriptor.workspace === null &&
+        !studio.stdout().includes('"event"'),
+      studio.stdout().slice(0, 400),
+    )
+    if (isInt(descriptor.port)) {
+      const state = jsonOf((await ask(descriptor.port, '/api/launch')).body)
+      check('studio --json answers without a token', state?.auth === 'none', state)
+    }
+    studio.child.kill('SIGTERM')
+    check(
+      'studio --json stops on SIGTERM, 143',
+      (await studio.exitWithin(15_000)) === EXIT.terminated,
+    )
+    check('nothing of it is left', (await nothingLeftWithin(studio.marker, 10_000)).length === 0)
+    return checks
+  }
+
+  try {
+    // each launch on its own, all at once; their checks told in this order
+    const runs = [
+      driven(),
+      killedOnceReady(),
+      beforeReady('a CLI killed before ready', (studio) => {
+        studio.child.kill('SIGKILL')
+        return undefined
+      }),
+      beforeReady('a server killed outright', (_, listening) => {
+        process.kill(listening.server, 'SIGKILL')
+        return EXIT.failed
+      }),
+      beforeReady('SIGTERM before ready', (studio) => {
+        studio.child.kill('SIGTERM')
+        return EXIT.terminated
+      }),
+      beforeReady('stdin closed before ready', (studio) => {
+        studio.child.stdin.end()
+        return EXIT.stopped
+      }),
+      refusal('no token line', { endStdin: true }, 'STUDIO_TOKEN_MISSING', EXIT.tokenMissing),
+      refusal('a short token', { token: 'short' }, 'STUDIO_TOKEN_MISSING', EXIT.tokenMissing),
+      (() => {
+        const envToken = token()
+        return refusal(
+          'a token in the environment',
+          { envToken, token: token() },
+          'STUDIO_TOKEN_MISSING',
+          EXIT.tokenMissing,
+        )
+      })(),
+      refusal(
+        'an argument the command line refuses',
+        { token: token(), args: ['--embedded', '--port'] },
+        'INVALID_FLAG',
+        EXIT.usage,
+      ),
+      terminal(),
+    ]
+    const checks = []
+    for (const run of runs)
+      for (const result of await run) {
+        const told =
+          result.detail === undefined ? result : { ...result, detail: redact(result.detail) }
+        checks.push(told)
+        log(told)
+      }
     return checks
   } finally {
     for (const studio of started) if (studio.child.exitCode === null) studio.child.kill('SIGKILL')
-    for (const path of homes) rmSync(path, { recursive: true, force: true })
+    for (const path of temporary) rmSync(path, { recursive: true, force: true })
   }
 }
 
@@ -419,8 +892,12 @@ async function main(argv) {
           ),
   })
   const ok = checks.every((result) => result.ok)
+  const held = checks.filter((result) => result.ok).length
   if (json) process.stdout.write(`${JSON.stringify({ contract: CONTRACT, ok, checks })}\n`)
-  else process.stdout.write(`\n${ok ? 'conforms' : 'does not conform'} to contract ${CONTRACT}\n`)
+  else
+    process.stdout.write(
+      `\n${ok ? 'conforms' : 'does not conform'} to contract ${CONTRACT}: ${held}/${checks.length}\n`,
+    )
   return ok ? 0 : 1
 }
 

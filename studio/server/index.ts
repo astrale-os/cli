@@ -9,4 +9,4 @@
  */
 import { runStudioServer } from './launch/studio'
 
-runStudioServer(process.argv.slice(2), process.env)
+void runStudioServer(process.argv.slice(2), process.env)

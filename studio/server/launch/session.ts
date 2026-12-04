@@ -18,9 +18,10 @@
  * The page's files are public and hold no secret; a document loaded without a bootstrap is the
  * same files, without a session, and every request it makes is refused here (401).
  *
- * A bootstrap is read on a document navigation only (`Sec-Fetch-Dest: document`, or a client that
- * says nothing): an asset, a frame or a fetch that carries one, as a webview that sends the load's
- * headers on everything does, neither spends nor is refused it. A load whose bootstrap does not
+ * A bootstrap is read on a `GET` of the entry document only (`/`, as `ready`'s `url` names it, on a
+ * navigation: `Sec-Fetch-Dest: document`, or a client that says nothing): an asset, another path,
+ * a frame or a fetch that carries one, as a webview that sends the load's headers on everything
+ * does, neither spends nor is refused it. A load whose bootstrap does not
  * hold is refused (401) and handed no session, with the page's public files as its body: a reload
  * that re-sent a spent bootstrap still shows the page, which goes on with the session its tab
  * already holds, or none.
@@ -50,7 +51,7 @@ export interface SessionGate {
    * a document load: `refused` when it presents a bootstrap that does not hold, else the session
    * to hand it, if any
    */
-  enter(req: Request): { refused?: true; session?: string }
+  enter(req: Request, url?: URL): { refused?: true; session?: string }
   /** a fresh one-use bootstrap, for the CLI's `ready` event */
   bootstrap(): StudioBootstrap
 }
@@ -69,10 +70,10 @@ function same(given: string, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected))
 }
 
-/** A top-level document load, or a client that does not say what it loads. */
-function navigation(req: Request): boolean {
+/** The entry document's load: a GET of `/`, top-level, or by a client that does not say what it loads. */
+function entryLoad(req: Request, url: URL): boolean {
   const dest = req.headers.get('sec-fetch-dest')
-  return dest === null || dest === 'document'
+  return req.method === 'GET' && url.pathname === '/' && (dest === null || dest === 'document')
 }
 
 function bearerOf(req: Request): string | undefined {
@@ -134,9 +135,9 @@ export function sessionGate(input: GateInput): SessionGate {
   return {
     guarded: true,
     bootstrap,
-    enter(req) {
+    enter(req, url = new URL(req.url)) {
       const presented = req.headers.get(STUDIO_BOOTSTRAP_HEADER)
-      if (presented === null || !navigation(req)) return {}
+      if (presented === null || !entryLoad(req, url)) return {}
       return spend(presented.trim()) ? { session } : { refused: true }
     },
     admit(req, url) {

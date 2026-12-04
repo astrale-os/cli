@@ -11,14 +11,14 @@
  *   The same words are one notice.
  *
  * The first place drawn is also the page's first screen: the app that loaded the page hears it
- * then (`markRendered`), not while "Connecting to studio…" or a level's loading line shows.
+ * then (`markFirstScreen`), not while "Connecting to studio…" or a level's loading line shows.
  */
 
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { create } from 'zustand'
 
-import { markRendered } from './session'
+import { markFirstScreen } from './session'
 
 /** A level of the Studio, of one Domain past the Workspace. */
 export type Place =
@@ -88,7 +88,7 @@ export function useOnScreen(place: Place | undefined): void {
       level === 'workspace' || domainId === undefined ? { level: 'workspace' } : { level, domainId }
     const number = board.getState().drawnCount + 1
     board.setState({ drawn: { place: shown, number }, drawnCount: number })
-    markRendered()
+    markFirstScreen()
     sayDue()
     return () => {
       if (board.getState().drawn?.number === number) board.setState({ drawn: undefined })

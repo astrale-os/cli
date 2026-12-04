@@ -12,7 +12,7 @@ test('the CLI from source keeps the embedding contract', async () => {
     checks.filter((check) => !check.ok),
     [],
   )
-  assert.ok(checks.length > 30)
+  assert.ok(checks.length > 80)
 })
 
 test('a command that does not speak the contract does not conform', async () => {

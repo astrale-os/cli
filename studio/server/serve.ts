@@ -11,7 +11,13 @@ import type { Notify } from './api/http'
 import type { StaticFiles } from './api/static'
 import type { SessionGate } from './launch/session'
 
-import { SESSION_ROUTES, STUDIO_SESSION_META, type LaunchState } from '../shared/contracts/launch'
+import {
+  SESSION_ROUTES,
+  STUDIO_CHALLENGE_HEADER,
+  STUDIO_SESSION_META,
+  type LaunchProof,
+  type LaunchState,
+} from '../shared/contracts/launch'
 import { handleApi } from './api'
 import { refusal, type Audience } from './api/guard'
 import { sseResponse } from './api/sse'
@@ -23,7 +29,11 @@ export interface StudioRoutes {
   readonly session: () => SessionGate
   /** this launch: its contract, its Project, whether it is indexed */
   readonly launch: () => LaunchState
-  /** a page of this launch has drawn its first screen */
+  /** the proof this is the server the CLI started, for a challenge; none without a key */
+  readonly proof?: (challenge: string) => LaunchProof | undefined
+  /** a page of this launch has its first screen in the document */
+  readonly committed?: () => void
+  /** a page of this launch has painted its first screen */
   readonly rendered: () => void
   /** the Domain ids the events stream greets with */
   readonly domains: () => string[]
@@ -51,6 +61,8 @@ export function studioFetch(routes: StudioRoutes): (req: Request) => Promise<Res
     if (refused) return refused
     const url = new URL(req.url)
     if (!url.pathname.startsWith('/api/')) return page(routes, req, url)
+    // before the gate: the proof carries no credential, and hands none
+    if (url.pathname === SESSION_ROUTES.proof) return proven(routes, req)
 
     const gated = routes.session().admit(req, url)
     if (gated) return gated
@@ -58,9 +70,10 @@ export function studioFetch(routes: StudioRoutes): (req: Request) => Promise<Res
     if (url.pathname === '/api/launch') return Response.json(launch, { headers: NO_STORE })
     if (url.pathname === '/api/ready')
       return new Response(null, { status: launch.indexed ? 204 : 503, headers: NO_STORE })
-    if (url.pathname === SESSION_ROUTES.rendered) {
+    if (url.pathname === SESSION_ROUTES.committed || url.pathname === SESSION_ROUTES.rendered) {
       if (req.method !== 'POST') return new Response(null, { status: 405, headers: NO_STORE })
-      routes.rendered()
+      if (url.pathname === SESSION_ROUTES.committed) routes.committed?.()
+      else routes.rendered()
       return new Response(null, { status: 204, headers: NO_STORE })
     }
     if (url.pathname === '/api/events') return sseResponse(routes.domains())
@@ -75,12 +88,25 @@ export function studioFetch(routes: StudioRoutes): (req: Request) => Promise<Res
   }
 }
 
+/** The proof for the challenge a request carries: 404 without a key, 400 for no challenge. */
+function proven(routes: StudioRoutes, req: Request): Response {
+  if (req.method !== 'GET') return new Response(null, { status: 405, headers: NO_STORE })
+  if (routes.proof === undefined) return new Response(null, { status: 404, headers: NO_STORE })
+  const answer = routes.proof(req.headers.get(STUDIO_CHALLENGE_HEADER) ?? '')
+  if (answer === undefined)
+    return Response.json(
+      { error: 'No proof for this challenge.' },
+      { status: 400, headers: NO_STORE },
+    )
+  return Response.json(answer, { headers: NO_STORE })
+}
+
 /**
  * The page: its files, and for a bootstrapped load the session it is handed. A load refused its
  * bootstrap is answered 401 with the same public files and no session (launch/session.ts).
  */
 async function page(routes: StudioRoutes, req: Request, url: URL): Promise<Response> {
-  const entry = routes.session().enter(req)
+  const entry = routes.session().enter(req, url)
   if (entry.refused) {
     const shell = routes.serveStatic(url.pathname, req)
     const headers = new Headers(shell.headers)

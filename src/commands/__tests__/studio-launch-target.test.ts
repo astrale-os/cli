@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { STUDIO_CONTRACT } from '../../../studio/shared/contracts/launch'
+
 const cliRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const studioModule = fileURLToPath(new URL('../studio.ts', import.meta.url))
 const assetsModule = fileURLToPath(new URL('../../lib/embedded-assets.ts', import.meta.url))
@@ -25,7 +27,7 @@ async function stop(child: ChildProcess): Promise<void> {
 
 type Descriptor = { url: string; mode: string; workspace: string }
 
-/** The ready event, among the events stdout carries one per line. */
+/** The descriptor `--json` prints once the Studio answers: one JSON object, alone on stdout. */
 function waitForDescriptor(child: ChildProcess): Promise<Descriptor> {
   return new Promise((resolve, reject) => {
     let output = ''
@@ -36,15 +38,9 @@ function waitForDescriptor(child: ChildProcess): Promise<Descriptor> {
     )
     child.stdout!.setEncoding('utf8').on('data', (chunk: string) => {
       output += chunk
-      const ready = output
-        .split('\n')
-        .slice(0, -1)
-        .map((line) => JSON.parse(line) as Descriptor & { event: string })
-        .find((event) => event.event === 'ready')
-      if (ready) {
-        clearTimeout(deadline)
-        resolve(ready)
-      }
+      if (!output.endsWith('}\n')) return
+      clearTimeout(deadline)
+      resolve(JSON.parse(output) as Descriptor)
     })
     child.stderr!.setEncoding('utf8').on('data', (chunk: string) => {
       failure += chunk
@@ -95,7 +91,7 @@ describe('Studio launch targets', () => {
         const args = all[0] === '__studio-server' ? all.slice(1) : all
         const target = args[0]
         const server = Bun.serve({ hostname: '127.0.0.1', port: Number(args[args.indexOf('--port') + 1]), fetch(request) {
-          if (new URL(request.url).pathname === '/api/launch') return Response.json({ contract: 1, launch: process.env.ASTRALE_STUDIO_LAUNCH, pid: process.pid, project: target, indexed: true, auth: 'none' })
+          if (new URL(request.url).pathname === '/api/launch') return Response.json({ contract: ${STUDIO_CONTRACT}, launch: process.env.ASTRALE_STUDIO_LAUNCH, pid: process.pid, project: target, indexed: true, auth: 'none' })
           return Response.json({ cwd: process.cwd(), target, descriptor: JSON.parse(process.env.DOMAIN_STUDIO_CLI_DESCRIPTOR!) })
         } })
         // the private channel: the port bound, then the index done

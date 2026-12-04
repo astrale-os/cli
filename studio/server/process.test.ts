@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { runExtractorIsland } from './introspect/runtime'
-import { captureProcess, createChildRunner, operandProblem } from './process'
+import {
+  captureProcess,
+  createChildRunner,
+  groupAlive,
+  operandProblem,
+  watchGroups,
+  type GroupChange,
+} from './process'
 
 const roots: string[] = []
 
@@ -122,6 +129,32 @@ test('an extractor island past its deadline is killed with the children it start
   const started = JSON.parse(readFileSync(pids, 'utf8')) as number[]
   expect(started).toHaveLength(2)
   for (const pid of started) expect(await stopped(pid)).toBe(true)
+})
+
+test('a child that ends leaving work in its group has it put down, deaf to SIGTERM or not, then let go', async () => {
+  const changes: GroupChange[] = []
+  watchGroups((change) => changes.push(change))
+  try {
+    // the leader exits at once; what it started stays in its group, one of them deaf to SIGTERM
+    const answer = await captureProcess(
+      [
+        '/bin/sh',
+        '-c',
+        `ps -o pgid= -p $$; sleep 30 >/dev/null 2>&1 & echo $!; (trap '' TERM; exec sleep 30) >/dev/null 2>&1 & echo $!`,
+      ],
+      { timeoutMs: 10_000 },
+    )
+    // the group is the runner's leader's (another test's may be heard meanwhile)
+    const [pgid, ...left] = answer.stdout.trim().split('\n').map(Number)
+    expect(left).toHaveLength(2)
+    const ours = () => changes.filter((change) => Object.values(change)[0] === pgid)
+    for (let i = 0; i < 300 && ours().length < 2; i++) await Bun.sleep(10)
+    expect(ours()).toEqual([{ held: pgid }, { released: pgid }])
+    expect(groupAlive(pgid)).toBe(false)
+    for (const pid of left) expect(await stopped(pid)).toBe(true)
+  } finally {
+    watchGroups(() => {})
+  }
 })
 
 test('a value that would read as an option is no operand', () => {

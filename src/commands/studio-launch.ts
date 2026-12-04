@@ -6,7 +6,7 @@
  *
  * `--embedded` is read here once, into a plan; the command does what the plan says.
  */
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { fstatSync, writeSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -19,17 +19,24 @@ import {
   type ParentLink,
 } from '../../studio/server/launch/parent'
 import {
+  launchProofText,
   SESSION_ROUTES,
+  STUDIO_CHALLENGE_HEADER,
   STUDIO_CONTRACT,
   STUDIO_EVENT_MAX_BYTES,
   STUDIO_EXIT,
   STUDIO_LAUNCH_ENV,
   STUDIO_LAUNCH_PATTERN,
   STUDIO_TOKEN_ENV,
+  STUDIO_TOKEN_MAX_LENGTH,
   STUDIO_TOKEN_MIN_LENGTH,
+  STUDIO_TOKEN_PATTERN,
+  STUDIO_TOKEN_WAIT_MS,
+  serverReportOf,
+  type LaunchProof,
   type LaunchState,
+  type ServerGrant,
   type ServerReport,
-  type StudioBootstrap,
   type StudioLaunchEvent,
 } from '../../studio/shared/contracts/launch'
 import { AstraleError } from '../errors'
@@ -48,7 +55,7 @@ export interface StudioLaunchPlan {
   readonly target: string | null
   /** shown by an app: a token guards it, the server answers its bound origin alone */
   readonly embedded: boolean
-  /** the launch token, taken out of this process's environment; only under `--embedded` */
+  /** the launch token, the first line the app wrote on stdin; only under `--embedded` */
   readonly token?: string
   /** this launch's generation, on every event */
   readonly launch: string
@@ -83,27 +90,96 @@ export function stdinIsPipe(): boolean {
   }
 }
 
+/** Why `token` is no launch token, or undefined when it is one. */
+export function tokenProblem(token: string): string | undefined {
+  if (token.length < STUDIO_TOKEN_MIN_LENGTH)
+    return `The launch token holds ${token.length} characters: one holds at least ${STUDIO_TOKEN_MIN_LENGTH}.`
+  if (token.length > STUDIO_TOKEN_MAX_LENGTH)
+    return `The launch token holds more than ${STUDIO_TOKEN_MAX_LENGTH} characters.`
+  if (!STUDIO_TOKEN_PATTERN.test(token))
+    return 'The launch token holds a character that is not printable ASCII, or a space.'
+  return undefined
+}
+
+/**
+ * The launch token as the app hands it: the first line on `stream`, ended by `\n` (a `\r` before
+ * it is dropped), within `waitMs`. Nothing past the line is kept. Refused when the stream ends
+ * first, when the line runs past the longest token, when the wait passes, or when `signal` stops
+ * the launch meanwhile (then with the signal's reason).
+ */
+export function readLaunchToken(
+  stream: NodeJS.ReadableStream,
+  options: { waitMs?: number; signal?: AbortSignal } = {},
+): Promise<string> {
+  const waitMs = options.waitMs ?? STUDIO_TOKEN_WAIT_MS
+  const refuse = (message: string) =>
+    new AstraleError(
+      'STUDIO_TOKEN_MISSING',
+      message,
+      'An app writes the token and a newline on the stdin of astrale studio --embedded, and holds the pipe open.',
+    )
+  return new Promise<string>((resolve, reject) => {
+    let pending = Buffer.alloc(0)
+    const done = (settle: () => void) => {
+      clearTimeout(timer)
+      stream.off('data', take)
+      stream.off('end', ended)
+      stream.off('error', ended)
+      options.signal?.removeEventListener('abort', aborted)
+      stream.pause()
+      pending = Buffer.alloc(0)
+      settle()
+    }
+    const take = (chunk: string | Buffer) => {
+      pending = Buffer.concat([pending, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)])
+      const at = pending.indexOf(0x0a)
+      if (at < 0) {
+        if (pending.length > STUDIO_TOKEN_MAX_LENGTH + 1)
+          done(() => reject(refuse('The first line on stdin runs past the longest launch token.')))
+        return
+      }
+      const line = pending.subarray(0, at).toString('latin1').replace(/\r$/, '')
+      const problem = tokenProblem(line)
+      done(() => (problem ? reject(refuse(problem)) : resolve(line)))
+    }
+    const ended = () =>
+      done(() => reject(refuse('stdin ended before the launch token’s line was written on it.')))
+    const aborted = () => done(() => reject(options.signal!.reason))
+    const timer = setTimeout(
+      () => done(() => reject(refuse(`No launch token on stdin within ${waitMs} ms.`))),
+      waitMs,
+    )
+    if (options.signal?.aborted) return aborted()
+    options.signal?.addEventListener('abort', aborted, { once: true })
+    stream.on('data', take)
+    stream.once('end', ended)
+    stream.once('error', ended)
+    stream.resume()
+  })
+}
+
 /**
  * The plan for a launch. Without a path, a terminal opens the current folder when it holds a
  * Project and none otherwise; an embedded launch opens none, since an app's working folder means
- * nothing to its reader. The token is removed from `env` here, whatever the mode, so no process
- * this one starts inherits it; under `--embedded` the server is handed it explicitly, otherwise
- * it is ignored.
+ * nothing to its reader. Under `--embedded` the token is read from stdin (`readToken`), once the
+ * flags are known to go together; a token found in the environment (`envToken`, removed from it
+ * before anything started) is refused, whatever else holds.
  */
 export async function planStudioLaunch(
   pathArg: string | undefined,
   opts: StudioLaunchOpts,
-  env: NodeJS.ProcessEnv,
   options: {
     cwd: string
     launch: string
     stdinPiped: boolean
+    /** whether `STUDIO_TOKEN_ENV` was set when this process started */
+    envToken: boolean
+    readToken: () => Promise<string>
     holdsProject: (folder: string) => Promise<boolean>
   },
 ): Promise<StudioLaunchPlan> {
   const embedded = opts.embedded === true
-  const token = env[STUDIO_TOKEN_ENV]
-  delete env[STUDIO_TOKEN_ENV]
+  let token: string | undefined
   if (embedded) {
     const clash = opts.open
       ? ['--open', 'the app that starts the Studio shows it']
@@ -117,17 +193,13 @@ export async function planStudioLaunch(
         'INVALID_FLAG',
         `${clash[0]} cannot be combined with --embedded: ${clash[1]}.`,
       )
-    if (token === undefined)
+    if (options.envToken)
       throw new AstraleError(
         'STUDIO_TOKEN_MISSING',
-        `--embedded needs a launch token in ${STUDIO_TOKEN_ENV}.`,
-        `Pass ${STUDIO_TOKEN_MIN_LENGTH} or more random characters in its environment, never on the command line.`,
+        `${STUDIO_TOKEN_ENV} is refused: since contract 2 the launch token is the first line on stdin.`,
+        'Write the token and a newline on the stdin of astrale studio --embedded; never put it in the environment.',
       )
-    if (token.length < STUDIO_TOKEN_MIN_LENGTH)
-      throw new AstraleError(
-        'STUDIO_TOKEN_MISSING',
-        `${STUDIO_TOKEN_ENV} holds ${token.length} characters: a launch token holds at least ${STUDIO_TOKEN_MIN_LENGTH}.`,
-      )
+    token = await options.readToken()
   }
 
   const target =
@@ -139,7 +211,7 @@ export async function planStudioLaunch(
   return {
     target,
     embedded,
-    ...(embedded && token !== undefined ? { token } : {}),
+    ...(token !== undefined ? { token } : {}),
     launch: options.launch,
     machine: embedded || isMachine(opts),
     stdinPiped: embedded && options.stdinPiped,
@@ -217,24 +289,97 @@ export function embeddedParentLink(stdinPiped: boolean): ParentLink {
   return eitherLink(stdinPiped ? stdinLink() : noParent, parentPidLink())
 }
 
-/** The server's reports, one JSON line each, as they arrive on `stream`. Anything else is skipped. */
-export function readReports(stream: NodeJS.ReadableStream, heard: (report: ServerReport) => void) {
-  let pending = ''
-  stream.setEncoding?.('utf8')
-  stream.on('data', (chunk: string | Buffer) => {
-    pending += String(chunk)
-    for (let at = pending.indexOf('\n'); at >= 0; at = pending.indexOf('\n')) {
-      const line = pending.slice(0, at).trim()
-      pending = pending.slice(at + 1)
-      if (!line) continue
+/** A fresh key for the server to prove itself with: 32 random bytes, base64url. */
+export const newProofKey = (): string => randomBytes(32).toString('base64url')
+
+/** The grant line `astrale studio` writes first on the channel under `--embedded`. */
+export const grantLine = (token: string, proofKey: string): string =>
+  `${JSON.stringify({ grant: { token, proofKey } } satisfies ServerGrant)}\n`
+
+/**
+ * The server's reports, one JSON line each of at most `STUDIO_EVENT_MAX_BYTES`, as they arrive
+ * on `stream`. A line that is not a report (`serverReportOf`), or that runs past the bound, breaks
+ * the channel: `broken` hears why, once, and nothing more is read. A line is never repeated in
+ * the reason: one may carry a bootstrap.
+ */
+export function readReports(
+  stream: NodeJS.ReadableStream,
+  heard: (report: ServerReport) => void,
+  broken: (why: string) => void,
+): void {
+  let pending = Buffer.alloc(0)
+  let line = 0
+  let open = true
+  const breakWith = (why: string) => {
+    if (!open) return
+    open = false
+    pending = Buffer.alloc(0)
+    stream.off('data', take)
+    stream.resume() // drain: a server writing on is not blocked by a reader that stopped reading
+    broken(why)
+  }
+  const take = (chunk: string | Buffer) => {
+    pending = Buffer.concat([pending, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)])
+    for (let at = pending.indexOf(0x0a); open && at >= 0; at = pending.indexOf(0x0a)) {
+      const bytes = pending.subarray(0, at)
+      pending = pending.subarray(at + 1)
+      line++
+      if (bytes.length > STUDIO_EVENT_MAX_BYTES)
+        return breakWith(`report ${line} runs past ${STUDIO_EVENT_MAX_BYTES} bytes`)
+      let value: unknown
       try {
-        heard(JSON.parse(line) as ServerReport)
+        value = JSON.parse(bytes.toString('utf8'))
       } catch {
-        /* not a report */
+        return breakWith(`report ${line} is not JSON`)
       }
+      const report = serverReportOf(value)
+      if (report === undefined)
+        return breakWith(`report ${line} is not a report the contract names`)
+      heard(report)
     }
-    if (pending.length > STUDIO_EVENT_MAX_BYTES) pending = ''
-  })
+    if (open && pending.length > STUDIO_EVENT_MAX_BYTES)
+      breakWith(`report ${line + 1} runs past ${STUDIO_EVENT_MAX_BYTES} bytes`)
+  }
+  stream.on('data', take)
+}
+
+/**
+ * The order the channel keeps, checked report by report: `bound` first and once, by the process
+ * `astrale studio` started (`pid`, when the server is that process); `indexing` after it;
+ * `indexed` once, carrying a bootstrap exactly when a token guards the launch; `committed` and
+ * `rendered` once bound. `group` comes at any time. Answers why a report breaks the order, or
+ * undefined.
+ */
+export function reportOrder(expected: {
+  pid: number | undefined
+  guarded: boolean
+}): (report: ServerReport) => string | undefined {
+  let bound = false
+  let indexed = false
+  return (report) => {
+    if ('group' in report) return undefined
+    if ('bound' in report) {
+      if (bound) return 'the server reported its port twice'
+      bound = true
+      if (expected.pid !== undefined && report.bound.pid !== expected.pid)
+        return `the server reported the bind of process ${report.bound.pid}, not of ${expected.pid}, the one started`
+      return undefined
+    }
+    if (!bound) return 'the server reported before it reported its port'
+    if ('indexing' in report)
+      return indexed ? 'the server reported indexing once indexed' : undefined
+    if ('indexed' in report) {
+      if (indexed) return 'the server reported the end of indexing twice'
+      indexed = true
+      if (expected.guarded !== (report.indexed.bootstrap !== undefined))
+        return expected.guarded
+          ? 'the server reported the end of indexing without the page’s bootstrap'
+          : 'the server handed a bootstrap to a launch without a token'
+      return undefined
+    }
+    // a page shown: one an app loaded early, with a bootstrap of its own, is heard as well
+    return undefined
+  }
 }
 
 /** Something that writes this launch's events, one line each. */
@@ -247,7 +392,9 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 
 /**
  * The events of one launch, each a single line of at most `STUDIO_EVENT_MAX_BYTES`, written
- * synchronously so none is lost to an exit right after. A message too long is cut to fit.
+ * synchronously so none is lost to an exit right after. A message too long is cut to fit; any
+ * other event that would not fit is never written: `emit` throws `STUDIO_PROTOCOL` instead, and
+ * the launch fails with an `error` that fits.
  */
 export function launchEvents(
   launch: string,
@@ -259,8 +406,7 @@ export function launchEvents(
       const { event: kind, ...fields } = event
       const full = { event: kind, launch, ...fields } as StudioLaunchEvent
       let line = JSON.stringify(full)
-      // only a message is long enough to pass the bound: it is cut, escapes and wide characters
-      // counted, until the line fits
+      // a message is cut, escapes and wide characters counted, until the line fits
       if ('message' in full) {
         let message = full.message
         while (Buffer.byteLength(line) > STUDIO_EVENT_MAX_BYTES && message.length > 0) {
@@ -269,6 +415,11 @@ export function launchEvents(
           line = JSON.stringify({ ...full, message: `${message}…` })
         }
       }
+      if (Buffer.byteLength(line) > STUDIO_EVENT_MAX_BYTES)
+        throw new AstraleError(
+          'STUDIO_PROTOCOL',
+          `The ${kind} event would run past the ${STUDIO_EVENT_MAX_BYTES} bytes an event line may hold.`,
+        )
       write(`${line}\n`)
     },
   }
@@ -279,32 +430,96 @@ export function hello(events: LaunchEvents): void {
   events.emit({ event: 'hello', contract: STUDIO_CONTRACT, cli: pkg.version, pid: process.pid })
 }
 
-/** How the server is asked, carrying the token when one guards it. */
-export const authHeaders = (token: string | undefined): Record<string, string> =>
-  token === undefined ? {} : { authorization: `Bearer ${token}` }
+/** A proof as the server answered it, checked for shape: the proof, or undefined. */
+export function launchProofOf(value: unknown): LaunchProof | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const v = value as Record<string, unknown>
+  const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0
+  if (
+    typeof v.contract !== 'number' ||
+    !(v.launch === null || typeof v.launch === 'string') ||
+    !whole(v.pid) ||
+    !whole(v.port) ||
+    typeof v.indexed !== 'boolean' ||
+    (v.auth !== 'token' && v.auth !== 'none') ||
+    typeof v.proof !== 'string'
+  )
+    return undefined
+  return {
+    contract: v.contract,
+    launch: v.launch,
+    pid: v.pid,
+    port: v.port,
+    indexed: v.indexed,
+    auth: v.auth,
+    proof: v.proof,
+  }
+}
+
+const notThisLaunch = (why: string) =>
+  new AstraleError('STUDIO_START_FAILED', `The server answering on the reported port ${why}.`)
 
 /**
- * Check that the server at `base` is this launch's, with its token: same contract, same launch
- * generation, the process that reported the bind. Under a token, answers a one-use bootstrap for
- * the page. A server that does not answer so is a failed launch, never a ready one.
+ * Check that the server at `base` is the one this launch started, before `ready` says so: it
+ * answers a fresh challenge with the HMAC, under the key handed on the private channel, of its
+ * claims, and the claims are this launch's: the contract, the generation, the process and port it
+ * reported, indexed, guarded by the token. The token never goes over HTTP: the proof needs none,
+ * and the page's bootstrap came on the channel. Aborted with `signal`, its reason is thrown.
  */
-export async function authenticate(input: {
+export async function proveServer(input: {
   base: string
-  token: string | undefined
+  launch: string
+  bound: { port: number; pid: number }
+  proofKey: string
+  signal: AbortSignal
+}): Promise<void> {
+  const challenge = randomBytes(24).toString('base64url')
+  const answer = await fetch(`${input.base}${SESSION_ROUTES.proof}`, {
+    headers: { [STUDIO_CHALLENGE_HEADER]: challenge },
+    redirect: 'error',
+    signal: AbortSignal.any([input.signal, AbortSignal.timeout(5_000)]),
+  })
+  if (!answer.ok) throw notThisLaunch(`gave no proof of this launch (HTTP ${answer.status})`)
+  const proof = launchProofOf(await answer.json().catch(() => undefined))
+  if (proof === undefined) throw notThisLaunch('answered something that is not a proof')
+  if (proof.contract !== STUDIO_CONTRACT)
+    throw new AstraleError(
+      'STUDIO_CONTRACT_MISMATCH',
+      `The Studio server keeps contract ${proof.contract}; this CLI keeps ${STUDIO_CONTRACT}.`,
+    )
+  const { proof: given, ...claims } = proof
+  const expected = createHmac('sha256', input.proofKey)
+    .update(launchProofText(claims, challenge))
+    .digest()
+  const presented = Buffer.from(given, 'base64url')
+  if (presented.length !== expected.length || !timingSafeEqual(presented, expected))
+    throw notThisLaunch('does not hold this launch’s key')
+  if (
+    claims.launch !== input.launch ||
+    claims.pid !== input.bound.pid ||
+    claims.port !== input.bound.port
+  )
+    throw notThisLaunch('is not this launch’s')
+  if (!claims.indexed) throw notThisLaunch('says it is not indexed')
+  if (claims.auth !== 'token') throw notThisLaunch('is not guarded by this launch’s token')
+}
+
+/**
+ * Check, without a token, that the server at `base` is this launch's: same contract, same launch
+ * generation, the process that reported the bind. Nothing guards a Studio without a token: this
+ * tells a stale server from this one, and trusts every local process, as such a Studio does.
+ */
+export async function checkServer(input: {
+  base: string
   launch: string
   server: number
-}): Promise<{ bootstrap?: string }> {
-  const headers = authHeaders(input.token)
+  signal: AbortSignal
+}): Promise<void> {
   const answer = await fetch(`${input.base}/api/launch`, {
-    headers,
     redirect: 'error',
-    signal: AbortSignal.timeout(5_000),
+    signal: AbortSignal.any([input.signal, AbortSignal.timeout(5_000)]),
   })
-  if (!answer.ok)
-    throw new AstraleError(
-      'STUDIO_START_FAILED',
-      `The Studio server did not accept this launch's token (HTTP ${answer.status}).`,
-    )
+  if (!answer.ok) throw notThisLaunch(`did not answer its launch (HTTP ${answer.status})`)
   const state = (await answer.json()) as LaunchState
   if (state.contract !== STUDIO_CONTRACT)
     throw new AstraleError(
@@ -312,21 +527,71 @@ export async function authenticate(input: {
       `The Studio server keeps contract ${state.contract}; this CLI keeps ${STUDIO_CONTRACT}.`,
     )
   if (state.launch !== input.launch || state.pid !== input.server)
-    throw new AstraleError(
-      'STUDIO_START_FAILED',
-      'The server answering on the reported port is not this launch’s.',
-    )
-  if (input.token === undefined) return {}
-  const minted = await fetch(`${input.base}${SESSION_ROUTES.bootstrap}`, {
-    method: 'POST',
-    headers,
-    redirect: 'error',
-    signal: AbortSignal.timeout(5_000),
+    throw notThisLaunch('is not this launch’s')
+}
+
+/**
+ * Why a launch stops, latched: the first reason asked for is the one it exits with; every ask is
+ * heard (a second Ctrl-C forces what the first asked). `signal` aborts on the first, so whatever
+ * the launch waits on (the token, the assets, the proof) gives up at once.
+ */
+export interface StopLatch {
+  readonly status: number | undefined
+  readonly signal: AbortSignal
+  ask(status: number): void
+  /** hear each ask from now on */
+  each(heard: () => void): void
+}
+
+export function stopLatch(): StopLatch {
+  let status: number | undefined
+  const controller = new AbortController()
+  const listeners: Array<() => void> = []
+  return {
+    get status() {
+      return status
+    },
+    signal: controller.signal,
+    ask(next) {
+      status ??= next
+      controller.abort(new AstraleError('STUDIO_STOPPED', 'The launch was stopped.'))
+      for (const heard of Array.from(listeners)) heard()
+    },
+    each(heard) {
+      listeners.push(heard)
+    },
+  }
+}
+
+/**
+ * Whether `argv` (the process's own, from `node`/the binary on) launches an embedded Studio, so
+ * that arguments Commander refuses are refused inside the contract too.
+ */
+export function launchesEmbedded(argv: readonly string[]): boolean {
+  const args = argv.slice(2)
+  return args.find((arg) => !arg.startsWith('-')) === 'studio' && args.includes('--embedded')
+}
+
+/**
+ * Refuse arguments Commander could not read, under `--embedded`: `hello`, then the `error` that
+ * says so, as any refusal. Answers the status to exit with.
+ */
+export function refuseEmbeddedArguments(
+  message: string,
+  env: NodeJS.ProcessEnv,
+  write?: (line: string) => void,
+): number {
+  const events = launchEvents(launchGenerationOf(env).launch, write)
+  hello(events)
+  const said = message
+    .replace(/^error:\s*/i, '')
+    .split('\n')[0]!
+    .trim()
+  events.emit({
+    event: 'error',
+    code: 'INVALID_FLAG',
+    message: said || 'The arguments could not be read.',
+    exit: STUDIO_EXIT.usage,
   })
-  if (!minted.ok)
-    throw new AstraleError(
-      'STUDIO_START_FAILED',
-      `The Studio server gave no bootstrap (HTTP ${minted.status}).`,
-    )
-  return { bootstrap: ((await minted.json()) as StudioBootstrap).bootstrap }
+  return STUDIO_EXIT.usage
 }

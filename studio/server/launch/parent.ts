@@ -9,8 +9,6 @@
  * inherits: a supervisor killed before the server is ready cannot pass the app's end along, so
  * the server hears it from the app directly. Tests hand a fake link instead.
  */
-import { createReadStream } from 'node:fs'
-
 /** A watch on the parent: `gone` is called once, when it is gone, unless stopped before. */
 export interface ParentLink {
   watch(gone: (why: string) => void): () => void
@@ -102,10 +100,6 @@ export function eitherLink(...links: ParentLink[]): ParentLink {
 export const stdinLink = (stream: NodeJS.ReadStream = process.stdin): ParentLink =>
   pipeLink(stream, 'its app closed stdin')
 
-/** `astrale studio` is gone when its end of the private channel on `fd` closes. */
-export const channelLink = (fd: number): ParentLink =>
-  pipeLink(createReadStream('', { fd, autoClose: false }), 'astrale studio ended')
-
 /** What a server watches: the channel `astrale studio` holds, and the app's stdin under `--embedded`. */
 export interface ParentWatch {
   readonly stdin: boolean
@@ -113,11 +107,11 @@ export interface ParentWatch {
   readonly channel?: number
 }
 
-/** The link a server watches, by what it was told. */
-export function parentLinkOf(watch: ParentWatch): ParentLink {
-  const links = [
-    ...(watch.stdin ? [stdinLink()] : []),
-    ...(watch.channel !== undefined ? [channelLink(watch.channel)] : []),
-  ]
+/**
+ * The link a server watches, by what it was told: the app's stdin, and the channel's end, read by
+ * the channel's one reader (channel.ts).
+ */
+export function parentLinkOf(watch: ParentWatch, channel?: ParentLink): ParentLink {
+  const links = [...(watch.stdin ? [stdinLink()] : []), ...(channel ? [channel] : [])]
   return links.length === 0 ? noParent : eitherLink(...links)
 }
