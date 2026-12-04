@@ -24,8 +24,8 @@ import { cn } from '@/lib/utils'
 
 import { INSTANCE_NAME, LIVE_PAD, LIVE_WORD } from '../bar/fold'
 import { ViewAs } from '../live/view-as'
-import { useWorkspaceView } from '../workspace/selection'
 import { drifts } from './live'
+import { useWorkspaceView } from './selection'
 import { useProjectView } from './store'
 import { useLiveInstance, useProjectFacts } from './use-project'
 

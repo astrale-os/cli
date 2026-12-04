@@ -13,10 +13,10 @@ import {
   useWorkspace,
 } from '@/lib/hooks'
 
-import { targetOf } from '../workspace/project'
-import { useWorkspaceView } from '../workspace/selection'
-import { useWorkspaceFacts } from '../workspace/use-facts'
 import { type InstalledDomain, installedDomains } from './live'
+import { targetOf } from './map'
+import { useWorkspaceView } from './selection'
+import { useWorkspaceFacts } from './use-facts'
 
 /** Every Domain of the Project, with where each stands against what is published. */
 export function useProjectFacts() {

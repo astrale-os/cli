@@ -10,8 +10,8 @@ import { layoutArrangement } from '../canvas/layout'
 import { estimateText, FONTS, READING_ZOOM, SECONDARY_TEXT } from '../canvas/metrics'
 import { fitViewport } from '../canvas/viewport'
 import { indexRows } from '../index-rail/model'
-import { draftOf } from '../project/draft'
 import { arrange } from '../scene/arrange'
+import { draftOf } from './draft'
 import { type DomainFacts, IDLE, LOADING, ready } from './facts'
 import {
   MAP_DOMAIN_BUDGET,
@@ -25,7 +25,7 @@ import {
   projectWorkspace,
   targetOf,
   verdictTone,
-} from './project'
+} from './map'
 import {
   ADMIN_BEHIND_SHELL,
   ADMIN_LOCAL,

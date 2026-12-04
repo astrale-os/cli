@@ -53,6 +53,7 @@ import type {
   SceneWalkStep,
 } from '../scene/types'
 
+import { domainName } from '../project/words'
 import { admissionLabel, contractWords, distinctMarks, markOf, opOf } from '../rules/admission'
 import {
   callRuleOf,
@@ -70,7 +71,6 @@ import {
 import { placesWord, policyIndex } from '../rules/policy-names'
 import { isKernelClass, resolveClass } from '../schema/inheritance'
 import { ruleState } from '../states'
-import { domainName } from '../workspace/words'
 import { phraseIn } from './rule-phrase'
 import { walkOf, walkStepsOf } from './rule-walk'
 import { classIcon, classTarget, endpointRefs, originShort, projectStructure } from './structure'

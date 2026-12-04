@@ -8,7 +8,7 @@ import { anchorLabel, threadsAwaitingAgent } from '@/lib/comments'
 import { useWorkspaceComments } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { domainName } from '@/studio/workspace/words'
+import { domainName } from '@/studio/project/words'
 
 import { CHIP } from './documents'
 

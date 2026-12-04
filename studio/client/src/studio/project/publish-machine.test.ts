@@ -24,7 +24,7 @@ import {
   runPublish,
   takeLook,
   usePublishRuns,
-} from './publish'
+} from './publish-machine'
 import { ADMIN_LOCAL, ISSUES_LOCAL, failure, ok, report } from './test-fixtures'
 
 /** A machine driven by actions, remembering every state it passed through. */

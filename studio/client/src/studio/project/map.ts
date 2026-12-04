@@ -31,7 +31,7 @@ import type {
 } from '../scene/types'
 import type { DomainFacts, Fact } from './facts'
 
-import { draftBadge, draftOf } from '../project/draft'
+import { draftBadge, draftOf } from './draft'
 import { domainIconsOf, domainOfOrigin, originOf, valueOf } from './facts'
 import { domainName, statusWords, tally, tallyLabel, versionWords } from './words'
 

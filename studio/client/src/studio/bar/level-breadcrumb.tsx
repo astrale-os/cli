@@ -27,9 +27,9 @@ import { cn } from '@/lib/utils'
 
 import { DomainIcon, useDomainIcon } from '../domain-icon'
 import { useProjectView } from '../project/store'
+import { domainName } from '../project/words'
 import { FolderCrumb, HomeButton } from '../repository/crumbs'
 import { tabTitle } from '../repository/words'
-import { domainName } from '../workspace/words'
 import { type Crowding, FOLDER_CRUMB } from './fold'
 import { PublicationCrumb } from './publication-crumb'
 

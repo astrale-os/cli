@@ -4,9 +4,9 @@ import { describe, expect, test } from 'bun:test'
 
 import type { SceneNode } from '../scene/types'
 
-import { domainNodeId, originNodeId, OUTSIDE_GROUP, projectWorkspace } from '../workspace/project'
-import { adminFacts, issuesFacts, REVISION } from '../workspace/test-fixtures'
 import { differs, drifts, type InstalledDomain, installedDomains, liveScene } from './live'
+import { domainNodeId, originNodeId, OUTSIDE_GROUP, projectWorkspace } from './map'
+import { adminFacts, issuesFacts, REVISION } from './test-fixtures'
 
 const ISSUES = domainNodeId('issues')
 const ADMIN = domainNodeId('admin')

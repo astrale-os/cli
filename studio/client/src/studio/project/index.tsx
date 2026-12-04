@@ -18,8 +18,8 @@ import { useUI } from '@/lib/store'
 import { reportMissing } from '@/lib/use-address'
 
 import type { Frame } from '../canvas/frame'
-import type { InstalledDomain } from '../project/live'
 import type { SceneBadge } from '../scene/types'
+import type { InstalledDomain } from './live'
 
 import { DOCK_CLEARANCE, TOOLBAR_CLEARANCE } from '../canvas/palette'
 import { SceneCanvas } from '../canvas/scene-canvas'
@@ -28,23 +28,23 @@ import { useLensPins } from '../canvas/use-lens-pins'
 import { InstallBanner } from '../dependencies/banner'
 import { IndexRail } from '../index-rail/index-rail'
 import { PanelOpener, PanelShell } from '../panel-shell'
+import { arrange, defaultCollapsed } from '../scene/arrange'
+import { isolateScene } from '../scene/focus'
 import {
   DependencyLinePage,
   DraftPage,
   officialVersion,
   OutsidePage,
   ProjectPage,
-} from '../project/build-pages'
-import { liveScene } from '../project/live'
-import { InstalledPage, InstancePage } from '../project/live-pages'
-import { useProjectView } from '../project/store'
-import { useLiveInstance, useProjectFacts } from '../project/use-project'
-import { arrange, defaultCollapsed } from '../scene/arrange'
-import { isolateScene } from '../scene/focus'
+} from './build-pages'
 import { domainIconsOf } from './facts'
+import { liveScene } from './live'
+import { InstalledPage, InstancePage } from './live-pages'
+import { projectWorkspace, targetOf } from './map'
 import { DomainIcons } from './marks'
-import { projectWorkspace, targetOf } from './project'
 import { useWorkspaceView } from './selection'
+import { useProjectView } from './store'
+import { useLiveInstance, useProjectFacts } from './use-project'
 
 export interface WorkspaceLevelProps {
   /** Read one workspace Domain at the Schema level. */

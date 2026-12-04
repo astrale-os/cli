@@ -24,7 +24,7 @@ import { create } from 'zustand'
 import { datasetLabel, findDataset } from '@/studio/data/model'
 import { datasetScope, useDataView } from '@/studio/data/store'
 import { scenariosQueryOptions } from '@/studio/data/use-scenarios'
-import { useWorkspaceView } from '@/studio/workspace/selection'
+import { useWorkspaceView } from '@/studio/project/selection'
 
 import {
   type Address,

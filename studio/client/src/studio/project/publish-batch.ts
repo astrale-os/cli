@@ -22,8 +22,8 @@ import { create } from 'zustand'
 
 import type { Candidate } from './draft'
 
-import { confirmGate, type PublishState, requestOf } from '../workspace/publish'
-import { domainName } from '../workspace/words'
+import { confirmGate, type PublishState, requestOf } from './publish-machine'
+import { domainName } from './words'
 
 /**
  * A look older than this is taken again before its Domain publishes: the Studio server refuses a

@@ -33,8 +33,8 @@ import { switchToData } from '@/studio/data/entry'
 import { isDataTab } from '@/studio/data/tabs'
 import { isLensId } from '@/studio/lenses/keys'
 import { useProjectView } from '@/studio/project/store'
+import { domainName } from '@/studio/project/words'
 import { folderModules, moduleOfClass } from '@/studio/schema/modules'
-import { domainName } from '@/studio/workspace/words'
 
 /** Each Domain's overviews: the Domains it imports, in the Schema level's right panel, and its
  *  Views, in the Views lens. */

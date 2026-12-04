@@ -20,7 +20,7 @@ import { useCallback, useMemo } from 'react'
 import { versionsApi, versionsKeys } from '@/lib/api'
 import { answerLifetime, projectQueryOptions, readAgain } from '@/lib/domain-queries'
 
-import type { WorkspaceTarget } from './project'
+import type { WorkspaceTarget } from './map'
 
 import { type DomainFacts, type Fact, LOADING, factOf, ready } from './facts'
 

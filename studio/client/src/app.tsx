@@ -13,7 +13,7 @@ import { MessagesSquare, Plus, RefreshCw, Search, Settings } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
-import type { WorkspaceLevelProps } from '@/studio/workspace'
+import type { WorkspaceLevelProps } from '@/studio/project'
 
 import { AgentSubmitButton } from '@/components/agent-activity'
 import { AskLayer } from '@/components/ask-popover'
@@ -64,9 +64,9 @@ import {
   toggleLive,
 } from '@/studio/project/live-switch'
 import { PublishButton } from '@/studio/project/publish'
+import { Reading, RemoteNotice } from '@/studio/project/remote'
 import { useProjectView } from '@/studio/project/store'
-import { Reading, RemoteNotice } from '@/studio/workspace/remote'
-import { domainName } from '@/studio/workspace/words'
+import { domainName } from '@/studio/project/words'
 
 const LazySchemaLevel = lazy(() =>
   import('./studio/schema-level').then(({ SchemaLevel }) => ({ default: SchemaLevel })),
@@ -76,7 +76,7 @@ const LazyDatasetsPage = lazy(() =>
   loadDataLevel().then(({ DatasetsPage }) => ({ default: DatasetsPage })),
 )
 const LazyWorkspaceLevel = lazy(() =>
-  import('./studio/workspace/index').then(({ WorkspaceLevel }) => ({ default: WorkspaceLevel })),
+  import('./studio/project/index').then(({ WorkspaceLevel }) => ({ default: WorkspaceLevel })),
 )
 
 /**
