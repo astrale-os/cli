@@ -532,13 +532,15 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
     const own = await ask(port, '/api/launch', { headers: bearer })
     const state = jsonOf(own.body) ?? {}
     check(
-      'the API answers the token with this launch',
+      'the API answers the token with this launch, and no work under way',
       own.status === 200 &&
         state.contract === CONTRACT &&
         state.launch === launchId &&
         state.pid === ready.server &&
         state.auth === 'token' &&
-        state.project === null,
+        state.project === null &&
+        Array.isArray(state.work) &&
+        state.work.length === 0,
       { status: own.status, state },
     )
     const renamed = await ask(port, '/api/launch', {
@@ -591,6 +593,21 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
       'the page without a bootstrap holds no session',
       bare.status === 200 && !SESSION_META.test(bare.body),
       bare.status,
+    )
+    const policies = [page, replayed, bare].map((shell) => ({
+      policy: shell.headers['content-security-policy'] ?? '',
+      nosniff: shell.headers['x-content-type-options'],
+    }))
+    check(
+      'every load of the page runs under its content security policy',
+      policies.every(
+        ({ policy, nosniff }) =>
+          nosniff === 'nosniff' &&
+          /(?:^|; )frame-ancestors 'none'(?:;|$)/u.test(policy) &&
+          /(?:^|; )connect-src 'self'(?:;|$)/u.test(policy) &&
+          /(?:^|; )script-src 'self'(?: 'sha256-[A-Za-z0-9+/=]+')*(?:;|$)/u.test(policy),
+      ),
+      policies,
     )
 
     const held = { [SESSION_HEADER]: session ?? 'none' }

@@ -234,15 +234,15 @@ There are no plugins and no `<base>`, and nothing may frame the page (`frame-anc
 Every file is sent `nosniff`. `--dev` (Vite) has no policy, and `--embedded` refuses it.
 
 **Window chrome.** An app that draws its window controls over the page (an overlay title bar)
-sets two things on `<html>` in an initialization script, before the page's own runs:
-
-- `data-studio-host-chrome`, with any value, for example `macos`;
-- the CSS variable `--studio-host-inset-start`: the room its controls take, for example `84px`.
-
-The Studio's 48 px top bar then starts after that room. The bar and its empty stretches carry
-`data-tauri-drag-region`; no control in it does. The no-Project page and a refusal draw an empty
-48 px strip that does the same. Without the attribute nothing changes, and a native title bar
-needs none of this.
+defines, in an initialization script that runs before the page's own,
+`window.__ASTRALE_STUDIO_HOST_CHROME__ = { insetStart: 84 }` (`STUDIO_HOST_CHROME`): the room in
+CSS pixels its controls take at the start of the top bar. It is a global, not an attribute,
+because such a script may run before the document has an `<html>` to mark. The page then marks
+`<html>` with `data-studio-host-chrome` and `--studio-host-inset-start`. Its 48 px top bar starts
+after that room, and the bar and its empty stretches carry `data-tauri-drag-region` (and
+`app-region: drag`); no control in it does. The no-Project page and a refusal draw an empty 48 px
+strip that does the same. Without the global nothing changes, and a native title bar needs none
+of this.
 
 **Storage.** What the page keeps in the browser is a convenience of its origin, and nothing more:
 
