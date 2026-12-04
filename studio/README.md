@@ -167,11 +167,12 @@ Under a token, every API request (`/api/…`, the events stream included) is ref
   neither spends it nor is refused. A replayed, expired or unknown one is refused: 401, no session,
   and the page's public files as the body, so a reload that re-sent it goes on with the session
   its tab already holds. The document it loads carries the session in
-  `<meta name="astrale-studio-session">`, is `no-store` and `no-referrer`; the page takes the
-  session out of the document at once, keeps it in this tab's `sessionStorage`, and sends it on
-  every request to its own API, the events stream included (read with `fetch`, not
-  `EventSource`), always same-origin and never following a redirect. Images and documents the
-  page shows are fetched the same way.
+  `<meta name="astrale-studio-session">`, is `no-store` and `Referrer-Policy: same-origin` (never
+  `no-referrer`: WebKit then sends a same-origin write's `Origin` as `null`, which is refused);
+  the page takes the session out of the document at once, keeps it in this tab's
+  `sessionStorage`, and sends it on every request to its own API, the events stream included
+  (read with `fetch`, not `EventSource`), always same-origin, with a same-origin referrer, and
+  never following a redirect. Images and documents the page shows are fetched the same way.
 - the agent's bridge routes (`/api/agent/bridge/…`) carry their own run-scoped grant.
 
 No cookie is set: a cookie of one loopback port is sent to every other, a View preview's included.

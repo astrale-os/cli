@@ -61,8 +61,16 @@ export function installSession(): void {
     if (!ownApi(new URL(target, location.href))) return send(input, init)
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}))
     headers.set(STUDIO_SESSION_HEADER, held)
-    // the header goes to this origin alone: no redirect carries it anywhere else
-    return send(input, { ...init, headers, mode: 'same-origin', redirect: 'error' })
+    // the header goes to this origin alone: no redirect carries it anywhere else. A referrer to
+    // its own origin keeps a write's `Origin` real, which the guard answers (api/guard.ts), however
+    // the document that holds the page names its referrer.
+    return send(input, {
+      ...init,
+      headers,
+      mode: 'same-origin',
+      redirect: 'error',
+      referrerPolicy: 'same-origin',
+    })
   }
   window.fetch = Object.assign(sendWithSession, window.fetch)
 }
