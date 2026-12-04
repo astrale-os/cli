@@ -38,7 +38,7 @@ import type {
 import type { ClassLink } from './structure'
 
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
-import { arrangeWrites, writesByClass } from './behavior'
+import { arrangeWrites, saidByFields, writesByClass } from './behavior'
 import {
   EffectSaid,
   type EffectRow,
@@ -604,10 +604,15 @@ export function FunctionBehaviorView({
           <Fields fields={behavior.input} domainId={domainId} />
         )}
       </Section>
-      <Section label="Output" kind="output" data-method-returns="">
+      <Section
+        label="Output"
+        kind="output"
+        count={behavior.output.fields.length || undefined}
+        data-method-returns=""
+      >
         {behavior.output.fields.length > 0 ? (
           <>
-            <Meta>{behavior.output.type}</Meta>
+            {!saidByFields(behavior.output) && <Meta>{behavior.output.type}</Meta>}
             <Fields fields={behavior.output.fields} limit={5} domainId={domainId} />
           </>
         ) : (
