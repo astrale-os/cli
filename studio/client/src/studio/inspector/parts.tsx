@@ -76,7 +76,7 @@ export const InspectorPlaceContext = createContext<InspectorPlace | undefined>(u
 
 /**
  * Text that opens a selection. Without a target, or with the one the Schema already shows, it
- * is said, not linked: a page never links to itself. At another level (Data, the Workspace) it
+ * is said, not linked: a page never links to itself. At another level (Data, the Project) it
  * links, since it opens the Schema there.
  */
 export function Link({

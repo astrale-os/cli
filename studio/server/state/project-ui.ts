@@ -1,5 +1,5 @@
 /**
- * Machine-side UI state for one scanned workspace (`ui.json`). The file is read whole or not at
+ * Machine-side UI state for one scanned Project folder (`ui.json`). The file is read whole or not at
  * all (state-file.ts): a version or a value this Studio does not read makes it unreadable, and
  * no write goes over it; a key it does not know is kept. A value out of its range is brought
  * back into it, which is the same preference, not a lost one.

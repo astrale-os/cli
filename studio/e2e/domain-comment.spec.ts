@@ -114,7 +114,7 @@ test('a Domain takes a comment from its crumb, and another Domain’s frame from
     })
     await expect(sceneCanvas(page).locator(`${frame} button[title="View comments"]`)).toBeVisible()
 
-    // ── the other Domain of the Workspace, from its own crumb ──
+    // ── the other Domain of the Project, from its own crumb ──
     const domain = page.getByTestId('level-domain')
     await domain.click()
     await page.getByRole('menuitemradio', { name: 'Ops' }).click()
@@ -158,8 +158,8 @@ test('a thread in the Comments panel takes the reader to its target, in its own 
     ).toBeVisible()
     await restsInCanvas(page, sceneBox(page, 'class.Company'))
 
-    // from the Workspace level, a thread opens the Schema again, back in the first Domain
-    await page.getByTestId('level-workspace').click()
+    // from the Project level, a thread opens the Schema again, back in the first Domain
+    await page.getByTestId('level-project').click()
     await expect(page.getByTestId('schema-level')).toHaveCount(0)
     await page.getByText('who triages these?').click()
     await expect(page.getByTestId('schema-level')).toBeVisible()
@@ -175,17 +175,17 @@ test('a thread in the Comments panel takes the reader to its target, in its own 
 })
 
 /*
- * A reveal asked for before the canvas is measured — a thread clicked at the Workspace level
+ * A reveal asked for before the canvas is measured — a thread clicked at the Project level
  * opens the Schema and its canvas in the same step — is honoured once the canvas has its size,
  * and lands as a selection made in place does: where its card reads.
  */
-test('from the Workspace level, a thread brings its Class into view', async ({ page, request }) => {
+test('from the Project level, a thread brings its Class into view', async ({ page, request }) => {
   const made = await threads(page)
   try {
     await dockWorkPanel(request, 'left')
     await openSchema(page)
     await page.getByRole('button', { name: 'Comments', exact: true }).click()
-    await page.getByTestId('level-workspace').click()
+    await page.getByTestId('level-project').click()
     await expect(page.getByTestId('schema-level')).toHaveCount(0)
     await page.getByText('who triages these?').click()
     await expect(sceneBox(page, 'class.Ticket')).toHaveAttribute('data-selected', 'true')
@@ -201,12 +201,12 @@ test('from the Workspace level, a thread brings its Class into view', async ({ p
 })
 
 /*
- * The Workspace level draws each Domain whole, so a Domain's card takes a comment on the Domain:
- * anchored `domain.<origin>`, filed under that Domain, not under the Workspace map.
+ * The Project level draws each Domain whole, so a Domain's card takes a comment on the Domain:
+ * anchored `domain.<origin>`, filed under that Domain, not under the Project map.
  */
-test('a Domain takes a comment from its card at the Workspace level', async ({ page, request }) => {
+test('a Domain takes a comment from its card at the Project level', async ({ page, request }) => {
   await openSchema(page)
-  await page.getByTestId('level-workspace').click()
+  await page.getByTestId('level-project').click()
   const card = page.locator(`.scene-box[data-box-id="domain:${ACTIVE.id}"]`)
   await expect(card).toBeVisible()
   const box = (await card.boundingBox())!

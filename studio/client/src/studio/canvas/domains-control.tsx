@@ -33,7 +33,7 @@ export interface DomainChoice {
   label: string
   /** its Domain id, where the Studio holds its Schema: its icon is read from it */
   domainId?: string
-  /** a Domain of the Workspace, or one outside it the open Domain depends on */
+  /** a Domain of the Project, or one outside it the open Domain depends on */
   place: 'workspace' | 'outside'
   /** whether the open Domain's Classes reach it: drawn by default, listed first */
   reaches: boolean

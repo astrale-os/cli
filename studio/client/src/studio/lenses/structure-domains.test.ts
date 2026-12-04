@@ -258,7 +258,7 @@ describe('Structure with two Domains drawn whole', () => {
 })
 
 describe('Structure with the Kernel drawn whole', () => {
-  test('a Domain outside the Workspace whose Schema is read is an area like any other', () => {
+  test('a Domain outside the Project whose Schema is read is an area like any other', () => {
     const kernel = domainBundle('kernel.astrale.ai', '@kernel', { Identity: nodeClass('Identity') })
     const home = homeBundle()
     home.ir!.classes.member_is = edgeClass('member_is', [

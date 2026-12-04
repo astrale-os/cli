@@ -1,8 +1,8 @@
 /**
- * Shared workspace and persisted-state contracts.
+ * The Project's contracts and its persisted state.
  *
  * This module owns the JSON shapes written below `.domain-studio/`, the machine-side
- * UI state for one scanned workspace, and workspace summaries derived around them.
+ * UI state for one scanned Project folder, and the Domain summaries derived around them.
  * Server stores consume these types; they do not redeclare persisted state.
  */
 

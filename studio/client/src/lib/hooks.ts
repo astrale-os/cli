@@ -66,7 +66,7 @@ export function useProjectDomains() {
 const REPOSITORY_REFRESH_MS = 15_000
 
 /**
- * The Workspace's folder and its git repository. Git changes outside the Studio (a commit, a
+ * The Project's folder and its git repository. Git changes outside the Studio (a commit, a
  * checkout, a new worktree), so it is read again when the window comes back to the front and at
  * a slow beat while it stays there; a change the Studio sees in a Domain's sources reads it too.
  */
@@ -256,7 +256,7 @@ export function useEnv(id: string, env: EnvName) {
   return useQuery({ queryKey: qk.env(id, env), queryFn: () => api.env(id, env) })
 }
 /**
- * A Domain's comments. The Workspace map names no Domain and keeps no comments file: each
+ * A Domain's comments. The Project map names no Domain and keeps no comments file: each
  * of its cards files its threads under the Domain it stands for, so the map's id reads none.
  */
 export function useComments(id?: string) {

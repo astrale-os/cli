@@ -12,7 +12,7 @@ const RECONNECT: StudioEventEffect[] = [
   { type: 'invalidate-installs' },
 ]
 
-test('each event invalidates its own scope: domain, workspace, chats, or all on reconnect', () => {
+test('each event invalidates its own scope: a domain, the Project, chats, or all on reconnect', () => {
   // the repository once, however many Domains
   expect(studioEventEffects({ type: 'hello', domains: ['billing', 'support'] })).toEqual([
     { type: 'invalidate-domain', domainId: 'billing' },

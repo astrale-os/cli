@@ -2,7 +2,7 @@ import { classIcon, defineSchema, nodeClass, valueSchema } from '@astrale-os/sdk
 
 const string = valueSchema<string>()({ type: 'string' })
 
-/** The Crm Domain's Team, as the Ops Domain imports it: a relationship across two Workspace Domains. */
+/** The Crm Domain's Team, as the Ops Domain imports it: a relationship across two Project Domains. */
 export const Team = nodeClass({
   policies: { read: true },
   icon: classIcon.neutral,

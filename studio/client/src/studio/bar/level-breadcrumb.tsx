@@ -1,5 +1,5 @@
 /**
- * The level breadcrumb: where the Studio reads, one meaning per element. Home opens the Workspace
+ * The level breadcrumb: where the Studio reads, one meaning per element. Home opens the Project
  * overview, which names no Domain. The folder crumb names the Project and switches it
  * (`repository/crumbs.tsx`). The Domain crumb switches Domain, read at
  * the same level (at the Data level, on its Datasets page). A Publication's crumb names its origin
@@ -50,12 +50,12 @@ export function LevelBreadcrumb({
   crowding?: Crowding
   onDomainChange: (domainId: string) => void
 }) {
-  const atProject = useUI((s) => s.level === 'workspace')
-  const openWorkspace = useUI((s) => s.openWorkspace)
+  const atProject = useUI((s) => s.level === 'project')
+  const openProject = useUI((s) => s.openProject)
   const home = useProjectView((s) => s.home)
   const setHome = useProjectView((s) => s.setHome)
   const domain = atProject ? undefined : domains.find((candidate) => candidate.id === domainId)
-  // A Publication is no Domain of the Workspace: it has no installs, threads or updates.
+  // A Publication is no Domain of the Project: it has no installs, threads or updates.
   const publication = atProject || !domainId ? undefined : publicationOf(domainId)
   const { data: repository } = useRepository()
   // the tab says what is read and in which Project: several Studios are told apart by it
@@ -74,7 +74,7 @@ export function LevelBreadcrumb({
         current={atProject && !home}
         onOpen={() => {
           setHome(false)
-          openWorkspace()
+          openProject()
         }}
       />
       {repository && (

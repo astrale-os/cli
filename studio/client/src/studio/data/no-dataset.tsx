@@ -1,6 +1,6 @@
 /**
  * A Domain that references no Dataset, said where the reader meets it: its Datasets page says
- * what a Dataset is and where one is declared (`NoDataset`), and, on a Domain of the Workspace,
+ * what a Dataset is and where one is declared (`NoDataset`), and, on a Domain of the Project,
  * offers the one action that hands the agent the request to write one: left unsent in a new chat,
  * for the reader to review. The switch's Data segment carries the same hint, quietly.
  */

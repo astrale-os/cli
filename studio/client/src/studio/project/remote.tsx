@@ -38,7 +38,7 @@ export function RetryButton({
       variant="outline"
       disabled={busy}
       className={className}
-      data-workspace-retry=""
+      data-project-retry=""
       onClick={async () => {
         setBusy(true)
         try {
@@ -164,7 +164,7 @@ export function Reading({
       </div>
     )
   return (
-    <div role="status" aria-live="polite" className="space-y-1.5" data-workspace-reading="">
+    <div role="status" aria-live="polite" className="space-y-1.5" data-project-reading="">
       <p className="text-[13px] text-muted-foreground">
         {children}
         {clock?.elapsed && (

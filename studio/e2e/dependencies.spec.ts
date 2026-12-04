@@ -91,7 +91,7 @@ test('a Domain with nothing installed opens on one Install, and its canvas follo
 
     // the Project says it, once, by the Domain's folder, with one action for all
     await page.goto('/')
-    await page.getByTestId('level-workspace').click()
+    await page.getByTestId('level-project').click()
     const banner = page.getByTestId('install-banner')
     await expect(banner.locator('[data-install-cause="install"]')).toHaveText(
       /notes\s*not installed/,
@@ -119,7 +119,7 @@ test('a Domain with nothing installed opens on one Install, and its canvas follo
     await setup.getByRole('button', { name: 'Try again' }).click()
     await expect(sceneBox(page, 'class.Company')).toBeVisible({ timeout: 60_000 })
     await expect(setup).toHaveCount(0)
-    await page.getByTestId('level-workspace').click()
+    await page.getByTestId('level-project').click()
     await expect(page.getByTestId('install-banner')).toHaveCount(0)
   } finally {
     await reopenFixture(request, project)
@@ -142,7 +142,7 @@ test('a new Domain, no lockfile yet, installs by one click, which writes its loc
 
     // the Project says it quietly, with the one action, which says it writes the lockfile
     await page.goto('/')
-    await page.getByTestId('level-workspace').click()
+    await page.getByTestId('level-project').click()
     const banner = page.getByTestId('install-banner')
     const cause = banner.locator('[data-install-cause="unpinned"]')
     await expect(cause).toHaveText(/notes\s*not installed/)
@@ -171,7 +171,7 @@ test('a new Domain, no lockfile yet, installs by one click, which writes its loc
     await expect(sceneBox(page, 'class.Company')).toBeVisible({ timeout: 60_000 })
     await expect(setup).toHaveCount(0)
     expect(readFileSync(lockfile, 'utf8')).toBe(LOCKFILE)
-    await page.getByTestId('level-workspace').click()
+    await page.getByTestId('level-project').click()
     await expect(page.getByTestId('install-banner')).toHaveCount(0)
   } finally {
     await reopenFixture(request, project)

@@ -1,5 +1,5 @@
 /**
- * The Workspace's folder and its repository, in the words the header's folder crumb and the
+ * The Project's folder and its repository, in the words the header's folder crumb and the
  * Project page read: what branch, how far from its upstream, what differs from `HEAD`, which
  * other working trees exist. Pure: every function takes what the server read and returns words.
  */
@@ -81,7 +81,7 @@ export function trimPath(path: string, max = 36): string {
   return `${head}/${kept.join('/')}`
 }
 
-/** The folder another working tree holds for this Workspace: the same folder under its top. */
+/** The folder another working tree holds for this Project: the same folder under its top. */
 export function folderIn(tree: Pick<Worktree, 'path'>, state: Pick<RepositoryState, 'within'>) {
   return state.within === '' ? tree.path : `${tree.path}/${state.within}`
 }

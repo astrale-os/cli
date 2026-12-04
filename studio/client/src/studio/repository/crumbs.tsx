@@ -25,7 +25,7 @@ export function HomeButton({ current, onOpen }: { current: boolean; onOpen: () =
   return (
     <button
       type="button"
-      data-testid="level-workspace"
+      data-testid="level-project"
       aria-label="Project overview"
       aria-current={current ? 'page' : undefined}
       title="Project overview"

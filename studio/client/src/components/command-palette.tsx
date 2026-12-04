@@ -95,8 +95,8 @@ export interface PaletteDomain {
 }
 
 /**
- * The Domains ⌘K searches: the Workspace's, and first the Publication in view when one is. A
- * Publication is no Domain of the Workspace, but it is the one the page reads.
+ * The Domains ⌘K searches: the Project's, and first the Publication in view when one is. A
+ * Publication is no Domain of the Project, but it is the one the page reads.
  */
 export function paletteDomains(
   workspace: readonly DomainSummary[],
@@ -339,7 +339,7 @@ export function CommandPalette() {
   const selectionDomainId = useUI((s) => s.selectionDomainId)
   const { data: workspace = [] } = useProjectDomains()
   const shownId =
-    level === 'workspace'
+    level === 'project'
       ? undefined
       : shownDomainId({ readerDomainId, selectionDomainId }, workspace)
   const domains = useMemo(() => paletteDomains(workspace, shownId), [workspace, shownId])

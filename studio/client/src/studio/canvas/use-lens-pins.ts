@@ -1,6 +1,6 @@
 /**
  * One lens's arrangement of one canvas, kept in that canvas's layout record under the lens:
- * a Domain's record (by Domain id), the Kernel's, or the Workspace map's (`PROJECT_MAP_ID`).
+ * a Domain's record (by Domain id), the Kernel's, or the Project map's (`PROJECT_MAP_ID`).
  * What the reader placed, which modules they shut and which folds they opened are remembered
  * across reloads and restarts, in every browser that reads the record, and no lens shares
  * another's; so is how the lens draws each other Domain. Auto-arrange forgets the placements

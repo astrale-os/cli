@@ -2,9 +2,9 @@
  * What the Structure canvas can draw of the Domains around the open one, and how a selection
  * reads across them. Pure: every function reads only what it is given.
  *
- * - The Domains offered are every other Domain of the Workspace, then every Domain outside it the
+ * - The Domains offered are every other Domain of the Project, then every Domain outside it the
  *   open Domain depends on or reaches, each in the order of its name.
- * - A Domain is offered whole only when its own Schema can be read: a Workspace Domain, or one
+ * - A Domain is offered whole only when its own Schema can be read: a Project Domain, or one
  *   outside it the Studio holds (the Kernel). The Classes the open Domain imports never stand in
  *   for a whole Domain.
  * - The Domains drawn whole are drawn in the order they are offered, after the open one.
@@ -25,9 +25,9 @@ import { classTarget } from './structure'
 
 /** The Domains whose own Schema the Studio can read, by origin: each one's Domain id. */
 export interface ReadableDomains {
-  /** the Workspace's Domains */
+  /** the Project's Domains */
   readonly workspace: ReadonlyMap<string, string>
-  /** Domains outside the Workspace the Studio holds a Schema of (the Kernel) */
+  /** Domains outside the Project the Studio holds a Schema of (the Kernel) */
   readonly outside: ReadonlyMap<string, string>
 }
 

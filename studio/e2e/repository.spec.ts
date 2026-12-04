@@ -8,11 +8,11 @@ import { expect, FIXTURE_ID, openSchema, PEER_ID, test, type Page } from './test
  * at rest. The fixture stands inside this repository, in `studio/e2e/fixture`.
  */
 
-const home = (page: Page) => page.getByTestId('level-workspace')
+const home = (page: Page) => page.getByTestId('level-project')
 const folderCrumb = (page: Page) => page.getByTestId('folder-crumb')
 const folder = (page: Page) => page.getByTestId('folder-popover')
 /** The overview's Folder section: the folder, and what is checked out there. */
-const checkout = (page: Page) => page.locator('[data-workspace-section="folder"]')
+const checkout = (page: Page) => page.locator('[data-project-section="folder"]')
 
 test('home and the folder each read as themselves, and the overview says what is checked out', async ({
   page,
@@ -128,12 +128,12 @@ test('another folder is opened from the selector: the Studio reads its Domains f
     expect(await domainIds()).toEqual([FIXTURE_ID, PEER_ID].sort())
 
     // a folder chosen in the dialog (stood in for) is opened: one Domain's folder, as a
-    // Workspace of its own
+    // Project of its own
     await page.route('**/api/project/pick', (route) =>
       route.fulfill({ json: { status: 'picked', path: `${here}/peer` } }),
     )
     await folder(page).locator('[data-action="open-folder"]').click()
-    await expect(page).toHaveURL(/\/workspace$/)
+    await expect(page).toHaveURL(/\/project$/)
     await expect.poll(domainIds).toEqual([PEER_ID])
     await expect(home(page)).toHaveAttribute('aria-current', 'page')
     await folderCrumb(page).click()

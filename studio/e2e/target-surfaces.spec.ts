@@ -154,18 +154,18 @@ test('a comment made on each surface is filed where it was made and shown there 
   }
 })
 
-test('a comment made on a Domain card of the Workspace map is filed under that Domain and pinned on its card', async ({
+test('a comment made on a Domain card of the Project map is filed under that Domain and pinned on its card', async ({
   page,
   request,
 }) => {
-  await page.goto('/workspace')
+  await page.goto('/project')
   const crm = sceneBox(page, `domain:${FIXTURE_ID}`)
   await expect(crm).toBeVisible({ timeout: 60_000 })
   await page.keyboard.press('c')
   await crm.locator('.scene-box-header').click()
   const composer = page.getByPlaceholder('Note for the agent…')
   await expect(composer).toBeVisible()
-  await composer.fill('Made on the Workspace map')
+  await composer.fill('Made on the Project map')
   const posted = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&

@@ -38,7 +38,7 @@ export function AsksSection({
       label="Asks for action"
       kind={WORKSPACE_SECTIONS.attention}
       count={asks.length}
-      data-workspace-section="attention"
+      data-project-section="attention"
     >
       <ul className="-mx-1.5 space-y-0.5">
         {asks.map((ask) => (
@@ -66,7 +66,7 @@ function AskRow({
   const several = rest.length > 0
   const domainIds = ask.domains.map((domain) => domain.domainId)
   return (
-    <div data-workspace-ask={ask.key} data-open={open || undefined}>
+    <div data-project-ask={ask.key} data-open={open || undefined}>
       <button
         type="button"
         aria-expanded={open}
@@ -88,14 +88,14 @@ function AskRow({
         <span className="min-w-0 flex-1 truncate font-medium">
           {several ? `${ask.domains.length} Domains` : only?.name}
         </span>
-        <State tone={ask.tone} data-workspace-ask-state={ask.tone} className="max-w-[55%]">
+        <State tone={ask.tone} data-project-ask-state={ask.tone} className="max-w-[55%]">
           {askState(ask)}
         </State>
       </button>
       {open && (
         <div
           id={id}
-          data-workspace-ask-detail=""
+          data-project-ask-detail=""
           className="space-y-2 pb-2.5 pl-[30px] pr-1.5 pt-1 text-[12.5px] leading-relaxed"
         >
           <p>
@@ -139,7 +139,7 @@ function AskedLine({
     <>
       <SelectLine
         onSelect={() => onSelect(domainNodeId(domain.domainId))}
-        data-workspace-ask-domain={domain.domainId}
+        data-project-ask-domain={domain.domainId}
         trailing="→"
       >
         <DomainGlyph origin={domain.origin} className="mr-1.5" />
@@ -156,7 +156,7 @@ function AskedLine({
 /** The registry's or the platform's own words, as they gave them. */
 function Reason({ reason, code }: { reason: string; code?: string }) {
   return (
-    <p data-workspace-ask-reason="" className="break-words text-[12px] text-muted-foreground">
+    <p data-project-ask-reason="" className="break-words text-[12px] text-muted-foreground">
       <span className="text-foreground/80">“{reason}”</span>
       {code && <span className="ml-1.5 font-mono text-[11px]">{code}</span>}
     </p>

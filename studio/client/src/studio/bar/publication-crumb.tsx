@@ -1,7 +1,7 @@
 /**
  * The crumb of a Publication read in Studio: its origin and version, marked read-only. Its menu
  * says what the published bundle declares and the digests that name it, then leads back — to
- * the Workspace, to the Workspace's own copy of the origin, and to each workspace Domain built
+ * the Project, to the Project's own copy of the origin, and to each workspace Domain built
  * against the origin, saying which of them is built against this version.
  */
 
@@ -40,14 +40,14 @@ export function PublicationCrumb({
 }: {
   domainId: string
   publication: PublicationAddress
-  /** the Workspace's Domains */
+  /** the Project's Domains */
   domains: readonly DomainSummary[]
 }) {
   const [open, setOpen] = useState(false)
   const { origin, version } = publication
   const bundle = useQuery(bundleQueryOptions(domainId, BUILD_SOURCE))
   const read = bundle.data as PublishedSchemaBundle | undefined
-  const openWorkspace = useUI((s) => s.openWorkspace)
+  const openProject = useUI((s) => s.openProject)
   const openDomain = useUI((s) => s.openDomain)
   const local = domains.find((domain) => domain.origin === origin && !isReadOnlyDomainId(domain.id))
   return (
@@ -104,7 +104,7 @@ export function PublicationCrumb({
           <Option
             onPick={() => {
               setOpen(false)
-              openWorkspace()
+              openProject()
             }}
           >
             Back to the Project

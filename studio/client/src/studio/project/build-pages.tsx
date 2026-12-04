@@ -50,7 +50,7 @@ export function ProjectPage({
   const asks = asksOf(domains).filter((ask) => ask.key.startsWith('session:'))
   const undrawn = domains.slice(MAP_DOMAIN_BUDGET)
   return (
-    <Page domainId={PROJECT_MAP_ID} data-workspace-page="workspace">
+    <Page domainId={PROJECT_MAP_ID} data-project-page="project">
       <PageHeader
         kicker="Project"
         icon={<Layers />}
@@ -72,7 +72,7 @@ export function ProjectPage({
       {asks.length > 0 && <AsksSection asks={asks} onSelect={onSelect} onReadAgain={onReadAgain} />}
 
       {repository && (
-        <Section label="Folder" kind={WORKSPACE_SECTIONS.folder} data-workspace-section="folder">
+        <Section label="Folder" kind={WORKSPACE_SECTIONS.folder} data-project-section="folder">
           <RepositoryFacts repository={repository} />
         </Section>
       )}
@@ -127,7 +127,7 @@ export function DraftPage({
   return (
     <Page
       domainId={id}
-      data-workspace-page="domain"
+      data-project-page="domain"
       data-domain-name={domainName(origin)}
       data-draft={draft.kind}
     >
@@ -152,7 +152,7 @@ export function DraftPage({
               : `${capital(counted(draft.rows.length, 'change'))} since ${draft.published}`
           }
           kind={WORKSPACE_SECTIONS.changes}
-          data-workspace-section="changes"
+          data-project-section="changes"
         >
           <DraftChanges domainId={id} draft={draft} />
         </Section>
@@ -221,7 +221,7 @@ export function OutsidePage({
     valueOf(domain.local)?.dependencies.some((dependency) => dependency.origin === origin),
   )
   return (
-    <Page domainId={PROJECT_MAP_ID} data-workspace-page="origin">
+    <Page domainId={PROJECT_MAP_ID} data-project-page="origin">
       <PageHeader
         kicker="Outside this Project"
         icon={<DomainGlyph origin={origin} outside />}
@@ -302,7 +302,7 @@ export function DependencyLinePage({
     { origin, id: target ? domainNodeId(target.summary.id) : originNodeId(origin) },
   ]
   return (
-    <Page domainId={domain.summary.id} data-workspace-page="dependency">
+    <Page domainId={domain.summary.id} data-project-page="dependency">
       <PageHeader kicker="Dependency" name={`${domainName(home)} uses ${domainName(origin)}`} />
       {judged && verdict.breaks && (
         <div className="space-y-1.5">

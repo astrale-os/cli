@@ -201,8 +201,8 @@ export function ChangeLine({
 }
 
 /**
- * The Workspace pages' sections, each marked by what it lists in the hue the map gives that: the
- * Domains a Domain card's glyph, in the Workspace's tone or muted outside it; the dependencies a
+ * The Project pages' sections, each marked by what it lists in the hue the map gives that: the
+ * Domains a Domain card's glyph, in the Project's tone or muted outside it; the dependencies a
  * link's glyph; a Publication a package. A section whose hue is a judgement takes it from the
  * judgement (`toned`): a standing its badge's, the changes their highest bump's, links their
  * verdicts'.

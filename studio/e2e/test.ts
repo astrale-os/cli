@@ -65,7 +65,7 @@ export async function dockWorkPanel(
   })
 }
 
-/** Where a map's arrangement is kept: a Domain's, or the Workspace map's. */
+/** Where a map's arrangement is kept: a Domain's, or the Project map's. */
 export const layoutRoute = (mapId: string): string =>
   mapId === PROJECT_MAP_ID
     ? '/api/project/layout'
@@ -83,7 +83,7 @@ export async function resetLayout(request: APIRequestContext, mapId: string): Pr
 const REFUSED = /content security policy|securitypolicyviolation/iu
 
 /**
- * Workspace UI state and each map's arrangement are machine-side and intentionally survive
+ * Project UI state and each map's arrangement are machine-side and intentionally survive
  * browser contexts. Reset them before every scenario so a dock move, a dragged card or a
  * collapsed module cannot leak into the next.
  *

@@ -3,7 +3,7 @@
  * Domain references, each as a card that says what it is, where its module is, what it holds and
  * how it stands against the Schema — admitted, admitted against another revision, or not read and
  * why — and opens it. A Domain that references none is told what a Dataset is, where one is
- * declared, and, when it is the Workspace's to write, can hand the agent the request to write one.
+ * declared, and, when it is the Project's to write, can hand the agent the request to write one.
  */
 
 import type {

@@ -1,5 +1,5 @@
 /**
- * A domain begins as a conversation: the Workspace page's "New domain" opens the
+ * A domain begins as a conversation: the Project page's "New domain" opens the
  * agent's own composer, centred over the studio, with the name written above it
  * like a title.
  *
@@ -11,12 +11,12 @@ import { expect, test, type Page } from './test'
 
 const card = (page: Page) => page.getByTestId('new-domain')
 
-/** The Workspace level offers it: the level that lists the Domains is where one begins. */
+/** The Project level offers it: the level that lists the Domains is where one begins. */
 async function open(page: Page): Promise<void> {
   await page.goto('/')
   await expect(page.getByTestId('agent-dock')).toBeVisible()
-  await page.getByTestId('level-workspace').click()
-  await expect(page.getByTestId('workspace-level')).toBeVisible()
+  await page.getByTestId('level-project').click()
+  await expect(page.getByTestId('project-level')).toBeVisible()
   await page.getByRole('button', { name: 'New domain' }).click()
   await expect(card(page)).toBeVisible()
 }

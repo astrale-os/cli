@@ -1,5 +1,5 @@
 /**
- * The Project level (the `workspace` level in code), in its two modes. Build reads the folder: the
+ * The Project level, in its two modes. Build reads the folder: the
  * Project's Domains and what each Draft changes since its published version. Live reads one
  * instance: what is installed there, with its data.
  *
@@ -100,7 +100,7 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
 
   // A selection an address named is checked once the map draws everything it can, every Domain's
   // sources read and, in Live, what the instance runs: one it does not draw lands on its Domain,
-  // else on nothing, and is said once. While the Workspace's own reads fail, nothing can tell, and
+  // else on nothing, and is said once. While the Project's own reads fail, nothing can tell, and
   // the selection stays as named.
   const arrived = useMapView((state) => state.arrived)
   const mapRead =
@@ -126,7 +126,7 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
       useMapView.getState().select(nearest)
       reportMissing(
         `The Project map draws no ${what}: ${nearest ? `${originOf(nearest.slice('domain:'.length))} is selected instead` : 'nothing is selected'}.`,
-        { level: 'workspace' },
+        { level: 'project' },
       )
     }
     useMapView.getState().settleArrival()
@@ -286,7 +286,7 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
     <DomainIcons value={icons}>
       <div
         className="flex h-full flex-col"
-        data-testid="workspace-level"
+        data-testid="project-level"
         data-mode={inLive ? 'live' : 'build'}
       >
         {!inLive && <InstallBanner />}

@@ -47,7 +47,7 @@ export function InstancePage({
   const missing = domains.filter((domain) => !runs.has(originOf(domain)))
   const url = instancePageUrl(info?.url)
   return (
-    <Page domainId={PROJECT_MAP_ID} data-workspace-page="instance">
+    <Page domainId={PROJECT_MAP_ID} data-project-page="instance">
       <PageHeader kicker="Instance" icon={<Server className="text-success" />} name={name}>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -97,7 +97,7 @@ export function InstancePage({
             label="Installed"
             kind={WORKSPACE_SECTIONS.domains}
             count={ours.length}
-            data-workspace-section="installed"
+            data-project-section="installed"
           >
             {ours.length === 0 ? (
               <p className="text-[13px] text-muted-foreground">No Domain of this Project.</p>
@@ -118,7 +118,7 @@ export function InstancePage({
               label="Not installed"
               kind={WORKSPACE_SECTIONS.domains}
               count={missing.length}
-              data-workspace-section="not-installed"
+              data-project-section="not-installed"
             >
               <div>
                 {missing.map((domain) => (
@@ -137,7 +137,7 @@ export function InstancePage({
               label="Outside this Project"
               kind={WORKSPACE_SECTIONS.others}
               count={others.length}
-              data-workspace-section="others"
+              data-project-section="others"
             >
               <Fold
                 rows
@@ -229,14 +229,14 @@ export function InstalledPage({
   )
   if (installed.status !== 'ready')
     return (
-      <Page domainId={id} data-workspace-page="domain">
+      <Page domainId={id} data-project-page="domain">
         {header()}
         {installed.status === 'reading' && <Skeleton className="h-4 w-40" />}
       </Page>
     )
   if (!there)
     return (
-      <Page domainId={id} data-workspace-page="domain" data-installed="no">
+      <Page domainId={id} data-project-page="domain" data-installed="no">
         {header({ label: `not installed on ${name}`, tone: 'muted' })}
         <div>
           <Button size="sm" variant="outline" onClick={onBuild}>
@@ -247,7 +247,7 @@ export function InstalledPage({
       </Page>
     )
   return (
-    <Page domainId={id} data-workspace-page="domain" data-installed="yes">
+    <Page domainId={id} data-project-page="domain" data-installed="yes">
       {header({ label: `installed on ${name}`, tone: 'success', dot: true }, there.version)}
       <Button
         size="sm"

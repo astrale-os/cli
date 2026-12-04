@@ -1,5 +1,5 @@
 /**
- * Answers shaped like the Studio server's, trimmed from what it answered for this Workspace:
+ * Answers shaped like the Studio server's, trimmed from what it answered for this Project:
  * Issues 0.8.8 behind 0.9.1 with an accepted, empty change report; Admin never published, its
  * change report failed; Admin against Shell 0.1.0 and 0.1.1 incompatible; Kernel not found.
  */
@@ -428,7 +428,7 @@ const ADMIN_FAILED_REPORT = failure(
   'Project definition may contain only domain, environments, entrypoints, and tests.',
 )
 
-/** Issues as the Workspace reads it: behind 0.9.1, accepted, no changes, Shell holding. */
+/** Issues as the Project reads it: behind 0.9.1, accepted, no changes, Shell holding. */
 export function issuesFacts(overrides: Partial<DomainFacts> = {}): DomainFacts {
   return {
     summary: summary('issues', 'issues.astrale.ai'),
@@ -446,7 +446,7 @@ export function issuesFacts(overrides: Partial<DomainFacts> = {}): DomainFacts {
   }
 }
 
-/** Admin as the Workspace reads it: never published, its change report failed, Shell 0.1.x breaking. */
+/** Admin as the Project reads it: never published, its change report failed, Shell 0.1.x breaking. */
 export function adminFacts(overrides: Partial<DomainFacts> = {}): DomainFacts {
   return {
     summary: summary('admin', 'admin.astrale.ai'),

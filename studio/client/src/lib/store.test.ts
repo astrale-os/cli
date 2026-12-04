@@ -144,8 +144,8 @@ test('the Project level names no Domain, and every way into a level reads one ag
     ['setLens', () => ui().setLens('structure')],
   ]
   for (const [name, enter] of entries) {
-    ui().openWorkspace()
-    expect(ui().level).toBe('workspace')
+    ui().openProject()
+    expect(ui().level).toBe('project')
     // the Domain read before stays: opening it again lands where it was left
     expect(ui().readerDomainId).toBe('issues')
     enter()
@@ -153,7 +153,7 @@ test('the Project level names no Domain, and every way into a level reads one ag
   }
 
   // the level is not persisted: opening the Studio lands on a Domain
-  ui().openWorkspace()
+  ui().openProject()
   expect(Object.keys(uiProjectSnapshot())).not.toContain('level')
   ui().openSchema()
 })
@@ -163,7 +163,7 @@ test('opening a Domain from the Project level keeps its selection, and drops ano
   ui().setReaderDomain('issues')
   ui().selectClass('class.Issue', 'issues')
   ui().openDataLevel('./tests/datasets/triage.ts')
-  ui().openWorkspace()
+  ui().openProject()
   ui().openDomain('issues')
   expect(ui()).toMatchObject({
     level: 'domain',
@@ -174,7 +174,7 @@ test('opening a Domain from the Project level keeps its selection, and drops ano
     dataset: './tests/datasets/triage.ts',
   })
 
-  ui().openWorkspace()
+  ui().openProject()
   ui().openDomain('admin')
   expect(ui()).toMatchObject({
     readerDomainId: 'admin',
@@ -185,14 +185,14 @@ test('opening a Domain from the Project level keeps its selection, and drops ano
   })
 })
 
-test("the Domain shown is one there is to read: the Workspace's, or a Publication", () => {
+test("the Domain shown is one there is to read: the Project's, or a Publication", () => {
   const domains = [{ id: 'issues' }, { id: 'admin' }]
   const publication = publishedDomainId('issues.astrale.ai', '0.9.0')
   expect(shownDomainId({ readerDomainId: 'admin', selectionDomainId: 'issues' }, domains)).toBe(
     'admin',
   )
   expect(shownDomainId({ readerDomainId: publication }, domains)).toBe(publication)
-  // a Domain the Workspace no longer holds falls to the selection's, then to the first
+  // a Domain the Project no longer holds falls to the selection's, then to the first
   expect(shownDomainId({ readerDomainId: 'gone', selectionDomainId: 'admin' }, domains)).toBe(
     'admin',
   )

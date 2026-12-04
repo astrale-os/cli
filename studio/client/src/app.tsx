@@ -94,7 +94,7 @@ function ProjectRouter(props: ProjectLevelProps) {
       }
     >
       <LazyProjectLevel {...props} />
-      <OnScreen place={{ level: 'workspace' }} />
+      <OnScreen place={{ level: 'project' }} />
     </Suspense>
   )
 }
@@ -248,7 +248,7 @@ function PublicationRouter({
   lens: LensId
 }) {
   const queryClient = useQueryClient()
-  const openWorkspace = useUI((s) => s.openWorkspace)
+  const openProject = useUI((s) => s.openProject)
   const bundle = useQuery(bundleQueryOptions(domainId, BUILD_SOURCE))
   const what = `${publication.origin} ${publication.version}`
   if (bundle.isPending)
@@ -284,7 +284,7 @@ function PublicationRouter({
           />
           <button
             type="button"
-            onClick={openWorkspace}
+            onClick={openProject}
             className="text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             Back to the Project
@@ -392,7 +392,7 @@ export function App() {
   const { data: domains } = useProjectDomains()
   const projectUiReady = useProjectUiSync()
   const level = useUI((s) => s.level)
-  const atHome = useProjectView((s) => s.home) && level === 'workspace'
+  const atHome = useProjectView((s) => s.home) && level === 'project'
   const live = useProjectView((s) => s.mode === 'live')
   const sectionDomainId = useUI((s) => s.readerDomainId)
   const selectionDomainId = useUI((s) => s.selectionDomainId)
@@ -423,7 +423,7 @@ export function App() {
     domains ?? [],
   )
   const publication =
-    level !== 'workspace' && scopedDomainId ? publicationOf(scopedDomainId) : undefined
+    level !== 'project' && scopedDomainId ? publicationOf(scopedDomainId) : undefined
   const arrived = useAddress({ ready: projectUiReady, domains })
   const openPublished = useCallback(
     (origin: string, version: string) => openDomain(publishedDomainId(origin, version)),
@@ -459,7 +459,7 @@ export function App() {
 
   // the Projects home is left by reading anything of a Project
   useEffect(() => {
-    if (level !== 'workspace') useProjectView.getState().setHome(false)
+    if (level !== 'project') useProjectView.getState().setHome(false)
   }, [level])
 
   useStudioEventSync()
@@ -488,10 +488,10 @@ export function App() {
         e.preventDefault()
         toggleAskMode()
       } else if (key === LIVE_SHORTCUT) {
-        if (ui.level === 'workspace' && useProjectView.getState().home) return
+        if (ui.level === 'project' && useProjectView.getState().home) return
         e.preventDefault()
         toggleLive()
-      } else if (tab && ui.level !== 'workspace') {
+      } else if (tab && ui.level !== 'project') {
         // a digit reads one tab of the Domain shown: a Live one only in Live, never on a Publication
         e.preventDefault()
         if (isLensId(tab.id)) setLens(tab.id)
@@ -543,7 +543,7 @@ export function App() {
 
           {/* what you ask — of a Schema through its lenses, of a dataset through the Data
               level's tabs: the Project level has neither */}
-          {level !== 'workspace' && (
+          {level !== 'project' && (
             <DomainTabs
               active={level === 'data' ? dataTab : lens}
               live={live}
@@ -566,8 +566,8 @@ export function App() {
             {!atHome && updatesDomain && (
               <UpdatesBadge domainId={updatesDomain.id} domainPath={updatesDomain.path} />
             )}
-            {level === 'workspace' && !atHome && <ProjectActions />}
-            {level !== 'workspace' && scopedDomainId && (
+            {level === 'project' && !atHome && <ProjectActions />}
+            {level !== 'project' && scopedDomainId && (
               <>
                 <InstanceSelector fold />
                 <LiveButton fold />
@@ -605,7 +605,7 @@ export function App() {
               <>
                 <span className={cn('mx-1 h-4 w-px bg-border', ACTIONS_RULE[crowd])} />
                 <span data-tour="agent" className="contents">
-                  <AgentSubmitButton fold={level !== 'workspace'} />
+                  <AgentSubmitButton fold={level !== 'project'} />
                 </span>
               </>
             )}
@@ -624,7 +624,7 @@ export function App() {
           <main className="relative min-h-0 flex-1 overflow-hidden">
             {atHome ? (
               <ProjectsHome />
-            ) : level === 'workspace' ? (
+            ) : level === 'project' ? (
               <ProjectRouter onOpenDomain={openDomain} onOpenPublished={openPublished} />
             ) : publication && scopedDomainId ? (
               level === 'data' ? (
@@ -676,7 +676,7 @@ export function App() {
   )
 }
 
-/** A Domain's origin, as the bar and its levels name it; its id when the Workspace lists none. */
+/** A Domain's origin, as the bar and its levels name it; its id when the Project lists none. */
 function originOf(domains: readonly DomainSummary[], domainId: string): string {
   return domains.find((domain) => domain.id === domainId)?.origin ?? domainId
 }

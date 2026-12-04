@@ -52,7 +52,7 @@ interface Current {
 /** The Projects home of a Studio with a Project open. */
 export function ProjectsHome() {
   const { data: repository } = useRepository()
-  useOnScreen({ level: 'workspace' })
+  useOnScreen({ level: 'project' })
   return repository ? <OpenHome key={repository.root} repository={repository} /> : null
 }
 

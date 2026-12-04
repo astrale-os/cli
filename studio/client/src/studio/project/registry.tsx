@@ -57,7 +57,7 @@ export function RegistrySection({ projectOrigins, onOpenPublished }: RegistrySec
             ? statusWords(answer)
             : undefined
       }
-      data-workspace-section="registry"
+      data-project-section="registry"
     >
       <FactView
         fact={fact}

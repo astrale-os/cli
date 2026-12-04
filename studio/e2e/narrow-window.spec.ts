@@ -85,7 +85,7 @@ test.describe('at 800 × 600', () => {
     // every crumb and every lens is on screen, and a lens still switches: the lens in use by
     // its name, the others by their glyph (their names stay their accessible names)
     // home is its symbol; the folder and the Domain keep a few letters of their names
-    await readable(page, page.getByTestId('level-workspace'), GLYPH)
+    await readable(page, page.getByTestId('level-project'), GLYPH)
     // the folder crumb waits for the repository read, a few git commands, slow under load
     await expect(page.getByTestId('folder-crumb')).toBeVisible({ timeout: 30_000 })
     await named(page, page.getByTestId('folder-crumb'))
@@ -161,13 +161,11 @@ test.describe('at 800 × 600', () => {
     await restsBesidePanel(page, sceneBox(page, 'class.Team'))
   })
 
-  test('the Workspace level keeps its canvas toolbar clear of the panel opener', async ({
-    page,
-  }) => {
+  test('the Project level keeps its canvas toolbar clear of the panel opener', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByTestId('schema-level')).toBeVisible()
-    await page.getByTestId('level-workspace').click()
-    await expect(page.getByTestId('workspace-level')).toBeVisible()
+    await page.getByTestId('level-project').click()
+    await expect(page.getByTestId('project-level')).toBeVisible()
     const opener = page.getByRole('button', { name: 'Project panel' })
     const panel = page.getByTestId('detail-panel')
     await expect(opener.or(panel)).toBeVisible()

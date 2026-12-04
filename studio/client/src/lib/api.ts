@@ -158,7 +158,7 @@ const post = <T>(p: string, body: unknown) =>
 
 const d = (id: string) => `/api/domain/${encodeURIComponent(id)}`
 
-/** Where a layout record is kept: a Domain's own, or the Workspace map's, which names none. */
+/** Where a layout record is kept: a Domain's own, or the Project map's, which names none. */
 const layoutPath = (id: string) =>
   id === PROJECT_MAP_ID ? '/api/project/layout' : `${d(id)}/layout`
 
@@ -202,9 +202,9 @@ export const api = {
       '/api/project/create',
       { name },
     ),
-  /** The Workspace's folder and the git repository it stands in. */
+  /** The Project's folder and the git repository it stands in. */
   repository: () => get<WorkspaceRepository>('/api/project/repository'),
-  /** Makes the Workspace's folder a repository; refused where one already holds it. */
+  /** Makes the Project's folder a repository; refused where one already holds it. */
   initRepository: () => post<RepositoryInit>('/api/project/repository', { action: 'init' }),
   /** This launch: its contract, and the Project open now, if any. */
   launch: () => get<LaunchState>('/api/launch'),
@@ -437,7 +437,7 @@ export const api = {
   },
   docContent: (id: string, docId: string) => fetch(docRawPath(id, docId)).then((r) => r.text()),
 
-  /** The layout record of a Domain, or of the Workspace map (`PROJECT_MAP_ID`). */
+  /** The layout record of a Domain, or of the Project map (`PROJECT_MAP_ID`). */
   layout: (id: string) => get<LayoutState>(layoutPath(id)),
   /** Merges positions into one lens's arrangement. */
   setLensLayout: (id: string, lens: string, positions: Record<string, NodePosition>) =>

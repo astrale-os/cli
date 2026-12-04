@@ -27,7 +27,7 @@ export function FolderMenu({
   repository: WorkspaceRepository
   onClose: () => void
 }) {
-  const openWorkspace = useUI((state) => state.openWorkspace)
+  const openProject = useUI((state) => state.openProject)
   const setHome = useProjectView((state) => state.setHome)
   const actions = useFolderActions(repository)
   // read when the menu opens: what was read lately changes only by opening folders
@@ -56,7 +56,7 @@ export function FolderMenu({
           data-action="all-projects"
           onClick={() => {
             onClose()
-            openWorkspace()
+            openProject()
             setHome(true)
           }}
           className={ITEM}

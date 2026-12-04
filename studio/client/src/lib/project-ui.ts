@@ -17,7 +17,7 @@ function snapshot(): ProjectUiUpdate {
 }
 
 /**
- * Hydrate the UI store from the workspace's machine-side file, then keep its persistent
+ * Hydrate the UI store from the Project's machine-side file, then keep its persistent
  * projection in that file. A brief debounce coalesces a panel resize without delaying ordinary
  * navigation noticeably.
  */

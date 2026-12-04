@@ -20,7 +20,7 @@ import {
 
 /**
  * A Publication opens read-only at the Schema level, on the canvas and lenses of any Domain. The
- * fixture's Crm depends on Payments, which the Workspace does not hold; the stubbed registry
+ * fixture's Crm depends on Payments, which the Project does not hold; the stubbed registry
  * (`registry.ts`) lists three Publications of it, newest first: 1.2.0 adds a Refund Class, 1.1.0
  * is the Schema Crm is built against, 1.0.0 predates Payouts. Each holds the fixture's own
  * Classes, encoded by its SDK, so the Studio decodes and admits it as any bundle the registry
@@ -55,14 +55,14 @@ test.afterEach(async ({ request }) => clearRegistry(request, SERVED_ORIGINS))
 
 const crumb = (page: Page) => page.getByTestId('level-domain')
 const schemaLevel = (page: Page) => page.getByTestId('schema-level')
-const outsidePage = (page: Page) => page.locator('[data-workspace-page="origin"]')
+const outsidePage = (page: Page) => page.locator('[data-project-page="origin"]')
 
 test('the outside Domain a dependency names opens at its newest Publication, read-only', async ({
   page,
 }) => {
   // the map's line from Crm to Payments names both ends; Payments is outside the Project
-  await page.goto(`/workspace?domain=${encodeURIComponent(FIXTURE_ID)}&dependency=payments`)
-  const line = page.locator('[data-workspace-page="dependency"]')
+  await page.goto(`/project?domain=${encodeURIComponent(FIXTURE_ID)}&dependency=payments`)
+  const line = page.locator('[data-project-page="dependency"]')
   await expect(line).toContainText('CRM uses Payments')
   await line.getByRole('button', { name: 'Payments' }).click()
   await expect(outsidePage(page)).toContainText('Outside this Project')
@@ -226,7 +226,7 @@ test('a Publication writes nothing into any Domain folder: its arrangement is ke
 }) => {
   const id = publishedDomainId(PAYMENTS, '1.1.0')
   await resetLayout(request, id)
-  // the Workspace's own Domains are read first, so what reading them keeps is already written
+  // the Project's own Domains are read first, so what reading them keeps is already written
   for (const domain of [FIXTURE_ID, PEER_ID])
     expect((await request.get(`/api/domain/${encodeURIComponent(domain)}/bundle`)).ok()).toBe(true)
   const before = await domainFiles(FIXTURE)
@@ -310,7 +310,7 @@ test('each registry failure reads as itself, and a read again opens the Publicat
     await expect(failure.locator(`[data-remote-status="${status}"]`)).toContainText(
       `${headline} ${origin} ${version}.`,
     )
-    // the bar still names it, read-only, and the Workspace is one step away
+    // the bar still names it, read-only, and the Project is one step away
     await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${origin}@${version}`)
     await expect(failure.getByRole('button', { name: 'Back to the Project' })).toBeVisible()
     await expect(sceneCanvas(page)).toHaveCount(0)
@@ -324,7 +324,7 @@ test('each registry failure reads as itself, and a read again opens the Publicat
   const offline = page.locator('[data-publication-status="offline"]')
   await expect(offline).toContainText('Down for now.')
   await serveRegistry(request, { [RETRIED]: PUBLICATIONS })
-  await offline.locator('[data-workspace-retry]').click()
+  await offline.locator('[data-project-retry]').click()
   await expect(sceneBox(page, 'class.PaymentProcessor')).toBeVisible({ timeout: 60_000 })
   // 1.0.0 predates Payouts
   await expect(sceneBox(page, 'class.Payout')).toHaveCount(0)
