@@ -1,5 +1,6 @@
 import {
   FIXTURE_ID,
+  clippedText,
   expect,
   indexRail,
   indexRow,
@@ -418,6 +419,8 @@ test('zoomed out, each row is a mark: hollow where nothing is written (U3b)', as
       .locator('[data-rule-id][data-unwritten] .scene-rule-glance')
       .first(),
   ).toBeVisible()
+  // a mark's words keep the tails of their letters
+  expect(await clippedText(sceneCanvas(page).locator('.scene-glance-words'))).toEqual([])
 })
 
 test('a rule’s walk stands on the stage under the canvas: numbered steps, the same numbers on its Figure and on the map (E)', async ({
