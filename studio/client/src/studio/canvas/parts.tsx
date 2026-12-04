@@ -42,6 +42,7 @@ import {
   badgeWidth,
   type BoxModel,
   CARD,
+  countFigure,
   namesIn,
   PILL,
   type PlacedRule,
@@ -214,17 +215,17 @@ export const BoxView = memo(function BoxView({
             {model.counts.slice(0, header.counts).map((count) => (
               <span
                 key={count.label}
-                title={`${count.value} ${count.label}`}
+                title={`${countFigure(count.value)} ${count.label}`}
                 className="scene-box-count"
               >
                 {count.label === 'relationships' || count.label === 'links inside' ? (
                   <Spline className="size-(--card-count-icon)" />
-                ) : count.label === 'nodes' ? (
+                ) : count.label.toLowerCase() === 'nodes' || count.label === 'Node' ? (
                   <BoxIcon className="size-(--card-count-icon)" />
                 ) : (
                   <span className="scene-box-count-dot" />
                 )}
-                {count.value}
+                {countFigure(count.value)}
               </span>
             ))}
           </span>
@@ -589,7 +590,7 @@ function Signs({ signs }: { signs: readonly SceneSign[] }) {
 
 /** A count's room on a card's header line: its icon, its figure, and the gap before it. */
 const countWidth = (count: BoxModel['counts'][number]) =>
-  CARD.countGap + CARD.countIcon + 3 + measureText(String(count.value), 'count')
+  CARD.countGap + CARD.countIcon + 3 + measureText(countFigure(count.value), 'count')
 
 /**
  * A card's header at the map's reading scale (`readingScale`, `FAR_ZOOM` from afar): its icon,

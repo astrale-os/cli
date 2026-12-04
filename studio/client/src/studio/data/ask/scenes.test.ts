@@ -17,12 +17,11 @@ describe('the dataset measured, on the map', () => {
   const node = (id: string) => scene.nodes.find((one) => one.id === id)!
   const link = (id: string) => scene.links.find((one) => one.id === id)!
 
-  test('every Class says how many Nodes it holds, and none of the dataset is drawn Node by Node', () => {
+  test('every Class says how many Nodes it holds, once, and none of the dataset is drawn Node by Node', () => {
     expect(scene.nodes.map((one) => one.kind).every((kind) => kind !== 'node')).toBe(true)
-    expect(node('class.Ticket').badges).toEqual([
-      expect.objectContaining({ label: '5 Nodes', tone: 'node' }),
-    ])
+    // the count is the card head's: no badge says it again
     expect(node('class.Ticket').counts).toEqual([{ label: 'Nodes', value: 5 }])
+    expect(node('class.Ticket').badges).toEqual([])
     expect(node('class.Ticket').rows).toBeUndefined()
   })
 
@@ -47,6 +46,7 @@ describe('the dataset measured, on the map', () => {
     const label = broken.nodes.find((one) => one.id === 'class.Label')!
     expect(label.absent).toBe(true)
     expect(label.badges?.[0]?.label).toBe('no Node')
+    expect(label.counts).toEqual([])
     expect(broken.links.find((one) => one.id === 'class.desk_holds_ticket')!.tone).toBe('warning')
     expect(broken.links.find((one) => one.id === 'class.ticket_carries_label')!.dashed).toBe(true)
   })

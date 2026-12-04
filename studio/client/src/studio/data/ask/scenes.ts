@@ -103,19 +103,29 @@ function measuredNode(
       ],
       absent: true,
     }
+  // The count is said once, in the card's head; a badge only for what it does not say.
+  if (nodes === 0)
+    return {
+      ...rest,
+      counts: [],
+      badges: [
+        { label: 'no Node', tone: 'muted', title: `${holder} holds no Node of this Class.` },
+      ],
+      absent: true,
+    }
   return {
     ...rest,
     counts: [{ label: nodes === 1 ? 'Node' : 'Nodes', value: nodes }],
-    badges: [
-      nodes === 0
-        ? { label: 'no Node', tone: 'muted', title: `${holder} holds no Node of this Class.` }
-        : {
-            label: `${counted(nodes)} ${nodes === 1 ? 'Node' : 'Nodes'}${as}`,
-            tone: 'node',
-            title: `${holder} holds ${counted(nodes)} of this Class${as}.`,
-          },
-    ],
-    ...(nodes === 0 ? { absent: true as const } : {}),
+    badges:
+      through.length > 0
+        ? [
+            {
+              label: `as ${through.join(', ')}`,
+              tone: 'node',
+              title: `${holder} holds ${counted(nodes)} of this Class${as}.`,
+            },
+          ]
+        : [],
   }
 }
 

@@ -442,10 +442,13 @@ function labelEnd(title: string, sublabel: string | undefined, measure: TextMeas
   return end
 }
 
+/** A count as every card writes it: `1,274`, never `1274`. */
+export const countFigure = (value: number): string => value.toLocaleString('en-US')
+
 function countsWidth(counts: { value: number }[], measure: TextMeasure): number {
   return counts.reduce(
     (total, count) =>
-      total + CARD.countGap + CARD.countIcon + 3 + measure(String(count.value), 'count'),
+      total + CARD.countGap + CARD.countIcon + 3 + measure(countFigure(count.value), 'count'),
     0,
   )
 }

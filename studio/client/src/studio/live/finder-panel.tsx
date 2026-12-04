@@ -37,16 +37,7 @@ import {
   useFinder,
 } from '@astrale-os/ui/finder'
 import { formatFinderCount, formatFinderValue, initialsOf } from '@astrale-os/ui/finder'
-import {
-  ArrowDown,
-  ArrowUp,
-  Box,
-  ChevronRight,
-  Columns3,
-  ListFilter,
-  Waypoints,
-  X,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, Box, ChevronRight, ListFilter, Waypoints, X } from 'lucide-react'
 import {
   createContext,
   type CSSProperties,
@@ -63,11 +54,10 @@ import { cn } from '@/lib/utils'
 
 import { useLiveInstance } from '../project/use-project'
 import { type AroundNode, LiveGraphMode, showOnGraph } from './live-graph'
+import { type QueryMode, QueryModeProvider, QueryModeSlot, QueryModeSwitch } from './query-mode'
 import { liveSourcesOf } from './sources'
 
 const noop = () => {}
-
-type QueryMode = 'graph' | 'finder'
 
 const MODE_KEY = 'astrale-studio.live-query-mode'
 
@@ -79,11 +69,6 @@ function rememberedMode(): QueryMode {
     return 'graph'
   }
 }
-
-const MODES = [
-  { value: 'graph', label: 'Graph', icon: Waypoints },
-  { value: 'finder', label: 'Finder', icon: Columns3 },
-] as const
 
 /**
  * Live's Query tab, on the instance Live is on, in two modes: the Domain's Queries run and drawn
@@ -104,47 +89,22 @@ export function LiveQuery({ domainId, origin }: { domainId: string; origin: stri
   if (!name) return <Note>Choose an instance for Live.</Note>
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="live-query" data-mode={mode}>
-      <div className="flex h-10 shrink-0 items-center border-b px-2">
-        <div
-          role="radiogroup"
-          aria-label="How Query reads the instance"
-          className="inline-flex gap-0.5 rounded-md bg-muted/45 p-0.5"
-        >
-          {MODES.map(({ value, label, icon: Icon }) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={mode === value}
-              data-live-mode={value}
-              onClick={() => choose(value)}
-              className={cn(
-                'inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-                mode === value
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <Icon className="h-3.5 w-3.5" aria-hidden />
-              {label}
-            </button>
-          ))}
+      <QueryModeProvider value={<QueryModeSwitch mode={mode} onChoose={choose} />}>
+        <div className="min-h-0 flex-1">
+          {mode === 'graph' ? (
+            <LiveGraphMode domainId={domainId} origin={origin} instance={name} />
+          ) : (
+            <LiveFinder
+              instance={name}
+              origin={origin}
+              onShow={(node) => {
+                showOnGraph(domainId, name, node)
+                choose('graph')
+              }}
+            />
+          )}
         </div>
-      </div>
-      <div className="min-h-0 flex-1">
-        {mode === 'graph' ? (
-          <LiveGraphMode domainId={domainId} origin={origin} instance={name} />
-        ) : (
-          <LiveFinder
-            instance={name}
-            origin={origin}
-            onShow={(node) => {
-              showOnGraph(domainId, name, node)
-              choose('graph')
-            }}
-          />
-        )}
-      </div>
+      </QueryModeProvider>
     </div>
   )
 }
@@ -289,6 +249,7 @@ function Bar() {
           {finder.filtersOpen ? 'Add rule' : 'Filter'}
         </FinderAddRule>
       )}
+      <QueryModeSlot />
     </div>
   )
 }
