@@ -534,11 +534,7 @@ function ConstraintPage({
         icon={<ConstraintMark />}
         domainId={bundle.domainId}
         anchor={id}
-      >
-        <Meta>
-          {sites.length} {sites.length === 1 ? 'place' : 'places'}
-        </Meta>
-      </Title>
+      />
       <Section label="Sits on" count={sites.length}>
         {sites.length === 0 ? (
           <Empty>No declaration of this Schema has this form.</Empty>

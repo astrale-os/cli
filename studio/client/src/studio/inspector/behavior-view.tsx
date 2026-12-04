@@ -528,6 +528,13 @@ export function FunctionFacts({
         : behavior.implemented === false
           ? 'A stub: its handler is still todo().'
           : undefined
+  // the title's kicker already says what it runs as: the handler's own word only when it differs,
+  // or when no file follows to fill the row
+  const flavor =
+    behavior.flavor !== undefined &&
+    (behavior.flavor !== behavior.runsAs || behavior.source === undefined)
+      ? opening(withArticle(behavior.flavor))
+      : undefined
   return (
     <div className="-mt-3 space-y-1.5">
       {behavior.on.length > 0 && (
@@ -562,9 +569,7 @@ export function FunctionFacts({
               {handler}
             </span>
           ) : (
-            <span className="text-muted-foreground">
-              {behavior.flavor === undefined ? undefined : opening(withArticle(behavior.flavor))}
-            </span>
+            flavor !== undefined && <span className="text-muted-foreground">{flavor}</span>
           )}
           {behavior.source !== undefined && (
             <span className="block break-all font-mono text-[11.5px] text-muted-foreground">
