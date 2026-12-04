@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { labelLines, linesApart, nameParts, wholeLines } from './label-lines'
+import { labelLines, linesApart, nameParts, sublabelRoom, wholeLines } from './label-lines'
 
 /** One unit per character. */
 const chars = (text: string) => text.length
@@ -46,5 +46,21 @@ describe('an Index name in its lines', () => {
     expect(lines[1]).toEqual(['mayManage', 'EveryInvoice', 'OfTheFleet', 'AndItsRacks'])
     expect(lines[2]).toEqual(['mayReadTicket'])
     expect(new Set(lines.map((each) => each.join('\n'))).size).toBe(entries.length)
+  })
+})
+
+describe('a sublabel beside an Index name', () => {
+  test('whole where both fit', () => {
+    expect(sublabelRoom(70, 100, 180)).toBe(70)
+  })
+
+  test('cut by up to a third before the name breaks', () => {
+    // "Issues application  on every page" a little short of room: the sublabel gives the rest
+    expect(sublabelRoom(75, 115, 180)).toBe(65)
+  })
+
+  test('past a third, at most 40 % of the row, the name on its lines', () => {
+    expect(sublabelRoom(75, 150, 180)).toBe(72)
+    expect(sublabelRoom(40, 170, 180)).toBe(40)
   })
 })

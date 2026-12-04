@@ -195,6 +195,34 @@ describe('what a card unfolds when near', () => {
     expect(close.height).toBeGreaterThan(middle.height)
   })
 
+  test('a row of words is measured in the interface’s face, a row of code as code', () => {
+    const widthOf = (words: boolean) =>
+      byZoom({
+        key: 'row-face',
+        nodes: [
+          {
+            id: 'view.application',
+            kind: 'view',
+            shape: 'card',
+            label: 'a',
+            rows: [
+              {
+                id: 'view.application#reads',
+                label: 'administrators and their delegations',
+                ...(words ? { words: true as const } : {}),
+              },
+            ],
+          },
+        ],
+        links: [],
+        groups: [],
+        folded: [],
+      }).near.get('view.application')!.width
+    expect(widthOf(true)).toBeLessThan(widthOf(false))
+    expect(FONTS.rowWords.mono).toBeUndefined()
+    expect(FONTS.row.mono).toBe(true)
+  })
+
   test('nothing of a Class’s Properties: its card reads as in the middle', () => {
     const models = byZoom(
       projectStructure(

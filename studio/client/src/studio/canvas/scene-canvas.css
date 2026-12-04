@@ -320,6 +320,10 @@ body[data-target-mode] .scene-canvas * {
   font-size: var(--font-row);
   font-weight: var(--weight-medium);
 }
+/* A row whose label is words, not code: a View's (`SceneRow.words`). */
+.scene-box-row[data-words] {
+  font-family: inherit;
+}
 .scene-box-row-icon {
   width: var(--card-row-icon);
   height: var(--card-row-icon);
