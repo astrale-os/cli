@@ -4,9 +4,9 @@ import { describe, expect, test } from 'bun:test'
 
 import type { SceneNode } from '../scene/types'
 
-import { domainNodeId, originNodeId, OUTSIDE_GROUP, projectWorkspace } from '../workspace/project'
-import { adminFacts, issuesFacts, REVISION } from '../workspace/test-fixtures'
 import { differs, drifts, type InstalledDomain, installedDomains, liveScene } from './live'
+import { domainNodeId, originNodeId, OUTSIDE_GROUP, projectMap } from './map'
+import { adminFacts, issuesFacts, REVISION } from './test-fixtures'
 
 const ISSUES = domainNodeId('issues')
 const ADMIN = domainNodeId('admin')
@@ -21,7 +21,7 @@ const INSTALLED: InstalledDomain[] = [
   { origin: 'stories.example.dev', version: '1.0.0', past: false },
 ]
 
-const live = () => liveScene(projectWorkspace([issuesFacts(), adminFacts()]), INSTALLED)
+const live = () => liveScene(projectMap([issuesFacts(), adminFacts()]), INSTALLED)
 
 const node = (scene: ReturnType<typeof live>, id: string): SceneNode => {
   const found = scene.nodes.find((candidate) => candidate.id === id)
@@ -48,7 +48,7 @@ describe('the Project map in Live', () => {
     const scene = live()
     expect(node(scene, STORIES)).toMatchObject({ group: OUTSIDE_GROUP, sublabel: '1.0.0' })
     expect(scene.groups.map((group) => group.id)).toContain(OUTSIDE_GROUP)
-    const built = liveScene(projectWorkspace([issuesFacts()]), [INSTALLED[2]!])
+    const built = liveScene(projectMap([issuesFacts()]), [INSTALLED[2]!])
     expect(built.groups.filter((group) => group.id === OUTSIDE_GROUP)).toHaveLength(1)
   })
 
@@ -68,7 +68,7 @@ describe('the Project map in Live', () => {
   })
 
   test('before the instance answers, the cards alone, in no state', () => {
-    const scene = liveScene(projectWorkspace([issuesFacts(), adminFacts()]), undefined)
+    const scene = liveScene(projectMap([issuesFacts(), adminFacts()]), undefined)
     expect(scene.nodes.every((each) => !each.faded && !each.absent && !each.badges)).toBe(true)
   })
 })

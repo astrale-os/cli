@@ -12,8 +12,8 @@ import type { Frame } from './frame'
 import type { Rect } from './geometry'
 import type { Insets, Viewport } from './viewport'
 
-import { DOCK_CLEARANCE } from '../../schema-studio/palette'
 import { type EdgePointer, offFrame, placePointers, placesOf, type PointerSize } from './off-frame'
+import { DOCK_CLEARANCE } from './palette'
 
 const ARROW = { top: ArrowUp, right: ArrowRight, bottom: ArrowDown, left: ArrowLeft } as const
 const WORD = { top: 'above', right: 'to the right', bottom: 'below', left: 'to the left' } as const

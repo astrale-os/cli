@@ -1,5 +1,5 @@
 /**
- * The Workspace level's marks. Wherever the map marks something the page wears the same mark: a
+ * The Project level's marks. Wherever the map marks something the page wears the same mark: a
  * Domain its card's icon; a dependency's verdict its link's tone (`verdictTone`), as a badge the map's badge colours paint
  * (`TONE_CHIP`); what became of a Key of the Schema the tone of the Schema's verb that would do
  * it — added creates, removed deletes, changed updates; and a Key its Schema mark — a Class its
@@ -40,7 +40,7 @@ import { classLink } from '../inspector/structure'
 import { changeParts, changeSentence, keyWords } from './words'
 
 /**
- * The icon each Domain of the Workspace level declares, by origin (`domainIconsOf`): provided
+ * The icon each Domain of the Project level declares, by origin (`domainIconsOf`): provided
  * once by the level, read wherever a page names a Domain.
  */
 export const DomainIcons = createContext<ReadonlyMap<string, string>>(new Map())

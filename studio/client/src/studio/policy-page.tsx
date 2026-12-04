@@ -18,7 +18,7 @@ import { PolicyRuleCard, UnreadNote } from '@/studio/rules/rule-view'
 import { StateChip } from '@/studio/state-chip'
 import { shownIn } from '@/studio/states'
 
-import { originLabel } from './detail/model'
+import { originLabel } from './inspector/model'
 
 /**
  * Policy panels also work when their domain is not drawn on the canvas: a Policy is read from

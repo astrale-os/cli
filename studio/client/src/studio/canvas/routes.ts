@@ -5,7 +5,7 @@
  * offset sideways by a fixed spread, so opening a trunk never moves a box or another link.
  */
 
-import type { EdgePathSample } from '../../schema-studio/edge-label-layout'
+import type { EdgePathSample } from './edge-label-layout'
 import type { Point } from './geometry'
 
 /** The route without repeated points: every segment has a length and a direction. */

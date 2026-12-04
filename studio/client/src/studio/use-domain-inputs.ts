@@ -7,16 +7,16 @@ import { useMemo } from 'react'
 import { anatomyQueryOptions, bundleQueryOptions } from '@/lib/domain-queries'
 import { useDomainSource } from '@/lib/hooks'
 
-export interface WorkspaceDomainInput {
+export interface DomainInput {
   summary: DomainSummary
   bundle: StudioSchemaBundle
   anatomy: DomainAnatomy
 }
 
-export function useWorkspaceDomainInputs(
+export function useDomainInputs(
   ids: string[],
   domains: DomainSummary[] | undefined,
-): { inputs: WorkspaceDomainInput[]; pending: boolean; errors: string[] } {
+): { inputs: DomainInput[]; pending: boolean; errors: string[] } {
   const source = useDomainSource()
   const bundles = useQueries({
     queries: ids.map((id) => bundleQueryOptions(id, source)),
@@ -27,7 +27,7 @@ export function useWorkspaceDomainInputs(
 
   return useMemo(() => {
     const byId = new Map((domains ?? []).map((domain) => [domain.id, domain]))
-    const inputs: WorkspaceDomainInput[] = []
+    const inputs: DomainInput[] = []
     const errors: string[] = []
     let pending = false
 

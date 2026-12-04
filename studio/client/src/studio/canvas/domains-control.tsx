@@ -19,8 +19,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-import { CanvasToolbar } from '../../schema-studio/canvas-toolbar'
 import { DomainIcon, useDomainIcon } from '../domain-icon'
+import { CanvasToolbar } from './toolbar'
 
 export type DrawnAs = DomainShare | 'reached'
 

@@ -23,7 +23,7 @@ export type StudioEventEffect =
   | { type: 'invalidate-installs' }
   | { type: 'put-install-run'; run: InstallRun }
   | { type: 'put-install-output'; root: string; lines: readonly string[] }
-  /** the Studio reads another folder: the page starts again from its Workspace level */
+  /** the Studio reads another folder: the page starts again from its Project level */
   | { type: 'reopen' }
   | { type: 'invalidate-agent'; chatId?: string }
   | { type: 'invalidate-agent-history'; chatId?: string }

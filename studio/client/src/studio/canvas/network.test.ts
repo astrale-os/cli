@@ -3,7 +3,6 @@ import { describe, expect, test } from 'bun:test'
 import type { Scene, SceneLink, SceneNode } from '../scene/types'
 import type { Placement } from './layout'
 
-import { edgeClass, nodeClass } from '../../schema-studio/__tests__/fixture'
 import {
   domainBundle,
   end,
@@ -15,6 +14,7 @@ import {
 } from '../lenses/__tests__/several-domains'
 import { composeStructure, projectStructure } from '../lenses/structure'
 import { arrange, defaultCollapsed, isJunction } from '../scene/arrange'
+import { edgeClass, nodeClass } from '../schema/__tests__/fixture'
 import { bundledElk } from './__tests__/bundled-elk'
 import { AREA_GAP } from './areas'
 import { overlaps, type Rect } from './geometry'

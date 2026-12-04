@@ -1,6 +1,6 @@
 /**
  * The Studio reads another folder: nothing the page holds belongs to it, so the page starts again
- * from its Workspace level. Asked for by the page that opened the folder and by the server's
+ * from its Project level. Asked for by the page that opened the folder and by the server's
  * announcement to every page, it happens once.
  */
 let leaving = false

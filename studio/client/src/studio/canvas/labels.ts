@@ -12,6 +12,7 @@ import type { Point, Rect } from './geometry'
 import type { Placement } from './layout'
 import type { TextMeasure } from './metrics'
 
+import { listed, HUED_TONES } from '../scene/types'
 import {
   createEdgeLabelObstacleIndex,
   type EdgeLabelObstacle,
@@ -22,8 +23,7 @@ import {
   edgeLabelRectsOverlap,
   OFF_PATH_LIMIT,
   placeEdgeLabel,
-} from '../../schema-studio/edge-label-layout'
-import { listed, HUED_TONES } from '../scene/types'
+} from './edge-label-layout'
 import { atRest, faintLines, nameDrawn } from './emphasis'
 import { REGION_HEADER, trunkSpread } from './layout'
 import { lineShapeOf } from './line-shape'

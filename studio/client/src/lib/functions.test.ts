@@ -2,7 +2,7 @@ import type { IrFunction, JsonSchema } from '@shared/contracts/schema'
 
 import { expect, test } from 'bun:test'
 
-import { bundle, classRef, nodeClass, nodePath } from '@/schema-studio/__tests__/fixture'
+import { bundle, classRef, nodeClass, nodePath } from '@/studio/schema/__tests__/fixture'
 
 import { buildFunctionsModel } from './functions'
 

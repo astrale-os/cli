@@ -65,12 +65,12 @@ import type {
   VerbTone,
 } from '../scene/types'
 
-import { callableKeyOf, effectClass, foreignCallableOf } from '../../schema-studio/definitions'
-import { isKernelClass, resolveClass } from '../../schema-studio/inheritance'
-import { integrationTarget, replayLabel } from '../../schema-studio/integrations'
-import { moduleHues, moduleLabel, moduleOfMember } from '../../schema-studio/modules'
+import { domainName } from '../project/words'
 import { listed } from '../scene/types'
-import { domainName } from '../workspace/words'
+import { callableKeyOf, effectClass, foreignCallableOf } from '../schema/definitions'
+import { isKernelClass, resolveClass } from '../schema/inheritance'
+import { integrationTarget, replayLabel } from '../schema/integrations'
+import { moduleHues, moduleLabel, moduleOfMember } from '../schema/modules'
 import { consequencesOf } from './deletion'
 import { classIcon, classTarget, endpointRefs, lineage, originShort } from './structure'
 

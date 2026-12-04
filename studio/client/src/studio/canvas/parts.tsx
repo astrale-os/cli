@@ -27,11 +27,9 @@ import type { Emphasis } from './emphasis'
 import type { Rect } from './geometry'
 import type { Tier } from './viewport'
 
-import { NodeCommentPin } from '../../schema-studio/node-comment-pin'
-import { moduleTint } from '../../schema-studio/palette'
-import { SchemaIcon } from '../../schema-studio/schema-icon'
 import { DomainIcon } from '../domain-icon'
 import { ConstraintMark, RuleMark, RuleMarks } from '../rules/rule-mark'
+import { SchemaIcon } from '../schema-icon'
 import { AREA_HEADER } from './areas'
 import { commentTarget } from './comment-target'
 import { GLYPH_COLOR, GLYPHS } from './glyphs'
@@ -49,6 +47,8 @@ import {
   RULE,
   type RuleGroup,
 } from './metrics'
+import { NodeCommentPin } from './node-comment-pin'
+import { moduleTint } from './palette'
 import { INKED, TONE_CHIP, TONE_COLOR, TONE_INK, TONE_TEXT } from './tones'
 
 function Pin({ domainId, anchor, excerpt }: { domainId: string; anchor: string; excerpt: string }) {

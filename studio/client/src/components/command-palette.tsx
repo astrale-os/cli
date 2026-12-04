@@ -28,13 +28,13 @@ import { useDomainSource, useWorkspace } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { shownDomainId, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { folderModules, moduleOfClass } from '@/schema-studio/modules'
 import { BUILD_TABS, LIVE_TABS } from '@/studio/bar/domain-tabs'
 import { switchToData } from '@/studio/data/entry'
 import { isDataTab } from '@/studio/data/tabs'
 import { isLensId } from '@/studio/lenses/keys'
 import { useProjectView } from '@/studio/project/store'
-import { domainName } from '@/studio/workspace/words'
+import { domainName } from '@/studio/project/words'
+import { folderModules, moduleOfClass } from '@/studio/schema/modules'
 
 /** Each Domain's overviews: the Domains it imports, in the Schema level's right panel, and its
  *  Views, in the Views lens. */

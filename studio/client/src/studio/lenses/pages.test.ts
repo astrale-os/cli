@@ -11,11 +11,11 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Scene } from '../scene/types'
 
-import { anatomy, bundle, edgeClass, nodeClass } from '../../schema-studio/__tests__/fixture'
 import { bundledElk } from '../canvas/__tests__/bundled-elk'
 import { layoutArrangement } from '../canvas/layout'
 import { boxModel, estimateText } from '../canvas/metrics'
 import { arrange } from '../scene/arrange'
+import { anatomy, bundle, edgeClass, nodeClass } from '../schema/__tests__/fixture'
 import {
   actionsOf,
   clicksFrom,

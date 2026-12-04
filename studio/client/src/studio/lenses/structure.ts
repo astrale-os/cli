@@ -43,16 +43,16 @@ import type {
   SceneNode,
 } from '../scene/types'
 
+import { domainIconOf } from '../domain-icon'
+import { domainName } from '../project/words'
 import {
   isKernelClass,
   isKernelImplementationClass,
   KERNEL_ORIGIN,
   kernelRolesOfClass,
   resolveClass,
-} from '../../schema-studio/inheritance'
-import { moduleHues, moduleLabel, moduleOfMember } from '../../schema-studio/modules'
-import { domainIconOf } from '../domain-icon'
-import { domainName } from '../workspace/words'
+} from '../schema/inheritance'
+import { moduleHues, moduleLabel, moduleOfMember } from '../schema/modules'
 import { type Lifetime, lifetimesOf } from './lifetimes'
 
 export const STRUCTURE_OPTIONS: LensOption[] = []

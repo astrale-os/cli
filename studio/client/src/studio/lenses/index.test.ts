@@ -1,13 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  bundle,
-  classRef,
-  edgeClass,
-  importClass,
-  nodeClass,
-} from '../../schema-studio/__tests__/fixture'
 import { OPTION_GLYPHS } from '../canvas/glyphs'
+import { bundle, classRef, edgeClass, importClass, nodeClass } from '../schema/__tests__/fixture'
 import { LENSES, optionsOf, sceneOf } from './index'
 import { inHomeArea, NO_COMPOSITION, type StructureComposition } from './structure'
 

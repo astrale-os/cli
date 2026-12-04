@@ -1,5 +1,5 @@
 /**
- * What the Workspace level knows of each Domain, one fact at a time. Every fact carries its own
+ * What the Project level knows of each Domain, one fact at a time. Every fact carries its own
  * state, so a slow or failed read — a registry that cannot be reached, a judgement still running —
  * never blanks the others: the local facts stand on their own.
  *
@@ -53,7 +53,7 @@ export function factOf<T>(
   return enabled || query.isFetching ? LOADING : IDLE
 }
 
-/** Everything the Workspace level reads of one workspace Domain. */
+/** Everything the Project level reads of one workspace Domain. */
 export interface DomainFacts {
   summary: DomainSummary
   /** Its sources on disk; never waits on the network. */

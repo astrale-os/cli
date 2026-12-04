@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { type DependencyView, useDependencyView } from '@/lib/installs'
 
-import { State } from '../workspace/state'
+import { State } from '../project/state'
 import { CommandLine, InstallButton, InstallOutput, WritesLockfile } from './parts'
 import { dependencyHeadline, stateTone, viewState } from './words'
 

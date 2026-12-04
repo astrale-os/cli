@@ -15,7 +15,7 @@
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
-import { KERNEL_ORIGIN } from '../../schema-studio/inheritance'
+import { KERNEL_ORIGIN } from '../schema/inheritance'
 
 export type Lifetime = 'detach' | 'restrict'
 

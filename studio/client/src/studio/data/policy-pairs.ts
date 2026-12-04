@@ -20,8 +20,8 @@ import { ANYONE } from '@shared/contracts/scenarios'
 
 import type { PolicyRule, Unread } from '../rules/model'
 
-import { callableKey } from '../../schema-studio/definitions'
 import { checkCase, type RuleVerdict } from '../rules/check'
+import { callableKey } from '../schema/definitions'
 import {
   type Access,
   type Outcome,

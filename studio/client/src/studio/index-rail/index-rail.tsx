@@ -16,15 +16,14 @@ import { ChevronDown, ChevronRight, PanelLeftClose } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { toggled } from '@/lib/set'
 import { domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
 import type { RuleOp, Scene } from '../scene/types'
 
-import { moduleTint } from '../../schema-studio/palette'
-import { SchemaIcon } from '../../schema-studio/schema-icon'
-import { ModulesSidebar, useRailCollapse } from '../../schema-studio/sidebar'
 import { commentTarget } from '../canvas/comment-target'
+import { moduleTint } from '../canvas/palette'
 import { EmblemMark, GlyphMark } from '../canvas/parts'
 import { pointing } from '../canvas/pointer'
 import { useCanvas } from '../canvas/store'
@@ -32,8 +31,10 @@ import { TONE_TEXT } from '../canvas/tones'
 import { DATA_ACCENT, DATA_GLYPH } from '../data/accent'
 import { DomainIcon } from '../domain-icon'
 import { columnsFrom, opColumns, OpMarks } from '../rules/rule-mark'
+import { SchemaIcon } from '../schema-icon'
 import { linesApart, measureIn, sublabelRoom } from './label-lines'
 import { type IndexAreaRow, type IndexItemRow, type IndexRow, indexRows } from './model'
+import { ModulesSidebar, useRailCollapse } from './sidebar'
 
 export interface IndexRailProps {
   scene: Scene | undefined
@@ -91,13 +92,7 @@ export function IndexRail({
     () => (shutAreas.size > 0 ? new Set([...collapsed, ...shutAreas]) : collapsed),
     [collapsed, shutAreas],
   )
-  const toggleArea = (area: string) =>
-    setShutAreas((current) => {
-      const next = new Set(current)
-      if (next.has(area)) next.delete(area)
-      else next.add(area)
-      return next
-    })
+  const toggleArea = (area: string) => setShutAreas((current) => toggled(current, area))
   const toggle = (row: IndexRow) =>
     row.type === 'area' ? toggleArea(row.id) : onToggleGroup(row.id)
 

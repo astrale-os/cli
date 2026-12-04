@@ -1,8 +1,9 @@
 /**
  * What the Data level remembers while the Studio is open, per dataset of a Domain: the selection
  * on the map, the identity Access reads as, the verdict the map lights, the Scenario the
- * Scenarios tab has open and its step selected, and whether the panel is shown. Switching the
- * identity or the tab keeps the selection; another dataset has its own. A step selected is a
+ * Scenarios tab has open and its step selected, the size the dataset is read at (`scale.ts`), and
+ * whether the panel is shown. Switching the identity or the tab keeps the selection and the size;
+ * another dataset has its own. A step selected is a
  * selection, an identity and a verdict at once, so Access reads it where it stands.
  * Nothing here is written anywhere: Scenarios themselves are kept by the server.
  */
@@ -28,6 +29,8 @@ export interface DatasetView {
 
 interface DataViewState {
   views: Record<string, DatasetView>
+  /** how many times each dataset is laid down, by scope: the same under every tab */
+  factors: Record<string, number>
   /** a scene id to bring into view once */
   reveal: string | null
   panelOpen: boolean
@@ -51,6 +54,7 @@ interface DataViewState {
   /** puts a dataset's view back as an address names it; an identity it does not name is anyone */
   restore: (scope: string, view: Partial<DatasetView>) => void
   revealed: () => void
+  setFactor: (scope: string, factor: number) => void
   setPanelOpen: (open: boolean) => void
 }
 
@@ -58,6 +62,7 @@ const EMPTY: DatasetView = { identity: ANYONE }
 
 export const useDataView = create<DataViewState>((set) => ({
   views: {},
+  factors: {},
   reveal: null,
   panelOpen: true,
   select: (scope, selected, reveal = false) =>
@@ -122,9 +127,15 @@ export const useDataView = create<DataViewState>((set) => ({
       },
     })),
   revealed: () => set({ reveal: null }),
+  setFactor: (scope, factor) =>
+    set((state) => ({ factors: { ...state.factors, [scope]: factor } })),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
 }))
 
 /** One dataset's view, as the level reads it. */
 export const useDatasetView = (scope: string): DatasetView =>
   useDataView((state) => state.views[scope] ?? EMPTY)
+
+/** How many times one dataset is laid down: 1 is the dataset as written. */
+export const useFactor = (scope: string): number =>
+  useDataView((state) => state.factors[scope] ?? 1)

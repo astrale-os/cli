@@ -10,7 +10,7 @@ import type {
 } from '@shared/contracts/schema'
 import type { IrClassRef } from '@shared/schema/identity'
 
-import { bundle, classRef, importClass } from '../../../schema-studio/__tests__/fixture'
+import { bundle, classRef, importClass } from '../../schema/__tests__/fixture'
 
 /**
  * A real Domain's behavior, written compactly: exactly what the Behavior projection reads of

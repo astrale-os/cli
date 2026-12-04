@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { bundle, classRef, nodeClass } from '../../schema-studio/__tests__/fixture'
-import { valueStanding } from '../../schema-studio/property-order'
+import { bundle, classRef, nodeClass } from '../schema/__tests__/fixture'
+import { valueStanding } from '../schema/property-order'
 import { propertyLines } from './model'
 
 const text = { type: 'string' as const }

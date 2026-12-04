@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
-import { CanvasToolbar } from '../../schema-studio/canvas-toolbar'
+import { CanvasToolbar } from '../canvas/toolbar'
 import { DATA_ACCENT, DATA_GLYPH } from './accent'
 
 export function DatasetLabel({ name, origin }: { name: string; origin: string }) {
