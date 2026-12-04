@@ -572,7 +572,7 @@ export function FunctionFacts({
             flavor !== undefined && <span className="text-muted-foreground">{flavor}</span>
           )}
           {behavior.source !== undefined && (
-            <span className="block break-all font-mono text-[11.5px] text-muted-foreground">
+            <span className="block [overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
               {where(behavior.source.file, behavior.source.line)}
             </span>
           )}
@@ -1077,7 +1077,7 @@ export function Untold({ gaps }: { gaps: readonly SourceGap[] }) {
         {gaps.map((gap, index) => (
           <li key={index} className="text-[13px] leading-relaxed">
             {gap.reason}
-            <span className="block break-all font-mono text-[11.5px] text-muted-foreground">
+            <span className="block [overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
               {where(gap.file, gap.line)}
             </span>
           </li>
@@ -1113,7 +1113,7 @@ export function DefinitionFacts({
         </Fact>
       )}
       <Fact label="Declared">
-        <span className="break-all font-mono text-[11.5px] text-muted-foreground">
+        <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
           {where(behavior.source.file, behavior.source.line)}
         </span>
       </Fact>
@@ -1178,7 +1178,7 @@ export function IntegrationFacts({ behavior }: { behavior: IntegrationBehavior }
       )}
       {behavior.source !== undefined && (
         <Fact label="Declared">
-          <span className="break-all font-mono text-[11.5px] text-muted-foreground">
+          <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
             {where(behavior.source.file, behavior.source.line)}
           </span>
         </Fact>

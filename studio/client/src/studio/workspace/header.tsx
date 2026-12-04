@@ -31,7 +31,9 @@ export function PageHeader({
       </div>
       <h2 className="break-words text-[18px] font-semibold leading-tight tracking-tight">{name}</h2>
       {sublabel !== undefined && (
-        <p className="break-all font-mono text-[12px] text-muted-foreground">{sublabel}</p>
+        <p className="[overflow-wrap:anywhere] font-mono text-[12px] text-muted-foreground">
+          {sublabel}
+        </p>
       )}
       {children !== undefined && <div className="flex flex-wrap gap-2 pt-1">{children}</div>}
     </header>

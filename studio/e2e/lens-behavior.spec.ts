@@ -319,3 +319,31 @@ test('each function wears its kind, and a clock where a schedule starts it, in t
   await expect(drawn('function.Invoice.remind').getByTitle('Scheduled')).toBeVisible()
   await expect(indexRow(page, 'function.Invoice.remind').getByTitle('Workflow')).toBeVisible()
 })
+
+test('a source path breaks after a hyphen, never inside a word', async ({ page }) => {
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+  await indexRow(page, 'function.Invoice.settle').click()
+  const path = inspector(page)
+    .getByText(/\.ts:\d+$/)
+    .first()
+  await expect(path).toBeVisible()
+  // the owner's longest handler path, at the width that makes it wrap once in the panel
+  const lines = await path.evaluate((element: HTMLElement) => {
+    element.textContent = 'functions/release-note/publish-release-note.ts:19'
+    element.style.width = '40ch'
+    const text = element.firstChild as Text
+    const starts: number[] = [0]
+    let top = Number.NaN
+    for (let index = 0; index < text.length; index++) {
+      const range = document.createRange()
+      range.setStart(text, index)
+      range.setEnd(text, index + 1)
+      const y = range.getBoundingClientRect().top
+      if (y > top + 1) starts.push(index)
+      top = y
+    }
+    return starts.map((start, index) => text.data.slice(start, starts[index + 1]))
+  })
+  expect(lines).toEqual(['functions/release-note/publish-release-', 'note.ts:19'])
+})

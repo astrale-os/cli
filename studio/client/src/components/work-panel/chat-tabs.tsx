@@ -208,7 +208,7 @@ function UnreadableChats({
             <p>
               {fileWords(file)}: {file.reason}.
             </p>
-            <code className="block break-all font-mono text-[10px] text-muted-foreground">
+            <code className="block [overflow-wrap:anywhere] font-mono text-[10px] text-muted-foreground">
               {file.path}
             </code>
           </li>

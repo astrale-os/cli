@@ -194,7 +194,7 @@ export function MetaGrid({ items }: { items: { label: string; value: React.React
       {items.map((it, i) => (
         <React.Fragment key={i}>
           <dt className="whitespace-nowrap text-muted-foreground">{it.label}</dt>
-          <dd className="break-all font-mono text-foreground/80">{it.value}</dd>
+          <dd className="[overflow-wrap:anywhere] font-mono text-foreground/80">{it.value}</dd>
         </React.Fragment>
       ))}
     </dl>

@@ -391,7 +391,7 @@ function Stated({
           />
         </p>
       )}
-      <p className="break-all font-mono text-[11.5px]">{`${stated.file}:${stated.line}`}</p>
+      <p className="[overflow-wrap:anywhere] font-mono text-[11.5px]">{`${stated.file}:${stated.line}`}</p>
     </>
   )
 }

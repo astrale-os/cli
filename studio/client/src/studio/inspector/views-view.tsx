@@ -130,7 +130,9 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
       </Fact>
       {place !== undefined && (
         <Fact label={view.mount !== undefined ? 'Mounts at' : 'Served at'}>
-          <span className="break-all font-mono text-[12.5px]">{view.mount ?? view.url}</span>
+          <span className="[overflow-wrap:anywhere] font-mono text-[12.5px]">
+            {view.mount ?? view.url}
+          </span>
         </Fact>
       )}
       {view.drift === 'missing-impl' && (
@@ -142,14 +144,14 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
       )}
       {view.declared !== undefined && (
         <Fact label="Declared">
-          <span className="break-all font-mono text-[11.5px] text-muted-foreground">
+          <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
             {where(view.declared.file, view.declared.line)}
           </span>
         </Fact>
       )}
       {view.file !== undefined && view.file !== view.declared?.file && (
         <Fact label="Frontend">
-          <span className="break-all font-mono text-[11.5px] text-muted-foreground">
+          <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
             {view.file}
           </span>
         </Fact>
@@ -231,7 +233,7 @@ function Reaches({ bundle, view }: { bundle: StudioSchemaBundle; view: ViewFacts
       <Section label="Reaches" kind="calls" data-inspector-reach="unread">
         <Empty>{reach.reason}</Empty>
         {reach.file !== undefined && (
-          <span className="block break-all font-mono text-[11.5px] text-muted-foreground">
+          <span className="block [overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
             {where(reach.file, reach.line)}
           </span>
         )}
@@ -250,7 +252,7 @@ function ReachRead({ bundle, reach }: { bundle: StudioSchemaBundle; reach: ViewR
     <>
       <div className="-mt-3 space-y-1.5" data-inspector-reach="read">
         <Fact label="Read from">
-          <span className="break-all font-mono text-[11.5px] text-muted-foreground">
+          <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
             {reach.entries.join(' · ')}
           </span>
           <span className="block text-[12px] text-muted-foreground">
@@ -381,7 +383,7 @@ function Sites({ sites }: { sites: readonly { file: string; line: number }[] }) 
   const [first] = sites
   if (first === undefined) return null
   return (
-    <span className="block break-all font-mono text-[11.5px] text-muted-foreground">
+    <span className="block [overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
       {where(first.file, first.line)}
       {sites.length > 1 && <span className="font-sans"> and {sites.length - 1} more</span>}
     </span>
@@ -556,14 +558,14 @@ export function PageDetail({
               </Fact>
             ) : (
               <Fact label="Path">
-                <span className="break-all font-mono text-[12px]">{page.path}</span>
+                <span className="[overflow-wrap:anywhere] font-mono text-[12px]">{page.path}</span>
                 {page.params.length > 0 && (
                   <span className="text-muted-foreground"> · takes {page.params.join(', ')}</span>
                 )}
               </Fact>
             )}
             <Fact label="Declared">
-              <span className="break-all font-mono text-[11.5px] text-muted-foreground">
+              <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
                 {where(page.file, page.line)}
               </span>
             </Fact>
