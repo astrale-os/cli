@@ -7,11 +7,10 @@
 
 import type { IrEndpoint, StudioSchemaBundle } from '@shared/contracts/schema'
 
-import { classRefKey, type IrClassRef } from '@shared/schema/identity'
+import { type IrClassRef } from '@shared/schema/identity'
 
 import type { DatasetModel } from '../model'
 
-import { resolveClass } from '../../../schema-studio/inheritance'
 import { classTarget } from '../../lenses/structure'
 import { isA } from './shape'
 
@@ -147,21 +146,6 @@ export function measure(model: DatasetModel, bundle: StudioSchemaBundle): Measur
     if (!seen.has(target)) relations.set(target, { target, name: known.name, edges: known.count })
 
   return { nodes: model.order.length, edges: model.edges.length, classes, relations, breaches }
-}
-
-/** A Class's measure by its coordinates, whatever Domain declares it. */
-export function classMeasure(
-  measured: Measure,
-  bundle: StudioSchemaBundle,
-  ref: IrClassRef,
-): ClassMeasure | undefined {
-  const domain = bundle.ir?.domain ?? ''
-  return (
-    measured.classes.get(classTarget(ref, domain)) ??
-    [...measured.classes.values()].find(
-      (cls) => resolveClass(bundle, ref) !== undefined && cls.target.endsWith(classRefKey(ref)),
-    )
-  )
 }
 
 /** An end's links per Node in words: `1 each`, `0 to 3, mostly 1`. */

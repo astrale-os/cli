@@ -16,17 +16,12 @@
  * The cost guard: past `MAP_DOMAIN_BUDGET` Project Domains the rest are counted, not drawn.
  */
 
-import type {
-  DependencyCompatibility,
-  PublicationRelation,
-  RemoteFailure,
-} from '@shared/contracts/versions'
+import type { DependencyCompatibility } from '@shared/contracts/versions'
 
 import { isRegistryOrigin } from '@shared/contracts/workspace'
 
 import type {
   Scene,
-  SceneBadge,
   SceneEntry,
   SceneFold,
   SceneGroup,
@@ -36,19 +31,9 @@ import type {
 } from '../scene/types'
 import type { DomainFacts, Fact } from './facts'
 
-import { dependencyBadge, draftBadge, draftOf } from '../project/draft'
+import { draftBadge, draftOf } from '../project/draft'
 import { domainIconsOf, domainOfOrigin, originOf, valueOf } from './facts'
-import {
-  domainName,
-  failureWords,
-  relationLabel,
-  relationNeedsAction,
-  relationSentence,
-  statusWords,
-  tally,
-  tallyLabel,
-  versionWords,
-} from './words'
+import { domainName, statusWords, tally, tallyLabel, versionWords } from './words'
 
 /** The most Project Domains the map draws; the rest are counted. */
 export const MAP_DOMAIN_BUDGET = 160
@@ -89,73 +74,6 @@ export function targetOf(id: string | undefined): WorkspaceTarget | undefined {
   if (id.startsWith('origin:')) return { kind: 'origin', origin: id.slice('origin:'.length) }
   const link = /^dependency:([^:]+):(.+)$/.exec(id)
   if (link) return { kind: 'dependency', domainId: link[1]!, alias: link[2]! }
-  return undefined
-}
-
-/** A cause outside every Domain that keeps the registry unread: the session's. */
-type SessionStatus = Extract<RemoteFailure['status'], 'signed-out' | 'offline'>
-
-const isSession = (status: string): status is SessionStatus =>
-  status === 'signed-out' || status === 'offline'
-
-/**
- * A registry read the session refused, said as the Project panel says it: the cause in two
- * words, with the one thing that ends it as its title.
- */
-function sessionBadge(status: SessionStatus): SceneBadge {
-  const words = failureWords({ status }, 'the registry')
-  return {
-    label: statusWords({ status }),
-    tone: 'muted',
-    title: `${words.headline} ${words.remedy}`,
-    dot: true,
-  }
-}
-
-/** The session cause that refused a Domain's index read, if one did. */
-function indexRefusal(domain: DomainFacts): SessionStatus | undefined {
-  const status = valueOf(domain.standing)?.index.status
-  return status !== undefined && isSession(status) ? status : undefined
-}
-
-/**
- * A local version's relation to the registry's Publications as the map's Domain card says it, a
- * state whose sentence is its title: in the warning tone where it asks the author to act before
- * publishing, in the Domain's tone ahead of them, quiet otherwise. A page beside the map wears
- * the same badge (`BadgeView`).
- */
-export function relationBadge(
-  relation: PublicationRelation,
-  facts: { origin: string | null; declared: string | null },
-): SceneBadge {
-  const state = { label: relationLabel(relation), title: relationSentence(relation, facts) }
-  if (relationNeedsAction(relation)) return { ...state, tone: 'warning', dot: true }
-  if (relation.kind === 'ahead') return { ...state, tone: 'node', dot: true }
-  return { ...state, tone: 'muted', dot: true }
-}
-
-/**
- * A Domain's standing as its map card's first badge says it: the session's cause where the
- * registry read was refused, the read still running or failing, else its `relationBadge`; none
- * before the read starts.
- */
-export function standingBadge(domain: DomainFacts): SceneBadge | undefined {
-  const blocked = dependencyBadge(domain)
-  if (blocked) return blocked
-  const standing = domain.standing
-  const refused = indexRefusal(domain)
-  if (refused) return sessionBadge(refused)
-  if (standing.status === 'loading')
-    return { label: 'reading…', tone: 'muted', title: 'Reading the registry…', dot: true }
-  if (standing.status === 'error')
-    return { label: "can't tell", tone: 'muted', title: standing.message, dot: true }
-  if (standing.status === 'ready') {
-    const local = valueOf(domain.local)
-    return relationBadge(standing.value.relation, {
-      origin: originOf(domain),
-      declared: local?.declared ?? null,
-    })
-  }
   return undefined
 }
 

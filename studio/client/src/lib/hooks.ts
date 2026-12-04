@@ -14,7 +14,6 @@ import { useProjectView } from '@/studio/project/store'
 import { api, qk, refusalOf, unreadableOf } from './api'
 import { anatomyQueryOptions, bundleQueryOptions, invalidateDomainReads } from './domain-queries'
 import { useUI } from './store'
-import { type ViewsModel, buildViewsModel } from './views'
 
 /** However slow the schema is, nothing waits on it longer than this. */
 const DEFER_CEILING_MS = 5_000
@@ -196,12 +195,6 @@ export function useViewRuntime(id?: string, slug?: string, enabled = true) {
     staleTime: 60_000,
     refetchInterval: false,
   })
-}
-/** Declared views cross-referenced with the schema + client routes (binding + drift). */
-export function useViewsModel(id?: string): ViewsModel {
-  const { data: anatomy } = useAnatomy(id)
-  const { data: bundle } = useBundle(id)
-  return useMemo(() => buildViewsModel(anatomy, bundle), [anatomy, bundle])
 }
 /** Staleness for the header Update badge — checked on load, then occasionally
  *  (the check shells out to the CLI + registry, so keep the cadence relaxed). */

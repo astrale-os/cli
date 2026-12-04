@@ -8,26 +8,21 @@
  */
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
-import type { Bump, ChangeReport, PublicationChange } from '@shared/contracts/versions'
+import type { PublicationChange } from '@shared/contracts/versions'
 
 import { BUILD_SOURCE } from '@shared/contracts/source'
 import { parseClassRefKey } from '@shared/schema/identity'
 import { useQuery } from '@tanstack/react-query'
 import {
   BellRing,
-  Check,
-  CircleQuestionMark,
   CloudUpload,
-  Equal,
   FileDiff,
   FolderGit2,
   Library,
-  type LucideIcon,
   Milestone,
   Package,
   Scale,
   Server,
-  TriangleAlert,
 } from 'lucide-react'
 import { createContext, type ReactNode, useContext } from 'react'
 
@@ -36,31 +31,13 @@ import { bundleQueryOptions } from '@/lib/domain-queries'
 import { cn } from '@/lib/utils'
 
 import type { SceneTone } from '../scene/types'
-import type { LinkVerdict } from './project'
 
 import { GLYPHS } from '../canvas/glyphs'
-import { TONE_CHIP, TONE_COLOR, TONE_TEXT } from '../canvas/tones'
+import { TONE_TEXT } from '../canvas/tones'
 import { DomainIcon } from '../domain-icon'
-import {
-  BUMP_MARKS,
-  ClassGlyph,
-  type SectionKind,
-  type SectionMark,
-  SectionGlyph,
-} from '../inspector/marks'
-import { BumpChip, Fold, Meta, Sublabel } from '../inspector/parts'
+import { ClassGlyph, type SectionKind, type SectionMark, SectionGlyph } from '../inspector/marks'
 import { classLink } from '../inspector/structure'
-import { verdictTone } from './project'
-import {
-  capital,
-  changeParts,
-  changesByBump,
-  changeSentence,
-  counted,
-  keyWords,
-  reasonSentence,
-  reportVerdict,
-} from './words'
+import { changeParts, changeSentence, keyWords } from './words'
 
 /**
  * The icon each Domain of the Workspace level declares, by origin (`domainIconsOf`): provided
@@ -90,46 +67,6 @@ export function DomainGlyph({
         {...(svg === undefined ? {} : { svg })}
         className={cn('h-3.5 w-3.5 align-[-0.15em]', className)}
       />
-    </span>
-  )
-}
-
-/** A verdict's glyph: it breaks, it means the same, it holds, or it is not known yet. */
-function verdictGlyph(verdict: LinkVerdict, equivalent: boolean): LucideIcon {
-  if (verdict.breaks) return TriangleAlert
-  if (!verdict.judged) return CircleQuestionMark
-  return equivalent ? Equal : Check
-}
-
-/**
- * A verdict as the map's link says it: its glyph and its words, in the link's tone. `equivalent`
- * when the version means exactly what was built against.
- */
-export function VerdictBadge({
-  verdict,
-  equivalent = false,
-  className,
-  ...rest
-}: {
-  verdict: LinkVerdict & { readonly label: string }
-  equivalent?: boolean
-  className?: string
-} & Record<`data-${string}`, string | undefined>) {
-  const tone = verdictTone(verdict)
-  const Glyph = verdictGlyph(verdict, equivalent)
-  return (
-    <span
-      title={verdict.title}
-      data-verdict-tone={tone}
-      className={cn(
-        'inline-flex items-center gap-1 rounded-[4px] px-1.5 py-px text-[11px] leading-4 font-medium whitespace-nowrap',
-        TONE_CHIP[tone],
-        className,
-      )}
-      {...rest}
-    >
-      <Glyph aria-hidden className="h-3 w-3 shrink-0" />
-      {verdict.label}
     </span>
   )
 }
@@ -289,122 +226,4 @@ export const WORKSPACE_SECTIONS = {
 /** A section's mark in the hue of what it judges, or its own when nothing is judged yet. */
 export function toned(mark: SectionMark, tone: SceneTone | undefined): SectionMark {
   return tone === undefined ? mark : { glyph: mark.glyph, tone }
-}
-
-/** The hue of several links, as the map paints the worst of them: one breaks, all hold, or not yet. */
-export function linksTone(verdicts: readonly LinkVerdict[]): SceneTone | undefined {
-  if (verdicts.some((verdict) => verdict.breaks)) return 'warning'
-  if (verdicts.length > 0 && verdicts.every((verdict) => verdict.judged)) return 'success'
-  return undefined
-}
-
-/** The hue of the changes: their highest bump's, which a reader meets first. */
-export function changesTone(report: ChangeReport | undefined): SceneTone | undefined {
-  const highest = report && changesByBump(report.changes)[0]
-  return highest && BUMP_MARKS[highest.bump].tone
-}
-
-/** A bump as a sentence's object, its level a chip: `a [major] bump`, `a [patch]`. */
-export function BumpPhrase({ bump }: { bump: Bump }) {
-  return (
-    <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-      a <BumpChip bump={bump} />
-      {bump === 'patch' ? '' : ' bump'}
-    </span>
-  )
-}
-
-/** The report's verdict as `reportVerdict` says it, the bump it requires as its chip. */
-export function ReportSentences({
-  report,
-  className,
-}: {
-  report: ChangeReport
-  className?: string
-}) {
-  return (
-    <>
-      {reportVerdict(report).map((sentence, index) => (
-        <p key={index} className={className}>
-          {typeof sentence === 'string' ? (
-            sentence
-          ) : (
-            <span data-report-requires={sentence.requires}>
-              They require <BumpPhrase bump={sentence.requires} />
-              {sentence.effective !== undefined && (
-                <>
-                  ; under the 0.x rule that is <BumpPhrase bump={sentence.effective} />
-                </>
-              )}
-              .
-            </span>
-          )}
-        </p>
-      ))}
-    </>
-  )
-}
-
-/**
- * Changes by the bump each requires, highest first: a group headed by its count and its bump's
- * chip, and ruled in its bump's hue down every change it holds, so a breaking change reads as one
- * before its sentence is read.
- */
-export function ChangeGroups({
-  changes,
-  origin,
-  domainId,
-  limit,
-  reasons = false,
-  lineClassName,
-}: {
-  changes: readonly PublicationChange[]
-  origin: string
-  /** the Domain whose Schema marks the Keys */
-  domainId: string
-  /** how many changes of a group show before the rest fold */
-  limit: number
-  /** each change's reason under it */
-  reasons?: boolean
-  lineClassName?: string
-}) {
-  return (
-    <>
-      {changesByBump(changes).map((group) => (
-        <div
-          key={group.bump}
-          className="space-y-1 border-l-2 pl-2.5"
-          style={{
-            borderColor: `color-mix(in oklch, ${TONE_COLOR[BUMP_MARKS[group.bump].tone]} 55%, transparent)`,
-          }}
-          data-bump={group.bump}
-        >
-          <Sublabel>
-            {capital(counted(group.changes.length, 'change'))} that{' '}
-            {group.changes.length === 1 ? 'requires' : 'require'} <BumpPhrase bump={group.bump} />
-          </Sublabel>
-          <Fold
-            rows
-            limit={limit}
-            items={group.changes}
-            more={(count) => `Show ${count} more changes`}
-            render={(change, index) => (
-              <div
-                key={`${change.subject}:${change.facet}:${index}`}
-                className={reasons ? 'space-y-0.5 py-1.5' : 'py-1'}
-              >
-                <ChangeLine
-                  change={change}
-                  origin={origin}
-                  domainId={domainId}
-                  className={lineClassName}
-                />
-                {reasons && <Meta>{reasonSentence(change.reason)}</Meta>}
-              </div>
-            )}
-          />
-        </div>
-      ))}
-    </>
-  )
 }

@@ -9,34 +9,6 @@ import { cn } from '@/lib/utils'
  * a raw colour, so a token change repaints the whole studio.
  */
 
-// ── SectionShell: one consistent frame per section ──
-export function SectionShell({
-  title,
-  subtitle,
-  icon,
-  children,
-}: {
-  title: string
-  subtitle?: string
-  icon?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl px-8 pt-7 pb-16">
-        <header className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
-          {icon && <div className="text-muted-foreground [&_svg]:h-4 [&_svg]:w-4">{icon}</div>}
-          <div className="min-w-0 flex-1 basis-56">
-            <h1 className="text-[15px] font-semibold tracking-tight">{title}</h1>
-            {subtitle && <p className="mt-0.5 text-[13px] text-muted-foreground">{subtitle}</p>}
-          </div>
-        </header>
-        {children}
-      </div>
-    </div>
-  )
-}
-
 // ── Group: a labelled block within a section ──
 export function Group({
   label,

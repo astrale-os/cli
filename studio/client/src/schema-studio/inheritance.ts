@@ -27,11 +27,6 @@ export function isKernelTraitClass(reference: IrClassRef): boolean {
   return isKernelImplementationClass(reference) && !KERNEL_ROOT_CLASSES.has(reference.name)
 }
 
-/** A Kernel base everything is, which a lineage never says. */
-export function isKernelRootClass(reference: IrClassRef): boolean {
-  return isKernelClass(reference) && KERNEL_ROOT_CLASSES.has(reference.name)
-}
-
 export type ClassTier = 'local' | 'kernel' | 'external'
 
 interface InheritedGroup {

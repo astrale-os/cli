@@ -85,8 +85,3 @@ export function trimPath(path: string, max = 36): string {
 export function folderIn(tree: Pick<Worktree, 'path'>, state: Pick<RepositoryState, 'within'>) {
   return state.within === '' ? tree.path : `${tree.path}/${state.within}`
 }
-
-/** Whether the folder stands in a linked worktree, not the repository's main working tree. */
-export function isLinkedWorktree(state: Pick<RepositoryState, 'worktrees'>): boolean {
-  return state.worktrees.some((tree) => tree.current && !tree.main)
-}

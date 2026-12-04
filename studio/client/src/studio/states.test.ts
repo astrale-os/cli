@@ -1,3 +1,4 @@
+import { noCodeOf } from '@shared/contracts/source'
 import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'
 
@@ -5,11 +6,11 @@ import { unread, type UnreadReason } from './rules/catalogue'
 import { constraintsOf } from './rules/constraints'
 import {
   cantTell,
-  codeState,
   EARLIER_SCHEMA,
   fromDomain,
   NO_IDENTITIES,
   NOT_ON_INSTANCE,
+  noCodeState,
   onePage,
   routesNotShown,
   ruleState,
@@ -107,6 +108,7 @@ test('every other state is as short, and plain', () => {
 
 test('a Domain without code says why: not published, or not on the instance yet', () => {
   const installed = { instance: 'demo', origin: 'acme.example' }
+  const codeState = (bundle: Parameters<typeof noCodeOf>[0]) => noCodeState(noCodeOf(bundle))
   expect(codeState({ domainId: 'acme', installed: { ...installed, extension: 'none' } })).toBe(
     NOT_ON_INSTANCE,
   )

@@ -9,15 +9,9 @@ import {
   ADMIN_ON_ISSUES,
   ADMIN_ON_KERNEL,
   ADMIN_ON_SHELL,
-  GROUP_PROPERTIES,
-  ISSUES_INDEX,
   ISSUES_LOCAL,
-  NOT_FOUND,
   REVISION,
-  ROLE_MISSING,
-  SHELL_INDEX,
   adminFacts,
-  dependencyStanding,
   failure,
   issuesFacts,
   matrix,
@@ -27,36 +21,21 @@ import {
   report,
   standing,
   summary,
-  verdict,
 } from './test-fixtures'
 import {
   askState,
   asksOf,
-  builtAgainstSentence,
   changeSentence,
-  changesByBump,
-  differenceSentence,
   domainName,
-  environmentsSentence,
   failureWords,
   gitSentence,
   keyText,
   nextVersion,
-  pastVersions,
-  reasonSentence,
   relationLabel,
   relationNeedsAction,
   relationSentence,
-  reportSentences,
   tally,
   tallyLabel,
-  tallySentence,
-  unsatisfiedSentence,
-  unsatisfiedSummary,
-  usagesSentence,
-  verdictGroups,
-  verdictLabel,
-  verdictSentence,
 } from './words'
 
 const FACTS = { origin: 'issues.astrale.ai', declared: '0.8.8' }
@@ -201,36 +180,9 @@ describe('local facts in sentences', () => {
       'At commit 1f8e2c5, with a clean working tree.',
     )
   })
-
-  test('Environments', () => {
-    expect(environmentsSentence({ declared: false, environments: [], complete: true })).toBe(
-      'The Project declares no Environments: it cannot publish until astrale.config.ts declares one.',
-    )
-    expect(
-      environmentsSentence({
-        declared: true,
-        environments: [{ name: 'development' }, { name: 'production' }],
-        complete: false,
-      }),
-    ).toBe(
-      'Publishes to development or production. Some entries are not statically readable, so it may declare more.',
-    )
-  })
 })
 
 describe('the change report in sentences', () => {
-  test('nothing compared: accepted', () => {
-    expect(reportSentences(report())).toEqual([
-      'No stable version up to 0.8.8 is published, so nothing is compared: 0.8.8 is accepted.',
-    ])
-  })
-
-  test('an unregistered origin accepts any version', () => {
-    expect(reportSentences(report({ registry: 'unregistered' }))).toEqual([
-      'No Domain issues.astrale.ai is readable in the registry, so nothing is compared: any version is accepted.',
-    ])
-  })
-
   test('a refused version names the one to declare, with the 0.x rule', () => {
     const refused = report({
       declared: '0.9.2',
@@ -258,72 +210,15 @@ describe('the change report in sentences', () => {
         },
       ],
     })
-    expect(reportSentences(refused)).toEqual([
-      '2 changes since 0.9.1.',
-      'They require a major bump; under the 0.x rule that is a minor bump.',
-      '0.9.2 does not reach it: declare 0.10.0 in package.json. The smallest version the changes admit is 0.10.0-0.',
-    ])
     expect(nextVersion(refused)).toBe('0.10.0')
-    expect(changesByBump(refused.changes).map((group) => group.bump)).toEqual(['major', 'minor'])
     expect(changeSentence(refused.changes[0]!, 'issues.astrale.ai')).toBe(
       'Property priority of Issue changed whether it is required (optional → required).',
     )
     expect(changeSentence(refused.changes[1]!, 'issues.astrale.ai')).toBe('Class Label was added.')
   })
-
-  test('a published version is informational', () => {
-    expect(reportSentences(report({ published: true, baseline: '0.8.8', level: 'patch' }))).toEqual(
-      [
-        '0.8.8 already names a Publication: this report is informational, and publishing it again tags no new version.',
-        'Nothing changed since 0.8.8.',
-        'They require a patch.',
-      ],
-    )
-  })
-
-  test('every reason the server gives is a sentence', () => {
-    for (const reason of [
-      'unsatisfied-requirement',
-      'addition',
-      'other-change',
-      'equivalent-schema',
-      'code-only',
-    ] as const)
-      expect(reasonSentence(reason)).toMatch(/requires a (major bump|minor bump|patch)\.$/)
-  })
 })
 
 describe('dependency compatibility in sentences', () => {
-  test('the revision built against, and which Publications carry it', () => {
-    expect(
-      builtAgainstSentence(
-        dependencyStanding('shell', 'shell.astrale.ai', REVISION.shell030, SHELL_INDEX),
-      ),
-    ).toBe('Built against shell.astrale.ai 0.3.0 (revision a51bf60f).')
-    expect(
-      builtAgainstSentence(
-        dependencyStanding('issues', 'issues.astrale.ai', REVISION.issues, ISSUES_INDEX, {
-          domainId: 'issues',
-          revision: REVISION.issues,
-          atBuiltAgainst: true,
-        }),
-      ),
-    ).toBe(
-      'Built against issues.astrale.ai revision ce5f0919, which no Publication carries. The Project copy is at that revision.',
-    )
-    expect(
-      builtAgainstSentence(
-        dependencyStanding('shell', 'shell.astrale.ai', REVISION.shell030, NOT_FOUND),
-      ),
-    ).toBe('Built against shell.astrale.ai revision a51bf60f.')
-    // the registry carries nothing of the Kernel: only the revision is said
-    expect(
-      builtAgainstSentence(
-        dependencyStanding('kernel', 'kernel.astrale.ai', REVISION.kernel, null),
-      ),
-    ).toBe('Built against kernel.astrale.ai revision 29b082a7.')
-  })
-
   test('a tally counts the versions above the one built against; the Domain is past the rest', () => {
     // built against 0.3.0: 0.4.0 alone is newer, and it holds; 0.1.1 and 0.1.0 break, and are past
     const counts = tally(ADMIN_ON_SHELL)!
@@ -339,10 +234,6 @@ describe('dependency compatibility in sentences', () => {
       listed: 6,
     })
     expect(tallyLabel(counts)).toBe('holds on the newer one')
-    expect(tallySentence(counts, 'Admin', 'shell.astrale.ai')).toBe(
-      'Admin holds against the one Publication of shell.astrale.ai newer than the one it is built against. Admin is past 0.1.1 and 0.1.0, which no longer hold.',
-    )
-    expect([...pastVersions(ADMIN_ON_SHELL)]).toEqual(['0.2.1', '0.2.0', '0.1.1', '0.1.0'])
     expect(tally(ADMIN_ON_KERNEL)).toBeUndefined()
   })
 
@@ -358,19 +249,12 @@ describe('dependency compatibility in sentences', () => {
       past: ['0.1.0'],
     })
     expect(tallyLabel(counts)).toBe('breaks on 1 of 3 newer')
-    expect(tallySentence(counts, 'Admin', 'shell.astrale.ai')).toBe(
-      'Admin holds against 2 of the 3 Publications of shell.astrale.ai newer than the one it is built against. 0.4.0 breaks it. Admin is past 0.1.0, which no longer holds.',
-    )
-    expect([...pastVersions(ADMIN_BEHIND_SHELL)]).toEqual(['0.1.0'])
   })
 
   test('built against the newest version, nothing is newer', () => {
     const counts = tally({ ...ADMIN_ON_SHELL, builtAgainst: REVISION.shell040 })!
     expect(counts).toMatchObject({ scope: 'newer', total: 0, breaks: 0, past: ['0.1.1', '0.1.0'] })
     expect(tallyLabel(counts)).toBe('the newest')
-    expect(tallySentence(counts, 'Admin', 'shell.astrale.ai')).toBe(
-      'Admin is built against the newest Publication of shell.astrale.ai. Admin is past 0.1.1 and 0.1.0, which no longer hold.',
-    )
   })
 
   test('built against a revision no Publication carries, the newest version alone is counted', () => {
@@ -386,9 +270,6 @@ describe('dependency compatibility in sentences', () => {
     expect(tallyLabel(counts)).toBe('holds on the newest')
     const unplaced = tally({ ...ADMIN_ON_SHELL, builtAgainst: REVISION.issues })!
     expect(unplaced).toMatchObject({ scope: 'newest', breaks: 0, past: ['0.1.1', '0.1.0'] })
-    expect(tallySentence(unplaced, 'Admin', 'shell.astrale.ai')).toBe(
-      'No Publication of shell.astrale.ai carries the revision Admin is built against, so only the newest, 0.4.0, is judged for it. Admin holds against it. Of the other versions, 0.1.1 and 0.1.0 do not hold.',
-    )
     const breaking = tally({ ...ADMIN_BEHIND_SHELL, builtAgainst: REVISION.issues })!
     expect(tallyLabel(breaking)).toBe('breaks on the newest')
     // a yanked version is never the one a new binding takes
@@ -410,65 +291,6 @@ describe('dependency compatibility in sentences', () => {
       publications: ok([{ ...newest!, verdict: failure('failed', 'compare crashed') }, ...rest]),
     })!
     expect(tallyLabel(counts)).toBe("holds on 2 of 3 newer; 1 can't tell")
-    expect(tallySentence(counts, 'Admin', 'shell.astrale.ai')).toBe(
-      'Admin holds against 2 of the 3 Publications of shell.astrale.ai newer than the one it is built against. 1 verdict could not be read. Admin is past 0.1.0, which no longer holds.',
-    )
-  })
-
-  test('versions of one revision share one verdict, shown once', () => {
-    const groups = verdictGroups(ADMIN_ON_SHELL)!
-    expect(groups.map((group) => group.versions)).toEqual([
-      ['0.4.0'],
-      ['0.3.0'],
-      ['0.2.1', '0.2.0'],
-      ['0.1.1'],
-      ['0.1.0'],
-    ])
-    expect(groups[2]!.yanked).toEqual(['0.2.0'])
-    expect(verdictGroups(ADMIN_ON_KERNEL)).toBeUndefined()
-  })
-
-  test('verdicts read as labels and sentences', () => {
-    const [v040, v030, v021, v011] = verdictGroups(ADMIN_ON_SHELL)!.map((group) =>
-      group.verdict.status === 'ok' ? group.verdict.value : undefined,
-    ) as [
-      ReturnType<typeof verdict>,
-      ReturnType<typeof verdict>,
-      ReturnType<typeof verdict>,
-      ReturnType<typeof verdict>,
-    ]
-    expect(verdictLabel(v040)).toBe('compatible')
-    expect(verdictLabel(v030)).toBe('equivalent')
-    expect(verdictLabel(v011)).toBe('breaks 2 requirements')
-    expect(verdictSentence(v040, 'Admin')).toBe(
-      'Admin still holds against 0.4.0: every requirement is satisfied.',
-    )
-    expect(verdictSentence(v030, 'Admin')).toBe('0.3.0 means exactly what Admin was built against.')
-    expect(verdictSentence(v021, 'Admin', ['0.2.1', '0.2.0'])).toBe(
-      'Admin still holds against 0.2.1 and 0.2.0: every requirement is satisfied.',
-    )
-    expect(verdictSentence(v011, 'Admin')).toBe(
-      'Admin does not hold against 0.1.1: 2 requirements are unsatisfied.',
-    )
-    expect(unsatisfiedSummary(v011.unsatisfied)).toBe('2 Classes')
-  })
-
-  test('each broken requirement, and where it is used', () => {
-    expect(unsatisfiedSentence(GROUP_PROPERTIES, 'Shell 0.1.1', 'admin.astrale.ai')).toBe(
-      'Class Group (shell) differs in Shell 0.1.1: its properties.',
-    )
-    expect(unsatisfiedSentence(ROLE_MISSING, 'Shell 0.1.1', 'admin.astrale.ai')).toBe(
-      'Class Role (shell) is missing from Shell 0.1.1.',
-    )
-    expect(usagesSentence(GROUP_PROPERTIES.usages, 'admin.astrale.ai')).toBe(
-      'Required by method grantAccess of Domain as a value type; by method revokeAccess of Domain as a value type; and 1 more.',
-    )
-    expect(usagesSentence(ROLE_MISSING.usages, 'admin.astrale.ai')).toBe(
-      'Required by method grantAccess of Domain as a value type.',
-    )
-    expect(differenceSentence(GROUP_PROPERTIES.differences[0]!, 'admin.astrale.ai')).toBe(
-      'Property icon of Iconable (kernel) is required, and absent.',
-    )
   })
 })
 

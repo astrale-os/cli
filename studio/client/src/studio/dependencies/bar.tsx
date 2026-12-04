@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { type DependencyView, useDependencyView } from '@/lib/installs'
 
 import { State } from '../workspace/state'
-import { CommandLine, DetailsFold, InstallButton, InstallOutput, WritesLockfile } from './parts'
+import { CommandLine, InstallButton, InstallOutput, WritesLockfile } from './parts'
 import { dependencyHeadline, stateTone, viewState } from './words'
 
 export function DependencyBar({
@@ -89,38 +89,6 @@ function BarDetails({ view }: { view: Exclude<DependencyView, { kind: 'ready' }>
       {failure && <InstallOutput lines={failure.output.split('\n').filter(Boolean)} />}
       <p className="text-muted-foreground">Or run it yourself:</p>
       <CommandLine command={view.state.command} />
-    </div>
-  )
-}
-
-/** The Domain page's line on its dependencies, when they ask for something. */
-export function DependencyCallout({ domainId }: { domainId: string }) {
-  const view = useDependencyView(domainId)
-  if (view.kind === 'ready') return null
-  const failure = failureOf(view)
-  return (
-    <div data-dependency-callout={view.kind} className="space-y-1.5 text-[13px]">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="text-muted-foreground">Dependencies</span>
-        <State tone={stateTone(view)}>{viewState(view)}</State>
-        <InstallButton
-          domainIds={[domainId]}
-          running={view.kind === 'installing'}
-          writeLockfile={view.kind === 'unpinned'}
-          size="xs"
-          variant="outline"
-          label={failure ? 'Try again' : 'Install'}
-        />
-        {view.kind === 'unpinned' && <WritesLockfile />}
-      </div>
-      {failure && (
-        <p className="text-[12.5px] leading-relaxed text-destructive">{failure.message}</p>
-      )}
-      {view.kind === 'unpinned' && (
-        <DetailsFold label="Run it yourself">
-          <CommandLine command={view.state.command} />
-        </DetailsFold>
-      )}
     </div>
   )
 }

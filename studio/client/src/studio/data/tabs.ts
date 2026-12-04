@@ -41,8 +41,5 @@ export const DATA_TAB_NAMES: readonly DataTabName[] = [
   },
 ]
 
-export const dataTabName = (id: DataTab): DataTabName =>
-  DATA_TAB_NAMES.find((tab) => tab.id === id)!
-
 export const isDataTab = (value: string | null | undefined): value is DataTab =>
   value !== null && value !== undefined && (DATA_TABS as readonly string[]).includes(value)

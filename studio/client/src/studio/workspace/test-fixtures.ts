@@ -25,7 +25,7 @@ import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { type DomainFacts, type Fact, IDLE, ready } from './facts'
 
-export const READ_AT = '2026-11-26T22:40:35.471Z'
+const READ_AT = '2026-11-26T22:40:35.471Z'
 
 export const REVISION = {
   admin: 'sha256:efb0570a78249391145e7337db0da90637131746650a852bf8c3e0a172922f74',
@@ -62,12 +62,6 @@ export function readyValue<T>(fact: Fact<T>): T {
   if (fact.status !== 'ready') throw new Error(`expected a ready fact, got ${fact.status}`)
   return fact.value
 }
-
-export const NOT_FOUND = failure(
-  'not-found',
-  'No Domain shell.astrale.ai is readable by this caller: it is absent, or the caller holds neither domain_installer nor domain_admin on it.',
-  'REGISTRY_DOMAIN_NOT_FOUND',
-)
 
 export function summary(
   id: string,
@@ -148,13 +142,13 @@ export const ADMIN_LOCAL: DomainLocal = {
   ],
 }
 
-export const ISSUES_INDEX = index('issues.astrale.ai', [
+const ISSUES_INDEX = index('issues.astrale.ai', [
   publication('0.9.1', REVISION.issues091),
   publication('0.9.0', REVISION.issues091),
   publication('0.8.9', REVISION.issues091),
 ])
 
-export const SHELL_INDEX = index('shell.astrale.ai', [
+const SHELL_INDEX = index('shell.astrale.ai', [
   publication('0.4.0', REVISION.shell040),
   publication('0.3.0', REVISION.shell030),
   publication('0.2.1', REVISION.shell020),
@@ -183,7 +177,7 @@ export function standing(
   }
 }
 
-export function dependencyStanding(
+function dependencyStanding(
   alias: string,
   origin: string,
   builtAgainst: SchemaRevision,
@@ -235,7 +229,7 @@ export function report(overrides: Partial<ChangeReport> = {}): ChangeReport {
 }
 
 /** One unsatisfied requirement, as Admin's against Shell 0.1.1 reads. */
-export const GROUP_PROPERTIES: UnsatisfiedAssessment = {
+const GROUP_PROPERTIES: UnsatisfiedAssessment = {
   subject: { key: 'shell.astrale.ai:class.Group', kind: 'class' },
   facet: 'class.properties',
   requirement: 'class.properties',
@@ -266,7 +260,7 @@ export const GROUP_PROPERTIES: UnsatisfiedAssessment = {
   ],
 }
 
-export const ROLE_MISSING: UnsatisfiedAssessment = {
+const ROLE_MISSING: UnsatisfiedAssessment = {
   subject: { key: 'shell.astrale.ai:class.Role', kind: 'class' },
   facet: 'class.reference',
   requirement: 'class.reference',
@@ -375,7 +369,7 @@ export const ADMIN_ON_ISSUES: DependencyCompatibility = {
 }
 
 /** Issues against Shell, built against 0.3.0: every Publication holds. */
-export const ISSUES_ON_SHELL: DependencyCompatibility = {
+const ISSUES_ON_SHELL: DependencyCompatibility = {
   origin: 'shell.astrale.ai',
   builtAgainst: REVISION.shell030,
   publications: ok(
@@ -430,7 +424,7 @@ export function matrix(
   }
 }
 
-export const ADMIN_FAILED_REPORT = failure(
+const ADMIN_FAILED_REPORT = failure(
   'failed',
   'Project definition may contain only domain, environments, entrypoints, and tests.',
 )

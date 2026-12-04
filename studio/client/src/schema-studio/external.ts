@@ -45,20 +45,6 @@ function isLocalNodeClass(ir: SchemaIR, name: string, ref: IrClassRef | undefine
   return (ref === undefined || ref.origin === ir.domain) && ir.classes[name]?.type === 'node'
 }
 
-interface LocalEndpointTarget {
-  className: string
-}
-
-export function localEndpointTargets(
-  ir: SchemaIR,
-  endpoint: Pick<IrEndpoint, 'types' | 'refs'> | undefined,
-): LocalEndpointTarget[] {
-  const names = endpointClasses(endpoint).flatMap(({ name, ref }) =>
-    isLocalNodeClass(ir, name, ref) ? [name] : [],
-  )
-  return [...new Set(names)].map((className) => ({ className }))
-}
-
 export function crossDomainEdges(bundle: StudioSchemaBundle): CrossDomainEdge[] {
   const ir = bundle.ir
   if (!ir) return []

@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test'
 
 import { bundle, classRef, nodeClass, nodePath } from '@/schema-studio/__tests__/fixture'
 
-import { buildFunctionsModel, functionsForClass } from './functions'
+import { buildFunctionsModel } from './functions'
 
 const ISSUE = classRef('local.example.dev', 'Issue')
 
@@ -46,7 +46,7 @@ test('a function is bound to the local classes its node paths accept, input or o
   })
   // one Class named twice is still one binding
   expect(bound.all[0]?.refs).toHaveLength(1)
-  expect(functionsForClass(bound, 'Issue').map((entry) => entry.name)).toEqual(['triage'])
+  expect(bound.byClass.get('Issue')?.map((entry) => entry.name)).toEqual(['triage'])
 })
 
 test('an output binds the classes it is or lists, and those its fields are or list', () => {

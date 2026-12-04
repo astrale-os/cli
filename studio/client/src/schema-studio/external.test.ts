@@ -1,17 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { bundle, classRef, edgeClass, importClass, nodeClass } from './__tests__/fixture'
-import { crossDomainEdges, externalDomains, localEndpointTargets } from './external'
-
-test('projects only local node endpoints as local targets', () => {
-  const fixture = bundle({ User: nodeClass('User') })
-  expect(
-    localEndpointTargets(fixture.ir!, {
-      types: ['User', 'Remote'],
-      refs: [classRef('local.example.dev', 'User'), classRef('remote.example.dev', 'Remote')],
-    }),
-  ).toEqual([{ className: 'User' }])
-})
+import { crossDomainEdges, externalDomains } from './external'
 
 test('retains exact external Class identity and cardinality on cross-domain edges', () => {
   const remote = classRef('remote.example.dev', 'Remote')
@@ -70,8 +60,25 @@ test('lists an imported Class nothing links as unconnected, and an imported edge
   ])
 })
 
-test('does not infer an import from a short-name collision', () => {
-  const fixture = bundle({ User: nodeClass('User') })
-  importClass(fixture, classRef('remote.example.dev', 'User'))
-  expect(localEndpointTargets(fixture.ir!, { types: ['User'] })).toEqual([{ className: 'User' }])
+test('an unqualified endpoint is the local Class, even when an import shares its name', () => {
+  const remoteUser = classRef('remote.example.dev', 'User')
+  const remote = classRef('remote.example.dev', 'Remote')
+  const fixture = bundle({
+    User: nodeClass('User'),
+    assigned_to: edgeClass('assigned_to', [
+      { name: 'user', types: ['User'], cardinality: { min: 1, max: 1 } },
+      { name: 'target', types: ['Remote'], refs: [remote], cardinality: { min: 0, max: null } },
+    ]),
+  })
+  importClass(
+    fixture,
+    remoteUser,
+    nodeClass('User', { origin: remoteUser.origin, ref: remoteUser }),
+  )
+  importClass(fixture, remote, nodeClass('Remote', { origin: remote.origin, ref: remote }))
+
+  const [edge, ...rest] = crossDomainEdges(fixture)
+  expect(rest).toEqual([])
+  expect(edge).toMatchObject({ edge: 'assigned_to', from: 'User', to: 'Remote', toRef: remote })
+  expect(edge).not.toHaveProperty('fromRef')
 })

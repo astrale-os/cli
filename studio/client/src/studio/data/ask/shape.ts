@@ -268,9 +268,3 @@ export function queryShape(bundle: StudioSchemaBundle, definition: DefinitionLin
 export function stepOf(shape: QueryShape, id: string): ShapeStep | undefined {
   return shape.steps.find((step) => step.id === id)
 }
-
-/** The steps from a root down to `step`, the root first. */
-export function pathTo(shape: QueryShape, step: ShapeStep): ShapeStep[] {
-  const parts = step.id.split('.')
-  return parts.map((_, index) => stepOf(shape, parts.slice(0, index + 1).join('.'))!)
-}

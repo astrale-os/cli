@@ -9,10 +9,9 @@
  * stays in the code that decides it.
  */
 
-import type { InstanceReadReason, StudioSchemaBundle } from '@shared/contracts/schema'
+import type { InstanceReadReason } from '@shared/contracts/schema'
 import type { NoCode } from '@shared/contracts/source'
 
-import { noCodeOf } from '@shared/contracts/source'
 import {
   CircleAlert,
   CircleDashed,
@@ -145,10 +144,6 @@ export function instanceState(reason: InstanceReadReason, instance: string, why:
       return { label: 'Can’t open what’s installed', hint: why, glyph: CloudAlert, tone: 'warning' }
   }
 }
-
-/** The state a bundle's missing code shows, if it has none. */
-export const codeState = (bundle: Pick<StudioSchemaBundle, 'domainId' | 'installed'>) =>
-  noCodeState(noCodeOf(bundle))
 
 /** An Integration whose declaration is not read: its operations are those its users name. */
 export const ONLY_IN_USE: State = {

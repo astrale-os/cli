@@ -5,7 +5,7 @@ import { deskBundle, deskDataset, QUERIES } from './__tests__/desk'
 import { candidatesOf, fill, valuesOf, whyWords } from './fill'
 import { measure, spreadWords } from './measure'
 import { bindingOf, type Question, slotsOf, titleOf } from './question'
-import { ask, countMatched, FREE } from './run'
+import { ask, type Binding } from './run'
 import { scaled } from './scale'
 import { queryShape } from './shape'
 
@@ -14,6 +14,7 @@ const dataset = deskDataset()
 const model = datasetModel(dataset, bundle)
 const shape = queryShape(bundle, QUERIES.ticketsOfDesk)
 const slots = slotsOf(bundle, QUERIES.ticketsOfDesk, shape)
+const FREE: Binding = { nodes: {} }
 const question = (values: Question['values'] = {}): Question => ({ query: 'desk.tickets', values })
 
 describe('what a Query reads, as a tree', () => {
@@ -106,13 +107,6 @@ describe('a Query asked of a dataset', () => {
       ],
     )
     expect(first!.children[0]!.rows[0]!.edge).toBe(1)
-  })
-
-  test('counting the matches agrees with asking', () => {
-    for (const binding of [FREE, { nodes: { '0.0': ['billing'] } }, { nodes: { '0.2': ['ana'] } }])
-      expect(countMatched({ model, bundle, shape, binding })).toBe(
-        ask({ model, bundle, shape, binding }).matched,
-      )
   })
 })
 

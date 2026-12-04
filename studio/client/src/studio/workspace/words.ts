@@ -7,26 +7,19 @@
 
 import type {
   Bump,
-  ChangeReason,
   ChangeReport,
-  CompatibilityVerdict,
-  DeclaredEnvironments,
   DependencyCompatibility,
-  DependencyStanding,
   DomainLocal,
   DomainStanding,
   GitState,
-  ObservedValue,
   PublicationChange,
   PublicationRelation,
   Remote,
   RemoteFailure,
-  UnsatisfiedAssessment,
 } from '@shared/contracts/versions'
 
 import type { DomainFacts, Fact } from './facts'
 
-import { withArticle } from '../inspector/words'
 import { keptUnread, valueOf } from './facts'
 
 // ─── Names ───────────────────────────────────────────────────────────────────
@@ -291,55 +284,7 @@ export function unjudgedWithoutEnvironment(
   return answer.status === 'failed' && local !== undefined && !local.environments.declared
 }
 
-/** What the Changes section says of such a report. */
-export const UNJUDGED_WITHOUT_ENVIRONMENT =
-  'Not judged: the Project declares no Environment, and the platform judges the changes of a Project that can publish. Declare one in astrale.config.ts to have them judged.'
-
-/** The Environments a Domain can publish to. */
-export function environmentsSentence(environments: DeclaredEnvironments): string {
-  if (!environments.declared)
-    return 'The Project declares no Environments: it cannot publish until astrale.config.ts declares one.'
-  const names = environments.environments.map((entry) => entry.name)
-  const listed =
-    names.length === 0
-      ? 'no Environment it can read statically'
-      : names.length === 1
-        ? names[0]!
-        : joined(names, 'or')
-  const more = environments.complete
-    ? ''
-    : ' Some entries are not statically readable, so it may declare more.'
-  return `Publishes to ${listed}.${more}`
-}
-
 // ─── Changes since the last Publication ──────────────────────────────────────
-
-const BUMP_RANK: Record<Bump, number> = { patch: 0, minor: 1, major: 2 }
-
-export function bumpRank(bump: Bump): number {
-  return BUMP_RANK[bump]
-}
-
-/** `a major bump`, `a minor bump`, `a patch`. */
-export function bumpWords(bump: Bump): string {
-  return withArticle(bump === 'patch' ? 'patch' : `${bump} bump`)
-}
-
-/** The platform's rule for a change's level (`requiredBump`), as the server names its reason. */
-export function reasonSentence(reason: ChangeReason): string {
-  switch (reason) {
-    case 'unsatisfied-requirement':
-      return 'A requirement the last Publication satisfied is no longer satisfied: that requires a major bump.'
-    case 'addition':
-      return 'An addition requires a minor bump.'
-    case 'other-change':
-      return 'Any other change requires a patch.'
-    case 'equivalent-schema':
-      return 'A new Schema revision of equivalent meaning requires a patch.'
-    case 'code-only':
-      return 'New code under the same Schema revision requires a patch.'
-  }
-}
 
 /** What a compatibility facet is about, as the object of "changed". */
 const FACET_WORDS: Record<string, string> = {
@@ -404,19 +349,6 @@ export function changeSentence(change: PublicationChange, home?: string): string
   return sentenceOf(changeParts(change, home)!)
 }
 
-/** The changes, highest bump first, in the order the platform listed them within a bump. */
-export function changesByBump(changes: readonly PublicationChange[]): Array<{
-  bump: Bump
-  changes: PublicationChange[]
-}> {
-  const groups: Array<{ bump: Bump; changes: PublicationChange[] }> = []
-  for (const bump of ['major', 'minor', 'patch'] as const) {
-    const members = changes.filter((change) => change.bump === bump)
-    if (members.length > 0) groups.push({ bump, changes: members })
-  }
-  return groups
-}
-
 /** The bump the changes require, after the 0.x rule, or undefined when nothing was judged. */
 export function requiredBump(report: ChangeReport): Bump | undefined {
   return report.effective ?? report.level
@@ -428,131 +360,7 @@ export function nextVersion(report: ChangeReport): string | undefined {
   return report.suggestion ?? report.next ?? report.minimum
 }
 
-/**
- * A sentence of a change report's verdict: words, or the bump the changes require (and, under the
- * 0.x rule, the one that applies), which a page marks with its chip.
- */
-export type ReportSentence = string | { readonly requires: Bump; readonly effective?: Bump }
-
-/** The bump the changes require, in words. */
-export function requiresSentence(sentence: Exclude<ReportSentence, string>): string {
-  const effective =
-    sentence.effective === undefined
-      ? ''
-      : `; under the 0.x rule that is ${bumpWords(sentence.effective)}`
-  return `They require ${bumpWords(sentence.requires)}${effective}.`
-}
-
-/** The report's verdict, in the order a reader asks: what is compared, what it requires, and whether the version reaches it. */
-export function reportSentences(report: ChangeReport): string[] {
-  return reportVerdict(report).map((sentence) =>
-    typeof sentence === 'string' ? sentence : requiresSentence(sentence),
-  )
-}
-
-/** `reportSentences`, the requirement kept as its bumps. */
-export function reportVerdict(report: ChangeReport): ReportSentence[] {
-  const sentences: ReportSentence[] = []
-  if (report.registry === 'unregistered') {
-    sentences.push(
-      `No Domain ${report.origin} is readable in the registry, so nothing is compared: any version is accepted.`,
-    )
-    return sentences
-  }
-  if (report.published) {
-    sentences.push(
-      `${report.declared} already names a Publication: this report is informational, and publishing it again tags no new version.`,
-    )
-  }
-  if (report.baseline === undefined) {
-    sentences.push(
-      `No stable version up to ${report.declared} is published, so nothing is compared: ${report.declared} is accepted.`,
-    )
-    return sentences
-  }
-  const count = report.changes.length
-  if (count === 0) {
-    sentences.push(`Nothing changed since ${report.baseline}.`)
-  } else {
-    sentences.push(`${capital(counted(count, 'change'))} since ${report.baseline}.`)
-  }
-  if (report.level !== undefined)
-    sentences.push({
-      requires: report.level,
-      ...(report.effective !== undefined && report.effective !== report.level
-        ? { effective: report.effective }
-        : {}),
-    })
-  if (report.accepted) {
-    if (!report.published) sentences.push(`${report.declared} reaches it.`)
-  } else {
-    const next = nextVersion(report)
-    const minimum =
-      report.minimum && report.minimum !== next
-        ? ` The smallest version the changes admit is ${report.minimum}.`
-        : ''
-    sentences.push(
-      next
-        ? `${report.declared} does not reach it: declare ${next} in package.json.${minimum}`
-        : `${report.declared} does not reach it: raise the version in package.json.`,
-    )
-  }
-  return sentences
-}
-
 // ─── Dependencies and compatibility ──────────────────────────────────────────
-
-/** Why the Kernel has no versions to read or judge against (`isRegistryOrigin`). */
-export const KERNEL_UNPUBLISHED =
-  'The Kernel has no Publications: its Schema ships with the SDK a Domain is built with.'
-
-/** Which versions of a dependency carry the revision this Domain is built against. */
-export function builtAgainstSentence(dependency: DependencyStanding): string {
-  const origin = dependency.origin
-  const revision = shortRevision(dependency.builtAgainst)
-  const copy = dependency.local
-  const local =
-    copy === null
-      ? ''
-      : copy.atBuiltAgainst === true
-        ? ' The Project copy is at that revision.'
-        : copy.atBuiltAgainst === false
-          ? ' The Project copy has moved past it.'
-          : ' The Project copy has no known revision.'
-  if (dependency.index?.status !== 'ok')
-    return `Built against ${origin} revision ${revision}.${local}`
-  const carriers = dependency.carriedBy
-  if (carriers.length === 0)
-    return `Built against ${origin} revision ${revision}, which no Publication carries.${local}`
-  return `Built against ${origin} ${carriers.length === 1 ? carriers[0] : joined(carriers)} (revision ${revision}).${local}`
-}
-
-/** A verdict in a few words. */
-export function verdictLabel(verdict: CompatibilityVerdict): string {
-  if (verdict.compatible && verdict.equivalent) return 'equivalent'
-  if (verdict.compatible) return 'compatible'
-  return `breaks ${counted(verdict.unsatisfied.length, 'requirement')}`
-}
-
-/** A verdict as a sentence, about the dependent and one version of its dependency. */
-export function verdictSentence(
-  verdict: CompatibilityVerdict,
-  name: string,
-  /** the versions sharing this verdict, when one verdict stands for several of one revision */
-  versions?: readonly string[],
-): string {
-  const several = versions !== undefined && versions.length > 1
-  const target = several
-    ? joined(versions)
-    : verdict.target.kind === 'publication'
-      ? verdict.target.version
-      : 'the Project copy'
-  if (verdict.compatible && verdict.equivalent)
-    return `${target} ${several ? 'mean' : 'means'} exactly what ${name} was built against.`
-  if (verdict.compatible)
-    return `${name} still holds against ${target}: every requirement is satisfied.`
-  return `${name} does not hold against ${target}: ${counted(verdict.unsatisfied.length, 'requirement')} ${verdict.unsatisfied.length === 1 ? 'is' : 'are'} unsatisfied.`
-}
 
 /**
  * How a dependency's Publications judge, counted over the versions a verdict matters on: those
@@ -641,26 +449,6 @@ export function tally(dependency: DependencyCompatibility): CompatibilityTally |
   return result
 }
 
-/**
- * The versions the Domain is past: those below the highest Publication that carries the revision
- * it is built against. None when no Publication carries it.
- */
-export function pastVersions(dependency: DependencyCompatibility): ReadonlySet<string> {
-  if (dependency.publications?.status !== 'ok') return new Set()
-  const publications = dependency.publications.value
-  const carrier = publications.findIndex(
-    (publication) => publication.revision === dependency.builtAgainst,
-  )
-  return new Set(
-    carrier === -1
-      ? []
-      : publications
-          .slice(carrier + 1)
-          .filter((publication) => publication.revision !== dependency.builtAgainst)
-          .map((publication) => publication.version),
-  )
-}
-
 /** A dependency's compatibility in a few words: how the versions that matter judge. */
 export function tallyLabel(counts: CompatibilityTally): string {
   if (counts.listed === 0) return 'no Publications'
@@ -673,216 +461,6 @@ export function tallyLabel(counts: CompatibilityTally): string {
     return counts.total === 1 ? 'holds on the newer one' : `holds on all ${counts.total} newer`
   if (counts.breaks > 0) return `breaks on ${counts.breaks} of ${counts.total} newer`
   return `holds on ${counts.holds} of ${counts.total} newer; ${counts.unknown} can't tell`
-}
-
-/** A dependency's compatibility as sentences. */
-export function tallySentence(counts: CompatibilityTally, name: string, origin: string): string {
-  if (counts.listed === 0) return `The registry lists no Publication of ${origin}.`
-  const parts: string[] = []
-  const several = counts.past.length !== 1
-  if (counts.scope === 'newest') {
-    parts.push(
-      `No Publication of ${origin} carries the revision ${name} is built against, so only the newest, ${counts.newest}, is judged for it.`,
-    )
-    parts.push(
-      counts.unknown > 0
-        ? 'Its verdict could not be read.'
-        : counts.breaks > 0
-          ? `${name} does not hold against it.`
-          : `${name} holds against it.`,
-    )
-    if (counts.past.length > 0)
-      parts.push(
-        `Of the other versions, ${joined(counts.past)} ${several ? 'do' : 'does'} not hold.`,
-      )
-    return parts.join(' ')
-  }
-  const newer = `${origin} newer than the one it is built against`
-  if (counts.total === 0)
-    parts.push(`${name} is built against the newest Publication of ${origin}.`)
-  else if (counts.breaks === 0 && counts.unknown === 0)
-    parts.push(
-      counts.total === 1
-        ? `${name} holds against the one Publication of ${newer}.`
-        : `${name} holds against all ${counts.total} Publications of ${newer}.`,
-    )
-  else {
-    parts.push(
-      `${name} holds against ${counts.holds} of the ${counts.total} Publications of ${newer}.`,
-    )
-    if (counts.breaks > 0)
-      parts.push(`${joined(counts.breaking)} ${counts.breaks === 1 ? 'breaks' : 'break'} it.`)
-    if (counts.unknown > 0) parts.push(`${counted(counts.unknown, 'verdict')} could not be read.`)
-  }
-  if (counts.past.length > 0)
-    parts.push(
-      `${name} is past ${joined(counts.past)}, which no longer ${several ? 'hold' : 'holds'}.`,
-    )
-  return parts.join(' ')
-}
-
-/** How a member uses a requirement, after "Required by X". */
-const RELATION_WORDS: Record<string, string> = {
-  extends: 'as a parent it extends',
-  core: 'in its core Nodes',
-  endpoint: 'as a relationship end',
-  value: 'as a value type',
-  policy: 'in a Policy',
-  pattern: 'in a rule pattern',
-  abstract: 'as an abstract member it implements',
-  selection: 'in a selection',
-  capability: 'as a declared capability',
-}
-
-/** Why the dependent requires a subject, one usage at a time. */
-export function usageSentence(
-  usage: UnsatisfiedAssessment['usages'][number],
-  home: string,
-): string {
-  const who =
-    usage.key === undefined ? `${originShort(usage.origin)} itself` : keyText(usage.key, home)
-  if (usage.relation === 'member') return `as a member of ${who}`
-  return `by ${who} ${RELATION_WORDS[usage.relation] ?? `(${usage.relation})`}`
-}
-
-/** An unsatisfied requirement in words: the subject and what the compared version does to it. */
-export function unsatisfiedParts(
-  assessment: UnsatisfiedAssessment,
-  target: string,
-  home: string,
-): KeySentence {
-  const subject = capital(keyText(assessment.subject.key, home))
-  switch (assessment.state) {
-    case 'missing':
-      return { subject, verb: 'is missing', rest: ` from ${target}.` }
-    case 'added':
-      return { subject, verb: 'is new', rest: ` in ${target}.` }
-    case 'changed':
-      return { subject, verb: 'differs', rest: ` in ${target}: ${facetWords(assessment.facet)}.` }
-    case 'equal':
-      return {
-        subject,
-        verb: 'is the same',
-        rest: ` in ${target}, yet ${facetWords(assessment.facet)} is unsatisfied.`,
-      }
-  }
-}
-
-/** An unsatisfied requirement as one sentence. */
-export function unsatisfiedSentence(
-  assessment: UnsatisfiedAssessment,
-  target: string,
-  home: string,
-): string {
-  return sentenceOf(unsatisfiedParts(assessment, target, home))
-}
-
-/** Every usage of an unsatisfied requirement, folded past `limit`. */
-export function usagesSentence(
-  usages: UnsatisfiedAssessment['usages'],
-  home: string,
-  limit = 2,
-): string {
-  if (usages.length === 0) return ''
-  const shown = usages.slice(0, limit).map((usage) => usageSentence(usage, home))
-  const more = usages.length - shown.length
-  const list = more > 0 ? `${shown.join('; ')}; and ${more} more` : joined(shown)
-  return `Required ${list}.`
-}
-
-function observed(value: ObservedValue | undefined): string | undefined {
-  if (value === undefined) return undefined
-  if ('elided' in value) return `a value of ${value.bytes} bytes`
-  const text = JSON.stringify(value.value)
-  if (text === undefined) return String(value.value)
-  return text.length > 60 ? `${text.slice(0, 57)}…` : text
-}
-
-/** A JSON Pointer's last token, unescaped: `/properties/kernel.astrale.ai:class.Named.property.name` → the Key. */
-function lastToken(path: string): string {
-  const token = path.split('/').pop() ?? path
-  return token.replace(/~1/g, '/').replace(/~0/g, '~')
-}
-
-/** One difference of an unsatisfied requirement, as a sentence: what is required and what is provided. */
-export function differenceSentence(
-  difference: UnsatisfiedAssessment['differences'][number],
-  home: string,
-): string {
-  const token = lastToken(difference.path)
-  const thing = token.includes(':') ? keyText(token, home) : difference.path || 'the value'
-  const required = observed(difference.required)
-  const provided = observed(difference.provided)
-  if (required !== undefined && provided === undefined)
-    return required === 'true'
-      ? `${capital(thing)} is required, and absent.`
-      : `${capital(thing)} is required as ${required}, and absent.`
-  if (required === undefined && provided !== undefined)
-    return `${capital(thing)} is provided as ${provided}, which nothing requires.`
-  return `${capital(thing)}: requires ${required ?? 'nothing'}, provides ${provided ?? 'nothing'}.`
-}
-
-const NOUN_PLURALS: Record<string, string> = {
-  Class: 'Classes',
-  property: 'properties',
-  method: 'methods',
-  function: 'functions',
-  Policy: 'Policies',
-  View: 'Views',
-  'core Node': 'core Nodes',
-  Integration: 'Integrations',
-}
-
-/** What the unsatisfied requirements are about, counted by kind: `3 Classes, 12 properties and 1 Policy`. */
-export function unsatisfiedSummary(unsatisfied: readonly UnsatisfiedAssessment[]): string {
-  const counts = new Map<string, number>()
-  for (const assessment of unsatisfied) {
-    const noun = keyWords(assessment.subject.key).noun || assessment.subject.kind
-    counts.set(noun, (counts.get(noun) ?? 0) + 1)
-  }
-  return joined(
-    [...counts].map(([noun, count]) => counted(count, noun, NOUN_PLURALS[noun] ?? `${noun}s`)),
-  )
-}
-
-/** Published versions that share one verdict, because they carry one Schema revision. */
-export interface VerdictGroup {
-  /** highest first, as the index lists them */
-  versions: string[]
-  yanked: string[]
-  verdict: DependencyCompatibilityVerdict
-}
-
-type DependencyCompatibilityVerdict = Extract<
-  NonNullable<DependencyCompatibility['publications']>,
-  { status: 'ok' }
->['value'][number]['verdict']
-
-/**
- * Each readable version of a dependency with its verdict, versions of one Schema revision
- * (`sameRevisionAs`) shown once. Undefined when the index itself could not be read.
- */
-export function verdictGroups(dependency: DependencyCompatibility): VerdictGroup[] | undefined {
-  if (dependency.publications?.status !== 'ok') return undefined
-  const groups: VerdictGroup[] = []
-  const placed = new Map<string, VerdictGroup>()
-  for (const publication of dependency.publications.value) {
-    const existing = placed.get(publication.version)
-    if (existing) {
-      existing.versions.push(publication.version)
-      if (publication.yanked) existing.yanked.push(publication.version)
-      continue
-    }
-    const group: VerdictGroup = {
-      versions: [publication.version],
-      yanked: publication.yanked ? [publication.version] : [],
-      verdict: publication.verdict,
-    }
-    groups.push(group)
-    if (publication.verdict.status === 'ok')
-      for (const same of publication.verdict.value.sameRevisionAs) placed.set(same, group)
-  }
-  return groups
 }
 
 // ─── What asks for action ────────────────────────────────────────────────────

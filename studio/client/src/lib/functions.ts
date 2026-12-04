@@ -88,7 +88,3 @@ export function buildFunctionsModel(bundle?: StudioSchemaBundle): FunctionsModel
 
   return { all, byClass, standalone: all.filter((model) => model.standalone) }
 }
-
-export function functionsForClass(model: FunctionsModel, className: string): FunctionModel[] {
-  return model.byClass.get(className) ?? []
-}

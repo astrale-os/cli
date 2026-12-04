@@ -37,8 +37,6 @@ export interface ValueBound {
   readonly equals: string
 }
 
-export const FREE: Binding = { nodes: {} }
-
 export interface AnswerRow {
   readonly path: string
   readonly step: string
@@ -275,13 +273,4 @@ export function ask(input: AskInput): Answer {
     perStep: new Map([...perStep].map(([step, seen]) => [step, seen.size])),
     clipped,
   }
-}
-
-/** How many root Nodes a binding matches, without building the answer. */
-export function countMatched(input: AskInput): number {
-  const walk = new Walk(input)
-  let matched = 0
-  for (const root of input.shape.roots)
-    for (const node of input.model.order) if (walk.admits(node.path, root)) matched += 1
-  return matched
 }
