@@ -10,8 +10,12 @@
  */
 import { STUDIO_HOST_CHROME, type StudioHostChrome } from '@shared/contracts/launch'
 
-/** The app's window controls, as it declared them; none when it declared nothing usable. */
+/**
+ * The app's window controls, as it declared them; none when it declared nothing usable, or where
+ * there is no window (a module test).
+ */
 function declaredChrome(): StudioHostChrome | undefined {
+  if (typeof window === 'undefined') return undefined
   const declared: unknown = Reflect.get(window, STUDIO_HOST_CHROME)
   if (typeof declared !== 'object' || declared === null) return undefined
   const inset: unknown = Reflect.get(declared, 'insetStart')
