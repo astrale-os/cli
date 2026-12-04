@@ -39,7 +39,7 @@ import type { ClassLink } from './structure'
 
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { StateChip } from '../state-chip'
-import { cantTell, ONLY_IN_USE, SOURCE_NOT_PUBLISHED } from '../states'
+import { cantTell, noCodeState, ONLY_IN_USE } from '../states'
 import { arrangeWrites, saidByFields, writesByClass } from './behavior'
 import {
   EffectSaid,
@@ -203,8 +203,8 @@ export function ClassBehaviorView({
         tally={behavior.groups.map((group) => group.verb)}
         data-inspector-changes=""
       >
-        {!behavior.handlers ? (
-          <StateChip state={SOURCE_NOT_PUBLISHED} />
+        {behavior.noCode ? (
+          <StateChip state={noCodeState(behavior.noCode)!} />
         ) : behavior.groups.length === 0 ? (
           <Empty>No function writes it.</Empty>
         ) : (
@@ -504,8 +504,8 @@ export function FunctionFacts({
   behavior: FunctionBehavior
   domainId: string
 }) {
-  const handler = !behavior.handlers
-    ? SOURCE_NOT_PUBLISHED.label
+  const handler = behavior.noCode
+    ? noCodeState(behavior.noCode)!.label
     : behavior.flavor === undefined
       ? behavior.abstract
         ? 'Set by each implementation'
@@ -548,7 +548,7 @@ export function FunctionFacts({
           {handler !== undefined ? (
             <span
               className={
-                behavior.handlers && behavior.flavor === undefined && !behavior.abstract
+                !behavior.noCode && behavior.flavor === undefined && !behavior.abstract
                   ? 'text-warning'
                   : 'text-muted-foreground'
               }
@@ -628,8 +628,8 @@ export function FunctionBehaviorView({
           data-inspector-function-changes=""
         >
           {behavior.changes.length === 0 ? (
-            !behavior.handlers ? (
-              <StateChip state={SOURCE_NOT_PUBLISHED} />
+            behavior.noCode ? (
+              <StateChip state={noCodeState(behavior.noCode)!} />
             ) : (
               <Empty>{behavior.flavor === undefined ? 'No handler yet' : 'None'}</Empty>
             )

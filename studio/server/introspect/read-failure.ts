@@ -190,7 +190,12 @@ export function classifyIslandFailure(
   return { kind: 'source', message, details, ...(file ? { file } : {}) }
 }
 
-const KINDS: readonly ReadFailure['kind'][] = ['dependencies', 'source', 'studio']
+/** The kinds a stored bundle holds: an instance's failure is Live's, and never stored. */
+const KINDS: readonly Exclude<ReadFailure['kind'], 'instance'>[] = [
+  'dependencies',
+  'source',
+  'studio',
+]
 
 /** A failure as a bundle stored it; undefined when it is not one. */
 export function decodeReadFailure(value: unknown): ReadFailure | undefined {

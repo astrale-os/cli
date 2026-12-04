@@ -8,11 +8,18 @@
  * Domain: no term of the Studio's own machinery, no key, no id. Why the Studio has no sentence
  * stays in the code that decides it.
  */
+
+import type { InstanceReadReason, StudioSchemaBundle } from '@shared/contracts/schema'
+import type { NoCode } from '@shared/contracts/source'
+
+import { noCodeOf } from '@shared/contracts/source'
 import {
   CircleAlert,
   CircleDashed,
   CircleHelp,
   Clock,
+  CloudAlert,
+  CloudOff,
   EyeOff,
   File,
   FileX,
@@ -20,6 +27,7 @@ import {
   Layers,
   Lock,
   type LucideIcon,
+  ShieldX,
   SquareArrowOutUpRight,
   UserX,
 } from 'lucide-react'
@@ -104,6 +112,43 @@ export const shownIn = (lens: LensId): State => ({
 
 /** A Publication's behavior: its bundle holds no handler sources to read it from. */
 export const SOURCE_NOT_PUBLISHED: State = { label: 'Source not published', glyph: FileX }
+
+/** What an installed Domain does beside its Schema: the instance does not give it yet. */
+export const NOT_ON_INSTANCE: State = {
+  label: 'Not on the instance yet',
+  hint: 'The instance gives this Domain’s Schema only.',
+  glyph: CloudOff,
+}
+
+/** What stands where a Domain's code would be shown, by why none is: nothing where it is. */
+export function noCodeState(noCode: NoCode | undefined): State | undefined {
+  return noCode === 'published'
+    ? SOURCE_NOT_PUBLISHED
+    : noCode === 'instance'
+      ? NOT_ON_INSTANCE
+      : undefined
+}
+
+/**
+ * What stands where a Live Domain would be, by why the instance gave none: the instance's own
+ * sentence a hover away.
+ */
+export function instanceState(reason: InstanceReadReason, instance: string, why: string): State {
+  switch (reason) {
+    case 'not-installed':
+      return { label: `Not installed on ${instance}`, hint: why, glyph: CloudOff }
+    case 'refused':
+      return { label: `Refused by ${instance}`, hint: why, glyph: ShieldX, tone: 'warning' }
+    case 'unreachable':
+      return { label: `Can’t reach ${instance}`, hint: why, glyph: CloudAlert, tone: 'warning' }
+    case 'unreadable':
+      return { label: 'Can’t open what’s installed', hint: why, glyph: CloudAlert, tone: 'warning' }
+  }
+}
+
+/** The state a bundle's missing code shows, if it has none. */
+export const codeState = (bundle: Pick<StudioSchemaBundle, 'domainId' | 'installed'>) =>
+  noCodeState(noCodeOf(bundle))
 
 /** An Integration whose declaration is not read: its operations are those its users name. */
 export const ONLY_IN_USE: State = {

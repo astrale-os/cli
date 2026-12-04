@@ -5,8 +5,10 @@
 import type { DomainSource } from './types'
 
 import { BUILD_SOURCE } from '../../shared/contracts/source'
+import { KERNEL_ORIGIN } from '../../shared/contracts/workspace'
 import { getAnatomy, getBundle } from '../introspect/cache'
-import { getKernelBundle, kernelAnatomy } from '../introspect/kernel'
+import { getKernelBundle } from '../introspect/kernel'
+import { schemaOnlyAnatomy } from './anatomy'
 
 export const buildSource: DomainSource = {
   ref: BUILD_SOURCE,
@@ -15,5 +17,7 @@ export const buildSource: DomainSource = {
       ? getKernelBundle()
       : getBundle(target.handle.id, read.fresh === true, read.priority ?? 'reader'),
   anatomy: async (target, read = {}) =>
-    target.kind === 'kernel' ? kernelAnatomy() : getAnatomy(target.handle.id, read.fresh === true),
+    target.kind === 'kernel'
+      ? schemaOnlyAnatomy(KERNEL_ORIGIN)
+      : getAnatomy(target.handle.id, read.fresh === true),
 }

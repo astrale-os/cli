@@ -4,14 +4,14 @@
  * declares it, and which Views' code reaches a given Class, function or definition.
  *
  * Read from the Schema (each View, its entrypoint, where it is declared) and from what the
- * Domain's sources say of its code (`DomainAnatomy.views`). A Publication's Views are its
- * Schema's declarations: no code comes with a published bundle.
+ * Domain's sources say of its code (`DomainAnatomy.views`). A bundle without code (`noCodeOf`)
+ * says its Views as its Schema declares them, and nothing of their code.
  */
 
 import type { DomainAnatomy, StudioSchemaBundle, ViewReach } from '@shared/contracts/schema'
 import type { InstanceInfo } from '@shared/contracts/workspace'
 
-import { publicationOf } from '@shared/contracts/versions'
+import { type NoCode, noCodeOf } from '@shared/contracts/source'
 import { type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 
 import { buildViewsModel, type ViewModel, viewAnchor } from '../../lib/views'
@@ -32,12 +32,6 @@ const NO_CODE_REACH: ViewReach = {
   reason: 'No code found for this View.',
 }
 
-/** What a Publication's View reaches, as far as its bundle says: no code comes with it. */
-const PUBLISHED_REACH: ViewReach = {
-  status: 'none',
-  reason: 'Source not published.',
-}
-
 /** One View as the lens and the Inspector read it. */
 export interface ViewFacts extends ViewModel {
   /** the selection target and comment anchor: `view.<slug>` */
@@ -48,8 +42,8 @@ export interface ViewFacts extends ViewModel {
   declared?: { file: string; line: number }
   /** the module its declaration lives in; `root` outside any */
   module: string
-  /** declared by a Publication, whose bundle holds no View code */
-  published: boolean
+  /** why the bundle holds none of the View's code, if it holds none */
+  noCode?: NoCode
 }
 
 /** The View the Schema names as its entrypoint, when it names one of its own. */
@@ -70,7 +64,7 @@ export function entrypointOf(bundle: StudioSchemaBundle): string | undefined {
  * not list is still one: its code is not found.
  */
 export function viewsOf(bundle: StudioSchemaBundle, anatomy?: DomainAnatomy): ViewFacts[] {
-  const published = publicationOf(bundle.domainId) !== undefined
+  const noCode = noCodeOf(bundle)
   const entrypoint = entrypointOf(bundle)
   const read = buildViewsModel(anatomy, bundle).all
   const declared = Object.keys(bundle.ir?.views ?? {})
@@ -85,7 +79,7 @@ export function viewsOf(bundle: StudioSchemaBundle, anatomy?: DomainAnatomy): Vi
             ? {}
             : { description: bundle.ir.views[slug]!.description }),
           drift: 'ok',
-          reach: published ? PUBLISHED_REACH : NO_CODE_REACH,
+          reach: NO_CODE_REACH,
         },
     ),
     ...read.filter((view) => !declared.includes(view.slug)),
@@ -98,7 +92,7 @@ export function viewsOf(bundle: StudioSchemaBundle, anatomy?: DomainAnatomy): Vi
       entrypoint: view.slug === entrypoint,
       ...(span ? { declared: { file: span.file, line: span.startLine } } : {}),
       module: moduleOfMember(bundle, 'view', view.slug, SCHEMA_DIR),
-      published,
+      ...(noCode ? { noCode } : {}),
     }
   })
   return [...views.filter((view) => view.entrypoint), ...views.filter((view) => !view.entrypoint)]
@@ -117,15 +111,16 @@ export function viewPlace(view: Pick<ViewModel, 'mount' | 'url'>): string | unde
 
 /**
  * Why a View cannot be opened, in one sentence; nothing when it can. A View opens on the active
- * instance, which its user must own; a published bundle holds no View code to open.
+ * instance, which its user must own; a Publication is not installed there to open. A View the
+ * instance gives its Schema alone for opens all the same: the instance serves it.
  * `ownerWarning` is the Studio's sentence for an active instance its user does not own.
  */
 export function openBlocker(
-  view: Pick<ViewFacts, 'published'>,
+  view: Pick<ViewFacts, 'noCode'>,
   instances: readonly InstanceInfo[] | undefined,
   ownerWarning: string | null,
 ): string | undefined {
-  if (view.published) return 'Source not published, so it can’t open here.'
+  if (view.noCode === 'published') return 'Source not published, so it can’t open here.'
   if (instances === undefined) return 'Loading instances…'
   if (!instances.some((instance) => instance.active))
     return 'Choose an instance you own to open it.'
@@ -159,7 +154,7 @@ export function viewsReaching(
   const untold: ViewFacts[] = []
   for (const view of views) {
     const reach = view.reach
-    if (view.published || reach?.status === 'none') continue
+    if (view.noCode || reach?.status === 'none') continue
     if (reach === undefined || reach.status === 'unread') {
       untold.push(view)
       continue

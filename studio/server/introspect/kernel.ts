@@ -6,10 +6,10 @@
  */
 import { resolve } from 'node:path'
 
-import type { DomainAnatomy, StudioSchemaBundle } from '../../shared/contracts/schema'
+import type { StudioSchemaBundle } from '../../shared/contracts/schema'
 import type { ReadFailure } from '../../shared/contracts/schema'
 
-import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN } from '../../shared/contracts/workspace'
+import { KERNEL_DOMAIN_ID } from '../../shared/contracts/workspace'
 import { readableDependencies, type ReadableDependencies } from '../domain/dependencies'
 import { allDomains } from '../domain/registry'
 import { studioSettings } from '../state/settings'
@@ -100,22 +100,5 @@ function unavailableBundle(failure: ReadFailure): StudioSchemaBundle {
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
     error: failure,
     extractedAt: new Date().toISOString(),
-  }
-}
-
-/** The Kernel has no project: no Views, client, env, or integrations to read. */
-export function kernelAnatomy(): DomainAnatomy {
-  return {
-    overview: {
-      origin: KERNEL_ORIGIN,
-      adapter: 'unknown',
-      requires: [],
-      astraleDeps: {},
-      schemaDir: '',
-    },
-    views: [],
-    client: { shell: [], features: [], routes: {}, present: false },
-    env: [],
-    detectedIntegrations: [],
   }
 }

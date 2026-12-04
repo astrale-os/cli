@@ -3,7 +3,8 @@
  * (bundle.ir.views) and the client implementation (anatomy.client.routes) to produce
  * the studio's view model: each view and its drift status. Every View belongs to its
  * Domain; none is bound to a Class. Pure derivation over server-provided ground truths.
- * A Publication's bundle holds its Schema only: its Views are the ones it declares.
+ * A bundle without code (a Publication's, or a Live one the instance gives its Schema alone for)
+ * holds its Schema only: its Views are the ones it declares.
  */
 import type {
   DomainAnatomy,
@@ -12,7 +13,7 @@ import type {
   ViewReach,
 } from '@shared/contracts/schema'
 
-import { publicationOf } from '@shared/contracts/versions'
+import { type NoCode, noCodeOf } from '@shared/contracts/source'
 
 type ViewDrift = 'ok' | 'missing-impl' // SPA view declares a mount that the client `ROUTES` doesn't implement
 
@@ -24,9 +25,10 @@ export interface ViewModel extends ViewInfo {
   drift: ViewDrift
 }
 
-const PUBLICATION_REACH: ViewReach = {
-  status: 'none',
-  reason: 'Source not published.',
+/** What a View reaches as far as a bundle without code says: nothing it can tell. */
+const SCHEMA_ONLY_REACH: Record<NoCode, ViewReach> = {
+  published: { status: 'none', reason: 'Source not published.' },
+  instance: { status: 'none', reason: 'Not on the instance yet.' },
 }
 const UNSENT_REACH: ViewReach = {
   status: 'unread',
@@ -42,13 +44,14 @@ export interface ViewsModel {
 
 export function buildViewsModel(anatomy?: DomainAnatomy, bundle?: StudioSchemaBundle): ViewsModel {
   const ir = bundle?.ir
-  if (bundle && publicationOf(bundle.domainId)) {
+  const noCode = bundle && noCodeOf(bundle)
+  if (noCode) {
     const all = Object.entries(ir?.views ?? {}).map(([slug, view]) => ({
       slug,
       kind: 'unknown' as const,
       ...(view.description === undefined ? {} : { description: view.description }),
       drift: 'ok' as const,
-      reach: PUBLICATION_REACH,
+      reach: SCHEMA_ONLY_REACH[noCode],
     }))
     return { all, orphanRoutes: [], hasDrift: false }
   }

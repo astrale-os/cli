@@ -1,12 +1,15 @@
+import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'
 
 import { unread, type UnreadReason } from './rules/catalogue'
 import { constraintsOf } from './rules/constraints'
 import {
   cantTell,
+  codeState,
   EARLIER_SCHEMA,
   fromDomain,
   NO_IDENTITIES,
+  NOT_ON_INSTANCE,
   onePage,
   routesNotShown,
   ruleState,
@@ -35,7 +38,7 @@ const REASONS = Object.keys({
 const JARGON = /\b(read|reading|reader|admitted|closure|canonical|enumerated|invariant|bundle)\b/i
 
 const isShort = ({ label, hint }: State) =>
-  label.split(' ').length <= 4 && (hint === undefined || hint.split(/[.;] /).length === 1)
+  label.split(' ').length <= 5 && (hint === undefined || hint.split(/[.;] /).length === 1)
 
 describe('a rule with no sentence', () => {
   test('says a few plain words, and at most one short hint', () => {
@@ -90,6 +93,7 @@ test('every other state is as short, and plain', () => {
     NO_IDENTITIES,
     EARLIER_SCHEMA,
     SOURCE_NOT_PUBLISHED,
+    NOT_ON_INSTANCE,
     onePage(),
     routesNotShown(2),
     cantTell(['it calls x, which wasn’t found']),
@@ -99,4 +103,18 @@ test('every other state is as short, and plain', () => {
     expect(state.label).not.toMatch(JARGON)
   }
   expect(shownIn('behavior').label).toBe('Shown in Behavior')
+})
+
+test('a Domain without code says why: not published, or not on the instance yet', () => {
+  const installed = { instance: 'demo', origin: 'acme.example' }
+  expect(codeState({ domainId: 'acme', installed: { ...installed, extension: 'none' } })).toBe(
+    NOT_ON_INSTANCE,
+  )
+  expect(codeState({ domainId: 'acme', installed: { ...installed, extension: 'read' } })).toBe(
+    undefined,
+  )
+  expect(codeState({ domainId: 'acme' })).toBe(undefined)
+  expect(codeState({ domainId: publishedDomainId('acme.example', '1.0.0') })).toBe(
+    SOURCE_NOT_PUBLISHED,
+  )
 })

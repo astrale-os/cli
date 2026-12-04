@@ -29,7 +29,7 @@ import type {
   ViewPages,
 } from '@shared/contracts/schema'
 
-import { publicationOf } from '@shared/contracts/versions'
+import { noCodeOf } from '@shared/contracts/source'
 import { parseClassRefKey } from '@shared/schema/identity'
 
 import {
@@ -44,6 +44,7 @@ import {
   type SceneNode,
   type SceneRow,
 } from '../scene/types'
+import { noCodeState } from '../states'
 import { classOfRead, type Reachable, VIEW_KIND, type ViewFacts, viewPlace, viewsOf } from './views'
 
 export const VIEWS_OPTIONS: LensOption[] = []
@@ -307,13 +308,13 @@ function viewNode(
                 },
           ]
         : []),
-      ...(view.published
+      ...(view.noCode
         ? [
             {
               label: 'declared only',
               tone: 'muted' as const,
               outline: true,
-              title: 'Source not published',
+              title: noCodeState(view.noCode)!.label,
             },
           ]
         : reach === undefined || reach.status === 'unread'
@@ -510,9 +511,11 @@ export function projectViews(
     ...(bands.length > 0 ? { bands, lines: 'ribbons' as const } : {}),
     ...(nodes.length === 0
       ? {
-          empty: publicationOf(bundle.domainId)
-            ? 'The published Schema declares no View.'
-            : 'This Domain declares no View: nothing here is shown to people.',
+          empty: {
+            published: 'The published Schema declares no View.',
+            instance: 'The installed Schema declares no View.',
+            none: 'This Domain declares no View: nothing here is shown to people.',
+          }[noCodeOf(bundle) ?? 'none'],
         }
       : {}),
   }

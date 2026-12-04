@@ -49,9 +49,11 @@ export interface LiveGraph {
 /**
  * Why a run gave no graph: `refused`, the Kernel refused a read; `undeclared`, the instance does
  * not declare a Class the Query reads (what it runs predates it); `input`, the Query's own parse
- * refused what it was asked with; `build`, the Query module does not build; `error`, anything else.
+ * refused what it was asked with; `build`, the Query module does not build; `differs`, the instance
+ * runs another version of the Domain than the code the Query would be built from, or none;
+ * `error`, anything else.
  */
-export type LiveQueryFailure = 'refused' | 'undeclared' | 'input' | 'build' | 'error'
+export type LiveQueryFailure = 'refused' | 'undeclared' | 'input' | 'build' | 'differs' | 'error'
 
 export type LiveQueryResult =
   | { ok: true; graph: LiveGraph }

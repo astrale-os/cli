@@ -10,9 +10,9 @@
  */
 import { join } from 'node:path'
 
-import type { DomainAnatomy } from '../../shared/contracts/schema'
 import type { PublicationAddress, RemoteFailure } from '../../shared/contracts/versions'
 
+import { schemaOnlyAnatomy } from '../source/anatomy'
 import { studioHome } from '../state/home'
 import { versions, type Versions } from '../workspace/versions/service'
 import { json, notFound, readJsonRecord } from './http'
@@ -32,17 +32,6 @@ const STATUS: Record<RemoteFailure['status'], number> = {
   failed: 502,
 }
 
-/** What a published bundle says of a Domain's project: its origin, and nothing on disk. */
-export function publishedAnatomy(origin: string): DomainAnatomy {
-  return {
-    overview: { origin, adapter: 'unknown', requires: [], astraleDeps: {}, schemaDir: '' },
-    views: [],
-    client: { shell: [], features: [], routes: {}, present: false },
-    env: [],
-    detectedIntegrations: [],
-  }
-}
-
 export async function handlePublicationRoute(
   req: Request,
   url: URL,
@@ -56,7 +45,7 @@ export async function handlePublicationRoute(
     const answer = await open(url.searchParams.get('fresh') === '1')
     return answer.status === 'ok' ? json(answer.value) : json(answer, STATUS[answer.status])
   }
-  if (rest === '/anatomy' && req.method === 'GET') return json(publishedAnatomy(origin))
+  if (rest === '/anatomy' && req.method === 'GET') return json(schemaOnlyAnatomy(origin))
 
   // A Publication is no one's to annotate: there is no thread to read or start on it.
   if (rest === '/comments' && req.method === 'GET') {
