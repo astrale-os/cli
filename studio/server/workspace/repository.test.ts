@@ -304,6 +304,7 @@ describe('the repository as the page reads it', () => {
       reader,
       state,
       settle,
+      release,
       later: (ms: number) => (clock += ms),
       write: (text: string) => (says = text),
     }
@@ -367,6 +368,27 @@ describe('the repository as the page reads it', () => {
     await reader.read('/shop')
     await settle()
     expect((await reader.read('/shop')).display).toBe('committed')
+  })
+
+  test('another folder opened while the one left is read again: its readers never have the old answer', async () => {
+    const { reader, state, settle, release } = reading()
+    const first = reader.read('/shop')
+    await settle()
+    await first
+
+    // opening another folder changes files: the folder left is read again, and held there
+    reader.changed()
+    const [left, opened] = [release.shift()!, reader.read('/desk')]
+    await settle()
+    expect((await opened).root).toBe('/desk')
+    // a reader of the new folder, the old one's read still under way
+    expect((await reader.read('/desk')).root).toBe('/desk')
+
+    // that read lands late: it holds nothing, and the new folder answers at once
+    left()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect((await reader.read('/desk')).root).toBe('/desk')
+    expect(state.reads).toBe(3)
   })
 })
 
