@@ -207,7 +207,7 @@ function rowsOf(
 const untoldBadge = (count: number, what: string, title: string): SceneBadge[] =>
   count === 0
     ? []
-    : [{ label: `${count} ${what}${count === 1 ? '' : 's'} can’t be told`, tone: 'warning', title }]
+    : [{ label: `${count} ${what}${count === 1 ? '' : 's'} not read`, tone: 'warning', title }]
 
 /** The columns the canvas reads in: the View and its layouts, then its pages by distance. */
 const COLUMN = { view: 0, first: 1 } as const
@@ -336,7 +336,7 @@ function viewNode(
             : []),
       ...untoldBadge(
         gaps.length,
-        'place',
+        'route',
         gaps.map((gap) => `${gap.file}:${gap.line}: ${gap.reason}`).join('\n'),
       ),
     ],

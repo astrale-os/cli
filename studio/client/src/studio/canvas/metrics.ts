@@ -348,6 +348,8 @@ export interface BoxModel {
   frame?: string
   counts: { label: string; value: number }[]
   tallies: PlacedTally[]
+  /** the tallies read on the name's line, beside it: the name cannot grow past them */
+  talliesBeside?: true
   badges: SceneBadge[]
   badgesTop: number
   /** the node's note in lines, read from the middle zoom on */
@@ -643,6 +645,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
     ...(frame ? { frame } : {}),
     counts,
     tallies: placedTallies,
+    ...(beside ? { talliesBeside: true as const } : {}),
     badges,
     badgesTop,
     ...(note.length > 0 ? { note, noteTop } : {}),
