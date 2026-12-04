@@ -63,11 +63,11 @@ test('the outside Domain a dependency names opens at its newest Publication, rea
   // the map's line from Crm to Payments names both ends; Payments is outside the Project
   await page.goto(`/workspace?domain=${encodeURIComponent(FIXTURE_ID)}&dependency=payments`)
   const line = page.locator('[data-workspace-page="dependency"]')
-  await expect(line).toContainText('Crm uses Payments')
+  await expect(line).toContainText('CRM uses Payments')
   await line.getByRole('button', { name: 'Payments' }).click()
   await expect(outsidePage(page)).toContainText('Outside this Project')
   await expect(outsidePage(page)).toContainText('1.2.0')
-  await expect(outsidePage(page)).toContainText('Crm')
+  await expect(outsidePage(page)).toContainText('CRM')
   await outsidePage(page).getByRole('button', { name: 'Open Domain' }).click()
 
   await expect(page).toHaveURL(new RegExp(`/publication/${PAYMENTS}/1\\.2\\.0(\\?|$)`))

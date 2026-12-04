@@ -43,7 +43,7 @@ test('a Domain opens on its Schema in Structure, every relationship drawn', asyn
   await expect(page.getByTestId('level-domain').locator('[data-domain-icon="none"]')).toHaveCount(1)
   const home = sceneCanvas(page).locator('.scene-area[data-home]')
   await expect(home).toHaveCount(1)
-  await expect(home.locator('.scene-area-label')).toHaveText('Crm')
+  await expect(home.locator('.scene-area-label')).toHaveText('CRM')
   await expect(home.locator('[data-domain-icon="none"]')).toHaveCount(1)
   // an identity keeps its Class's icon and wears the identity's emblem at its header's end
   await expect(sceneBox(page, 'class.Person').locator('[data-emblem="identity"]')).toHaveCount(1)

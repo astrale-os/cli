@@ -35,10 +35,42 @@ export function originShort(origin: string): string {
   return origin.split('.')[0] || origin
 }
 
-/** A Domain's name as a card reads it: `Issues` for `issues.astrale.ai`. */
+/** Words a Domain's name spells in capitals: `ai-gateway` reads `AI Gateway`. */
+const ACRONYMS = new Set([
+  'ai',
+  'api',
+  'cli',
+  'crm',
+  'erp',
+  'grc',
+  'hr',
+  'id',
+  'kpi',
+  'llm',
+  'mcp',
+  'os',
+  'qa',
+  'sdk',
+  'sso',
+  'ui',
+  'url',
+  'ux',
+])
+
+/**
+ * A Domain's name as every surface reads it: `Issues` for `issues.astrale.ai`, `AI Gateway` for
+ * `ai-gateway.astrale.ai`. The origin's first label, its words apart and capitalised.
+ */
 export function domainName(origin: string): string {
-  const short = originShort(origin)
-  return short.charAt(0).toUpperCase() + short.slice(1)
+  return originShort(origin)
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) =>
+      ACRONYMS.has(word.toLowerCase())
+        ? word.toUpperCase()
+        : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(' ')
 }
 
 /** `sha256:ce5f0919…` → `ce5f0919`: enough to tell revisions apart in a sentence. */

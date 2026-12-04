@@ -379,7 +379,7 @@ test('the Workspace level is addressed by what its map selects', async ({ page }
   const lands = async (on: Page) => {
     await expect(on.locator('[data-workspace-page="domain"]')).toHaveAttribute(
       'data-domain-name',
-      'Crm',
+      'CRM',
       { timeout: 60_000 },
     )
     await expect.poll(() => here(on)).toBe(address)
@@ -402,7 +402,7 @@ test('a Workspace address naming what the map does not draw says so once', async
   await page.goto(`/workspace?domain=${encodeURIComponent(FIXTURE_ID)}&dependency=ledger`)
   await expect(page.locator('[data-workspace-page="domain"]')).toHaveAttribute(
     'data-domain-name',
-    'Crm',
+    'CRM',
     { timeout: 60_000 },
   )
   await reportedOnce(

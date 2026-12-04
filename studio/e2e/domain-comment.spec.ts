@@ -117,8 +117,8 @@ test('a Domain takes a comment from its crumb, and another Domain’s frame from
     // ── the other Domain of the Workspace, from its own crumb ──
     const domain = page.getByTestId('level-domain')
     await domain.click()
-    await page.getByRole('menuitemradio', { name: PEER.origin }).click()
-    await expect(domain).toContainText(PEER.origin)
+    await page.getByRole('menuitemradio', { name: 'Ops' }).click()
+    await expect(domain).toContainText('Ops')
     await expect(sceneBox(page, 'class.Region')).toBeVisible()
     const peerCrumb = await middle(page, '[data-testid="level-domain"]', 'start')
     expect(await pointAt(page, peerCrumb.x, peerCrumb.y)).toBe(`domain.${PEER.origin}`)
@@ -150,7 +150,7 @@ test('a thread in the Comments panel takes the reader to its target, in its own 
 
     // a thread of the other Domain switches the Schema to it, its Class selected and in view
     await page.getByText('which regions does it cover?').click()
-    await expect(page.getByTestId('level-domain')).toContainText(PEER.origin)
+    await expect(page.getByTestId('level-domain')).toContainText('Ops')
     await expect(sceneBox(page, 'class.Company')).toHaveAttribute('data-selected', 'true')
     await expect(sceneBox(page, 'class.Invoice')).toHaveCount(0)
     await expect(
@@ -163,7 +163,7 @@ test('a thread in the Comments panel takes the reader to its target, in its own 
     await expect(page.getByTestId('schema-level')).toHaveCount(0)
     await page.getByText('who triages these?').click()
     await expect(page.getByTestId('schema-level')).toBeVisible()
-    await expect(page.getByTestId('level-domain')).toContainText(ACTIVE.origin)
+    await expect(page.getByTestId('level-domain')).toContainText('CRM')
     await expect(sceneBox(page, 'class.Ticket')).toHaveAttribute('data-selected', 'true')
     await expect(
       inspector(page).getByRole('heading', { name: 'Ticket', exact: true }),

@@ -21,9 +21,9 @@ test('the Publication in view is searched first, named with its version', () => 
   const publication = publishedDomainId('issues.astrale.ai', '0.9.1')
 
   expect(paletteDomains(workspace, publication)).toEqual([
-    { id: publication, label: 'issues.astrale.ai 0.9.1' },
-    { id: 'alpha', label: 'alpha.example' },
+    { id: publication, label: 'Issues 0.9.1' },
+    { id: 'alpha', label: 'Alpha' },
   ])
-  expect(paletteDomains(workspace, 'alpha')).toEqual([{ id: 'alpha', label: 'alpha.example' }])
-  expect(paletteDomains(workspace, undefined)).toEqual([{ id: 'alpha', label: 'alpha.example' }])
+  expect(paletteDomains(workspace, 'alpha')).toEqual([{ id: 'alpha', label: 'Alpha' }])
+  expect(paletteDomains(workspace, undefined)).toEqual([{ id: 'alpha', label: 'Alpha' }])
 })
