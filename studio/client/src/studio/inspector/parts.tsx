@@ -787,7 +787,9 @@ export function OpenRow({
   const id = useId()
   return (
     <div {...data} className="group/open">
-      <div className="relative -mx-1.5 flex min-h-7 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md px-1.5 py-0.5 text-[13px] leading-5 transition-colors hover:bg-accent/50 [&_[data-class-chip]]:relative [&_[data-inspector-link]]:relative">
+      {/* the chevron keeps the right padding as its own room: a line its content fills does not
+          wrap it onto a line of its own, blank at rest */}
+      <div className="relative -mx-1.5 flex min-h-7 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md py-0.5 pl-1.5 pr-6 text-[13px] leading-5 transition-colors hover:bg-accent/50 [&_[data-class-chip]]:relative [&_[data-inspector-link]]:relative">
         <button
           type="button"
           aria-expanded={open}
@@ -801,7 +803,7 @@ export function OpenRow({
         <ChevronRight
           aria-hidden
           className={cn(
-            'pointer-events-none ml-auto size-3.5 shrink-0 self-center text-muted-foreground opacity-0 transition group-focus-within/open:opacity-100 group-hover/open:opacity-100 [@media(hover:none)]:opacity-100',
+            'pointer-events-none absolute right-1.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground opacity-0 transition group-focus-within/open:opacity-100 group-hover/open:opacity-100 [@media(hover:none)]:opacity-100',
             open && 'rotate-90 opacity-100',
           )}
         />
