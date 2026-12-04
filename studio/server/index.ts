@@ -14,6 +14,7 @@ import { dirname, join, resolve } from 'node:path'
 import { setBridgePort } from './agent/bridge/grant'
 import { probeInstalledHarnesses } from './agent/harness/registry'
 import { handleApi } from './api'
+import { json, loopbackHostAllowed } from './api/http'
 import { broadcast, sseResponse } from './api/sse'
 import { staticFiles } from './api/static'
 import { bootDomain } from './domain/boot'
@@ -144,6 +145,8 @@ const server = Bun.serve({
   // them (and the live UI). 255s is Bun's max; the SSE hub also sends keepalives.
   idleTimeout: 255,
   async fetch(req) {
+    if (LOOPBACK && !loopbackHostAllowed(req.headers.get('host')))
+      return json({ error: 'host not allowed' }, 403)
     const url = new URL(req.url)
     if (url.pathname === '/api/ready')
       return new Response(null, {
