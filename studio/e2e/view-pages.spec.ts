@@ -1,5 +1,6 @@
 import type { DomainAnatomy, ViewPage, ViewReachRead } from '@shared/contracts/schema'
 
+import { placeOf } from './arrange'
 import {
   expect,
   FIXTURE_ID,
@@ -169,19 +170,13 @@ test('a View’s pages are cards in columns, by clicks from the page it opens on
     'Two clicks away',
     'No link read leads here',
   ])
-  // a column further right is a click further away; pages one click away stand in one column
-  const left = async (id: string) => Math.round((await sceneBox(page, id).boundingBox())!.x)
-  const [door, home, tickets, invoices, ticket, about] = await Promise.all(
-    [
-      'view.overview',
-      P('/'),
-      P('/tickets'),
-      P('/invoices'),
-      P('/tickets/$ticketId'),
-      P('/about'),
-    ].map(left),
+  // a column further right is a click further away; pages one click away stand in one column.
+  // Read where the layout places each card, from the View's: on screen, cards ease into place.
+  const column = async (id: string) => (await placeOf(page, id, 'view.overview')).x
+  const [home, tickets, invoices, ticket, about] = await Promise.all(
+    [P('/'), P('/tickets'), P('/invoices'), P('/tickets/$ticketId'), P('/about')].map(column),
   )
-  expect(door).toBeLessThan(home!)
+  expect(home).toBeGreaterThan(0)
   expect(home).toBeLessThan(tickets!)
   expect(tickets).toBe(invoices)
   expect(tickets).toBeLessThan(ticket!)

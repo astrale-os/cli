@@ -38,11 +38,43 @@ const here = (page: Page) => {
 const toastOf = (page: Page, text: string) =>
   page.locator('[data-sonner-toast]').filter({ hasText: text })
 
-/** The toast says it, and says it once: nothing re-reports it once the page settles. */
+interface Shown {
+  toastsShown: () => string[]
+}
+
+/**
+ * Every toast a document shows, kept from the moment it appears. A notice is raised as soon as a
+ * read answers, and may have timed out by the time the view it speaks of is drawn.
+ */
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const shown = new Set<Element>()
+    const keep = (node: Node) => {
+      if (!(node instanceof Element)) return
+      if (node.matches('[data-sonner-toast]')) shown.add(node)
+      for (const toast of node.querySelectorAll('[data-sonner-toast]')) shown.add(toast)
+    }
+    new MutationObserver((changes) => {
+      for (const change of changes) for (const node of change.addedNodes) keep(node)
+    }).observe(document, { childList: true, subtree: true })
+    ;(window as unknown as Shown).toastsShown = () =>
+      [...shown].map((toast) => toast.textContent ?? '')
+  })
+})
+
+/** How many toasts this document has shown saying `text`, timed out or not. */
+const timesSaid = (page: Page, text: string) =>
+  page.evaluate(
+    (text) =>
+      (window as unknown as Shown).toastsShown().filter((shown) => shown.includes(text)).length,
+    text,
+  )
+
+/** A toast said it, and said it once: nothing re-reports it once the page settles. */
 async function reportedOnce(page: Page, text: string) {
-  await expect(toastOf(page, text)).toHaveCount(1)
+  await expect.poll(() => timesSaid(page, text)).toBe(1)
   await page.waitForTimeout(1_000)
-  await expect(toastOf(page, text)).toHaveCount(1)
+  expect(await timesSaid(page, text)).toBe(1)
 }
 
 const schemaLevel = (page: Page) => page.getByTestId('schema-level')
