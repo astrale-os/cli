@@ -159,6 +159,10 @@ body[data-target-mode] .scene-canvas * {
   font-size: var(--font-title);
   font-weight: var(--weight-semibold);
   line-height: 1;
+  /* what it hides reaches past its line, as tall as its font, or a g or a y loses its tail; the
+     header holds it no taller */
+  padding-block: 0.2em;
+  margin-block: -0.2em;
 }
 .scene-box-sublabel {
   margin-left: -2px;
@@ -670,6 +674,9 @@ body[data-target-mode] .scene-canvas * {
 .scene-glance-words {
   min-width: 0;
   overflow: hidden;
+  /* as a card's title: what it hides as tall as its font, its line no taller */
+  padding-block: 0.2em;
+  margin-block: -0.2em;
 }
 .scene-canvas[data-glance] .scene-rule[data-unwritten] .scene-rule-glance {
   background: none;

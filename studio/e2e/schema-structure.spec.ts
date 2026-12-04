@@ -1,4 +1,5 @@
 import {
+  clippedText,
   drawnLinks,
   expect,
   fixtureBundle,
@@ -69,6 +70,14 @@ test('a Domain opens on its Schema in Structure, every relationship drawn', asyn
 
   // the canvas is the Schema's structure alone: no chip sends the reader to another lens
   await expect(page.getByTestId('scene-folded')).toHaveCount(0)
+})
+
+test('a card’s name keeps the tails of its letters', async ({ page }) => {
+  await openSchema(page)
+  const names = sceneCanvas(page).locator('.scene-box-title')
+  await expect(names.first()).toBeVisible()
+  expect(await names.count()).toBeGreaterThan(10)
+  expect(await clippedText(names)).toEqual([])
 })
 
 test('a union end meets its Classes at a junction, each reached by its own fan', async ({

@@ -198,6 +198,25 @@ export async function named(page: Page, locator: Locator) {
 }
 
 /**
+ * The texts among `locator`'s matches whose box cuts their letters: a box that hides what overflows
+ * it stands at least as tall as its font, or a g or a y loses its tail.
+ */
+export const clippedText = (locator: Locator): Promise<string[]> =>
+  locator.evaluateAll((elements) => {
+    const context = document.createElement('canvas').getContext('2d')!
+    return elements
+      .filter((element) => element.getClientRects().length > 0)
+      .flatMap((element) => {
+        const style = getComputedStyle(element)
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+        const text = element.textContent ?? ''
+        const font = context.measureText(text)
+        const tall = font.fontBoundingBoxAscent + font.fontBoundingBoxDescent
+        return element.clientHeight + 0.5 < tall ? [text] : []
+      })
+  })
+
+/**
  * Live on, as a Project remembers it from one visit to the next: the Data level's tabs read only
  * in Live. Set once per tab, before its first page: turning Live off afterwards stays off.
  */
