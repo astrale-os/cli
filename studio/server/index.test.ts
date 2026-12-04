@@ -206,7 +206,8 @@ test('an embedded server with no grant on the channel binds nothing and exits 5'
     expect(served.reports).toEqual([])
     expect(served.stderr()).not.toContain(TOKEN)
   }
-})
+  // four servers, one after another, each given 15 s to exit
+}, 60_000)
 
 test('a server reports its port and its index on the channel, and stops, 0, when the channel closes', async () => {
   const { child, channel, reports, exited } = serveOnChannel(['--no-project', '--port', '0'])
