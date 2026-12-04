@@ -9,6 +9,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { cn } from '@/lib/utils'
+
 const CLIENT = join(import.meta.dir, '..')
 
 /** The client's own sources matching `pattern`, its tests aside. */
@@ -26,6 +28,11 @@ const offenders = (paths: readonly string[], pattern: RegExp): string[] =>
   )
 
 describe('the Studio’s type', () => {
+  test('a step merges as a size: beside a colour both stay, and the last step wins', () => {
+    expect(cn('text-muted-foreground', 'text-body')).toBe('text-muted-foreground text-body')
+    expect(cn('text-label font-medium', 'text-title')).toBe('font-medium text-title')
+  })
+
   test('no label is set in capitals or letter-spaced: each reads in sentence case', () => {
     expect(
       offenders(
