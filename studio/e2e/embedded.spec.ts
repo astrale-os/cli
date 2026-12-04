@@ -1,4 +1,4 @@
-import { SESSION_ROUTES } from '../shared/contracts/launch'
+import { SESSION_ROUTES, STUDIO_SCREEN_ATTRIBUTE } from '../shared/contracts/launch'
 import { bareOffset, drag, layoutWrite } from './arrange'
 import { launchEmbedded, type EmbeddedStudio } from './embedded'
 import { expect, FIXTURE_ID, layoutRoute, sceneBox, test } from './test'
@@ -51,6 +51,8 @@ test('a page an app loads says its first screen, draws, saves, and hears the eve
 
     // its first screen is in the document, and the app hears it on the launch's channel
     await expect(page.locator('html')).toHaveAttribute('data-studio-committed', 'true')
+    // a Project's Studio, usable: not the refusal, which marks the document committed as well
+    await expect(page.locator('html')).toHaveAttribute(STUDIO_SCREEN_ATTRIBUTE, 'project')
     const told = await committed
     const why = told.status() === 204 ? '' : await told.text().catch(() => '')
     expect(told.status(), `POST ${SESSION_ROUTES.committed} ${why}`).toBe(204)
@@ -100,4 +102,24 @@ test('a page an app loads says its first screen, draws, saves, and hears the eve
       body: JSON.stringify({ action: 'reset' }),
     })
   }
+})
+
+test('a page loaded with no bootstrap shows the refusal, names it, and tells the app nothing', async ({
+  page,
+}) => {
+  const told: string[] = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (path === SESSION_ROUTES.committed || path === SESSION_ROUTES.rendered) told.push(path)
+  })
+  // the page's files are public: the document loads, and its API refuses it
+  await page.goto(`${studio.url}/`)
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute(STUDIO_SCREEN_ATTRIBUTE, 'refused')
+  await expect(html).toHaveAttribute('data-studio-committed', 'true')
+  await expect(page.getByText('This Studio answers the app that started it.')).toBeVisible()
+  await expect(html).toHaveAttribute('data-studio-rendered', 'true')
+  // past both steps, and the app was told of neither: no `committed` reaches its channel, so it
+  // shows no refusal as the Studio, and its watchdog goes on
+  expect(told).toEqual([])
 })
