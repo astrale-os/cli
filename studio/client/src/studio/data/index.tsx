@@ -49,6 +49,8 @@ import { isPolicyGroup, policyIndex } from '../rules/policy-names'
 import { arrange, arrangementKey } from '../scene/arrange'
 import { isolateScene } from '../scene/focus'
 import { useStage } from '../stage/store'
+import { StateChip } from '../state-chip'
+import { EARLIER_SCHEMA } from '../states'
 import { domainName } from '../workspace/words'
 import { accessOf, edgeVerdict, edgesOf, nodeVerdicts } from './access'
 import { AskLevel } from './ask/ask-level'
@@ -737,12 +739,7 @@ function DatasetLevel({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [keeping, openScenario, scope, select])
 
-  const messages = [
-    ...(bundleError ? [`Rules unavailable: ${errorText(bundleError)}`] : []),
-    ...(dataset.schemaMatch
-      ? []
-      : ['This dataset is from an earlier Schema. It updates once the Schema settles.']),
-  ]
+  const messages = bundleError ? [`Rules unavailable: ${errorText(bundleError)}`] : []
 
   return (
     <div
@@ -774,6 +771,7 @@ function DatasetLevel({
             factor={factor}
             onFactor={(next) => setFactor(scope, next)}
             onDatasets={() => openDataLevel(null)}
+            aside={dataset.schemaMatch ? undefined : <StateChip state={EARLIER_SCHEMA} />}
           >
             {keeping ? (
               <BarLine glyph={GLYPHS.scenario} title={open ? open.scenario.name : 'Scenarios'}>

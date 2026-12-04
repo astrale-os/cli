@@ -1,5 +1,4 @@
 import type { WorkspaceRepository } from '@shared/contracts/repository'
-import type { DomainStanding, PublicationSummary } from '@shared/contracts/versions'
 
 import { describe, expect, test } from 'bun:test'
 
@@ -9,7 +8,6 @@ import {
   folderIn,
   isLinkedWorktree,
   repositoryName,
-  sinceLine,
   tabTitle,
   trimPath,
   upstreamWords,
@@ -132,39 +130,5 @@ describe('the folder in words', () => {
     const linked = { path: '/work/shop-agent', branch: 'agent/task', main: false, current: true }
     expect(isLinkedWorktree({ worktrees: [main, linked] })).toBe(true)
     expect(isLinkedWorktree({ worktrees: [{ ...main, current: true }] })).toBe(false)
-  })
-})
-
-describe('a Domain’s line', () => {
-  const latest = { version: '0.8.4' } as PublicationSummary
-  const read = { status: 'ok', value: { origin: 'shop.example.dev', publications: [] } }
-  const line = (since: DomainStanding['since'], published = true, index: unknown = read) =>
-    sinceLine({ since, index, ...(published ? { latest } : {}) } as Pick<
-      DomainStanding,
-      'since' | 'latest' | 'index'
-    >)
-
-  test('is the last version, the commits since, and whether its folder differs from HEAD', () => {
-    expect(line({ changed: 0, commits: 0 })).toBe('0.8.4')
-    expect(line({ changed: 0, commits: 3 })).toBe('0.8.4 + 3 commits')
-    expect(line({ changed: 2, commits: 1 })).toBe('0.8.4 + 1 commit · uncommitted changes')
-    // a Publication that records no commit: nothing is counted
-    expect(line({ changed: 1 })).toBe('0.8.4 · uncommitted changes')
-  })
-
-  test('says a Publication HEAD does not descend from, and a Domain never published', () => {
-    expect(line({ changed: 0, elsewhere: true })).toBe('0.8.4 · published from another line')
-    expect(line({ changed: 0 }, false)).toBe('not published')
-    expect(line({ changed: 4 }, false)).toBe('not published · uncommitted changes')
-  })
-
-  test('says nothing of a version where the registry could not be read', () => {
-    const failed = { status: 'failed', message: 'signed out', readAt: '2026-11-28T00:00:00Z' }
-    expect(line({ changed: 2 }, false, failed)).toBe('uncommitted changes')
-    expect(line({ changed: 0 }, false, failed)).toBeUndefined()
-  })
-
-  test('is none outside a repository', () => {
-    expect(line(undefined)).toBeUndefined()
   })
 })

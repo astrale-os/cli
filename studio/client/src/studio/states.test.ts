@@ -4,6 +4,7 @@ import { unread, type UnreadReason } from './rules/catalogue'
 import { constraintsOf } from './rules/constraints'
 import {
   cantTell,
+  EARLIER_SCHEMA,
   fromDomain,
   NO_IDENTITIES,
   onePage,
@@ -87,6 +88,7 @@ test('every other state is as short, and plain', () => {
     fromDomain('acme.example'),
     shownIn('behavior'),
     NO_IDENTITIES,
+    EARLIER_SCHEMA,
     SOURCE_NOT_PUBLISHED,
     onePage(),
     routesNotShown(2),

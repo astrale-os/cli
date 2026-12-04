@@ -354,28 +354,22 @@ test('a dependency on the Kernel names its built-against revision and asks the r
   expect(recorded.registry).toEqual([{ indexes: ['billing.test'] }])
 })
 
-test('one git status per repository says where each Domain stands against the commit its Publication records', async () => {
+test('one git status per repository says the commit each Domain stands on', async () => {
   const top = folder()
   const issues = project({ id: 'issues', version: '0.9.2', within: top })
   const billing = project({ id: 'billing', within: top })
-  let commit: string | undefined
   const { context, recorded } = fakeContext({
     domains: [issues, billing],
     bundles: {
       issues: admittedBundle('issues', ISSUES, LOCAL),
       billing: admittedBundle('billing', 'billing.test', revision('billing')),
     },
-    registry: {
-      index: (origin) =>
-        listed(origin, [
-          publication('0.9.1', revision('0.9.1'), commit === undefined ? {} : { commit }),
-        ]),
-    },
+    registry: { index: (origin) => listed(origin, [publication('0.9.1', revision('0.9.1'))]) },
     run: (command, options) => captureProcess(command, options),
   })
   const { project: reader } = createVersions(context)
-  const since = async () =>
-    (await reader.refresh({ fresh: true })).domains.map((domain) => known(domain.standing).since)
+  const commits = async () =>
+    (await reader.refresh({ fresh: true })).domains.map((domain) => known(domain.local).git)
   const statuses = () => recorded.run.filter(({ command }) => command.includes('status')).length
   const git = (...args: string[]) =>
     execFileSync(
@@ -393,39 +387,25 @@ test('one git status per repository says where each Domain stands against the co
     ).trim()
 
   // outside a repository there is nothing to say, and git is not asked
-  expect(await since()).toEqual([undefined, undefined])
+  expect(await commits()).toEqual([null, null])
   expect(recorded.run).toEqual([])
 
   git('init', '-b', 'main')
   writeFileSync(join(top, '.gitignore'), 'node_modules\n')
   git('add', '.')
   git('commit', '-m', 'published')
-  commit = git('rev-parse', 'HEAD')
-  expect(await since()).toEqual([
-    { changed: 0, commits: 0 },
-    { changed: 0, commits: 0 },
+  const commit = git('rev-parse', 'HEAD')
+  expect(await commits()).toEqual([
+    { commit, dirty: false },
+    { commit, dirty: false },
   ])
-  expect(known((await reader.refresh()).domains[0]!.local).git).toEqual({ commit, dirty: false })
-
-  writeFileSync(join(issues.root, 'notes.md'), 'one\n')
-  git('add', '.')
-  git('commit', '-m', 'since')
+  // what a deploy records is the whole tree's: a change in one Domain's folder makes both dirty
   writeFileSync(join(issues.root, 'draft.md'), 'two\n')
-  // what changed in one Domain's folder is said of that Domain alone
-  expect(await since()).toEqual([
-    { changed: 1, commits: 1 },
-    { changed: 0, commits: 0 },
-  ])
-  // a Publication that records no commit: only the folder against HEAD is said
-  commit = undefined
-  expect(await since()).toEqual([{ changed: 1 }, { changed: 0 }])
-  // a commit this repository does not hold
-  commit = 'f'.repeat(40)
-  expect(await since()).toEqual([
-    { changed: 1, elsewhere: true },
-    { changed: 0, elsewhere: true },
+  expect(await commits()).toEqual([
+    { commit, dirty: true },
+    { commit, dirty: true },
   ])
 
   // each read of the two Domains asked git for the repository's status once
-  expect(statuses()).toBe(5)
+  expect(statuses()).toBe(2)
 })

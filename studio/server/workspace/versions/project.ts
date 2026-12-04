@@ -21,7 +21,6 @@ import type {
   DependencyStanding,
   DomainDependencies,
   DomainLocal,
-  DomainSince,
   DomainStanding,
   ProjectRead,
   Reading,
@@ -33,8 +32,7 @@ import type { VersionsContext } from './context'
 import type { RegistryReader } from './registry/reader'
 
 import { isRegistryOrigin } from '../../../shared/contracts/workspace'
-import { createFactCache } from '../../reads/fact-cache'
-import { changedUnder, detectGit, gitCommitsSince, readGitTree, type GitTree } from '../git'
+import { detectGit, readGitTree, type GitTree } from '../git'
 import { readLocal } from './local'
 import { INDEX_FRESH_MS } from './registry/reader'
 import { carriersOf, relationOf } from './relation'
@@ -72,8 +70,6 @@ interface DomainEntry {
   remoteAt?: number
 }
 
-type Since = { commits: number } | 'elsewhere' | null
-
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export function createProjectReader(
@@ -83,14 +79,6 @@ export function createProjectReader(
   const entries = new Map<string, DomainEntry>()
   /** Each repository's working tree, by its top folder, as the last round read it. */
   const trees = new Map<string, GitTree | null>()
-  // The commits since a Publication's commit, for one HEAD: they do not change.
-  const since = createFactCache<Since>(
-    { freshMs: Number.POSITIVE_INFINITY, keeps: (answer) => answer !== null, bound: 512 },
-    (key) => {
-      const [root, , commit] = key.split('\0') as [string, string, string]
-      return gitCommitsSince(root, commit, context.run)
-    },
-  )
   const wantLocal = new Set<string>()
   const wantFresh = new Set<string>()
 
@@ -129,30 +117,11 @@ export function createProjectReader(
 
   // ─── Remote facts, from the answers of one question ─────────────────────────
 
-  async function sinceOf(handle: DomainHandle, commit: string | undefined) {
-    const tree = treeOf(handle)
-    if (tree === null) return undefined
-    const counted =
-      commit === undefined || tree.head === null
-        ? null
-        : await since.read([handle.root, tree.head, commit].join('\0'))
-    const standing: DomainSince = { changed: changedUnder(tree, handle.root) }
-    if (counted === 'elsewhere') standing.elsewhere = true
-    else if (counted !== null) standing.commits = counted.commits
-    return standing
-  }
-
-  async function standingOf(
-    handle: DomainHandle,
-    local: DomainLocal,
-    index: Remote<RegistryIndex>,
-  ): Promise<DomainStanding> {
+  function standingOf(local: DomainLocal, index: Remote<RegistryIndex>): DomainStanding {
     const latest = index.status === 'ok' ? index.value.publications[0] : undefined
-    const since = await sinceOf(handle, latest?.commit)
     return {
       local,
       index,
-      ...(since === undefined ? {} : { since }),
       ...(latest === undefined ? {} : { latest }),
       relation: relationOf(local, index),
       carriedBy: index.status === 'ok' ? carriersOf(index.value, local.revision) : [],
@@ -291,7 +260,6 @@ export function createProjectReader(
         return [
           settle(entry.standing, async () =>
             standingOf(
-              handle,
               local,
               local.origin === null
                 ? {

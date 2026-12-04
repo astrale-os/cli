@@ -11,6 +11,7 @@ import { useRepository } from '@/lib/hooks'
 
 import type { DomainFacts, Fact } from '../workspace/facts'
 
+import { DetailsFold } from '../dependencies/parts'
 import { Empty, Fold, Page, Section } from '../inspector/parts'
 import { RepositoryFacts } from '../repository/repository-facts'
 import { repositoryName } from '../repository/words'
@@ -168,10 +169,22 @@ export function DraftPage({
         badge && (
           <div className="space-y-2">
             <StateWord badge={badge} className="text-[13px]" />
-            {draft.kind !== 'reading' && badge.title && (
+            {/* what keeps it from being read is the author's to mend; why the Studio could not
+                tell is raw text, folded */}
+            {draft.kind === 'blocked' && badge.title && (
               <p className="line-clamp-4 text-[12.5px] leading-relaxed text-muted-foreground">
                 {badge.title}
               </p>
+            )}
+            {draft.kind === 'unknown' && badge.title && (
+              <DetailsFold>
+                <p
+                  data-draft-detail
+                  className="text-[12.5px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]"
+                >
+                  {badge.title}
+                </p>
+              </DetailsFold>
             )}
             {draft.kind === 'unknown' && <RetryButton onRetry={onRetry} label="Read again" />}
           </div>
