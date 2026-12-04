@@ -23,6 +23,7 @@ import { api, qk } from '@/lib/api'
 import { useWorkspaceComments } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { AGENT_WORD } from '@/studio/bar/fold'
 
 import { Button } from './ui/button'
 
@@ -79,7 +80,12 @@ export function RunElapsed({ run, className }: { run?: AgentRun | null; classNam
   )
 }
 
-export function AgentSubmitButton() {
+export function AgentSubmitButton({
+  fold = false,
+}: {
+  /** beside the Domain tabs: on a narrow bar its words give way to its icon */
+  fold?: boolean
+}) {
   const openAgentPanel = useUI((state) => state.setPanelTab)
   const snapshot = useAgentSnapshot()
   const run = useDisplayRun()
@@ -145,8 +151,8 @@ export function AgentSubmitButton() {
         <Loader2 className="h-4 w-4 animate-spin" />
       ) : (
         <Send className="h-4 w-4" />
-      )}{' '}
-      Submit to agent
+      )}
+      <span className={cn(fold && AGENT_WORD)}>Submit to agent</span>
       {awaiting > 0 && (
         <span className="rounded-full bg-primary-foreground/20 px-1.5 text-[10px] font-semibold">
           {awaiting}

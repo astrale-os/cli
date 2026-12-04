@@ -44,6 +44,7 @@ import { useAddress } from '@/lib/use-address'
 import { cn } from '@/lib/utils'
 import { useWorkspaceUiSync } from '@/lib/workspace-ui'
 import { BUILD_TABS, DomainTabs, LIVE_TABS } from '@/studio/bar/domain-tabs'
+import { ACTIONS_RULE, crowding } from '@/studio/bar/fold'
 import { LevelBreadcrumb } from '@/studio/bar/level-breadcrumb'
 import { openChosenDataset, switchToData } from '@/studio/data/entry'
 import { loadDataLevel } from '@/studio/data/load'
@@ -63,6 +64,7 @@ import {
 } from '@/studio/project/live-switch'
 import { PublishButton } from '@/studio/project/publish'
 import { useProjectView } from '@/studio/project/store'
+import { useLiveInstanceName } from '@/studio/project/use-project'
 import { Reading, RemoteNotice } from '@/studio/workspace/remote'
 import { domainName } from '@/studio/workspace/words'
 
@@ -392,6 +394,12 @@ export function App() {
   const commentMode = useUI((s) => s.commentMode)
   const panelOpen = useUI((s) => s.panelOpen)
   const panelSide = useUI((s) => s.panelSide)
+  // the panel's composer is the way to the agent while it is open, and the bottom dock always
+  // has one: only a closed side panel leaves Submit to agent in the bar
+  const agentInBar = !atHome && !panelOpen && panelSide !== 'bottom'
+  // in Live the bar also holds the instance it reads, once one is chosen
+  const liveInstance = useLiveInstanceName()
+  const crowd = crowding(live && liveInstance !== undefined, agentInBar)
   const toggleCommentMode = useUI((s) => s.toggleCommentMode)
   const toggleAskMode = useUI((s) => s.toggleAskMode)
   const clearSelection = useUI((s) => s.clearSelection)
@@ -508,15 +516,19 @@ export function App() {
   return (
     <TooltipProvider delayDuration={250}>
       <div className="flex h-full flex-col">
+        {/* the bar is a container: as it narrows, its words give way to their glyphs
+            (`studio/bar/fold.ts`) */}
         <header
           {...titlebar()}
-          className="flex h-12 shrink-0 items-center gap-2 border-b bg-card px-3"
+          className="@container/bar flex h-12 shrink-0 items-center gap-2 border-b bg-card px-3"
         >
-          {/* where you are */}
-          <div {...dragRegion()} className="flex min-w-0 flex-1 items-center">
+          {/* where you are: what is left once the tabs and the actions are whole, its names cut
+              rather than run under them */}
+          <div {...dragRegion()} className="flex min-w-0 flex-1 items-center overflow-x-clip">
             <LevelBreadcrumb
               domains={domains}
               domainId={scopedDomainId}
+              crowding={crowd}
               onDomainChange={changeSectionDomain}
             />
           </div>
@@ -528,6 +540,7 @@ export function App() {
               active={level === 'data' ? dataTab : lens}
               live={live}
               liveUnavailable={publication ? 'A published version carries no data' : undefined}
+              crowding={crowd}
               onPick={(id) => {
                 if (isLensId(id)) setLens(id)
                 else if (isDataTab(id) && scopedDomainId) {
@@ -538,11 +551,9 @@ export function App() {
             />
           )}
 
-          {/* what you can do: on a narrow window, as wide as its controls, and no wider */}
-          <div
-            {...dragRegion()}
-            className="flex min-w-0 flex-1 items-center justify-end gap-1 max-lg:flex-none"
-          >
+          {/* what you can do: as wide as the breadcrumb, so the tabs sit centred, but never
+              narrower than its controls */}
+          <div {...dragRegion()} className="flex min-w-max flex-1 items-center justify-end gap-1">
             <StudioRuntimeNotice />
             {!atHome && updatesDomain && (
               <UpdatesBadge domainId={updatesDomain.id} domainPath={updatesDomain.path} />
@@ -550,9 +561,9 @@ export function App() {
             {level === 'workspace' && !atHome && <ProjectActions />}
             {level !== 'workspace' && scopedDomainId && (
               <>
-                <InstanceSelector />
-                <LiveButton />
-                <span className="mx-1 h-4 w-px bg-border" />
+                <InstanceSelector fold />
+                <LiveButton fold />
+                <span className={cn('mx-1 h-4 w-px bg-border', ACTIONS_RULE[crowd])} />
               </>
             )}
             {!atHome && (
@@ -582,13 +593,11 @@ export function App() {
             <IconAction label="Settings" onClick={() => setSettingsOpen(true)}>
               <Settings className="h-4 w-4" />
             </IconAction>
-            {/* the panel's own composer is the way to reach the agent while it is open —
-                and the bottom dock always has one under the view, open or not */}
-            {!atHome && !panelOpen && panelSide !== 'bottom' && (
+            {agentInBar && (
               <>
-                <span className="mx-1 h-4 w-px bg-border" />
+                <span className={cn('mx-1 h-4 w-px bg-border', ACTIONS_RULE[crowd])} />
                 <span data-tour="agent" className="contents">
-                  <AgentSubmitButton />
+                  <AgentSubmitButton fold={level !== 'workspace'} />
                 </span>
               </>
             )}

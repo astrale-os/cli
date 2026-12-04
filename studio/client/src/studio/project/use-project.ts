@@ -43,10 +43,17 @@ export interface LiveInstance {
 }
 
 /** The instance the Project is read Live on, and what is installed there. */
+/** The instance this Project reads in Live, by name, once one was chosen. */
+export function useLiveInstanceName(): string | undefined {
+  const { data: repository } = useRepository()
+  const root = repository?.root
+  return useProjectView((state) => (root ? state.instances[root] : undefined))
+}
+
 export function useLiveInstance(): LiveInstance {
   const { data: repository } = useRepository()
   const root = repository?.root
-  const name = useProjectView((state) => (root ? state.instances[root] : undefined))
+  const name = useLiveInstanceName()
   const { data: instances } = useInstances()
   const query = useInstanceDomains(name)
   const installed = useMemo((): Installed => {

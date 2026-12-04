@@ -32,10 +32,16 @@ export default defineConfig({
       // The desktop app's webview is WebKit, which differs from Chromium where the Studio leans on
       // the platform: the `Origin` a write carries, streamed fetches, the frames of a canvas. A
       // subset proves each on WebKit: the embedded page (a write, the events stream, the first
-      // screen's reports), the canvas, and a hidden window's first screen.
+      // screen's reports), the canvas, a hidden window's first screen, and the top bar in the
+      // app's narrow window.
       name: 'webkit',
       use: { ...devices['Desktop Safari'] },
-      testMatch: ['embedded.spec.ts', 'studio.smoke.spec.ts', 'first-screen.spec.ts'],
+      testMatch: [
+        'embedded.spec.ts',
+        'studio.smoke.spec.ts',
+        'first-screen.spec.ts',
+        'desktop-bar.spec.ts',
+      ],
     },
   ],
   webServer: {
