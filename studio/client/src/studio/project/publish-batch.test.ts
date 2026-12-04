@@ -142,7 +142,7 @@ describe('the confirmation of a Publish', () => {
     ])
   })
 
-  test('nothing is confirmed before every chosen Domain has its fresh look', () => {
+  test('nothing is confirmed before every chosen Domain is checked', () => {
     const looking = batchGate(
       [row(), { ...services, report: undefined, unlooked: { looking: true } }],
       {
@@ -152,7 +152,7 @@ describe('the confirmation of a Publish', () => {
       },
     )
     expect(looking.ready).toBe(false)
-    expect(looking.missing).toContain('Wait for the fresh look of every chosen Domain.')
+    expect(looking.missing).toContain('Still checking the chosen Domains.')
     const failed = batchGate(
       [row(), { ...services, report: undefined, unlooked: { failed: 'the registry is offline' } }],
       { environment: 'production', allowDirty: false, typed: 'publish 2' },

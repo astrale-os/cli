@@ -87,7 +87,7 @@ export function Inspector({
       <div data-inspector="" className="flex h-full items-center justify-center px-6">
         <EmptyState
           title="Not in this Schema"
-          hint={`${target.id} is not declared by the compiled Schema.`}
+          hint="The compiled Schema declares nothing by this name."
         />
       </div>
     )

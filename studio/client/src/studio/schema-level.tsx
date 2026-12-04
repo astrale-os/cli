@@ -57,6 +57,7 @@ import { isLensId } from './lenses/keys'
 import { NO_COMPOSITION, type StructureComposition } from './lenses/structure'
 import { spotlit, standIns } from './lenses/thread'
 import { opensRulePage, ruleDetailOf, RulePage } from './rule-page'
+import { isPolicyGroup } from './rules/policy-names'
 import { arrange, arrangementKey, defaultCollapsed } from './scene/arrange'
 import { isolateScene, openedBy } from './scene/focus'
 import { withFoldsOpen } from './scene/rules'
@@ -394,10 +395,12 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   )
   const onIndexSelect = useCallback(
     (id: string) => {
+      // A family of Policies is a heading, nothing the Inspector reads: it folds.
+      if (isPolicyGroup(id)) return onIndexToggle(id)
       select(id, domainId)
       revealOnCanvas(id)
     },
-    [domainId, revealOnCanvas, select],
+    [domainId, onIndexToggle, revealOnCanvas, select],
   )
 
   const canvasOptions = useMemo<CanvasOption[]>(

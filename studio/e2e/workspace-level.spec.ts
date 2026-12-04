@@ -486,12 +486,16 @@ test('Publish asks for every guard, then the Studio refuses it before anything r
     const confirm = dialog.locator('[data-action="confirm-publish"]')
     await expect(confirm).toBeDisabled()
     await expect(dialog).toContainText('Choose an Environment.')
-    await expect(dialog).toContainText('Type 0.0.0 to confirm.')
+    // the phrase to type is asked once, by the field's own label
+    await expect(dialog.getByLabel('Type 0.0.0 to confirm')).toBeVisible()
+    await expect(dialog).not.toContainText('Type 0.0.0 to confirm.')
 
     await dialog.getByRole('radio', { name: /development/ }).check()
     await expect(dialog).not.toContainText('Choose an Environment.')
     await expect(confirm).toBeDisabled()
-    const dirty = dialog.getByRole('checkbox', { name: /--allow-dirty/ })
+    const dirty = dialog.getByRole('checkbox', {
+      name: /without recording a commit|uncommitted changes/,
+    })
     await expect(dirty).toBeVisible()
     await dirty.check()
 

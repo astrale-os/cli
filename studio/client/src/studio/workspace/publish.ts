@@ -293,21 +293,20 @@ export function refusalAdvice(refusal: Pick<PublishRefusal, 'error'>): RefusalAd
     case 'look-missing':
       return {
         headline: 'The Studio no longer knows the change report this Publish relied on.',
-        remedy: 'Take a fresh look, read it, and confirm again.',
+        remedy: 'Check again, read it, and confirm.',
         action: 'look-again',
       }
     case 'look-stale':
       return {
         headline:
           'The change report is stale: the sources changed, or it is older than 15 minutes.',
-        remedy: 'Take a fresh look, read what changed, and confirm again.',
+        remedy: 'Check again, read what changed, and confirm.',
         action: 'look-again',
       }
     case 'look-refused':
       return {
         headline: 'The declared version does not reach the bump the changes require.',
-        remedy:
-          'Declare the version the change report asks for in package.json, then take a fresh look.',
+        remedy: 'Declare the version the change report asks for in package.json, then check again.',
         action: 'look-again',
       }
     case 'environment-unknown':
@@ -331,7 +330,7 @@ export function refusalAdvice(refusal: Pick<PublishRefusal, 'error'>): RefusalAd
     case 'invalid-request':
       return {
         headline: 'The Studio server could not read the request.',
-        remedy: 'Take a fresh look and confirm again.',
+        remedy: 'Check again and confirm.',
         action: 'look-again',
       }
     case 'studio-closing':
@@ -384,13 +383,13 @@ export function confirmGate(
     const next = nextVersion(report)
     missing.push(
       next
-        ? `${report.declared} does not reach the bump the changes require: declare ${next} in package.json, then take a fresh look.`
-        : `${report.declared} does not reach the bump the changes require: raise the version in package.json, then take a fresh look.`,
+        ? `${report.declared} does not reach the bump the changes require: declare ${next} in package.json, then check again.`
+        : `${report.declared} does not reach the bump the changes require: raise the version in package.json, then check again.`,
     )
   }
   if (relation?.kind === 'version-taken')
     missing.push(
-      `${report.declared} is already published under another Schema revision: raise the version in package.json, then take a fresh look.`,
+      `${report.declared} is already published under another Schema revision: raise the version in package.json, then check again.`,
     )
   if (local && !local.environments.declared)
     missing.push('The Project declares no Environment: declare one in astrale.config.ts.')

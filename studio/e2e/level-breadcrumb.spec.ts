@@ -250,8 +250,12 @@ test('a Domain with no Dataset opens, in Live, a Datasets page that shows the co
   await expect(datasets).toHaveAttribute('data-state', 'none')
   const empty = datasets.locator('[data-no-dataset="page"]')
   await expect(empty).toContainText(
-    'A Dataset is a small graph of Nodes and Edges, written in code, that the Data level asks through Queries and decides access on.',
+    'A Dataset is a small graph of Nodes and Edges, written in code: Query, Access and Scenarios read it.',
   )
+  // where one is declared waits under a disclosure
+  const declaration = empty.locator('[data-no-dataset="declaration"]')
+  await expect(declaration.getByText('export default defineDataset', { exact: false })).toBeHidden()
+  await declaration.getByText('Write one yourself').click()
   await expect(empty).toContainText('export default defineDataset(schema, { id, title, graph })')
   await expect(empty).toContainText(
     "tests: tests({ datasets: [dataset('./tests/datasets/<name>.ts')] })",

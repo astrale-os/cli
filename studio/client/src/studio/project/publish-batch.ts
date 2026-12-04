@@ -95,6 +95,9 @@ export interface BatchGate {
   word: string
 }
 
+/** What still lacks while the confirming phrase is not typed: said by the field's own label. */
+export const typeToConfirm = (word: string): string => `Type ${word} to confirm.`
+
 /** What the reader types to confirm: one Domain's version, or how many Domains go. */
 export function confirmWord(rows: readonly Pick<BatchRow, 'report'>[]): string {
   if (rows.length === 1) return rows[0]!.report?.declared ?? ''
@@ -141,9 +144,13 @@ export function batchGate(rows: readonly BatchRow[], choice: BatchChoice): Batch
   const word = confirmWord(rows)
   const missing: string[] = []
   if (rows.length === 0) missing.push('Choose a Domain to publish.')
-  if (looking) missing.push('Wait for the fresh look of every chosen Domain.')
+  if (looking) missing.push('Still checking the chosen Domains.')
   if (rows.length > 0 && environments.length === 0 && declared.some((each) => each?.declared))
-    missing.push('No Environment is declared for every chosen Domain.')
+    missing.push(
+      rows.length === 1
+        ? 'This Domain declares no Environment.'
+        : 'The chosen Domains declare no Environment in common.',
+    )
   else if (environments.length > 0 && !environments.includes(choice.environment ?? ''))
     missing.push('Choose an Environment.')
   if (dirty.length > 0 && !choice.allowDirty)
@@ -151,7 +158,7 @@ export function batchGate(rows: readonly BatchRow[], choice: BatchChoice): Batch
       `Acknowledge that ${rows.length === 1 ? 'its' : 'their'} uncommitted changes will be published.`,
     )
   if (rows.length > 0 && word !== '' && choice.typed.trim() !== word)
-    missing.push(`Type ${word} to confirm.`)
+    missing.push(typeToConfirm(word))
   const ready = missing.length === 0 && Object.keys(problems).length === 0 && rows.length > 0
   return { ready, missing, problems, dirty, environments, word }
 }

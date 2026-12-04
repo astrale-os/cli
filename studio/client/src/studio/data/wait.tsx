@@ -17,7 +17,7 @@ export function DataWait({
   since: number
   /** the dataset, as its label names it once its Domain's datasets are read */
   dataset: string
-  /** what is being read for it, as "Reading the Schema of crm.studio-demo.astrale.ai" */
+  /** what is being read for it, as "Reading the Schema of CRM" */
   reading: string
 }) {
   const elapsed = elapsedWords(useElapsed(Number.POSITIVE_INFINITY, since))

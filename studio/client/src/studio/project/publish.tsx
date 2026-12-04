@@ -66,6 +66,7 @@ import {
   publishInOrder,
   publishOrder,
   stopSentence,
+  typeToConfirm,
   usePublishBatch,
 } from './publish-batch'
 import { useProjectView } from './store'
@@ -393,6 +394,8 @@ function Review({
   const missingId = useId()
   const dirty = rows.filter((row) => gate.dirty.includes(row.id))
   const noCommit = dirty.some((row) => row.local?.git === null)
+  // The field's own label already asks for the phrase.
+  const missing = gate.missing.filter((reason) => reason !== typeToConfirm(gate.word))
   return (
     <form
       className="space-y-3"
@@ -451,8 +454,7 @@ function Review({
           <span>
             {noCommit && dirty.length === 1
               ? `Publish ${domainName(dirty[0]!.origin)} without recording a commit`
-              : `Publish the uncommitted changes of ${joined(dirty.map((row) => domainName(row.origin)))} as they are`}{' '}
-            <span className="font-mono text-[12px] text-muted-foreground">(--allow-dirty)</span>
+              : `Publish the uncommitted changes of ${joined(dirty.map((row) => domainName(row.origin)))} as they are`}
           </span>
         </label>
       )}
@@ -460,7 +462,7 @@ function Review({
       {gate.word !== '' && (
         <div className="space-y-1.5">
           <label htmlFor={typedId} className="block text-[13px]">
-            Type <span className="font-mono font-medium">{gate.word}</span> to confirm
+            Type <span className="font-semibold">{gate.word}</span> to confirm
           </label>
           <input
             id={typedId}
@@ -468,19 +470,18 @@ function Review({
             onChange={(event) => onChoose({ typed: event.target.value })}
             autoComplete="off"
             spellCheck={false}
-            aria-describedby={gate.ready ? undefined : missingId}
-            className="h-9 w-full rounded-md border bg-transparent px-3 font-mono text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            placeholder={gate.word}
+            aria-describedby={missing.length > 0 ? missingId : undefined}
+            className="h-9 w-full rounded-md border bg-transparent px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           />
         </div>
       )}
-      {!gate.ready && gate.missing.length > 0 && (
+      {!gate.ready && missing.length > 0 && (
         <ul
           id={missingId}
           aria-live="polite"
           className="space-y-0.5 text-[12px] text-muted-foreground"
         >
-          {gate.missing.map((reason) => (
+          {missing.map((reason) => (
             <li key={reason}>{reason}</li>
           ))}
         </ul>
@@ -488,7 +489,7 @@ function Review({
 
       <div className="flex flex-wrap items-center justify-end gap-2" data-publish-footer>
         <Button type="button" size="sm" variant="ghost" className="mr-auto" onClick={onLookAgain}>
-          Take a fresh look
+          Check again
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={onCancel}>
           Cancel
@@ -662,13 +663,6 @@ function Row({
             {name}
           </span>
           {badge && <StateWord badge={badge} />}
-          <ChevronRight
-            aria-hidden
-            className={cn(
-              'h-3 w-3 shrink-0 text-muted-foreground/60 transition-transform group-hover:text-foreground',
-              open && 'rotate-90',
-            )}
-          />
           {neededBy && neededBy.length > 0 && (
             <span
               title={`${joined(neededBy.map((one) => domainName(one.origin)))} cannot go without it`}
@@ -678,10 +672,17 @@ function Row({
               with {joined(neededBy.map((one) => domainName(one.origin)))}
             </span>
           )}
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'h-3 w-3 shrink-0 text-muted-foreground/60 transition-transform group-hover:text-foreground',
+              open && 'rotate-90',
+            )}
+          />
         </button>
         {looking ? (
           <Loader2
-            aria-label="Taking a fresh look"
+            aria-label="Checking"
             className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground"
           />
         ) : chosen && problems.length > 0 ? (

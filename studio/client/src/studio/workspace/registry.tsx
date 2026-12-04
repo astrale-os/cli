@@ -164,13 +164,17 @@ export function RegistryVersions({
   return (
     <FactView
       fact={factOf(query, true)}
-      what={`the Publications of ${origin}`}
-      reading={`Reading the Publications of ${origin}…`}
+      what={`the Publications of ${domainName(origin)}`}
+      reading={`Reading the Publications of ${domainName(origin)}…`}
       onRetry={retry}
     >
       {(answer) =>
         answer.status !== 'ok' ? (
-          <RemoteNotice failure={answer} what={`the Publications of ${origin}`} onRetry={retry} />
+          <RemoteNotice
+            failure={answer}
+            what={`the Publications of ${domainName(origin)}`}
+            onRetry={retry}
+          />
         ) : answer.value.publications.length === 0 ? (
           <Empty>The registry lists no Publication of {origin}.</Empty>
         ) : (
