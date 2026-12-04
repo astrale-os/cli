@@ -1,6 +1,7 @@
 import {
   expect,
   FIXTURE_ID,
+  indexRow,
   inspector,
   lensButton,
   openSchema,
@@ -71,6 +72,45 @@ test('Structure reads what a Class is, and leaves what it does to Behavior', asy
   await expect(lensButton(page, 'behavior')).toHaveAttribute('aria-pressed', 'true')
   await expect(panel).toHaveAttribute('data-inspector-lens', 'behavior')
   await expect(panel.getByRole('heading', { name: 'Invoice', exact: true })).toBeVisible()
+})
+
+test('a relationship’s ends say a role only where it says more than its Class', async ({
+  page,
+}) => {
+  await openSchema(page)
+  await indexRow(page, 'class.BelongsToTeam').click()
+  const panel = inspector(page)
+  await expect(panel.getByRole('heading', { name: 'BelongsToTeam', exact: true })).toBeVisible()
+  // `member` says what a Person is to the link; `team` would only name Team again
+  await expect(panel.locator('[data-inspector-end="source"]')).toContainText('member')
+  const team = panel.locator('[data-inspector-end="target"]')
+  await expect(team).toContainText('Each has')
+  await expect(team).not.toContainText(/\bteam\b/)
+})
+
+test('a row that opens never leaves its chevron on a line of its own, at any width', async ({
+  page,
+}) => {
+  await openSchema(page)
+  await sceneBox(page, 'class.Invoice').click()
+  const row = inspector(page).locator('[data-inspector-relationship]').first()
+  await expect(row).toBeVisible()
+  // the widths at which the chevron, hidden at rest, would sit below every word and chip
+  const alone = await row.evaluate((element: HTMLElement) => {
+    const line = element.firstElementChild!
+    const chevron = line.lastElementChild!
+    const content = [...line.children].filter(
+      (child) => child !== chevron && child.tagName !== 'BUTTON',
+    )
+    const widths: number[] = []
+    for (let width = 120; width <= 420; width += 2) {
+      element.style.width = `${width}px`
+      const bottom = Math.max(...content.map((child) => child.getBoundingClientRect().bottom))
+      if (chevron.getBoundingClientRect().top >= bottom) widths.push(width)
+    }
+    return widths
+  })
+  expect(alone).toEqual([])
 })
 
 test('a state Property draws its machine: where it starts, where each state goes, and large with its events', async ({

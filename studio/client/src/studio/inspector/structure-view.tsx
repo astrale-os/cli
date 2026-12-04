@@ -570,8 +570,15 @@ function RelationshipBody({
   )
 }
 
-/** An end: the Classes it accepts as chips, how many links each has; its role under them. */
+/**
+ * An end: the Classes it accepts as chips, how many links each has; its role under them, unless
+ * it only names its Class again (`issue` under Issue).
+ */
 function End({ end, label, domainId }: { end: EndLine; label: string; domainId: string }) {
+  const named = repeats(
+    end.role,
+    end.accepts.map((link) => link.name),
+  )
   return (
     <div data-inspector-end={end.end} className="flex gap-3 py-2.5 first:pt-0">
       <span className="w-[4.5rem] shrink-0 pt-0.5 text-[12px] text-muted-foreground">{label}</span>
@@ -582,9 +589,13 @@ function End({ end, label, domainId }: { end: EndLine; label: string; domainId: 
           ))}
         </div>
         <Meta className="flex flex-wrap items-center gap-x-1.5">
-          <span className="font-mono text-[11.5px]">{end.role}</span>
-          <span>·</span>
-          <span>each has</span>
+          {!named && (
+            <>
+              <span className="font-mono text-[11.5px]">{end.role}</span>
+              <span>·</span>
+            </>
+          )}
+          <span>{named ? 'Each has' : 'each has'}</span>
           <CountMark count={end.count} />
           <span>{end.count.words.endsWith(' one') ? 'such link' : 'such links'}</span>
           {end.lifetime !== undefined && (
