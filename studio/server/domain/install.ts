@@ -31,6 +31,28 @@ const KEPT_LINES = 200
 /** The program run for `pnpm`: a test, or a reader whose pnpm is elsewhere, names another. */
 export const PNPM_ENV = 'DOMAIN_STUDIO_PNPM'
 
+/**
+ * The pnpm a Mac without one runs, fetched by the Studio's own Bun. It hands over to the version a
+ * Domain's `packageManager` names, as any pnpm does.
+ */
+export const PNPM_FALLBACK = 'pnpm@10.34.9'
+
+/**
+ * What runs for `pnpm <args>`: the program `DOMAIN_STUDIO_PNPM` names, else the pnpm on `PATH`,
+ * else, on a Mac without one, pnpm through the Bun this server runs on (`bun x`; a compiled CLI
+ * is that Bun once `BUN_BE_BUN` is set), so a new Mac installs a Domain too.
+ */
+export function pnpmCommand(
+  args: readonly string[],
+  found: (program: string) => string | null = (program) => Bun.which(program),
+  runtime = process.execPath,
+): { argv: string[]; env: Record<string, string> } {
+  const named = process.env[PNPM_ENV]
+  if (named) return { argv: [named, ...args], env: {} }
+  if (found('pnpm') !== null) return { argv: ['pnpm', ...args], env: {} }
+  return { argv: [runtime, 'x', PNPM_FALLBACK, ...args], env: { BUN_BE_BUN: '1' } }
+}
+
 const ANSI = /\u001B\[[0-?]*[ -/]*[@-~]/gu
 
 /**
@@ -56,11 +78,13 @@ export async function runInstall(
   const stdout = lineReader(take)
   const stderr = lineReader(take)
   const [program, ...rest] = command.argv
-  const argv = [program === 'pnpm' ? (process.env[PNPM_ENV] ?? 'pnpm') : program!, ...rest]
+  const { argv, env } =
+    program === 'pnpm' ? pnpmCommand(rest) : { argv: [...command.argv], env: {} }
   const ran = await (options.runner ?? captureProcess)(argv, {
     cwd: command.cwd,
     timeoutMs,
     env: {
+      ...env,
       // pnpm asks before it empties a node_modules another install laid out differently; nobody
       // is there to answer, and the reader already asked for this install
       npm_config_confirm_modules_purge: 'false',
