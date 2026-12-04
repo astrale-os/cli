@@ -5,7 +5,8 @@
  */
 import { join } from 'node:path'
 
-import type { DomainAnatomy, SchemaIR } from '../../shared/contracts/schema'
+import type { DomainAnatomy, SchemaIR, StudioSchemaBundle } from '../../shared/contracts/schema'
+import type { DomainHandle } from '../domain/registry'
 import type { ReachContext } from './anatomy/views/reach'
 
 import { resolveDomainEntry } from '../domain/registry'
@@ -13,6 +14,7 @@ import { clientRoutes } from './anatomy/client-routes'
 import { findSchemaDefinition, schemaProject } from './anatomy/schema-definition'
 import { readTextSafe } from './anatomy/source'
 import { buildViews } from './anatomy/views'
+import { dependencyOrigins } from './canonical-schema'
 
 interface AnatomyArgs {
   root: string
@@ -38,6 +40,33 @@ export function buildAnatomy({
     views: buildViews(root, schemaDirName, canonicalViews, schemaSources, reach),
     routes: clientRoutes(root, clientDir ?? null),
   }
+}
+
+/**
+ * A Domain's anatomy as its bundle lets the reading of its Views' code know the Domain: a View's
+ * reach is read only against an admitted DSL Schema and the definitions its overlay holds.
+ */
+export function anatomyOf(
+  handle: Pick<DomainHandle, 'root' | 'schemaDirName'>,
+  bundle: Pick<StudioSchemaBundle, 'ir' | 'schemaRoot' | 'overlay'> | null,
+  clientDir: string | undefined,
+): DomainAnatomy {
+  const canonicalViews = bundle?.ir?.format === 'astrale.dsl' ? (bundle.ir.views ?? {}) : undefined
+  return buildAnatomy({
+    root: handle.root,
+    schemaDirName: handle.schemaDirName,
+    clientDir,
+    canonicalViews,
+    ...(bundle && canonicalViews
+      ? {
+          reach: {
+            ir: bundle.ir,
+            definitions: bundle.overlay.definitions,
+            dependencies: dependencyOrigins(bundle.schemaRoot),
+          },
+        }
+      : {}),
+  })
 }
 
 /** Textual fallback for the Schema origin when no `defineSchema` call resolves statically. */

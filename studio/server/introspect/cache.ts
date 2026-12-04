@@ -33,8 +33,8 @@ import { asFiniteNumber, asJsonRecord, asString } from '../json'
 import { hashAnatomyFiles } from '../state/baseline'
 import { studioSettings } from '../state/settings'
 import { readJson, writeJson } from '../state/store'
-import { buildAnatomy } from './anatomy'
-import { buildBundle, dependencyOrigins } from './bundle'
+import { anatomyOf } from './anatomy'
+import { buildBundle } from './bundle'
 import { isCanonicalDomainSchemaV1 } from './canonical-schema'
 import { invalidateClientPackage, resolveClientPackage } from './client-package'
 import { buildDatasets } from './datasets'
@@ -526,23 +526,11 @@ export async function getAnatomy(id: string, rebuild = false): Promise<DomainAna
 
   const anatomy = Promise.resolve().then(() => {
     const started = performance.now()
-    const canonicalViews =
-      bundle?.ir?.format === 'astrale.dsl' ? (bundle.ir.views ?? {}) : undefined
-    const result = buildAnatomy({
-      root: h.root,
-      schemaDirName: h.schemaDirName,
-      clientDir: client.status === 'available' ? client.sourceDir : undefined,
-      canonicalViews,
-      ...(bundle && canonicalViews
-        ? {
-            reach: {
-              ir: bundle.ir,
-              definitions: bundle.overlay.definitions,
-              dependencies: dependencyOrigins(bundle.schemaRoot),
-            },
-          }
-        : {}),
-    })
+    const result = anatomyOf(
+      h,
+      bundle,
+      client.status === 'available' ? client.sourceDir : undefined,
+    )
     recordIntrospectionPhase(id, 'anatomy', performance.now() - started)
     return result
   })

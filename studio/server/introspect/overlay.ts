@@ -2,7 +2,9 @@
  * Source-only metadata that the admitted DSL Schema cannot carry.
  */
 import type { SchemaIR, SchemaOverlay } from '../../shared/contracts/schema'
+import type { DomainHandle } from '../domain/registry'
 
+import { dependencyOrigins } from './canonical-schema'
 import { readDefinitions } from './source-overlay/definitions'
 import { flowCache } from './source-overlay/flow'
 import { buildHandlerLinks } from './source-overlay/handlers'
@@ -51,4 +53,21 @@ export function buildOverlay({
     integrations,
     sourceSpans: buildSourceSpans({ ir, domainRoot, schemaDir, project }),
   }
+}
+
+/**
+ * What the Domain's sources say beside its Schema, read against the Schema `ir` projects and the
+ * canonical `schemaRoot` it was projected from; statically alone when the Schema is unread.
+ */
+export function overlayOf(
+  handle: Pick<DomainHandle, 'root' | 'schemaDir'>,
+  ir: SchemaIR | null,
+  schemaRoot: unknown,
+): SchemaOverlay {
+  return buildOverlay({
+    ir,
+    domainRoot: handle.root,
+    schemaDir: handle.schemaDir,
+    dependencies: dependencyOrigins(schemaRoot),
+  })
 }

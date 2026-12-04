@@ -273,7 +273,8 @@ export function isDomainDir(root: string): boolean {
   return domain !== null && resolveSchemaEntry(project, domain) !== null
 }
 
-export function registerDomain(root: string): DomainHandle | null {
+/** The Domain at `root`, as its `astrale.config.ts` lays it out; null when `root` holds none. */
+export function domainAt(root: string): DomainHandle | null {
   const project = resolve(root)
   const configFile = join(project, 'astrale.config.ts')
   const domainFile = resolveDomainEntry(project)
@@ -281,7 +282,7 @@ export function registerDomain(root: string): DomainHandle | null {
   const schemaIndex = resolveSchemaEntry(project, domainFile)
   if (schemaIndex === null) return null
   const schemaDir = dirname(schemaIndex)
-  const handle: DomainHandle = {
+  return {
     id: workspaceKey(project),
     root: project,
     configFile,
@@ -290,6 +291,11 @@ export function registerDomain(root: string): DomainHandle | null {
     schemaDir,
     schemaIndex,
   }
+}
+
+export function registerDomain(root: string): DomainHandle | null {
+  const handle = domainAt(root)
+  if (handle === null) return null
   const current = registry.get(handle.id)
   if (
     current?.root === handle.root &&

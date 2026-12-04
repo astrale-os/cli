@@ -86,6 +86,16 @@ export function isCanonicalDomainSchemaV1(value: unknown): value is CanonicalDom
   )
 }
 
+/** Each dependency alias the Schema declares → its origin, as the sources name them. */
+export function dependencyOrigins(root: unknown): Record<string, string> {
+  if (!isCanonicalDomainSchemaV1(root)) return {}
+  return Object.fromEntries(
+    Object.entries(root.dependencies ?? {}).flatMap(([alias, dependency]) =>
+      typeof dependency?.origin === 'string' ? [[alias, dependency.origin]] : [],
+    ),
+  )
+}
+
 /** Find a directly exported V1 root, preferring the conventional `schema`. */
 export function findCanonicalDomainSchemaExport(
   moduleExports: Record<string, unknown>,

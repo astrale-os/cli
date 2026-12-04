@@ -19,6 +19,14 @@
       "@shared/*": ["./shared/*"]
     }
   },
-  "include": ["server", "shared", "client/src", "e2e", "playwright.config.ts", "vite.config.ts"],
+  "include": [
+    "server",
+    "shared",
+    "behavior",
+    "client/src",
+    "e2e",
+    "playwright.config.ts",
+    "vite.config.ts"
+  ],
   "exclude": ["e2e/fixture"]
 }

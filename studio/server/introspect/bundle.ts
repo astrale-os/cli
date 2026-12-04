@@ -10,9 +10,8 @@ import type { IntrospectionTimer } from './timing'
 
 import { dependencyState, readableDependencies } from '../domain/dependencies'
 import { studioSettings } from '../state/settings'
-import { isCanonicalDomainSchemaV1 } from './canonical-schema'
 import { renderFingerprintOf } from './hash'
-import { buildOverlay } from './overlay'
+import { overlayOf } from './overlay'
 import { dependencyFailure } from './read-failure'
 import { runtimeExtract } from './runtime'
 
@@ -44,14 +43,7 @@ export async function buildBundle(
 
   const ir: SchemaIR | null = read.ok ? read.ir : null
   const schemaRoot = read.ok ? read.root : undefined
-  const overlay = measured('static-overlay', () =>
-    buildOverlay({
-      ir,
-      domainRoot: handle.root,
-      schemaDir: handle.schemaDir,
-      dependencies: dependencyOrigins(schemaRoot),
-    }),
-  )
+  const overlay = measured('static-overlay', () => overlayOf(handle, ir, schemaRoot))
   if (ir) handle.origin = ir.domain
   const renderFingerprint = measured('fingerprint', () =>
     schemaRoot !== undefined
@@ -73,14 +65,4 @@ export async function buildBundle(
     error: read.ok ? null : read.failure,
     extractedAt: new Date().toISOString(),
   }
-}
-
-/** Each dependency alias the Schema declares → its origin, as the sources name them. */
-export function dependencyOrigins(root: unknown): Record<string, string> {
-  if (!isCanonicalDomainSchemaV1(root)) return {}
-  return Object.fromEntries(
-    Object.entries(root.dependencies ?? {}).flatMap(([alias, dependency]) =>
-      typeof dependency?.origin === 'string' ? [[alias, dependency.origin]] : [],
-    ),
-  )
 }
