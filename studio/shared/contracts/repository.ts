@@ -3,7 +3,7 @@
  * are before anything is compared. Reading it runs git in that folder and nothing else; it never
  * touches the network.
  *
- * The folder is the Workspace's root: the one the Studio was started on, or opened since. It may be the top of a
+ * The folder is the Project's root: the one the Studio was started on, or opened since. It may be the top of a
  * repository, a folder inside one, a linked worktree of one, or no repository at all.
  */
 
@@ -17,7 +17,7 @@ export interface Worktree {
   head?: string
   /** the repository's main working tree, the one that holds `.git` */
   main: boolean
-  /** the working tree the Workspace's folder stands in */
+  /** the working tree the Project's folder stands in */
   current: boolean
 }
 
@@ -32,9 +32,9 @@ export interface Upstream {
 }
 
 export interface RepositoryState {
-  /** the top folder of the working tree the Workspace stands in */
+  /** the top folder of the working tree the Project stands in */
   top: string
-  /** the Workspace's folder under `top`, POSIX-style; empty when it is the top itself */
+  /** the Project's folder under `top`, POSIX-style; empty when it is the top itself */
   within: string
   /** the branch checked out; none for a detached `HEAD` */
   branch?: string
@@ -43,7 +43,7 @@ export interface RepositoryState {
   /** none when the branch tracks no other, or `HEAD` is detached */
   upstream?: Upstream
   /**
-   * Files that differ from `HEAD` under the Workspace's folder: tracked changes and untracked
+   * Files that differ from `HEAD` under the Project's folder: tracked changes and untracked
    * files; ignored files never count.
    */
   changed: number
@@ -58,7 +58,7 @@ export type RepositoryAbsence =
   /** git is not installed, or did not answer */
   | 'git-unavailable'
 
-/** The Workspace's folder and its repository. */
+/** The Project's folder and its repository. */
 export interface WorkspaceRepository {
   /** the folder the Studio reads, absolute */
   root: string

@@ -1,5 +1,5 @@
 /**
- * The Workspace's folder as git sees it: the repository it stands in, the branch checked out, how
+ * The Project's folder as git sees it: the repository it stands in, the branch checked out, how
  * it stands against its upstream, what differs from `HEAD` under it, and the repository's other
  * working trees. Read with three git commands; a folder git does not know reads as no repository,
  * and a machine without git as git being unavailable. Nothing here throws.
@@ -127,7 +127,7 @@ export function parseWorktrees(text: string, top: string): Worktree[] {
   return worktrees
 }
 
-/** The Workspace's folder and the repository it stands in. */
+/** The Project's folder and the repository it stands in. */
 export async function readRepository(root: string): Promise<WorkspaceRepository> {
   const display = displayPath(root)
   const top = await run(root, ['rev-parse', '--show-toplevel'])
@@ -189,7 +189,7 @@ export interface RepositoryReader {
 }
 
 /**
- * The Workspace's repository, answered at once from what was last read of its folder, unless files
+ * The Project's repository, answered at once from what was last read of its folder, unless files
  * may have changed since (`changed`): a reader then waits for the read that sees them. What is held
  * is also read again in the background once older than `REPOSITORY_FRESH_MS` at a read. A burst of
  * either costs two reads. A read that changes what the folder says is announced, and the page asks
@@ -238,7 +238,7 @@ export function createRepositoryReader(context: {
   }
 }
 
-/** The events that say files of the Workspace may have changed, or its repository was made. */
+/** The events that say files of the Project may have changed, or its repository was made. */
 const CHANGES_FILES = new Set<StudioEvent['type']>([
   'anatomy-diff',
   'comments',
@@ -249,7 +249,7 @@ const CHANGES_FILES = new Set<StudioEvent['type']>([
 
 let shared: RepositoryReader | undefined
 
-/** The process's reader of the Workspace's repository; it follows the server's announcements. */
+/** The process's reader of the Project's repository; it follows the server's announcements. */
 export function repository(): RepositoryReader {
   if (shared) return shared
   const reader = createRepositoryReader({
@@ -275,7 +275,7 @@ function ignoreStudioCache(root: string): boolean {
 }
 
 /**
- * Makes the Workspace's folder a repository: `git init` there, and a `.gitignore` line for the
+ * Makes the Project's folder a repository: `git init` there, and a `.gitignore` line for the
  * Studio's cache. Refused where a repository already holds the folder, or without git. Nothing is
  * added to the index and no commit is made: what goes in the first commit is the reader's.
  */

@@ -1,4 +1,4 @@
-/** Workspace-wide routes that do not require a DomainHandle. */
+/** Project-wide routes that do not require a DomainHandle. */
 import { agentWorkspace } from '../agent/workspace'
 import { dependencyState } from '../domain/dependencies'
 import { allDomains } from '../domain/registry'
@@ -98,7 +98,7 @@ export async function handleWorkspaceRoute(
     return badRequest('GET or POST')
   }
 
-  // The Workspace map's arrangement names no Domain: like the rest of the workspace's UI state,
+  // The Project map's arrangement names no Domain: like the rest of the workspace's UI state,
   // it is kept on this machine for the scanned workspace, and written into no Domain.
   if (path === '/api/workspace/layout') {
     const body = req.method === 'POST' ? await readJsonRecord(req) : {}
@@ -136,7 +136,7 @@ export async function handleWorkspaceRoute(
       const body = await readJsonRecord(req)
       if (body.action !== 'init') return badRequest('unknown repository action')
       const result = await initRepository(workspaceRoot())
-      // every Domain's standing reads git: the Workspace is read again
+      // every Domain's standing reads git: the Project is read again
       if (result.ok) notify({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
       return json(result)
     }

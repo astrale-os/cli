@@ -7,7 +7,7 @@ Client and server import each definition from its one semantic owner:
   `LayoutState` definition.
 - `agent.ts` owns the harness-neutral agent protocol and harness configuration.
 - `runtime.ts` owns Studio runtime configuration, SSE events, and CLI staleness.
-- `versions.ts` owns the Workspace level: Publications, change reports, dependency
+- `versions.ts` owns the Project level: Publications, change reports, dependency
   compatibility, the registry's Domains, and Publish. It depends on `schema.ts` only.
 - `scenarios.ts` owns a dataset's Scenarios, as written below `.domain-studio/` and as
   their route writes them. It depends on nothing.

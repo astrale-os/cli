@@ -1,5 +1,5 @@
 /**
- * The Workspace level's one service: the Project read (every workspace Domain's local facts, where
+ * The Project level's one service: the Project read (every Project Domain's local facts, where
  * it stands and its dependencies), what changed since a Domain's last Publication, the
  * compatibility of its dependencies, the registry, and Publish. Every part shares one registry
  * reader, so one index read serves every question asked of it.
