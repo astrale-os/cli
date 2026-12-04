@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import type { InstallFailure, InstallRun } from '../../shared/contracts/dependencies'
 
-import { createInstaller, PNPM_ENV, runInstall } from './install'
+import { createInstaller, PNPM_ENV, PNPM_FALLBACK, pnpmCommand, runInstall } from './install'
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'studio-install-')))
 const pnpmBefore = process.env[PNPM_ENV]
@@ -80,6 +80,25 @@ test('a pnpm that cannot start says how to get one', async () => {
   expect(failure?.message).toBe(
     `${join(dir, 'no-such-pnpm')} could not run. Install pnpm (https://pnpm.io/installation), then try again.`,
   )
+})
+
+test('pnpm is the one named, else the one on PATH, else the Studio’s own Bun fetches it', () => {
+  const args = ['install', '--frozen-lockfile']
+  process.env[PNPM_ENV] = '/opt/pnpm'
+  expect(pnpmCommand(args, () => null, '/app/astrale')).toEqual({
+    argv: ['/opt/pnpm', ...args],
+    env: {},
+  })
+  delete process.env[PNPM_ENV]
+  expect(pnpmCommand(args, () => '/usr/local/bin/pnpm', '/app/astrale')).toEqual({
+    argv: ['pnpm', ...args],
+    env: {},
+  })
+  // a new Mac: no pnpm anywhere
+  expect(pnpmCommand(args, () => null, '/app/astrale')).toEqual({
+    argv: ['/app/astrale', 'x', PNPM_FALLBACK, ...args],
+    env: { BUN_BE_BUN: '1' },
+  })
 })
 
 test('requests for one install root join the run under way; another root runs beside it', async () => {

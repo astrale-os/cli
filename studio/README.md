@@ -405,7 +405,9 @@ stopped with its whole process group after 10 minutes, and then reads its Domain
 run leaves them `install-failed` until the next one starts. `GET` lists the runs. Every two seconds
 the server also compares each Domain's lockfiles and `node_modules` with what it last saw, so an
 install made in a terminal brings the Domain back by itself. `DOMAIN_STUDIO_PNPM` names another
-program to run for `pnpm`.
+program to run for `pnpm`. On a Mac without pnpm, the Studio's own Bun fetches one
+(`bun x pnpm@10.34.9`, `PNPM_FALLBACK`), which hands over to the version the Domain's
+`packageManager` names: a new Mac installs a Domain with no pnpm and no Node.
 
 The page scales what it says to what is affected, each state a dot and a word or two: a line on
 the Project level with one Install for every Domain that needs it, and an `install needed` state on
