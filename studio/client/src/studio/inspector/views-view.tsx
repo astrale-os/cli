@@ -67,6 +67,7 @@ export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: s
   const anchor = viewAnchor(slug)
   const kicker = [
     'View',
+    view?.entrypoint ? 'entrypoint' : undefined,
     view && view.module !== 'root' ? moduleLabel(view.module, SCHEMA_DIR) : undefined,
   ]
     .filter((each) => each !== undefined)
@@ -132,7 +133,6 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
           <span className="break-all font-mono text-[12.5px]">{view.mount ?? view.url}</span>
         </Fact>
       )}
-      {view.entrypoint && <Fact label="Entrypoint">The Domain opens it first.</Fact>}
       {view.drift === 'missing-impl' && (
         <Fact label="Route">
           <span className="text-warning">

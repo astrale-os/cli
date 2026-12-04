@@ -39,6 +39,7 @@ import {
 
 export const StudioE2ESchema = defineSchema('crm.studio-demo.astrale.ai', {
   name: 'Test Domain',
+  entrypoint: 'overview',
   dependencies: { kernel: KernelSchema, payments: PaymentsSchema },
   classes: {
     Party,

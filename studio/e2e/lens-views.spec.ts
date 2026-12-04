@@ -9,7 +9,8 @@ import { expect, FIXTURE_ID, indexRow, liveOn, openSchema, sceneBox, test, type 
  * is disabled and says why beside it. The Data level does not read Views: in Live it reads a dataset
  * through the Live tabs, Query, Access and Scenarios, beside the Build ones.
  *
- * The fixture declares one View, `overview` ("CRM overview."), and no frontend serves it.
+ * The fixture declares one View, `overview` ("CRM overview."), its entrypoint, and no frontend
+ * serves it.
  */
 
 const DOMAIN = `/domain/${encodeURIComponent(FIXTURE_ID)}`
@@ -83,12 +84,16 @@ test('a View is a card and an Index row; its page says what it is and why it can
   await expect(card).toContainText('overview')
   await expect(card).toContainText('CRM overview.')
   await expect(card).toContainText('no code found')
+  await expect(card).toContainText('entrypoint')
   await expect(indexRow(page, 'view.overview')).toBeVisible()
 
   await indexRow(page, 'view.overview').click()
   await expect(card).toHaveAttribute('data-selected', 'true')
   await expect(viewPage(page)).toBeVisible()
   await expect(viewPage(page).getByRole('heading', { name: 'overview' })).toBeVisible()
+  // the entrypoint is said beside its kind, a word as on its card, not a sentence
+  await expect(viewPage(page).locator('[data-title-kicker]')).toHaveText(/^View · entrypoint$/i)
+  await expect(viewPage(page)).not.toContainText('opens it first')
   await expect(viewPage(page)).toContainText('CRM overview.')
   await expect(openAction(page)).toBeDisabled()
   await expect(openBlocker(page)).toHaveText('Choose an instance you own to open it.')
