@@ -3,7 +3,7 @@
  * what is published, and one dialog that takes the chosen ones together. Domains that cannot go
  * without each other are chosen together.
  *
- * Each chosen Domain publishes through the real path of one (`../workspace/publish`): a fresh look
+ * Each chosen Domain publishes through the real path of one (`./publish-machine`): a fresh look
  * taken when the dialog opens, its guards, the Studio server's refusals (publishing off among
  * them), the platform's stream. The batch publishes them in dependency order and stops at the
  * first that is not published (`./publish-batch`). Closing the dialog never stops a run.
@@ -28,25 +28,8 @@ import { answerLifetime } from '@/lib/domain-queries'
 import { cn } from '@/lib/utils'
 
 import type { SceneBadge } from '../scene/types'
-import type { DomainFacts } from '../workspace/facts'
+import type { DomainFacts } from './facts'
 
-import { domainIconsOf, valueOf } from '../workspace/facts'
-import { Callout } from '../workspace/header'
-import { DomainGlyph, DomainIcons } from '../workspace/marks'
-import {
-  IDLE_PUBLISH,
-  lookFailureWords,
-  type ProgressLine,
-  type PublishState,
-  type PublishStream,
-  refusalAdvice,
-  resultSentences,
-  runPublish,
-  takeLook,
-  usePublishRuns,
-} from '../workspace/publish'
-import { sourceMark } from '../workspace/use-facts'
-import { counted, domainName, gitSentence, joined, relationSentence } from '../workspace/words'
 import {
   type Candidate,
   candidatesOf,
@@ -56,6 +39,9 @@ import {
   without,
   withRequired,
 } from './draft'
+import { domainIconsOf, valueOf } from './facts'
+import { Callout } from './header'
+import { DomainGlyph, DomainIcons } from './marks'
 import { DraftChanges, StateWord } from './parts'
 import {
   type BatchChoice,
@@ -69,8 +55,22 @@ import {
   typeToConfirm,
   usePublishBatch,
 } from './publish-batch'
+import {
+  IDLE_PUBLISH,
+  lookFailureWords,
+  type ProgressLine,
+  type PublishState,
+  type PublishStream,
+  refusalAdvice,
+  resultSentences,
+  runPublish,
+  takeLook,
+  usePublishRuns,
+} from './publish-machine'
 import { useProjectView } from './store'
+import { sourceMark } from './use-facts'
 import { useProjectFacts } from './use-project'
+import { counted, domainName, gitSentence, joined, relationSentence } from './words'
 
 /** Fresh looks taken at once when the dialog opens: each asks the registry and the platform. */
 const LOOKS_AT_ONCE = 2

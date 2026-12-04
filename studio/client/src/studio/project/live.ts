@@ -13,12 +13,12 @@
 import type { InstanceDomain } from '@shared/contracts/workspace'
 
 import type { Scene, SceneBadge, SceneEntry, SceneNode } from '../scene/types'
-import type { DomainFacts } from '../workspace/facts'
+import type { DomainFacts } from './facts'
 
-import { originOf, valueOf } from '../workspace/facts'
-import { domainNodeId, originNodeId, OUTSIDE, OUTSIDE_GROUP, targetOf } from '../workspace/project'
-import { domainName } from '../workspace/words'
 import { draftOf } from './draft'
+import { originOf, valueOf } from './facts'
+import { domainNodeId, originNodeId, OUTSIDE, OUTSIDE_GROUP, targetOf } from './map'
+import { domainName } from './words'
 
 export interface InstalledDomain {
   origin: string

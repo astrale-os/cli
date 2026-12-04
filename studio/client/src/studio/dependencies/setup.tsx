@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { type DependencyView, useDependencyView } from '@/lib/installs'
 
-import { State } from '../workspace/state'
+import { State } from '../project/state'
 import {
   CommandLine,
   DetailsFold,

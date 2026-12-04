@@ -14,17 +14,17 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 
 import type { SceneBadge } from '../scene/types'
-import type { DomainFacts } from '../workspace/facts'
+import type { DomainFacts } from './facts'
 import type { LiveInstance } from './use-project'
 
 import { Fold, Page, Section } from '../inspector/parts'
-import { originOf } from '../workspace/facts'
-import { FoldingSection, PageHeader, SelectLine } from '../workspace/header'
-import { DomainGlyph, WORKSPACE_SECTIONS } from '../workspace/marks'
-import { RetryButton } from '../workspace/remote'
-import { domainName } from '../workspace/words'
+import { originOf } from './facts'
+import { FoldingSection, PageHeader, SelectLine } from './header'
 import { type InstalledDomain, nodeOfOrigin } from './live'
+import { DomainGlyph, WORKSPACE_SECTIONS } from './marks'
 import { StateWord } from './parts'
+import { RetryButton } from './remote'
+import { domainName } from './words'
 
 /** Why Import is offered and not available: the Studio writes nothing onto an instance yet. */
 export const IMPORT_UNAVAILABLE = 'Not available yet: the Studio does not write to an instance.'

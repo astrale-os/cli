@@ -1,7 +1,6 @@
 /**
- * The Data level: one dataset of a Domain, asked through tabs of its own (`tabs.ts`). Query asks
- * it a part at a time through the Domain's Queries (`ask/ask-level.tsx`). Access reads it as one
- * of its identities, or as anyone, and says per Node and per Edge what that identity may read,
+ * The Data level: one dataset of a Domain, read under tabs of its own (`tabs.ts`); Query, in Live,
+ * reads the instance instead (`live/`). Access reads the dataset as one of its identities, or as anyone, and says per Node and per Edge what that identity may read,
  * traverse and call, and by which rule, each verdict pinnable to a Scenario; it lists the
  * Domain's Policies: one selected — or carried from the Schema — lights who it admits to what,
  * pair by pair. Scenarios reads the answers kept as expected, each step judged again on the
@@ -27,6 +26,7 @@ import { toast } from 'sonner'
 import { ErrorBanner } from '@/components/error-banner'
 import { useBundle, useDatasets } from '@/lib/hooks'
 import { useOnScreen } from '@/lib/notices'
+import { toggled } from '@/lib/set'
 import { useUI } from '@/lib/store'
 
 import type { Frame } from '../canvas/frame'
@@ -36,7 +36,7 @@ import type { OwnWalk } from '../scene/rules'
 import type { Scene, SceneEntry, SceneGroup } from '../scene/types'
 import type { Decided } from './panel'
 import type { Pinning } from './pin'
-import type { DataTab } from './tabs'
+import type { DatasetTab } from './tabs'
 
 import { GLYPHS } from '../canvas/glyphs'
 import { DOCK_CLEARANCE, TOOLBAR_CLEARANCE } from '../canvas/palette'
@@ -45,18 +45,15 @@ import { useCanvas } from '../canvas/store'
 import { useLensPins } from '../canvas/use-lens-pins'
 import { IndexRail } from '../index-rail/index-rail'
 import { PanelOpener, PanelShell } from '../panel-shell'
+import { domainName } from '../project/words'
 import { isPolicyGroup, policyIndex } from '../rules/policy-names'
 import { arrange, arrangementKey } from '../scene/arrange'
 import { isolateScene } from '../scene/focus'
 import { useStage } from '../stage/store'
 import { StateChip } from '../state-chip'
 import { EARLIER_SCHEMA } from '../states'
-import { domainName } from '../workspace/words'
 import { accessOf, edgeVerdict, edgesOf, nodeVerdicts } from './access'
-import { AskLevel } from './ask/ask-level'
-import { BarLine, DataBar } from './ask/question-bar'
-import { scaled } from './ask/scale'
-import { useAsk, useAskView } from './ask/store'
+import { BarLine, DataBar } from './data-bar'
 import { DatasetLabel } from './dataset-label'
 import { IdentityPicker } from './identity-picker'
 import {
@@ -82,6 +79,7 @@ import {
   stepMarksOf,
   stepsLit,
 } from './project'
+import { scaled } from './scale'
 import { nameOf, withStep } from './scenario-edits'
 import {
   type JudgedScenario,
@@ -94,7 +92,7 @@ import {
   rulesTargetOf,
 } from './scenarios'
 import { ScenariosPanel, StepsInvolving } from './scenarios-panel'
-import { datasetScope, useDataView, useDatasetView } from './store'
+import { datasetScope, useDatasetView, useDataView, useFactor } from './store'
 import { usePolicyPairs, useReads } from './use-decided'
 import { newScenarioId, useScenarios } from './use-scenarios'
 import { DataWait } from './wait'
@@ -110,7 +108,7 @@ export interface DataLevelProps {
   /** The dataset's module path, as its Domain's config writes it: its name, read or not. */
   datasetPath: string
   /** the question asked of the dataset */
-  tab: DataTab
+  tab: DatasetTab
   /** when the reader asked for the dataset, in epoch milliseconds: its wait's clock */
   since: number
 }
@@ -181,11 +179,6 @@ export function DataLevel({ domainId, origin, datasetPath, tab, since }: DataLev
   else if (found.status === 'missing')
     body = <Status title={`This Domain declares no dataset ${datasetPath}.`} />
   else if (bundle.isPending) body = wait(`Reading the Schema of ${domainName(origin)}`)
-  else if (tab === 'query' && bundle.data?.ir)
-    // A dataset is asked, never drawn whole (`ask/ask-level.tsx`).
-    return (
-      <AskLevel domainId={domainId} origin={origin} dataset={found.dataset} bundle={bundle.data} />
-    )
   else
     return (
       <DatasetLevel
@@ -223,12 +216,12 @@ function DatasetLevel({
   dataset: StudioDataset
   bundle?: StudioSchemaBundle
   bundleError?: unknown
-  tab: DataTab
+  tab: DatasetTab
 }) {
   const scope = datasetScope(domainId, dataset.id)
-  // The size the dataset is read at is the reader's, the same under every tab (`ask/scale.ts`).
-  const factor = useAskView(scope).factor
-  const setFactor = useAsk((state) => state.setFactor)
+  // The size the dataset is read at is the reader's, the same under every tab (`scale.ts`).
+  const factor = useFactor(scope)
+  const setFactor = useDataView((state) => state.setFactor)
   const openDataLevel = useUI((state) => state.openDataLevel)
   const model = useMemo(
     () => datasetModel(bundle?.ir ? scaled(dataset, bundle, factor) : dataset, bundle),
@@ -467,10 +460,7 @@ function DatasetLevel({
       // Opening or closing a region keeps every other box where the reader sees it.
       const frame = shownFrame.current
       if (!isolated && frame && frame.arrangement.key === arrangement.key) place(frame.pins)
-      const next = new Set(collapsed)
-      if (next.has(group)) next.delete(group)
-      else next.add(group)
-      setCollapsed(canvasScope, [...next].sort())
+      setCollapsed(canvasScope, [...toggled(collapsed, group)].sort())
     },
     [arrangement, canvasScope, collapsed, isolated, opening, place, selection, setCollapsed, shut],
   )
@@ -694,11 +684,7 @@ function DatasetLevel({
     (group: string) => {
       if (group !== SCENARIOS && group !== POLICIES && !isPolicyGroup(group))
         return onToggleGroup(group)
-      setIndexShut((shut) => {
-        const next = new Set(shut)
-        if (!next.delete(group)) next.add(group)
-        return next
-      })
+      setIndexShut((shut) => toggled(shut, group))
     },
     [onToggleGroup],
   )
@@ -781,7 +767,7 @@ function DatasetLevel({
                     ? 'none kept on this dataset yet'
                     : `${judged.length} kept on this dataset${brokenScenarios > 0 ? ` · ${brokenScenarios} no longer as expected` : ''}`}
               </BarLine>
-            ) : tab === 'access' ? (
+            ) : (
               <BarLine
                 glyph={GLYPHS.policy}
                 title={`What ${identityLabel(model, identity)} may read`}
@@ -793,10 +779,6 @@ function DatasetLevel({
                     : access
                       ? 'deciding…'
                       : 'rules unavailable'}
-              </BarLine>
-            ) : (
-              <BarLine glyph={GLYPHS.query} title="The whole dataset">
-                queries unavailable
               </BarLine>
             )}
           </DataBar>

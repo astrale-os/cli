@@ -10,8 +10,8 @@ import { layoutArrangement } from '../canvas/layout'
 import { estimateText, FONTS, READING_ZOOM, SECONDARY_TEXT } from '../canvas/metrics'
 import { fitViewport } from '../canvas/viewport'
 import { indexRows } from '../index-rail/model'
-import { draftOf } from '../project/draft'
 import { arrange } from '../scene/arrange'
+import { draftOf } from './draft'
 import { type DomainFacts, IDLE, LOADING, ready } from './facts'
 import {
   MAP_DOMAIN_BUDGET,
@@ -22,10 +22,10 @@ import {
   domainNodeId,
   linkVerdict,
   originNodeId,
-  projectWorkspace,
+  projectMap,
   targetOf,
   verdictTone,
-} from './project'
+} from './map'
 import {
   ADMIN_BEHIND_SHELL,
   ADMIN_LOCAL,
@@ -46,12 +46,12 @@ import {
 } from './test-fixtures'
 import { asksOf } from './words'
 
-const node = (scene: ReturnType<typeof projectWorkspace>, id: string): SceneNode => {
+const node = (scene: ReturnType<typeof projectMap>, id: string): SceneNode => {
   const found = scene.nodes.find((candidate) => candidate.id === id)
   if (!found) throw new Error(`no node ${id}`)
   return found
 }
-const badges = (scene: ReturnType<typeof projectWorkspace>, id: string) =>
+const badges = (scene: ReturnType<typeof projectMap>, id: string) =>
   (node(scene, id).badges ?? []).map((badge) => badge.label)
 
 /** Issues as published: 0.9.1, and nothing changed since. */
@@ -79,7 +79,7 @@ const CHANGED = report({
 const HASH = /\b[0-9a-f]{7,}\b/
 
 describe('the Project map', () => {
-  const scene = projectWorkspace([adminFacts(), issuesFacts()])
+  const scene = projectMap([adminFacts(), issuesFacts()])
 
   test('each Project Domain is one card: its name, its local version, one state at most', () => {
     const admin = node(scene, domainNodeId('admin'))
@@ -96,7 +96,7 @@ describe('the Project map', () => {
     // nothing else on a card: no counts, no rows of facts
     expect(admin.counts).toBeUndefined()
     expect(admin.rows).toBeUndefined()
-    const published = projectWorkspace([issuesFacts({ changes: ready(ok(SAME)) })])
+    const published = projectMap([issuesFacts({ changes: ready(ok(SAME)) })])
     // a Draft equal to what is published says nothing but its version and the one published
     expect(node(published, domainNodeId('issues'))).toMatchObject({
       label: 'Issues',
@@ -107,7 +107,7 @@ describe('the Project map', () => {
 
   test('a card names the version published beside its own only where the two differ', () => {
     const sublabel = (facts: DomainFacts) =>
-      node(projectWorkspace([facts]), domainNodeId(facts.summary.id)).sublabel
+      node(projectMap([facts]), domainNodeId(facts.summary.id)).sublabel
     const declaring = (declared: string | null): DomainFacts =>
       issuesFacts({ local: ready({ ...ISSUES_LOCAL, declared }) })
     expect(sublabel(declaring('0.9.1'))).toBe('0.9.1')
@@ -118,7 +118,7 @@ describe('the Project map', () => {
   })
 
   test('the map shows no hash: revisions and commits are read on a page', () => {
-    const shown = [scene, projectWorkspace([issuesFacts({ changes: ready(ok(CHANGED)) })])]
+    const shown = [scene, projectMap([issuesFacts({ changes: ready(ok(CHANGED)) })])]
       .flatMap((map) => [
         ...map.nodes.flatMap((card) => [
           card.label,
@@ -153,7 +153,7 @@ describe('the Project map', () => {
   })
   test('each Domain is drawn by its own icon: its Schema’s, or what a dependent holds of it', () => {
     const art = (name: string) => `<svg><title>${name}</title></svg>`
-    const drawn = projectWorkspace([
+    const drawn = projectMap([
       adminFacts({
         local: ready({
           ...ADMIN_LOCAL,
@@ -222,7 +222,7 @@ describe('the Project map', () => {
     expect(toIssues.to.nodes).toEqual([domainNodeId('issues')])
     expect(toIssues.directed).toBe(true)
     // a version above the one built against breaks Admin: its line says so, in the warning tone
-    const breaking = projectWorkspace([
+    const breaking = projectMap([
       adminFacts({
         compatibility: ready(
           matrix(ADMIN_LOCAL, [ADMIN_ON_ISSUES, ADMIN_ON_KERNEL, ADMIN_BEHIND_SHELL]),
@@ -235,10 +235,8 @@ describe('the Project map', () => {
   })
 
   test('the same answers draw the same scene; a new answer draws a new one', () => {
-    expect(projectWorkspace([adminFacts(), issuesFacts()]).key).toBe(scene.key)
-    expect(projectWorkspace([adminFacts(), issuesFacts({ changes: LOADING })]).key).not.toBe(
-      scene.key,
-    )
+    expect(projectMap([adminFacts(), issuesFacts()]).key).toBe(scene.key)
+    expect(projectMap([adminFacts(), issuesFacts({ changes: LOADING })]).key).not.toBe(scene.key)
   })
 
   test('a map of few Domains stands as a stack, unnamed at rest, and reads whole at 1280 × 720 beside the Inspector', async () => {
@@ -251,7 +249,7 @@ describe('the Project map', () => {
         dependencies: [ISSUES_LOCAL.dependencies[0]!],
       }),
     })
-    const map = projectWorkspace([adminFacts(), issuesFacts(), services])
+    const map = projectMap([adminFacts(), issuesFacts(), services])
     const arrangement = arrange(map, { collapsed: new Set() })
     const placement = await layoutArrangement(arrangement, 'compact', estimateText, bundledElk())
     const box = (id: string) => placement.boxes.get(id)!
@@ -273,8 +271,7 @@ describe('the Project map', () => {
 })
 
 describe('a Draft on a card', () => {
-  const card = (facts: DomainFacts) =>
-    node(projectWorkspace([facts]), domainNodeId(facts.summary.id))
+  const card = (facts: DomainFacts) => node(projectMap([facts]), domainNodeId(facts.summary.id))
 
   test('changed: how many things of the Schema changed, since the version published', () => {
     const issues = card(issuesFacts({ changes: ready(ok(CHANGED)) }))
@@ -358,7 +355,7 @@ describe('a Draft on a card', () => {
         revisionError: 'The SDK refused the Schema.',
       }),
     })
-    expect(badges(projectWorkspace([stale]), domainNodeId('admin'))).toEqual(['install needed'])
+    expect(badges(projectMap([stale]), domainNodeId('admin'))).toEqual(['install needed'])
     // its unread Schema asks nothing of its own: the Project's install line asks for it
     expect(
       asksOf([
@@ -407,7 +404,7 @@ describe('the cost guard', () => {
         }),
       ),
     )
-    const scene = projectWorkspace(many)
+    const scene = projectMap(many)
     expect(scene.nodes).toHaveLength(MAP_DOMAIN_BUDGET)
     expect(scene.folded[0]).toEqual({
       label: 'Domains',
@@ -466,7 +463,7 @@ describe('a link verdict', () => {
   test('nothing is judged, or awaited, of a dependency the registry carries nothing of', () => {
     expect(linkVerdict(ready(null), ADMIN_ON_KERNEL)).toEqual({ breaks: false, judged: true })
     // while the verdicts are still read, no line says anything
-    const reading = projectWorkspace([issuesFacts({ compatibility: LOADING })])
+    const reading = projectMap([issuesFacts({ compatibility: LOADING })])
     expect(reading.links.map((link) => link.label)).toEqual(['', ''])
     expect(dependencyVerdict(issuesFacts({ compatibility: LOADING }), 'kernel.astrale.ai')).toEqual(
       { breaks: false, judged: true },

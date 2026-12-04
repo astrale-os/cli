@@ -14,17 +14,10 @@ import type { PublicationChange } from '@shared/contracts/versions'
 import { NEEDS_INSTALL_WORDS, needsInstall } from '@shared/contracts/dependencies'
 
 import type { SceneBadge, SceneTone } from '../scene/types'
-import type { DomainFacts } from '../workspace/facts'
+import type { DomainFacts } from './facts'
 
-import { domainOfOrigin, keptUnread, originOf, valueOf } from '../workspace/facts'
-import {
-  counted,
-  facetWords,
-  failureWords,
-  keyWords,
-  nextVersion,
-  statusWords,
-} from '../workspace/words'
+import { domainOfOrigin, keptUnread, originOf, valueOf } from './facts'
+import { counted, facetWords, failureWords, keyWords, nextVersion, statusWords } from './words'
 
 /** One thing that changed since the published version. */
 export interface ChangeRow {

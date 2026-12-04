@@ -27,9 +27,9 @@ import { cn } from '@/lib/utils'
 
 import { DomainIcon, useDomainIcon } from '../domain-icon'
 import { useProjectView } from '../project/store'
+import { domainName } from '../project/words'
 import { FolderCrumb, HomeButton } from '../repository/crumbs'
 import { tabTitle } from '../repository/words'
-import { domainName } from '../workspace/words'
 import { type Crowding, FOLDER_CRUMB } from './fold'
 import { PublicationCrumb } from './publication-crumb'
 
@@ -50,13 +50,13 @@ export function LevelBreadcrumb({
   crowding?: Crowding
   onDomainChange: (domainId: string) => void
 }) {
-  const atWorkspace = useUI((s) => s.level === 'workspace')
+  const atProject = useUI((s) => s.level === 'workspace')
   const openWorkspace = useUI((s) => s.openWorkspace)
   const home = useProjectView((s) => s.home)
   const setHome = useProjectView((s) => s.setHome)
-  const domain = atWorkspace ? undefined : domains.find((candidate) => candidate.id === domainId)
+  const domain = atProject ? undefined : domains.find((candidate) => candidate.id === domainId)
   // A Publication is no Domain of the Workspace: it has no installs, threads or updates.
-  const publication = atWorkspace || !domainId ? undefined : publicationOf(domainId)
+  const publication = atProject || !domainId ? undefined : publicationOf(domainId)
   const { data: repository } = useRepository()
   // the tab says what is read and in which Project: several Studios are told apart by it
   const reading = publication ? `${publication.origin} ${publication.version}` : domain?.origin
@@ -71,7 +71,7 @@ export function LevelBreadcrumb({
       className="flex min-w-0 items-center"
     >
       <HomeButton
-        current={atWorkspace && !home}
+        current={atProject && !home}
         onOpen={() => {
           setHome(false)
           openWorkspace()
@@ -80,8 +80,8 @@ export function LevelBreadcrumb({
       {repository && (
         <FolderCrumb
           repository={repository}
-          home={home && atWorkspace}
-          className={atWorkspace ? undefined : FOLDER_CRUMB[crowding]}
+          home={home && atProject}
+          className={atProject ? undefined : FOLDER_CRUMB[crowding]}
         />
       )}
       {publication && domainId && (

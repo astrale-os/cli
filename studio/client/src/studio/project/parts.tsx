@@ -9,8 +9,8 @@ import type { SceneBadge } from '../scene/types'
 
 import { TONE_TEXT } from '../canvas/tones'
 import { Fold } from '../inspector/parts'
-import { KeyGlyph, useMarkingBundle } from '../workspace/marks'
 import { type ChangeRow, type Draft, SIGN_TONES } from './draft'
+import { KeyGlyph, useMarkingBundle } from './marks'
 
 /** A state as its card says it: a dot and a word. */
 export function StateWord({ badge, className }: { badge: SceneBadge; className?: string }) {

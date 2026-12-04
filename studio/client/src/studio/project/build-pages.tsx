@@ -10,28 +10,23 @@ import { Button } from '@/components/ui/button'
 import { useRepository } from '@/lib/hooks'
 
 import type { SceneBadge } from '../scene/types'
-import type { DomainFacts, Fact } from '../workspace/facts'
+import type { DomainFacts, Fact } from './facts'
 
 import { DetailsFold } from '../dependencies/parts'
 import { Empty, Fold, Page, Section } from '../inspector/parts'
 import { RepositoryFacts } from '../repository/repository-facts'
 import { repositoryName } from '../repository/words'
-import { AsksSection } from '../workspace/asks'
-import { domainOfOrigin, originOf, valueOf } from '../workspace/facts'
-import { PageHeader, SelectLine } from '../workspace/header'
-import { DomainGlyph, WORKSPACE_SECTIONS } from '../workspace/marks'
-import {
-  dependencyVerdict,
-  domainNodeId,
-  MAP_DOMAIN_BUDGET,
-  originNodeId,
-} from '../workspace/project'
-import { RegistrySection } from '../workspace/registry'
-import { RetryButton, ServerNotice } from '../workspace/remote'
-import { asksOf, capital, counted, domainName, versionWords } from '../workspace/words'
+import { AsksSection } from './asks'
 import { draftBadge, draftOf } from './draft'
+import { domainOfOrigin, originOf, valueOf } from './facts'
+import { PageHeader, SelectLine } from './header'
+import { dependencyVerdict, domainNodeId, MAP_DOMAIN_BUDGET, originNodeId } from './map'
+import { DomainGlyph, WORKSPACE_SECTIONS } from './marks'
 import { DraftChanges, StateWord } from './parts'
+import { RegistrySection } from './registry'
+import { RetryButton, ServerNotice } from './remote'
 import { useProjectView } from './store'
+import { asksOf, capital, counted, domainName, versionWords } from './words'
 
 export function ProjectPage({
   domains,

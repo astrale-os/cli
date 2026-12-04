@@ -7,13 +7,7 @@ import type {
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
 
-import {
-  bundle,
-  classRef,
-  edgeClass,
-  importClass,
-  nodeClass,
-} from '../../../schema/__tests__/fixture'
+import { bundle, classRef, edgeClass, importClass, nodeClass } from '../../schema/__tests__/fixture'
 
 /**
  * A help desk, small enough to read whole: Desks hold Tickets, a Ticket carries Labels and is

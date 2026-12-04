@@ -44,6 +44,7 @@ import type {
 } from '../scene/types'
 
 import { domainIconOf } from '../domain-icon'
+import { domainName } from '../project/words'
 import {
   isKernelClass,
   isKernelImplementationClass,
@@ -52,7 +53,6 @@ import {
   resolveClass,
 } from '../schema/inheritance'
 import { moduleHues, moduleLabel, moduleOfMember } from '../schema/modules'
-import { domainName } from '../workspace/words'
 import { type Lifetime, lifetimesOf } from './lifetimes'
 
 export const STRUCTURE_OPTIONS: LensOption[] = []

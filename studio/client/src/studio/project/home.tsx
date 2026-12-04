@@ -25,12 +25,12 @@ import { useEventStream } from '@/lib/sse'
 import { DomainIcon } from '../domain-icon'
 import { PathField, useChooseFolder } from '../repository/repository-facts'
 import { repositoryName } from '../repository/words'
-import { domainIconsOf, originOf } from '../workspace/facts'
-import { counted } from '../workspace/words'
 import { candidatesOf } from './draft'
+import { domainIconsOf, originOf } from './facts'
 import { StateWord } from './parts'
 import { useProjectView } from './store'
 import { useProjectFacts } from './use-project'
+import { counted } from './words'
 
 /** How many Domain icons a Project's row shows before it only counts them. */
 const ICONS_SHOWN = 8

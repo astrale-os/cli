@@ -1,6 +1,6 @@
 import type { AnchorRef, Comment } from '@shared/contracts/workspace'
 
-import { useCallback, useId, useMemo } from 'react'
+import { type ComponentProps, useCallback, useId, useMemo } from 'react'
 
 import { hasUnsentDraft, openCommentThreads } from '@/lib/comments'
 import { useComments } from '@/lib/hooks'
@@ -52,19 +52,8 @@ export function useAnchorPopover(ownerDomainId: string, ref: string) {
 }
 
 /** The popover body both anchor surfaces open: the anchor's threads and a composer. */
-export function AnchorThreadsContent({
-  domainId,
-  anchor,
-  excerpt,
-  threads,
-  onClose,
-}: {
-  domainId: string
-  anchor: AnchorRef
-  excerpt: string
-  threads: Comment[]
-  onClose: () => void
-}) {
+export function AnchorThreadsContent(props: ComponentProps<typeof ThreadPopover>) {
+  const { domainId, anchor, threads } = props
   return (
     <PopoverContent
       // an outside click closes the popover — unless a reply is half-written, in
@@ -74,13 +63,7 @@ export function AnchorThreadsContent({
       }}
       className="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
     >
-      <ThreadPopover
-        domainId={domainId}
-        anchor={anchor}
-        excerpt={excerpt}
-        threads={threads}
-        onClose={onClose}
-      />
+      <ThreadPopover {...props} />
     </PopoverContent>
   )
 }

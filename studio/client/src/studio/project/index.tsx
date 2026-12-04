@@ -4,7 +4,7 @@
  * instance: what is installed there, with its data.
  *
  * The map is the Studio's own Scene canvas, drawn from a pure projection of the versions answers
- * (`projectWorkspace`, then `liveScene` in Live); the Index lists its Domains, and the panel reads
+ * (`projectMap`, then `liveScene` in Live); the Index lists its Domains, and the panel reads
  * the selection. Every fact keeps its own state: a registry that cannot be reached marks what it
  * could not answer and blanks nothing else.
  */
@@ -13,12 +13,13 @@ import { KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 
+import { toggled } from '@/lib/set'
 import { useUI } from '@/lib/store'
 import { reportMissing } from '@/lib/use-address'
 
 import type { Frame } from '../canvas/frame'
-import type { InstalledDomain } from '../project/live'
 import type { SceneBadge } from '../scene/types'
+import type { InstalledDomain } from './live'
 
 import { DOCK_CLEARANCE, TOOLBAR_CLEARANCE } from '../canvas/palette'
 import { SceneCanvas } from '../canvas/scene-canvas'
@@ -27,25 +28,25 @@ import { useLensPins } from '../canvas/use-lens-pins'
 import { InstallBanner } from '../dependencies/banner'
 import { IndexRail } from '../index-rail/index-rail'
 import { PanelOpener, PanelShell } from '../panel-shell'
+import { arrange, defaultCollapsed } from '../scene/arrange'
+import { isolateScene } from '../scene/focus'
 import {
   DependencyLinePage,
   DraftPage,
   officialVersion,
   OutsidePage,
   ProjectPage,
-} from '../project/build-pages'
-import { liveScene } from '../project/live'
-import { InstalledPage, InstancePage } from '../project/live-pages'
-import { useProjectView } from '../project/store'
-import { useLiveInstance, useProjectFacts } from '../project/use-project'
-import { arrange, defaultCollapsed } from '../scene/arrange'
-import { isolateScene } from '../scene/focus'
+} from './build-pages'
 import { domainIconsOf } from './facts'
+import { liveScene } from './live'
+import { InstalledPage, InstancePage } from './live-pages'
+import { projectMap, targetOf } from './map'
 import { DomainIcons } from './marks'
-import { projectWorkspace, targetOf } from './project'
-import { useWorkspaceView } from './selection'
+import { useMapView } from './selection'
+import { useProjectView } from './store'
+import { useLiveInstance, useProjectFacts } from './use-project'
 
-export interface WorkspaceLevelProps {
+export interface ProjectLevelProps {
   /** Read one workspace Domain at the Schema level. */
   onOpenDomain: (domainId: string) => void
   /** Read one Publication read-only at the Schema level. */
@@ -69,13 +70,13 @@ const MAP_LENS = 'map'
 const SCOPE = `${WORKSPACE_MAP_ID}:${MAP_LENS}`
 const NOTHING: ReadonlySet<string> = new Set()
 
-export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevelProps) {
-  const selected = useWorkspaceView((state) => state.selected)
-  const reveal = useWorkspaceView((state) => state.reveal)
-  const panelOpen = useWorkspaceView((state) => state.panelOpen)
-  const select = useWorkspaceView((state) => state.select)
-  const revealed = useWorkspaceView((state) => state.revealed)
-  const setPanelOpen = useWorkspaceView((state) => state.setPanelOpen)
+export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProps) {
+  const selected = useMapView((state) => state.selected)
+  const reveal = useMapView((state) => state.reveal)
+  const panelOpen = useMapView((state) => state.panelOpen)
+  const select = useMapView((state) => state.select)
+  const revealed = useMapView((state) => state.revealed)
+  const setPanelOpen = useMapView((state) => state.setPanelOpen)
 
   const { workspaceDomains, ...facts } = useProjectFacts()
   const live = useLiveInstance()
@@ -83,7 +84,7 @@ export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevel
   // Live is read on an instance: without one, there is only Build
   const inLive = useProjectView((state) => state.mode === 'live') && live.name !== undefined
   const installed = live.installed.status === 'ready' ? live.installed.domains : undefined
-  const built = useMemo(() => projectWorkspace(facts.domains), [facts.domains])
+  const built = useMemo(() => projectMap(facts.domains), [facts.domains])
   const scene = useMemo(
     () => (inLive ? liveScene(built, installed) : built),
     [built, inLive, installed],
@@ -101,13 +102,13 @@ export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevel
   // sources read and, in Live, what the instance runs: one it does not draw lands on its Domain,
   // else on nothing, and is said once. While the Workspace's own reads fail, nothing can tell, and
   // the selection stays as named.
-  const arrived = useWorkspaceView((state) => state.arrived)
+  const arrived = useMapView((state) => state.arrived)
   const mapRead =
     facts.domains.every((domain) => domain.local.status !== 'loading') &&
     !(inLive && live.installed.status === 'reading')
   useEffect(() => {
     if (!arrived) return
-    if (facts.project.status === 'error') return useWorkspaceView.getState().settleArrival()
+    if (facts.project.status === 'error') return useMapView.getState().settleArrival()
     if (!mapRead) return
     if (!drawn.has(arrived)) {
       const named = targetOf(arrived)
@@ -122,13 +123,13 @@ export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevel
           : named.kind === 'origin'
             ? `Domain ${named.origin}`
             : `dependency “${named.alias}” of ${originOf(named.domainId)}`
-      useWorkspaceView.getState().select(nearest)
+      useMapView.getState().select(nearest)
       reportMissing(
         `The Project map draws no ${what}: ${nearest ? `${originOf(nearest.slice('domain:'.length))} is selected instead` : 'nothing is selected'}.`,
         { level: 'workspace' },
       )
     }
-    useWorkspaceView.getState().settleArrival()
+    useMapView.getState().settleArrival()
   }, [arrived, drawn, facts.project.status, mapRead, workspaceDomains])
 
   // Where the reader placed cards and which groups they shut, kept like a Schema map's: in a
@@ -175,10 +176,7 @@ export function WorkspaceLevel({ onOpenDomain, onOpenPublished }: WorkspaceLevel
     (group: string) => {
       const frame = shownFrame.current
       if (!isolated && frame && frame.arrangement === arrangement) place(frame.pins)
-      const next = new Set(collapsed)
-      if (next.has(group)) next.delete(group)
-      else next.add(group)
-      collapse([...next], collapsed)
+      collapse([...toggled(collapsed, group)], collapsed)
     },
     [arrangement, collapse, collapsed, isolated, place],
   )
