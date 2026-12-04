@@ -165,3 +165,14 @@ test('a value that would read as an option is no operand', () => {
   expect(operandProblem('', 'the instance name')).toBe('the instance name is empty')
   expect(operandProblem('astrale-01', 'the instance name')).toBeUndefined()
 })
+
+test('a caller that gives up on a running child has it killed', async () => {
+  const controller = new AbortController()
+  const run = await captureProcess(['/bin/sh', '-c', 'echo running; sleep 30'], {
+    timeoutMs: 60_000,
+    signal: controller.signal,
+    onStdout: () => controller.abort(),
+  })
+  // killed, not ended: a child left to finish would have exited 0
+  expect(run).toMatchObject({ exitCode: -1, aborted: true, timedOut: false })
+})
