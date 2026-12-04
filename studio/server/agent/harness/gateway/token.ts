@@ -11,7 +11,7 @@
  */
 import type { HarnessGatewayConfig } from '../../../../shared/contracts/agent'
 
-import { captureCommand, type CapturedCommand, type CaptureOptions } from '../process'
+import { captureProcess, type ChildRunner } from '../../../process'
 
 const MINT_TTL_SECONDS = 4 * 60
 const MINT_TTL_MS = MINT_TTL_SECONDS * 1000
@@ -22,15 +22,8 @@ interface CachedToken {
   expiresAtMs: number
 }
 
-type CaptureHarnessCommand = (
-  bin: string,
-  args: string[],
-  cwd: string,
-  options?: CaptureOptions,
-) => Promise<CapturedCommand>
-
 interface HarnessTokenBrokerOptions {
-  capture?: CaptureHarnessCommand
+  run?: ChildRunner
   now?: () => number
 }
 
@@ -69,11 +62,11 @@ function audienceMatches(actual: string | string[] | undefined, expected: string
 export class HarnessTokenBroker {
   private readonly mintCache = new Map<string, CachedToken>()
   private readonly inFlightMints = new Map<string, Promise<string>>()
-  private readonly capture: CaptureHarnessCommand
+  private readonly run: ChildRunner
   private readonly now: () => number
 
   constructor(options: HarnessTokenBrokerOptions = {}) {
-    this.capture = options.capture ?? captureCommand
+    this.run = options.run ?? captureProcess
     this.now = options.now ?? Date.now
   }
 
@@ -110,8 +103,9 @@ export class HarnessTokenBroker {
   private async mintAndCache(key: string, audience: string, instance?: string): Promise<string> {
     const args = ['token', '--audience', audience, '--ttl', String(MINT_TTL_SECONDS), '--raw']
     if (instance) args.push('-i', instance)
-    const result = await this.capture('astrale', args, process.cwd(), { timeoutMs: 12_000 })
-    const token = result.code === 0 ? result.stdout.trim() : ''
+    const result = await this.run(['astrale', ...args], { cwd: process.cwd(), timeoutMs: 12_000 })
+    const minted = result.exitCode === 0 && !result.timedOut && !result.spawnError
+    const token = minted ? result.stdout.trim() : ''
     const claims = token && token.split('.').length === 3 ? jwtClaims(token) : null
     if (
       !claims ||
