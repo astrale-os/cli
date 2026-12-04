@@ -111,7 +111,7 @@ async function page(routes: StudioRoutes, req: Request, url: URL): Promise<Respo
     const shell = routes.serveStatic(url.pathname, req)
     const headers = new Headers(shell.headers)
     headers.set('cache-control', 'no-store')
-    headers.set('referrer-policy', 'no-referrer')
+    headers.set('referrer-policy', 'same-origin')
     return new Response(shell.body, { status: 401, headers })
   }
   if (routes.vite) {

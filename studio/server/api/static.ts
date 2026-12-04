@@ -31,7 +31,7 @@ function acceptsGzip(req: Request): boolean {
 /**
  * The built files: an asset by name, else the HTML shell. `head`, when given, is markup the shell
  * carries in its `<head>` for this one load (the session a bootstrap handed it): that shell is
- * neither compressed nor cached, and names no referrer.
+ * neither compressed nor cached, and sends a referrer to its own origin alone (api/guard.ts).
  */
 export type StaticFiles = (pathname: string, req: Request, head?: string) => Response
 
@@ -95,7 +95,7 @@ export function staticFiles(dist: string): StaticFiles {
         headers: {
           'content-type': 'text/html; charset=utf-8',
           'cache-control': 'no-store',
-          'referrer-policy': 'no-referrer',
+          'referrer-policy': 'same-origin',
         },
       })
     }

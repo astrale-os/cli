@@ -294,6 +294,8 @@ test('a replayed bootstrap is refused and hands nothing', async () => {
   const again = await load(fetch, first.bootstrap)
   expect(again.page.status).toBe(401)
   expect(again.page.headers.get('cache-control')).toBe('no-store')
+  // its page goes on writing with its tab's session: a same-origin write keeps its real `Origin`
+  expect(again.page.headers.get('referrer-policy')).toBe('same-origin')
   expect(again.session).toBeUndefined()
   // the public page, as with no bootstrap: a reload that re-sent it goes on with its tab's session
   expect(again.html).toBe(PAGE)

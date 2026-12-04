@@ -18,6 +18,11 @@
  *
  * A client with neither `Origin` nor `Sec-Fetch-Site` — the CLI, curl, the agent's bridge, the
  * browser suite's request fixture — is not a browser page and passes on `Host` alone.
+ *
+ * `Origin: null` is never this Studio's. The page's document is therefore served with
+ * `Referrer-Policy: same-origin`, never `no-referrer`: under `no-referrer` WebKit (the desktop
+ * app's webview) sends a same-origin `POST`'s `Origin` as `null`, as the Fetch standard says,
+ * where Chromium sends the real one.
  */
 
 const LOOPBACK_NAMES = ['localhost', '127.0.0.1', '[::1]'] as const
