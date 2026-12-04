@@ -65,7 +65,7 @@ const BUNDLE: FactKind<Remote<PublicationBundleFile>> = {
   bound: 256,
 }
 
-export interface PublicationBundleFile {
+interface PublicationBundleFile {
   /** A file this process owns, holding the Publication's verified bundle bytes. */
   file: string
   digest: string

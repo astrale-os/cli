@@ -18,7 +18,7 @@ import type { BuildLog, IslandStage } from './island'
 import { asJsonArray, asJsonRecord, asString } from '../json'
 
 /** An island's failure report, as it wrote it on stdout. */
-export interface IslandFailure {
+interface IslandFailure {
   message: string
   stack?: string
   /** Absent from an island that predates stages. */
@@ -55,7 +55,7 @@ export function decodeIslandFailure(value: unknown): IslandFailure {
 }
 
 /** The one sentence a dependency state says of a read it prevents. */
-export function dependencySentence(state: DependencyState): string {
+function dependencySentence(state: DependencyState): string {
   switch (state.status) {
     case 'missing':
       return "The Domain's dependencies are not installed."

@@ -22,7 +22,7 @@ import {
 } from '../source'
 
 /** A Vite `resolve.alias` entry: `replacement` is undefined when the reading cannot tell it. */
-export interface ViteAlias {
+interface ViteAlias {
   find: string | RegExp
   replacement?: string
 }

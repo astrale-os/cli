@@ -164,7 +164,7 @@ export const answered = (stdout: string, stderr = '', exitCode = 0): CapturedPro
 })
 
 /** What a test's registry answers; a read it does not script fails the test. */
-export interface ScriptedRegistry {
+interface ScriptedRegistry {
   index?: (origin: string) => Remote<RegistryIndex> | Promise<Remote<RegistryIndex>>
   bundle?: (
     origin: string,
@@ -191,12 +191,9 @@ export function diskStore(): DiskStore {
 }
 
 /** Each question the registry was asked: the origins of one `indexes`, a bundle, the Domains. */
-export type RegistryQuestion = { indexes: string[] } | { bundle: string } | { domains: true }
+type RegistryQuestion = { indexes: string[] } | { bundle: string } | { domains: true }
 
-export function scriptedRegistry(
-  script: ScriptedRegistry,
-  asked: RegistryQuestion[],
-): RegistryPort {
+function scriptedRegistry(script: ScriptedRegistry, asked: RegistryQuestion[]): RegistryPort {
   const unexpected = (what: string): never => {
     throw new Error(`unexpected registry read: ${what}`)
   }

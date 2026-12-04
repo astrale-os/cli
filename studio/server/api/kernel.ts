@@ -14,7 +14,7 @@ import { badRequest, json, notFound, readJsonRecord } from './http'
 import { handleLayoutRoute } from './layout'
 
 /** Machine-side state of the Kernel canvas: a machine state root, written as it is. */
-export function kernelStateRoot(): string {
+function kernelStateRoot(): string {
   return join(studioHome(), 'kernel')
 }
 

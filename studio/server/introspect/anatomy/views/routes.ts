@@ -49,7 +49,7 @@ export function buildSchemaViewSources(
   return sources
 }
 
-export function defaultRoute(name: string): string {
+function defaultRoute(name: string): string {
   return `/${name
     .replace(/([a-z0-9])([A-Z])/gu, '$1-$2')
     .replace(/[_\s]+/gu, '-')
@@ -62,13 +62,13 @@ export function defaultRoute(name: string): string {
  * the reading cannot tell), an `external` origin (undefined when the reading cannot tell it),
  * or a value the reading cannot tell.
  */
-export type FrontendSource =
+type FrontendSource =
   | { kind: 'vite'; config?: string | null }
   | { kind: 'external'; origin?: string }
   | { kind: 'unknown' }
 
 /** One View's route as written: a missing part takes the SDK default, null cannot be told. */
-export interface FrontendRouteInput {
+interface FrontendRouteInput {
   path?: string | null
   document?: string | null
 }

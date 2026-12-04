@@ -218,7 +218,7 @@ const CONTEXT: Flow<Reach> = {
 /** What a Step's callback receives: its own, replayable clients. */
 const AUTHORITY: Flow<Reach> = { kind: 'object', properties: new Map([['integrations', CLIENTS]]) }
 
-export interface IntegrationReach {
+interface IntegrationReach {
   /** `key.operation`, sorted */
   uses: string[]
   gaps: SourceGap[]

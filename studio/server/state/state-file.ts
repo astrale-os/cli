@@ -38,7 +38,7 @@ export interface StateFile<T> {
   readonly empty: () => T
 }
 
-export type StateRead<T> =
+type StateRead<T> =
   | { readonly status: 'absent' }
   | { readonly status: 'ok'; readonly value: T; readonly raw: unknown }
   | { readonly status: 'unreadable'; readonly reason: string; readonly path: string }
@@ -136,7 +136,7 @@ export function forgetStateFile<T>(root: string, file: StateFile<T>): void {
 }
 
 /** `next`, with every key of `raw` that `shape` does not know put back where it was. */
-export function keepUnknown(raw: unknown, next: unknown, shape: Shape): unknown {
+function keepUnknown(raw: unknown, next: unknown, shape: Shape): unknown {
   if ('list' in shape) {
     if (!Array.isArray(raw) || !Array.isArray(next)) return next
     const before = new Map<unknown, unknown>()

@@ -21,8 +21,8 @@ import { firstExisting, unwrapExpression } from '../../source-overlay/project'
 import { aliased, type FrontendBuild } from './entries'
 
 /** Bounds of one frontend's reading: the modules it follows, and the size of one it reads. */
-export const MAX_MODULES = 1000
-export const MAX_MODULE_BYTES = 512 * 1024
+const MAX_MODULES = 1000
+const MAX_MODULE_BYTES = 512 * 1024
 
 /** Imports Vite serves as assets or transforms by query: no code the reading follows. */
 const ASSET =

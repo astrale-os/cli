@@ -26,7 +26,7 @@ import { runIsland } from './island-runner'
 import { createCliSessionRegistry } from './registry/cli-session'
 
 /** Answers one versions-island request with the SDK installed in `request.projectRoot`. */
-export type IslandRunner = (request: IslandRequest, timeoutMs: number) => Promise<unknown>
+type IslandRunner = (request: IslandRequest, timeoutMs: number) => Promise<unknown>
 
 export interface VersionsContext {
   /** The Admin registry, asked through the caller's own CLI session. */

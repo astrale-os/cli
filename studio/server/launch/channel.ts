@@ -33,7 +33,7 @@ export interface LaunchChannel {
 }
 
 /** The grant a line carries, or undefined when it carries none. */
-export function grantOf(line: string): Grant | undefined {
+function grantOf(line: string): Grant | undefined {
   let value: unknown
   try {
     value = JSON.parse(line)

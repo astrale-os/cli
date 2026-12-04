@@ -57,7 +57,7 @@ interface IslandOutput {
  * development, `extractorPath` with this Bun. It need not be this server's Bun:
  * `astrale studio --dev` serves from the PATH `bun` and extracts with the launching CLI.
  */
-export function extractorCommand(
+function extractorCommand(
   cliMode: string,
   extractorPath: string,
   args: readonly string[],
@@ -71,7 +71,7 @@ export function extractorCommand(
 }
 
 /** The program that reads a Domain's Schema, before its per-Domain arguments. */
-export function schemaExtractorCommand(): string[] {
+function schemaExtractorCommand(): string[] {
   return extractorCommand('__studio-extractor', EXTRACTOR, [])
 }
 

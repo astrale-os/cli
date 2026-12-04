@@ -27,7 +27,7 @@ import type { Callable } from './flow'
 import { leadingDoc, relToRoot, resolveModuleFile, tryAddFile } from './project'
 
 /** A field as the input declares it, before the reading tells what `build` does with it. */
-export type DeclaredField = Omit<DefinitionInputField, 'read' | 'uses'>
+type DeclaredField = Omit<DefinitionInputField, 'read' | 'uses'>
 
 export interface DeclaredInput {
   form: DefinitionInput['form']
@@ -191,7 +191,7 @@ function named(reference: Node, domainRoot: string): Named {
  * A type on one line, as written: comments left out, an object type's members joined by `;`,
  * and the formatter's line breaks folded.
  */
-export function typeText(type: Node): string {
+function typeText(type: Node): string {
   if (Node.isTypeLiteral(type)) {
     const members = type.getMembers().map(typeText)
     return members.length === 0 ? '{}' : `{ ${members.join('; ')} }`

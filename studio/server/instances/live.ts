@@ -69,7 +69,7 @@ const targets = createFactCache<{ url: string; issuer: string }>(
 )
 
 /** Whether the user holds `instance`'s root, proven against its published keys within a minute. */
-export async function rootOf(instance: string): Promise<RootAccess> {
+async function rootOf(instance: string): Promise<RootAccess> {
   return currentRootOf(await targets.read(instance))
 }
 

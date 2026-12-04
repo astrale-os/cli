@@ -70,14 +70,6 @@ export interface ScenarioStore {
   readonly revisions: Readonly<Record<string, number>>
 }
 
-/**
- * A write: a Scenario put whole — added, or in place of the one with its id — or one deleted,
- * each naming the revision it was made from (0 for a Scenario not written yet).
- */
-export type ScenarioWrite =
-  | { readonly action: 'put'; readonly scenario: Scenario; readonly revision: number }
-  | { readonly action: 'delete'; readonly id: string; readonly revision: number }
-
 /** The revision a write was made from: the store's, 0 for a Scenario not written yet. */
 export const revisionOf = (store: ScenarioStore | undefined, id: string): number =>
   store?.revisions[id] ?? 0

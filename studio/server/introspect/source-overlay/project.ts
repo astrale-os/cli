@@ -112,7 +112,7 @@ export function resolveImportedValue(id: Node): Node | undefined {
 }
 
 /** Find an exported variable/function value, following local and barrel exports. */
-export function findExportedValue(
+function findExportedValue(
   project: Project,
   file: string,
   exportName: string,

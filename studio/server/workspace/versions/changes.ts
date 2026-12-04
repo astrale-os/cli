@@ -258,7 +258,7 @@ function asBump(value: unknown): Bump | undefined {
 }
 
 /** The platform's reason for a change's level (`requiredBump`). */
-export function reasonOf(change: Pick<PublicationChange, 'facet' | 'bump'>): ChangeReason {
+function reasonOf(change: Pick<PublicationChange, 'facet' | 'bump'>): ChangeReason {
   if (change.facet === 'build') return 'code-only'
   if (change.facet === 'schema') return 'equivalent-schema'
   if (change.bump === 'major') return 'unsatisfied-requirement'

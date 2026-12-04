@@ -39,10 +39,6 @@ export function sourceKey(source: DomainSourceRef): string {
   return source.kind === 'live' ? `live:${source.instance}` : 'build'
 }
 
-export function sameSource(left: DomainSourceRef, right: DomainSourceRef): boolean {
-  return sourceKey(left) === sourceKey(right)
-}
-
 /**
  * Why a bundle holds a Domain's Schema and none of its code: a Publication's is the registry's
  * Schema alone (`published`); a Live one is what the instance gives, its Schema alone until the

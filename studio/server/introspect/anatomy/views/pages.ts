@@ -35,7 +35,7 @@ import type { ModuleGraph } from './modules'
 import { unwrapExpression } from '../../source-overlay/project'
 
 /** How many pages one View's reading carries. */
-export const MAX_PAGES = 400
+const MAX_PAGES = 400
 /** How long a link's words may run. */
 const MAX_LABEL = 60
 
@@ -46,7 +46,7 @@ export interface PageReach {
   units: readonly Node[]
 }
 
-export interface PageReader {
+interface PageReader {
   /** the entry modules of the frontend, relative to the Domain root: where a View with no route is read from */
   entries: readonly string[]
   /** what the whole frontend reaches: the one page of a View with no route */

@@ -33,7 +33,7 @@ const CURRENT_LOCKFILE = join('node_modules', '.pnpm', 'lock.yaml')
 const SDK = '@astrale-os/sdk'
 
 /** The command Studio runs, and shows, to install at a root. */
-export function frozenInstallCommand(root: string): InstallCommand {
+function frozenInstallCommand(root: string): InstallCommand {
   return { cwd: root, argv: ['pnpm', 'install', '--frozen-lockfile'] }
 }
 

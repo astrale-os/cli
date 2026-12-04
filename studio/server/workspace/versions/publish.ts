@@ -37,7 +37,7 @@ const PUBLISH_TIMEOUT_MS = 15 * 60_000
 /** An Environment name as the Project declares it; never a flag. */
 const ENVIRONMENT = /^[a-z0-9][a-z0-9._-]*$/i
 
-export type PublishStart =
+type PublishStart =
   | { ok: false; status: number; refusal: PublishRefusal }
   | { ok: true; events: ReadableStream<Uint8Array> }
 
