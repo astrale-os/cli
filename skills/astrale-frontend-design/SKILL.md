@@ -58,6 +58,13 @@ unauthorized and disabled states are modeled.
   to the full value, never over adjacent actions.
 - Hover, disabled, pending, success and error states are distinct, never by color alone.
 
+## Tables
+
+- Columns filter, sort, resize and hide (`…` menu) by default, reorder when useful; keep each user's
+  arrangement.
+- The whole header sorts: two faint arrows on hover and focus, only the active direction once sorted.
+- Recommended: one row height per table; truncate rather than wrap.
+
 ## Latency (`@astrale-os/shell-react`)
 
 Kernel calls can take seconds. Use the Store before writing any cache or loader.
