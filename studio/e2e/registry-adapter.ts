@@ -1,5 +1,6 @@
+import { type DomainRelease, encode, type HttpRoute, MEDIA_TYPE } from '@astrale-os/sdk/release'
 import { createHash } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 /**
@@ -8,16 +9,26 @@ import { join } from 'node:path'
  * read through the adapter the Studio reads Admin with (`createCliSessionRegistry`), so a served
  * answer is decoded, refused and taken as a bundle receipt exactly as Admin's is. A served bundle
  * holds the fixture's Payments Classes at one stage, under the origin served, encoded by the
- * fixture's own SDK. Every other read reaches the CLI's own session, which this run's fresh home
- * has signed in to nothing. Nothing reaches the network.
+ * fixture's own SDK. Each served Publication names a deployment of its own, whose release, when the
+ * spec gives one, is sealed by the SDK the Studio reads it with and served by `fetchDeployment`.
+ * Every other read reaches the CLI's own session, which this run's fresh home has signed in to
+ * nothing. Nothing reaches the network.
  */
 import type { AdminRegistryApi } from '../../src/admin/registry'
 import type { ConnectionContext } from '../../src/connection'
 import type { RegistryPort } from '../server/workspace/versions/registry/port'
 
 import { RegistryError } from '../../src/admin/registry'
+import { sealedRelease } from '../../src/admin/registry/__tests__/fake-admin'
 import { createCliSessionRegistry } from '../server/workspace/versions/registry/cli-session'
-import { PAYMENTS, registryFile, type RegistryAnswer, type SchemaStage } from './registry'
+import {
+  PAYMENTS,
+  REGISTRY_DIR,
+  registryFile,
+  type RegistryAnswer,
+  type SchemaStage,
+  type ServedPublication,
+} from './registry'
 
 const FIXTURE = join(import.meta.dir, 'fixture')
 
@@ -57,7 +68,7 @@ async function encoded(origin: string, stage: SchemaStage): Promise<Encoded> {
   // the fixture's SDK, the one instance its authored Schema is built with
   const sdk = await import(Bun.resolveSync('@astrale-os/sdk/schema', FIXTURE))
   const { PaymentsSchema } = await import(join(FIXTURE, 'schema', 'external.ts'))
-  const { string } = await import(join(FIXTURE, 'schema', 'values.ts'))
+  const { boolean, string } = await import(join(FIXTURE, 'schema', 'values.ts'))
   const { icons } = await import(join(FIXTURE, 'schema', 'icons.ts'))
   const declared = (description: string, property: string) =>
     sdk.nodeClass({
@@ -66,21 +77,44 @@ async function encoded(origin: string, stage: SchemaStage): Promise<Encoded> {
       icon: icons.payment,
       properties: { [property]: string },
     })
-  const classes = () => {
+  const nothing = sdk.valueSchema()({ type: 'object', properties: {} })
+  const callable = (description: string) => ({
+    description,
+    auth: 'authenticated',
+    input: nothing,
+    output: boolean,
+  })
+  const declarations = () => {
     const PaymentProcessor = declared(
       'An external provider that processes customer payments.',
       'name',
     )
-    if (stage === 'before-payouts') return { PaymentProcessor }
+    if (stage === 'before-payouts') return { classes: { PaymentProcessor } }
     const Payout = declared('A transfer of settled funds to the merchant.', 'reference')
-    if (stage === 'as-built') return { PaymentProcessor, Payout }
-    const Refund = declared('Money returned to a customer for a settled payment.', 'reference')
-    return { PaymentProcessor, Payout, Refund }
+    if (stage === 'as-built') return { classes: { PaymentProcessor, Payout } }
+    const Refund = sdk.nodeClass({
+      policies: { read: true },
+      description: 'Money returned to a customer for a settled payment.',
+      icon: icons.payment,
+      properties: { reference: string },
+      methods: {
+        issue: sdk.method(callable('Send the refund to the customer.')),
+        cancel: sdk.method(callable('Withdraw the refund before it is sent.')),
+      },
+    })
+    return {
+      classes: { PaymentProcessor, Payout, Refund },
+      functions: { refundsDue: sdk.func(callable('The refunds due today.')) },
+      views: {
+        refunds: sdk.view({ description: 'The refunds of the day.' }),
+        disputes: sdk.view({ description: 'The payments customers dispute.' }),
+      },
+    }
   }
   const authored =
     origin === PAYMENTS && stage === 'as-built'
       ? PaymentsSchema
-      : sdk.defineSchema(origin, { name: 'Test Domain', classes: classes() })
+      : sdk.defineSchema(origin, { name: 'Test Domain', ...declarations() })
   const bundle = sdk.bundle.accept(sdk.bundle.create(authored))
   return {
     bytes: sdk.bundle.encode(bundle),
@@ -90,6 +124,57 @@ async function encoded(origin: string, stage: SchemaStage): Promise<Encoded> {
       revision: sdk.schema.revision(root),
     })),
   }
+}
+
+// ─── The deployments the served Publications name ──────────────────────────────
+
+/** The deployment a served Publication names: a host of its own, as each deployment has. */
+const deploymentOf = (origin: string, version: string) =>
+  `https://${sha256(`${origin}@${version}`).slice(7, 23)}.deployments.e2e.invalid`
+
+/** The release a served Publication's deployment serves, sealed; none without one. */
+function releaseOf(origin: string, publication: ServedPublication): DomainRelease | undefined {
+  const served = publication.release
+  if (!served) return undefined
+  const deployment = deploymentOf(origin, publication.version)
+  const key = (local: string) => `${origin}:${local}`
+  return sealedRelease({
+    origin: origin,
+    url: deployment,
+    callables: served.callables?.map(key),
+    views: served.views?.map(key),
+    routes: served.routes?.map(({ path, callable, ...route }) => ({
+      ...route,
+      // a key the seal admits or refuses
+      callable: key(callable) as HttpRoute['callable'],
+      href: `${deployment}${path}`,
+    })),
+    scopes: served.scopes,
+  })
+}
+
+/**
+ * What the deployments of the served Publications answer (see `context.ts`): its release, for one
+ * a spec gives a release; a 404 for every other read, as a deployment serving no release answers.
+ * No other host is reached.
+ */
+export async function fetchDeployment(input: RequestInfo | URL): Promise<Response> {
+  const url = new URL(input instanceof Request ? input.url : input)
+  const files = await readdir(REGISTRY_DIR).catch(() => [] as string[])
+  for (const origin of files.map((file) => file.replace(/\.json$/, ''))) {
+    const answer = await servedAnswer(origin)
+    if (answer?.answer !== 'index') continue
+    const publication = answer.publications.find(
+      (entry) => new URL(deploymentOf(origin, entry.version)).host === url.host,
+    )
+    if (!publication) continue
+    const release = releaseOf(origin, publication)
+    if (!release || url.pathname !== '/.well-known/astrale/release.json') break
+    return new Response(new TextDecoder().decode(encode(release)), {
+      headers: { 'content-type': MEDIA_TYPE },
+    })
+  }
+  return new Response(null, { status: 404 })
 }
 
 // ─── The served registry ───────────────────────────────────────────────────────
@@ -103,8 +188,10 @@ const served: Pick<AdminRegistryApi, 'index' | 'bundle'> = {
       const schema = await encoded(origin, publication.stage)
       publications.push({
         version: publication.version,
-        url: `https://registry.e2e.invalid/${origin}/${publication.version}`,
-        releaseDigest: sha256(`release ${origin}@${publication.version} ${schema.revision}`),
+        url: deploymentOf(origin, publication.version),
+        releaseDigest:
+          releaseOf(origin, publication)?.digest ??
+          sha256(`release ${origin}@${publication.version} ${schema.revision}`),
         buildDigest: sha256(`build ${origin}@${publication.version}`),
         schemaRevision: schema.revision,
         dependencies: schema.dependencies,

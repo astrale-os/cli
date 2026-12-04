@@ -661,15 +661,19 @@ Project Domain.
   fork runs at the access level you chose, like any turn.
 - A published bundle holds the Schema alone. Behavior draws each function's declaration — the
   Class a Method works on, the Classes its input takes and its output returns — and none of its
-  effects. The Views lens draws the Views the Schema declares, with no View code to open.
-  The Data level says that a Publication carries no dataset.
+  effects; its release says the rest it can (below). The Views lens draws the Views the Schema
+  declares, with no View code to open. The Data level says that a Publication carries no dataset.
 - Its release is read where its deployment serves it (`release.json`), admitted by the CLI's
   release reader only under the digest the Publication names: which Methods and functions it binds
   to code, which Views it serves and where, its HTTP routes, and the scopes it asks of an instance
   (`release` on the bundle). A Domain read Live holds the same facts as the instance recorded them
   when it installed the Domain, with the routes of the deployment a release pin names; one
-  installed from a local build names no deployment, so it holds no routes. Where the release could
-  not be read, nothing is shown in its place.
+  installed from a local build names no deployment, so it holds no routes. Behavior marks a
+  function its release binds no code to **declared only**, one an HTTP route calls **HTTP** (its
+  routes on hover and on its page), a Method of another Domain the release asks to call **may
+  call**, and a Class it asks scopes on with them (**may read · update**). The Views lens marks a
+  View the release serves **served** (where, on hover and on its page) and one it does not serve
+  **declared only**. Where the release could not be read, nothing is shown in its place.
 - A registry read shows its elapsed time. Past `REGISTRY_READ_LIMIT_MS` (index 1 min + bundle
   2 min + judgement 3 min) it says the limit it reached and offers **Read again**; an answer that
   arrives later still lands.

@@ -179,12 +179,42 @@ test.describe('a Publication', () => {
       [PAYMENTS]: {
         answer: 'index',
         publications: [
+          {
+            version: '1.2.0',
+            stage: 'with-refunds',
+            publishedAt: '2026-11-20T09:00:00.000Z',
+            // its deployment serves one of its two Views
+            release: { views: ['view.refunds'] },
+          },
           { version: '1.1.0', stage: 'as-built', publishedAt: '2026-11-10T09:00:00.000Z' },
         ],
       },
     }),
   )
   test.afterEach(async ({ request }) => clearRegistry(request, [PAYMENTS]))
+
+  test('says which of its Views its release serves, and where', async ({ page }) => {
+    await page.goto(`/publication/${PAYMENTS}/1.2.0?lens=views`)
+    const refunds = sceneBox(page, 'view.refunds')
+    await expect(refunds.locator('[data-badge="served"][data-dot]')).toHaveAttribute(
+      'title',
+      /^https:\/\/[^/]+\/ui\/refunds$/,
+      { timeout: 60_000 },
+    )
+    await expect(
+      sceneBox(page, 'view.disputes').locator('[data-badge="declared only"][data-outline]'),
+    ).toHaveAttribute('title', 'No code in its release')
+
+    // its page says where it is served
+    const viewPage = (slug: string) => page.locator(`[data-inspector-view="${slug}"]`)
+    await indexRow(page, 'view.refunds').click()
+    await expect(viewPage('refunds').locator('[data-view-served]')).toHaveText(/\/ui\/refunds$/)
+    await indexRow(page, 'view.disputes').click()
+    await expect(viewPage('disputes').locator('[data-inspector-view-facts]')).toContainText(
+      'Declared only',
+    )
+    await expect(viewPage('disputes').locator('[data-view-served]')).toHaveCount(0)
+  })
 
   test('reads its declared Views, and says no View code comes with it', async ({ page }) => {
     await page.goto(`/publication/${PAYMENTS}/1.1.0?lens=views`)
