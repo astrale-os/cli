@@ -13,7 +13,6 @@ import {
   probeShellInvitation,
   SHELL_INVITATION_SEND,
   shellInvitationSupport,
-  ShellCannotInvite,
   SHELL_USER_CREATE,
 } from '../instance/invite'
 
@@ -331,23 +330,13 @@ describe('instance invite through the Instance Shell', () => {
   })
 })
 
-const INVITATION = {
-  id: '@invitation-node',
-  email: 'person@example.com',
-  state: 'pending',
-  access: 'member',
-  instance: '@instance-node',
-  createdAt: '2026-11-28T21:00:00.000Z',
-} as const
-
-/** Run `inviteToInstance` on one fixture, recording the sessions opened and the Admin calls. */
+/** Run `inviteToInstance` on one fixture, recording the sessions opened. */
 async function invite(
   shellFixture: ReturnType<typeof fixture>,
   request: Parameters<typeof inviteToInstance>[2],
   options: Parameters<typeof inviteToInstance>[0] = { as: 'alice', instance: 'other' },
 ) {
   const opened: { options: unknown; credential: unknown }[] = []
-  const admin: unknown[][] = []
   const connect = (async (connection, action, credential) => {
     opened.push({ options: connection, credential })
     const { shell, caller } = shellFixture
@@ -357,15 +346,10 @@ async function invite(
         : { ...caller, ...shell }) as ConnectionContext,
     )
   }) as typeof withClientSession
-  const outcome = await inviteToInstance(options, 'demo', request, {
-    connect,
-    adminInvite: (async (...args: unknown[]) => {
-      admin.push(args)
-      return INVITATION
-    }) as never,
-    adminIdentifier: async (instance) => (instance === 'demo' ? 'demo-slug' : instance),
-  }).catch((error: unknown) => ({ error }))
-  return { outcome, opened, admin }
+  const outcome = await inviteToInstance(options, 'demo', request, { connect }).catch(
+    (error: unknown) => ({ error }),
+  )
+  return { outcome, opened }
 }
 
 describe('Shell invitation probe', () => {
@@ -449,7 +433,7 @@ describe('Shell invitation probe', () => {
 describe('instance invite path selection', () => {
   test('a supported Shell: probe as the caller, then Shell calls as the callable', async () => {
     const current = fixture()
-    const { outcome, opened, admin } = await invite(
+    const { outcome, opened } = await invite(
       current,
       { email: 'person@example.com', profile: 'member' },
       { url: 'https://elsewhere.example', instance: 'other', as: 'alice' },
@@ -463,65 +447,40 @@ describe('instance invite path selection', () => {
       },
     ])
     expect(current.bundleReads).toEqual(['shell.astrale.ai'])
-    expect(admin).toEqual([])
   })
 
-  test('an unsupported Shell goes through Admin with the mapped input, writing nothing', async () => {
-    const old = fixture({ bundle: shellBundle({}) })
-    const { outcome, opened, admin } = await invite(old, {
-      email: 'person@example.com',
-      profile: 'member',
-      name: 'Ada Lovelace',
-      expiresInDays: 14,
-    })
-    expect(admin).toEqual([[{ as: 'alice' }, 'demo-slug', 'person@example.com', 14]])
-    expect(outcome).toEqual({
-      path: 'admin',
-      reason: 'it has no User.create',
-      email: 'person@example.com',
-      profile: 'member',
-      nameIgnored: true,
-      expiresInDays: 14,
-      invitation: INVITATION,
-    })
-    // Only the caller session was opened: no Shell call, no graph write.
-    expect(opened).toEqual([
-      { options: { as: 'alice', instance: 'demo' }, credential: { principal: 'caller' } },
-    ])
-    expect(old.calls).toEqual([])
-    expect(old.mutations).toEqual([])
-  })
+  test.each(['member', 'admin'] as const)(
+    'an unsupported Shell asks for an upgrade, writing nothing (--profile %s)',
+    async (profile) => {
+      const old = fixture({ bundle: shellBundle({}) })
+      const { outcome, opened } = await invite(old, {
+        email: 'person@example.com',
+        profile,
+        name: 'Ada Lovelace',
+        expiresInDays: 14,
+      })
+      const error = (outcome as { error: AstraleError }).error
+      expect(error).toBeInstanceOf(AstraleError)
+      expect(error.code).toBe('SHELL_UPGRADE_REQUIRED')
+      expect(error.message).toContain('it has no User.create')
+      expect(error.hint).toContain('Upgrade the Shell')
+      // Only the caller session was opened: no Shell call, no graph write.
+      expect(opened).toEqual([
+        { options: { as: 'alice', instance: 'demo' }, credential: { principal: 'caller' } },
+      ])
+      expect(old.calls).toEqual([])
+      expect(old.mutations).toEqual([])
+    },
+  )
 
-  test('the Admin path omits expiresInDays when it is not given', async () => {
-    const { outcome, admin } = await invite(fixture({ bundle: shellBundle({}) }), {
-      email: 'person@example.com',
-      profile: 'member',
-    })
-    expect(admin).toEqual([[{ as: 'alice' }, 'demo-slug', 'person@example.com', undefined]])
-    expect(outcome).toMatchObject({ path: 'admin', nameIgnored: false })
-    expect('expiresInDays' in (outcome as object)).toBe(false)
-  })
-
-  test('--profile admin is refused on the Admin path, before Admin is called', async () => {
-    const old = fixture({ bundle: shellBundle({}) })
-    const { outcome, admin } = await invite(old, {
-      email: 'person@example.com',
-      profile: 'admin',
-    })
-    expect(admin).toEqual([])
-    expect((outcome as { error: AstraleError }).error.code).toBe('SHELL_UPGRADE_REQUIRED')
-    expect(old.calls).toEqual([])
-  })
-
-  test('a probe failure fails the command, never reaching either path', async () => {
+  test('a probe failure fails the command, never reaching the Shell', async () => {
     const network = new TypeError('fetch failed')
     const broken = fixture({ bundleFailure: network })
-    const { outcome, admin, opened } = await invite(broken, {
+    const { outcome, opened } = await invite(broken, {
       email: 'person@example.com',
       profile: 'member',
     })
     expect((outcome as { error: unknown }).error).toBe(network)
-    expect(admin).toEqual([])
     expect(opened).toHaveLength(1)
     expect(broken.calls).toEqual([])
   })
@@ -538,7 +497,7 @@ describe('instance invite path selection', () => {
     const shell = fixture({
       bundle: shellBundle({ create: { email: {}, name: {} }, send: { user: {} } }),
     })
-    const { outcome, admin } = await invite(shell, {
+    const { outcome } = await invite(shell, {
       email: 'person@example.com',
       profile: 'member',
       expiresInDays: 14,
@@ -546,15 +505,15 @@ describe('instance invite path selection', () => {
     expect((outcome as { error: AstraleError }).error.code).toBe('EXPIRES_IN_DAYS_UNSUPPORTED')
     expect(shell.calls).toEqual([])
     expect(shell.mutations).toEqual([])
-    expect(admin).toEqual([])
   })
 
-  test('a Shell the probe could not read still falls back before any write', async () => {
+  test('a Shell the probe could not read still asks for an upgrade before any write', async () => {
     const refused = new ResponseError(3001 as never, 'Not served.', INVOCATION)
     const old = fixture({ bundleFailure: refused, refuse: { step: 'create', code: 3002 } })
-    const { outcome, admin } = await invite(old, { email: 'person@example.com', profile: 'member' })
-    expect(outcome).toMatchObject({ path: 'admin', reason: 'it has no User.create' })
-    expect(admin).toHaveLength(1)
+    const { outcome } = await invite(old, { email: 'person@example.com', profile: 'member' })
+    const error = (outcome as { error: AstraleError }).error
+    expect(error.code).toBe('SHELL_UPGRADE_REQUIRED')
+    expect(error.message).toContain('it has no User.create')
     expect(old.mutations).toEqual([])
   })
 })
@@ -564,7 +523,7 @@ describe('instance invite reactive guards', () => {
     const old = fixture({ noProfiles: true })
     await expect(
       inviteThroughShell(old.shell, old.caller, { email: 'person@example.com', profile: 'member' }),
-    ).rejects.toBeInstanceOf(ShellCannotInvite)
+    ).rejects.toMatchObject({ code: 'SHELL_UPGRADE_REQUIRED' })
     expect(old.calls).toEqual([])
     expect(old.mutations).toEqual([])
   })
@@ -583,11 +542,11 @@ describe('instance invite reactive guards', () => {
     const old = fixture({ refuse: refuse as Fixture['refuse'] })
     await expect(
       inviteThroughShell(old.shell, old.caller, { email: 'person@example.com', profile: 'member' }),
-    ).rejects.toBeInstanceOf(ShellCannotInvite)
+    ).rejects.toMatchObject({ code: 'SHELL_UPGRADE_REQUIRED' })
     expect(old.mutations).toEqual([])
   })
 
-  test('an email refusal stays the caller error, not a fallback', async () => {
+  test('an email refusal stays the caller error, not an upgrade request', async () => {
     const shell = fixture({
       refuse: {
         step: 'create',

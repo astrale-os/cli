@@ -265,15 +265,13 @@ Invitations:
   Schema Bundle must declare `User.create` (`{ email, name }`) and `Invitation.send` (`{ user }`,
   and `expiresInDays` when the flag is given, else `EXPIRES_IN_DAYS_UNSUPPORTED` with nothing
   written); a Kernel that does not serve the Bundle read is asked for the `workspace.*` profile Role
-  instead. A probe failing for another reason (network, sign-in) fails the command. Admin Fleet
-  authority is not involved, except on an Instance whose Shell is too old for this path: there the
-  command warns on stderr and invites through Admin's deprecated `Instance.inviteUser` instead (the
-  bookmark's recorded Admin slug, `--expires-in-days` as `expiresInDays`, `--name` ignored with a
-  warning). That fallback grants member access only (`--profile admin` fails with
-  `SHELL_UPGRADE_REQUIRED`) and needs the caller to manage the Instance in Admin. JSON output
-  carries `path`: `"shell"`, or `"admin"` with `{ reason, email, profile, nameIgnored, invitation }`.
-- `instance invitation status|reconcile` read only invitations sent through Admin's
-  `Instance.inviteUser` (the fallback above), not those sent through the Shell.
+  instead. A probe failing for another reason (network, sign-in) fails the command. On an Instance
+  whose Shell is too old for this path the command fails with `SHELL_UPGRADE_REQUIRED` and writes
+  nothing: the Shell installed on the Instance must be upgraded first. Admin Fleet authority is not
+  involved. JSON output carries `path: "shell"`, always, kept for scripts written against earlier
+  releases.
+- `instance invitation status|reconcile` read only invitations that earlier CLI releases sent
+  through Admin's `Instance.inviteUser`, not those sent through the Shell.
 - `instance invitation status <id>`: one read-only observation of the exact Invitation. `user` is
   the Shell account reserved on the Instance, to which an Instance administrator can grant the Shell
   `workspace.admin` profile (astrale-domain `references/users.md`). Only `completed` means access is

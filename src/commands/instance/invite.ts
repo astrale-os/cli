@@ -48,14 +48,13 @@ Behavior:
   Before writing anything, the command reads the Instance's installed Shell
   schema (or, when the Kernel does not serve it, its workspace profile Role)
   to check that User.create and Invitation.send exist with the expected input.
-  An Instance whose Shell is too old for this path is invited through Admin's
-  deprecated Instance.inviteUser instead, with a warning on stderr. That
-  fallback grants member access only (--profile admin is refused with
-  SHELL_UPGRADE_REQUIRED), ignores --name, keeps --expires-in-days, and needs
-  you to manage the Instance in Admin. A probe that fails for another reason
-  (network, sign-in) fails the command; it never guesses a path.
+  On an Instance whose Shell is too old for this path, the command fails with
+  SHELL_UPGRADE_REQUIRED and writes nothing: upgrade the Shell installed on
+  the Instance, then run it again. A probe that fails for another reason
+  (network, sign-in) fails the command; it never guesses.
 
-  JSON output carries "path": "shell" or "admin".
+  JSON output carries "path": "shell", kept for scripts written against
+  earlier releases.
 
 Examples:
   $ astrale instance invite my-app person@example.com
@@ -98,25 +97,7 @@ Examples:
         { success: () => `Invitation sent to ${email}` },
       )
 
-      // Warnings go to stderr in every output mode, so the JSON on stdout stays clean.
-      if (invitation.path === 'admin') {
-        log.warn(
-          `This Instance's Shell is older than the Shell invitation path; inviting through Admin (Instance.inviteUser, deprecated) instead. (${invitation.reason})`,
-        )
-        if (invitation.nameIgnored) {
-          log.warn('--name is ignored: Admin Instance.inviteUser takes no displayed name.')
-        }
-      }
       if (outputForMachine(invitation, opts)) return
-      if (invitation.path === 'admin') {
-        log.dim(`  invitation: ${invitation.invitation.id}`)
-        log.dim(`  state: ${invitation.invitation.state}`)
-        log.dim('  profile: member')
-        if (invitation.expiresInDays !== undefined) {
-          log.dim(`  expires: ${invitation.expiresInDays} days after sending`)
-        }
-        return
-      }
       log.dim(`  user: ${invitation.user}${invitation.created ? ' (created)' : ''}`)
       log.dim(
         `  profile: workspace.${invitation.profile}${invitation.granted ? '' : ' (already held)'}`,
