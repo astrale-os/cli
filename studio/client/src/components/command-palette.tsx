@@ -1,5 +1,6 @@
 import type { DomainIntrospectionTiming } from '@shared/contracts/runtime'
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
+import type { DomainSourceRef } from '@shared/contracts/source'
 import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { publicationOf } from '@shared/contracts/versions'
@@ -21,9 +22,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { TOUR_STEPS } from '@/components/tour'
 import { api, qk } from '@/lib/api'
-import { bundleQueryOptions } from '@/lib/domain-queries'
+import { bundleQueryOptions, readSourceOf } from '@/lib/domain-queries'
 import { buildFunctionsModel } from '@/lib/functions'
-import { useWorkspace } from '@/lib/hooks'
+import { useDomainSource, useWorkspace } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { shownDomainId, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -201,11 +202,14 @@ export class PaletteSearchIndexCache {
 type BundleQueryState = { data?: StudioSchemaBundle; isError: boolean }
 
 /** A Domain's bundle as every reader holds it, read at background priority for the index. */
-const paletteBundleQuery = (domainId: string, open: boolean) => ({
-  ...bundleQueryOptions(domainId),
-  queryFn: () => api.bundle(domainId, 'background'),
-  enabled: open,
-})
+const paletteBundleQuery = (domainId: string, source: DomainSourceRef, open: boolean) => {
+  const options = bundleQueryOptions(domainId, source)
+  return {
+    ...options,
+    queryFn: () => api.bundle(domainId, readSourceOf(domainId, source), 'background'),
+    enabled: open,
+  }
+}
 
 function paletteLoadState(domains: PaletteDomain[], results: BundleQueryState[]) {
   const loaded: PaletteDomain[] = []
@@ -341,6 +345,7 @@ export function CommandPalette() {
   const domains = useMemo(() => paletteDomains(workspace, shownId), [workspace, shownId])
   // the tabs that read data are offered only in Live, on a Domain that carries data
   const live = useProjectView((s) => s.mode === 'live')
+  const source = useDomainSource()
   const liveDomainId =
     live && shownId !== undefined && publicationOf(shownId) === undefined ? shownId : undefined
   const indexCache = useRef<PaletteSearchIndexCache | null>(null)
@@ -350,7 +355,7 @@ export function CommandPalette() {
   }, [open])
   if (!indexCache.current) indexCache.current = new PaletteSearchIndexCache()
   const bundleQueries = useQueries({
-    queries: domains.map((domain) => paletteBundleQuery(domain.id, open)),
+    queries: domains.map((domain) => paletteBundleQuery(domain.id, source, open)),
   })
   const load = paletteLoadState(domains, bundleQueries)
   const bundles = bundleQueries.map((result) => result.data)

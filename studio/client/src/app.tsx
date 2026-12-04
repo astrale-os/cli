@@ -1,6 +1,7 @@
 import type { PublicationAddress } from '@shared/contracts/versions'
 import type { DomainSummary } from '@shared/contracts/workspace'
 
+import { BUILD_SOURCE } from '@shared/contracts/source'
 import {
   publicationOf,
   publishedDomainId,
@@ -36,7 +37,7 @@ import {
   readPublicationAgain,
   remoteFailureOf,
 } from '@/lib/domain-queries'
-import { useDatasets, useWorkspace } from '@/lib/hooks'
+import { useDatasets, useDomainSource, useLiveInstanceName, useWorkspace } from '@/lib/hooks'
 import { OnScreen, useOnScreen } from '@/lib/notices'
 import { shownDomainId, useUI } from '@/lib/store'
 import { useStudioEventSync } from '@/lib/studio-events'
@@ -64,7 +65,6 @@ import {
 } from '@/studio/project/live-switch'
 import { PublishButton } from '@/studio/project/publish'
 import { useProjectView } from '@/studio/project/store'
-import { useLiveInstanceName } from '@/studio/project/use-project'
 import { Reading, RemoteNotice } from '@/studio/workspace/remote'
 import { domainName } from '@/studio/workspace/words'
 
@@ -134,7 +134,8 @@ function SchemaRouter({ domainId }: { domainId: string }) {
 
 /** The Schema level is on screen once its code is in and its bundle has answered. */
 function SchemaOnScreen({ domainId }: { domainId: string }) {
-  const bundle = useQuery({ ...bundleQueryOptions(domainId), enabled: false })
+  const source = useDomainSource()
+  const bundle = useQuery({ ...bundleQueryOptions(domainId, source), enabled: false })
   useOnScreen(bundle.isPending ? undefined : { level: 'domain', domainId })
   return null
 }
@@ -166,10 +167,11 @@ function DataRouter({ domainId, origin, tab }: { domainId: string; origin: strin
   const choosing = useUI((s) => s.choosingDataset)
   const { data, isError } = useDatasets(domainId)
   const since = useAskedAt(domainId, datasetPath)
+  const source = useDomainSource()
   useEffect(() => {
     void loadDataLevel()
-    void queryClient.prefetchQuery(bundleQueryOptions(domainId))
-  }, [domainId, queryClient])
+    void queryClient.prefetchQuery(bundleQueryOptions(domainId, source))
+  }, [domainId, queryClient, source])
   useEffect(() => {
     if (choosing && (data || isError)) openChosenDataset(domainId, data?.datasets)
   }, [choosing, data, domainId, isError])
@@ -239,7 +241,7 @@ function PublicationRouter({
 }) {
   const queryClient = useQueryClient()
   const openWorkspace = useUI((s) => s.openWorkspace)
-  const bundle = useQuery(bundleQueryOptions(domainId))
+  const bundle = useQuery(bundleQueryOptions(domainId, BUILD_SOURCE))
   const what = `${publication.origin} ${publication.version}`
   if (bundle.isPending)
     return (

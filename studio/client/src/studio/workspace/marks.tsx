@@ -10,6 +10,7 @@
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 import type { Bump, ChangeReport, PublicationChange } from '@shared/contracts/versions'
 
+import { BUILD_SOURCE } from '@shared/contracts/source'
 import { parseClassRefKey } from '@shared/schema/identity'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -176,12 +177,13 @@ export function KeyGlyph({ subject, bundle }: { subject: string; bundle?: Studio
 /**
  * The Schema a Domain's Keys are marked by, as every reader holds it: read at background priority,
  * and only by a line that marks a Key, so a page pays for no Schema it shows nothing of; none
- * for no Domain (`''`).
+ * for no Domain (`''`). The Keys are a change of the Draft against what is published, so they are
+ * marked by the Draft's Schema in both modes.
  */
 export function useMarkingBundle(domainId: string): StudioSchemaBundle | undefined {
   return useQuery({
-    ...bundleQueryOptions(domainId),
-    queryFn: () => api.bundle(domainId, 'background'),
+    ...bundleQueryOptions(domainId, BUILD_SOURCE),
+    queryFn: () => api.bundle(domainId, BUILD_SOURCE, 'background'),
     enabled: domainId !== '',
   }).data
 }

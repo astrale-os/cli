@@ -9,26 +9,10 @@ import type { LiveCall, LiveSource } from '../../shared/contracts/live'
 
 import { LIVE_METHODS } from '../../shared/contracts/live'
 import { liveQuery } from '../instances/live'
+import { liveInstanceOf } from '../instances/name'
 import { getBundle } from '../introspect/cache'
 import { asJsonArray, asJsonRecord, asString } from '../json'
-import { operandProblem } from '../process'
 import { badRequest, type DomainRouteContext, json } from './http'
-
-/**
- * An instance as the CLI names one, a bookmark's name or a slug: letters, digits, `_`, `.` and
- * `-`, never first, so it never reads as an option.
- */
-const INSTANCE_NAME = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,127}$/u
-
-/** The instance a live request names, or why it is refused. */
-export function liveInstanceOf(value: unknown): string | { problem: string } {
-  const name = (asString(value) ?? '').trim()
-  const problem = operandProblem(name, 'the instance name')
-  if (problem) return { problem }
-  if (!INSTANCE_NAME.test(name))
-    return { problem: `the instance name ${JSON.stringify(name)} is not one the CLI gives` }
-  return name
-}
 
 /** The most reads one request may carry. */
 export const LIVE_CALLS = 64

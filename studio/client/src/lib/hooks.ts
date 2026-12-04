@@ -1,11 +1,15 @@
 import type { EnvName } from '@shared/contracts/schema'
+import type { DomainSourceRef } from '@shared/contracts/source'
 import type { DomainSummary } from '@shared/contracts/workspace'
 
+import { BUILD_SOURCE, liveSource } from '@shared/contracts/source'
 import { publicationOf } from '@shared/contracts/versions'
 import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+
+import { useProjectView } from '@/studio/project/store'
 
 import { api, qk, refusalOf, unreadableOf } from './api'
 import { anatomyQueryOptions, bundleQueryOptions, invalidateDomainReads } from './domain-queries'
@@ -32,12 +36,13 @@ export function useSchemaSettled(enabled = true): boolean {
   const selectedDomainId = useUI((state) => state.selectionDomainId)
   const workspace = useWorkspace()
   const domainId = selectedDomainId ?? workspace.data?.[0]?.id
+  const source = useDomainSource()
   const bundle = useQuery({
-    ...bundleQueryOptions(domainId ?? ''),
+    ...bundleQueryOptions(domainId ?? '', source),
     enabled: enabled && !!domainId,
   })
   const anatomy = useQuery({
-    ...anatomyQueryOptions(domainId ?? ''),
+    ...anatomyQueryOptions(domainId ?? '', source),
     enabled: enabled && !!domainId,
   })
   const [expiredDomainId, setExpiredDomainId] = useState<string>()
@@ -73,6 +78,26 @@ export function useRepository() {
     refetchOnWindowFocus: true,
     refetchInterval: REPOSITORY_REFRESH_MS,
   })
+}
+
+/** The instance this Project reads in Live, by name, once one was chosen. */
+export function useLiveInstanceName(): string | undefined {
+  const { data: repository } = useRepository()
+  const root = repository?.root
+  return useProjectView((state) => (root ? state.instances[root] : undefined))
+}
+
+/**
+ * Where the Domains on screen are read from: the Live instance while Live is on and one is
+ * chosen, else the Project's code. Every read of a Domain's Schema and anatomy takes it.
+ */
+export function useDomainSource(): DomainSourceRef {
+  const instance = useLiveInstanceName()
+  const live = useProjectView((state) => state.mode === 'live')
+  return useMemo(
+    () => (live && instance !== undefined ? liveSource(instance) : BUILD_SOURCE),
+    [instance, live],
+  )
 }
 
 /** The read-only Kernel, as the schema canvas lists it beside the workspace's Domains. */
@@ -152,11 +177,15 @@ export function useInstanceDomains(name: string | null | undefined, enabled = tr
     staleTime: 60_000,
   })
 }
+/** A Domain's Schema bundle, from the source on screen. */
 export function useBundle(id?: string) {
-  return useQuery({ ...bundleQueryOptions(id ?? ''), enabled: !!id })
+  const source = useDomainSource()
+  return useQuery({ ...bundleQueryOptions(id ?? '', source), enabled: !!id })
 }
+/** A Domain's anatomy, from the source on screen. */
 export function useAnatomy(id?: string) {
-  return useQuery({ ...anatomyQueryOptions(id ?? ''), enabled: !!id })
+  const source = useDomainSource()
+  return useQuery({ ...anatomyQueryOptions(id ?? '', source), enabled: !!id })
 }
 /** Lazily start the domain frontend and resolve target candidates for one view. */
 export function useViewRuntime(id?: string, slug?: string, enabled = true) {

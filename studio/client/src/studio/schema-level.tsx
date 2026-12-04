@@ -23,7 +23,7 @@ import { toast } from 'sonner'
 import { ErrorBanner } from '@/components/error-banner'
 import { api, qk } from '@/lib/api'
 import { bundleQueryOptions, projectQueryOptions } from '@/lib/domain-queries'
-import { useSchemaDomains } from '@/lib/hooks'
+import { useDomainSource, useSchemaDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { useUI } from '@/lib/store'
 import { isModuleRef } from '@/lib/targets'
@@ -192,7 +192,11 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
         : [],
     [bundle, composes, readable, shares],
   )
-  const whole = useQueries({ queries: wholeIds.map(bundleQueryOptions), combine: readWhole })
+  const source = useDomainSource()
+  const whole = useQueries({
+    queries: wholeIds.map((id) => bundleQueryOptions(id, source)),
+    combine: readWhole,
+  })
   const { data: versions } = useQuery({
     ...projectQueryOptions,
     select: versionsOf,

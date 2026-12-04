@@ -5,6 +5,7 @@ import { allDomains } from '../domain/registry'
 import { listInstances, setActiveInstance } from '../instances/active'
 import { listInstanceDomains } from '../instances/domains'
 import { liveRead } from '../instances/live'
+import { liveInstanceOf } from '../instances/name'
 import { introspectionStatus, invalidate, rebuildAndAnnounce } from '../introspect/cache'
 import { invalidateKernel } from '../introspect/kernel'
 import { asString } from '../json'
@@ -23,7 +24,7 @@ import { getStudioRuntime } from '../workspace/runtime'
 import { versions } from '../workspace/versions/service'
 import { badRequest, json, readJsonRecord, type Notify } from './http'
 import { handleLayoutRoute } from './layout'
-import { liveCallsOf, liveInstanceOf } from './live'
+import { liveCallsOf } from './live'
 
 export async function handleWorkspaceRoute(
   req: Request,

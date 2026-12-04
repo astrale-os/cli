@@ -1,3 +1,4 @@
+import { BUILD_SOURCE, liveSource } from '@shared/contracts/source'
 import { publishedDomainId, type RemoteFailure } from '@shared/contracts/versions'
 import { QueryClient } from '@tanstack/react-query'
 import { expect, setSystemTime, test } from 'bun:test'
@@ -5,6 +6,7 @@ import { expect, setSystemTime, test } from 'bun:test'
 import { ApiError, qk, versionsKeys } from './api'
 import {
   REFUSAL_STANDS_MS,
+  anatomyQueryOptions,
   answerLifetime,
   bundleQueryOptions,
   invalidateDomainReads,
@@ -21,7 +23,15 @@ const VERSIONS = [
   versionsKeys.registryDomains,
   versionsKeys.registryVersions('issues.astrale.ai'),
 ]
-const DOMAIN = [qk.bundle(ID), qk.anatomy(ID), qk.comments(ID), qk.datasets(ID)]
+const LIVE = liveSource('bryan')
+const DOMAIN = [
+  qk.bundle(ID, BUILD_SOURCE),
+  qk.bundle(ID, LIVE),
+  qk.anatomy(ID, BUILD_SOURCE),
+  qk.anatomy(ID, LIVE),
+  qk.comments(ID),
+  qk.datasets(ID),
+]
 
 function seeded(): QueryClient {
   const queryClient = new QueryClient()
@@ -52,23 +62,36 @@ test('a Publication read is kept: a refresh reads again only one the registry di
   const queryClient = new QueryClient()
   const read = publishedDomainId('issues.astrale.ai', '0.9.0')
   const unread = publishedDomainId('issues.astrale.ai', '0.8.10')
-  queryClient.setQueryData(qk.bundle(read), { held: true })
+  queryClient.setQueryData(qk.bundle(read, BUILD_SOURCE), { held: true })
   await queryClient
     .fetchQuery({
-      ...bundleQueryOptions(unread),
+      ...bundleQueryOptions(unread, BUILD_SOURCE),
       queryFn: () => Promise.reject(new ApiError(401, '/bundle', '{}')),
     })
     .catch(() => undefined)
   invalidateRefreshed(queryClient, [])
-  expect(invalidated(queryClient, qk.bundle(read))).toBe(false)
-  expect(invalidated(queryClient, qk.bundle(unread))).toBe(true)
+  expect(invalidated(queryClient, qk.bundle(read, BUILD_SOURCE))).toBe(false)
+  expect(invalidated(queryClient, qk.bundle(unread, BUILD_SOURCE))).toBe(true)
   // a read Publication is never asked again by itself
-  const kept = bundleQueryOptions(read)
+  const kept = bundleQueryOptions(read, BUILD_SOURCE)
   expect(kept.retry).toBe(false)
   const readState = { state: { data: { held: true }, error: null } }
   expect(lifetimeOf(kept, readState)).toEqual([Number.POSITIVE_INFINITY, false])
-  expect(bundleQueryOptions(ID)).not.toHaveProperty('retry')
-  expect(bundleQueryOptions(ID)).not.toHaveProperty('staleTime')
+  expect(bundleQueryOptions(ID, BUILD_SOURCE)).not.toHaveProperty('retry')
+  expect(bundleQueryOptions(ID, BUILD_SOURCE)).not.toHaveProperty('staleTime')
+})
+
+test('a Domain is read once per source; a Publication is the same in both modes', () => {
+  expect(bundleQueryOptions(ID, LIVE).queryKey).not.toEqual(
+    bundleQueryOptions(ID, BUILD_SOURCE).queryKey,
+  )
+  expect(anatomyQueryOptions(ID, LIVE).queryKey).not.toEqual(
+    anatomyQueryOptions(ID, BUILD_SOURCE).queryKey,
+  )
+  const published = publishedDomainId('issues.astrale.ai', '0.9.0')
+  expect(bundleQueryOptions(published, LIVE).queryKey).toEqual(
+    bundleQueryOptions(published, BUILD_SOURCE).queryKey,
+  )
 })
 
 type Held = Parameters<ReturnType<typeof answerLifetime>['staleTime']>[0]

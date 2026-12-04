@@ -5,13 +5,18 @@ import type { InstanceInfo } from '@shared/contracts/workspace'
 import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { useMemo } from 'react'
 
-import { useInstanceDomains, useInstances, useRepository, useWorkspace } from '@/lib/hooks'
+import {
+  useInstanceDomains,
+  useInstances,
+  useLiveInstanceName,
+  useRepository,
+  useWorkspace,
+} from '@/lib/hooks'
 
 import { targetOf } from '../workspace/project'
 import { useWorkspaceView } from '../workspace/selection'
 import { useWorkspaceFacts } from '../workspace/use-facts'
 import { type InstalledDomain, installedDomains } from './live'
-import { useProjectView } from './store'
 
 /** Every Domain of the Project, with where each stands against what is published. */
 export function useProjectFacts() {
@@ -43,13 +48,6 @@ export interface LiveInstance {
 }
 
 /** The instance the Project is read Live on, and what is installed there. */
-/** The instance this Project reads in Live, by name, once one was chosen. */
-export function useLiveInstanceName(): string | undefined {
-  const { data: repository } = useRepository()
-  const root = repository?.root
-  return useProjectView((state) => (root ? state.instances[root] : undefined))
-}
-
 export function useLiveInstance(): LiveInstance {
   const { data: repository } = useRepository()
   const root = repository?.root
