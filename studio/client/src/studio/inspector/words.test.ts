@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { indefiniteArticle, opening, withArticle } from './words'
+import { extendersWords, indefiniteArticle, opening, withArticle } from './words'
+
+test('the Classes that extend another agree with their count', () => {
+  expect(extendersWords(1)).toBe('the Class that extends it')
+  expect(extendersWords(3)).toBe('the 3 Classes that extend it')
+})
 
 describe('the indefinite article', () => {
   test('follows the sound a word opens with, not its letter', () => {
