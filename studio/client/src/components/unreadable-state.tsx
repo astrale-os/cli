@@ -33,7 +33,7 @@ export function UnreadableState({
       <p>
         {reason}. The Studio leaves the file as it is and saves nothing to it until it is fixed.
       </p>
-      <code className="block break-all rounded-md border bg-muted/40 p-2 font-mono text-[11px] text-foreground">
+      <code className="block [overflow-wrap:anywhere] rounded-md border bg-muted/40 p-2 font-mono text-[11px] text-foreground">
         {file.path}
       </code>
       {onRetry && (

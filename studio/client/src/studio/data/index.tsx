@@ -971,7 +971,7 @@ function FailedDataset({ failure }: { failure: StudioDatasetFailure }) {
         <dl className="space-y-2 text-[12px]">
           <div className="space-y-0.5">
             <dt className="text-muted-foreground">File</dt>
-            <dd data-testid="data-level-failed-path" className="break-all font-mono">
+            <dd data-testid="data-level-failed-path" className="[overflow-wrap:anywhere] font-mono">
               {failure.path}
             </dd>
           </div>

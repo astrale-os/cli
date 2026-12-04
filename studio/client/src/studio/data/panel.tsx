@@ -641,7 +641,7 @@ function NodePage(props: DataPanelProps & { node: DataNode }) {
           </Fact>
           {!props.pathless && (
             <Fact label="Path">
-              <span className="break-all font-mono text-[12px]">{node.path}</span>
+              <span className="[overflow-wrap:anywhere] font-mono text-[12px]">{node.path}</span>
             </Fact>
           )}
           {node.variables.length > 0 && <Fact label="Named">{node.variables.join(', ')}</Fact>}

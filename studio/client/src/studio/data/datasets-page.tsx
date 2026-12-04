@@ -224,7 +224,9 @@ function DatasetCard({
             className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
           />
         </h3>
-        <p className="break-all font-mono text-[11.5px] text-muted-foreground">{entry.path}</p>
+        <p className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+          {entry.path}
+        </p>
       </div>
       {entry.status === 'ready' && entry.description && (
         <DescriptionText className="line-clamp-3 text-[13px] leading-relaxed text-foreground/85">

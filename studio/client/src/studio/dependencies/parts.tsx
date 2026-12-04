@@ -27,7 +27,7 @@ export function CommandLine({ command }: { command: InstallCommand }) {
       data-dependency-command
       className="flex items-start gap-1 rounded-md border bg-muted/40 py-1 pl-2.5 pr-1"
     >
-      <code className="min-w-0 flex-1 break-all py-1 font-mono text-[12px] leading-relaxed">
+      <code className="min-w-0 flex-1 [overflow-wrap:anywhere] py-1 font-mono text-[12px] leading-relaxed">
         {line}
       </code>
       <Button
