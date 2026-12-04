@@ -5,13 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { STUDIO_CACHE_IGNORE } from '../../shared/contracts/repository'
-import { commitOf, readGitTree } from './git'
+import { commitOf, parseStatus, readGitTree } from './git'
 import {
   createRepositoryReader,
   REPOSITORY_FRESH_MS,
   displayPath,
   initRepository,
-  parseStatus,
   parseWorktrees,
   readRepository,
 } from './repository'
@@ -67,26 +66,26 @@ describe('the status git prints', () => {
           '1 .M N... 100644 100644 100644 aaa bbb billing/package.json',
           '? support/notes.md',
           '',
-        ].join('\n'),
+        ].join('\0'),
       ),
     ).toEqual({
       branch: 'feat/changes',
       head: '4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e',
       upstream: { name: 'origin/feat/changes', ahead: 3, behind: 1 },
-      changed: 2,
+      changes: [['billing/package.json'], ['support/notes.md']],
     })
   })
 
   test('a detached HEAD has no branch; a repository with no commit, no HEAD', () => {
-    expect(parseStatus('# branch.oid (initial)\n# branch.head main\n')).toEqual({
+    expect(parseStatus('# branch.oid (initial)\0# branch.head main\0')).toEqual({
       branch: 'main',
-      changed: 0,
+      changes: [],
     })
     expect(
       parseStatus(
-        '# branch.oid 4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e\n# branch.head (detached)\n',
+        '# branch.oid 4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e\0# branch.head (detached)\0',
       ),
-    ).toEqual({ head: '4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e', changed: 0 })
+    ).toEqual({ head: '4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e', changes: [] })
   })
 })
 
@@ -238,6 +237,15 @@ describe('a working tree, read with one git status', () => {
       ['support/e f.json', 'support/package.json'],
     ])
     expect(commitOf(tree)).toEqual({ commit: head, dirty: true })
+  })
+
+  test('a commit that is not SHA-1 is no HEAD a deploy can record', async () => {
+    const sha256 = 'a'.repeat(64)
+    const status = `# branch.oid ${sha256}\0# branch.head main\0`
+    const run = async () => ({ exitCode: 0, stdout: status, stderr: '', timedOut: false })
+    const tree = (await readGitTree('/shop', run))!
+    expect(tree).toEqual({ top: '/shop', head: null, changes: [] })
+    expect(commitOf(tree)).toBeNull()
   })
 
   test('where git answers nothing, there is no tree', async () => {

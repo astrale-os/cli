@@ -243,7 +243,6 @@ export interface DomainSummary {
    * disk to install: the Kernel, a Publication.
    */
   dependencies: DependencyState | null
-  hasGit: boolean
   configFile: string
 }
 

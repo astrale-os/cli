@@ -86,7 +86,6 @@ export function summary(
       lockfile: `${path}/pnpm-lock.yaml`,
       command: { cwd: path, argv: ['pnpm', 'install', '--frozen-lockfile'] },
     },
-    hasGit: false,
     configFile: 'astrale.config.ts',
     ...overrides,
   }

@@ -16,7 +16,7 @@ import {
 } from '../state/baseline'
 import { briefedComments } from '../state/comments'
 import { materializeAuto } from '../state/context'
-import { detectGit, gitDiff } from '../workspace/git'
+import { gitDiff, gitTop } from '../workspace/git'
 
 /**
  * Current changes vs the review baseline (schema IR diff + anatomy file diff). A Domain whose
@@ -26,7 +26,7 @@ async function changeSet(handle: DomainHandle): Promise<ChangeSet> {
   const bundle = await getBundle(handle.id)
   seedBaseline(handle, bundle)
   const files = hashAnatomyFiles(handle.root, handle.schemaDirName, handle.domainFile)
-  const { hasGit } = detectGit(handle.root)
+  const hasGit = gitTop(handle.root) !== undefined
   const diffText = hasGit ? await gitDiff(handle.root, handle.schemaDirName) : null
   return computeChanges(handle.root, currentSchemaOf(bundle), files, {
     git: {
