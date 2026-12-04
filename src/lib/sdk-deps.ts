@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 import { run } from './proc'
 
@@ -16,6 +16,17 @@ import { run } from './proc'
 
 /** The dependency pattern pnpm matches both subcommands against. */
 const ASTRALE_DEP_PATTERN = '@astrale-os/*'
+
+/**
+ * pnpm 12 records the pnpm a project's `packageManager` names in its `pnpm-lock.yaml` on any
+ * command, a read-only one included, and writes a lockfile where there is none. A check asks pnpm
+ * to leave its own version alone, so it writes nothing in the project (pnpm 10 reads the
+ * `npm_config_` form, pnpm 12 both).
+ */
+const READ_ONLY_PNPM_ENV = {
+  npm_config_manage_package_manager_versions: 'false',
+  pnpm_config_manage_package_manager_versions: 'false',
+}
 
 export type SdkOutdated = { pkg: string; current: string; latest: string }
 
@@ -35,6 +46,14 @@ export function foreignPackageManager(cwd: string = process.cwd()): 'npm' | 'yar
   if (existsSync(join(cwd, 'yarn.lock'))) return 'yarn'
   if (existsSync(join(cwd, 'bun.lockb')) || existsSync(join(cwd, 'bun.lock'))) return 'bun'
   return null
+}
+
+/** The folder pnpm keeps `cwd`'s lockfile in: its pnpm workspace's root, else `cwd` itself. */
+export function pnpmRoot(cwd: string = process.cwd()): string {
+  for (let directory = resolve(cwd); ; directory = dirname(directory)) {
+    if (existsSync(join(directory, 'pnpm-workspace.yaml'))) return directory
+    if (dirname(directory) === directory) return resolve(cwd)
+  }
 }
 
 type PnpmOutdatedEntry = { current?: string; wanted?: string; latest?: string }
@@ -67,11 +86,15 @@ export function parseSdkOutdated(stdout: string): SdkOutdated[] {
  * Ask pnpm which `@astrale-os/*` deps have a newer release. `pnpm outdated`
  * exits 1 when outdated deps exist — that's not an error, so we parse stdout
  * regardless of exit code. Returns [] when none, pnpm is absent, or anything fails.
+ * A check writes nothing in the project: without a lockfile there is nothing to
+ * compare (pnpm fails, after writing one), so pnpm is not asked.
  */
 export async function findSdkOutdated(cwd: string = process.cwd()): Promise<SdkOutdated[]> {
+  if (!existsSync(join(pnpmRoot(cwd), 'pnpm-lock.yaml'))) return []
   try {
     const { stdout } = await run('pnpm', ['outdated', '--format', 'json', ASTRALE_DEP_PATTERN], {
       cwd,
+      env: { ...process.env, ...READ_ONLY_PNPM_ENV },
     })
     return parseSdkOutdated(stdout)
   } catch {
