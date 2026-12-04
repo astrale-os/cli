@@ -23,9 +23,9 @@ export function SettingRow({
   return (
     <div className="flex items-center gap-3 px-3 py-2.5">
       <div className="min-w-0 flex-1">
-        <div className="text-[13px]">{label}</div>
+        <div className="text-body">{label}</div>
         {description && (
-          <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{description}</p>
+          <p className="mt-0.5 text-meta leading-snug text-muted-foreground">{description}</p>
         )}
       </div>
       <div className="shrink-0">{children}</div>
@@ -46,7 +46,7 @@ export function SettingSelect<T extends string>({
   return (
     <select
       className={cn(
-        'h-8 w-52 rounded-md border bg-card px-2 text-[13px] outline-none transition-colors focus:border-ring disabled:cursor-not-allowed disabled:text-muted-foreground',
+        'h-8 w-52 rounded-md border bg-card px-2 text-body outline-none transition-colors focus:border-ring disabled:cursor-not-allowed disabled:text-muted-foreground',
         className,
       )}
       onChange={(event) => onValue(event.target.value as T)}
@@ -68,13 +68,13 @@ export function SettingsHint({ text }: { text: string }) {
       <HoverCardTrigger asChild>
         <button
           type="button"
-          aria-label="What's this?"
+          aria-label="What’s this?"
           className="text-muted-foreground transition-colors hover:text-foreground"
         >
           <HelpCircle className="h-3.5 w-3.5" />
         </button>
       </HoverCardTrigger>
-      <HoverCardContent className="w-auto max-w-xs text-[13px] leading-relaxed text-muted-foreground">
+      <HoverCardContent className="w-auto max-w-xs text-body leading-relaxed text-muted-foreground">
         {text}
       </HoverCardContent>
     </HoverCard>

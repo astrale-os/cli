@@ -1,7 +1,7 @@
 /**
  * How a line reads against the focus, and whether its name is drawn: one rule for every line
  * the canvas draws and every name it places, in every lens and level (Structure, Behavior,
- * Rules, the Workspace map, Data).
+ * Rules, the Project map, Data).
  *
  * A line — a scene link, or the trunk several travel in — is lit when the focus lights it or
  * the pointer draws it as if lit; beside a focus, every other line is dimmed; with no focus,

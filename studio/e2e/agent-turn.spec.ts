@@ -6,7 +6,7 @@
  */
 import type { AgentEvent, AgentRun, AgentToolCall } from '../shared/contracts/agent'
 
-import { dockWorkspacePanel, expect, stubAgent, test, type Page } from './test'
+import { dockWorkPanel, expect, stubAgent, test, type Page } from './test'
 
 const at = new Date().toISOString()
 const step = (id: string, kind: AgentEvent['kind'], text: string, extra?: Partial<AgentEvent>) =>
@@ -77,7 +77,7 @@ test('a reply delivered while its transcript is visible leaves nothing unread', 
   request,
 }) => {
   const agent = await turn(page)
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Collapse the panel' })).toBeVisible()
   await agent.finish(replied)
@@ -122,7 +122,7 @@ test('the work behind a turn unfolds on demand, while it runs and once it is don
   request,
 }) => {
   const agent = await turn(page, work)
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   await page.goto('/')
 
   // running: one line, carrying the latest narration in place of the current tool
@@ -183,7 +183,7 @@ test('a tool call opens onto what it was given and what came back, and follows i
       } satisfies AgentToolCall,
     }),
   )
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   await page.goto('/')
 
   await page.getByRole('button', { name: /I run the tests/ }).click({ timeout: 12_000 })

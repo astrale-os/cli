@@ -323,8 +323,8 @@ export function refusalAdvice(refusal: Pick<PublishRefusal, 'error'>): RefusalAd
       }
     case 'tooling-missing':
       return {
-        headline: "The Domain's publishing tool is not installed.",
-        remedy: "Install the Domain's dependencies (they provide astrale-domain), then try again.",
+        headline: 'The Domain’s publishing tool is not installed.',
+        remedy: 'Install the Domain’s dependencies (they provide astrale-domain), then try again.',
         action: 'try-again',
       }
     case 'invalid-request':

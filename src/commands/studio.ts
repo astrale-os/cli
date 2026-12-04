@@ -342,7 +342,7 @@ async function launchStudio(
 
   const cliDescriptor = encodeStudioCliDescriptor()
   // A terminal is offered the install of what is missing, and `--json` reads each Domain's state
-  // in its descriptor; an app reads them from the Studio (`/api/workspace`).
+  // in its descriptor; an app reads them from the Studio (`/api/project/domains`).
   const dependencies =
     target !== null && !plan.embedded
       ? await checkDependencies(target, workspaceDirectory, opts, machine)

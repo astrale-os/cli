@@ -1,4 +1,4 @@
-import type { AnchorKind, AnchorRef } from '@shared/contracts/workspace'
+import type { AnchorKind, AnchorRef } from '@shared/contracts/project'
 
 import { concreteAnchorKind } from '@shared/comment-anchors'
 

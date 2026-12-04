@@ -185,7 +185,7 @@ export function invalidateDomainReads(queryClient: QueryClient, domainId: string
 }
 
 /**
- * What a refresh reads again: every Domain's derived reads, the Workspace's Domains, every
+ * What a refresh reads again: every Domain's derived reads, the Project's Domains, every
  * versions and registry fact (where each Domain stands, its changes, its dependencies), whose
  * kept copies the server has just dropped too, and every Publication the registry did not give.
  * A Publication read stays: a published version does not change. The layout stays: it is the
@@ -193,7 +193,7 @@ export function invalidateDomainReads(queryClient: QueryClient, domainId: string
  */
 export function invalidateRefreshed(queryClient: QueryClient, domainIds: readonly string[]): void {
   for (const domainId of domainIds) invalidateDomainReads(queryClient, domainId)
-  for (const queryKey of [qk.workspace, qk.repository, versionsKeys.all, versionsKeys.registry])
+  for (const queryKey of [qk.projectDomains, versionsKeys.all, versionsKeys.registry])
     void queryClient.invalidateQueries({ queryKey })
   void queryClient.invalidateQueries({
     predicate: (query) =>

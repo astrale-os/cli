@@ -4,8 +4,8 @@
  */
 import type { DomainSource } from './types'
 
+import { KERNEL_ORIGIN } from '../../shared/contracts/project'
 import { BUILD_SOURCE } from '../../shared/contracts/source'
-import { KERNEL_ORIGIN } from '../../shared/contracts/workspace'
 import { getAnatomy, getBundle } from '../introspect/cache'
 import { getKernelBundle } from '../introspect/kernel'
 import { schemaOnlyAnatomy } from './anatomy'

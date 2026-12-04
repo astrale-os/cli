@@ -134,7 +134,7 @@ test('read as an identity, what it cannot read dims, and a Node says its verdict
   // Ann reads the ticket she raised, not Bob's
   const login = sceneBox(page, 'core.node.login')
   await expect(login).toHaveAttribute('data-muted', 'true')
-  await expect(login).toContainText("can't read")
+  await expect(login).toContainText('can’t read')
   const printer = sceneBox(page, 'core.node.printer')
   await expect(printer).not.toHaveAttribute('data-muted', 'true')
   await expect(printer).toContainText('can read')
@@ -238,7 +238,7 @@ test('a dataset that stops loading while open says where and why, and comes back
     )
     await route.fulfill({ response, json: body })
   })
-  expect((await request.post('/api/workspace/refresh')).ok()).toBe(true)
+  expect((await request.post('/api/project/rebuild')).ok()).toBe(true)
 
   const failed = page.getByTestId('data-level-failed')
   await expect(failed).toBeVisible({ timeout: 60_000 })
@@ -254,7 +254,7 @@ test('a dataset that stops loading while open says where and why, and comes back
 
   // fixed, it is extracted again and drawn where the reader stands
   await page.unroute('**/api/domain/*/datasets')
-  expect((await request.post('/api/workspace/refresh')).ok()).toBe(true)
+  expect((await request.post('/api/project/rebuild')).ok()).toBe(true)
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready', {
     timeout: 60_000,
   })

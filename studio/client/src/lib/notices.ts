@@ -20,9 +20,9 @@ import { create } from 'zustand'
 
 import { markFirstScreen } from './session'
 
-/** A level of the Studio, of one Domain past the Workspace. */
+/** A level of the Studio, of one Domain past the Project. */
 export type Place =
-  | { readonly level: 'workspace' }
+  | { readonly level: 'project' }
   | { readonly level: 'domain' | 'data'; readonly domainId: string }
 
 interface Waiting {
@@ -43,7 +43,7 @@ interface Board {
 const board = create<Board>(() => ({ drawnCount: 0, waiting: [] }))
 
 const placeKey = (place: Place) =>
-  place.level === 'workspace' ? 'workspace' : `${place.level}:${place.domainId}`
+  place.level === 'project' ? 'project' : `${place.level}:${place.domainId}`
 
 /** How long a notice stays: time to see it, then time to read its words, at most 20 s. */
 export function readingTimeMs(message: string): number {
@@ -81,11 +81,11 @@ export function sayOnScreen(message: string, place?: Place): void {
 /** Marks `place` on screen while the caller is mounted with it; `undefined` marks nothing. */
 export function useOnScreen(place: Place | undefined): void {
   const level = place?.level
-  const domainId = place && place.level !== 'workspace' ? place.domainId : undefined
+  const domainId = place && place.level !== 'project' ? place.domainId : undefined
   useEffect(() => {
     if (level === undefined) return
     const shown: Place =
-      level === 'workspace' || domainId === undefined ? { level: 'workspace' } : { level, domainId }
+      level === 'project' || domainId === undefined ? { level: 'project' } : { level, domainId }
     const number = board.getState().drawnCount + 1
     board.setState({ drawn: { place: shown, number }, drawnCount: number })
     markFirstScreen('project')

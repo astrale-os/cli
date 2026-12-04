@@ -20,9 +20,9 @@ import type {
 import type { VersionsContext } from '../workspace/versions/context'
 import type { DomainSource, SourceTarget } from './types'
 
+import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN } from '../../shared/contracts/project'
 import { isSchemaRevision } from '../../shared/contracts/schema'
 import { liveSource } from '../../shared/contracts/source'
-import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN } from '../../shared/contracts/workspace'
 import { declaredOrigin } from '../domain/registry'
 import {
   type InstanceAnswer,

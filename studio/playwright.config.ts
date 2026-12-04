@@ -46,7 +46,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'bun e2e/server.ts',
-    url: `${baseURL}/api/workspace`,
+    url: `${baseURL}/api/project/domains`,
     timeout: 120_000,
     reuseExistingServer: !process.env.CI,
     env: { STUDIO_E2E_PORT: String(port) },

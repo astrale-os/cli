@@ -12,7 +12,7 @@ interface MapView {
   /** a map id to bring into view once */
   reveal: string | null
   panelOpen: boolean
-  /** every Domain's change report and compatibility are read, whatever the Workspace's size */
+  /** every Domain's change report and compatibility are read, whatever the Project's size */
   everything: boolean
   /** a selection an address named, until the map is read and says whether it draws it */
   arrived?: string

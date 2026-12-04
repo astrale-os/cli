@@ -144,7 +144,7 @@ export function KeyLine({
 } & Record<`data-${string}`, string | undefined>) {
   return (
     <p
-      className={cn('flex items-baseline gap-1.5 text-[13px] leading-relaxed', className)}
+      className={cn('flex items-baseline gap-1.5 text-body leading-relaxed', className)}
       data-key-fate={fate}
       {...rest}
     >
@@ -185,9 +185,7 @@ export function ChangeLine({
   const bundle = useMarkingBundle(parts ? domainId : '')
   if (!parts)
     return (
-      <p className={cn('text-[13px] leading-relaxed', className)}>
-        {changeSentence(change, origin)}
-      </p>
+      <p className={cn('text-body leading-relaxed', className)}>{changeSentence(change, origin)}</p>
     )
   return (
     <KeyLine
@@ -201,8 +199,8 @@ export function ChangeLine({
 }
 
 /**
- * The Workspace pages' sections, each marked by what it lists in the hue the map gives that: the
- * Domains a Domain card's glyph, in the Workspace's tone or muted outside it; the dependencies a
+ * The Project pages' sections, each marked by what it lists in the hue the map gives that: the
+ * Domains a Domain card's glyph, in the Project's tone or muted outside it; the dependencies a
  * link's glyph; a Publication a package. A section whose hue is a judgement takes it from the
  * judgement (`toned`): a standing its badge's, the changes their highest bump's, links their
  * verdicts'.

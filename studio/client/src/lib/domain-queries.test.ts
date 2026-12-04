@@ -35,7 +35,7 @@ const DOMAIN = [
 
 function seeded(): QueryClient {
   const queryClient = new QueryClient()
-  for (const key of [...VERSIONS, ...DOMAIN, qk.workspace, qk.layout(ID)])
+  for (const key of [...VERSIONS, ...DOMAIN, qk.projectDomains, qk.layout(ID)])
     queryClient.setQueryData(key, { held: true })
   return queryClient
 }
@@ -45,7 +45,7 @@ const invalidated = (queryClient: QueryClient, key: readonly unknown[]) =>
 test('a refresh reads again where each Domain stands, its changes and its dependencies', () => {
   const queryClient = seeded()
   invalidateRefreshed(queryClient, [ID])
-  for (const key of [...VERSIONS, ...DOMAIN, qk.workspace])
+  for (const key of [...VERSIONS, ...DOMAIN, qk.projectDomains])
     expect([key, invalidated(queryClient, key)]).toEqual([key, true])
   // the reader's arrangement is not derived: nothing to read again
   expect(invalidated(queryClient, qk.layout(ID))).toBe(false)

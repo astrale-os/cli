@@ -11,8 +11,8 @@ import type { Catalogue, Check, Data, FactId, Rule, Situation } from '@astrale-o
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
 import { callers, check, situationFor, undecidableWords } from '@astrale-os/visual'
+import { KERNEL_ORIGIN } from '@shared/contracts/project'
 import { ANYONE } from '@shared/contracts/scenarios'
-import { KERNEL_ORIGIN } from '@shared/contracts/workspace'
 
 import { behaviorOf, type CallableLink } from '../inspector/behavior'
 import { ruleTargetOf } from '../inspector/switches'
@@ -342,7 +342,7 @@ function sentenceOf(
   if (outcome === 'allowed')
     return `${who.opening} may ${verb} ${object}${though ? `, ${though}` : ''}.`
   if (outcome === 'refused') return `${who.opening} may not ${verb} ${object}.`
-  return `Can't tell whether ${who.name} may ${verb} ${object}.`
+  return `Can’t tell whether ${who.name} may ${verb} ${object}.`
 }
 
 const NO_PROOF = { nodes: [], edges: [] } as const

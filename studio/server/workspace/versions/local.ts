@@ -87,7 +87,7 @@ function admittedRevision(bundle: StudioSchemaBundle | null): SchemaRevision | n
 function revisionErrorOf(bundle: StudioSchemaBundle | null): string {
   if (bundle === null || bundle.error) return unreadSchemaReason(bundle)
   if (bundle.schemaMode === 'canonical-preview') {
-    return "The Domain's installed SDK does not admit its current Schema."
+    return 'The Domain’s installed SDK does not admit its current Schema.'
   }
   return 'The Schema could not be read.'
 }

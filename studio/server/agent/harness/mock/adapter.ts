@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 
 import type { AgentToolCall } from '../../../../shared/contracts/agent'
-import type { Comment } from '../../../../shared/contracts/workspace'
+import type { Comment } from '../../../../shared/contracts/project'
 import type {
   AgentHarness,
   AgentTurnInput,

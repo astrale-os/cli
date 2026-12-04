@@ -50,11 +50,7 @@ interface StudioRoutes {
 }
 
 /** The routes that answer while no Project is open: what opens one, and what says so. */
-const WITHOUT_PROJECT = new Set([
-  '/api/workspace/recent',
-  '/api/workspace/pick',
-  '/api/workspace/open',
-])
+const WITHOUT_PROJECT = new Set(['/api/project/recent', '/api/project/pick', '/api/project/open'])
 
 const NO_STORE = { 'cache-control': 'no-store' }
 

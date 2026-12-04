@@ -1,5 +1,5 @@
 /**
- * The Project level (the `workspace` level in code), in its two modes. Build reads the folder: the
+ * The Project level, in its two modes. Build reads the folder: the
  * Project's Domains and what each Draft changes since its published version. Live reads one
  * instance: what is installed there, with its data.
  *
@@ -9,7 +9,7 @@
  * could not answer and blanks nothing else.
  */
 
-import { KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
+import { KERNEL_ORIGIN, PROJECT_MAP_ID } from '@shared/contracts/project'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 
@@ -67,7 +67,7 @@ function outsideState(
 
 /** The map's one reading, as its layout record keys it. */
 const MAP_LENS = 'map'
-const SCOPE = `${WORKSPACE_MAP_ID}:${MAP_LENS}`
+const SCOPE = `${PROJECT_MAP_ID}:${MAP_LENS}`
 const NOTHING: ReadonlySet<string> = new Set()
 
 export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProps) {
@@ -78,7 +78,7 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
   const revealed = useMapView((state) => state.revealed)
   const setPanelOpen = useMapView((state) => state.setPanelOpen)
 
-  const { workspaceDomains, ...facts } = useProjectFacts()
+  const { projectDomains, ...facts } = useProjectFacts()
   const live = useLiveInstance()
   const setMode = useProjectView((state) => state.setMode)
   // Live is read on an instance: without one, there is only Build
@@ -100,7 +100,7 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
 
   // A selection an address named is checked once the map draws everything it can, every Domain's
   // sources read and, in Live, what the instance runs: one it does not draw lands on its Domain,
-  // else on nothing, and is said once. While the Workspace's own reads fail, nothing can tell, and
+  // else on nothing, and is said once. While the Project's own reads fail, nothing can tell, and
   // the selection stays as named.
   const arrived = useMapView((state) => state.arrived)
   const mapRead =
@@ -115,7 +115,7 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
       const owner = named && named.kind !== 'origin' ? `domain:${named.domainId}` : undefined
       const nearest = owner && drawn.has(owner) ? owner : undefined
       const originOf = (domainId: string) =>
-        workspaceDomains.find((domain) => domain.id === domainId)?.origin ?? domainId
+        projectDomains.find((domain) => domain.id === domainId)?.origin ?? domainId
       const what = !named
         ? arrived
         : named.kind === 'domain'
@@ -126,11 +126,11 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
       useMapView.getState().select(nearest)
       reportMissing(
         `The Project map draws no ${what}: ${nearest ? `${originOf(nearest.slice('domain:'.length))} is selected instead` : 'nothing is selected'}.`,
-        { level: 'workspace' },
+        { level: 'project' },
       )
     }
     useMapView.getState().settleArrival()
-  }, [arrived, drawn, facts.project.status, mapRead, workspaceDomains])
+  }, [arrived, drawn, facts.project.status, mapRead, projectDomains])
 
   // Where the reader placed cards and which groups they shut, kept like a Schema map's: in a
   // layout record, the scanned workspace's, so a reload and another browser find it again.
@@ -141,7 +141,7 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
     reset,
     collapsed: storedCollapsed,
     collapse,
-  } = useLensPins(WORKSPACE_MAP_ID, MAP_LENS)
+  } = useLensPins(PROJECT_MAP_ID, MAP_LENS)
   const isolatedId = useCanvas((state) => state.isolated[SCOPE])
   const setIsolated = useCanvas((state) => state.setIsolated)
   const collapsed = useMemo(
@@ -280,20 +280,20 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
   // for its record too, as a Schema's does: a card dropped before the record is read would be
   // put back by the read's answer.
   const reading =
-    (facts.project.status === 'loading' || !arrangementRead) && workspaceDomains.length > 0
+    (facts.project.status === 'loading' || !arrangementRead) && projectDomains.length > 0
 
   return (
     <DomainIcons value={icons}>
       <div
         className="flex h-full flex-col"
-        data-testid="workspace-level"
+        data-testid="project-level"
         data-mode={inLive ? 'live' : 'build'}
       >
         {!inLive && <InstallBanner />}
         <div className="flex min-h-0 flex-1">
           <IndexRail
             scene={shown}
-            domainId={WORKSPACE_MAP_ID}
+            domainId={PROJECT_MAP_ID}
             selected={shownSelection}
             collapsed={isolated ? NOTHING : collapsed}
             onToggleGroup={onToggleGroup}
@@ -309,19 +309,19 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
               >
                 <span>Reading the Project…</span>
               </div>
-            ) : workspaceDomains.length === 0 ? (
+            ) : projectDomains.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-1 bg-canvas px-6 text-center">
-                <p className="text-sm font-medium">This Project holds no Domain.</p>
-                <p className="text-[13px] text-muted-foreground">
+                <p className="text-name font-medium">This Project holds no Domain.</p>
+                <p className="text-body text-muted-foreground">
                   The registry is still listed in the panel.
                 </p>
               </div>
             ) : (
               <SceneCanvas
-                key={WORKSPACE_MAP_ID}
+                key={PROJECT_MAP_ID}
                 scene={shown}
                 arrangement={arrangement}
-                domainId={WORKSPACE_MAP_ID}
+                domainId={PROJECT_MAP_ID}
                 selected={shownSelection}
                 revealTarget={reveal}
                 isolated={isolated ? isolatedId : undefined}

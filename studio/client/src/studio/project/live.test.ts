@@ -1,4 +1,4 @@
-import type { InstanceDomain } from '@shared/contracts/workspace'
+import type { InstanceDomain } from '@shared/contracts/project'
 
 import { describe, expect, test } from 'bun:test'
 

@@ -38,7 +38,7 @@ export function AsksSection({
       label="Asks for action"
       kind={WORKSPACE_SECTIONS.attention}
       count={asks.length}
-      data-workspace-section="attention"
+      data-project-section="attention"
     >
       <ul className="-mx-1.5 space-y-0.5">
         {asks.map((ask) => (
@@ -66,14 +66,14 @@ function AskRow({
   const several = rest.length > 0
   const domainIds = ask.domains.map((domain) => domain.domainId)
   return (
-    <div data-workspace-ask={ask.key} data-open={open || undefined}>
+    <div data-project-ask={ask.key} data-open={open || undefined}>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+          'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-body transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
           open && 'bg-accent/40',
         )}
       >
@@ -88,15 +88,15 @@ function AskRow({
         <span className="min-w-0 flex-1 truncate font-medium">
           {several ? `${ask.domains.length} Domains` : only?.name}
         </span>
-        <State tone={ask.tone} data-workspace-ask-state={ask.tone} className="max-w-[55%]">
+        <State tone={ask.tone} data-project-ask-state={ask.tone} className="max-w-[55%]">
           {askState(ask)}
         </State>
       </button>
       {open && (
         <div
           id={id}
-          data-workspace-ask-detail=""
-          className="space-y-2 pb-2.5 pl-[30px] pr-1.5 pt-1 text-[12.5px] leading-relaxed"
+          data-project-ask-detail=""
+          className="space-y-2 pb-2.5 pl-[30px] pr-1.5 pt-1 text-body leading-relaxed"
         >
           <p>
             {ask.sentence}
@@ -105,7 +105,7 @@ function AskRow({
           {ask.command && (
             <code
               data-remote-command=""
-              className="block w-fit select-all rounded border bg-background px-1.5 py-0.5 font-mono text-[12px]"
+              className="block w-fit select-all rounded border bg-background px-1.5 py-0.5 font-mono text-label"
             >
               {ask.command}
             </code>
@@ -139,13 +139,13 @@ function AskedLine({
     <>
       <SelectLine
         onSelect={() => onSelect(domainNodeId(domain.domainId))}
-        data-workspace-ask-domain={domain.domainId}
+        data-project-ask-domain={domain.domainId}
         trailing="→"
       >
         <DomainGlyph origin={domain.origin} className="mr-1.5" />
         <span className="font-medium">{domain.name}</span>
         {domain.detail && (
-          <span className="ml-1.5 text-[12px] text-muted-foreground">{domain.detail}</span>
+          <span className="ml-1.5 text-label text-muted-foreground">{domain.detail}</span>
         )}
       </SelectLine>
       {domain.reason && <Reason reason={domain.reason} code={code} />}
@@ -156,9 +156,9 @@ function AskedLine({
 /** The registry's or the platform's own words, as they gave them. */
 function Reason({ reason, code }: { reason: string; code?: string }) {
   return (
-    <p data-workspace-ask-reason="" className="break-words text-[12px] text-muted-foreground">
+    <p data-project-ask-reason="" className="break-words text-label text-muted-foreground">
       <span className="text-foreground/80">“{reason}”</span>
-      {code && <span className="ml-1.5 font-mono text-[11px]">{code}</span>}
+      {code && <span className="ml-1.5 font-mono text-meta">{code}</span>}
     </p>
   )
 }

@@ -11,8 +11,8 @@
  *   (revision, version, commit), so an edit on disk is a new question, never a stale answer.
  */
 
+import type { DomainSummary } from '@shared/contracts/project'
 import type { DomainLocal, ProjectRead, Reading } from '@shared/contracts/versions'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'

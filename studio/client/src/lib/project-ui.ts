@@ -1,30 +1,30 @@
-import type { WorkspaceUiState } from '@shared/contracts/workspace'
+import type { ProjectUiState } from '@shared/contracts/project'
 
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
 import { api, qk, unreadableOf } from './api'
 import { sayOnScreen } from './notices'
-import { hydrateWorkspaceUi, uiWorkspaceSnapshot, useUI } from './store'
+import { hydrateProjectUi, uiProjectSnapshot, useUI } from './store'
 
 /** `readerDomainId`: null forgets the last Domain read, none keeps it. */
-type WorkspaceUiUpdate = Omit<WorkspaceUiState, 'readerDomainId' | 'workspace'> & {
+type ProjectUiUpdate = Omit<ProjectUiState, 'readerDomainId' | 'project'> & {
   readerDomainId?: string | null
 }
 
-function snapshot(): WorkspaceUiUpdate {
-  return { version: 1, ...uiWorkspaceSnapshot() }
+function snapshot(): ProjectUiUpdate {
+  return { version: 1, ...uiProjectSnapshot() }
 }
 
 /**
- * Hydrate the UI store from the workspace's machine-side file, then keep its persistent
+ * Hydrate the UI store from the Project's machine-side file, then keep its persistent
  * projection in that file. A brief debounce coalesces a panel resize without delaying ordinary
  * navigation noticeably.
  */
-export function useWorkspaceUiSync(): boolean {
+export function useProjectUiSync(): boolean {
   const query = useQuery({
-    queryKey: qk.workspaceState,
-    queryFn: api.workspaceState,
+    queryKey: qk.projectState,
+    queryFn: api.projectState,
     staleTime: Number.POSITIVE_INFINITY,
   })
   const hydrated = useRef(false)
@@ -37,25 +37,25 @@ export function useWorkspaceUiSync(): boolean {
 
   useEffect(() => {
     if (!query.data || hydrated.current) return
-    hydrateWorkspaceUi(query.data)
+    hydrateProjectUi(query.data)
     hydrated.current = true
   }, [query.data])
 
   useEffect(() => {
     if (!query.data) return
     let last = JSON.stringify(snapshot())
-    let pending: WorkspaceUiUpdate | undefined
+    let pending: ProjectUiUpdate | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
-    // the Workspace this page read its state from: what it saves is that Workspace's alone
-    const workspace = query.data.workspace
+    // the Project this page read its state from: what it saves is that Project's alone
+    const project = query.data.project
 
     const flush = () => {
       timer = undefined
       if (!pending) return
       const next = pending
       pending = undefined
-      void api.updateWorkspaceState(next, workspace).catch((error: unknown) => {
-        console.error('Could not persist workspace UI state', error)
+      void api.updateProjectState(next, project).catch((error: unknown) => {
+        console.error('Could not persist the Project UI state', error)
       })
     }
     const changed = () => {

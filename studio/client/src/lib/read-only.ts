@@ -1,4 +1,4 @@
-import { domainAddressOf } from '@shared/contracts/workspace'
+import { domainAddressOf } from '@shared/contracts/project'
 
 /**
  * The one rule for the Domains the Studio only reads: the Kernel and every Publication
@@ -10,7 +10,7 @@ import { domainAddressOf } from '@shared/contracts/workspace'
 /** What is done to a Domain's element from a target: a comment filed on it, or an Ask about it. */
 export type TargetAct = 'comment' | 'ask'
 
-/** Why `act` is bounded on a read-only Domain; undefined on a Domain of the Workspace. */
+/** Why `act` is bounded on a read-only Domain; undefined on a Domain of the Project. */
 export function readOnlyNotice(domainId: string, act: TargetAct): string | undefined {
   const { kind } = domainAddressOf(domainId)
   if (kind !== 'kernel' && kind !== 'publication') return undefined

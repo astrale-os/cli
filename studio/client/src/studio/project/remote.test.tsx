@@ -11,7 +11,7 @@ test('a read still within its limit says what it reads, and nothing of a limit',
       Reading the Publications of shell.astrale.ai…
     </Reading>,
   )
-  expect(html).toContain('data-workspace-reading')
+  expect(html).toContain('data-project-reading')
   expect(html).toContain('Reading the Publications of shell.astrale.ai…')
   expect(html).not.toContain('data-remote-status')
 })
@@ -27,13 +27,13 @@ test('a read past its limit says the limit it hit and offers the read again', ()
     'No answer for the Publications of shell.astrale.ai in 0 s, the longest a registry read is given.',
   )
   expect(html).toContain('an index read 1 min, a bundle download 2 min, a judgement 3 min')
-  expect(html).toContain('data-workspace-retry')
-  expect(html).not.toContain('data-workspace-reading')
+  expect(html).toContain('data-project-retry')
+  expect(html).not.toContain('data-project-reading')
 })
 
 test('a read given no limit only says what it reads', () => {
-  const html = renderToStaticMarkup(<Reading>Reading the registry's Domains…</Reading>)
-  expect(html).toContain('Reading the registry&#x27;s Domains…')
+  const html = renderToStaticMarkup(<Reading>Reading the registry’s Domains…</Reading>)
+  expect(html).toContain('Reading the registry’s Domains…')
   expect(html).not.toContain('data-reading-elapsed')
   expect(html).not.toContain('data-remote-status')
 })

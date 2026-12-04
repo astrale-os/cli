@@ -5,8 +5,8 @@
  */
 let leaving = false
 
-export function startAgainAtWorkspace(): void {
+export function startAgainAtProject(): void {
   if (leaving) return
   leaving = true
-  window.location.assign('/workspace')
+  window.location.assign('/project')
 }

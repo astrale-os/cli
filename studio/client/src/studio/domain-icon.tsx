@@ -7,7 +7,7 @@
  * image, never injected as markup: an SVG read as an image runs nothing and loads nothing.
  */
 
-import { KERNEL_ORIGIN } from '@shared/contracts/workspace'
+import { KERNEL_ORIGIN } from '@shared/contracts/project'
 import { domainIconOf } from '@shared/schema/domain-icon'
 import { useQuery } from '@tanstack/react-query'
 import { Blocks, Hexagon } from 'lucide-react'

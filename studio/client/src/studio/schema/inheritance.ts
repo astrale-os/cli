@@ -1,7 +1,7 @@
 import type { IrClass, IrMethod, JsonSchema, StudioSchemaBundle } from '@shared/contracts/schema'
 import type { IrClassRef } from '@shared/schema/identity'
 
-import { KERNEL_ORIGIN } from '@shared/contracts/workspace'
+import { KERNEL_ORIGIN } from '@shared/contracts/project'
 import { classRefKey } from '@shared/schema/identity'
 
 export { KERNEL_ORIGIN }

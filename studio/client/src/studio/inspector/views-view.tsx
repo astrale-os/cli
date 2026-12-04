@@ -130,7 +130,7 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
       </Fact>
       {place !== undefined && (
         <Fact label={view.mount !== undefined ? 'Mounts at' : 'Served at'}>
-          <span className="[overflow-wrap:anywhere] font-mono text-[12.5px]">
+          <span className="[overflow-wrap:anywhere] font-mono text-body">
             {view.mount ?? view.url}
           </span>
         </Fact>
@@ -144,14 +144,14 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
       )}
       {view.declared !== undefined && (
         <Fact label="Declared">
-          <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+          <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
             {where(view.declared.file, view.declared.line)}
           </span>
         </Fact>
       )}
       {view.file !== undefined && view.file !== view.declared?.file && (
         <Fact label="Frontend">
-          <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+          <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
             {view.file}
           </span>
         </Fact>
@@ -185,7 +185,7 @@ function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
           Open
         </Button>
         {view.noCode !== 'published' && (
-          <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-1.5 text-label text-muted-foreground">
             on
             <InstanceSwitcher />
           </span>
@@ -195,7 +195,7 @@ function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
         <p
           id={`open-view-${view.slug}`}
           data-open-blocker=""
-          className="text-[12px] leading-relaxed text-muted-foreground"
+          className="text-label leading-relaxed text-muted-foreground"
         >
           {blocker}
         </p>
@@ -232,7 +232,7 @@ function Reaches({ bundle, view }: { bundle: StudioSchemaBundle; view: ViewFacts
       <Section label="Reaches" kind="calls" data-inspector-reach="unread">
         <StateChip state={{ ...NOT_SHOWN, hint: reach.reason }} />
         {reach.file !== undefined && (
-          <span className="block [overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+          <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
             {where(reach.file, reach.line)}
           </span>
         )}
@@ -251,10 +251,10 @@ function ReachRead({ bundle, reach }: { bundle: StudioSchemaBundle; reach: ViewR
     <>
       <div className="-mt-3 space-y-1.5" data-inspector-reach="read">
         <Fact label="Read from">
-          <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+          <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
             {reach.entries.join(' · ')}
           </span>
-          <span className="block text-[12px] text-muted-foreground">
+          <span className="block text-label text-muted-foreground">
             {reach.files} {reach.files === 1 ? 'module' : 'modules'} followed, never run
           </span>
         </Fact>
@@ -281,7 +281,7 @@ function ReachRead({ bundle, reach }: { bundle: StudioSchemaBundle; reach: ViewR
       <ReachFacts bundle={bundle} facts={reach} />
       {reach.ownDefinitions.length > 0 && (
         <Section label="Its own definitions" count={reach.ownDefinitions.length}>
-          <p className="text-[13px] leading-relaxed">
+          <p className="text-body leading-relaxed">
             {reach.ownDefinitions.map((definition) => definition.id).join(', ')}
           </p>
           <StateChip state={EFFECTS_NOT_SHOWN} />
@@ -312,7 +312,7 @@ function ReachFacts({
             items={reach.calls}
             render={(call) => (
               <div key={call.key} className="space-y-0.5">
-                <p className="text-[13px] leading-relaxed">
+                <p className="text-body leading-relaxed">
                   <CallableName
                     target={
                       callableExists(bundle, call.key) ? callableTargetOf(call.key) : undefined
@@ -334,7 +334,7 @@ function ReachFacts({
             items={reach.reads}
             render={(read) => (
               <div key={read.class} className="space-y-0.5">
-                <p className="text-[13px] leading-relaxed">
+                <p className="text-body leading-relaxed">
                   <ClassName
                     link={classLink(bundle, classRefOf(bundle, read))}
                     domainId={domainId}
@@ -353,7 +353,7 @@ function ReachFacts({
             items={reach.definitions}
             render={(use) => (
               <div key={`${use.kind}.${use.id}`} className="space-y-0.5">
-                <p className="text-[13px] leading-relaxed">
+                <p className="text-body leading-relaxed">
                   <CallableName
                     target={
                       bundle.overlay.definitions.some(
@@ -382,7 +382,7 @@ function Sites({ sites }: { sites: readonly { file: string; line: number }[] }) 
   const [first] = sites
   if (first === undefined) return null
   return (
-    <span className="block [overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+    <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
       {where(first.file, first.line)}
       {sites.length > 1 && <span className="font-sans"> and {sites.length - 1} more</span>}
     </span>
@@ -430,8 +430,8 @@ function PageName({
         <span
           className={
             page.layout
-              ? 'ml-1.5 text-[12px] text-muted-foreground'
-              : 'ml-1.5 font-mono text-[11.5px] text-muted-foreground'
+              ? 'ml-1.5 text-label text-muted-foreground'
+              : 'ml-1.5 font-mono text-label text-muted-foreground'
           }
         >
           {place}
@@ -463,7 +463,7 @@ function Pages({ view, domainId }: { view: ViewFacts; domainId: string }) {
         items={read.pages}
         limit={12}
         render={(page) => (
-          <p key={page.id} className="text-[13px] leading-relaxed">
+          <p key={page.id} className="text-body leading-relaxed">
             <PageName view={view} page={page} pages={pages} domainId={domainId} />
           </p>
         )}
@@ -548,14 +548,14 @@ export function PageDetail({
               </Fact>
             ) : (
               <Fact label="Path">
-                <span className="[overflow-wrap:anywhere] font-mono text-[12px]">{page.path}</span>
+                <span className="[overflow-wrap:anywhere] font-mono text-label">{page.path}</span>
                 {page.params.length > 0 && (
                   <span className="text-muted-foreground"> · takes {page.params.join(', ')}</span>
                 )}
               </Fact>
             )}
             <Fact label="Declared">
-              <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+              <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
                 {where(page.file, page.line)}
               </span>
             </Fact>
@@ -577,7 +577,7 @@ export function PageDetail({
                 items={framed}
                 limit={12}
                 render={(other) => (
-                  <p key={other.id} className="text-[13px] leading-relaxed">
+                  <p key={other.id} className="text-body leading-relaxed">
                     <PageName view={view} page={other} pages={pages} domainId={domainId} />
                   </p>
                 )}
@@ -598,11 +598,11 @@ export function PageDetail({
                   const target = read.pages.find((each) => !each.layout && each.path === link.to)
                   return (
                     <div key={link.to} className="space-y-0.5" data-page-link={link.to}>
-                      <p className="text-[13px] leading-relaxed">
+                      <p className="text-body leading-relaxed">
                         {target ? (
                           <PageName view={view} page={target} pages={pages} domainId={domainId} />
                         ) : (
-                          <span className="font-mono text-[12px]">{link.to}</span>
+                          <span className="font-mono text-label">{link.to}</span>
                         )}
                       </p>
                       {link.label !== undefined && <Meta>by “{link.label}”</Meta>}
@@ -624,7 +624,7 @@ export function PageDetail({
                 items={from}
                 limit={12}
                 render={(other) => (
-                  <p key={other.id} className="text-[13px] leading-relaxed">
+                  <p key={other.id} className="text-body leading-relaxed">
                     <PageName view={view} page={other} pages={pages} domainId={domainId} />
                   </p>
                 )}
@@ -694,7 +694,7 @@ export function ViewsBody({
       {reaching.length > 0 ? (
         <div className="space-y-1.5">
           {reaching.map(({ view, how, shared }) => (
-            <p key={view.slug} className="text-[13px] leading-relaxed">
+            <p key={view.slug} className="text-body leading-relaxed">
               <GLYPHS.view
                 aria-hidden
                 className="mr-[0.3em] inline-block h-[1em] w-[1em] align-[-0.15em]"
@@ -742,7 +742,7 @@ function PagesReaching({
   const pages = read.pages.filter((page) => pageReaches(page, what, domain))
   if (pages.length === 0) return null
   return (
-    <span className="block pl-[1.3em] text-[12.5px]" data-inspector-pages-reaching="">
+    <span className="block pl-[1.3em] text-body" data-inspector-pages-reaching="">
       <span className="text-muted-foreground">on </span>
       {pages.map((page, index) => (
         <span key={page.id}>

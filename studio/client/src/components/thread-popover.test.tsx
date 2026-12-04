@@ -1,5 +1,5 @@
+import { KERNEL_DOMAIN_ID } from '@shared/contracts/project'
 import { publishedDomainId } from '@shared/contracts/versions'
-import { KERNEL_DOMAIN_ID } from '@shared/contracts/workspace'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'

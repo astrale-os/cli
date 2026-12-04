@@ -5,7 +5,7 @@
  * capability, loadout, usage, and gateway configuration surfaces.
  */
 
-import type { MergeResult } from './workspace'
+import type { MergeResult } from './project'
 
 /** Kinds of activity the studio surfaces while a local agent runs a turn. */
 export type AgentEventKind = 'status' | 'thinking' | 'message' | 'tool' | 'reply' | 'error'

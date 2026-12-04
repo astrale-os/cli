@@ -1,10 +1,10 @@
+import type { DomainSummary } from '@shared/contracts/project'
 import type { EnvName } from '@shared/contracts/schema'
 import type { DomainSourceRef } from '@shared/contracts/source'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
+import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN, PROJECT_MAP_ID } from '@shared/contracts/project'
 import { BUILD_SOURCE, liveSource } from '@shared/contracts/source'
 import { publicationOf } from '@shared/contracts/versions'
-import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -33,7 +33,7 @@ const DEFER_CEILING_MS = 5_000
  */
 export function useSchemaSettled(enabled = true): boolean {
   const selectedDomainId = useUI((state) => state.selectionDomainId)
-  const workspace = useWorkspace()
+  const workspace = useProjectDomains()
   const domainId = selectedDomainId ?? workspace.data?.[0]?.id
   const source = useDomainSource()
   const bundle = useQuery({
@@ -58,31 +58,22 @@ export function useSchemaSettled(enabled = true): boolean {
 /** A query has answered, one way or the other. */
 const settled = (q: { data?: unknown; isError: boolean }) => q.data !== undefined || q.isError
 
-export function useWorkspace() {
-  return useQuery({ queryKey: qk.workspace, queryFn: api.workspace })
+export function useProjectDomains() {
+  return useQuery({ queryKey: qk.projectDomains, queryFn: api.projectDomains })
 }
 
-/** How often the folder's git state is read again while the Studio is in front. */
-const REPOSITORY_REFRESH_MS = 15_000
-
 /**
- * The Workspace's folder and its git repository. Git changes outside the Studio (a commit, a
- * checkout, a new worktree), so it is read again when the window comes back to the front and at
- * a slow beat while it stays there; a change the Studio sees in a Domain's sources reads it too.
+ * The Project's folder. Opening another folder starts the page again (the `folder` event), so it
+ * is read once per page, and again on a reconnect, since the Studio may have been started anew.
  */
-export function useRepository() {
-  return useQuery({
-    queryKey: qk.repository,
-    queryFn: api.repository,
-    refetchOnWindowFocus: true,
-    refetchInterval: REPOSITORY_REFRESH_MS,
-  })
+export function useFolder() {
+  return useQuery({ queryKey: qk.folder, queryFn: api.folder, staleTime: Infinity })
 }
 
 /** The instance this Project reads in Live, by name, once one was chosen. */
 export function useLiveInstanceName(): string | undefined {
-  const { data: repository } = useRepository()
-  const root = repository?.root
+  const { data: folder } = useFolder()
+  const root = folder?.root
   return useProjectView((state) => (root ? state.instances[root] : undefined))
 }
 
@@ -131,7 +122,7 @@ export function publicationSummary(domainId: string): DomainSummary | undefined 
  * workspace that holds the Kernel's own sources already draws it from there.
  */
 export function useSchemaDomains(): { data: DomainSummary[] | undefined } {
-  const { data: workspace } = useWorkspace()
+  const { data: workspace } = useProjectDomains()
   const readerDomainId = useUI((state) => state.readerDomainId)
   const data = useMemo(() => {
     if (!workspace) return undefined
@@ -256,14 +247,14 @@ export function useEnv(id: string, env: EnvName) {
   return useQuery({ queryKey: qk.env(id, env), queryFn: () => api.env(id, env) })
 }
 /**
- * A Domain's comments. The Workspace map names no Domain and keeps no comments file: each
+ * A Domain's comments. The Project map names no Domain and keeps no comments file: each
  * of its cards files its threads under the Domain it stands for, so the map's id reads none.
  */
 export function useComments(id?: string) {
   return useQuery({
     queryKey: qk.comments(id ?? ''),
     queryFn: () => api.comments(id!),
-    enabled: !!id && id !== WORKSPACE_MAP_ID,
+    enabled: !!id && id !== PROJECT_MAP_ID,
   })
 }
 
@@ -272,12 +263,12 @@ export function useComments(id?: string) {
  * beside the domain that owns it. A background read waits behind the selected schema;
  * a `foreground` one is on screen now and does not.
  */
-function useWorkspaceResource<T>(
+function useProjectResource<T>(
   foreground: boolean,
   queryKey: (id: string) => readonly unknown[],
   queryFn: (id: string) => Promise<T>,
 ) {
-  const workspace = useWorkspace()
+  const workspace = useProjectDomains()
   const domains = workspace.data ?? []
   const schemaSettled = useSchemaSettled(!foreground)
   const enabled = foreground || schemaSettled
@@ -309,12 +300,8 @@ function useWorkspaceResource<T>(
 }
 
 /** Every domain's comments, retaining the owner needed for mutations and navigation. */
-export function useWorkspaceComments({ foreground = false } = {}) {
-  const { entries, isLoading, pending } = useWorkspaceResource(
-    foreground,
-    qk.comments,
-    api.comments,
-  )
+export function useProjectComments({ foreground = false } = {}) {
+  const { entries, isLoading, pending } = useProjectResource(foreground, qk.comments, api.comments)
   return {
     data: entries.map(({ domain, data, error, refetch, loading }) => {
       const unreadable = unreadableOf(error)
@@ -345,8 +332,8 @@ export function useDatasets(id?: string, { enabled = true }: { enabled?: boolean
 }
 
 /** Every domain's attached context, retaining where each document is stored. */
-export function useWorkspaceDocuments() {
-  const { entries, isLoading, pending } = useWorkspaceResource(false, qk.documents, api.documents)
+export function useProjectDocuments() {
+  const { entries, isLoading, pending } = useProjectResource(false, qk.documents, api.documents)
   return {
     data: entries.map(({ domain, data, error, loading }) => {
       const unreadable = unreadableOf(error)

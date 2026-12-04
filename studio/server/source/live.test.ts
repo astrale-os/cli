@@ -8,7 +8,7 @@ import type { InstalledRevision, InstanceAnswer } from '../instances/live'
 import type { IslandRequest } from '../workspace/versions/island'
 import type { LiveReads, SchemaExtensions } from './live'
 
-import { KERNEL_ORIGIN } from '../../shared/contracts/workspace'
+import { KERNEL_ORIGIN } from '../../shared/contracts/project'
 import {
   admittedBundle,
   disposeProjects,

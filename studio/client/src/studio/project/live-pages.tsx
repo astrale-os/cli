@@ -3,7 +3,7 @@
  * there, or not. Whom it is viewed as is chosen beside Live, with the instance.
  */
 
-import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
+import { PROJECT_MAP_ID } from '@shared/contracts/project'
 import { ArrowRight, Database, ExternalLink, Hammer, Server } from 'lucide-react'
 import { useMemo } from 'react'
 
@@ -47,7 +47,7 @@ export function InstancePage({
   const missing = domains.filter((domain) => !runs.has(originOf(domain)))
   const url = instancePageUrl(info?.url)
   return (
-    <Page domainId={WORKSPACE_MAP_ID} data-workspace-page="instance">
+    <Page domainId={PROJECT_MAP_ID} data-project-page="instance">
       <PageHeader kicker="Instance" icon={<Server className="text-success" />} name={name}>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -84,8 +84,8 @@ export function InstancePage({
       )}
       {installed.status === 'failed' && (
         <div className="space-y-2" data-instance-failed="">
-          <StateWord badge={{ label: "can't be read", tone: 'warning', dot: true }} />
-          <p className="line-clamp-4 break-words text-[12.5px] leading-relaxed text-muted-foreground">
+          <StateWord badge={{ label: 'can’t be read', tone: 'warning', dot: true }} />
+          <p className="line-clamp-4 break-words text-body leading-relaxed text-muted-foreground">
             {installed.message}
           </p>
           <RetryButton onRetry={reread} label="Read again" />
@@ -97,10 +97,10 @@ export function InstancePage({
             label="Installed"
             kind={WORKSPACE_SECTIONS.domains}
             count={ours.length}
-            data-workspace-section="installed"
+            data-project-section="installed"
           >
             {ours.length === 0 ? (
-              <p className="text-[13px] text-muted-foreground">No Domain of this Project.</p>
+              <p className="text-body text-muted-foreground">No Domain of this Project.</p>
             ) : (
               <div>
                 {ours.map((one) => (
@@ -118,7 +118,7 @@ export function InstancePage({
               label="Not installed"
               kind={WORKSPACE_SECTIONS.domains}
               count={missing.length}
-              data-workspace-section="not-installed"
+              data-project-section="not-installed"
             >
               <div>
                 {missing.map((domain) => (
@@ -137,7 +137,7 @@ export function InstancePage({
               label="Outside this Project"
               kind={WORKSPACE_SECTIONS.others}
               count={others.length}
-              data-workspace-section="others"
+              data-project-section="others"
             >
               <Fold
                 rows
@@ -189,7 +189,7 @@ function InstalledLine({
         />
         <span className="font-medium">{domainName(domain.origin)}</span>
         {domain.version && (
-          <span className="ml-1.5 text-[12px] text-muted-foreground">{domain.version}</span>
+          <span className="ml-1.5 text-label text-muted-foreground">{domain.version}</span>
         )}
       </span>
     </SelectLine>
@@ -224,19 +224,19 @@ export function InstalledPage({
       name={domainName(origin)}
       {...(sublabel ? { sublabel } : {})}
     >
-      {state && <StateWord badge={state} className="text-[13px]" />}
+      {state && <StateWord badge={state} className="text-body" />}
     </PageHeader>
   )
   if (installed.status !== 'ready')
     return (
-      <Page domainId={id} data-workspace-page="domain">
+      <Page domainId={id} data-project-page="domain">
         {header()}
         {installed.status === 'reading' && <Skeleton className="h-4 w-40" />}
       </Page>
     )
   if (!there)
     return (
-      <Page domainId={id} data-workspace-page="domain" data-installed="no">
+      <Page domainId={id} data-project-page="domain" data-installed="no">
         {header({ label: `not installed on ${name}`, tone: 'muted' })}
         <div>
           <Button size="sm" variant="outline" onClick={onBuild}>
@@ -247,7 +247,7 @@ export function InstalledPage({
       </Page>
     )
   return (
-    <Page domainId={id} data-workspace-page="domain" data-installed="yes">
+    <Page domainId={id} data-project-page="domain" data-installed="yes">
       {header({ label: `installed on ${name}`, tone: 'success', dot: true }, there.version)}
       <Button
         size="sm"

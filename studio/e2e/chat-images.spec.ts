@@ -6,7 +6,7 @@
  */
 import type { AgentRun, ChatAttachment } from '../shared/contracts/agent'
 
-import { dockWorkspacePanel, expect, test, type Locator } from './test'
+import { dockWorkPanel, expect, test, type Locator } from './test'
 
 /** Paste a freshly drawn PNG the way a screenshot tool leaves it on the clipboard. */
 const pasteImage = (field: Locator, label: string) =>
@@ -69,7 +69,7 @@ test('a pasted image rides the message and stays in the conversation', async ({
     }
     return route.continue()
   })
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   await page.goto('/')
 
   const field = page.locator('[data-agent-composer]')

@@ -56,20 +56,20 @@ function writeProject({ lockfile }: { lockfile: boolean }): Project {
 }
 
 const domainIds = async (request: APIRequestContext) =>
-  ((await (await request.get('/api/workspace')).json()) as { id: string }[])
+  ((await (await request.get('/api/project/domains')).json()) as { id: string }[])
     .map((domain) => domain.id)
     .sort()
 
 /** Open the Project, its one Domain read. */
 async function openProject(request: APIRequestContext, project: Project) {
-  const opened = await request.post('/api/workspace/open', { data: { path: project.path } })
+  const opened = await request.post('/api/project/open', { data: { path: project.path } })
   expect(await opened.json()).toMatchObject({ ok: true })
   await expect.poll(() => domainIds(request)).toEqual([workspaceKey(project.notes)])
 }
 
 /** The suite's folder again, whatever happened, with its Domains read anew. */
 async function reopenFixture(request: APIRequestContext, project: Project) {
-  await request.post('/api/workspace/open', { data: { path: FIXTURE } })
+  await request.post('/api/project/open', { data: { path: FIXTURE } })
   await expect.poll(() => domainIds(request)).toEqual([FIXTURE_ID, PEER_ID].sort())
   await expect
     .poll(
@@ -91,7 +91,7 @@ test('a Domain with nothing installed opens on one Install, and its canvas follo
 
     // the Project says it, once, by the Domain's folder, with one action for all
     await page.goto('/')
-    await page.getByTestId('level-workspace').click()
+    await page.getByTestId('level-project').click()
     const banner = page.getByTestId('install-banner')
     await expect(banner.locator('[data-install-cause="install"]')).toHaveText(
       /notes\s*not installed/,
@@ -119,7 +119,7 @@ test('a Domain with nothing installed opens on one Install, and its canvas follo
     await setup.getByRole('button', { name: 'Try again' }).click()
     await expect(sceneBox(page, 'class.Company')).toBeVisible({ timeout: 60_000 })
     await expect(setup).toHaveCount(0)
-    await page.getByTestId('level-workspace').click()
+    await page.getByTestId('level-project').click()
     await expect(page.getByTestId('install-banner')).toHaveCount(0)
   } finally {
     await reopenFixture(request, project)
@@ -136,13 +136,13 @@ test('a new Domain, no lockfile yet, installs by one click, which writes its loc
   try {
     await openProject(request, project)
     // the Studio never installs it on its own: an install of every Domain that needs one leaves it
-    const all = await request.post('/api/workspace/install', { data: {} })
+    const all = await request.post('/api/project/install', { data: {} })
     expect(await all.json()).toEqual({ runs: [], skipped: [] })
     expect(existsSync(lockfile)).toBe(false)
 
     // the Project says it quietly, with the one action, which says it writes the lockfile
     await page.goto('/')
-    await page.getByTestId('level-workspace').click()
+    await page.getByTestId('level-project').click()
     const banner = page.getByTestId('install-banner')
     const cause = banner.locator('[data-install-cause="unpinned"]')
     await expect(cause).toHaveText(/notes\s*not installed/)
@@ -171,7 +171,7 @@ test('a new Domain, no lockfile yet, installs by one click, which writes its loc
     await expect(sceneBox(page, 'class.Company')).toBeVisible({ timeout: 60_000 })
     await expect(setup).toHaveCount(0)
     expect(readFileSync(lockfile, 'utf8')).toBe(LOCKFILE)
-    await page.getByTestId('level-workspace').click()
+    await page.getByTestId('level-project').click()
     await expect(page.getByTestId('install-banner')).toHaveCount(0)
   } finally {
     await reopenFixture(request, project)

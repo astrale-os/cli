@@ -6,6 +6,7 @@
  * with: the folders opened lately, and Open Folder…. Opening one starts the page again from it.
  */
 
+import type { ProjectFolder } from '@shared/contracts/folder'
 import type { StudioEvent } from '@shared/contracts/runtime'
 
 import { useQuery } from '@tanstack/react-query'
@@ -17,14 +18,13 @@ import { Surface } from '@/components/studio-kit'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { api, qk } from '@/lib/api'
-import { useRepository } from '@/lib/hooks'
+import { useFolder } from '@/lib/hooks'
 import { useOnScreen } from '@/lib/notices'
-import { startAgainAtWorkspace } from '@/lib/reopen'
+import { startAgainAtProject } from '@/lib/reopen'
 import { useEventStream } from '@/lib/sse'
 
 import { DomainIcon } from '../domain-icon'
-import { PathField, useChooseFolder } from '../repository/repository-facts'
-import { repositoryName } from '../repository/words'
+import { PathField, useChooseFolder } from '../folder/folder-facts'
 import { candidatesOf } from './draft'
 import { domainIconsOf, originOf } from './facts'
 import { StateWord } from './parts'
@@ -37,7 +37,7 @@ const ICONS_SHOWN = 8
 
 /** Why New Project is offered and not available. */
 export const NEW_PROJECT_UNAVAILABLE =
-  "Not available yet: create the Project's folder, then open it here."
+  'Not available yet: create the Project’s folder, then open it here.'
 
 /** The Project open, as the home's first row. */
 interface Current {
@@ -51,9 +51,9 @@ interface Current {
 
 /** The Projects home of a Studio with a Project open. */
 export function ProjectsHome() {
-  const { data: repository } = useRepository()
-  useOnScreen({ level: 'workspace' })
-  return repository ? <OpenHome key={repository.root} repository={repository} /> : null
+  const { data: folder } = useFolder()
+  useOnScreen({ level: 'project' })
+  return folder ? <OpenHome key={folder.root} folder={folder} /> : null
 }
 
 /**
@@ -65,7 +65,7 @@ export function ProjectsHome() {
 export function reopenOnProject(
   event: StudioEvent,
   readLaunch: () => Promise<{ project: string | null }> = api.launch,
-  reopen: () => void = startAgainAtWorkspace,
+  reopen: () => void = startAgainAtProject,
 ): void {
   if (event.type === 'folder') reopen()
   else if (event.type === 'hello')
@@ -91,19 +91,13 @@ export function NoProjectHome() {
   )
 }
 
-function OpenHome({
-  repository,
-}: {
-  repository: NonNullable<ReturnType<typeof useRepository>['data']>
-}) {
+function OpenHome({ folder }: { folder: ProjectFolder }) {
   const { domains } = useProjectFacts()
   const icons = useMemo(() => domainIconsOf(domains), [domains])
   return (
     <Projects
       current={{
-        root: repository.root,
-        name: repositoryName(repository),
-        display: repository.display,
+        ...folder,
         domains: domains.map(originOf),
         toPublish: candidatesOf(domains).length,
         icons,
@@ -131,7 +125,7 @@ function Projects({ current }: { current?: Current }) {
     >
       <div className="mx-auto max-w-2xl space-y-5 px-6 pb-24 pt-10">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="mr-auto text-[18px] font-semibold tracking-tight">Projects</h1>
+          <h1 className="mr-auto text-title font-semibold tracking-tight">Projects</h1>
           <Button
             size="sm"
             variant="outline"
@@ -158,13 +152,13 @@ function Projects({ current }: { current?: Current }) {
           </Tooltip>
         </div>
         {!current && (
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             No Project open: open a folder that holds one to read its Domains.
           </p>
         )}
         {folder.typing && <PathField onOpen={open} opening={folder.opening} />}
         {folder.error !== undefined && (
-          <p role="alert" data-open-error="" className="text-[12.5px] text-destructive">
+          <p role="alert" data-open-error="" className="text-body text-destructive">
             {folder.error}
           </p>
         )}
@@ -181,9 +175,7 @@ function Projects({ current }: { current?: Current }) {
                     className={ROW}
                   >
                     <span className="min-w-0 flex-1 space-y-1.5">
-                      <span className="block truncate text-[14px] font-semibold">
-                        {current.name}
-                      </span>
+                      <span className="block truncate text-name font-semibold">{current.name}</span>
                       <span className="flex items-center gap-1.5">
                         {current.domains.slice(0, ICONS_SHOWN).map((origin) => {
                           const svg = current.icons.get(origin)
@@ -196,7 +188,7 @@ function Projects({ current }: { current?: Current }) {
                             />
                           )
                         })}
-                        <span className="ml-1 text-[12px] text-muted-foreground">
+                        <span className="ml-1 text-label text-muted-foreground">
                           {counted(current.domains.length, 'Domain')}
                         </span>
                       </span>
@@ -225,8 +217,8 @@ function Projects({ current }: { current?: Current }) {
                     className={ROW}
                   >
                     <span className="min-w-0 flex-1 space-y-1.5">
-                      <span className="block truncate text-[14px] font-semibold">{entry.name}</span>
-                      <span className="block truncate text-[12px] text-muted-foreground">
+                      <span className="block truncate text-name font-semibold">{entry.name}</span>
+                      <span className="block truncate text-label text-muted-foreground">
                         {entry.display}
                       </span>
                     </span>

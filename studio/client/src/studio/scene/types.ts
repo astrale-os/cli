@@ -263,7 +263,7 @@ export interface SceneNode {
   anchor?: string
   /**
    * The Domain a comment on the node is filed under, on a canvas that draws several (the
-   * Workspace map); else the canvas's own.
+   * Project map); else the canvas's own.
    */
   anchorDomain?: string
   /** What the node is (`class`, `function`). */

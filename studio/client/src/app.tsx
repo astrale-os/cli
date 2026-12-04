@@ -1,13 +1,13 @@
+import type { DomainSummary } from '@shared/contracts/project'
 import type { PublicationAddress } from '@shared/contracts/versions'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
+import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { BUILD_SOURCE } from '@shared/contracts/source'
 import {
   publicationOf,
   publishedDomainId,
   REGISTRY_READ_LIMIT_MS,
 } from '@shared/contracts/versions'
-import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { useMutation, usePrefetchQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessagesSquare, Plus, RefreshCw, Search, Settings } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
@@ -37,13 +37,13 @@ import {
   readPublicationAgain,
   remoteFailureOf,
 } from '@/lib/domain-queries'
-import { useDatasets, useDomainSource, useLiveInstanceName, useWorkspace } from '@/lib/hooks'
+import { useDatasets, useDomainSource, useLiveInstanceName, useProjectDomains } from '@/lib/hooks'
 import { OnScreen, useOnScreen } from '@/lib/notices'
+import { useProjectUiSync } from '@/lib/project-ui'
 import { shownDomainId, useUI } from '@/lib/store'
 import { useStudioEventSync } from '@/lib/studio-events'
 import { useAddress } from '@/lib/use-address'
 import { cn } from '@/lib/utils'
-import { useWorkspaceUiSync } from '@/lib/workspace-ui'
 import { BUILD_TABS, DomainTabs, LIVE_TABS } from '@/studio/bar/domain-tabs'
 import { ACTIONS_RULE, crowding } from '@/studio/bar/fold'
 import { LevelBreadcrumb } from '@/studio/bar/level-breadcrumb'
@@ -94,7 +94,7 @@ function ProjectRouter(props: ProjectLevelProps) {
       }
     >
       <LazyProjectLevel {...props} />
-      <OnScreen place={{ level: 'workspace' }} />
+      <OnScreen place={{ level: 'project' }} />
     </Suspense>
   )
 }
@@ -248,7 +248,7 @@ function PublicationRouter({
   lens: LensId
 }) {
   const queryClient = useQueryClient()
-  const openWorkspace = useUI((s) => s.openWorkspace)
+  const openProject = useUI((s) => s.openProject)
   const bundle = useQuery(bundleQueryOptions(domainId, BUILD_SOURCE))
   const what = `${publication.origin} ${publication.version}`
   if (bundle.isPending)
@@ -276,7 +276,7 @@ function PublicationRouter({
       <div className="h-full overflow-auto bg-canvas" data-publication-status={failure.status}>
         <OnScreen place={{ level: 'domain', domainId }} />
         <div className="mx-auto max-w-xl space-y-3 px-6 py-16">
-          <p className="text-sm font-medium">Publication {what}, read-only, could not be read.</p>
+          <p className="text-name font-medium">Publication {what}, read-only, could not be read.</p>
           <RemoteNotice
             failure={failure}
             what={what}
@@ -284,8 +284,8 @@ function PublicationRouter({
           />
           <button
             type="button"
-            onClick={openWorkspace}
-            className="text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            onClick={openProject}
+            className="text-body text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             Back to the Project
           </button>
@@ -297,7 +297,7 @@ function PublicationRouter({
     <div className="flex h-full flex-col">
       <p
         data-publication-notice={lens}
-        className="shrink-0 border-b bg-muted/40 px-3 py-1.5 text-[12.5px] leading-relaxed text-muted-foreground"
+        className="shrink-0 border-b bg-muted/40 px-3 py-1.5 text-body leading-relaxed text-muted-foreground"
       >
         <span className="font-medium text-foreground">Publication {what}, read-only.</span>{' '}
         {PUBLISHED_READS[lens] ??
@@ -323,16 +323,16 @@ function PublicationWithoutData({
   return (
     <div
       data-publication-status="no-datasets"
-      className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground"
+      className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-name text-muted-foreground"
     >
       <p>
         Publication {publication.origin} {publication.version} carries no dataset: datasets are read
-        from a Domain's sources, and a published bundle holds its Schema alone.
+        from a Domain’s sources, and a published bundle holds its Schema alone.
       </p>
       <button
         type="button"
         onClick={openSchema}
-        className="inline-flex h-8 items-center rounded-md border px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-accent"
+        className="inline-flex h-8 items-center rounded-md border px-3 text-body font-medium text-foreground transition-colors hover:bg-accent"
       >
         Read its Schema
       </button>
@@ -389,10 +389,10 @@ function IconAction({
 
 export function App() {
   const queryClient = useQueryClient()
-  const { data: domains } = useWorkspace()
-  const workspaceUiReady = useWorkspaceUiSync()
+  const { data: domains } = useProjectDomains()
+  const projectUiReady = useProjectUiSync()
   const level = useUI((s) => s.level)
-  const atHome = useProjectView((s) => s.home) && level === 'workspace'
+  const atHome = useProjectView((s) => s.home) && level === 'project'
   const live = useProjectView((s) => s.mode === 'live')
   const sectionDomainId = useUI((s) => s.readerDomainId)
   const selectionDomainId = useUI((s) => s.selectionDomainId)
@@ -423,14 +423,14 @@ export function App() {
     domains ?? [],
   )
   const publication =
-    level !== 'workspace' && scopedDomainId ? publicationOf(scopedDomainId) : undefined
-  const arrived = useAddress({ ready: workspaceUiReady, domains })
+    level !== 'project' && scopedDomainId ? publicationOf(scopedDomainId) : undefined
+  const arrived = useAddress({ ready: projectUiReady, domains })
   const openPublished = useCallback(
     (origin: string, version: string) => openDomain(publishedDomainId(origin, version)),
     [openDomain],
   )
   const refreshDomains = useMutation({
-    mutationFn: api.refreshWorkspace,
+    mutationFn: api.rebuildProject,
     onSuccess: ({ refreshed }) => {
       invalidateRefreshed(
         queryClient,
@@ -459,7 +459,7 @@ export function App() {
 
   // the Projects home is left by reading anything of a Project
   useEffect(() => {
-    if (level !== 'workspace') useProjectView.getState().setHome(false)
+    if (level !== 'project') useProjectView.getState().setHome(false)
   }, [level])
 
   useStudioEventSync()
@@ -488,10 +488,10 @@ export function App() {
         e.preventDefault()
         toggleAskMode()
       } else if (key === LIVE_SHORTCUT) {
-        if (ui.level === 'workspace' && useProjectView.getState().home) return
+        if (ui.level === 'project' && useProjectView.getState().home) return
         e.preventDefault()
         toggleLive()
-      } else if (tab && ui.level !== 'workspace') {
+      } else if (tab && ui.level !== 'project') {
         // a digit reads one tab of the Domain shown: a Live one only in Live, never on a Publication
         e.preventDefault()
         if (isLensId(tab.id)) setLens(tab.id)
@@ -513,7 +513,7 @@ export function App() {
     domains?.find((domain) => domain.id === scopedDomainId) ??
     domains?.find((domain) => !isReadOnlyDomainId(domain.id))
 
-  if (!domains || !workspaceUiReady || !arrived) {
+  if (!domains || !projectUiReady || !arrived) {
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground">
         Connecting to studio…
@@ -543,7 +543,7 @@ export function App() {
 
           {/* what you ask — of a Schema through its lenses, of a dataset through the Data
               level's tabs: the Project level has neither */}
-          {level !== 'workspace' && (
+          {level !== 'project' && (
             <DomainTabs
               active={level === 'data' ? dataTab : lens}
               live={live}
@@ -566,8 +566,8 @@ export function App() {
             {!atHome && updatesDomain && (
               <UpdatesBadge domainId={updatesDomain.id} domainPath={updatesDomain.path} />
             )}
-            {level === 'workspace' && !atHome && <ProjectActions />}
-            {level !== 'workspace' && scopedDomainId && (
+            {level === 'project' && !atHome && <ProjectActions />}
+            {level !== 'project' && scopedDomainId && (
               <>
                 <InstanceSelector fold />
                 <LiveButton fold />
@@ -605,7 +605,7 @@ export function App() {
               <>
                 <span className={cn('mx-1 h-4 w-px bg-border', ACTIONS_RULE[crowd])} />
                 <span data-tour="agent" className="contents">
-                  <AgentSubmitButton fold={level !== 'workspace'} />
+                  <AgentSubmitButton fold={level !== 'project'} />
                 </span>
               </>
             )}
@@ -624,7 +624,7 @@ export function App() {
           <main className="relative min-h-0 flex-1 overflow-hidden">
             {atHome ? (
               <ProjectsHome />
-            ) : level === 'workspace' ? (
+            ) : level === 'project' ? (
               <ProjectRouter onOpenDomain={openDomain} onOpenPublished={openPublished} />
             ) : publication && scopedDomainId ? (
               level === 'data' ? (
@@ -676,7 +676,7 @@ export function App() {
   )
 }
 
-/** A Domain's origin, as the bar and its levels name it; its id when the Workspace lists none. */
+/** A Domain's origin, as the bar and its levels name it; its id when the Project lists none. */
 function originOf(domains: readonly DomainSummary[], domainId: string): string {
   return domains.find((domain) => domain.id === domainId)?.origin ?? domainId
 }
@@ -689,12 +689,12 @@ function originOf(domains: readonly DomainSummary[], domainId: string): string {
 function EmptyProject() {
   const setNewDomainOpen = useUI((s) => s.setNewDomainOpen)
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+    <div className="flex h-full flex-col items-center justify-center gap-3 text-name text-muted-foreground">
       This Project has no Domain yet.
       <button
         type="button"
         onClick={() => setNewDomainOpen(true)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-body font-medium text-primary-foreground transition-colors hover:bg-primary/90"
       >
         <Plus className="h-4 w-4" /> New domain
       </button>

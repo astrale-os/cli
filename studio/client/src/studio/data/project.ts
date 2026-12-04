@@ -226,12 +226,12 @@ const READ_BADGE: Record<Outcome, SceneBadge> = {
     title: 'This identity may read this Node.',
   },
   refused: {
-    label: "can't read",
+    label: 'can’t read',
     tone: OUTCOME_MARKS.refused.tone,
     title: 'This identity may not read this Node.',
   },
   unknown: {
-    label: "can't tell",
+    label: 'can’t tell',
     tone: OUTCOME_MARKS.unknown.tone,
     title: 'The rules cannot be decided for this Node on this dataset; select it for the reason.',
   },
@@ -336,7 +336,7 @@ export function projectData(model: DatasetModel, input: DataSceneInput): DataSce
           badges.push({
             label: name,
             near: true,
-            title: `The dataset's variable ${name} names this Node.`,
+            title: `The dataset’s variable ${name} names this Node.`,
           })
       const scene: SceneNode = {
         id: node.id,

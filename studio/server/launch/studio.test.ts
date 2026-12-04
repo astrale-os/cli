@@ -145,15 +145,15 @@ test('a Studio launched with no Project answers only what opens one, then opens 
     auth: 'none',
     work: [],
   })
-  const refused = await get('/api/workspace')
+  const refused = await get('/api/project/domains')
   expect(refused.status).toBe(409)
   expect(await refused.json()).toMatchObject({ project: null })
-  expect((await get('/api/workspace/recent')).status).toBe(200)
+  expect((await get('/api/project/recent')).status).toBe(200)
 
   const folder = project()
   expect(await openWorkspace(folder, boot)).toEqual({ ok: true, root: folder, domains: 1 })
   expect((await (await get('/api/launch')).json()).project).toBe(folder)
-  expect((await get('/api/workspace')).status).toBe(200)
+  expect((await get('/api/project/domains')).status).toBe(200)
 })
 
 test('a folder that holds no Project is refused at launch, with the status that says so', () => {

@@ -3,7 +3,7 @@ import { expect, openSchema, sceneCanvas, test, type Page } from './test'
 
 /**
  * Routed lines are drawn curved or with right angles, as the reader chooses, on every canvas of
- * the Workspace. The choice changes the drawing only: the same lines join the same cards, a trunk
+ * the Project. The choice changes the drawing only: the same lines join the same cards, a trunk
  * still gathers its relationships and a junction its ends, a name still rides its line, and a
  * card still drags with its lines. It is kept across a reload.
  */
@@ -119,9 +119,9 @@ test('lines are drawn curved or with right angles, as the reader chooses, and no
   }
   expect(angled.some((line, index) => line.d !== curved[index]!.d)).toBe(true)
 
-  // the choice is the Workspace's: Settings says the same, and a reload keeps it
+  // the choice is the Project's: Settings says the same, and a reload keeps it
   await expect
-    .poll(async () => (await (await page.request.get('/api/workspace/state')).json()).edgeStyle)
+    .poll(async () => (await (await page.request.get('/api/project/state')).json()).edgeStyle)
     .toBe('orthogonal')
   await page.reload()
   await expect(lines(page)).toHaveAttribute('data-line-style', 'orthogonal')

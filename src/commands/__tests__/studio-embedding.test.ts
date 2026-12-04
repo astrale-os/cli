@@ -425,7 +425,7 @@ test('an embedded Studio takes its token on stdin, speaks its events in order, a
   expect(events.headers.get('content-type')).toBe('text/event-stream')
   await events.body!.cancel()
   // with no Project open, only what opens one answers
-  expect((await fetch(`${ready.url}/api/workspace`, { headers: own })).status).toBe(409)
+  expect((await fetch(`${ready.url}/api/project/domains`, { headers: own })).status).toBe(409)
 
   // the page committed its first screen: the app hears `committed`, and shows its window
   const post = (route: string, headers: Record<string, string>) =>
@@ -569,7 +569,7 @@ test("an embedded Studio starts its server first: the CLI checks no dependency, 
   const ready = (await eventOf(studio, 'ready')) as StudioReady
   expect(existsSync(checked)).toBe(false)
   // the facts come from the Studio's own read, for the app to show
-  const read = await fetch(`${ready.url}/api/workspace`, { headers: bearer })
+  const read = await fetch(`${ready.url}/api/project/domains`, { headers: bearer })
   const domains = (await read.json()) as { dependencies?: { status?: unknown } }[]
   expect(domains.map((domain) => typeof domain.dependencies?.status)).toEqual(['string'])
   studio.child.stdin!.end()
@@ -601,7 +601,7 @@ test('the app hears each Project the Studio opens, and asks for its close before
     })
 
   // a Project opened through the API, whoever asks: the app hears it on its channel
-  const opened = await app('/api/workspace/open', 'POST', { path: first })
+  const opened = await app('/api/project/open', 'POST', { path: first })
   expect(await opened.json()).toMatchObject({ ok: true, root: first })
   expect(await eventOf(studio, 'workspace')).toEqual({
     event: 'workspace',
@@ -614,13 +614,13 @@ test('the app hears each Project the Studio opens, and asks for its close before
   const close = await app(SESSION_ROUTES.close, 'POST')
   expect(close.status).toBe(200)
   expect(await close.json()).toEqual({ closing: true, work: [] })
-  expect(await (await app('/api/workspace/open', 'POST', { path: second })).json()).toEqual({
+  expect(await (await app('/api/project/open', 'POST', { path: second })).json()).toEqual({
     ok: false,
     error: expect.stringContaining('closing this Studio'),
   })
   // taken back: the Studio goes on, and the app hears the next Project too
   expect((await app(SESSION_ROUTES.close, 'DELETE')).status).toBe(204)
-  expect(await (await app('/api/workspace/open', 'POST', { path: second })).json()).toMatchObject({
+  expect(await (await app('/api/project/open', 'POST', { path: second })).json()).toMatchObject({
     ok: true,
     root: second,
   })

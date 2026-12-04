@@ -34,7 +34,7 @@ export function AppearanceSettings() {
         <SettingRow label="Theme" description="This browser">
           <SettingSelect value={theme} options={THEMES} onValue={setTheme} />
         </SettingRow>
-        <SettingRow label="Lines" description="This Project's canvases">
+        <SettingRow label="Lines" description="This Project’s canvases">
           <SettingSelect value={edgeStyle} options={EDGE_STYLES} onValue={setEdgeStyle} />
         </SettingRow>
         <SettingRow label="Chat tabs" description="This browser">

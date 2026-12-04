@@ -10,7 +10,7 @@
  * them is not applied yet, and the menu says so.
  */
 
-import type { InstanceInfo } from '@shared/contracts/workspace'
+import type { InstanceInfo } from '@shared/contracts/project'
 
 import { ChevronsUpDown, Lock, Radio, Server } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -99,7 +99,7 @@ export function LiveButton({
               data-live={on ? 'on' : 'off'}
               onClick={toggleLive}
               className={cn(
-                'relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md pl-1.5 pr-2.5 text-[13px] transition-colors duration-200 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
+                'relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md pl-1.5 pr-2.5 text-body transition-colors duration-200 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
                 on ? 'font-medium text-success' : 'text-muted-foreground hover:text-foreground',
                 fold && LIVE_PAD[on ? 'on' : 'off'],
               )}
@@ -174,7 +174,7 @@ export function InstanceSelector({
           data-testid="instance-selector"
           aria-label={`Live on ${name}`}
           className={cn(
-            'inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+            'inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-body font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
             open && 'bg-accent',
           )}
         >
@@ -201,7 +201,7 @@ export function InstanceSelector({
         <div className="-mx-1.5 my-1.5 h-px bg-border" />
         <MenuLabel>View as</MenuLabel>
         <p
-          className="px-2 pb-1.5 text-[12px] leading-snug text-muted-foreground"
+          className="px-2 pb-1.5 text-label leading-snug text-muted-foreground"
           data-view-as-note=""
         >
           {VIEW_AS_NOT_APPLIED}
@@ -217,9 +217,7 @@ export function InstanceSelector({
 }
 
 function MenuLabel({ children }: { children: ReactNode }) {
-  return (
-    <p className="px-2 pb-1 pt-1 text-[11.5px] font-medium text-muted-foreground">{children}</p>
-  )
+  return <p className="px-2 pb-1 pt-1 text-label font-medium text-muted-foreground">{children}</p>
 }
 
 /** `acme.eu.astrale.ai` → `eu`: what tells two instances apart besides their names. */
@@ -255,7 +253,7 @@ function InstanceChoices({
   const { data, isError, refetch } = useInstances()
   if (isError)
     return (
-      <p className="px-2 py-1.5 text-[12.5px] text-muted-foreground">
+      <p className="px-2 py-1.5 text-body text-muted-foreground">
         The CLI listed no instance.{' '}
         <button type="button" className="underline" onClick={() => void refetch()}>
           Try again
@@ -272,7 +270,7 @@ function InstanceChoices({
     )
   if (data.instances.length === 0)
     return (
-      <p className="px-2 py-1.5 text-[12.5px] text-muted-foreground">
+      <p className="px-2 py-1.5 text-body text-muted-foreground">
         No instance yet. Add one with <span className="font-mono">astrale instance</span>.
       </p>
     )
@@ -284,9 +282,7 @@ function InstanceChoices({
   return (
     <div className="max-h-80 overflow-y-auto" role="group" aria-label="Instances">
       {open.length === 0 && (
-        <p className="px-2 py-1.5 text-[12.5px] text-muted-foreground">
-          No instance you hold root on.
-        </p>
+        <p className="px-2 py-1.5 text-body text-muted-foreground">No instance you hold root on.</p>
       )}
       {open.map((instance) => (
         <MenuChoice
@@ -313,16 +309,16 @@ function InstanceChoices({
                 tabIndex={-1}
                 data-instance={instance.name}
                 data-root={instance.root?.status ?? 'unknown'}
-                className="flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-muted-foreground/80"
+                className="flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-body text-muted-foreground/80"
               >
                 <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 <span className="min-w-0 truncate">{instance.name}</span>
-                <span className="ml-auto shrink-0 text-[12px]">{region(instance)}</span>
+                <span className="ml-auto shrink-0 text-label">{region(instance)}</span>
               </div>
             </TooltipTrigger>
             <TooltipContent side="left" className="max-w-64" data-root-reason={instance.name}>
               {why}
-              {fix && <span className="mt-1 block font-mono text-[11.5px] opacity-80">{fix}</span>}
+              {fix && <span className="mt-1 block font-mono text-label opacity-80">{fix}</span>}
             </TooltipContent>
           </Tooltip>
         )

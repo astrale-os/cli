@@ -1,6 +1,6 @@
 /**
  * One lens's arrangement of one canvas, kept in that canvas's layout record under the lens:
- * a Domain's record (by Domain id), the Kernel's, or the Workspace map's (`WORKSPACE_MAP_ID`).
+ * a Domain's record (by Domain id), the Kernel's, or the Project map's (`PROJECT_MAP_ID`).
  * What the reader placed, which modules they shut and which folds they opened are remembered
  * across reloads and restarts, in every browser that reads the record, and no lens shares
  * another's; so is how the lens draws each other Domain. Auto-arrange forgets the placements
@@ -13,7 +13,7 @@
  * a module both stand.
  */
 
-import type { DomainShare, LayoutState, NodePosition } from '@shared/contracts/workspace'
+import type { DomainShare, LayoutState, NodePosition } from '@shared/contracts/project'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
@@ -70,7 +70,7 @@ const WRITE = {
   opened: api.changeLensOpened,
 } as const
 
-/** `recordId` names the layout record: a Domain's id, the Kernel's, or `WORKSPACE_MAP_ID`. */
+/** `recordId` names the layout record: a Domain's id, the Kernel's, or `PROJECT_MAP_ID`. */
 export function useLensPins(recordId: string, lens: string): LensPins {
   const queryClient = useQueryClient()
   const { data, isPending } = useQuery(layoutQueryOptions(recordId))

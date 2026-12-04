@@ -3,19 +3,18 @@
  * Domain (what changed since its published version, then Open Domain).
  */
 
-import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
+import { PROJECT_MAP_ID } from '@shared/contracts/project'
 import { ArrowRight, Layers, Plus, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { useRepository } from '@/lib/hooks'
+import { useFolder } from '@/lib/hooks'
 
 import type { SceneBadge } from '../scene/types'
 import type { DomainFacts, Fact } from './facts'
 
 import { DetailsFold } from '../dependencies/parts'
+import { FolderFacts } from '../folder/folder-facts'
 import { Empty, Fold, Page, Section } from '../inspector/parts'
-import { RepositoryFacts } from '../repository/repository-facts'
-import { repositoryName } from '../repository/words'
 import { AsksSection } from './asks'
 import { draftBadge, draftOf } from './draft'
 import { domainOfOrigin, originOf, valueOf } from './facts'
@@ -45,17 +44,13 @@ export function ProjectPage({
   onReadAgain: (domainIds: readonly string[]) => Promise<unknown>
   onNewDomain: () => void
 }) {
-  const { data: repository } = useRepository()
+  const { data: folder } = useFolder()
   // a cause outside every Domain is the Project's to say; a Domain's own state is its card's
   const asks = asksOf(domains).filter((ask) => ask.key.startsWith('session:'))
   const undrawn = domains.slice(MAP_DOMAIN_BUDGET)
   return (
-    <Page domainId={WORKSPACE_MAP_ID} data-workspace-page="workspace">
-      <PageHeader
-        kicker="Project"
-        icon={<Layers />}
-        name={repository ? repositoryName(repository) : 'Project'}
-      >
+    <Page domainId={PROJECT_MAP_ID} data-project-page="project">
+      <PageHeader kicker="Project" icon={<Layers />} name={folder?.name ?? 'Project'}>
         <Button size="sm" variant="outline" onClick={onNewDomain} data-action="new-domain">
           <Plus />
           New Domain
@@ -65,15 +60,15 @@ export function ProjectPage({
       {project.status === 'error' && (
         <ServerNotice
           message={project.message}
-          what="the Project's sources"
+          what="the Project’s sources"
           onRetry={onRereadProject}
         />
       )}
       {asks.length > 0 && <AsksSection asks={asks} onSelect={onSelect} onReadAgain={onReadAgain} />}
 
-      {repository && (
-        <Section label="Folder" kind={WORKSPACE_SECTIONS.folder} data-workspace-section="folder">
-          <RepositoryFacts repository={repository} />
+      {folder && (
+        <Section label="Folder" kind={WORKSPACE_SECTIONS.folder} data-project-section="folder">
+          <FolderFacts folder={folder} />
         </Section>
       )}
 
@@ -101,7 +96,7 @@ export function ProjectPage({
       )}
 
       <RegistrySection
-        workspaceOrigins={new Set(domains.map(originOf))}
+        projectOrigins={new Set(domains.map(originOf))}
         onOpenPublished={onOpenPublished}
       />
     </Page>
@@ -127,7 +122,7 @@ export function DraftPage({
   return (
     <Page
       domainId={id}
-      data-workspace-page="domain"
+      data-project-page="domain"
       data-domain-name={domainName(origin)}
       data-draft={draft.kind}
     >
@@ -152,23 +147,23 @@ export function DraftPage({
               : `${capital(counted(draft.rows.length, 'change'))} since ${draft.published}`
           }
           kind={WORKSPACE_SECTIONS.changes}
-          data-workspace-section="changes"
+          data-project-section="changes"
         >
           <DraftChanges domainId={id} draft={draft} />
         </Section>
       ) : draft.kind === 'same' ? (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           Nothing changed since{' '}
           <span className="font-medium text-foreground">{draft.published}</span>
         </p>
       ) : (
         badge && (
           <div className="space-y-2">
-            <StateWord badge={badge} className="text-[13px]" />
+            <StateWord badge={badge} className="text-body" />
             {/* what keeps it from being read is the author's to mend; why the Studio could not
                 tell is raw text, folded */}
             {draft.kind === 'blocked' && badge.title && (
-              <p className="line-clamp-4 text-[12.5px] leading-relaxed text-muted-foreground">
+              <p className="line-clamp-4 text-body leading-relaxed text-muted-foreground">
                 {badge.title}
               </p>
             )}
@@ -176,7 +171,7 @@ export function DraftPage({
               <DetailsFold>
                 <p
                   data-draft-detail
-                  className="text-[12.5px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]"
+                  className="text-body leading-relaxed text-muted-foreground [overflow-wrap:anywhere]"
                 >
                   {badge.title}
                 </p>
@@ -221,14 +216,14 @@ export function OutsidePage({
     valueOf(domain.local)?.dependencies.some((dependency) => dependency.origin === origin),
   )
   return (
-    <Page domainId={WORKSPACE_MAP_ID} data-workspace-page="origin">
+    <Page domainId={PROJECT_MAP_ID} data-project-page="origin">
       <PageHeader
         kicker="Outside this Project"
         icon={<DomainGlyph origin={origin} outside />}
         name={domainName(origin)}
         {...(version ? { sublabel: version } : {})}
       >
-        {state && <StateWord badge={state} className="text-[13px]" />}
+        {state && <StateWord badge={state} className="text-body" />}
       </PageHeader>
       <Section label="Used by" kind={WORKSPACE_SECTIONS.domains} count={users.length}>
         {users.length === 0 ? (
@@ -302,12 +297,12 @@ export function DependencyLinePage({
     { origin, id: target ? domainNodeId(target.summary.id) : originNodeId(origin) },
   ]
   return (
-    <Page domainId={domain.summary.id} data-workspace-page="dependency">
+    <Page domainId={domain.summary.id} data-project-page="dependency">
       <PageHeader kicker="Dependency" name={`${domainName(home)} uses ${domainName(origin)}`} />
       {judged && verdict.breaks && (
         <div className="space-y-1.5">
           <StateWord badge={{ label: 'breaks', tone: 'warning', dot: true }} />
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          <p className="text-body leading-relaxed text-muted-foreground">
             A newer {domainName(origin)} no longer gives {domainName(home)} what it uses.
           </p>
         </div>

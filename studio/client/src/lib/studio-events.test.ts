@@ -6,31 +6,31 @@ import { type StudioEventEffect, studioEventEffects } from './studio-events'
 
 const RECONNECT: StudioEventEffect[] = [
   { type: 'invalidate-project' },
+  { type: 'invalidate-folder' },
   { type: 'invalidate-agent' },
   { type: 'invalidate-agent-history' },
   { type: 'invalidate-chats' },
   { type: 'invalidate-installs' },
 ]
 
-test('each event invalidates its own scope: domain, workspace, chats, or all on reconnect', () => {
-  // the repository once, however many Domains
+test('each event invalidates its own scope: a domain, the Project, chats, or all on reconnect', () => {
   expect(studioEventEffects({ type: 'hello', domains: ['billing', 'support'] })).toEqual([
     { type: 'invalidate-domain', domainId: 'billing' },
     { type: 'invalidate-domain', domainId: 'support' },
-    { type: 'invalidate-repository' },
     ...RECONNECT,
   ])
   expect(studioEventEffects({ type: 'hello', domains: [] })).toEqual(RECONNECT)
   expect(
     studioEventEffects({ type: 'schema-diff', domainId: 'billing', renderFingerprint: 'r2' }),
-  ).toEqual([{ type: 'invalidate-domain', domainId: 'billing' }, { type: 'invalidate-workspace' }])
-  expect(studioEventEffects({ type: 'workspace', domains: ['billing'] })).toEqual([
-    { type: 'invalidate-workspace' },
+  ).toEqual([
+    { type: 'invalidate-domain', domainId: 'billing' },
+    { type: 'invalidate-project-domains' },
   ])
-  // the server says when the Project read or the repository holds a new answer; nothing else
-  // asks them again
+  expect(studioEventEffects({ type: 'project-domains', domains: ['billing'] })).toEqual([
+    { type: 'invalidate-project-domains' },
+  ])
+  // the server says when the Project read holds a new answer; nothing else asks it again
   expect(studioEventEffects({ type: 'project' })).toEqual([{ type: 'invalidate-project' }])
-  expect(studioEventEffects({ type: 'repository' })).toEqual([{ type: 'invalidate-repository' }])
   // another folder is read: nothing on the page belongs to it, so the page starts again
   expect(studioEventEffects({ type: 'folder', root: '/work/desk' })).toEqual([{ type: 'reopen' }])
   expect(studioEventEffects({ type: 'comments', domainId: 'billing' })).toEqual([

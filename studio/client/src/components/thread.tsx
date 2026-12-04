@@ -1,4 +1,4 @@
-import type { AnchorRef, Comment, ThreadEntry } from '@shared/contracts/workspace'
+import type { AnchorRef, Comment, ThreadEntry } from '@shared/contracts/project'
 
 import { Check, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -58,7 +58,7 @@ function Avatar({ role, name }: { role: ThreadEntry['role']; name: string }) {
   return (
     <span
       className={cn(
-        'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold',
+        'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-meta font-semibold',
         agent ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
       )}
     >
@@ -106,7 +106,7 @@ function ChoiceOptions({
           type="button"
           disabled={reply.isPending}
           onClick={() => pick(option)}
-          className="rounded-full border px-2.5 py-1 text-[12px] font-medium transition-colors hover:border-primary hover:bg-primary/10 disabled:opacity-50"
+          className="rounded-full border px-2.5 py-1 text-label font-medium transition-colors hover:border-primary hover:bg-primary/10 disabled:opacity-50"
         >
           {option}
         </button>
@@ -125,7 +125,7 @@ function ChoiceOptions({
               }
             }}
             placeholder="Your answer…"
-            className="h-7 w-36 rounded-md border bg-card px-2 text-[12px] outline-none focus:border-ring"
+            className="h-7 w-36 rounded-md border bg-card px-2 text-label outline-none focus:border-ring"
           />
           <Button size="xs" disabled={!other.trim() || reply.isPending} onClick={() => pick(other)}>
             Send
@@ -135,7 +135,7 @@ function ChoiceOptions({
         <button
           type="button"
           onClick={() => setShowOther(true)}
-          className="rounded-full px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:text-foreground"
+          className="rounded-full px-2 py-1 text-label text-muted-foreground transition-colors hover:text-foreground"
         >
           Other…
         </button>
@@ -162,14 +162,14 @@ function Entries({ domainId, comment }: { domainId: string; comment: Comment }) 
             <Avatar role={entry.role} name={name} />
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
-                <span className="text-[13px] font-medium">{name}</span>
+                <span className="text-body font-medium">{name}</span>
                 {index === 0 && (
-                  <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+                  <span className="ml-auto shrink-0 text-meta text-muted-foreground">
                     {relativeTime(comment.createdAt)}
                   </span>
                 )}
               </div>
-              <div className="text-[13px] leading-snug">
+              <div className="text-body leading-snug">
                 <Markdown text={entry.text} />
               </div>
               {entry.type === 'choice' &&
@@ -231,7 +231,7 @@ export function ThreadView({ domainId, comment }: { domainId: string; comment: C
             <Textarea
               // biome-ignore lint/a11y/noAutofocus: opened by an explicit Reply click
               autoFocus
-              className="min-h-16 text-[13px]"
+              className="min-h-16 text-body"
               placeholder="Reply…"
               value={text}
               onChange={(event) => setText(event.target.value)}
@@ -344,7 +344,7 @@ export function NewComment({
       <Textarea
         // biome-ignore lint/a11y/noAutofocus: the composer IS the point of this popover
         autoFocus={autoFocus}
-        className="min-h-16 text-[13px]"
+        className="min-h-16 text-body"
         placeholder="Note for the agent…"
         value={text}
         onChange={(event) => setText(event.target.value)}

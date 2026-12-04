@@ -12,9 +12,9 @@
  * the arrangement an earlier Studio made on one canvas for every Class, which that Studio
  * still reads.
  */
-import type { DomainShare, LayoutState, NodePosition } from '../../shared/contracts/workspace'
+import type { DomainShare, LayoutState, NodePosition } from '../../shared/contracts/project'
 
-import { DOMAIN_SHARES, LAYOUT_LIMITS } from '../../shared/contracts/workspace'
+import { DOMAIN_SHARES, LAYOUT_LIMITS } from '../../shared/contracts/project'
 import { asJsonRecord, refused, type Decoded } from '../json'
 import { changeStateFile, forgetStateFile, stateOf, type Shape, type StateFile } from './state-file'
 

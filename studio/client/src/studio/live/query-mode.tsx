@@ -37,7 +37,7 @@ export function QueryModeSwitch({
           data-live-mode={value}
           onClick={() => onChoose(value)}
           className={cn(
-            'inline-flex h-6 items-center gap-1.5 rounded px-2 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+            'inline-flex h-6 items-center gap-1.5 rounded px-2 text-body font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
             mode === value
               ? 'bg-card text-foreground shadow-sm'
               : 'text-muted-foreground hover:text-foreground',

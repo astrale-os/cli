@@ -201,7 +201,7 @@ export function ChatEffortPicker({ chat, harness }: { chat?: ChatInfo; harness?:
                 total={levels.length}
                 className={current ? 'text-foreground' : 'text-muted-foreground'}
               />
-              <span className="min-w-0 flex-1 truncate text-[13px]">{option.label}</span>
+              <span className="min-w-0 flex-1 truncate text-body">{option.label}</span>
               <Check className={cn('h-3 w-3 shrink-0', current ? 'opacity-100' : 'opacity-0')} />
             </button>
           )

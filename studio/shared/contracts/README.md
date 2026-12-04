@@ -3,7 +3,7 @@
 Client and server import each definition from its one semantic owner:
 
 - `schema.ts` owns the render IR and all schema/anatomy introspection results.
-- `workspace.ts` owns persisted and workspace-facing state, including the sole
+- `project.ts` owns persisted and Project-facing state, including the sole
   `LayoutState` definition.
 - `agent.ts` owns the harness-neutral agent protocol and harness configuration.
 - `runtime.ts` owns Studio runtime configuration, SSE events, and CLI staleness.

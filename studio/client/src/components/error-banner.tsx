@@ -37,7 +37,7 @@ export function ErrorBanner({
   return (
     <>
       <div
-        className="flex h-9 shrink-0 items-center gap-2 border-b border-warning/30 bg-warning/10 px-4 text-sm text-warning"
+        className="flex h-9 shrink-0 items-center gap-2 border-b border-warning/30 bg-warning/10 px-4 text-name text-warning"
         data-testid="error-banner"
       >
         <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -50,7 +50,7 @@ export function ErrorBanner({
           {items[0]}
         </button>
         {items.length > 1 && (
-          <span className="shrink-0 rounded-full border border-warning/40 px-1.5 text-[11px] leading-5">
+          <span className="shrink-0 rounded-full border border-warning/40 px-1.5 text-meta leading-5">
             +{items.length - 1}
           </span>
         )}
@@ -81,7 +81,7 @@ export function ErrorBanner({
               <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
               {title}
               {items.length > 1 && (
-                <span className="text-xs font-normal text-muted-foreground">
+                <span className="text-label font-normal text-muted-foreground">
                   {items.length} messages
                 </span>
               )}
@@ -94,7 +94,7 @@ export function ErrorBanner({
             {items.map((message, index) => (
               <p
                 key={index}
-                className="whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2.5 font-mono text-xs leading-relaxed text-foreground"
+                className="whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2.5 font-mono text-label leading-relaxed text-foreground"
               >
                 {message}
               </p>

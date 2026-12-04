@@ -8,7 +8,7 @@ import type { ChatInfo, ChatList, UnreadableChatFile } from '../shared/contracts
 import {
   chatAction,
   chatInfo,
-  dockWorkspacePanel,
+  dockWorkPanel,
   expect,
   openChats,
   stubAgent,
@@ -36,7 +36,7 @@ test('a tab is dragged, stepped with the keyboard and renamed, and the server ke
     const list = (await (await request.get('/api/agent/chats')).json()) as ChatList
     return list.chats.filter((chat) => titles.includes(chat.title) || chat.title === 'Renamed')
   }
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   const chats = await openChats(request, titles)
   try {
     await page.goto('/')
@@ -87,7 +87,7 @@ test('closing a chat never re-colours the others', async ({ page, request }) => 
       .locator('svg')
       .first()
       .evaluate((mark) => getComputedStyle(mark).color)
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   const chats = await openChats(request, ['Tone orders', 'Tone billing', 'Tone search'])
   try {
     await page.goto('/')
@@ -115,7 +115,7 @@ test('the tab column runs the panel height and resizes; along the top, titles on
   page,
   request,
 }) => {
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   const chats = await openChats(request, ['Layout orders', 'Layout billing'])
   try {
     await page.goto('/')
@@ -161,7 +161,7 @@ test('the tab column runs the panel height and resizes; along the top, titles on
 })
 
 test('a new tab keeps the current tab model, effort and speed', async ({ page, request }) => {
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   const chats = await openChats(request, ['Tuned tab'])
   const source = chats.opened[0]!
   await request.post('/api/agent/chats', {
@@ -199,7 +199,7 @@ test('the composer carries a draft per chat, not one draft across them', async (
   await stubAgent(page, {
     chats: [chatInfo('chat-orders', 'Orders'), chatInfo('chat-billing', 'Billing')],
   })
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   await page.goto('/')
 
   const field = page.locator('[data-agent-composer]')
@@ -238,7 +238,7 @@ test('the tabs say which of their files the server cannot read whole, why and wh
       ? route.fulfill({ json: { chats, activeId: 'chat-orders', unreadable } satisfies ChatList })
       : route.fallback(),
   )
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   await page.goto('/')
 
   await expect(tab(page, 'Orders')).toBeVisible()

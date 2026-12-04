@@ -13,7 +13,7 @@ import { publishedDomainId } from '../shared/contracts/versions'
 
 export const REGISTRY_DIR = join(import.meta.dirname, '..', 'test-results', 'registry')
 
-/** The origin the fixture's Crm depends on and the Workspace does not hold. */
+/** The origin the fixture's Crm depends on and the Project does not hold. */
 export const PAYMENTS = 'payments.studio-demo.astrale.ai'
 
 /**

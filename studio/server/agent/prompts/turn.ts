@@ -1,6 +1,6 @@
 import type { NewDomainContext } from '../../../shared/contracts/agent'
+import type { Comment, ContextItem, DocMeta } from '../../../shared/contracts/project'
 import type { SchemaIR, SchemaOverlay, SchemaRevision } from '../../../shared/contracts/schema'
-import type { Comment, ContextItem, DocMeta } from '../../../shared/contracts/workspace'
 
 import { buildCopyMarkdown, buildMachineStateBlock } from '../../handoff/copy'
 import { resolveThreadAnchors } from './anchors'

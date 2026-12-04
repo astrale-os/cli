@@ -6,8 +6,8 @@ import type {
   AgentEffort,
   ChatAttachment,
 } from '../../../shared/contracts/agent'
+import type { Comment } from '../../../shared/contracts/project'
 import type { StudioSettings } from '../../../shared/contracts/runtime'
-import type { Comment } from '../../../shared/contracts/workspace'
 import type { Notify } from '../../api/http'
 import type { DomainHandle } from '../../domain/registry'
 import type { Bridge } from '../bridge/grant'

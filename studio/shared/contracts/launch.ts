@@ -18,8 +18,12 @@
  * `ready`, whoever asked; `POST /api/launch/close` answers the close disposition and holds new work
  * off; the page names its first screen (`STUDIO_SCREEN_ATTRIBUTE`); a View preview comes from one of
  * `studioViewOrigins()` alone.
+ *
+ * 4: the Project's routes are `/api/project/…`: its Domains are `GET /api/project/domains`, a folder
+ * is opened by `POST /api/project/open`, and `recent` and `pick` moved with it. The
+ * `/api/workspace/…` routes are gone.
  */
-export const STUDIO_CONTRACT = 3
+export const STUDIO_CONTRACT = 4
 
 /**
  * Contract 1's environment variable for the token. Refused under contract 2: a launch that finds
@@ -201,7 +205,7 @@ export interface StudioRendered extends LaunchEventBase {
 /**
  * The Studio has another Project open: `workspace` is its folder, as `/api/launch` answers it as
  * `project` from now on. Said after `ready` for every Project the Studio opens, whoever asked: the
- * page's folder menu, its Projects home, or the app (`POST /api/workspace/open`). The Project
+ * page's folder menu, its Projects home, or the app (`POST /api/project/open`). The Project
  * opened at launch is `ready`'s `workspace`. The app's title, its reveal in the file manager and
  * the folder it relaunches follow this event, never a guess of its own.
  */

@@ -33,7 +33,7 @@ export function DependencyBar({
         role="status"
         data-testid="dependency-bar"
         data-dependency-view={view.kind}
-        className="flex h-8 shrink-0 items-center gap-3 border-b bg-background px-4 text-[13px]"
+        className="flex h-8 shrink-0 items-center gap-3 border-b bg-background px-4 text-body"
       >
         {installing ? (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
@@ -83,7 +83,7 @@ function failureOf(view: Exclude<DependencyView, { kind: 'ready' }>): InstallFai
 function BarDetails({ view }: { view: Exclude<DependencyView, { kind: 'ready' }> }) {
   const failure = failureOf(view)
   return (
-    <div className="space-y-3 text-[13px]">
+    <div className="space-y-3 text-body">
       {failure && <p className="text-destructive">{failure.message}</p>}
       {view.kind === 'installing' && <InstallOutput lines={view.run.output} />}
       {failure && <InstallOutput lines={failure.output.split('\n').filter(Boolean)} />}

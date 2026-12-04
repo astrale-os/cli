@@ -8,8 +8,8 @@
  * says its Views as its Schema declares them, and nothing of their code.
  */
 
+import type { InstanceInfo } from '@shared/contracts/project'
 import type { DomainAnatomy, StudioSchemaBundle, ViewReach } from '@shared/contracts/schema'
-import type { InstanceInfo } from '@shared/contracts/workspace'
 
 import { type NoCode, noCodeOf } from '@shared/contracts/source'
 import { type IrClassRef, parseClassRefKey } from '@shared/schema/identity'

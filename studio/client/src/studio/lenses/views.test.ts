@@ -1,5 +1,5 @@
+import type { InstanceInfo } from '@shared/contracts/project'
 import type { DomainAnatomy, ViewInfo, ViewReachRead } from '@shared/contracts/schema'
-import type { InstanceInfo } from '@shared/contracts/workspace'
 
 import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'

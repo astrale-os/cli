@@ -1,4 +1,4 @@
-import type { InstanceDomains, InstancesState } from '@shared/contracts/workspace'
+import type { InstanceDomains, InstancesState } from '@shared/contracts/project'
 
 import { expect, test } from './test'
 

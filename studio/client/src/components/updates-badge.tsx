@@ -45,7 +45,7 @@ export function DomainPackageUpdates({ domainId, origin }: { domainId: string; o
       <PopoverContent align="start" side="right" className="w-80 space-y-3 p-3">
         <div>
           <div className="section-label">Astrale packages</div>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          <p className="mt-1 text-label leading-5 text-muted-foreground">
             {origin} has {outdated.length} package update{outdated.length === 1 ? '' : 's'}{' '}
             available.
           </p>
@@ -53,7 +53,7 @@ export function DomainPackageUpdates({ domainId, origin }: { domainId: string; o
 
         <div className="space-y-1.5 rounded-md border border-warning/20 bg-warning/[0.04] p-2">
           {outdated.map((item) => (
-            <div key={item.pkg} className="flex items-baseline justify-between gap-3 text-[11px]">
+            <div key={item.pkg} className="flex items-baseline justify-between gap-3 text-meta">
               <span className="min-w-0 truncate font-mono text-foreground">{item.pkg}</span>
               <span className="shrink-0 font-mono text-muted-foreground">
                 {item.current} → {item.latest}
@@ -70,7 +70,7 @@ export function DomainPackageUpdates({ domainId, origin }: { domainId: string; o
         >
           Prepare update with agent
         </Button>
-        <p className="text-[11px] leading-4 text-muted-foreground">
+        <p className="text-meta leading-4 text-muted-foreground">
           Opens a new agent chat with an unsent request. You can review or edit it before sending.
         </p>
       </PopoverContent>
@@ -116,11 +116,11 @@ export function UpdatesBadge({ domainId, domainPath }: { domainId: string; domai
       <PopoverContent align="end" side="bottom" className="w-80 space-y-3 p-3">
         <div>
           <div className="section-label">Studio update</div>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          <p className="mt-1 text-label leading-5 text-muted-foreground">
             Stop Studio before updating its CLI or installed skills.
           </p>
         </div>
-        <code className="block overflow-x-auto whitespace-nowrap rounded-md border bg-muted/40 p-2 font-mono text-[11px] text-foreground">
+        <code className="block overflow-x-auto whitespace-nowrap rounded-md border bg-muted/40 p-2 font-mono text-meta text-foreground">
           {command}
         </code>
         <Button size="sm" className="w-full" onClick={() => void copy()}>
@@ -135,7 +135,7 @@ function packageUpdatePrompt(origin: string, report: StaleReport): string {
   const packages = report.sdk.outdated
     .map((item) => `- ${item.pkg}: ${item.current} → ${item.latest}`)
     .join('\n')
-  return `Update the Astrale packages for the ${origin} domain to these exact versions:\n${packages}\n\nInstall the updated dependencies, make any required migrations, and run the domain's checks. Do not change unrelated packages.`
+  return `Update the Astrale packages for the ${origin} domain to these exact versions:\n${packages}\n\nInstall the updated dependencies, make any required migrations, and run the domain’s checks. Do not change unrelated packages.`
 }
 
 function packageUpdateSummary(report: StaleReport): string {

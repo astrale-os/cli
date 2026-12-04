@@ -48,7 +48,7 @@ function sourcesChangedBy(event: StudioEvent): string | 'all' | undefined {
     case 'anatomy-diff':
     case 'datasets':
       return event.domainId
-    case 'workspace':
+    case 'project-domains':
     case 'folder':
       return 'all'
     default:

@@ -1805,7 +1805,7 @@ export function SceneCanvas({
             </ZoomButton>
             <span
               ref={zoomLabelRef}
-              className="w-10 text-center text-[11px] tabular-nums text-muted-foreground"
+              className="w-10 text-center text-meta tabular-nums text-muted-foreground"
             >
               100%
             </span>
@@ -1960,7 +1960,7 @@ function JunctionMenu({
                 key={id}
                 type="button"
                 className={cn(
-                  'rounded-full px-2 py-0.5 text-[11px] font-medium',
+                  'rounded-full px-2 py-0.5 text-meta font-medium',
                   origin
                     ? 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
                     : 'bg-schema-node/10 text-schema-node hover:bg-schema-node/20',
@@ -1987,9 +1987,9 @@ function JunctionMenu({
               {...(link.anchor ? anchorData(link.anchor, linkName(link)) : {})}
               onClick={() => onSelect(link.opens ?? link.id)}
             >
-              <span className="text-[12.5px] font-medium">{linkName(link)}</span>
+              <span className="text-body font-medium">{linkName(link)}</span>
               {end.role && (
-                <span className="ml-auto text-[11px] text-muted-foreground">{end.role}</span>
+                <span className="ml-auto text-meta text-muted-foreground">{end.role}</span>
               )}
             </button>
           )

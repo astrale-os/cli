@@ -63,7 +63,7 @@ function readAgain(ids: Iterable<string>): void {
         console.error(`  ✗ ${id}: ${error instanceof Error ? error.message : String(error)}`)
       })
   }
-  broadcast({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
+  broadcast({ type: 'project-domains', domains: allDomains().map((domain) => domain.id) })
 }
 
 /** The registered Domains installed from `root`. */
@@ -77,7 +77,7 @@ const studioInstallHooks: InstallerHooks = {
   output: (root, lines) => broadcast({ type: 'install-output', root, lines }),
   started: (root) => {
     clearInstallFailure(root)
-    broadcast({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
+    broadcast({ type: 'project-domains', domains: allDomains().map((domain) => domain.id) })
   },
   async ended(run, failure) {
     const ids = new Set([...run.domainIds, ...domainsAt(run.root)])

@@ -123,7 +123,7 @@ export interface InstallRun {
   failure?: InstallFailure
 }
 
-/** What `POST /api/workspace/install` answers: the runs it started or joined, and what it left. */
+/** What `POST /api/project/install` answers: the runs it started or joined, and what it left. */
 export interface InstallStart {
   runs: readonly InstallRun[]
   /** Domains not installed, each with why (`ok`, `no-lockfile`, unknown). */
