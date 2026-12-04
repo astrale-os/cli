@@ -5,7 +5,7 @@
  * counted, never relayed, so nothing the platform did not compose for a caller reaches one.
  */
 
-export type MarkTone = 'step' | 'warning' | 'refusal'
+type MarkTone = 'step' | 'warning' | 'refusal'
 
 export interface MarkedLine {
   tone: MarkTone

@@ -5,10 +5,10 @@
  */
 import type { RemoteFailure } from '../../../shared/contracts/versions'
 
-export type FailureStatus = RemoteFailure['status']
+type FailureStatus = RemoteFailure['status']
 
 /** One refusal the CLI composed for its caller. */
-export interface CliRefusal {
+interface CliRefusal {
   code: string
   message: string
   details?: Record<string, unknown>

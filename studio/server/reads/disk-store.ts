@@ -114,7 +114,7 @@ export function createDiskStore(options: {
 }
 
 /** One kind of fact on a store, as JSON, the most recently used ones also held decoded. */
-export interface Shelf<V> {
+interface Shelf<V> {
   get(key: string): Promise<V | undefined>
   put(key: string, value: V): Promise<void>
 }

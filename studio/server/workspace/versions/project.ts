@@ -41,7 +41,7 @@ import { carriersOf, relationOf } from './relation'
  * How long local facts, and the status of the repository holding them, stand before a read has
  * them read again.
  */
-export const LOCAL_FRESH_MS = 5_000
+const LOCAL_FRESH_MS = 5_000
 
 export interface ProjectReader {
   /** What is held now of every workspace Domain; whatever is missing or stale is read meanwhile. */

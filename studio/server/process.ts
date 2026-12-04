@@ -138,7 +138,7 @@ export interface CapturedProcess {
 }
 
 /** How many children run at once, Studio-wide, and how many may wait for a slot. */
-export const CHILD_LIMITS = { running: 6, waiting: 64 } as const
+const CHILD_LIMITS = { running: 6, waiting: 64 } as const
 
 export type ChildRunner = (
   command: readonly string[],

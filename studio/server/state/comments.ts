@@ -54,7 +54,7 @@ const optional =
 const ANCHOR_KINDS: readonly string[] = ['schema', 'section', 'file']
 
 /** An anchor as it is written, or why not. */
-export function anchorRefOf(value: unknown): Decoded<AnchorRef> {
+function anchorRefOf(value: unknown): Decoded<AnchorRef> {
   const record = asJsonRecord(value)
   if (!record) return refused('an anchor is an object')
   const { ref, kind, file, startLine, endLine, label } = record

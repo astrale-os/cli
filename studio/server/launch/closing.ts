@@ -15,7 +15,6 @@ import {
 export const CLOSING = 'The app is closing this Studio: nothing new starts here now.'
 
 let heldUntil = 0
-let clock: () => number = Date.now
 
 /**
  * The close disposition, for the work under way now: granted when there is none or the app said
@@ -23,7 +22,7 @@ let clock: () => number = Date.now
  */
 export function askClose(work: StudioWork[], interrupt: boolean): StudioClose {
   if (work.length > 0 && !interrupt) return { closing: false, work }
-  heldUntil = clock() + STUDIO_CLOSE_HOLD_MS
+  heldUntil = Date.now() + STUDIO_CLOSE_HOLD_MS
   return { closing: true, work }
 }
 
@@ -34,10 +33,5 @@ export function takeBackClose(): void {
 
 /** Why new work may not start now, or undefined when it may. */
 export function closingRefusal(): string | undefined {
-  return clock() < heldUntil ? CLOSING : undefined
-}
-
-/** Tests: the clock the hold is read on. */
-export function setCloseClock(next: () => number = Date.now): void {
-  clock = next
+  return Date.now() < heldUntil ? CLOSING : undefined
 }

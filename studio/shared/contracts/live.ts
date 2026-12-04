@@ -28,11 +28,6 @@ export interface LiveCall {
 
 export type LiveAnswer = { ok: true; value: unknown } | { ok: false; error: string }
 
-export interface LiveReadRequest {
-  instance: string
-  calls: LiveCall[]
-}
-
 /** What a Domain's Query read on the instance, drawn as a dataset draws its Nodes and Edges. */
 export interface LiveGraph {
   /** each Node under its id; its Class by name at home, by Key elsewhere; its values by Key */
@@ -58,10 +53,3 @@ export type LiveQueryFailure = 'refused' | 'undeclared' | 'input' | 'build' | 'd
 export type LiveQueryResult =
   | { ok: true; graph: LiveGraph }
   | { ok: false; kind: LiveQueryFailure; error: string }
-
-/** A Domain's Query, by its declared id, run on `instance` with `input`. */
-export interface LiveQueryRequest {
-  instance: string
-  query: string
-  input?: unknown
-}

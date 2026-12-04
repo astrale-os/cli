@@ -181,7 +181,7 @@ function coalesced<T>(read: (key: string) => Promise<T>): (key: string) => Promi
 /** How long a read of the repository stands before a reader has it read again. */
 export const REPOSITORY_FRESH_MS = 5_000
 
-export interface RepositoryReader {
+interface RepositoryReader {
   /** The folder's repository: what was last read of it, or, the first time, a read. */
   read(root: string): Promise<WorkspaceRepository>
   /** Files may have changed: what is held is read again now, and a reader waits for that read. */

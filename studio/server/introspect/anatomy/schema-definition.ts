@@ -5,7 +5,7 @@ import { addSource, listSourceFiles, literalString, makeProject } from './source
 
 // Canonical schema source discovery.
 
-export interface SchemaDefinitionLocation {
+interface SchemaDefinitionLocation {
   origin: string
   file: string
   line: number

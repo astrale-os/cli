@@ -20,7 +20,7 @@ import { asJsonRecord, asString, parseJson } from '../../json'
 import { commitOf, type GitTree } from '../git'
 
 /** What the sources are now: the version Publish would give them and their Schema revision. */
-export type DomainSources = Pick<
+type DomainSources = Pick<
   DomainLocal,
   'origin' | 'icon' | 'packageName' | 'declared' | 'revision' | 'revisionError' | 'dependencies'
 >
