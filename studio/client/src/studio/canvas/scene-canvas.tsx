@@ -1947,9 +1947,7 @@ function JunctionMenu({
     <Popover open onOpenChange={(open) => !open && onClose()}>
       <PopoverAnchor virtualRef={anchor} />
       <PopoverContent side="bottom" align="center" className="w-72 p-1.5" data-canvas-chrome>
-        <div className="px-2 pb-1 pt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-          One of · {junction.accepts.length}
-        </div>
+        <div className="px-2 pb-1 pt-1 section-label">One of · {junction.accepts.length}</div>
         <div className="flex flex-wrap gap-1 px-2 pb-1.5">
           {junction.accepts.map((id) => {
             const box = boxes.get(id)
@@ -1975,7 +1973,7 @@ function JunctionMenu({
             )
           })}
         </div>
-        <div className="mt-1 border-t px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="mt-1 border-t px-2 pb-1 pt-2 section-label">
           {links.length} {links.length === 1 ? 'link' : 'links'} through it
         </div>
         {links.map((link) => {
@@ -1989,7 +1987,7 @@ function JunctionMenu({
               {...(link.anchor ? anchorData(link.anchor, linkName(link)) : {})}
               onClick={() => onSelect(link.opens ?? link.id)}
             >
-              <span className="font-mono text-[12px]">{linkName(link)}</span>
+              <span className="text-[12.5px] font-medium">{linkName(link)}</span>
               {end.role && (
                 <span className="ml-auto text-[11px] text-muted-foreground">{end.role}</span>
               )}

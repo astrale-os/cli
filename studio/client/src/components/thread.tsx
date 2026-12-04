@@ -58,11 +58,11 @@ function Avatar({ role, name }: { role: ThreadEntry['role']; name: string }) {
   return (
     <span
       className={cn(
-        'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold uppercase',
+        'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold',
         agent ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
       )}
     >
-      {name.trim().charAt(0) || '?'}
+      {name.trim().charAt(0).toUpperCase() || '?'}
     </span>
   )
 }

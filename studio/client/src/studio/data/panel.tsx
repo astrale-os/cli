@@ -167,12 +167,10 @@ export function DataPanel(props: DataPanelProps) {
 function Pick({
   id,
   children,
-  mono = false,
   onSelect,
 }: {
   id: string
   children: ReactNode
-  mono?: boolean
   onSelect: (id: string) => void
 }) {
   return (
@@ -183,10 +181,7 @@ function Pick({
         event.stopPropagation()
         onSelect(id)
       }}
-      className={cn(
-        'inline rounded-sm text-left underline decoration-foreground/20 underline-offset-[3px] transition-colors hover:decoration-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-        mono ? 'font-mono text-[0.92em]' : 'font-medium',
-      )}
+      className="inline rounded-sm text-left font-medium underline decoration-foreground/20 underline-offset-[3px] transition-colors hover:decoration-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
     >
       {children}
     </button>
@@ -461,12 +456,11 @@ function EdgeLines({
                   link={relationshipLinkOf(edge)}
                   domainId={props.domainId}
                   text={sentence.name}
-                  mono
                 />
               </>
             )}
             .{' '}
-            <Pick id={edge.id} mono onSelect={props.onSelect}>
+            <Pick id={edge.id} onSelect={props.onSelect}>
               <span className="text-[11px] text-muted-foreground">Edge {edge.index}</span>
             </Pick>
           </div>
@@ -720,7 +714,7 @@ function EdgePage(props: DataPanelProps & { edge: DataEdge }) {
       >
         <div className="space-y-1">
           <Fact label="Relationship">
-            <ClassName link={relationship} domainId={domainId} mono />
+            <ClassName link={relationship} domainId={domainId} />
           </Fact>
           <Fact label="From">
             <EndPick props={props} path={edge.from} />
@@ -885,13 +879,12 @@ function GatheredPage(props: DataPanelProps & { link: string }) {
         kicker="Edges"
         name={`${first?.name ?? ''} ×${edges.length}`}
         {...(first ? { icon: <ClassGlyph link={relationshipLinkOf(first)} /> } : {})}
-        mono
         domainId={domainId}
         anchor={link}
       >
         <p className="text-[13px] leading-relaxed text-muted-foreground">
           {edges.length} Edges of{' '}
-          {first ? <ClassName link={relationshipLinkOf(first)} domainId={domainId} mono /> : null}
+          {first ? <ClassName link={relationshipLinkOf(first)} domainId={domainId} /> : null}
           {fromClass && (
             <>
               {' '}
@@ -1020,11 +1013,7 @@ function PlaceName({
   return (
     <span data-policy-place={place.site.id} className="whitespace-nowrap">
       {on.kind === 'class' || on.kind === 'relationship' ? (
-        <ClassName
-          link={placeLink(place.site, bundle)}
-          domainId={domainId}
-          mono={on.kind === 'relationship'}
-        />
+        <ClassName link={placeLink(place.site, bundle)} domainId={domainId} />
       ) : on.kind === 'method' ? (
         <CallableName
           target={on.target}

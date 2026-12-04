@@ -69,9 +69,7 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
             <Server className="h-4 w-4" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Installed on
-            </span>
+            <span className="block section-label">Installed on</span>
             <span className="block truncate text-sm font-semibold">{active.name}</span>
           </span>
           {instanceUrl && <OpenLink url={instanceUrl} label={active.name} />}

@@ -67,9 +67,7 @@ export function EnvEditor({ domainId }: { domainId: string }) {
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between px-1">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Environment
-        </span>
+        <span className="section-label">Environment</span>
         {/* dev / prod selector */}
         <div className="flex items-center gap-0.5 rounded-md bg-muted p-0.5">
           {ENVS.map((e) => (

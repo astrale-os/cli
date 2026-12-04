@@ -51,9 +51,7 @@ export function Group({
     <section className="mb-7">
       {label && (
         <div className="mb-2 flex items-baseline justify-between px-0.5">
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            {label}
-          </h2>
+          <h2 className="section-label">{label}</h2>
           {hint != null && <span className="text-xs text-muted-foreground">{hint}</span>}
         </div>
       )}

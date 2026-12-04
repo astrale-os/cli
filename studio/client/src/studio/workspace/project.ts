@@ -35,7 +35,7 @@ import type {
 } from '../scene/types'
 import type { DomainFacts, Fact } from './facts'
 
-import { dependencyBadge, draftBadge, draftOf, publishedOf } from '../project/draft'
+import { dependencyBadge, draftBadge, draftOf } from '../project/draft'
 import { domainIconsOf, domainOfOrigin, originOf, valueOf } from './facts'
 import {
   domainName,
@@ -46,6 +46,7 @@ import {
   statusWords,
   tally,
   tallyLabel,
+  versionWords,
 } from './words'
 
 /** The most Project Domains the map draws; the rest are counted. */
@@ -162,9 +163,8 @@ function domainIcon(origin: string, icons: ReadonlyMap<string, string>): SceneNo
 
 function domainNode(domain: DomainFacts, icons: ReadonlyMap<string, string>): SceneNode {
   const origin = originOf(domain)
-  const draft = draftOf(domain)
-  const badge = draftBadge(draft)
-  const published = publishedOf(draft)
+  const badge = draftBadge(draftOf(domain))
+  const version = versionWords(domain.local, domain.standing)
   return {
     id: domainNodeId(domain.summary.id),
     anchor: `domain.${origin}`,
@@ -172,7 +172,7 @@ function domainNode(domain: DomainFacts, icons: ReadonlyMap<string, string>): Sc
     kind: 'Domain',
     shape: 'card',
     label: domainName(origin),
-    ...(published === undefined ? {} : { sublabel: published }),
+    ...(version === undefined ? {} : { sublabel: version }),
     icon: domainIcon(origin, icons),
     tone: 'node',
     unmarked: true,

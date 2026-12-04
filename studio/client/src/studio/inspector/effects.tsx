@@ -154,7 +154,7 @@ export function Meets({ meets, domainId }: { meets: DeletionMeets; domainId: str
   const names = (
     <Joined
       items={meets.relationships.map((link) => (
-        <ClassName key={link.target} link={link} domainId={domainId} mono glyph={false} />
+        <ClassName key={link.target} link={link} domainId={domainId} glyph={false} />
       ))}
     />
   )
@@ -201,9 +201,9 @@ export function EffectSaid({ effect, domainId }: { effect: EffectRow; domainId: 
             <span key={at}>
               {at > 0 && ', '}
               {typeof name === 'string' ? (
-                <span className="font-mono">{name}</span>
+                <span className="font-medium">{name}</span>
               ) : (
-                <ClassName link={name} domainId={domainId} mono />
+                <ClassName link={name} domainId={domainId} />
               )}
             </span>
           ))}
@@ -369,7 +369,7 @@ function Stated({
       )}
       {stated.name !== undefined && (
         <p data-precondition-name="">
-          Fails as <span className="font-mono text-foreground/90">{stated.name}</span>
+          Fails as <span className="font-medium text-foreground/90">{stated.name}</span>
         </p>
       )}
       {stated.gap !== undefined && <p>Can’t tell: {stated.gap}</p>}

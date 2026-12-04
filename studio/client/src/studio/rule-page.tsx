@@ -113,7 +113,7 @@ function SitePage({
   const sitsOn = (
     <>
       <Fact label={who ? 'Sits on' : 'Declared on'}>
-        <Link target={site.on.target} domainId={bundle.domainId} mono={site.on.kind !== 'class'}>
+        <Link target={site.on.target} domainId={bundle.domainId}>
           {onName(site)}
         </Link>
       </Fact>
@@ -139,7 +139,6 @@ function SitePage({
       <Title
         kicker={who ? `Rule · ${listed(slots)}` : 'Constraint'}
         name={name}
-        mono={!who}
         icon={who && mark ? <RuleMark mark={mark} /> : who ? <ShieldCheck /> : <ConstraintMark />}
         domainId={bundle.domainId}
         anchor={anchor}
@@ -201,7 +200,7 @@ function Names({ names, domainId }: { names: readonly SceneRuleName[]; domainId:
           key={name.id}
           className="min-w-0 max-w-full truncate rounded border border-border/70 bg-muted/40 px-1.5 text-[12px] leading-[20px]"
         >
-          <Link target={name.id} domainId={domainId} mono>
+          <Link target={name.id} domainId={domainId}>
             {name.label}
           </Link>
         </li>
@@ -316,7 +315,7 @@ function KernelDefault({
         <p className="text-[13px] leading-relaxed">
           {site.written === 'false' ? 'It is written false in ' : 'A rule is written in '}
           the declaration of{' '}
-          <Link target={site.on.target} domainId={domainId} mono>
+          <Link target={site.on.target} domainId={domainId}>
             {onName(site)}
           </Link>
           {site.written === 'false' ? '; a Policy there decides instead:' : ':'}
@@ -383,7 +382,7 @@ function Policies({ keys, domainId }: { keys: readonly string[]; domainId: strin
       {keys.map((key, index) => (
         <span key={key}>
           {index > 0 && ', '}
-          <Link target={`policy.${key}`} domainId={domainId} mono>
+          <Link target={`policy.${key}`} domainId={domainId}>
             {key.slice(key.indexOf(':policy.') + ':policy.'.length)}
           </Link>
         </span>
@@ -500,7 +499,7 @@ export function FoldRows({
               {names.length > 0 ? (
                 <Names names={names} domainId={bundle.domainId} />
               ) : (
-                <Link target={row.id} domainId={bundle.domainId} mono>
+                <Link target={row.id} domainId={bundle.domainId}>
                   {row.text}
                 </Link>
               )}

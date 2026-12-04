@@ -121,8 +121,7 @@ function boxObstacles(
     ...arrangement.regions.flatMap((region) => {
       const rect = placement.regions.get(region.id)
       if (!rect) return []
-      // Letter spacing (0.02em) widens the name past its measure.
-      const name = measure(region.group.label, 'regionName') * 1.03
+      const name = measure(region.group.label, 'regionName')
       const width = Math.min(rect.width, REGION_NAME_INSET + name + REGION_NAME_PAD)
       return [{ id: region.id, x: rect.x, y: rect.y, width, height: REGION_HEADER }]
     }),

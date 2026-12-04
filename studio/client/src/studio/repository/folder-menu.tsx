@@ -124,9 +124,7 @@ export function FolderMenu({
 
       {recent.length > 0 && (
         <div className="mt-1 border-t border-border/60 pt-1" data-recent-folders="">
-          <div className="px-2 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Recent
-          </div>
+          <div className="px-2 pb-0.5 pt-1 section-label">Recent</div>
           <ul className="max-h-64 overflow-y-auto">
             {recent.map((folder) => (
               <li key={folder.root}>

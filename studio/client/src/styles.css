@@ -269,6 +269,16 @@
     sans-serif;
 }
 
+/* A section's label (a panel's sections, a menu's headings, a page's kicker): in sentence case
+   like every other word of the Studio, set apart by its size, weight and colour, never by
+   capitals or letter-spacing. */
+@utility section-label {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: var(--weight-semibold);
+  color: var(--color-muted-foreground);
+}
+
 /* Default border colour — in @layer base so any `border-*` utility still wins
    (unlayered rules would beat Tailwind's layered utilities). */
 @layer base {

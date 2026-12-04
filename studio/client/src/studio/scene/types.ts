@@ -380,11 +380,6 @@ export interface SceneRow {
   /** The Domain a comment on the row is filed under, when not the canvas's (`SceneNode`). */
   anchorDomain?: string
   label: string
-  /**
-   * The label is words (what a View reads, a Class's name), set in the interface's face; else it
-   * is code (a Property's or a Method's name), set as code.
-   */
-  words?: true
   /** Right after the label (`SceneNode.nameMark`). */
   nameMark?: SceneEmblem
   /** Read after the label, e.g. the value a Node's Property holds. */

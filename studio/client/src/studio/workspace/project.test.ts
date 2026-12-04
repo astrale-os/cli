@@ -81,11 +81,15 @@ const HASH = /\b[0-9a-f]{7,}\b/
 describe('the Project map', () => {
   const scene = projectWorkspace([adminFacts(), issuesFacts()])
 
-  test('each Project Domain is one card: its name, the version published, one state at most', () => {
+  test('each Project Domain is one card: its name, its local version, one state at most', () => {
     const admin = node(scene, domainNodeId('admin'))
-    // never published: no version to name, and one word that says so
-    expect(admin).toMatchObject({ kind: 'Domain', label: 'Admin', tone: 'node' })
-    expect(admin.sublabel).toBeUndefined()
+    // never published: the version it declares, and one word that says so
+    expect(admin).toMatchObject({
+      kind: 'Domain',
+      label: 'Admin',
+      sublabel: '0.1.0-beta.63',
+      tone: 'node',
+    })
     expect(admin.badges).toEqual([
       { label: 'new', tone: 'node', title: 'Never published', dot: true },
     ])
@@ -93,12 +97,24 @@ describe('the Project map', () => {
     expect(admin.counts).toBeUndefined()
     expect(admin.rows).toBeUndefined()
     const published = projectWorkspace([issuesFacts({ changes: ready(ok(SAME)) })])
-    // a Draft equal to what is published says nothing but that version
+    // a Draft equal to what is published says nothing but its version and the one published
     expect(node(published, domainNodeId('issues'))).toMatchObject({
       label: 'Issues',
-      sublabel: '0.9.1',
+      sublabel: '0.8.8 · published 0.9.1',
     })
     expect(node(published, domainNodeId('issues')).badges).toBeUndefined()
+  })
+
+  test('a card names the version published beside its own only where the two differ', () => {
+    const sublabel = (facts: DomainFacts) =>
+      node(projectWorkspace([facts]), domainNodeId(facts.summary.id)).sublabel
+    const declaring = (declared: string | null): DomainFacts =>
+      issuesFacts({ local: ready({ ...ISSUES_LOCAL, declared }) })
+    expect(sublabel(declaring('0.9.1'))).toBe('0.9.1')
+    expect(sublabel(declaring('0.10.0'))).toBe('0.10.0 · published 0.9.1')
+    expect(sublabel(declaring(null))).toBe('published 0.9.1')
+    // until the registry answers, the local version alone
+    expect(sublabel(issuesFacts({ standing: LOADING }))).toBe('0.8.8')
   })
 
   test('the map shows no hash: revisions and commits are read on a page', () => {
@@ -262,7 +278,7 @@ describe('a Draft on a card', () => {
 
   test('changed: how many things of the Schema changed, since the version published', () => {
     const issues = card(issuesFacts({ changes: ready(ok(CHANGED)) }))
-    expect(issues.sublabel).toBe('0.9.1')
+    expect(issues.sublabel).toBe('0.8.8 · published 0.9.1')
     expect(issues.badges).toEqual([
       {
         label: '1 change',
@@ -284,11 +300,11 @@ describe('a Draft on a card', () => {
     ])
   })
 
-  test('a comparison that gives no answer keeps the version published, and says why on hover', () => {
+  test('a comparison that gives no answer keeps the versions, and says why on hover', () => {
     const issues = card(
       issuesFacts({ changes: ready(failure('failed', 'the platform refuses its sources')) }),
     )
-    expect(issues.sublabel).toBe('0.9.1')
+    expect(issues.sublabel).toBe('0.8.8 · published 0.9.1')
     expect(issues.badges).toEqual([
       {
         label: "can't compare",

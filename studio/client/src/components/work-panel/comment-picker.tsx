@@ -8,6 +8,7 @@ import { anchorLabel, threadsAwaitingAgent } from '@/lib/comments'
 import { useWorkspaceComments } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { domainName } from '@/studio/workspace/words'
 
 import { CHIP } from './documents'
 
@@ -116,8 +117,8 @@ export function CommentPicker() {
           {groups.map(({ domain, threads }) => (
             <section key={domain.id}>
               {groups.length > 1 && (
-                <p className="truncate px-3 pb-0.5 pt-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {domain.origin}
+                <p className="truncate px-3 pb-0.5 pt-1.5 section-label">
+                  {domainName(domain.origin)}
                 </p>
               )}
               {threads.map((thread) => {

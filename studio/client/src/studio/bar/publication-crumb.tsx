@@ -171,9 +171,7 @@ function Dependents({
     )
   return (
     <>
-      <p className="px-2 pt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        Built against {origin}
-      </p>
+      <p className="px-2 pt-1 section-label">Built against {origin}</p>
       {dependents.map(({ local, dependency }) => (
         <Option key={`${local.domainId}:${dependency.alias}`} onPick={() => onOpen(local.domainId)}>
           <span className="text-foreground">

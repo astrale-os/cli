@@ -207,7 +207,7 @@ function IconButton({
 function Header({ kicker, children }: { kicker: string; children: ReactNode }) {
   return (
     <header className="space-y-2.5">
-      <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center gap-2 section-label">
         <ListChecks aria-hidden className="h-3.5 w-3.5 shrink-0" />
         <span className="min-w-0 truncate">{kicker}</span>
       </div>
@@ -736,7 +736,7 @@ function landsOf(change: DeclaredChange, model: DatasetModel, domainId: string):
           cls ? (
             <ClassName key={cls.target} link={classLinkOf(cls)} domainId={domainId} />
           ) : (
-            <span key={change.regions[i]} className="font-mono">
+            <span key={change.regions[i]} className="font-medium">
               {change.regions[i]}
             </span>
           ),

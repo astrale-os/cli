@@ -104,9 +104,7 @@ export function ChatTabs({
         data-chat-tabs="left"
       >
         <div className="flex shrink-0 items-center justify-between px-2.5 pb-1 pt-2">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Chats
-          </span>
+          <span className="section-label">Chats</span>
           <NewChatButton disabled={open.isPending} onClick={() => open.mutate(undefined)} />
         </div>
         <div
@@ -523,13 +521,13 @@ function Tab({
             {!hasHarnessLogo(chat.harness) && (
               <span
                 className={cn(
-                  'text-[9px] font-semibold uppercase',
+                  'text-[9px] font-semibold',
                   tone.mark,
                   // spinning letters read as broken, so those tabs breathe instead
                   busy && 'animate-pulse',
                 )}
               >
-                {harnessLabel.slice(0, 2)}
+                {harnessLabel.slice(0, 2).toUpperCase()}
               </span>
             )}
             {(unread || failed) && (

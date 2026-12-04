@@ -1,0 +1,49 @@
+/**
+ * The Studio's type, as its design decides it: every label in sentence case, never in capitals
+ * nor letter-spaced, and a Schema's names in the interface's face on the canvas, its cards and
+ * its edges alike. Monospace is for code and file paths only.
+ */
+
+import { Glob } from 'bun'
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const CLIENT = join(import.meta.dir, '..')
+
+/** The client's own sources matching `pattern`, its tests aside. */
+const sources = (pattern: string): string[] =>
+  [...new Glob(pattern).scanSync({ cwd: CLIENT })]
+    .filter((path) => !/\.test\.tsx?$|__tests__/.test(path))
+    .sort()
+
+/** Each `path:line` of `paths` whose line matches `pattern`. */
+const offenders = (paths: readonly string[], pattern: RegExp): string[] =>
+  paths.flatMap((path) =>
+    readFileSync(join(CLIENT, path), 'utf8')
+      .split('\n')
+      .flatMap((line, index) => (pattern.test(line) ? [`${path}:${index + 1}`] : [])),
+  )
+
+describe('the Studio’s type', () => {
+  test('no label is set in capitals or letter-spaced: each reads in sentence case', () => {
+    expect(
+      offenders(
+        sources('**/*.{ts,tsx}'),
+        /(?<![\w-])(uppercase|tracking-wide|tracking-wider|tracking-widest|tracking-\[[\d.]+em\])(?![\w-])/,
+      ),
+    ).toEqual([])
+    expect(
+      offenders(sources('**/*.css'), /text-transform:\s*uppercase|letter-spacing:\s*0?\.\d/),
+    ).toEqual([])
+  })
+
+  test('the canvas sets every name of a Schema in the interface’s face, none as code', () => {
+    expect(
+      offenders(
+        [...sources('studio/canvas/**/*.{ts,tsx,css}'), ...sources('studio/lenses/**/*.ts')],
+        /font-mono|monospace/,
+      ),
+    ).toEqual([])
+  })
+})

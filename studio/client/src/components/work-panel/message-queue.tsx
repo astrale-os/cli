@@ -65,12 +65,12 @@ export function MessageQueue({
   const count = queued.length + pending.length
   return (
     <div className="mb-2 rounded-lg border border-dashed bg-muted/40 p-1">
-      <p className="flex items-center gap-1.5 px-1.5 pb-1 pt-0.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+      <p className="flex items-center gap-1.5 px-1.5 pb-1 pt-0.5 section-label">
         <ListOrdered className="h-3 w-3" />
         {count} queued
         {/* an idle chat with a queue means the turn was stopped — say why nothing
             is moving rather than let the strip look stuck */}
-        <span className="font-normal normal-case tracking-normal">
+        <span className="font-normal">
           {running ? '· sent when this turn ends' : '· the agent is stopped'}
         </span>
       </p>

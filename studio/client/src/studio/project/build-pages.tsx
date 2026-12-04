@@ -26,7 +26,7 @@ import {
 } from '../workspace/project'
 import { RegistrySection } from '../workspace/registry'
 import { RetryButton, ServerNotice } from '../workspace/remote'
-import { asksOf, capital, counted, domainName } from '../workspace/words'
+import { asksOf, capital, counted, domainName, versionWords } from '../workspace/words'
 import { draftBadge, draftOf } from './draft'
 import { DraftChanges, StateWord } from './parts'
 import { useProjectView } from './store'
@@ -125,6 +125,7 @@ export function DraftPage({
   const origin = originOf(domain)
   const draft = draftOf(domain)
   const badge = draftBadge(draft)
+  const version = versionWords(domain.local, domain.standing)
   const openPublish = useProjectView((state) => state.openPublish)
   return (
     <Page
@@ -133,7 +134,12 @@ export function DraftPage({
       data-domain-name={domainName(origin)}
       data-draft={draft.kind}
     >
-      <PageHeader kicker="Domain" icon={<DomainGlyph origin={origin} />} name={domainName(origin)}>
+      <PageHeader
+        kicker="Domain"
+        icon={<DomainGlyph origin={origin} />}
+        name={domainName(origin)}
+        {...(version === undefined ? {} : { sublabel: version })}
+      >
         {(draft.kind === 'changed' || draft.kind === 'new') && (
           <Button size="sm" variant="outline" onClick={() => openPublish(id)} data-action="publish">
             <Upload />
@@ -155,7 +161,8 @@ export function DraftPage({
         </Section>
       ) : draft.kind === 'same' ? (
         <p className="text-[13px] text-muted-foreground">
-          <span className="font-medium text-foreground">{draft.published}</span>, as published
+          Nothing changed since{' '}
+          <span className="font-medium text-foreground">{draft.published}</span>
         </p>
       ) : (
         badge && (

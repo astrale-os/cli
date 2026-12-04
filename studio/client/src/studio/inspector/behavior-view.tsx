@@ -324,7 +324,7 @@ function Changer({ by, domainId }: { by: ChangeBy; domainId: string }) {
             {' · writes '}
             <Joined
               items={by.relationships.map((link) => (
-                <ClassName key={link.target} link={link} domainId={domainId} mono />
+                <ClassName key={link.target} link={link} domainId={domainId} />
               ))}
             />
           </>
@@ -357,11 +357,11 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
   return (
     <Section label="Lifecycle" kind="lifecycle" data-inspector-lifecycle={lifecycle.property}>
       <p className="text-[13px] leading-relaxed">
-        <span className="font-mono text-[12.5px]">{lifecycle.property}</span>
+        <span className="font-medium">{lifecycle.property}</span>
         {lifecycle.initial !== undefined && (
           <>
             {' starts at '}
-            <span className="font-mono text-[12.5px]">{lifecycle.initial}</span>
+            <span className="font-medium">{lifecycle.initial}</span>
             {' and'}
           </>
         )}{' '}
@@ -375,7 +375,7 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
           {leaving.map(({ state, steps }) => (
             <div key={state} data-lifecycle-state={state} className="flex gap-3 py-2 first:pt-0">
               <span
-                className="w-[6.5rem] shrink-0 truncate font-mono text-[12px] leading-5"
+                className="w-[6.5rem] shrink-0 truncate text-[12.5px] font-medium leading-5"
                 title={state}
               >
                 {state}
@@ -390,9 +390,9 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
                       className={none ? 'text-muted-foreground' : undefined}
                     >
                       <span className="text-muted-foreground">→ </span>
-                      <span className="font-mono text-[12px]">{step.to}</span>
+                      <span className="font-medium">{step.to}</span>
                       <span className="text-muted-foreground"> on </span>
-                      <span className="font-mono text-[12px]">{step.event}</span>
+                      <span className="font-medium">{step.event}</span>
                       {step.by.length > 0 && (
                         <>
                           <span className="text-muted-foreground"> · </span>
@@ -431,7 +431,7 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
               <Joined
                 last="or"
                 items={loose.events.map((event) => (
-                  <span key={event} className="font-mono">
+                  <span key={event} className="font-medium">
                     {event}
                   </span>
                 ))}
@@ -568,7 +568,7 @@ export function FunctionFacts({
       {behavior.scheduled && <Fact label="Started by">A schedule</Fact>}
       {behavior.kernelCalls.length > 0 && (
         <Fact label="Kernel">
-          <span className="font-mono text-[12px]">{behavior.kernelCalls.join(', ')}</span>
+          <span className="font-medium">{behavior.kernelCalls.join(', ')}</span>
         </Fact>
       )}
     </div>
@@ -679,7 +679,7 @@ export function FunctionBehaviorView({
                     glyph="integration"
                     domainId={domainId}
                   />
-                  <span className="font-mono text-[0.92em]">.{reach.operation}</span>
+                  <span className="font-medium">.{reach.operation}</span>
                   {reach.label !== undefined && (
                     <span className="text-[12px] text-warning"> · {reach.label}</span>
                   )}
@@ -899,7 +899,7 @@ function WritesDetails({ writes, domainId }: { writes: ClassWrites; domainId: st
   const names = (links: readonly ClassLink[]) => (
     <Joined
       items={links.map((link) => (
-        <ClassName key={link.target} link={link} domainId={domainId} mono glyph={false} />
+        <ClassName key={link.target} link={link} domainId={domainId} glyph={false} />
       ))}
     />
   )
@@ -1085,7 +1085,7 @@ export function DefinitionFacts({
     <div className="-mt-3 space-y-1.5">
       {behavior.name !== undefined && (
         <Fact label="Bound as">
-          <span className="font-mono text-[12.5px]">{behavior.name}</span>
+          <span className="font-medium">{behavior.name}</span>
         </Fact>
       )}
       {behavior.names.length > 0 && (
@@ -1153,12 +1153,12 @@ export function IntegrationFacts({ behavior }: { behavior: IntegrationBehavior }
     <div className="-mt-3 space-y-1.5">
       {behavior.id !== undefined && (
         <Fact label="Id">
-          <span className="font-mono text-[12.5px]">{behavior.id}</span>
+          <span className="font-medium">{behavior.id}</span>
         </Fact>
       )}
       {behavior.binding !== undefined && (
         <Fact label="Bound as">
-          <span className="font-mono text-[12.5px]">{behavior.binding}</span>
+          <span className="font-medium">{behavior.binding}</span>
         </Fact>
       )}
       {behavior.source !== undefined && (
@@ -1197,7 +1197,7 @@ export function IntegrationBehaviorView({
                 className="space-y-0.5 py-2 first:pt-0"
               >
                 <p className="text-[13px] leading-relaxed">
-                  <span className="font-mono text-[12.5px]">{operation.name}</span>
+                  <span className="font-medium">{operation.name}</span>
                   {operation.label !== undefined && (
                     <span className="text-[12px] text-warning"> · {operation.label}</span>
                   )}

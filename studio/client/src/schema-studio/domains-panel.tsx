@@ -129,9 +129,7 @@ function ImportButton({ domainId, taken }: { domainId: string; taken: Set<string
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-64 p-1.5">
-        <div className="px-1.5 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Catalog
-        </div>
+        <div className="px-1.5 pb-1.5 pt-1 section-label">Catalog</div>
         {available.length === 0 ? (
           <div className="px-1.5 py-3 text-center text-xs text-muted-foreground">
             Everything imported
@@ -211,9 +209,7 @@ export function DomainsPanel({ domainId }: { domainId: string }) {
 
         {domains.length > 0 && (
           <>
-            <div className="px-1.5 pb-1.5 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Imported domains
-            </div>
+            <div className="px-1.5 pb-1.5 pt-0.5 section-label">Imported domains</div>
             <div className="flex flex-col gap-0.5">
               {domains.map((d) => (
                 <DomainRow key={d.origin} domain={d} />
@@ -225,9 +221,7 @@ export function DomainsPanel({ domainId }: { domainId: string }) {
         {requested.length > 0 && (
           <>
             {domains.length > 0 && <Separator className="my-2 opacity-60" />}
-            <div className="px-1.5 pb-1.5 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Requested
-            </div>
+            <div className="px-1.5 pb-1.5 pt-0.5 section-label">Requested</div>
             <div className="flex flex-col gap-0.5">
               {requested.map((origin) => (
                 <RequestedRow key={origin} domainId={domainId} origin={origin} />

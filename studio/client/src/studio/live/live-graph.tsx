@@ -762,7 +762,7 @@ function LiveGraphLevel({
           <Page domainId={domainId} data-live-page="class">
             <div className="space-y-4">
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Class</p>
+                <p className="section-label">Class</p>
                 <h2 className="text-[15px] font-semibold">{restClass.name}</h2>
                 <p className="mt-1 text-[13px] tabular-nums">
                   {restClass.more ? 'More than ' : ''}

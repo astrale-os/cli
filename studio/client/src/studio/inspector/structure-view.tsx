@@ -336,7 +336,7 @@ function Relationship({
       domainId={domainId}
       details={
         <>
-          <ClassName link={line.relationship} domainId={domainId} mono glyph={false} />
+          <ClassName link={line.relationship} domainId={domainId} glyph={false} />
           {notes.map((note) => (
             <span key={note}> · {note}</span>
           ))}
@@ -507,7 +507,7 @@ function DeletionRow({
       domainId={domainId}
       details={
         <>
-          <ClassName link={line.relationship} domainId={domainId} mono glyph={false} />
+          <ClassName link={line.relationship} domainId={domainId} glyph={false} />
           {notes.map((note) => (
             <span key={note}> · {note}</span>
           ))}
@@ -593,7 +593,7 @@ function End({ end, label, domainId }: { end: EndLine; label: string; domainId: 
         <Meta className="flex flex-wrap items-center gap-x-1.5">
           {!named && (
             <>
-              <span className="font-mono text-[11.5px]">{end.role}</span>
+              <span className="font-medium">{end.role}</span>
               <span>·</span>
             </>
           )}
@@ -730,7 +730,7 @@ function States({ state, title }: { state: NonNullable<PropertyLine['state']>; t
             data-state-chip={name}
             data-initial={initial || undefined}
             title={initial ? `${name}: where every one starts` : name}
-            className="inline-flex items-center gap-1 rounded-full border border-border px-2 font-mono text-[11px] leading-[18px]"
+            className="inline-flex items-center gap-1 rounded-full border border-border px-2 text-[11.5px] font-medium leading-[18px]"
             style={
               initial
                 ? {

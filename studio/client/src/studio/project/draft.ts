@@ -138,7 +138,7 @@ export function draftBadge(draft: Draft): SceneBadge | undefined {
   }
 }
 
-/** The version a card names: what is published, and none for a Domain that never was. */
+/** The published version a Draft is compared with, and none for a Domain that never was. */
 export function publishedOf(draft: Draft): string | undefined {
   return 'published' in draft ? draft.published : undefined
 }

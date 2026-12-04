@@ -362,7 +362,7 @@ function Worktrees({
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((value) => !value)}
-          className="flex items-center gap-1 rounded-sm text-[11px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="flex items-center gap-1 rounded-sm section-label transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           {heading}
           <ChevronRight
@@ -371,9 +371,7 @@ function Worktrees({
           />
         </button>
       ) : (
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {heading}
-        </div>
+        <div className="section-label">{heading}</div>
       )}
       {open && <WorktreeList id={id} state={state} onOpen={onOpen} opening={opening} />}
     </div>

@@ -82,9 +82,7 @@ export function ModulesSidebar({
         >
           <PanelLeftOpen className="h-4 w-4" />
         </button>
-        <span className="mt-1 select-none text-[11px] font-semibold uppercase tracking-wider text-muted-foreground [writing-mode:vertical-rl]">
-          {name}
-        </span>
+        <span className="mt-1 select-none section-label [writing-mode:vertical-rl]">{name}</span>
       </div>
     )
   }

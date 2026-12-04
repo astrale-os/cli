@@ -92,10 +92,15 @@ function topHueMap(members: readonly RawMember[]): Map<string, number> {
   return new Map(roots.map((root, index) => [root, moduleHue(index)]))
 }
 
+/**
+ * A module's name as its heading reads it, wherever the Studio heads one (the canvas, the Index,
+ * a page): `modules/payment-schedule` reads `Payment Schedule`, a folder at the schema's root
+ * (`billing`) `Billing`, and what the schema's folder holds itself is named by it (`Schema`). A
+ * deeper path reads as written.
+ */
 export function moduleLabel(modulePath: string, schemaDir: string): string {
-  if (modulePath === 'root') return schemaDir
-
-  const moduleName = /^modules\/([^/]+)$/u.exec(modulePath)?.[1]
+  const moduleName =
+    modulePath === 'root' ? schemaDir : /^(?:modules\/)?([^/]+)$/u.exec(modulePath)?.[1]
   if (!moduleName) return modulePath
 
   const words = moduleName

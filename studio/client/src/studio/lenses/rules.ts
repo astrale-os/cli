@@ -70,6 +70,7 @@ import {
 } from '../rules/model'
 import { placesWord, policyIndex } from '../rules/policy-names'
 import { ruleState } from '../states'
+import { domainName } from '../workspace/words'
 import { phraseIn } from './rule-phrase'
 import { walkOf, walkStepsOf } from './rule-walk'
 import { classIcon, classTarget, endpointRefs, originShort, projectStructure } from './structure'
@@ -702,7 +703,7 @@ function bringIn(
     const member = resolveClass(bundle, ref)
     const group = `domain.${ref.origin}`
     if (!groups.some((each) => each.id === group))
-      groups.push({ id: group, label: originShort(ref.origin) })
+      groups.push({ id: group, label: domainName(ref.origin) })
     nodes.push({
       id,
       kind: isKernelClass(ref) ? 'kernel class' : 'imported class',

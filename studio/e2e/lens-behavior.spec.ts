@@ -82,10 +82,10 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
     .poll(() => ribbonTitles(page))
     .toEqual(
       expect.arrayContaining([
-        'billing → Invoice · updates 1 · links 1',
-        'billing → Payment · creates 1',
-        'billing → ledger · may repeat 1',
-        'schema → Invoice · updates 1',
+        'Billing → Invoice · updates 1 · links 1',
+        'Billing → Payment · creates 1',
+        'Billing → ledger · may repeat 1',
+        'Schema → Invoice · updates 1',
       ]),
     )
   const pairs = (await ribbonTitles(page)).map((title) => title.split(' · ')[0])
@@ -131,7 +131,7 @@ test('selecting a function opens what it runs: its mutation and what that change
     'change:mutation.crm.invoice.settle:update:class.Invoice',
   ])
     await expect(linkMark(page, mark)).toHaveAttribute('data-emphasis', 'lit')
-  await expect.poll(() => ribbonTitles(page)).not.toContain('billing → Payment · creates 1')
+  await expect.poll(() => ribbonTitles(page)).not.toContain('Billing → Payment · creates 1')
 
   // the Inspector reads the function: a line per Class it writes, its verbs in their tones, the
   // link the created Payment's; a line opens its writes in words and the mutation that writes them
@@ -251,7 +251,7 @@ test('a call into another Domain is drawn at rest, and the Method called has a p
   await expect(row).toContainText('whoami')
   await expect(indexRow(page, CALLED)).toBeVisible()
   // the call leaves the Domain: it is drawn before anything is selected
-  await expect.poll(() => ribbonTitles(page)).toContain('billing → Kernel · calls 1')
+  await expect.poll(() => ribbonTitles(page)).toContain('Billing → Kernel · calls 1')
 
   // the Method's page: whose it is and who calls it here, not what it does
   await indexRow(page, CALLED).click()
