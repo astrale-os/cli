@@ -102,6 +102,13 @@ body[data-target-mode] .scene-canvas * {
 .scene-box[data-shape='pill'] .scene-box-header {
   padding: 0 10px;
 }
+/* A card of the Scene's own that is not there: faint, its icon grey, until pointed at. */
+.scene-box[data-faded]:where(:not([data-selected], [data-hovered])) {
+  opacity: 0.45;
+}
+.scene-box[data-faded] .scene-box-header > :first-child {
+  filter: grayscale(1);
+}
 .scene-box[data-emphasis='dim'] {
   opacity: 0.28;
 }
@@ -115,6 +122,7 @@ body[data-target-mode] .scene-canvas * {
 /* A card for something the Scene holds none of: there only so a mark has a place. */
 .scene-box[data-absent] {
   border-style: dashed;
+  border-color: color-mix(in oklch, var(--color-muted-foreground) 60%, var(--color-border));
   background: color-mix(in oklch, var(--color-card) 40%, transparent);
   box-shadow: none;
 }

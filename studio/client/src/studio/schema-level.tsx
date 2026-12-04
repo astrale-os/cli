@@ -23,7 +23,7 @@ import { toast } from 'sonner'
 import { ErrorBanner } from '@/components/error-banner'
 import { api, qk } from '@/lib/api'
 import { bundleQueryOptions, projectQueryOptions } from '@/lib/domain-queries'
-import { useSchemaDomains } from '@/lib/hooks'
+import { useDomainSource, useSchemaDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { useUI } from '@/lib/store'
 import { isModuleRef } from '@/lib/targets'
@@ -62,6 +62,8 @@ import { isPolicyGroup } from './rules/policy-names'
 import { arrange, arrangementKey, defaultCollapsed } from './scene/arrange'
 import { isolateScene, openedBy } from './scene/focus'
 import { withFoldsOpen } from './scene/rules'
+import { StateChip } from './state-chip'
+import { instanceState, type State } from './states'
 import { factOfReading } from './workspace/use-facts'
 import { domainName, versionWords } from './workspace/words'
 
@@ -192,7 +194,11 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
         : [],
     [bundle, composes, readable, shares],
   )
-  const whole = useQueries({ queries: wholeIds.map(bundleQueryOptions), combine: readWhole })
+  const source = useDomainSource()
+  const whole = useQueries({
+    queries: wholeIds.map((id) => bundleQueryOptions(id, source)),
+    combine: readWhole,
+  })
   const { data: versions } = useQuery({
     ...projectQueryOptions,
     select: versionsOf,
@@ -537,10 +543,17 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
       <ErrorBanner
         messages={[
           ...errors,
-          ...(bundle?.error && bundle.error.kind !== 'dependencies' ? [bundle.error.message] : []),
+          ...(bundle?.error &&
+          bundle.error.kind !== 'dependencies' &&
+          bundle.error.kind !== 'instance'
+            ? [bundle.error.message]
+            : []),
         ]}
       />
-      {bundle?.ir && <DependencyBar domainId={domainId} lead="Showing the Schema as last read" />}
+      {/* the code's dependencies: Live reads none of the code */}
+      {bundle?.ir && !bundle.installed && (
+        <DependencyBar domainId={domainId} lead="Showing the Schema as last read" />
+      )}
       <div className="flex min-h-0 flex-1">
         <IndexRail
           // The Index lists what the lens draws at rest: the boxes a focus adds come and go
@@ -568,6 +581,14 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
             )
           ) : !bundle.ir && bundle.error?.kind === 'dependencies' ? (
             <DependencySetup domainId={domainId} failure={bundle.error} />
+          ) : !bundle.ir && bundle.error?.kind === 'instance' ? (
+            <CanvasState
+              state={instanceState(
+                bundle.error.reason,
+                bundle.installed?.instance ?? '',
+                bundle.error.message,
+              )}
+            />
           ) : !bundle.ir ? (
             <CanvasStatus title="No compiled schema available." />
           ) : !arrangementRead ? null : scene && arrangement && shown ? (
@@ -630,6 +651,20 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
 }
 
 /** Loading and empty states belong to the canvas: the Index and the Studio stay usable. */
+/** A short state in place of the canvas: what stands where the Domain would be drawn. */
+function CanvasState({ state }: { state: State }) {
+  return (
+    <div
+      role="status"
+      data-testid="scene-canvas-status"
+      data-canvas-state={state.label}
+      className="flex h-full items-center justify-center bg-canvas"
+    >
+      <StateChip state={state} className="text-[13px]" />
+    </div>
+  )
+}
+
 function CanvasStatus({ title, detail }: { title: string; detail?: string }) {
   return (
     <div

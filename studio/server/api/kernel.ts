@@ -1,14 +1,16 @@
 /**
  * Routes of the read-only Kernel Domain (`/api/domain/@kernel/…`). It answers the reads a
- * schema canvas makes of any Domain: bundle, anatomy, comments and layout. Its layout is the
- * reader's, kept on this machine. Every other write is refused before it reaches here
- * (`readOnlyRefusal` in `api.ts`).
+ * schema canvas makes of any Domain: bundle, anatomy, comments and layout. Its bundle and anatomy
+ * are read from the source the reader asked for (`server/source`). Its layout is the reader's,
+ * kept on this machine. Every other write is refused before it reaches here (`readOnlyRefusal` in
+ * `api.ts`).
  */
 import { join } from 'node:path'
 
-import { getKernelBundle, kernelAnatomy } from '../introspect/kernel'
+import { getKernelBundle } from '../introspect/kernel'
+import { requestedSource } from '../source'
 import { studioHome } from '../state/home'
-import { json, notFound, readJsonRecord } from './http'
+import { badRequest, json, notFound, readJsonRecord } from './http'
 import { handleLayoutRoute } from './layout'
 
 /** Machine-side state of the Kernel canvas: a machine state root, written as it is. */
@@ -16,11 +18,15 @@ export function kernelStateRoot(): string {
   return join(studioHome(), 'kernel')
 }
 
-export async function handleKernelRoute(req: Request, rest: string): Promise<Response> {
+export async function handleKernelRoute(req: Request, url: URL, rest: string): Promise<Response> {
   const root = kernelStateRoot()
 
-  if (rest === '/bundle' && req.method === 'GET') return json(await getKernelBundle())
-  if (rest === '/anatomy' && req.method === 'GET') return json(kernelAnatomy())
+  if ((rest === '/bundle' || rest === '/anatomy') && req.method === 'GET') {
+    const source = requestedSource(url)
+    if ('problem' in source) return badRequest(source.problem)
+    const target = { kind: 'kernel' } as const
+    return json(await (rest === '/bundle' ? source.bundle(target) : source.anatomy(target)))
+  }
 
   if (rest === '/comments' && req.method === 'GET') {
     const bundle = await getKernelBundle()

@@ -1,5 +1,6 @@
 import type { DomainLocal, ProjectRead, RemoteFailure } from '@shared/contracts/versions'
 
+import { BUILD_SOURCE, type DomainSourceRef } from '@shared/contracts/source'
 import { publicationOf } from '@shared/contracts/versions'
 import {
   type FetchQueryOptions,
@@ -11,18 +12,36 @@ import {
 import { ApiError, api, qk, versionsApi, versionsKeys } from './api'
 
 /**
- * A Domain's bundle. A Publication's is a published version, which never changes: once read it
- * is kept for the page's life. One the registry could not give is asked for again when the reader
- * asks (`readPublicationAgain`), and, refused, once its refusal has stood its time.
+ * The source a Domain is read from: a Publication is the registry's in both modes, every other
+ * Domain is read from the mode's source.
  */
-export const bundleQueryOptions = (domainId: string) =>
-  queryOptions({
-    queryKey: qk.bundle(domainId),
-    queryFn: () => api.bundle(domainId),
+export const readSourceOf = (domainId: string, source: DomainSourceRef): DomainSourceRef =>
+  publicationOf(domainId) ? BUILD_SOURCE : source
+
+/**
+ * How often Live asks an instance again what it runs: no event says a deployment landed, so a
+ * page shown asks every half minute, and again when the reader comes back to it.
+ */
+export const LIVE_FRESHNESS = { refetchInterval: 30_000, refetchOnWindowFocus: true } as const
+
+/**
+ * A Domain's bundle, read from `source`. A Publication's is a published version, which never
+ * changes: once read it is kept for the page's life. One the registry could not give is asked for
+ * again when the reader asks (`readPublicationAgain`), and, refused, once its refusal has stood its
+ * time. A Live one is asked again as `LIVE_FRESHNESS` says.
+ */
+export const bundleQueryOptions = (domainId: string, source: DomainSourceRef) => {
+  const read = readSourceOf(domainId, source)
+  return queryOptions({
+    queryKey: qk.bundle(domainId, read),
+    queryFn: () => api.bundle(domainId, read),
     ...(publicationOf(domainId)
       ? { ...answerLifetime(Number.POSITIVE_INFINITY), retry: false }
-      : {}),
+      : read.kind === 'live'
+        ? LIVE_FRESHNESS
+        : {}),
   })
+}
 
 /**
  * Reads a query again now. A read of it still waiting is dropped for this one, so a read that ran
@@ -39,8 +58,8 @@ export async function readAgain<TData, TKey extends QueryKey>(
 /** Reads a Publication from the registry again, past the answer the server keeps. */
 export function readPublicationAgain(queryClient: QueryClient, domainId: string): Promise<unknown> {
   return readAgain(queryClient, {
-    ...bundleQueryOptions(domainId),
-    queryFn: () => api.bundle(domainId, 'reader', true),
+    ...bundleQueryOptions(domainId, BUILD_SOURCE),
+    queryFn: () => api.bundle(domainId, BUILD_SOURCE, 'reader', true),
     staleTime: 0,
   }).catch(() => undefined)
 }
@@ -140,11 +159,14 @@ export function localsOf(read: ProjectRead): DomainLocal[] | undefined {
   return locals
 }
 
-export const anatomyQueryOptions = (domainId: string) =>
-  queryOptions({
-    queryKey: qk.anatomy(domainId),
-    queryFn: () => api.anatomy(domainId),
+/** What a Domain's project holds beside its Schema (Views, client, env), read from `source`. */
+export const anatomyQueryOptions = (domainId: string, source: DomainSourceRef) => {
+  const read = readSourceOf(domainId, source)
+  return queryOptions({
+    queryKey: qk.anatomy(domainId, read),
+    queryFn: () => api.anatomy(domainId, read),
   })
+}
 
 /** The layout is client-authoritative while an edit is in flight. */
 export const layoutQueryOptions = (domainId: string) =>
@@ -154,7 +176,7 @@ export const layoutQueryOptions = (domainId: string) =>
     staleTime: Number.POSITIVE_INFINITY,
   })
 
-/** What the Studio derives from a Domain's sources, filed under the Domain's id. */
+/** What the Studio derives from a Domain's sources, filed under the Domain's id, every source's. */
 const DOMAIN_READS = ['bundle', 'anatomy', 'comments', 'datasets', 'env'] as const
 
 /** Read a Domain's derived reads again: its sources changed. */

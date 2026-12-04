@@ -40,6 +40,7 @@ import type {
   ViewRuntime,
   ViewSessionResult,
 } from '@shared/contracts/schema'
+import type { DomainSourceRef } from '@shared/contracts/source'
 import type {
   ChangeReport,
   CompatibilityMatrix,
@@ -69,6 +70,7 @@ import type {
   WorkspaceUiState,
 } from '@shared/contracts/workspace'
 
+import { sourceKey, sourceQuery } from '@shared/contracts/source'
 import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 
 import { underApp } from './session'
@@ -222,17 +224,27 @@ export const api = {
   switchInstance: (name: string) =>
     post<{ ok: boolean; active: string | null; output: string }>('/api/instances/use', { name }),
 
-  /** `fresh` asks a Publication's registry again instead of the kept answer. */
-  bundle: (id: string, priority: 'reader' | 'background' = 'reader', fresh?: boolean) =>
+  /**
+   * A Domain's Schema bundle, read from `source`. `fresh` asks a Publication's registry again
+   * instead of the kept answer.
+   */
+  bundle: (
+    id: string,
+    source: DomainSourceRef,
+    priority: 'reader' | 'background' = 'reader',
+    fresh?: boolean,
+  ) =>
     get<StudioSchemaBundle>(
       withQuery(
         `${d(id)}/bundle`,
+        sourceQuery(source),
         priority === 'background' ? 'priority=background' : '',
         freshQuery(fresh),
       ),
     ),
   introspection: () => get<IntrospectionStatus>('/api/workspace/introspection'),
-  anatomy: (id: string) => get<DomainAnatomy>(`${d(id)}/anatomy`),
+  anatomy: (id: string, source: DomainSourceRef) =>
+    get<DomainAnatomy>(withQuery(`${d(id)}/anatomy`, sourceQuery(source))),
   viewRuntime: (id: string, slug: string) =>
     get<ViewRuntime>(`${d(id)}/views/${encodeURIComponent(slug)}/runtime`),
   launchView: (id: string, slug: string, request: { preparationId: string; page: string }) =>
@@ -466,10 +478,11 @@ export const qk = {
   catalog: ['catalog'] as const,
   instances: ['instances'] as const,
   instanceDomains: (name: string) => ['instance-domains', name] as const,
-  bundle: (id: string) => ['bundle', id] as const,
+  /** A Domain's bundle, one per source; `['bundle', id]` holds every source's. */
+  bundle: (id: string, source: DomainSourceRef) => ['bundle', id, sourceKey(source)] as const,
   introspection: ['workspace-introspection'] as const,
   datasets: (id: string) => ['datasets', id] as const,
-  anatomy: (id: string) => ['anatomy', id] as const,
+  anatomy: (id: string, source: DomainSourceRef) => ['anatomy', id, sourceKey(source)] as const,
   viewRuntime: (id: string, slug: string) => ['view-runtime', id, slug] as const,
   updates: (id: string) => ['updates', id] as const,
   comments: (id: string) => ['comments', id] as const,

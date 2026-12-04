@@ -16,11 +16,13 @@ import type {
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
 
+import { BUILD_SOURCE } from '@shared/contracts/source'
 import { type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 import { useQuery } from '@tanstack/react-query'
 import {
   ChevronDown,
   CircleSlash,
+  CloudOff,
   LoaderCircle,
   Locate,
   Ruler,
@@ -36,6 +38,7 @@ import { create } from 'zustand'
 import { buttonVariants } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
+import { bundleQueryOptions } from '@/lib/domain-queries'
 import { useBundle } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
@@ -55,6 +58,9 @@ import { IndexRail } from '../index-rail/index-rail'
 import { Page } from '../inspector/parts'
 import { projectStructure } from '../lenses/structure'
 import { arrange } from '../scene/arrange'
+import { StateChip } from '../state-chip'
+import { instanceState, NOT_ON_INSTANCE } from '../states'
+import { type LiveQueries, liveQueriesOf } from './queries'
 import { QueryModeSlot } from './query-mode'
 import { liveSourcesOf } from './sources'
 
@@ -389,14 +395,31 @@ export function LiveGraphMode({
   instance: string
 }) {
   const { data: bundle, error } = useBundle(domainId)
+  // the Project's own, to run its Queries while the instance runs the Schema they were written to
+  const { data: draft } = useQuery(bundleQueryOptions(domainId, BUILD_SOURCE))
+  const listed = useMemo(() => (bundle ? liveQueriesOf(bundle, draft) : undefined), [bundle, draft])
   if (error)
     return (
       <Centered icon={<TriangleAlert className="h-5 w-5 text-warning" aria-hidden />}>
         The Domain’s Schema could not be read.
       </Centered>
     )
-  if (!bundle) return <LevelSkeleton />
-  return <LiveGraphLevel domainId={domainId} origin={origin} instance={instance} bundle={bundle} />
+  if (!bundle || !listed) return <LevelSkeleton />
+  if (!bundle.ir && bundle.error?.kind === 'instance')
+    return (
+      <Centered icon={null}>
+        <StateChip state={instanceState(bundle.error.reason, instance, bundle.error.message)} />
+      </Centered>
+    )
+  return (
+    <LiveGraphLevel
+      domainId={domainId}
+      origin={origin}
+      instance={instance}
+      bundle={bundle}
+      listed={listed}
+    />
+  )
 }
 
 function LiveGraphLevel({
@@ -404,20 +427,19 @@ function LiveGraphLevel({
   origin,
   instance,
   bundle,
+  listed,
 }: {
   domainId: string
   origin: string
   instance: string
   bundle: StudioSchemaBundle
+  listed: LiveQueries
 }) {
   const scope = scopeOf(domainId, instance)
   const view = useLiveGraph((state) => state.views[scope] ?? EMPTY_VIEW)
   const update = useLiveGraph((state) => state.update)
   const domain = bundle.ir?.domain ?? origin
-  const queries = useMemo(
-    () => bundle.overlay.definitions.filter((definition) => definition.kind === 'query'),
-    [bundle],
-  )
+  const { queries } = listed
   const definition = queries.find((one) => one.id === view.query)
   const fields = useMemo(() => (definition ? fieldsOf(definition) : []), [definition])
   const asked = definition ? inputOf(definition, view.values) : undefined
@@ -555,6 +577,18 @@ function LiveGraphLevel({
         icon: { glyph: 'query' },
       })
     }
+    if ('hint' in listed) {
+      groups.push({ id: 'live.queries', label: 'Queries' })
+      entries.push({
+        id: 'live.queries.none',
+        label: NOT_ON_INSTANCE.label,
+        title: listed.hint,
+        group: 'live.queries',
+        tone: 'muted',
+        icon: { glyph: 'query' },
+        quiet: true,
+      })
+    }
     return {
       key: `live:${instance}:${queries.length}`,
       nodes: [],
@@ -563,7 +597,7 @@ function LiveGraphLevel({
       folded: [],
       index: { groups, entries, empty: 'The Domain declares no Query.' },
     }
-  }, [bundle, instance, queries])
+  }, [bundle, instance, listed, queries])
   const [indexShut, setIndexShut] = useState<ReadonlySet<string>>(NOTHING)
 
   // Esc backs out of the selection, then out of the Query.
@@ -1250,6 +1284,12 @@ function RunState({
         <span title={reason}>
           The instance runs an older version: it lacks a Class this Query reads.
         </span>
+      </Centered>
+    )
+  if (state === 'differs')
+    return (
+      <Centered overlay icon={<CloudOff className="h-5 w-5 text-muted-foreground" aria-hidden />}>
+        <span title={reason}>Not the installed version.</span>
       </Centered>
     )
   if (state === 'input')

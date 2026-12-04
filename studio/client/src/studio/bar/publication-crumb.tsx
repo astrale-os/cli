@@ -8,6 +8,7 @@
 import type { PublicationAddress, PublishedSchemaBundle } from '@shared/contracts/versions'
 import type { DomainSummary } from '@shared/contracts/workspace'
 
+import { BUILD_SOURCE } from '@shared/contracts/source'
 import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronsUpDown, Lock } from 'lucide-react'
@@ -44,7 +45,7 @@ export function PublicationCrumb({
 }) {
   const [open, setOpen] = useState(false)
   const { origin, version } = publication
-  const bundle = useQuery(bundleQueryOptions(domainId))
+  const bundle = useQuery(bundleQueryOptions(domainId, BUILD_SOURCE))
   const read = bundle.data as PublishedSchemaBundle | undefined
   const openWorkspace = useUI((s) => s.openWorkspace)
   const openDomain = useUI((s) => s.openDomain)

@@ -4,31 +4,21 @@
  * Both act as the instance's root, so each refuses before acting: the request guard first (every
  * route's, `guard.ts`), then its inputs here. Only reads are named: a source and a method of
  * `LIVE_METHODS`, or a Query the Domain declares and exports. The server picks the identity.
+ *
+ * A Query is built from the Project's code, so it runs only while the instance runs the Schema
+ * that code declares (`unlikeInstalled`): never the code's Query on another version.
  */
-import type { LiveCall, LiveSource } from '../../shared/contracts/live'
+import type { LiveCall, LiveQueryResult, LiveSource } from '../../shared/contracts/live'
+import type { StudioSchemaBundle } from '../../shared/contracts/schema'
 
 import { LIVE_METHODS } from '../../shared/contracts/live'
+import { liveSource } from '../../shared/contracts/source'
 import { liveQuery } from '../instances/live'
+import { liveInstanceOf } from '../instances/name'
 import { getBundle } from '../introspect/cache'
 import { asJsonArray, asJsonRecord, asString } from '../json'
-import { operandProblem } from '../process'
+import { sourceOf } from '../source'
 import { badRequest, type DomainRouteContext, json } from './http'
-
-/**
- * An instance as the CLI names one, a bookmark's name or a slug: letters, digits, `_`, `.` and
- * `-`, never first, so it never reads as an option.
- */
-const INSTANCE_NAME = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,127}$/u
-
-/** The instance a live request names, or why it is refused. */
-export function liveInstanceOf(value: unknown): string | { problem: string } {
-  const name = (asString(value) ?? '').trim()
-  const problem = operandProblem(name, 'the instance name')
-  if (problem) return { problem }
-  if (!INSTANCE_NAME.test(name))
-    return { problem: `the instance name ${JSON.stringify(name)} is not one the CLI gives` }
-  return name
-}
 
 /** The most reads one request may carry. */
 export const LIVE_CALLS = 64
@@ -71,6 +61,9 @@ export async function handleLiveRoute(context: DomainRouteContext): Promise<Resp
   if (!definition.name) return badRequest(`The Query ${id} is not exported.`)
   const origin = bundle?.ir?.domain ?? handle.origin
   if (!origin) return badRequest('The Domain declares no origin.')
+  const installed = await sourceOf(liveSource(instance)).bundle({ kind: 'workspace', handle })
+  const unlike = unlikeInstalled(bundle, installed)
+  if (unlike) return json(unlike)
   return json(
     await liveQuery({
       instance,
@@ -83,4 +76,35 @@ export async function handleLiveRoute(context: DomainRouteContext): Promise<Resp
       signal: req.signal,
     }),
   )
+}
+
+/** The instance's refusals of the Studio itself, as a Query's run says them. */
+const REACH: ReadonlySet<string> = new Set(['refused', 'unreachable'])
+
+/**
+ * Why the code's Query may not run on the instance, if it may not: the instance runs another
+ * version of the Domain than `draft` (the code's), none, or one the Studio cannot tell.
+ */
+export function unlikeInstalled(
+  draft: StudioSchemaBundle | null,
+  installed: StudioSchemaBundle | null,
+): Extract<LiveQueryResult, { ok: false }> | undefined {
+  const on = installed?.installed
+  if (installed?.error?.kind === 'instance')
+    return {
+      ok: false,
+      kind: REACH.has(installed.error.reason) ? 'refused' : 'differs',
+      error: installed.error.message,
+    }
+  if (on?.revision === undefined)
+    return { ok: false, kind: 'differs', error: 'The instance names no version of this Domain.' }
+  if (draft?.schemaRevision === undefined)
+    return { ok: false, kind: 'differs', error: 'This code’s Schema does not build.' }
+  if (draft.schemaRevision !== on.revision)
+    return {
+      ok: false,
+      kind: 'differs',
+      error: `${on.instance} runs another version of this Domain.`,
+    }
+  return undefined
 }

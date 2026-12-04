@@ -62,7 +62,7 @@ async function routeApi(req: Request, url: URL, notify: Notify): Promise<Respons
     case 'invalid':
       return notFound()
     case 'kernel':
-      return readOnlyRefusal('The Kernel Domain', req, rest) ?? handleKernelRoute(req, rest)
+      return readOnlyRefusal('The Kernel Domain', req, rest) ?? handleKernelRoute(req, url, rest)
     case 'publication':
       return (
         readOnlyRefusal('A Publication', req, rest) ??

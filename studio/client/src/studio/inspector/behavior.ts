@@ -24,6 +24,7 @@ import type {
 import type { IrClassRef } from '@shared/schema/identity'
 
 import { nodePathsIn } from '@shared/contracts/schema'
+import { type NoCode, noCodeOf } from '@shared/contracts/source'
 import { classRefKey } from '@shared/schema/identity'
 
 import { type FunctionKind, functionKindOf } from '@/lib/callable'
@@ -44,7 +45,7 @@ import {
   resolveClass,
 } from '../../schema-studio/inheritance'
 import { integrationTarget, replayLabel, replayMeaning } from '../../schema-studio/integrations'
-import { edgeEndsOf, edgeVerb, readsHandlers } from '../lenses/behavior'
+import { edgeEndsOf, edgeVerb } from '../lenses/behavior'
 import { type Consequence, consequencesOf, type DeletionOutcome } from '../lenses/deletion'
 import { domainName } from '../workspace/words'
 import {
@@ -60,6 +61,12 @@ import {
 } from './structure'
 import { callableTargetOf, type InspectorTarget } from './target'
 import { articleOf, NO_TERMS, type Terms } from './words'
+
+/** Why a bundle holds no handler sources, as a behavior states it: nothing where it holds them. */
+function noCodeIn(bundle: StudioSchemaBundle): { noCode?: NoCode } {
+  const noCode = noCodeOf(bundle)
+  return noCode === undefined ? {} : { noCode }
+}
 
 /** A function or Method named on the page, with the selection that opens it. */
 export interface CallableLink {
@@ -158,8 +165,8 @@ export interface ClassBehavior {
   readonly kind: 'class'
   readonly name: string
   readonly relationship: boolean
-  /** whether the bundle holds the handler sources what changes it is read from (`readsHandlers`) */
-  readonly handlers: boolean
+  /** why the bundle holds no handler sources to read what it does from, if it holds none */
+  readonly noCode?: NoCode
   readonly groups: readonly ChangeGroup[]
   readonly lifecycles: readonly Lifecycle[]
   /** mutations that change it but no function's handler reaches */
@@ -375,8 +382,8 @@ export interface OperationReach {
 export interface FunctionBehavior {
   readonly kind: 'function'
   readonly key: string
-  /** whether the bundle holds the handler sources what it does is read from (`readsHandlers`) */
-  readonly handlers: boolean
+  /** why the bundle holds no handler sources to read what it does from, if it holds none */
+  readonly noCode?: NoCode
   /** what its handler is defined as, undefined when none is linked */
   readonly flavor?: FunctionKind
   /** its kind, undefined where nothing tells (`functionKindOf`): its contract may tell it alone */
@@ -683,7 +690,7 @@ function classBehavior(bundle: StudioSchemaBundle, ref: IrClassRef, terms: Terms
     kind: 'class',
     name: ref.name,
     relationship,
-    handlers: readsHandlers(bundle),
+    ...noCodeIn(bundle),
     groups: VERB_ORDER.flatMap((verb) => {
       const byFn = groups.get(verb)
       if (byFn === undefined || byFn.size === 0) return []
@@ -971,7 +978,7 @@ function functionBehavior(
   return {
     kind: 'function',
     key: target.key,
-    handlers: readsHandlers(bundle),
+    ...noCodeIn(bundle),
     ...(link === undefined ? {} : { flavor: link.kind, implemented: link.implemented }),
     ...(runsAs === undefined ? {} : { runsAs }),
     scheduled: declared.scheduled === true,

@@ -314,6 +314,13 @@ describe('Views the reading has no pages of', () => {
     expect(scene.nodes[0]!.badges?.map((badge) => badge.label)).toEqual(['declared only'])
   })
 
+  test('a Live Domain’s Views are declared only until the instance gives their code', () => {
+    const value = domain({ booking: undefined })
+    value.bundle.installed = { instance: 'demo', origin: DOMAIN, extension: 'none' }
+    const badge = project(value).nodes[0]!.badges?.at(-1)
+    expect(badge).toMatchObject({ label: 'declared only', title: 'Not on the instance yet' })
+  })
+
   test('a Domain with no View says so, a Publication in its own words', () => {
     expect(project(domain({})).empty).toBe(
       'This Domain declares no View: nothing here is shown to people.',
@@ -321,6 +328,9 @@ describe('Views the reading has no pages of', () => {
     const published = domain({})
     published.bundle.domainId = publishedDomainId(DOMAIN, '1.2.0')
     expect(project(published).empty).toBe('The published Schema declares no View.')
+    const installed = domain({})
+    installed.bundle.installed = { instance: 'demo', origin: DOMAIN, extension: 'none' }
+    expect(project(installed).empty).toBe('The installed Schema declares no View.')
   })
 })
 

@@ -477,6 +477,7 @@ export interface SchemaOverlay {
  *   the read saw; absent for the read-only Kernel, which no single Domain owns.
  * - `source`: the Domain's own sources do not build or evaluate; `file` is where, when known.
  * - `studio`: Studio itself failed (the reader did not start, did not answer, or answered nonsense).
+ * - `instance`: Live could not read the Domain from the instance (`InstanceReadReason`).
  *
  * `message` is the one thing to say; `details` keeps the raw text the reader produced.
  */
@@ -484,6 +485,31 @@ export type ReadFailure =
   | { kind: 'dependencies'; message: string; details?: string; dependencies?: DependencyState }
   | { kind: 'source'; message: string; details?: string; file?: string }
   | { kind: 'studio'; message: string; details?: string }
+  | { kind: 'instance'; reason: InstanceReadReason; message: string; details?: string }
+
+/**
+ * Why Live has no Schema of a Domain from its instance:
+ *
+ * - `not-installed`: the instance holds no Domain of that origin.
+ * - `refused`: the user holds no proven root on the instance, or the instance refused the read.
+ * - `unreachable`: the instance did not answer.
+ * - `unreadable`: it answered a Schema this Studio cannot decode.
+ */
+export type InstanceReadReason = 'not-installed' | 'refused' | 'unreachable' | 'unreadable'
+
+/**
+ * Where a Live bundle comes from: the Domain installed on one instance, at the Schema revision it
+ * runs. `extension` says whether the instance gave the Schema extension (what the Schema does not
+ * hold yet: functions' handlers, what they read, write and call, the Views' pages); without it the
+ * bundle holds the installed Schema only.
+ */
+export interface InstalledSchema {
+  instance: string
+  origin: string
+  /** absent when the Domain is not installed there */
+  revision?: SchemaRevision
+  extension: 'none' | 'read'
+}
 
 export interface StudioSchemaBundle {
   domainId: string
@@ -510,6 +536,8 @@ export interface StudioSchemaBundle {
   /** Why the Schema could not be read: a render state, not a crash. */
   error?: ReadFailure | null
   extractedAt: string
+  /** Read in Live: the installed Domain it is. Absent for a bundle read from code or the registry. */
+  installed?: InstalledSchema
 }
 
 export interface DomainOverview {

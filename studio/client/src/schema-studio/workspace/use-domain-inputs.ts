@@ -5,6 +5,7 @@ import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
 import { anatomyQueryOptions, bundleQueryOptions } from '@/lib/domain-queries'
+import { useDomainSource } from '@/lib/hooks'
 
 export interface WorkspaceDomainInput {
   summary: DomainSummary
@@ -16,11 +17,12 @@ export function useWorkspaceDomainInputs(
   ids: string[],
   domains: DomainSummary[] | undefined,
 ): { inputs: WorkspaceDomainInput[]; pending: boolean; errors: string[] } {
+  const source = useDomainSource()
   const bundles = useQueries({
-    queries: ids.map(bundleQueryOptions),
+    queries: ids.map((id) => bundleQueryOptions(id, source)),
   })
   const anatomies = useQueries({
-    queries: ids.map(anatomyQueryOptions),
+    queries: ids.map((id) => anatomyQueryOptions(id, source)),
   })
 
   return useMemo(() => {

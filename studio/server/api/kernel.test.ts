@@ -53,6 +53,11 @@ test('the Kernel bundle is the Kernel Schema the installed SDK ships, admitted',
   expect(Object.keys(bundle.ir?.functions ?? {})).toContain('mutate')
 }, 60_000)
 
+test('a Kernel read names an instance the CLI could name, or is refused', async () => {
+  expect((await call('/bundle?live=-x')).status).toBe(400)
+  expect((await call('/anatomy?live=a%20b')).status).toBe(400)
+})
+
 test('the Kernel is read-only: no threads, no writes beyond reader preferences', async () => {
   machineHome()
   expect(await (await call('/comments')).json()).toMatchObject({ comments: [] })

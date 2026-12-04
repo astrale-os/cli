@@ -13,7 +13,7 @@ import type {
   ViewReachRead,
 } from '@shared/contracts/schema'
 
-import { publicationOf } from '@shared/contracts/versions'
+import { noCodeOf } from '@shared/contracts/source'
 import { useMemo, useState } from 'react'
 
 import { activeInstanceWarning, InstanceSwitcher } from '@/components/instance-switcher'
@@ -38,13 +38,7 @@ import {
   viewsReaching,
 } from '../lenses/views'
 import { StateChip } from '../state-chip'
-import {
-  EFFECTS_NOT_SHOWN,
-  NOT_SHOWN,
-  onePage,
-  routesNotShown,
-  SOURCE_NOT_PUBLISHED,
-} from '../states'
+import { EFFECTS_NOT_SHOWN, NOT_SHOWN, onePage, routesNotShown, noCodeState } from '../states'
 import { Untold } from './behavior-view'
 import {
   CallableName,
@@ -66,7 +60,7 @@ const SCHEMA_DIR = 'schema'
 const where = (file: string, line?: number) => `${file}${line === undefined ? '' : `:${line}`}`
 
 export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: string }) {
-  const published = publicationOf(bundle.domainId) !== undefined
+  const noCode = noCodeOf(bundle)
   const { data: anatomy } = useAnatomy(bundle.domainId)
   const view = useMemo(
     () => viewsOf(bundle, anatomy).find((each) => each.slug === slug),
@@ -100,7 +94,7 @@ export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: s
       />
       {view === undefined ? (
         <Empty>
-          {anatomy === undefined && !published
+          {anatomy === undefined && !noCode
             ? 'Reading the Domain’s sources…'
             : `The Schema declares no View ${slug}.`}
         </Empty>
@@ -130,7 +124,7 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
           kind
         ) : (
           <span className="text-muted-foreground">
-            {view.published ? SOURCE_NOT_PUBLISHED.label : 'Code not found'}
+            {noCodeState(view.noCode)?.label ?? 'Code not found'}
           </span>
         )}
       </Fact>
@@ -168,7 +162,7 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
 
 /**
  * The page's one action: open the View on the active instance, chosen beside it, or the reason it
- * cannot. A published bundle holds no View code: no instance is chosen for it.
+ * cannot. A Publication is not installed: no instance is chosen for it.
  */
 function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
   const [open, setOpen] = useState(false)
@@ -190,7 +184,7 @@ function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
           <GLYPHS.view />
           Open
         </Button>
-        {!view.published && (
+        {view.noCode !== 'published' && (
           <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
             on
             <InstanceSwitcher />
@@ -214,10 +208,11 @@ function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
 /** What the View's code reaches, read from its sources; what the reading cannot tell, said. */
 function Reaches({ bundle, view }: { bundle: StudioSchemaBundle; view: ViewFacts }) {
   const reach: ViewReach | undefined = view.reach
-  if (view.published)
+  const noCode = noCodeState(view.noCode)
+  if (noCode)
     return (
-      <Section label="Reaches" kind="calls" data-inspector-reach="published">
-        <StateChip state={SOURCE_NOT_PUBLISHED} />
+      <Section label="Reaches" kind="calls" data-inspector-reach={view.noCode}>
+        <StateChip state={noCode} />
       </Section>
     )
   if (reach === undefined)
@@ -662,7 +657,7 @@ export function ViewsBody({
   bundle: StudioSchemaBundle
   target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' }>
 }) {
-  const published = publicationOf(bundle.domainId) !== undefined
+  const noCode = noCodeOf(bundle)
   const { data: anatomy } = useAnatomy(bundle.domainId)
   const views = useMemo(() => viewsOf(bundle, anatomy), [anatomy, bundle])
   const domain = bundle.ir?.domain ?? bundle.domainId
@@ -672,14 +667,19 @@ export function ViewsBody({
     return (
       <Section label="Views" kind="views">
         <Empty>
-          {published ? 'The published Schema declares no View.' : 'This Domain declares no View.'}
+          {noCode === 'published'
+            ? 'The published Schema declares no View.'
+            : noCode === 'instance'
+              ? 'The installed Schema declares no View.'
+              : 'This Domain declares no View.'}
         </Empty>
       </Section>
     )
-  if (published)
+  const unread = noCodeState(noCode)
+  if (unread)
     return (
       <Section label="Views" kind="views">
-        <StateChip state={SOURCE_NOT_PUBLISHED} />
+        <StateChip state={unread} />
       </Section>
     )
   if (what === undefined)

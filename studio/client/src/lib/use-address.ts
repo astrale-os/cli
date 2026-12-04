@@ -39,7 +39,7 @@ import {
 } from './address'
 import { qk } from './api'
 import { bundleQueryOptions } from './domain-queries'
-import { useDatasets } from './hooks'
+import { useDatasets, useDomainSource } from './hooks'
 import { type Place, sayOnScreen } from './notices'
 import { queryClient } from './query'
 import { shownDomainId, useUI } from './store'
@@ -266,7 +266,11 @@ export function useAddress({
 /** A Schema selection the address named, once the Domain's bundle is read. */
 function useSchemaCheck(domains: readonly DomainSummary[]): void {
   const check = useChecks((state) => state.schema)
-  const bundle = useQuery({ ...bundleQueryOptions(check?.domainId ?? ''), enabled: !!check })
+  const source = useDomainSource()
+  const bundle = useQuery({
+    ...bundleQueryOptions(check?.domainId ?? '', source),
+    enabled: !!check,
+  })
   useEffect(() => {
     if (!check) return
     // a Domain that cannot be read says so itself; there is nothing to check its selection on

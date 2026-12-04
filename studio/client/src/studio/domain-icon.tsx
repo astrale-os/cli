@@ -14,6 +14,7 @@ import { Blocks, Hexagon } from 'lucide-react'
 import { useMemo } from 'react'
 
 import { bundleQueryOptions, projectQueryOptions } from '@/lib/domain-queries'
+import { useDomainSource } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
 export { domainIconOf }
@@ -24,7 +25,8 @@ export { domainIconOf }
  * never asked for. None for a Domain read nowhere yet, or one that declares none.
  */
 export function useDomainIcon(domainId: string | undefined): string | undefined {
-  const { data } = useQuery({ ...bundleQueryOptions(domainId ?? ''), enabled: false })
+  const source = useDomainSource()
+  const { data } = useQuery({ ...bundleQueryOptions(domainId ?? '', source), enabled: false })
   const { data: read } = useQuery({ ...projectQueryOptions, enabled: false })
   return useMemo(() => {
     if (!domainId) return undefined
