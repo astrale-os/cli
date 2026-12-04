@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { staticFiles } from './static'
+import { shellPolicy, staticFiles } from './static'
 
 const roots: string[] = []
 
@@ -84,4 +85,48 @@ test('a shell handed markup for its head carries it there, uncompressed, uncache
   // an asset is never handed anything
   const bundle = serve('/assets/index-DDDDDDDD.js', browser('/assets/index-DDDDDDDD.js'), meta)
   expect(await read(bundle)).toBe("console.log('DDDDDDDD')")
+})
+
+test('the shell carries its policy: its own scripts, by hash for those written inline, and loopback previews', async () => {
+  const dist = build('EEEEEEEE')
+  const paint = "document.documentElement.classList.add('dark')"
+  writeFileSync(
+    join(dist, 'index.html'),
+    `<!doctype html><head><script>${paint}</script>` +
+      '<script type="module" crossorigin src="/assets/index-EEEEEEEE.js"></script></head>',
+  )
+  const serve = staticFiles(dist)
+  const hash = `'sha256-${createHash('sha256').update(paint).digest('base64')}'`
+  const policy = shellPolicy(await read(serve('/', browser('/'))))
+
+  for (const shell of [serve('/', browser('/')), serve('/x', browser('/x'), '<meta name="a">')]) {
+    expect(shell.headers.get('content-security-policy')).toBe(policy)
+    expect(shell.headers.get('x-content-type-options')).toBe('nosniff')
+  }
+  const directives = new Map(
+    policy.split('; ').map((directive) => {
+      const [name, ...sources] = directive.split(' ')
+      return [name, sources.join(' ')]
+    }),
+  )
+  // the inline script by its hash alone: no 'unsafe-inline', and nothing evaluated
+  expect(directives.get('script-src')).toBe(`'self' ${hash}`)
+  expect(directives.get('connect-src')).toBe("'self'")
+  expect(directives.get('frame-src')).toBe('http://127.0.0.1:*')
+  expect(directives.get('img-src')).toBe("'self' data: blob:")
+  expect(directives.get('object-src')).toBe("'none'")
+  expect(directives.get('frame-ancestors')).toBe("'none'")
+
+  // a rebuild that changes the inline script changes the hash
+  writeFileSync(join(dist, 'index.html'), '<!doctype html><script>void 0</script>')
+  const later = new Date(Date.now() + 5_000)
+  utimesSync(join(dist, 'index.html'), later, later)
+  expect(serve('/', browser('/')).headers.get('content-security-policy')).toContain(
+    `'sha256-${createHash('sha256').update('void 0').digest('base64')}'`,
+  )
+
+  // an asset is served as its type, never sniffed, and carries no policy of its own
+  const bundle = serve('/assets/index-EEEEEEEE.js', browser('/assets/index-EEEEEEEE.js'))
+  expect(bundle.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(bundle.headers.get('content-security-policy')).toBeNull()
 })

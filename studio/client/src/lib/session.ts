@@ -78,6 +78,12 @@ export function installSession(): void {
 /** Whether an app loaded this page: it holds a session, which only an app's bootstrap hands. */
 let launchedByApp = false
 
+/**
+ * Whether an app loaded this page, and so shows it in a webview of its own: what the page hands
+ * the app (a document as a download, not a tab) differs from what it does in a browser.
+ */
+export const underApp = (): boolean => launchedByApp
+
 let told = false
 
 /** Tell the app that loaded this page: a page no app loaded (a terminal's, a browser tab's) tells no one. */

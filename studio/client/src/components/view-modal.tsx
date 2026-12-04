@@ -166,6 +166,10 @@ export function ViewModal({
               title={`${view.slug} preview`}
               className="h-full w-full border-0 bg-white"
               allow="clipboard-read; clipboard-write"
+              // A View runs as it would in a tab of its own, except that it cannot navigate the
+              // Studio's page away: what it opens goes to a window of its own.
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
+              referrerPolicy="no-referrer"
             />
           ) : (
             <PreviewState

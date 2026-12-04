@@ -40,7 +40,7 @@ import { studioFetch } from '../serve'
 import { releaseOpenedViews } from '../views/session'
 import { rememberFolder } from '../workspace/folders'
 import { watchDependencies } from '../workspace/install'
-import { indexDomains, watchRoot } from '../workspace/open'
+import { indexDomains, watchRoot, workUnderWay } from '../workspace/open'
 import { initWorkspaceRoot, projectRoot, stoppers } from '../workspace/root'
 import { initStudioRuntime } from '../workspace/runtime'
 import { resolveTarget } from '../workspace/scan'
@@ -228,13 +228,15 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
     project: projectRoot(),
     indexed,
     auth: gate.guarded ? 'token' : 'none',
+    work: workUnderWay(),
   })
   /** The proof that this is the server the CLI started, for its challenge: none for another. */
   const proof = (challenge: string): LaunchProof | undefined => {
     if (options.proofKey === undefined || !STUDIO_CHALLENGE_PATTERN.test(challenge))
       return undefined
-    const { project: _project, ...state } = launch()
-    const claims = { ...state, port }
+    // the claims it signs, and nothing else the launch says
+    const { contract, launch: id, pid, indexed, auth } = launch()
+    const claims = { contract, launch: id, pid, port, indexed, auth }
     return {
       ...claims,
       proof: createHmac('sha256', options.proofKey)

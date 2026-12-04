@@ -5,9 +5,47 @@
  * URLs are immutable and cached for good. The HTML shell is the one file a
  * rebuild rewrites in place: it is never cached, since it is what points the
  * browser at the current bundle.
+ *
+ * The shell also carries the page's content security policy (`shellPolicy`), and every file is
+ * served as its own type, never sniffed.
  */
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+
+/** Every file is what its type says it is: no browser reads a file as a script it was not sent as. */
+const NOSNIFF = { 'x-content-type-options': 'nosniff' }
+
+/** An inline `<script>` of the shell: one with no `src`, whose text is its code. */
+const INLINE_SCRIPT = /<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/giu
+
+/**
+ * The content security policy of a shell. The page runs its own files and, of the scripts written
+ * into the shell, only those it was built with (by hash: the theme painted before the first
+ * frame); it talks to its own origin alone, and frames only the View previews of loopback View
+ * sessions, never itself into another page. Styles may be inline: components set them at run time.
+ * Images may be read from memory (`blob:`) or written inline (`data:`), never from another origin:
+ * markup an agent writes cannot reach out through one.
+ */
+export function shellPolicy(shell: string): string {
+  const hashes = [...shell.matchAll(INLINE_SCRIPT)].map(
+    ([, code]) => `'sha256-${createHash('sha256').update(code!, 'utf8').digest('base64')}'`,
+  )
+  return [
+    "default-src 'self'",
+    ["script-src 'self'", ...hashes].join(' '),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "worker-src 'self'",
+    'frame-src http://127.0.0.1:*',
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ')
+}
 
 /**
  * Text files worth gzipping. The client ships ~1.2 MB of JavaScript and CSS, and
@@ -62,10 +100,20 @@ export function staticFiles(dist: string): StaticFiles {
     }
   }
 
+  /** The shell's policy, made again only when a rebuild rewrites the shell. */
+  let policy: { mtimeMs: number; size: number; value: string } | undefined
+  function policyOf(index: string): string {
+    const { mtimeMs, size } = statSync(index)
+    if (policy?.mtimeMs !== mtimeMs || policy.size !== size)
+      policy = { mtimeMs, size, value: shellPolicy(readFileSync(index, 'utf8')) }
+    return policy.value
+  }
+
   function staticResponse(file: string, req: Request, headers: Record<string, string>): Response {
     const { body, encoding } = staticBody(file, req)
     return new Response(body, {
       headers: {
+        ...NOSNIFF,
         ...headers,
         ...(encoding ? { 'content-encoding': encoding, vary: 'accept-encoding' } : {}),
       },
@@ -93,9 +141,11 @@ export function staticFiles(dist: string): StaticFiles {
       const body = shell.slice(0, at) + head + shell.slice(at)
       return new Response(body, {
         headers: {
+          ...NOSNIFF,
           'content-type': 'text/html; charset=utf-8',
           'cache-control': 'no-store',
           'referrer-policy': 'same-origin',
+          'content-security-policy': shellPolicy(body),
         },
       })
     }
@@ -106,6 +156,7 @@ export function staticFiles(dist: string): StaticFiles {
       return staticResponse(index, req, {
         'content-type': 'text/html',
         'cache-control': 'no-store',
+        'content-security-policy': policyOf(index),
       })
     }
     return new Response(

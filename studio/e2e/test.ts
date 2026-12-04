@@ -82,12 +82,34 @@ export async function resetLayout(request: APIRequestContext, mapId: string): Pr
   }
 }
 
+/** What a browser says of a load or a script the page's policy refused, in any engine. */
+const REFUSED = /content security policy|securitypolicyviolation/iu
+
 /**
  * Workspace UI state and each map's arrangement are machine-side and intentionally survive
  * browser contexts. Reset them before every scenario so a dock move, a dragged card or a
  * collapsed module cannot leak into the next.
+ *
+ * Every page runs under the Studio's content security policy, and a scenario that makes it refuse
+ * anything fails: what it refused is said, in any frame, by the event and by the engine's own
+ * message, whichever the engine gives.
  */
 export const test = base.extend<{ resetWorkspaceUi: void }>({
+  page: async ({ page }, use) => {
+    const refused: string[] = []
+    await page.addInitScript(() =>
+      document.addEventListener('securitypolicyviolation', (event) =>
+        console.error(
+          `securitypolicyviolation: ${event.effectiveDirective} refused ${event.blockedURI || 'inline'} on ${event.documentURI}`,
+        ),
+      ),
+    )
+    page.on('console', (message) => {
+      if (REFUSED.test(message.text())) refused.push(message.text())
+    })
+    await use(page)
+    expect(refused, 'what the content security policy refused').toEqual([])
+  },
   resetWorkspaceUi: [
     async ({ request }, use) => {
       await writeWorkspaceUi(request, DEFAULT_WORKSPACE_UI)

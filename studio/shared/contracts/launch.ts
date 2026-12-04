@@ -196,6 +196,31 @@ export interface LaunchState {
   /** whether the Project's Domains are indexed (true while none is open) */
   indexed: boolean
   auth: 'token' | 'none'
+  /** what is under way that stopping the Studio would cut short; empty when nothing is */
+  work: StudioWork[]
+}
+
+/**
+ * Something under way in the open Project that stopping the Studio would cut short: an agent turn
+ * (`count` chats have one), a Publish (of `domains`), or another folder being opened. The Studio
+ * refuses to open another folder while any is; an app asks before it closes the Studio.
+ */
+export type StudioWork =
+  | { kind: 'agent-turn'; count: number }
+  | { kind: 'publish'; domains: string[] }
+  | { kind: 'opening' }
+
+/**
+ * The window global an app that draws its window controls over the page (an overlay title bar)
+ * defines in an initialization script, before the page's own script runs: a `StudioHostChrome`.
+ * A global, because such a script may run before the document has an `<html>` to mark.
+ */
+export const STUDIO_HOST_CHROME = '__ASTRALE_STUDIO_HOST_CHROME__'
+
+/** The window controls an app draws over the page. */
+export interface StudioHostChrome {
+  /** the room, in CSS pixels, its controls take at the start of the top bar (0 to 400) */
+  insetStart: number
 }
 
 /**

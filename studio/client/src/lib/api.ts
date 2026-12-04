@@ -71,6 +71,8 @@ import type {
 
 import { WORKSPACE_MAP_ID } from '@shared/contracts/workspace'
 
+import { underApp } from './session'
+
 /** A route that answered an HTTP error: its status, and its body as it was sent. It reads as any
  *  other error does — `<status> <path>: <body>` — wherever it is only shown. */
 export class ApiError extends Error {
@@ -398,18 +400,22 @@ export const api = {
   updateDocument: (id: string, docId: string, content: string) =>
     post<DocMeta>(`${d(id)}/context/documents/update`, { id: docId, content }),
   /**
-   * Open a document the Studio cannot edit in a tab of its own. Read with the page's session (a
-   * tab opened on the API's address would carry none) and shown from memory; the tab is opened
-   * within the click, so no popup blocker takes it.
+   * Open a document the Studio cannot edit. Read with the page's session (a tab opened on the
+   * API's address would carry none) and handed on from memory: in a browser, in a tab of its own,
+   * opened within the click so no popup blocker takes it; under an app, as a download named after
+   * the document, which the app saves or opens (a webview opens no tab, and a blank one would
+   * reach the app with no address to judge).
    */
-  openDoc: (id: string, docId: string) => {
-    const tab = window.open('about:blank', '_blank')
+  openDoc: (id: string, docId: string, name: string) => {
+    const tab = underApp() ? null : window.open('about:blank', '_blank')
     if (tab) tab.opener = null
     void fetch(docRawPath(id, docId))
       .then((answer) => (answer.ok ? answer.blob() : Promise.reject(new Error(answer.statusText))))
       .then((blob) => {
         const url = URL.createObjectURL(blob)
         if (tab) tab.location.href = url
+        else if (underApp())
+          Object.assign(document.createElement('a'), { href: url, download: name }).click()
         setTimeout(() => URL.revokeObjectURL(url), 60_000)
       })
       .catch(() => tab?.close())
