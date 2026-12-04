@@ -41,6 +41,7 @@ import {
 const studioModule = fileURLToPath(new URL('../studio.ts', import.meta.url))
 const assetsModule = fileURLToPath(new URL('../../lib/embedded-assets.ts', import.meta.url))
 const invocationModule = fileURLToPath(new URL('../../lib/self-invocation.ts', import.meta.url))
+const dependenciesModule = fileURLToPath(new URL('../studio-dependencies.ts', import.meta.url))
 const serverEntry = fileURLToPath(new URL('../../../studio/server/index.ts', import.meta.url))
 const astraleEntry = fileURLToPath(new URL('../../../bin/astrale.ts', import.meta.url))
 const sdk = fileURLToPath(new URL('../../../node_modules/@astrale-os/sdk', import.meta.url))
@@ -79,6 +80,8 @@ interface LaunchArgs {
   holdAssets?: string
   /** the server's proof never comes; this file is written once it was asked */
   holdProof?: string
+  /** written once the CLI checks the Domains' dependencies itself, which it then does as it would */
+  dependenciesChecked?: string
 }
 
 /**
@@ -105,6 +108,17 @@ function launch(args: LaunchArgs) {
     process.argv[1] = ${JSON.stringify(astraleEntry)}
     const holdAssets = ${JSON.stringify(args.holdAssets ?? null)}
     const holdProof = ${JSON.stringify(args.holdProof ?? null)}
+    const dependenciesChecked = ${JSON.stringify(args.dependenciesChecked ?? null)}
+    if (dependenciesChecked) {
+      const real = { ...(await import(${JSON.stringify(dependenciesModule)})) }
+      mock.module(${JSON.stringify(dependenciesModule)}, () => ({
+        ...real,
+        prepareDependencies: (...given) => {
+          writeFileSync(dependenciesChecked, '')
+          return real.prepareDependencies(...given)
+        },
+      }))
+    }
     mock.module(${JSON.stringify(assetsModule)}, () => ({
       materializeEmbeddedAssets: async () => {
         if (holdAssets) {
@@ -191,14 +205,10 @@ function launch(args: LaunchArgs) {
   }
 }
 
-/**
- * A Project whose one Domain's Schema never finishes loading: the extractor that reads it writes
- * its pid to `extracting`, then blocks. Work the server holds, long before it is ready.
- */
-function barrierProject(): { root: string; extracting: string } {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'astrale-studio-barrier-')))
+/** A Project of one Domain, the real SDK installed, whose Schema module is `schema(root)`. */
+function projectOf(schema: (root: string) => string): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'astrale-studio-project-')))
   made.push(root)
-  const extracting = join(root, 'extracting')
   const files = {
     'astrale.config.ts': `import { defineProject } from '@astrale-os/sdk/project'
 import domain from './domain.js'
@@ -208,11 +218,7 @@ export default defineProject({ domain })
 import { schema } from './schema/index.js'
 export default defineDomain({ schema, runtime: {} as never })
 `,
-    'schema/index.ts': `import { writeFileSync } from 'node:fs'
-writeFileSync(${JSON.stringify(extracting)}, String(process.pid))
-Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600_000)
-export const schema = {}
-`,
+    'schema/index.ts': schema(root),
   }
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(join(root, file, '..'), { recursive: true })
@@ -220,6 +226,23 @@ export const schema = {}
   }
   mkdirSync(join(root, 'node_modules', '@astrale-os'), { recursive: true })
   symlinkSync(realpathSync(sdk), join(root, 'node_modules', '@astrale-os', 'sdk'), 'dir')
+  return root
+}
+
+/**
+ * A Project whose one Domain's Schema never finishes loading: the extractor that reads it writes
+ * its pid to `extracting`, then blocks. Work the server holds, long before it is ready.
+ */
+function barrierProject(): { root: string; extracting: string } {
+  let extracting = ''
+  const root = projectOf((folder) => {
+    extracting = join(folder, 'extracting')
+    return `import { writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(extracting)}, String(process.pid))
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600_000)
+export const schema = {}
+`
+  })
   return { root, extracting }
 }
 
@@ -531,6 +554,34 @@ test('--json prints the descriptor alone on stdout: no events, no token, no boot
   studio.child.kill('SIGTERM')
   expect(await studio.exited).toBe(STUDIO_EXIT.terminated)
 }, 60_000)
+
+test("an embedded Studio starts its server first: the CLI checks no dependency, the Studio says each Domain's", async () => {
+  const root = projectOf(() => 'export const schema = {}\n')
+  const checked = join(root, 'checked')
+  const studio = launch({
+    path: root,
+    opts: { embedded: true },
+    token: TOKEN,
+    dependenciesChecked: checked,
+  })
+  const ready = (await eventOf(studio, 'ready')) as StudioReady
+  expect(existsSync(checked)).toBe(false)
+  // the facts come from the Studio's own read, for the app to show
+  const read = await fetch(`${ready.url}/api/workspace`, { headers: bearer })
+  const domains = (await read.json()) as { dependencies?: { status?: unknown } }[]
+  expect(domains.map((domain) => typeof domain.dependencies?.status)).toEqual(['string'])
+  studio.child.stdin!.end()
+  expect(await studio.exited).toBe(STUDIO_EXIT.stopped)
+
+  // a terminal's Studio still checks them before it starts, and its descriptor says them
+  const terminal = launch({ path: root, opts: { json: true }, dependenciesChecked: checked })
+  const deadline = Date.now() + 40_000
+  while (!terminal.stdout().trimEnd().endsWith('}') && Date.now() < deadline) await Bun.sleep(25)
+  expect(existsSync(checked)).toBe(true)
+  expect(JSON.parse(terminal.stdout())).toMatchObject({ dependencies: [{ root }] })
+  terminal.child.kill('SIGTERM')
+  expect(await terminal.exited).toBe(STUDIO_EXIT.terminated)
+}, 90_000)
 
 test('the launch refusals say hello, then one coded error without a secret, and exit with the status the contract names', async () => {
   const empty = mkdtempSync(join(tmpdir(), 'astrale-studio-no-project-'))
