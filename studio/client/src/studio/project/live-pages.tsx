@@ -11,6 +11,7 @@ import { instancePageUrl } from '@/components/instance-switcher'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
 
 import type { SceneBadge } from '../scene/types'
 import type { DomainFacts } from '../workspace/facts'
@@ -42,6 +43,8 @@ export function InstancePage({
   const used = new Set(domains.map(originOf))
   const ours = there.filter((one) => used.has(one.origin))
   const others = there.filter((one) => !used.has(one.origin))
+  const runs = new Set(there.map((one) => one.origin))
+  const missing = domains.filter((domain) => !runs.has(originOf(domain)))
   const url = instancePageUrl(info?.url)
   return (
     <Page domainId={WORKSPACE_MAP_ID} data-workspace-page="instance">
@@ -110,6 +113,25 @@ export function InstancePage({
               </div>
             )}
           </Section>
+          {missing.length > 0 && (
+            <Section
+              label="Not installed"
+              kind={WORKSPACE_SECTIONS.domains}
+              count={missing.length}
+              data-workspace-section="not-installed"
+            >
+              <div>
+                {missing.map((domain) => (
+                  <InstalledLine
+                    key={domain.summary.id}
+                    domain={{ origin: originOf(domain), past: false }}
+                    state="faded"
+                    onSelect={() => onSelect(nodeOfOrigin(domains, originOf(domain)))}
+                  />
+                ))}
+              </div>
+            </Section>
+          )}
           {others.length > 0 && (
             <FoldingSection
               label="Outside this Project"
@@ -121,7 +143,14 @@ export function InstancePage({
                 rows
                 items={others}
                 limit={12}
-                render={(one) => <InstalledLine key={one.origin} domain={one} />}
+                render={(one) => (
+                  <InstalledLine
+                    key={one.origin}
+                    domain={one}
+                    state="absent"
+                    onSelect={() => onSelect(nodeOfOrigin(domains, one.origin))}
+                  />
+                )}
               />
             </FoldingSection>
           )}
@@ -131,28 +160,43 @@ export function InstancePage({
   )
 }
 
-function InstalledLine({ domain, onSelect }: { domain: InstalledDomain; onSelect?: () => void }) {
-  const line = (
-    <>
-      <DomainGlyph origin={domain.origin} className="mr-1.5" />
-      <span className="font-medium">{domainName(domain.origin)}</span>
-      {domain.version && (
-        <span className="ml-1.5 text-[12px] text-muted-foreground">{domain.version}</span>
-      )}
-    </>
-  )
-  if (!onSelect)
-    return (
-      <div className="flex items-baseline gap-2 py-1 text-[13px]" title={domain.origin}>
-        <span className="min-w-0 flex-1 truncate">{line}</span>
-      </div>
-    )
+/**
+ * One Domain as the map's card reads it: as Build draws it where it is installed, faint where
+ * the instance does not run it, its icon ringed by a dashed line where the Project does not hold it.
+ */
+function InstalledLine({
+  domain,
+  state,
+  onSelect,
+}: {
+  domain: InstalledDomain
+  state?: 'faded' | 'absent'
+  onSelect: () => void
+}) {
   return (
-    <SelectLine onSelect={onSelect} data-installed={domain.origin}>
-      {line}
+    <SelectLine onSelect={onSelect} data-installed={domain.origin} data-state={state}>
+      <span
+        className={cn(state === 'faded' && 'opacity-50 grayscale')}
+        title={state === 'faded' ? NOT_INSTALLED_TITLE : undefined}
+      >
+        <DomainGlyph
+          origin={domain.origin}
+          className={cn(
+            'mr-1.5',
+            state === 'absent' &&
+              'outline-1 outline-offset-2 outline-dashed outline-muted-foreground/70',
+          )}
+        />
+        <span className="font-medium">{domainName(domain.origin)}</span>
+        {domain.version && (
+          <span className="ml-1.5 text-[12px] text-muted-foreground">{domain.version}</span>
+        )}
+      </span>
     </SelectLine>
   )
 }
+
+const NOT_INSTALLED_TITLE = 'The instance does not run it.'
 
 /** One Domain of the Project as the instance has it. */
 export function InstalledPage({

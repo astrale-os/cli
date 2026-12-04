@@ -29,6 +29,7 @@ test('the installed list keeps what Studio shows of each Domain and drops anythi
       origin: 'crm.astrale.ai',
       name: '1.4.0',
       version: '1.4.0',
+      revision: 'r1',
       url: 'https://crm-1-4-0.services.example',
       available: '1.5.0',
     },

@@ -136,6 +136,10 @@ export interface SceneEntry {
   state?: SceneBadge
   /** Listed quieter than the rest: what it names is not there. */
   quiet?: true
+  /** Listed faint, its icon grey, as its card is drawn (`SceneNode.faded`). */
+  faded?: true
+  /** Its icon ringed by a dashed line, as its card's border is (`SceneNode.absent`). */
+  absent?: true
   /** For a Policy, the operations it decides, in slot order: what the Index reads after it. */
   ops?: RuleOp[]
   /**
@@ -293,9 +297,15 @@ export interface SceneNode {
   badges?: SceneBadge[]
   /**
    * The node stands for something the Scene holds none of — a Class no Node of a dataset is
-   * of — so a mark on it has a place: drawn quiet, its border dashed.
+   * of, a Domain an instance runs that the Project does not hold — so a mark on it has a place:
+   * drawn quiet, its border dashed.
    */
   absent?: boolean
+  /**
+   * The node is the Scene's own but not there: a Project Domain the instance does not run.
+   * Drawn faint, its icon grey.
+   */
+  faded?: true
   /**
    * The node wears no hue at its head: on a map where every card would wear the same one (the
    * Project's Domains), the mark would say nothing.

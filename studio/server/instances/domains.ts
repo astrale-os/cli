@@ -28,6 +28,7 @@ export function decodeInstalled(value: unknown): InstanceDomain[] | undefined {
       origin: domain.origin,
       name: domain.name,
       ...(typeof domain.version === 'string' ? { version: domain.version } : {}),
+      ...(typeof domain.revision === 'string' ? { revision: domain.revision } : {}),
       ...(typeof domain.url === 'string' ? { url: domain.url } : {}),
       ...(typeof domain.available === 'string' ? { available: domain.available } : {}),
     }

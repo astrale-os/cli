@@ -53,6 +53,8 @@ export interface InstanceDomain {
   origin: string
   /** The registry version of the installed release, when one names it. */
   version?: string
+  /** The Schema revision it runs, as the instance's Kernel pins it. */
+  revision?: string
   /** The deployment's printed name: the version, a preview name, `local` or `unknown`. */
   name: string
   /** The deployment URL; absent for a local install. */

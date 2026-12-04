@@ -9,6 +9,7 @@ import { ArrowRight, Layers, Plus, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useRepository } from '@/lib/hooks'
 
+import type { SceneBadge } from '../scene/types'
 import type { DomainFacts, Fact } from '../workspace/facts'
 
 import { DetailsFold } from '../dependencies/parts'
@@ -207,6 +208,7 @@ export function DraftPage({
 export function OutsidePage({
   origin,
   version,
+  state,
   domains,
   onSelect,
   onOpenPublished,
@@ -214,6 +216,8 @@ export function OutsidePage({
   origin: string
   /** the version read: installed in Live, the newest published in Build */
   version: string | undefined
+  /** where it stands on the instance, in Live */
+  state?: SceneBadge | undefined
   domains: readonly DomainFacts[]
   onSelect: (id: string) => void
   onOpenPublished: (origin: string, version: string) => void
@@ -228,7 +232,9 @@ export function OutsidePage({
         icon={<DomainGlyph origin={origin} outside />}
         name={domainName(origin)}
         {...(version ? { sublabel: version } : {})}
-      />
+      >
+        {state && <StateWord badge={state} className="text-[13px]" />}
+      </PageHeader>
       <Section label="Used by" kind={WORKSPACE_SECTIONS.domains} count={users.length}>
         {users.length === 0 ? (
           <Empty>No Domain of this Project.</Empty>

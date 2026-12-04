@@ -29,6 +29,7 @@ import type {
   SceneBadge,
   SceneEntry,
   SceneFold,
+  SceneGroup,
   SceneLink,
   SceneNode,
   SceneTone,
@@ -64,6 +65,9 @@ export function originNodeId(origin: string): string {
 
 /** The group of the Domains the Project does not hold. */
 export const OUTSIDE_GROUP = 'group:outside'
+
+/** That group, as the map and the Index name it. */
+export const OUTSIDE: SceneGroup = { id: OUTSIDE_GROUP, label: 'Outside this Project' }
 
 /** The Index's group of the Project's own Domains. */
 export const PROJECT_GROUP = 'group:project'
@@ -293,11 +297,10 @@ export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
       count: domains.length - drawn.length,
       reason: `not drawn: the map draws at most ${MAP_DOMAIN_BUDGET}; the Project panel lists every one`,
     })
-  const outside = { id: OUTSIDE_GROUP, label: 'Outside this Project' }
   const scene: Omit<Scene, 'key'> = {
     nodes,
     links,
-    groups: others.size > 0 ? [outside] : [],
+    groups: others.size > 0 ? [OUTSIDE] : [],
     folded,
     trunkLabel: 'labels',
     linkNames: 'focus',
@@ -305,7 +308,7 @@ export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
     index: {
       groups: [
         { id: PROJECT_GROUP, label: 'This Project' },
-        { ...outside, quiet: true },
+        { ...OUTSIDE, quiet: true },
       ],
       entries: nodes.map(indexEntry),
     },
