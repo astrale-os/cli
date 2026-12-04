@@ -12,7 +12,50 @@ import type {
   JsonSchema,
   SchemaIR,
 } from '../../shared/contracts/schema'
-import type { SchemaChange } from '../../shared/contracts/workspace'
+
+/** The kinds of structural change `diffSchemas` names. */
+type SchemaChangeKind =
+  | 'schema-metadata-changed'
+  | 'import-added'
+  | 'import-removed'
+  | 'import-changed'
+  | 'class-added'
+  | 'class-removed'
+  | 'class-contract-changed'
+  | 'edge-added'
+  | 'edge-removed'
+  | 'edge-contract-changed'
+  | 'definition-metadata-changed'
+  | 'prop-added'
+  | 'prop-removed'
+  | 'prop-type-changed'
+  | 'prop-schema-changed'
+  | 'prop-required-changed'
+  | 'method-added'
+  | 'method-removed'
+  | 'method-signature-changed'
+  | 'method-metadata-changed'
+  | 'function-added'
+  | 'function-removed'
+  | 'function-signature-changed'
+  | 'function-metadata-changed'
+  | 'view-added'
+  | 'view-removed'
+  | 'view-metadata-changed'
+  | 'policy-added'
+  | 'policy-removed'
+  | 'policy-changed'
+  | 'dependency-added'
+  | 'dependency-removed'
+  | 'dependency-changed'
+  | 'core-changed'
+
+/** One structural change: its kind, what it concerns, and a short detail. */
+export interface SchemaChange {
+  kind: SchemaChangeKind
+  target: string
+  detail?: string
+}
 
 function isOptional(s: JsonSchema | undefined): boolean {
   if (!s) return false
