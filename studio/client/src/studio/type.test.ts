@@ -1,7 +1,7 @@
 /**
- * The Studio's type, as its design decides it: every label in sentence case, never in capitals
- * nor letter-spaced, and a Schema's names in the interface's face on the canvas, its cards and
- * its edges alike. Monospace is for code and file paths only.
+ * The Studio's type, as its design decides it: every size a step of one scale, every label in
+ * sentence case, never in capitals nor letter-spaced, and a Schema's names in the interface's face
+ * on the canvas, its cards and its edges alike. Monospace is for code and file paths only.
  */
 
 import { Glob } from 'bun'
@@ -9,7 +9,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { cn } from '@/lib/utils'
+import { cn, TYPE_STEPS } from '@/lib/utils'
 
 const CLIENT = join(import.meta.dir, '..')
 
@@ -28,6 +28,20 @@ const offenders = (paths: readonly string[], pattern: RegExp): string[] =>
   )
 
 describe('the Studio’s type', () => {
+  test('every size is a step of the scale: none between them, and none of Tailwind’s own', () => {
+    // `text-[1em]` is no size of its own: the words around it, kept
+    expect(
+      offenders(
+        sources('**/*.{ts,tsx}'),
+        /(?<![\w-])text-(\[(?!1em\])[\d.]+(px|rem|em)\]|xs|sm|base|lg|xl|[2-9]xl)(?![\w-])/,
+      ),
+    ).toEqual([])
+    const steps = [
+      ...readFileSync(join(CLIENT, 'styles.css'), 'utf8').matchAll(/^\s*--text-([a-z]+):/gm),
+    ].map((step) => step[1])
+    expect(steps).toEqual([...TYPE_STEPS])
+  })
+
   test('a step merges as a size: beside a colour both stay, and the last step wins', () => {
     expect(cn('text-muted-foreground', 'text-body')).toBe('text-muted-foreground text-body')
     expect(cn('text-label font-medium', 'text-title')).toBe('font-medium text-title')

@@ -152,18 +152,18 @@ export function DraftPage({
           <DraftChanges domainId={id} draft={draft} />
         </Section>
       ) : draft.kind === 'same' ? (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           Nothing changed since{' '}
           <span className="font-medium text-foreground">{draft.published}</span>
         </p>
       ) : (
         badge && (
           <div className="space-y-2">
-            <StateWord badge={badge} className="text-[13px]" />
+            <StateWord badge={badge} className="text-body" />
             {/* what keeps it from being read is the author's to mend; why the Studio could not
                 tell is raw text, folded */}
             {draft.kind === 'blocked' && badge.title && (
-              <p className="line-clamp-4 text-[12.5px] leading-relaxed text-muted-foreground">
+              <p className="line-clamp-4 text-body leading-relaxed text-muted-foreground">
                 {badge.title}
               </p>
             )}
@@ -171,7 +171,7 @@ export function DraftPage({
               <DetailsFold>
                 <p
                   data-draft-detail
-                  className="text-[12.5px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]"
+                  className="text-body leading-relaxed text-muted-foreground [overflow-wrap:anywhere]"
                 >
                   {badge.title}
                 </p>
@@ -223,7 +223,7 @@ export function OutsidePage({
         name={domainName(origin)}
         {...(version ? { sublabel: version } : {})}
       >
-        {state && <StateWord badge={state} className="text-[13px]" />}
+        {state && <StateWord badge={state} className="text-body" />}
       </PageHeader>
       <Section label="Used by" kind={WORKSPACE_SECTIONS.domains} count={users.length}>
         {users.length === 0 ? (
@@ -302,7 +302,7 @@ export function DependencyLinePage({
       {judged && verdict.breaks && (
         <div className="space-y-1.5">
           <StateWord badge={{ label: 'breaks', tone: 'warning', dot: true }} />
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          <p className="text-body leading-relaxed text-muted-foreground">
             A newer {domainName(origin)} no longer gives {domainName(home)} what it uses.
           </p>
         </div>

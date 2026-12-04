@@ -72,7 +72,7 @@ export function EnvEditor({ domainId }: { domainId: string }) {
               type="button"
               onClick={() => setEnv(e)}
               className={cn(
-                'rounded px-2 py-0.5 text-[11px] font-medium transition-colors',
+                'rounded px-2 py-0.5 text-meta font-medium transition-colors',
                 env === e
                   ? 'bg-card text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground',
@@ -86,7 +86,7 @@ export function EnvEditor({ domainId }: { domainId: string }) {
 
       {/* status line: which file, whether it's wired, how it ships, missing count */}
       {data && (
-        <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-[11px] text-muted-foreground">
+        <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-meta text-muted-foreground">
           <span className="font-mono">{data.file}</span>
           {!data.exists && <span>· new on save</span>}
           {!data.configured && <span className="text-warning">· not wired in astrale.config</span>}
@@ -101,9 +101,9 @@ export function EnvEditor({ domainId }: { domainId: string }) {
 
       <div className="divide-y rounded-lg border bg-card">
         {isLoading && !data ? (
-          <div className="px-3 py-2.5 text-[12px] text-muted-foreground">Loading {env} env…</div>
+          <div className="px-3 py-2.5 text-label text-muted-foreground">Loading {env} env…</div>
         ) : rows.length === 0 ? (
-          <div className="px-3 py-2.5 text-[12px] text-muted-foreground">
+          <div className="px-3 py-2.5 text-label text-muted-foreground">
             No variables declared in env.ts and none set in {data?.file}.
           </div>
         ) : (
@@ -118,8 +118,8 @@ export function EnvEditor({ domainId }: { domainId: string }) {
                     className={cn('h-1.5 w-1.5 shrink-0 rounded-full', st.dot)}
                     title={st.label}
                   />
-                  <span className="truncate font-mono text-[12px]">{r.name}</span>
-                  <span className={cn('shrink-0 text-[10px]', st.tone)}>{st.label}</span>
+                  <span className="truncate font-mono text-label">{r.name}</span>
+                  <span className={cn('shrink-0 text-meta', st.tone)}>{st.label}</span>
                   <div className="ml-auto flex min-w-0 flex-1 items-center gap-1">
                     <input
                       type={shown ? 'text' : 'password'}
@@ -128,7 +128,7 @@ export function EnvEditor({ domainId }: { domainId: string }) {
                       placeholder={!r.optional && r.declared ? 'required — set a value' : 'unset'}
                       spellCheck={false}
                       autoComplete="off"
-                      className="w-full min-w-0 rounded-md border bg-card px-2 py-1 font-mono text-[12px] outline-none placeholder:text-muted-foreground focus:border-primary"
+                      className="w-full min-w-0 rounded-md border bg-card px-2 py-1 font-mono text-label outline-none placeholder:text-muted-foreground focus:border-primary"
                     />
                     <button
                       type="button"
@@ -151,7 +151,7 @@ export function EnvEditor({ domainId }: { domainId: string }) {
                   </div>
                 </div>
                 {r.doc && (
-                  <p className="pl-3.5 text-[11px] leading-snug text-muted-foreground">{r.doc}</p>
+                  <p className="pl-3.5 text-meta leading-snug text-muted-foreground">{r.doc}</p>
                 )}
               </div>
             )
@@ -160,7 +160,7 @@ export function EnvEditor({ domainId }: { domainId: string }) {
       </div>
 
       <div className="mt-1.5 flex items-center gap-2 px-1">
-        <p className="flex items-center gap-1 text-[10px] text-muted-foreground">
+        <p className="flex items-center gap-1 text-meta text-muted-foreground">
           <AlertTriangle className="h-3 w-3" /> Plaintext in {data?.file ?? `.env.${env}`}{' '}
           (gitignored) · edits the file, not a deploy
         </p>
@@ -169,7 +169,7 @@ export function EnvEditor({ domainId }: { domainId: string }) {
             type="button"
             onClick={() => save.mutate()}
             disabled={save.isPending}
-            className="ml-auto inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="ml-auto inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-label font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {save.isPending && <Loader2 className="h-3 w-3 animate-spin" />} Save {env}
           </button>

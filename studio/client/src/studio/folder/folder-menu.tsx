@@ -18,7 +18,7 @@ import { PathButtons, PathField, useFolderActions } from './folder-facts'
 import { trimPath } from './words'
 
 const ITEM =
-  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-60'
+  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-body transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-60'
 
 export function FolderMenu({ folder, onClose }: { folder: ProjectFolder; onClose: () => void }) {
   const openProject = useUI((state) => state.openProject)
@@ -31,11 +31,11 @@ export function FolderMenu({ folder, onClose }: { folder: ProjectFolder; onClose
     <div data-folder-menu="" role="menu">
       <div className="flex items-center gap-1 px-2 pb-1.5 pt-1">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold">{folder.name}</div>
+          <div className="truncate text-body font-semibold">{folder.name}</div>
           <div
             data-folder-root={folder.root}
             title={folder.root}
-            className="truncate font-mono text-[11px] text-muted-foreground"
+            className="truncate font-mono text-meta text-muted-foreground"
           >
             {trimPath(folder.display, 40)}
           </div>
@@ -84,7 +84,7 @@ export function FolderMenu({ folder, onClose }: { folder: ProjectFolder; onClose
           <p
             data-open-error=""
             role="alert"
-            className="px-2 pb-1 text-[11.5px] leading-relaxed text-destructive"
+            className="px-2 pb-1 text-label leading-relaxed text-destructive"
           >
             {actions.error}
           </p>
@@ -128,7 +128,7 @@ function RecentRow({
     >
       <Folder aria-hidden className="h-3.5 w-3.5 shrink-0 self-center text-muted-foreground" />
       <span className="shrink-0 truncate font-medium">{folder.name}</span>
-      <span className="min-w-0 flex-1 truncate text-right font-mono text-[11px] text-muted-foreground">
+      <span className="min-w-0 flex-1 truncate text-right font-mono text-meta text-muted-foreground">
         {trimPath(folder.display, 30)}
       </span>
     </button>

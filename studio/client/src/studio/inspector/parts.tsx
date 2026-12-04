@@ -224,13 +224,13 @@ export function ClassChip({ link, domainId }: { link: ClassLink; domainId: strin
   return (
     <span
       data-class-chip={link.target}
-      className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border px-1.5 text-[12.5px] leading-[20px]"
+      className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border px-1.5 text-body leading-[20px]"
       style={{
         borderColor: `color-mix(in oklch, ${color} 32%, transparent)`,
         background: `color-mix(in oklch, ${color} 7%, transparent)`,
       }}
     >
-      <ClassGlyph link={link} className="text-[13px]" />
+      <ClassGlyph link={link} className="text-body" />
       <Link
         target={link.open ? link.target : undefined}
         domainId={domainId}
@@ -240,9 +240,9 @@ export function ClassChip({ link, domainId }: { link: ClassLink; domainId: strin
         {link.name}
       </Link>
       {link.domain !== undefined && (
-        <span className="shrink-0 text-[11px] text-muted-foreground">{link.domain}</span>
+        <span className="shrink-0 text-meta text-muted-foreground">{link.domain}</span>
       )}
-      {link.identity && <IdentityMark className="text-[12px]" />}
+      {link.identity && <IdentityMark className="text-label" />}
     </span>
   )
 }
@@ -259,7 +259,7 @@ export function BumpChip({ bump }: { bump: Bump }) {
       data-bump-chip={bump}
       title={title}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 text-[12px] font-medium leading-[20px]',
+        'inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 text-label font-medium leading-[20px]',
         TONE_TEXT[tone],
       )}
       style={{
@@ -311,7 +311,7 @@ export function ValueHead({
       <span
         className={cn(
           // The name says which value it is: its type gives way first.
-          'flex max-w-[68%] shrink-0 items-center gap-1 text-[13px] leading-5',
+          'flex max-w-[68%] shrink-0 items-center gap-1 text-body leading-5',
           required ? 'font-bold' : 'font-medium',
         )}
         title={from ? `${from.link.name}.${name}` : name}
@@ -342,7 +342,7 @@ export function ValueHead({
       </span>
       {required && <RequiredMark />}
       {description !== undefined && <DescriptionHint text={description} />}
-      <span className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 text-[12px] text-muted-foreground">
+      <span className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 text-label text-muted-foreground">
         <TypeOf value={value} domainId={domainId} />
       </span>
       <PropertyMarks marks={marks} />
@@ -367,7 +367,7 @@ function DescriptionHint({ text }: { text: string }) {
       </TooltipTrigger>
       <TooltipContent
         side="top"
-        className="max-w-72 whitespace-pre-line px-2.5 py-1.5 text-[12px] leading-relaxed"
+        className="max-w-72 whitespace-pre-line px-2.5 py-1.5 text-label leading-relaxed"
       >
         {text}
       </TooltipContent>
@@ -378,7 +378,7 @@ function DescriptionHint({ text }: { text: string }) {
 /** A value with no name, as a callable's output: its kind's mark, then its type. */
 export function ValueLine({ value, domainId }: { value: ValueType; domainId: string }) {
   return (
-    <div className="flex min-w-0 items-center gap-2 text-[13px]">
+    <div className="flex min-w-0 items-center gap-2 text-body">
       <ValueMark kind={value.kind} refs={value.refs ?? []} type={value.type} />
       <span className="flex min-w-0 items-center gap-1">
         <TypeOf value={value} domainId={domainId} />
@@ -498,13 +498,13 @@ export function Title({
         {icon !== undefined && (
           <span
             data-title-icon=""
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-border/70 bg-muted/50 text-[20px] [&>span]:h-5 [&>span]:w-5 [&_svg]:h-5 [&_svg]:w-5"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-border/70 bg-muted/50 [&_span]:size-5 [&_svg]:size-5"
           >
             {icon}
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <h2 className="break-words text-[19px] font-semibold leading-tight tracking-tight">
+          <h2 className="break-words text-title font-semibold leading-tight tracking-tight">
             {name}
           </h2>
           {kicker !== undefined && kicker !== '' && (
@@ -549,7 +549,7 @@ function Description({ text }: { text: string }) {
         ref={element}
         id={id}
         className={cn(
-          'text-[13px] leading-relaxed text-muted-foreground',
+          'text-body leading-relaxed text-muted-foreground',
           !expanded && 'line-clamp-3',
         )}
       >
@@ -561,7 +561,7 @@ function Description({ text }: { text: string }) {
           aria-controls={id}
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
-          className="mt-1 rounded-sm text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="mt-1 rounded-sm text-label text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           {expanded ? 'Show less' : 'Show more'}
         </button>
@@ -573,8 +573,8 @@ function Description({ text }: { text: string }) {
 /** One fact under the title: a quiet label, then the fact. */
 export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex gap-3 text-[13px] leading-relaxed">
-      <span className="w-[4.5rem] shrink-0 pt-px text-[12px] text-muted-foreground">{label}</span>
+    <div className="flex gap-3 text-body leading-relaxed">
+      <span className="w-[4.5rem] shrink-0 pt-px text-label text-muted-foreground">{label}</span>
       {/* a fact reads in the medium weight; what is quiet in it stays regular */}
       <span className="min-w-0 flex-1 font-medium [&_.text-muted-foreground]:font-normal">
         {children}
@@ -615,7 +615,7 @@ export function Section({
         {label}
         {count !== undefined && <span className="font-normal tabular-nums">{count}</span>}
         {tally !== undefined && <ToneDots tones={tally} />}
-        {hint !== undefined && <span className="ml-auto text-[11px] font-normal">{hint}</span>}
+        {hint !== undefined && <span className="ml-auto text-meta font-normal">{hint}</span>}
       </h3>
       {children}
     </section>
@@ -624,12 +624,12 @@ export function Section({
 
 /** A sub-heading inside a section: `From Timestamped`, `Through FleetResource`. */
 export function Sublabel({ children }: { children: ReactNode }) {
-  return <p className="pt-1 text-[12px] text-muted-foreground">{children}</p>
+  return <p className="pt-1 text-label text-muted-foreground">{children}</p>
 }
 
 /** What is true when a section has nothing to list. */
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="text-[13px] leading-relaxed text-muted-foreground">{children}</p>
+  return <p className="text-body leading-relaxed text-muted-foreground">{children}</p>
 }
 
 /** A secondary line under an item. Its links are quiet: underlined only under the pointer. */
@@ -646,7 +646,7 @@ export function Meta({
     <div
       id={id}
       className={cn(
-        'text-[12px] leading-relaxed text-muted-foreground [&_[data-inspector-link]:hover]:decoration-foreground/60 [&_[data-inspector-link]]:decoration-transparent',
+        'text-label leading-relaxed text-muted-foreground [&_[data-inspector-link]:hover]:decoration-foreground/60 [&_[data-inspector-link]]:decoration-transparent',
         className,
       )}
       {...rest}
@@ -691,7 +691,7 @@ export function Fold<T>({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="mt-1.5 rounded-sm text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="mt-1.5 rounded-sm text-label text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           {more(hidden)}
         </button>
@@ -719,7 +719,7 @@ export function Disclosure({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((value) => !value)}
-        className="flex items-baseline gap-1.5 rounded-sm text-left text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="flex items-baseline gap-1.5 rounded-sm text-left text-label text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
       >
         <span
           aria-hidden
@@ -762,7 +762,7 @@ export function OpenRow({
     <div {...data} className="group/open">
       {/* the chevron keeps the right padding as its own room: a line its content fills does not
           wrap it onto a line of its own, blank at rest */}
-      <div className="relative -mx-1.5 flex min-h-7 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md py-0.5 pl-1.5 pr-6 text-[13px] leading-5 transition-colors hover:bg-accent/50 [&_[data-class-chip]]:relative [&_[data-inspector-link]]:relative">
+      <div className="relative -mx-1.5 flex min-h-7 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md py-0.5 pl-1.5 pr-6 text-body leading-5 transition-colors hover:bg-accent/50 [&_[data-class-chip]]:relative [&_[data-inspector-link]]:relative">
         <button
           type="button"
           aria-expanded={open}
@@ -807,10 +807,10 @@ export function LensSwitches({ switches }: { switches: readonly LensSwitch[] }) 
           type="button"
           data-lens-switch={each.lens}
           onClick={() => (place ? place.ask(each.lens) : setLens(each.lens))}
-          className="group flex w-full items-baseline gap-2 rounded-sm py-0.5 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="group flex w-full items-baseline gap-2 rounded-sm py-0.5 text-left text-body text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           <span className="min-w-0 flex-1">{each.text}</span>
-          <span className="shrink-0 text-[12px] font-medium text-foreground/70 group-hover:text-foreground">
+          <span className="shrink-0 text-label font-medium text-foreground/70 group-hover:text-foreground">
             {lensName(each.lens).label} →
           </span>
         </button>

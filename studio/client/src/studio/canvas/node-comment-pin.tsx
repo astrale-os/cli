@@ -52,7 +52,7 @@ export function NodeCommentPin({
             setOpenAnchor(open ? null : openKey, myId)
           }}
           className={cn(
-            'nodrag nopan absolute -right-1.5 -top-1.5 z-30 flex h-[18px] min-w-[18px] items-center justify-center gap-0.5 rounded-full px-1 text-[10px] font-semibold ring-2 ring-card',
+            'nodrag nopan absolute -right-1.5 -top-1.5 z-30 flex h-[18px] min-w-[18px] items-center justify-center gap-0.5 rounded-full px-1 text-meta font-semibold ring-2 ring-card',
             orphaned
               ? 'bg-destructive text-white hover:bg-destructive/90'
               : 'bg-primary text-primary-foreground hover:bg-primary/90',

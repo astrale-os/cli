@@ -145,7 +145,7 @@ function TextEdit({
 } & Record<`data-${string}`, string>) {
   const [text, setText] = useState(initial)
   const className =
-    'w-full rounded-md border bg-background px-2 py-1 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
+    'w-full rounded-md border bg-background px-2 py-1 text-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
   const common = {
     'aria-label': label,
     autoFocus: true,
@@ -222,7 +222,7 @@ function ScenariosPage({ model, judged, scenarios, onOpen, onFirstStep }: Scenar
   return (
     <>
       <Header kicker="Scenarios">
-        <h2 className="break-words text-[18px] font-semibold leading-tight tracking-tight">
+        <h2 className="break-words text-title font-semibold leading-tight tracking-tight">
           {datasetLabel(model.dataset)}
         </h2>
       </Header>
@@ -233,12 +233,12 @@ function ScenariosPage({ model, judged, scenarios, onOpen, onFirstStep }: Scenar
           onRetry={scenarios.retry}
         />
       ) : scenarios.error ? (
-        <p data-scenarios-error="" role="alert" className="text-[13px] text-destructive">
+        <p data-scenarios-error="" role="alert" className="text-body text-destructive">
           The Scenarios could not be read: {scenarios.error}
         </p>
       ) : judged.length === 0 ? (
         <section data-scenario-empty="" className="space-y-3">
-          <p className="text-[13px] leading-relaxed text-muted-foreground">
+          <p className="text-body leading-relaxed text-muted-foreground">
             A Scenario keeps answers as expected — who may read, traverse or call what — and says
             when one changes.
           </p>
@@ -246,7 +246,7 @@ function ScenariosPage({ model, judged, scenarios, onOpen, onFirstStep }: Scenar
             type="button"
             data-scenario-first=""
             onClick={onFirstStep}
-            className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-[13px] font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-body font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           >
             Pin a verdict under Access →
           </button>
@@ -260,10 +260,10 @@ function ScenariosPage({ model, judged, scenarios, onOpen, onFirstStep }: Scenar
                 type="button"
                 data-scenario-row={one.scenario.id}
                 onClick={() => onOpen(one.scenario.id)}
-                className="flex w-full items-baseline gap-2 rounded-sm py-2 text-left text-[13px] transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="flex w-full items-baseline gap-2 rounded-sm py-2 text-left text-body transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               >
                 <span className="min-w-0 flex-1 truncate font-medium">{one.scenario.name}</span>
-                <span className="shrink-0 text-[12px] text-muted-foreground">
+                <span className="shrink-0 text-label text-muted-foreground">
                   <ScenarioStanding judged={one} />
                 </span>
               </button>
@@ -344,7 +344,7 @@ function ScenarioPage(props: ScenariosPanelProps & { open: JudgedScenario }) {
             <>
               <h2
                 data-scenario-name=""
-                className="min-w-0 flex-1 break-words text-[18px] font-semibold leading-tight tracking-tight"
+                className="min-w-0 flex-1 break-words text-title font-semibold leading-tight tracking-tight"
               >
                 {scenario.name}
               </h2>
@@ -354,7 +354,7 @@ function ScenarioPage(props: ScenariosPanelProps & { open: JudgedScenario }) {
             </>
           )}
         </div>
-        <p data-scenario-limit="" className="text-[12px] leading-relaxed text-muted-foreground">
+        <p data-scenario-limit="" className="text-label leading-relaxed text-muted-foreground">
           {SCENARIO_LIMIT}
         </p>
         <div className="space-y-1">
@@ -366,7 +366,7 @@ function ScenarioPage(props: ScenariosPanelProps & { open: JudgedScenario }) {
           type="button"
           data-scenario-back=""
           onClick={() => onOpen(undefined)}
-          className="inline-flex items-center gap-1 rounded-sm text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="inline-flex items-center gap-1 rounded-sm text-label text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
           Every Scenario of this dataset
@@ -427,7 +427,7 @@ function ScenarioPage(props: ScenariosPanelProps & { open: JudgedScenario }) {
           type="button"
           data-scenario-delete=""
           onClick={deleteScenario}
-          className="inline-flex items-center gap-1.5 rounded-sm text-[12px] text-muted-foreground transition-colors hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="inline-flex items-center gap-1.5 rounded-sm text-label text-muted-foreground transition-colors hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           <Trash2 className="h-3.5 w-3.5" />
           Delete this Scenario
@@ -450,7 +450,7 @@ function StepSentence({ judged, numbered = true }: { judged: JudgedStep; numbere
   return (
     <span className="flex min-w-0 flex-1 items-start gap-2">
       <DataMark mark={mark} className="mt-0.5 h-4 w-4" data-step-mark={judged.standing} />
-      <span data-step-sentence="" className="min-w-0 flex-1 text-[13px] leading-relaxed">
+      <span data-step-sentence="" className="min-w-0 flex-1 text-body leading-relaxed">
         {numbered && <span className="tabular-nums text-muted-foreground">{judged.number} · </span>}
         {judged.ask} —{' '}
         <span className={cn(judged.standing !== 'expected' && TONE_TEXT[mark.tone])}>
@@ -556,7 +556,7 @@ function StepRow({
       {step.note && !noting && (
         <p
           data-step-note-text=""
-          className="pl-6 text-[12px] italic leading-relaxed text-muted-foreground"
+          className="pl-6 text-label italic leading-relaxed text-muted-foreground"
         >
           {step.note}
         </p>
@@ -619,7 +619,7 @@ function StepRow({
               type="button"
               data-step-flip=""
               onClick={() => actions.flip(judged)}
-              className="ml-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="ml-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-label text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <ArrowLeftRight className="h-3.5 w-3.5" />
               Expect {other}
@@ -628,7 +628,7 @@ function StepRow({
               type="button"
               data-step-access=""
               onClick={() => onAccess(judged)}
-              className="ml-auto rounded-sm px-1 text-[12px] font-medium text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="ml-auto rounded-sm px-1 text-label font-medium text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               Access →
             </button>
@@ -778,7 +778,7 @@ export function StepsInvolving({
             type="button"
             data-scenario-first=""
             onClick={onFirstStep}
-            className="rounded-sm text-[12px] font-medium text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            className="rounded-sm text-label font-medium text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           >
             Pin one of its verdicts from Access →
           </button>
@@ -795,7 +795,7 @@ export function StepsInvolving({
               onClick={() => onStep(scenario, step)}
               className="flex w-full flex-col gap-0.5 rounded-md py-1 pl-2 pr-1 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
-              <span className="text-[11px] text-muted-foreground">{scenario.name}</span>
+              <span className="text-meta text-muted-foreground">{scenario.name}</span>
               <StepSentence judged={step} />
             </button>
           )}

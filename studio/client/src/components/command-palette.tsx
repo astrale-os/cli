@@ -79,14 +79,14 @@ function Row({
       <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
       <span className="flex-1 truncate">{label}</span>
       {meta ? (
-        <span className="ml-2 shrink-0 truncate text-xs text-muted-foreground">{meta}</span>
+        <span className="ml-2 shrink-0 truncate text-label text-muted-foreground">{meta}</span>
       ) : null}
     </>
   )
 }
 
 const ITEM_CLS =
-  'flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-foreground outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground'
+  'flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-name text-foreground outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground'
 
 /** A Domain ⌘K searches, by what names it: its name, and a Publication's version with it. */
 export interface PaletteDomain {
@@ -427,7 +427,7 @@ export function CommandPalette() {
         'fixed left-1/2 top-[15%] z-50 w-full max-w-[640px] -translate-x-1/2',
         'overflow-hidden rounded-xl border bg-card text-card-foreground shadow-2xl',
         '[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5',
-        '[&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium',
+        '[&_[cmdk-group-heading]]:text-label [&_[cmdk-group-heading]]:font-medium',
         '[&_[cmdk-group-heading]]:text-muted-foreground',
       )}
     >
@@ -437,7 +437,7 @@ export function CommandPalette() {
           value={search}
           onValueChange={setSearch}
           placeholder="Search the schema…"
-          className="h-12 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          className="h-12 w-full bg-transparent text-name text-foreground outline-none placeholder:text-muted-foreground"
         />
       </div>
 
@@ -445,7 +445,7 @@ export function CommandPalette() {
         <div
           role="status"
           aria-live="polite"
-          className="flex items-start gap-2 border-b bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+          className="flex items-start gap-2 border-b bg-muted/30 px-3 py-2 text-label text-muted-foreground"
         >
           <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
           <div className="min-w-0">
@@ -460,7 +460,7 @@ export function CommandPalette() {
       )}
 
       {load.pending.length === 0 && load.failed.length > 0 && (
-        <div role="status" className="border-b bg-warning/10 px-3 py-2 text-xs text-warning">
+        <div role="status" className="border-b bg-warning/10 px-3 py-2 text-label text-warning">
           Search index incomplete · {load.failed.map((domain) => domain.label).join(', ')} failed
         </div>
       )}
@@ -468,7 +468,7 @@ export function CommandPalette() {
       <Command.List className="max-h-[60vh] overflow-y-auto overflow-x-hidden p-2">
         {wantsHelp && helpGroup}
 
-        <Command.Empty className="py-8 text-center text-sm text-muted-foreground">
+        <Command.Empty className="py-8 text-center text-name text-muted-foreground">
           {load.pending.length > 0 ? 'No matches in the domains loaded so far' : 'No results'}
         </Command.Empty>
 
@@ -528,7 +528,7 @@ export function CommandPalette() {
                   icon={Spline}
                   label={
                     <>
-                      {e.name} <span className="text-xs text-muted-foreground">({e.meta})</span>
+                      {e.name} <span className="text-label text-muted-foreground">({e.meta})</span>
                     </>
                   }
                 />
@@ -650,7 +650,7 @@ export function CommandPalette() {
         {!wantsHelp && helpGroup}
       </Command.List>
 
-      <div className="flex items-center justify-end gap-3 border-t px-3 py-2 text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-end gap-3 border-t px-3 py-2 text-meta text-muted-foreground">
         <span>↑↓ navigate</span>
         <span>·</span>
         <span>↵ select</span>

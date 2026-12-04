@@ -125,7 +125,7 @@ function Projects({ current }: { current?: Current }) {
     >
       <div className="mx-auto max-w-2xl space-y-5 px-6 pb-24 pt-10">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="mr-auto text-[18px] font-semibold tracking-tight">Projects</h1>
+          <h1 className="mr-auto text-title font-semibold tracking-tight">Projects</h1>
           <Button
             size="sm"
             variant="outline"
@@ -152,13 +152,13 @@ function Projects({ current }: { current?: Current }) {
           </Tooltip>
         </div>
         {!current && (
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             No Project open: open a folder that holds one to read its Domains.
           </p>
         )}
         {folder.typing && <PathField onOpen={open} opening={folder.opening} />}
         {folder.error !== undefined && (
-          <p role="alert" data-open-error="" className="text-[12.5px] text-destructive">
+          <p role="alert" data-open-error="" className="text-body text-destructive">
             {folder.error}
           </p>
         )}
@@ -175,9 +175,7 @@ function Projects({ current }: { current?: Current }) {
                     className={ROW}
                   >
                     <span className="min-w-0 flex-1 space-y-1.5">
-                      <span className="block truncate text-[14px] font-semibold">
-                        {current.name}
-                      </span>
+                      <span className="block truncate text-name font-semibold">{current.name}</span>
                       <span className="flex items-center gap-1.5">
                         {current.domains.slice(0, ICONS_SHOWN).map((origin) => {
                           const svg = current.icons.get(origin)
@@ -190,7 +188,7 @@ function Projects({ current }: { current?: Current }) {
                             />
                           )
                         })}
-                        <span className="ml-1 text-[12px] text-muted-foreground">
+                        <span className="ml-1 text-label text-muted-foreground">
                           {counted(current.domains.length, 'Domain')}
                         </span>
                       </span>
@@ -219,8 +217,8 @@ function Projects({ current }: { current?: Current }) {
                     className={ROW}
                   >
                     <span className="min-w-0 flex-1 space-y-1.5">
-                      <span className="block truncate text-[14px] font-semibold">{entry.name}</span>
-                      <span className="block truncate text-[12px] text-muted-foreground">
+                      <span className="block truncate text-name font-semibold">{entry.name}</span>
+                      <span className="block truncate text-label text-muted-foreground">
                         {entry.display}
                       </span>
                     </span>

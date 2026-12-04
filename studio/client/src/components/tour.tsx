@@ -209,10 +209,10 @@ export function Tour() {
       >
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-medium tabular-nums text-muted-foreground">
+            <div className="text-meta font-medium tabular-nums text-muted-foreground">
               {index + 1} / {TOUR_STEPS.length}
             </div>
-            <h2 id="studio-tour-title" className="mt-0.5 text-[15px] font-semibold">
+            <h2 id="studio-tour-title" className="mt-0.5 text-title font-semibold">
               {step.title}
             </h2>
           </div>
@@ -225,7 +225,7 @@ export function Tour() {
             <X className="h-4 w-4" />
           </button>
         </div>
-        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{step.body}</p>
+        <p className="mt-2 text-body leading-relaxed text-muted-foreground">{step.body}</p>
 
         <div className="mt-4 flex items-center gap-2">
           <div className="flex items-center gap-1" aria-hidden>

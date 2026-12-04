@@ -120,9 +120,9 @@ export function ViewModal({
             <MonitorPlay className="h-[18px] w-[18px]" />
           </span>
           <div className="min-w-0">
-            <DialogTitle className="truncate text-sm font-semibold">{view.slug}</DialogTitle>
+            <DialogTitle className="truncate text-name font-semibold">{view.slug}</DialogTitle>
             {view.description && (
-              <DescriptionText className="truncate text-xs text-muted-foreground">
+              <DescriptionText className="truncate text-label text-muted-foreground">
                 {view.description}
               </DescriptionText>
             )}
@@ -250,15 +250,15 @@ function StateFrame({
       <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl border bg-card text-muted-foreground [&_svg]:h-5 [&_svg]:w-5">
         {icon}
       </div>
-      <h2 className="text-sm font-semibold">{title}</h2>
-      <div className="mt-1.5 max-w-md text-[12px] leading-relaxed text-muted-foreground">
+      <h2 className="text-name font-semibold">{title}</h2>
+      <div className="mt-1.5 max-w-md text-label leading-relaxed text-muted-foreground">
         {children}
       </div>
       {action && (
         <button
           type="button"
           onClick={action}
-          className="mt-4 rounded-md border bg-card px-3 py-1.5 text-[11px] transition-colors hover:bg-accent"
+          className="mt-4 rounded-md border bg-card px-3 py-1.5 text-meta transition-colors hover:bg-accent"
         >
           Restart preview
         </button>

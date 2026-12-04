@@ -921,7 +921,7 @@ function Status({ title, detail }: { title: string; detail?: string }) {
       className="flex h-full flex-col items-center justify-center gap-1.5 bg-canvas px-6 text-center text-muted-foreground"
     >
       <span>{title}</span>
-      {detail && <span className="text-xs">{detail}</span>}
+      {detail && <span className="text-label">{detail}</span>}
     </div>
   )
 }
@@ -936,12 +936,12 @@ function FailedDataset({ failure }: { failure: StudioDatasetFailure }) {
     >
       <div className="w-full max-w-xl space-y-3 rounded-lg border border-destructive/30 bg-card p-5 shadow-sm">
         <div className="space-y-1">
-          <h2 className="text-sm font-semibold">{datasetLabel(failure)}</h2>
-          <p className="text-[13px] leading-relaxed text-muted-foreground">
+          <h2 className="text-name font-semibold">{datasetLabel(failure)}</h2>
+          <p className="text-body leading-relaxed text-muted-foreground">
             This dataset failed to load. Fix its module and save to try again.
           </p>
         </div>
-        <dl className="space-y-2 text-[12px]">
+        <dl className="space-y-2 text-label">
           <div className="space-y-0.5">
             <dt className="text-muted-foreground">File</dt>
             <dd data-testid="data-level-failed-path" className="[overflow-wrap:anywhere] font-mono">

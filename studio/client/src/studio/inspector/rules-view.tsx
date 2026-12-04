@@ -107,7 +107,7 @@ export function RulesView({
                     data-inspector-caller={caller.link.key}
                     className="space-y-1.5 py-3 first:pt-0"
                   >
-                    <p className="text-[13px]">
+                    <p className="text-body">
                       <CallableName
                         target={caller.link.target}
                         name={caller.link.key}

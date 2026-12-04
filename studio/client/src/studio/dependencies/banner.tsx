@@ -36,7 +36,7 @@ export function InstallBanner() {
     <div
       role="status"
       data-testid="install-banner"
-      className="flex h-8 shrink-0 items-center gap-3 border-b bg-background px-4 text-[13px]"
+      className="flex h-8 shrink-0 items-center gap-3 border-b bg-background px-4 text-body"
     >
       {installing ? (
         <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />

@@ -71,7 +71,7 @@ export function RemoteNotice({
       role="status"
       data-remote-status={failure.status}
       className={cn(
-        'space-y-1.5 rounded-md border px-3 py-2.5 text-[13px] leading-relaxed',
+        'space-y-1.5 rounded-md border px-3 py-2.5 text-body leading-relaxed',
         failure.status === 'not-found'
           ? 'border-border bg-muted/40'
           : 'border-warning/30 bg-warning/8',
@@ -82,14 +82,14 @@ export function RemoteNotice({
       {words.command && (
         <code
           data-remote-command=""
-          className="block w-fit select-all rounded border bg-background px-1.5 py-0.5 font-mono text-[12px]"
+          className="block w-fit select-all rounded border bg-background px-1.5 py-0.5 font-mono text-label"
         >
           {words.command}
         </code>
       )}
-      <p className="break-words text-[12px] text-muted-foreground">
+      <p className="break-words text-label text-muted-foreground">
         <span className="text-foreground/80">{failure.message}</span>
-        {failure.code && <span className="ml-1.5 font-mono text-[11px]">{failure.code}</span>}
+        {failure.code && <span className="ml-1.5 font-mono text-meta">{failure.code}</span>}
         {failure.readAt && <span className="ml-1.5">· read {relativeTime(failure.readAt)}</span>}
       </p>
       {onRetry && <RetryButton onRetry={onRetry} />}
@@ -111,10 +111,10 @@ export function ServerNotice({
     <div
       role="status"
       data-remote-status="server-error"
-      className="space-y-1.5 rounded-md border border-destructive/30 bg-destructive/6 px-3 py-2.5 text-[13px] leading-relaxed"
+      className="space-y-1.5 rounded-md border border-destructive/30 bg-destructive/6 px-3 py-2.5 text-body leading-relaxed"
     >
       <p className="font-medium">The Studio server gave no answer for {what}.</p>
-      <p className="break-words text-[12px] text-muted-foreground">{message}</p>
+      <p className="break-words text-label text-muted-foreground">{message}</p>
       {onRetry && <RetryButton onRetry={onRetry} />}
     </div>
   )
@@ -149,7 +149,7 @@ export function Reading({
       <div
         role="status"
         data-remote-status="overdue"
-        className="space-y-1.5 rounded-md border border-warning/30 bg-warning/8 px-3 py-2.5 text-[13px] leading-relaxed"
+        className="space-y-1.5 rounded-md border border-warning/30 bg-warning/8 px-3 py-2.5 text-body leading-relaxed"
       >
         <p className="font-medium">
           No answer for {what ?? 'this read'} in {clock.limit}, the longest a registry read is
@@ -165,7 +165,7 @@ export function Reading({
     )
   return (
     <div role="status" aria-live="polite" className="space-y-1.5" data-project-reading="">
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-body text-muted-foreground">
         {children}
         {clock?.elapsed && (
           <span className="ml-1.5 tabular-nums" data-reading-elapsed="">
@@ -201,7 +201,7 @@ export function FactView<T>({
 }) {
   switch (fact.status) {
     case 'idle':
-      return <>{idle ?? <p className="text-[13px] text-muted-foreground">Not loaded yet.</p>}</>
+      return <>{idle ?? <p className="text-body text-muted-foreground">Not loaded yet.</p>}</>
     case 'loading':
       return (
         <Reading limitMs={REGISTRY_READ_LIMIT_MS} what={what} onRetry={onRetry}>

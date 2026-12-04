@@ -118,7 +118,7 @@ function ReadThere({ foreign }: { foreign: NonNullable<FunctionBehavior['foreign
             ui.setLens('behavior')
             openTarget(`function.${foreign.name}`, there.id)
           }}
-          className="mt-1 flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="mt-1 flex items-center gap-1 rounded-md border px-2 py-0.5 text-label font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           Open in {foreign.domain}
           <ArrowUpRight aria-hidden className="h-3.5 w-3.5" />
@@ -159,7 +159,7 @@ function CallableList({
   // a fold that would hide a single name hides nothing worth a click
   const shown = open || items.length <= limit + 1 ? items : items.slice(0, limit)
   return (
-    <div className="flex flex-col items-start gap-y-0.5 text-[13px] leading-relaxed">
+    <div className="flex flex-col items-start gap-y-0.5 text-body leading-relaxed">
       {shown.map((each) => (
         <CallableName
           key={each.key}
@@ -173,7 +173,7 @@ function CallableList({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="rounded-sm text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="rounded-sm text-label text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           {items.length - shown.length} more
         </button>
@@ -245,7 +245,7 @@ export function ClassBehaviorView({
       )}
       {(behavior.unreached.length > 0 || behavior.untold.length > 0) && (
         <Section label="Can’t tell" kind="untold" data-inspector-untold="">
-          <div className="space-y-2 text-[13px] leading-relaxed">
+          <div className="space-y-2 text-body leading-relaxed">
             {behavior.unreached.length > 0 && (
               <p>
                 <Definitions items={behavior.unreached} domainId={domainId} />{' '}
@@ -257,7 +257,7 @@ export function ClassBehaviorView({
             )}
             {behavior.untold.length > 0 && (
               <Disclosure label={`${plural(behavior.untold.length, 'mutation')} may also write it`}>
-                <p className="text-[13px] leading-relaxed">
+                <p className="text-body leading-relaxed">
                   <Definitions items={behavior.untold} domainId={domainId} />
                 </p>
               </Disclosure>
@@ -308,7 +308,7 @@ function Group({ group, domainId }: { group: ChangeGroup; domainId: string }) {
 function Changer({ by, domainId }: { by: ChangeBy; domainId: string }) {
   return (
     <div className="space-y-0.5">
-      <p className="text-[13px] leading-relaxed">
+      <p className="text-body leading-relaxed">
         <CallableName
           target={by.fn.target}
           name={by.fn.key}
@@ -356,7 +356,7 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
   const silent = lifecycle.steps.filter(quiet).length
   return (
     <Section label="Lifecycle" kind="lifecycle" data-inspector-lifecycle={lifecycle.property}>
-      <p className="text-[13px] leading-relaxed">
+      <p className="text-body leading-relaxed">
         <span className="font-medium">{lifecycle.property}</span>
         {lifecycle.initial !== undefined && (
           <>
@@ -375,12 +375,12 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
           {leaving.map(({ state, steps }) => (
             <div key={state} data-lifecycle-state={state} className="flex gap-3 py-2 first:pt-0">
               <span
-                className="w-[6.5rem] shrink-0 truncate text-[12.5px] font-medium leading-5"
+                className="w-[6.5rem] shrink-0 truncate text-body font-medium leading-5"
                 title={state}
               >
                 {state}
               </span>
-              <ul className="min-w-0 flex-1 space-y-1 text-[12.5px] leading-5">
+              <ul className="min-w-0 flex-1 space-y-1 text-body leading-5">
                 {steps.map((step) => {
                   const none = quiet(step)
                   return (
@@ -471,7 +471,7 @@ function Method({ method, domainId }: { method: MethodLine; domainId: string }) 
     <div
       {...reveal}
       data-method-row=""
-      className="flex items-baseline gap-2.5 py-1.5 text-[13px] first:pt-0"
+      className="flex items-baseline gap-2.5 py-1.5 text-body first:pt-0"
     >
       <CallableName
         target={method.open ? method.fn.target : undefined}
@@ -480,11 +480,11 @@ function Method({ method, domainId }: { method: MethodLine; domainId: string }) 
         domainId={domainId}
       />
       {method.from !== undefined && (
-        <span className="text-[12px] text-muted-foreground">
+        <span className="text-label text-muted-foreground">
           from <ClassName link={method.from} domainId={domainId} />
         </span>
       )}
-      <span className="ml-auto text-[11px] text-muted-foreground">{marks.join(' · ')}</span>
+      <span className="ml-auto text-meta text-muted-foreground">{marks.join(' · ')}</span>
       <AnchorButton
         domainId={domainId}
         anchorRef={{ ref: anchor, kind: 'schema' }}
@@ -559,7 +559,7 @@ export function FunctionFacts({
             flavor !== undefined && <span className="text-muted-foreground">{flavor}</span>
           )}
           {behavior.source !== undefined && (
-            <span className="block [overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+            <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
               {where(behavior.source.file, behavior.source.line)}
             </span>
           )}
@@ -672,7 +672,7 @@ export function FunctionBehaviorView({
           <div className="space-y-2.5">
             {behavior.reaches.map((reach) => (
               <div key={`${reach.integration}.${reach.operation}`} className="space-y-0.5">
-                <p className="text-[13px] leading-relaxed">
+                <p className="text-body leading-relaxed">
                   <CallableName
                     target={reach.target}
                     name={reach.integration}
@@ -681,7 +681,7 @@ export function FunctionBehaviorView({
                   />
                   <span className="font-medium">.{reach.operation}</span>
                   {reach.label !== undefined && (
-                    <span className="text-[12px] text-warning"> · {reach.label}</span>
+                    <span className="text-label text-warning"> · {reach.label}</span>
                   )}
                 </p>
                 <Meta>{reach.meaning ?? 'Another attempt does nothing more.'}</Meta>
@@ -692,7 +692,7 @@ export function FunctionBehaviorView({
       )}
       {(behavior.calls.length > 0 || behavior.calledBy.length > 0) && (
         <Section label="Calls" kind="calls">
-          <div className="space-y-1.5 text-[13px] leading-relaxed">
+          <div className="space-y-1.5 text-body leading-relaxed">
             {behavior.calls.length > 0 && (
               <p>
                 <Callables items={behavior.calls} domainId={domainId} />
@@ -845,7 +845,7 @@ function ClassWritesRow({ writes, domainId }: { writes: ClassWrites; domainId: s
             <span
               key={each.outcome}
               data-write-meets={each.outcome}
-              className="inline-flex items-center gap-1 text-[12px]"
+              className="inline-flex items-center gap-1 text-label"
             >
               <DeletionMark outcome={each.outcome} />
               <span className={tone}>{word}</span>
@@ -1060,9 +1060,9 @@ export function Untold({ gaps }: { gaps: readonly SourceGap[] }) {
     <Section label="Can’t tell" kind="untold" count={gaps.length} data-inspector-untold="">
       <ul className="space-y-1.5">
         {gaps.map((gap, index) => (
-          <li key={index} className="text-[13px] leading-relaxed">
+          <li key={index} className="text-body leading-relaxed">
             {gap.reason}
-            <span className="block [overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+            <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
               {where(gap.file, gap.line)}
             </span>
           </li>
@@ -1098,7 +1098,7 @@ export function DefinitionFacts({
         </Fact>
       )}
       <Fact label="Declared">
-        <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+        <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
           {where(behavior.source.file, behavior.source.line)}
         </span>
       </Fact>
@@ -1163,7 +1163,7 @@ export function IntegrationFacts({ behavior }: { behavior: IntegrationBehavior }
       )}
       {behavior.source !== undefined && (
         <Fact label="Declared">
-          <span className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+          <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
             {where(behavior.source.file, behavior.source.line)}
           </span>
         </Fact>
@@ -1196,10 +1196,10 @@ export function IntegrationBehaviorView({
                 data-integration-operation={operation.name}
                 className="space-y-0.5 py-2 first:pt-0"
               >
-                <p className="text-[13px] leading-relaxed">
+                <p className="text-body leading-relaxed">
                   <span className="font-medium">{operation.name}</span>
                   {operation.label !== undefined && (
-                    <span className="text-[12px] text-warning"> · {operation.label}</span>
+                    <span className="text-label text-warning"> · {operation.label}</span>
                   )}
                 </p>
                 {operation.meaning !== undefined && <Meta>{operation.meaning}</Meta>}

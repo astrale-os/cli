@@ -57,7 +57,7 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
         <button
           type="button"
           title={`${label} installed on ${active.name}${domain.available ? ` (${domain.available} available)` : ''}`}
-          className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 font-mono text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 font-mono text-meta text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <span className="max-w-16 truncate">{label}</span>
           {domain.available && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
@@ -70,15 +70,15 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block section-label">Installed on</span>
-            <span className="block truncate text-sm font-semibold">{active.name}</span>
+            <span className="block truncate text-name font-semibold">{active.name}</span>
           </span>
           {instanceUrl && <OpenLink url={instanceUrl} label={active.name} />}
         </div>
-        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 p-3 text-[12px]">
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 p-3 text-label">
           <dt className="text-muted-foreground">Version</dt>
           <dd className="flex min-w-0 items-center gap-1.5">
             {domain.version ? (
-              <span className="truncate rounded border bg-muted/40 px-1.5 py-px font-mono text-[11px]">
+              <span className="truncate rounded border bg-muted/40 px-1.5 py-px font-mono text-meta">
                 {domain.version}
               </span>
             ) : (
@@ -87,7 +87,7 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
             {domain.available && (
               <span
                 title={`${domain.available} is available`}
-                className="inline-flex shrink-0 items-center gap-0.5 rounded border border-warning/40 bg-warning/10 px-1 py-px font-mono text-[11px] text-warning"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded border border-warning/40 bg-warning/10 px-1 py-px font-mono text-meta text-warning"
               >
                 <ArrowUp className="h-2.5 w-2.5" />
                 {domain.available}
@@ -97,7 +97,7 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
           {domain.name !== domain.version && (
             <>
               <dt className="text-muted-foreground">Build</dt>
-              <dd className="truncate font-mono text-[11px]" title={domain.name}>
+              <dd className="truncate font-mono text-meta" title={domain.name}>
                 {domain.name}
               </dd>
             </>
@@ -106,7 +106,7 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
           <dd className="flex min-w-0 items-center gap-1">
             {domain.url ? (
               <>
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={domain.url}>
+                <span className="min-w-0 flex-1 truncate font-mono text-meta" title={domain.url}>
                   {hostOf(domain.url)}
                 </span>
                 <OpenLink url={domain.url} label={origin} />

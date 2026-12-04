@@ -84,7 +84,7 @@ export function ComposerField({
         }
       }}
       className={cn(
-        'resize-none bg-transparent text-[14px] leading-relaxed outline-none placeholder:text-muted-foreground',
+        'resize-none bg-transparent text-name leading-relaxed outline-none placeholder:text-muted-foreground',
         className,
       )}
     />
@@ -239,7 +239,7 @@ export function DropZone({
       {children}
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-background/75">
-          <div className="flex items-center gap-2 rounded-lg border border-dashed border-primary/50 bg-card px-5 py-3 text-sm font-medium text-primary">
+          <div className="flex items-center gap-2 rounded-lg border border-dashed border-primary/50 bg-card px-5 py-3 text-name font-medium text-primary">
             <Upload className="h-4 w-4" /> Drop to add
           </div>
         </div>
