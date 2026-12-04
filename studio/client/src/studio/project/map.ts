@@ -63,12 +63,12 @@ export function dependencyLinkId(domainId: string, alias: string): string {
 }
 
 /** What a selection target names on the Project map. */
-export type WorkspaceTarget =
+export type MapTarget =
   | { kind: 'domain'; domainId: string }
   | { kind: 'origin'; origin: string }
   | { kind: 'dependency'; domainId: string; alias: string }
 
-export function targetOf(id: string | undefined): WorkspaceTarget | undefined {
+export function targetOf(id: string | undefined): MapTarget | undefined {
   if (!id) return undefined
   if (id.startsWith('domain:')) return { kind: 'domain', domainId: id.slice('domain:'.length) }
   if (id.startsWith('origin:')) return { kind: 'origin', origin: id.slice('origin:'.length) }
@@ -173,7 +173,7 @@ export function verdictTone(verdict: LinkVerdict): SceneTone {
 }
 
 /** The Project map of `domains`, in the order given. */
-export function projectWorkspace(domains: readonly DomainFacts[]): Scene {
+export function projectMap(domains: readonly DomainFacts[]): Scene {
   const drawn = domains.slice(0, MAP_DOMAIN_BUDGET)
   const icons = domainIconsOf(domains)
   const nodes: SceneNode[] = drawn.map((domain) => domainNode(domain, icons))

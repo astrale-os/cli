@@ -13,7 +13,7 @@ import { MessagesSquare, Plus, RefreshCw, Search, Settings } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
-import type { WorkspaceLevelProps } from '@/studio/project'
+import type { ProjectLevelProps } from '@/studio/project'
 
 import { AgentSubmitButton } from '@/components/agent-activity'
 import { AskLayer } from '@/components/ask-popover'
@@ -75,15 +75,15 @@ const LazyDataLevel = lazy(() => loadDataLevel().then(({ DataLevel }) => ({ defa
 const LazyDatasetsPage = lazy(() =>
   loadDataLevel().then(({ DatasetsPage }) => ({ default: DatasetsPage })),
 )
-const LazyWorkspaceLevel = lazy(() =>
-  import('./studio/project/index').then(({ WorkspaceLevel }) => ({ default: WorkspaceLevel })),
+const LazyProjectLevel = lazy(() =>
+  import('./studio/project/index').then(({ ProjectLevel }) => ({ default: ProjectLevel })),
 )
 
 /**
- * The Workspace level: every Domain, none of them read through a lens. The Project read starts
+ * The Project level: every Domain, none of them read through a lens. The Project read starts
  * beside the level's code, not once it has loaded.
  */
-function WorkspaceRouter(props: WorkspaceLevelProps) {
+function ProjectRouter(props: ProjectLevelProps) {
   usePrefetchQuery(projectQueryOptions)
   return (
     <Suspense
@@ -93,7 +93,7 @@ function WorkspaceRouter(props: WorkspaceLevelProps) {
         </div>
       }
     >
-      <LazyWorkspaceLevel {...props} />
+      <LazyProjectLevel {...props} />
       <OnScreen place={{ level: 'workspace' }} />
     </Suspense>
   )
@@ -534,7 +534,7 @@ export function App() {
           </div>
 
           {/* what you ask — of a Schema through its lenses, of a dataset through the Data
-              level's tabs: the Workspace level has neither */}
+              level's tabs: the Project level has neither */}
           {level !== 'workspace' && (
             <DomainTabs
               active={level === 'data' ? dataTab : lens}
@@ -617,7 +617,7 @@ export function App() {
             {atHome ? (
               <ProjectsHome />
             ) : level === 'workspace' ? (
-              <WorkspaceRouter onOpenDomain={openDomain} onOpenPublished={openPublished} />
+              <ProjectRouter onOpenDomain={openDomain} onOpenPublished={openPublished} />
             ) : publication && scopedDomainId ? (
               level === 'data' ? (
                 <PublicationWithoutData domainId={scopedDomainId} publication={publication} />
@@ -647,7 +647,7 @@ export function App() {
             ) : scopedDomainId ? (
               <SchemaRouter domainId={scopedDomainId} />
             ) : (
-              <EmptyWorkspace />
+              <EmptyProject />
             )}
           </main>
           {/* the agent works in one Project: the Projects home has none */}
@@ -675,10 +675,10 @@ function originOf(domains: readonly DomainSummary[], domainId: string): string {
 
 /**
  * Nothing to look at yet. A workspace with no domain in it has exactly one thing
- * to offer, and the Workspace page that normally offers it is not drawn at the Domain
+ * to offer, and the Project page that normally offers it is not drawn at the Domain
  * level — so it is offered here instead.
  */
-function EmptyWorkspace() {
+function EmptyProject() {
   const setNewDomainOpen = useUI((s) => s.setNewDomainOpen)
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">

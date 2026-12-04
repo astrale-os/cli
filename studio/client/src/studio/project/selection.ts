@@ -1,12 +1,12 @@
 /**
- * What the Workspace level remembers while the Studio is open: the selection on the map, whether
+ * What the Project level remembers while the Studio is open: the selection on the map, whether
  * its panel is shown, and whether every Domain is judged. Publish is the Project's (`project/store`).
  * It outlives leaving the level and coming back; it is never written anywhere but the address.
  */
 
 import { create } from 'zustand'
 
-interface WorkspaceView {
+interface MapView {
   /** the selected map id: `domain:<id>`, `origin:<origin>` or `dependency:<id>:<alias>` */
   selected?: string
   /** a map id to bring into view once */
@@ -26,7 +26,7 @@ interface WorkspaceView {
   judgeEverything: () => void
 }
 
-export const useWorkspaceView = create<WorkspaceView>((set) => ({
+export const useMapView = create<MapView>((set) => ({
   reveal: null,
   panelOpen: true,
   everything: false,

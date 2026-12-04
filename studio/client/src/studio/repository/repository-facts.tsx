@@ -54,7 +54,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 /**
  * Opening another folder: the Studio reads its Domains from then on. The page is read again from
- * its Workspace level, since nothing on screen belongs to the folder being left.
+ * its Project level, since nothing on screen belongs to the folder being left.
  */
 export function useOpenFolder() {
   const [error, setError] = useState<string>()
@@ -277,7 +277,7 @@ function CheckoutFacts({ repository }: { repository: WorkspaceRepository }) {
 }
 
 /**
- * Which folder is read, on the Workspace page: its path on one line, with what a reader does
+ * Which folder is read, on the Project page: its path on one line, with what a reader does
  * with it — copy it, show it in the file manager, open another folder.
  */
 export function FolderFacts({ repository }: { repository: WorkspaceRepository }) {

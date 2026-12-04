@@ -133,7 +133,7 @@ test('the Data level reads a dataset through its tabs; the Schema is one step ba
   ui().selectClass(undefined)
 })
 
-test('the Workspace level names no Domain, and every way into a level reads one again', () => {
+test('the Project level names no Domain, and every way into a level reads one again', () => {
   const ui = () => useUI.getState()
   ui().setReaderDomain('issues')
   ui().setLens('behavior')
@@ -158,7 +158,7 @@ test('the Workspace level names no Domain, and every way into a level reads one 
   ui().openSchema()
 })
 
-test('opening a Domain from the Workspace level keeps its selection, and drops another one', () => {
+test('opening a Domain from the Project level keeps its selection, and drops another one', () => {
   const ui = () => useUI.getState()
   ui().setReaderDomain('issues')
   ui().selectClass('class.Issue', 'issues')

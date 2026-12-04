@@ -3,7 +3,7 @@
  * what is published, and one dialog that takes the chosen ones together. Domains that cannot go
  * without each other are chosen together.
  *
- * Each chosen Domain publishes through the real path of one (`../workspace/publish`): a fresh look
+ * Each chosen Domain publishes through the real path of one (`./publish-machine`): a fresh look
  * taken when the dialog opens, its guards, the Studio server's refusals (publishing off among
  * them), the platform's stream. The batch publishes them in dependency order and stops at the
  * first that is not published (`./publish-batch`). Closing the dialog never stops a run.

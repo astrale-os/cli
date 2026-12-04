@@ -1,6 +1,6 @@
 /**
  * Publish, for several Domains at once. Each Domain goes through the one real path a single
- * Domain takes (`../workspace/publish`): a fresh look, its own guards, the Studio server's
+ * Domain takes (`./publish-machine`): a fresh look, its own guards, the Studio server's
  * refusals, the platform's stream. The batch only chooses, orders and stops:
  *
  * - what another chosen Domain needs publishes before it (`publishOrder`);

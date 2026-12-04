@@ -1,5 +1,5 @@
 /**
- * What the Workspace level reads. Each fact loads, fails and refreshes on its own, and a failed
+ * What the Project level reads. Each fact loads, fails and refreshes on its own, and a failed
  * registry never blanks the sources on disk.
  *
  * - Every workspace Domain's local facts, its standing and its dependencies are one read, the
@@ -20,14 +20,14 @@ import { useCallback, useMemo } from 'react'
 import { versionsApi, versionsKeys } from '@/lib/api'
 import { answerLifetime, projectQueryOptions, readAgain } from '@/lib/domain-queries'
 
-import type { WorkspaceTarget } from './map'
+import type { MapTarget } from './map'
 
 import { type DomainFacts, type Fact, LOADING, factOf, ready } from './facts'
 
 /** A workspace this small has every Domain judged at once. */
 export const EAGER_JUDGE_LIMIT = 8
 
-/** Heavy judgements running at once, across the whole Workspace level. */
+/** Heavy judgements running at once, across the whole Project level. */
 export const JUDGE_SLOTS = 2
 
 /** A queue of tasks, `slots` at a time; an urgent task goes ahead of the waiting ones. */
@@ -74,7 +74,7 @@ export function sourceMark(local: DomainLocal | undefined): string {
 export function judgedDomains(
   domains: readonly DomainSummary[],
   locals: readonly DomainLocal[] | undefined,
-  target: WorkspaceTarget | undefined,
+  target: MapTarget | undefined,
   everything: boolean,
 ): ReadonlySet<string> {
   if (everything || domains.length <= EAGER_JUDGE_LIMIT)
@@ -110,7 +110,7 @@ export function factOfReading<T>(reading: Reading<T> | undefined): Fact<T> {
   }
 }
 
-export interface WorkspaceFacts {
+export interface LevelFacts {
   domains: DomainFacts[]
   /** The Domains whose change report and compatibility are read. */
   judged: ReadonlySet<string>
@@ -123,11 +123,11 @@ export interface WorkspaceFacts {
 }
 
 /** Every fact of `domains`; the heavy ones as `judgedDomains` chooses. */
-export function useWorkspaceFacts(
+export function useFacts(
   domains: readonly DomainSummary[],
-  target: WorkspaceTarget | undefined,
+  target: MapTarget | undefined,
   everything: boolean,
-): WorkspaceFacts {
+): LevelFacts {
   const queryClient = useQueryClient()
   const projectQuery = useQuery(projectQueryOptions)
   const projectFact = factOf(projectQuery, true)

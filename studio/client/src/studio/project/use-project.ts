@@ -15,8 +15,8 @@ import {
 
 import { type InstalledDomain, installedDomains } from './live'
 import { targetOf } from './map'
-import { useWorkspaceView } from './selection'
-import { useWorkspaceFacts } from './use-facts'
+import { useMapView } from './selection'
+import { useFacts } from './use-facts'
 
 /** Every Domain of the Project, with where each stands against what is published. */
 export function useProjectFacts() {
@@ -25,9 +25,9 @@ export function useProjectFacts() {
     () => (data ?? []).filter((domain) => !isReadOnlyDomainId(domain.id)),
     [data],
   )
-  const selected = useWorkspaceView((state) => state.selected)
-  const everything = useWorkspaceView((state) => state.everything)
-  const facts = useWorkspaceFacts(workspaceDomains, targetOf(selected), everything)
+  const selected = useMapView((state) => state.selected)
+  const everything = useMapView((state) => state.everything)
+  const facts = useFacts(workspaceDomains, targetOf(selected), everything)
   return { ...facts, workspaceDomains }
 }
 
