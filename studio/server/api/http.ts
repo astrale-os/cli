@@ -66,3 +66,14 @@ export function crossSiteBlocked(req: Request, url: URL): boolean {
   }
   return false
 }
+
+/**
+ * Whether a loopback-bound Studio answers a request carrying this Host header.
+ * Binding to loopback does not, on its own, keep out a page whose public name
+ * resolves to 127.0.0.1, so only the local names on Studio's own port pass.
+ */
+export function loopbackHostAllowed(host: string | null, port: number): boolean {
+  if (!host) return false
+  const value = host.toLowerCase()
+  return value === `localhost:${port}` || value === `127.0.0.1:${port}` || value === `[::1]:${port}`
+}
