@@ -846,7 +846,7 @@ From the CLI checkout root:
 ```bash
 pnpm --dir studio test        # every Studio unit test: bun test --isolate client/src server shared
 pnpm --dir studio typecheck   # the server/client/shared boundary
-pnpm --dir studio test:e2e    # the Chromium suite
+pnpm --dir studio test:e2e    # the Chromium suite, and its WebKit subset
 STUDIO_E2E_PORT=4399 pnpm --dir studio test:e2e e2e/published.spec.ts
 pnpm test                     # the CLI suite and every Studio unit test
 ```
@@ -868,4 +868,12 @@ is rewriting. Playwright then starts the real server (`e2e/server.ts`) on the fi
 Before each run, `e2e/reset-state.ts` clears what the suite writes into the fixture (layouts,
 comments, Scenarios, documents) and keeps `.cache/`. Outside CI, Playwright reuses a server already
 answering on the port; stop it to test a change to the server. The first run on a machine needs
-`pnpm --dir studio exec playwright install chromium`.
+`pnpm --dir studio exec playwright install chromium webkit`.
+
+Every spec runs in Chromium. The desktop app's webview is WebKit, so a WebKit project runs a subset
+too (`playwright.config.ts`): the canvas smoke, a hidden window's first screen, and
+`e2e/embedded.spec.ts`. That spec starts a second server as `astrale studio --embedded` starts
+one (the grant on its channel, its reports read back, a home of its own in
+`test-results/astrale-home-embedded`), loads the page with a bootstrap as the app does, and
+requires the first screen reported, the canvas drawn, a save written, the events stream heard
+and no request of the page refused. `--project=chromium` or `--project=webkit` runs one engine.

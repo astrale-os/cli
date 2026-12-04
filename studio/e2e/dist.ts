@@ -6,6 +6,6 @@
  */
 import { join, resolve } from 'node:path'
 
-export const studioRoot = resolve(import.meta.dir, '..')
+export const studioRoot = resolve(import.meta.dirname, '..')
 export const e2ePort = process.env.STUDIO_E2E_PORT ?? '4397'
 export const e2eDist = join(studioRoot, 'client', 'dist-e2e', e2ePort)
