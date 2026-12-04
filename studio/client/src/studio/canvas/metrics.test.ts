@@ -159,6 +159,42 @@ describe('a row of a box', () => {
   })
 })
 
+describe('a group of rows', () => {
+  test('lists its members without the qualifier that says its name again', () => {
+    const scene: Scene = {
+      key: 'member-rows',
+      nodes: [
+        {
+          id: 'function.Comment.delete',
+          kind: 'function',
+          shape: 'card',
+          label: 'delete',
+          sublabel: 'Comment',
+          group: 'module.comment',
+        },
+        {
+          id: 'function.Reply.delete',
+          kind: 'function',
+          shape: 'card',
+          label: 'delete',
+          sublabel: 'Reply',
+          group: 'module.comment',
+        },
+      ],
+      links: [],
+      groups: [{ id: 'module.comment', label: 'Comments', members: 'rows' }],
+      folded: [],
+    }
+    const box = boxModels(arrange(scene, { collapsed: new Set() }), 'compact', estimateText).get(
+      'module.comment',
+    )!
+    expect(box.rows.map((row) => [row.label, row.detail])).toEqual([
+      ['delete', undefined],
+      ['delete', 'Reply'],
+    ])
+  })
+})
+
 describe('what a card unfolds when near', () => {
   /** A Scene's box models in the middle and near: its compact and full details. */
   const byZoom = (scene: Scene) => {

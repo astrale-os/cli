@@ -9,6 +9,7 @@
 
 import type { RuleOp, Scene, SceneBadge, SceneEmblem, SceneIcon, SceneTone } from '../scene/types'
 
+import { repeatsGroup } from '../scene/arrange'
 import { linkName } from '../scene/types'
 
 /** A Domain's row, on a Scene of several: what the Domain's area holds is listed under it. */
@@ -182,7 +183,14 @@ function grouped(
   const known = new Set(groups.map((group) => group.id))
   const rows: (IndexGroupRow | IndexItemRow)[] = []
   for (const group of groups) {
-    const members = items.filter((item) => item.group === group.id)
+    // under its heading, an item does not say the heading's name again
+    const members = items
+      .filter((item) => item.group === group.id)
+      .map(({ sublabel, ...item }) =>
+        sublabel === undefined || repeatsGroup(group.label, sublabel)
+          ? item
+          : { ...item, sublabel },
+      )
     if (members.length === 0) continue
     const shut = collapsed.has(group.id)
     rows.push({

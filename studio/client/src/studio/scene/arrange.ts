@@ -242,6 +242,13 @@ export const namesGroup = (label: string, node: SceneNode) =>
   stem(label) === stem(node.label) ||
   (node.sublabel !== undefined && stem(label) === stem(node.sublabel))
 
+/**
+ * Whether a qualifier only says again the name of the group it is listed in: `Comment` beside
+ * `delete` in the `Comment` box. Listed in that group, it is not said.
+ */
+export const repeatsGroup = (group: string | undefined, sublabel: string) =>
+  group !== undefined && stem(group) === stem(sublabel)
+
 /** Whether a node's name alone already says a group's name. */
 export const titledAs = (label: string, node: SceneNode) => stem(label) === stem(node.label)
 

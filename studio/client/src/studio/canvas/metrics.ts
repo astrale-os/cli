@@ -19,7 +19,7 @@ import type {
 } from '../scene/types'
 import type { Rect } from './geometry'
 
-import { type Box, namesGroup, titledAs } from '../scene/arrange'
+import { type Box, namesGroup, repeatsGroup, titledAs } from '../scene/arrange'
 
 /** `compact` reads from afar and the middle; `full` adds what a box holds when near. */
 export type Detail = 'compact' | 'full'
@@ -551,7 +551,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   const allRows =
     box.kind === 'group'
       ? box.open
-        ? (box.rows ?? []).map(memberRow)
+        ? (box.rows ?? []).map((member) => memberRow(member, box.group.label))
         : []
       : detail === 'full' || node?.rowsAlways
         ? (node?.rows ?? [])
@@ -879,8 +879,11 @@ export function fitLines(text: string, room: number, most: number, measure: Text
   return lines
 }
 
-/** A member node as its group's row: its icon, its name and the mark after it, its qualifier, its signs. */
-function memberRow(node: SceneNode): SceneRow {
+/**
+ * A member node as its group's row: its icon, its name and the mark after it, its qualifier
+ * unless it says the group's name again, its signs.
+ */
+function memberRow(node: SceneNode, group: string): SceneRow {
   return {
     id: node.id,
     ...(node.anchor ? { anchor: node.anchor } : {}),
@@ -888,7 +891,7 @@ function memberRow(node: SceneNode): SceneRow {
     ...(node.icon ? { icon: node.icon } : {}),
     label: node.label,
     ...(node.nameMark ? { nameMark: node.nameMark } : {}),
-    ...(node.sublabel ? { detail: node.sublabel } : {}),
+    ...(node.sublabel && !repeatsGroup(group, node.sublabel) ? { detail: node.sublabel } : {}),
     ...(node.signs && node.signs.length > 0 ? { signs: node.signs } : {}),
   }
 }
