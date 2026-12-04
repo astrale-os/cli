@@ -463,7 +463,7 @@ export function createClientSessionOptions(
   routeStore: SessionRouteStore = SESSION_ROUTE_STORE,
 ): ClientSessionOptions {
   return {
-    kernel: target.kernelIssuer,
+    url: target.kernelIssuer,
     fetch,
     ...(auth === undefined ? {} : { auth }),
     routeStore,

@@ -56,7 +56,7 @@ class FakeKernelSession {
     await record({ kind: 'exchange', issuer })
     const expiresAt = Math.floor(Date.now() / 1_000) + options.ttlSeconds + 120
     return {
-      credential: domainCredential(issuer, this.options.kernel, expiresAt),
+      credential: domainCredential(issuer, this.options.url, expiresAt),
       expiresAt: expiresAt * 1_000,
     }
   }

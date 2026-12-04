@@ -29,7 +29,7 @@ class FakeAdminKernelSession {
       const presented = credentials.inspect(resolved!.credential!)
       await record({
         kind: 'confirm',
-        kernel: this.options.kernel,
+        kernel: this.options.url,
         credentialIssuer: presented.iss,
       })
       return { id: 'admin-user' }
@@ -37,7 +37,7 @@ class FakeAdminKernelSession {
   })
   readonly schema = Object.freeze({
     inspect: async (origin: string) => {
-      await record({ kind: 'inspect', kernel: this.options.kernel, origin })
+      await record({ kind: 'inspect', kernel: this.options.url, origin })
       return { origin, release: { identity: { issuer: servicesIssuer } } }
     },
   })
@@ -45,10 +45,10 @@ class FakeAdminKernelSession {
   constructor(private readonly options: ClientSessionOptions) {}
 
   async exchange(issuer: string, options: { readonly ttlSeconds: number }) {
-    await record({ kind: 'exchange', kernel: this.options.kernel, issuer })
+    await record({ kind: 'exchange', kernel: this.options.url, issuer })
     const expiresAt = Math.floor(Date.now() / 1_000) + options.ttlSeconds + 120
     return {
-      credential: domainCredential(issuer, this.options.kernel, expiresAt),
+      credential: domainCredential(issuer, this.options.url, expiresAt),
       expiresAt: expiresAt * 1_000,
     }
   }
@@ -63,7 +63,7 @@ class FakeAdminKernelSession {
       resolved?.credential === undefined ? undefined : credentials.inspect(resolved.credential)
     await record({
       kind: 'dispatch',
-      kernel: this.options.kernel,
+      kernel: this.options.url,
       target,
       input: call.input,
       credentialIssuer: presented?.iss ?? null,
@@ -71,7 +71,7 @@ class FakeAdminKernelSession {
     const input = call.input as { readonly name?: unknown }
     return {
       kind: 'value',
-      invocation: { source: this.options.kernel, id: 'fake-admin-call' },
+      invocation: { source: this.options.url, id: 'fake-admin-call' },
       value: { name: input.name },
     }
   }
