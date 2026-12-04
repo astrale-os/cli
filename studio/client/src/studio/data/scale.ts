@@ -15,8 +15,8 @@ import type { StudioDataset, StudioSchemaBundle } from '@shared/contracts/schema
 
 import { parseClassRefKey } from '@shared/schema/identity'
 
-import { KERNEL_ORIGIN } from '../../schema/inheritance'
-import { isA } from './shape'
+import { KERNEL_ORIGIN } from '../schema/inheritance'
+import { isA } from './lineage'
 
 const IDENTITY = { origin: KERNEL_ORIGIN, kind: 'class' as const, name: 'Identity' }
 

@@ -50,7 +50,7 @@ import { LevelBreadcrumb } from '@/studio/bar/level-breadcrumb'
 import { openChosenDataset, switchToData } from '@/studio/data/entry'
 import { loadDataLevel } from '@/studio/data/load'
 import { datasetName } from '@/studio/data/model'
-import { type DataTab, isDataTab } from '@/studio/data/tabs'
+import { type DatasetTab, isDataTab } from '@/studio/data/tabs'
 import { DataWait } from '@/studio/data/wait'
 import { DependencyBar } from '@/studio/dependencies/bar'
 import { isLensId, type LensId } from '@/studio/lenses/keys'
@@ -161,7 +161,15 @@ function useAskedAt(domainId: string, datasetPath: string | null): number {
  * The level's code, the Domain's datasets and its Schema are asked for at once, none waiting on
  * another; until they answer, the wait says which dataset opens and what is being read.
  */
-function DataRouter({ domainId, origin, tab }: { domainId: string; origin: string; tab: DataTab }) {
+function DataRouter({
+  domainId,
+  origin,
+  tab,
+}: {
+  domainId: string
+  origin: string
+  tab: DatasetTab
+}) {
   const queryClient = useQueryClient()
   const datasetPath = useUI((s) => s.dataset)
   const choosing = useUI((s) => s.choosingDataset)
@@ -631,7 +639,7 @@ export function App() {
             ) : level === 'data' && scopedDomainId && live && dataTab === 'query' ? (
               // in Live, Query explores the instance's own data, from the open Domain
               <LiveQuery domainId={scopedDomainId} origin={originOf(domains, scopedDomainId)} />
-            ) : level === 'data' && scopedDomainId ? (
+            ) : level === 'data' && scopedDomainId && dataTab !== 'query' ? (
               <div className="flex h-full flex-col">
                 {/* the Data level lists a Domain's datasets from its sources; reading them
                     takes its dependencies */}
