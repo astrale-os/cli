@@ -49,6 +49,7 @@ import { isPolicyGroup, policyIndex } from '../rules/policy-names'
 import { arrange, arrangementKey } from '../scene/arrange'
 import { isolateScene } from '../scene/focus'
 import { useStage } from '../stage/store'
+import { domainName } from '../workspace/words'
 import { accessOf, edgeVerdict, edgesOf, nodeVerdicts } from './access'
 import { AskLevel } from './ask/ask-level'
 import { BarLine, DataBar } from './ask/question-bar'
@@ -173,11 +174,11 @@ export function DataLevel({ domainId, origin, datasetPath, tab, since }: DataLev
         detail={datasets.error instanceof Error ? datasets.error.message : undefined}
       />
     )
-  else if (!found) body = wait(`Reading the datasets ${origin} declares`)
+  else if (!found) body = wait(`Reading the datasets ${domainName(origin)} declares`)
   else if (found.status === 'failed') body = <FailedDataset failure={found.failure} />
   else if (found.status === 'missing')
     body = <Status title={`This Domain declares no dataset ${datasetPath}.`} />
-  else if (bundle.isPending) body = wait(`Reading the Schema of ${origin}`)
+  else if (bundle.isPending) body = wait(`Reading the Schema of ${domainName(origin)}`)
   else if (tab === 'query' && bundle.data?.ir)
     // A dataset is asked, never drawn whole (`ask/ask-level.tsx`).
     return (

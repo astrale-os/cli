@@ -343,7 +343,7 @@ test.describe('the Data level, in Live', () => {
       .pop()!
       .replace(/\.[a-z]+$/i, '')
     await expect(wait).toContainText(`Opening ${unread}`, { timeout: 60_000 })
-    await expect(wait).toContainText(`Reading the datasets ${ORIGIN} declares`)
+    await expect(wait).toContainText('Reading the datasets CRM declares')
     await expect(wait.locator('[data-reading-elapsed]')).toBeVisible()
     const notice = toastOf(
       page,

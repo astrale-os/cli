@@ -49,7 +49,7 @@ test('a Domain with no Dataset is told what one is, where it is declared, and of
   expect(html).toContain('data-testid="datasets-page" data-state="none"')
   expect(html).toContain('No Dataset referenced')
   expect(html).toContain(
-    'A Dataset is a small graph of Nodes and Edges, written in code, that the Data level asks through Queries and decides access on.',
+    'A Dataset is a small graph of Nodes and Edges, written in code: Query, Access and Scenarios read it.',
   )
   // the two lines that declare one: the module, and the line of the configuration that lists it
   expect(html).toContain('tests/datasets/&lt;name&gt;.ts')

@@ -175,6 +175,7 @@ function domainNode(domain: DomainFacts, icons: ReadonlyMap<string, string>): Sc
     ...(published === undefined ? {} : { sublabel: published }),
     icon: domainIcon(origin, icons),
     tone: 'node',
+    unmarked: true,
     ...(badge ? { badges: [badge] } : {}),
   }
 }
@@ -189,6 +190,7 @@ function otherDomainNode(origin: string, icons: ReadonlyMap<string, string>): Sc
     group: OUTSIDE_GROUP,
     icon: domainIcon(origin, icons),
     tone: 'muted',
+    unmarked: true,
   }
 }
 

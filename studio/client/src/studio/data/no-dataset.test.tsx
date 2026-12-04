@@ -3,12 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { datasetRequest, NoDataset } from './no-dataset'
 
-test('a Domain with no Dataset says what one is, where it is declared, and offers the request', () => {
+test('a Domain with no Dataset says what one is and offers the request; where it is declared waits under a disclosure', () => {
   const html = renderToStaticMarkup(<NoDataset onAsk={() => {}} />)
   expect(html).toContain('No Dataset referenced')
   expect(html).toContain(
-    'A Dataset is a small graph of Nodes and Edges, written in code, that the Data level asks through Queries and decides access on.',
+    'A Dataset is a small graph of Nodes and Edges, written in code: Query, Access and Scenarios read it.',
   )
+  expect(html).toMatch(/<details[^>]*data-no-dataset="declaration"/)
+  expect(html).not.toMatch(/<details[^>]*open/)
   expect(html).toContain('tests/datasets/&lt;name&gt;.ts')
   expect(html).toContain('@astrale-os/sdk/testing')
   expect(html).toContain('astrale.config.ts')

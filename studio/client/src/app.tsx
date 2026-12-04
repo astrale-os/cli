@@ -64,6 +64,7 @@ import {
 import { PublishButton } from '@/studio/project/publish'
 import { useProjectView } from '@/studio/project/store'
 import { Reading, RemoteNotice } from '@/studio/workspace/remote'
+import { domainName } from '@/studio/workspace/words'
 
 const LazySchemaLevel = lazy(() =>
   import('./studio/schema-level').then(({ SchemaLevel }) => ({ default: SchemaLevel })),
@@ -174,8 +175,8 @@ function DataRouter({ domainId, origin, tab }: { domainId: string; origin: strin
     return (
       <DataWait
         since={since}
-        dataset={`the data of ${origin}`}
-        reading={`Reading the datasets ${origin} declares`}
+        dataset={`the data of ${domainName(origin)}`}
+        reading={`Reading the datasets ${domainName(origin)} declares`}
       />
     )
   if (datasetPath === null)
@@ -184,7 +185,7 @@ function DataRouter({ domainId, origin, tab }: { domainId: string; origin: strin
         fallback={
           <DataWait
             since={since}
-            dataset={`the datasets of ${origin}`}
+            dataset={`the datasets of ${domainName(origin)}`}
             reading="Loading the Data level"
           />
         }

@@ -88,7 +88,8 @@ body[data-target-mode] .scene-canvas * {
   border-radius: 0 2px 2px 0;
   background: var(--box-mark);
 }
-.scene-box[data-box-kind='group']::before {
+.scene-box[data-box-kind='group']::before,
+.scene-box[data-unmarked]::before {
   display: none;
 }
 /* A pill is one line between cards: rounded whole, its glyph wearing its hue. */

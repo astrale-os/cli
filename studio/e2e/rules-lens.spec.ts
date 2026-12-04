@@ -232,6 +232,12 @@ test('Policies whose names open alike are one family in the Index, each by what 
   await expect(mark('mayManageInvoice', 'call')).toHaveAttribute('title', 'Decides who may call')
   const left = async (policy: string, op: string) => (await mark(policy, op).boundingBox())!.x
   expect(await left('mayReadOpportunity', 'read')).toBe(await left('mayReadTicket', 'read'))
+
+  // the family is a heading, nothing the Inspector reads: a click folds it
+  await family.click()
+  await expect(family).toHaveAttribute('aria-expanded', 'false')
+  await expect(policyRow(page, 'mayReadTicket')).toBeHidden()
+  await expect(page.getByText('Not in this Schema')).toHaveCount(0)
 })
 
 /**

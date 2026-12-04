@@ -402,8 +402,8 @@ describe('the confirmation gate', () => {
     )
     expect(gate.ready).toBe(false)
     expect(gate.missing).toEqual([
-      '0.8.8 does not reach the bump the changes require: declare 0.10.0 in package.json, then take a fresh look.',
-      '0.8.8 is already published under another Schema revision: raise the version in package.json, then take a fresh look.',
+      '0.8.8 does not reach the bump the changes require: declare 0.10.0 in package.json, then check again.',
+      '0.8.8 is already published under another Schema revision: raise the version in package.json, then check again.',
       'The Project declares no Environment: declare one in astrale.config.ts.',
     ])
   })

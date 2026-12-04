@@ -8,14 +8,14 @@
 import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { isReadOnlyDomainId } from '@shared/contracts/workspace'
-import { Database, Sparkles } from 'lucide-react'
+import { ChevronRight, Database, Sparkles } from 'lucide-react'
 
 import { Surface } from '@/components/studio-kit'
 import { Button } from '@/components/ui/button'
 import { usePrepareAgentRequest } from '@/lib/chats'
 
 export const DATASET_DEFINITION =
-  'A Dataset is a small graph of Nodes and Edges, written in code, that the Data level asks through Queries and decides access on.'
+  'A Dataset is a small graph of Nodes and Edges, written in code: Query, Access and Scenarios read it.'
 
 /** Where a Dataset is declared: its module, whose one export is the Dataset… */
 const MODULE = 'tests/datasets/<name>.ts'
@@ -49,7 +49,10 @@ export function useAskForDataset(domain: Pick<DomainSummary, 'id' | 'origin'>): 
   }
 }
 
-/** The Datasets page of a Domain with none: what a Dataset is, where it is declared, the request. */
+/**
+ * The Datasets page of a Domain with none: what a Dataset is and the request at first glance;
+ * where one is declared, on intent.
+ */
 export function NoDataset({ onAsk, asking = false }: { onAsk?: () => void; asking?: boolean }) {
   return (
     <Surface data-no-dataset="page" className="space-y-4 p-5 shadow-sm">
@@ -60,32 +63,35 @@ export function NoDataset({ onAsk, asking = false }: { onAsk?: () => void; askin
         </h3>
         <p className="text-[13px] leading-relaxed text-muted-foreground">{DATASET_DEFINITION}</p>
       </div>
-      <div className="space-y-2">
-        <p className="text-[13px] leading-relaxed text-muted-foreground">
-          It is a module of the Domain, whose one export is the Dataset, defined with{' '}
-          <Code>defineDataset</Code> from <Code>@astrale-os/sdk/testing</Code>…
+      {onAsk && (
+        <Button
+          type="button"
+          size="sm"
+          data-action="ask-dataset"
+          disabled={asking}
+          onClick={onAsk}
+          title="Opens a new agent chat with the request unsent, to review or edit before sending"
+        >
+          <Sparkles aria-hidden /> Ask the agent to write one
+        </Button>
+      )}
+      <details className="group space-y-2 text-[13px]" data-no-dataset="declaration">
+        <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
+          <ChevronRight
+            aria-hidden
+            className="h-3.5 w-3.5 transition-transform group-open:rotate-90"
+          />
+          Write one yourself
+        </summary>
+        <p className="leading-relaxed text-muted-foreground">
+          A module whose one export is the Dataset, defined with <Code>defineDataset</Code> from{' '}
+          <Code>@astrale-os/sdk/testing</Code>…
         </p>
         <Declaration file={MODULE} line={MODULE_LINE} />
-        <p className="text-[13px] leading-relaxed text-muted-foreground">
-          …and listed in the Domain's configuration:
-        </p>
+        <p className="leading-relaxed text-muted-foreground">…and listed in astrale.config.ts:</p>
         <Declaration file="astrale.config.ts" line={CONFIG_LINE} />
-      </div>
-      {onAsk && <AskForDataset onAsk={onAsk} asking={asking} />}
+      </details>
     </Surface>
-  )
-}
-
-function AskForDataset({ onAsk, asking }: { onAsk: () => void; asking: boolean }) {
-  return (
-    <div className="space-y-1.5">
-      <Button type="button" size="sm" data-action="ask-dataset" disabled={asking} onClick={onAsk}>
-        <Sparkles aria-hidden /> Ask the agent to write one
-      </Button>
-      <p className="text-[11px] leading-4 text-muted-foreground">
-        Opens a new agent chat with an unsent request. You can review or edit it before sending.
-      </p>
-    </div>
   )
 }
 

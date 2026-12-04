@@ -88,8 +88,8 @@ export function DatasetsPage({
     return (
       <DataWait
         since={since}
-        dataset={`the datasets of ${origin}`}
-        reading={`Reading the datasets ${origin} declares`}
+        dataset={`the datasets of ${domainName(origin)}`}
+        reading={`Reading the datasets ${domainName(origin)} declares`}
       />
     )
   return (

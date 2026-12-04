@@ -297,6 +297,11 @@ export interface SceneNode {
    */
   absent?: boolean
   /**
+   * The node wears no hue at its head: on a map where every card would wear the same one (the
+   * Project's Domains), the mark would say nothing.
+   */
+  unmarked?: true
+  /**
    * What the node says of itself, in its author's words: read under its header and badges from
    * the middle zoom on, wrapped on a few lines and never cut in a word's middle.
    */
