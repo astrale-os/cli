@@ -671,8 +671,9 @@ Project Domain.
   installed from a local build names no deployment, so it holds no routes. Behavior marks a
   function its release binds no code to **declared only**, one an HTTP route calls **HTTP** (its
   routes on hover and on its page), a Method of another Domain the release asks to call **may
-  call**, and a Class it asks scopes on with them (**may read · update**). Where the release could
-  not be read, nothing is shown in its place.
+  call**, and a Class it asks scopes on with them (**may read · update**). The Views lens marks a
+  View the release serves **served** (where, on hover and on its page) and one it does not serve
+  **declared only**. Where the release could not be read, nothing is shown in its place.
 - A registry read shows its elapsed time. Past `REGISTRY_READ_LIMIT_MS` (index 1 min + bundle
   2 min + judgement 3 min) it says the limit it reached and offers **Read again**; an answer that
   arrives later still lands.

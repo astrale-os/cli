@@ -5,7 +5,8 @@
  *
  * Read from the Schema (each View, its entrypoint, where it is declared) and from what the
  * Domain's sources say of its code (`DomainAnatomy.views`). A bundle without code (`noCodeOf`)
- * says its Views as its Schema declares them, and nothing of their code.
+ * says its Views as its Schema declares them, and nothing of their code; where its release was
+ * read, which of them it serves, and where.
  */
 
 import type { InstanceInfo } from '@shared/contracts/project'
@@ -44,6 +45,11 @@ export interface ViewFacts extends ViewModel {
   module: string
   /** why the bundle holds none of the View's code, if it holds none */
   noCode?: NoCode
+  /**
+   * where its Domain's release serves it, or false where it serves it not; absent where no
+   * release was read (`StudioSchemaBundle.release`)
+   */
+  served?: string | false
 }
 
 /** The View the Schema names as its entrypoint, when it names one of its own. */
@@ -66,6 +72,9 @@ export function entrypointOf(bundle: StudioSchemaBundle): string | undefined {
 export function viewsOf(bundle: StudioSchemaBundle, anatomy?: DomainAnatomy): ViewFacts[] {
   const noCode = noCodeOf(bundle)
   const entrypoint = entrypointOf(bundle)
+  const released = bundle.release
+    ? new Map(bundle.release.views.map((view) => [view.name, view.href]))
+    : undefined
   const read = buildViewsModel(anatomy, bundle).all
   const declared = Object.keys(bundle.ir?.views ?? {})
   const bySlug = new Map(read.map((view) => [view.slug, view]))
@@ -93,6 +102,7 @@ export function viewsOf(bundle: StudioSchemaBundle, anatomy?: DomainAnatomy): Vi
       ...(span ? { declared: { file: span.file, line: span.startLine } } : {}),
       module: moduleOfMember(bundle, 'view', view.slug, SCHEMA_DIR),
       ...(noCode ? { noCode } : {}),
+      ...(released ? { served: released.get(view.slug) ?? false } : {}),
     }
   })
   return [...views.filter((view) => view.entrypoint), ...views.filter((view) => !view.entrypoint)]
