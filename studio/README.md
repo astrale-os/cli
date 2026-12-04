@@ -162,7 +162,8 @@ below and no others. Every other line, the server's included, goes to stderr.
   file manager and the folder it relaunches follow it, never a guess of the app's own. A Project
   opened before `ready` (by an app that opened one early) is said right after `ready`, in order. A
   folder no event could name (a path over `STUDIO_FOLDER_MAX_LENGTH`, 1024 characters, or with a
-  control character) is not opened.
+  control character) is not opened. The page then starts again at `/workspace`, a new load: its
+  `committed` and `rendered` follow the `workspace`, and a window already shown stays shown.
 - `rendered` follows two animation frames after the commit, once the screen is painted, and sets
   `data-studio-rendered="true"` on `<html>`. A hidden window paints nothing, so it may come only
   once the window is shown, or never: telemetry alone, never a reason to show a window.
