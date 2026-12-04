@@ -33,7 +33,6 @@ import { DependencySetup } from '@/studio/dependencies/setup'
 import type { Frame } from './canvas/frame'
 import type { Pins } from './canvas/pins'
 
-import { SchemaDetail } from '../schema-studio/detail/panel'
 import { DomainsPanel } from '../schema-studio/domains-panel'
 import { DOCK_CLEARANCE, TOOLBAR_CLEARANCE } from '../schema-studio/palette'
 import { PanelShell } from '../schema-studio/panel-shell'
@@ -46,6 +45,7 @@ import { useCanvas } from './canvas/store'
 import { useLensPins } from './canvas/use-lens-pins'
 import { IndexRail } from './index-rail/index-rail'
 import { BesidePage } from './inspector/beside'
+import { Inspector } from './inspector/inspector'
 import { lensOf, optionsOf, sceneOf } from './lenses'
 import {
   domainChoices,
@@ -642,7 +642,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
           </PanelShell>
         ) : detail && selectionInput ? (
           <PanelShell onCover={setCovered} onClose={() => select(undefined)}>
-            <SchemaDetail bundle={selectionInput.bundle} selected={ruleDetailOf(detail)} />
+            <Inspector bundle={selectionInput.bundle} selected={ruleDetailOf(detail)} />
           </PanelShell>
         ) : null}
       </div>
