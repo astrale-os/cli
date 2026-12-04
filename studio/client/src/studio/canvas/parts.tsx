@@ -609,7 +609,8 @@ function headerOf(
   emblem: boolean,
 ): { style: CSSProperties; counts: number; emblem: boolean } {
   const whole = { style: { height }, counts: model.counts.length, emblem }
-  if (reading <= 1) return whole
+  // tallies beside the name stand where the layout measured it: a name grown would run under them
+  if (reading <= 1 || model.talliesBeside) return whole
   // The zoom scales the header's padding with its text, so both are measured together.
   const room = model.width - CARD.border * 2
   // What is said beside the name is a fact (a Node's Class, a Domain's version): read at every

@@ -194,7 +194,7 @@ test('a View’s pages are cards in columns, by clicks from the page it opens on
     /Invoice\s*remind · settle/,
   ])
   // a link the reading could not follow is said where it is written
-  await expect(sceneBox(page, P('/tickets/$ticketId'))).toContainText('1 link can’t be told')
+  await expect(sceneBox(page, P('/tickets/$ticketId'))).toContainText('1 link not read')
 })
 
 test('a page’s panel says where it leads, what leads to it and what it reaches', async ({

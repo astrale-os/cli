@@ -241,7 +241,7 @@ describe('a View whose pages are read', () => {
 
   test('a link the reading could not follow is said on its page’s card', () => {
     expect(node(scene, P('/appointments/:id')).badges).toEqual([
-      expect.objectContaining({ label: '1 link can’t be told', tone: 'warning' }),
+      expect.objectContaining({ label: '1 link not read', tone: 'warning' }),
     ])
     expect(node(scene, P('/book')).badges).toEqual([])
   })
