@@ -318,8 +318,12 @@ export function Preconditions({
             detailsClassName="space-y-0.5 pl-[22px]"
             details={<Stated stated={stated} mutations={mutations} domainId={domainId} />}
           >
-            <PreconditionMark kind={stated.kind} className="text-[14px]" />
-            <span className="min-w-0">
+            {/* the mark stands in the first line's height; the words take the room beside it
+                and wrap there, so a long line never leaves the mark alone above it */}
+            <span className="flex h-6 shrink-0 items-center self-start">
+              <PreconditionMark kind={stated.kind} className="text-[14px]" />
+            </span>
+            <span className="min-w-0 flex-1 self-start py-0.5">
               <Requires stated={stated} domainId={domainId} />
               {conditions > 0 && (
                 <span className="text-[12px] text-muted-foreground">

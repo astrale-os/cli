@@ -113,6 +113,29 @@ test('a row that opens never leaves its chevron on a line of its own, at any wid
   expect(alone).toEqual([])
 })
 
+test('a precondition’s words wrap beside its mark, never leaving it on a line of its own', async ({
+  page,
+}) => {
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+  await indexRow(page, 'function.reconcileInvoice').click()
+  const row = inspector(page).locator('[data-precondition]').first()
+  await expect(row).toBeVisible()
+  // the widths at which the words would drop below the mark, leaving it alone above them
+  const alone = await row.evaluate((element: HTMLElement) => {
+    const mark = element.querySelector('[data-precondition-mark]')!
+    const words = mark.parentElement!.nextElementSibling!
+    const widths: number[] = []
+    for (let width = 120; width <= 420; width += 2) {
+      element.style.width = `${width}px`
+      if (words.getBoundingClientRect().top >= mark.getBoundingClientRect().bottom)
+        widths.push(width)
+    }
+    return widths
+  })
+  expect(alone).toEqual([])
+})
+
 test('a state Property draws its machine: where it starts, where each state goes, and large with its events', async ({
   page,
 }) => {

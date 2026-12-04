@@ -16,6 +16,7 @@ export const settleInvoice = defineMutation()('crm.invoice.settle', {
 /** Mark an Invoice paid once its Payments cover its total. */
 export const reconcileInvoice = defineMutation()('crm.invoice.reconcile', {
   build: (input, { Invoice }, mutation) => {
+    mutation.expect.node({ node: input.invoice, class: Invoice })
     mutation.updateNode({ node: input.invoice, class: Invoice, props: { paid: input.paid } })
   },
 })
