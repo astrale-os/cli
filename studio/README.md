@@ -937,3 +937,5 @@ one (the grant on its channel, its reports read back, a home of its own in
 `test-results/astrale-home-embedded`), loads the page with a bootstrap as the app does, and
 requires the first screen reported, the canvas drawn, a save written, the events stream heard
 and no request of the page refused. `--project=chromium` or `--project=webkit` runs one engine.
+In either engine, every page runs under the shell's content security policy, and a scenario fails
+on anything the policy refuses (the `page` fixture in `e2e/test.ts`).
