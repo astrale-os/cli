@@ -357,11 +357,18 @@ async function nothingLeftWithin(marker, ms) {
   return left
 }
 
-/** Within `ms`, and while `child` runs, `file` exists. */
-async function appears(file, ms, child) {
+/**
+ * The pid written to `file` within `ms`, while `child` runs; undefined if none is. A file seen
+ * between its creation and its write holds no pid yet: it is read again.
+ */
+async function pidWritten(file, ms, child) {
   const deadline = Date.now() + ms
-  while (!existsSync(file) && Date.now() < deadline && child.exitCode === null) await sleep(25)
-  return existsSync(file)
+  for (;;) {
+    const pid = existsSync(file) ? Number(readFileSync(file, 'utf8').trim()) : 0
+    if (Number.isInteger(pid) && pid > 0) return pid
+    if (Date.now() >= deadline || child.exitCode !== null) return undefined
+    await sleep(25)
+  }
 }
 
 /**
@@ -839,8 +846,7 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
       args: ['--embedded', project],
     })
     const listening = await studio.next('listening', timeoutMs)
-    const working = await appears(extracting, timeoutMs, studio.child)
-    const work = working ? Number(readFileSync(extracting, 'utf8')) : undefined
+    const work = await pidWritten(extracting, timeoutMs, studio.child)
     if (
       !check(
         `${name}: the server holds work, and is not ready`,
