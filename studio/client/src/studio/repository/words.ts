@@ -1,12 +1,10 @@
 /**
  * The Workspace's folder and its repository, in the words the header's folder crumb and the
  * Project page read: what branch, how far from its upstream, what differs from `HEAD`, which
- * other working trees exist; and a Domain's line, "0.8.4 + 3 commits · uncommitted changes".
- * Pure: every function takes what the server read and returns words.
+ * other working trees exist. Pure: every function takes what the server read and returns words.
  */
 
 import type { RepositoryState, WorkspaceRepository, Worktree } from '@shared/contracts/repository'
-import type { DomainStanding } from '@shared/contracts/versions'
 
 const counted = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`
@@ -91,33 +89,4 @@ export function folderIn(tree: Pick<Worktree, 'path'>, state: Pick<RepositorySta
 /** Whether the folder stands in a linked worktree, not the repository's main working tree. */
 export function isLinkedWorktree(state: Pick<RepositoryState, 'worktrees'>): boolean {
   return state.worktrees.some((tree) => tree.current && !tree.main)
-}
-
-/**
- * A Domain's line: the last published version, the commits made since that touch its folder, and
- * whether its folder differs from `HEAD`. None outside a repository.
- *
- * - `0.8.4`, `0.8.4 + 3 commits`, `0.8.4 + 3 commits · uncommitted changes`
- * - `0.8.4 · published from another line` when `HEAD` does not descend from its commit
- * - `not published`, `not published · uncommitted changes`
- * - `uncommitted changes` alone where the registry could not be read: nothing is said of a
- *   version nobody read
- */
-export function sinceLine(
-  standing: Pick<DomainStanding, 'since' | 'latest' | 'index'>,
-): string | undefined {
-  const { since, latest } = standing
-  if (since === undefined) return undefined
-  const base =
-    latest === undefined
-      ? standing.index.status === 'ok'
-        ? 'not published'
-        : undefined
-      : since.elsewhere
-        ? `${latest.version} · published from another line`
-        : since.commits !== undefined && since.commits > 0
-          ? `${latest.version} + ${counted(since.commits, 'commit')}`
-          : latest.version
-  if (since.changed === 0) return base
-  return base === undefined ? 'uncommitted changes' : `${base} · uncommitted changes`
 }

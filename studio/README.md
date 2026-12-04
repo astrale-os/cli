@@ -554,12 +554,6 @@ The Project page opens on its **Folder**: its path, the branch checked out again
 what is uncommitted. The commit is the branch's title; the repository's working trees are folded
 under their count.
 
-In a repository, a Domain's standing on its page opens on one line: its last published version, the commits
-made since that touch its folder, and whether something there is uncommitted — `0.8.4 + 3 commits
-· uncommitted changes`. The commits are counted from the commit that Publication records; a
-Publication `HEAD` does not descend from reads `published from another line`, and one that records
-no commit counts none.
-
 **Domain level**, one Domain's Schema:
 
 | Lens | What it draws |

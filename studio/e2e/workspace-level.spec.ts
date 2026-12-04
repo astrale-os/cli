@@ -239,6 +239,12 @@ test('a Domain reads as what changed since it was published, and its line to a d
   // signed out, what changed cannot be told: the page says so in a word, and offers no Publish
   await expect(domain).toHaveAttribute('data-draft', 'unknown')
   await expect(domain).toContainText('signed out')
+  // why, in the registry's own words, is folded under Details
+  const detail = domain.locator('[data-draft-detail]')
+  await expect(detail).toBeHidden()
+  await domain.getByText('Details', { exact: true }).click()
+  await expect(detail).toBeVisible()
+  await expect(detail).toContainText('Not signed in')
   await expect(domain.locator('[data-action="publish"]')).toHaveCount(0)
   await expect(domain.locator('[data-action="open-domain"]')).toBeVisible()
 

@@ -16,6 +16,7 @@ import {
   EyeOff,
   File,
   FileX,
+  History,
   Layers,
   Lock,
   type LucideIcon,
@@ -134,6 +135,13 @@ export const routesNotShown = (count: number): State => ({
   hint: count === 1 ? 'Its path is computed in code.' : 'Their paths are computed in code.',
   glyph: EyeOff,
 })
+
+/** A dataset extracted under an earlier Schema: it is extracted again once the Schema settles. */
+export const EARLIER_SCHEMA: State = {
+  label: 'Earlier Schema',
+  hint: 'It updates once the Schema settles.',
+  glyph: History,
+}
 
 /** A dataset with no Node an identity's Class extends. */
 export const NO_IDENTITIES: State = {

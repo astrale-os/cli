@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { STUDIO_CACHE_IGNORE } from '../../shared/contracts/repository'
-import { changedUnder, commitOf, gitCommitsSince, readGitTree } from './git'
+import { commitOf, readGitTree } from './git'
 import {
   createRepositoryReader,
   REPOSITORY_FRESH_MS,
@@ -221,23 +221,8 @@ describe('initializing a repository', () => {
   })
 })
 
-describe('a Domain’s folder against the commit its Publication records', () => {
-  test('counts the commits since that touch the folder', async () => {
-    const root = repository()
-    const published = git(root, 'rev-parse', 'HEAD')
-    const billing = join(root, 'billing')
-    expect(await gitCommitsSince(billing, published)).toEqual({ commits: 0 })
-    writeFileSync(join(billing, 'a.md'), 'a\n')
-    git(root, 'add', '.')
-    git(root, 'commit', '-m', 'billing changes')
-    writeFileSync(join(root, 'support', 'b.md'), 'b\n')
-    git(root, 'add', '.')
-    git(root, 'commit', '-m', 'support changes')
-    expect(await gitCommitsSince(billing, published)).toEqual({ commits: 1 })
-    expect(await gitCommitsSince(join(root, 'support'), published)).toEqual({ commits: 1 })
-  })
-
-  test('one status reads the whole tree; each folder counts what differs under it', async () => {
+describe('a working tree, read with one git status', () => {
+  test('every change from HEAD, tracked or untracked, makes it dirty', async () => {
     const root = repository()
     const head = git(root, 'rev-parse', 'HEAD')
     expect(await readGitTree(root)).toEqual({ top: root, head, changes: [] })
@@ -252,24 +237,7 @@ describe('a Domain’s folder against the commit its Publication records', () =>
       ['ledger/'],
       ['support/e f.json', 'support/package.json'],
     ])
-    expect(
-      ['billing', 'support', join('ledger', 'schema'), '.'].map((folder) =>
-        changedUnder(tree, join(root, folder)),
-      ),
-    ).toEqual([1, 1, 1, 3])
     expect(commitOf(tree)).toEqual({ commit: head, dirty: true })
-  })
-
-  test('a commit HEAD does not descend from, or the repository lacks, is elsewhere', async () => {
-    const root = repository()
-    git(root, 'checkout', '-b', 'other')
-    writeFileSync(join(root, 'billing', 'a.md'), 'a\n')
-    git(root, 'add', '.')
-    git(root, 'commit', '-m', 'on another line')
-    const elsewhere = git(root, 'rev-parse', 'HEAD')
-    git(root, 'checkout', 'main')
-    expect(await gitCommitsSince(join(root, 'billing'), elsewhere)).toBe('elsewhere')
-    expect(await gitCommitsSince(join(root, 'billing'), 'f'.repeat(40))).toBe('elsewhere')
   })
 
   test('where git answers nothing, there is no tree', async () => {
