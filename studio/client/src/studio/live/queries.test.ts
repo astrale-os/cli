@@ -7,7 +7,7 @@ import type {
 
 import { expect, test } from 'bun:test'
 
-import { deskBundle, QUERIES } from '../data/ask/__tests__/desk'
+import { deskBundle, QUERIES } from '../data/__tests__/desk'
 import { liveQueriesOf, rootsOf, titleOf } from './queries'
 
 const REVISION: SchemaRevision = `sha256:${'a'.repeat(64)}`

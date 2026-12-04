@@ -7,11 +7,11 @@ import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
 import { parseClassRefKey } from '@shared/schema/identity'
 
-import type { Scene, SceneLink, SceneNode } from '../../scene/types'
+import type { Scene, SceneLink, SceneNode } from '../scene/types'
 
-import { countFigure } from '../../canvas/metrics'
-import { classTarget, projectStructure } from '../../lenses/structure'
-import { ancestorsOf } from './shape'
+import { countFigure } from '../canvas/metrics'
+import { ancestorsOf } from '../data/lineage'
+import { classTarget, projectStructure } from '../lenses/structure'
 
 /** What a Class's card holds: its own Nodes, and those of Classes that descend from it and have no card. */
 interface HeldByClass {

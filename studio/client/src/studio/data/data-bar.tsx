@@ -10,8 +10,8 @@ import { FlaskConical, LayoutGrid, type Ruler } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-import { countFigure } from '../../canvas/metrics'
-import { DATA_ACCENT, DATA_GLYPH } from '../accent'
+import { countFigure } from '../canvas/metrics'
+import { DATA_ACCENT, DATA_GLYPH } from './accent'
 import { FACTORS } from './scale'
 
 /** A plural as a count reads it: `Tickets`, `Identities`, `Classes`. */

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { datasetModel } from '../model'
-import { deskBundle, deskDataset } from './__tests__/desk'
-import { countedScene } from './scenes'
+import { deskBundle, deskDataset } from '../data/__tests__/desk'
+import { datasetModel } from '../data/model'
+import { countedScene } from './counted-scene'
 
 const bundle = deskBundle()
 const model = datasetModel(deskDataset(), bundle)

@@ -7,8 +7,8 @@ import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
 import { classRefKey, type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 
-import { rulesOf } from '../../rules/model'
-import { resolveClass } from '../../schema/inheritance'
+import { rulesOf } from '../rules/model'
+import { resolveClass } from '../schema/inheritance'
 
 const lineages = new WeakMap<StudioSchemaBundle, Map<string, readonly string[]>>()
 

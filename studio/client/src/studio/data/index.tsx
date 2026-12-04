@@ -53,8 +53,7 @@ import { useStage } from '../stage/store'
 import { StateChip } from '../state-chip'
 import { EARLIER_SCHEMA } from '../states'
 import { accessOf, edgeVerdict, edgesOf, nodeVerdicts } from './access'
-import { BarLine, DataBar } from './ask/question-bar'
-import { scaled } from './ask/scale'
+import { BarLine, DataBar } from './data-bar'
 import { DatasetLabel } from './dataset-label'
 import { IdentityPicker } from './identity-picker'
 import {
@@ -80,6 +79,7 @@ import {
   stepMarksOf,
   stepsLit,
 } from './project'
+import { scaled } from './scale'
 import { nameOf, withStep } from './scenario-edits'
 import {
   type JudgedScenario,
@@ -219,7 +219,7 @@ function DatasetLevel({
   tab: DatasetTab
 }) {
   const scope = datasetScope(domainId, dataset.id)
-  // The size the dataset is read at is the reader's, the same under every tab (`ask/scale.ts`).
+  // The size the dataset is read at is the reader's, the same under every tab (`scale.ts`).
   const factor = useFactor(scope)
   const setFactor = useDataView((state) => state.setFactor)
   const openDataLevel = useUI((state) => state.openDataLevel)
