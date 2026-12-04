@@ -3,6 +3,10 @@
  * instance serves for the installed Domain, decoded and projected as a Publication's is; nothing
  * is read from the Project's code but the Domain's origin, which names it on the instance.
  *
+ * What its release binds, serves and asks (`release`) is what the instance recorded when it
+ * installed it; its HTTP routes are read from the `release.json` of the deployment a release pin
+ * names, and a Domain installed from a local build names none.
+ *
  * What the Schema does not hold yet (functions' handlers, what they read, write and call, the
  * Views' pages) comes only from the Schema extension the instance gives, through `extensions`.
  * Without one, a Live bundle holds the installed Schema alone and says so (`installed.extension`).
@@ -10,6 +14,7 @@
  * A projection is kept by instance, origin and Schema revision; what is installed is read again
  * at most every few seconds, so a deployment shows on the next read after it.
  */
+import type { ReleaseFacts } from '../../shared/contracts/release'
 import type {
   DomainAnatomy,
   InstanceReadReason,
@@ -25,6 +30,7 @@ import { isSchemaRevision } from '../../shared/contracts/schema'
 import { liveSource } from '../../shared/contracts/source'
 import { declaredOrigin } from '../domain/registry'
 import {
+  type InstalledSchemaDocument,
   type InstanceAnswer,
   type InstalledRevision,
   installedOn,
@@ -34,6 +40,7 @@ import { renderFingerprintOf } from '../introspect/hash'
 import { remember } from '../reads/limits'
 import { decodingProject, projectSchema } from '../workspace/versions/decoding'
 import { schemaOnlyAnatomy } from './anatomy'
+import { readRelease, releaseFactsOf } from './release'
 
 /** What the Schema does not hold yet, as the instance gives it for one installed revision. */
 interface SchemaExtension {
@@ -61,10 +68,9 @@ export const NO_EXTENSIONS: SchemaExtensions = { read: async () => null }
 /** What Live reads an instance through: the instance's answers, and the SDK that decodes them. */
 export interface LiveReads {
   installed(instance: string): Promise<InstanceAnswer<InstalledRevision[]>>
-  schema(
-    instance: string,
-    origin: string,
-  ): Promise<InstanceAnswer<{ revision: string; document: { root: unknown; closure: unknown[] } }>>
+  schema(instance: string, origin: string): Promise<InstanceAnswer<InstalledSchemaDocument>>
+  /** the release a deployment serves, admitted only under `releaseDigest` (`readRelease`) */
+  release: (place: { url: string; releaseDigest: string }) => ReturnType<typeof readRelease>
   versions: () => VersionsContext
   extensions: SchemaExtensions
   now: () => number
@@ -94,12 +100,15 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
     return installed.answer
   }
 
-  /** The installed Domain a target names: its origin, and the revision it runs when listed. */
+  /**
+   * The installed Domain a target names: its origin, and, when listed, the revision it runs and
+   * what the installation pins.
+   */
   async function placeOf(
     target: SourceTarget,
     fresh: boolean,
   ): Promise<
-    | { origin: string; revision?: string }
+    | { origin: string; listed?: InstalledRevision }
     | { failure: InstanceReadReason; message: string; origin?: string }
   > {
     // the Kernel is not listed as installed: the instance serves its Schema all the same
@@ -111,7 +120,7 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
     if (!answer.ok) return { failure: answer.reason, message: answer.message, origin }
     const listed = answer.value.find((entry) => entry.origin === origin)
     return listed
-      ? { origin, revision: listed.revision }
+      ? { origin, listed }
       : { failure: 'not-installed', message: `${origin} is not installed on ${instance}.`, origin }
   }
 
@@ -155,9 +164,10 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
   async function read(target: SourceTarget, fresh: boolean): Promise<StudioSchemaBundle> {
     const place = await placeOf(target, fresh)
     if ('failure' in place) return failed(target, place.failure, place.message, place.origin)
-    const { origin } = place
-    const key = (revision: string) => JSON.stringify([domainIdOf(target), origin, revision])
-    const held = place.revision === undefined || fresh ? undefined : kept.get(key(place.revision))
+    const { origin, listed } = place
+    const key = (revision: string) =>
+      JSON.stringify([domainIdOf(target), origin, revision, listed?.pin ?? null])
+    const held = listed === undefined || fresh ? undefined : kept.get(key(listed.revision))
     if (held) return held
 
     const served = await reads.schema(instance, origin)
@@ -184,9 +194,17 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
     if ('failed' in projected) return failed(target, 'unreadable', projected.failed, origin)
 
     const extension = await reads.extensions.read(instance, origin, revision)
+    // the Kernel's own callables are bound by no release
+    const released =
+      target.kind === 'kernel' ? undefined : await releaseOf(origin, served.value, listed)
+    const release = released?.facts
     const value: StudioSchemaBundle = {
       domainId: domainIdOf(target),
-      renderFingerprint: renderFingerprintOf({ root: projected.root, overlay: extension?.overlay }),
+      renderFingerprint: renderFingerprintOf({
+        root: projected.root,
+        overlay: extension?.overlay,
+        release,
+      }),
       schemaMode: 'canonical-admitted',
       schemaRevision: projected.revision,
       ir: projected.ir,
@@ -196,18 +214,40 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
       error: null,
       extractedAt: new Date(reads.now()).toISOString(),
       installed: { instance, origin, revision, extension: extension ? 'read' : 'none' },
+      ...(release ? { release } : {}),
     }
-    remember(kept, key(revision), value, KEPT)
+    // a deployment that could not answer now is read again on the next read
+    if (!released?.retry) remember(kept, key(revision), value, KEPT)
     return value
+  }
+
+  /**
+   * What the instance recorded of an installed Domain's release, with the routes of the
+   * `release.json` its pinned deployment serves; `retry` when that deployment could not answer now.
+   */
+  async function releaseOf(
+    origin: string,
+    served: InstalledSchemaDocument,
+    listed: InstalledRevision | undefined,
+  ): Promise<{ facts: ReleaseFacts; retry: boolean }> {
+    const pinned = listed?.release
+    const read = pinned
+      ? await reads.release({ url: pinned.url, releaseDigest: pinned.digest })
+      : undefined
+    const routes = read && 'release' in read ? read.release.routes : undefined
+    return {
+      facts: releaseFactsOf(origin, { ...served.recorded, ...(routes ? { routes } : {}) }),
+      retry: read !== undefined && 'failed' in read && read.failed === 'retry',
+    }
   }
 
   async function anatomy(target: SourceTarget, fresh: boolean): Promise<DomainAnatomy | null> {
     const place = await placeOf(target, fresh)
     if ('failure' in place) return schemaOnlyAnatomy(place.origin ?? '')
     const extension =
-      place.revision === undefined
+      place.listed === undefined
         ? null
-        : await reads.extensions.read(instance, place.origin, place.revision)
+        : await reads.extensions.read(instance, place.origin, place.listed.revision)
     return schemaOnlyAnatomy(place.origin, extension?.views ?? [])
   }
 
@@ -223,6 +263,7 @@ export function instanceReads(versions: () => VersionsContext): LiveReads {
   return {
     installed: installedOn,
     schema: installedSchemaOf,
+    release: (place) => readRelease(versions().deployment, place),
     versions,
     extensions: NO_EXTENSIONS,
     now: Date.now,

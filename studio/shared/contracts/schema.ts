@@ -6,6 +6,7 @@
  */
 
 import type { DependencyState } from './dependencies'
+import type { ReleaseFacts } from './release'
 
 import {
   classRefKey,
@@ -538,6 +539,11 @@ export interface StudioSchemaBundle {
   extractedAt: string
   /** Read in Live: the installed Domain it is. Absent for a bundle read from code or the registry. */
   installed?: InstalledSchema
+  /**
+   * What the Domain's release binds, serves and asks, for a bundle without code (a Publication, or
+   * Live); absent when it could not be read, and for a bundle read from code.
+   */
+  release?: ReleaseFacts
 }
 
 /**

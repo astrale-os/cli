@@ -10,6 +10,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import type { DeploymentReader } from '../../../../src/admin/registry/deployment'
 import type { StudioSchemaBundle } from '../../../shared/contracts/schema'
 import type { DomainHandle } from '../../domain/registry'
 import type { DiskStore } from '../../reads/disk-store'
@@ -31,6 +32,8 @@ type IslandRunner = (request: IslandRequest, timeoutMs: number) => Promise<unkno
 export interface VersionsContext {
   /** The Admin registry, asked through the caller's own CLI session. */
   registry: RegistryPort
+  /** How a published deployment's `release.json` is read: one bounded GET each. */
+  deployment: DeploymentReader
   /** Runs a command to completion, such as `git` or the Domain's own `astrale-domain`. */
   run: ChildRunner
   island: IslandRunner
@@ -91,6 +94,27 @@ function studioRegistry(): RegistryPort {
   }
 }
 
+/** How long a deployment has to answer a read of its release, body included. */
+const DEPLOYMENT_MS = 10_000
+
+/**
+ * How this Studio reads what a deployment serves: the network, bounded. An E2E run's registry
+ * module (`DOMAIN_STUDIO_REGISTRY`) may answer it instead (`fetchDeployment`), for the deployments
+ * of the Publications it serves.
+ */
+function studioDeployments(): DeploymentReader {
+  const adapter = process.env.DOMAIN_STUDIO_REGISTRY
+  let adapted: Promise<DeploymentReader['fetch']> | undefined
+  const fetchOf = () =>
+    (adapted ??= adapter
+      ? import(adapter).then(
+          (module: { fetchDeployment?: DeploymentReader['fetch'] }) =>
+            module.fetchDeployment ?? fetch,
+        )
+      : Promise.resolve(fetch))
+  return { fetch: async (input, init) => (await fetchOf())(input, init), timeoutMs: DEPLOYMENT_MS }
+}
+
 let scratchDirectory: Promise<string> | undefined
 
 /** How many bytes of facts this machine keeps at most. */
@@ -98,6 +122,7 @@ const STORE_BOUND = 256 * 1024 * 1024
 
 export const defaultVersionsContext: VersionsContext = {
   registry: studioRegistry(),
+  deployment: studioDeployments(),
   // A Studio started by a Bun that is the `astrale` binary (`BUN_BE_BUN=1`) hands that down, and
   // the `astrale` the platform tooling starts would then answer as Bun.
   run: (command, options) =>

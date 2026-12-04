@@ -663,6 +663,13 @@ Project Domain.
   Class a Method works on, the Classes its input takes and its output returns — and none of its
   effects. The Views lens draws the Views the Schema declares, with no View code to open.
   The Data level says that a Publication carries no dataset.
+- Its release is read where its deployment serves it (`release.json`), admitted by the CLI's
+  release reader only under the digest the Publication names: which Methods and functions it binds
+  to code, which Views it serves and where, its HTTP routes, and the scopes it asks of an instance
+  (`release` on the bundle). A Domain read Live holds the same facts as the instance recorded them
+  when it installed the Domain, with the routes of the deployment a release pin names; one
+  installed from a local build names no deployment, so it holds no routes. Where the release could
+  not be read, nothing is shown in its place.
 - A registry read shows its elapsed time. Past `REGISTRY_READ_LIMIT_MS` (index 1 min + bundle
   2 min + judgement 3 min) it says the limit it reached and offers **Read again**; an answer that
   arrives later still lands.

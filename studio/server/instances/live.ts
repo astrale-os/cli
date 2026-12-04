@@ -18,6 +18,7 @@ import {
 
 import type { LiveAnswer, LiveCall, LiveQueryResult } from '../../shared/contracts/live'
 import type { RootAccess } from '../../shared/contracts/project'
+import type { ReleaseRecord } from '../source/release'
 
 import { withClientSession } from '../../../src/connection'
 import { lookupManagedInstance } from '../../../src/connection/session'
@@ -103,15 +104,20 @@ function open(instance: string, identity: string): { lease: Promise<Lease>; ende
       } as unknown as KernelClient
       const schema: InstanceSchemas = {
         installed: async () =>
-          (await context.session.schema.installed()).map(({ origin, revision }) => ({
+          (await context.session.schema.installed()).map(({ origin, revision, url, pin }) => ({
             origin,
             revision,
+            pin: pin.kind === 'release' ? pin.release : pin.artifact,
+            ...(pin.kind === 'release' && url !== undefined
+              ? { release: { url, digest: pin.release } }
+              : {}),
           })),
         bundle: async (origin) => {
           const { domain, bundle } = await context.session.schema.bundle(origin)
           return {
             revision: domain.revision,
             document: { root: bundle.root, closure: [...bundle.closure] },
+            recorded: { bindings: domain.bindings, capabilities: domain.capabilities.requested },
           }
         },
       }
@@ -248,14 +254,24 @@ interface InstanceSchemas {
   /** every Domain installed, with the Schema revision it runs */
   installed(): Promise<InstalledRevision[]>
   /** the Schema an installed Domain runs, as a DSL Bundle's root and closure */
-  bundle(
-    origin: string,
-  ): Promise<{ revision: string; document: { root: unknown; closure: unknown[] } }>
+  bundle(origin: string): Promise<InstalledSchemaDocument>
 }
 
 export interface InstalledRevision {
   origin: string
   revision: string
+  /** what the installation pins: its release digest, or the digest of the artifact it was built from */
+  pin: string
+  /** the deployment serving the pinned release; none for a Domain installed from a local build */
+  release?: { url: string; digest: string }
+}
+
+/** One installed Domain's Schema, and what the instance recorded of its release. */
+export interface InstalledSchemaDocument {
+  revision: string
+  document: { root: unknown; closure: unknown[] }
+  /** the release's bindings and the capabilities it asked, as the instance recorded them */
+  recorded: ReleaseRecord
 }
 
 /** What an instance answered a Live read, or why it did not: no proven root, or no answer. */
@@ -298,7 +314,7 @@ export function installedOn(instance: string): Promise<InstanceAnswer<InstalledR
 export function installedSchemaOf(
   instance: string,
   origin: string,
-): Promise<InstanceAnswer<{ revision: string; document: { root: unknown; closure: unknown[] } }>> {
+): Promise<InstanceAnswer<InstalledSchemaDocument>> {
   return schemaRead(instance, (schema) => schema.bundle(origin))
 }
 
