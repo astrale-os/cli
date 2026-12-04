@@ -63,6 +63,8 @@ unauthorized and disabled states are modeled.
 - Columns filter, sort, resize and hide (`…` menu) by default, reorder when useful; keep each user's
   arrangement.
 - The whole header sorts: two faint arrows on hover and focus, only the active direction once sorted.
+- Search, filters, sort and pages belong to the Query, never to loaded rows; text matches cannot be counted.
+- Column edges: invisible at rest, a faint hairline on header hover; a dragged column follows the pointer.
 - Recommended: one row height per table; truncate rather than wrap.
 
 ## Latency (`@astrale-os/shell-react`)
