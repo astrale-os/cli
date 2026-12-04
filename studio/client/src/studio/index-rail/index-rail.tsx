@@ -549,6 +549,8 @@ function ItemRowView({
       {...commentTarget(row.anchor ?? row.id, row.label, row.anchorDomain ?? domainId)}
       title={row.title ?? (wrapped ? nameOf(row) : undefined)}
       data-index-quiet={row.quiet}
+      data-index-faded={row.faded}
+      data-index-absent={row.absent}
       className={cn(
         ROW,
         'group/row',
@@ -556,6 +558,7 @@ function ItemRowView({
         row.quiet && !selected
           ? 'font-normal text-muted-foreground [&_svg]:opacity-60 [&_img]:opacity-60'
           : 'font-medium',
+        row.faded && !selected && 'opacity-50 [&_svg]:grayscale [&_img]:grayscale',
         row.area ? (row.group ? 'pl-10' : 'pl-[22px]') : row.group ? 'pl-7' : 'pl-2.5',
         selected
           ? 'bg-accent text-foreground before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary'
@@ -574,7 +577,12 @@ function ItemRowView({
         <DomainIcon
           origin={icon.domain.origin}
           {...(icon.domain.svg ? { svg: icon.domain.svg } : {})}
-          className={cn('h-3.5 w-3.5', wrapped && 'mt-0.5')}
+          className={cn(
+            'h-3.5 w-3.5',
+            wrapped && 'mt-0.5',
+            // dashed, as its card's border: there, though not the Scene's own
+            row.absent && 'outline-1 outline-offset-2 outline-dashed outline-muted-foreground/70',
+          )}
         />
       ) : icon?.svg ? (
         <SchemaIcon

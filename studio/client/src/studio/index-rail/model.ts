@@ -76,6 +76,10 @@ export interface IndexItemRow {
   area?: string
   /** listed under a quiet group (`SceneGroup.quiet`) */
   quiet?: true
+  /** listed faint (`SceneEntry.faded`) */
+  faded?: true
+  /** its icon ringed by a dashed line (`SceneEntry.absent`) */
+  absent?: true
 }
 
 export type IndexRow = IndexAreaRow | IndexGroupRow | IndexItemRow
@@ -104,6 +108,8 @@ function listedItems(scene: Scene): IndexItemRow[] {
       ...(entry.ops?.length ? { ops: entry.ops } : {}),
       ...(entry.state ? { state: entry.state } : {}),
       ...(entry.quiet ? { quiet: entry.quiet } : {}),
+      ...(entry.faded ? { faded: entry.faded } : {}),
+      ...(entry.absent ? { absent: entry.absent } : {}),
     }))
   const nodes: IndexItemRow[] = scene.nodes.map((node) => ({
     type: 'item',
