@@ -19,6 +19,8 @@ import type { DatasetModel } from './model'
 
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { ClassGlyph } from '../inspector/marks'
+import { StateChip } from '../state-chip'
+import { NO_IDENTITIES } from '../states'
 import { classLinkOf, OUTCOME_MARKS } from './marks'
 
 export function IdentityPicker({
@@ -139,15 +141,10 @@ export function IdentityPicker({
           data-identity-set-aside=""
           className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground"
         >
-          Set aside while {setAside} is selected: the map marks who it admits to what.
+          Set aside while {setAside} is selected
         </p>
       )}
-      {identities.length === 0 && (
-        <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
-          This dataset holds no identity: no Node of it is of a Class that is or extends Kernel
-          Identity.{anyone ? ' It is read as anyone.' : ''}
-        </p>
-      )}
+      {identities.length === 0 && <StateChip state={NO_IDENTITIES} className="mt-1.5" />}
       {reads && reads.pending === 0 && (
         <ul data-testid="data-read-summary" className="mt-2 space-y-0.5">
           {reads.classes.map((each) => (

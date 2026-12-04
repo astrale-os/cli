@@ -14,7 +14,9 @@ import type { Lifetime } from '../lenses/lifetimes'
 
 import { TONE_COLOR } from '../canvas/tones'
 import { DomainIcon } from '../domain-icon'
+import { StateChip } from '../state-chip'
 import { StateDiagram } from '../state-diagram/state-diagram'
+import { NOT_SHOWN } from '../states'
 import './lineage.css'
 import { ClassGlyph, CountMark, LifetimeMark } from './marks'
 import {
@@ -380,7 +382,7 @@ function WhenDeleted({ structure, domainId }: { structure: ClassStructure; domai
       data-inspector-deletion={deletion === undefined ? 'unread' : ''}
     >
       {deletion === undefined ? (
-        <Empty>Not read: this reading carries no canonical Schema.</Empty>
+        <StateChip state={NOT_SHOWN} />
       ) : count === 0 ? (
         <Empty>Deleting one unlinks nothing.</Empty>
       ) : (

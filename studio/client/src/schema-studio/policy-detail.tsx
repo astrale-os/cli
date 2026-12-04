@@ -10,11 +10,13 @@ import { useBundle, useSchemaDomains } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { LIVE_CLOSED } from '@/studio/bar/domain-tabs'
 import { carryToDataset } from '@/studio/data/carry'
-import { Empty, LensSwitches, Page, Section, Title } from '@/studio/inspector/parts'
+import { LensSwitches, Page, Section, Title } from '@/studio/inspector/parts'
 import { type LensSwitch } from '@/studio/inspector/switches'
 import { useProjectView } from '@/studio/project/store'
 import { type PolicyRule, policyRuleOf, rulesOf } from '@/studio/rules/model'
 import { PolicyRuleCard, UnreadNote } from '@/studio/rules/rule-view'
+import { StateChip } from '@/studio/state-chip'
+import { shownIn } from '@/studio/states'
 
 import { originLabel } from './detail/model'
 
@@ -86,10 +88,7 @@ function PolicyDetail({ bundle, policyKey }: { bundle: StudioSchemaBundle; polic
       />
       {lens !== 'rules' ? (
         <Section label={lens === 'structure' ? 'Structure' : 'Behavior'}>
-          <Empty>
-            A Policy is a rule: it adds nothing to{' '}
-            {lens === 'structure' ? 'what exists' : 'what happens'}.
-          </Empty>
+          <StateChip state={shownIn('rules')} />
         </Section>
       ) : policy ? (
         <PolicyRuleCard rules={rules} policy={policy} />

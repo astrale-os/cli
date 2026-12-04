@@ -76,7 +76,7 @@ export const ADMITS: Record<RuleAdmission, string> = {
   'signed-in': 'anyone signed in',
   holders: 'owning Domain only',
   closed: 'owning Domain only',
-  unread: 'not read here',
+  unread: 'not shown here',
 }
 
 /** Whom an admission admits, as the label beside its mark reads: `Owning Domain only`. */

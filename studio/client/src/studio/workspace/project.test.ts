@@ -368,7 +368,7 @@ describe('a Draft on a card', () => {
       label: 'invalid Schema',
       tone: 'warning',
     })
-    expect(admitted('Timed out after 30 s.')).toMatchObject({ label: 'not read', tone: 'muted' })
+    expect(admitted('Timed out after 30 s.')).toMatchObject({ label: 'unavailable', tone: 'muted' })
     expect(card(adminFacts({ local: { status: 'error', message: 'EACCES' } })).badges).toEqual([
       { label: 'unreadable', tone: 'warning', title: 'EACCES', dot: true },
     ])

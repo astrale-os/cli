@@ -66,8 +66,10 @@ import {
   rulesOf,
   sharedCallSite,
   SLOT_ORDER,
+  type Unread,
 } from '../rules/model'
 import { placesWord, policyIndex } from '../rules/policy-names'
+import { ruleState } from '../states'
 import { phraseIn } from './rule-phrase'
 import { walkOf, walkStepsOf } from './rule-walk'
 import { classIcon, classTarget, endpointRefs, originShort, projectStructure } from './structure'
@@ -161,7 +163,7 @@ function stepsNumbered(rule: Rule): SceneWalkStep[] {
 function alikeKey(site: RuleSite): string {
   if (site.written === 'omitted' || site.written === 'absent' || site.written === 'false')
     return site.written
-  if (site.reading.status === 'unread') return `unread|${site.reading.detail}`
+  if (site.reading.status === 'unread') return `unread|${ruleState(site.reading).label}`
   const frame = site.reading.rule.meaning.frame as { condition?: unknown }
   return `${site.written}|${JSON.stringify(frame.condition ?? frame)}`
 }
@@ -189,6 +191,12 @@ function refOf(site: RuleSite, also: readonly string[] = []): SceneRuleRef {
   }
 }
 
+/** A row whose rule has no sentence: its state's words, its hint on hover. */
+function unreadWords(reading: Unread): { text: string; title: string } {
+  const { label, hint } = ruleState(reading)
+  return { text: label, title: hint ?? label }
+}
+
 /**
  * A site as a card row: the rule's phrase — a Policy's condition (`you administer the fleet
  * that contains it`), a constraint's sentence — or what applies where nothing is written.
@@ -202,7 +210,7 @@ function siteRow(
 ): SceneRule {
   const ref = refOf(site, also)
   if (ref.marks?.[0]?.admits === 'unread' && site.reading.status === 'unread')
-    return { ...ref, label, text: site.reading.detail, title: site.reading.detail, unread: true }
+    return { ...ref, label, ...unreadWords(site.reading), unread: true }
   if (site.written === 'omitted' || site.written === 'absent' || site.written === 'false') {
     // whom that admits, in its mark's few words; the row is drawn hollow where nothing is written
     const admits = ref.marks?.[0]?.admits
@@ -219,7 +227,7 @@ function siteRow(
     }
   }
   if (site.reading.status === 'unread')
-    return { ...ref, label, text: site.reading.detail, title: site.reading.detail, unread: true }
+    return { ...ref, label, ...unreadWords(site.reading), unread: true }
   const reading = textOf(site.reading.rule, 'en')
   const sentence = renderPlain(reading)
   // A rule with no condition of its own reads whole.
@@ -584,7 +592,7 @@ function holdsRows(
     const sentence =
       site.reading.status === 'read'
         ? renderPlain(textOf(site.reading.rule, 'en'))
-        : site.reading.detail
+        : ruleState(site.reading).label
     return weigh({ ...refOf(site), label, text: said, title: sentence }, unwrittenOnly, false)
   }
   if (sites.length <= 1) return sites.map((site, index) => row(site, index, 'constraint'))

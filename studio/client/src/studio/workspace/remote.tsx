@@ -201,7 +201,7 @@ export function FactView<T>({
 }) {
   switch (fact.status) {
     case 'idle':
-      return <>{idle ?? <p className="text-[13px] text-muted-foreground">Not read yet.</p>}</>
+      return <>{idle ?? <p className="text-[13px] text-muted-foreground">Not loaded yet.</p>}</>
     case 'loading':
       return (
         <Reading limitMs={REGISTRY_READ_LIMIT_MS} what={what} onRetry={onRetry}>

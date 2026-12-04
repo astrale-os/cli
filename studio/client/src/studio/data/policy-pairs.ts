@@ -261,7 +261,7 @@ export type PairCase =
       readonly path: readonly PathStep[]
       readonly failing?: string
     }
-  | { readonly status: 'unexplained'; readonly detail: string }
+  | { readonly status: 'unexplained'; readonly unread?: Unread }
 
 /** Each pair's case explained, per Access and Policy: explained once, when first asked. */
 const explained = new WeakMap<Access, Map<string, PairCase | undefined>>()
@@ -288,7 +288,8 @@ function explain(access: Access, policy: PolicyRule, pair: PolicyPair): PairCase
     ...(subject === undefined ? {} : { subject }),
     fact: pair.object,
   })
-  if (checked.status !== 'checked') return { status: 'unexplained', detail: checked.detail }
+  if (checked.status === 'unread') return { status: 'unexplained', unread: checked }
+  if (checked.status !== 'checked') return { status: 'unexplained' }
   const path = pathOf(access, checked.proof.edges)
   const failing = failingWhy(checked.failing)
   return {

@@ -26,11 +26,11 @@ export interface ViewModel extends ViewInfo {
 
 const PUBLICATION_REACH: ViewReach = {
   status: 'none',
-  reason: 'A Publication carries its Schema only: no View code is read.',
+  reason: 'Source not published.',
 }
 const UNSENT_REACH: ViewReach = {
   status: 'unread',
-  reason: 'The server sent no reading of this View’s code.',
+  reason: 'Studio can’t show this View’s code yet.',
 }
 
 export interface ViewsModel {

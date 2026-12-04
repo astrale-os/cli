@@ -24,7 +24,7 @@ test('a View the server sent no reading of states its code is unread, never that
   const { reach: _, ...unread } = dashboard
   expect(buildViewsModel(anatomy([unread]), declared).all[0]?.reach).toEqual({
     status: 'unread',
-    reason: 'The server sent no reading of this View’s code.',
+    reason: 'Studio can’t show this View’s code yet.',
   })
 })
 
@@ -41,7 +41,7 @@ test('a Publication lists the Views its Schema declares, with no View code behin
         drift: 'ok',
         reach: {
           status: 'none',
-          reason: 'A Publication carries its Schema only: no View code is read.',
+          reason: 'Source not published.',
         },
       },
     ],

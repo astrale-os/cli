@@ -18,6 +18,8 @@ import type { CallableLink } from './behavior'
 
 import { GLYPHS } from '../canvas/glyphs'
 import { rulesOf } from '../rules/model'
+import { StateChip } from '../state-chip'
+import { shownIn } from '../states'
 import { type Behavior, behaviorOf } from './behavior'
 import {
   ClassBehaviorView,
@@ -29,7 +31,7 @@ import {
   IntegrationFacts,
 } from './behavior-view'
 import { ClassGlyph } from './marks'
-import { Empty, LensSwitches, Page, Section, Title } from './parts'
+import { LensSwitches, Page, Section, Title } from './parts'
 import { RulesView } from './rules-view'
 import { classLink, holdsOf, structureOf } from './structure'
 import { StructureView } from './structure-view'
@@ -85,10 +87,7 @@ export function Inspector({
   if (target.kind === 'missing')
     return (
       <div data-inspector="" className="flex h-full items-center justify-center px-6">
-        <EmptyState
-          title="Not in this Schema"
-          hint="The compiled Schema declares nothing by this name."
-        />
+        <EmptyState title="Not in this Schema" hint="It may have been renamed or removed." />
       </div>
     )
   if (target.kind === 'view') return <ViewPage bundle={bundle} slug={target.slug} />
@@ -131,13 +130,7 @@ export function Inspector({
           />
         ) : (
           <Section label="Structure">
-            <Empty>
-              {target.kind === 'function'
-                ? 'A function adds nothing to what exists: its input, output, writes and reaches are behavior.'
-                : target.kind === 'integration'
-                  ? 'An Integration adds nothing to what exists: what it offers and who reaches it is behavior.'
-                  : 'A mutation or query adds nothing to what exists: what it does is behavior.'}
-            </Empty>
+            <StateChip state={shownIn('behavior')} />
           </Section>
         )
       ) : lens === 'behavior' ? (

@@ -78,7 +78,7 @@ export function isIdentityClass(bundle: StudioSchemaBundle, ref: IrClassRef): bo
 /** What an identity's emblem says on hover. */
 export const IDENTITY_EMBLEM: SceneEmblem = {
   glyph: 'identity',
-  title: 'An identity: it is or extends Kernel Identity, so one of its Nodes may act.',
+  title: 'An identity: its Nodes can act.',
 }
 
 /**

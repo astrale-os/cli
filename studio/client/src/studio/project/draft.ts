@@ -80,7 +80,7 @@ export function draftOf(domain: DomainFacts): Draft {
     // no revision is a refusal only when the SDK refused it: a read that failed or timed out (a
     // busy machine, dependencies still installing) leaves none either, and says why on hover
     const reason = local.revisionError ?? 'The Schema could not be read.'
-    if (!/does not admit/i.test(reason)) return unknown('not read', reason)
+    if (!/does not admit/i.test(reason)) return unknown('unavailable', reason)
     return {
       kind: 'blocked',
       badge: { label: 'invalid Schema', tone: 'warning', title: reason, dot: true },

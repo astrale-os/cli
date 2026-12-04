@@ -270,7 +270,7 @@ function DatasetCard({
       ) : (
         <div data-dataset-standing="" className="space-y-1.5">
           <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-            Could not be read, so it holds no Node to draw. Opening it says where and why.
+            Failed to load. Open it to see why.
           </p>
           <pre
             data-dataset-reason=""

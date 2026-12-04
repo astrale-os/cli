@@ -82,10 +82,10 @@ export function domainChoices(
       ...(canWhole
         ? {}
         : {
-            noWhole: `Only the Classes ${homeLabel} reaches are known here: the Studio cannot read its own Schema.`,
+            noWhole: `Only what ${homeLabel} uses is shown here.`,
           }),
       ...(drawn === 'whole' && failed.has(origin)
-        ? { note: 'Its Schema could not be read: it is drawn as reached meanwhile.' }
+        ? { note: 'Schema unavailable: only what’s used is shown.' }
         : drawn === 'whole' && !read.has(origin)
           ? { reading: true }
           : {}),

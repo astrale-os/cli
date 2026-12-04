@@ -157,7 +157,7 @@ test('selecting a function opens what it runs: its mutation and what that change
 
   // a function is not Structure: that lens says so instead of drawing it
   await page.keyboard.press('1')
-  await expect(inspector(page)).toContainText('A function adds nothing to what exists')
+  await expect(inspector(page)).toContainText('Shown in Behavior')
 })
 
 test('a Function with no receiver reads like a method: the Class it works on, its contract, what it changes', async ({

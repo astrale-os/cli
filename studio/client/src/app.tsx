@@ -218,10 +218,8 @@ function DataRouter({ domainId, origin, tab }: { domainId: string; origin: strin
 
 /** What a lens can read of a published Schema, and what it cannot, where it differs from the rest. */
 const PUBLISHED_READS: Partial<Record<LensId, string>> = {
-  behavior:
-    'Behavior reads the published Schema: every function and Method, where it is declared, and the Classes its signature names. What a function reads, writes and calls is read from its handler source, which a published bundle does not hold: the map draws what each declaration names, and none of its effects.',
-  views:
-    'Views reads the published Schema: every View it declares. A published bundle holds no View code, so none of them opens here.',
+  behavior: 'Source not published: functions show what they declare, not what they do.',
+  views: 'Source not published: Views can’t open here.',
 }
 
 /**

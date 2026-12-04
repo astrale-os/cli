@@ -19,6 +19,7 @@ import { ruleTargetOf } from '../inspector/switches'
 import { callableTargetOf, targetOf } from '../inspector/target'
 import { relationPhrase, type Terms, termsOf } from '../inspector/words'
 import { originShort } from '../lenses/structure'
+import { unread } from '../rules/catalogue'
 import { checkRule, type RuleVerdict } from '../rules/check'
 import { dataOf } from '../rules/data'
 import {
@@ -390,8 +391,8 @@ function decide(
       'unknown',
       { kind: 'none' },
       identity === ANYONE
-        ? 'The Bundle holds no Kernel Identity to stand for anyone.'
-        : `The dataset holds no Node ${identity}.`,
+        ? 'Studio can’t ask as anyone here.'
+        : 'This identity isn’t in the dataset.',
     )
   // Root and the Domain that declares the Class or callable pass every site.
   if (access.domains.get(subject) === ask.declarer)
@@ -430,9 +431,7 @@ function decide(
       'It is written true: every caller may.',
     )
   if (site.reading.status === 'unread')
-    return verdict(ask, who, 'unknown', { kind: 'none', site }, site.reading.detail, {
-      unread: site.reading,
-    })
+    return verdict(ask, who, 'unknown', { kind: 'none', site }, '', { unread: site.reading })
 
   const rule = site.reading.rule
   const by: Decider = {
@@ -487,8 +486,7 @@ function decide(
     return verdict(ask, who, outcome, by, outcome === 'refused' ? refusedWhy : '')
   }
   const checked = checkRule(site, access.data, asked)
-  if (checked.status === 'unread')
-    return verdict(ask, who, 'unknown', by, checked.detail, { unread: checked })
+  if (checked.status === 'unread') return verdict(ask, who, 'unknown', by, '', { unread: checked })
   const { situation, result } = checked
   const wrong = misread(situation)
   if (wrong) return wrong
@@ -529,15 +527,13 @@ function siteOf(
   target: string,
   origin: string,
   slot: string,
-): { site?: RuleSite; missing?: string } {
+): { site?: RuleSite; unread?: Unread } {
   const own = sitesOn(access.rules, target).find((site) => site.slot === slot)
   if (own || origin === access.model.origin) return own ? { site: own } : {}
   const foreign = access.rulesOf(origin)
-  if (foreign === undefined)
-    return {
-      missing: `Its rules are ${originShort(origin)}’s, and the Bundle does not carry ${originShort(origin)}’s Schema.`,
-    }
-  if (foreign.unread) return { missing: foreign.unread.detail }
+  // Its rules are another Domain's, whose Schema the Bundle does not carry.
+  if (foreign === undefined) return { unread: unread('no-closure') }
+  if (foreign.unread) return { unread: foreign.unread }
   const name = target.slice(target.lastIndexOf(':class.') + ':class.'.length)
   const site = sitesOn(foreign, `class.${name}`).find((candidate) => candidate.slot === slot)
   return site ? { site } : {}
@@ -551,9 +547,11 @@ function siteVerdict(
   origin: string,
   depth: Depth = 'full',
 ): Verdict {
-  const { site, missing } = siteOf(access, target, origin, ask.slot)
+  const { site, unread: missing } = siteOf(access, target, origin, ask.slot)
   if (missing !== undefined)
-    return verdict(ask, whoOf(access, identity), 'unknown', { kind: 'none' }, missing)
+    return verdict(ask, whoOf(access, identity), 'unknown', { kind: 'none' }, '', {
+      unread: missing,
+    })
   return decide(access, identity, site, ask, depth)
 }
 

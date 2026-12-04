@@ -738,16 +738,10 @@ function DatasetLevel({
   }, [keeping, openScenario, scope, select])
 
   const messages = [
-    ...(bundleError
-      ? [
-          `The Schema could not be read, so the dataset is drawn without its rules: ${errorText(bundleError)}`,
-        ]
-      : []),
+    ...(bundleError ? [`Rules unavailable: ${errorText(bundleError)}`] : []),
     ...(dataset.schemaMatch
       ? []
-      : [
-          `This dataset was admitted against Schema revision ${dataset.revision.slice(0, 12)}, not the one shown: it is extracted again once the Schema settles.`,
-        ]),
+      : ['This dataset is from an earlier Schema. It updates once the Schema settles.']),
   ]
 
   return (
@@ -800,11 +794,11 @@ function DatasetLevel({
                     ? `${reads.total.allowed} of ${reads.total.total} Nodes${reads.total.unknown > 0 ? ` · ${reads.total.unknown} the rules cannot tell` : ''}`
                     : access
                       ? 'deciding…'
-                      : 'no rule of the Domain can be read'}
+                      : 'rules unavailable'}
               </BarLine>
             ) : (
               <BarLine glyph={GLYPHS.query} title="The whole dataset">
-                its Schema could not be read, so no Query can be asked of it
+                queries unavailable
               </BarLine>
             )}
           </DataBar>
@@ -964,8 +958,7 @@ function FailedDataset({ failure }: { failure: StudioDatasetFailure }) {
         <div className="space-y-1">
           <h2 className="text-sm font-semibold">{datasetLabel(failure)}</h2>
           <p className="text-[13px] leading-relaxed text-muted-foreground">
-            This dataset could not be read, so it holds no Node to draw. Fix its module and save it:
-            the dataset is read again.
+            This dataset failed to load. Fix its module and save to try again.
           </p>
         </div>
         <dl className="space-y-2 text-[12px]">

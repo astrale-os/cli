@@ -17,7 +17,6 @@ import {
   caseOf,
   check,
   explainCase,
-  factLabel,
   isTrace,
   readsCaller,
   reasonsOf,
@@ -71,10 +70,12 @@ export interface Case {
   readonly fact: FactId
 }
 
-/** A case the reader does not decide: it decides the rule for another caller, or not on that fact. */
+/**
+ * A case the reader does not decide: the rule reads a caller and none is asked, the reader
+ * decides it for another caller or on another object, or the fact is no case or result of it.
+ */
 export interface OtherCase {
   readonly status: 'other-case'
-  readonly detail: string
 }
 
 const ruleAt = (at: RuleSite | PolicyRule | Rule): Rule | Unread =>
@@ -106,25 +107,19 @@ export function checkCase(
 ): RuleVerdict | Unread | OtherCase {
   const rule = ruleAt(at)
   if ('status' in rule) return rule
-  const other = (detail: string): OtherCase => ({ status: 'other-case', detail })
+  const other: OtherCase = { status: 'other-case' }
   const situation = situationFor(rule, data, {
     ...(asked.subject === undefined ? {} : { subject: asked.subject }),
     target: asked.fact,
   })
-  if (readsCaller(rule) && situation.subject !== asked.subject)
-    return other(
-      asked.subject === undefined
-        ? 'The rule reads its caller, and none is asked.'
-        : `The reader decided it for another caller than ${factLabel(data, asked.subject)}.`,
-    )
+  if (readsCaller(rule) && situation.subject !== asked.subject) return other
   const result = check(rule, data, situation)
-  const label = factLabel(data, asked.fact)
   switch (result.kind) {
     case 'undecidable':
       return verdictOf(rule, data, situation, result, undefined)
     case 'cases': {
       const one = result.cases.find((each) => each.fact === asked.fact)
-      if (one === undefined) return other(`${label} is not a case the rule is decided on.`)
+      if (one === undefined) return other
       return verdictOf(
         rule,
         data,
@@ -134,12 +129,10 @@ export function checkCase(
       )
     }
     case 'decision':
-      if (situation.target !== asked.fact)
-        return other(`The reader decided it on another object than ${label}.`)
+      if (situation.target !== asked.fact) return other
       return verdictOf(rule, data, situation, result, undefined)
     case 'result':
-      if (!Array.isArray(result.result) || !result.result.includes(asked.fact))
-        return other(`${label} is not a result of the query.`)
+      if (!Array.isArray(result.result) || !result.result.includes(asked.fact)) return other
       return verdictOf(rule, data, situation, result, asked.fact)
   }
 }

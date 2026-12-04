@@ -5,7 +5,9 @@ import { unread, type Unread } from './catalogue'
 /**
  * The fixed constraints a Schema declares on its own Classes (end counts, `noSelf`, `acyclic`,
  * unique tuples, `immutable` and `auto` Properties) as invariants, so the reader words them as it
- * words every rule. A declaration the reader has no form for is returned with why, never left out.
+ * words every rule. A declaration the reader has no form for is returned with why, never left
+ * out: an invariant reads one graph, so a write's history (`immutable`) or effect (`auto`) has
+ * none, and the Rules language reads no Edge slug.
  *
  * An invariant is written twice, side by side: as the Rules language writes it (its `document`,
  * what an author writes and the rule's source) and in the reader's notation (what is read). The
@@ -115,21 +117,10 @@ export function constraintsOf(root: Root): Constraint[] {
       if (declared.immutable !== undefined)
         add(
           `${property} · immutable ${declared.immutable}`,
-          unread(
-            'not-expressible',
-            declared.immutable === 'create'
-              ? `${property} is written only when its ${definition.kind === 'edge' ? 'Edge' : 'Node'} is created: an invariant reads one graph, and this compares a write with the graph before it.`
-              : `${property} is written while it has no value and never unset: an invariant reads one graph, and this compares a write with the graph before it.`,
-          ),
+          unread(declared.immutable === 'create' ? 'at-creation' : 'set-once'),
         )
       if (declared.auto !== undefined)
-        add(
-          `${property} · auto on ${declared.auto.on.join(', ')}`,
-          unread(
-            'not-expressible',
-            `The Kernel sets ${property} to the instant of each ${declared.auto.on.join(' and ')}: an invariant reads one graph, and this is a write's effect.`,
-          ),
-        )
+        add(`${property} · auto on ${declared.auto.on.join(', ')}`, unread('automatic'))
     }
   }
   return out
@@ -200,13 +191,7 @@ function edgeConstraints(
       )
       const declaration = `unique (${fields.join(', ')})`
       if (tuple.includes('slug')) {
-        add(
-          declaration,
-          unread(
-            'not-expressible',
-            'The Rules language reads no Edge slug, so a key tuple that names one has no invariant.',
-          ),
-        )
+        add(declaration, unread('slug-key'))
         continue
       }
       add(

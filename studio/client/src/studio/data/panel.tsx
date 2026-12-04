@@ -51,6 +51,8 @@ import { ADMISSION_TONES, OpMarks } from '../rules/rule-mark'
 import { RuleHost, UnreadNote } from '../rules/rule-view'
 import { Staged } from '../stage/staged'
 import { RuleStage } from '../stage/walk-stage'
+import { StateChip } from '../state-chip'
+import { NO_IDENTITIES, REASON_NOT_SHOWN } from '../states'
 import { type Access, type Reads, edgeWords, edgesOf } from './access'
 import { classLinkOf, DATA_SECTIONS, DataMark, OUTCOME_MARKS, relationshipLinkOf } from './marks'
 import {
@@ -509,9 +511,7 @@ function DatasetPage(props: DataPanelProps) {
               {reads.total.unknown > 0 ? `; for ${reads.total.unknown} the rules can't tell.` : '.'}
             </p>
           ) : (
-            <Empty>
-              {access ? 'Deciding what it reads…' : 'No rule of the Domain can be read.'}
-            </Empty>
+            <Empty>{access ? 'Deciding what it reads…' : 'Rules unavailable'}</Empty>
           )}
         </Section>
       )}
@@ -555,10 +555,7 @@ function DatasetPage(props: DataPanelProps) {
       </Section>
       <Section label="Identities" kind={DATA_SECTIONS.identities} count={access?.identities.length}>
         {!access || access.identities.length === 0 ? (
-          <Empty>
-            This dataset holds no identity: no Node of it is of a Class that is or extends Kernel
-            Identity.
-          </Empty>
+          <StateChip state={NO_IDENTITIES} />
         ) : (
           <Fold
             items={access.identities}
@@ -1049,11 +1046,11 @@ function PlaceName({
 /** How many of its pairs a Policy admits, in one sentence. */
 function admitsWords(name: string, pairs: PolicyPairs): string {
   const total = pairs.pairs.length
-  if (total === 0) return `${name} is decided over nothing this dataset holds.`
+  if (total === 0) return `${name} applies to nothing in this dataset.`
   const unknown = pairs.unknown > 0 ? `; for ${pairs.unknown} it can't tell` : ''
   return pairs.readsCaller
     ? `${name} admits ${pairs.admitted} of ${total} ${total === 1 ? 'pair' : 'pairs'}${unknown}.`
-    : `${name} holds of ${pairs.admitted} of ${total}${unknown}, whoever asks.`
+    : `${name} allows ${pairs.admitted} of ${total}${unknown}, whoever asks.`
 }
 
 /**
@@ -1135,21 +1132,11 @@ function PolicyPage(props: DataPanelProps & { policy: PolicyRule }) {
         {pairs?.unread ? (
           <UnreadNote unread={pairs.unread} />
         ) : !access ? (
-          <Empty>No rule of the Domain can be read.</Empty>
+          <Empty>Rules unavailable</Empty>
         ) : !decided ? (
           <Empty>Deciding what it admits…</Empty>
         ) : (
-          <>
-            <p className="text-[13px] leading-relaxed">{admitsWords(policy.name, decided)}</p>
-            {decided.pairs.length > 0 && (
-              <Meta>
-                {decided.readsCaller
-                  ? 'A pair is an identity of the dataset, or anyone, and a Node or Edge the Policy is decided over.'
-                  : 'It reads no caller: each Node or Edge it is decided over is admitted for every identity alike.'}{' '}
-                The map lights what it admits; a pair lit, that pair alone.
-              </Meta>
-            )}
-          </>
+          <p className="text-[13px] leading-relaxed">{admitsWords(policy.name, decided)}</p>
         )}
       </Section>
       <PairSection {...props} outcome="allowed" listed={byOutcome.allowed} limit={8} />
@@ -1307,9 +1294,13 @@ function PairRow(props: DataPanelProps & { policy: PolicyRule; pair: PolicyPair 
         />
       )}
       {explained?.status === 'unexplained' && pair.outcome !== 'unknown' && (
-        <Meta className="pl-6" data-pair-unexplained="">
-          {explained.detail}
-        </Meta>
+        <div className="pl-6" data-pair-unexplained="">
+          {explained.unread ? (
+            <UnreadNote unread={explained.unread} />
+          ) : (
+            <StateChip state={REASON_NOT_SHOWN} />
+          )}
+        </div>
       )}
       {lit && (
         <div data-pair-verdicts="" className="space-y-1 pl-6">
