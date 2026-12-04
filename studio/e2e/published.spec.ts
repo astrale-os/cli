@@ -68,7 +68,11 @@ test('the outside Domain a dependency names opens at its newest Publication, rea
   await expect(outsidePage(page)).toContainText('Outside this Project')
   await expect(outsidePage(page)).toContainText('1.2.0')
   await expect(outsidePage(page)).toContainText('CRM')
-  await outsidePage(page).getByRole('button', { name: 'Open Domain' }).click()
+  // it opens as a Project Domain's page opens its Domain: the same button, its arrow too
+  const open = outsidePage(page).locator('[data-action="open-domain"]')
+  await expect(open).toHaveText('Open Domain')
+  await expect(open.locator('svg')).toHaveCount(1)
+  await open.click()
 
   await expect(page).toHaveURL(new RegExp(`/publication/${PAYMENTS}/1\\.2\\.0(\\?|$)`))
   await expect(sceneBox(page, 'class.Refund')).toBeVisible({ timeout: 60_000 })

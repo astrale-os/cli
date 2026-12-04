@@ -227,8 +227,14 @@ export function OutsidePage({
         )}
       </Section>
       {version && (
-        <Button size="sm" variant="outline" onClick={() => onOpenPublished(origin, version)}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => onOpenPublished(origin, version)}
+          data-action="open-domain"
+        >
           Open Domain
+          <ArrowRight />
         </Button>
       )}
     </Page>
