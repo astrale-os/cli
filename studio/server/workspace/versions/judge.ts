@@ -108,7 +108,7 @@ export function createCompatibilityJudge(
       closure === undefined
     ) {
       return (
-        bundle.error?.message ?? "The Domain's installed SDK does not admit its current Schema."
+        bundle.error?.message ?? 'The Domain’s installed SDK does not admit its current Schema.'
       )
     }
     return {

@@ -61,15 +61,15 @@ export function RegistrySection({ projectOrigins, onOpenPublished }: RegistrySec
     >
       <FactView
         fact={fact}
-        what="the registry's Domains"
-        reading="Reading the registry's Domains…"
+        what="the registry’s Domains"
+        reading="Reading the registry’s Domains…"
         onRetry={() => query.refetch()}
       >
         {(listing) =>
           listing.status !== 'ok' ? (
             <RemoteNotice
               failure={listing}
-              what="the registry's Domains"
+              what="the registry’s Domains"
               onRetry={() => query.refetch()}
             />
           ) : listing.value.domains.length === 0 ? (

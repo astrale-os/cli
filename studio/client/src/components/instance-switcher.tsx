@@ -68,7 +68,7 @@ export function InstanceSwitcher() {
         toast.success(`Switched to ${r.active ?? name}`)
         setOpen(false)
       } else {
-        toast.error(`Couldn't switch: ${r.output.split('\n').filter(Boolean).pop() ?? 'failed'}`)
+        toast.error(`Couldn’t switch: ${r.output.split('\n').filter(Boolean).pop() ?? 'failed'}`)
       }
     } finally {
       setSwitching(null)

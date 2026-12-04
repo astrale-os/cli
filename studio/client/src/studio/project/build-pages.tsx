@@ -60,7 +60,7 @@ export function ProjectPage({
       {project.status === 'error' && (
         <ServerNotice
           message={project.message}
-          what="the Project's sources"
+          what="the Project’s sources"
           onRetry={onRereadProject}
         />
       )}

@@ -115,7 +115,7 @@ test('a page rebound to this address is refused everywhere, though it calls itse
   const written = await fetch(request(REBOUND, layout, write(place, rebound)))
   expect(written.status).toBe(403)
   expect(await written.json()).toEqual({
-    error: `This Studio answers only its own page: the host ${REBOUND} is not this Studio's.`,
+    error: `This Studio answers only its own page: the host ${REBOUND} is not this Studio’s.`,
   })
   expect(await (await fetch(request(STUDIO, layout))).json()).toEqual({})
 
@@ -151,7 +151,7 @@ test('a request from another site is refused on every method, reads included', a
     const refused = await fetch(request(STUDIO, '/api/project/domains', { headers: { origin } }))
     expect(refused.status).toBe(403)
     expect((await refused.json()).error).toBe(
-      `This Studio answers only its own page: the origin ${origin} is not this Studio's.`,
+      `This Studio answers only its own page: the origin ${origin} is not this Studio’s.`,
     )
   }
 })

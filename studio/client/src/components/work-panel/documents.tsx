@@ -184,7 +184,7 @@ export function DocumentChips() {
             className={cn(CHIP, 'gap-1.5 border-warning/40 bg-warning/10 pr-2 text-warning')}
           >
             <AlertTriangle className="h-3 w-3 shrink-0" />
-            <span className="truncate">{group.domain.origin} · documents can't be read</span>
+            <span className="truncate">{group.domain.origin} · documents can’t be read</span>
           </span>
         ) : (
           <DomainDocumentChips

@@ -642,7 +642,7 @@ export function CommandPalette() {
                 close()
               }}
             >
-              <Row icon={Database} label="Datasets" meta="the Domain's datasets, each to open" />
+              <Row icon={Database} label="Datasets" meta="the Domain’s datasets, each to open" />
             </Command.Item>
           )}
         </Command.Group>

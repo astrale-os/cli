@@ -68,7 +68,7 @@ export function SettingsHint({ text }: { text: string }) {
       <HoverCardTrigger asChild>
         <button
           type="button"
-          aria-label="What's this?"
+          aria-label="What’s this?"
           className="text-muted-foreground transition-colors hover:text-foreground"
         >
           <HelpCircle className="h-3.5 w-3.5" />

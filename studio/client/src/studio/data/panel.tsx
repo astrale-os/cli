@@ -502,7 +502,7 @@ function DatasetPage(props: DataPanelProps) {
             <p className="text-[13px] leading-relaxed">
               {identityLabel(props.model, props.identity, true)} reads {reads.total.allowed} of{' '}
               {reads.total.total} Nodes
-              {reads.total.unknown > 0 ? `; for ${reads.total.unknown} the rules can't tell.` : '.'}
+              {reads.total.unknown > 0 ? `; for ${reads.total.unknown} the rules can’t tell.` : '.'}
             </p>
           ) : (
             <Empty>{access ? 'Deciding what it reads…' : 'Rules unavailable'}</Empty>
@@ -790,7 +790,7 @@ function ClassPage(props: DataPanelProps & { target: string; held?: readonly str
             <Fact label="Readable">
               {identityLabel(props.model, props.identity, true)} reads {counted.allowed} of{' '}
               {counted.total}
-              {counted.unknown > 0 ? `; can't tell for ${counted.unknown}` : ''}.
+              {counted.unknown > 0 ? `; can’t tell for ${counted.unknown}` : ''}.
             </Fact>
           )}
         </div>
@@ -1036,7 +1036,7 @@ function PlaceName({
 function admitsWords(name: string, pairs: PolicyPairs): string {
   const total = pairs.pairs.length
   if (total === 0) return `${name} applies to nothing in this dataset.`
-  const unknown = pairs.unknown > 0 ? `; for ${pairs.unknown} it can't tell` : ''
+  const unknown = pairs.unknown > 0 ? `; for ${pairs.unknown} it can’t tell` : ''
   return pairs.readsCaller
     ? `${name} admits ${pairs.admitted} of ${total} ${total === 1 ? 'pair' : 'pairs'}${unknown}.`
     : `${name} allows ${pairs.admitted} of ${total}${unknown}, whoever asks.`

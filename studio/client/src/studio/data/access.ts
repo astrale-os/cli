@@ -342,7 +342,7 @@ function sentenceOf(
   if (outcome === 'allowed')
     return `${who.opening} may ${verb} ${object}${though ? `, ${though}` : ''}.`
   if (outcome === 'refused') return `${who.opening} may not ${verb} ${object}.`
-  return `Can't tell whether ${who.name} may ${verb} ${object}.`
+  return `Can’t tell whether ${who.name} may ${verb} ${object}.`
 }
 
 const NO_PROOF = { nodes: [], edges: [] } as const

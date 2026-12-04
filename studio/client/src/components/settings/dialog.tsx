@@ -213,7 +213,7 @@ function HelpSettings() {
       <div className="divide-y rounded-lg border bg-card">
         <SettingRow
           label="Studio tour"
-          description={`${TOUR_STEPS.length} short steps through the Studio and Astrale's building blocks.`}
+          description={`${TOUR_STEPS.length} short steps through the Studio and Astrale’s building blocks.`}
         >
           <Button
             variant="outline"

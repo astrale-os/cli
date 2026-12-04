@@ -135,7 +135,7 @@ function packageUpdatePrompt(origin: string, report: StaleReport): string {
   const packages = report.sdk.outdated
     .map((item) => `- ${item.pkg}: ${item.current} → ${item.latest}`)
     .join('\n')
-  return `Update the Astrale packages for the ${origin} domain to these exact versions:\n${packages}\n\nInstall the updated dependencies, make any required migrations, and run the domain's checks. Do not change unrelated packages.`
+  return `Update the Astrale packages for the ${origin} domain to these exact versions:\n${packages}\n\nInstall the updated dependencies, make any required migrations, and run the domain’s checks. Do not change unrelated packages.`
 }
 
 function packageUpdateSummary(report: StaleReport): string {

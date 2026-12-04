@@ -490,7 +490,7 @@ function BrokenRow({
       <div className="space-y-1 pl-6">
         <Fact label="Expected">{judged.step.expect}</Fact>
         <Fact label="Found">
-          {judged.standing === 'gone' ? judged.reason : (judged.verdict?.outcome ?? "can't tell")}
+          {judged.standing === 'gone' ? judged.reason : (judged.verdict?.outcome ?? 'can’t tell')}
         </Fact>
         {judged.verdict && <Proof judged={judged} origin={origin} domainId={domainId} />}
       </div>
@@ -773,7 +773,7 @@ export function StepsInvolving({
     >
       {steps.length === 0 ? (
         <div className="space-y-2">
-          <Empty>No step of this dataset's Scenarios involves it.</Empty>
+          <Empty>No step of this dataset’s Scenarios involves it.</Empty>
           <button
             type="button"
             data-scenario-first=""

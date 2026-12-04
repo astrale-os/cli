@@ -68,7 +68,7 @@ function PolicyDetail({ bundle, policyKey }: { bundle: StudioSchemaBundle; polic
       <div className="p-5">
         <EmptyState
           title="Policy unavailable"
-          hint="This policy's declaration is not available in this domain."
+          hint="This policy’s declaration is not available in this domain."
         />
       </div>
     )

@@ -327,7 +327,7 @@ function PublicationWithoutData({
     >
       <p>
         Publication {publication.origin} {publication.version} carries no dataset: datasets are read
-        from a Domain's sources, and a published bundle holds its Schema alone.
+        from a Domain’s sources, and a published bundle holds its Schema alone.
       </p>
       <button
         type="button"

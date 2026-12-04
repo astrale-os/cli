@@ -435,7 +435,7 @@ function Review({
           {registry && (
             <span
               className="ml-auto min-w-0 truncate text-[12px] text-muted-foreground"
-              title={`The Project's registry: ${registry}`}
+              title={`The Project’s registry: ${registry}`}
             >
               {registry}
             </span>
@@ -691,7 +691,7 @@ function Row({
             title={problems.join(' ')}
             data-problem=""
           >
-            can't go yet
+            can’t go yet
           </span>
         ) : (
           <span className="shrink-0 tabular-nums">

@@ -99,7 +99,7 @@ function ImportButton({ domainId, taken }: { domainId: string; taken: Set<string
       {
         anchors: [e.origin],
         anchorRefs: [{ ref, kind: 'section' }],
-        text: `Import the ${e.name} domain (${e.origin}) — add it to this domain's imports and wire up the types we depend on.`,
+        text: `Import the ${e.name} domain (${e.origin}) — add it to this domain’s imports and wire up the types we depend on.`,
         firstRole: 'user',
         type: 'text',
       },

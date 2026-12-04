@@ -95,7 +95,7 @@ export function PublicationCrumb({
             </p>
           )}
           <p className="text-[12px] text-muted-foreground">
-            Read-only: it is the registry's, and nothing here changes it. Its arrangement is kept on
+            Read-only: it is the registry’s, and nothing here changes it. Its arrangement is kept on
             this machine, apart from every Domain folder.
           </p>
         </div>
@@ -184,7 +184,7 @@ function Dependents({
             {revision === undefined
               ? `as ${dependency.alias}`
               : dependency.revision === revision
-                ? `as ${dependency.alias}, on this version's Schema`
+                ? `as ${dependency.alias}, on this version’s Schema`
                 : `as ${dependency.alias}, on another Schema revision`}
           </span>
         </Option>

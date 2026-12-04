@@ -178,7 +178,7 @@ function AgentSession({ harness }: { harness?: HarnessStatus }) {
     <div className="space-y-1.5 px-3 py-2.5">
       <span className="flex items-center gap-1.5 text-[13px]">
         <span>Session ID</span>
-        <SettingsHint text="This chat's resumable conversation id. Paste another to resume that conversation; clear it to start fresh on the next turn. Cannot be changed while its turn is running." />
+        <SettingsHint text="This chat’s resumable conversation id. Paste another to resume that conversation; clear it to start fresh on the next turn. Cannot be changed while its turn is running." />
         {session && (
           <span className="ml-auto text-[11px] text-muted-foreground">
             {session.sessionId

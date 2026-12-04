@@ -28,7 +28,7 @@ export function UnreadableState({
     >
       <p className="flex items-center gap-1.5 font-medium text-warning">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-        {what} can't be read
+        {what} can’t be read
       </p>
       <p>
         {reason}. The Studio leaves the file as it is and saves nothing to it until it is fixed.

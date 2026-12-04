@@ -21,7 +21,7 @@ async function main(): Promise<void> {
     sdkPath = await installedSdkExport(projectRoot, './testing')
   } catch (cause) {
     throw new IslandError(
-      `${cause instanceof Error ? cause.message : String(cause)} — Datasets need an @astrale-os/sdk that exports ./testing; upgrade the domain's SDK.`,
+      `${cause instanceof Error ? cause.message : String(cause)} — Datasets need an @astrale-os/sdk that exports ./testing; upgrade the domain’s SDK.`,
       'sdk',
     )
   }

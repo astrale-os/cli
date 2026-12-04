@@ -84,7 +84,7 @@ export function InstancePage({
       )}
       {installed.status === 'failed' && (
         <div className="space-y-2" data-instance-failed="">
-          <StateWord badge={{ label: "can't be read", tone: 'warning', dot: true }} />
+          <StateWord badge={{ label: 'can’t be read', tone: 'warning', dot: true }} />
           <p className="line-clamp-4 break-words text-[12.5px] leading-relaxed text-muted-foreground">
             {installed.message}
           </p>

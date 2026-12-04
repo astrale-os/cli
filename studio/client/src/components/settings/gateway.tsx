@@ -177,7 +177,7 @@ export function HarnessGatewaySettings({ harness }: { harness?: HarnessStatus })
           <div className="space-y-2.5 border-t pt-2.5">
             <GatewayTextField
               label="Base URL"
-              hint="ANTHROPIC_BASE_URL. Claude Code POSTs to `${baseUrl}/v1/messages`. For an Astrale model node: https://<gateway-host>/v1/models/<modelNodeId>. The token audience is derived from this URL's origin."
+              hint="ANTHROPIC_BASE_URL. Claude Code POSTs to `${baseUrl}/v1/messages`. For an Astrale model node: https://<gateway-host>/v1/models/<modelNodeId>. The token audience is derived from this URL’s origin."
               value={baseUrl}
               onChange={setBaseUrl}
               placeholder="https://ai-gateway.astrale.ai/v1/models/<modelNodeId>"
