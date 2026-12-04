@@ -30,7 +30,7 @@ export async function handleWorkspaceRoute(
   path: string,
   notify: Notify,
 ): Promise<Response | null> {
-  if (path === '/api/workspace/runtime' && req.method === 'GET') {
+  if (path === '/api/project/runtime' && req.method === 'GET') {
     try {
       return json(await getStudioRuntime())
     } catch (error) {
@@ -38,7 +38,7 @@ export async function handleWorkspaceRoute(
     }
   }
 
-  if (path === '/api/workspace') {
+  if (path === '/api/project/domains') {
     // The registry answers this, NOT the bundles. Every read of the studio is gated
     // on this list — it is what turns "Connecting to studio…" into an interface —
     // and awaiting a bundle per domain to read one string held the whole UI behind
@@ -59,7 +59,7 @@ export async function handleWorkspaceRoute(
   // Install the dependencies of the Domains named (every one that needs it when none are): the
   // runs start or are joined here and stream over the events; this answers at once. Only Domains
   // named with `writeLockfile` are installed without a lockfile, writing one.
-  if (path === '/api/workspace/install') {
+  if (path === '/api/project/install') {
     if (req.method === 'GET') return json(installer.runs())
     if (req.method === 'POST') {
       const body = await readJsonRecord(req)
@@ -81,7 +81,7 @@ export async function handleWorkspaceRoute(
     return badRequest('GET or POST')
   }
 
-  if (path === '/api/workspace/state') {
+  if (path === '/api/project/state') {
     const { uiRoot: root, key: workspace } = agentWorkspace()
     if (req.method === 'GET') return json({ ...readWorkspaceUiState(root), workspace })
     if (req.method === 'POST') {
@@ -98,16 +98,16 @@ export async function handleWorkspaceRoute(
 
   // The Project map's arrangement names no Domain: like the rest of the workspace's UI state,
   // it is kept on this machine for the scanned workspace, and written into no Domain.
-  if (path === '/api/workspace/layout') {
+  if (path === '/api/project/layout') {
     const body = req.method === 'POST' ? await readJsonRecord(req) : {}
     return handleLayoutRoute(req, agentWorkspace().uiRoot, body)
   }
 
-  if (path === '/api/workspace/introspection' && req.method === 'GET') {
+  if (path === '/api/project/introspection' && req.method === 'GET') {
     return json(introspectionStatus())
   }
 
-  if (path === '/api/workspace/refresh' && req.method === 'POST') {
+  if (path === '/api/project/rebuild' && req.method === 'POST') {
     const domains = allDomains()
     invalidateKernel()
     // what the registry answered is read again too: a refresh trusts no kept copy
@@ -128,7 +128,7 @@ export async function handleWorkspaceRoute(
     return json({ refreshed: domains.length })
   }
 
-  if (path === '/api/workspace/repository') {
+  if (path === '/api/project/repository') {
     if (req.method === 'GET') return json(await repository().read(workspaceRoot()))
     if (req.method === 'POST') {
       const body = await readJsonRecord(req)
@@ -140,21 +140,21 @@ export async function handleWorkspaceRoute(
     }
   }
 
-  if (path === '/api/workspace/recent' && req.method === 'GET')
+  if (path === '/api/project/recent' && req.method === 'GET')
     return json(recentFolders(workspaceRoot()))
   // the system's own folder dialog, on this machine: it answers when the reader has chosen
-  if (path === '/api/workspace/pick' && req.method === 'POST')
+  if (path === '/api/project/pick' && req.method === 'POST')
     return json(await pickFolder(workspaceRoot(), req.signal))
   // only ever the folder being read: the page names no path
-  if (path === '/api/workspace/reveal' && req.method === 'POST')
+  if (path === '/api/project/reveal' && req.method === 'POST')
     return json(await revealFolder(workspaceRoot()))
 
-  if (path === '/api/workspace/open' && req.method === 'POST') {
+  if (path === '/api/project/open' && req.method === 'POST') {
     const body = await readJsonRecord(req)
     return json(await openWorkspace(asString(body.path) ?? ''))
   }
 
-  if (path === '/api/workspace/create' && req.method === 'POST') {
+  if (path === '/api/project/create' && req.method === 'POST') {
     const body = await readJsonRecord(req)
     const result = await createDomain(asString(body.name) ?? '')
     if (result.ok) notify({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })

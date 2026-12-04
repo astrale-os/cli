@@ -307,7 +307,7 @@ export function isRegistryOrigin(origin: string): boolean {
 
 /**
  * Studio's id for the read-only Kernel Domain. Not a Project Domain: it has no project on
- * disk, so it never appears in `/api/workspace`. Project Domain ids are `<name>-<hash>`, so
+ * disk, so it never appears in `/api/project/domains`. Project Domain ids are `<name>-<hash>`, so
  * this one cannot collide with them.
  */
 export const KERNEL_DOMAIN_ID = '@kernel'
@@ -352,6 +352,6 @@ export function isReadOnlyDomainId(domainId: string): boolean {
 
 /**
  * The Project map's id where a canvas names whose layout record it reads. The map names no
- * Domain: its record is the Project's, kept on this machine (`/api/workspace/layout`).
+ * Domain: its record is the Project's, kept on this machine (`/api/project/layout`).
  */
 export const WORKSPACE_MAP_ID = '@workspace'

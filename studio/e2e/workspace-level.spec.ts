@@ -180,7 +180,7 @@ test('the Project map keeps its arrangement on this machine, for a reload and an
   const { dx, dy } = await bareOffset(page, ops)
   await drag(page, ops, dx, dy)
   const placedResponse = await placedWrite
-  expect(new URL(placedResponse.url()).pathname).toBe('/api/workspace/layout')
+  expect(new URL(placedResponse.url()).pathname).toBe('/api/project/layout')
   expect(placedResponse.request().postDataJSON()?.lens).toBe('map')
   // the card stands where it was dropped once the map takes the write in
   await expect.poll(() => placeOf(page, ops, crm)).not.toEqual(arranged)
@@ -188,7 +188,7 @@ test('the Project map keeps its arrangement on this machine, for a reload and an
   await expect(autoArrange(page)).toBeEnabled()
   const written = async () =>
     (
-      (await (await request.get('/api/workspace/layout')).json()) as {
+      (await (await request.get('/api/project/layout')).json()) as {
         lenses?: Record<string, Record<string, unknown>>
       }
     ).lenses ?? {}

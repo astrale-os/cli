@@ -160,7 +160,7 @@ const d = (id: string) => `/api/domain/${encodeURIComponent(id)}`
 
 /** Where a layout record is kept: a Domain's own, or the Workspace map's, which names none. */
 const layoutPath = (id: string) =>
-  id === WORKSPACE_MAP_ID ? '/api/workspace/layout' : `${d(id)}/layout`
+  id === WORKSPACE_MAP_ID ? '/api/project/layout' : `${d(id)}/layout`
 
 /** `?chat=<id>`, or nothing at all when the active tab is meant. */
 function chatQuery(chatId?: string): string {
@@ -174,49 +174,48 @@ const docRawPath = (id: string, docId: string) =>
   `${d(id)}/context/documents/${encodeURIComponent(docId)}/raw`
 
 export const api = {
-  workspace: () => get<DomainSummary[]>('/api/workspace'),
-  studioRuntime: () => get<StudioRuntime>('/api/workspace/runtime'),
-  refreshWorkspace: () => post<{ refreshed: number }>('/api/workspace/refresh', {}),
+  workspace: () => get<DomainSummary[]>('/api/project/domains'),
+  studioRuntime: () => get<StudioRuntime>('/api/project/runtime'),
+  refreshWorkspace: () => post<{ refreshed: number }>('/api/project/rebuild', {}),
   /** The install runs of this Studio: the one under way at each install root, or its last. */
-  installRuns: () => get<InstallRun[]>('/api/workspace/install'),
+  installRuns: () => get<InstallRun[]>('/api/project/install'),
   /** Installs the dependencies of the Domains named, or of every one that needs it. */
   /** `writeLockfile`: the Domains named that no lockfile pins are installed too, writing one. */
   installDependencies: (domainIds?: readonly string[], writeLockfile = false) =>
-    post<InstallStart>('/api/workspace/install', {
+    post<InstallStart>('/api/project/install', {
       ...(domainIds ? { domainIds } : {}),
       ...(writeLockfile ? { writeLockfile } : {}),
     }),
-  workspaceState: () => get<WorkspaceUiState>('/api/workspace/state'),
+  workspaceState: () => get<WorkspaceUiState>('/api/project/state'),
   /** `workspace`: the Workspace the page read its state from; another's is refused (409). */
   updateWorkspaceState: (
     state: Omit<WorkspaceUiState, 'readerDomainId'> & { readerDomainId?: string | null },
     workspace?: string,
   ) =>
-    post<WorkspaceUiState>('/api/workspace/state', {
+    post<WorkspaceUiState>('/api/project/state', {
       action: 'update',
       state,
       ...(workspace === undefined ? {} : { workspace }),
     }),
   createDomain: (name: string) =>
     post<{ ok: boolean; id?: string; origin?: string; error?: string; output: string }>(
-      '/api/workspace/create',
+      '/api/project/create',
       { name },
     ),
   /** The Workspace's folder and the git repository it stands in. */
-  repository: () => get<WorkspaceRepository>('/api/workspace/repository'),
+  repository: () => get<WorkspaceRepository>('/api/project/repository'),
   /** Makes the Workspace's folder a repository; refused where one already holds it. */
-  initRepository: () => post<RepositoryInit>('/api/workspace/repository', { action: 'init' }),
+  initRepository: () => post<RepositoryInit>('/api/project/repository', { action: 'init' }),
   /** This launch: its contract, and the Project open now, if any. */
   launch: () => get<LaunchState>('/api/launch'),
   /** The folders the Studio read lately on this machine, without the one being read. */
-  recentFolders: () => get<RecentFolder[]>('/api/workspace/recent'),
+  recentFolders: () => get<RecentFolder[]>('/api/project/recent'),
   /** Opens the system's folder dialog on the Studio's machine; answers once the reader chose. */
-  pickFolder: () => post<FolderPick>('/api/workspace/pick', {}),
+  pickFolder: () => post<FolderPick>('/api/project/pick', {}),
   /** Shows the folder being read in the system's file manager. */
-  revealFolder: () =>
-    post<{ ok: true } | { ok: false; error: string }>('/api/workspace/reveal', {}),
+  revealFolder: () => post<{ ok: true } | { ok: false; error: string }>('/api/project/reveal', {}),
   /** Points the Studio at another folder; refused while an agent turn or a Publish runs. */
-  openWorkspace: (path: string) => post<WorkspaceOpen>('/api/workspace/open', { path }),
+  openWorkspace: (path: string) => post<WorkspaceOpen>('/api/project/open', { path }),
   catalog: () => get<DomainCatalogEntry[]>('/api/catalog'),
   instances: () => get<InstancesState>('/api/instances'),
   instanceDomains: (name: string) =>
@@ -242,7 +241,7 @@ export const api = {
         freshQuery(fresh),
       ),
     ),
-  introspection: () => get<IntrospectionStatus>('/api/workspace/introspection'),
+  introspection: () => get<IntrospectionStatus>('/api/project/introspection'),
   anatomy: (id: string, source: DomainSourceRef) =>
     get<DomainAnatomy>(withQuery(`${d(id)}/anatomy`, sourceQuery(source))),
   viewRuntime: (id: string, slug: string) =>

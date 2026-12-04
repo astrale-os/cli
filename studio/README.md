@@ -66,7 +66,7 @@ its canvas.
 
 An app that shows the Studio in its own window (a desktop shell above all) starts
 `astrale studio --embedded`, reads its events from stdout, and loads the page in a webview. This
-is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `3`), on `hello`, on
+is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `4`), on `hello`, on
 `ready` and on `/api/launch`; a change that an app built against an earlier version would misread
 raises it. The definitions are in `shared/contracts/launch.ts`; the server keeps its half in
 `server/launch/` (start-up and shutdown, the token's gate, the parent link, the report channel)
@@ -103,6 +103,12 @@ What changed from contract 2, for an app:
 - the refusal screen no longer says `committed`, and `<html data-studio-screen>` names the first
   screen;
 - the page frames the View origins alone (`studioViewOrigins()`), not every loopback port.
+
+What changed from contract 3, for an app:
+
+- the Project's routes are `/api/project/…`: its Domains are `GET /api/project/domains`, a folder
+  is opened by `POST /api/project/open`, and `recent` and `pick` moved with it; the
+  `/api/workspace/…` routes are gone.
 
 **`--embedded`** turns on, together: a launch token is required; machine output (the events alone
 on stdout); no Project unless `path` is given, never the working folder; any free loopback port
@@ -157,7 +163,7 @@ below and no others. Every other line, the server's included, goes to stderr.
   is no usable Studio: tell them apart by `data-studio-screen`, never by `data-studio-committed`
   alone.
 - `workspace` comes each time the Studio opens another Project after `ready`, whoever asked: the
-  page's folder menu, its Projects home, or the app itself (`POST /api/workspace/open`). It names
+  page's folder menu, its Projects home, or the app itself (`POST /api/project/open`). It names
   the folder `/api/launch` answers as `project` from then on. The app's title, its reveal in the
   file manager and the folder it relaunches follow it, never a guess of the app's own. A Project
   opened before `ready` (by an app that opened one early) is said right after `ready`, in order. A
@@ -231,8 +237,8 @@ process of the same machine that calls its port. Use `--embedded` wherever that 
 folder that holds no Project, start with none. The page is then the Projects home, with no Project
 to lead with: it offers to open one (the system's folder dialog, a folder read lately, or a typed
 path); the API answers only `/api/launch`, `/api/ready`, `/api/events` and
-`/api/workspace/{recent,pick,open}`, and refuses everything else with 409
-`{ error, project: null }`. `POST /api/workspace/open { path }` opens one; every page,
+`/api/project/{recent,pick,open}`, and refuses everything else with 409
+`{ error, project: null }`. `POST /api/project/open { path }` opens one; every page,
 told by the `folder` event, starts again from it, and a page that was not listening when it was
 opened reads `/api/launch` on each `hello` of its events stream and starts again if a Project is
 open. The app can open one the same way, with the bearer; either way it hears `workspace`.
@@ -392,7 +398,7 @@ read is classified where it happens (`ReadFailure`, `kind`: `dependencies`, `sou
 a bundler's unresolved import or missing export inside an installed `@astrale-os/*` package is a
 dependency failure too. The raw text is kept as `details` only.
 
-`POST /api/workspace/install` (`{ domainIds? }`, every Domain that needs it when absent) runs
+`POST /api/project/install` (`{ domainIds? }`, every Domain that needs it when absent) runs
 `pnpm install --frozen-lockfile` once per install root: a second request for a root joins the run
 under way. The run never writes a lockfile, streams its output as `install-output` events, is
 stopped with its whole process group after 10 minutes, and then reads its Domains again; a failed
@@ -411,7 +417,7 @@ level, or a Schema read before), a slim line with the same Install.
 Before it opens, `astrale studio` lists the Domains whose dependencies are `missing` or `stale` and,
 on a terminal, offers to install them; `--install` installs them without asking. `--json`,
 `--embedded` and non-TTY runs never ask and check nothing before starting (`--install` aside,
-which `--embedded` refuses): each Domain's state is on `/api/workspace`, and the page offers the
+which `--embedded` refuses): each Domain's state is on `/api/project/domains`, and the page offers the
 install.
 
 ## Levels, lenses and tabs

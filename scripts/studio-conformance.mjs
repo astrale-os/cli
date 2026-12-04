@@ -43,7 +43,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /** The contract this script checks. */
-export const CONTRACT = 3
+export const CONTRACT = 4
 /** contract 1's token transport, refused since 2 */
 const TOKEN_ENV = 'ASTRALE_STUDIO_TOKEN'
 const LAUNCH_ENV = 'ASTRALE_STUDIO_LAUNCH'
@@ -750,7 +750,7 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
     )
     const project = quickProject(realpathSync(scratch()))
     const openAt = (path) =>
-      ask(port, '/api/workspace/open', {
+      ask(port, '/api/project/open', {
         method: 'POST',
         headers: json,
         body: JSON.stringify({ path }),

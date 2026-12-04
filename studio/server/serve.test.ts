@@ -120,7 +120,7 @@ test('a page rebound to this address is refused everywhere, though it calls itse
   expect(await (await fetch(request(STUDIO, layout))).json()).toEqual({})
 
   // a read route, the events stream, the page itself
-  for (const path of ['/api/workspace', '/api/events', '/', '/api/ready']) {
+  for (const path of ['/api/project/domains', '/api/events', '/', '/api/ready']) {
     const read = await fetch(
       request(REBOUND, path, { headers: { 'sec-fetch-site': 'same-origin' } }),
     )
@@ -135,8 +135,11 @@ test('a request from another site is refused on every method, reads included', a
   // an `<img>` on any page: a cross-site GET with no Origin
   for (const site of ['cross-site', 'same-site'])
     expect(
-      (await fetch(request(STUDIO, '/api/workspace', { headers: { 'sec-fetch-site': site } })))
-        .status,
+      (
+        await fetch(
+          request(STUDIO, '/api/project/domains', { headers: { 'sec-fetch-site': site } }),
+        )
+      ).status,
     ).toBe(403)
   // an Origin that is not exactly this Studio's: same host, other scheme or port, another name
   for (const origin of [
@@ -145,7 +148,7 @@ test('a request from another site is refused on every method, reads included', a
     'https://malicious.example',
     'null',
   ]) {
-    const refused = await fetch(request(STUDIO, '/api/workspace', { headers: { origin } }))
+    const refused = await fetch(request(STUDIO, '/api/project/domains', { headers: { origin } }))
     expect(refused.status).toBe(403)
     expect((await refused.json()).error).toBe(
       `This Studio answers only its own page: the origin ${origin} is not this Studio's.`,
@@ -159,7 +162,7 @@ test("the Studio's own page and clients that are not browsers are answered", asy
   const fetch = server()
 
   // the CLI, curl, the agent's bridge: neither Origin nor Sec-Fetch-Site
-  expect((await fetch(request(STUDIO, '/api/workspace'))).status).toBe(200)
+  expect((await fetch(request(STUDIO, '/api/project/domains'))).status).toBe(200)
   expect((await fetch(request(STUDIO, layout, write(place)))).status).toBe(200)
   expect((await fetch(request(STUDIO, '/api/ready'))).status).toBe(204)
 
@@ -179,17 +182,21 @@ test('under --dev, the Vite dev origin is this Studio too, and nothing else is',
   const dev = 'http://127.0.0.1:5173'
   const fetch = server(dev)
   const fromVite = { 'sec-fetch-site': 'same-site', origin: dev }
-  expect((await fetch(request(STUDIO, '/api/workspace', { headers: fromVite }))).status).toBe(200)
+  expect((await fetch(request(STUDIO, '/api/project/domains', { headers: fromVite }))).status).toBe(
+    200,
+  )
   expect(
-    (await fetch(request('127.0.0.1:5173', '/api/workspace', { headers: fromVite }))).status,
+    (await fetch(request('127.0.0.1:5173', '/api/project/domains', { headers: fromVite }))).status,
   ).toBe(200)
   // another loopback port is still another site
   const other = { 'sec-fetch-site': 'same-site', origin: 'http://127.0.0.1:3000' }
-  expect((await fetch(request(STUDIO, '/api/workspace', { headers: other }))).status).toBe(403)
-  // and without --dev, the Vite origin is no one
-  expect((await server()(request(STUDIO, '/api/workspace', { headers: fromVite }))).status).toBe(
+  expect((await fetch(request(STUDIO, '/api/project/domains', { headers: other }))).status).toBe(
     403,
   )
+  // and without --dev, the Vite origin is no one
+  expect(
+    (await server()(request(STUDIO, '/api/project/domains', { headers: fromVite }))).status,
+  ).toBe(403)
 })
 
 test('a server bound to another address answers that address, not any name', () => {
@@ -238,7 +245,7 @@ async function load(fetch: ReturnType<typeof server>, bootstrap?: string) {
 test('with a launch token, the API answers neither a bare page nor anyone without a credential', async () => {
   const fetch = server(undefined, { token: TOKEN })
   const own = { 'sec-fetch-site': 'same-origin', origin: `http://${STUDIO}` }
-  for (const path of ['/api/workspace', '/api/events', '/api/launch', '/api/ready']) {
+  for (const path of ['/api/project/domains', '/api/events', '/api/launch', '/api/ready']) {
     const refused = await fetch(request(STUDIO, path, { headers: own }))
     expect(refused.status).toBe(401)
     expect(refused.headers.get('cache-control')).toBe('no-store')
@@ -292,7 +299,7 @@ test('a bootstrapped load is handed the session, uncached; its fetches and its e
     'sec-fetch-site': 'same-origin',
     origin: `http://${STUDIO}`,
   }
-  expect((await fetch(request(STUDIO, '/api/workspace', { headers: own }))).status).toBe(200)
+  expect((await fetch(request(STUDIO, '/api/project/domains', { headers: own }))).status).toBe(200)
   const events = await fetch(request(STUDIO, '/api/events', { headers: own }))
   expect(events.status).toBe(200)
   expect(await firstFrame(events)).toStartWith('data: {"type":"hello"')
@@ -331,7 +338,7 @@ test("another launch's session, on another port, opens nothing here", async () =
   const other = server(undefined, { token: TOKEN })
   const { session } = await load(other)
   const refused = await here(
-    request(STUDIO, '/api/workspace', { headers: { [STUDIO_SESSION_HEADER]: session! } }),
+    request(STUDIO, '/api/project/domains', { headers: { [STUDIO_SESSION_HEADER]: session! } }),
   )
   expect(refused.status).toBe(401)
 })
@@ -342,14 +349,14 @@ test('an embedded Studio answers its reported origin only: another origin, a pre
   const held = { [STUDIO_SESSION_HEADER]: session! }
   // a View preview on another loopback port, carrying a session it stole
   const preview = await fetch(
-    request(STUDIO, '/api/workspace', {
+    request(STUDIO, '/api/project/domains', {
       headers: { ...held, 'sec-fetch-site': 'same-site', origin: 'http://127.0.0.1:5199' },
     }),
   )
   expect(preview.status).toBe(403)
   // a foreign site
   const foreign = await fetch(
-    request(STUDIO, '/api/workspace', {
+    request(STUDIO, '/api/project/domains', {
       headers: { ...bearer, 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' },
     }),
   )
@@ -475,8 +482,8 @@ test('with no Project open, only what opens one answers', async () => {
     indexed: true,
   })
   expect((await fetch(request(STUDIO, '/api/ready'))).status).toBe(204)
-  expect((await fetch(request(STUDIO, '/api/workspace/recent'))).status).toBe(200)
-  for (const path of ['/api/workspace', '/api/domain/x/layout', '/api/agent/sessions']) {
+  expect((await fetch(request(STUDIO, '/api/project/recent'))).status).toBe(200)
+  for (const path of ['/api/project/domains', '/api/domain/x/layout', '/api/agent/sessions']) {
     const refused = await fetch(request(STUDIO, path))
     expect(refused.status).toBe(409)
     expect(await refused.json()).toEqual({

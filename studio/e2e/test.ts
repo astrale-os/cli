@@ -45,7 +45,7 @@ async function writeWorkspaceUi(
   state: WorkspaceUiState,
 ): Promise<void> {
   // An update keeps the Domain the readers last opened unless told to forget it: null does.
-  const response = await request.post('/api/workspace/state', {
+  const response = await request.post('/api/project/state', {
     data: { action: 'update', state: { ...state, readerDomainId: state.readerDomainId ?? null } },
   })
   if (!response.ok()) {
@@ -71,7 +71,7 @@ export async function dockWorkspacePanel(
 /** Where a map's arrangement is kept: a Domain's, or the Workspace map's. */
 export const layoutRoute = (mapId: string): string =>
   mapId === WORKSPACE_MAP_ID
-    ? '/api/workspace/layout'
+    ? '/api/project/layout'
     : `/api/domain/${encodeURIComponent(mapId)}/layout`
 
 /** Forget every arrangement a map remembers, every lens's included. */

@@ -232,7 +232,9 @@ test('open threads are signalled on the composer and attached only when picked',
   page,
   request,
 }) => {
-  const workspace = (await (await request.get('/api/workspace')).json()) as Array<{ id: string }>
+  const workspace = (await (await request.get('/api/project/domains')).json()) as Array<{
+    id: string
+  }>
   const domainId = workspace.find((domain) => domain.id === FIXTURE_ID)!.id
   const url = `/api/domain/${encodeURIComponent(domainId)}/comments`
   const made: string[] = []

@@ -80,7 +80,7 @@ async function reportedOnce(page: Page, text: string) {
 
 /** The Project lists its Domains by folder, as it does until each Domain's bundle lands. */
 const listedByFolder = (page: Page) =>
-  page.route('**/api/workspace', async (route) => {
+  page.route('**/api/project/domains', async (route) => {
     const response = await route.fetch()
     const domains = (await response.json()) as DomainSummary[]
     await route.fulfill({

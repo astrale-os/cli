@@ -105,7 +105,7 @@ test('the Inspector resizes and keeps its width across selection, lens and reloa
   await page.keyboard.press('ArrowLeft')
   await expect.poll(width).toBe(start + 120)
   await expect
-    .poll(async () => (await (await request.get('/api/workspace/state')).json()).detailWidth)
+    .poll(async () => (await (await request.get('/api/project/state')).json()).detailWidth)
     .toBe(start + 120)
 
   // closed and opened on another Class, then read through another lens: the same width

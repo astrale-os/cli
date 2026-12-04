@@ -19,7 +19,7 @@ test('home and the folder each read as themselves, and the overview says what is
   request,
   context,
 }) => {
-  const read = await (await request.get('/api/workspace/repository')).json()
+  const read = await (await request.get('/api/project/repository')).json()
   expect(read.git).not.toBeNull()
   expect(read.git.within).toBe('studio/e2e/fixture')
   expect(read.root.endsWith('/studio/e2e/fixture')).toBe(true)
@@ -72,7 +72,7 @@ test('a folder that is no repository says so and offers to become one', async ({
   }
   let asked: unknown
   let initialized = false
-  await page.route('**/api/workspace/repository', async (route) => {
+  await page.route('**/api/project/repository', async (route) => {
     if (route.request().method() === 'POST') {
       asked = route.request().postDataJSON()
       initialized = true
@@ -104,12 +104,12 @@ test('another folder is opened from the selector: the Studio reads its Domains f
   request,
 }) => {
   const domainIds = async () =>
-    ((await (await request.get('/api/workspace')).json()) as { id: string }[])
+    ((await (await request.get('/api/project/domains')).json()) as { id: string }[])
       .map((domain) => domain.id)
       .sort()
-  const here: string = (await (await request.get('/api/workspace/repository')).json()).root
+  const here: string = (await (await request.get('/api/project/repository')).json()).root
   expect(await domainIds()).toEqual([FIXTURE_ID, PEER_ID].sort())
-  const stateOf = async () => (await request.get('/api/workspace/state')).json()
+  const stateOf = async () => (await request.get('/api/project/state')).json()
   const { workspace: left } = await stateOf()
   try {
     await openSchema(page)
@@ -129,7 +129,7 @@ test('another folder is opened from the selector: the Studio reads its Domains f
 
     // a folder chosen in the dialog (stood in for) is opened: one Domain's folder, as a
     // Workspace of its own
-    await page.route('**/api/workspace/pick', (route) =>
+    await page.route('**/api/project/pick', (route) =>
       route.fulfill({ json: { status: 'picked', path: `${here}/peer` } }),
     )
     await folder(page).locator('[data-action="open-folder"]').click()
@@ -148,7 +148,7 @@ test('another folder is opened from the selector: the Studio reads its Domains f
     // the Studio's own state is the folder's: a page that read the other folder saves nothing here
     const opened = await stateOf()
     expect(opened.workspace).not.toBe(left)
-    const stale = await request.post('/api/workspace/state', {
+    const stale = await request.post('/api/project/state', {
       data: { action: 'update', workspace: left, state: { ...opened, readerDomainId: 'stale' } },
     })
     expect(stale.status()).toBe(409)
@@ -166,7 +166,7 @@ test('another folder is opened from the selector: the Studio reads its Domains f
     await expect(folder(page).locator(`[data-recent-folder="${here}/peer"]`)).toHaveCount(1)
   } finally {
     // the suite's folder again, whatever happened above, with its Domains read anew
-    await request.post('/api/workspace/open', { data: { path: here } })
+    await request.post('/api/project/open', { data: { path: here } })
     await expect.poll(domainIds).toEqual([FIXTURE_ID, PEER_ID].sort())
     await expect
       .poll(

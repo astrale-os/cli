@@ -15,7 +15,7 @@ test('loads a canonical schema, opens it on the canvas and inspects a Class', as
     requestFailures.push(`${failed.method()} ${failed.url()}: ${failed.failure()?.errorText ?? ''}`)
   })
 
-  const workspaceResponse = await request.get('/api/workspace')
+  const workspaceResponse = await request.get('/api/project/domains')
   expect(workspaceResponse.ok()).toBe(true)
   const workspace = (await workspaceResponse.json()) as Array<{ id: string; origin: string }>
   expect(workspace).toEqual(

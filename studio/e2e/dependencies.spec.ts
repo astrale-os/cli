@@ -56,20 +56,20 @@ function writeProject({ lockfile }: { lockfile: boolean }): Project {
 }
 
 const domainIds = async (request: APIRequestContext) =>
-  ((await (await request.get('/api/workspace')).json()) as { id: string }[])
+  ((await (await request.get('/api/project/domains')).json()) as { id: string }[])
     .map((domain) => domain.id)
     .sort()
 
 /** Open the Project, its one Domain read. */
 async function openProject(request: APIRequestContext, project: Project) {
-  const opened = await request.post('/api/workspace/open', { data: { path: project.path } })
+  const opened = await request.post('/api/project/open', { data: { path: project.path } })
   expect(await opened.json()).toMatchObject({ ok: true })
   await expect.poll(() => domainIds(request)).toEqual([workspaceKey(project.notes)])
 }
 
 /** The suite's folder again, whatever happened, with its Domains read anew. */
 async function reopenFixture(request: APIRequestContext, project: Project) {
-  await request.post('/api/workspace/open', { data: { path: FIXTURE } })
+  await request.post('/api/project/open', { data: { path: FIXTURE } })
   await expect.poll(() => domainIds(request)).toEqual([FIXTURE_ID, PEER_ID].sort())
   await expect
     .poll(
@@ -136,7 +136,7 @@ test('a new Domain, no lockfile yet, installs by one click, which writes its loc
   try {
     await openProject(request, project)
     // the Studio never installs it on its own: an install of every Domain that needs one leaves it
-    const all = await request.post('/api/workspace/install', { data: {} })
+    const all = await request.post('/api/project/install', { data: {} })
     expect(await all.json()).toEqual({ runs: [], skipped: [] })
     expect(existsSync(lockfile)).toBe(false)
 

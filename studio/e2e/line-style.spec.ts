@@ -121,7 +121,7 @@ test('lines are drawn curved or with right angles, as the reader chooses, and no
 
   // the choice is the Workspace's: Settings says the same, and a reload keeps it
   await expect
-    .poll(async () => (await (await page.request.get('/api/workspace/state')).json()).edgeStyle)
+    .poll(async () => (await (await page.request.get('/api/project/state')).json()).edgeStyle)
     .toBe('orthogonal')
   await page.reload()
   await expect(lines(page)).toHaveAttribute('data-line-style', 'orthogonal')
