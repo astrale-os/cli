@@ -620,6 +620,8 @@ export function FunctionBehaviorView({
             {!saidByFields(behavior.output) && <Meta>{behavior.output.type}</Meta>}
             <Fields fields={behavior.output.fields} limit={5} domainId={domainId} />
           </>
+        ) : behavior.output.nothing ? (
+          <Empty>Nothing.</Empty>
         ) : (
           <ValueLine value={behavior.output} domainId={domainId} />
         )}
