@@ -1,5 +1,3 @@
-import type { StudioSettings } from '@shared/contracts/runtime'
-
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@radix-ui/react-collapsible'
 import { AGENT_ACCESS_LEVELS, type HarnessStatus } from '@shared/contracts/agent'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -29,7 +27,6 @@ import { generalSettingsPatch, SettingsFields } from './fields'
 import { HarnessGatewaySettings } from './gateway'
 
 interface SettingsSaveInput {
-  settings: StudioSettings
   harness?: HarnessStatus
   values: Record<string, string>
 }
@@ -96,7 +93,7 @@ export function SettingsDialog() {
 
   const save = useMutation({
     mutationFn: async (input: SettingsSaveInput) => {
-      const patch = generalSettingsPatch(input.values, input.settings)
+      const patch = generalSettingsPatch(input.values)
       const accessLevels = input.harness?.capabilities.accessLevels ?? AGENT_ACCESS_LEVELS
       const access = resolveAgentAccess(input.values.agentAccess, accessLevels)
       if (access) patch.agentAccess = access
@@ -193,13 +190,7 @@ export function SettingsDialog() {
                 <Button
                   size="sm"
                   disabled={!settings || save.isPending}
-                  onClick={() =>
-                    save.mutate({
-                      settings: settings!,
-                      harness,
-                      values: { ...values },
-                    })
-                  }
+                  onClick={() => save.mutate({ harness, values: { ...values } })}
                 >
                   Save
                 </Button>
