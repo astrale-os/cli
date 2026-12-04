@@ -3,8 +3,8 @@ import type { Bump } from '@shared/contracts/versions'
 /**
  * The Inspector's page parts: a title block, quiet sections, links that open what they name,
  * lists that fold with a count, and the switches to the other questions. One type scale
- * (18 title · 13 body · 12 secondary · 11 labels), no boxes inside the page, mono for
- * identifiers only.
+ * (18 title · 13 body · 12 secondary · 12 labels), no boxes inside the page, a Schema's names
+ * in the interface's face like every other word: monospace is for code and file paths only.
  */
 import { ChevronRight, CircleHelp, type LucideIcon, TextSearch } from 'lucide-react'
 import {
@@ -83,14 +83,12 @@ export function Link({
   target,
   domainId,
   children,
-  mono = false,
   title,
   className,
 }: {
   target?: string
   domainId: string
   children: ReactNode
-  mono?: boolean
   title?: string
   className?: string
 }) {
@@ -102,12 +100,7 @@ export function Link({
       state.selectedClass === target &&
       state.selectionDomainId === domainId,
   )
-  if (target === undefined || here)
-    return (
-      <span className={cn(mono && 'font-mono text-[0.92em] [overflow-wrap:anywhere]', className)}>
-        {children}
-      </span>
-    )
+  if (target === undefined || here) return <span className={className}>{children}</span>
   return (
     <button
       type="button"
@@ -120,8 +113,8 @@ export function Link({
       }}
       className={cn(
         'inline rounded-sm text-left underline decoration-foreground/20 underline-offset-[3px] transition-colors hover:decoration-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-        // a name written as code wraps where it must: a long one never runs off its panel
-        mono ? 'font-mono text-[0.92em] [overflow-wrap:anywhere]' : 'font-medium',
+        // a long name (`issue_has_comment`) wraps where it must: it never runs off its panel
+        'font-medium [overflow-wrap:anywhere]',
         className,
       )}
     >
@@ -146,14 +139,11 @@ export function ClassName({
   link,
   domainId,
   text,
-  mono = false,
   glyph = true,
 }: {
   link: ClassLink
   domainId: string
   text?: string
-  /** a relationship, said by its declared name */
-  mono?: boolean
   /** whether its icon leads it: not where the row it names already opens with it */
   glyph?: boolean
 }) {
@@ -165,7 +155,6 @@ export function ClassName({
         <Link
           target={link.open ? link.target : undefined}
           domainId={domainId}
-          mono={mono}
           title={link.domain === undefined ? undefined : `${link.name} (${link.domain})`}
         >
           {text ?? link.name}
@@ -221,7 +210,7 @@ export function CallableName({
       >
         <Glyph aria-hidden className="h-full w-full" />
       </span>
-      <Link target={target} domainId={domainId} mono>
+      <Link target={target} domainId={domainId}>
         {dot > 0 && <span className="text-muted-foreground">{name.slice(0, dot + 1)}</span>}
         {dot > 0 ? name.slice(dot + 1) : name}
       </Link>
@@ -245,7 +234,6 @@ export function ClassChip({ link, domainId }: { link: ClassLink; domainId: strin
       <Link
         target={link.open ? link.target : undefined}
         domainId={domainId}
-        mono={link.relationship === true}
         title={link.domain === undefined ? undefined : `${link.name} (${link.domain})`}
         className="min-w-0 truncate font-medium decoration-transparent hover:decoration-foreground/50"
       >
@@ -323,7 +311,7 @@ export function ValueHead({
       <span
         className={cn(
           // The name says which value it is: its type gives way first.
-          'flex max-w-[68%] shrink-0 items-center gap-1 font-mono text-[12.5px] leading-5',
+          'flex max-w-[68%] shrink-0 items-center gap-1 text-[13px] leading-5',
           required ? 'font-bold' : 'font-medium',
         )}
         title={from ? `${from.link.name}.${name}` : name}
@@ -341,7 +329,6 @@ export function ValueHead({
               <Link
                 target={from.link.open ? from.link.target : undefined}
                 domainId={domainId}
-                mono
                 title={`Inherited from ${from.link.name}${from.link.domain === undefined ? '' : ` (${from.link.domain})`}`}
                 className="text-[1em] decoration-transparent hover:decoration-foreground/50"
               >
@@ -488,7 +475,6 @@ export function Joined({
 export function Title({
   kicker,
   name,
-  mono = false,
   icon,
   description,
   domainId,
@@ -499,7 +485,6 @@ export function Title({
   /** what kind of thing it is, and where it lives; none when the name and icon say it */
   kicker?: ReactNode
   name: string
-  mono?: boolean
   icon?: ReactNode
   description?: string
   domainId: string
@@ -519,19 +504,11 @@ export function Title({
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <h2
-            className={cn(
-              'break-words text-[19px] font-semibold leading-tight tracking-tight',
-              mono && 'font-mono text-[16px] tracking-normal',
-            )}
-          >
+          <h2 className="break-words text-[19px] font-semibold leading-tight tracking-tight">
             {name}
           </h2>
           {kicker !== undefined && kicker !== '' && (
-            <div
-              data-title-kicker=""
-              className="mt-0.5 truncate text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
-            >
+            <div data-title-kicker="" className="mt-0.5 truncate section-label">
               {kicker}
             </div>
           )}
@@ -633,16 +610,12 @@ export function Section({
 } & Record<`data-${string}`, string | undefined>) {
   return (
     <section className="space-y-2.5" {...rest}>
-      <h3 className="flex items-baseline gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <h3 className="flex items-baseline gap-1.5 section-label">
         {kind !== undefined && <SectionGlyph kind={kind} />}
         {label}
         {count !== undefined && <span className="font-normal tabular-nums">{count}</span>}
         {tally !== undefined && <ToneDots tones={tally} />}
-        {hint !== undefined && (
-          <span className="ml-auto text-[11px] font-normal normal-case tracking-normal">
-            {hint}
-          </span>
-        )}
+        {hint !== undefined && <span className="ml-auto text-[11px] font-normal">{hint}</span>}
       </h3>
       {children}
     </section>

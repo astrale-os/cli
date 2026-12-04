@@ -46,9 +46,7 @@ export function validateGatewayDraft(
 function GatewayHeading({ status, help = false }: { status: string; help?: boolean }) {
   return (
     <div className="mb-1.5 flex items-center gap-1.5 px-1">
-      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Model gateway
-      </span>
+      <span className="section-label">Model gateway</span>
       {help && (
         <SettingsHint text="Route the local Claude Code harness through a custom Anthropic-compatible endpoint (e.g. an Astrale ai-gateway model node) instead of its built-in auth. The URL + token are set as ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN on the spawned `claude` child ONLY — never your shell or a `claude` you run outside the studio." />
       )}

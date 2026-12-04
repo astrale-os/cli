@@ -11,7 +11,7 @@ import type {
 } from '../shared/contracts/versions'
 
 import { autoArrange, bareOffset, drag, layoutWrite, placeOf } from './arrange'
-import { readProjectAgain } from './registry'
+import { clearRegistry, readProjectAgain, serveRegistry } from './registry'
 import {
   expect,
   FIXTURE_ID,
@@ -597,4 +597,36 @@ test('Publish asks for every guard, then the Studio refuses it before anything r
   } finally {
     rmSync(untracked, { force: true })
   }
+})
+
+test.describe('a Domain published at a version other than its own', () => {
+  const CRM = 'crm.studio-demo.astrale.ai'
+  const VERSION = '0.0.0 · published 0.9.1'
+  test.beforeEach(({ request }) =>
+    serveRegistry(request, {
+      [CRM]: {
+        answer: 'index',
+        publications: [
+          { version: '0.9.1', stage: 'as-built', publishedAt: '2026-11-20T10:00:00.000Z' },
+        ],
+      },
+    }),
+  )
+  test.afterEach(({ request }) => clearRegistry(request, [CRM]))
+
+  test('every level names its own version, and the one published beside it', async ({ page }) => {
+    await openWorkspace(page)
+    const card = sceneBox(page, `domain:${FIXTURE_ID}`)
+    await expect(card.locator('.scene-box-sublabel')).toHaveText(VERSION)
+    await expect(indexRow(page, `domain:${FIXTURE_ID}`)).toContainText(VERSION)
+    await card.click()
+    const domain = page.locator('[data-workspace-page="domain"]')
+    await expect(domain.locator('header > p')).toHaveText(VERSION)
+    await domain.locator('[data-action="open-domain"]').first().click()
+    await expect(page.getByTestId('schema-level')).toBeVisible()
+    await expect(
+      sceneCanvas(page).locator(`[data-area-id="area.${CRM}"] .scene-area-version`),
+    ).toHaveText(VERSION)
+    await expect(indexRow(page, `area.${CRM}`)).toContainText(VERSION)
+  })
 })

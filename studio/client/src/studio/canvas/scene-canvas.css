@@ -320,13 +320,8 @@ body[data-target-mode] .scene-canvas * {
   gap: 8px;
   height: var(--card-row-h);
   padding: 0 12px;
-  font-family: var(--font-mono);
   font-size: var(--font-row);
   font-weight: var(--weight-medium);
-}
-/* A row whose label is words, not code: a View's (`SceneRow.words`). */
-.scene-box-row[data-words] {
-  font-family: inherit;
 }
 .scene-box-row-icon {
   width: var(--card-row-icon);
@@ -352,7 +347,6 @@ body[data-target-mode] .scene-canvas * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-sans);
   font-size: var(--font-row-detail);
   font-weight: var(--weight-regular);
   color: var(--color-muted-foreground);
@@ -361,7 +355,6 @@ body[data-target-mode] .scene-canvas * {
   display: flex;
   flex: none;
   color: var(--color-muted-foreground);
-  font-family: var(--font-sans);
   font-size: 10px;
 }
 .scene-box-row-mark {
@@ -373,7 +366,6 @@ body[data-target-mode] .scene-canvas * {
   font-weight: var(--weight-bold);
 }
 .scene-box-row-more {
-  font-family: var(--font-sans);
   font-size: var(--font-row-detail);
   font-weight: var(--weight-regular);
   color: var(--color-muted-foreground);
@@ -434,7 +426,6 @@ body[data-target-mode] .scene-canvas * {
   align-items: center;
   gap: 3px;
   margin-left: auto;
-  font-family: var(--font-sans);
 }
 .scene-row-sign-dot {
   width: calc(var(--card-sign-dot) - 2px);
@@ -560,7 +551,6 @@ body[data-target-mode] .scene-canvas * {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--rule-ink);
-  font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: var(--weight-medium);
   line-height: 15px;
@@ -583,7 +573,6 @@ body[data-target-mode] .scene-canvas * {
   overflow: hidden;
   white-space: nowrap;
   color: var(--color-muted-foreground);
-  font-family: var(--font-mono);
   font-size: 10.5px;
   line-height: 15px;
 }
@@ -659,7 +648,6 @@ body[data-target-mode] .scene-canvas * {
   background: color-mix(in oklch, var(--rule-tone) 22%, transparent);
   /* the row's ink drawn further toward the text: on its wash, a verb's yellow reads too */
   color: color-mix(in oklch, var(--rule-ink) 82%, var(--color-foreground));
-  font-family: var(--font-mono);
   font-size: 15px;
   font-weight: var(--weight-semibold);
   line-height: 1;
@@ -765,17 +753,14 @@ body[data-target-mode] .scene-canvas * {
   display: flex;
   align-items: flex-end;
   color: var(--color-muted-foreground);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   white-space: nowrap;
   pointer-events: none;
   transition: transform var(--scene-motion) var(--scene-ease);
 }
 .scene-canvas[data-tier='far'] .scene-band {
   font-size: 24px;
-  letter-spacing: 0.04em;
 }
 
 /* ── module regions ── */
@@ -836,7 +821,6 @@ body[data-target-mode] .scene-canvas * {
   white-space: nowrap;
   font-size: var(--font-region-name);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.02em;
   color: var(--region-text);
 }
 .scene-region-badges {
@@ -863,7 +847,6 @@ body[data-target-mode] .scene-canvas * {
 }
 .scene-region-label-far {
   font-size: 26px;
-  letter-spacing: 0;
 }
 
 /* ── areas: one Domain each, on a canvas of several ── */
@@ -927,7 +910,6 @@ body[data-target-mode] .scene-canvas * {
   flex: none;
   font-size: 15px;
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.01em;
   color: color-mix(in oklab, var(--area-tone) 62%, var(--color-foreground));
 }
 .scene-area-version {

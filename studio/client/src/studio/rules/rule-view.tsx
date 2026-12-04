@@ -88,7 +88,6 @@ function PolicyLinks({ policies, domainId }: { policies: RuleSite['policies']; d
           key={key}
           target={`policy.${key}`}
           domainId={domainId}
-          mono
           title={direct ? `Open ${key}` : `Open ${key}, checked through another Policy`}
         >
           {policyName(key)}
@@ -141,14 +140,14 @@ export function RuleNames({ rule, domainId }: { rule: Rule; domainId: string }) 
         )
       case 'relationship':
         return (
-          <Link key={name.key} target={name.target} domainId={domainId} mono>
+          <Link key={name.key} target={name.target} domainId={domainId}>
             {classOfTarget(name.target).name}
           </Link>
         )
       case 'node':
         return (
           <span key={name.path} title={name.path}>
-            the <span className="font-mono text-[0.92em]">{name.name}</span>
+            the <span className="font-medium">{name.name}</span>
             {name.classes.length > 0 && (
               <>
                 {' '}
@@ -472,19 +471,17 @@ function PlaceLink({
   site,
   target,
   domainId,
-  mono = false,
   children,
 }: {
   site: string
   target: string
   domainId: string
-  mono?: boolean
   children: ReactNode
 }) {
   const onMap = useUI((state) => state.level === 'domain')
   if (!onMap)
     return (
-      <Link target={target} domainId={domainId} mono={mono}>
+      <Link target={target} domainId={domainId}>
         {children}
       </Link>
     )
@@ -498,8 +495,7 @@ function PlaceLink({
         useUI.getState().revealOnCanvas(site)
       }}
       className={cn(
-        'inline rounded-sm text-left underline decoration-foreground/20 underline-offset-[3px] transition-colors hover:decoration-foreground/70 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none',
-        mono ? 'font-mono text-[0.92em]' : 'font-medium',
+        'inline rounded-sm text-left font-medium underline decoration-foreground/20 underline-offset-[3px] transition-colors hover:decoration-foreground/70 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none',
       )}
     >
       {children}
@@ -536,24 +532,13 @@ export function SitsOn({ rules, policy }: { rules: DomainRules; policy: PolicyRu
           const { on } = site
           if (on.kind !== 'class' && on.kind !== 'relationship')
             return (
-              <PlaceLink
-                key={site.id}
-                site={site.id}
-                target={on.target}
-                domainId={rules.domainId}
-                mono
-              >
+              <PlaceLink key={site.id} site={site.id} target={on.target} domainId={rules.domainId}>
                 {siteLabel(site)}
               </PlaceLink>
             )
           return (
             <span key={site.id}>
-              <PlaceLink
-                site={site.id}
-                target={on.target}
-                domainId={rules.domainId}
-                mono={on.kind === 'relationship'}
-              >
+              <PlaceLink site={site.id} target={on.target} domainId={rules.domainId}>
                 {on.name}
               </PlaceLink>
               <span className="text-muted-foreground">

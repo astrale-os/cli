@@ -155,9 +155,7 @@ function ContentView({ content }: { content: AgentToolContent }) {
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section className="space-y-1">
-      <h4 className="text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </h4>
+      <h4 className="section-label">{label}</h4>
       {children}
     </section>
   )

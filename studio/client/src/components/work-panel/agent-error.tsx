@@ -348,13 +348,11 @@ export function StoppedTurnNotice({
   )
 }
 
-/** One block of the details view, under its small uppercase heading. */
+/** One block of the details view, under its section label. */
 function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-1.5">
-      <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
+      <h3 className="section-label">{title}</h3>
       {children}
     </section>
   )

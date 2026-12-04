@@ -109,7 +109,6 @@ export function Inspector({
       <Title
         kicker={heading.kicker}
         name={heading.name}
-        mono={heading.mono}
         icon={heading.icon}
         {...(heading.description === undefined ? {} : { description: heading.description })}
         domainId={domainId}
@@ -187,7 +186,6 @@ function usersOf(behavior: Behavior | undefined): CallableLink[] {
 interface Heading {
   readonly kicker: string
   readonly name: string
-  readonly mono: boolean
   readonly icon: ReactNode
   readonly description?: string
   readonly file?: string
@@ -217,7 +215,6 @@ function headingOf(
       return {
         kicker: [kind, module, structure?.domain].filter((each) => each !== undefined).join(' · '),
         name: target.ref.name,
-        mono: relationship,
         icon: <ClassGlyph link={classLink(bundle, target.ref)} />,
         ...(structure?.description === undefined ? {} : { description: structure.description }),
         ...(structure?.file === undefined ? {} : { file: structure.file }),
@@ -246,7 +243,6 @@ function headingOf(
           .filter((each) => each !== undefined)
           .join(' · '),
         name,
-        mono: true,
         icon: <KindGlyph />,
         ...(fn?.description === undefined ? {} : { description: fn.description }),
         ...(fn?.source === undefined ? {} : { file: fn.source.file }),
@@ -256,7 +252,6 @@ function headingOf(
       return {
         kicker: target.definition.kind === 'query' ? 'Query' : 'Mutation',
         name: target.definition.id,
-        mono: true,
         icon: target.definition.kind === 'query' ? <Search /> : <PenLine />,
         ...(target.definition.doc === undefined ? {} : { description: target.definition.doc }),
         file: target.definition.file,
@@ -265,11 +260,10 @@ function headingOf(
       return {
         kicker: 'Integration',
         name: target.integration.key,
-        mono: true,
         icon: <Plug />,
         ...(target.integration.doc === undefined ? {} : { description: target.integration.doc }),
         ...(target.integration.file === undefined ? {} : { file: target.integration.file }),
       }
   }
-  return { kicker: '', name: bundle.domainId, mono: false, icon: null }
+  return { kicker: '', name: bundle.domainId, icon: null }
 }

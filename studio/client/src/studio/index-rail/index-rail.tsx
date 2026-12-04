@@ -388,8 +388,12 @@ function AreaRowView({
         className="h-4 w-4"
       />
       <span className="min-w-0 truncate text-[12.5px]">{row.label}</span>
+      {/* the version gives way to the name: cut first, whole in its title */}
       {row.version && (
-        <span className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground">
+        <span
+          title={row.version}
+          className="min-w-0 shrink-[999] truncate text-[11px] font-normal tabular-nums text-muted-foreground"
+        >
           {row.version}
         </span>
       )}
@@ -424,7 +428,7 @@ function GroupRowView({
   label: string
   /** read after it, quieter: the word that links it to each of its rows */
   joining?: string | undefined
-  /** read in its own case, not as a heading */
+  /** read on as many lines as it takes, not cut to one as a heading */
   phrase: boolean
   /** its hue before its name */
   swatch: boolean
@@ -493,8 +497,8 @@ function GroupRowView({
       )}
       <span
         className={cn(
-          'min-w-0 flex-1 font-semibold',
-          phrase ? 'break-words text-[12.5px]' : 'truncate text-[11.5px] uppercase tracking-wide',
+          'min-w-0 flex-1 text-[12.5px] font-semibold',
+          phrase ? 'break-words' : 'truncate',
           quiet && 'font-medium text-muted-foreground/80',
         )}
         style={{ color: tint?.text }}

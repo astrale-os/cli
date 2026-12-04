@@ -196,7 +196,7 @@ export function StateDiagram({
                 dominantBaseline="central"
                 fontSize={font.state}
                 fontWeight={on || here ? 600 : 500}
-                className="select-none font-mono"
+                className="select-none"
                 fill="var(--sd-text)"
               >
                 {state.id}
@@ -218,7 +218,7 @@ export function StateDiagram({
                 textAnchor="middle"
                 dominantBaseline="central"
                 fontSize={font.label}
-                className="pointer-events-none select-none font-mono"
+                className="pointer-events-none select-none"
                 fill={lit(edge) ? 'var(--sd-accent)' : 'var(--sd-text)'}
                 fillOpacity={lit(edge) ? 1 : 0.72}
                 stroke="var(--sd-surface)"
@@ -247,20 +247,20 @@ export function StateDiagram({
                 `${plural(layout.states.length, 'state')} · ${plural(machine.transitions.length, 'transition')}`
               ) : diagram.leaving.length === 0 ? (
                 <>
-                  <span className="font-mono text-foreground">{active}</span> is final: nothing
+                  <span className="font-medium text-foreground">{active}</span> is final: nothing
                   leaves it
                 </>
               ) : (
                 <>
-                  <span className="font-mono text-foreground">{active}</span>
+                  <span className="font-medium text-foreground">{active}</span>
                   {diagram.leaving.map((edge) => (
                     <span key={edge.id} className="whitespace-nowrap">
                       {' · '}
-                      <span className="font-mono" style={{ color: 'var(--sd-accent)' }}>
+                      <span className="font-medium" style={{ color: 'var(--sd-accent)' }}>
                         {edge.events.join(', ')}
                       </span>
                       {' → '}
-                      <span className="font-mono text-foreground/85">{edge.to}</span>
+                      <span className="font-medium text-foreground/85">{edge.to}</span>
                     </span>
                   ))}
                 </>
@@ -290,16 +290,14 @@ export function StateDiagram({
             className="flex max-h-[88vh] w-max max-w-[min(94vw,1240px)] flex-col gap-4"
           >
             <DialogHeader>
-              <DialogTitle className="font-mono text-[14px]">
-                {title ?? 'State machine'}
-              </DialogTitle>
+              <DialogTitle className="text-[15px]">{title ?? 'State machine'}</DialogTitle>
               <DialogDescription className="text-[12px]">
                 {plural(layout.states.length, 'state')} ·{' '}
                 {plural(machine.transitions.length, 'transition')}
                 {machine.initial ? (
                   <>
                     {' · starts '}
-                    <span className="font-mono">{machine.initial}</span>
+                    <span className="font-medium">{machine.initial}</span>
                   </>
                 ) : null}
               </DialogDescription>

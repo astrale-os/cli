@@ -29,15 +29,7 @@ import { plural } from './question-bar'
 import { counted } from './scenes'
 import { stepOf } from './shape'
 
-function Pick({
-  onPick,
-  children,
-  mono = false,
-}: {
-  onPick: () => void
-  children: ReactNode
-  mono?: boolean
-}) {
+function Pick({ onPick, children }: { onPick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -45,10 +37,7 @@ function Pick({
         event.stopPropagation()
         onPick()
       }}
-      className={cn(
-        'inline rounded-sm text-left underline decoration-foreground/20 underline-offset-[3px] transition-colors hover:decoration-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-        mono ? 'font-mono text-[0.92em]' : 'font-medium',
-      )}
+      className="inline rounded-sm text-left font-medium underline decoration-foreground/20 underline-offset-[3px] transition-colors hover:decoration-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
     >
       {children}
     </button>
@@ -143,9 +132,7 @@ function ReadsTree({
       >
         <span className="min-w-0 flex-1 truncate">
           {step.via && (
-            <span className="font-mono text-[11.5px] text-muted-foreground">
-              {step.via.ref.name} →{' '}
-            </span>
+            <span className="text-[12px] text-muted-foreground">{step.via.ref.name} → </span>
           )}
           <span className="font-medium">{step.ref.name}</span>
         </span>
@@ -210,7 +197,7 @@ export function AnswerPage(props: AnswerPageProps) {
       >
         <div className="space-y-1">
           <Fact label="Id">
-            <span className="font-mono text-[12px]">{definition.id}</span>
+            <span className="font-medium">{definition.id}</span>
           </Fact>
           <Fact label="Source">
             <span className="font-mono text-[12px]">
@@ -231,7 +218,7 @@ export function AnswerPage(props: AnswerPageProps) {
               const why = props.picked[slot.id]
               return (
                 <div key={slot.id} className="text-[13px] leading-relaxed">
-                  <span className="font-mono text-[12px] text-muted-foreground">{slot.label}</span>{' '}
+                  <span className="font-medium text-muted-foreground">{slot.label}</span>{' '}
                   {held.length === 0 ? (
                     <span className="italic text-muted-foreground">
                       {slot.optional ? 'any' : 'none'}
@@ -413,7 +400,7 @@ export function MeasurePage(props: MeasurePageProps) {
             rows
             render={(relation) => (
               <div key={relation.target} className="py-1.5 text-[13px] leading-relaxed">
-                <span className="font-mono text-[12px]">{relation.name}</span>{' '}
+                <span className="font-medium">{relation.name}</span>{' '}
                 <span className="tabular-nums text-muted-foreground">
                   {counted(relation.edges)} {relation.edges === 1 ? 'Edge' : 'Edges'}
                 </span>
@@ -488,9 +475,7 @@ export function MeasurePage(props: MeasurePageProps) {
           rows
           render={(relation) => (
             <div key={relation.target} className="py-1.5 text-[13px] leading-relaxed">
-              <Pick mono onPick={() => props.onSelect(relation.target)}>
-                {relation.name}
-              </Pick>{' '}
+              <Pick onPick={() => props.onSelect(relation.target)}>{relation.name}</Pick>{' '}
               <span className="tabular-nums text-muted-foreground">
                 {counted(relation.edges)} {relation.edges === 1 ? 'Edge' : 'Edges'}
               </span>

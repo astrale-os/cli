@@ -14,6 +14,7 @@ import type {
   DependencyCompatibility,
   DependencyStanding,
   DomainLocal,
+  DomainStanding,
   GitState,
   ObservedValue,
   PublicationChange,
@@ -23,10 +24,10 @@ import type {
   UnsatisfiedAssessment,
 } from '@shared/contracts/versions'
 
-import type { DomainFacts } from './facts'
+import type { DomainFacts, Fact } from './facts'
 
 import { withArticle } from '../inspector/words'
-import { keptUnread } from './facts'
+import { keptUnread, valueOf } from './facts'
 
 // ─── Names ───────────────────────────────────────────────────────────────────
 
@@ -71,6 +72,21 @@ export function domainName(origin: string): string {
         : word.charAt(0).toUpperCase() + word.slice(1),
     )
     .join(' ')
+}
+
+/**
+ * A Domain's version as every level names it (its Project card and Index row, its page, its area
+ * on the Domain canvas): the local version its package declares, and beside it, only where the
+ * two differ, the latest published one. `0.10.1 · published 0.9.1`; `0.9.1` once published.
+ */
+export function versionWords(
+  local: Fact<DomainLocal>,
+  standing: Fact<DomainStanding>,
+): string | undefined {
+  const declared = valueOf(local)?.declared ?? undefined
+  const published = valueOf(standing)?.latest?.version
+  if (published === undefined || published === declared) return declared
+  return declared === undefined ? `published ${published}` : `${declared} · published ${published}`
 }
 
 /** `sha256:ce5f0919…` → `ce5f0919`: enough to tell revisions apart in a sentence. */

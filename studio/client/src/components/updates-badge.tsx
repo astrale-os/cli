@@ -44,9 +44,7 @@ export function DomainPackageUpdates({ domainId, origin }: { domainId: string; o
       </PopoverTrigger>
       <PopoverContent align="start" side="right" className="w-80 space-y-3 p-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Astrale packages
-          </div>
+          <div className="section-label">Astrale packages</div>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
             {origin} has {outdated.length} package update{outdated.length === 1 ? '' : 's'}{' '}
             available.
@@ -117,9 +115,7 @@ export function UpdatesBadge({ domainId, domainPath }: { domainId: string; domai
       </PopoverTrigger>
       <PopoverContent align="end" side="bottom" className="w-80 space-y-3 p-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Studio update
-          </div>
+          <div className="section-label">Studio update</div>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
             Stop Studio before updating its CLI or installed skills.
           </p>

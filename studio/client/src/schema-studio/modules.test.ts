@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { bundle, edgeClass, nodeClass } from './__tests__/fixture'
-import { folderModules, moduleOfClass, moduleOfMember } from './modules'
+import { folderModules, moduleLabel, moduleOfClass, moduleOfMember } from './modules'
 
 const fixture = bundle({
   User: nodeClass('User'),
@@ -25,8 +25,8 @@ test('groups Node and Edge Classes by authored schema folder', () => {
     { path: 'space', classes: ['Space'], edges: ['owns'] },
   ])
   expect(moduleOfClass(fixture, 'Space')).toBe('space')
-  // an unrecognised layout keeps the full path as its label
-  expect(folderModules(fixture).map(({ label }) => label)).toEqual(['identity', 'space'])
+  // a folder at the schema's root is named as one under `modules/` is: a heading, not a path
+  expect(folderModules(fixture).map(({ label }) => label)).toEqual(['Identity', 'Space'])
 })
 
 test('shows the title-cased module name for the conventional module layout', () => {
@@ -44,6 +44,15 @@ test('shows the title-cased module name for the conventional module layout', () 
     { path: 'modules/bill', label: 'Bill' },
     { path: 'modules/payment-schedule', label: 'Payment Schedule' },
   ])
+})
+
+test('a module heading reads as a name, in capitals where it starts, whatever its folder', () => {
+  expect(moduleLabel('modules/payment-schedule', 'schema')).toBe('Payment Schedule')
+  expect(moduleLabel('billing', 'schema')).toBe('Billing')
+  // what the schema's folder declares itself is headed by that folder
+  expect(moduleLabel('root', 'schema')).toBe('Schema')
+  // a deeper path is a path, and reads as one
+  expect(moduleLabel('modules/billing/nested', 'schema')).toBe('modules/billing/nested')
 })
 
 test('places every declaration in its module folder, and the rest at the root', () => {

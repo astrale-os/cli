@@ -85,13 +85,11 @@ function AskBody({ entry }: { entry: AskEntry }) {
       {!composing && (
         <div className="space-y-1.5 rounded-md border bg-muted/40 p-2">
           <div className="text-[13px] leading-snug">
-            <span className="mr-1.5 text-[10px] font-medium uppercase text-muted-foreground">
-              you
-            </span>
+            <span className="mr-1.5 section-label">You</span>
             {entry.question}
           </div>
           <div className="text-[13px] leading-snug">
-            <span className="mr-1.5 text-[10px] font-medium uppercase text-primary">agent</span>
+            <span className="mr-1.5 text-[12px] font-semibold text-primary">Agent</span>
             {entry.status === 'streaming' && !entry.answer ? (
               <span className="inline-flex items-center gap-1 text-muted-foreground">
                 <Loader2 className="h-3 w-3 animate-spin" /> thinking…

@@ -52,7 +52,7 @@ export function VerdictBy({
           {view.policies.map((policy, index) => (
             <span key={policy.name}>
               {index > 0 && ', '}
-              <Link target={policy.target} domainId={domainId} mono>
+              <Link target={policy.target} domainId={domainId}>
                 {policy.name}
               </Link>
             </span>

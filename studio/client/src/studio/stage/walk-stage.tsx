@@ -34,6 +34,7 @@ import { useCanvas } from '../canvas/store'
 import { TONE_COLOR } from '../canvas/tones'
 import { type WalkStep, walkStepsOf, type WalkWord, walkWords } from '../lenses/rule-walk'
 import { FigureFrame } from '../rules/figure-frame'
+import { capital } from '../workspace/words'
 import { useStage } from './store'
 import './stage.css'
 
@@ -247,9 +248,7 @@ export function RuleStage({
     >
       {/* clear of the band's controls, absolute at its top right */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b pl-4 pr-60">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-          Walk
-        </span>
+        <span className="section-label">Walk</span>
         <span className="min-w-0 truncate text-[13px] font-medium">{title}</span>
         {steps.length > 0 && (
           <span className="shrink-0 text-[12px] text-muted-foreground">
@@ -317,9 +316,9 @@ export function RuleStage({
                       data-walk-alternative={line.kind}
                       onPointerEnter={() => setHover(null)}
                       style={{ paddingLeft: 6 + line.depth * 16 }}
-                      className="break-after-avoid break-inside-avoid py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
+                      className="break-after-avoid break-inside-avoid py-0.5 section-label"
                     >
-                      {line.kind}
+                      {capital(line.kind)}
                     </li>
                   ),
                 )
@@ -359,7 +358,7 @@ function Phrase({ words }: { words: readonly WalkWord[] }) {
     <>
       {words.map((word, index) =>
         word.kind === 'relationship' ? (
-          <span key={index} className="font-mono text-[12px] text-schema-edge">
+          <span key={index} className="font-medium text-schema-edge">
             {word.text}
           </span>
         ) : word.kind === 'class' ? (

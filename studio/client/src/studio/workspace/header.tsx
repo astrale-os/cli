@@ -23,7 +23,7 @@ export function PageHeader({
 }) {
   return (
     <header className="space-y-2.5 pr-8">
-      <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <div className="flex items-center gap-2 section-label">
         {icon !== undefined && (
           <span className="flex shrink-0 [&_svg]:h-3.5 [&_svg]:w-3.5">{icon}</span>
         )}
@@ -31,7 +31,7 @@ export function PageHeader({
       </div>
       <h2 className="break-words text-[18px] font-semibold leading-tight tracking-tight">{name}</h2>
       {sublabel !== undefined && (
-        <p className="[overflow-wrap:anywhere] font-mono text-[12px] text-muted-foreground">
+        <p className="[overflow-wrap:anywhere] text-[12.5px] tabular-nums text-muted-foreground">
           {sublabel}
         </p>
       )}
@@ -118,7 +118,7 @@ export function FoldingSection({
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((value) => !value)}
-          className="group flex w-full items-baseline gap-1.5 rounded-sm text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="group flex w-full items-baseline gap-1.5 rounded-sm text-left section-label transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           {kind !== undefined && <SectionGlyph kind={kind} />}
           {label}
@@ -127,11 +127,7 @@ export function FoldingSection({
             aria-hidden
             className={cn('h-3 w-3 self-center transition-transform', open && 'rotate-90')}
           />
-          {state !== undefined && (
-            <span className="ml-auto text-[11px] font-normal normal-case tracking-normal">
-              {state}
-            </span>
-          )}
+          {state !== undefined && <span className="ml-auto text-[11px] font-normal">{state}</span>}
         </button>
       </h3>
       {open && <div id={id}>{children}</div>}

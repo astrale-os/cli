@@ -206,7 +206,7 @@ function HarnessGroup({
   const selected = isCurrent ? (current.model ?? entry.defaultModel ?? entry.nativeModel) : null
   return (
     <div className="pb-1">
-      <p className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <p className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 section-label">
         <HarnessLogo
           harness={entry.harness}
           className={cn('h-3 w-3', brandTone(entry.harness).mark)}

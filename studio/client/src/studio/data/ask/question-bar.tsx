@@ -213,7 +213,7 @@ function SlotChip({
       <PopoverContent side="bottom" align="start" className="w-80 p-0">
         <div className="space-y-1 border-b px-3 py-2.5">
           <div className="flex items-baseline gap-2">
-            <span className="font-mono text-[12.5px] font-medium">{slot.label}</span>
+            <span className="text-[12.5px] font-medium">{slot.label}</span>
             <span className="text-[11px] text-muted-foreground">
               {slot.kind === 'nodes'
                 ? 'several Nodes'
@@ -323,7 +323,7 @@ function SlotChip({
                   {candidate.variables.map((name) => (
                     <span
                       key={name}
-                      className="ml-1.5 rounded-sm bg-muted px-1 font-mono text-[10.5px] font-normal text-muted-foreground"
+                      className="ml-1.5 rounded-sm bg-muted px-1 text-[11px] font-normal text-muted-foreground"
                     >
                       {name}
                     </span>

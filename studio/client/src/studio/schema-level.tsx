@@ -13,6 +13,7 @@
  */
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
+import type { ProjectRead } from '@shared/contracts/versions'
 
 import { domainAddressOf } from '@shared/contracts/workspace'
 import { useQueries, useQuery } from '@tanstack/react-query'
@@ -21,7 +22,7 @@ import { toast } from 'sonner'
 
 import { ErrorBanner } from '@/components/error-banner'
 import { api, qk } from '@/lib/api'
-import { bundleQueryOptions, localsOf, projectQueryOptions } from '@/lib/domain-queries'
+import { bundleQueryOptions, projectQueryOptions } from '@/lib/domain-queries'
 import { useSchemaDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { useUI } from '@/lib/store'
@@ -61,7 +62,8 @@ import { isPolicyGroup } from './rules/policy-names'
 import { arrange, arrangementKey, defaultCollapsed } from './scene/arrange'
 import { isolateScene, openedBy } from './scene/focus'
 import { withFoldsOpen } from './scene/rules'
-import { domainName } from './workspace/words'
+import { factOfReading } from './workspace/use-facts'
+import { domainName, versionWords } from './workspace/words'
 
 const NOTHING: ReadonlySet<string> = new Set()
 const NO_PINS: Pins = new Map()
@@ -95,6 +97,15 @@ const sharesOf = (key: string): Record<string, 'hidden' | 'whole'> =>
         const at = entry.lastIndexOf('=')
         return [entry.slice(0, at), entry.slice(at + 1) as 'hidden' | 'whole']
       }),
+  )
+
+/** Each Project Domain's version by its id, as its area on the canvas names it. */
+const versionsOf = (read: ProjectRead): Record<string, string | undefined> =>
+  Object.fromEntries(
+    read.domains.map((domain) => [
+      domain.domainId,
+      versionWords(factOfReading(domain.local), factOfReading(domain.standing)),
+    ]),
   )
 
 /**
@@ -182,7 +193,11 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     [bundle, composes, readable, shares],
   )
   const whole = useQueries({ queries: wholeIds.map(bundleQueryOptions), combine: readWhole })
-  const { data: locals } = useQuery({ ...projectQueryOptions, select: localsOf, enabled: composes })
+  const { data: versions } = useQuery({
+    ...projectQueryOptions,
+    select: versionsOf,
+    enabled: composes,
+  })
   const readOrigins = useMemo(
     () => new Set(whole.bundles.map((each) => each.ir!.domain)),
     [whole.bundles],
@@ -208,7 +223,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const composition = useMemo<StructureComposition>(() => {
     if (!bundle?.ir) return NO_COMPOSITION
     const named = (origin: string, id: string) => {
-      const version = locals?.find((local) => local.domainId === id)?.declared
+      const version = versions?.[id]
       return { label: domainName(origin), ...(version ? { version } : {}) }
     }
     // every lens frames the open Domain by its name and version; only one that composes draws others
@@ -222,7 +237,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
       })),
       home,
     }
-  }, [bundle, composes, domainId, drawnShares, locals, whole.bundles])
+  }, [bundle, composes, domainId, drawnShares, versions, whole.bundles])
 
   // The folds the reader opened are laid out open, at rest and under a focus alike.
   const atRest = useMemo(() => {

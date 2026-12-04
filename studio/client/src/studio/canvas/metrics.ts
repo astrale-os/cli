@@ -30,7 +30,6 @@ export type FontRole =
   | 'count'
   | 'badge'
   | 'row'
-  | 'rowWords'
   | 'rowDetail'
   | 'linkLabel'
   | 'linkMarks'
@@ -53,30 +52,28 @@ export const WEIGHTS: Record<Weight, number> = { regular: 400, medium: 550, semi
  * The canvas's type: sized so a card's name, its icon and its state marks read at the zoom a
  * Project or a Domain's map rests at, and from afar.
  */
-export const FONTS: Record<FontRole, { weight: Weight; size: number; mono?: boolean }> = {
+export const FONTS: Record<FontRole, { weight: Weight; size: number }> = {
   title: { weight: 'semibold', size: 15 },
   sublabel: { weight: 'regular', size: 12 },
   count: { weight: 'medium', size: 12 },
   badge: { weight: 'medium', size: 11.5 },
-  row: { weight: 'medium', size: 12, mono: true },
-  /** a row whose label is words, not code (`SceneRow.words`) */
-  rowWords: { weight: 'medium', size: 12 },
+  row: { weight: 'medium', size: 12 },
   rowDetail: { weight: 'regular', size: 11 },
   linkLabel: { weight: 'medium', size: 11.5 },
   linkMarks: { weight: 'regular', size: 10 },
   regionName: { weight: 'semibold', size: 12.5 },
-  ruleLabel: { weight: 'medium', size: 10.5, mono: true },
+  ruleLabel: { weight: 'medium', size: 10.5 },
   ruleText: { weight: 'regular', size: 12 },
   /** a row read as a mark, at the glance tier; a fold's row in `ruleGlanceInner` */
-  ruleGlance: { weight: 'semibold', size: 15, mono: true },
-  ruleGlanceInner: { weight: 'semibold', size: 13, mono: true },
+  ruleGlance: { weight: 'semibold', size: 15 },
+  ruleGlanceInner: { weight: 'semibold', size: 13 },
 }
 
 export type TextMeasure = (text: string, font: FontRole) => number
 
 /** A deterministic stand-in: a fixed advance per character of the font size. */
 export const estimateText: TextMeasure = (text, font) =>
-  Math.ceil(text.length * FONTS[font].size * (FONTS[font].mono ? 0.62 : 0.56))
+  Math.ceil(text.length * FONTS[font].size * 0.56)
 
 export const CARD = {
   radius: 10,
@@ -471,7 +468,7 @@ function rowWidth(row: SceneRow, measure: TextMeasure): number {
   return (
     CARD.padX * 2 +
     (row.icon ? CARD.rowIcon + CARD.rowIconGap : 0) +
-    measure(row.label, row.words ? 'rowWords' : 'row') +
+    measure(row.label, 'row') +
     (row.nameMark ? CARD.rowMarkGap + CARD.rowMark : 0) +
     CARD.gap +
     Math.min(140, measure(row.detail ?? '', 'rowDetail')) +

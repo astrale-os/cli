@@ -94,9 +94,7 @@ export function AttachButton({
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-64 p-1.5">
-        <p className="px-2 pb-1 pt-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Attach to domain
-        </p>
+        <p className="px-2 pb-1 pt-0.5 section-label">Attach to domain</p>
         {domains.map((domain) => (
           <DomainAttachRow
             key={domain.id}
