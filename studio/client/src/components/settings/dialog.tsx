@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { UnreadableState } from '@/components/unreadable-state'
 import { api, qk, refusalOf, unreadableOf } from '@/lib/api'
-import { useHarness, useSettings, useWorkspace } from '@/lib/hooks'
+import { useHarness, useSettings, useProjectDomains } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 
 import { AgentDetails, AgentSettings, resolveAgentAccess } from './agent'
@@ -45,7 +45,7 @@ export function SettingsDialog() {
   const { data: settings, error: settingsError, refetch: rereadSettings } = useSettings()
   // the settings file, when it is not read whole: said at the top, and no save goes over it
   const unreadable = unreadableOf(settingsError)
-  const { data: domains = [] } = useWorkspace()
+  const { data: domains = [] } = useProjectDomains()
   const { data: harness } = useHarness(open)
   const queryClient = useQueryClient()
   const [values, setValues] = useState<Record<string, string>>({})

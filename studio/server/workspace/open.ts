@@ -14,7 +14,7 @@ import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
-import type { WorkspaceOpen } from '../../shared/contracts/repository'
+import type { ProjectOpen } from '../../shared/contracts/repository'
 import type { DomainHandle } from '../domain/registry'
 
 import { commandLine, needsInstall, NEEDS_INSTALL_WORDS } from '../../shared/contracts/dependencies'
@@ -92,7 +92,8 @@ export function indexDomains(
   const run = Promise.all(
     Array.from({ length: Math.min(BOOT_CONCURRENCY, queue.length) }, () => worker()),
   ).then(() => {
-    if (!stopped) broadcast({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
+    if (!stopped)
+      broadcast({ type: 'project-domains', domains: allDomains().map((domain) => domain.id) })
     return { failed }
   })
   const mine = {
@@ -137,7 +138,7 @@ function targetOf(path: string): string | undefined {
   return isAbsolute(expanded) ? resolve(expanded) : undefined
 }
 
-const refused = (error: string): WorkspaceOpen => ({ ok: false, error })
+const refused = (error: string): ProjectOpen => ({ ok: false, error })
 
 /**
  * What is under way in the open folder that opening another, or stopping the Studio, would cut
@@ -162,7 +163,7 @@ const BUSY: Record<StudioWork['kind'], string> = {
 }
 
 /** Point the Studio at another folder. Nothing changes unless it answers `ok`. */
-export async function openWorkspace(path: string, boot: Boot = bootDomain): Promise<WorkspaceOpen> {
+export async function openWorkspace(path: string, boot: Boot = bootDomain): Promise<ProjectOpen> {
   const target = targetOf(path)
   if (target === undefined) return refused('Give the folder’s full path, from / or ~.')
   const single = target.endsWith('astrale.config.ts')
@@ -217,7 +218,7 @@ export async function openWorkspace(path: string, boot: Boot = bootDomain): Prom
     // every page starts again from the new folder; its Domains answer from the registry at once,
     // each one's Schema follows as it is indexed
     broadcast({ type: 'folder', root })
-    broadcast({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
+    broadcast({ type: 'project-domains', domains: allDomains().map((domain) => domain.id) })
     void indexDomains(
       found.filter((domain) => !stoppers.has(domain.id)),
       boot,

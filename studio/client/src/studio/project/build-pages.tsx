@@ -3,7 +3,7 @@
  * Domain (what changed since its published version, then Open Domain).
  */
 
-import { WORKSPACE_MAP_ID } from '@shared/contracts/project'
+import { PROJECT_MAP_ID } from '@shared/contracts/project'
 import { ArrowRight, Layers, Plus, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -50,7 +50,7 @@ export function ProjectPage({
   const asks = asksOf(domains).filter((ask) => ask.key.startsWith('session:'))
   const undrawn = domains.slice(MAP_DOMAIN_BUDGET)
   return (
-    <Page domainId={WORKSPACE_MAP_ID} data-workspace-page="workspace">
+    <Page domainId={PROJECT_MAP_ID} data-workspace-page="workspace">
       <PageHeader
         kicker="Project"
         icon={<Layers />}
@@ -101,7 +101,7 @@ export function ProjectPage({
       )}
 
       <RegistrySection
-        workspaceOrigins={new Set(domains.map(originOf))}
+        projectOrigins={new Set(domains.map(originOf))}
         onOpenPublished={onOpenPublished}
       />
     </Page>
@@ -221,7 +221,7 @@ export function OutsidePage({
     valueOf(domain.local)?.dependencies.some((dependency) => dependency.origin === origin),
   )
   return (
-    <Page domainId={WORKSPACE_MAP_ID} data-workspace-page="origin">
+    <Page domainId={PROJECT_MAP_ID} data-workspace-page="origin">
       <PageHeader
         kicker="Outside this Project"
         icon={<DomainGlyph origin={origin} outside />}

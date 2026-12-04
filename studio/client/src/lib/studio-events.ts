@@ -11,14 +11,14 @@ import { useAgentLive } from './agent'
 import { qk, versionsKeys } from './api'
 import { useInvalidateDomain } from './hooks'
 import { putInstallOutput, putInstallRun } from './installs'
-import { startAgainAtWorkspace } from './reopen'
+import { startAgainAtProject } from './reopen'
 import { useEventStream } from './sse'
 
 export type StudioEventEffect =
   | { type: 'invalidate-domain'; domainId: string }
   /** a Domain's sources changed: so did what differs from HEAD */
   | { type: 'invalidate-repository' }
-  | { type: 'invalidate-workspace' }
+  | { type: 'invalidate-project-domains' }
   | { type: 'invalidate-project' }
   | { type: 'invalidate-installs' }
   | { type: 'put-install-run'; run: InstallRun }
@@ -59,8 +59,8 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
         { type: 'invalidate-chats' },
         { type: 'invalidate-installs' },
       ]
-    case 'workspace':
-      return [{ type: 'invalidate-workspace' }]
+    case 'project-domains':
+      return [{ type: 'invalidate-project-domains' }]
     case 'project':
       return [{ type: 'invalidate-project' }]
     case 'repository':
@@ -117,7 +117,7 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
     case 'schema-diff':
       return [
         { type: 'invalidate-domain', domainId: event.domainId },
-        { type: 'invalidate-workspace' },
+        { type: 'invalidate-project-domains' },
       ]
     case 'datasets':
       return [{ type: 'invalidate-datasets', domainId: event.domainId }]
@@ -158,10 +158,10 @@ export function useStudioEventSync(): void {
             void queryClient.invalidateQueries({ queryKey: versionsKeys.project })
             break
           case 'reopen':
-            startAgainAtWorkspace()
+            startAgainAtProject()
             break
-          case 'invalidate-workspace':
-            void queryClient.invalidateQueries({ queryKey: qk.workspace })
+          case 'invalidate-project-domains':
+            void queryClient.invalidateQueries({ queryKey: qk.projectDomains })
             void queryClient.invalidateQueries({ queryKey: qk.repository })
             break
           case 'invalidate-installs':

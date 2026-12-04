@@ -37,9 +37,9 @@ import {
   readPublicationAgain,
   remoteFailureOf,
 } from '@/lib/domain-queries'
-import { useDatasets, useDomainSource, useLiveInstanceName, useWorkspace } from '@/lib/hooks'
+import { useDatasets, useDomainSource, useLiveInstanceName, useProjectDomains } from '@/lib/hooks'
 import { OnScreen, useOnScreen } from '@/lib/notices'
-import { useWorkspaceUiSync } from '@/lib/project-ui'
+import { useProjectUiSync } from '@/lib/project-ui'
 import { shownDomainId, useUI } from '@/lib/store'
 import { useStudioEventSync } from '@/lib/studio-events'
 import { useAddress } from '@/lib/use-address'
@@ -389,8 +389,8 @@ function IconAction({
 
 export function App() {
   const queryClient = useQueryClient()
-  const { data: domains } = useWorkspace()
-  const workspaceUiReady = useWorkspaceUiSync()
+  const { data: domains } = useProjectDomains()
+  const projectUiReady = useProjectUiSync()
   const level = useUI((s) => s.level)
   const atHome = useProjectView((s) => s.home) && level === 'workspace'
   const live = useProjectView((s) => s.mode === 'live')
@@ -424,13 +424,13 @@ export function App() {
   )
   const publication =
     level !== 'workspace' && scopedDomainId ? publicationOf(scopedDomainId) : undefined
-  const arrived = useAddress({ ready: workspaceUiReady, domains })
+  const arrived = useAddress({ ready: projectUiReady, domains })
   const openPublished = useCallback(
     (origin: string, version: string) => openDomain(publishedDomainId(origin, version)),
     [openDomain],
   )
   const refreshDomains = useMutation({
-    mutationFn: api.refreshWorkspace,
+    mutationFn: api.rebuildProject,
     onSuccess: ({ refreshed }) => {
       invalidateRefreshed(
         queryClient,
@@ -513,7 +513,7 @@ export function App() {
     domains?.find((domain) => domain.id === scopedDomainId) ??
     domains?.find((domain) => !isReadOnlyDomainId(domain.id))
 
-  if (!domains || !workspaceUiReady || !arrived) {
+  if (!domains || !projectUiReady || !arrived) {
     return (
       <div className="h-full flex items-center justify-center text-muted-foreground">
         Connecting to studio…

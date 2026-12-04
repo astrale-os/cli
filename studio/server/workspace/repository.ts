@@ -196,7 +196,7 @@ const CHANGES_FILES = new Set<StudioEvent['type']>([
   'comments',
   'compile-error',
   'resolving',
-  'workspace',
+  'project-domains',
 ])
 
 let shared: RepositoryReader | undefined

@@ -110,7 +110,7 @@ test('another folder is opened from the selector: the Studio reads its Domains f
   const here: string = (await (await request.get('/api/project/repository')).json()).root
   expect(await domainIds()).toEqual([FIXTURE_ID, PEER_ID].sort())
   const stateOf = async () => (await request.get('/api/project/state')).json()
-  const { workspace: left } = await stateOf()
+  const { project: left } = await stateOf()
   try {
     await openSchema(page)
     await folderCrumb(page).click()
@@ -147,9 +147,9 @@ test('another folder is opened from the selector: the Studio reads its Domains f
     await expect(back).toContainText('fixture')
     // the Studio's own state is the folder's: a page that read the other folder saves nothing here
     const opened = await stateOf()
-    expect(opened.workspace).not.toBe(left)
+    expect(opened.project).not.toBe(left)
     const stale = await request.post('/api/project/state', {
-      data: { action: 'update', workspace: left, state: { ...opened, readerDomainId: 'stale' } },
+      data: { action: 'update', project: left, state: { ...opened, readerDomainId: 'stale' } },
     })
     expect(stale.status()).toBe(409)
     expect((await stateOf()).readerDomainId).toBe(opened.readerDomainId)
@@ -177,6 +177,6 @@ test('another folder is opened from the selector: the Studio reads its Domains f
       .toBe(true)
   }
   // and the folder comes back as it was: its own state, and its first Domain the one a page opens on
-  expect((await stateOf()).workspace).toBe(left)
+  expect((await stateOf()).project).toBe(left)
   await openSchema(page)
 })

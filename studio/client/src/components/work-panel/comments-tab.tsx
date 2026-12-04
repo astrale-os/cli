@@ -7,7 +7,7 @@ import { Chip, EmptyState } from '@/components/studio-kit'
 import { ThreadView } from '@/components/thread'
 import { UnreadableState } from '@/components/unreadable-state'
 import { anchorLabel, openCommentThreads } from '@/lib/comments'
-import { useWorkspaceComments } from '@/lib/hooks'
+import { useProjectComments } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
@@ -22,7 +22,7 @@ const threadKey = (domainId: string, commentId: string) => `${domainId}:${commen
  * to what it points at and highlights it.
  */
 export function CommentsTab() {
-  const { data: groups, isLoading, pending } = useWorkspaceComments({ foreground: true })
+  const { data: groups, isLoading, pending } = useProjectComments({ foreground: true })
   const [openId, setOpenId] = useState<string | null>(null)
   const revealAnchor = useUI((state) => state.revealAnchor)
 

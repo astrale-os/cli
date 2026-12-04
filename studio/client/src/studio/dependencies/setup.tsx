@@ -208,7 +208,7 @@ function Differences({
  * Domain imports: what the lockfile pins needs changing, which no install does.
  */
 function Unprovided({ failure }: { failure: ReadFailure }) {
-  const refresh = useMutation({ mutationFn: api.refreshWorkspace })
+  const refresh = useMutation({ mutationFn: api.rebuildProject })
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">

@@ -16,16 +16,16 @@ import {
   type Page,
 } from '@playwright/test'
 import {
-  WORKSPACE_MAP_ID,
-  type WorkspacePanelUiState,
-  type WorkspaceUiState,
+  PROJECT_MAP_ID,
+  type ProjectPanelUiState,
+  type ProjectUiState,
 } from '@shared/contracts/project'
 import { revisionOf } from '@shared/contracts/scenarios'
 
 export type { APIRequestContext, Locator, Page }
 export { expect }
 
-const DEFAULT_WORKSPACE_UI: WorkspaceUiState = {
+const DEFAULT_PROJECT_UI: ProjectUiState = {
   version: 1,
   edgeStyle: 'curved',
   detailWidth: 420,
@@ -40,10 +40,7 @@ const DEFAULT_WORKSPACE_UI: WorkspaceUiState = {
   rail: { width: 240, collapsed: false },
 }
 
-async function writeWorkspaceUi(
-  request: APIRequestContext,
-  state: WorkspaceUiState,
-): Promise<void> {
+async function writeProjectUi(request: APIRequestContext, state: ProjectUiState): Promise<void> {
   // An update keeps the Domain the readers last opened unless told to forget it: null does.
   const response = await request.post('/api/project/state', {
     data: { action: 'update', state: { ...state, readerDomainId: state.readerDomainId ?? null } },
@@ -54,14 +51,14 @@ async function writeWorkspaceUi(
 }
 
 /** Put the work panel on a deterministic side before the page hydrates. */
-export async function dockWorkspacePanel(
+export async function dockWorkPanel(
   request: APIRequestContext,
-  side: WorkspacePanelUiState['side'],
+  side: ProjectPanelUiState['side'],
 ): Promise<void> {
-  await writeWorkspaceUi(request, {
-    ...DEFAULT_WORKSPACE_UI,
+  await writeProjectUi(request, {
+    ...DEFAULT_PROJECT_UI,
     panel: {
-      ...DEFAULT_WORKSPACE_UI.panel,
+      ...DEFAULT_PROJECT_UI.panel,
       side,
       open: side !== 'bottom',
     },
@@ -70,7 +67,7 @@ export async function dockWorkspacePanel(
 
 /** Where a map's arrangement is kept: a Domain's, or the Workspace map's. */
 export const layoutRoute = (mapId: string): string =>
-  mapId === WORKSPACE_MAP_ID
+  mapId === PROJECT_MAP_ID
     ? '/api/project/layout'
     : `/api/domain/${encodeURIComponent(mapId)}/layout`
 
@@ -94,7 +91,7 @@ const REFUSED = /content security policy|securitypolicyviolation/iu
  * anything fails: what it refused is said, in any frame, by the event and by the engine's own
  * message, whichever the engine gives.
  */
-export const test = base.extend<{ resetWorkspaceUi: void }>({
+export const test = base.extend<{ resetProjectUi: void }>({
   page: async ({ page }, use) => {
     const refused: string[] = []
     await page.addInitScript(() =>
@@ -110,12 +107,12 @@ export const test = base.extend<{ resetWorkspaceUi: void }>({
     await use(page)
     expect(refused, 'what the content security policy refused').toEqual([])
   },
-  resetWorkspaceUi: [
+  resetProjectUi: [
     async ({ request }, use) => {
-      await writeWorkspaceUi(request, DEFAULT_WORKSPACE_UI)
+      await writeProjectUi(request, DEFAULT_PROJECT_UI)
       await resetLayout(request, FIXTURE_ID)
       await resetLayout(request, PEER_ID)
-      await resetLayout(request, WORKSPACE_MAP_ID)
+      await resetLayout(request, PROJECT_MAP_ID)
       await use()
     },
     { auto: true },

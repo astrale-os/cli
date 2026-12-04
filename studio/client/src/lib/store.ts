@@ -1,4 +1,4 @@
-import type { WorkspacePanelUiState, WorkspaceUiState } from '@shared/contracts/project'
+import type { ProjectPanelUiState, ProjectUiState } from '@shared/contracts/project'
 
 import { publicationOf } from '@shared/contracts/versions'
 import { create } from 'zustand'
@@ -32,14 +32,14 @@ export type Theme = 'system' | 'light' | 'dark'
 export type ChatTabsSide = 'left' | 'top' | 'top-titled'
 
 /** How every canvas draws a relationship: a curve between the cards, or right-angled traces. */
-export type EdgeStyle = WorkspaceUiState['edgeStyle']
+export type EdgeStyle = ProjectUiState['edgeStyle']
 
 /** Which half of the work panel is showing. */
-type PanelTab = WorkspacePanelUiState['tab']
+type PanelTab = ProjectPanelUiState['tab']
 /** Where the work panel lives. `left` and `right` dock a column beside the view;
  *  `bottom` spends a single composer-shaped bar on it and floats the conversation
  *  over the middle of the screen when you click in. */
-export type PanelSide = WorkspacePanelUiState['side']
+export type PanelSide = ProjectPanelUiState['side']
 
 /** The bottom dock's size bounds, in px. The server clamps to the same ones. */
 export const DOCK_WIDTH = { min: 420, max: 1600, fallback: 880 } as const
@@ -608,8 +608,8 @@ export function shownDomainId(
  * Publication read is not a Domain of the Workspace: the last one read stays the one a bare
  * `/` opens, and the address alone says the Publication.
  */
-export function uiWorkspaceSnapshot(): Pick<
-  WorkspaceUiState,
+export function uiProjectSnapshot(): Pick<
+  ProjectUiState,
   'edgeStyle' | 'panel' | 'rail' | 'detailWidth'
 > & {
   readerDomainId?: string | null
@@ -636,7 +636,7 @@ export function uiWorkspaceSnapshot(): Pick<
 }
 
 /** Install the server-owned workspace state without disturbing transient interaction state. */
-export function hydrateWorkspaceUi(state: WorkspaceUiState): void {
+export function hydrateProjectUi(state: ProjectUiState): void {
   useUI.setState({
     edgeStyle: state.edgeStyle,
     readerDomainId: state.readerDomainId,

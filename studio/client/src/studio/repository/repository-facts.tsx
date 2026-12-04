@@ -26,7 +26,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { api, qk } from '@/lib/api'
 import { invalidateRefreshed } from '@/lib/domain-queries'
-import { startAgainAtWorkspace } from '@/lib/reopen'
+import { startAgainAtProject } from '@/lib/reopen'
 import { cn } from '@/lib/utils'
 
 import {
@@ -59,14 +59,14 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function useOpenFolder() {
   const [error, setError] = useState<string>()
   const open = useMutation({
-    mutationFn: api.openWorkspace,
+    mutationFn: api.openFolder,
     onMutate: () => setError(undefined),
     onSuccess: (result) => {
       if (!result.ok) {
         setError(result.error)
         return
       }
-      startAgainAtWorkspace()
+      startAgainAtProject()
     },
     onError: (failure) => setError(failure instanceof Error ? failure.message : String(failure)),
   })

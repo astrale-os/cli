@@ -72,7 +72,7 @@ export function watchWorkspace(
     // 3. announce if the set changed → clients refetch /api/project/domains
     const after = new Set(allDomains().map((d) => d.id))
     if (refreshed || before.size !== after.size || [...after].some((id) => !before.has(id))) {
-      broadcast({ type: 'workspace', domains: [...after] })
+      broadcast({ type: 'project-domains', domains: [...after] })
     }
   }
 

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { domainAddressOf, isReadOnlyDomainId, KERNEL_DOMAIN_ID, WORKSPACE_MAP_ID } from './project'
+import { domainAddressOf, isReadOnlyDomainId, KERNEL_DOMAIN_ID, PROJECT_MAP_ID } from './project'
 import { publishedDomainId } from './versions'
 
 test('one reading says what every Domain id names', () => {
@@ -23,7 +23,7 @@ test('one reading says what every Domain id names', () => {
     `${'a'.repeat(41)}-1a2b3c4d`,
     'crm/x-1a2b3c4d',
     '@kernel2',
-    WORKSPACE_MAP_ID,
+    PROJECT_MAP_ID,
     '@registry:issues.astrale.ai',
     '@registry:--json@0.9.0',
     '@registry:issues.astrale.ai@latest',

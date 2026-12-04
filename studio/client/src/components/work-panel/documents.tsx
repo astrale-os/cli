@@ -23,7 +23,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
 import { api, qk, refusalOf } from '@/lib/api'
-import { useWorkspace, useWorkspaceDocuments } from '@/lib/hooks'
+import { useProjectDomains, useProjectDocuments } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
 /** The shape every chip on the composer wears, whatever it carries. */
@@ -75,7 +75,7 @@ export function AttachButton({
    *  letters as the global hotkeys, so typing after attaching would toggle Ask mode. */
   onPicked?: () => void
 }) {
-  const { data: domains = [] } = useWorkspace()
+  const { data: domains = [] } = useProjectDomains()
   const [open, setOpen] = useState(false)
   if (domains.length === 1)
     return <DomainAttachButton domainId={domains[0]!.id} onPicked={onPicked} />
@@ -168,7 +168,7 @@ function DomainAttachButton({ domainId, onPicked }: { domainId: string; onPicked
  * next turn carries just the same.
  */
 export function DocumentChips() {
-  const { data: groups } = useWorkspaceDocuments()
+  const { data: groups } = useProjectDocuments()
   const [editing, setEditing] = useState<{ domainId: string; doc: DocMeta } | null>(null)
 
   return (

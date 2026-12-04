@@ -31,13 +31,13 @@ import type {
   MergeResult,
   NodePosition,
   ThreadEntry,
-  WorkspaceUiState,
+  ProjectUiState,
 } from '@shared/contracts/project'
 import type {
   FolderPick,
   RecentFolder,
   RepositoryInit,
-  WorkspaceOpen,
+  ProjectOpen,
   WorkspaceRepository,
 } from '@shared/contracts/repository'
 import type {
@@ -70,7 +70,7 @@ import type {
   Remote,
 } from '@shared/contracts/versions'
 
-import { WORKSPACE_MAP_ID } from '@shared/contracts/project'
+import { PROJECT_MAP_ID } from '@shared/contracts/project'
 import { sourceKey, sourceQuery } from '@shared/contracts/source'
 
 import { underApp } from './session'
@@ -160,7 +160,7 @@ const d = (id: string) => `/api/domain/${encodeURIComponent(id)}`
 
 /** Where a layout record is kept: a Domain's own, or the Workspace map's, which names none. */
 const layoutPath = (id: string) =>
-  id === WORKSPACE_MAP_ID ? '/api/project/layout' : `${d(id)}/layout`
+  id === PROJECT_MAP_ID ? '/api/project/layout' : `${d(id)}/layout`
 
 /** `?chat=<id>`, or nothing at all when the active tab is meant. */
 function chatQuery(chatId?: string): string {
@@ -174,9 +174,9 @@ const docRawPath = (id: string, docId: string) =>
   `${d(id)}/context/documents/${encodeURIComponent(docId)}/raw`
 
 export const api = {
-  workspace: () => get<DomainSummary[]>('/api/project/domains'),
+  projectDomains: () => get<DomainSummary[]>('/api/project/domains'),
   studioRuntime: () => get<StudioRuntime>('/api/project/runtime'),
-  refreshWorkspace: () => post<{ refreshed: number }>('/api/project/rebuild', {}),
+  rebuildProject: () => post<{ refreshed: number }>('/api/project/rebuild', {}),
   /** The install runs of this Studio: the one under way at each install root, or its last. */
   installRuns: () => get<InstallRun[]>('/api/project/install'),
   /** Installs the dependencies of the Domains named, or of every one that needs it. */
@@ -186,16 +186,16 @@ export const api = {
       ...(domainIds ? { domainIds } : {}),
       ...(writeLockfile ? { writeLockfile } : {}),
     }),
-  workspaceState: () => get<WorkspaceUiState>('/api/project/state'),
-  /** `workspace`: the Workspace the page read its state from; another's is refused (409). */
-  updateWorkspaceState: (
-    state: Omit<WorkspaceUiState, 'readerDomainId'> & { readerDomainId?: string | null },
-    workspace?: string,
+  projectState: () => get<ProjectUiState>('/api/project/state'),
+  /** `project`: the Project the page read its state from; another's is refused (409). */
+  updateProjectState: (
+    state: Omit<ProjectUiState, 'readerDomainId'> & { readerDomainId?: string | null },
+    project?: string,
   ) =>
-    post<WorkspaceUiState>('/api/project/state', {
+    post<ProjectUiState>('/api/project/state', {
       action: 'update',
       state,
-      ...(workspace === undefined ? {} : { workspace }),
+      ...(project === undefined ? {} : { project }),
     }),
   createDomain: (name: string) =>
     post<{ ok: boolean; id?: string; origin?: string; error?: string; output: string }>(
@@ -215,7 +215,7 @@ export const api = {
   /** Shows the folder being read in the system's file manager. */
   revealFolder: () => post<{ ok: true } | { ok: false; error: string }>('/api/project/reveal', {}),
   /** Points the Studio at another folder; refused while an agent turn or a Publish runs. */
-  openWorkspace: (path: string) => post<WorkspaceOpen>('/api/project/open', { path }),
+  openFolder: (path: string) => post<ProjectOpen>('/api/project/open', { path }),
   catalog: () => get<DomainCatalogEntry[]>('/api/catalog'),
   instances: () => get<InstancesState>('/api/instances'),
   instanceDomains: (name: string) =>
@@ -437,7 +437,7 @@ export const api = {
   },
   docContent: (id: string, docId: string) => fetch(docRawPath(id, docId)).then((r) => r.text()),
 
-  /** The layout record of a Domain, or of the Workspace map (`WORKSPACE_MAP_ID`). */
+  /** The layout record of a Domain, or of the Workspace map (`PROJECT_MAP_ID`). */
   layout: (id: string) => get<LayoutState>(layoutPath(id)),
   /** Merges positions into one lens's arrangement. */
   setLensLayout: (id: string, lens: string, positions: Record<string, NodePosition>) =>
@@ -468,18 +468,18 @@ export const api = {
 
 export const qk = {
   launch: ['launch'] as const,
-  workspace: ['workspace'] as const,
+  projectDomains: ['project-domains'] as const,
   installs: ['installs'] as const,
   repository: ['repository'] as const,
   recentFolders: ['recent-folders'] as const,
   studioRuntime: ['studio-runtime'] as const,
-  workspaceState: ['workspace-state'] as const,
+  projectState: ['project-state'] as const,
   catalog: ['catalog'] as const,
   instances: ['instances'] as const,
   instanceDomains: (name: string) => ['instance-domains', name] as const,
   /** A Domain's bundle, one per source; `['bundle', id]` holds every source's. */
   bundle: (id: string, source: DomainSourceRef) => ['bundle', id, sourceKey(source)] as const,
-  introspection: ['workspace-introspection'] as const,
+  introspection: ['project-introspection'] as const,
   datasets: (id: string) => ['datasets', id] as const,
   anatomy: (id: string, source: DomainSourceRef) => ['anatomy', id, sourceKey(source)] as const,
   viewRuntime: (id: string, slug: string) => ['view-runtime', id, slug] as const,

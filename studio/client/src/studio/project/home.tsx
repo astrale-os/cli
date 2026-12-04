@@ -19,7 +19,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { api, qk } from '@/lib/api'
 import { useRepository } from '@/lib/hooks'
 import { useOnScreen } from '@/lib/notices'
-import { startAgainAtWorkspace } from '@/lib/reopen'
+import { startAgainAtProject } from '@/lib/reopen'
 import { useEventStream } from '@/lib/sse'
 
 import { DomainIcon } from '../domain-icon'
@@ -65,7 +65,7 @@ export function ProjectsHome() {
 export function reopenOnProject(
   event: StudioEvent,
   readLaunch: () => Promise<{ project: string | null }> = api.launch,
-  reopen: () => void = startAgainAtWorkspace,
+  reopen: () => void = startAgainAtProject,
 ): void {
   if (event.type === 'folder') reopen()
   else if (event.type === 'hello')

@@ -24,7 +24,7 @@ import { TOUR_STEPS } from '@/components/tour'
 import { api, qk } from '@/lib/api'
 import { bundleQueryOptions, readSourceOf } from '@/lib/domain-queries'
 import { buildFunctionsModel } from '@/lib/functions'
-import { useDomainSource, useWorkspace } from '@/lib/hooks'
+import { useDomainSource, useProjectDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { shownDomainId, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -337,7 +337,7 @@ export function CommandPalette() {
   const level = useUI((s) => s.level)
   const readerDomainId = useUI((s) => s.readerDomainId)
   const selectionDomainId = useUI((s) => s.selectionDomainId)
-  const { data: workspace = [] } = useWorkspace()
+  const { data: workspace = [] } = useProjectDomains()
   const shownId =
     level === 'workspace'
       ? undefined

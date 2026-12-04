@@ -6,7 +6,7 @@
  * The floating dock's own edges are bottom-dock.spec.ts's.
  */
 import {
-  dockWorkspacePanel,
+  dockWorkPanel,
   expect,
   lensButton,
   openSchema,
@@ -56,7 +56,7 @@ test('the rail and the docked panel resize the same way, and reset on double cli
   page,
   request,
 }) => {
-  await dockWorkspacePanel(request, 'right')
+  await dockWorkPanel(request, 'right')
   await page.goto('/')
 
   const rail = page.getByTestId('modules-sidebar')

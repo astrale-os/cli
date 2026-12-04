@@ -7,7 +7,7 @@ import { isRunActive, useDisplayRun } from '@/lib/agent'
 import { useUnreadAgentReplies } from '@/lib/agent-unread'
 import { useActiveChatId, useChatMutations, useChats, useModelCatalog } from '@/lib/chats'
 import { openCommentThreads } from '@/lib/comments'
-import { useHarness, useLoadout, useWorkspaceComments } from '@/lib/hooks'
+import { useHarness, useLoadout, useProjectComments } from '@/lib/hooks'
 import { DOCK_HEIGHT, DOCK_WIDTH, type PanelSide, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
@@ -63,7 +63,7 @@ function useWarmAgentSetup(): void {
 
 /** Threads whose last word came from the agent — the ones waiting on you. */
 function useWaitingCount(): number {
-  const { data } = useWorkspaceComments()
+  const { data } = useProjectComments()
   return data.reduce(
     (total, entry) =>
       total +

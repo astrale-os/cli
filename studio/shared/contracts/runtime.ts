@@ -72,7 +72,8 @@ export type StudioEvent =
   /** The lines an install running at `root` wrote since the last of these, oldest first. */
   | { type: 'install-output'; root: string; lines: readonly string[] }
   | { type: 'hello'; domains: string[] }
-  | { type: 'workspace'; domains: string[] }
+  /** The Project's Domains changed: `GET /api/project/domains` lists them. */
+  | { type: 'project-domains'; domains: string[] }
   /** The Project read holds a new answer: `GET /api/project` says what. */
   | { type: 'project' }
   /** The Project's repository reads otherwise: `GET /api/project/repository` says how. */

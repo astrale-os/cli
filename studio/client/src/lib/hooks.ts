@@ -2,7 +2,7 @@ import type { DomainSummary } from '@shared/contracts/project'
 import type { EnvName } from '@shared/contracts/schema'
 import type { DomainSourceRef } from '@shared/contracts/source'
 
-import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN, WORKSPACE_MAP_ID } from '@shared/contracts/project'
+import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN, PROJECT_MAP_ID } from '@shared/contracts/project'
 import { BUILD_SOURCE, liveSource } from '@shared/contracts/source'
 import { publicationOf } from '@shared/contracts/versions'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -33,7 +33,7 @@ const DEFER_CEILING_MS = 5_000
  */
 export function useSchemaSettled(enabled = true): boolean {
   const selectedDomainId = useUI((state) => state.selectionDomainId)
-  const workspace = useWorkspace()
+  const workspace = useProjectDomains()
   const domainId = selectedDomainId ?? workspace.data?.[0]?.id
   const source = useDomainSource()
   const bundle = useQuery({
@@ -58,8 +58,8 @@ export function useSchemaSettled(enabled = true): boolean {
 /** A query has answered, one way or the other. */
 const settled = (q: { data?: unknown; isError: boolean }) => q.data !== undefined || q.isError
 
-export function useWorkspace() {
-  return useQuery({ queryKey: qk.workspace, queryFn: api.workspace })
+export function useProjectDomains() {
+  return useQuery({ queryKey: qk.projectDomains, queryFn: api.projectDomains })
 }
 
 /** How often the folder's git state is read again while the Studio is in front. */
@@ -131,7 +131,7 @@ export function publicationSummary(domainId: string): DomainSummary | undefined 
  * workspace that holds the Kernel's own sources already draws it from there.
  */
 export function useSchemaDomains(): { data: DomainSummary[] | undefined } {
-  const { data: workspace } = useWorkspace()
+  const { data: workspace } = useProjectDomains()
   const readerDomainId = useUI((state) => state.readerDomainId)
   const data = useMemo(() => {
     if (!workspace) return undefined
@@ -263,7 +263,7 @@ export function useComments(id?: string) {
   return useQuery({
     queryKey: qk.comments(id ?? ''),
     queryFn: () => api.comments(id!),
-    enabled: !!id && id !== WORKSPACE_MAP_ID,
+    enabled: !!id && id !== PROJECT_MAP_ID,
   })
 }
 
@@ -272,12 +272,12 @@ export function useComments(id?: string) {
  * beside the domain that owns it. A background read waits behind the selected schema;
  * a `foreground` one is on screen now and does not.
  */
-function useWorkspaceResource<T>(
+function useProjectResource<T>(
   foreground: boolean,
   queryKey: (id: string) => readonly unknown[],
   queryFn: (id: string) => Promise<T>,
 ) {
-  const workspace = useWorkspace()
+  const workspace = useProjectDomains()
   const domains = workspace.data ?? []
   const schemaSettled = useSchemaSettled(!foreground)
   const enabled = foreground || schemaSettled
@@ -309,12 +309,8 @@ function useWorkspaceResource<T>(
 }
 
 /** Every domain's comments, retaining the owner needed for mutations and navigation. */
-export function useWorkspaceComments({ foreground = false } = {}) {
-  const { entries, isLoading, pending } = useWorkspaceResource(
-    foreground,
-    qk.comments,
-    api.comments,
-  )
+export function useProjectComments({ foreground = false } = {}) {
+  const { entries, isLoading, pending } = useProjectResource(foreground, qk.comments, api.comments)
   return {
     data: entries.map(({ domain, data, error, refetch, loading }) => {
       const unreadable = unreadableOf(error)
@@ -345,8 +341,8 @@ export function useDatasets(id?: string, { enabled = true }: { enabled?: boolean
 }
 
 /** Every domain's attached context, retaining where each document is stored. */
-export function useWorkspaceDocuments() {
-  const { entries, isLoading, pending } = useWorkspaceResource(false, qk.documents, api.documents)
+export function useProjectDocuments() {
+  const { entries, isLoading, pending } = useProjectResource(false, qk.documents, api.documents)
   return {
     data: entries.map(({ domain, data, error, loading }) => {
       const unreadable = unreadableOf(error)

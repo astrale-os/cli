@@ -10,7 +10,7 @@ import { introspectionStatus, invalidate, rebuildAndAnnounce } from '../introspe
 import { invalidateKernel } from '../introspect/kernel'
 import { asString } from '../json'
 import { operandProblem } from '../process'
-import { readWorkspaceUiState, updateWorkspaceUiState } from '../state/project-ui'
+import { readProjectUiState, updateProjectUiState } from '../state/project-ui'
 import { storedSettings, updateStudioSettings } from '../state/settings'
 import { buildCatalog } from '../workspace/catalog'
 import { createDomain } from '../workspace/create'
@@ -25,7 +25,7 @@ import { badRequest, json, readJsonRecord, type Notify } from './http'
 import { handleLayoutRoute } from './layout'
 import { liveCallsOf } from './live'
 
-export async function handleWorkspaceRoute(
+export async function handleProjectRoute(
   req: Request,
   path: string,
   notify: Notify,
@@ -82,15 +82,15 @@ export async function handleWorkspaceRoute(
   }
 
   if (path === '/api/project/state') {
-    const { uiRoot: root, key: workspace } = agentWorkspace()
-    if (req.method === 'GET') return json({ ...readWorkspaceUiState(root), workspace })
+    const { uiRoot: root, key: project } = agentWorkspace()
+    if (req.method === 'GET') return json({ ...readProjectUiState(root), project })
     if (req.method === 'POST') {
       const body = await readJsonRecord(req)
-      if (body.action !== 'update') return badRequest('unknown workspace state action')
+      if (body.action !== 'update') return badRequest('unknown Project state action')
       // a page left open on a folder the Studio no longer reads saves nothing into this one
-      if (typeof body.workspace === 'string' && body.workspace !== workspace)
+      if (typeof body.project === 'string' && body.project !== project)
         return json({ error: 'This page reads another folder than the Studio does now.' }, 409)
-      const updated = updateWorkspaceUiState(root, body.state)
+      const updated = updateProjectUiState(root, body.state)
       return 'problem' in updated ? json({ error: updated.problem }, 413) : json(updated.value)
     }
     return badRequest('GET or POST')
@@ -135,7 +135,8 @@ export async function handleWorkspaceRoute(
       if (body.action !== 'init') return badRequest('unknown repository action')
       const result = await initRepository(workspaceRoot())
       // every Domain's standing reads git: the Project is read again
-      if (result.ok) notify({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
+      if (result.ok)
+        notify({ type: 'project-domains', domains: allDomains().map((domain) => domain.id) })
       return json(result)
     }
   }
@@ -157,7 +158,8 @@ export async function handleWorkspaceRoute(
   if (path === '/api/project/create' && req.method === 'POST') {
     const body = await readJsonRecord(req)
     const result = await createDomain(asString(body.name) ?? '')
-    if (result.ok) notify({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
+    if (result.ok)
+      notify({ type: 'project-domains', domains: allDomains().map((domain) => domain.id) })
     return json(result)
   }
 

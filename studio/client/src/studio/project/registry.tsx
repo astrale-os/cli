@@ -31,12 +31,12 @@ export const PUBLICATIONS_SHOWN = 8
 
 export interface RegistrySectionProps {
   /** Origins the Project holds, marked in the listing. */
-  workspaceOrigins: ReadonlySet<string>
+  projectOrigins: ReadonlySet<string>
   /** Opens a Publication read-only at the Schema level. */
   onOpenPublished: (origin: string, version: string) => void
 }
 
-export function RegistrySection({ workspaceOrigins, onOpenPublished }: RegistrySectionProps) {
+export function RegistrySection({ projectOrigins, onOpenPublished }: RegistrySectionProps) {
   const query = useQuery({
     queryKey: versionsKeys.registryDomains,
     queryFn: versionsApi.registryDomains,
@@ -84,7 +84,7 @@ export function RegistrySection({ workspaceOrigins, onOpenPublished }: RegistryS
                   <RegistryDomainItem
                     key={domain.origin}
                     domain={domain}
-                    inWorkspace={workspaceOrigins.has(domain.origin)}
+                    inProject={projectOrigins.has(domain.origin)}
                     onOpenPublished={onOpenPublished}
                   />
                 )}
@@ -110,11 +110,11 @@ export function RegistrySection({ workspaceOrigins, onOpenPublished }: RegistryS
 
 function RegistryDomainItem({
   domain,
-  inWorkspace,
+  inProject,
   onOpenPublished,
 }: {
   domain: RegistryDomain
-  inWorkspace: boolean
+  inProject: boolean
   onOpenPublished: (origin: string, version: string) => void
 }) {
   return (
@@ -122,12 +122,12 @@ function RegistryDomainItem({
       <Disclosure
         label={
           <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
-            <DomainGlyph origin={domain.origin} outside={!inWorkspace} className="self-center" />
+            <DomainGlyph origin={domain.origin} outside={!inProject} className="self-center" />
             <span className="font-medium text-foreground">
               {domain.name ?? domainName(domain.origin)}
             </span>
             <span className="font-mono text-[11px]">{domain.origin}</span>
-            {inWorkspace && <Chip tone="outline">in this Project</Chip>}
+            {inProject && <Chip tone="outline">in this Project</Chip>}
           </span>
         }
       >

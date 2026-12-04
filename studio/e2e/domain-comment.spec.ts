@@ -1,5 +1,5 @@
 import {
-  dockWorkspacePanel,
+  dockWorkPanel,
   expect,
   FIXTURE_ID,
   inspector,
@@ -141,7 +141,7 @@ test('a thread in the Comments panel takes the reader to its target, in its own 
   const made = await threads(page)
   try {
     // docked left: in the bottom dock the agent composer sits over the panel's tabs
-    await dockWorkspacePanel(request, 'left')
+    await dockWorkPanel(request, 'left')
     await openSchema(page)
     await page.getByRole('button', { name: 'Comments', exact: true }).click()
     await expect(page.getByTestId(`comments-domain-${PEER.id}`)).toContainText(
@@ -182,7 +182,7 @@ test('a thread in the Comments panel takes the reader to its target, in its own 
 test('from the Workspace level, a thread brings its Class into view', async ({ page, request }) => {
   const made = await threads(page)
   try {
-    await dockWorkspacePanel(request, 'left')
+    await dockWorkPanel(request, 'left')
     await openSchema(page)
     await page.getByRole('button', { name: 'Comments', exact: true }).click()
     await page.getByTestId('level-workspace').click()

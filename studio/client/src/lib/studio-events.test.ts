@@ -23,9 +23,12 @@ test('each event invalidates its own scope: domain, workspace, chats, or all on 
   expect(studioEventEffects({ type: 'hello', domains: [] })).toEqual(RECONNECT)
   expect(
     studioEventEffects({ type: 'schema-diff', domainId: 'billing', renderFingerprint: 'r2' }),
-  ).toEqual([{ type: 'invalidate-domain', domainId: 'billing' }, { type: 'invalidate-workspace' }])
-  expect(studioEventEffects({ type: 'workspace', domains: ['billing'] })).toEqual([
-    { type: 'invalidate-workspace' },
+  ).toEqual([
+    { type: 'invalidate-domain', domainId: 'billing' },
+    { type: 'invalidate-project-domains' },
+  ])
+  expect(studioEventEffects({ type: 'project-domains', domains: ['billing'] })).toEqual([
+    { type: 'invalidate-project-domains' },
   ])
   // the server says when the Project read or the repository holds a new answer; nothing else
   // asks them again

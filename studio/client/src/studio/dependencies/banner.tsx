@@ -15,7 +15,7 @@ import { folderName, lineCauses } from './words'
 
 export function InstallBanner() {
   const views = useDependencyViews()
-  const { data: domains } = useQuery({ queryKey: qk.workspace, queryFn: api.workspace })
+  const { data: domains } = useQuery({ queryKey: qk.projectDomains, queryFn: api.projectDomains })
   const folders = useMemo(
     () => new Map((domains ?? []).map((domain) => [domain.id, folderName(domain.path)])),
     [domains],

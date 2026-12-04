@@ -34,7 +34,7 @@ import { api, qk } from '@/lib/api'
 import { isImageFile, useComposerImages, useDraftImages } from '@/lib/attachments'
 import { chatOf, useChatMutations, useChats } from '@/lib/chats'
 import { labelOf, noAgentNotice, presenceOf } from '@/lib/harnesses'
-import { useHarness, useWorkspace, useWorkspaceDocuments } from '@/lib/hooks'
+import { useHarness, useProjectDomains, useProjectDocuments } from '@/lib/hooks'
 import { agentDraftOf, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useStage } from '@/studio/stage/store'
@@ -138,7 +138,7 @@ export function AgentDropZone({
   ref?: React.Ref<HTMLDivElement>
   children: ReactNode
 } & React.HTMLAttributes<HTMLDivElement>) {
-  const { data: domains = [] } = useWorkspace()
+  const { data: domains = [] } = useProjectDomains()
   const { data: chats } = useChats()
   const { attach } = useComposerImages(chats?.activeId)
   const queryClient = useQueryClient()
@@ -340,7 +340,7 @@ function needsDivider(previous: AgentRun | undefined, turn: AgentRun): boolean {
  * where the user attaches the ones the next message is about.
  */
 function TurnPayload() {
-  const { data: documentGroups } = useWorkspaceDocuments()
+  const { data: documentGroups } = useProjectDocuments()
   const { awaiting } = useAttachedComments()
   if (!countDocuments(documentGroups) && !awaiting) return null
 
@@ -455,7 +455,7 @@ export function AgentComposer({
   const { attached } = useAttachedComments()
   const { images, attach, detach, uploading } = useComposerImages(chatId)
   const setAttached = useUI((state) => state.setAgentComments)
-  const { data: documentGroups } = useWorkspaceDocuments()
+  const { data: documentGroups } = useProjectDocuments()
   const qc = useQueryClient()
   const active = isRunActive(run)
   // Three states, not two: an agent Studio has not REACHED yet is not an agent

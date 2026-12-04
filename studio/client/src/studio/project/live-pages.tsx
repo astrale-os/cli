@@ -3,7 +3,7 @@
  * there, or not. Whom it is viewed as is chosen beside Live, with the instance.
  */
 
-import { WORKSPACE_MAP_ID } from '@shared/contracts/project'
+import { PROJECT_MAP_ID } from '@shared/contracts/project'
 import { ArrowRight, Database, ExternalLink, Hammer, Server } from 'lucide-react'
 import { useMemo } from 'react'
 
@@ -47,7 +47,7 @@ export function InstancePage({
   const missing = domains.filter((domain) => !runs.has(originOf(domain)))
   const url = instancePageUrl(info?.url)
   return (
-    <Page domainId={WORKSPACE_MAP_ID} data-workspace-page="instance">
+    <Page domainId={PROJECT_MAP_ID} data-workspace-page="instance">
       <PageHeader kicker="Instance" icon={<Server className="text-success" />} name={name}>
         <Tooltip>
           <TooltipTrigger asChild>

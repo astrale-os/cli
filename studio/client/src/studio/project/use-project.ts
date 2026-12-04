@@ -10,7 +10,7 @@ import {
   useInstances,
   useLiveInstanceName,
   useRepository,
-  useWorkspace,
+  useProjectDomains,
 } from '@/lib/hooks'
 
 import { type InstalledDomain, installedDomains } from './live'
@@ -20,15 +20,15 @@ import { useFacts } from './use-facts'
 
 /** Every Domain of the Project, with where each stands against what is published. */
 export function useProjectFacts() {
-  const { data } = useWorkspace()
-  const workspaceDomains = useMemo(
+  const { data } = useProjectDomains()
+  const projectDomains = useMemo(
     () => (data ?? []).filter((domain) => !isReadOnlyDomainId(domain.id)),
     [data],
   )
   const selected = useMapView((state) => state.selected)
   const everything = useMapView((state) => state.everything)
-  const facts = useFacts(workspaceDomains, targetOf(selected), everything)
-  return { ...facts, workspaceDomains }
+  const facts = useFacts(projectDomains, targetOf(selected), everything)
+  return { ...facts, projectDomains }
 }
 
 export type Installed =

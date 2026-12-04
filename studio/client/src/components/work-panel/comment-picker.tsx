@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { anchorLabel, threadsAwaitingAgent } from '@/lib/comments'
-import { useWorkspaceComments } from '@/lib/hooks'
+import { useProjectComments } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { domainName } from '@/studio/project/words'
@@ -30,7 +30,7 @@ export function useAttachedComments(): {
   awaiting: number
   attached: string[]
 } {
-  const { data } = useWorkspaceComments()
+  const { data } = useProjectComments()
   const chosen = useUI((state) => state.agentComments)
   const groups = data
     .map((group) => ({

@@ -8,7 +8,7 @@ import { isEnvName, readEnvModel, writeEnvUpdates } from '../environment/files'
 import { asJsonRecord, asString } from '../json'
 import { badRequest, badRequestFromError, json, type DomainRouteContext } from './http'
 
-export async function handleProjectRoute(context: DomainRouteContext): Promise<Response | null> {
+export async function handleEnvRoute(context: DomainRouteContext): Promise<Response | null> {
   const { req, url, rest, body, handle, notify } = context
   const id = handle.id
   const root = handle.root

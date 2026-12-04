@@ -93,7 +93,7 @@ export type FolderPick =
   | { status: 'unavailable'; reason: string }
 
 /** What opening another folder answers: the folder now read, or why nothing changed. */
-export type WorkspaceOpen =
+export type ProjectOpen =
   | { ok: true; root: string; /** the Domains found there */ domains: number }
   | { ok: false; error: string }
 

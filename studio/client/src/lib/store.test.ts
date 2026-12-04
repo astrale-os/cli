@@ -1,7 +1,7 @@
 import { publishedDomainId } from '@shared/contracts/versions'
 import { expect, test } from 'bun:test'
 
-import { agentDraftOf, shownDomainId, uiWorkspaceSnapshot, useUI } from './store'
+import { agentDraftOf, shownDomainId, uiProjectSnapshot, useUI } from './store'
 
 test('clearing the selection closes the detail it opened, and leaves an overlay panel alone', () => {
   useUI.getState().selectClass('class.Monitor', 'ops')
@@ -154,7 +154,7 @@ test('the Project level names no Domain, and every way into a level reads one ag
 
   // the level is not persisted: opening the Studio lands on a Domain
   ui().openWorkspace()
-  expect(Object.keys(uiWorkspaceSnapshot())).not.toContain('level')
+  expect(Object.keys(uiProjectSnapshot())).not.toContain('level')
   ui().openSchema()
 })
 
@@ -205,11 +205,11 @@ test("the Domain shown is one there is to read: the Workspace's, or a Publicatio
 
 test('a Publication read leaves the last workspace Domain as the one a bare `/` opens', () => {
   useUI.getState().openDomain('issues')
-  expect(uiWorkspaceSnapshot().readerDomainId).toBe('issues')
+  expect(uiProjectSnapshot().readerDomainId).toBe('issues')
   useUI.getState().openDomain(publishedDomainId('issues.astrale.ai', '0.9.0'))
-  expect('readerDomainId' in uiWorkspaceSnapshot()).toBe(false)
+  expect('readerDomainId' in uiProjectSnapshot()).toBe(false)
   useUI.setState({ readerDomainId: undefined })
   // no Domain read at all forgets the last one
-  expect(uiWorkspaceSnapshot().readerDomainId).toBeNull()
+  expect(uiProjectSnapshot().readerDomainId).toBeNull()
   useUI.getState().openDomain('issues')
 })

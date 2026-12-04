@@ -9,7 +9,7 @@ import { handleAgentRoute } from './agent/routes'
 import { handleDomainRoute } from './api/domain'
 import { json, notFound, pathSegment, readJsonRecord, refusedBy, type Notify } from './api/http'
 import { handleKernelRoute } from './api/kernel'
-import { handleWorkspaceRoute } from './api/project'
+import { handleProjectRoute } from './api/project'
 import { handlePublicationRoute } from './api/publication'
 import { handleVersionsRoute } from './api/versions'
 import { getDomain } from './domain/registry'
@@ -32,7 +32,7 @@ async function routeApi(req: Request, url: URL, notify: Notify): Promise<Respons
   const path = url.pathname
   if (!path.startsWith('/api/')) return null
 
-  const workspace = await handleWorkspaceRoute(req, path, notify)
+  const workspace = await handleProjectRoute(req, path, notify)
   if (workspace) return workspace
 
   const versions = await handleVersionsRoute(req, url)

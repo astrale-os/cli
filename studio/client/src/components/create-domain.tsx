@@ -139,7 +139,7 @@ function NewDomainCard({
 
     // From here the domain is real, so the studio goes there whatever else
     // happened — a domain that exists and is not shown is the worst of both.
-    await queryClient.invalidateQueries({ queryKey: qk.workspace })
+    await queryClient.invalidateQueries({ queryKey: qk.projectDomains })
     land(outcome.id, outcome.run)
     if (outcome.error) {
       // the message never left; put it where pressing Enter sends it again — the

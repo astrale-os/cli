@@ -177,7 +177,7 @@ export interface DomainSummary {
 }
 
 /** Machine-side work-panel placement for one scanned workspace. */
-export interface WorkspacePanelUiState {
+export interface ProjectPanelUiState {
   open: boolean
   tab: 'agent' | 'comments'
   side: 'left' | 'right' | 'bottom'
@@ -189,7 +189,7 @@ export interface WorkspacePanelUiState {
 }
 
 /** Machine-side placement of the domains/modules rail. */
-export interface WorkspaceRailUiState {
+export interface ProjectRailUiState {
   width: number
   collapsed: boolean
 }
@@ -199,26 +199,26 @@ export interface WorkspaceRailUiState {
  * deliberately not written into any domain: domains only own domain artifacts.
  */
 /** What the workspace's UI state may hold: a patch past one is refused (413). */
-export const WORKSPACE_UI_LIMITS = {
+export const PROJECT_UI_LIMITS = {
   /** the reader Domain's id, in characters */
   readerDomainId: 512,
 } as const
 
-export interface WorkspaceUiState {
+export interface ProjectUiState {
   version: 1
   /**
    * The Project this state is of, as the server answers it. A page sends it back with what it
    * saves: one left open on a folder the Studio no longer reads writes nothing into another's.
    */
-  workspace?: string
+  project?: string
   /** The Domain the Schema and the Data level read; this is not an active domain. */
   readerDomainId?: string
   /** How relationship edges are drawn across the workspace canvases. */
   edgeStyle: 'curved' | 'orthogonal'
   /** Width of the shared right-hand detail panel; absent in older saved states. */
   detailWidth?: number
-  panel: WorkspacePanelUiState
-  rail: WorkspaceRailUiState
+  panel: ProjectPanelUiState
+  rail: ProjectRailUiState
 }
 
 export interface NodePosition {
@@ -231,7 +231,7 @@ export interface NodePosition {
 
 /**
  * A canvas's persisted arrangement: a Domain's, the Kernel's, or the Project map's
- * (`WORKSPACE_MAP_ID`). This is the sole authority for its JSON shape.
+ * (`PROJECT_MAP_ID`). This is the sole authority for its JSON shape.
  */
 export interface LayoutState {
   renderFingerprint?: string
@@ -354,4 +354,4 @@ export function isReadOnlyDomainId(domainId: string): boolean {
  * The Project map's id where a canvas names whose layout record it reads. The map names no
  * Domain: its record is the Project's, kept on this machine (`/api/project/layout`).
  */
-export const WORKSPACE_MAP_ID = '@workspace'
+export const PROJECT_MAP_ID = '@project'

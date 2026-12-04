@@ -121,8 +121,8 @@ export function dependencyView(
 export function useDependencyViews(): ReadonlyMap<string, DependencyView> {
   const runs = useInstallRuns()
   const { data: domains, dataUpdatedAt } = useQuery({
-    queryKey: qk.workspace,
-    queryFn: api.workspace,
+    queryKey: qk.projectDomains,
+    queryFn: api.projectDomains,
   })
   return useMemo(
     () =>
@@ -158,7 +158,7 @@ export function useInstall() {
       api.installDependencies(domainIds, writeLockfile),
     onSuccess: (start: InstallStart) => {
       for (const run of start.runs) putInstallRun(queryClient, run)
-      void queryClient.invalidateQueries({ queryKey: qk.workspace })
+      void queryClient.invalidateQueries({ queryKey: qk.projectDomains })
     },
     onError: (error) => toast.error(`Could not start the install — ${String(error)}`),
   })

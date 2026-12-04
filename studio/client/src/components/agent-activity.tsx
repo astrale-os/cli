@@ -20,7 +20,7 @@ import {
   useDisplayRun,
 } from '@/lib/agent'
 import { api, qk } from '@/lib/api'
-import { useWorkspaceComments } from '@/lib/hooks'
+import { useProjectComments } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { AGENT_WORD } from '@/studio/bar/fold'
@@ -29,7 +29,7 @@ import { Button } from './ui/button'
 
 /** Open threads whose last entry isn't the agent — the ones a submit would answer. */
 function useAwaitingCount(): number {
-  const { data } = useWorkspaceComments()
+  const { data } = useProjectComments()
   return data.reduce(
     (total, entry) =>
       total +

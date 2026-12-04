@@ -5,17 +5,17 @@
  * back into it, which is the same preference, not a lost one.
  */
 import type {
-  WorkspacePanelUiState,
-  WorkspaceRailUiState,
-  WorkspaceUiState,
+  ProjectPanelUiState,
+  ProjectRailUiState,
+  ProjectUiState,
 } from '../../shared/contracts/project'
 
-import { WORKSPACE_UI_LIMITS } from '../../shared/contracts/project'
+import { PROJECT_UI_LIMITS } from '../../shared/contracts/project'
 import { asBoolean, asFiniteNumber, asJsonRecord, asString, refused, type Decoded } from '../json'
 import { changeStateFile, stateOf, type StateFile } from './state-file'
-const EDGE_STYLES = new Set<WorkspaceUiState['edgeStyle']>(['curved', 'orthogonal'])
-const PANEL_TABS = new Set<WorkspacePanelUiState['tab']>(['agent', 'comments'])
-const PANEL_SIDES = new Set<WorkspacePanelUiState['side']>(['left', 'right', 'bottom'])
+const EDGE_STYLES = new Set<ProjectUiState['edgeStyle']>(['curved', 'orthogonal'])
+const PANEL_TABS = new Set<ProjectPanelUiState['tab']>(['agent', 'comments'])
+const PANEL_SIDES = new Set<ProjectPanelUiState['side']>(['left', 'right', 'bottom'])
 const DOCK_WIDTH = { min: 420, max: 1600, fallback: 880 }
 const DOCK_HEIGHT = { min: 200, max: 1400, fallback: 560 }
 const PANEL_SIZE = { min: 260, max: 900 }
@@ -31,7 +31,7 @@ function clamped(
   return number === undefined ? fallback : Math.min(max, Math.max(min, Math.round(number)))
 }
 
-export function emptyWorkspaceUiState(): WorkspaceUiState {
+export function emptyProjectUiState(): ProjectUiState {
   return {
     version: 1,
     edgeStyle: 'curved',
@@ -53,7 +53,7 @@ function oneOf<T extends string>(value: unknown, allowed: Set<T>): T | undefined
   return candidate && allowed.has(candidate) ? candidate : undefined
 }
 
-function panelState(value: unknown, fallback: WorkspacePanelUiState): WorkspacePanelUiState {
+function panelState(value: unknown, fallback: ProjectPanelUiState): ProjectPanelUiState {
   const record = asJsonRecord(value)
   if (!record) return fallback
   return {
@@ -66,7 +66,7 @@ function panelState(value: unknown, fallback: WorkspacePanelUiState): WorkspaceP
   }
 }
 
-function railState(value: unknown, fallback: WorkspaceRailUiState): WorkspaceRailUiState {
+function railState(value: unknown, fallback: ProjectRailUiState): ProjectRailUiState {
   const record = asJsonRecord(value)
   if (!record) return fallback
   return {
@@ -97,9 +97,9 @@ function problemOf(record: Record<string, unknown>): string | undefined {
     return 'its reader Domain is not text'
   if (
     typeof readerDomainId === 'string' &&
-    readerDomainId.length > WORKSPACE_UI_LIMITS.readerDomainId
+    readerDomainId.length > PROJECT_UI_LIMITS.readerDomainId
   )
-    return `its reader Domain is longer than ${WORKSPACE_UI_LIMITS.readerDomainId} characters`
+    return `its reader Domain is longer than ${PROJECT_UI_LIMITS.readerDomainId} characters`
   const panel = record.panel === undefined ? {} : asJsonRecord(record.panel)
   const rail = record.rail === undefined ? {} : asJsonRecord(record.rail)
   if (!panel) return 'its panel is not an object'
@@ -118,12 +118,12 @@ function problemOf(record: Record<string, unknown>): string | undefined {
   )
 }
 
-function workspaceUiStateOf(value: unknown): Decoded<WorkspaceUiState> {
+function projectUiStateOf(value: unknown): Decoded<ProjectUiState> {
   const record = asJsonRecord(value)
   if (!record) return refused('it holds no object')
   const problem = problemOf(record)
   if (problem) return refused(problem)
-  const fallback = emptyWorkspaceUiState()
+  const fallback = emptyProjectUiState()
   const readerDomainId = asString(record.readerDomainId)?.trim() || undefined
   return {
     value: {
@@ -141,9 +141,9 @@ function detailWidth(value: unknown, fallback = DETAIL_WIDTH.fallback): number {
   return clamped(value, DETAIL_WIDTH, fallback)
 }
 
-const WORKSPACE_UI: StateFile<WorkspaceUiState> = {
+const PROJECT_UI: StateFile<ProjectUiState> = {
   name: 'ui.json',
-  decode: workspaceUiStateOf,
+  decode: projectUiStateOf,
   shape: {
     record: {
       version: null,
@@ -163,31 +163,31 @@ const WORKSPACE_UI: StateFile<WorkspaceUiState> = {
       rail: { record: { width: null, collapsed: null } },
     },
   },
-  empty: emptyWorkspaceUiState,
+  empty: emptyProjectUiState,
 }
 
 /** The workspace's UI state; `UnreadableState` when the file is not read whole. */
-export function readWorkspaceUiState(root: string): WorkspaceUiState {
-  return stateOf(root, WORKSPACE_UI)
+export function readProjectUiState(root: string): ProjectUiState {
+  return stateOf(root, PROJECT_UI)
 }
 
 /**
  * Merge a trusted-boundary patch after decoding each field against the current state: a field
  * that does not decode keeps what the state had; a reader Domain past
- * `WORKSPACE_UI_LIMITS.readerDomainId` is refused (413).
+ * `PROJECT_UI_LIMITS.readerDomainId` is refused (413).
  */
-export function updateWorkspaceUiState(
+export function updateProjectUiState(
   root: string,
   patch: unknown,
-): { readonly value: WorkspaceUiState } | { readonly problem: string; readonly tooLarge: true } {
+): { readonly value: ProjectUiState } | { readonly problem: string; readonly tooLarge: true } {
   const record = asJsonRecord(patch)
   const reader = record?.readerDomainId
-  if (typeof reader === 'string' && reader.length > WORKSPACE_UI_LIMITS.readerDomainId)
+  if (typeof reader === 'string' && reader.length > PROJECT_UI_LIMITS.readerDomainId)
     return {
-      problem: `a reader Domain id is at most ${WORKSPACE_UI_LIMITS.readerDomainId} characters`,
+      problem: `a reader Domain id is at most ${PROJECT_UI_LIMITS.readerDomainId} characters`,
       tooLarge: true,
     }
-  const value = changeStateFile(root, WORKSPACE_UI, (current): WorkspaceUiState | undefined => {
+  const value = changeStateFile(root, PROJECT_UI, (current): ProjectUiState | undefined => {
     if (!record) return undefined
     const readerDomainId =
       reader === null ? undefined : asString(reader)?.trim() || current.readerDomainId
