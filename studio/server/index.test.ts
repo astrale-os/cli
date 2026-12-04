@@ -91,10 +91,14 @@ export default defineDomain({ schema: Test, runtime: {} as never })
 
     for (const path of ['/api/ready', '/api/events', '/api/workspace']) {
       expect(await status(path, `attacker.example:${port}`)).toBe(403)
-      expect(await status(path, '127.0.0.1')).toBe(403)
-      expect(await status(path, `localhost:${port + 1}`)).toBe(403)
+      expect(await status(path, `localhost.attacker.example:${port}`)).toBe(403)
     }
-    for (const host of [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`]) {
+    for (const host of [
+      `localhost:${port}`,
+      `127.0.0.1:${port}`,
+      `[::1]:${port}`,
+      'localhost:3001',
+    ]) {
       expect(await status('/api/workspace', host)).toBe(200)
     }
   } finally {

@@ -144,8 +144,8 @@ const server = Bun.serve({
   // SSE + long agent turns hold connections open; Bun's 10s default would drop
   // them (and the live UI). 255s is Bun's max; the SSE hub also sends keepalives.
   idleTimeout: 255,
-  async fetch(req, self) {
-    if (LOOPBACK && !loopbackHostAllowed(req.headers.get('host'), self.port ?? port))
+  async fetch(req) {
+    if (LOOPBACK && !loopbackHostAllowed(req.headers.get('host')))
       return json({ error: 'host not allowed' }, 403)
     const url = new URL(req.url)
     if (url.pathname === '/api/ready')
