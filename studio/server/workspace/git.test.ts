@@ -4,7 +4,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { commitOf, readGitTree } from './git'
+import type { CapturedProcess, ChildRunner } from '../process'
+
+import { commitOf, developerTools, readGitTree } from './git'
 
 const made: string[] = []
 /** A fresh folder outside any repository, through its symlinks as git prints it. */
@@ -113,5 +115,47 @@ describe('a working tree, read with one git status', () => {
 
   test('where git answers nothing, there is no tree', async () => {
     expect(await readGitTree(folder())).toBeNull()
+  })
+})
+
+describe('a Mac whose git is only Apple’s installer offer', () => {
+  /** A runner that answers `xcode-select -p` as told, and records what it was asked to run. */
+  function xcodeSelect(answer: Partial<CapturedProcess>) {
+    const asked: string[][] = []
+    const run: ChildRunner = async (command) => {
+      asked.push([...command])
+      return { exitCode: 0, stdout: '', stderr: '', timedOut: false, ...answer }
+    }
+    return { run, asked }
+  }
+  const mac = (path: string, present: string[]) => ({
+    platform: 'darwin',
+    path,
+    exists: (file: string) => present.includes(file),
+  })
+
+  test('without the Command Line Tools or Xcode, it has no git', async () => {
+    const { run, asked } = xcodeSelect({
+      exitCode: 2,
+      stderr: 'unable to get active developer directory',
+    })
+    expect(await developerTools(mac('/usr/bin:/bin', ['/usr/bin/git']), run)).toBe(false)
+    expect(asked).toEqual([['/usr/bin/xcode-select', '-p']])
+  })
+
+  test('with them, Apple’s git answers', async () => {
+    const { run } = xcodeSelect({ stdout: '/Library/Developer/CommandLineTools\n' })
+    const present = ['/usr/bin/git', '/Library/Developer/CommandLineTools/usr/bin/git']
+    expect(await developerTools(mac('/usr/bin:/bin', present), run)).toBe(true)
+  })
+
+  test('another git, first on the path, or another system, is never asked about', async () => {
+    const { run, asked } = xcodeSelect({ exitCode: 2 })
+    const present = ['/opt/homebrew/bin/git', '/usr/bin/git']
+    expect(await developerTools(mac('/opt/homebrew/bin:/usr/bin', present), run)).toBeNull()
+    expect(
+      await developerTools({ ...mac('/usr/bin', ['/usr/bin/git']), platform: 'linux' }, run),
+    ).toBeNull()
+    expect(asked).toEqual([])
   })
 })
