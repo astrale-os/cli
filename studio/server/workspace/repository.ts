@@ -201,11 +201,15 @@ export function createRepositoryReader(context: {
   now(): number
 }): RepositoryReader {
   let held: { root: string; answer: WorkspaceRepository; says: string; at: number } | undefined
-  /** The read begun after the last change, until it lands. */
-  let behind: Promise<WorkspaceRepository> | undefined
+  /** The folder last asked about. */
+  let asked: string | undefined
+  /** The read begun after the last change, and the folder it reads, until it lands. */
+  let behind: { root: string; answer: Promise<WorkspaceRepository> } | undefined
   const reread = coalesced(async (root) => {
     const at = context.now()
     const answer = await context.read(root)
+    // a read of a folder left since, landing late, answers its own callers and is not held
+    if (asked !== undefined && asked !== root) return answer
     const says = JSON.stringify(answer)
     const announced = held?.root === root && held.says !== says
     held = { root, answer, says, at }
@@ -214,8 +218,10 @@ export function createRepositoryReader(context: {
   })
   return {
     async read(root) {
+      asked = root
       if (held?.root !== root) return reread(root)
-      if (behind) return behind
+      // only a read of this folder: the folder left may still be read again after a change
+      if (behind?.root === root) return behind.answer
       // a read in the background that fails leaves what is held as it was
       if (context.now() - held.at >= REPOSITORY_FRESH_MS) void reread(root).catch(() => undefined)
       return held.answer
@@ -223,9 +229,9 @@ export function createRepositoryReader(context: {
     changed() {
       if (!held) return
       const { root, answer } = held
-      const next = reread(root).catch(() => answer)
+      const next = { root, answer: reread(root).catch(() => answer) }
       behind = next
-      void next.then(() => {
+      void next.answer.then(() => {
         if (behind === next) behind = undefined
       })
     },
