@@ -251,6 +251,77 @@ test('a Domain reads as what changed since it was published, and its line to a d
   await expect(domain).toHaveAttribute('data-domain-name', 'CRM')
 })
 
+/** The Domain's comparison with what is published, stubbed: the report the server would give. */
+async function stubChanges(page: Page, report: Partial<ChangeReport>) {
+  await page.route(`**/api/domain/${encodeURIComponent(FIXTURE_ID)}/versions/changes*`, (route) => {
+    const remote: Remote<ChangeReport> = {
+      status: 'ok',
+      readAt: new Date().toISOString(),
+      value: {
+        look: 'e2e-look-never-issued',
+        origin: 'crm.studio-demo.astrale.ai',
+        declared: '0.0.0',
+        published: false,
+        registry: 'read',
+        accepted: true,
+        changes: [],
+        revision: 'sha256:never' as ChangeReport['revision'],
+        judgedAt: new Date().toISOString(),
+        notes: [],
+        ...report,
+      },
+    }
+    return route.fulfill({ json: remote })
+  })
+}
+
+test('a changed Domain heads its changes in the words of its card, the count before the version', async ({
+  page,
+}) => {
+  await stubChanges(page, {
+    baseline: '0.9.1',
+    accepted: false,
+    changes: [
+      {
+        subject: 'crm.studio-demo.astrale.ai:class.Label',
+        facet: 'class.reference',
+        state: 'added',
+        bump: 'minor',
+        reason: 'addition',
+      },
+    ],
+  })
+  await openWorkspace(page)
+  await expect(sceneBox(page, `domain:${FIXTURE_ID}`)).toContainText('1 change')
+  await sceneBox(page, `domain:${FIXTURE_ID}`).click()
+  const domain = page.locator('[data-workspace-page="domain"]')
+  await expect(domain).toHaveAttribute('data-draft', 'changed')
+  // one heading, as the card says it: never a count after the version, read as part of it
+  await expect(domain.locator('[data-workspace-section="changes"] h3')).toHaveText(
+    '1 change since 0.9.1',
+  )
+  await expect(domain.locator('[data-change="+ Label"]')).toBeVisible()
+})
+
+test('a Domain never published counts what it brings in one column, its nouns aligned', async ({
+  page,
+}) => {
+  await stubChanges(page, { registry: 'unregistered' })
+  await openWorkspace(page)
+  await sceneBox(page, `domain:${FIXTURE_ID}`).click()
+  const domain = page.locator('[data-workspace-page="domain"]')
+  await expect(domain).toHaveAttribute('data-draft', 'new')
+  const lines = domain.locator('[data-workspace-section="changes"] li')
+  await expect(lines.first()).toBeVisible()
+  const counts = await lines.locator('span:nth-child(2)').allTextContents()
+  // the fixture brings counts of one digit and of two: the case where nouns would drift
+  expect(new Set(counts.map((count) => count.length)).size).toBeGreaterThan(1)
+  const starts = await lines
+    .locator('span:last-child')
+    .evaluateAll((nouns) => nouns.map((noun) => Math.round(noun.getBoundingClientRect().left)))
+  expect(new Set(starts).size).toBe(1)
+})
+
 test('the Kernel has no Publications: the registry is never asked about it, and its pages say so', async ({
   page,
   request,

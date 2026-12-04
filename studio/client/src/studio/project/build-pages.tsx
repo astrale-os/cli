@@ -26,7 +26,7 @@ import {
 } from '../workspace/project'
 import { RegistrySection } from '../workspace/registry'
 import { RetryButton, ServerNotice } from '../workspace/remote'
-import { asksOf, domainName } from '../workspace/words'
+import { asksOf, capital, counted, domainName } from '../workspace/words'
 import { draftBadge, draftOf } from './draft'
 import { DraftChanges, StateWord } from './parts'
 import { useProjectView } from './store'
@@ -143,9 +143,12 @@ export function DraftPage({
       </PageHeader>
       {draft.kind === 'changed' || draft.kind === 'new' ? (
         <Section
-          label={draft.kind === 'new' ? 'Not published yet' : `Since ${draft.published}`}
+          label={
+            draft.kind === 'new'
+              ? 'Not published yet'
+              : `${capital(counted(draft.rows.length, 'change'))} since ${draft.published}`
+          }
           kind={WORKSPACE_SECTIONS.changes}
-          {...(draft.kind === 'changed' ? { count: draft.rows.length } : {})}
           data-workspace-section="changes"
         >
           <DraftChanges domainId={id} draft={draft} />
