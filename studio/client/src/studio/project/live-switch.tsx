@@ -21,6 +21,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useInstances } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
+import { INSTANCE_NAME, LIVE_PAD, LIVE_WORD } from '../bar/fold'
 import { ViewAs } from '../live/view-as'
 import { useWorkspaceView } from '../workspace/selection'
 import { drifts } from './live'
@@ -51,7 +52,14 @@ export function ProjectLiveButton() {
   )
 }
 
-export function LiveButton({ differs = false }: { differs?: boolean }) {
+export function LiveButton({
+  differs = false,
+  fold = false,
+}: {
+  differs?: boolean
+  /** beside the Domain tabs: on a narrow bar its word gives way to its icon */
+  fold?: boolean
+}) {
   const on = useProjectView((state) => state.mode === 'live')
   const goLive = useProjectView((state) => state.goLive)
   const { root, name, info } = useLiveInstance()
@@ -92,6 +100,7 @@ export function LiveButton({ differs = false }: { differs?: boolean }) {
               className={cn(
                 'relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md pl-1.5 pr-2.5 text-[13px] transition-colors duration-200 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
                 on ? 'font-medium text-success' : 'text-muted-foreground hover:text-foreground',
+                fold && LIVE_PAD[on ? 'on' : 'off'],
               )}
             >
               {/* on air: the icon green and breathing; off, grey like its word */}
@@ -104,7 +113,9 @@ export function LiveButton({ differs = false }: { differs?: boolean }) {
               >
                 <Radio className={on ? 'h-3 w-3' : 'h-4 w-4'} aria-hidden />
               </span>
-              <span>{on ? 'Connected' : 'Live'}</span>
+              <span className={cn(fold && LIVE_WORD[on ? 'on' : 'off'])}>
+                {on ? 'Connected' : 'Live'}
+              </span>
               {differs && (
                 <span
                   data-drift=""
@@ -141,7 +152,12 @@ export function LiveButton({ differs = false }: { differs?: boolean }) {
 }
 
 /** Beside Live while it is on: which instance, and whom it is viewed as. Both are chosen here. */
-export function InstanceSelector() {
+export function InstanceSelector({
+  fold = false,
+}: {
+  /** beside the Domain tabs: on a narrow bar its name narrows, then gives way to its icon */
+  fold?: boolean
+}) {
   const on = useProjectView((state) => state.mode === 'live')
   const goLive = useProjectView((state) => state.goLive)
   const select = useWorkspaceView((state) => state.select)
@@ -166,7 +182,7 @@ export function InstanceSelector() {
           ) : (
             <Server className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
           )}
-          <span className="max-w-40 truncate">{name}</span>
+          <span className={cn('max-w-40 truncate', fold && INSTANCE_NAME)}>{name}</span>
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
         </button>
       </PopoverTrigger>

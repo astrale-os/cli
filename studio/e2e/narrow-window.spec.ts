@@ -1,9 +1,13 @@
 import {
   dataTabButton,
   expect,
+  GLYPH,
   indexRow,
   lensButton,
+  named,
+  noSidewaysScroll,
   openSchema,
+  readable,
   sceneBox,
   sceneCanvas,
   test,
@@ -15,53 +19,14 @@ import {
  * A narrow window keeps the Studio usable. The detail panel docks beside the canvas only while
  * the canvas keeps a usable width next to it; on a narrower window it floats over the canvas,
  * which keeps its whole width beneath, until it is closed. The bar keeps every crumb, the lens
- * switch and the Schema | Data switch on screen, and nothing scrolls sideways.
+ * switch and the Schema | Data switch on screen, and nothing scrolls sideways (narrower still, the
+ * desktop app's window: `desktop-bar.spec.ts`).
  */
 
 /** The narrowest canvas a docked panel leaves beside it (`CANVAS_FLOOR` in `panel-shell.tsx`). */
 const CANVAS_FLOOR = 360
 
 const width = async (locator: Locator) => (await locator.boundingBox())?.width ?? 0
-
-/** Nothing on the page, or in the bar, is wider than the window. */
-async function noSidewaysScroll(page: Page) {
-  const sizes = await page.evaluate(() => {
-    const header = document.querySelector('header')!
-    return {
-      page: document.documentElement.scrollWidth,
-      header: header.scrollWidth - header.clientWidth,
-      window: window.innerWidth,
-    }
-  })
-  expect(sizes.page).toBeLessThanOrEqual(sizes.window)
-  expect(sizes.header).toBe(0)
-}
-
-/** A few letters of a name. */
-const LETTERS = 48
-/** A glyph with room to press it. */
-const GLYPH = 28
-
-/** On screen, inside the window, and at least `least` wide: a few letters, unless said otherwise. */
-async function readable(page: Page, locator: Locator, least = LETTERS) {
-  await expect(locator).toBeVisible()
-  const box = (await locator.boundingBox())!
-  const window = page.viewportSize()!
-  expect(box.x).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width).toBeLessThanOrEqual(window.width)
-  expect(box.width).toBeGreaterThanOrEqual(least)
-}
-
-/** A name on screen whole, however short, or else a few letters of it. */
-async function named(page: Page, locator: Locator) {
-  await readable(page, locator, GLYPH)
-  const whole = await locator.evaluate((element) =>
-    [element, ...element.querySelectorAll('*')].every(
-      (part) => part.scrollWidth <= part.clientWidth,
-    ),
-  )
-  if (!whole) await readable(page, locator)
-}
 
 const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height

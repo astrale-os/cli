@@ -5,12 +5,14 @@
  *
  * Each tab wears one sober hue (`--tab-*`, the colour of what it draws where there is one): a
  * tinted chip around its glyph, filled when the tab is read. The label carries no colour.
+ *
+ * On a narrow bar the labels give way to the chips, and at the narrowest the tabs fold into the
+ * one in use, which lists them all (`fold.ts`).
  */
-
-import type { CSSProperties } from 'react'
 
 import {
   AppWindow,
+  ChevronsUpDown,
   KeyRound,
   ListChecks,
   type LucideIcon,
@@ -19,12 +21,23 @@ import {
   TextSearch,
   Waypoints,
 } from 'lucide-react'
+import { type CSSProperties, useState } from 'react'
 
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 import { DATA_TAB_NAMES, type DataTab } from '../data/tabs'
 import { LENS_NAMES, type LensId } from '../lenses/keys'
+import {
+  type Crowding,
+  OTHER_TAB_PAD,
+  OTHER_TAB_WORD,
+  TAB_IN_USE_PAD,
+  TAB_IN_USE_WORD,
+  TAB_MENU,
+  TAB_STRIP,
+} from './fold'
 
 export type DomainTab = LensId | DataTab
 
@@ -76,19 +89,23 @@ export const LIVE_TABS: readonly DomainTabSpec[] = DATA_TAB_NAMES.map(
 
 const TAB =
   'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md pl-1 pr-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default'
+/** The tab read, raised out of the muted strip. */
+const RAISED = 'bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.06)]'
 
-/** Below this width a tab other than the current one shows its chip alone; its name stays its accessible name. */
-const LABEL_NARROW = 'max-[1400px]:sr-only'
+const hue = (id: DomainTab) => ({ '--tab': `var(--tab-${id})` }) as CSSProperties
 
 export function DomainTabs({
   active,
   live,
   liveUnavailable,
+  crowding = 'spare',
   onPick,
 }: {
   active: DomainTab
   /** Live is on */
   live: boolean
+  /** what else the bar holds: the fuller, the sooner the tabs fold (`fold.ts`) */
+  crowding?: Crowding
   /** why the Live tabs cannot be read even in Live */
   liveUnavailable?: string | undefined
   onPick: (id: DomainTab) => void
@@ -102,40 +119,155 @@ export function DomainTabs({
       data-tour="lenses"
       className="flex shrink-0 items-center rounded-lg bg-muted p-0.5"
     >
-      <div role="group" aria-label="Build" className="flex items-center gap-0.5">
-        {BUILD_TABS.map((spec) => (
-          <Tab key={spec.id} spec={spec} current={spec.id === active} onPick={onPick} />
-        ))}
+      <div className={cn('flex items-center', TAB_STRIP[crowding])}>
+        <div role="group" aria-label="Build" className="flex items-center gap-0.5">
+          {BUILD_TABS.map((spec) => (
+            <Tab
+              key={spec.id}
+              spec={spec}
+              current={spec.id === active}
+              crowding={crowding}
+              onPick={onPick}
+            />
+          ))}
+        </div>
+        <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-border" />
+        <div
+          role="group"
+          aria-label="Live"
+          data-live-group={live ? 'on' : 'off'}
+          className="flex items-center gap-0.5"
+        >
+          <LiveDot live={live} />
+          {LIVE_TABS.map((spec) => (
+            <Tab
+              key={spec.id}
+              spec={spec}
+              current={live && spec.id === active}
+              crowding={crowding}
+              onPick={onPick}
+              {...(closed === undefined ? {} : { closed })}
+            />
+          ))}
+        </div>
       </div>
-      <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-border" />
-      <div
-        role="group"
-        aria-label="Live"
-        data-live-group={live ? 'on' : 'off'}
-        className="flex items-center gap-0.5"
-      >
-        <span
-          aria-hidden
-          className={cn(
-            'mr-1 h-1.5 w-1.5 shrink-0 rounded-full transition-colors',
-            live ? 'bg-success' : 'border border-muted-foreground/45',
-          )}
-        />
-        {LIVE_TABS.map((spec) => (
-          <Tab
-            key={spec.id}
-            spec={spec}
-            current={live && spec.id === active}
-            onPick={onPick}
-            {...(closed === undefined ? {} : { closed })}
-          />
-        ))}
-      </div>
+      <TabMenu
+        active={active}
+        live={live}
+        onPick={onPick}
+        className={TAB_MENU[crowding]}
+        {...(closed === undefined ? {} : { closed })}
+      />
     </nav>
   )
 }
 
-function Tab({
+/** Live's own dot before its tabs: green while on, a ring while off. */
+function LiveDot({ live, className }: { live: boolean; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'mr-1 h-1.5 w-1.5 shrink-0 rounded-full transition-colors',
+        live ? 'bg-success' : 'border border-muted-foreground/45',
+        className,
+      )}
+    />
+  )
+}
+
+/** A tab's glyph in its hue: tinted at rest, filled when read, grey while it cannot be read. */
+function Chip({ icon: Icon, current, off }: { icon: LucideIcon; current: boolean; off: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] transition-colors',
+        current
+          ? 'bg-[var(--tab)] text-card'
+          : off
+            ? 'text-muted-foreground/55'
+            : 'bg-[color-mix(in_oklch,var(--tab)_14%,transparent)] text-[var(--tab)]',
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" />
+    </span>
+  )
+}
+
+/**
+ * At the narrowest, the tabs folded into the one in use: its chip opens them all, Build then Live,
+ * each with its digit. What Live closes stays listed, greyed, with why.
+ */
+function TabMenu({
+  active,
+  live,
+  closed,
+  onPick,
+  className,
+}: {
+  active: DomainTab
+  live: boolean
+  closed?: string
+  onPick: (id: DomainTab) => void
+  className: string
+}) {
+  const [open, setOpen] = useState(false)
+  const current =
+    (live ? LIVE_TABS.find((spec) => spec.id === active) : undefined) ??
+    BUILD_TABS.find((spec) => spec.id === active) ??
+    BUILD_TABS[0]!
+  const pick = (id: DomainTab) => {
+    setOpen(false)
+    if (id !== current.id) onPick(id)
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="tab-menu"
+          aria-label={`${current.label}: switch tab`}
+          title={`${current.label}: switch tab`}
+          style={hue(current.id)}
+          className={cn(TAB, RAISED, 'gap-1 pr-1.5', className)}
+        >
+          <Chip icon={current.icon} current off={false} />
+          <ChevronsUpDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="bottom"
+        align="center"
+        role="menu"
+        aria-label="Domain tabs"
+        className="w-56 p-1"
+      >
+        {BUILD_TABS.map((spec) => (
+          <MenuTab key={spec.id} spec={spec} current={spec.id === current.id} onPick={pick} />
+        ))}
+        <div aria-hidden className="-mx-1 my-1 h-px bg-border" />
+        {closed !== undefined && (
+          <p className="flex items-center gap-2 px-2 pb-1 pt-0.5 text-[11.5px] text-muted-foreground">
+            <LiveDot live={live} className="mr-0" />
+            {closed}
+          </p>
+        )}
+        {LIVE_TABS.map((spec) => (
+          <MenuTab
+            key={spec.id}
+            spec={spec}
+            current={live && spec.id === current.id}
+            onPick={pick}
+            {...(closed === undefined ? {} : { closed })}
+          />
+        ))}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function MenuTab({
   spec,
   current,
   closed,
@@ -143,11 +275,50 @@ function Tab({
 }: {
   spec: DomainTabSpec
   current: boolean
-  /** why it cannot be read: disabled, its chip alone, its tooltip says why */
   closed?: string
   onPick: (id: DomainTab) => void
 }) {
-  const { id, label, question, shortcut, icon: Icon, live } = spec
+  const off = closed !== undefined
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={current}
+      disabled={off}
+      {...(spec.live ? { 'data-menu-tab': spec.id } : { 'data-menu-lens': spec.id })}
+      onClick={() => onPick(spec.id)}
+      style={hue(spec.id)}
+      className={cn(
+        'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] font-medium transition-colors focus-visible:bg-accent focus-visible:outline-none disabled:cursor-default',
+        current
+          ? 'text-foreground'
+          : off
+            ? 'text-muted-foreground/60'
+            : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+      )}
+    >
+      <Chip icon={spec.icon} current={current} off={off} />
+      <span className="min-w-0 flex-1 truncate">{spec.label}</span>
+      <span className="text-[11px] font-normal text-muted-foreground">{spec.shortcut}</span>
+    </button>
+  )
+}
+
+function Tab({
+  spec,
+  current,
+  closed,
+  crowding,
+  onPick,
+}: {
+  spec: DomainTabSpec
+  current: boolean
+  /** why it cannot be read: disabled, its chip alone, its tooltip says why */
+  closed?: string
+  crowding: Crowding
+  onPick: (id: DomainTab) => void
+}) {
+  const { id, label, question, shortcut, icon, live } = spec
   const off = closed !== undefined
   return (
     <Tooltip>
@@ -161,30 +332,25 @@ function Tab({
             disabled={off}
             {...(live ? { 'data-tab': id } : { 'data-lens': id })}
             onClick={() => onPick(id)}
-            style={{ '--tab': `var(--tab-${id})` } as CSSProperties}
+            style={hue(id)}
             className={cn(
               TAB,
               current
-                ? 'bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.06)]'
+                ? cn(RAISED, TAB_IN_USE_PAD[crowding])
                 : off
                   ? 'pr-1 text-muted-foreground/60'
-                  : 'text-muted-foreground hover:bg-card/60 hover:text-foreground max-[1400px]:pr-1',
+                  : cn(
+                      'text-muted-foreground hover:bg-card/60 hover:text-foreground',
+                      OTHER_TAB_PAD,
+                    ),
             )}
           >
+            <Chip icon={icon} current={current} off={off} />
             <span
-              aria-hidden
-              className={cn(
-                'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] transition-colors',
-                current
-                  ? 'bg-[var(--tab)] text-card'
-                  : off
-                    ? 'text-muted-foreground/55'
-                    : 'bg-[color-mix(in_oklch,var(--tab)_14%,transparent)] text-[var(--tab)]',
-              )}
+              className={off ? 'sr-only' : current ? TAB_IN_USE_WORD[crowding] : OTHER_TAB_WORD}
             >
-              <Icon className="h-3.5 w-3.5" />
+              {label}
             </span>
-            <span className={cn(off ? 'sr-only' : !current && LABEL_NARROW)}>{label}</span>
           </button>
         </span>
       </TooltipTrigger>

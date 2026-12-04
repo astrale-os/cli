@@ -30,6 +30,7 @@ import { useProjectView } from '../project/store'
 import { FolderCrumb, HomeButton } from '../repository/crumbs'
 import { tabTitle } from '../repository/words'
 import { domainName } from '../workspace/words'
+import { type Crowding, FOLDER_CRUMB } from './fold'
 import { PublicationCrumb } from './publication-crumb'
 
 const TRIGGER =
@@ -40,10 +41,13 @@ const OPTION =
 export function LevelBreadcrumb({
   domains,
   domainId,
+  crowding = 'spare',
   onDomainChange,
 }: {
   domains: DomainSummary[]
   domainId?: string
+  /** what else the bar holds: at the narrowest of a full bar the folder gives way (`fold.ts`) */
+  crowding?: Crowding
   onDomainChange: (domainId: string) => void
 }) {
   const atWorkspace = useUI((s) => s.level === 'workspace')
@@ -73,7 +77,13 @@ export function LevelBreadcrumb({
           openWorkspace()
         }}
       />
-      {repository && <FolderCrumb repository={repository} home={home && atWorkspace} />}
+      {repository && (
+        <FolderCrumb
+          repository={repository}
+          home={home && atWorkspace}
+          className={atWorkspace ? undefined : FOLDER_CRUMB[crowding]}
+        />
+      )}
       {publication && domainId && (
         <>
           <Separator />

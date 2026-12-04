@@ -92,17 +92,24 @@ function Crumb({
 export function FolderCrumb({
   repository,
   home,
+  className,
 }: {
   repository: WorkspaceRepository
   /** every Project is on screen, not this one */
   home: boolean
+  className?: string | undefined
 }) {
   const name = home ? 'Projects' : repositoryName(repository)
   return (
     <Crumb
       testId="folder"
       label={home ? 'Projects' : `${name}: switch Project`}
-      className="shrink-0 font-medium text-muted-foreground hover:text-foreground"
+      // on a narrow bar the folder's name is cut first: it takes only the room the crumbs after it
+      // leave (as wide as its name, no wider), and they give theirs once it is down to its floor
+      className={cn(
+        'min-w-14 max-w-max shrink-0 grow basis-0 font-medium text-muted-foreground hover:text-foreground',
+        className,
+      )}
       menu
       content={(close) => <FolderMenu repository={repository} onClose={close} />}
     >

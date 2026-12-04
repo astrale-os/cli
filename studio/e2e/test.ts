@@ -155,6 +155,48 @@ export const lensButton = (
 export const dataTabButton = (page: Page, tab: 'query' | 'access' | 'scenarios'): Locator =>
   page.getByTestId('lens-switch').locator(`button[data-tab="${tab}"]`)
 
+/* The top bar on a narrow window: what stays on screen, and how much of it. */
+
+/** Nothing on the page, or in the bar, is wider than the window. */
+export async function noSidewaysScroll(page: Page) {
+  const sizes = await page.evaluate(() => {
+    const header = document.querySelector('header')!
+    return {
+      page: document.documentElement.scrollWidth,
+      header: header.scrollWidth - header.clientWidth,
+      window: window.innerWidth,
+    }
+  })
+  expect(sizes.page).toBeLessThanOrEqual(sizes.window)
+  expect(sizes.header).toBe(0)
+}
+
+/** A few letters of a name. */
+export const LETTERS = 48
+/** A glyph with room to press it. */
+export const GLYPH = 28
+
+/** On screen, inside the window, and at least `least` wide: a few letters, unless said otherwise. */
+export async function readable(page: Page, locator: Locator, least = LETTERS) {
+  await expect(locator).toBeVisible()
+  const box = (await locator.boundingBox())!
+  const window = page.viewportSize()!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(window.width)
+  expect(box.width).toBeGreaterThanOrEqual(least)
+}
+
+/** A name on screen whole, however short, or else a few letters of it. */
+export async function named(page: Page, locator: Locator) {
+  await readable(page, locator, GLYPH)
+  const whole = await locator.evaluate((element) =>
+    [element, ...element.querySelectorAll('*')].every(
+      (part) => part.scrollWidth <= part.clientWidth,
+    ),
+  )
+  if (!whole) await readable(page, locator)
+}
+
 /**
  * Live on, as a Project remembers it from one visit to the next: the Data level's tabs read only
  * in Live. Set once per tab, before its first page: turning Live off afterwards stays off.
