@@ -234,8 +234,9 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
   const proof = (challenge: string): LaunchProof | undefined => {
     if (options.proofKey === undefined || !STUDIO_CHALLENGE_PATTERN.test(challenge))
       return undefined
-    const { project: _project, ...state } = launch()
-    const claims = { ...state, port }
+    // the claims it signs, and nothing else the launch says
+    const { contract, launch: id, pid, indexed, auth } = launch()
+    const claims = { contract, launch: id, pid, port, indexed, auth }
     return {
       ...claims,
       proof: createHmac('sha256', options.proofKey)

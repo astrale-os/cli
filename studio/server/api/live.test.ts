@@ -103,6 +103,7 @@ function studio(options: { token?: string; project?: string | null } = {}) {
       project: options.project === undefined ? '/a/project' : options.project,
       indexed: true,
       auth: gate.guarded ? 'token' : 'none',
+      work: [],
     }),
     rendered: () => {},
     domains: () => [],
