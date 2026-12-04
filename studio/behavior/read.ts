@@ -1,8 +1,9 @@
-import type { DomainHandle } from '../server/domain/registry'
 /**
  * Studio's Domain extension read from a Domain's code: the reading Build mode makes of the
  * Domain's sources, against the Schema the Domain builds.
  */
+
+import type { DomainHandle } from '../server/domain/registry'
 import type { SchemaIR } from '../shared/contracts/schema'
 import type { StudioBehavior } from './contract'
 
