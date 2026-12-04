@@ -146,7 +146,7 @@ test('a first read answers at once, and local facts land from disk before the re
   expect(locals[1]?.environments).toEqual({ declared: false, environments: [], complete: true })
   expect(locals[1]?.dependencies.map((dependency) => dependency.alias)).toEqual(['issues', 'shell'])
   expect(locals[2]?.revisionError).toBe(
-    "The Domain's installed SDK does not admit its current Schema.",
+    'The Domain’s installed SDK does not admit its current Schema.',
   )
 
   answer()
@@ -233,7 +233,7 @@ test('each dependency names its built-against revision, its workspace copy and i
   expect(unread).toMatchObject({
     revision: null,
     dependencies: [],
-    error: "The Domain's installed SDK does not admit its current Schema.",
+    error: 'The Domain’s installed SDK does not admit its current Schema.',
   })
 })
 

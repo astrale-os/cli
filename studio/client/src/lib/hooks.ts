@@ -62,27 +62,18 @@ export function useProjectDomains() {
   return useQuery({ queryKey: qk.projectDomains, queryFn: api.projectDomains })
 }
 
-/** How often the folder's git state is read again while the Studio is in front. */
-const REPOSITORY_REFRESH_MS = 15_000
-
 /**
- * The Project's folder and its git repository. Git changes outside the Studio (a commit, a
- * checkout, a new worktree), so it is read again when the window comes back to the front and at
- * a slow beat while it stays there; a change the Studio sees in a Domain's sources reads it too.
+ * The Project's folder. Opening another folder starts the page again (the `folder` event), so it
+ * is read once per page, and again on a reconnect, since the Studio may have been started anew.
  */
-export function useRepository() {
-  return useQuery({
-    queryKey: qk.repository,
-    queryFn: api.repository,
-    refetchOnWindowFocus: true,
-    refetchInterval: REPOSITORY_REFRESH_MS,
-  })
+export function useFolder() {
+  return useQuery({ queryKey: qk.folder, queryFn: api.folder, staleTime: Infinity })
 }
 
 /** The instance this Project reads in Live, by name, once one was chosen. */
 export function useLiveInstanceName(): string | undefined {
-  const { data: repository } = useRepository()
-  const root = repository?.root
+  const { data: folder } = useFolder()
+  const root = folder?.root
   return useProjectView((state) => (root ? state.instances[root] : undefined))
 }
 

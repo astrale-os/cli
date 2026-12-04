@@ -113,7 +113,7 @@ function SearchField() {
         aria-label="Search people, groups and Roles"
         placeholder="Search people, groups, Roles…"
         data-testid="view-as-search"
-        className="h-full min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
+        className="h-full min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-muted-foreground"
       />
       {finder.searching && finder.text !== '' ? (
         <span
@@ -166,7 +166,7 @@ function Body({
               <IdentityAvatar
                 name={viewer.name}
                 className={cn(
-                  'grid h-5 w-5 shrink-0 place-items-center overflow-hidden bg-identity/15 text-[9.5px] font-semibold text-identity',
+                  'grid h-5 w-5 shrink-0 place-items-center overflow-hidden bg-identity/15 text-meta font-semibold text-identity',
                   viewer.round ? 'rounded-full' : 'rounded',
                 )}
               />
@@ -191,7 +191,7 @@ function Opened() {
   const last = finder.path[finder.path.length - 1]
   if (!last && !finder.kind) return null
   return (
-    <div className="flex min-w-0 items-center gap-1 px-1 pb-1 text-[12px] text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-1 px-1 pb-1 text-label text-muted-foreground">
       <button
         type="button"
         aria-label="Back"
@@ -211,7 +211,7 @@ function Opened() {
 }
 
 const ROW =
-  'group/row flex min-h-9 cursor-default select-none items-center gap-2.5 rounded-md px-2 py-1 text-[13px] data-[active]:bg-accent data-[disabled]:opacity-55'
+  'group/row flex min-h-9 cursor-default select-none items-center gap-2.5 rounded-md px-2 py-1 text-body data-[active]:bg-accent data-[disabled]:opacity-55'
 
 function Results() {
   const finder = useIdentityFinder()
@@ -283,7 +283,7 @@ function Heading({ kind }: { kind: IdentityKind }) {
   return (
     <div
       aria-hidden
-      className="sticky top-0 z-[1] bg-popover px-2 pb-0.5 pt-1.5 text-[11.5px] font-medium text-muted-foreground"
+      className="sticky top-0 z-[1] bg-popover px-2 pb-0.5 pt-1.5 text-label font-medium text-muted-foreground"
     >
       {kind.name}
     </div>
@@ -296,7 +296,7 @@ function Row({ row }: { row: IdentityRow }) {
     return (
       <IdentityFinderOption
         row={row}
-        className={cn(ROW, 'min-h-7 text-[12px] text-muted-foreground')}
+        className={cn(ROW, 'min-h-7 text-label text-muted-foreground')}
       >
         <span className="grid h-6 w-6 shrink-0 place-items-center">
           <ChevronRight className="h-3.5 w-3.5" aria-hidden />
@@ -316,7 +316,7 @@ function Row({ row }: { row: IdentityRow }) {
       {round ? (
         <IdentityAvatar
           {...(identity.name === undefined ? {} : { name: identity.name })}
-          className="grid h-6 w-6 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-[10px] font-medium text-muted-foreground"
+          className="grid h-6 w-6 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-meta font-medium text-muted-foreground"
         />
       ) : (
         <span
@@ -333,7 +333,7 @@ function Row({ row }: { row: IdentityRow }) {
           {identity.name === undefined ? 'No name' : <Match text={identity.name} />}
         </span>
         {identity.detail && (
-          <span className="truncate text-[11.5px] text-muted-foreground">
+          <span className="truncate text-label text-muted-foreground">
             <Match text={identity.detail} />
           </span>
         )}
@@ -417,7 +417,7 @@ function Empty() {
   const finder = useIdentityFinder()
   const text = finder.text.trim()
   return (
-    <p className="px-2 py-1.5 text-[12.5px] text-muted-foreground" data-testid="view-as-empty">
+    <p className="px-2 py-1.5 text-body text-muted-foreground" data-testid="view-as-empty">
       {text !== '' ? `No one matches “${text}”` : 'Type a name'}
     </p>
   )
@@ -426,7 +426,7 @@ function Empty() {
 function Failure({ children }: { children: ReactNode }) {
   const finder = useIdentityFinder()
   return (
-    <p className="flex items-center gap-2 px-2 py-1.5 text-[12.5px] text-muted-foreground">
+    <p className="flex items-center gap-2 px-2 py-1.5 text-body text-muted-foreground">
       <span className="min-w-0 flex-1">{children}</span>
       <button
         type="button"

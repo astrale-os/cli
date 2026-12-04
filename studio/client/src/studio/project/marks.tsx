@@ -144,7 +144,7 @@ export function KeyLine({
 } & Record<`data-${string}`, string | undefined>) {
   return (
     <p
-      className={cn('flex items-baseline gap-1.5 text-[13px] leading-relaxed', className)}
+      className={cn('flex items-baseline gap-1.5 text-body leading-relaxed', className)}
       data-key-fate={fate}
       {...rest}
     >
@@ -185,9 +185,7 @@ export function ChangeLine({
   const bundle = useMarkingBundle(parts ? domainId : '')
   if (!parts)
     return (
-      <p className={cn('text-[13px] leading-relaxed', className)}>
-        {changeSentence(change, origin)}
-      </p>
+      <p className={cn('text-body leading-relaxed', className)}>{changeSentence(change, origin)}</p>
     )
   return (
     <KeyLine

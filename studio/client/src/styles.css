@@ -269,11 +269,30 @@
     sans-serif;
 }
 
+/* The type scale: six steps, one per role, and no size between them. Bold and readable: no
+   word is set below 11px, and a name reads larger than what is said of it. A step sets the size
+   alone; the line height is the page's unless a place sets its own. The canvas sizes the words on
+   its cards from its own scale (`canvas/metrics.ts`), measured as it draws them. */
+@theme {
+  /* a count, a key, a badge, a time */
+  --text-meta: 11px;
+  /* what is said of a thing: a row's second line, a hint, a section's label */
+  --text-label: 12px;
+  /* the interface's words: rows, menus, sentences */
+  --text-body: 13px;
+  /* a name that leads a card or a list, a field's text, a page's prose */
+  --text-name: 14px;
+  /* a page's, a panel's or a dialog's title */
+  --text-title: 18px;
+  /* a name typed large: a new Domain's */
+  --text-display: 26px;
+}
+
 /* A section's label (a panel's sections, a menu's headings, a page's kicker): in sentence case
    like every other word of the Studio, set apart by its size, weight and colour, never by
    capitals or letter-spacing. */
 @utility section-label {
-  font-size: 12px;
+  font-size: var(--text-label);
   line-height: 16px;
   font-weight: var(--weight-semibold);
   color: var(--color-muted-foreground);

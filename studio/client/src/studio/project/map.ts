@@ -132,7 +132,7 @@ export function linkVerdict(
 ): LinkVerdict {
   if (compatibility.status === 'loading') return { label: 'judging…', breaks: false, judged: false }
   if (compatibility.status === 'error')
-    return { label: "can't tell", breaks: false, judged: false, title: compatibility.message }
+    return { label: 'can’t tell', breaks: false, judged: false, title: compatibility.message }
   if (compatibility.status !== 'ready' || !dependency) return { breaks: false, judged: false }
   const localBreaks =
     dependency.local?.verdict.status === 'ok' && !dependency.local.verdict.value.compatible

@@ -61,15 +61,15 @@ export function RegistrySection({ projectOrigins, onOpenPublished }: RegistrySec
     >
       <FactView
         fact={fact}
-        what="the registry's Domains"
-        reading="Reading the registry's Domains…"
+        what="the registry’s Domains"
+        reading="Reading the registry’s Domains…"
         onRetry={() => query.refetch()}
       >
         {(listing) =>
           listing.status !== 'ok' ? (
             <RemoteNotice
               failure={listing}
-              what="the registry's Domains"
+              what="the registry’s Domains"
               onRetry={() => query.refetch()}
             />
           ) : listing.value.domains.length === 0 ? (
@@ -126,13 +126,13 @@ function RegistryDomainItem({
             <span className="font-medium text-foreground">
               {domain.name ?? domainName(domain.origin)}
             </span>
-            <span className="font-mono text-[11px]">{domain.origin}</span>
+            <span className="font-mono text-meta">{domain.origin}</span>
             {inProject && <Chip tone="outline">in this Project</Chip>}
           </span>
         }
       >
         {domain.description && (
-          <p className="pb-1.5 text-[12px] text-muted-foreground">{domain.description}</p>
+          <p className="pb-1.5 text-label text-muted-foreground">{domain.description}</p>
         )}
         <RegistryVersions origin={domain.origin} onOpenPublished={onOpenPublished} />
       </Disclosure>
@@ -218,7 +218,7 @@ function PublicationRow({
 }) {
   return (
     <div className="py-1.5" data-publication={version}>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px]">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-body">
         <span
           className="font-mono font-medium"
           title={`Schema revision ${shortRevision(revision)}`}
@@ -230,7 +230,7 @@ function PublicationRow({
             yanked
           </Chip>
         )}
-        <span className="text-[12px] text-muted-foreground">{relativeTime(publishedAt)}</span>
+        <span className="text-label text-muted-foreground">{relativeTime(publishedAt)}</span>
         <Button
           size="xs"
           variant="ghost"

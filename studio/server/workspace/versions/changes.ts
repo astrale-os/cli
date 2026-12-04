@@ -140,7 +140,7 @@ export function createChangeJudge(context: VersionsContext, registry: RegistryRe
     }
     const after = await readSources(context, handle)
     if (after.revision !== revision || after.declared !== declared) {
-      return failed("The Domain's sources changed while the platform judged them: look again.")
+      return failed('The Domain’s sources changed while the platform judged them: look again.')
     }
     if (key !== undefined) await judgements.put(key, answer)
     return { status: 'ok', value: take(handle.id, judgement), readAt: judgement.judgedAt }

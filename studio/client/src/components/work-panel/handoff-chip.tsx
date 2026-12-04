@@ -61,7 +61,7 @@ export function HandoffChip({
           title={
             onOpenSource ? `Open the ${harnessLabel} source chat` : 'The source chat is closed'
           }
-          className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-[11px] text-muted-foreground transition-colors enabled:hover:text-foreground disabled:cursor-default"
+          className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-meta text-muted-foreground transition-colors enabled:hover:text-foreground disabled:cursor-default"
         >
           <span className="shrink-0">Continued from</span>
           <HarnessLogo harness={origin.harness} className={cn('h-3 w-3', tone.mark)} />
@@ -80,7 +80,7 @@ export function HandoffChip({
         ) : null}
       </div>
       {open && (
-        <div className="border-t px-2.5 py-2 text-[12px] leading-relaxed">
+        <div className="border-t px-2.5 py-2 text-label leading-relaxed">
           <Markdown text={origin.summary} />
         </div>
       )}

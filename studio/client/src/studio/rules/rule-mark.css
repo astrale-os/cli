@@ -56,7 +56,7 @@
   row-gap: 2px;
   min-width: 0;
   /* one size wherever it stands: a card's row, the Index, an Inspector entry */
-  font-size: 13px;
+  font-size: var(--text-body);
   line-height: 20px;
 }
 .admission-label {

@@ -24,7 +24,7 @@ export function DatasetLabel({ name, origin }: { name: string; origin: string })
             data-testid="dataset-label"
             onClick={() => openDataLevel(null)}
             className={cn(
-              'inline-flex h-7 min-w-0 max-w-72 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors hover:bg-primary/10 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0',
+              'inline-flex h-7 min-w-0 max-w-72 items-center gap-1.5 rounded-md px-2 text-label font-medium transition-colors hover:bg-primary/10 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0',
               DATA_ACCENT,
             )}
           >

@@ -1033,7 +1033,7 @@ function definitionLanguage(args: {
         case 'builder':
           return 'the Mutation builder'
         case 'expect':
-          return "the Mutation builder's preconditions"
+          return 'the Mutation builder’s preconditions'
         case 'verb':
           return `\`mutation.${flow.name}\``
         case 'handles':

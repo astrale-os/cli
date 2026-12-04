@@ -789,8 +789,8 @@ function LiveGraphLevel({
             <div className="space-y-4">
               <div>
                 <p className="section-label">Class</p>
-                <h2 className="text-[15px] font-semibold">{restClass.name}</h2>
-                <p className="mt-1 text-[13px] tabular-nums">
+                <h2 className="text-title font-semibold">{restClass.name}</h2>
+                <p className="mt-1 text-body tabular-nums">
                   {restClass.more ? 'More than ' : ''}
                   {countFigure(restClass.nodes)} {restClass.nodes === 1 ? 'Node' : 'Nodes'}
                   <span className="text-muted-foreground"> on {instance}</span>
@@ -798,13 +798,13 @@ function LiveGraphLevel({
               </div>
               {starting.length > 0 && (
                 <div className="space-y-1">
-                  <p className="text-[12px] font-medium text-muted-foreground">Queries from it</p>
+                  <p className="text-label font-medium text-muted-foreground">Queries from it</p>
                   {starting.map((each) => (
                     <button
                       key={each.id}
                       type="button"
                       onClick={() => open(each.id)}
-                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-accent"
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-body transition-colors hover:bg-accent"
                     >
                       <Search className="h-3.5 w-3.5 shrink-0 text-fn" aria-hidden />
                       <span className="min-w-0 truncate">{titleOf(each)}</span>
@@ -825,7 +825,7 @@ const EMPTY_SCENE: Scene = { key: 'live:empty', nodes: [], links: [], groups: []
 // ── Over the map: the question, its parameters, what it found ─────────────────────────────────
 
 const CHIP =
-  'inline-flex h-7 max-w-64 items-center gap-1.5 rounded-md border bg-card px-2 text-[12.5px] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
+  'inline-flex h-7 max-w-64 items-center gap-1.5 rounded-md border bg-card px-2 text-body transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
 
 function GraphBar({
   instance,
@@ -876,7 +876,7 @@ function GraphBar({
   if (!definition && around)
     return (
       <div
-        className="flex h-11 shrink-0 items-center gap-2 border-b px-3 text-[13px]"
+        className="flex h-11 shrink-0 items-center gap-2 border-b px-3 text-body"
         data-live-bar="around"
       >
         <Locate className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -896,14 +896,14 @@ function GraphBar({
   if (!definition)
     return (
       <div
-        className="flex h-11 shrink-0 items-center gap-2 border-b px-3 text-[13px]"
+        className="flex h-11 shrink-0 items-center gap-2 border-b px-3 text-body"
         data-live-bar="measure"
       >
         <Ruler className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="font-medium">Every Class, counted</span>
         {measure && measure.missing.size > 0 && (
           <span
-            className="flex items-center gap-1 text-[12px] text-warning"
+            className="flex items-center gap-1 text-label text-warning"
             title={`${instance} does not declare ${measure.missing.size === 1 ? 'one Class or relationship' : `${measure.missing.size} Classes or relationships`} of the Draft: what it runs predates them.`}
           >
             <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
@@ -928,7 +928,7 @@ function GraphBar({
     )
   return (
     <div
-      className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 text-[13px]"
+      className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 text-body"
       data-live-bar="query"
     >
       <Search className="h-4 w-4 shrink-0 text-fn" aria-hidden />
@@ -1070,8 +1070,8 @@ function ParamChip({
       <PopoverContent side="bottom" align="start" className="w-80 p-0">
         <div className="space-y-1 border-b px-3 py-2.5">
           <div className="flex items-baseline gap-2">
-            <span className="text-[12.5px] font-medium">{field.name}</span>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-body font-medium">{field.name}</span>
+            <span className="text-meta text-muted-foreground">
               {field.kind === 'nodes'
                 ? 'several Nodes'
                 : field.kind === 'node'
@@ -1081,10 +1081,10 @@ function ParamChip({
             </span>
           </div>
           {field.doc !== undefined && (
-            <p className="text-[12px] leading-relaxed text-muted-foreground">{field.doc}</p>
+            <p className="text-label leading-relaxed text-muted-foreground">{field.doc}</p>
           )}
           {picked && held.length > 0 && (
-            <p className="flex items-start gap-1.5 text-[12px] leading-relaxed">
+            <p className="flex items-start gap-1.5 text-label leading-relaxed">
               <Sparkles aria-hidden className="mt-0.5 h-3 w-3 shrink-0 text-primary/80" />
               <span>Picked for a start: the first the instance lists.</span>
             </p>
@@ -1099,7 +1099,7 @@ function ParamChip({
                   value={find}
                   onChange={(event) => setFind(event.target.value)}
                   placeholder={`Find among ${countFigure(offered.data?.length ?? 0)}`}
-                  className="h-6 min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-muted-foreground"
+                  className="h-6 min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-muted-foreground"
                 />
               </label>
             )}
@@ -1111,11 +1111,11 @@ function ParamChip({
                   ))}
                 </div>
               ) : offered.isError ? (
-                <p className="px-2 py-1.5 text-[12px] text-muted-foreground">
+                <p className="px-2 py-1.5 text-label text-muted-foreground">
                   The instance did not list its Nodes.
                 </p>
               ) : shown.length === 0 ? (
-                <p className="px-2 py-1.5 text-[12px] text-muted-foreground">
+                <p className="px-2 py-1.5 text-label text-muted-foreground">
                   {(offered.data?.length ?? 0) === 0 ? 'The instance holds none.' : 'None matches.'}
                 </p>
               ) : (
@@ -1127,7 +1127,7 @@ function ParamChip({
                     aria-selected={held.includes(one.id)}
                     onClick={() => pick(one.id)}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] transition-colors hover:bg-accent',
+                      'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-body transition-colors hover:bg-accent',
                       held.includes(one.id) && 'bg-accent font-medium',
                     )}
                   >
@@ -1150,7 +1150,7 @@ function ParamChip({
                   setOpen(false)
                 }}
                 className={cn(
-                  'flex w-full items-center rounded-md px-2 py-1.5 text-left text-[12.5px] transition-colors hover:bg-accent',
+                  'flex w-full items-center rounded-md px-2 py-1.5 text-left text-body transition-colors hover:bg-accent',
                   held[0] === String(literal) && 'bg-accent font-medium',
                 )}
               >
@@ -1175,12 +1175,12 @@ function ParamChip({
                 onChange={(event) => setTyped(event.target.value)}
                 placeholder={field.kind === 'unknown' ? 'A value, or JSON' : 'A value'}
                 aria-label={field.name}
-                className="h-7 min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-muted-foreground"
+                className="h-7 min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-muted-foreground"
               />
               <button
                 type="submit"
                 disabled={!typed.trim()}
-                className="h-6 rounded-md px-2 text-[12px] font-medium text-foreground transition-colors hover:bg-accent disabled:text-muted-foreground/60"
+                className="h-6 rounded-md px-2 text-label font-medium text-foreground transition-colors hover:bg-accent disabled:text-muted-foreground/60"
               >
                 Set
               </button>
@@ -1195,7 +1195,7 @@ function ParamChip({
                 onValue(undefined)
                 setOpen(false)
               }}
-              className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-[12.5px] text-muted-foreground transition-colors hover:bg-accent"
+              className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-body text-muted-foreground transition-colors hover:bg-accent"
             >
               Any: free this parameter
             </button>
@@ -1299,9 +1299,7 @@ function RunState({
       >
         <span className="line-clamp-3 [overflow-wrap:anywhere]" title={reason}>
           {state === 'build' ? 'The Query does not build.' : 'The read failed.'}
-          {reason ? (
-            <span className="block text-[12px] text-muted-foreground">{reason}</span>
-          ) : null}
+          {reason ? <span className="block text-label text-muted-foreground">{reason}</span> : null}
         </span>
       </Centered>
     )
@@ -1323,7 +1321,7 @@ function Centered({
     <div
       role="status"
       className={cn(
-        'flex flex-col items-center justify-center gap-2 p-6 text-center text-[13px] text-foreground',
+        'flex flex-col items-center justify-center gap-2 p-6 text-center text-body text-foreground',
         overlay ? 'absolute inset-0 z-10 bg-background' : 'h-full',
       )}
     >

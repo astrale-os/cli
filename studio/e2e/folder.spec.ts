@@ -2,40 +2,40 @@ import { expect, FIXTURE_ID, openSchema, PEER_ID, test, type Page } from './test
 
 /**
  * The header's top-left, one meaning per element. Home, under the Astrale symbol, opens the
- * Project overview. The folder crumb names the repository read: opened, a menu with its path to
- * copy and reveal, Open Folder… and the folders read lately. What is checked out there is the
- * overview's to say: the branch, what is uncommitted, the repository's working trees, and no hash
- * at rest. The fixture stands inside this repository, in `studio/e2e/fixture`.
+ * Project overview. The folder crumb names the Project by its folder: opened, a menu with its path
+ * to copy and reveal, Open Folder… and the folders read lately. The overview shows the same
+ * folder, as it is: what git holds there is not the Studio's to show. The fixture stands inside
+ * this repository, in `studio/e2e/fixture`.
  */
 
 const home = (page: Page) => page.getByTestId('level-project')
 const folderCrumb = (page: Page) => page.getByTestId('folder-crumb')
 const folder = (page: Page) => page.getByTestId('folder-popover')
-/** The overview's Folder section: the folder, and what is checked out there. */
-const checkout = (page: Page) => page.locator('[data-project-section="folder"]')
+/** The overview's Folder section. */
+const folderSection = (page: Page) => page.locator('[data-project-section="folder"]')
 
-test('home and the folder each read as themselves, and the overview says what is checked out', async ({
+test('home and the folder each read as themselves, and the overview shows the folder', async ({
   page,
   request,
   context,
 }) => {
-  const read = await (await request.get('/api/project/repository')).json()
-  expect(read.git).not.toBeNull()
-  expect(read.git.within).toBe('studio/e2e/fixture')
+  const read = await (await request.get('/api/project/folder')).json()
   expect(read.root.endsWith('/studio/e2e/fixture')).toBe(true)
+  expect(read.name).toBe('fixture')
 
   await openSchema(page)
   // home is the Astrale symbol; it is lit only on the overview it opens
   await expect(home(page)).toHaveAttribute('aria-label', 'Project overview')
   await expect(home(page)).not.toHaveAttribute('aria-current', 'page')
   await expect(home(page).locator('svg')).toHaveCount(1)
-  // the tab says what is read, in which checkout, of which repository
-  await expect(page).toHaveTitle(/^crm\.studio-demo\.astrale\.ai( · .+)? — .+$/)
+  // the crumb and the tab name the Project by its folder; the tab says what is read first
+  await expect(folderCrumb(page).locator('[data-folder-name]')).toHaveText('fixture')
+  await expect(page).toHaveTitle('crm.studio-demo.astrale.ai — fixture')
 
   // the folder: its name and its path on one line, copied whole, shown in the file manager
   await folderCrumb(page).click()
-  const path = folder(page).locator('[data-repository-root]')
-  await expect(path).toHaveAttribute('data-repository-root', read.root)
+  const path = folder(page).locator('[data-folder-root]')
+  await expect(path).toHaveAttribute('data-folder-root', read.root)
   await expect(path).toHaveAttribute('title', read.root)
   await expect(path).toContainText('e2e/fixture')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -47,56 +47,16 @@ test('home and the folder each read as themselves, and the overview says what is
   await expect(folder(page).getByLabel('The folder to open')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  // home opens the overview, which reads the same folder and what is checked out there; the suite
-  // writes its own state under the folder, so something may be uncommitted
+  // home opens the overview, which shows the same folder, with the same actions
   await home(page).click()
   await expect(home(page)).toHaveAttribute('aria-current', 'page')
-  await expect(checkout(page).locator('[data-repository-root]')).toHaveAttribute(
-    'data-repository-root',
+  await expect(folderSection(page).locator('[data-folder-root]')).toHaveAttribute(
+    'data-folder-root',
     read.root,
   )
-  await expect(checkout(page).locator('[data-repository-facts="git"]')).toBeVisible()
-  await expect(checkout(page).locator('[data-repository-branch]')).toHaveCount(1)
-  await expect(checkout(page).locator('[data-repository-changed]')).toHaveCount(1)
-  // a repository is never offered to be made again
-  await expect(checkout(page).locator('[data-action="init-repository"]')).toHaveCount(0)
-})
-
-test('a folder that is no repository says so and offers to become one', async ({ page }) => {
-  // The fixture is in a repository: the server's answers are stood in for, and nothing is written.
-  const root = '/work/shop'
-  const made = {
-    root,
-    display: root,
-    git: { top: root, within: '', branch: 'main', changed: 1, worktrees: [] },
-  }
-  let asked: unknown
-  let initialized = false
-  await page.route('**/api/project/repository', async (route) => {
-    if (route.request().method() === 'POST') {
-      asked = route.request().postDataJSON()
-      initialized = true
-      await route.fulfill({ json: { ok: true, ignored: true, repository: made } })
-      return
-    }
-    await route.fulfill({
-      json: initialized ? made : { root, display: root, git: null, absent: 'not-a-repository' },
-    })
-  })
-
-  await openSchema(page)
-  // the folder is called by its own name; the overview says it is no repository, and offers one
-  await expect(folderCrumb(page).locator('[data-folder-name]')).toHaveText('shop')
-  await home(page).click()
-  await expect(checkout(page).locator('[data-repository-absent="not-a-repository"]')).toBeVisible()
-  await checkout(page).locator('[data-action="init-repository"]').click()
-  await expect.poll(() => asked).toEqual({ action: 'init' })
-
-  // the folder reads as a repository at once: a branch with no commit yet
-  await expect(checkout(page).locator('[data-repository-branch]')).toHaveText('main')
-  await expect(checkout(page)).toContainText('no commit yet')
-  await expect(checkout(page).locator('[data-repository-changed]')).toHaveText('1 uncommitted file')
-  await expect(checkout(page).locator('[data-action="init-repository"]')).toHaveCount(0)
+  await expect(folderSection(page).locator('[data-action="copy-path"]')).toHaveCount(1)
+  await expect(folderSection(page).locator('[data-action="reveal-folder"]')).toHaveCount(1)
+  await expect(folderSection(page).locator('[data-action="open-folder"]')).toHaveCount(1)
 })
 
 test('another folder is opened from the selector: the Studio reads its Domains from then on', async ({
@@ -107,7 +67,7 @@ test('another folder is opened from the selector: the Studio reads its Domains f
     ((await (await request.get('/api/project/domains')).json()) as { id: string }[])
       .map((domain) => domain.id)
       .sort()
-  const here: string = (await (await request.get('/api/project/repository')).json()).root
+  const here: string = (await (await request.get('/api/project/folder')).json()).root
   expect(await domainIds()).toEqual([FIXTURE_ID, PEER_ID].sort())
   const stateOf = async () => (await request.get('/api/project/state')).json()
   const { project: left } = await stateOf()
@@ -137,8 +97,8 @@ test('another folder is opened from the selector: the Studio reads its Domains f
     await expect.poll(domainIds).toEqual([PEER_ID])
     await expect(home(page)).toHaveAttribute('aria-current', 'page')
     await folderCrumb(page).click()
-    await expect(folder(page).locator('[data-repository-root]')).toHaveAttribute(
-      'data-repository-root',
+    await expect(folder(page).locator('[data-folder-root]')).toHaveAttribute(
+      'data-folder-root',
       `${here}/peer`,
     )
     // the folder left leads the recent ones
@@ -159,8 +119,8 @@ test('another folder is opened from the selector: the Studio reads its Domains f
     await expect.poll(domainIds).toEqual([FIXTURE_ID, PEER_ID].sort())
     await expect(folder(page)).toHaveCount(0)
     await folderCrumb(page).click()
-    await expect(folder(page).locator('[data-repository-root]')).toHaveAttribute(
-      'data-repository-root',
+    await expect(folder(page).locator('[data-folder-root]')).toHaveAttribute(
+      'data-folder-root',
       here,
     )
     await expect(folder(page).locator(`[data-recent-folder="${here}/peer"]`)).toHaveCount(1)

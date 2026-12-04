@@ -1,7 +1,7 @@
 /**
  * The level breadcrumb: where the Studio reads, one meaning per element. Home opens the Project
  * overview, which names no Domain. The folder crumb names the Project and switches it
- * (`repository/crumbs.tsx`). The Domain crumb switches Domain, read at
+ * (`folder/crumbs.tsx`). The Domain crumb switches Domain, read at
  * the same level (at the Data level, on its Datasets page). A Publication's crumb names its origin
  * and version, read-only. Whether a Domain's code or its data is read is the Domain tabs'
  * (`domain-tabs.tsx`).
@@ -20,23 +20,23 @@ import { DomainInstalledChip } from '@/components/instance-domains'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DomainPackageUpdates } from '@/components/updates-badge'
 import { projectQueryOptions } from '@/lib/domain-queries'
-import { useRepository } from '@/lib/hooks'
+import { useFolder } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
 import { DomainIcon, useDomainIcon } from '../domain-icon'
+import { FolderCrumb, HomeButton } from '../folder/crumbs'
+import { tabTitle } from '../folder/words'
 import { useProjectView } from '../project/store'
 import { domainName } from '../project/words'
-import { FolderCrumb, HomeButton } from '../repository/crumbs'
-import { tabTitle } from '../repository/words'
 import { type Crowding, FOLDER_CRUMB } from './fold'
 import { PublicationCrumb } from './publication-crumb'
 
 const TRIGGER =
-  'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-[13px] transition-colors hover:bg-accent'
+  'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-body transition-colors hover:bg-accent'
 const OPTION =
-  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] hover:bg-accent'
+  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-body hover:bg-accent'
 
 export function LevelBreadcrumb({
   domains,
@@ -57,12 +57,12 @@ export function LevelBreadcrumb({
   const domain = atProject ? undefined : domains.find((candidate) => candidate.id === domainId)
   // A Publication is no Domain of the Project: it has no installs, threads or updates.
   const publication = atProject || !domainId ? undefined : publicationOf(domainId)
-  const { data: repository } = useRepository()
+  const { data: folder } = useFolder()
   // the tab says what is read and in which Project: several Studios are told apart by it
   const reading = publication ? `${publication.origin} ${publication.version}` : domain?.origin
   useEffect(() => {
-    document.title = tabTitle(repository, reading)
-  }, [repository, reading])
+    document.title = tabTitle(folder, reading)
+  }, [folder, reading])
   return (
     <nav
       aria-label="Level"
@@ -77,9 +77,9 @@ export function LevelBreadcrumb({
           openProject()
         }}
       />
-      {repository && (
+      {folder && (
         <FolderCrumb
-          repository={repository}
+          folder={folder}
           home={home && atProject}
           className={atProject ? undefined : FOLDER_CRUMB[crowding]}
         />

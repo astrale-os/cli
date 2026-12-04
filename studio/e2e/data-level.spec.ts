@@ -134,7 +134,7 @@ test('read as an identity, what it cannot read dims, and a Node says its verdict
   // Ann reads the ticket she raised, not Bob's
   const login = sceneBox(page, 'core.node.login')
   await expect(login).toHaveAttribute('data-muted', 'true')
-  await expect(login).toContainText("can't read")
+  await expect(login).toContainText('can’t read')
   const printer = sceneBox(page, 'core.node.printer')
   await expect(printer).not.toHaveAttribute('data-muted', 'true')
   await expect(printer).toContainText('can read')

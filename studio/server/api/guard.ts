@@ -87,11 +87,11 @@ const refuse = (reason: string): Response =>
 /** Why `req` is refused, as the response to send; nothing when it may be answered. */
 export function refusal(req: Request, audience: Audience): Response | undefined {
   const host = (req.headers.get('host') ?? new URL(req.url).host).toLowerCase()
-  if (!audience.hosts.has(host)) return refuse(`the host ${host || '(none)'} is not this Studio's`)
+  if (!audience.hosts.has(host)) return refuse(`the host ${host || '(none)'} is not this Studio’s`)
 
   const origin = req.headers.get('origin')
   if (origin !== null && !audience.origins.has(origin))
-    return refuse(`the origin ${origin} is not this Studio's`)
+    return refuse(`the origin ${origin} is not this Studio’s`)
 
   const site = req.headers.get('sec-fetch-site')
   if (site === null || site === 'same-origin' || site === 'none') return undefined

@@ -240,12 +240,12 @@ function pairSentence(
     const of = object === undefined ? '' : ` of ${object}`
     if (outcome === 'allowed') return `${policy} holds${of}.`
     if (outcome === 'refused') return `${policy} does not hold${of}.`
-    return `Can't tell whether ${policy} holds${of}.`
+    return `Can’t tell whether ${policy} holds${of}.`
   }
   const on = object === undefined ? '' : ` on ${object}`
   if (outcome === 'allowed') return `${policy} admits ${who}${on}.`
   if (outcome === 'refused') return `${policy} does not admit ${who}${on}.`
-  return `Can't tell whether ${policy} admits ${who}${on}.`
+  return `Can’t tell whether ${policy} admits ${who}${on}.`
 }
 
 /**

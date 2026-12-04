@@ -76,8 +76,6 @@ export type StudioEvent =
   | { type: 'project-domains'; domains: string[] }
   /** The Project read holds a new answer: `GET /api/project` says what. */
   | { type: 'project' }
-  /** The Project's repository reads otherwise: `GET /api/project/repository` says how. */
-  | { type: 'repository' }
   /** The Studio now reads another folder: nothing a page shows belongs to it any more. */
   | { type: 'folder'; root: string }
 

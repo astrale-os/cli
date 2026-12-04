@@ -125,7 +125,7 @@ export function PanelOpener({ label, onOpen }: { label: string; onOpen: () => vo
     <button
       type="button"
       onClick={onOpen}
-      className="absolute right-3 top-14 z-10 inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border bg-card px-2.5 text-[13px] text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      className="absolute right-3 top-14 z-10 inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border bg-card px-2.5 text-body text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
     >
       <PanelRight className="h-4 w-4" />
       {label}

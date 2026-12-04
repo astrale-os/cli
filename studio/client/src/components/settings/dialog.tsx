@@ -138,7 +138,7 @@ export function SettingsDialog() {
               className="overflow-hidden data-[state=open]:animate-in data-[state=closed]:hidden"
             >
               <div ref={detailsStartRef} className="space-y-5 border-t border-border/70 pt-5">
-                <p className="px-1 text-[12px] text-muted-foreground">
+                <p className="px-1 text-label text-muted-foreground">
                   For every Project on this machine, saved under ~/.astrale/studio.
                 </p>
                 <SettingsFields
@@ -146,12 +146,12 @@ export function SettingsDialog() {
                   onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))}
                 />
                 <div className="space-y-2">
-                  <label className="flex items-center gap-3 px-1 text-[12px] text-muted-foreground">
+                  <label className="flex items-center gap-3 px-1 text-label text-muted-foreground">
                     <span>Environment domain</span>
                     <select
                       value={envDomainId ?? ''}
                       onChange={(event) => setEnvDomainId(event.target.value || undefined)}
-                      className="ml-auto max-w-64 rounded-md border bg-card px-2 py-1 text-[12px] text-foreground outline-none focus:border-primary"
+                      className="ml-auto max-w-64 rounded-md border bg-card px-2 py-1 text-label text-foreground outline-none focus:border-primary"
                     >
                       {domains.map((domain) => (
                         <option key={domain.id} value={domain.id}>
@@ -176,7 +176,7 @@ export function SettingsDialog() {
             <CollapsibleTrigger asChild>
               <button
                 type="button"
-                className="group/details inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group/details inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-label text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <ChevronRight className="h-3.5 w-3.5 transition-transform group-data-[state=open]/details:rotate-90" />
                 Details
@@ -213,7 +213,7 @@ function HelpSettings() {
       <div className="divide-y rounded-lg border bg-card">
         <SettingRow
           label="Studio tour"
-          description={`${TOUR_STEPS.length} short steps through the Studio and Astrale's building blocks.`}
+          description={`${TOUR_STEPS.length} short steps through the Studio and Astrale’s building blocks.`}
         >
           <Button
             variant="outline"

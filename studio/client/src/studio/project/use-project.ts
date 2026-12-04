@@ -9,7 +9,7 @@ import {
   useInstanceDomains,
   useInstances,
   useLiveInstanceName,
-  useRepository,
+  useFolder,
   useProjectDomains,
 } from '@/lib/hooks'
 
@@ -49,8 +49,8 @@ export interface LiveInstance {
 
 /** The instance the Project is read Live on, and what is installed there. */
 export function useLiveInstance(): LiveInstance {
-  const { data: repository } = useRepository()
-  const root = repository?.root
+  const { data: folder } = useFolder()
+  const root = folder?.root
   const name = useLiveInstanceName()
   const { data: instances } = useInstances()
   const query = useInstanceDomains(name)

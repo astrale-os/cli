@@ -67,7 +67,7 @@ export function IdentityPicker({
       data-testid="data-identity"
       {...(setAside ? { 'data-set-aside': '' } : {})}
       style={bottom === undefined ? undefined : { bottom }}
-      className="pointer-events-auto absolute bottom-3 left-3 z-10 w-[min(26rem,calc(100%-1.5rem))] rounded-lg border bg-card/95 px-3 py-2.5 text-[13px] shadow-sm backdrop-blur"
+      className="pointer-events-auto absolute bottom-3 left-3 z-10 w-[min(26rem,calc(100%-1.5rem))] rounded-lg border bg-card/95 px-3 py-2.5 text-body shadow-sm backdrop-blur"
     >
       <div className="flex items-center gap-2">
         <span className="text-muted-foreground">Read as</span>
@@ -100,7 +100,7 @@ export function IdentityPicker({
                   setOpen(false)
                   onPick(choice.id)
                 }}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-body hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
               >
                 <Check
                   className={cn(
@@ -116,7 +116,7 @@ export function IdentityPicker({
                     <span className="truncate">{choice.label}</span>
                   </span>
                   {choice.detail && (
-                    <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                    <span className="block truncate font-mono text-meta text-muted-foreground">
                       {choice.detail}
                     </span>
                   )}
@@ -126,12 +126,12 @@ export function IdentityPicker({
           </PopoverContent>
         </Popover>
         {reads && reads.pending > 0 ? (
-          <span className="ml-auto inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
+          <span className="ml-auto inline-flex items-center gap-1.5 text-label text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             Deciding {decided} of {reads.total.total} Nodes
           </span>
         ) : reads ? (
-          <span className="ml-auto text-[12px] tabular-nums text-muted-foreground">
+          <span className="ml-auto text-label tabular-nums text-muted-foreground">
             reads {reads.total.allowed} of {reads.total.total} Nodes
           </span>
         ) : null}
@@ -139,7 +139,7 @@ export function IdentityPicker({
       {setAside && (
         <p
           data-identity-set-aside=""
-          className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground"
+          className="mt-1.5 text-label leading-relaxed text-muted-foreground"
         >
           Set aside while {setAside} is selected
         </p>
@@ -153,7 +153,7 @@ export function IdentityPicker({
                 type="button"
                 data-class={each.target}
                 onClick={() => onSelectClass(each.target)}
-                className="flex w-full items-baseline gap-2 rounded-sm text-left text-[12px] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="flex w-full items-baseline gap-2 rounded-sm text-left text-label transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               >
                 <span className="flex min-w-0 flex-1 items-center gap-1.5 self-center">
                   {model.classByTarget.get(each.target) && (

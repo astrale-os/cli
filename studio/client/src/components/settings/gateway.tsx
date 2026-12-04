@@ -20,7 +20,7 @@ const AUTH_MODES: { mode: GatewayAuthMode; label: string }[] = [
 ]
 
 const FIELD =
-  'w-full rounded-md border bg-card px-2 py-1 font-mono text-[12px] outline-none placeholder:text-muted-foreground focus:border-primary'
+  'w-full rounded-md border bg-card px-2 py-1 font-mono text-label outline-none placeholder:text-muted-foreground focus:border-primary'
 
 /** The reason an enabled gateway draft cannot be saved, or null when it can. */
 export function validateGatewayDraft(
@@ -50,7 +50,7 @@ function GatewayHeading({ status, help = false }: { status: string; help?: boole
       {help && (
         <SettingsHint text="Route the local Claude Code harness through a custom Anthropic-compatible endpoint (e.g. an Astrale ai-gateway model node) instead of its built-in auth. The URL + token are set as ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN on the spawned `claude` child ONLY — never your shell or a `claude` you run outside the studio." />
       )}
-      <span className="ml-auto text-[10px] text-muted-foreground">{status}</span>
+      <span className="ml-auto text-meta text-muted-foreground">{status}</span>
     </div>
   )
 }
@@ -70,7 +70,7 @@ function GatewayTextField({
 }) {
   return (
     <div className="space-y-1">
-      <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+      <span className="flex items-center gap-1.5 text-label text-muted-foreground">
         {label}
         <SettingsHint text={hint} />
       </span>
@@ -144,7 +144,7 @@ export function HarnessGatewaySettings({ harness }: { harness?: HarnessStatus })
     return (
       <div>
         <GatewayHeading status="not applicable" />
-        <div className="rounded-lg border bg-card px-3 py-2.5 text-[12px] leading-relaxed text-muted-foreground">
+        <div className="rounded-lg border bg-card px-3 py-2.5 text-label leading-relaxed text-muted-foreground">
           {harness.id === 'codex'
             ? 'Codex uses its own local login. The Astrale gateway currently exposes Chat Completions and Anthropic Messages, while Codex custom providers require the Responses API.'
             : `${harness.label} does not expose a Studio model-gateway adapter.`}
@@ -163,7 +163,7 @@ export function HarnessGatewaySettings({ harness }: { harness?: HarnessStatus })
         help
       />
       <div className="space-y-2.5 rounded-lg border bg-card px-3 py-2.5">
-        <label className="flex cursor-pointer items-center gap-2 text-[13px]">
+        <label className="flex cursor-pointer items-center gap-2 text-body">
           <input
             type="checkbox"
             checked={enabled}
@@ -177,7 +177,7 @@ export function HarnessGatewaySettings({ harness }: { harness?: HarnessStatus })
           <div className="space-y-2.5 border-t pt-2.5">
             <GatewayTextField
               label="Base URL"
-              hint="ANTHROPIC_BASE_URL. Claude Code POSTs to `${baseUrl}/v1/messages`. For an Astrale model node: https://<gateway-host>/v1/models/<modelNodeId>. The token audience is derived from this URL's origin."
+              hint="ANTHROPIC_BASE_URL. Claude Code POSTs to `${baseUrl}/v1/messages`. For an Astrale model node: https://<gateway-host>/v1/models/<modelNodeId>. The token audience is derived from this URL’s origin."
               value={baseUrl}
               onChange={setBaseUrl}
               placeholder="https://ai-gateway.astrale.ai/v1/models/<modelNodeId>"
@@ -190,7 +190,7 @@ export function HarnessGatewaySettings({ harness }: { harness?: HarnessStatus })
               placeholder="glm-5.2 (optional)"
             />
             <div className="space-y-1.5">
-              <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+              <span className="flex items-center gap-1.5 text-label text-muted-foreground">
                 Authentication
                 <SettingsHint text="How the harness gets its bearer token. Auto-mint: the studio mints a short-lived delegation token per run via `astrale token` (no secret stored) — best for Astrale gateways. Static token: a bearer you paste." />
               </span>
@@ -207,7 +207,7 @@ export function HarnessGatewaySettings({ harness }: { harness?: HarnessStatus })
                     aria-checked={mode === candidate.mode}
                     onClick={() => setMode(candidate.mode)}
                     className={cn(
-                      'rounded px-1.5 py-1 text-center text-[11px] font-medium transition-colors',
+                      'rounded px-1.5 py-1 text-center text-meta font-medium transition-colors',
                       mode === candidate.mode
                         ? 'bg-card text-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground',
@@ -228,7 +228,7 @@ export function HarnessGatewaySettings({ harness }: { harness?: HarnessStatus })
                     autoComplete="off"
                     className={FIELD}
                   />
-                  <p className="text-[10px] leading-relaxed text-muted-foreground">
+                  <p className="text-meta leading-relaxed text-muted-foreground">
                     A fresh delegation token is minted per run (no secret stored). You must be
                     signed in to the instance and have USE on the model node.
                   </p>
@@ -260,7 +260,7 @@ export function HarnessGatewaySettings({ harness }: { harness?: HarnessStatus })
                       )}
                     </button>
                   </div>
-                  <p className="text-[10px] leading-relaxed text-muted-foreground">
+                  <p className="text-meta leading-relaxed text-muted-foreground">
                     Stored locally under ~/.astrale/studio. It will stop working when the token
                     expires.
                   </p>
@@ -297,7 +297,7 @@ export function HarnessGatewaySettings({ harness }: { harness?: HarnessStatus })
             </Button>
           )}
         </div>
-        {validationError && <p className="text-[11px] text-destructive">{validationError}</p>}
+        {validationError && <p className="text-meta text-destructive">{validationError}</p>}
       </div>
     </div>
   )

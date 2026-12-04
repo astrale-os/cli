@@ -439,7 +439,7 @@ read through **lenses**, a dataset through the Data level's **tabs**; a digit pi
 
 | Data tab | Question it answers |
 | --- | --- |
-| **Query** `1` | What the dataset holds, asked a part at a time |
+| **Query** `1` | What the instance holds, through the Domain’s Queries |
 | **Access** `2` | Who may read and do what, and by which rule |
 | **Scenarios** `3` | What is expected to stay allowed or refused |
 
@@ -452,25 +452,22 @@ The header's top-left says where the Studio reads, one meaning per element:
 
 - **Home**, the Astrale symbol, opens the Project overview; it is lit when that is what is on
   screen.
-- **The folder** crumb names the repository read (a linked worktree by its repository, a folder
-  that is no repository by its own name), quietly, since it rarely changes. Opened, a menu as an
-  editor's: the folder by its name and path, with **copy** and **reveal** in the file manager;
-  **Open Folder…**, which asks through the system's own folder dialog (macOS; `zenity` on Linux)
-  and, where the machine offers none, takes a typed path; and **Recent**, the folders read lately
-  on this machine, each one click away.
-- **The checkout** crumb wears the git mark (lit in a repository, dotted when something is
-  uncommitted, struck through where there is none) and says what is checked out. Opened: its
-  branch against its upstream, what is uncommitted, and the repository's working trees, each one a
-  folder to switch to. A folder that is no repository offers **Initialize a repository**: `git
-  init` there and a `.gitignore` line for the Studio's cache; nothing is committed.
+- **The folder** crumb names the Project by its folder's name, quietly, since it rarely changes.
+  Opened, a menu as an editor's: the folder by its name and path, with **copy** and **reveal** in
+  the file manager; **Open Folder…**, which asks through the system's own folder dialog (macOS;
+  `zenity` on Linux) and, where the machine offers none, takes a typed path; and **Recent**, the
+  folders read lately on this machine, each one click away.
 - **The Domain** crumb switches Domain.
 
-The browser tab says what is read, in which checkout, of which repository (`issues.astrale.ai ·
-main — shop`), so several Studios open on the working trees of one repository are told apart.
+The browser tab says what is read, then the Project (`issues.astrale.ai — shop`), so several
+Studios open at once are told apart.
 
-**Opening another folder** (chosen under the folder crumb, or another working tree under the checkout crumb)
-points the running Studio at that folder: its Domains replace the ones read, the watcher follows,
-and the page starts again from its Project level. A Domain both folders hold stays as it is. It
+The Studio shows the folder as it is and takes no position on git: no branch, no working trees,
+nothing uncommitted. Git is the agents' to manage; what they merge is read like any other change.
+
+**Opening another folder** (chosen under the folder crumb) points the running Studio at that
+folder: its Domains replace the ones read, the watcher follows, and the page starts again from its
+Project level. A Domain both folders hold stays as it is. It
 is refused, with nothing changed, for a path that holds no Domain, and while an agent turn or a
 Publish is running in the folder being left. The Studio's own state is kept per folder, so each
 one comes back as it was left. The dialog and the file manager open on the machine the server
@@ -522,7 +519,7 @@ more only where the reader asks:
   a Domain's name or a count, and the state in a word or two (`7 Domains · registry unreachable`).
   Opened, a row says its sentence, what ends it, the command to copy, the reason and code the
   registry or the platform gave, **Read again**, and each Domain it concerns, selected on the map
-  at a click. The registry and the folder's working trees are folded until opened.
+  at a click. The registry is folded until opened.
 
 Every fact read from the registry keeps its own state: one that cannot be read is marked, and
 nothing else is blanked.
@@ -556,9 +553,8 @@ A Project that declares no Environment has nothing to publish, and the platform 
 of it: its card reads `publishes to: no Environment`, its Changes section says so, and it is not
 listed among what asks for action.
 
-The Project page opens on its **Folder**: its path, the branch checked out against its upstream, and
-what is uncommitted. The commit is the branch's title; the repository's working trees are folded
-under their count.
+The Project page opens on its **Folder**: its path, to copy or show in the file manager, and
+another folder to open.
 
 **Domain level**, one Domain's Schema:
 
@@ -916,7 +912,7 @@ client/src/
 
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
 introspection results), `dependencies.ts` (a Domain's dependency state and its installs), `project.ts` (persisted and Project state), `agent.ts` (the agent
-protocol), `runtime.ts` (runtime configuration, events), `repository.ts` (the Project's folder and its git repository), `versions.ts` (the Project level:
+protocol), `runtime.ts` (runtime configuration, events), `folder.ts` (the Project's folder), `versions.ts` (the Project level:
 Publications, change reports, compatibility, Publish, registry read limits), `scenarios.ts` and
 `launch.ts` (the embedding contract: token, events, exit status, bootstrap and session).
 Contracts never import server or client code.

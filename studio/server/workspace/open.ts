@@ -14,7 +14,7 @@ import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
-import type { ProjectOpen } from '../../shared/contracts/repository'
+import type { ProjectOpen } from '../../shared/contracts/folder'
 import type { DomainHandle } from '../domain/registry'
 
 import { commandLine, needsInstall, NEEDS_INSTALL_WORDS } from '../../shared/contracts/dependencies'

@@ -14,10 +14,9 @@ import { readProjectUiState, updateProjectUiState } from '../state/project-ui'
 import { storedSettings, updateStudioSettings } from '../state/settings'
 import { buildCatalog } from '../workspace/catalog'
 import { createDomain } from '../workspace/create'
-import { pickFolder, recentFolders, revealFolder } from '../workspace/folders'
+import { folderOf, pickFolder, recentFolders, revealFolder } from '../workspace/folders'
 import { installDomains, installer } from '../workspace/install'
 import { openWorkspace } from '../workspace/open'
-import { initRepository, repository } from '../workspace/repository'
 import { workspaceRoot } from '../workspace/root'
 import { getStudioRuntime } from '../workspace/runtime'
 import { versions } from '../workspace/versions/service'
@@ -128,19 +127,7 @@ export async function handleProjectRoute(
     return json({ refreshed: domains.length })
   }
 
-  if (path === '/api/project/repository') {
-    if (req.method === 'GET') return json(await repository().read(workspaceRoot()))
-    if (req.method === 'POST') {
-      const body = await readJsonRecord(req)
-      if (body.action !== 'init') return badRequest('unknown repository action')
-      const result = await initRepository(workspaceRoot())
-      // every Domain's standing reads git: the Project is read again
-      if (result.ok)
-        notify({ type: 'project-domains', domains: allDomains().map((domain) => domain.id) })
-      return json(result)
-    }
-  }
-
+  if (path === '/api/project/folder' && req.method === 'GET') return json(folderOf(workspaceRoot()))
   if (path === '/api/project/recent' && req.method === 'GET')
     return json(recentFolders(workspaceRoot()))
   // the system's own folder dialog, on this machine: it answers when the reader has chosen

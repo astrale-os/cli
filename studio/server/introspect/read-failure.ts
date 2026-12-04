@@ -58,17 +58,17 @@ export function decodeIslandFailure(value: unknown): IslandFailure {
 function dependencySentence(state: DependencyState): string {
   switch (state.status) {
     case 'missing':
-      return "The Domain's dependencies are not installed."
+      return 'The Domain’s dependencies are not installed.'
     case 'stale':
-      return "The Domain's installed dependencies are not the ones its lockfile pins."
+      return 'The Domain’s installed dependencies are not the ones its lockfile pins.'
     case 'install-failed':
-      return "Installing the Domain's dependencies failed."
+      return 'Installing the Domain’s dependencies failed.'
     case 'no-lockfile':
       return state.installed
-        ? "The Domain's installed packages do not provide what it imports, and no lockfile pins them."
-        : "The Domain's dependencies are not installed, and no lockfile pins them."
+        ? 'The Domain’s installed packages do not provide what it imports, and no lockfile pins them.'
+        : 'The Domain’s dependencies are not installed, and no lockfile pins them.'
     case 'ok':
-      return "The Domain's installed packages do not provide what it imports."
+      return 'The Domain’s installed packages do not provide what it imports.'
   }
 }
 

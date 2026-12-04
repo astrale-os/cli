@@ -86,7 +86,7 @@ export function PathList({
   if (path.length === 0) return null
   return (
     <ul
-      className={cn('space-y-0.5 text-[12px] text-foreground/90', className)}
+      className={cn('space-y-0.5 text-label text-foreground/90', className)}
       style={{ '--step-tone': TONE_COLOR[tone] } as CSSProperties}
       {...rest}
     >

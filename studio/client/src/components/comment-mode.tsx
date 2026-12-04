@@ -90,7 +90,7 @@ export function CommentModeOverlay() {
   const ask = askMode
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center">
-      <div className="flex items-center gap-2 rounded-full border border-primary/40 bg-card px-4 py-1.5 text-xs font-medium shadow-[0_8px_24px_-12px_rgb(0_0_0/0.25)]">
+      <div className="flex items-center gap-2 rounded-full border border-primary/40 bg-card px-4 py-1.5 text-label font-medium shadow-[0_8px_24px_-12px_rgb(0_0_0/0.25)]">
         {ask ? (
           <Sparkles className="h-3.5 w-3.5 text-primary" />
         ) : (
@@ -98,7 +98,7 @@ export function CommentModeOverlay() {
         )}
         <span>
           {ask ? 'Ask mode — choose a domain element' : 'Comment mode — choose a domain element'}{' '}
-          <kbd className="ml-1 rounded border bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+          <kbd className="ml-1 rounded border bg-muted px-1 py-0.5 text-meta text-muted-foreground">
             Esc
           </kbd>{' '}
           to exit

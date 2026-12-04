@@ -140,7 +140,7 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
   await expect(summary).toContainText('It declares 2 Classes (2 Node, 0 Edge)')
   await expect(summary).toContainText('Read-only')
   const dependent = page.getByRole('menuitem', { name: /crm\.studio-demo\.astrale\.ai/ })
-  await expect(dependent).toContainText("as payments, on this version's Schema")
+  await expect(dependent).toContainText('as payments, on this version’s Schema')
   await page.keyboard.press('Escape')
 
   // Back walks the places visited: the lens read before, on the same Publication
