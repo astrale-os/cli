@@ -190,6 +190,28 @@ test('a Function with no receiver reads like a method: the Class it works on, it
   await expect(sceneBox(page, 'class.Invoice')).not.toHaveAttribute('data-emphasis', 'lit')
 })
 
+test('a function that answers nothing says so as an empty input does', async ({ page }) => {
+  // no function of the fixture answers nothing: `reconcileInvoice` is stood in for
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      const reconcile = bundle.ir?.functions.reconcileInvoice
+      if (reconcile) Object.assign(reconcile, { output: { mode: 'value', schema: {} } })
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+  await indexRow(page, 'function.reconcileInvoice').click()
+  const returns = inspector(page).locator('[data-method-returns]')
+  await expect(returns).toContainText('Nothing.')
+  await expect(returns.locator('[data-value-mark]')).toHaveCount(0)
+})
+
 /*
  * A function may call a Method of another Domain. Behavior draws that Domain as one box outside
  * the open Domain's functions, the Methods called its rows, and the call at rest. The Method

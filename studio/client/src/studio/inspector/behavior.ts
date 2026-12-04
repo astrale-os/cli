@@ -400,8 +400,12 @@ export interface FunctionBehavior {
   readonly foreign?: { readonly origin: string; readonly domain: string; readonly name: string }
   readonly description?: string
   readonly input: readonly FieldLine[]
-  /** `stream` when it is answered item by item */
-  readonly output: ValueType & { readonly fields: readonly FieldLine[]; readonly stream?: true }
+  /** `stream` when it is answered item by item; `nothing` when no value answers it */
+  readonly output: ValueType & {
+    readonly fields: readonly FieldLine[]
+    readonly stream?: true
+    readonly nothing?: true
+  }
   /** the mutations its handler reaches, by id: the reading does not give their order */
   readonly changes: readonly DefinitionStep[]
   /** what those mutations require before they write, each once */
@@ -909,7 +913,9 @@ function outputOf(bundle: StudioSchemaBundle, callable: IrCallable): FunctionBeh
     ...value,
     ...(output.mode === 'stream'
       ? { type: `Stream of ${inner(value.type)}`, stream: true as const }
-      : {}),
+      : nothing
+        ? { nothing: true as const }
+        : {}),
     fields: fieldsOf(bundle, schema),
   }
 }

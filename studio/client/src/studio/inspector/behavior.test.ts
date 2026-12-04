@@ -1,4 +1,4 @@
-import type { StudioSchemaBundle } from '@shared/contracts/schema'
+import type { IrMethod, StudioSchemaBundle } from '@shared/contracts/schema'
 
 import { describe, expect, test } from 'bun:test'
 
@@ -161,6 +161,18 @@ describe('a function', () => {
     )
     expect(saidByFields({ ...fn.output, stream: true })).toBe(false)
     expect(fn.source).toEqual({ file: 'src/create-invoice.ts', line: 3 })
+  })
+
+  test('one that answers nothing says so as an empty input does', () => {
+    const bundle = ledger()
+    const methods = bundle.ir!.classes.Invoice!.methods as Record<string, IrMethod>
+    methods.cancel = { ...methods.cancel!, output: { mode: 'value', schema: {} } }
+    expect(of(bundle, 'function.Invoice.cancel', 'function').output).toMatchObject({
+      type: 'Nothing',
+      nothing: true,
+    })
+    // a value, even a plain yes or no, is no nothing
+    expect(of(bundle, 'function.Invoice.issue', 'function').output.nothing).toBeUndefined()
   })
 
   test('what it changes, reaches outside and calls', () => {
