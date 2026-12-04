@@ -102,3 +102,49 @@ test('the Project line says each cause in a word or two, by folder or by count',
     }),
   ).toEqual(['issues not installed', 'notes installing…'])
 })
+
+test('a Domain no lockfile pins is installed by the reader’s click, said quietly until it fails', () => {
+  const unlocked = { installRoot: ROOT, command: { cwd: ROOT, argv: ['pnpm', 'install'] } }
+  const UNPINNED: DependencyState = { status: 'no-lockfile', ...unlocked, installed: false }
+  const writes = (status: InstallRun['status'], endedAt?: string): InstallRun => ({
+    ...run(status, endedAt),
+    command: unlocked.command,
+  })
+  const folders = new Map([['notes-adc9f27f', 'notes']])
+  const cause = (view: ReturnType<typeof dependencyView>) =>
+    lineCauses(new Map([['notes-adc9f27f', view]]), folders)
+
+  // a new Domain: nothing installed yet, which is no warning
+  expect(dependencyView(UNPINNED, [])).toEqual({ kind: 'unpinned', state: UNPINNED })
+  expect(cause(dependencyView(UNPINNED, []))).toEqual([
+    { kind: 'unpinned', who: 'notes', state: 'not installed', tone: 'muted' },
+  ])
+
+  // its install runs, and once it succeeded it is under way until the state read after it
+  expect(dependencyView(UNPINNED, [writes('running')]).kind).toBe('installing')
+  const ended = '2026-12-02T10:01:00.000Z'
+  expect(dependencyView(UNPINNED, [writes('succeeded', ended)], Date.parse(ended) - 1).kind).toBe(
+    'installing',
+  )
+  expect(dependencyView(UNPINNED, [writes('succeeded', ended)], Date.parse(ended) + 1).kind).toBe(
+    'unpinned',
+  )
+
+  // one that failed says so, in the warning tone, until the next one
+  const failure = {
+    message: 'pnpm install finished, but no pnpm-lock.yaml pins the Domain yet.',
+    output: '',
+    exitCode: 0,
+    timedOut: false,
+    at: ended,
+  }
+  const failed = dependencyView(UNPINNED, [{ ...writes('failed', ended), failure }])
+  expect(failed).toEqual({ kind: 'unpinned', state: UNPINNED, failure })
+  expect(cause(failed)).toEqual([
+    { kind: 'unpinned', who: 'notes', state: 'install failed', tone: 'warning' },
+  ])
+  // a failure at another root is another Domain's
+  expect(
+    dependencyView(UNPINNED, [{ ...writes('failed', ended), root: '/work/other', failure }]),
+  ).toEqual({ kind: 'unpinned', state: UNPINNED })
+})

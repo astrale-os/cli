@@ -21,6 +21,7 @@ export function State({
   return (
     <span
       {...rest}
+      data-tone={tone}
       className={cn(
         'inline-flex shrink-0 items-center gap-1.5 text-[12px]',
         tone === 'warning' ? 'text-warning' : 'text-muted-foreground',

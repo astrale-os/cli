@@ -178,8 +178,12 @@ export const api = {
   /** The install runs of this Studio: the one under way at each install root, or its last. */
   installRuns: () => get<InstallRun[]>('/api/workspace/install'),
   /** Installs the dependencies of the Domains named, or of every one that needs it. */
-  installDependencies: (domainIds?: readonly string[]) =>
-    post<InstallStart>('/api/workspace/install', domainIds ? { domainIds } : {}),
+  /** `writeLockfile`: the Domains named that no lockfile pins are installed too, writing one. */
+  installDependencies: (domainIds?: readonly string[], writeLockfile = false) =>
+    post<InstallStart>('/api/workspace/install', {
+      ...(domainIds ? { domainIds } : {}),
+      ...(writeLockfile ? { writeLockfile } : {}),
+    }),
   workspaceState: () => get<WorkspaceUiState>('/api/workspace/state'),
   /** `workspace`: the Workspace the page read its state from; another's is refused (409). */
   updateWorkspaceState: (

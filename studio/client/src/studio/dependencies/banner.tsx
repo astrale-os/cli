@@ -10,7 +10,7 @@ import { api, qk } from '@/lib/api'
 import { useDependencyViews } from '@/lib/installs'
 
 import { State } from '../workspace/state'
-import { InstallButton } from './parts'
+import { InstallButton, WritesLockfile } from './parts'
 import { folderName, lineCauses } from './words'
 
 export function InstallBanner() {
@@ -22,9 +22,16 @@ export function InstallBanner() {
   )
   const causes = lineCauses(views, folders)
   if (causes.length === 0) return null
-  const kinds = [...views.values()].map((view) => view.kind)
-  const installable = kinds.filter((kind) => kind === 'install' || kind === 'failed').length
-  const installing = kinds.includes('installing')
+  const all = [...views.entries()]
+  const installable = all.filter(
+    ([, view]) => view.kind === 'install' || view.kind === 'failed' || view.kind === 'unpinned',
+  )
+  // those no lockfile pins are installed only when named, their lockfile written by this click
+  const unpinned = installable.some(([, view]) => view.kind === 'unpinned')
+  const retry = installable.some(
+    ([, view]) => view.kind === 'failed' || (view.kind === 'unpinned' && view.failure),
+  )
+  const installing = all.some(([, view]) => view.kind === 'installing')
   return (
     <div
       role="status"
@@ -45,19 +52,19 @@ export function InstallBanner() {
             className="flex min-w-0 items-center gap-1.5"
           >
             <span className="truncate font-medium">{cause.who}</span>
-            <State tone={cause.kind === 'installing' ? 'muted' : 'warning'}>{cause.state}</State>
+            <State tone={cause.tone}>{cause.state}</State>
           </li>
         ))}
       </ul>
-      {installable > 0 && (
+      {unpinned && <WritesLockfile className="shrink-0" />}
+      {installable.length > 0 && (
         <InstallButton
-          domainIds={undefined}
+          domainIds={unpinned ? installable.map(([id]) => id) : undefined}
           running={false}
+          writeLockfile={unpinned}
           size="xs"
           variant="outline"
-          label={
-            installable === 1 ? (kinds.includes('failed') ? 'Try again' : 'Install') : 'Install all'
-          }
+          label={installable.length === 1 ? (retry ? 'Try again' : 'Install') : 'Install all'}
           className="shrink-0"
         />
       )}

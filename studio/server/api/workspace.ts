@@ -58,7 +58,8 @@ export async function handleWorkspaceRoute(
   }
 
   // Install the dependencies of the Domains named (every one that needs it when none are): the
-  // runs start or are joined here and stream over the events; this answers at once.
+  // runs start or are joined here and stream over the events; this answers at once. Only Domains
+  // named with `writeLockfile` are installed without a lockfile, writing one.
   if (path === '/api/workspace/install') {
     if (req.method === 'GET') return json(installer.runs())
     if (req.method === 'POST') {
@@ -69,7 +70,14 @@ export async function handleWorkspaceRoute(
         !(Array.isArray(named) && named.every((id) => typeof id === 'string'))
       )
         return badRequest('domainIds is a list of Domain ids')
-      return json(installDomains(named as string[] | undefined))
+      const writeLockfile = body.writeLockfile
+      if (writeLockfile !== undefined && typeof writeLockfile !== 'boolean')
+        return badRequest('writeLockfile is true or false')
+      if (writeLockfile === true && named === undefined)
+        return badRequest('writeLockfile installs only the Domains it names')
+      return json(
+        installDomains(named as string[] | undefined, { writeLockfile: writeLockfile === true }),
+      )
     }
     return badRequest('GET or POST')
   }

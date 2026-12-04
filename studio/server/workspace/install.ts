@@ -2,9 +2,10 @@
  * The Studio's installs, and the Domains they bring back.
  *
  * `installDomains` asks for the install of some Domains: it groups them by install root, starts
- * one run per root (or joins the one under way), and says why it left the others. When a run ends
- * its Domains are read again; when it fails, every Domain it installs reads `install-failed`
- * until the next run there.
+ * one run per root (or joins the one under way), and says why it left the others. A Domain no
+ * lockfile pins is installed only when the reader names it and asks for the lockfile that install
+ * writes: never on the Studio's own. When a run ends its Domains are read again; when it fails,
+ * every Domain it installs reads `install-failed` until the next run there.
  *
  * `watchDependencies` notices an install made outside the Studio (`pnpm install` in a terminal,
  * a branch switch): each few seconds it compares what each Domain's install looks like on disk,
@@ -22,6 +23,7 @@ import {
 } from '../domain/dependencies'
 import {
   createInstaller,
+  installLeftUnpinned,
   installStillDiffers,
   type Installer,
   type InstallerHooks,
@@ -79,13 +81,24 @@ export const studioInstallHooks: InstallerHooks = {
   },
   async ended(run, failure) {
     const ids = new Set([...run.domainIds, ...domainsAt(run.root)])
-    const differs = [...ids].some((id) => {
+    const stateOf = (id: string) => {
       const handle = getDomain(id)
-      if (!handle) return false
-      const state = dependencyState(handle.root)
-      return needsInstall(state) && state.installRoot === run.root
+      const state = handle ? dependencyState(handle.root) : undefined
+      return state?.installRoot === run.root ? state : undefined
+    }
+    const differs = [...ids].some((id) => {
+      const state = stateOf(id)
+      return state !== undefined && needsInstall(state)
     })
-    const standing = failure ?? (differs ? installStillDiffers(run.output.join('\n')) : null)
+    // a Domain installed to write its lockfile that still has none pinning it
+    const unpinned = run.domainIds.some((id) => {
+      const state = stateOf(id)
+      return state?.status === 'no-lockfile' && !state.installed
+    })
+    const output = run.output.join('\n')
+    const standing =
+      failure ??
+      (differs ? installStillDiffers(output) : unpinned ? installLeftUnpinned(output) : null)
     if (standing) recordInstallFailure(run.root, standing)
     readAgain(ids)
     return standing
@@ -96,10 +109,14 @@ export const installer: Installer = createInstaller(studioInstallHooks)
 
 /**
  * Install the dependencies of `domainIds` (every Domain that needs it when none are named): one
- * run per install root. A Domain whose state needs no install, or that Studio may not install
- * for, is skipped with why.
+ * run per install root. A Domain no lockfile pins is installed only when it is named and
+ * `writeLockfile` is set: the install writes its lockfile, which every later one is frozen to.
+ * A Domain whose state needs no install, or that Studio may not install for, is skipped with why.
  */
-export function installDomains(domainIds?: readonly string[]): InstallStart {
+export function installDomains(
+  domainIds?: readonly string[],
+  { writeLockfile = false }: { writeLockfile?: boolean } = {},
+): InstallStart {
   const ids = domainIds ?? allDomains().map((handle) => handle.id)
   const skipped: { domainId: string; reason: string }[] = []
   const byRoot = new Map<string, { state: DependencyState; ids: string[] }>()
@@ -110,13 +127,18 @@ export function installDomains(domainIds?: readonly string[]): InstallStart {
       continue
     }
     const state = dependencyState(handle.root)
-    if (!needsInstall(state)) {
+    const writes = writeLockfile && domainIds !== undefined && state.status === 'no-lockfile'
+    if (!needsInstall(state) && !writes) {
       if (domainIds) skipped.push({ domainId: id, reason: skipReason(state) })
       continue
     }
     const group = byRoot.get(state.installRoot)
-    if (group) group.ids.push(id)
-    else byRoot.set(state.installRoot, { state, ids: [id] })
+    if (!group) byRoot.set(state.installRoot, { state, ids: [id] })
+    else {
+      group.ids.push(id)
+      // a root that installs a Domain no lockfile pins yet runs the install that writes it
+      if (writes) group.state = state
+    }
   }
   const runs = [...byRoot.values()].map(({ state, ids: group }) =>
     installer.install(state.command, group),
@@ -126,7 +148,7 @@ export function installDomains(domainIds?: readonly string[]): InstallStart {
 
 function skipReason(state: DependencyState): string {
   if (state.status === 'no-lockfile') {
-    return 'No pnpm-lock.yaml pins its dependencies, and Studio installs only from a lockfile.'
+    return 'No pnpm-lock.yaml pins its dependencies: Studio installs them only when asked to write one.'
   }
   return 'Its dependencies are installed as its lockfile pins.'
 }

@@ -22,7 +22,7 @@ import {
   type WorkspaceUiState,
 } from '@shared/contracts/workspace'
 
-export type { Locator, Page }
+export type { APIRequestContext, Locator, Page }
 export { expect }
 
 const DEFAULT_WORKSPACE_UI: WorkspaceUiState = {

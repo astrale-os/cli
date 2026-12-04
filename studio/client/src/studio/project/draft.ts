@@ -11,7 +11,7 @@
 
 import type { PublicationChange } from '@shared/contracts/versions'
 
-import { commandLine, NEEDS_INSTALL_WORDS, needsInstall } from '@shared/contracts/dependencies'
+import { NEEDS_INSTALL_WORDS, needsInstall } from '@shared/contracts/dependencies'
 
 import type { SceneBadge, SceneTone } from '../scene/types'
 import type { DomainFacts } from '../workspace/facts'
@@ -298,10 +298,11 @@ export function dependencyBadge(domain: DomainFacts): SceneBadge | undefined {
       title: `Its dependencies are ${NEEDS_INSTALL_WORDS[state.status]}: ${unread}`,
       dot: true,
     }
+  // nothing installed yet, as in a new Domain: its Install writes the lockfile
   return {
-    label: 'no lockfile',
-    tone: 'warning',
-    title: `Its dependencies are not installed, and no lockfile pins them: ${commandLine(state.command)}`,
+    label: 'install needed',
+    tone: 'muted',
+    title: `Its dependencies are not installed: ${unread}`,
     dot: true,
   }
 }
