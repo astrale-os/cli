@@ -46,22 +46,22 @@ import { cn } from '@/lib/utils'
 import type { Pins } from '../canvas/pins'
 import type { Scene, SceneEntry, SceneGroup } from '../scene/types'
 
+import { countFigure } from '../canvas/metrics'
 import { TOOLBAR_CLEARANCE } from '../canvas/palette'
 import { SceneCanvas } from '../canvas/scene-canvas'
-import { titleOf } from '../data/ask/question'
-import { counted, countedScene } from '../data/ask/scenes'
-import { isA, queryShape } from '../data/ask/shape'
+import { countedScene } from '../data/ask/scenes'
+import { isA } from '../data/ask/shape'
 import { datasetModel, nodeId } from '../data/model'
 import { DataPanel } from '../data/panel'
 import { projectData, regionsAtRest } from '../data/project'
 import { IndexRail } from '../index-rail/index-rail'
 import { Page } from '../inspector/parts'
-import { projectStructure } from '../lenses/structure'
+import { classTarget, projectStructure } from '../lenses/structure'
 import { PanelShell } from '../panel-shell'
 import { arrange } from '../scene/arrange'
 import { StateChip } from '../state-chip'
 import { instanceState, NOT_ON_INSTANCE } from '../states'
-import { type LiveQueries, liveQueriesOf } from './queries'
+import { type LiveQueries, liveQueriesOf, rootsOf, titleOf } from './queries'
 import { QueryModeSlot } from './query-mode'
 import { liveSourcesOf } from './sources'
 
@@ -532,7 +532,7 @@ function LiveGraphLevel({
         ? countedScene(
             bundle,
             { origin: domain, classes: measure.classes },
-            { relations: measure.relations },
+            measure.relations,
             `live:${instance}`,
             'The instance',
             measure.missing,
@@ -566,7 +566,7 @@ function LiveGraphLevel({
       },
     ]
     for (const each of queries) {
-      const root = queryShape(bundle, each).roots[0]?.ref.name ?? 'Other'
+      const root = rootsOf(bundle, each)[0]?.name ?? 'Other'
       const group = `live.queries.${root}`
       if (!groups.some((known) => known.id === group))
         groups.push({ id: group, label: `From ${root}` })
@@ -620,10 +620,10 @@ function LiveGraphLevel({
     () =>
       restClass
         ? queries.filter((each) =>
-            queryShape(bundle, each).roots.some((root) => root.target === restClass.target),
+            rootsOf(bundle, each).some((root) => classTarget(root, domain) === restClass.target),
           )
         : [],
-    [bundle, queries, restClass],
+    [bundle, domain, queries, restClass],
   )
 
   const state: string = around
@@ -792,7 +792,7 @@ function LiveGraphLevel({
                 <h2 className="text-[15px] font-semibold">{restClass.name}</h2>
                 <p className="mt-1 text-[13px] tabular-nums">
                   {restClass.more ? 'More than ' : ''}
-                  {counted(restClass.nodes)} {restClass.nodes === 1 ? 'Node' : 'Nodes'}
+                  {countFigure(restClass.nodes)} {restClass.nodes === 1 ? 'Node' : 'Nodes'}
                   <span className="text-muted-foreground"> on {instance}</span>
                 </p>
               </div>
@@ -858,8 +858,8 @@ function GraphBar({
 }) {
   const found = graph ? (
     <span title={`${graph.reads} ${graph.reads === 1 ? 'read' : 'reads'} · ${graph.ms} ms`}>
-      {counted(graph.nodes.length)} {graph.nodes.length === 1 ? 'Node' : 'Nodes'} ·{' '}
-      {counted(graph.edges.length)} {graph.edges.length === 1 ? 'Edge' : 'Edges'}
+      {countFigure(graph.nodes.length)} {graph.nodes.length === 1 ? 'Node' : 'Nodes'} ·{' '}
+      {countFigure(graph.edges.length)} {graph.edges.length === 1 ? 'Edge' : 'Edges'}
       {graph.cut ? ', cut' : ''}
     </span>
   ) : null
@@ -919,7 +919,7 @@ function GraphBar({
           ) : measure ? (
             <span>
               {measure.more ? 'more than ' : ''}
-              {counted(measure.nodes)} Nodes · {counted(measure.edges)} Edges
+              {countFigure(measure.nodes)} Nodes · {countFigure(measure.edges)} Edges
             </span>
           ) : null}
         </span>
@@ -1098,7 +1098,7 @@ function ParamChip({
                 <input
                   value={find}
                   onChange={(event) => setFind(event.target.value)}
-                  placeholder={`Find among ${counted(offered.data?.length ?? 0)}`}
+                  placeholder={`Find among ${countFigure(offered.data?.length ?? 0)}`}
                   className="h-6 min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-muted-foreground"
                 />
               </label>

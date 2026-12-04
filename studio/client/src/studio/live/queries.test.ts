@@ -1,8 +1,14 @@
-import type { DefinitionLink, SchemaRevision, StudioSchemaBundle } from '@shared/contracts/schema'
+import type {
+  DefinitionEffect,
+  DefinitionLink,
+  SchemaRevision,
+  StudioSchemaBundle,
+} from '@shared/contracts/schema'
 
 import { expect, test } from 'bun:test'
 
-import { liveQueriesOf } from './queries'
+import { deskBundle, QUERIES } from '../data/ask/__tests__/desk'
+import { liveQueriesOf, rootsOf, titleOf } from './queries'
 
 const REVISION: SchemaRevision = `sha256:${'a'.repeat(64)}`
 const OTHER: SchemaRevision = `sha256:${'b'.repeat(64)}`
@@ -53,4 +59,28 @@ test('the Queries the instance gives are its own, whatever the code says', () =>
   const given = installed(OTHER, 'read')
   given.overlay.definitions.push(query('deployed'))
   expect(liveQueriesOf(given, draft).queries.map((each) => each.id)).toEqual(['deployed'])
+})
+
+test('a Query starts from each Class it reads as a root, a relationship from its first end', () => {
+  const desk = deskBundle()
+  const read = (cls: string, role: 'root' | 'traverse' = 'root'): DefinitionEffect => ({
+    kind: 'read',
+    class: cls,
+    verb: 'where',
+    file: 'q.ts',
+    line: 1,
+    role,
+  })
+  const startsOf = (...effects: DefinitionEffect[]) =>
+    rootsOf(desk, { ...QUERIES.labels, effects }).map((ref) => ref.name)
+  expect(rootsOf(desk, QUERIES.ticketsOfDesk).map((ref) => ref.name)).toEqual(['Ticket'])
+  expect(startsOf(read('desk_holds_ticket'), read('Label'))).toEqual(['Desk', 'Label'])
+  // what the Schema does not declare, or reads on the way, starts nothing
+  expect(startsOf(read('Ghost'), read('Desk', 'traverse'), read('Label'))).toEqual(['Label'])
+  expect(startsOf()).toEqual([])
+})
+
+test('a Query is titled by its name, in words', () => {
+  expect(titleOf(QUERIES.ticketsOfDesk)).toBe('Tickets of desk')
+  expect(titleOf({ id: 'desk.open-tickets' })).toBe('Open tickets')
 })
