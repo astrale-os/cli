@@ -517,7 +517,7 @@ const withQuery = (path: string, ...parts: string[]) => {
 }
 const param = (name: string, value: string) => `${name}=${encodeURIComponent(value)}`
 
-/** Workspace level: the Project read, changes, compatibility, the registry and Publish. */
+/** Project level: the Project read, changes, compatibility, the registry and Publish. */
 export const versionsApi = {
   /** Every workspace Domain's local facts, standing and dependencies, as held: answered at once. */
   project: () => get<ProjectRead>('/api/project'),

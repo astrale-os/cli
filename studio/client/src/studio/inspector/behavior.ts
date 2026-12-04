@@ -34,6 +34,7 @@ import type { Lifetime } from '../lenses/lifetimes'
 
 import { edgeEndsOf, edgeVerb } from '../lenses/behavior'
 import { type Consequence, consequencesOf, type DeletionOutcome } from '../lenses/deletion'
+import { domainName } from '../project/words'
 import {
   callableKeyOf,
   definitionTarget,
@@ -43,7 +44,6 @@ import {
 } from '../schema/definitions'
 import { ancestryOfClass, inheritedGroupsOfClass, resolveClass } from '../schema/inheritance'
 import { integrationTarget, replayLabel, replayMeaning } from '../schema/integrations'
-import { domainName } from '../workspace/words'
 import {
   acceptsOf,
   type ClassLink,

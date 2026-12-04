@@ -24,8 +24,8 @@ import { cn } from '@/lib/utils'
 
 import { INSTANCE_NAME, LIVE_PAD, LIVE_WORD } from '../bar/fold'
 import { ViewAs } from '../live/view-as'
-import { useWorkspaceView } from '../workspace/selection'
 import { drifts } from './live'
+import { useMapView } from './selection'
 import { useProjectView } from './store'
 import { useLiveInstance, useProjectFacts } from './use-project'
 
@@ -161,7 +161,7 @@ export function InstanceSelector({
 }) {
   const on = useProjectView((state) => state.mode === 'live')
   const goLive = useProjectView((state) => state.goLive)
-  const select = useWorkspaceView((state) => state.select)
+  const select = useMapView((state) => state.select)
   const { root, name, info } = useLiveInstance()
   const [open, setOpen] = useState(false)
   if (!on || !name) return null

@@ -13,7 +13,7 @@ import { MessagesSquare, Plus, RefreshCw, Search, Settings } from 'lucide-react'
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
-import type { WorkspaceLevelProps } from '@/studio/workspace'
+import type { ProjectLevelProps } from '@/studio/project'
 
 import { AgentSubmitButton } from '@/components/agent-activity'
 import { AskLayer } from '@/components/ask-popover'
@@ -50,7 +50,7 @@ import { LevelBreadcrumb } from '@/studio/bar/level-breadcrumb'
 import { openChosenDataset, switchToData } from '@/studio/data/entry'
 import { loadDataLevel } from '@/studio/data/load'
 import { datasetName } from '@/studio/data/model'
-import { type DataTab, isDataTab } from '@/studio/data/tabs'
+import { type DatasetTab, isDataTab } from '@/studio/data/tabs'
 import { DataWait } from '@/studio/data/wait'
 import { DependencyBar } from '@/studio/dependencies/bar'
 import { isLensId, type LensId } from '@/studio/lenses/keys'
@@ -64,9 +64,9 @@ import {
   toggleLive,
 } from '@/studio/project/live-switch'
 import { PublishButton } from '@/studio/project/publish'
+import { Reading, RemoteNotice } from '@/studio/project/remote'
 import { useProjectView } from '@/studio/project/store'
-import { Reading, RemoteNotice } from '@/studio/workspace/remote'
-import { domainName } from '@/studio/workspace/words'
+import { domainName } from '@/studio/project/words'
 
 const LazySchemaLevel = lazy(() =>
   import('./studio/schema-level').then(({ SchemaLevel }) => ({ default: SchemaLevel })),
@@ -75,15 +75,15 @@ const LazyDataLevel = lazy(() => loadDataLevel().then(({ DataLevel }) => ({ defa
 const LazyDatasetsPage = lazy(() =>
   loadDataLevel().then(({ DatasetsPage }) => ({ default: DatasetsPage })),
 )
-const LazyWorkspaceLevel = lazy(() =>
-  import('./studio/workspace/index').then(({ WorkspaceLevel }) => ({ default: WorkspaceLevel })),
+const LazyProjectLevel = lazy(() =>
+  import('./studio/project/index').then(({ ProjectLevel }) => ({ default: ProjectLevel })),
 )
 
 /**
- * The Workspace level: every Domain, none of them read through a lens. The Project read starts
+ * The Project level: every Domain, none of them read through a lens. The Project read starts
  * beside the level's code, not once it has loaded.
  */
-function WorkspaceRouter(props: WorkspaceLevelProps) {
+function ProjectRouter(props: ProjectLevelProps) {
   usePrefetchQuery(projectQueryOptions)
   return (
     <Suspense
@@ -93,7 +93,7 @@ function WorkspaceRouter(props: WorkspaceLevelProps) {
         </div>
       }
     >
-      <LazyWorkspaceLevel {...props} />
+      <LazyProjectLevel {...props} />
       <OnScreen place={{ level: 'workspace' }} />
     </Suspense>
   )
@@ -161,7 +161,15 @@ function useAskedAt(domainId: string, datasetPath: string | null): number {
  * The level's code, the Domain's datasets and its Schema are asked for at once, none waiting on
  * another; until they answer, the wait says which dataset opens and what is being read.
  */
-function DataRouter({ domainId, origin, tab }: { domainId: string; origin: string; tab: DataTab }) {
+function DataRouter({
+  domainId,
+  origin,
+  tab,
+}: {
+  domainId: string
+  origin: string
+  tab: DatasetTab
+}) {
   const queryClient = useQueryClient()
   const datasetPath = useUI((s) => s.dataset)
   const choosing = useUI((s) => s.choosingDataset)
@@ -534,7 +542,7 @@ export function App() {
           </div>
 
           {/* what you ask — of a Schema through its lenses, of a dataset through the Data
-              level's tabs: the Workspace level has neither */}
+              level's tabs: the Project level has neither */}
           {level !== 'workspace' && (
             <DomainTabs
               active={level === 'data' ? dataTab : lens}
@@ -617,7 +625,7 @@ export function App() {
             {atHome ? (
               <ProjectsHome />
             ) : level === 'workspace' ? (
-              <WorkspaceRouter onOpenDomain={openDomain} onOpenPublished={openPublished} />
+              <ProjectRouter onOpenDomain={openDomain} onOpenPublished={openPublished} />
             ) : publication && scopedDomainId ? (
               level === 'data' ? (
                 <PublicationWithoutData domainId={scopedDomainId} publication={publication} />
@@ -631,7 +639,7 @@ export function App() {
             ) : level === 'data' && scopedDomainId && live && dataTab === 'query' ? (
               // in Live, Query explores the instance's own data, from the open Domain
               <LiveQuery domainId={scopedDomainId} origin={originOf(domains, scopedDomainId)} />
-            ) : level === 'data' && scopedDomainId ? (
+            ) : level === 'data' && scopedDomainId && dataTab !== 'query' ? (
               <div className="flex h-full flex-col">
                 {/* the Data level lists a Domain's datasets from its sources; reading them
                     takes its dependencies */}
@@ -647,7 +655,7 @@ export function App() {
             ) : scopedDomainId ? (
               <SchemaRouter domainId={scopedDomainId} />
             ) : (
-              <EmptyWorkspace />
+              <EmptyProject />
             )}
           </main>
           {/* the agent works in one Project: the Projects home has none */}
@@ -675,10 +683,10 @@ function originOf(domains: readonly DomainSummary[], domainId: string): string {
 
 /**
  * Nothing to look at yet. A workspace with no domain in it has exactly one thing
- * to offer, and the Workspace page that normally offers it is not drawn at the Domain
+ * to offer, and the Project page that normally offers it is not drawn at the Domain
  * level — so it is offered here instead.
  */
-function EmptyWorkspace() {
+function EmptyProject() {
   const setNewDomainOpen = useUI((s) => s.setNewDomainOpen)
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">

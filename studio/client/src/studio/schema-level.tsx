@@ -57,6 +57,8 @@ import { NO_COMPOSITION, type StructureComposition } from './lenses/structure'
 import { spotlit, standIns } from './lenses/thread'
 import { PanelShell } from './panel-shell'
 import { SchemaPolicyDetail } from './policy-page'
+import { factOfReading } from './project/use-facts'
+import { domainName, versionWords } from './project/words'
 import { opensRulePage, ruleDetailOf, RulePage } from './rule-page'
 import { isPolicyGroup } from './rules/policy-names'
 import { arrange, arrangementKey, defaultCollapsed } from './scene/arrange'
@@ -64,9 +66,7 @@ import { isolateScene, openedBy } from './scene/focus'
 import { withFoldsOpen } from './scene/rules'
 import { StateChip } from './state-chip'
 import { instanceState, type State } from './states'
-import { useWorkspaceDomainInputs } from './use-domain-inputs'
-import { factOfReading } from './workspace/use-facts'
-import { domainName, versionWords } from './workspace/words'
+import { useDomainInputs } from './use-domain-inputs'
 
 const NOTHING: ReadonlySet<string> = new Set()
 const NO_PINS: Pins = new Map()
@@ -121,7 +121,7 @@ const sceneIdOf = (ref: string) =>
 export function SchemaLevel({ domainId }: { domainId: string }) {
   const { data: domains } = useSchemaDomains()
   const ids = useMemo(() => [domainId], [domainId])
-  const { inputs, pending, errors } = useWorkspaceDomainInputs(ids, domains)
+  const { inputs, pending, errors } = useDomainInputs(ids, domains)
   const input = inputs[0]
 
   const lensKey = useUI((state) => state.lens)

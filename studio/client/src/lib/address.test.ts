@@ -63,7 +63,7 @@ const DATA_VIEWS: DataSelection[] = [
 ]
 
 describe('an address reads back as the place it was written from', () => {
-  test('the Workspace level, with each kind of map selection', () => {
+  test('the Project level, with each kind of map selection', () => {
     for (const map of [
       undefined,
       'domain:issues',

@@ -20,7 +20,7 @@ import { classRefKey, type IrClassRef, parseClassRefKey } from '@shared/schema/i
 
 import type { DomainChoice, DrawnAs } from '../canvas/domains-control'
 
-import { domainName } from '../workspace/words'
+import { domainName } from '../project/words'
 import { classTarget } from './structure'
 
 /** The Domains whose own Schema the Studio can read, by origin: each one's Domain id. */

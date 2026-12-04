@@ -2,19 +2,11 @@ import type { ChangeReport } from '@shared/contracts/versions'
 
 import { describe, expect, test } from 'bun:test'
 
-import type { PublishState } from '../workspace/publish'
 import type { Candidate } from './draft'
+import type { PublishState } from './publish-machine'
 
-import { ready } from '../workspace/facts'
-import {
-  ADMIN_LOCAL,
-  ISSUES_LOCAL,
-  adminFacts,
-  issuesFacts,
-  ok,
-  report,
-} from '../workspace/test-fixtures'
 import { candidatesOf, withRequired, without } from './draft'
+import { ready } from './facts'
 import {
   type BatchDriver,
   type BatchRow,
@@ -26,6 +18,7 @@ import {
   publishOrder,
   stopSentence,
 } from './publish-batch'
+import { ADMIN_LOCAL, ISSUES_LOCAL, adminFacts, issuesFacts, ok, report } from './test-fixtures'
 
 const candidate = (id: string, requires: string[] = []): Candidate => ({
   id,

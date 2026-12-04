@@ -2,7 +2,7 @@
  * The questions the Data level answers about a dataset, as its tabs name them. They are the Data
  * level's own: a Schema is read through lenses (`lenses/keys.ts`), a dataset through these.
  *
- * - Query: what the dataset holds, a part at a time, through the Queries the Domain declares.
+ * - Query: what the instance holds, in Live (`live/`): a dataset is read under the other two.
  * - Access: who may read what and do what on it, by which rule, as any of its identities.
  * - Scenarios: the answers kept as expected, judged again whenever the Schema or the dataset changes.
  */
@@ -10,6 +10,9 @@
 export const DATA_TABS = ['query', 'access', 'scenarios'] as const
 
 export type DataTab = (typeof DATA_TABS)[number]
+
+/** The tabs a dataset is read under: Query reads the instance itself (`live/`). */
+export type DatasetTab = Exclude<DataTab, 'query'>
 
 export interface DataTabName {
   id: DataTab

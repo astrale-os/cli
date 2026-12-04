@@ -1,7 +1,7 @@
 /**
  * create-domain.tsx — how a domain begins.
  *
- * It begins as a conversation. The Workspace page's New domain opens one composer
+ * It begins as a conversation. The Project page's New domain opens one composer
  * in the middle of the screen: a name written like a title — from the left edge, where the
  * message under it starts — and under it the same field, the same clip and the
  * same send button the agent has everywhere else in the studio, because that is
@@ -36,7 +36,7 @@ import { CHIP, fmtSize, kindOf } from './work-panel/documents'
 
 const PROMPT = 'Describe the domain — what it models, what it is for…'
 
-/** The centred composer, opened from the Workspace page and from an empty workspace. */
+/** The centred composer, opened from the Project page and from an empty workspace. */
 export function NewDomainDialog() {
   const open = useUI((state) => state.newDomainOpen)
   const setOpen = useUI((state) => state.setNewDomainOpen)
