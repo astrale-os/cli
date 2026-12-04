@@ -25,7 +25,7 @@ export function Group({
       {label && (
         <div className="mb-2 flex items-baseline justify-between px-0.5">
           <h2 className="section-label">{label}</h2>
-          {hint != null && <span className="text-xs text-muted-foreground">{hint}</span>}
+          {hint != null && <span className="text-label text-muted-foreground">{hint}</span>}
         </div>
       )}
       {children}
@@ -115,9 +115,9 @@ export function Row({
       {leading}
       {(title || subtitle) && (
         <div className="min-w-0 flex-1">
-          {title && <div className="truncate text-[13px] font-medium">{title}</div>}
+          {title && <div className="truncate text-body font-medium">{title}</div>}
           {subtitle && (
-            <div className="truncate text-xs leading-snug text-muted-foreground">{subtitle}</div>
+            <div className="truncate text-label leading-snug text-muted-foreground">{subtitle}</div>
           )}
         </div>
       )}
@@ -147,7 +147,7 @@ export function Chip({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium',
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-meta font-medium',
         CHIP[tone],
         className,
       )}
@@ -161,7 +161,7 @@ export function Chip({
 // ── MetaGrid: key/value technical detail ──
 export function MetaGrid({ items }: { items: { label: string; value: React.ReactNode }[] }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-label">
       {items.map((it, i) => (
         <React.Fragment key={i}>
           <dt className="whitespace-nowrap text-muted-foreground">{it.label}</dt>
@@ -185,8 +185,8 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
       {icon && <div className="mb-2.5 text-muted-foreground [&_svg]:h-6 [&_svg]:w-6">{icon}</div>}
-      <p className="text-[13px] font-medium text-muted-foreground">{title}</p>
-      {hint && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{hint}</p>}
+      <p className="text-body font-medium text-muted-foreground">{title}</p>
+      {hint && <p className="mt-1 max-w-xs text-label text-muted-foreground">{hint}</p>}
     </div>
   )
 }
@@ -216,11 +216,11 @@ export function MenuChoice({
       title={title}
       onClick={onPick}
       {...data}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-body transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
     >
       {icon}
       <span className="min-w-0 truncate font-medium">{label}</span>
-      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-label text-muted-foreground">
         {trailing}
         <Check className={cn('h-3.5 w-3.5 text-success', !current && 'invisible')} aria-hidden />
       </span>

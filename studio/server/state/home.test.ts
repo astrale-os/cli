@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { domainAddressOf } from '../../shared/contracts/workspace'
+import { domainAddressOf } from '../../shared/contracts/project'
 import { workspaceKey } from './home'
 
 test('every project key reads back as a workspace Domain id', () => {

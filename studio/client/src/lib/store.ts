@@ -1,4 +1,4 @@
-import type { WorkspacePanelUiState, WorkspaceUiState } from '@shared/contracts/workspace'
+import type { ProjectPanelUiState, ProjectUiState } from '@shared/contracts/project'
 
 import { publicationOf } from '@shared/contracts/versions'
 import { create } from 'zustand'
@@ -16,10 +16,10 @@ export interface CommentDraft {
   y: number
 }
 
-/** How far in the Studio reads: the whole Workspace, one Domain of it — its Schema — or one
+/** How far in the Studio reads: the whole Project, one Domain of it — its Schema — or one
  *  dataset of a Domain read through the lenses. Talking to the agent and reading comments are
  *  not levels: they follow you across every one, from the work panel. */
-export type StudioLevel = 'workspace' | 'domain' | 'data'
+export type StudioLevel = 'project' | 'domain' | 'data'
 
 /** The draft key for "no chat yet" — the chat list is a fetch, and the composer is
  *  on screen before it lands. No chat id can collide with it: chat ids are non-empty. */
@@ -32,14 +32,14 @@ export type Theme = 'system' | 'light' | 'dark'
 export type ChatTabsSide = 'left' | 'top' | 'top-titled'
 
 /** How every canvas draws a relationship: a curve between the cards, or right-angled traces. */
-export type EdgeStyle = WorkspaceUiState['edgeStyle']
+export type EdgeStyle = ProjectUiState['edgeStyle']
 
 /** Which half of the work panel is showing. */
-type PanelTab = WorkspacePanelUiState['tab']
+type PanelTab = ProjectPanelUiState['tab']
 /** Where the work panel lives. `left` and `right` dock a column beside the view;
  *  `bottom` spends a single composer-shaped bar on it and floats the conversation
  *  over the middle of the screen when you click in. */
-export type PanelSide = WorkspacePanelUiState['side']
+export type PanelSide = ProjectPanelUiState['side']
 
 /** The bottom dock's size bounds, in px. The server clamps to the same ones. */
 export const DOCK_WIDTH = { min: 420, max: 1600, fallback: 880 } as const
@@ -219,13 +219,13 @@ interface UIState {
   setEdgeStyle: (style: EdgeStyle) => void
   setChatTabsSide: (side: ChatTabsSide) => void
   /** Ask the canvas another question of the Schema, read through `lens`. The selection stays.
-   *  Asked from the Workspace or the Data level, it opens the Schema level. */
+   *  Asked from the Project or the Data level, it opens the Schema level. */
   setLens: (lens: LensId) => void
   /** Ask the Data level another question of the dataset shown. */
   setDataTab: (tab: DataTab) => void
   setChatTabsWidth: (width: number) => void
-  /** Read the whole Workspace. Every way into a Domain reads its Schema again. */
-  openWorkspace: () => void
+  /** Read the whole Project. Every way into a Domain reads its Schema again. */
+  openProject: () => void
   /** Read the shown Domain's Schema, the lens and selection kept. */
   openSchema: () => void
   /** Read a Domain's Schema. The selection stays when it is that Domain's: a round trip
@@ -376,7 +376,7 @@ export const useUI = create<UIState>((set) => ({
     storeBrowserPreference('studio.lens', lens)
     set((s) => ({
       lens,
-      ...(s.level === 'workspace'
+      ...(s.level === 'project'
         ? { level: 'domain' as const, panelOverlay: null, openAnchorRef: null }
         : s.level === 'data'
           ? schemaLevel
@@ -392,9 +392,9 @@ export const useUI = create<UIState>((set) => ({
     storeBrowserPreference('studio.chatTabsWidth', String(chatTabsWidth))
     set({ chatTabsWidth })
   },
-  openWorkspace: () =>
+  openProject: () =>
     set({
-      level: 'workspace',
+      level: 'project',
       choosingDataset: false,
       panelOverlay: null,
       revealTarget: null,
@@ -588,8 +588,8 @@ export const useUI = create<UIState>((set) => ({
 }))
 
 /**
- * The Domain the levels read: the reader's, else the selection's, else the Workspace's first.
- * Each must be one there is to read — a Domain of the Workspace, or a Publication by its id.
+ * The Domain the levels read: the reader's, else the selection's, else the Project's first.
+ * Each must be one there is to read — a Domain of the Project, or a Publication by its id.
  */
 export function shownDomainId(
   state: Pick<UIState, 'readerDomainId' | 'selectionDomainId'>,
@@ -605,11 +605,11 @@ export function shownDomainId(
 
 /**
  * The small persistent projection of the UI store; transient selections stay in memory. A
- * Publication read is not a Domain of the Workspace: the last one read stays the one a bare
+ * Publication read is not a Domain of the Project: the last one read stays the one a bare
  * `/` opens, and the address alone says the Publication.
  */
-export function uiWorkspaceSnapshot(): Pick<
-  WorkspaceUiState,
+export function uiProjectSnapshot(): Pick<
+  ProjectUiState,
   'edgeStyle' | 'panel' | 'rail' | 'detailWidth'
 > & {
   readerDomainId?: string | null
@@ -636,7 +636,7 @@ export function uiWorkspaceSnapshot(): Pick<
 }
 
 /** Install the server-owned workspace state without disturbing transient interaction state. */
-export function hydrateWorkspaceUi(state: WorkspaceUiState): void {
+export function hydrateProjectUi(state: ProjectUiState): void {
   useUI.setState({
     edgeStyle: state.edgeStyle,
     readerDomainId: state.readerDomainId,

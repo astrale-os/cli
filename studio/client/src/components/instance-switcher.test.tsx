@@ -1,4 +1,4 @@
-import type { InstanceInfo } from '@shared/contracts/workspace'
+import type { InstanceInfo } from '@shared/contracts/project'
 
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'

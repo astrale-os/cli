@@ -1,4 +1,4 @@
-import type { Comment, ThreadRole } from '@shared/contracts/workspace'
+import type { Comment, ThreadRole } from '@shared/contracts/project'
 
 import { expect, test } from 'bun:test'
 

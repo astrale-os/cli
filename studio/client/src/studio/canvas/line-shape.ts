@@ -23,7 +23,7 @@ import type { Placement } from './layout'
 import { type Point, polylineCrosses, type Rect } from './geometry'
 import { cleanPolyline, roundedPath, trimEnd } from './routes'
 
-/** `WorkspaceUiState['edgeStyle']`: the reader's choice, canvas-wide. */
+/** `ProjectUiState['edgeStyle']`: the reader's choice, canvas-wide. */
 export type LineStyle = 'curved' | 'orthogonal'
 
 /** How much shorter a line is drawn at an end: it stops under its arrowhead. */

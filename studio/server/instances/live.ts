@@ -17,7 +17,7 @@ import {
 } from '@astrale-os/shell'
 
 import type { LiveAnswer, LiveCall, LiveQueryResult } from '../../shared/contracts/live'
-import type { RootAccess } from '../../shared/contracts/workspace'
+import type { RootAccess } from '../../shared/contracts/project'
 
 import { withClientSession } from '../../../src/connection'
 import { lookupManagedInstance } from '../../../src/connection/session'

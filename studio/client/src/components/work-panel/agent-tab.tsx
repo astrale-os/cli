@@ -34,7 +34,7 @@ import { api, qk } from '@/lib/api'
 import { isImageFile, useComposerImages, useDraftImages } from '@/lib/attachments'
 import { chatOf, useChatMutations, useChats } from '@/lib/chats'
 import { labelOf, noAgentNotice, presenceOf } from '@/lib/harnesses'
-import { useHarness, useWorkspace, useWorkspaceDocuments } from '@/lib/hooks'
+import { useHarness, useProjectDomains, useProjectDocuments } from '@/lib/hooks'
 import { agentDraftOf, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { useStage } from '@/studio/stage/store'
@@ -138,7 +138,7 @@ export function AgentDropZone({
   ref?: React.Ref<HTMLDivElement>
   children: ReactNode
 } & React.HTMLAttributes<HTMLDivElement>) {
-  const { data: domains = [] } = useWorkspace()
+  const { data: domains = [] } = useProjectDomains()
   const { data: chats } = useChats()
   const { attach } = useComposerImages(chats?.activeId)
   const queryClient = useQueryClient()
@@ -228,7 +228,7 @@ export function AgentAsideButton() {
             ?.focus(),
         )
       }}
-      className="h-7 gap-1.5 px-2 text-[12px] text-muted-foreground hover:text-foreground"
+      className="h-7 gap-1.5 px-2 text-label text-muted-foreground hover:text-foreground"
     >
       {working ? <Loader2 aria-hidden className="animate-spin" /> : <MessageSquare aria-hidden />}
       Message the agent
@@ -312,7 +312,7 @@ export function AgentTranscript({
             </div>
           ))}
           {turns.length === 0 && (
-            <p className="px-2 py-6 text-center text-[12px] text-muted-foreground">
+            <p className="px-2 py-6 text-center text-label text-muted-foreground">
               {origin
                 ? 'Continue the work below — the summary above goes with your first message.'
                 : chat?.newDomain
@@ -340,7 +340,7 @@ function needsDivider(previous: AgentRun | undefined, turn: AgentRun): boolean {
  * where the user attaches the ones the next message is about.
  */
 function TurnPayload() {
-  const { data: documentGroups } = useWorkspaceDocuments()
+  const { data: documentGroups } = useProjectDocuments()
   const { awaiting } = useAttachedComments()
   if (!countDocuments(documentGroups) && !awaiting) return null
 
@@ -385,7 +385,7 @@ function LinkStatus({
     <div
       role="status"
       className={cn(
-        'flex gap-1.5 px-3 pt-2 text-[12px]',
+        'flex gap-1.5 px-3 pt-2 text-label',
         missing ? 'items-start' : 'items-center',
         connecting ? 'text-muted-foreground' : 'text-destructive',
       )}
@@ -455,7 +455,7 @@ export function AgentComposer({
   const { attached } = useAttachedComments()
   const { images, attach, detach, uploading } = useComposerImages(chatId)
   const setAttached = useUI((state) => state.setAgentComments)
-  const { data: documentGroups } = useWorkspaceDocuments()
+  const { data: documentGroups } = useProjectDocuments()
   const qc = useQueryClient()
   const active = isRunActive(run)
   // Three states, not two: an agent Studio has not REACHED yet is not an agent
@@ -810,7 +810,7 @@ export function AgentComposer({
               <span
                 aria-hidden
                 data-draft-preview=""
-                className="pointer-events-none absolute inset-0 truncate px-1 py-1 text-[14px] leading-relaxed text-foreground"
+                className="pointer-events-none absolute inset-0 truncate px-1 py-1 text-name leading-relaxed text-foreground"
               >
                 {draftPreview}
               </span>
@@ -825,7 +825,7 @@ export function AgentComposer({
               <span
                 title={imagesLabel(images.length)}
                 aria-label={`${imagesLabel(images.length)} attached`}
-                className="flex h-6 items-center gap-1 rounded-full bg-muted px-2 text-[11px] text-muted-foreground"
+                className="flex h-6 items-center gap-1 rounded-full bg-muted px-2 text-meta text-muted-foreground"
               >
                 {uploading ? (
                   <Loader2 className="h-3 w-3 animate-spin" />

@@ -44,7 +44,7 @@ export function DependencySetup({
         role="status"
         data-testid="dependency-setup"
         data-dependency-view="reading"
-        className="flex h-full items-center justify-center gap-2 bg-canvas text-[13px] text-muted-foreground"
+        className="flex h-full items-center justify-center gap-2 bg-canvas text-body text-muted-foreground"
       >
         <Loader2 className="h-4 w-4 animate-spin" />
         Reading the Schema…
@@ -65,7 +65,7 @@ export function DependencySetup({
         )}
         {failure.details && (
           <DetailsFold>
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2.5 font-mono text-[11.5px] leading-relaxed">
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2.5 font-mono text-label leading-relaxed">
               {failure.details}
             </pre>
           </DetailsFold>
@@ -77,7 +77,7 @@ export function DependencySetup({
 
 function Headline({ children }: { children: ReactNode }) {
   return (
-    <h2 className="flex items-start gap-2 text-sm font-medium leading-relaxed">
+    <h2 className="flex items-start gap-2 text-name font-medium leading-relaxed">
       <PackageX className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
       <span>{children}</span>
     </h2>
@@ -104,12 +104,12 @@ function Needed({
       <div className="space-y-1.5">
         <Headline>
           Dependencies{' '}
-          <State tone={stateTone(view)} className="ml-1 align-[1px] text-[13px] font-normal">
+          <State tone={stateTone(view)} className="ml-1 align-[1px] text-body font-normal">
             {viewState(view)}
           </State>
         </Headline>
         {failure && (
-          <p data-install-failure className="text-[13px] leading-relaxed text-destructive">
+          <p data-install-failure className="text-body leading-relaxed text-destructive">
             {failure.message}
           </p>
         )}
@@ -117,7 +117,7 @@ function Needed({
 
       {packages.length > 0 && <Differences packages={packages} />}
       {below > 0 && (
-        <p className="text-[12.5px] text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {belowSentence(below, packages.length > 0)}
         </p>
       )}
@@ -134,7 +134,7 @@ function Needed({
             <WritesLockfile where={view.state.command.cwd} />
           ) : (
             !failure && (
-              <span className="min-w-0 text-[12px] text-muted-foreground">
+              <span className="min-w-0 text-label text-muted-foreground">
                 <code className="font-mono">{view.state.command.argv.join(' ')}</code> in{' '}
                 <code className="font-mono" title={view.state.command.cwd}>
                   {folderTail(view.state.command.cwd)}
@@ -152,7 +152,7 @@ function Needed({
         ) : (
           failure && (
             <>
-              <p className="text-[12.5px] text-muted-foreground">Or run it yourself:</p>
+              <p className="text-body text-muted-foreground">Or run it yourself:</p>
               <CommandLine command={view.state.command} />
             </>
           )
@@ -169,7 +169,7 @@ function Differences({
 }) {
   const shown = packages.slice(0, PACKAGES_SHOWN)
   return (
-    <table data-dependency-differences className="w-full text-[12.5px]">
+    <table data-dependency-differences className="w-full text-body">
       <thead className="sr-only">
         <tr>
           <th>Package</th>
@@ -208,12 +208,12 @@ function Differences({
  * Domain imports: what the lockfile pins needs changing, which no install does.
  */
 function Unprovided({ failure }: { failure: ReadFailure }) {
-  const refresh = useMutation({ mutationFn: api.refreshWorkspace })
+  const refresh = useMutation({ mutationFn: api.rebuildProject })
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
         <Headline>{failure.message}</Headline>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">
+        <p className="text-body leading-relaxed text-muted-foreground">
           Its lockfile pins this version. Update it in package.json, then install.
         </p>
       </div>

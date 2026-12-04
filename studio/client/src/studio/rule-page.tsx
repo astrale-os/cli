@@ -156,10 +156,10 @@ function SitePage({
         <RuleHost rule={reading.rule} className="block space-y-8">
           <Section label="Rule" data-rule-page-reading="">
             {mark && <Admission mark={mark} />}
-            <div className="text-[14px] leading-relaxed">
+            <div className="text-name leading-relaxed">
               <Reading />
             </div>
-            <div className="text-[12px]">
+            <div className="text-label">
               <Cast />
             </div>
             {site.written === 'true' && <Meta>Written true.</Meta>}
@@ -180,7 +180,7 @@ function SitePage({
           </Staged>
           <Section label="Notation">
             <RuleNames rule={reading.rule} domainId={bundle.domainId} />
-            <div className="overflow-x-auto rounded-md bg-muted/60 px-3 py-2 text-[12px]">
+            <div className="overflow-x-auto rounded-md bg-muted/60 px-3 py-2 text-label">
               <Notation />
             </div>
           </Section>
@@ -198,7 +198,7 @@ function Names({ names, domainId }: { names: readonly SceneRuleName[]; domainId:
       {names.map((name) => (
         <li
           key={name.id}
-          className="min-w-0 max-w-full truncate rounded border border-border/70 bg-muted/40 px-1.5 text-[12px] leading-[20px]"
+          className="min-w-0 max-w-full truncate rounded border border-border/70 bg-muted/40 px-1.5 text-label leading-[20px]"
         >
           <Link target={name.id} domainId={domainId}>
             {name.label}
@@ -270,7 +270,7 @@ function AdmittedMarks({ admitted }: { admitted: readonly Admitted[] }) {
         <li
           key={who}
           data-rule-admit={who}
-          className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12.5px]"
+          className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-body"
           style={{
             borderColor: `color-mix(in oklch, ${tone} 35%, transparent)`,
             background: `color-mix(in oklch, ${tone} 8%, transparent)`,
@@ -312,7 +312,7 @@ function KernelDefault({
         </div>
       </Section>
       <Section label="Where a rule goes" data-rule-page-where="">
-        <p className="text-[13px] leading-relaxed">
+        <p className="text-body leading-relaxed">
           {site.written === 'false' ? 'It is written false in ' : 'A rule is written in '}
           the declaration of{' '}
           <Link target={site.on.target} domainId={domainId}>
@@ -320,7 +320,7 @@ function KernelDefault({
           </Link>
           {site.written === 'false' ? '; a Policy there decides instead:' : ':'}
         </p>
-        <pre className="mt-1.5 overflow-x-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-[12px]">
+        <pre className="mt-1.5 overflow-x-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-label">
           {callable ? `${slot}: ({ check, self }) => …` : `${slot}: () => SomePolicy }`}
         </pre>
       </Section>
@@ -359,15 +359,15 @@ function OpenCallPage({ bundle, row }: { bundle: StudioSchemaBundle; row: SceneR
               row.marks?.[0]?.admits === 'open' ? 'open' : 'signed-in',
             )}
           />
-          <p className="text-[13px] leading-relaxed text-muted-foreground">{row.title}</p>
+          <p className="text-body leading-relaxed text-muted-foreground">{row.title}</p>
         </div>
       </Section>
       <Section label="Where a rule goes" data-rule-page-where="">
-        <p className="text-[13px] leading-relaxed">
+        <p className="text-body leading-relaxed">
           A call rule is written on each function, beside its contract; one written there decides
           instead of the contract:
         </p>
-        <pre className="mt-1.5 overflow-x-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-[12px]">
+        <pre className="mt-1.5 overflow-x-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-label">
           {"auth: 'authorized',\npolicy: ({ check, self }) => …"}
         </pre>
       </Section>
@@ -397,7 +397,7 @@ function SiteSentence({ site, domain }: { site: RuleSite; domain: string }) {
   if (kernel !== undefined) {
     const mark = markOf(site)
     return (
-      <p title={kernel} className="text-[13px] text-muted-foreground">
+      <p title={kernel} className="text-body text-muted-foreground">
         {mark ? admissionLabel(mark.admits) : kernel}
       </p>
     )
@@ -405,7 +405,7 @@ function SiteSentence({ site, domain }: { site: RuleSite; domain: string }) {
   if (site.reading.status === 'unread') return <UnreadNote unread={site.reading} />
   return (
     <RuleHost rule={site.reading.rule} className="block">
-      <div className="text-[13px] leading-relaxed">
+      <div className="text-body leading-relaxed">
         <Reading />
       </div>
       <FocusedWordCard />
@@ -495,7 +495,7 @@ export function FoldRows({
                 {site ? undefined : 'by its contract'}
               </Admission>
             )}
-            <div className="min-w-0 text-[12.5px] leading-relaxed" data-rule-guards="">
+            <div className="min-w-0 text-body leading-relaxed" data-rule-guards="">
               {names.length > 0 ? (
                 <Names names={names} domainId={bundle.domainId} />
               ) : (
@@ -545,14 +545,11 @@ function ConstraintPage({
                 data-rule-constraint-site={site.id}
                 className="space-y-1.5 py-2.5 first:pt-0"
               >
-                <p className="text-[13px]">
+                <p className="text-body">
                   <Link target={site.id} domainId={bundle.domainId}>
                     {onName(site)}
                   </Link>
-                  <span className="font-mono text-[11.5px] text-muted-foreground">
-                    {' '}
-                    {site.title}
-                  </span>
+                  <span className="font-mono text-label text-muted-foreground"> {site.title}</span>
                 </p>
                 <SiteSentence site={site} domain={domain} />
               </div>

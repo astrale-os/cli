@@ -311,7 +311,7 @@ function PublishDialog({
         </DialogHeader>
         <div className="min-h-0 overflow-y-auto border-y">
           {shown.length === 0 ? (
-            <p className="px-5 py-4 text-[13px] text-muted-foreground">
+            <p className="px-5 py-4 text-body text-muted-foreground">
               Every Domain is as published.
             </p>
           ) : (
@@ -410,12 +410,12 @@ function Review({
           role="radiogroup"
           aria-label="Environment"
         >
-          <span className="text-[12.5px] text-muted-foreground">to</span>
+          <span className="text-body text-muted-foreground">to</span>
           {gate.environments.map((environment) => (
             <label
               key={environment}
               className={cn(
-                'flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1 text-[13px] transition-colors focus-within:ring-2 focus-within:ring-ring/40',
+                'flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1 text-body transition-colors focus-within:ring-2 focus-within:ring-ring/40',
                 choice.environment === environment
                   ? 'border-primary bg-primary/6'
                   : 'hover:bg-accent',
@@ -434,8 +434,8 @@ function Review({
           ))}
           {registry && (
             <span
-              className="ml-auto min-w-0 truncate text-[12px] text-muted-foreground"
-              title={`The Project's registry: ${registry}`}
+              className="ml-auto min-w-0 truncate text-label text-muted-foreground"
+              title={`The Project’s registry: ${registry}`}
             >
               {registry}
             </span>
@@ -444,7 +444,7 @@ function Review({
       )}
 
       {dirty.length > 0 && (
-        <label className="flex cursor-pointer items-start gap-2 text-[13px]">
+        <label className="flex cursor-pointer items-start gap-2 text-body">
           <input
             type="checkbox"
             checked={choice.allowDirty}
@@ -461,7 +461,7 @@ function Review({
 
       {gate.word !== '' && (
         <div className="space-y-1.5">
-          <label htmlFor={typedId} className="block text-[13px]">
+          <label htmlFor={typedId} className="block text-body">
             Type <span className="font-semibold">{gate.word}</span> to confirm
           </label>
           <input
@@ -471,7 +471,7 @@ function Review({
             autoComplete="off"
             spellCheck={false}
             aria-describedby={missing.length > 0 ? missingId : undefined}
-            className="h-9 w-full rounded-md border bg-transparent px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            className="h-9 w-full rounded-md border bg-transparent px-3 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           />
         </div>
       )}
@@ -479,7 +479,7 @@ function Review({
         <ul
           id={missingId}
           aria-live="polite"
-          className="space-y-0.5 text-[12px] text-muted-foreground"
+          className="space-y-0.5 text-label text-muted-foreground"
         >
           {missing.map((reason) => (
             <li key={reason}>{reason}</li>
@@ -518,14 +518,14 @@ function Outcome({ onClose }: { onClose: () => void }) {
   return (
     <div className="space-y-3">
       {running ? (
-        <p role="status" aria-live="polite" className="text-[13px]">
+        <p role="status" aria-live="polite" className="text-body">
           Publishing {currentName}…{' '}
           <span className="text-muted-foreground">Closing this dialog does not stop it.</span>
         </p>
       ) : (
         <div
           role="status"
-          className="space-y-1.5 text-[13px] leading-relaxed"
+          className="space-y-1.5 text-body leading-relaxed"
           data-publish-outcome={stopped ? 'stopped' : 'published'}
         >
           {published.length > 0 && (
@@ -638,7 +638,7 @@ function Row({
       {...(!reviewing && state.phase === 'refused' ? { 'data-refusal': state.refusal.error } : {})}
       className="border-b last:border-b-0"
     >
-      <div className="flex h-11 items-center gap-2.5 px-5 text-[13px] transition-colors hover:bg-accent/40">
+      <div className="flex h-11 items-center gap-2.5 px-5 text-body transition-colors hover:bg-accent/40">
         {reviewing ? (
           <input
             type="checkbox"
@@ -667,7 +667,7 @@ function Row({
             <span
               title={`${joined(neededBy.map((one) => domainName(one.origin)))} cannot go without it`}
               data-needed-by={neededBy.map((one) => one.origin).join(' ')}
-              className="min-w-0 truncate text-[12px] text-muted-foreground"
+              className="min-w-0 truncate text-label text-muted-foreground"
             >
               with {joined(neededBy.map((one) => domainName(one.origin)))}
             </span>
@@ -687,11 +687,11 @@ function Row({
           />
         ) : chosen && problems.length > 0 ? (
           <span
-            className="shrink-0 text-[12px] text-warning"
+            className="shrink-0 text-label text-warning"
             title={problems.join(' ')}
             data-problem=""
           >
-            can't go yet
+            can’t go yet
           </span>
         ) : (
           <span className="shrink-0 tabular-nums">
@@ -707,7 +707,7 @@ function Row({
           {reviewing ? (
             <>
               {problems.length > 0 && (
-                <ul className="space-y-0.5 text-[12px] text-warning">
+                <ul className="space-y-0.5 text-label text-warning">
                   {problems.map((problem) => (
                     <li key={problem}>{problem}</li>
                   ))}
@@ -722,7 +722,7 @@ function Row({
               {row &&
                 row.local !== undefined &&
                 (row.local.git === null || row.local.git.dirty) && (
-                  <p className="text-[12px] text-muted-foreground">{gitSentence(row.local.git)}</p>
+                  <p className="text-label text-muted-foreground">{gitSentence(row.local.git)}</p>
                 )}
               <DraftChanges domainId={id} draft={draft} limit={8} />
             </>
@@ -765,10 +765,10 @@ function LookFailed({
   const words = lookFailureWords(state.failure, origin)
   return (
     <div className="space-y-1.5" role="alert">
-      <p className="text-[12.5px]">
+      <p className="text-body">
         {words.headline} {words.remedy}
       </p>
-      <p className="break-words text-[12px] text-muted-foreground">{state.failure.message}</p>
+      <p className="break-words text-label text-muted-foreground">{state.failure.message}</p>
       {onLookAgain && (
         <Button type="button" size="sm" variant="outline" onClick={onLookAgain}>
           Look again
@@ -784,7 +784,7 @@ function RunDetails({ state, origin }: { state: PublishState; origin: string }) 
     case 'published':
       return (
         <div className="space-y-2">
-          <div className="space-y-0.5 text-[12.5px] leading-relaxed">
+          <div className="space-y-0.5 text-body leading-relaxed">
             {resultSentences(state.result).map((sentence, index) => (
               <p key={index}>{sentence}</p>
             ))}
@@ -795,7 +795,7 @@ function RunDetails({ state, origin }: { state: PublishState; origin: string }) 
     case 'failed':
       return (
         <div className="space-y-2">
-          <p className="text-[12.5px]">
+          <p className="text-body">
             The platform did not publish {state.report.declared}: {state.message}{' '}
             <span className="text-muted-foreground">(exit code {state.exitCode})</span>
           </p>
@@ -806,17 +806,17 @@ function RunDetails({ state, origin }: { state: PublishState; origin: string }) 
       const advice = refusalAdvice(state.refusal)
       return (
         <div className="space-y-1">
-          <p className="text-[12.5px]">
+          <p className="text-body">
             <span className="font-medium">{advice.headline}</span> {advice.remedy}
           </p>
-          <p className="break-words text-[12px] text-muted-foreground">{state.refusal.message}</p>
+          <p className="break-words text-label text-muted-foreground">{state.refusal.message}</p>
         </div>
       )
     }
     case 'error':
       return (
         <div className="space-y-2">
-          <p className="text-[12.5px]">
+          <p className="text-body">
             The Publish stream broke: {state.message}. Whether the platform finished is not known:
             read the registry again before publishing again.
           </p>
@@ -829,7 +829,7 @@ function RunDetails({ state, origin }: { state: PublishState; origin: string }) 
     case 'look-failed':
       return <LookFailed state={state} origin={origin} />
     default:
-      return <p className="text-[12.5px] text-muted-foreground">Not run.</p>
+      return <p className="text-body text-muted-foreground">Not run.</p>
   }
 }
 
@@ -850,7 +850,7 @@ function Progress({ lines, unrelayed }: { lines: readonly ProgressLine[]; unrela
         role="log"
         aria-live="polite"
         aria-label="Publish progress"
-        className="max-h-48 space-y-0.5 overflow-y-auto rounded-md border bg-muted/30 px-3 py-2 font-mono text-[12px]"
+        className="max-h-48 space-y-0.5 overflow-y-auto rounded-md border bg-muted/30 px-3 py-2 font-mono text-label"
       >
         {lines.map((line, index) => (
           <li key={index} className={cn('break-words', LINE_TONE[line.tone])}>
@@ -862,7 +862,7 @@ function Progress({ lines, unrelayed }: { lines: readonly ProgressLine[]; unrela
         ))}
       </ol>
       {unrelayed ? (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-meta text-muted-foreground">
           {counted(unrelayed, 'other output line')} of adapters and tools{' '}
           {unrelayed === 1 ? 'was' : 'were'} not relayed.
         </p>

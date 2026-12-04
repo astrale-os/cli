@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { LAYOUT_LIMITS, REQUEST_LIMITS } from '../shared/contracts/workspace'
+import { LAYOUT_LIMITS, REQUEST_LIMITS } from '../shared/contracts/project'
 import { agentWorkspace } from './agent/workspace'
 import { handleApi } from './api'
 import { upsertComment } from './state/comments'
@@ -105,7 +105,7 @@ test('domain routes validate their bodies', async () => {
 
 test('the Project map keeps its arrangement on this machine, in no Domain', async () => {
   const handle = testDomain()
-  const layout = '/api/workspace/layout'
+  const layout = '/api/project/layout'
   const box = `domain:${handle.id}`
   const placed = await route(
     layout,
@@ -130,7 +130,7 @@ test('the Project map keeps its arrangement on this machine, in no Domain', asyn
 test('a manual refresh rebuilds every domain read and announces it, agent untouched', async () => {
   const handle = testDomain()
   const events: { type: string; domainId?: string }[] = []
-  const url = new URL('http://127.0.0.1/api/workspace/refresh')
+  const url = new URL('http://127.0.0.1/api/project/rebuild')
   const response = await handleApi(new Request(url, { method: 'POST' }), url, (event) =>
     events.push({ type: event.type, ...('domainId' in event && { domainId: event.domainId }) }),
   )

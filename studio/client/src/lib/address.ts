@@ -5,7 +5,7 @@
  * names the selection, and at the Data level the Scenario and step open, the identity Access
  * reads as and the verdict lit.
  *
- * - `/workspace`, with the map's selection: `?domain=<id>`, `?origin=<origin>`, or
+ * - `/project`, with the map's selection: `?domain=<id>`, `?origin=<origin>`, or
  *   `?domain=<id>&dependency=<alias>`.
  * - `/domain/<id>?lens=<lens>&select=<ref>`: a workspace Domain's Schema.
  * - `/domain/<id>/data?dataset=<path>&tab=<tab>&select=<scene id>&as=<identity>&verdict=<id>&scenario=<id>&step=<id>`.
@@ -13,7 +13,7 @@
  *   and says so once.
  * - `/publication/<origin>/<version>?lens=<lens>&select=<ref>`: one published version, read-only.
  *
- * Bare `/` names no place: the Workspace's own UI state decides. Nothing here reads a store or a
+ * Bare `/` names no place: the Project's own UI state decides. Nothing here reads a store or a
  * query; `use-address.ts` binds it to the Studio.
  */
 
@@ -39,7 +39,7 @@ export interface DataSelection {
 
 export type Address =
   | {
-      level: 'workspace'
+      level: 'project'
       /** the map's selection: `domain:<id>`, `origin:<origin>` or `dependency:<id>:<alias>` */
       map?: string
     }
@@ -60,7 +60,7 @@ export type Address =
       view: DataSelection
     }
 
-/** What a URL says: a place, the Workspace's own state (bare `/`), and what it named that no Studio place is. */
+/** What a URL says: a place, the Project's own state (bare `/`), and what it named that no Studio place is. */
 export interface ParsedAddress {
   address?: Address
   /** the part of the URL that names nothing, in words: "the path /x", "the lens “x”", "the tab “x”" */
@@ -101,9 +101,9 @@ function query(entries: Array<[string, string | undefined]>): string {
 
 /** The URL path and query of a place. Parameters are written in one order, so equal places format equal. */
 export function formatAddress(address: Address): string {
-  if (address.level === 'workspace') {
+  if (address.level === 'project') {
     const target = mapParams(address.map)
-    return `/workspace${query(target)}`
+    return `/project${query(target)}`
   }
   const base = domainPath(address.domainId)
   if (address.level === 'data') {
@@ -154,9 +154,9 @@ export function parseAddress(pathname: string, search: string): ParsedAddress {
   const params = new URLSearchParams(search)
   const parts = pathname.split('/').filter(Boolean)
   if (parts.length === 0) return {}
-  if (parts[0] === 'workspace' && parts.length === 1) {
+  if (parts[0] === 'project' && parts.length === 1) {
     const map = mapOf(params)
-    return { address: { level: 'workspace', ...(map ? { map } : {}) } }
+    return { address: { level: 'project', ...(map ? { map } : {}) } }
   }
 
   let domainId: string | undefined
@@ -240,7 +240,7 @@ export interface Place {
 }
 
 export function placeOf(address: Address): Place {
-  if (address.level === 'workspace') return { level: 'workspace' }
+  if (address.level === 'project') return { level: 'project' }
   if (address.level === 'data')
     return {
       level: 'data',
@@ -273,7 +273,7 @@ export function isNewPlace(last: Address, next: Address): boolean {
 /** What the Studio shows, as its stores hold it: what an address is made of. */
 export interface Shown {
   level: Address['level']
-  /** the Domain the levels read; none in a Workspace that holds no Domain */
+  /** the Domain the levels read; none in a Project that holds no Domain */
   domainId?: string
   lens: LensId
   /** the question the Data level asks of a dataset */
@@ -283,7 +283,7 @@ export interface Shown {
   /** the Schema selection, and the Domain it belongs to */
   selected?: string
   selectionDomainId?: string
-  /** the Workspace map's selection */
+  /** the Project map's selection */
   map?: string
   /** the open dataset's view */
   view?: DataSelection
@@ -291,8 +291,8 @@ export interface Shown {
 
 /** The address of what is shown; none for a Domain level with no Domain to read. */
 export function addressOf(shown: Shown): Address | undefined {
-  if (shown.level === 'workspace')
-    return { level: 'workspace', ...(shown.map ? { map: shown.map } : {}) }
+  if (shown.level === 'project')
+    return { level: 'project', ...(shown.map ? { map: shown.map } : {}) }
   const { domainId } = shown
   if (!domainId) return undefined
   const dataset = shown.dataset ?? undefined

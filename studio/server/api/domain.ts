@@ -5,10 +5,10 @@ import type { DomainRouteContext, Notify } from './http'
 import { getBundle } from '../introspect/cache'
 import { handleCommentRoute } from './comments'
 import { handleDocumentMutation, handleDocumentTransport } from './documents'
+import { handleEnvRoute } from './env'
 import { notFound, readJsonRecord } from './http'
 import { handleLayoutRoute } from './layout'
 import { handleLiveRoute } from './live'
-import { handleProjectRoute } from './project'
 import { handleScenarioRoute } from './scenarios'
 import { handleSchemaRoute } from './schema'
 import { handleUpdateRoute } from './updates'
@@ -45,7 +45,7 @@ export async function handleDomainRoute(input: {
   const comment = await handleCommentRoute(context)
   if (comment) return comment
 
-  const project = await handleProjectRoute(context)
+  const project = await handleEnvRoute(context)
   if (project) return project
 
   const live = await handleLiveRoute(context)

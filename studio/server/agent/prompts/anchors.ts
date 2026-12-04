@@ -1,3 +1,4 @@
+import type { Comment } from '../../../shared/contracts/project'
 /**
  * prompts/anchors.ts — focused anchor descriptions for turn and Ask prompts.
  * The whole-domain schema map is intentionally not embedded in agent turns; the
@@ -11,7 +12,6 @@ import type {
   SchemaIR,
   SchemaOverlay,
 } from '../../../shared/contracts/schema'
-import type { Comment } from '../../../shared/contracts/workspace'
 import type { IrClassKey } from '../../../shared/schema/identity'
 
 import { isNodePathSchema } from '../../../shared/contracts/schema'

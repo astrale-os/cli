@@ -1,4 +1,4 @@
-import type { AnchorRef } from '@shared/contracts/workspace'
+import type { AnchorRef } from '@shared/contracts/project'
 
 import { create } from 'zustand'
 

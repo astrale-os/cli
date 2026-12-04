@@ -41,7 +41,7 @@ function Scale({ factor, onFactor }: Pick<DataBarProps, 'factor' | 'onFactor'>) 
             }
             onClick={() => onFactor(each)}
             className={cn(
-              'h-5 whitespace-nowrap rounded px-1.5 text-[11.5px] tabular-nums transition-colors',
+              'h-5 whitespace-nowrap rounded px-1.5 text-label tabular-nums transition-colors',
               each === factor
                 ? 'bg-card font-medium text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.06)]'
                 : 'text-muted-foreground hover:text-foreground',
@@ -54,7 +54,7 @@ function Scale({ factor, onFactor }: Pick<DataBarProps, 'factor' | 'onFactor'>) 
       {factor > 1 && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="inline-flex h-5 items-center gap-1 rounded-full border border-dashed border-warning/60 px-1.5 text-[10.5px] text-warning">
+            <span className="inline-flex h-5 items-center gap-1 rounded-full border border-dashed border-warning/60 px-1.5 text-meta text-warning">
               <FlaskConical aria-hidden className="h-3 w-3" />
               faked
             </span>
@@ -98,7 +98,7 @@ export function DataBar(props: DataBarProps) {
           onClick={props.onDatasets}
           title="Every dataset of this Domain"
           className={cn(
-            'inline-flex h-7 min-w-28 max-w-64 items-center gap-1.5 rounded-md px-1.5 text-[12.5px] font-medium transition-colors hover:bg-primary/10 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0',
+            'inline-flex h-7 min-w-28 max-w-64 items-center gap-1.5 rounded-md px-1.5 text-body font-medium transition-colors hover:bg-primary/10 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0',
             DATA_ACCENT,
           )}
         >
@@ -107,7 +107,7 @@ export function DataBar(props: DataBarProps) {
           <LayoutGrid aria-hidden className="text-muted-foreground" />
         </button>
         {/* the first to give way on a narrow map: the panel and the measure say it too */}
-        <span className="min-w-0 shrink-[4] truncate text-[12px] tabular-nums text-muted-foreground">
+        <span className="min-w-0 shrink-[4] truncate text-label tabular-nums text-muted-foreground">
           {countFigure(props.nodes)} {plural('Node', props.nodes)} · {countFigure(props.edges)}{' '}
           {plural('Edge', props.edges)}
         </span>
@@ -131,9 +131,9 @@ export function BarLine({
   children?: ReactNode
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2 text-[12.5px]">
+    <div className="flex min-w-0 items-center gap-2 text-body">
       <Glyph aria-hidden className={cn('h-3.5 w-3.5 shrink-0', DATA_ACCENT)} />
-      <span data-ask-title className="shrink-0 text-[13px] font-semibold">
+      <span data-ask-title className="shrink-0 text-body font-semibold">
         {title}
       </span>
       <span className="min-w-0 truncate text-muted-foreground">{children}</span>

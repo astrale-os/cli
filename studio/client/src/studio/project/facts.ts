@@ -7,6 +7,7 @@
  * registry's own status; `error` here means the Studio itself could not read the fact.
  */
 
+import type { DomainSummary } from '@shared/contracts/project'
 import type {
   ChangeReport,
   CompatibilityMatrix,
@@ -15,7 +16,6 @@ import type {
   DomainStanding,
   Remote,
 } from '@shared/contracts/versions'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { canRead } from '@shared/contracts/dependencies'
 
@@ -78,7 +78,7 @@ export function domainOfOrigin(
 
 /**
  * The icon each Domain declares, by origin: a workspace Domain's own, and a Domain outside the
- * Workspace by what a dependent's Schema holds of it.
+ * Project by what a dependent's Schema holds of it.
  */
 export function domainIconsOf(domains: readonly DomainFacts[]): Map<string, string> {
   const icons = new Map<string, string>()

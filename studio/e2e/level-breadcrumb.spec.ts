@@ -42,17 +42,17 @@ test('the Project opens the Project map, and a Domain card leads back to its Sch
   await sceneBox(page, 'class.Invoice').click()
   await lensButton(page, 'behavior').click()
 
-  await page.getByTestId('level-workspace').click()
-  await expect(page.getByTestId('workspace-level')).toBeVisible()
+  await page.getByTestId('level-project').click()
+  await expect(page.getByTestId('project-level')).toBeVisible()
   await expect(page.getByTestId('schema-level')).toHaveCount(0)
-  await expect(page.getByTestId('level-workspace')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('level-project')).toHaveAttribute('aria-current', 'page')
   // the map has one view: no Domain tab to pick
   await expect(tabs(page)).toHaveCount(0)
 
   const card = sceneBox(page, `domain:${FIXTURE_ID}`)
   await expect(card).toContainText('CRM')
   await card.click()
-  const domainPage = page.locator('[data-workspace-page="domain"]')
+  const domainPage = page.locator('[data-project-page="domain"]')
   await expect(domainPage).toHaveAttribute('data-domain-name', 'CRM')
   await domainPage.locator('[data-action="open-domain"]').click()
 
@@ -65,9 +65,9 @@ test('the Project opens the Project map, and a Domain card leads back to its Sch
 test('a round trip through the Project map keeps the selection', async ({ page }) => {
   await openSchema(page)
   await sceneBox(page, 'class.Invoice').click()
-  await page.getByTestId('level-workspace').click()
+  await page.getByTestId('level-project').click()
   await sceneBox(page, `domain:${FIXTURE_ID}`).click()
-  await page.locator('[data-workspace-page="domain"] [data-action="open-domain"]').click()
+  await page.locator('[data-project-page="domain"] [data-action="open-domain"]').click()
   await expect(page.getByTestId('schema-level')).toBeVisible()
   await expect(sceneBox(page, 'class.Invoice')).toHaveAttribute('data-selected', 'true')
   await expect(inspector(page).getByRole('heading', { name: 'Invoice', exact: true })).toBeVisible()

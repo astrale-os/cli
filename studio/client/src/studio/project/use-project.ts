@@ -1,16 +1,16 @@
 /** What the Project's header and its map both read: the same queries, shared. */
 
-import type { InstanceInfo } from '@shared/contracts/workspace'
+import type { InstanceInfo } from '@shared/contracts/project'
 
-import { isReadOnlyDomainId } from '@shared/contracts/workspace'
+import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { useMemo } from 'react'
 
 import {
   useInstanceDomains,
   useInstances,
   useLiveInstanceName,
-  useRepository,
-  useWorkspace,
+  useFolder,
+  useProjectDomains,
 } from '@/lib/hooks'
 
 import { type InstalledDomain, installedDomains } from './live'
@@ -20,15 +20,15 @@ import { useFacts } from './use-facts'
 
 /** Every Domain of the Project, with where each stands against what is published. */
 export function useProjectFacts() {
-  const { data } = useWorkspace()
-  const workspaceDomains = useMemo(
+  const { data } = useProjectDomains()
+  const projectDomains = useMemo(
     () => (data ?? []).filter((domain) => !isReadOnlyDomainId(domain.id)),
     [data],
   )
   const selected = useMapView((state) => state.selected)
   const everything = useMapView((state) => state.everything)
-  const facts = useFacts(workspaceDomains, targetOf(selected), everything)
-  return { ...facts, workspaceDomains }
+  const facts = useFacts(projectDomains, targetOf(selected), everything)
+  return { ...facts, projectDomains }
 }
 
 export type Installed =
@@ -49,8 +49,8 @@ export interface LiveInstance {
 
 /** The instance the Project is read Live on, and what is installed there. */
 export function useLiveInstance(): LiveInstance {
-  const { data: repository } = useRepository()
-  const root = repository?.root
+  const { data: folder } = useFolder()
+  const root = folder?.root
   const name = useLiveInstanceName()
   const { data: instances } = useInstances()
   const query = useInstanceDomains(name)

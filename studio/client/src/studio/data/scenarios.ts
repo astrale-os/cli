@@ -320,7 +320,7 @@ const gone = (answer: string, facts: StepFacts, declared?: Declared, opening = a
 
 const cantTell = (reason: string, facts: StepFacts, declared?: Declared): Answer => ({
   standing: 'unknown',
-  answer: "can't tell",
+  answer: 'can’t tell',
   reason,
   facts,
   ...(declared ? { declared } : {}),
@@ -419,7 +419,7 @@ function answerOf(judging: Judging, step: ScenarioStep, depth: Depth): Answer {
   if (verdict.outcome === 'unknown')
     return {
       standing: 'unknown',
-      answer: "can't tell",
+      answer: 'can’t tell',
       reason: verdict.unread ? ruleState(verdict.unread).label : verdict.why,
       ...found,
     }
@@ -439,7 +439,7 @@ const unreadWhy = (judging: Judging) => ruleState(judging.unread ?? unread('not-
 /** The standing of a Scenario in words: `5 of 6 as expected · 1 can't tell`. */
 export function standingWords(counts: StandingCounts): string {
   const told = counts.expected + counts.unexpected + counts.gone
-  const unknown = counts.unknown > 0 ? `${counts.unknown} can't tell` : ''
+  const unknown = counts.unknown > 0 ? `${counts.unknown} can’t tell` : ''
   if (told === 0) return unknown || 'no step yet'
   const expected = `${counts.expected} of ${told} as expected`
   return unknown ? `${expected} · ${unknown}` : expected

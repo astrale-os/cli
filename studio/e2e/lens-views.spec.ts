@@ -1,4 +1,4 @@
-import type { InstanceInfo, InstancesState } from '@shared/contracts/workspace'
+import type { InstanceInfo, InstancesState } from '@shared/contracts/project'
 
 import { clearRegistry, PAYMENTS, serveRegistry } from './registry'
 import { expect, FIXTURE_ID, indexRow, liveOn, openSchema, sceneBox, test, type Page } from './test'

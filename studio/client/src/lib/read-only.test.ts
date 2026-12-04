@@ -1,12 +1,12 @@
+import { KERNEL_DOMAIN_ID } from '@shared/contracts/project'
 import { publishedDomainId } from '@shared/contracts/versions'
-import { KERNEL_DOMAIN_ID } from '@shared/contracts/workspace'
 import { expect, test } from 'bun:test'
 
 import { readOnlyNotice } from './read-only'
 
 const PUBLICATION = publishedDomainId('payments.example.dev', '1.1.0')
 
-test('a Domain of the Workspace takes comments and Ask edits: no notice', () => {
+test('a Domain of the Project takes comments and Ask edits: no notice', () => {
   expect(readOnlyNotice('crm-1a2b3c4d', 'comment')).toBeUndefined()
   expect(readOnlyNotice('crm-1a2b3c4d', 'ask')).toBeUndefined()
 })

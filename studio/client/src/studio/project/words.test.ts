@@ -83,9 +83,9 @@ describe('each PublicationRelation reads as a state and a sentence', () => {
         kind: 'undetermined',
         reason: 'The registry index could not be read: No default identity.',
       },
-      "can't tell",
+      'can’t tell',
       false,
-      "Can't tell where it stands. The registry index could not be read: No default identity.",
+      'Can’t tell where it stands. The registry index could not be read: No default identity.',
     ],
   ]
   for (const [relation, label, needsAction, sentence] of cases) {
@@ -290,7 +290,7 @@ describe('dependency compatibility in sentences', () => {
       ...ADMIN_BEHIND_SHELL,
       publications: ok([{ ...newest!, verdict: failure('failed', 'compare crashed') }, ...rest]),
     })!
-    expect(tallyLabel(counts)).toBe("holds on 2 of 3 newer; 1 can't tell")
+    expect(tallyLabel(counts)).toBe('holds on 2 of 3 newer; 1 can’t tell')
   })
 })
 
@@ -431,7 +431,7 @@ describe('what asks for action', () => {
         ['session:offline', 'registry unreachable', ['issues']],
         ['behind:', 'behind 0.9.1', ['issues']],
         // the platform's own reason, its first line; Admin declares no Environment and asks nothing
-        ['unjudged:failed:spawn ENOEXEC', "can't judge", ['ops']],
+        ['unjudged:failed:spawn ENOEXEC', 'can’t judge', ['ops']],
       ],
     )
     expect(asks[2]!.reason).toBe('spawn ENOEXEC')

@@ -1,13 +1,13 @@
 /**
  * A Domain that references no Dataset, said where the reader meets it: its Datasets page says
- * what a Dataset is and where one is declared (`NoDataset`), and, on a Domain of the Workspace,
+ * what a Dataset is and where one is declared (`NoDataset`), and, on a Domain of the Project,
  * offers the one action that hands the agent the request to write one: left unsent in a new chat,
  * for the reader to review. The switch's Data segment carries the same hint, quietly.
  */
 
-import type { DomainSummary } from '@shared/contracts/workspace'
+import type { DomainSummary } from '@shared/contracts/project'
 
-import { isReadOnlyDomainId } from '@shared/contracts/workspace'
+import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { ChevronRight, Database, Sparkles } from 'lucide-react'
 
 import { Surface } from '@/components/studio-kit'
@@ -26,7 +26,7 @@ const CONFIG_LINE = `tests: tests({ datasets: [dataset('./${MODULE}')] })`
 /** The request the agent is handed: a demo Dataset of this Domain, declared where the Studio reads it. */
 export function datasetRequest(origin: string): string {
   return [
-    `Write a demo Dataset for the ${origin} Domain, so the Studio's Data level can ask it through the Domain's Queries and decide access on it. Load the astrale-domain skill and follow its Dataset reference.`,
+    `Write a demo Dataset for the ${origin} Domain, so the Studio’s Data level can ask it through the Domain’s Queries and decide access on it. Load the astrale-domain skill and follow its Dataset reference.`,
     `Declare it in ${MODULE}, a module whose only export is the default one, defineDataset(schema, { id, title, description, graph }) from @astrale-os/sdk/testing, and list it in astrale.config.ts:\n${CONFIG_LINE}`,
     'Use only the Classes, Edges, properties and states the Schema declares, with believable values. Include identities its Policies treat differently, one of them with no access, and return variables naming those identities and the key Nodes. Change nothing else: not the Schema, the Policies or the functions.',
   ].join('\n\n')
@@ -57,11 +57,11 @@ export function NoDataset({ onAsk, asking = false }: { onAsk?: () => void; askin
   return (
     <Surface data-no-dataset="page" className="space-y-4 p-5 shadow-sm">
       <div className="space-y-1">
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <h3 className="flex items-center gap-2 text-name font-semibold">
           <Database aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
           No Dataset referenced
         </h3>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">{DATASET_DEFINITION}</p>
+        <p className="text-body leading-relaxed text-muted-foreground">{DATASET_DEFINITION}</p>
       </div>
       {onAsk && (
         <Button
@@ -75,7 +75,7 @@ export function NoDataset({ onAsk, asking = false }: { onAsk?: () => void; askin
           <Sparkles aria-hidden /> Ask the agent to write one
         </Button>
       )}
-      <details className="group space-y-2 text-[13px]" data-no-dataset="declaration">
+      <details className="group space-y-2 text-body" data-no-dataset="declaration">
         <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
           <ChevronRight
             aria-hidden
@@ -99,10 +99,10 @@ export function NoDataset({ onAsk, asking = false }: { onAsk?: () => void; askin
 function Declaration({ file, line }: { file: string; line: string }) {
   return (
     <figure className="overflow-hidden rounded-md border bg-muted/40">
-      <figcaption className="border-b px-2 py-1 font-mono text-[10.5px] text-muted-foreground">
+      <figcaption className="border-b px-2 py-1 font-mono text-meta text-muted-foreground">
         {file}
       </figcaption>
-      <code className="block overflow-x-auto whitespace-pre p-2 font-mono text-[11px] text-foreground">
+      <code className="block overflow-x-auto whitespace-pre p-2 font-mono text-meta text-foreground">
         {line}
       </code>
     </figure>
@@ -111,6 +111,6 @@ function Declaration({ file, line }: { file: string; line: string }) {
 
 function Code({ children }: { children: string }) {
   return (
-    <code className="whitespace-nowrap font-mono text-[11.5px] text-foreground/85">{children}</code>
+    <code className="whitespace-nowrap font-mono text-label text-foreground/85">{children}</code>
   )
 }

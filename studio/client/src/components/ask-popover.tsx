@@ -50,14 +50,14 @@ function AskBody({ entry }: { entry: AskEntry }) {
   }
 
   return (
-    <div className="flex flex-col gap-2 text-sm">
-      <div className="flex items-center gap-1.5 text-xs font-medium">
+    <div className="flex flex-col gap-2 text-name">
+      <div className="flex items-center gap-1.5 text-label font-medium">
         <Sparkles className="h-3.5 w-3.5 text-primary" />
         <span className="text-muted-foreground">Ask</span>
-        <span className="truncate font-mono text-[11px] text-muted-foreground">
+        <span className="truncate font-mono text-meta text-muted-foreground">
           {entry.target.anchor.ref}
         </span>
-        <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">ephemeral</span>
+        <span className="ml-auto shrink-0 text-meta text-muted-foreground">ephemeral</span>
         {/* once replied: minimize + close together. while composing: close (cancel an
             unsent draft). while STREAMING: neither — nothing to do but wait / click away. */}
         {replied && (
@@ -84,12 +84,12 @@ function AskBody({ entry }: { entry: AskEntry }) {
 
       {!composing && (
         <div className="space-y-1.5 rounded-md border bg-muted/40 p-2">
-          <div className="text-[13px] leading-snug">
+          <div className="text-body leading-snug">
             <span className="mr-1.5 section-label">You</span>
             {entry.question}
           </div>
-          <div className="text-[13px] leading-snug">
-            <span className="mr-1.5 text-[12px] font-semibold text-primary">Agent</span>
+          <div className="text-body leading-snug">
+            <span className="mr-1.5 text-label font-semibold text-primary">Agent</span>
             {entry.status === 'streaming' && !entry.answer ? (
               <span className="inline-flex items-center gap-1 text-muted-foreground">
                 <Loader2 className="h-3 w-3 animate-spin" /> thinking…
@@ -111,7 +111,7 @@ function AskBody({ entry }: { entry: AskEntry }) {
       {readOnly && (
         <p
           data-read-only-notice=""
-          className="flex items-start gap-1.5 text-[12px] leading-snug text-muted-foreground"
+          className="flex items-start gap-1.5 text-label leading-snug text-muted-foreground"
         >
           <Lock className="mt-0.5 h-3 w-3 shrink-0" />
           {readOnly}
@@ -122,7 +122,7 @@ function AskBody({ entry }: { entry: AskEntry }) {
         <div className="space-y-2">
           <Textarea
             autoFocus
-            className="min-h-16 text-[13px]"
+            className="min-h-16 text-body"
             placeholder={`Ask about ${entry.target.excerpt}…`}
             value={text}
             onChange={(e) => setText(e.target.value)}

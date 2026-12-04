@@ -2,7 +2,7 @@
  * The address (`address.ts`) bound to the Studio's stores and the browser's history.
  *
  * - Arrival: on the first paint, and on Back or Forward, the URL's place is put into the stores
- *   in place of the Workspace's own UI state. A bare `/` leaves that state as it is.
+ *   in place of the Project's own UI state. A bare `/` leaves that state as it is.
  * - Checks: what the place names inside a Domain (a Schema selection, a dataset, a Scenario and
  *   its step, a Node) is checked once the Domain's reads answer. What is gone lands on the
  *   nearest thing that is, and is said once, in a notice, when the level it concerns is on
@@ -13,8 +13,8 @@
  *   read, the Studio writes nothing until the dataset is chosen: the entry then names it.
  */
 
+import type { DomainSummary } from '@shared/contracts/project'
 import type { StudioDataset } from '@shared/contracts/schema'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { publicationOf } from '@shared/contracts/versions'
 import { useQuery } from '@tanstack/react-query'
@@ -68,18 +68,23 @@ export function reportMissing(message: string, place?: Place): void {
 
 /** The place an address lands on. */
 const placeOf = (address: Address): Place =>
-  address.level === 'workspace'
-    ? { level: 'workspace' }
+  address.level === 'project'
+    ? { level: 'project' }
     : { level: address.level, domainId: address.domainId }
 
-/** The Domains an address may name: the Workspace's, and any Publication. */
+/** The Domains an address may name: the Project's, and any Publication. */
 const readable = (domains: readonly DomainSummary[], domainId: string) =>
   publicationOf(domainId) !== undefined || domains.some((domain) => domain.id === domainId)
 
-const nameOf = (domains: readonly DomainSummary[], domainId: string) => {
+/**
+ * A Domain's name in a notice. The origin a read carries comes first: until a Domain's bundle
+ * lands, the Project lists it under its folder name, and a notice raised by that very read would
+ * otherwise name the folder.
+ */
+const nameOf = (domains: readonly DomainSummary[], domainId: string, origin?: string) => {
   const publication = publicationOf(domainId)
   if (publication) return `${publication.origin} ${publication.version}`
-  return domains.find((domain) => domain.id === domainId)?.origin ?? domainId
+  return origin || (domains.find((domain) => domain.id === domainId)?.origin ?? domainId)
 }
 
 /** Puts a place into the stores, and keeps what of it the Domain's reads must still confirm. */
@@ -87,10 +92,10 @@ function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void 
   const address = parsed.address
   // said where the reader lands: the place named, or, with none, wherever the Studio opens
   const landing =
-    address && (address.level === 'workspace' || readable(domains, address.domainId))
+    address && (address.level === 'project' || readable(domains, address.domainId))
       ? placeOf(address)
       : address
-        ? ({ level: 'workspace' } as const)
+        ? ({ level: 'project' } as const)
         : undefined
   if (parsed.unknown)
     reportMissing(`The address names ${parsed.unknown}, which the Studio does not know.`, landing)
@@ -102,17 +107,17 @@ function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void 
   useChecks.setState({ schema: undefined, data: undefined }, true)
   if (!address) return
   const ui = useUI.getState()
-  if (address.level === 'workspace') {
-    ui.openWorkspace()
+  if (address.level === 'project') {
+    ui.openProject()
     useMapView.getState().arrive(address.map)
     return
   }
   const { domainId } = address
   if (!readable(domains, domainId)) {
     reportMissing(`This Project holds no Domain ${domainId}: the Project is open instead.`, {
-      level: 'workspace',
+      level: 'project',
     })
-    ui.openWorkspace()
+    ui.openProject()
     useMapView.getState().arrive(undefined)
     return
   }
@@ -212,7 +217,7 @@ function inPlace(change: () => void): void {
 }
 
 /**
- * Arrives at the URL's place once the Workspace's UI state is read, then keeps the URL on what
+ * Arrives at the URL's place once the Project's UI state is read, then keeps the URL on what
  * the Studio shows. Answers whether the arrival is made: nothing should draw before it.
  */
 export function useAddress({
@@ -224,7 +229,7 @@ export function useAddress({
 }): boolean {
   const [arrived, setArrived] = useState(false)
 
-  // A Domain that leaves the Workspace moves what is shown, in place: no entry to go back to.
+  // A Domain that leaves the Project moves what is shown, in place: no entry to go back to.
   useEffect(() => {
     if (domains) history.domains = domains
     if (arrived) write(true)
@@ -291,7 +296,7 @@ function useSchemaCheck(domains: readonly DomainSummary[]): void {
           else ui.clearSelection()
         }
         reportMissing(
-          `${nameOf(domains, check.domainId)} has no ${check.ref}: ${answer.nearest ? `${answer.nearest} is selected instead` : 'nothing is selected'}.`,
+          `${nameOf(domains, check.domainId, read.ir?.domain)} has no ${check.ref}: ${answer.nearest ? `${answer.nearest} is selected instead` : 'nothing is selected'}.`,
           { level: 'domain', domainId: check.domainId },
         )
       })
@@ -323,8 +328,9 @@ function useDataCheck(domains: readonly DomainSummary[]): void {
         const ui = useUI.getState()
         const still = ui.dataset === check.path && shownDomainId(ui, domains) === check.domainId
         if (still) ui.openDataLevel(null)
+        const origin = datasets.data.datasets.find((one) => one.status === 'ready')?.origin
         reportMissing(
-          `${nameOf(domains, check.domainId)} declares no dataset ${check.path}: its datasets are listed instead.`,
+          `${nameOf(domains, check.domainId, origin)} declares no dataset ${check.path}: its datasets are listed instead.`,
           { level: 'data', domainId: check.domainId },
         )
       })

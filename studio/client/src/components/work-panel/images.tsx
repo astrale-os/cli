@@ -60,7 +60,7 @@ function ImagePreview({ image, onClose }: { image: PreviewImage | null; onClose:
   return (
     <Dialog open={!!image} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-auto max-w-[min(92vw,1400px)] gap-2 p-3">
-        <DialogTitle className="truncate pr-8 text-[13px] font-medium">{image?.name}</DialogTitle>
+        <DialogTitle className="truncate pr-8 text-body font-medium">{image?.name}</DialogTitle>
         {image && (
           <StudioImage
             src={image.src}

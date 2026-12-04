@@ -73,7 +73,7 @@ export function PinButton({ verdict, pinning }: { verdict: Verdict; pinning: Pin
         data-pin-menu={verdict.id}
         className="max-h-80 w-72 overflow-y-auto p-1"
       >
-        <p className="px-2 pb-1 pt-1.5 text-[12px] leading-snug text-muted-foreground">
+        <p className="px-2 pb-1 pt-1.5 text-label leading-snug text-muted-foreground">
           Pin as a step that expects it {verdict.outcome}
         </p>
         {scenarios.map((scenario) => {
@@ -86,10 +86,10 @@ export function PinButton({ verdict, pinning }: { verdict: Verdict; pinning: Pin
               disabled={holds}
               data-pin-scenario={scenario.id}
               onClick={() => pin(scenario)}
-              className="flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+              className="flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left text-body hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
             >
               <span className="min-w-0 flex-1 truncate font-medium">{scenario.name}</span>
-              <span className="shrink-0 text-[11px] text-muted-foreground">
+              <span className="shrink-0 text-meta text-muted-foreground">
                 {holds
                   ? 'holds it'
                   : `${scenario.steps.length} ${scenario.steps.length === 1 ? 'step' : 'steps'}`}
@@ -103,7 +103,7 @@ export function PinButton({ verdict, pinning }: { verdict: Verdict; pinning: Pin
           role="menuitem"
           data-pin-new=""
           onClick={() => pin(undefined)}
-          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-body hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
         >
           <Plus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           New Scenario with this step

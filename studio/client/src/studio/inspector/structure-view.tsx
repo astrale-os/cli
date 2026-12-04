@@ -1,4 +1,4 @@
-import { KERNEL_ORIGIN } from '@shared/contracts/workspace'
+import { KERNEL_ORIGIN } from '@shared/contracts/project'
 /**
  * The Structure lens of the Inspector: what exists. A Class's place in the Schema, its
  * Properties, then the relationships it stands in; a relationship's two ends, then its Properties. Methods, call rules
@@ -68,7 +68,7 @@ export function StructureView({
       {structure.kind === 'class' && <ClassBody structure={structure} domainId={domainId} />}
       {holds.length > 0 && (
         <Section label="Constraints" kind="constraints" count={holds.length}>
-          <ul data-inspector-holds="" className="space-y-2 text-[13px] leading-relaxed">
+          <ul data-inspector-holds="" className="space-y-2 text-body leading-relaxed">
             {holds.map((sentence) => (
               <li key={sentence}>{sentence}</li>
             ))}
@@ -97,7 +97,7 @@ function Lineage({ structure, domainId }: { structure: Structure; domainId: stri
             <Above nodes={parents} domainId={domainId} />
             <span
               data-lineage-self=""
-              className="inline-flex max-w-full items-center rounded-md border border-foreground/35 bg-card px-2 text-[12.5px] font-semibold leading-[22px]"
+              className="inline-flex max-w-full items-center rounded-md border border-foreground/35 bg-card px-2 text-body font-semibold leading-[22px]"
             >
               <span className="truncate">{structure.name}</span>
             </span>
@@ -113,7 +113,7 @@ function Lineage({ structure, domainId }: { structure: Structure; domainId: stri
                     <ClassChip key={child.target} link={child} domainId={domainId} />
                   ))}
                   {children.length > CHILDREN_SHOWN && (
-                    <span className="self-center text-[11.5px] text-muted-foreground">
+                    <span className="self-center text-label text-muted-foreground">
                       +{children.length - CHILDREN_SHOWN} more
                     </span>
                   )}
@@ -127,7 +127,7 @@ function Lineage({ structure, domainId }: { structure: Structure; domainId: stri
         <div
           data-lineage-traits=""
           title={`Kernel bases it carries: ${traits.map((trait) => trait.name).join(', ')}`}
-          className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] text-muted-foreground"
+          className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-label text-muted-foreground"
         >
           <DomainIcon origin={KERNEL_ORIGIN} className="h-3.5 w-3.5" />
           {traits.map((trait) => (
@@ -284,7 +284,7 @@ function SaysRow({
 } & Record<`data-${string}`, string | undefined>) {
   return (
     <OpenRow label={sentence} details={details} detailsClassName="pl-[20px]" {...data}>
-      <ClassGlyph link={relationship} className="text-[14px]" />
+      <ClassGlyph link={relationship} className="size-3.5" />
       <span data-relationship-verb="" className="font-medium">
         {says.verb}
       </span>
@@ -437,9 +437,9 @@ function DeletionGroup({
         aria-controls={id}
         title={title(name)}
         onClick={() => setOpen((value) => !value)}
-        className="group/deleted -mx-1.5 flex min-h-7 w-[calc(100%+0.75rem)] items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-[13px] leading-5 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="group/deleted -mx-1.5 flex min-h-7 w-[calc(100%+0.75rem)] items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left text-body leading-5 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
       >
-        <LifetimeMark lifetime={lifetime} className="text-[14px]" />
+        <LifetimeMark lifetime={lifetime} className="size-3.5" />
         <span className="font-medium">{label}</span>
         <span className="tabular-nums text-muted-foreground">{lines.length}</span>
         <ChevronRight
@@ -540,7 +540,7 @@ function RelationshipBody({
 }) {
   return (
     <>
-      <div data-inspector-says="" className="space-y-1.5 text-[14px] leading-relaxed">
+      <div data-inspector-says="" className="space-y-1.5 text-name leading-relaxed">
         {structure.sentences.map((sentence, index) => (
           <p key={index}>
             <Phrases phrases={sentence} domainId={domainId} />.
@@ -583,7 +583,7 @@ function End({ end, label, domainId }: { end: EndLine; label: string; domainId: 
   )
   return (
     <div data-inspector-end={end.end} className="flex gap-3 py-2.5 first:pt-0">
-      <span className="w-[4.5rem] shrink-0 pt-0.5 text-[12px] text-muted-foreground">{label}</span>
+      <span className="w-[4.5rem] shrink-0 pt-0.5 text-label text-muted-foreground">{label}</span>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-1">
           {end.accepts.map((link) => (
@@ -730,7 +730,7 @@ function States({ state, title }: { state: NonNullable<PropertyLine['state']>; t
             data-state-chip={name}
             data-initial={initial || undefined}
             title={initial ? `${name}: where every one starts` : name}
-            className="inline-flex items-center gap-1 rounded-full border border-border px-2 text-[11.5px] font-medium leading-[18px]"
+            className="inline-flex items-center gap-1 rounded-full border border-border px-2 text-label font-medium leading-[18px]"
             style={
               initial
                 ? {

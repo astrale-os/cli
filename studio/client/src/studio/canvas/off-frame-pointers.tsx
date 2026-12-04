@@ -119,7 +119,7 @@ function Pointer({
       aria-label={`${said}: show the nearest`}
       title={`${said} — click to show the nearest`}
       style={{ left: rect.x, top: rect.y, minWidth: rect.width }}
-      className="pointer-events-auto absolute z-20 inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-full border bg-card px-2.5 text-[12px] font-medium text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.08)] transition-colors hover:bg-accent"
+      className="pointer-events-auto absolute z-20 inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-full border bg-card px-2.5 text-label font-medium text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.08)] transition-colors hover:bg-accent"
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation()

@@ -1,7 +1,7 @@
 import { expect, PEER_ID, sceneBox, test } from './test'
 
 /**
- * Two Domains of the Workspace both declare a Class `Company`. Ask and comments aimed at the
+ * Two Domains of the Project both declare a Class `Company`. Ask and comments aimed at the
  * other Domain's Company belong to that Domain: the Ask target names it, the comment is written
  * to its comments, anchored on its Class.
  */

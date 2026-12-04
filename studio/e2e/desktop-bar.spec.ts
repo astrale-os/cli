@@ -39,7 +39,7 @@ async function openInApp(page: Page) {
   await expect(page.getByTestId('folder-crumb')).toBeVisible({ timeout: 30_000 })
   await noSidewaysScroll(page)
   // left to right, nothing over anything: the window controls, then the breadcrumb's names
-  const home = page.getByTestId('level-workspace')
+  const home = page.getByTestId('level-project')
   expect((await home.boundingBox())!.x).toBeGreaterThanOrEqual(TRAFFIC_LIGHTS)
   await named(page, page.getByTestId('folder-crumb'))
   await readable(page, page.getByTestId('level-domain'))

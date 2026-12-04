@@ -1,5 +1,5 @@
+import type { DomainSummary } from '@shared/contracts/project'
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
 import { publishedDomainId } from '@shared/contracts/versions'
 import { expect, test } from 'bun:test'

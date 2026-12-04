@@ -1,15 +1,15 @@
 /**
  * The crumb of a Publication read in Studio: its origin and version, marked read-only. Its menu
  * says what the published bundle declares and the digests that name it, then leads back — to
- * the Workspace, to the Workspace's own copy of the origin, and to each workspace Domain built
+ * the Project, to the Project's own copy of the origin, and to each workspace Domain built
  * against the origin, saying which of them is built against this version.
  */
 
+import type { DomainSummary } from '@shared/contracts/project'
 import type { PublicationAddress, PublishedSchemaBundle } from '@shared/contracts/versions'
-import type { DomainSummary } from '@shared/contracts/workspace'
 
+import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { BUILD_SOURCE } from '@shared/contracts/source'
-import { isReadOnlyDomainId } from '@shared/contracts/workspace'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronsUpDown, Lock } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
@@ -29,9 +29,9 @@ import { cn } from '@/lib/utils'
 import { counted, domainName, type FailureWords, failureWords } from '../project/words'
 
 const TRIGGER =
-  'inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[13px] transition-colors hover:bg-accent'
+  'inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-body transition-colors hover:bg-accent'
 const OPTION =
-  'flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground'
+  'flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left text-body text-muted-foreground hover:bg-accent hover:text-foreground'
 
 export function PublicationCrumb({
   domainId,
@@ -40,14 +40,14 @@ export function PublicationCrumb({
 }: {
   domainId: string
   publication: PublicationAddress
-  /** the Workspace's Domains */
+  /** the Project's Domains */
   domains: readonly DomainSummary[]
 }) {
   const [open, setOpen] = useState(false)
   const { origin, version } = publication
   const bundle = useQuery(bundleQueryOptions(domainId, BUILD_SOURCE))
   const read = bundle.data as PublishedSchemaBundle | undefined
-  const openWorkspace = useUI((s) => s.openWorkspace)
+  const openProject = useUI((s) => s.openProject)
   const openDomain = useUI((s) => s.openDomain)
   const local = domains.find((domain) => domain.origin === origin && !isReadOnlyDomainId(domain.id))
   return (
@@ -65,7 +65,7 @@ export function PublicationCrumb({
           <span className="truncate" title={origin}>
             {domainName(origin)}
           </span>
-          <span className="shrink-0 text-[12px] font-medium tabular-nums text-muted-foreground">
+          <span className="shrink-0 text-label font-medium tabular-nums text-muted-foreground">
             {version}
           </span>
           <Chip tone="outline" className="shrink-0" data-testid="read-only">
@@ -77,7 +77,7 @@ export function PublicationCrumb({
       </PopoverTrigger>
       <PopoverContent side="bottom" align="start" className="w-[26rem] space-y-3 p-3">
         <div className="space-y-2" data-publication-summary="">
-          <p className="text-[13px] font-medium">
+          <p className="text-body font-medium">
             Publication {origin} {version}
           </p>
           {read ? (
@@ -90,12 +90,12 @@ export function PublicationCrumb({
               )}
             />
           ) : (
-            <p className="text-[12.5px] text-muted-foreground">
+            <p className="text-body text-muted-foreground">
               Reading {origin} {version} from the registry…
             </p>
           )}
-          <p className="text-[12px] text-muted-foreground">
-            Read-only: it is the registry's, and nothing here changes it. Its arrangement is kept on
+          <p className="text-label text-muted-foreground">
+            Read-only: it is the registry’s, and nothing here changes it. Its arrangement is kept on
             this machine, apart from every Domain folder.
           </p>
         </div>
@@ -104,7 +104,7 @@ export function PublicationCrumb({
           <Option
             onPick={() => {
               setOpen(false)
-              openWorkspace()
+              openProject()
             }}
           >
             Back to the Project
@@ -116,7 +116,7 @@ export function PublicationCrumb({
                 openDomain(local.id)
               }}
             >
-              {origin} <span className="text-[11.5px]">as this Project holds it</span>
+              {origin} <span className="text-label">as this Project holds it</span>
             </Option>
           )}
           {open && (
@@ -166,7 +166,7 @@ function Dependents({
   if (!locals.data) return null
   if (dependents.length === 0)
     return (
-      <p className="px-2 py-1 text-[12px] text-muted-foreground">
+      <p className="px-2 py-1 text-label text-muted-foreground">
         No Domain of this Project is built against {origin}.
       </p>
     )
@@ -180,11 +180,11 @@ function Dependents({
               domains.find((domain) => domain.id === local.domainId)?.origin ??
               local.domainId}
           </span>
-          <span className="text-[11.5px]">
+          <span className="text-label">
             {revision === undefined
               ? `as ${dependency.alias}`
               : dependency.revision === revision
-                ? `as ${dependency.alias}, on this version's Schema`
+                ? `as ${dependency.alias}, on this version’s Schema`
                 : `as ${dependency.alias}, on another Schema revision`}
           </span>
         </Option>
@@ -217,7 +217,7 @@ function PublishedSummary({ bundle }: { bundle: PublishedSchemaBundle }) {
   const counts = publishedCounts(bundle)
   return (
     <div className="space-y-2">
-      <p className="text-[12.5px] leading-relaxed">
+      <p className="text-body leading-relaxed">
         It declares {counted(counts.nodes + counts.edges, 'Class', 'Classes')} ({counts.nodes} Node,{' '}
         {counts.edges} Edge) with {counted(counts.methods, 'Method')},{' '}
         {counted(counts.functions, 'function')} and {counted(counts.views, 'View')}.
@@ -242,11 +242,11 @@ function PublishedSummary({ bundle }: { bundle: PublishedSchemaBundle }) {
 /** Why the Publication is not read, and what ends it. */
 function PublicationUnread({ words }: { words: FailureWords }) {
   return (
-    <div className="space-y-1 text-[12.5px] text-muted-foreground">
+    <div className="space-y-1 text-body text-muted-foreground">
       <p>{words.headline}</p>
       <p>{words.remedy}</p>
       {words.command && (
-        <code className="block w-fit select-all rounded border bg-background px-1.5 py-0.5 font-mono text-[12px] text-foreground">
+        <code className="block w-fit select-all rounded border bg-background px-1.5 py-0.5 font-mono text-label text-foreground">
           {words.command}
         </code>
       )}

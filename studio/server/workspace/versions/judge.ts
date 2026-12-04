@@ -27,9 +27,9 @@ import type { VersionsContext } from './context'
 import type { CompareTarget, IslandDocument, IslandJudgement } from './island'
 import type { RegistryReader } from './registry/reader'
 
+import { isRegistryOrigin } from '../../../shared/contracts/project'
 import { isSchemaRevision } from '../../../shared/contracts/schema'
 import { REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
-import { isRegistryOrigin } from '../../../shared/contracts/workspace'
 import { introspectionScheduler } from '../../introspect/scheduler'
 import { asJsonArray, asJsonRecord } from '../../json'
 import { createShelf } from '../../reads/disk-store'
@@ -108,7 +108,7 @@ export function createCompatibilityJudge(
       closure === undefined
     ) {
       return (
-        bundle.error?.message ?? "The Domain's installed SDK does not admit its current Schema."
+        bundle.error?.message ?? 'The Domain’s installed SDK does not admit its current Schema.'
       )
     }
     return {

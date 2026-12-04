@@ -1,4 +1,4 @@
-import type { AnchorKind, AnchorRef } from './contracts/workspace'
+import type { AnchorKind, AnchorRef } from './contracts/project'
 
 const PREFIXES: readonly { prefix: string; kind: AnchorKind }[] = [
   { prefix: 'class.', kind: 'schema' },

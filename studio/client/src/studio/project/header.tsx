@@ -29,9 +29,9 @@ export function PageHeader({
         )}
         <span className="min-w-0 truncate">{kicker}</span>
       </div>
-      <h2 className="break-words text-[18px] font-semibold leading-tight tracking-tight">{name}</h2>
+      <h2 className="break-words text-title font-semibold leading-tight tracking-tight">{name}</h2>
       {sublabel !== undefined && (
-        <p className="[overflow-wrap:anywhere] text-[12.5px] tabular-nums text-muted-foreground">
+        <p className="[overflow-wrap:anywhere] text-body tabular-nums text-muted-foreground">
           {sublabel}
         </p>
       )}
@@ -52,8 +52,8 @@ export function Callout({
     <p
       className={
         tone === 'warning'
-          ? 'rounded-md border border-warning/30 bg-warning/8 px-3 py-2 text-[13px] leading-relaxed'
-          : 'rounded-md border bg-muted/40 px-3 py-2 text-[13px] leading-relaxed'
+          ? 'rounded-md border border-warning/30 bg-warning/8 px-3 py-2 text-body leading-relaxed'
+          : 'rounded-md border bg-muted/40 px-3 py-2 text-body leading-relaxed'
       }
     >
       {children}
@@ -76,12 +76,12 @@ export function SelectLine({
     <button
       type="button"
       onClick={onSelect}
-      className="group flex w-full items-baseline gap-2 rounded-sm py-1 text-left text-[13px] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      className="group flex w-full items-baseline gap-2 rounded-sm py-1 text-left text-body transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
       {...rest}
     >
       <span className="min-w-0 flex-1">{children}</span>
       {trailing !== undefined && (
-        <span className="shrink-0 text-[12px] text-muted-foreground group-hover:text-foreground">
+        <span className="shrink-0 text-label text-muted-foreground group-hover:text-foreground">
           {trailing}
         </span>
       )}
@@ -127,7 +127,7 @@ export function FoldingSection({
             aria-hidden
             className={cn('h-3 w-3 self-center transition-transform', open && 'rotate-90')}
           />
-          {state !== undefined && <span className="ml-auto text-[11px] font-normal">{state}</span>}
+          {state !== undefined && <span className="ml-auto text-meta font-normal">{state}</span>}
         </button>
       </h3>
       {open && <div id={id}>{children}</div>}

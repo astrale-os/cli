@@ -88,7 +88,7 @@ test('a write that does not decode says what is wrong', () => {
   expect(decoded({ ...one, dataset: '' })).toBe('a Scenario names its dataset')
   expect(decoded({ ...one, name: '   ' })).toBe('a Scenario has a name')
   expect(decoded({ ...one, name: 'n'.repeat(SCENARIO_LIMITS.name + 1) })).toBe(
-    `a Scenario's name is at most ${SCENARIO_LIMITS.name} characters`,
+    `a Scenario’s name is at most ${SCENARIO_LIMITS.name} characters`,
   )
   expect(decoded({ ...one, steps: {} })).toBe('a Scenario lists its steps')
   expect(decoded({ ...one, steps: Array(SCENARIO_LIMITS.steps + 1).fill(one.steps[0]) })).toBe(

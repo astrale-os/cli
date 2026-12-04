@@ -1,4 +1,4 @@
-import type { AnchorRef, Comment } from '@shared/contracts/workspace'
+import type { AnchorRef, Comment } from '@shared/contracts/project'
 
 import { Lock, X } from 'lucide-react'
 import { useState } from 'react'
@@ -32,9 +32,9 @@ export function ThreadPopover({
   const readOnly = readOnlyNotice(domainId, 'comment')
 
   return (
-    <div className="flex max-h-[calc(var(--radix-popover-content-available-height)-1.5rem)] min-h-0 flex-col gap-2.5 text-sm">
+    <div className="flex max-h-[calc(var(--radix-popover-content-available-height)-1.5rem)] min-h-0 flex-col gap-2.5 text-name">
       <div className="flex shrink-0 items-center gap-1">
-        <span className="mr-auto inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+        <span className="mr-auto inline-flex items-center gap-1 text-label font-medium text-muted-foreground">
           {hasThreads ? (
             `${threads.length} comment${threads.length === 1 ? '' : 's'}`
           ) : readOnly ? (
@@ -65,7 +65,7 @@ export function ThreadPopover({
       )}
 
       {readOnly ? (
-        <p data-read-only-notice="" className="text-[12.5px] leading-snug text-muted-foreground">
+        <p data-read-only-notice="" className="text-body leading-snug text-muted-foreground">
           {readOnly}
         </p>
       ) : !hasThreads || composing ? (

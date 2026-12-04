@@ -72,7 +72,7 @@ export function BesidePage({
         beside={
           <div
             data-inspector-beside={bundle.domainId}
-            className="mb-4 flex items-center gap-2 pr-8 text-[12px] text-muted-foreground"
+            className="mb-4 flex items-center gap-2 pr-8 text-label text-muted-foreground"
           >
             <span className="min-w-0 flex-1 truncate">
               From <span className="font-medium text-foreground">{label}</span>, drawn beside{' '}
@@ -82,7 +82,7 @@ export function BesidePage({
               type="button"
               data-open-beside={bundle.domainId}
               onClick={() => openThere(anchor, bundle.domainId)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-label font-medium text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               Open in {label}
               <ArrowUpRight aria-hidden className="h-3.5 w-3.5" />

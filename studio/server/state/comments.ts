@@ -20,7 +20,7 @@ import type {
   CommentStore,
   MergeResult,
   ThreadEntry,
-} from '../../shared/contracts/workspace'
+} from '../../shared/contracts/project'
 
 import {
   asJsonRecord,

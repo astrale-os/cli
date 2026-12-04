@@ -48,7 +48,7 @@ interface Mark {
 export const OUTCOME_MARKS: Record<Outcome, Mark & { readonly admits: string }> = {
   allowed: { glyph: Check, tone: 'success', word: 'Allowed', admits: 'Admitted' },
   refused: { glyph: Ban, tone: 'delete', word: 'Refused', admits: 'Not admitted' },
-  unknown: { glyph: CircleQuestionMark, tone: 'warning', word: "Can't tell", admits: "Can't tell" },
+  unknown: { glyph: CircleQuestionMark, tone: 'warning', word: 'Can’t tell', admits: 'Can’t tell' },
 }
 
 /** A Scenario step's standing against what it expects. */
@@ -61,7 +61,7 @@ export const STANDING_MARKS: Record<Standing, Mark & { readonly plural: string }
     plural: 'not as expected',
   },
   gone: { glyph: CircleSlash, tone: 'delete', word: 'Gone', plural: 'gone' },
-  unknown: { glyph: CircleQuestionMark, tone: 'warning', word: "Can't tell", plural: "can't tell" },
+  unknown: { glyph: CircleQuestionMark, tone: 'warning', word: 'Can’t tell', plural: 'can’t tell' },
 }
 
 /**

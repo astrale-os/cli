@@ -15,7 +15,7 @@
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 import type { ProjectRead } from '@shared/contracts/versions'
 
-import { domainAddressOf } from '@shared/contracts/workspace'
+import { domainAddressOf } from '@shared/contracts/project'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -653,7 +653,7 @@ function CanvasState({ state }: { state: State }) {
       data-canvas-state={state.label}
       className="flex h-full items-center justify-center bg-canvas"
     >
-      <StateChip state={state} className="text-[13px]" />
+      <StateChip state={state} className="text-body" />
     </div>
   )
 }
@@ -666,7 +666,7 @@ function CanvasStatus({ title, detail }: { title: string; detail?: string }) {
       className="flex h-full flex-col items-center justify-center gap-1.5 bg-canvas text-muted-foreground"
     >
       <span>{title}</span>
-      {detail && <span className="text-xs">{detail}</span>}
+      {detail && <span className="text-label">{detail}</span>}
     </div>
   )
 }
@@ -678,8 +678,8 @@ function LensComing({ label, question }: { label: string; question: string }) {
       data-testid="lens-coming"
       className="flex h-full flex-col items-center justify-center gap-1 bg-canvas px-6 text-center"
     >
-      <p className="text-sm font-medium">{label}</p>
-      <p className="text-[13px] text-muted-foreground">{question} — this lens is coming.</p>
+      <p className="text-name font-medium">{label}</p>
+      <p className="text-body text-muted-foreground">{question} — this lens is coming.</p>
     </div>
   )
 }

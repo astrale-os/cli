@@ -132,7 +132,7 @@ export function LiveFinder({
         onConfirm={noop}
         onCancel={noop}
         data-testid="live-finder"
-        className="@container/finder flex h-full min-h-0 min-w-0 flex-col bg-background text-[13px] text-foreground"
+        className="@container/finder flex h-full min-h-0 min-w-0 flex-col bg-background text-body text-foreground"
       >
         <Bar />
         <div className="relative flex min-h-0 flex-1 border-t @max-2xl/finder:flex-col">
@@ -154,13 +154,13 @@ export function LiveFinder({
 const iconSmall =
   'grid size-4 shrink-0 place-items-center overflow-hidden rounded-[3px] text-muted-foreground group-data-selected/option:text-current group-data-active/row:text-current [&_img]:size-full [&_img]:object-contain [&_svg]:size-full'
 const iconDomain =
-  'grid size-5 shrink-0 place-items-center overflow-hidden rounded-[5px] [&_img]:size-full [&_img]:object-contain data-fallback:bg-muted data-fallback:ring-1 data-fallback:ring-border data-fallback:ring-inset data-fallback:text-[0.5625rem] data-fallback:font-semibold data-fallback:text-muted-foreground'
+  'grid size-5 shrink-0 place-items-center overflow-hidden rounded-[5px] [&_img]:size-full [&_img]:object-contain data-fallback:bg-muted data-fallback:ring-1 data-fallback:ring-border data-fallback:ring-inset data-fallback:text-meta data-fallback:font-semibold data-fallback:text-muted-foreground'
 const column =
   'group/list flex w-44 shrink-0 flex-col gap-px overflow-y-auto border-r p-1.5 outline-none focus-visible:bg-accent/30 @4xl/finder:w-52 @max-2xl/finder:w-auto @max-2xl/finder:flex-row @max-2xl/finder:overflow-x-auto @max-2xl/finder:overflow-y-hidden @max-2xl/finder:border-r-0 @max-2xl/finder:border-b'
 const option =
   'group/option flex min-h-8 cursor-default select-none items-center gap-2 rounded-md px-2 py-1 hover:bg-accent/50 data-selected:bg-accent data-selected:text-accent-foreground group-focus-visible/list:data-active:ring-1 group-focus-visible/list:data-active:ring-ring/60 group-focus-visible/list:data-active:ring-inset @max-2xl/finder:max-w-56 @max-2xl/finder:shrink-0'
 const field =
-  'h-7 min-w-0 rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 dark:bg-input/30'
+  'h-7 min-w-0 rounded-md border border-input bg-background px-2 text-label outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 dark:bg-input/30'
 const iconButton =
   'grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50'
 
@@ -212,7 +212,7 @@ function Failure({
   return (
     <div
       role="alert"
-      className="flex flex-col items-start gap-2 px-2 py-3 text-xs text-muted-foreground"
+      className="flex flex-col items-start gap-2 px-2 py-3 text-label text-muted-foreground"
     >
       <span title={reason}>{children}</span>
       <button
@@ -227,7 +227,7 @@ function Failure({
 }
 
 function Note({ children }: { children: ReactNode }) {
-  return <p className="px-2 py-3 text-xs text-muted-foreground">{children}</p>
+  return <p className="px-2 py-3 text-label text-muted-foreground">{children}</p>
 }
 
 // ── Bar: where the Finder stands, how many Nodes, and the filter ─────────────────────────────
@@ -263,7 +263,7 @@ function NodeCount() {
     <span
       aria-live="polite"
       data-testid="finder-count"
-      className="shrink-0 text-xs tabular-nums text-muted-foreground"
+      className="shrink-0 text-label tabular-nums text-muted-foreground"
     >
       {formatFinderCount(count.value)} {one ? 'Node' : 'Nodes'}
     </span>
@@ -274,7 +274,7 @@ function PathBar() {
   return (
     <FinderPath
       aria-label="Location"
-      className="flex min-w-0 items-center gap-0.5 overflow-hidden text-xs text-muted-foreground"
+      className="flex min-w-0 items-center gap-0.5 overflow-hidden text-label text-muted-foreground"
     >
       {(segment, index) => (
         <>
@@ -393,7 +393,7 @@ function RulesBar() {
               rule={rule}
               className="flex flex-wrap items-center gap-1.5"
               fieldClassName={cn(field, 'w-36')}
-              choiceClassName="flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs hover:bg-accent"
+              choiceClassName="flex h-7 items-center gap-1.5 rounded-md px-1.5 text-label hover:bg-accent"
             />
             <FinderRuleRemove rule={rule} aria-label="Remove the rule" className={iconButton}>
               <X className="h-3 w-3" aria-hidden />
@@ -447,7 +447,7 @@ function NodesTable() {
       className="group/table relative min-h-0 flex-1 overflow-auto outline-none data-stale:[&_[data-slot=finder-row]]:opacity-60"
     >
       {finder.table.status !== 'idle' && (
-        <FinderHeader className="sticky top-0 z-[1] grid min-w-(--finder-min-width) grid-cols-(--finder-columns) border-b bg-background text-xs text-muted-foreground">
+        <FinderHeader className="sticky top-0 z-[1] grid min-w-(--finder-min-width) grid-cols-(--finder-columns) border-b bg-background text-label text-muted-foreground">
           {(item) => (
             <FinderColumnHeader
               column={item}
@@ -589,7 +589,7 @@ function NoNodes() {
   const finder = useFinder()
   if (finder.appliedRules.length === 0) return <Note>No Nodes</Note>
   return (
-    <div className="flex flex-col items-start gap-2 px-3 py-3 text-xs text-muted-foreground">
+    <div className="flex flex-col items-start gap-2 px-3 py-3 text-label text-muted-foreground">
       No Node matches these rules
       <FinderClearRules className={buttonVariants({ variant: 'outline', size: 'xs' })}>
         Clear the rules
@@ -646,7 +646,7 @@ function PreviewDetail({ detail }: { detail: FinderNodeDetail }) {
           >
             {detail.name ?? 'No name'}
           </p>
-          <p className="text-xs text-muted-foreground">{nodeClass?.name ?? detail.class}</p>
+          <p className="text-label text-muted-foreground">{nodeClass?.name ?? detail.class}</p>
         </div>
         {show && (
           <Tooltip>
@@ -680,7 +680,7 @@ function PreviewDetail({ detail }: { detail: FinderNodeDetail }) {
         </button>
       </div>
       {properties.length > 0 && (
-        <dl className="grid grid-cols-[minmax(0,1fr)] gap-3 text-xs">
+        <dl className="grid grid-cols-[minmax(0,1fr)] gap-3 text-label">
           {properties.map((property) => (
             <div key={property.key} className="grid gap-0.5">
               <dt className="text-muted-foreground">{property.label}</dt>

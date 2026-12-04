@@ -63,10 +63,10 @@ function HarnessPresenceRow({ presence }: { presence: HarnessPresence }) {
       />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="truncate text-[13px]">{presence.label}</span>
+          <span className="truncate text-body">{presence.label}</span>
           <span
             className={cn(
-              'ml-auto shrink-0 text-[11px] tabular-nums',
+              'ml-auto shrink-0 text-meta tabular-nums',
               !presence.ok ? 'text-destructive' : warned ? 'text-warning' : 'text-muted-foreground',
             )}
           >
@@ -82,7 +82,7 @@ function HarnessPresenceRow({ presence }: { presence: HarnessPresence }) {
         </div>
         {news && (
           <p
-            className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground"
+            className="mt-0.5 line-clamp-2 text-meta leading-snug text-muted-foreground"
             title={presence.message}
           >
             {presence.message}
@@ -114,7 +114,7 @@ export function AgentSettings({ harness }: { harness?: HarnessStatus }) {
       <SettingsHeading>Agent</SettingsHeading>
       <div className="divide-y divide-border rounded-lg border bg-card">
         {detected.length === 0 ? (
-          <p className="px-3 py-2.5 text-[12px] text-muted-foreground">Looking for local agents…</p>
+          <p className="px-3 py-2.5 text-label text-muted-foreground">Looking for local agents…</p>
         ) : (
           detected.map((presence) => <HarnessPresenceRow key={presence.id} presence={presence} />)
         )}
@@ -122,7 +122,7 @@ export function AgentSettings({ harness }: { harness?: HarnessStatus }) {
       {(missing || harness?.locked || stranded) && (
         <p
           className={cn(
-            'mt-1.5 px-1 text-[11px] leading-snug',
+            'mt-1.5 px-1 text-meta leading-snug',
             missing ? 'text-destructive' : 'text-muted-foreground',
           )}
         >
@@ -176,11 +176,11 @@ function AgentSession({ harness }: { harness?: HarnessStatus }) {
 
   return (
     <div className="space-y-1.5 px-3 py-2.5">
-      <span className="flex items-center gap-1.5 text-[13px]">
+      <span className="flex items-center gap-1.5 text-body">
         <span>Session ID</span>
-        <SettingsHint text="This chat's resumable conversation id. Paste another to resume that conversation; clear it to start fresh on the next turn. Cannot be changed while its turn is running." />
+        <SettingsHint text="This chat’s resumable conversation id. Paste another to resume that conversation; clear it to start fresh on the next turn. Cannot be changed while its turn is running." />
         {session && (
-          <span className="ml-auto text-[11px] text-muted-foreground">
+          <span className="ml-auto text-meta text-muted-foreground">
             {session.sessionId
               ? `${session.turns} turn${session.turns === 1 ? '' : 's'}${chatHarness ? ` · ${chatHarness}` : ''}`
               : 'no active conversation'}
@@ -192,7 +192,7 @@ function AgentSession({ harness }: { harness?: HarnessStatus }) {
         onChange={(event) => setSessionId(event.target.value)}
         placeholder="none — a fresh conversation starts next turn"
         spellCheck={false}
-        className="w-full rounded-md border bg-card px-2 py-1 font-mono text-[12px] outline-none focus:border-primary"
+        className="w-full rounded-md border bg-card px-2 py-1 font-mono text-label outline-none focus:border-primary"
       />
       <div className="flex justify-end">
         <Button

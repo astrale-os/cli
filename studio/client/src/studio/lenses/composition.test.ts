@@ -21,7 +21,7 @@ import {
 } from './composition'
 
 const KERNEL = 'kernel.example.dev'
-/** The open Domain, the peer and a third Domain in the Workspace; the Kernel held outside it. */
+/** The open Domain, the peer and a third Domain in the Project; the Kernel held outside it. */
 const readable: ReadableDomains = {
   workspace: new Map([
     [HOME, 'home-id'],
@@ -40,7 +40,7 @@ function homeDepending() {
 }
 
 describe('the Domains a Structure canvas offers', () => {
-  test('every other Workspace Domain, then those outside it the open one depends on or reaches, each by name', () => {
+  test('every other Project Domain, then those outside it the open one depends on or reaches, each by name', () => {
     const choices = domainChoices(homeDepending(), readable, {}, nothing)
     expect(choices.map(({ origin, label, place }) => [origin, label, place])).toEqual([
       [PEER, 'Peer', 'workspace'],
@@ -57,7 +57,7 @@ describe('the Domains a Structure canvas offers', () => {
     const shell = choices.find((choice) => choice.origin === SHELL)!
     expect(shell.drawn).toBe('reached')
     expect(shell.noWhole).toBe('Only what Home uses is shown here.')
-    // the Kernel, held outside the Workspace, can be
+    // the Kernel, held outside the Project, can be
     expect(choices.find((choice) => choice.origin === KERNEL)!.noWhole).toBeUndefined()
     expect(wholeDomainIds(choices, readable)).toEqual([])
   })

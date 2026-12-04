@@ -10,7 +10,7 @@
  * the others fold behind their count, and one click resets every choice.
  */
 
-import type { DomainShare } from '@shared/contracts/workspace'
+import type { DomainShare } from '@shared/contracts/project'
 
 import { ChevronDown, Eye, EyeOff, Globe, Loader2, Maximize2, RotateCcw } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
@@ -33,7 +33,7 @@ export interface DomainChoice {
   label: string
   /** its Domain id, where the Studio holds its Schema: its icon is read from it */
   domainId?: string
-  /** a Domain of the Workspace, or one outside it the open Domain depends on */
+  /** a Domain of the Project, or one outside it the open Domain depends on */
   place: 'workspace' | 'outside'
   /** whether the open Domain's Classes reach it: drawn by default, listed first */
   reaches: boolean
@@ -85,7 +85,7 @@ export function DomainsControl({
             }
             data-testid="domains-control"
             className={cn(
-              'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5',
+              'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-label font-medium transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5',
               open || changed.length > 0
                 ? 'bg-primary/10 text-primary'
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -95,7 +95,7 @@ export function DomainsControl({
             Domains
             {changed.length > 0 && (
               <span
-                className="grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10.5px] tabular-nums leading-none text-primary-foreground"
+                className="grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-meta tabular-nums leading-none text-primary-foreground"
                 data-domains-changed={changed.length}
               >
                 {changed.length}
@@ -112,7 +112,7 @@ export function DomainsControl({
       >
         <div className="space-y-1.5 border-b px-3 pb-2.5 pt-2.5">
           <div className="flex h-6 items-center justify-between gap-2">
-            <p className="text-[13px] font-semibold">Domains on this canvas</p>
+            <p className="text-body font-semibold">Domains on this canvas</p>
             {changed.length > 0 && (
               <button
                 type="button"
@@ -120,14 +120,14 @@ export function DomainsControl({
                 onClick={() => {
                   for (const choice of changed) onChoose(choice.origin, DRAWN_BY_DEFAULT)
                 }}
-                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&_svg]:size-3.5"
+                className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-label text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [&_svg]:size-3.5"
               >
                 <RotateCcw aria-hidden />
                 Reset
               </button>
             )}
           </div>
-          <div className="flex items-center gap-2 text-[12.5px]" data-domain-home="">
+          <div className="flex items-center gap-2 text-body" data-domain-home="">
             <DomainIcon
               {...(homeIcon ? { svg: homeIcon } : {})}
               {...(home.origin ? { origin: home.origin } : {})}
@@ -136,11 +136,11 @@ export function DomainsControl({
             <span className="min-w-0 truncate font-medium" title={home.origin}>
               {home.label}
             </span>
-            <span className="ml-auto text-[11.5px] text-muted-foreground">open</span>
+            <span className="ml-auto text-label text-muted-foreground">open</span>
           </div>
         </div>
         {choices.length === 0 ? (
-          <p className="px-3 py-2.5 text-[12px] text-muted-foreground">
+          <p className="px-3 py-2.5 text-label text-muted-foreground">
             {home.label} depends on no other Domain, and the Project holds no other.
           </p>
         ) : (
@@ -186,7 +186,7 @@ function ChoiceList({
   const folded = ordered.length - shown.length
   return (
     <section aria-label={title}>
-      <h3 className="pb-0.5 text-[11.5px] text-muted-foreground">{title}</h3>
+      <h3 className="pb-0.5 text-label text-muted-foreground">{title}</h3>
       <ul id={id}>
         {shown.map((choice) => (
           <ChoiceRow key={choice.origin} choice={choice} onChoose={onChoose} />
@@ -199,7 +199,7 @@ function ChoiceList({
           aria-controls={id}
           data-domains-fold={unfolded ? 'open' : folded}
           onClick={() => setUnfolded((value) => !value)}
-          className="-mx-1.5 flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="-mx-1.5 flex h-7 items-center gap-1 rounded-md px-1.5 text-label text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           {unfolded ? 'Fewer' : `${folded} more`}
           <ChevronDown
@@ -234,7 +234,7 @@ function ChoiceRow({
         <span
           title={choice.origin}
           className={cn(
-            'min-w-0 flex-1 truncate text-[12.5px] font-medium',
+            'min-w-0 flex-1 truncate text-body font-medium',
             choice.drawn === 'hidden' && 'font-normal text-muted-foreground',
           )}
         >
@@ -262,7 +262,7 @@ function ChoiceRow({
         />
       </div>
       {choice.note && (
-        <p className="pb-1 pl-6 text-[11px] leading-snug text-muted-foreground">{choice.note}</p>
+        <p className="pb-1 pl-6 text-meta leading-snug text-muted-foreground">{choice.note}</p>
       )}
     </li>
   )

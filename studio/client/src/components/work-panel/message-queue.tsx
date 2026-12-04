@@ -93,7 +93,7 @@ export function MessageQueue({
         {pending.map((message, index) => (
           <div
             key={message.id}
-            className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[12px] text-muted-foreground"
+            className="flex items-center gap-2 rounded-md px-1.5 py-1 text-label text-muted-foreground"
           >
             <Position value={queued.length + index + 1} />
             <span className="min-w-0 flex-1 truncate">{message.label}</span>
@@ -107,7 +107,7 @@ export function MessageQueue({
 
 function Position({ value }: { value: number }) {
   return (
-    <span className="w-3 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">
+    <span className="w-3 shrink-0 text-right text-meta tabular-nums text-muted-foreground">
       {value}
     </span>
   )
@@ -165,7 +165,7 @@ function QueuedRow({
             }
             if (event.key === 'Escape') setEditing(false)
           }}
-          className="min-w-0 flex-1 resize-none bg-transparent text-[12px] leading-relaxed outline-none"
+          className="min-w-0 flex-1 resize-none bg-transparent text-label leading-relaxed outline-none"
         />
       </div>
     )
@@ -179,7 +179,7 @@ function QueuedRow({
     <div className="group/row flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-card">
       <Position value={position} />
       <span
-        className="min-w-0 flex-1 truncate text-[12px] text-foreground"
+        className="min-w-0 flex-1 truncate text-label text-foreground"
         // the row shows one line; the whole message is one hover away
         title={message.text || label}
       >
@@ -187,7 +187,7 @@ function QueuedRow({
       </span>
       {images > 0 && (
         <span
-          className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground"
+          className="flex shrink-0 items-center gap-0.5 text-meta text-muted-foreground"
           title={imagesLabel(images)}
           aria-label={imagesLabel(images)}
         >

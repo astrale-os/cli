@@ -27,7 +27,7 @@ export const DATA_TAB_NAMES: readonly DataTabName[] = [
   {
     id: 'query',
     label: 'Query',
-    question: 'What the dataset holds, asked a part at a time',
+    question: 'What the instance holds, through the Domain’s Queries',
     shortcut: '1',
   },
   {

@@ -95,7 +95,7 @@ test.describe('a Policy carried to a dataset', () => {
     await expect(readAs).toHaveAttribute('data-set-aside', '')
     await expect(readAs).toContainText('Set aside while mayReadTicket is selected')
     await expect(readAs.getByTestId('data-read-summary')).toHaveCount(0)
-    await expect(sceneBox(page, 'core.node.login')).not.toContainText("can't read")
+    await expect(sceneBox(page, 'core.node.login')).not.toContainText('can’t read')
     await expect(sceneBox(page, 'core.node.login')).not.toHaveAttribute('data-muted', 'true')
 
     // a pair lit lights that pair alone, and says what the Kernel decides where the Policy sits
@@ -124,7 +124,7 @@ test.describe('a Policy carried to a dataset', () => {
     await expect(pair(page, 'ann|login')).toHaveAttribute('data-lit', '')
     await expect(admits).toHaveAttribute('data-policy-admits', '2/6')
     // a pair lit sets them aside as well
-    await expect(sceneBox(page, 'core.node.login')).not.toContainText("can't read")
+    await expect(sceneBox(page, 'core.node.login')).not.toContainText('can’t read')
     await expect(readAs).toHaveAttribute('data-set-aside', '')
 
     // and back to the Schema, on the same Policy
@@ -149,7 +149,7 @@ test.describe('a Policy carried to a dataset', () => {
     await expect(readAs).toContainText('reads 4 of 6 Nodes')
     await expect(readAs.getByTestId('data-read-summary')).toBeVisible()
     await expect(sceneBox(page, 'core.node.login')).toHaveAttribute('data-muted', 'true')
-    await expect(sceneBox(page, 'core.node.login')).toContainText("can't read")
+    await expect(sceneBox(page, 'core.node.login')).toContainText('can’t read')
   })
 
   test('a Domain with no ready dataset keeps the reader on the Schema, and says why', async ({

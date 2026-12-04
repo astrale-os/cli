@@ -170,7 +170,7 @@ export function RuleNames({ rule, domainId }: { rule: Rule; domainId: string }) 
     }
   }
   return (
-    <p data-rule-names="" className="text-[12px] leading-relaxed">
+    <p data-rule-names="" className="text-label leading-relaxed">
       <span className="text-muted-foreground">Names </span>
       <Joined items={names.map(one)} />
     </p>
@@ -191,15 +191,15 @@ function Formal({
     <div className="space-y-2.5">
       <RuleNames rule={rule} domainId={domainId} />
       {through.length > 0 && (
-        <p className="text-[12px] leading-relaxed">
+        <p className="text-label leading-relaxed">
           <span className="text-muted-foreground">Through </span>
           <PolicyLinks policies={through} domainId={domainId} />
         </p>
       )}
-      <div className="text-[12px]">
+      <div className="text-label">
         <Cast />
       </div>
-      <div className="overflow-x-auto rounded-md bg-muted/60 px-3 py-2 text-[12px]">
+      <div className="overflow-x-auto rounded-md bg-muted/60 px-3 py-2 text-label">
         <Notation />
       </div>
     </div>
@@ -230,17 +230,17 @@ function SiteRow({ site, domain, domainId }: { site: RuleSite; domain: string; d
   const body = (
     <>
       {kernel !== undefined ? (
-        <p data-rule-kernel="" title={kernel} className="text-[13px] text-muted-foreground">
+        <p data-rule-kernel="" title={kernel} className="text-body text-muted-foreground">
           {mark ? admissionLabel(mark.admits) : kernel}
         </p>
       ) : reading.status === 'unread' ? (
         <UnreadNote unread={reading} />
       ) : (
-        <div className="text-[13px] leading-relaxed">
+        <div className="text-body leading-relaxed">
           <Reading />
         </div>
       )}
-      {site.kind === 'what' && <Meta className="font-mono text-[11.5px]">{site.title}</Meta>}
+      {site.kind === 'what' && <Meta className="font-mono text-label">{site.title}</Meta>}
       {site.written === 'true' && <Meta>Written true.</Meta>}
       {named.length > 0 && (
         <Meta data-rule-policies="">
@@ -260,7 +260,7 @@ function SiteRow({ site, domain, domainId }: { site: RuleSite; domain: string; d
         <span
           data-rule-op={mark?.op}
           className={cn(
-            'flex w-[5.75rem] shrink-0 items-center gap-1.5 pt-0.5 text-[12px] font-medium',
+            'flex w-[5.75rem] shrink-0 items-center gap-1.5 pt-0.5 text-label font-medium',
             mark ? TONE_TEXT[mark.op] : 'text-muted-foreground',
           )}
         >
@@ -313,7 +313,7 @@ function SiteList({
         <p
           key={note}
           data-rule-you=""
-          className="pt-1 text-[12px] leading-relaxed text-muted-foreground"
+          className="pt-1 text-label leading-relaxed text-muted-foreground"
         >
           {note}
         </p>
@@ -410,7 +410,7 @@ export function CallRule({
         data-rule-site={site.id}
         data-rule-kernel=""
         title={kernel}
-        className="text-[13px] text-muted-foreground"
+        className="text-body text-muted-foreground"
       >
         {mark ? admissionLabel(mark.admits) : kernel}
       </p>
@@ -420,7 +420,7 @@ export function CallRule({
   return (
     <RuleHost rule={reading.rule} className="block">
       <div data-rule-site={site.id} className="space-y-2">
-        <div className="text-[13px] leading-relaxed">
+        <div className="text-body leading-relaxed">
           <Reading />
         </div>
         {site.written === 'true' && <Meta>Written true.</Meta>}
@@ -556,7 +556,7 @@ export function SitsOn({ rules, policy }: { rules: DomainRules; policy: PolicyRu
       {named.length + through.length === 0 ? (
         <Empty>Nowhere</Empty>
       ) : (
-        <div data-policy-sits-on="" className="space-y-1.5 text-[13px] leading-relaxed">
+        <div data-policy-sits-on="" className="space-y-1.5 text-body leading-relaxed">
           {named.length > 0 && <p>{links(named)}</p>}
           {through.length > 0 && (
             <p>
@@ -589,10 +589,10 @@ export function PolicyRuleCard({ rules, policy }: { rules: DomainRules; policy: 
       ) : (
         <RuleHost rule={reading.rule} className="block space-y-8">
           <Section label="Rule" data-policy-rule="">
-            <div className="text-[14px] leading-relaxed">
+            <div className="text-name leading-relaxed">
               <Reading />
             </div>
-            <div className="text-[12px]">
+            <div className="text-label">
               <Cast />
             </div>
             <RuleNames rule={reading.rule} domainId={rules.domainId} />
@@ -601,7 +601,7 @@ export function PolicyRuleCard({ rules, policy }: { rules: DomainRules; policy: 
             <RuleStage title={policy.name} tone="who" />
           </Staged>
           <Section label="Notation">
-            <div className="overflow-x-auto rounded-md bg-muted/60 px-3 py-2 text-[12px]">
+            <div className="overflow-x-auto rounded-md bg-muted/60 px-3 py-2 text-label">
               <Notation />
             </div>
           </Section>
@@ -611,7 +611,7 @@ export function PolicyRuleCard({ rules, policy }: { rules: DomainRules; policy: 
       <SitsOn rules={rules} policy={policy} />
       {policy.policies.length > 0 && (
         <Section label="Checks" count={policy.policies.length}>
-          <div data-policy-checks="" className="space-y-1.5 text-[13px] leading-relaxed">
+          <div data-policy-checks="" className="space-y-1.5 text-body leading-relaxed">
             {checksNamed.length > 0 && (
               <p>
                 <PolicyLinks policies={checksNamed} domainId={rules.domainId} />
@@ -628,7 +628,7 @@ export function PolicyRuleCard({ rules, policy }: { rules: DomainRules; policy: 
       )}
       {policy.partOf.length > 0 && (
         <Section label="Part of" count={policy.partOf.length}>
-          <p data-policy-part-of="" className="text-[13px] leading-relaxed">
+          <p data-policy-part-of="" className="text-body leading-relaxed">
             <PolicyLinks
               policies={policy.partOf.map((key) => ({ key, direct: true }))}
               domainId={rules.domainId}

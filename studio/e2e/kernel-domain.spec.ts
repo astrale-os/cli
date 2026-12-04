@@ -1,7 +1,7 @@
 import { expect, indexRow, inspector, openSchema, sceneBox, sceneCanvas, test } from './test'
 
 /**
- * The Kernel is no Domain of the Workspace: its Classes come onto a Schema's canvas where that
+ * The Kernel is no Domain of the Project: its Classes come onto a Schema's canvas where that
  * Schema builds on them, quiet, and read in the Inspector like any other — read-only, with what
  * they can do in Behavior. The fixture's Person extends the Kernel's Identity; no relationship's
  * end accepts Identity, and it is drawn all the same: a named parent always is.

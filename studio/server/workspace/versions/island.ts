@@ -133,7 +133,7 @@ function named(
   if (root.origin !== origin) throw new Error(`The bundle holds ${root.origin}, not ${origin}.`)
   const actual = sdk.schema.revision(root)
   if (actual !== revision)
-    throw new Error(`The bundle's Schema revision is ${actual}, not ${revision}.`)
+    throw new Error(`The bundle’s Schema revision is ${actual}, not ${revision}.`)
   return root
 }
 
@@ -152,7 +152,7 @@ async function compareAll(
       if (root.origin !== target.origin)
         throw new Error(`The target is ${root.origin}, not ${target.origin}.`)
       if (sdk.schema.revision(root) !== target.revision) {
-        throw new Error(`The target's Schema revision is not ${target.revision}.`)
+        throw new Error(`The target’s Schema revision is not ${target.revision}.`)
       }
       const comparison = sdk.schema.compatibility.compare({
         scope: { kind: 'dependency', dependent },

@@ -15,7 +15,7 @@ threads, edits the Domain on disk and answers in place.
   launched with `--embedded` answers its reported origin alone, and besides only the app that
   started it and the pages it loaded (see [Embedding](#embedding)).
 - What a Domain id names is read in one place (`domainAddressOf` in
-  `shared/contracts/workspace.ts`): a Project Domain, the Kernel, a Publication, or nothing. A
+  `shared/contracts/project.ts`): a Project Domain, the Kernel, a Publication, or nothing. A
   Publication and the Kernel are read-only everywhere in the Studio; the server refuses their
   writes in one place (403), all but the reader's own arrangement, and every request to an id that
   names nothing (404). A Publication is arranged only once this Studio has opened it: the write
@@ -66,7 +66,7 @@ its canvas.
 
 An app that shows the Studio in its own window (a desktop shell above all) starts
 `astrale studio --embedded`, reads its events from stdout, and loads the page in a webview. This
-is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `3`), on `hello`, on
+is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `4`), on `hello`, on
 `ready` and on `/api/launch`; a change that an app built against an earlier version would misread
 raises it. The definitions are in `shared/contracts/launch.ts`; the server keeps its half in
 `server/launch/` (start-up and shutdown, the token's gate, the parent link, the report channel)
@@ -103,6 +103,12 @@ What changed from contract 2, for an app:
 - the refusal screen no longer says `committed`, and `<html data-studio-screen>` names the first
   screen;
 - the page frames the View origins alone (`studioViewOrigins()`), not every loopback port.
+
+What changed from contract 3, for an app:
+
+- the Project's routes are `/api/project/…`: its Domains are `GET /api/project/domains`, a folder
+  is opened by `POST /api/project/open`, and `recent` and `pick` moved with it; the
+  `/api/workspace/…` routes are gone.
 
 **`--embedded`** turns on, together: a launch token is required; machine output (the events alone
 on stdout); no Project unless `path` is given, never the working folder; any free loopback port
@@ -157,7 +163,7 @@ below and no others. Every other line, the server's included, goes to stderr.
   is no usable Studio: tell them apart by `data-studio-screen`, never by `data-studio-committed`
   alone.
 - `workspace` comes each time the Studio opens another Project after `ready`, whoever asked: the
-  page's folder menu, its Projects home, or the app itself (`POST /api/workspace/open`). It names
+  page's folder menu, its Projects home, or the app itself (`POST /api/project/open`). It names
   the folder `/api/launch` answers as `project` from then on. The app's title, its reveal in the
   file manager and the folder it relaunches follow it, never a guess of the app's own. A Project
   opened before `ready` (by an app that opened one early) is said right after `ready`, in order. A
@@ -231,8 +237,8 @@ process of the same machine that calls its port. Use `--embedded` wherever that 
 folder that holds no Project, start with none. The page is then the Projects home, with no Project
 to lead with: it offers to open one (the system's folder dialog, a folder read lately, or a typed
 path); the API answers only `/api/launch`, `/api/ready`, `/api/events` and
-`/api/workspace/{recent,pick,open}`, and refuses everything else with 409
-`{ error, project: null }`. `POST /api/workspace/open { path }` opens one; every page,
+`/api/project/{recent,pick,open}`, and refuses everything else with 409
+`{ error, project: null }`. `POST /api/project/open { path }` opens one; every page,
 told by the `folder` event, starts again from it, and a page that was not listening when it was
 opened reads `/api/launch` on each `hello` of its events stream and starts again if a Project is
 open. The app can open one the same way, with the bearer; either way it hears `workspace`.
@@ -392,7 +398,7 @@ read is classified where it happens (`ReadFailure`, `kind`: `dependencies`, `sou
 a bundler's unresolved import or missing export inside an installed `@astrale-os/*` package is a
 dependency failure too. The raw text is kept as `details` only.
 
-`POST /api/workspace/install` (`{ domainIds? }`, every Domain that needs it when absent) runs
+`POST /api/project/install` (`{ domainIds? }`, every Domain that needs it when absent) runs
 `pnpm install --frozen-lockfile` once per install root: a second request for a root joins the run
 under way. The run never writes a lockfile, streams its output as `install-output` events, is
 stopped with its whole process group after 10 minutes, and then reads its Domains again; a failed
@@ -411,7 +417,7 @@ level, or a Schema read before), a slim line with the same Install.
 Before it opens, `astrale studio` lists the Domains whose dependencies are `missing` or `stale` and,
 on a terminal, offers to install them; `--install` installs them without asking. `--json`,
 `--embedded` and non-TTY runs never ask and check nothing before starting (`--install` aside,
-which `--embedded` refuses): each Domain's state is on `/api/workspace`, and the page offers the
+which `--embedded` refuses): each Domain's state is on `/api/project/domains`, and the page offers the
 install.
 
 ## Levels, lenses and tabs
@@ -433,7 +439,7 @@ read through **lenses**, a dataset through the Data level's **tabs**; a digit pi
 
 | Data tab | Question it answers |
 | --- | --- |
-| **Query** `1` | What the dataset holds, asked a part at a time |
+| **Query** `1` | What the instance holds, through the Domain’s Queries |
 | **Access** `2` | Who may read and do what, and by which rule |
 | **Scenarios** `3` | What is expected to stay allowed or refused |
 
@@ -446,25 +452,22 @@ The header's top-left says where the Studio reads, one meaning per element:
 
 - **Home**, the Astrale symbol, opens the Project overview; it is lit when that is what is on
   screen.
-- **The folder** crumb names the repository read (a linked worktree by its repository, a folder
-  that is no repository by its own name), quietly, since it rarely changes. Opened, a menu as an
-  editor's: the folder by its name and path, with **copy** and **reveal** in the file manager;
-  **Open Folder…**, which asks through the system's own folder dialog (macOS; `zenity` on Linux)
-  and, where the machine offers none, takes a typed path; and **Recent**, the folders read lately
-  on this machine, each one click away.
-- **The checkout** crumb wears the git mark (lit in a repository, dotted when something is
-  uncommitted, struck through where there is none) and says what is checked out. Opened: its
-  branch against its upstream, what is uncommitted, and the repository's working trees, each one a
-  folder to switch to. A folder that is no repository offers **Initialize a repository**: `git
-  init` there and a `.gitignore` line for the Studio's cache; nothing is committed.
+- **The folder** crumb names the Project by its folder's name, quietly, since it rarely changes.
+  Opened, a menu as an editor's: the folder by its name and path, with **copy** and **reveal** in
+  the file manager; **Open Folder…**, which asks through the system's own folder dialog (macOS;
+  `zenity` on Linux) and, where the machine offers none, takes a typed path; and **Recent**, the
+  folders read lately on this machine, each one click away.
 - **The Domain** crumb switches Domain.
 
-The browser tab says what is read, in which checkout, of which repository (`issues.astrale.ai ·
-main — shop`), so several Studios open on the working trees of one repository are told apart.
+The browser tab says what is read, then the Project (`issues.astrale.ai — shop`), so several
+Studios open at once are told apart.
 
-**Opening another folder** (chosen under the folder crumb, or another working tree under the checkout crumb)
-points the running Studio at that folder: its Domains replace the ones read, the watcher follows,
-and the page starts again from its Project level. A Domain both folders hold stays as it is. It
+The Studio shows the folder as it is and takes no position on git: no branch, no working trees,
+nothing uncommitted. Git is the agents' to manage; what they merge is read like any other change.
+
+**Opening another folder** (chosen under the folder crumb) points the running Studio at that
+folder: its Domains replace the ones read, the watcher follows, and the page starts again from its
+Project level. A Domain both folders hold stays as it is. It
 is refused, with nothing changed, for a path that holds no Domain, and while an agent turn or a
 Publish is running in the folder being left. The Studio's own state is kept per folder, so each
 one comes back as it was left. The dialog and the file manager open on the machine the server
@@ -516,7 +519,7 @@ more only where the reader asks:
   a Domain's name or a count, and the state in a word or two (`7 Domains · registry unreachable`).
   Opened, a row says its sentence, what ends it, the command to copy, the reason and code the
   registry or the platform gave, **Read again**, and each Domain it concerns, selected on the map
-  at a click. The registry and the folder's working trees are folded until opened.
+  at a click. The registry is folded until opened.
 
 Every fact read from the registry keeps its own state: one that cannot be read is marked, and
 nothing else is blanked.
@@ -550,9 +553,8 @@ A Project that declares no Environment has nothing to publish, and the platform 
 of it: its card reads `publishes to: no Environment`, its Changes section says so, and it is not
 listed among what asks for action.
 
-The Project page opens on its **Folder**: its path, the branch checked out against its upstream, and
-what is uncommitted. The commit is the branch's title; the repository's working trees are folded
-under their count.
+The Project page opens on its **Folder**: its path, to copy or show in the file manager, and
+another folder to open.
 
 **Domain level**, one Domain's Schema:
 
@@ -909,8 +911,8 @@ client/src/
 ```
 
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
-introspection results), `dependencies.ts` (a Domain's dependency state and its installs), `workspace.ts` (persisted and workspace state), `agent.ts` (the agent
-protocol), `runtime.ts` (runtime configuration, events), `repository.ts` (the Project's folder and its git repository), `versions.ts` (the Project level:
+introspection results), `dependencies.ts` (a Domain's dependency state and its installs), `project.ts` (persisted and Project state), `agent.ts` (the agent
+protocol), `runtime.ts` (runtime configuration, events), `folder.ts` (the Project's folder), `versions.ts` (the Project level:
 Publications, change reports, compatibility, Publish, registry read limits), `scenarios.ts` and
 `launch.ts` (the embedding contract: token, events, exit status, bootstrap and session).
 Contracts never import server or client code.

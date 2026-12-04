@@ -1,4 +1,4 @@
-import type { AnchorRef, Comment } from '@shared/contracts/workspace'
+import type { AnchorRef, Comment } from '@shared/contracts/project'
 
 import { type ComponentProps, useCallback, useId, useMemo } from 'react'
 

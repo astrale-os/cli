@@ -208,7 +208,7 @@ function drawingOf(value: string): string | undefined {
 function PropertyTable({ lines }: { lines: readonly PropertyLine[] }) {
   if (lines.length === 0) return <Empty>No property is set.</Empty>
   return (
-    <table data-data-properties="" className="w-full table-fixed border-collapse text-[13px]">
+    <table data-data-properties="" className="w-full table-fixed border-collapse text-body">
       <tbody>
         {lines.map((line) => (
           <tr key={line.key} className="border-b border-border/60 last:border-0 align-top">
@@ -227,7 +227,7 @@ function PropertyTable({ lines }: { lines: readonly PropertyLine[] }) {
             ) : (
               <td
                 title={line.value.length > VALUE_SHOWN ? line.value : undefined}
-                className="break-words py-1.5 font-mono text-[12px] text-foreground/90"
+                className="break-words py-1.5 font-mono text-label text-foreground/90"
               >
                 {line.value.length > VALUE_SHOWN
                   ? `${line.value.slice(0, VALUE_SHOWN)}…`
@@ -313,7 +313,7 @@ function VerdictRow({
     >
       <div className="flex items-start gap-2">
         <DataMark mark={mark} className="mt-0.5 h-4 w-4" data-outcome-mark={view.outcome} />
-        <p className="min-w-0 flex-1 text-[13px] leading-relaxed">{view.sentence}</p>
+        <p className="min-w-0 flex-1 text-body leading-relaxed">{view.sentence}</p>
         {lights && onLight && (
           <button
             type="button"
@@ -344,7 +344,7 @@ function VerdictRow({
         <div className="space-y-2 pl-6">
           <Disclosure label="Rule">
             {staged ? (
-              <div className="text-[13px] leading-relaxed">
+              <div className="text-body leading-relaxed">
                 <Reading />
               </div>
             ) : (
@@ -352,7 +352,7 @@ function VerdictRow({
                 rule={rule}
                 {...(data ? { data } : {})}
                 {...(verdict.decided ? { decided: verdict.decided } : {})}
-                className="block text-[13px] leading-relaxed"
+                className="block text-body leading-relaxed"
               >
                 <Reading />
               </DatasetRule>
@@ -445,7 +445,7 @@ function EdgeLines({
               name: edge.name,
             }
         return (
-          <div key={edge.id} data-data-edge={edge.id} className="text-[13px] leading-relaxed">
+          <div key={edge.id} data-data-edge={edge.id} className="text-body leading-relaxed">
             {sentence.before}{' '}
             <EndPick props={props} path={sentence.other.path} label={sentence.other.label} />
             {sentence.after && ` ${sentence.after}`}
@@ -461,7 +461,7 @@ function EdgeLines({
             )}
             .{' '}
             <Pick id={edge.id} onSelect={props.onSelect}>
-              <span className="text-[11px] text-muted-foreground">Edge {edge.index}</span>
+              <span className="text-meta text-muted-foreground">Edge {edge.index}</span>
             </Pick>
           </div>
         )
@@ -488,7 +488,7 @@ function DatasetPage(props: DataPanelProps) {
       >
         <div className="space-y-1">
           <Fact label="Module">
-            <span className="font-mono text-[12px]">{dataset.path}</span>
+            <span className="font-mono text-label">{dataset.path}</span>
           </Fact>
           <Fact label="Holds">
             {model.order.length} Nodes, {model.edges.length} Edges, {model.classes.length} Classes
@@ -499,10 +499,10 @@ function DatasetPage(props: DataPanelProps) {
       {tab === 'access' && (
         <Section label={`Read · as ${identityLabel(props.model, props.identity)}`} kind="reads">
           {reads && reads.pending === 0 ? (
-            <p className="text-[13px] leading-relaxed">
+            <p className="text-body leading-relaxed">
               {identityLabel(props.model, props.identity, true)} reads {reads.total.allowed} of{' '}
               {reads.total.total} Nodes
-              {reads.total.unknown > 0 ? `; for ${reads.total.unknown} the rules can't tell.` : '.'}
+              {reads.total.unknown > 0 ? `; for ${reads.total.unknown} the rules can’t tell.` : '.'}
             </p>
           ) : (
             <Empty>{access ? 'Deciding what it reads…' : 'Rules unavailable'}</Empty>
@@ -511,9 +511,9 @@ function DatasetPage(props: DataPanelProps) {
       )}
       <NoRules unread={props.unread} />
       <Section label="Classes" kind={DATA_SECTIONS.classes} count={model.classes.length}>
-        <table className="w-full border-collapse text-[13px]">
+        <table className="w-full border-collapse text-body">
           <thead>
-            <tr className="text-[11px] text-muted-foreground">
+            <tr className="text-meta text-muted-foreground">
               <th className="pb-1 text-left font-normal">Class</th>
               <th className="pb-1 text-right font-normal">Nodes</th>
               {tab === 'access' && <th className="pb-1 text-right font-normal">Readable</th>}
@@ -556,15 +556,15 @@ function DatasetPage(props: DataPanelProps) {
             limit={8}
             className="space-y-1.5"
             render={(one) => (
-              <div key={one.id} className="flex items-baseline gap-2 text-[13px]">
+              <div key={one.id} className="flex items-baseline gap-2 text-body">
                 <EndPick props={props} path={one.id} label={one.label} />
-                <span className="font-mono text-[11px] text-muted-foreground">{one.id}</span>
+                <span className="font-mono text-meta text-muted-foreground">{one.id}</span>
                 {tab === 'access' && one.id !== props.identity && (
                   <button
                     type="button"
                     data-read-as={one.id}
                     onClick={() => props.onIdentity(one.id)}
-                    className="ml-auto rounded-sm text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="ml-auto rounded-sm text-label text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                   >
                     Read as →
                   </button>
@@ -578,12 +578,12 @@ function DatasetPage(props: DataPanelProps) {
         <Section label="Variables" kind={DATA_SECTIONS.variables} count={variables.length}>
           {/* a variable is named in code, at any length: its column is as wide as the longest
               name, up to a cap past which a name is cut and its whole shown on hover */}
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px] leading-relaxed">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-body leading-relaxed">
             {variables.map(([name, paths]) => (
               <Fragment key={name}>
                 <dt
                   title={name}
-                  className="max-w-40 truncate pt-px text-[12px] text-muted-foreground"
+                  className="max-w-40 truncate pt-px text-label text-muted-foreground"
                 >
                   {name}
                 </dt>
@@ -632,7 +632,7 @@ function NodePage(props: DataPanelProps & { node: DataNode }) {
           </Fact>
           {!props.pathless && (
             <Fact label="Path">
-              <span className="[overflow-wrap:anywhere] font-mono text-[12px]">{node.path}</span>
+              <span className="[overflow-wrap:anywhere] font-mono text-label">{node.path}</span>
             </Fact>
           )}
           {node.variables.length > 0 && <Fact label="Named">{node.variables.join(', ')}</Fact>}
@@ -790,7 +790,7 @@ function ClassPage(props: DataPanelProps & { target: string; held?: readonly str
             <Fact label="Readable">
               {identityLabel(props.model, props.identity, true)} reads {counted.allowed} of{' '}
               {counted.total}
-              {counted.unknown > 0 ? `; can't tell for ${counted.unknown}` : ''}.
+              {counted.unknown > 0 ? `; can’t tell for ${counted.unknown}` : ''}.
             </Fact>
           )}
         </div>
@@ -801,9 +801,9 @@ function ClassPage(props: DataPanelProps & { target: string; held?: readonly str
         count={rows.length}
         hint={rows.length > TABLE_ROWS ? `first ${TABLE_ROWS}` : undefined}
       >
-        <table data-data-table="" className="w-full table-fixed border-collapse text-[13px]">
+        <table data-data-table="" className="w-full table-fixed border-collapse text-body">
           <thead>
-            <tr className="text-[11px] text-muted-foreground">
+            <tr className="text-meta text-muted-foreground">
               <th className="pb-1 text-left font-normal">Node</th>
               {keys.map((column) => (
                 <th
@@ -832,7 +832,7 @@ function ClassPage(props: DataPanelProps & { target: string; held?: readonly str
                   {keys.map((column) => (
                     <td
                       key={column.key}
-                      className="truncate py-1.5 pr-2 font-mono text-[12px] text-foreground/80"
+                      className="truncate py-1.5 pr-2 font-mono text-label text-foreground/80"
                     >
                       {node.properties.find((line) => line.key === column.key)?.value ?? '—'}
                     </td>
@@ -840,7 +840,7 @@ function ClassPage(props: DataPanelProps & { target: string; held?: readonly str
                   {tab === 'access' && (
                     <td
                       data-node-read={verdict?.outcome}
-                      className={cn('py-1.5 text-right text-[12px]', mark && TONE_TEXT[mark.tone])}
+                      className={cn('py-1.5 text-right text-label', mark && TONE_TEXT[mark.tone])}
                     >
                       {mark ? (
                         <span className="inline-flex items-center gap-1">
@@ -882,7 +882,7 @@ function GatheredPage(props: DataPanelProps & { link: string }) {
         domainId={domainId}
         anchor={link}
       >
-        <p className="text-[13px] leading-relaxed text-muted-foreground">
+        <p className="text-body leading-relaxed text-muted-foreground">
           {edges.length} Edges of{' '}
           {first ? <ClassName link={relationshipLinkOf(first)} domainId={domainId} /> : null}
           {fromClass && (
@@ -906,7 +906,7 @@ function GatheredPage(props: DataPanelProps & { link: string }) {
           limit={TABLE_ROWS}
           rows
           render={(edge) => (
-            <div key={edge.id} className="py-1.5 text-[13px]">
+            <div key={edge.id} className="py-1.5 text-body">
               <Pick id={edge.id} onSelect={props.onSelect}>
                 {endLabel(model, edge.from)} → {endLabel(model, edge.to)}
               </Pick>
@@ -931,7 +931,7 @@ function EndPage(props: DataPanelProps & { path: string }) {
         domainId={domainId}
         anchor={end.id}
       >
-        <p className="text-[13px] leading-relaxed text-muted-foreground">
+        <p className="text-body leading-relaxed text-muted-foreground">
           {end.kind === 'domain'
             ? `The Domain this dataset belongs to, written ${path}: the dataset names it and holds no Node for it.`
             : `An Edge names ${path}, and the dataset holds no Node at that path.`}
@@ -942,7 +942,7 @@ function EndPage(props: DataPanelProps & { path: string }) {
           items={edges}
           limit={TABLE_ROWS}
           render={(edge) => (
-            <div key={edge.id} className="text-[13px]">
+            <div key={edge.id} className="text-body">
               <Pick id={edgeId(edge.index)} onSelect={props.onSelect}>
                 {endLabel(model, edge.from)} —{edge.name}→ {endLabel(model, edge.to)}
               </Pick>
@@ -1036,7 +1036,7 @@ function PlaceName({
 function admitsWords(name: string, pairs: PolicyPairs): string {
   const total = pairs.pairs.length
   if (total === 0) return `${name} applies to nothing in this dataset.`
-  const unknown = pairs.unknown > 0 ? `; for ${pairs.unknown} it can't tell` : ''
+  const unknown = pairs.unknown > 0 ? `; for ${pairs.unknown} it can’t tell` : ''
   return pairs.readsCaller
     ? `${name} admits ${pairs.admitted} of ${total} ${total === 1 ? 'pair' : 'pairs'}${unknown}.`
     : `${name} allows ${pairs.admitted} of ${total}${unknown}, whoever asks.`
@@ -1108,7 +1108,7 @@ function PolicyPage(props: DataPanelProps & { policy: PolicyRule }) {
           type="button"
           data-policy-schema={policy.target}
           onClick={() => openTarget(policy.target, domainId)}
-          className="inline-flex items-center gap-1 rounded-sm text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="inline-flex items-center gap-1 rounded-sm text-label font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           Read it on the Schema <ArrowUpRight aria-hidden className="h-3.5 w-3.5" />
         </button>
@@ -1125,7 +1125,7 @@ function PolicyPage(props: DataPanelProps & { policy: PolicyRule }) {
         ) : !decided ? (
           <Empty>Deciding what it admits…</Empty>
         ) : (
-          <p className="text-[13px] leading-relaxed">{admitsWords(policy.name, decided)}</p>
+          <p className="text-body leading-relaxed">{admitsWords(policy.name, decided)}</p>
         )}
       </Section>
       <PairSection {...props} outcome="allowed" listed={byOutcome.allowed} limit={8} />
@@ -1162,7 +1162,7 @@ function PolicyRuleSection({
 }) {
   return (
     <Section label="Rule" kind={DATA_SECTIONS.rule} data-policy-rule="">
-      <div className="text-[13px] leading-relaxed">
+      <div className="text-body leading-relaxed">
         <Reading />
       </div>
       {litPair && marked && <Meta data-policy-rule-case="">Read for {litPair.sentence}</Meta>}
@@ -1248,7 +1248,7 @@ function PairRow(props: DataPanelProps & { policy: PolicyRule; pair: PolicyPair 
           className="mt-0.5 h-4 w-4"
           data-outcome-mark={pair.outcome}
         />
-        <p className="min-w-0 flex-1 text-[13px] leading-relaxed">{pair.sentence}</p>
+        <p className="min-w-0 flex-1 text-body leading-relaxed">{pair.sentence}</p>
         <button
           type="button"
           data-pair-light={pair.id}

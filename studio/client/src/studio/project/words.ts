@@ -228,7 +228,7 @@ export function relationLabel(relation: PublicationRelation): string {
     case 'behind':
       return 'behind'
     case 'undetermined':
-      return "can't tell"
+      return 'can’t tell'
   }
 }
 
@@ -258,7 +258,7 @@ export function relationSentence(
     case 'behind':
       return `Behind: ${declared} is below the latest Publication, ${relation.latest}, whose Schema revision differs from these sources.`
     case 'undetermined':
-      return `Can't tell where it stands. ${relation.reason}`
+      return `Can’t tell where it stands. ${relation.reason}`
   }
 }
 
@@ -453,14 +453,14 @@ export function tally(dependency: DependencyCompatibility): CompatibilityTally |
 export function tallyLabel(counts: CompatibilityTally): string {
   if (counts.listed === 0) return 'no Publications'
   if (counts.scope === 'newest') {
-    if (counts.unknown > 0) return "can't tell on the newest"
+    if (counts.unknown > 0) return 'can’t tell on the newest'
     return counts.breaks > 0 ? 'breaks on the newest' : 'holds on the newest'
   }
   if (counts.total === 0) return 'the newest'
   if (counts.breaks === 0 && counts.unknown === 0)
     return counts.total === 1 ? 'holds on the newer one' : `holds on all ${counts.total} newer`
   if (counts.breaks > 0) return `breaks on ${counts.breaks} of ${counts.total} newer`
-  return `holds on ${counts.holds} of ${counts.total} newer; ${counts.unknown} can't tell`
+  return `holds on ${counts.holds} of ${counts.total} newer; ${counts.unknown} can’t tell`
 }
 
 // ─── What asks for action ────────────────────────────────────────────────────
@@ -564,21 +564,21 @@ const UNJUDGED: Record<Exclude<RemoteFailure['status'], SessionStatus>, AskPart>
     state: 'not in the registry',
     tone: 'warning',
     sentence:
-      "Changes can't be judged: the registry has nothing readable for this Domain. It is absent, or this session may not read it.",
+      'Changes can’t be judged: the registry has nothing readable for this Domain. It is absent, or this session may not read it.',
     readAgain: true,
   },
   refused: {
     kind: 'unjudged:refused',
     state: 'registry refused',
     tone: 'warning',
-    sentence: "Changes can't be judged: the registry refused the read.",
+    sentence: 'Changes can’t be judged: the registry refused the read.',
     readAgain: true,
   },
   failed: {
     kind: 'unjudged:failed',
-    state: "can't judge",
+    state: 'can’t judge',
     tone: 'warning',
-    sentence: "Changes can't be judged.",
+    sentence: 'Changes can’t be judged.',
     readAgain: true,
   },
 }
@@ -712,7 +712,7 @@ const STATUS_WORDS: Record<RemoteFailure['status'], string> = {
   offline: 'offline',
   'not-found': 'not found',
   refused: 'refused',
-  failed: "can't tell",
+  failed: 'can’t tell',
 }
 
 /** A remote failure in two words, as a badge or a link label reads it. */

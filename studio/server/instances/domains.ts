@@ -1,4 +1,4 @@
-import type { InstanceDomain, InstanceDomains } from '../../shared/contracts/workspace'
+import type { InstanceDomain, InstanceDomains } from '../../shared/contracts/project'
 
 import { runStudioCliJson } from '../cli'
 import { asJsonRecord, decodeEach } from '../json'

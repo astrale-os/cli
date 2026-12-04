@@ -70,7 +70,7 @@ describe('an address reads back as the place it was written from', () => {
       'origin:shell.astrale.ai',
       'dependency:issues:kernel',
     ]) {
-      const address: Address = { level: 'workspace', ...(map ? { map } : {}) }
+      const address: Address = { level: 'project', ...(map ? { map } : {}) }
       expect(roundTrip(address)).toEqual({ address })
     }
   })
@@ -110,9 +110,9 @@ describe('an address reads back as the place it was written from', () => {
   })
 
   test('the forms, as a reader sees them in the bar', () => {
-    expect(formatAddress({ level: 'workspace' })).toBe('/workspace')
-    expect(formatAddress({ level: 'workspace', map: 'dependency:issues:kernel' })).toBe(
-      '/workspace?domain=issues&dependency=kernel',
+    expect(formatAddress({ level: 'project' })).toBe('/project')
+    expect(formatAddress({ level: 'project', map: 'dependency:issues:kernel' })).toBe(
+      '/project?domain=issues&dependency=kernel',
     )
     expect(
       formatAddress({
@@ -161,7 +161,7 @@ describe('an address reads back as the place it was written from', () => {
 })
 
 describe('an address that names no place says what it named', () => {
-  test('bare `/` names no place: the Workspace state decides', () => {
+  test('bare `/` names no place: the Project state decides', () => {
     expect(parseAddress('/', '')).toEqual({})
   })
 
@@ -251,12 +251,12 @@ describe('the address of what is shown', () => {
     })
   })
 
-  test('a Domain level with no Domain to read has no address; the Workspace always has one', () => {
+  test('a Domain level with no Domain to read has no address; the Project always has one', () => {
     expect(addressOf({ ...shown, domainId: undefined })).toBeUndefined()
     expect(
-      addressOf({ ...shown, level: 'workspace', domainId: undefined, map: 'domain:issues' }),
+      addressOf({ ...shown, level: 'project', domainId: undefined, map: 'domain:issues' }),
     ).toEqual({
-      level: 'workspace',
+      level: 'project',
       map: 'domain:issues',
     })
   })
@@ -305,8 +305,8 @@ describe('Back and Forward walk places, not selections', () => {
     expect(isNewPlace(data({ dataset: DATASET }), data({ dataset: DATASET, tab: 'access' }))).toBe(
       true,
     )
-    expect(isNewPlace(schema(), { level: 'workspace' })).toBe(true)
-    expect(isNewPlace({ level: 'workspace' }, schema())).toBe(true)
+    expect(isNewPlace(schema(), { level: 'project' })).toBe(true)
+    expect(isNewPlace({ level: 'project' }, schema())).toBe(true)
     expect(isNewPlace(schema(), schema({ domainId: PUBLICATION }))).toBe(true)
     expect(
       isNewPlace(data({ dataset: DATASET }), data({ dataset: './tests/datasets/other.ts' })),
@@ -319,9 +319,7 @@ describe('Back and Forward walk places, not selections', () => {
     expect(
       isNewPlace(schema({ select: 'class.Issue' }), schema({ select: 'function.triage' })),
     ).toBe(false)
-    expect(isNewPlace({ level: 'workspace' }, { level: 'workspace', map: 'domain:issues' })).toBe(
-      false,
-    )
+    expect(isNewPlace({ level: 'project' }, { level: 'project', map: 'domain:issues' })).toBe(false)
     expect(
       isNewPlace(
         data({ dataset: DATASET }),
@@ -357,7 +355,7 @@ describe('Back and Forward walk places, not selections', () => {
     expect(
       placeOf(data({ dataset: DATASET, tab: 'access', view: { selected: 'core.node.acme' } })),
     ).toEqual({ level: 'data', domainId: ISSUES, dataset: DATASET, tab: 'access' })
-    expect(placeOf({ level: 'workspace', map: 'domain:issues' })).toEqual({ level: 'workspace' })
+    expect(placeOf({ level: 'project', map: 'domain:issues' })).toEqual({ level: 'project' })
   })
 })
 

@@ -6,8 +6,6 @@
 import { existsSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 
-import type { Upstream } from '../../shared/contracts/repository'
-
 import { captureProcess, type CapturedProcess, type ChildRunner } from '../process'
 
 /** How long one git command may take; past it, it answers nothing. */
@@ -25,7 +23,7 @@ export const answered = (result: CapturedProcess): boolean =>
   result.exitCode === 0 && !result.timedOut && !result.spawnError
 
 /** A commit id in lower case: SHA-1, or SHA-256. */
-export const COMMIT = /^[0-9a-f]{40,64}$/
+const COMMIT = /^[0-9a-f]{40,64}$/
 
 /** A full SHA-1 commit, as a deployment record holds it. */
 const SHA1_COMMIT = /^[0-9a-f]{40}$/
@@ -55,12 +53,9 @@ export async function gitDiff(root: string, schemaDirName: string): Promise<stri
 }
 
 /** What one `git status` says of a working tree. */
-export interface GitStatus {
-  /** the branch checked out; none when `HEAD` is detached */
-  readonly branch?: string
+interface GitStatus {
   /** `HEAD`'s commit; none before the first commit */
   readonly head?: string
-  readonly upstream?: Upstream
   /**
    * Every change from `HEAD`, tracked or untracked (ignored files never count): its path relative
    * to the top of the working tree, an untracked directory's ending in `/`; a rename is its new
@@ -69,8 +64,8 @@ export interface GitStatus {
   readonly changes: ReadonlyArray<readonly string[]>
 }
 
-/** The `git status` arguments `parseStatus` reads: porcelain v2, branch headers, NUL-separated. */
-export const STATUS_ARGS = [
+/** The `git status` arguments `parseStatus` reads: porcelain v2, `HEAD` in a header, NUL-separated. */
+const STATUS_ARGS = [
   'status',
   '--porcelain=v2',
   '--branch',
@@ -79,29 +74,15 @@ export const STATUS_ARGS = [
 ] as const
 
 /** What `git status` printed with `STATUS_ARGS`. */
-export function parseStatus(printed: string): GitStatus {
-  let branch: string | undefined
+function parseStatus(printed: string): GitStatus {
   let head: string | undefined
-  let upstreamName: string | undefined
-  let ahead = 0
-  let behind = 0
   const changes: string[][] = []
   const entries = printed.split('\0')
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]!
     if (entry.startsWith('# ')) {
-      const [key, ...rest] = entry.slice(2).split(' ')
-      const value = rest.join(' ')
-      if (key === 'branch.oid' && COMMIT.test(value)) head = value
-      else if (key === 'branch.head' && value !== '(detached)') branch = value
-      else if (key === 'branch.upstream') upstreamName = value
-      else if (key === 'branch.ab') {
-        const counts = /^\+(\d+) -(\d+)$/.exec(value)
-        if (counts) {
-          ahead = Number(counts[1])
-          behind = Number(counts[2])
-        }
-      }
+      const oid = /^# branch\.oid (\S+)$/.exec(entry)?.[1]
+      if (oid !== undefined && COMMIT.test(oid)) head = oid
       continue
     }
     const fields = entry.split(' ')
@@ -113,12 +94,7 @@ export function parseStatus(printed: string): GitStatus {
     else if (fields[0] === 'u') changes.push([pathAfter(10)])
     else if (fields[0] === '?') changes.push([pathAfter(1)])
   }
-  return {
-    ...(branch === undefined ? {} : { branch }),
-    ...(head === undefined ? {} : { head }),
-    ...(upstreamName === undefined ? {} : { upstream: { name: upstreamName, ahead, behind } }),
-    changes,
-  }
+  return { ...(head === undefined ? {} : { head }), changes }
 }
 
 /** A working tree as one `git status` saw it: `HEAD`, and every change from it. */

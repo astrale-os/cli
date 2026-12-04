@@ -260,7 +260,7 @@ function externalPackage(
   } catch {
     return {
       kind: 'unread',
-      reason: `The frontend's external origin \`${origin}\` is no URL.`,
+      reason: `The frontend’s external origin \`${origin}\` is no URL.`,
       ...declared,
     }
   }
@@ -381,7 +381,7 @@ function readViteProject(
   if (!isFile(file)) {
     return {
       kind: 'unread',
-      reason: `The frontend's Vite config \`${shown}\` does not exist.`,
+      reason: `The frontend’s Vite config \`${shown}\` does not exist.`,
       file: shown,
       line: 1,
     }
