@@ -1,3 +1,11 @@
+import { BEHAVIOR_KEY } from '@astrale-os/sdk/behavior'
+import {
+  encodeExtensionSet,
+  extensionSet,
+  EXTENSIONS_MEDIA_TYPE,
+  EXTENSIONS_PATH,
+  EXTENSIONS_RELEASE_HEADER,
+} from '@astrale-os/sdk/extension'
 import { url as releaseUrl } from '@astrale-os/sdk/release'
 import { afterEach, expect, test } from 'bun:test'
 
@@ -192,7 +200,7 @@ test('a published version reads what its release binds, serves and asks from its
     ],
   })
   await viewer.open(SHELL, '0.1.0', { fresh: true })
-  expect(recorded.deployments).toEqual([releaseUrl(DEPLOYMENT)])
+  expect(recorded.deployments).toEqual([releaseUrl(DEPLOYMENT), EXTENSIONS])
 })
 
 test('without the release its Publication names, a version opens with no release facts; a deployment that could not answer is read again', async () => {
@@ -202,12 +210,97 @@ test('without the release its Publication names, a version opens with no release
   expect(opened.status === 'ok' && 'release' in opened.value).toBe(false)
   await refused.viewer.open(SHELL, '0.1.0')
   // a deployment is immutable: one that serves another release never serves this one
-  expect(refused.recorded.deployments).toHaveLength(1)
+  expect(refused.recorded.deployments).toEqual([releaseUrl(DEPLOYMENT), EXTENSIONS])
 
   const away = setup({ deployments: { [releaseUrl(DEPLOYMENT)]: 'unreachable' } })
   expect((await away.viewer.open(SHELL, '0.1.0')).status).toBe('ok')
   await away.viewer.open(SHELL, '0.1.0')
-  expect(away.recorded.deployments).toHaveLength(2)
+  expect(away.recorded.deployments.filter((url) => url === releaseUrl(DEPLOYMENT))).toHaveLength(2)
+})
+
+const EXTENSIONS = new URL(EXTENSIONS_PATH, DEPLOYMENT).href
+
+/** The extension set a deployment serves, of `release`, holding `extensions`. */
+function servedSet(
+  release: string,
+  extensions: { key: string; version: string; payload: unknown }[],
+  subject = { origin: SHELL, revision: PUBLISHED },
+) {
+  const set = extensionSet(subject as Parameters<typeof extensionSet>[0], extensions)
+  return new Response(new TextDecoder().decode(encodeExtensionSet(set)), {
+    headers: { 'content-type': EXTENSIONS_MEDIA_TYPE, [EXTENSIONS_RELEASE_HEADER]: release },
+  })
+}
+
+const FACTS = {
+  callables: {
+    [`${SHELL}:class.Window.method.open`]: {
+      kind: 'action',
+      implemented: true,
+      declaration: { file: 'src/window.ts', line: 3 },
+      handler: { file: 'src/window.ts', line: 8 },
+      mutations: ['window.open'],
+    },
+  },
+  queries: {},
+  mutations: {
+    'window.open': {
+      file: 'src/open.ts',
+      line: 2,
+      effects: [
+        {
+          kind: 'create',
+          class: `${SHELL}:class.Window`,
+          verb: 'create',
+          file: 'src/open.ts',
+          line: 4,
+        },
+      ],
+    },
+  },
+  integrations: {},
+}
+
+test('a published version shows the behavior facts its deployment serves beside its release', async () => {
+  const digest = publication('0.1.0', PUBLISHED).releaseDigest
+  const { viewer } = setup({
+    deployments: {
+      [EXTENSIONS]: servedSet(digest, [{ key: BEHAVIOR_KEY, version: '1.2.0', payload: FACTS }]),
+    },
+  })
+  const answer = await viewer.open(SHELL, '0.1.0')
+  expect(answer.status === 'ok' && answer.value.overlay).toMatchObject({
+    handlerLinks: [{ owner: 'Window', method: 'open', definitions: ['window.open'] }],
+    definitions: [{ kind: 'mutation', id: 'window.open', classes: ['Window'] }],
+    integrations: [],
+    sourceSpans: {},
+  })
+})
+
+test('facts of a version this Studio does not read, of another Schema, or none, leave the overlay empty', async () => {
+  const digest = publication('0.1.0', PUBLISHED).releaseDigest
+  const empty = { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} }
+  for (const served of [
+    servedSet(digest, [{ key: BEHAVIOR_KEY, version: '2.0.0', payload: FACTS }]),
+    servedSet(digest, [{ key: BEHAVIOR_KEY, version: '1.0.0', payload: FACTS }], {
+      origin: SHELL,
+      revision: revision('another'),
+    }),
+    servedSet(digest, []),
+    undefined,
+  ]) {
+    const { viewer, recorded } = setup(served ? { deployments: { [EXTENSIONS]: served } } : {})
+    const answer = await viewer.open(SHELL, '0.1.0')
+    expect(answer.status === 'ok' && answer.value.overlay).toEqual(empty)
+    // none of them is served otherwise later: the version is kept
+    await viewer.open(SHELL, '0.1.0')
+    expect(recorded.deployments.filter((url) => url === EXTENSIONS)).toHaveLength(1)
+  }
+
+  const away = setup({ deployments: { [EXTENSIONS]: 'unreachable' } })
+  await away.viewer.open(SHELL, '0.1.0')
+  await away.viewer.open(SHELL, '0.1.0')
+  expect(away.recorded.deployments.filter((url) => url === EXTENSIONS)).toHaveLength(2)
 })
 
 test('an unknown version is not found and an unadmitted bundle is not opened', async () => {

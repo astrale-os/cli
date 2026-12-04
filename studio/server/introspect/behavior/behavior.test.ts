@@ -1,0 +1,358 @@
+/**
+ * The behavior facts on Studio's overlay: Keys on Studio's terms, gaps in its words, and, where the
+ * sources are at hand, the text they write at the places the facts name.
+ */
+import type { Behavior } from '@astrale-os/sdk/behavior'
+
+import { afterAll, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+import type { SchemaIR } from '../../../shared/contracts/schema'
+
+import { behaviorOverlay } from './overlay'
+import { sourceQuotes } from './quotes'
+import { definitionModules, withAuthoredDefinitions } from './read'
+import { gapWords } from './words'
+
+const ORIGIN = 'tasks.example'
+
+const root = mkdtempSync(join(tmpdir(), 'studio-behavior-'))
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+const files: Record<string, string> = {
+  'src/close.ts': `import { defineMutation } from '@astrale-os/sdk/mutation'
+
+interface Close {
+  /** the Task to close */
+  task: string
+  outcome: { kind: 'done' } | { kind: 'dropped' | 'merged' }
+}
+
+/** Closes one Task, once. */
+export const closeTask = defineMutation()('tasks.task.close', {
+  build: (input: Close, m) => {
+    if (input.outcome.kind === 'done') {
+      m.expect.node({ node: input.task, props: { equals: { open: true } } }, { name: CLOSED })
+    }
+  },
+})
+`,
+}
+for (const [path, text] of Object.entries(files)) {
+  mkdirSync(dirname(join(root, path)), { recursive: true })
+  writeFileSync(join(root, path), text)
+}
+
+const ir = {
+  domain: ORIGIN,
+  classes: {
+    Task: { methods: { close: { static: false }, open: { static: true } } },
+  },
+} as unknown as SchemaIR
+
+const at = (line: number) => ({ file: 'src/close.ts', line })
+
+const facts: Behavior = {
+  callables: {
+    [`${ORIGIN}:class.Task.method.close`]: {
+      kind: 'action',
+      implemented: true,
+      declaration: { file: 'src/task.ts', line: 4 },
+      handler: { file: 'src/task.ts', line: 9 },
+      mutations: ['tasks.task.close'],
+      calls: [`${ORIGIN}:function.notify`, `mail.example:class.Mail.method.send`],
+      kernel: ['query'],
+      gaps: [{ subject: 'integrations', reason: 'escaped', file: 'src/task.ts', line: 11 }],
+    },
+    [`${ORIGIN}:class.Task.method.open`]: {
+      kind: 'workflow',
+      implemented: false,
+      declaration: { file: 'src/task.ts', line: 20 },
+    },
+    // another Domain's: no handler link of this one
+    'mail.example:class.Mail.method.send': {
+      kind: 'action',
+      implemented: true,
+      declaration: { file: 'src/mail.ts', line: 1 },
+    },
+  },
+  queries: {},
+  mutations: {
+    'tasks.task.close': {
+      ...at(10),
+      effects: [
+        { kind: 'expect', class: `${ORIGIN}:class.Task`, verb: 'expect.node', ...at(13) },
+        { kind: 'expect', class: 'kernel.astrale.ai:class.Identity', verb: 'link', ...at(13) },
+      ],
+      preconditions: [
+        {
+          kind: 'node',
+          classes: [`${ORIGIN}:class.Task`],
+          terms: ['node', 'equals'],
+          ...at(13),
+          under: [{ kind: 'when', line: 12 }],
+          gaps: [{ reason: 'name-unknown', ...at(13) }],
+        },
+      ],
+      input: {
+        form: 'fields',
+        shape: 'Close',
+        read: ['task', 'outcome'],
+        uses: {
+          task: [{ kind: 'node', class: `${ORIGIN}:class.Task`, verb: 'expect.node', ...at(13) }],
+        },
+      },
+    },
+  },
+  integrations: {},
+  inputs: {
+    Close: {
+      fields: [
+        { name: 'task', optional: false, kind: 'node', ...at(5) },
+        { name: 'outcome', optional: false, kind: 'unknown', ...at(6) },
+      ],
+    },
+  },
+}
+
+test('the facts read on Studio’s terms: its own Classes by name, another Domain’s by Key', () => {
+  const overlay = behaviorOverlay(facts, { origin: ORIGIN, ir })
+  expect(overlay.handlerLinks).toEqual([
+    {
+      owner: 'Task',
+      ownerKind: 'class',
+      method: 'close',
+      static: false,
+      kind: 'action',
+      wiringFile: 'src/task.ts',
+      wiringLine: 4,
+      handlerFile: 'src/task.ts',
+      handlerLine: 9,
+      implemented: true,
+      kernelCalls: ['query'],
+      definitions: ['tasks.task.close'],
+      calls: ['mail.example:class.Mail.send', 'notify'],
+      integrationGaps: [
+        {
+          file: 'src/task.ts',
+          line: 11,
+          reason: 'hands its Integrations on where the reading cannot follow',
+        },
+      ],
+    },
+    {
+      owner: 'Task',
+      ownerKind: 'class',
+      method: 'open',
+      static: true,
+      kind: 'workflow',
+      wiringFile: 'src/task.ts',
+      wiringLine: 20,
+      unlinked: true,
+      implemented: false,
+    },
+  ])
+  const [close] = overlay.definitions
+  expect(close).toMatchObject({ kind: 'mutation', id: 'tasks.task.close', file: 'src/close.ts' })
+  expect(close?.classes).toEqual(['Task', 'kernel.astrale.ai:class.Identity'])
+  // without the sources, nothing is quoted
+  expect(close).not.toHaveProperty('name')
+  expect(close?.preconditions?.[0]).toEqual({
+    kind: 'node',
+    classes: ['Task'],
+    terms: [{ term: 'node' }, { term: 'equals' }],
+    file: 'src/close.ts',
+    line: 13,
+    under: [{ kind: 'when', line: 12 }],
+    gap: 'names its failure with a value the reading cannot tell',
+  })
+  expect(close?.input).toEqual({
+    form: 'fields',
+    fields: [
+      {
+        name: 'task',
+        optional: false,
+        kind: 'node',
+        ...at(5),
+        read: true,
+        uses: [{ kind: 'node', class: 'Task', verb: 'expect.node', ...at(13) }],
+      },
+      { name: 'outcome', optional: false, kind: 'unknown', ...at(6), read: true, uses: [] },
+    ],
+  })
+})
+
+test('a field build does not list is unread, unless the input escapes the reading', () => {
+  const reading = (input: { read?: string[]; escapes?: true }) =>
+    behaviorOverlay(
+      {
+        ...facts,
+        mutations: {
+          'tasks.task.close': { ...at(10), input: { form: 'fields', shape: 'Close', ...input } },
+        },
+      },
+      { origin: ORIGIN, ir },
+    ).definitions[0]?.input?.fields.map((field) => field.read)
+  expect(reading({ read: ['task'] })).toEqual([true, false])
+  expect(reading({ read: ['task'], escapes: true })).toEqual([true, undefined])
+  expect(reading({})).toEqual([false, false])
+})
+
+test('a code a later format adds is left out, and a field of an unknown kind reads as unknown', () => {
+  const later = 'later' as const
+  const overlay = behaviorOverlay(
+    {
+      callables: {
+        [`${ORIGIN}:function.notify`]: {
+          kind: later,
+          implemented: true,
+          declaration: at(1),
+        },
+      },
+      queries: {},
+      mutations: {
+        'tasks.task.close': {
+          ...at(10),
+          effects: [
+            { kind: later, class: `${ORIGIN}:class.Task`, verb: 'later', ...at(11) },
+            { kind: 'read', class: `${ORIGIN}:class.Task`, verb: 'where', role: later, ...at(12) },
+          ],
+          preconditions: [
+            { kind: later, classes: [], terms: [], ...at(13) },
+            {
+              kind: 'node',
+              classes: [`${ORIGIN}:class.Task`],
+              terms: ['node', later],
+              under: [{ kind: later, line: 12 }],
+              ...at(13),
+            },
+          ],
+          input: {
+            form: 'fields',
+            shape: 'Later',
+            uses: { task: [{ kind: later, class: `${ORIGIN}:class.Task`, verb: 'is', ...at(14) }] },
+          },
+        },
+        'tasks.task.later': { ...at(20), input: { form: later } },
+      },
+      integrations: {
+        mail: { operations: { send: { replay: ['safe', later], line: 3 } } },
+      },
+      inputs: { Later: { fields: [{ name: 'task', optional: true, kind: later, ...at(5) }] } },
+    },
+    { origin: ORIGIN, ir },
+  )
+  expect(overlay.handlerLinks).toEqual([])
+  const [close, other] = overlay.definitions
+  expect(close?.effects).toEqual([{ kind: 'read', class: 'Task', verb: 'where', ...at(12) }])
+  expect(close?.preconditions).toEqual([
+    { kind: 'node', classes: ['Task'], terms: [{ term: 'node' }], ...at(13) },
+  ])
+  expect(close?.input?.fields).toEqual([
+    { name: 'task', optional: true, kind: 'unknown', ...at(5), read: false, uses: [] },
+  ])
+  expect(other).not.toHaveProperty('input')
+  expect(overlay.integrations).toEqual([
+    { key: 'mail', operations: [{ name: 'send', replay: ['safe'], line: 3 }] },
+  ])
+})
+
+test('with the sources, each place reads as it is written', () => {
+  const overlay = behaviorOverlay(facts, { origin: ORIGIN, ir, quotes: sourceQuotes(root) })
+  const [close] = overlay.definitions
+  expect(close).toMatchObject({ name: 'closeTask', doc: 'Closes one Task, once.' })
+  expect(close?.preconditions?.[0]).toMatchObject({
+    terms: [
+      { term: 'node', text: 'input.task' },
+      { term: 'equals', text: '{ open: true }' },
+    ],
+    under: [{ kind: 'when', source: "input.outcome.kind === 'done'", line: 12 }],
+    gap: 'names its failure with a value the reading cannot tell: `CLOSED`',
+  })
+  expect(close?.input?.fields.map(({ name, type, doc }) => ({ name, type, doc }))).toEqual([
+    { name: 'task', type: 'string', doc: 'the Task to close' },
+    { name: 'outcome', type: "{ kind: 'done' } | { kind: 'dropped' | 'merged' }", doc: undefined },
+  ])
+})
+
+test('a union of object types quotes every type a field is declared with', () => {
+  const quotes = sourceQuotes(root)
+  expect(quotes.field(at(6), 'kind')).toEqual({ type: "'done' | 'dropped' | 'merged'" })
+  // a place that holds no such field quotes nothing
+  expect(quotes.field(at(5), 'kind')).toEqual({})
+  expect(quotes.declaration({ file: 'src/absent.ts', line: 1 })).toEqual({})
+})
+
+test('a gap of a code this Studio does not know still reads as a place the reading lost', () => {
+  expect(gapWords({ reason: 'fields-unknown', subject: 'input' })).toBe(
+    'spreads the input, whose fields the reading cannot tell',
+  )
+  expect(gapWords({ reason: 'stored' })).toBe('stores a value where the reading cannot follow')
+  expect(gapWords({ reason: 'later-code' })).toBe('does something the reading cannot follow')
+})
+
+test('the modules that declare a Query or a Mutation, tests, declarations and builds aside', () => {
+  const project = mkdtempSync(join(tmpdir(), 'studio-behavior-modules-'))
+  try {
+    const declared = "export const q = defineQuery()('q', {})\n"
+    for (const [path, text] of Object.entries({
+      'runtime.ts': 'export default defineRuntime()({})\n',
+      'queries/a.ts': declared,
+      'views/page.tsx': "const m = defineMutation()('m', {})\n",
+      'queries/a.test.ts': declared,
+      'types/a.d.ts': declared,
+      'dist/a.js': declared,
+      'node_modules/x/a.ts': declared,
+      '__tests__/a.ts': declared,
+      'schema/index.ts': 'export const schema = {}\n',
+    })) {
+      mkdirSync(dirname(join(project, path)), { recursive: true })
+      writeFileSync(join(project, path), text)
+    }
+    expect(definitionModules(project)).toEqual(['queries/a.ts', 'views/page.tsx'])
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('the definitions the runtime does not import are read from their own modules', () => {
+  const query = (file: string) => ({ file, line: 1 })
+  const runtime: Behavior = {
+    ...facts,
+    queries: { 'tasks.task.open': query('queries/open.ts') },
+    inputs: { a: { fields: [] } },
+  }
+  const roots: string[] = []
+  const read = (module: string): Behavior => {
+    roots.push(module)
+    return {
+      callables: {},
+      queries:
+        module === 'views/page.ts'
+          ? { 'tasks.view.page': query('views/page.ts'), 'tasks.view.list': query('views/list.ts') }
+          : { 'tasks.task.open': query(module) },
+      mutations: {},
+      integrations: {},
+      inputs: { a: { fields: [{ name: 'other', optional: true, kind: 'value', ...at(1) }] } },
+      gaps: [{ reason: 'runtime-not-found', file: module, line: 1 }],
+    }
+  }
+  const merged = withAuthoredDefinitions(
+    runtime,
+    ['queries/open.ts', 'views/list.ts', 'views/page.ts', 'views/stale.ts'],
+    read,
+  )
+  // a module the runtime reads, or one an earlier reading reached, is not read again
+  expect(roots).toEqual(['views/list.ts', 'views/page.ts', 'views/stale.ts'])
+  expect(Object.keys(merged.queries).sort()).toEqual([
+    'tasks.task.open',
+    'tasks.view.list',
+    'tasks.view.page',
+  ])
+  // the runtime's reading wins; another reading adds definitions and inputs, never its gaps
+  expect(merged.queries['tasks.task.open']).toEqual(query('queries/open.ts'))
+  expect(merged.inputs).toEqual({ a: { fields: [] } })
+  expect(merged.callables).toBe(facts.callables)
+  expect(merged).not.toHaveProperty('gaps')
+})

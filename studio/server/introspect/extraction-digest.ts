@@ -13,10 +13,13 @@
  * stops being the code the program imports from it.
  *
  * A module that reads sources into the bundle belongs here; the test holds every module of
- * `source-overlay/` to it.
+ * `behavior/` to it. The SDK that reads a Domain's code (`@astrale-os/sdk/analysis`) is digested
+ * by its version, with the runtime.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+
+import { SDK_VERSION } from '../../../src/lib/behavior'
 
 /** The sources digested, by their path from `studio/server`. */
 export const EXTRACTION_SOURCES: readonly string[] = [
@@ -36,14 +39,13 @@ export const EXTRACTION_SOURCES: readonly string[] = [
   '../shared/contracts/schema.ts',
   '../shared/contracts/dependencies.ts',
   '../shared/schema/identity.ts',
-  'introspect/source-overlay/definitions.ts',
-  'introspect/source-overlay/flow.ts',
-  'introspect/source-overlay/handlers.ts',
-  'introspect/source-overlay/inputs.ts',
-  'introspect/source-overlay/integrations.ts',
-  'introspect/source-overlay/kernel-calls.ts',
-  'introspect/source-overlay/project.ts',
-  'introspect/source-overlay/spans.ts',
+  'introspect/behavior/overlay.ts',
+  'introspect/behavior/quotes.ts',
+  'introspect/behavior/read.ts',
+  'introspect/behavior/words.ts',
+  'introspect/spans.ts',
+  'introspect/syntax.ts',
+  'source/release.ts',
 ]
 
 /** The sources a build carries, once its entry handed them over. */
@@ -92,10 +94,10 @@ export function digestExtraction(
   return digest.digest('hex')
 }
 
-/** This program's extraction: its sources and the runtime running it. */
+/** This program's extraction: its sources and the runtime running it, with the SDK's reading. */
 export function extractionDigest(): string {
   own ??= digestExtraction(
-    process.versions.bun === undefined ? `node ${process.version}` : `bun ${process.versions.bun}`,
+    `${process.versions.bun === undefined ? `node ${process.version}` : `bun ${process.versions.bun}`}\0sdk ${SDK_VERSION}`,
     Object.fromEntries(EXTRACTION_SOURCES.map((path) => [path, extractionSource(path)])),
   )
   return own

@@ -10,7 +10,7 @@ import { Node, type SourceFile } from 'ts-morph'
 import type { SourceGap } from '../../../../shared/contracts/schema'
 import type { FrontendDeclaration } from './routes'
 
-import { firstExisting, relToRoot, unwrapExpression } from '../../source-overlay/project'
+import { firstExisting, relToRoot, unwrapExpression } from '../../syntax'
 import {
   addSource,
   callName,

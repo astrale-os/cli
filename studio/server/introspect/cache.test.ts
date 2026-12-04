@@ -99,7 +99,10 @@ test('a persisted bundle is admitted by its known structure, and refused when co
       ]),
     (bundle: Record<string, any>) =>
       (bundle.overlay.definitions = [
-        { ...definition, preconditions: [{ ...precondition, terms: [{ term: 'range' }] }] },
+        {
+          ...definition,
+          preconditions: [{ ...precondition, terms: [{ term: 'range', text: 3 }] }],
+        },
       ]),
   ])
     expect(decodeBundleCacheEntry(entry(corrupt))).toBeUndefined()
@@ -114,6 +117,14 @@ test('a persisted bundle is admitted by its known structure, and refused when co
   )
   expect(read?.bundle.overlay.definitions[0]?.effects).toEqual([effect])
   expect(read?.bundle.overlay.definitions[0]?.preconditions).toEqual([precondition])
+  // a part the sources do not quote has no text
+  const unquoted = { ...precondition, terms: [{ term: 'range' as const }] }
+  const bare = decodeBundleCacheEntry(
+    entry(
+      (bundle) => (bundle.overlay.definitions = [{ ...definition, preconditions: [unquoted] }]),
+    ),
+  )
+  expect(bare?.bundle.overlay.definitions[0]?.preconditions).toEqual([unquoted])
 
   // the admitted root's closure travels with it, and a bundle without one still decodes
   const dependency = { format: 'astrale.dsl', version: 'v1', origin: 'directory.example.dev' }

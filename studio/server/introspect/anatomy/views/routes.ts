@@ -4,7 +4,7 @@ import { Node, type SourceFile, SyntaxKind } from 'ts-morph'
 import type { ViewInfo } from '../../../../shared/contracts/schema'
 
 import { resolveDomainEntry } from '../../../domain/registry'
-import { resolveImportedValue } from '../../source-overlay/project'
+import { resolveImportedValue } from '../../syntax'
 import { defineSchemaCalls } from '../schema-definition'
 import {
   addSource,

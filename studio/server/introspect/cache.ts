@@ -34,7 +34,7 @@ import { hashAnatomyFiles } from '../state/baseline'
 import { studioSettings } from '../state/settings'
 import { readJson, writeJson } from '../state/store'
 import { buildAnatomy } from './anatomy'
-import { buildBundle, dependencyOrigins } from './bundle'
+import { buildBundle } from './bundle'
 import { isCanonicalDomainSchemaV1 } from './canonical-schema'
 import { invalidateClientPackage, resolveClientPackage } from './client-package'
 import { buildDatasets } from './datasets'
@@ -89,8 +89,10 @@ const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
  * v17: a Schema is read only with dependencies installed as pinned; a failure is classified
  * (`ReadFailure`), and `depsInstalled`/`extractedBy` are gone.
  * v18: a callable carries whether its contract is durable and whether a schedule starts it.
+ * v19: the overlay is the SDK's behavior facts (`@astrale-os/sdk/analysis`), quoted from the
+ * sources; Kernel calls are the session operations a handler reaches.
  */
-const BUNDLE_CACHE_VERSION = 18
+const BUNDLE_CACHE_VERSION = 19
 const LOCKFILES = ['bun.lock', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
 
 interface BundleCacheEntry {
@@ -168,7 +170,7 @@ function isDefinitionPrecondition(value: unknown): boolean {
     Array.isArray(record.terms) &&
     record.terms.every((term) => {
       const part = asJsonRecord(term)
-      return PRECONDITION_TERMS.has(String(part?.term)) && typeof part?.text === 'string'
+      return PRECONDITION_TERMS.has(String(part?.term)) && isOptionalString(part?.text)
     }) &&
     typeof record.file === 'string' &&
     asFiniteNumber(record.line) !== undefined &&
@@ -538,7 +540,6 @@ export async function getAnatomy(id: string, rebuild = false): Promise<DomainAna
             reach: {
               ir: bundle.ir,
               definitions: bundle.overlay.definitions,
-              dependencies: dependencyOrigins(bundle.schemaRoot),
             },
           }
         : {}),

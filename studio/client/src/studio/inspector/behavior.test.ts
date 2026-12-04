@@ -1,8 +1,9 @@
 import type { IrMethod, StudioSchemaBundle } from '@shared/contracts/schema'
 
+import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'
 
-import { publishedBehaviorBundle } from '../lenses/__tests__/behavior-fixture'
+import { behaviorBundle, HOME, publishedBehaviorBundle } from '../lenses/__tests__/behavior-fixture'
 import { ledger, said } from './__tests__/ledger'
 import {
   arrangeWrites,
@@ -318,6 +319,19 @@ describe('a Publication', () => {
     expect(provision.on.map((link) => link.target)).toEqual(['class.Fleet'])
     expect(of(published, 'class.Host', 'class').noCode).toBe('published')
     expect(of(ledger(), 'class.Invoice', 'class').noCode).toBeUndefined()
+  })
+
+  test('whose deployment serves its behavior facts reads what its functions do from them', () => {
+    const served = { ...behaviorBundle(), domainId: publishedDomainId(HOME, '1.0.0') }
+    served.facts = 'read'
+    const plain = behaviorBundle()
+    for (const [key, kind] of [
+      ['function.Host.assign', 'function'],
+      ['class.Host', 'class'],
+    ] as const) {
+      expect(of(served, key, kind).noCode).toBeUndefined()
+      expect(of(served, key, kind)).toEqual(of(plain, key, kind))
+    }
   })
 })
 

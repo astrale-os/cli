@@ -1,8 +1,8 @@
 /**
  * bundle.ts — assembles the StudioSchemaBundle: runtime IR (PRIMARY) + ts-morph overlay + render
  * fingerprint. Never throws. The Schema is read only with dependencies the state check found
- * readable; otherwise, or when the read fails, the bundle carries the classified failure, with the
- * overlay still computed statically (so anchors/handler-links survive a mid-edit compile break).
+ * readable; otherwise, or when the read fails, the bundle carries the classified failure, and the
+ * overlay keeps only what the sources say without a Schema.
  */
 import type { SchemaIR, StudioSchemaBundle } from '../../shared/contracts/schema'
 import type { DomainHandle } from '../domain/registry'
@@ -10,7 +10,6 @@ import type { IntrospectionTimer } from './timing'
 
 import { dependencyState, readableDependencies } from '../domain/dependencies'
 import { studioSettings } from '../state/settings'
-import { isCanonicalDomainSchemaV1 } from './canonical-schema'
 import { renderFingerprintOf } from './hash'
 import { buildOverlay } from './overlay'
 import { dependencyFailure } from './read-failure'
@@ -49,7 +48,8 @@ export async function buildBundle(
       ir,
       domainRoot: handle.root,
       schemaDir: handle.schemaDir,
-      dependencies: dependencyOrigins(schemaRoot),
+      schemaRoot,
+      closure: read.ok ? read.closure : null,
     }),
   )
   if (ir) handle.origin = ir.domain
@@ -73,14 +73,4 @@ export async function buildBundle(
     error: read.ok ? null : read.failure,
     extractedAt: new Date().toISOString(),
   }
-}
-
-/** Each dependency alias the Schema declares → its origin, as the sources name them. */
-export function dependencyOrigins(root: unknown): Record<string, string> {
-  if (!isCanonicalDomainSchemaV1(root)) return {}
-  return Object.fromEntries(
-    Object.entries(root.dependencies ?? {}).flatMap(([alias, dependency]) =>
-      typeof dependency?.origin === 'string' ? [[alias, dependency.origin]] : [],
-    ),
-  )
 }

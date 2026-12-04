@@ -1,3 +1,4 @@
+import sdk from '@astrale-os/sdk/package.json' with { type: 'json' }
 import { expect, test } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -19,11 +20,13 @@ test('each digested source is the text of the module, as it is on disk', () => {
 })
 
 test('every module that reads sources into the overlay is digested', () => {
-  const readers = readdirSync(join(SERVER, 'introspect/source-overlay'))
+  const readers = readdirSync(join(SERVER, 'introspect/behavior'))
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
-    .map((name) => `introspect/source-overlay/${name}`)
+    .map((name) => `introspect/behavior/${name}`)
   expect(readers.length).toBeGreaterThan(0)
-  expect(EXTRACTION_SOURCES).toEqual(expect.arrayContaining(readers))
+  expect(EXTRACTION_SOURCES).toEqual(
+    expect.arrayContaining([...readers, 'introspect/spans.ts', 'introspect/syntax.ts']),
+  )
 })
 
 test('no module of the program imports a TypeScript source as text', () => {
@@ -64,11 +67,11 @@ test('the digest moves with a source or the runtime, and with nothing else', () 
   )
 })
 
-test("this program's digest is its own sources under its own runtime", () => {
+test("this program's digest is its own sources under its own runtime and SDK", () => {
   expect(extractionDigest()).toMatch(/^[0-9a-f]{64}$/u)
   expect(extractionDigest()).toBe(
     digestExtraction(
-      `bun ${Bun.version}`,
+      `bun ${Bun.version}\0sdk ${sdk.version}`,
       Object.fromEntries(
         EXTRACTION_SOURCES.map((path) => [path, readFileSync(join(SERVER, path), 'utf8')]),
       ),
@@ -100,7 +103,7 @@ test('a build carries the sources it digests and runs them as code: built again,
     // the program imports the sources it digests as code, as the CLI does
     writeFileSync(
       entry,
-      `import { firstExisting } from ${module('introspect/source-overlay/project.ts')}
+      `import { firstExisting } from ${module('introspect/syntax.ts')}
 import { classRefKey } from ${module('../shared/schema/identity.ts')}
 import { carryExtractionSources, extractionDigest } from ${module('introspect/extraction-digest.ts')}
 import { EXTRACTION_SOURCE_TEXTS } from './sources.ts'

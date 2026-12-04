@@ -16,8 +16,7 @@ import {
 } from 'ts-morph'
 
 import { isPackageImportSpecifier, resolvePackageImport } from '../../../domain/package-imports'
-import { definitionKind } from '../../source-overlay/definitions'
-import { firstExisting, unwrapExpression } from '../../source-overlay/project'
+import { definitionKind, firstExisting, unwrapExpression } from '../../syntax'
 import { aliased, type FrontendBuild } from './entries'
 
 /** Bounds of one frontend's reading: the modules it follows, and the size of one it reads. */

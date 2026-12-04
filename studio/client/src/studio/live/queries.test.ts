@@ -32,14 +32,14 @@ const draft = bundle({
   schemaRevision: REVISION,
   overlay: { handlerLinks: [], definitions: [query('open')], integrations: [], sourceSpans: {} },
 })
-const installed = (revision: SchemaRevision | undefined, extension: 'none' | 'read' = 'none') =>
+const installed = (revision: SchemaRevision | undefined, facts: 'none' | 'read' = 'none') =>
   bundle({
     installed: {
       instance: 'demo',
       origin: 'tasks.example',
       ...(revision === undefined ? {} : { revision }),
-      extension,
     },
+    facts,
   })
 
 test('the Project’s Queries are listed while the instance runs the Schema they were written to', () => {

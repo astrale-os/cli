@@ -89,7 +89,7 @@ const openInvoices: DefinitionLink = {
   effects: [{ kind: 'read', class: 'Invoice', verb: 'where', file: 'queries/open.ts', line: 4 }],
 }
 
-const reach = { ir: billing, definitions: [openInvoices], dependencies: {} }
+const reach = { ir: billing, definitions: [openInvoices] }
 
 const schema = (views: string) =>
   `export const schema = defineSchema('billing.example', { name: 'Billing', views: { ${views} } })\n`
@@ -151,7 +151,8 @@ export function usePaged(query) {
   return useQuery(query, undefined)
 }
 `,
-    'src/data.ts': `import { defineQuery } from '@astrale-os/sdk/query'
+    // a module the SDK's reading leaves out: the View's own, outside the overlay
+    'src/data.tsx': `import { defineQuery } from '@astrale-os/sdk/query'
 
 export const customers = defineQuery()('billing.view.customers', {
   build: (_, d) => d.Customer.where((customer) => customer.active.is(true)).all(),
@@ -202,23 +203,26 @@ test('a Method call is keyed by its declaring Class, through destructuring and i
   })
 })
 
-test('a Query read names the Classes its definition reads, the overlay’s or the View’s own', () => {
+test('a Query read names the Classes the overlay’s definition reads; the View’s own is named alone', () => {
   expect(deskReach?.definitions).toEqual([
     // handed to a hook through a parameter: the site is where the caller names it
     { kind: 'query', id: 'billing.invoice.open', sites: [{ file: 'src/desk.tsx', line: 12 }] },
     { kind: 'query', id: 'billing.view.customers', sites: [{ file: 'src/desk.tsx', line: 13 }] },
   ])
   expect(deskReach?.reads).toEqual([
-    // and through its Class handle
-    {
-      class: 'Customer',
-      definitions: ['billing.view.customers'],
-      sites: [{ file: 'src/desk.tsx', line: 19 }],
-    },
+    // through its Class handle only: what the View's own Query reads is not read
+    { class: 'Customer', definitions: [], sites: [{ file: 'src/desk.tsx', line: 19 }] },
     { class: 'Invoice', definitions: ['billing.invoice.open'], sites: [] },
   ])
-  expect(deskReach?.ownDefinitions).toMatchObject([
-    { kind: 'query', id: 'billing.view.customers', file: 'src/data.ts', line: 3 },
+  expect(deskReach?.ownDefinitions).toEqual([
+    {
+      kind: 'query',
+      id: 'billing.view.customers',
+      name: 'customers',
+      file: 'src/data.tsx',
+      line: 3,
+      classes: [],
+    },
   ])
 })
 
