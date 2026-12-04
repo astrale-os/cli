@@ -13,6 +13,7 @@ import {
   type EffectLine,
   mayChangersOf,
   preconditionsOf,
+  saidByFields,
   writesByClass,
 } from './behavior'
 import { targetOf } from './target'
@@ -153,6 +154,12 @@ describe('a function', () => {
         },
       ],
     })
+    // its fields say it whole: the page does not name them again above them
+    expect(saidByFields(fn.output)).toBe(true)
+    expect(saidByFields({ ...fn.output, type: 'List of object with invoice', kind: 'list' })).toBe(
+      false,
+    )
+    expect(saidByFields({ ...fn.output, stream: true })).toBe(false)
     expect(fn.source).toEqual({ file: 'src/create-invoice.ts', line: 3 })
   })
 

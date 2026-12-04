@@ -400,7 +400,8 @@ export interface FunctionBehavior {
   readonly foreign?: { readonly origin: string; readonly domain: string; readonly name: string }
   readonly description?: string
   readonly input: readonly FieldLine[]
-  readonly output: ValueType & { readonly fields: readonly FieldLine[] }
+  /** `stream` when it is answered item by item */
+  readonly output: ValueType & { readonly fields: readonly FieldLine[]; readonly stream?: true }
   /** the mutations its handler reaches, by id: the reading does not give their order */
   readonly changes: readonly DefinitionStep[]
   /** what those mutations require before they write, each once */
@@ -906,10 +907,20 @@ function outputOf(bundle: StudioSchemaBundle, callable: IrCallable): FunctionBeh
     : valueTypeOf(bundle, schema)
   return {
     ...value,
-    ...(output.mode === 'stream' ? { type: `Stream of ${inner(value.type)}` } : {}),
+    ...(output.mode === 'stream'
+      ? { type: `Stream of ${inner(value.type)}`, stream: true as const }
+      : {}),
     fields: fieldsOf(bundle, schema),
   }
 }
+
+/**
+ * Whether an output's fields say it whole: a plain object, which its type would only name again
+ * (`Object with commentId, deleted` above `commentId` and `deleted`). A list or a stream of them
+ * still says what holds them.
+ */
+export const saidByFields = (output: FunctionBehavior['output']) =>
+  output.fields.length > 0 && output.kind === 'object' && output.stream === undefined
 
 function functionBehavior(
   bundle: StudioSchemaBundle,
