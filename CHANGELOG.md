@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.186](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.185...cli/v1.0.0-beta.186) (2026-12-04)
+
+
+### Bug Fixes
+
+* **studio:** answer only to local Host names when bound to loopback ([#889](https://github.com/astrale-os/cli/issues/889)) ([cca11b8](https://github.com/astrale-os/cli/commit/cca11b8a4572e3d05cdb86c44af5db116c38a273))
+
 ## [1.0.0-beta.185](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.184...cli/v1.0.0-beta.185) (2026-11-28)
 
 
