@@ -1,9 +1,10 @@
 /**
  * The registry an E2E run reads. The Studio server's registry (`registry-adapter.ts`) answers its
- * reads of an origin, its index and a Publication's bundle, from one file per origin that a spec
- * writes here. An origin with no file reaches the CLI's own session, which this run's fresh home
+ * reads of an origin, its index and a Publication's bundle, and the release its deployment serves,
+ * from one file per origin that a spec writes here. An origin with no file reaches the CLI's own session, which this run's fresh home
  * has signed in to nothing, so it answers "signed out". Nothing reaches the network.
  */
+import type { HttpRoute, ScopeBinding } from '@astrale-os/sdk/release'
 import type { APIRequestContext } from '@playwright/test'
 
 import { mkdir, rm, writeFile } from 'node:fs/promises'
@@ -19,15 +20,30 @@ export const PAYMENTS = 'payments.studio-demo.astrale.ai'
 /**
  * The fixture's Payments Classes at three stages, published under the origin served: before
  * Payouts were declared, as the fixture declares them (for Payments, the very Schema Crm is built
- * against), and with a Refund Class added.
+ * against), and with a Refund Class added, whose Methods `issue` and `cancel`, a function
+ * `refundsDue` and two Views, `refunds` and `disputes`, come with it.
  */
 export type SchemaStage = 'before-payouts' | 'as-built' | 'with-refunds'
+
+/**
+ * The release a Publication's deployment serves, keyed as a release keys it under the origin
+ * served: its callables as `class.<Class>.method.<name>` or `function.<name>`, its Views as
+ * `view.<name>`, each route at a path of the deployment.
+ */
+export interface ServedRelease {
+  callables?: string[]
+  views?: string[]
+  routes?: Array<Omit<HttpRoute, 'href' | 'callable'> & { path: string; callable: string }>
+  scopes?: ScopeBinding[]
+}
 
 export interface ServedPublication {
   version: string
   stage: SchemaStage
   publishedAt: string
   yanked?: boolean
+  /** what its deployment serves as its release; without, it serves none (a 404) */
+  release?: ServedRelease
 }
 
 /** What the registry answers of one origin. */

@@ -33,6 +33,7 @@
  * - `calls` draws every call between functions.
  */
 
+import type { ReleaseRoute } from '@shared/contracts/release'
 import type {
   DefinitionEffect,
   DefinitionLink,
@@ -212,6 +213,15 @@ export interface FunctionModel {
    * handler sources, where it is all that says what the function reaches
    */
   names?: Signature
+  /**
+   * whether its Domain's release binds it to code (`StudioSchemaBundle.release`); absent where no
+   * release was read, and for an abstract Method, which no release binds
+   */
+  bound?: boolean
+  /** the HTTP routes its release serves that call it; absent where no route was read */
+  routes?: ReleaseRoute[]
+  /** its release asks to call it */
+  scoped?: true
 }
 
 /** What a function's declaration names, by selection id: true whatever its handler does. */
@@ -240,8 +250,10 @@ export interface BehaviorModel {
   classes: ReadonlyMap<string, IrClassRef>
   /** every Integration declared or reached, by key; absent when only reached */
   integrations: ReadonlyMap<string, IntegrationLink | undefined>
-  /** every Method of another Domain a function calls, by selection id */
+  /** every Method of another Domain a function calls or its release asks to call, by selection id */
   foreign: ReadonlyMap<string, ForeignFunction>
+  /** the Classes its release asks scopes on, by selection id: the operations asked */
+  scopes: ReadonlyMap<string, readonly string[]>
 }
 
 /** A Method of another Domain's Class that a function of this one calls. */
@@ -253,6 +265,8 @@ export interface ForeignFunction {
   method: string
   kind?: FunctionKind
   scheduled: boolean
+  /** the Domain's release asks to call it */
+  scoped?: true
 }
 
 const WRITES: ReadonlySet<DefinitionEffect['kind']> = new Set([
@@ -458,6 +472,11 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
 
   const sourced = readsHandlers(bundle)
   const handlers = new Map(overlay.handlerLinks.map((link) => [callableKeyOf(link), link]))
+  const release = bundle.release
+  const bound = release ? new Set(release.implemented) : undefined
+  const scopedCalls = new Set(
+    release?.scopes.flatMap((scope) => (scope.kind === 'call' ? [scope.callable] : [])),
+  )
   const callables: {
     key: string
     owner?: string
@@ -536,6 +555,11 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
       calls: [...new Set(link?.integrations ?? [])].sort(),
       callees: [...new Set(link?.calls ?? [])].sort().map((callee) => `function.${callee}`),
       gaps,
+      ...(bound && !abstract ? { bound: bound.has(key) } : {}),
+      ...(release?.routes
+        ? { routes: release.routes.filter((route) => route.callable === key) }
+        : {}),
+      ...(scopedCalls.has(key) ? { scoped: true as const } : {}),
       ...(sourced
         ? {}
         : {
@@ -581,6 +605,28 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
       foreign.set(id, { id, owner: called.ref, method: called.method, ...kindOf(declared) })
     }
   }
+  // what its release asks to call of another Domain, called or not
+  for (const callable of scopedCalls) {
+    const called = foreignCallableOf(callable)
+    if (!called) continue
+    const id = `function.${callable}`
+    const declared = resolveClass(bundle, called.ref)?.methods[called.method]
+    foreign.set(id, {
+      ...(foreign.get(id) ?? { id, owner: called.ref, method: called.method, ...kindOf(declared) }),
+      scoped: true,
+    })
+  }
+
+  // the Classes its release asks scopes on, the Domain's own and others'
+  const scopes = new Map<string, readonly string[]>()
+  for (const scope of release?.scopes ?? []) {
+    if (scope.kind !== 'class') continue
+    const ref: IrClassRef = { kind: 'class', ...scope.class }
+    if (resolveClass(bundle, ref)?.type === 'edge') continue
+    const target = classTarget(ref, domain)
+    classes.set(target, ref)
+    scopes.set(target, [...new Set([...(scopes.get(target) ?? []), ...scope.operations])])
+  }
 
   const model = {
     domain,
@@ -591,6 +637,7 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
     classes,
     integrations,
     foreign,
+    scopes,
   }
   models.set(bundle, model)
   return model
@@ -674,6 +721,23 @@ function kindMarks({
   }
 }
 
+/** A function its Domain's release binds no code to. */
+const DECLARED_ONLY: SceneSign = {
+  shape: 'text',
+  text: 'declared only',
+  tone: 'muted',
+  title: 'No code in its release',
+}
+
+/** A route as it reads: its method, then its path where its host is the deployment's. */
+export function routeWords(route: Pick<ReleaseRoute, 'method' | 'href'>): string {
+  let place = route.href
+  try {
+    place = new URL(route.href).pathname
+  } catch {}
+  return `${route.method === '*' ? 'ANY' : route.method} ${place}`
+}
+
 function functionBadges(fn: FunctionModel): SceneBadge[] {
   const badges: SceneBadge[] = []
   if (fn.abstract) badges.push({ label: 'abstract' })
@@ -748,6 +812,15 @@ function functionSigns(
       title: `calls ${listed(callees.map((callee) => calleeWords(model, callee)))}`,
     })
   }
+  if (fn.bound === false) signs.push(DECLARED_ONLY)
+  if (fn.routes && fn.routes.length > 0)
+    signs.push({
+      shape: 'text',
+      text: 'HTTP',
+      tone: 'call',
+      title: fn.routes.map(routeWords).join('\n'),
+    })
+  if (fn.scoped) signs.push(MAY_CALL)
   if (fn.gaps.length > 0)
     signs.push({
       shape: 'text',
@@ -756,6 +829,18 @@ function functionSigns(
       title: `can’t tell: ${fn.gaps.join('; ')}`,
     })
   return signs
+}
+
+/** A callable its Domain's release asks to call. */
+const MAY_CALL: SceneSign = { shape: 'text', text: 'may call', tone: 'call', title: 'Scope: call' }
+
+/** The scopes a Domain's release asks on a Class, as a badge on its card. */
+function scopeBadge(operations: readonly string[]): SceneBadge {
+  return {
+    label: `may ${operations.join(' · ')}`,
+    tone: 'muted',
+    title: `${operations.length === 1 ? 'Scope' : 'Scopes'}: ${operations.join(', ')}`,
+  }
 }
 
 /**
@@ -1057,6 +1142,9 @@ export function projectBehavior(
     }
   }
 
+  // A Class the release asks scopes on is drawn, whatever reaches it.
+  for (const id of model.scopes.keys()) targets.add(id)
+
   // One no function uses is drawn with the others, or when it is the focus: nothing leads to it.
   for (const id of model.unused) if (showAll || focus === id) drawnMutations.add(id)
   const unused = new Set(model.unused)
@@ -1165,8 +1253,15 @@ export function projectBehavior(
       tone: home ? 'node' : 'muted',
       counts: changed > 0 ? [{ label: 'functions', value: changed }] : [],
       ...(tallies.length > 0 ? { tallies } : {}),
-      ...(hubs.has(id)
-        ? { badges: [hubBadge(changed, functions.length, model.handlers ? 'change' : 'name')] }
+      ...(hubs.has(id) || model.scopes.has(id)
+        ? {
+            badges: [
+              ...(hubs.has(id)
+                ? [hubBadge(changed, functions.length, model.handlers ? 'change' : 'name')]
+                : []),
+              ...(model.scopes.has(id) ? [scopeBadge(model.scopes.get(id)!)] : []),
+            ],
+          }
         : {}),
       ...(declared && modules.includes(declared) ? { beside: `module.${declared}` } : {}),
     })
@@ -1260,12 +1355,17 @@ export function projectBehavior(
       tone: 'muted',
       counts: [],
       signs: [
-        {
-          shape: 'text',
-          text: `called by ${by}`,
-          tone: 'call',
-          title: `${functionsWord(by)} of this Domain ${by === 1 ? 'calls' : 'call'} it`,
-        },
+        ...(by > 0
+          ? [
+              {
+                shape: 'text' as const,
+                text: `called by ${by}`,
+                tone: 'call' as const,
+                title: `${functionsWord(by)} of this Domain ${by === 1 ? 'calls' : 'call'} it`,
+              },
+            ]
+          : []),
+        ...(called.scoped ? [MAY_CALL] : []),
       ],
     })
   }
@@ -1283,13 +1383,14 @@ export function projectBehavior(
   })
 
   for (const origin of new Set(abroad.map((called) => called.owner.origin))) {
-    const count = abroad.filter((called) => called.owner.origin === origin).length
+    const rows = abroad.filter((called) => called.owner.origin === origin)
+    const allCalled = rows.every((called) => (callers.get(called.id) ?? 0) > 0)
     groups.push({
       id: foreignGroup(origin),
       label: domainName(origin),
       members: 'rows',
       // a module of this Domain may bear the same name: the box says it is a Domain
-      caption: `Domain · ${functionsWord(count)} called`,
+      caption: `Domain · ${functionsWord(rows.length)}${allCalled ? ' called' : ''}`,
     })
   }
 

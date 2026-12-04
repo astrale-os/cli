@@ -9,6 +9,8 @@ import {
   expect,
   FIXTURE_ID,
   indexRail,
+  indexRow,
+  inspector,
   lensButton,
   PEER_ID,
   resetLayout,
@@ -24,13 +26,32 @@ import {
  * (`registry.ts`) lists three Publications of it, newest first: 1.2.0 adds a Refund Class, 1.1.0
  * is the Schema Crm is built against, 1.0.0 predates Payouts. Each holds the fixture's own
  * Classes, encoded by its SDK, so the Studio decodes and admits it as any bundle the registry
- * serves.
+ * serves. The deployment of 1.2.0 serves its release; the others serve none.
  */
+
+const REFUND_ISSUE = 'class.Refund.method.issue'
 
 const PUBLICATIONS: RegistryAnswer = {
   answer: 'index',
   publications: [
-    { version: '1.2.0', stage: 'with-refunds', publishedAt: '2026-11-20T09:00:00.000Z' },
+    {
+      version: '1.2.0',
+      stage: 'with-refunds',
+      publishedAt: '2026-11-20T09:00:00.000Z',
+      release: {
+        callables: [REFUND_ISSUE, 'function.refundsDue'],
+        views: ['view.refunds'],
+        routes: [
+          { name: 'refund-hook', method: 'POST', path: '/hooks/refunds', callable: REFUND_ISSUE },
+        ],
+        scopes: [
+          {
+            on: { origin: PAYMENTS, kind: 'class', name: 'Payout' },
+            operations: ['read', 'update'],
+          },
+        ],
+      },
+    },
     { version: '1.1.0', stage: 'as-built', publishedAt: '2026-11-10T09:00:00.000Z' },
     { version: '1.0.0', stage: 'before-payouts', publishedAt: '2026-11-01T09:00:00.000Z' },
   ],
@@ -153,6 +174,45 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
   await dependent.click()
   await expect(page).toHaveURL(new RegExp(`/domain/${encodeURIComponent(FIXTURE_ID)}(\\?|$)`))
   await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
+})
+
+test('a Publication’s release says which functions run code, the routes that call them and the scopes it asks', async ({
+  page,
+}) => {
+  await page.goto(`/publication/${PAYMENTS}/1.2.0`)
+  await expect(sceneBox(page, 'class.Refund')).toBeVisible({ timeout: 60_000 })
+  await lensButton(page, 'behavior').click()
+
+  const row = (id: string) => sceneCanvas(page).locator(`.scene-box-row[data-select-id="${id}"]`)
+  const said = (id: string, text: string) =>
+    row(id).locator('.scene-row-sign-text', { hasText: new RegExp(`^${text}$`) })
+  // a word on each function its release binds no code to; none on one it binds
+  await expect(said('function.Refund.cancel', 'declared only')).toHaveAttribute(
+    'title',
+    'No code in its release',
+  )
+  await expect(said('function.Refund.issue', 'declared only')).toHaveCount(0)
+  await expect(said('function.refundsDue', 'declared only')).toHaveCount(0)
+  // the route that calls it, on hover
+  await expect(said('function.Refund.issue', 'HTTP')).toHaveAttribute(
+    'title',
+    'POST /hooks/refunds',
+  )
+  // the scopes it asks of the instance, on the Class they are asked on
+  await expect(
+    sceneBox(page, 'class.Payout').locator('[data-badge="may read · update"]'),
+  ).toHaveAttribute('title', 'Scopes: read, update')
+
+  // the Inspector says the same of the function selected
+  await indexRow(page, 'function.Refund.cancel').click()
+  await expect(inspector(page).locator('[data-function-handler="unbound"]')).toHaveText(
+    'Declared only',
+  )
+  await indexRow(page, 'function.Refund.issue').click()
+  await expect(inspector(page).locator('[data-function-handler="bound"]')).toHaveText('Implemented')
+  await expect(inspector(page).locator('[data-function-routes]')).toContainText(
+    'POST /hooks/refunds',
+  )
 })
 
 test('a Publication has an address: a reload and another browser land on it', async ({

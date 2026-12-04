@@ -1,3 +1,4 @@
+import type { ReleaseRoute } from '@shared/contracts/release'
 /**
  * What happens, for the Inspector's Behavior lens: what changes a Class and how its state
  * moves; what a function changes, reaches and calls; what a mutation or query does; what an
@@ -62,6 +63,38 @@ import { articleOf, NO_TERMS, type Terms } from './words'
 function noCodeIn(bundle: StudioSchemaBundle): { noCode?: NoCode } {
   const noCode = noCodeOf(bundle)
   return noCode === undefined ? {} : { noCode }
+}
+
+/**
+ * What a bundle's release says of one callable keyed as the overlay keys it: whether it binds it to
+ * code (one of the Domain's own, not abstract), the routes that call it, and whether it asks to
+ * call it. Nothing where no release was read.
+ */
+function releaseOfCallable(
+  bundle: StudioSchemaBundle,
+  key: string,
+  own: boolean,
+  abstract: boolean,
+): Pick<FunctionBehavior, 'bound' | 'routes' | 'scoped'> {
+  const release = bundle.release
+  if (release === undefined) return {}
+  const routes = own ? release.routes?.filter((route) => route.callable === key) : undefined
+  const scoped = release.scopes.some((scope) => scope.kind === 'call' && scope.callable === key)
+  return {
+    ...(own && !abstract ? { bound: release.implemented.includes(key) } : {}),
+    ...(routes && routes.length > 0 ? { routes } : {}),
+    ...(scoped ? { scoped: true as const } : {}),
+  }
+}
+
+/** The scopes a bundle's release asks on a Class; nothing where it asks none or none was read. */
+function scopesOn(bundle: StudioSchemaBundle, ref: IrClassRef): { scopes?: readonly string[] } {
+  const operations = (bundle.release?.scopes ?? []).flatMap((scope) =>
+    scope.kind === 'class' && scope.class.origin === ref.origin && scope.class.name === ref.name
+      ? scope.operations
+      : [],
+  )
+  return operations.length > 0 ? { scopes: [...new Set(operations)] } : {}
 }
 
 /** A function or Method named on the page, with the selection that opens it. */
@@ -163,6 +196,8 @@ export interface ClassBehavior {
   readonly relationship: boolean
   /** why the bundle holds no handler sources to read what it does from, if it holds none */
   readonly noCode?: NoCode
+  /** the scopes its Domain's release asks on it */
+  readonly scopes?: readonly string[]
   readonly groups: readonly ChangeGroup[]
   readonly lifecycles: readonly Lifecycle[]
   /** mutations that change it but no function's handler reaches */
@@ -390,6 +425,12 @@ export interface FunctionBehavior {
   readonly abstract: boolean
   /** false for a stub (`todo()`), undefined when no handler is linked */
   readonly implemented?: boolean
+  /** whether its Domain's release binds it to code; undefined where no release was read */
+  readonly bound?: boolean
+  /** the HTTP routes its release serves that call it */
+  readonly routes?: readonly ReleaseRoute[]
+  /** its Domain's release asks to call it */
+  readonly scoped?: true
   /** a handler is declared but the reading could not find its file */
   readonly unlinked?: boolean
   /** the Kernel operations its handler calls directly (`::update`, `createNode`) */
@@ -687,6 +728,7 @@ function classBehavior(bundle: StudioSchemaBundle, ref: IrClassRef, terms: Terms
     name: ref.name,
     relationship,
     ...noCodeIn(bundle),
+    ...scopesOn(bundle, ref),
     groups: VERB_ORDER.flatMap((verb) => {
       const byFn = groups.get(verb)
       if (byFn === undefined || byFn.size === 0) return []
@@ -976,6 +1018,7 @@ function functionBehavior(
     key: target.key,
     ...noCodeIn(bundle),
     ...(link === undefined ? {} : { flavor: link.kind, implemented: link.implemented }),
+    ...releaseOfCallable(bundle, target.key, target.origin === undefined, target.abstract),
     ...(runsAs === undefined ? {} : { runsAs }),
     scheduled: declared.scheduled === true,
     ...(link?.unlinked === true ? { unlinked: true } : {}),
