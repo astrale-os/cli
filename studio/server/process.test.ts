@@ -3,7 +3,6 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { runExtractorIsland } from './introspect/runtime'
 import {
   captureProcess,
   createChildRunner,
@@ -25,70 +24,82 @@ function folder(): string {
   return root
 }
 
-/** A child that notes when it starts and ends in `log`, and takes `ms`. */
-const noting = (log: string, name: string, ms: number): string[] => [
+/**
+ * A child that notes its start and its end in `dir`'s log. A gated one ends only once the test
+ * lets it (`letEnd`), so the order of the log is the runner's alone, never a race of timers.
+ */
+const child = (dir: string, name: string, gated = true): string[] => [
   '/bin/sh',
   '-c',
-  `echo "start ${name}" >> "${log}"; sleep ${ms / 1000}; echo "end ${name}" >> "${log}"`,
+  `echo "start ${name}" >> "${dir}/log"; ${
+    gated ? `until [ -e "${dir}/end-${name}" ]; do sleep 0.01; done; ` : ''
+  }echo "end ${name}" >> "${dir}/log"`,
 ]
 
-const lines = (log: string): string[] =>
-  existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []
+const letEnd = (dir: string, name: string) => writeFileSync(join(dir, `end-${name}`), '')
 
-async function stopped(pid: number): Promise<boolean> {
-  for (let i = 0; i < 100; i++) {
-    try {
-      process.kill(pid, 0)
-    } catch {
-      return true
-    }
-    await Bun.sleep(10)
+const log = (dir: string): string[] =>
+  existsSync(join(dir, 'log')) ? readFileSync(join(dir, 'log'), 'utf8').trim().split('\n') : []
+
+/** Once `ready` holds: the test's own timeout bounds the wait, not a count of polls. */
+async function until(ready: () => boolean): Promise<void> {
+  while (!ready()) await Bun.sleep(10)
+}
+
+const gone = (pid: number) => () => {
+  try {
+    process.kill(pid, 0)
+    return false
+  } catch {
+    return true
   }
-  return false
 }
 
 test('at most `running` children run at once; the next waits in arrival order, its deadline from its start', async () => {
-  const log = join(folder(), 'log')
+  const dir = folder()
   const run = createChildRunner({ running: 2, waiting: 4 })
-  // the third waits 200 ms for a slot, longer than its own 150 ms budget would allow were it counted
-  const runs = [
-    run(noting(log, 'a', 200), { timeoutMs: 5_000 }),
-    run(noting(log, 'b', 200), { timeoutMs: 5_000 }),
-    run(noting(log, 'c', 50), { timeoutMs: 150 }),
-    run(noting(log, 'd', 50), { timeoutMs: 5_000 }),
-  ]
-  const answers = await Promise.all(runs)
-  expect(answers.map((answer) => [answer.exitCode, answer.timedOut])).toEqual([
+  const answers = Promise.all([
+    run(child(dir, 'a'), { timeoutMs: 30_000 }),
+    run(child(dir, 'b'), { timeoutMs: 30_000 }),
+    // c waits for a slot past its own deadline: a deadline counted from the call would end it
+    run(child(dir, 'c', false), { timeoutMs: 1_000 }),
+    run(child(dir, 'd'), { timeoutMs: 30_000 }),
+  ])
+  await until(() => log(dir).length === 2)
+  await Bun.sleep(1_100)
+  expect(log(dir).sort()).toEqual(['start a', 'start b'])
+
+  letEnd(dir, 'a')
+  // c takes a's slot; d waits for the next one, which c gives back as it ends
+  await until(() => log(dir).includes('start d'))
+  expect(log(dir).slice(2)).toEqual(['end a', 'start c', 'end c', 'start d'])
+  letEnd(dir, 'b')
+  letEnd(dir, 'd')
+  expect((await answers).map((answer) => [answer.exitCode, answer.timedOut])).toEqual([
     [0, false],
     [0, false],
     [0, false],
     [0, false],
   ])
-  const order = lines(log)
-  // c and d start only once a and b have both been running; neither starts before an end
-  expect(order.slice(0, 2).sort()).toEqual(['start a', 'start b'])
-  expect(order.indexOf('start c')).toBeGreaterThan(
-    order.findIndex((line) => line.startsWith('end')),
-  )
-  expect(order.indexOf('start c')).toBeLessThan(order.indexOf('start d'))
-})
+}, 15_000)
 
 test('one more than `waiting` is refused at once, and a caller that gives up leaves the queue', async () => {
-  const log = join(folder(), 'log')
+  const dir = folder()
   const run = createChildRunner({ running: 1, waiting: 1 })
-  const first = run(noting(log, 'a', 150), { timeoutMs: 5_000 })
+  const first = run(child(dir, 'a'), { timeoutMs: 30_000 })
   const controller = new AbortController()
-  const waiting = run(noting(log, 'b', 10), { timeoutMs: 5_000, signal: controller.signal })
-  expect(await run(noting(log, 'c', 10), { timeoutMs: 5_000 })).toMatchObject({
+  const waiting = run(child(dir, 'b', false), { timeoutMs: 30_000, signal: controller.signal })
+  expect(await run(child(dir, 'c', false), { timeoutMs: 30_000 })).toMatchObject({
     exitCode: -1,
     spawnError: 'the Studio already runs 1 processes and 1 wait: try again',
   })
   controller.abort()
   expect(await waiting).toMatchObject({ exitCode: -1, aborted: true })
   // the place it left is free again
-  const next = run(noting(log, 'd', 10), { timeoutMs: 5_000 })
+  const next = run(child(dir, 'd', false), { timeoutMs: 30_000 })
+  letEnd(dir, 'a')
   await Promise.all([first, next])
-  expect(lines(log)).toEqual(['start a', 'end a', 'start d', 'end d'])
+  expect(log(dir)).toEqual(['start a', 'end a', 'start d', 'end d'])
 })
 
 test('every child names a deadline and a command', async () => {
@@ -101,35 +112,16 @@ test('every child names a deadline and a command', async () => {
   })
 })
 
-test('an extractor island past its deadline is killed with the children it started', async () => {
-  const root = folder()
-  const pids = join(root, 'pids.json')
-  const island = join(root, 'island.ts')
-  writeFileSync(
-    island,
-    `
-    import { spawn } from 'node:child_process'
-    import { writeFileSync } from 'node:fs'
-    const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: 'inherit' })
-    writeFileSync(${JSON.stringify(pids)}, JSON.stringify([process.pid, child.pid]))
-    process.on('SIGTERM', () => {})
-    process.stderr.write('working\\n')
-    setInterval(() => {}, 1000)
-  `,
+test('a child past its deadline is killed with every process it started, deaf to SIGTERM or not', async () => {
+  const answer = await captureProcess(
+    ['/bin/sh', '-c', `trap '' TERM; (exec sleep 30) & echo $$; echo $!; sleep 30`],
+    { timeoutMs: 1_000 },
   )
-  const previous = process.env.DOMAIN_STUDIO_CLI_DESCRIPTOR
-  delete process.env.DOMAIN_STUDIO_CLI_DESCRIPTOR
-  try {
-    await expect(runExtractorIsland('__studio-extractor', island, [], 500)).rejects.toThrow(
-      'the extractor did not answer within 500ms',
-    )
-  } finally {
-    if (previous !== undefined) process.env.DOMAIN_STUDIO_CLI_DESCRIPTOR = previous
-  }
-  const started = JSON.parse(readFileSync(pids, 'utf8')) as number[]
+  expect(answer.timedOut).toBe(true)
+  const started = answer.stdout.trim().split('\n').map(Number)
   expect(started).toHaveLength(2)
-  for (const pid of started) expect(await stopped(pid)).toBe(true)
-})
+  for (const pid of started) await until(gone(pid))
+}, 15_000)
 
 test('a child that ends leaving work in its group has it put down, deaf to SIGTERM or not, then let go', async () => {
   const changes: GroupChange[] = []
@@ -148,14 +140,14 @@ test('a child that ends leaving work in its group has it put down, deaf to SIGTE
     const [pgid, ...left] = answer.stdout.trim().split('\n').map(Number)
     expect(left).toHaveLength(2)
     const ours = () => changes.filter((change) => Object.values(change)[0] === pgid)
-    for (let i = 0; i < 300 && ours().length < 2; i++) await Bun.sleep(10)
+    await until(() => ours().length >= 2)
     expect(ours()).toEqual([{ held: pgid }, { released: pgid }])
     expect(groupAlive(pgid)).toBe(false)
-    for (const pid of left) expect(await stopped(pid)).toBe(true)
+    for (const pid of left) await until(gone(pid))
   } finally {
     watchGroups(() => {})
   }
-})
+}, 15_000)
 
 test('a value that would read as an option is no operand', () => {
   expect(operandProblem('-rf', 'the instance name')).toBe(
