@@ -2,9 +2,15 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Node, type SourceFile } from 'ts-morph'
 
-import type { EnvField } from '../../../shared/contracts/schema'
+import { makeProject } from '../introspect/anatomy/source'
 
-import { makeProject } from './source'
+/** One field of the Domain's `env.ts` contract, as its editor reads it. */
+export interface EnvField {
+  name: string
+  optional: boolean
+  doc?: string
+  secret?: boolean
+}
 
 /** Strip the leading-JSDoc decorations to a single trimmed line of prose. */
 function cleanDoc(raw: string | undefined): string | undefined {

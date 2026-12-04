@@ -102,12 +102,11 @@ export function SettingsDialog() {
       if (access) patch.agentAccess = access
       return api.updateSettings(patch)
     },
-    // Every domain composes its anatomy through `integrationsDir` and runs its agent on
-    // these values, so a save is news to all of them — the key prefixes below drop the
-    // per-domain caches wholesale rather than naming the domain that happened to be open.
+    // Every domain runs its agent on these values, so a save is news to all of them — the key
+    // prefixes below drop the per-domain caches wholesale rather than naming the domain that
+    // happened to be open.
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: qk.settings })
-      queryClient.invalidateQueries({ queryKey: ['anatomy'] })
       queryClient.invalidateQueries({ queryKey: ['agent'] })
       queryClient.invalidateQueries({ queryKey: ['loadout'] })
       toast.success('Settings saved')

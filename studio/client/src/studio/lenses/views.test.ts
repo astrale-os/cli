@@ -50,7 +50,7 @@ function domain(
   const sources: DomainAnatomy = anatomy(
     served.map((view) => ('reach' in view ? view : { ...view, reach: read() })),
   )
-  sources.client.routes = Object.fromEntries((extra.routes ?? []).map((route) => [route, route]))
+  sources.routes = Object.fromEntries((extra.routes ?? []).map((route) => [route, route]))
   return { bundle: value, anatomy: sources }
 }
 

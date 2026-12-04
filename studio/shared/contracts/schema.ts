@@ -540,20 +540,11 @@ export interface StudioSchemaBundle {
   installed?: InstalledSchema
 }
 
-export interface DomainOverview {
-  origin: string
-  /** Active SDK Domain definition entry relative to the project root. */
-  domainFile?: string
-  adapter: 'astrale' | 'cloudflare' | 'unknown'
-  prodTarget?: string
-  devSecrets?: string
-  requires: string[]
-  packageName?: string
-  packageVersion?: string
-  astraleDeps: Record<string, string>
-  schemaDir: string
-  client?: string
-}
+/**
+ * The deployment adapter `astrale.config.ts` names, read statically: `unknown` when the
+ * configuration computes it.
+ */
+export type DomainAdapter = 'astrale' | 'cloudflare' | 'unknown'
 
 export interface ViewInfo {
   slug: string
@@ -720,25 +711,6 @@ export type ViewSessionResult =
     }
   | { status: 'unavailable'; reason: string }
 
-export interface ClientFeature {
-  name: string
-  files: string[]
-}
-
-export interface ClientTree {
-  shell: string[]
-  features: ClientFeature[]
-  routes: Record<string, string>
-  present: boolean
-}
-
-export interface EnvField {
-  name: string
-  optional: boolean
-  doc?: string
-  secret?: boolean
-}
-
 export type EnvName = 'dev' | 'prod'
 
 /** One env var in the editor: the env.ts contract side (declared/optional/doc)
@@ -767,20 +739,20 @@ export interface EnvFileModel {
    *  by convention but the adapter isn't pointed at it (e.g. managed prod). */
   configured: boolean
   exists: boolean
-  adapter: DomainOverview['adapter']
+  adapter: DomainAdapter
   rows: EnvVarRow[]
   /** declared && required && empty — the count the "needs values" signal shows */
   requiredMissing: number
 }
 
+/** What a Domain's code holds beside its Schema, as the Studio reads it without running it. */
 export interface DomainAnatomy {
-  overview: DomainOverview
+  /** the origin the Schema declares; '' when none is found */
+  origin: string
+  /** the Views its code serves, with their pages and what their code reaches */
   views: ViewInfo[]
-  client: ClientTree
-  env: EnvField[]
-  depsContainer?: string
-  /** shallow readdir of integrations/ top-level dir names — a hint, NOT a parse */
-  detectedIntegrations: string[]
+  /** the `/ui/…` routes its client code registers, each to the component it renders */
+  routes: Record<string, string>
 }
 
 /** One Node a Dataset holds. */

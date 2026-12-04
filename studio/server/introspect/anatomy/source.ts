@@ -11,7 +11,7 @@ export function readTextSafe(file: string): string {
 }
 
 /** Entry names of `dir` whose stat passes `keep`, in readdir order; [] when unreadable. */
-export function listEntries(dir: string, keep: (stat: Stats) => boolean): string[] {
+function listEntries(dir: string, keep: (stat: Stats) => boolean): string[] {
   try {
     return readdirSync(dir).filter((entry) => {
       try {
@@ -27,10 +27,6 @@ export function listEntries(dir: string, keep: (stat: Stats) => boolean): string
 
 export function listFiles(dir: string): string[] {
   return listEntries(dir, (stat) => stat.isFile()).sort()
-}
-
-export function listDirs(dir: string): string[] {
-  return listEntries(dir, (stat) => stat.isDirectory()).sort()
 }
 
 /** `file` relative to `root`, with POSIX separators. */

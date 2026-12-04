@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { buildClientTree } from './anatomy/client-tree'
+import { clientRoutes } from './anatomy/client-routes'
 import { findSchemaDefinition } from './anatomy/schema-definition'
 import { buildViews } from './anatomy/views'
 
@@ -22,20 +22,17 @@ function project(files: Record<string, string>): string {
   return root
 }
 
-test('reads the client tree: route registries of a client package, or the ui modules', () => {
+test('reads the client routes: the registries of a client package, else of the ui modules', () => {
   const root = project({
     'frontend/src/views.tsx': `const VIEW_REGISTRY = { '/ui/issue': TargetIssueView }`,
     'frontend/src/app.tsx': `const ROUTES = { '/ui/settings': SettingsView }`,
-    'ui/application/index.ts': 'export {}\n',
+    'ui/routes.ts': `export const ROUTES = { '/ui/board': BoardView }`,
   })
-  expect(buildClientTree(root, join(root, 'frontend')).routes).toEqual({
+  expect(clientRoutes(root, join(root, 'frontend'))).toEqual({
     '/ui/issue': 'TargetIssueView',
     '/ui/settings': 'SettingsView',
   })
-  expect(buildClientTree(root, null)).toMatchObject({
-    present: true,
-    features: [{ name: 'application', files: ['index.ts'] }],
-  })
+  expect(clientRoutes(root, null)).toEqual({ '/ui/board': 'BoardView' })
 })
 
 test('joins canonical Bundle Views with defineFrontend routes, or their default mount', () => {
