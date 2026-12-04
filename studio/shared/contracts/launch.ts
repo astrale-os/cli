@@ -211,6 +211,19 @@ export type StudioWork =
   | { kind: 'opening' }
 
 /**
+ * The window global an app that draws its window controls over the page (an overlay title bar)
+ * defines in an initialization script, before the page's own script runs: a `StudioHostChrome`.
+ * A global, because such a script may run before the document has an `<html>` to mark.
+ */
+export const STUDIO_HOST_CHROME = '__ASTRALE_STUDIO_HOST_CHROME__'
+
+/** The window controls an app draws over the page. */
+export interface StudioHostChrome {
+  /** the room, in CSS pixels, its controls take at the start of the top bar (0 to 400) */
+  insetStart: number
+}
+
+/**
  * The header the app loads the page with, carrying a one-use bootstrap credential. Only on the
  * main document of the reported origin, never in a URL; a redirect is never answered to it.
  */

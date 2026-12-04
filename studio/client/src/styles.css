@@ -418,6 +418,7 @@ html[data-resizing] * {
 }
 :root[data-studio-host-chrome] [data-tauri-drag-region] {
   -webkit-app-region: drag;
+  app-region: drag;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -425,4 +426,5 @@ html[data-resizing] * {
   [data-tauri-drag-region]
   :is(button, a, input, select, textarea, [role], [tabindex]) {
   -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
