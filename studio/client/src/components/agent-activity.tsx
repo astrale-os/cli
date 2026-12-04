@@ -129,7 +129,7 @@ export function AgentSubmitButton({
         title="Open the agent conversation — running time so far"
       >
         <Loader2 className="h-4 w-4 animate-spin" /> Agent working…
-        <RunElapsed run={run} className="ml-0.5 text-[11px] font-normal text-muted-foreground" />
+        <RunElapsed run={run} className="ml-0.5 text-meta font-normal text-muted-foreground" />
       </Button>
     )
   }
@@ -154,7 +154,7 @@ export function AgentSubmitButton({
       )}
       <span className={cn(fold && AGENT_WORD)}>Submit to agent</span>
       {awaiting > 0 && (
-        <span className="rounded-full bg-primary-foreground/20 px-1.5 text-[10px] font-semibold">
+        <span className="rounded-full bg-primary-foreground/20 px-1.5 text-meta font-semibold">
           {awaiting}
         </span>
       )}

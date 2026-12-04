@@ -303,7 +303,7 @@ export function IndexRail({
               ),
             )}
             {scene && rows.length === 0 && (
-              <p className="px-4 py-6 text-center text-[12px] text-muted-foreground">
+              <p className="px-4 py-6 text-center text-label text-muted-foreground">
                 {scene.index?.empty ?? 'Nothing to list.'}
               </p>
             )}
@@ -321,7 +321,7 @@ function IndexHeader({ dataLevel }: { dataLevel: boolean }) {
     <header className="flex h-10 shrink-0 items-center gap-0.5 border-b px-3">
       <h2
         className={cn(
-          'mr-auto inline-flex items-center gap-1.5 text-[13px] font-semibold',
+          'mr-auto inline-flex items-center gap-1.5 text-body font-semibold',
           dataLevel && DATA_ACCENT,
         )}
       >
@@ -345,7 +345,7 @@ function IndexHeader({ dataLevel }: { dataLevel: boolean }) {
 }
 
 const ROW =
-  'relative flex h-7 cursor-default items-center gap-1.5 pr-2 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+  'relative flex h-7 cursor-default items-center gap-1.5 pr-2 text-body outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 
 /** A Domain's row on a canvas of several: its name and version, what it lists under it. */
 function AreaRowView({
@@ -382,17 +382,17 @@ function AreaRowView({
         {...(row.icon ? { svg: row.icon } : {})}
         className="h-4 w-4"
       />
-      <span className="min-w-0 truncate text-[12.5px]">{row.label}</span>
+      <span className="min-w-0 truncate text-body">{row.label}</span>
       {/* the version gives way to the name: cut first, whole in its title */}
       {row.version && (
         <span
           title={row.version}
-          className="min-w-0 shrink-[999] truncate text-[11px] font-normal tabular-nums text-muted-foreground"
+          className="min-w-0 shrink-[999] truncate text-meta font-normal tabular-nums text-muted-foreground"
         >
           {row.version}
         </span>
       )}
-      <span className="ml-auto shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground">
+      <span className="ml-auto shrink-0 text-meta font-normal tabular-nums text-muted-foreground">
         {row.count}
       </span>
     </div>
@@ -492,7 +492,7 @@ function GroupRowView({
       )}
       <span
         className={cn(
-          'min-w-0 flex-1 text-[12.5px] font-semibold',
+          'min-w-0 flex-1 text-body font-semibold',
           phrase ? 'break-words' : 'truncate',
           quiet && 'font-medium text-muted-foreground/80',
         )}
@@ -501,7 +501,7 @@ function GroupRowView({
         {label}
         {joining && <span className="font-normal text-muted-foreground"> {joining}</span>}
       </span>
-      <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{count}</span>
+      <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{count}</span>
     </div>
   )
 }
@@ -618,7 +618,7 @@ function ItemRowView({
       )}
       {row.sublabel && (
         <span
-          className="min-w-0 shrink truncate text-[11px] font-normal text-muted-foreground"
+          className="min-w-0 shrink truncate text-meta font-normal text-muted-foreground"
           title={row.sublabel}
         >
           {row.sublabel}
@@ -627,7 +627,7 @@ function ItemRowView({
       {row.detail && fit?.detail && (
         <span
           className={cn(
-            'shrink-0 text-[11px] font-normal text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus/row:opacity-100',
+            'shrink-0 text-meta font-normal text-muted-foreground opacity-0 group-hover/row:opacity-100 group-focus/row:opacity-100',
             (selected || hovered) && 'opacity-100',
           )}
         >
@@ -642,7 +642,7 @@ function ItemRowView({
           data-index-state={row.state.label}
           title={row.state.title}
           className={cn(
-            'ml-auto inline-flex shrink-0 items-center gap-1.5 pl-2 text-[11px] font-normal',
+            'ml-auto inline-flex shrink-0 items-center gap-1.5 pl-2 text-meta font-normal',
             TONE_TEXT[row.state.tone ?? 'muted'],
           )}
         >

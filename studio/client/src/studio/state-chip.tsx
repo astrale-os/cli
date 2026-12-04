@@ -19,7 +19,7 @@ export function StateChip({
       {...rest}
       {...(hint === undefined ? {} : { tabIndex: 0, 'aria-label': `${label}. ${hint}` })}
       className={cn(
-        'inline-flex max-w-full items-center gap-1.5 rounded-sm text-[12.5px] leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+        'inline-flex max-w-full items-center gap-1.5 rounded-sm text-body leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
         tone === 'warning' ? 'font-medium text-warning' : 'text-muted-foreground',
         hint !== undefined && 'cursor-help',
         className,
@@ -33,7 +33,7 @@ export function StateChip({
   return (
     <Tooltip>
       <TooltipTrigger asChild>{chip}</TooltipTrigger>
-      <TooltipContent side="top" className="px-2.5 py-1.5 text-[12px] leading-relaxed">
+      <TooltipContent side="top" className="px-2.5 py-1.5 text-label leading-relaxed">
         {hint}
       </TooltipContent>
     </Tooltip>

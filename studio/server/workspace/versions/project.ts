@@ -264,7 +264,7 @@ export function createProjectReader(
               local.origin === null
                 ? {
                     status: 'failed',
-                    message: `The Schema's origin is unknown: ${local.revisionError ?? 'it could not be read.'}`,
+                    message: `The Schema’s origin is unknown: ${local.revisionError ?? 'it could not be read.'}`,
                     readAt: new Date(now).toISOString(),
                   }
                 : await indexOf(local.origin),

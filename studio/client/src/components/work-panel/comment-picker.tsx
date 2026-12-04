@@ -104,11 +104,11 @@ export function CommentPicker() {
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-80 p-0">
         <div className="flex items-center gap-2 border-b px-3 py-2">
-          <p className="min-w-0 flex-1 text-[12px] font-medium">Attach to the next message</p>
+          <p className="min-w-0 flex-1 text-label font-medium">Attach to the next message</p>
           <button
             type="button"
             onClick={() => setAttached(attached.length === awaiting ? [] : all)}
-            className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="rounded px-1.5 py-0.5 text-meta text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             {attached.length === awaiting ? 'None' : 'All'}
           </button>
@@ -141,8 +141,8 @@ export function CommentPicker() {
                       {on && <Check className="h-2.5 w-2.5" />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12.5px]">{threadText(thread)}</span>
-                      <span className="block truncate text-[11px] text-muted-foreground">
+                      <span className="block truncate text-body">{threadText(thread)}</span>
+                      <span className="block truncate text-meta text-muted-foreground">
                         {anchorLabel(thread.anchorRefs[0]?.ref ?? '')}
                       </span>
                     </span>
@@ -159,7 +159,7 @@ export function CommentPicker() {
               setOpen(false)
               setPanelTab('comments')
             }}
-            className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            className="text-meta text-muted-foreground transition-colors hover:text-foreground"
           >
             Open the comments tab
           </button>

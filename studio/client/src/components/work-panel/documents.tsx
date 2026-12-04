@@ -27,7 +27,7 @@ import { useProjectDomains, useProjectDocuments } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
 /** The shape every chip on the composer wears, whatever it carries. */
-export const CHIP = 'group flex h-6 max-w-[220px] items-center rounded-full border pl-2 text-[11px]'
+export const CHIP = 'group flex h-6 max-w-[220px] items-center rounded-full border pl-2 text-meta'
 
 export function fmtSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -133,7 +133,7 @@ function DomainAttachRow({
         onClick={pick}
         disabled={upload.isPending}
         aria-label={`Attach a document to ${origin}`}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-50"
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-label transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-50"
       >
         <span className="min-w-0 flex-1 truncate">{origin}</span>
         {upload.isPending && (
@@ -184,7 +184,7 @@ export function DocumentChips() {
             className={cn(CHIP, 'gap-1.5 border-warning/40 bg-warning/10 pr-2 text-warning')}
           >
             <AlertTriangle className="h-3 w-3 shrink-0" />
-            <span className="truncate">{group.domain.origin} · documents can't be read</span>
+            <span className="truncate">{group.domain.origin} · documents can’t be read</span>
           </span>
         ) : (
           <DomainDocumentChips
@@ -353,7 +353,7 @@ function EditDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="truncate text-sm">{doc.name}</DialogTitle>
+          <DialogTitle className="truncate text-name">{doc.name}</DialogTitle>
         </DialogHeader>
         <Textarea
           // biome-ignore lint/a11y/noAutofocus: jump straight to editing
@@ -370,7 +370,7 @@ function EditDialog({
           placeholder={
             loadFailed ? 'Could not load this document. Close and try again.' : 'Loading…'
           }
-          className="min-h-[50vh] resize-none font-mono text-[12px] leading-relaxed"
+          className="min-h-[50vh] resize-none font-mono text-label leading-relaxed"
         />
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onClose}>

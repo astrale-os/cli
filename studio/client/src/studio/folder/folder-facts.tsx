@@ -167,7 +167,7 @@ export function PathField({
         aria-label="The folder to open"
         spellCheck={false}
         autoComplete="off"
-        className="h-7 min-w-0 flex-1 rounded-md border bg-background px-2 font-mono text-[11.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="h-7 min-w-0 flex-1 rounded-md border bg-background px-2 font-mono text-label outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
       />
       <Button type="submit" size="xs" disabled={opening || path.trim() === ''}>
         {opening ? 'Opening…' : 'Open'}
@@ -188,7 +188,7 @@ export function FolderFacts({ folder }: { folder: ProjectFolder }) {
         <span
           data-folder-root={folder.root}
           title={folder.root}
-          className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-muted-foreground"
+          className="min-w-0 flex-1 truncate font-mono text-label text-muted-foreground"
         >
           {trimPath(folder.display, 44)}
         </span>
@@ -207,11 +207,7 @@ export function FolderFacts({ folder }: { folder: ProjectFolder }) {
       </div>
       {actions.typing && <PathField onOpen={actions.open} opening={actions.opening} />}
       {actions.error !== undefined && (
-        <p
-          data-open-error=""
-          role="alert"
-          className="text-[11.5px] leading-relaxed text-destructive"
-        >
+        <p data-open-error="" role="alert" className="text-label leading-relaxed text-destructive">
           {actions.error}
         </p>
       )}

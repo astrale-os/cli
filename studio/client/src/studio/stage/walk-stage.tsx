@@ -249,14 +249,14 @@ export function RuleStage({
       {/* clear of the band's controls, absolute at its top right */}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b pl-4 pr-60">
         <span className="section-label">Walk</span>
-        <span className="min-w-0 truncate text-[13px] font-medium">{title}</span>
+        <span className="min-w-0 truncate text-body font-medium">{title}</span>
         {steps.length > 0 && (
-          <span className="shrink-0 text-[12px] text-muted-foreground">
+          <span className="shrink-0 text-label text-muted-foreground">
             · {steps.length} {steps.length === 1 ? 'step' : 'steps'}
           </span>
         )}
         {steps.length > 1 && (
-          <span className="ml-auto hidden shrink-0 text-[11px] text-muted-foreground md:inline">
+          <span className="ml-auto hidden shrink-0 text-meta text-muted-foreground md:inline">
             ↑ ↓ step through · Esc lets go
           </span>
         )}
@@ -278,7 +278,7 @@ export function RuleStage({
               onKeyDown={onKeyDown}
               onPointerLeave={() => setHover(null)}
               className={cn(
-                'rounded-md text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                'rounded-md text-body leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
                 beside ? 'w-[19rem] flex-none' : 'columns-[20rem] gap-x-8',
               )}
             >

@@ -276,7 +276,7 @@ function PublicationRouter({
       <div className="h-full overflow-auto bg-canvas" data-publication-status={failure.status}>
         <OnScreen place={{ level: 'domain', domainId }} />
         <div className="mx-auto max-w-xl space-y-3 px-6 py-16">
-          <p className="text-sm font-medium">Publication {what}, read-only, could not be read.</p>
+          <p className="text-name font-medium">Publication {what}, read-only, could not be read.</p>
           <RemoteNotice
             failure={failure}
             what={what}
@@ -285,7 +285,7 @@ function PublicationRouter({
           <button
             type="button"
             onClick={openProject}
-            className="text-[13px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            className="text-body text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           >
             Back to the Project
           </button>
@@ -297,7 +297,7 @@ function PublicationRouter({
     <div className="flex h-full flex-col">
       <p
         data-publication-notice={lens}
-        className="shrink-0 border-b bg-muted/40 px-3 py-1.5 text-[12.5px] leading-relaxed text-muted-foreground"
+        className="shrink-0 border-b bg-muted/40 px-3 py-1.5 text-body leading-relaxed text-muted-foreground"
       >
         <span className="font-medium text-foreground">Publication {what}, read-only.</span>{' '}
         {PUBLISHED_READS[lens] ??
@@ -323,16 +323,16 @@ function PublicationWithoutData({
   return (
     <div
       data-publication-status="no-datasets"
-      className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground"
+      className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-name text-muted-foreground"
     >
       <p>
         Publication {publication.origin} {publication.version} carries no dataset: datasets are read
-        from a Domain's sources, and a published bundle holds its Schema alone.
+        from a Domain’s sources, and a published bundle holds its Schema alone.
       </p>
       <button
         type="button"
         onClick={openSchema}
-        className="inline-flex h-8 items-center rounded-md border px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-accent"
+        className="inline-flex h-8 items-center rounded-md border px-3 text-body font-medium text-foreground transition-colors hover:bg-accent"
       >
         Read its Schema
       </button>
@@ -689,12 +689,12 @@ function originOf(domains: readonly DomainSummary[], domainId: string): string {
 function EmptyProject() {
   const setNewDomainOpen = useUI((s) => s.setNewDomainOpen)
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+    <div className="flex h-full flex-col items-center justify-center gap-3 text-name text-muted-foreground">
       This Project has no Domain yet.
       <button
         type="button"
         onClick={() => setNewDomainOpen(true)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-body font-medium text-primary-foreground transition-colors hover:bg-primary/90"
       >
         <Plus className="h-4 w-4" /> New domain
       </button>

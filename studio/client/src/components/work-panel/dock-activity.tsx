@@ -39,7 +39,7 @@ export function DockActivity({
   return (
     <span
       data-testid="dock-activity"
-      className="flex shrink-0 items-center gap-1.5 px-1 text-[11px] text-muted-foreground"
+      className="flex shrink-0 items-center gap-1.5 px-1 text-meta text-muted-foreground"
     >
       <WorkingMark harness={harness} tone={tone} />
       <RunElapsed run={run} />

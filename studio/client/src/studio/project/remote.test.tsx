@@ -32,8 +32,8 @@ test('a read past its limit says the limit it hit and offers the read again', ()
 })
 
 test('a read given no limit only says what it reads', () => {
-  const html = renderToStaticMarkup(<Reading>Reading the registry's Domains…</Reading>)
-  expect(html).toContain('Reading the registry&#x27;s Domains…')
+  const html = renderToStaticMarkup(<Reading>Reading the registry’s Domains…</Reading>)
+  expect(html).toContain('Reading the registry’s Domains…')
   expect(html).not.toContain('data-reading-elapsed')
   expect(html).not.toContain('data-remote-status')
 })

@@ -103,10 +103,10 @@ export function draftOf(domain: DomainFacts): Draft {
     const words = failureWords(index, originOf(domain))
     return unknown(statusWords(index), `${words.headline} ${words.remedy ?? ''}`.trim())
   }
-  if (standing.status === 'error') return unknown("can't tell", standing.message)
-  if (changes.status === 'error') return unknown("can't compare", changes.message, published)
+  if (standing.status === 'error') return unknown('can’t tell', standing.message)
+  if (changes.status === 'error') return unknown('can’t compare', changes.message, published)
   if (changes.status === 'ready' && changes.value.status !== 'ok')
-    return unknown("can't compare", changes.value.message, published)
+    return unknown('can’t compare', changes.value.message, published)
   return { kind: 'reading' }
 }
 

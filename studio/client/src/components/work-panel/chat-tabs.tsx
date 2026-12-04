@@ -194,7 +194,7 @@ function UnreadableChats({
   return (
     <details
       data-chats-unreadable={files.length}
-      className="mx-1.5 mb-2 shrink-0 rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-[11px] leading-relaxed"
+      className="mx-1.5 mb-2 shrink-0 rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-meta leading-relaxed"
     >
       <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium text-warning">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -206,7 +206,7 @@ function UnreadableChats({
             <p>
               {fileWords(file)}: {file.reason}.
             </p>
-            <code className="block [overflow-wrap:anywhere] font-mono text-[10px] text-muted-foreground">
+            <code className="block [overflow-wrap:anywhere] font-mono text-meta text-muted-foreground">
               {file.path}
             </code>
           </li>
@@ -472,7 +472,7 @@ function Tab({
             if (event.key === 'Escape') setEditing(false)
           }}
           className={cn(
-            'h-full min-w-0 bg-transparent px-2 text-[12px] outline-none',
+            'h-full min-w-0 bg-transparent px-2 text-label outline-none',
             vertical ? 'w-full' : 'w-[150px]',
           )}
         />
@@ -521,7 +521,7 @@ function Tab({
             {!hasHarnessLogo(chat.harness) && (
               <span
                 className={cn(
-                  'text-[9px] font-semibold',
+                  'text-meta font-semibold',
                   tone.mark,
                   // spinning letters read as broken, so those tabs breathe instead
                   busy && 'animate-pulse',
@@ -543,7 +543,7 @@ function Tab({
           {vertical ? (
             <span
               className={cn(
-                'min-w-0 flex-1 truncate text-left text-[12px]',
+                'min-w-0 flex-1 truncate text-left text-label',
                 active ? 'text-foreground' : 'text-muted-foreground',
                 unread && !active && 'font-medium text-foreground',
               )}
@@ -553,7 +553,7 @@ function Tab({
           ) : titled ? (
             <span
               className={cn(
-                'max-w-[150px] truncate text-[12px]',
+                'max-w-[150px] truncate text-label',
                 active ? 'text-foreground' : 'text-muted-foreground',
                 unread && !active && 'font-medium text-foreground',
               )}
@@ -563,7 +563,7 @@ function Tab({
           ) : (
             active &&
             named && (
-              <span className="max-w-[150px] truncate text-[12px] text-foreground">
+              <span className="max-w-[150px] truncate text-label text-foreground">
                 {chat.title}
               </span>
             )

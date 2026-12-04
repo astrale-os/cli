@@ -135,7 +135,7 @@ export function DatasetsView({
   else
     body = (
       <>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">
+        <p className="text-body leading-relaxed text-muted-foreground">
           {DATASET_DEFINITION}{' '}
           {entries.length === 1
             ? 'This Domain references one: open it to query it and read who may access what.'
@@ -204,7 +204,7 @@ function DatasetCard({
       )}
     >
       <div className="space-y-0.5">
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <h3 className="flex items-center gap-2 text-name font-semibold">
           {standing === 'unreadable' ? (
             <AlertTriangle aria-hidden className="h-4 w-4 shrink-0 text-warning" />
           ) : (
@@ -224,19 +224,19 @@ function DatasetCard({
             className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
           />
         </h3>
-        <p className="[overflow-wrap:anywhere] font-mono text-[11.5px] text-muted-foreground">
+        <p className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
           {entry.path}
         </p>
       </div>
       {entry.status === 'ready' && entry.description && (
-        <DescriptionText className="line-clamp-3 text-[13px] leading-relaxed text-foreground/85">
+        <DescriptionText className="line-clamp-3 text-body leading-relaxed text-foreground/85">
           {entry.description}
         </DescriptionText>
       )}
       {holdings && (
         <p
           data-dataset-holdings=""
-          className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12.5px]"
+          className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-body"
         >
           <Holding mark={HOLDING_MARKS.nodes} count={holdings.nodes} one="Node" />
           <Holding mark={HOLDING_MARKS.edges} count={holdings.edges} one="Edge" />
@@ -259,7 +259,7 @@ function DatasetCard({
       {entry.status === 'ready' ? (
         <p
           data-dataset-standing=""
-          className="flex items-start gap-1.5 text-[12.5px] leading-relaxed text-muted-foreground"
+          className="flex items-start gap-1.5 text-body leading-relaxed text-muted-foreground"
         >
           <DataMark
             mark={STANDING_MARKS[entry.schemaMatch ? 'admitted' : 'other-revision']}
@@ -269,12 +269,12 @@ function DatasetCard({
         </p>
       ) : (
         <div data-dataset-standing="" className="space-y-1.5">
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          <p className="text-body leading-relaxed text-muted-foreground">
             Failed to load. Open it to see why.
           </p>
           <pre
             data-dataset-reason=""
-            className="max-h-28 overflow-hidden whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 font-mono text-[11.5px] text-destructive"
+            className="max-h-28 overflow-hidden whitespace-pre-wrap break-words rounded-md bg-muted px-3 py-2 font-mono text-label text-destructive"
           >
             {entry.error.message}
           </pre>

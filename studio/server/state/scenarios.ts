@@ -104,7 +104,7 @@ export function decodeScenario(value: unknown): Decoded<Scenario> {
   const name = asString(record.name)?.trim()
   if (!name) return refused('a Scenario has a name')
   if (name.length > SCENARIO_LIMITS.name)
-    return refused(`a Scenario's name is at most ${SCENARIO_LIMITS.name} characters`)
+    return refused(`a Scenario’s name is at most ${SCENARIO_LIMITS.name} characters`)
   if (!Array.isArray(record.steps)) return refused('a Scenario lists its steps')
   if (record.steps.length > SCENARIO_LIMITS.steps)
     return refused(`a Scenario holds at most ${SCENARIO_LIMITS.steps} steps`)

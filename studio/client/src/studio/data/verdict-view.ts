@@ -51,7 +51,7 @@ export function verdictView(verdict: Verdict, origin: string): VerdictView {
           ? `Policies ${policies.map((policy) => policy.name).join(', ')}`
           : `the rule written on ${by.site.slot}`
       : by.kind === 'kernel'
-        ? "the Kernel's default"
+        ? 'the Kernel’s default'
         : by.kind === 'true'
           ? 'a rule written true'
           : by.kind === 'declarer'

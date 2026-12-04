@@ -315,7 +315,7 @@ export function ValueMark({
   if (kind === 'reference' && first !== undefined)
     return (
       <span
-        className="flex h-4 w-4 shrink-0 items-center justify-center text-[13px]"
+        className="flex h-4 w-4 shrink-0 items-center justify-center text-body"
         data-value-mark="reference"
         title={type}
       >
@@ -394,7 +394,7 @@ export function CountMark({ count, className }: { count: Count; className?: stri
       data-count-mark={count.declared}
       title={count.words}
       className={cn(
-        'inline-flex h-[18px] shrink-0 items-center rounded border border-(--count-tone) px-1 font-mono text-[10.5px] leading-none text-(--count-tone)',
+        'inline-flex h-[18px] shrink-0 items-center rounded border border-(--count-tone) px-1 font-mono text-meta leading-none text-(--count-tone)',
         className,
       )}
       style={{ '--count-tone': TONE_COLOR.edge } as CSSProperties}

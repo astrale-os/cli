@@ -88,7 +88,7 @@ export const LIVE_TABS: readonly DomainTabSpec[] = DATA_TAB_NAMES.map(
 )
 
 const TAB =
-  'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md pl-1 pr-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default'
+  'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md pl-1 pr-2.5 text-body font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default'
 /** The tab read, raised out of the muted strip. */
 const RAISED = 'bg-card text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.06)]'
 
@@ -248,7 +248,7 @@ function TabMenu({
         ))}
         <div aria-hidden className="-mx-1 my-1 h-px bg-border" />
         {closed !== undefined && (
-          <p className="flex items-center gap-2 px-2 pb-1 pt-0.5 text-[11.5px] text-muted-foreground">
+          <p className="flex items-center gap-2 px-2 pb-1 pt-0.5 text-label text-muted-foreground">
             <LiveDot live={live} className="mr-0" />
             {closed}
           </p>
@@ -289,7 +289,7 @@ function MenuTab({
       onClick={() => onPick(spec.id)}
       style={hue(spec.id)}
       className={cn(
-        'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] font-medium transition-colors focus-visible:bg-accent focus-visible:outline-none disabled:cursor-default',
+        'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-body font-medium transition-colors focus-visible:bg-accent focus-visible:outline-none disabled:cursor-default',
         current
           ? 'text-foreground'
           : off
@@ -299,7 +299,7 @@ function MenuTab({
     >
       <Chip icon={spec.icon} current={current} off={off} />
       <span className="min-w-0 flex-1 truncate">{spec.label}</span>
-      <span className="text-[11px] font-normal text-muted-foreground">{spec.shortcut}</span>
+      <span className="text-meta font-normal text-muted-foreground">{spec.shortcut}</span>
     </button>
   )
 }

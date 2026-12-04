@@ -439,7 +439,7 @@ read through **lenses**, a dataset through the Data level's **tabs**; a digit pi
 
 | Data tab | Question it answers |
 | --- | --- |
-| **Query** `1` | What the dataset holds, asked a part at a time |
+| **Query** `1` | What the instance holds, through the Domain’s Queries |
 | **Access** `2` | Who may read and do what, and by which rule |
 | **Scenarios** `3` | What is expected to stay allowed or refused |
 

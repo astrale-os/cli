@@ -304,7 +304,7 @@ describe('a Draft on a card', () => {
     expect(issues.sublabel).toBe('0.8.8 · published 0.9.1')
     expect(issues.badges).toEqual([
       {
-        label: "can't compare",
+        label: 'can’t compare',
         tone: 'muted',
         title: 'the platform refuses its sources',
         dot: true,
@@ -317,7 +317,7 @@ describe('a Draft on a card', () => {
     ['offline', 'offline'],
     ['not-found', 'not found'],
     ['refused', 'refused'],
-    ['failed', "can't tell"],
+    ['failed', 'can’t tell'],
   ]
   for (const [status, words] of statuses)
     test(`a registry that answers ${status} is said in two words, its sentence on hover`, () => {
@@ -439,7 +439,7 @@ describe('a link verdict', () => {
       judged: false,
     })
     expect(linkVerdict({ status: 'error', message: 'down' }, undefined)).toEqual({
-      label: "can't tell",
+      label: 'can’t tell',
       breaks: false,
       judged: false,
       title: 'down',

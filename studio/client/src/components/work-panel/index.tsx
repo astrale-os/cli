@@ -726,7 +726,7 @@ function DockPicker() {
               )}
             >
               <DockPreview side={candidate} />
-              <span className="text-[11px] text-muted-foreground">{label}</span>
+              <span className="text-meta text-muted-foreground">{label}</span>
             </button>
           ))}
         </div>
@@ -781,7 +781,7 @@ function TabButton({
       title={compact ? label : undefined}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'inline-flex h-7 items-center gap-1.5 rounded px-2 text-[13px] font-medium transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5',
+        'inline-flex h-7 items-center gap-1.5 rounded px-2 text-body font-medium transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5',
         active
           ? 'bg-card text-foreground shadow-sm'
           : 'text-muted-foreground hover:text-foreground',
@@ -790,7 +790,7 @@ function TabButton({
       {icon}
       {!compact && label}
       {badge !== undefined && badge > 0 && (
-        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">
+        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-meta font-semibold leading-none text-primary-foreground">
           {badge > 99 ? '99+' : badge}
         </span>
       )}

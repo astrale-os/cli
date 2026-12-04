@@ -77,7 +77,7 @@ export function SettingsFields({
           const { min, max } = STUDIO_NUMERIC_LIMITS[field.key]
           return (
             <div key={field.key} className="flex items-center gap-3 px-3 py-2">
-              <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 text-body">
                 <span className="truncate">{field.label}</span>
                 <SettingsHint text={field.hint} />
               </span>
@@ -89,7 +89,7 @@ export function SettingsFields({
                 value={values[field.key] ?? ''}
                 onChange={(event) => onChange(field.key, event.target.value)}
                 placeholder={field.placeholder}
-                className="w-32 shrink-0 rounded-md border bg-card px-2 py-1 text-right font-mono text-[13px] outline-none focus:border-primary"
+                className="w-32 shrink-0 rounded-md border bg-card px-2 py-1 text-right font-mono text-body outline-none focus:border-primary"
               />
             </div>
           )

@@ -39,7 +39,7 @@ export function SchemaPolicyDetail({
     ? domainId
     : (workspace?.find((domain) => domain.origin === ref?.origin)?.id ?? domainId)
   const { data: bundle, isLoading } = useBundle(ownerId)
-  if (isLoading) return <div className="p-5 text-sm text-muted-foreground">Loading policy…</div>
+  if (isLoading) return <div className="p-5 text-name text-muted-foreground">Loading policy…</div>
   if (!bundle?.ir)
     return (
       <div className="p-5">
@@ -68,7 +68,7 @@ function PolicyDetail({ bundle, policyKey }: { bundle: StudioSchemaBundle; polic
       <div className="p-5">
         <EmptyState
           title="Policy unavailable"
-          hint="This policy's declaration is not available in this domain."
+          hint="This policy’s declaration is not available in this domain."
         />
       </div>
     )
@@ -107,7 +107,7 @@ function PolicyDetail({ bundle, policyKey }: { bundle: StudioSchemaBundle; polic
               data-policy-on-dataset={policy.target}
               disabled={!live}
               onClick={() => void carryToDataset(readerDomainId, policy.target, policy.name)}
-              className="inline-flex items-center gap-1.5 rounded-sm text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-default disabled:text-muted-foreground/60"
+              className="inline-flex items-center gap-1.5 rounded-sm text-label font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-default disabled:text-muted-foreground/60"
             >
               <Database className="h-3.5 w-3.5" /> What it admits on a dataset
             </button>
