@@ -24,6 +24,8 @@ async function readStream(
   const response = await fetch('/api/events', {
     headers: { accept: 'text/event-stream' },
     cache: 'no-store',
+    mode: 'same-origin',
+    redirect: 'error',
     signal: abort,
   })
   if (!response.ok || !response.body) throw new Error(`events stream: HTTP ${response.status}`)

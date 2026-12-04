@@ -7,7 +7,7 @@ import { Toaster } from 'sonner'
 import { App } from './app'
 import { api, qk, refusalOf } from './lib/api'
 import { queryClient } from './lib/query'
-import { installSession, markRendered } from './lib/session'
+import { installSession, markFirstScreen } from './lib/session'
 import { useUI } from './lib/store'
 import { CANVAS_SIZES } from './studio/canvas/metrics'
 import { NoProjectHome } from './studio/project/home'
@@ -38,7 +38,7 @@ function ProjectGate({ children }: { children: ReactNode }) {
   const launch = useQuery({ queryKey: qk.launch, queryFn: api.launch, staleTime: Infinity })
   const final = launch.isError || (launch.isSuccess && launch.data.project === null)
   useEffect(() => {
-    if (final) markRendered()
+    if (final) markFirstScreen()
   }, [final])
   if (launch.isPending)
     return (

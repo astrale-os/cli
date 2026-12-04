@@ -66,7 +66,7 @@ its canvas.
 
 An app that shows the Studio in its own window (a desktop shell above all) starts
 `astrale studio --embedded`, reads its events from stdout, and loads the page in a webview. This
-is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `1`), on `hello`, on
+is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `2`), on `hello`, on
 `ready` and on `/api/launch`; a change that an app built against an earlier version would misread
 raises it. The definitions are in `shared/contracts/launch.ts`; the server keeps its half in
 `server/launch/` (start-up and shutdown, the token's gate, the parent link, the report channel)
@@ -77,27 +77,41 @@ a real binary against it, the way an app runs it:
 node scripts/studio-conformance.mjs -- ./astrale          # or: -- bun bin/astrale.ts
 ```
 
+An app starts it with stdin a pipe of its own, writes the token and a newline there first, and
+holds the pipe open for as long as the Studio runs:
+
 ```bash
-ASTRALE_STUDIO_TOKEN=<32+ random characters> ASTRALE_STUDIO_LAUNCH=<generation> \
+{ printf '%s\n' "$TOKEN"; cat; } | ASTRALE_STUDIO_LAUNCH=<generation> \
   astrale studio --embedded [path] [--port n]
 ```
+
+What changed from contract 1, for an app:
+
+- the token is the first line on stdin, no longer `ASTRALE_STUDIO_TOKEN`, which is now refused;
+- the window is shown on `committed`, no longer on `rendered`, which a hidden window may never
+  send;
+- `ready` comes once the server proved, over a challenge, that it holds this launch's secret; the
+  bearer no longer goes over HTTP before that;
+- `--json` without `--embedded` prints the descriptor it printed before contract 1, not events.
 
 **`--embedded`** turns on, together: a launch token is required; machine output (the events alone
 on stdout); no Project unless `path` is given, never the working folder; any free loopback port
 unless `--port` names one; the Studio answers its reported origin alone; and it ends with the app.
-`--open`, `--dev` and `--install` are refused with it (exit 2).
+`--open`, `--dev` and `--install` are refused with it (exit 2), as is an argument the command line
+cannot read (`--port` without a value): `hello`, then `error` `INVALID_FLAG`, exit 2.
 
 **Events.** stdout carries NDJSON and nothing else: one JSON object per line, each at most 4096
-bytes (`STUDIO_EVENT_MAX_BYTES`, newline excluded), its `event` and `launch` first. Every other
-line, the server's included, goes to stderr. `--json` writes the same events without a token.
+bytes (`STUDIO_EVENT_MAX_BYTES`, newline excluded), its `event` and `launch` first, with the fields
+below and no others. Every other line, the server's included, goes to stderr.
 
 | event       | fields                                                                     | when                                              |
 | ----------- | -------------------------------------------------------------------------- | ------------------------------------------------- |
 | `hello`     | `contract`, `cli` (version), `pid`                                         | first, before anything is tried, even a refusal   |
 | `progress`  | `phase`: `assets`, `server` or `index` (with `done`, `total`)              | while it starts; never after `ready`              |
 | `listening` | `url`, `port`, `server` (its pid)                                          | the server bound its port; nothing may load yet   |
-| `ready`     | `contract`, `url`, `port`, `pid`, `server`, `mode`, `workspace`, `failed`, `bootstrap` | indexed, and the server answered the token |
-| `rendered`  | —                                                                          | after `ready`, each time a page draws its first screen |
+| `ready`     | `contract`, `url`, `port`, `pid`, `server`, `mode`, `workspace`, `failed`, `bootstrap` | indexed, and the server proved it is this launch's |
+| `committed` | —                                                                          | after `ready`, each time a page has its first screen in the document: show the window |
+| `rendered`  | —                                                                          | after `ready`, each time a page painted its first screen: telemetry |
 | `error`     | `code`, `message`, `exit`                                                  | the launch failed, or the Studio did after `ready`; the process exits with `exit` next |
 
 - `launch` is the launch generation: the app's `ASTRALE_STUDIO_LAUNCH` (1 to 64 of `A-Z a-z 0-9
@@ -106,49 +120,78 @@ line, the server's included, goes to stderr. `--json` writes the same events wit
 - `pid` is `astrale studio`: the process the app signals. `server` is the server it supervises.
 - `url` is always `http://127.0.0.1:<port>`. The server binds the port itself (`--port 0`) and
   reports it on a private channel, so no port is checked free and then lost to another process.
-- `ready` comes only once the index is done and the CLI has called `GET /api/launch` with the token
-  and found this contract, this launch and the server it spawned answering there. Without that,
-  there is no `ready`: a server that does not bind within 60 s, or goes 180 s without indexing
-  another Domain, is killed with everything it started, and the launch ends with `error`
-  `STUDIO_TIMEOUT`, exit 1. `failed` counts the Domains that could not be indexed (the Studio says
-  why). `workspace` is the Project opened at launch, `null` with none.
-- `rendered` is the page's own word that it drew its first real screen, two animation frames
-  after it: a level with what it reads answered (never "Connecting to studio…" or a level's loading
-  line), the Projects home with no Project open, or the refusal of a page that could not reach its
-  API. The page also sets `data-studio-rendered="true"` on `<html>`. Show the webview on it, and on
-  a deadline of the app's own after `ready` for a page that never loaded its script.
+- `ready` comes only once the index is done and the server on the port proved it is the one the
+  CLI spawned for this launch (below). Without that, there is no `ready`: a server that does not
+  bind within 60 s, or goes 180 s without indexing another Domain, is killed with everything it
+  started, and the launch ends with `error` `STUDIO_TIMEOUT`, exit 1. `failed` counts the Domains
+  that could not be indexed (the Studio says why). `workspace` is the Project opened at launch,
+  `null` with none.
+- `committed` is the page's word, from React's commit of its first real screen, that the screen
+  is in the document: a level with what it reads answered (never "Connecting to studio…" or a
+  level's loading line), the Projects home with no Project open, or the refusal of a page that
+  could not reach its API. It comes whether the window is visible or not: **show the window on
+  it**, and on a deadline of the app's own after `ready` for a page that never loaded its script.
+- `rendered` follows two animation frames after the commit, once the screen is painted, and sets
+  `data-studio-rendered="true"` on `<html>`. A hidden window paints nothing, so it may come only
+  once the window is shown, or never: telemetry alone, never a reason to show a window.
 
-**The launch token.** The app passes a secret of 32 characters or more in `ASTRALE_STUDIO_TOKEN`,
-never on the command line, where `ps` shows it. The CLI reads it and takes it out of its own
-environment; the server, handed it in its environment, reads it once and takes it out too, so no
-process the Studio starts (agents, extraction, installs) inherits it. Without `--embedded` a token
-is ignored. Under a token, every API request (`/api/…`, the events stream included) is refused
-(401, `no-store`) unless it carries one of:
+**The launch token.** The app writes a secret of 32 to 512 printable ASCII characters (`!` to
+`~`), then a newline, as the first line on the CLI's stdin, within 10 s of its start
+(`STUDIO_TOKEN_WAIT_MS`); a `\r` before the newline is dropped. It is never on a command line,
+where `ps` shows it, nor in an environment: a process's initial environment stays readable to
+process inspection for its whole life, whatever it deletes, and is copied to whatever it starts
+before deleting. `ASTRALE_STUDIO_TOKEN` in the CLI's environment is taken out before anything is
+started and refused (exit 5), never echoed. The CLI hands the token to the server on their private
+channel (fd 3), with a proof key drawn for this launch, as the first line there; the server binds
+nothing until it has them (10 s), and no process either starts (agents, extraction, installs)
+inherits them. Without `--embedded` there is no token.
 
-- `Authorization: Bearer <token>`: the app itself, and the CLI.
+The server proves itself before the CLI trusts the port: the CLI asks `GET /api/launch/proof` with
+a fresh challenge (`x-astrale-studio-challenge`, 22 to 128 base64url characters), and the server
+answers `{ contract, launch, pid, port, indexed, auth, proof }`, `proof` the HMAC-SHA256 of those
+fields and the challenge under the proof key (`launchProofText`). The CLI checks the proof in
+constant time, then the launch, the pid it spawned, the port and the index; nothing secret has
+gone over HTTP until then, and the bootstrap of `ready` comes from the server on the channel, not
+over HTTP. The route answers no credential and needs none; it exists only under a token.
+
+Under a token, every API request (`/api/…`, the events stream included) is refused (401,
+`no-store`) unless it carries one of:
+
+- `Authorization: Bearer <token>`: the app itself.
 - `x-astrale-studio-session: <session>`: a page the app loaded. The app loads the document with
   the one-use bootstrap of `ready` in `x-astrale-studio-bootstrap` (a request header on the
   webview's navigation); `POST /api/session/bootstrap` with the bearer mints another
   (`{ bootstrap, expiresInMs }`) for a second window. A bootstrap loads one document, within two
-  minutes, and is read on a document navigation only (`Sec-Fetch-Dest: document`, or none): an
-  asset or a fetch that carries it on neither spends it nor is refused. A replayed, expired or
-  unknown one is refused: 401, no session, and the page's public files as the body, so a reload
-  that re-sent it goes on with the session its tab already holds. The document it loads carries
-  the session in `<meta name="astrale-studio-session">`, is `no-store` and `no-referrer`; the page
-  takes the session out of the document at once, keeps it in this tab's `sessionStorage`, and sends
-  it on every request to its own API, the events stream included (read with `fetch`, not
-  `EventSource`). Images and documents the page shows are fetched the same way.
+  minutes, and is read on a `GET` of the entry document `/` alone, as a navigation
+  (`Sec-Fetch-Dest: document`, or none): another path, a frame, a fetch or a POST that carries it
+  neither spends it nor is refused. A replayed, expired or unknown one is refused: 401, no session,
+  and the page's public files as the body, so a reload that re-sent it goes on with the session
+  its tab already holds. The document it loads carries the session in
+  `<meta name="astrale-studio-session">`, is `no-store` and `no-referrer`; the page takes the
+  session out of the document at once, keeps it in this tab's `sessionStorage`, and sends it on
+  every request to its own API, the events stream included (read with `fetch`, not
+  `EventSource`), always same-origin and never following a redirect. Images and documents the
+  page shows are fetched the same way.
 - the agent's bridge routes (`/api/agent/bridge/…`) carry their own run-scoped grant.
 
 No cookie is set: a cookie of one loopback port is sent to every other, a View preview's included.
-No secret is ever in a URL, a log line or an error message. The token, the session and the
-bootstraps live in memory only and are new for every launch. The page's files, and a document
-loaded without a bootstrap, are public and hold no secret.
+No secret is ever in a URL, a log line, an error message or a diagnostic: a line the CLI cannot
+read from its server is refused without being echoed, an event that would not fit its bound ends
+the launch rather than be cut through a secret, and the conformance script redacts every secret
+it saw before it prints a detail. The token, the proof key, the session and the bootstraps live in
+memory only and are new for every launch. The page's files, and a document loaded without a
+bootstrap, are public and hold no secret.
 
 The host/origin guard runs first, token or not. Under `--embedded` it answers the reported origin
 alone: `Host` exactly `127.0.0.1:<port>` (not `localhost`, not `[::1]`), and an `Origin`, when
 present, exactly `http://127.0.0.1:<port>`. A page on another port (a View preview), another
 origin, or another name for this one is refused (403) before any credential is read.
+
+**A terminal's Studio.** Without `--embedded` there is no token and no event: a terminal gets the
+lines it always did, and `--json` (or a stdout that is not a terminal) prints, once the server
+answers, the descriptor `{ url, port, mode, workspace, dependencies? }` it printed before contract
+1. Such a Studio trusts every local process: the guard keeps other origins' pages out, not a
+process of the same machine that calls its port. Use `--embedded` wherever that is not acceptable.
 
 **No Project.** `astrale studio --embedded` without a path, and `astrale studio` without a path in a
 folder that holds no Project, start with none. The page is then the Projects home, with no Project
@@ -156,22 +199,29 @@ to lead with: it offers to open one (the system's folder dialog, a folder read l
 path); the API answers only `/api/launch`, `/api/ready`, `/api/events` and
 `/api/workspace/{recent,pick,open}`, and refuses everything else with 409
 `{ error, project: null }`. `POST /api/workspace/open { path }` opens one; every page,
-told by the `folder` event, starts again from it. The app can open one the same way, with the
-bearer. `GET /api/launch` answers `{ contract, launch, pid, project, indexed, auth }`;
-`GET /api/ready` 204 once the Project is indexed, 503 before.
+told by the `folder` event, starts again from it, and a page that was not listening when it was
+opened reads `/api/launch` on each `hello` of its events stream and starts again if a Project is
+open. The app can open one the same way, with the bearer. `GET /api/launch` answers
+`{ contract, launch, pid, project, indexed, auth }`; `GET /api/ready` 204 once the Project is
+indexed, 503 before.
 
 **Lifecycle.** The Studio ends with the app that started it, however the app ends:
 
 - `astrale studio --embedded` stops when the pipe the app holds on its stdin closes (what is
-  written there is ignored), or when it is handed to another parent process. Keep stdin a pipe,
-  open, for the Studio's lifetime; close it to stop the Studio (exit 0).
-- The server inherits that same pipe and watches it from its start, and the private channel
-  `astrale studio` holds (fd 3) as well: killed outright, before `ready` or after, neither leaves
-  the other behind.
-- On SIGTERM, SIGINT or the app's end, the server hands back the View sessions it opened, closes
-  its port and puts down every child it holds (agent processes, extraction islands, installs),
-  each by its process group: SIGTERM, then SIGKILL after two seconds. `astrale studio` does the
-  same to the server's group, SIGKILL after five.
+  written there after the token is ignored), or when it is handed to another parent process. Keep
+  stdin a pipe, open, for the Studio's lifetime; close it to stop the Studio (exit 0).
+- The server watches the private channel `astrale studio` holds (fd 3) from its start, and that
+  same stdin: killed outright, before `ready` or after, neither leaves the other behind.
+- A stop asked during start-up (the asset copy, the server's start, its proof) ends the launch
+  with the stop's status, 0, 130 or 143, and no `error`: a stop is never a failure.
+- One deadline for a stop (`STUDIO_STOP_MS`): the server admits no new child, then hands back the
+  View sessions it opened and puts down every child it holds (agent processes, extraction islands,
+  installs), each by its process group, SIGTERM then SIGKILL after 2 s, all within 4 s; `astrale
+  studio` gives it 5 s from the first stop before it kills the server's group.
+- The server tells `astrale studio`, on the channel, each process group it holds and lets go, and
+  holds a group until it is empty: a leader that exits has what it left in its group put down.
+  A server killed outright cannot put down its work: `astrale studio` does it, SIGTERM then
+  SIGKILL, for every group the server still held, then ends with `error`, exit 1.
 - What outlives the Studio, on purpose: the CLI's View session server (`astrale view`), which also
   serves Views opened from a terminal. Each session the Studio opened is handed back as it stops;
   a View the operator popped out into a browser tab is held by that tab until the tab leaves or the
@@ -183,11 +233,11 @@ bearer. `GET /api/launch` answers `{ contract, launch, pid, project, indexed, au
 | status | meaning                                                                                      |
 | ------ | -------------------------------------------------------------------------------------------- |
 | 0      | stopped because its app went away                                                            |
-| 1      | failed: did not start (`STUDIO_START_FAILED`, `STUDIO_CONTRACT_MISMATCH`), timed out (`STUDIO_TIMEOUT`), or the server stopped on its own (`STUDIO_SERVER_EXITED`) |
-| 2      | the flags do not go together, or the launch generation is not one (`INVALID_FLAG`)           |
+| 1      | failed: did not start (`STUDIO_START_FAILED`, `STUDIO_CONTRACT_MISMATCH`, a server that did not prove itself), broke the channel's contract (`STUDIO_PROTOCOL`), timed out (`STUDIO_TIMEOUT`), or the server stopped on its own (`STUDIO_SERVER_EXITED`) |
+| 2      | the flags do not go together, an argument is not one, or the launch generation is not one (`INVALID_FLAG`) |
 | 3      | the port asked for is taken, or none of the range is free (`STUDIO_PORT_BUSY`)               |
 | 4      | the folder named does not exist (`FILE_NOT_FOUND`), or holds no Project (`STUDIO_NO_PROJECT`) |
-| 5      | `--embedded` without a token, or one shorter than 32 characters (`STUDIO_TOKEN_MISSING`)     |
+| 5      | `--embedded` without a token line on stdin within 10 s, a token that is not one, or a token in `ASTRALE_STUDIO_TOKEN` (`STUDIO_TOKEN_MISSING`) |
 | 130    | stopped by SIGINT                                                                            |
 | 143    | stopped by SIGTERM                                                                           |
 

@@ -13,15 +13,20 @@
  * The parent link, the report channel and the exit are ports, so tests launch a Studio in process
  * and fake them.
  */
+import { createHmac } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 import {
+  launchProofText,
+  STUDIO_CHALLENGE_PATTERN,
   STUDIO_CONTRACT,
   STUDIO_EXIT,
   STUDIO_LAUNCH_ENV,
   STUDIO_LAUNCH_PATTERN,
+  STUDIO_STOP_MS,
   STUDIO_TOKEN_ENV,
-  STUDIO_TOKEN_MIN_LENGTH,
+  type LaunchProof,
   type LaunchState,
 } from '../../shared/contracts/launch'
 import { setBridgePort } from '../agent/bridge/grant'
@@ -30,7 +35,7 @@ import { studioAudience, type Audience } from '../api/guard'
 import { broadcast } from '../api/sse'
 import { staticFiles } from '../api/static'
 import { allDomains } from '../domain/registry'
-import { captureProcess, stopChildren } from '../process'
+import { admitChildren, captureProcess, stopChildren, watchGroups } from '../process'
 import { studioFetch } from '../serve'
 import { releaseOpenedViews } from '../views/session'
 import { rememberFolder } from '../workspace/folders'
@@ -40,6 +45,7 @@ import { initWorkspaceRoot, projectRoot, stoppers } from '../workspace/root'
 import { initStudioRuntime } from '../workspace/runtime'
 import { resolveTarget } from '../workspace/scan'
 import { publishSwitchOf } from '../workspace/versions/context'
+import { launchChannel, type LaunchChannel } from './channel'
 import { parentLinkOf, type ParentLink, type ParentWatch } from './parent'
 import { channelReport, noReport, type LaunchReport } from './report'
 import { sessionGate, type SessionGate } from './session'
@@ -55,8 +61,10 @@ export interface LaunchOptions {
   readonly dist: string
   /** the Vite dev server the page is proxied to, under `--dev` */
   readonly vite?: string
-  /** the launch token; none leaves the Studio to the guard alone */
+  /** the launch token, handed on the channel; none leaves the Studio to the guard alone */
   readonly token?: string
+  /** the key this server proves itself with to the CLI (`SESSION_ROUTES.proof`), handed with the token */
+  readonly proofKey?: string
   /** answer the bound origin alone, under a token: a Studio an app shows */
   readonly embedded: boolean
   /** the launch generation the app or the CLI named */
@@ -99,21 +107,27 @@ export class LaunchFailure extends Error {
   }
 }
 
-/** How long children get to end on SIGTERM before SIGKILL: within the CLI's own 5 s. */
-const CHILD_GRACE_MS = 2_000
+/**
+ * How long the View sessions get to be handed back: alongside the children's SIGTERM grace and the
+ * wait for SIGKILL to land, within the server's share of the stop (`STUDIO_STOP_MS`).
+ */
+const VIEW_RELEASE_BUDGET_MS = STUDIO_STOP_MS.serverMs - 1_000
+
+/** How long the CLI's grant may take to arrive on the channel, once the server runs. */
+const GRANT_WAIT_MS = 10_000
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1'])
 
 /**
- * The launch the server's arguments and environment describe. The token is taken out of the
- * environment here, so no process the Studio starts inherits it.
+ * The launch the server's arguments and environment describe. Nothing secret is among them: under
+ * `--embedded` the token comes on the channel (channel.ts), read once the launch is known.
  *
  *   [path | --workspace dir | --no-project] [--port n] [--open | --no-open]
  *   [--report fd] [--parent stdin] [--embedded]
  *
- * `--report fd` is the private channel to `astrale studio`: reports out, its end in. `--parent
- * stdin` watches the app's pipe on stdin too. Without a path, the current directory is the
- * Project, as when the server is run by hand; `astrale studio` always names one, or none.
+ * `--report fd` is the private channel to `astrale studio`: its grant and its end in, reports out.
+ * `--parent stdin` watches the app's pipe on stdin too. Without a path, the current directory is
+ * the Project, as when the server is run by hand; `astrale studio` always names one, or none.
  */
 export function launchOptionsOf(argv: readonly string[], env: NodeJS.ProcessEnv): LaunchOptions {
   let target: string | null = ''
@@ -134,20 +148,20 @@ export function launchOptionsOf(argv: readonly string[], env: NodeJS.ProcessEnv)
     else if (arg === '--embedded') embedded = true
     else if (!arg.startsWith('--')) target = arg
   }
-  const token = env[STUDIO_TOKEN_ENV]
-  delete env[STUDIO_TOKEN_ENV]
-  if (embedded && token === undefined)
-    throw new LaunchFailure(STUDIO_EXIT.tokenMissing, `--embedded needs ${STUDIO_TOKEN_ENV}.`)
-  if (token !== undefined && token.length < STUDIO_TOKEN_MIN_LENGTH)
+  if (env[STUDIO_TOKEN_ENV] !== undefined) {
+    delete env[STUDIO_TOKEN_ENV]
     throw new LaunchFailure(
       STUDIO_EXIT.tokenMissing,
-      `${STUDIO_TOKEN_ENV} holds ${token.length} characters: a launch token holds at least ${STUDIO_TOKEN_MIN_LENGTH}.`,
+      `${STUDIO_TOKEN_ENV} is refused: a token is handed on the channel from astrale studio.`,
     )
+  }
   const launch = env[STUDIO_LAUNCH_ENV]
   if (launch !== undefined && !STUDIO_LAUNCH_PATTERN.test(launch))
     throw new LaunchFailure(STUDIO_EXIT.usage, `${STUDIO_LAUNCH_ENV} is not a launch generation.`)
   if (channel !== undefined && !(Number.isInteger(channel) && channel > 2))
     throw new LaunchFailure(STUDIO_EXIT.usage, '--report names a descriptor above 2.')
+  if (embedded && channel === undefined)
+    throw new LaunchFailure(STUDIO_EXIT.usage, '--embedded reads its token on --report <fd>.')
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new LaunchFailure(STUDIO_EXIT.usage, `--port ${port} is not a port.`)
   const dev = env.DOMAIN_STUDIO_DEV === '1'
@@ -159,7 +173,6 @@ export function launchOptionsOf(argv: readonly string[], env: NodeJS.ProcessEnv)
     host: env.DOMAIN_STUDIO_HOST || '127.0.0.1',
     dist: env.DOMAIN_STUDIO_DIST || join(import.meta.dir, '..', '..', 'client', 'dist'),
     ...(dev ? { vite: env.VITE_URL || 'http://localhost:5173' } : {}),
-    ...(token !== undefined ? { token } : {}),
     embedded,
     launch: launch ?? null,
     open,
@@ -173,6 +186,10 @@ const folderOf = (target: string): string =>
 
 /** Launch a Studio: bound, guarded and watching its parent when this answers. */
 export function startStudio(options: LaunchOptions, ports: LaunchPorts): RunningStudio {
+  // whatever a Studio of this process stopped before, this one starts children, and tells the CLI
+  // each group it holds
+  admitChildren()
+  watchGroups((change) => ports.report.send({ group: change }))
   const timings = process.env.DOMAIN_STUDIO_TIMINGS === '1'
   const discoveryStarted = performance.now()
   const domains = options.target === null ? [] : resolveTarget(options.target)
@@ -212,6 +229,19 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
     indexed,
     auth: gate.guarded ? 'token' : 'none',
   })
+  /** The proof that this is the server the CLI started, for its challenge: none for another. */
+  const proof = (challenge: string): LaunchProof | undefined => {
+    if (options.proofKey === undefined || !STUDIO_CHALLENGE_PATTERN.test(challenge))
+      return undefined
+    const { project: _project, ...state } = launch()
+    const claims = { ...state, port }
+    return {
+      ...claims,
+      proof: createHmac('sha256', options.proofKey)
+        .update(launchProofText(claims, challenge))
+        .digest('base64url'),
+    }
+  }
 
   let server: ReturnType<typeof Bun.serve>
   try {
@@ -225,6 +255,8 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
         audience: () => audience,
         session: () => gate,
         launch,
+        ...(options.proofKey !== undefined ? { proof } : {}),
+        committed: () => ports.report.send({ committed: true }),
         rendered: () => ports.report.send({ rendered: true }),
         domains: () => allDomains().map((d) => d.id),
         notify: broadcast,
@@ -265,15 +297,24 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
   let stopping: Promise<void> | undefined
   let unwatch = () => {}
   let unwatchDependencies = () => {}
+  // One deadline for the whole stop (`STUDIO_STOP_MS`): nothing new is admitted first, no request
+  // and no child; then the View sessions are handed back while the children are put down.
   const stop = (code: number, why?: string): Promise<void> => {
     stopping ??= (async () => {
       if (why) console.log(`\n  Domain Studio stops: ${why}`)
       unwatch()
       unwatchDependencies()
       for (const stopWatching of stoppers.values()) stopWatching()
-      await (ports.releaseViews ?? (() => Promise.resolve()))().catch(() => {})
       void server.stop(true)
-      await stopChildren(CHILD_GRACE_MS)
+      let budget: ReturnType<typeof setTimeout> | undefined
+      await Promise.all([
+        Promise.race([
+          (ports.releaseViews ?? (() => Promise.resolve()))().catch(() => {}),
+          new Promise((resolve) => (budget = setTimeout(resolve, VIEW_RELEASE_BUDGET_MS))),
+        ]),
+        stopChildren(STUDIO_STOP_MS.childGraceMs),
+      ])
+      clearTimeout(budget)
       ports.exit(code)
     })()
     return stopping
@@ -306,17 +347,24 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
     // Flip readiness only after the progress block and its completion message have
     // been written, so the supervising CLI never interleaves its success inside them.
     indexed = true
-    ports.report.send({ indexed: { failed } })
+    // the page's first bootstrap goes to the CLI here, never over HTTP
+    ports.report.send({
+      indexed: { failed, ...(gate.guarded ? { bootstrap: gate.bootstrap().bootstrap } : {}) },
+    })
   })()
 
   return { port, url, launch, stop }
 }
 
 /**
- * The server process: launch from its arguments and environment, stop on SIGINT, SIGTERM or the
- * parent's end, and exit with the contract's status when the launch cannot go on.
+ * The server process: launch from its arguments and environment, and under `--embedded` the grant
+ * on its channel; stop on SIGINT, SIGTERM or the parent's end, and exit with the contract's status
+ * when the launch cannot go on.
  */
-export function runStudioServer(argv: readonly string[], env: NodeJS.ProcessEnv): void {
+export async function runStudioServer(
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
   // before anything else: a Publish switch that is neither on nor off starts nothing
   const publishSwitch = publishSwitchOf(env.ASTRALE_STUDIO_PUBLISH)
   if ('problem' in publishSwitch) {
@@ -325,11 +373,19 @@ export function runStudioServer(argv: readonly string[], env: NodeJS.ProcessEnv)
   }
   let studio: RunningStudio
   try {
-    const options = launchOptionsOf(argv, env)
+    let options = launchOptionsOf(argv, env)
+    const fd = options.parent.channel
+    const channel: LaunchChannel | undefined =
+      fd === undefined ? undefined : launchChannel(createReadStream('', { fd, autoClose: false }))
+    if (options.embedded) {
+      const grant = await channel!.grant(GRANT_WAIT_MS).catch((error: Error) => {
+        throw new LaunchFailure(STUDIO_EXIT.tokenMissing, `No launch token: ${error.message}.`)
+      })
+      options = { ...options, token: grant.token, proofKey: grant.proofKey }
+    }
     studio = startStudio(options, {
-      parent: parentLinkOf(options.parent),
-      report:
-        options.parent.channel === undefined ? noReport : channelReport(options.parent.channel),
+      parent: parentLinkOf(options.parent, channel?.link),
+      report: fd === undefined ? noReport : channelReport(fd),
       exit: (code) => process.exit(code),
       probeHarnesses: () => void probeInstalledHarnesses(),
       releaseViews: releaseOpenedViews,

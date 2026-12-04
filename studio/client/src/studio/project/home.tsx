@@ -55,12 +55,29 @@ export function ProjectsHome() {
   return repository ? <OpenHome key={repository.root} repository={repository} /> : null
 }
 
+/**
+ * What the Projects home with no Project open does with an event: start again on the Project that
+ * another page, or the app around this one, opened. A `hello` opens each connection to the
+ * stream: what was opened while the page was not listening, before it subscribed or while it
+ * reconnected, is read from the launch then, since the stream replays nothing.
+ */
+export function reopenOnProject(
+  event: StudioEvent,
+  readLaunch: () => Promise<{ project: string | null }> = api.launch,
+  reopen: () => void = startAgainAtWorkspace,
+): void {
+  if (event.type === 'folder') reopen()
+  else if (event.type === 'hello')
+    void readLaunch()
+      .then((launch) => {
+        if (launch.project !== null) reopen()
+      })
+      .catch(() => {})
+}
+
 /** The Projects home of a Studio launched with no Project open: its whole page. */
 export function NoProjectHome() {
-  // another page, or the app around this one, opened a Project
-  useEventStream((event: StudioEvent) => {
-    if (event.type === 'folder') startAgainAtWorkspace()
-  })
+  useEventStream((event: StudioEvent) => reopenOnProject(event))
   return (
     <TooltipProvider delayDuration={250}>
       <Projects />

@@ -1,20 +1,23 @@
 /**
  * `astrale studio --embedded` as a desktop shell runs it: the real command and the real server,
- * the shell played by this test. It passes the token and the launch generation in the
- * environment, reads NDJSON events from stdout and nothing else, loads the page with the one-use
- * bootstrap `ready` hands it, and ends the Studio by closing the pipe it holds on stdin, or by
- * dying. However it ends, nothing it started is left behind.
+ * the shell played by this test. It writes the token as the first line on the CLI's stdin and
+ * holds the pipe, names the launch generation in the environment, reads NDJSON events from stdout
+ * and nothing else, loads the page with the one-use bootstrap `ready` hands it, shows its window
+ * on `committed`, and ends the Studio by closing the pipe it holds on stdin, or by dying. However
+ * it ends, and whatever dies first, nothing it started is left behind.
  */
 import { afterEach, expect, test } from 'bun:test'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -39,6 +42,8 @@ const studioModule = fileURLToPath(new URL('../studio.ts', import.meta.url))
 const assetsModule = fileURLToPath(new URL('../../lib/embedded-assets.ts', import.meta.url))
 const invocationModule = fileURLToPath(new URL('../../lib/self-invocation.ts', import.meta.url))
 const serverEntry = fileURLToPath(new URL('../../../studio/server/index.ts', import.meta.url))
+const astraleEntry = fileURLToPath(new URL('../../../bin/astrale.ts', import.meta.url))
+const sdk = fileURLToPath(new URL('../../../node_modules/@astrale-os/sdk', import.meta.url))
 
 const TOKEN = 'an-embedding-token-of-at-least-32-characters'
 /** Set on every process a launch starts, to find any it left behind. */
@@ -51,18 +56,35 @@ afterEach(() => {
   while (made.length) rmSync(made.pop()!, { recursive: true, force: true })
 })
 
+/** `text` with this launch's secrets out: what a failure may print. */
+const redacted = (text: string): string =>
+  text
+    .replaceAll(TOKEN, '<token>')
+    .replace(/("bootstrap":")[A-Za-z0-9_-]{43}"/g, '$1<bootstrap>"')
+    .replace(/(content=")[A-Za-z0-9_-]{43}"/g, '$1<session>"')
+
 interface LaunchArgs {
   path?: string
   opts: Record<string, unknown>
+  /** written as the first line on the CLI's stdin, as an app hands it */
   token?: string
+  /** put in the CLI's environment, as contract 1 had it */
+  envToken?: string
   launch?: string
   /** the app is a shell process of its own between this test and the CLI, killed by the test */
   shell?: boolean
+  /** stdin ends right after the token, if any: the app is gone before it began */
+  endStdin?: boolean
+  /** the asset copy never ends; this file is written once it began */
+  holdAssets?: string
+  /** the server's proof never comes; this file is written once it was asked */
+  holdProof?: string
 }
 
 /**
  * The command, run as the standalone executable runs it: its own server is the real one, its
- * page a placeholder. Every process it starts carries a marker of its own in its environment.
+ * page a placeholder, its islands the real CLI's. Every process it starts carries a marker of its
+ * own in its environment.
  */
 function launch(args: LaunchArgs) {
   const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'astrale-studio-embedded-')))
@@ -78,19 +100,45 @@ function launch(args: LaunchArgs) {
     launcher,
     `
     import { mock } from 'bun:test'
-    mock.module(${JSON.stringify(assetsModule)}, () => ({ materializeEmbeddedAssets: async () => ${JSON.stringify(dist)} }))
+    import { writeFileSync } from 'node:fs'
+    // the CLI the server runs its islands with is the real one
+    process.argv[1] = ${JSON.stringify(astraleEntry)}
+    const holdAssets = ${JSON.stringify(args.holdAssets ?? null)}
+    const holdProof = ${JSON.stringify(args.holdProof ?? null)}
+    mock.module(${JSON.stringify(assetsModule)}, () => ({
+      materializeEmbeddedAssets: async () => {
+        if (holdAssets) {
+          writeFileSync(holdAssets, '')
+          await new Promise((resolve) => setTimeout(resolve, 600_000))
+        }
+        return ${JSON.stringify(dist)}
+      },
+    }))
     mock.module(${JSON.stringify(invocationModule)}, () => ({ selfInvocation: (args) => ({ file: process.execPath, args: [${JSON.stringify(serverEntry)}, ...args.slice(1)] }) }))
+    if (holdProof) {
+      const real = globalThis.fetch
+      globalThis.fetch = (input, init) => {
+        if (!String(input instanceof Request ? input.url : input).includes(${JSON.stringify(SESSION_ROUTES.proof)}))
+          return real(input, init)
+        writeFileSync(holdProof, '')
+        return new Promise((_, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true }),
+        )
+      }
+    }
     const { default: command } = await import(${JSON.stringify(studioModule)})
     await command.action(${JSON.stringify(args.path)}, ${JSON.stringify(args.opts)})
   `,
   )
-  // the app: holds the CLI's stdin, relays its stdout, and never says goodbye when killed
+  // the app: relays the token to the CLI's stdin and holds it, relays its stdout, and never says
+  // goodbye when killed
   const shell = join(temporary, 'shell.ts')
   writeFileSync(
     shell,
     `
     import { spawn } from 'node:child_process'
     const cli = spawn(process.execPath, [${JSON.stringify(launcher)}], { stdio: ['pipe', 'pipe', 'inherit'] })
+    process.stdin.pipe(cli.stdin)
     cli.stdout.pipe(process.stdout)
     cli.on('exit', (code) => process.exit(code ?? 1))
   `,
@@ -106,14 +154,16 @@ function launch(args: LaunchArgs) {
   }
   delete env[STUDIO_TOKEN_ENV]
   delete env[STUDIO_LAUNCH_ENV]
-  if (args.token !== undefined) env[STUDIO_TOKEN_ENV] = args.token
+  if (args.envToken !== undefined) env[STUDIO_TOKEN_ENV] = args.envToken
   if (args.launch !== undefined) env[STUDIO_LAUNCH_ENV] = args.launch
   const child = spawn(process.execPath, [args.shell ? shell : launcher], {
     cwd: temporary,
     env,
-    stdio: [args.shell ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   })
   started.push(child)
+  if (args.token !== undefined) child.stdin!.write(`${args.token}\n`)
+  if (args.endStdin) child.stdin!.end()
   let stdout = ''
   let stderr = ''
   child.stdout!.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
@@ -127,6 +177,8 @@ function launch(args: LaunchArgs) {
     marker,
     stdout: () => stdout,
     stderr: () => stderr,
+    /** what a failure prints: stdout and stderr, the secrets out */
+    said: () => redacted(`${stdout}${stderr}`),
     /** every event written so far, each line checked to be one event within the bound */
     events: (): StudioLaunchEvent[] =>
       stdout
@@ -137,6 +189,51 @@ function launch(args: LaunchArgs) {
           return JSON.parse(line) as StudioLaunchEvent
         }),
   }
+}
+
+/**
+ * A Project whose one Domain's Schema never finishes loading: the extractor that reads it writes
+ * its pid to `extracting`, then blocks. Work the server holds, long before it is ready.
+ */
+function barrierProject(): { root: string; extracting: string } {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'astrale-studio-barrier-')))
+  made.push(root)
+  const extracting = join(root, 'extracting')
+  const files = {
+    'astrale.config.ts': `import { defineProject } from '@astrale-os/sdk/project'
+import domain from './domain.js'
+export default defineProject({ domain })
+`,
+    'domain.ts': `import { defineDomain } from '@astrale-os/sdk/domain'
+import { schema } from './schema/index.js'
+export default defineDomain({ schema, runtime: {} as never })
+`,
+    'schema/index.ts': `import { writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(extracting)}, String(process.pid))
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600_000)
+export const schema = {}
+`,
+  }
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(join(root, file, '..'), { recursive: true })
+    writeFileSync(join(root, file), text)
+  }
+  mkdirSync(join(root, 'node_modules', '@astrale-os'), { recursive: true })
+  symlinkSync(realpathSync(sdk), join(root, 'node_modules', '@astrale-os', 'sdk'), 'dir')
+  return { root, extracting }
+}
+
+/** Within `ms`, `file` exists. */
+async function appears(file: string, ms = 40_000): Promise<boolean> {
+  const deadline = Date.now() + ms
+  while (!existsSync(file) && Date.now() < deadline) await Bun.sleep(25)
+  return existsSync(file)
+}
+
+/** The environment `pid` was started with, as the system shows it to an inspector. */
+function environmentOf(pid: number): string {
+  if (process.platform === 'linux') return readFileSync(`/proc/${pid}/environ`, 'utf8')
+  return Bun.spawnSync(['ps', '-E', '-ww', '-o', 'command=', '-p', String(pid)]).stdout.toString()
 }
 
 type Launched = ReturnType<typeof launch>
@@ -151,9 +248,8 @@ async function eventOf<E extends StudioLaunchEvent['event']>(
     const found = launched.events().find((event) => event.event === name)
     if (found) return found as Extract<StudioLaunchEvent, { event: E }>
     if (launched.child.exitCode !== null)
-      throw new Error(`exited ${launched.child.exitCode}\n${launched.stdout()}${launched.stderr()}`)
-    if (Date.now() > deadline)
-      throw new Error(`no ${name}\n${launched.stdout()}${launched.stderr()}`)
+      throw new Error(`exited ${launched.child.exitCode}\n${launched.said()}`)
+    if (Date.now() > deadline) throw new Error(`no ${name}\n${launched.said()}`)
     await Bun.sleep(25)
   }
 }
@@ -207,8 +303,8 @@ async function nothingLeft(marker: string, ms = 10_000): Promise<number[]> {
 const bearer = { authorization: `Bearer ${TOKEN}` }
 
 /** What the app's webview does: the document, loaded with a bootstrap. */
-async function loadPage(url: string, bootstrap: string) {
-  const page = await fetch(`${url}/`, { headers: { [STUDIO_BOOTSTRAP_HEADER]: bootstrap } })
+async function loadPage(url: string, bootstrap: string, path = '/') {
+  const page = await fetch(`${url}${path}`, { headers: { [STUDIO_BOOTSTRAP_HEADER]: bootstrap } })
   const html = await page.text()
   const session = new RegExp(`<meta name="${STUDIO_SESSION_META}" content="([^"]+)">`).exec(
     html,
@@ -216,7 +312,7 @@ async function loadPage(url: string, bootstrap: string) {
   return { page, html, session }
 }
 
-test('an embedded Studio speaks its events in order, fenced by its launch, answers only its credentials, and ends with its stdin', async () => {
+test('an embedded Studio takes its token on stdin, speaks its events in order, answers only its credentials, and ends with its stdin', async () => {
   const studio = launch({ opts: { embedded: true }, token: TOKEN, launch: 'desktop-7' })
   const ready = (await eventOf(studio, 'ready')) as StudioReady & { launch: string }
   expect(ready).toEqual({
@@ -230,7 +326,7 @@ test('an embedded Studio speaks its events in order, fenced by its launch, answe
     mode: 'prod',
     workspace: null,
     failed: 0,
-    bootstrap: expect.any(String),
+    bootstrap: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
   })
   const sequence = studio.events()
   // hello first, from this CLI, then the start, then the bound port, then ready
@@ -250,10 +346,32 @@ test('an embedded Studio speaks its events in order, fenced by its launch, answe
     server: ready.server,
   })
 
-  // the server never received the token on its command line
-  const argv = Bun.spawnSync(['ps', '-o', 'args=', '-p', String(ready.server)]).stdout.toString()
-  expect(argv).toContain('--no-project')
-  expect(argv).not.toContain(TOKEN)
+  // the token is in no process's command line or environment: not the CLI's, not the server's
+  for (const pid of [studio.child.pid!, ready.server]) {
+    const argv = Bun.spawnSync(['ps', '-ww', '-o', 'args=', '-p', String(pid)]).stdout.toString()
+    expect(argv).not.toContain(TOKEN)
+    const env = environmentOf(pid)
+    // the inspector does show what an environment holds
+    expect(env).toContain(studio.marker)
+    expect(env).not.toContain(TOKEN)
+  }
+
+  // the server proves itself to a fresh challenge, with no credential; the proof is not a secret
+  const challenge = 'c'.repeat(32)
+  expect((await fetch(`${ready.url}${SESSION_ROUTES.proof}`)).status).toBe(400)
+  const proved = await fetch(`${ready.url}${SESSION_ROUTES.proof}`, {
+    headers: { 'x-astrale-studio-challenge': challenge },
+  })
+  expect(proved.headers.get('cache-control')).toBe('no-store')
+  expect(await proved.json()).toEqual({
+    contract: STUDIO_CONTRACT,
+    launch: 'desktop-7',
+    pid: ready.server,
+    port: ready.port,
+    indexed: true,
+    auth: 'token',
+    proof: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+  })
 
   // the token, never anything less
   expect((await fetch(`${ready.url}/api/launch`)).status).toBe(401)
@@ -266,10 +384,16 @@ test('an embedded Studio speaks its events in order, fenced by its launch, answe
     auth: 'token',
   })
 
-  // the webview loads the page with the bootstrap, once
+  // a bootstrap is spent by the entry document alone: not by another path, nor by a fetch
+  expect((await loadPage(ready.url, ready.bootstrap!, '/index.html')).session).toBeUndefined()
+  const fetched = await fetch(`${ready.url}/`, {
+    headers: { [STUDIO_BOOTSTRAP_HEADER]: ready.bootstrap!, 'sec-fetch-dest': 'empty' },
+  })
+  expect(await fetched.text()).not.toContain(STUDIO_SESSION_META)
+  // the webview loads the page with it, once
   const { page, session } = await loadPage(ready.url, ready.bootstrap!)
   expect(page.headers.get('cache-control')).toBe('no-store')
-  expect(session).toBeString()
+  expect(session).toMatch(/^[A-Za-z0-9_-]{43}$/)
   expect((await loadPage(ready.url, ready.bootstrap!)).page.status).toBe(401)
   const own = { [STUDIO_SESSION_HEADER]: session! }
   const events = await fetch(`${ready.url}/api/events`, { headers: own })
@@ -278,11 +402,14 @@ test('an embedded Studio speaks its events in order, fenced by its launch, answe
   // with no Project open, only what opens one answers
   expect((await fetch(`${ready.url}/api/workspace`, { headers: own })).status).toBe(409)
 
-  // the page says it has drawn: the app hears `rendered`
-  expect(
-    (await fetch(`${ready.url}${SESSION_ROUTES.rendered}`, { method: 'POST', headers: own }))
-      .status,
-  ).toBe(204)
+  // the page committed its first screen: the app hears `committed`, and shows its window
+  const post = (route: string, headers: Record<string, string>) =>
+    fetch(`${ready.url}${route}`, { method: 'POST', headers })
+  expect((await post(SESSION_ROUTES.committed, {})).status).toBe(401)
+  expect((await post(SESSION_ROUTES.committed, own)).status).toBe(204)
+  expect(await eventOf(studio, 'committed')).toEqual({ event: 'committed', launch: 'desktop-7' })
+  // then it painted: `rendered`, telemetry alone
+  expect((await post(SESSION_ROUTES.rendered, own)).status).toBe(204)
   expect(await eventOf(studio, 'rendered')).toEqual({ event: 'rendered', launch: 'desktop-7' })
 
   // the app closes the pipe it holds: the Studio ends, 0, its server with it
@@ -290,9 +417,13 @@ test('an embedded Studio speaks its events in order, fenced by its launch, answe
   expect(await studio.exited).toBe(STUDIO_EXIT.stopped)
   expect(await gone(ready.server)).toBe(true)
   expect(await nothingLeft(studio.marker)).toEqual([])
-  // and stdout held the events alone, from first to last
+  // and stdout held the events alone, from first to last, no secret but the bootstrap in ready
   expect(studio.stdout().endsWith('\n')).toBe(true)
   expect(studio.events().length).toBe(studio.stdout().split('\n').length - 1)
+  expect(studio.stdout()).not.toContain(TOKEN)
+  expect(studio.stdout()).not.toContain(session!)
+  expect(studio.stderr()).not.toContain(TOKEN)
+  expect(studio.stderr()).not.toContain(ready.bootstrap!)
 }, 60_000)
 
 test('a shell killed outright leaves nothing behind', async () => {
@@ -313,14 +444,38 @@ test('a CLI killed outright leaves no server behind', async () => {
   expect(await nothingLeft(studio.marker)).toEqual([])
 }, 60_000)
 
-test('a CLI killed before ready leaves no server behind', async () => {
-  const studio = launch({ opts: { embedded: true }, token: TOKEN })
+test('a CLI killed while its server still indexes leaves neither the server nor its work behind', async () => {
+  const project = barrierProject()
+  const studio = launch({ opts: { embedded: true }, token: TOKEN, path: project.root })
+  // the server is bound and indexing, and will not be ready: the kill lands before ready
   const listening = await eventOf(studio, 'listening')
-  if (studio.events().some((event) => event.event === 'ready'))
-    console.warn('ready came with listening: the kill lands after it')
+  expect(await appears(project.extracting)).toBe(true)
+  const extractor = Number(readFileSync(project.extracting, 'utf8'))
+  // the work is a process of its own, not the server's thread
+  expect([studio.child.pid, listening.server]).not.toContain(extractor)
+  expect(studio.events().some((event) => event.event === 'ready')).toBe(false)
   studio.child.kill('SIGKILL')
   expect(await gone(listening.server)).toBe(true)
+  expect(await gone(extractor)).toBe(true)
   expect(await nothingLeft(studio.marker)).toEqual([])
+}, 60_000)
+
+test('a server killed outright: the CLI puts down the work it held, says so, and exits 1', async () => {
+  const project = barrierProject()
+  const studio = launch({ opts: { embedded: true }, token: TOKEN, path: project.root })
+  const listening = await eventOf(studio, 'listening')
+  expect(await appears(project.extracting)).toBe(true)
+  const extractor = Number(readFileSync(project.extracting, 'utf8'))
+  // the work is a process of its own, not the server's thread
+  expect([studio.child.pid, listening.server]).not.toContain(extractor)
+  // nothing of the server can put its work down: SIGKILL
+  process.kill(listening.server, 'SIGKILL')
+  expect(await studio.exited).toBe(STUDIO_EXIT.failed)
+  expect(await gone(extractor)).toBe(true)
+  expect(await nothingLeft(studio.marker)).toEqual([])
+  const last = studio.events().at(-1)
+  expect(last).toMatchObject({ event: 'error', exit: STUDIO_EXIT.failed })
+  expect(studio.events().some((event) => event.event === 'ready')).toBe(false)
 }, 60_000)
 
 test('SIGTERM stops an embedded Studio with 143', async () => {
@@ -329,31 +484,76 @@ test('SIGTERM stops an embedded Studio with 143', async () => {
   studio.child.kill('SIGTERM')
   expect(await studio.exited).toBe(STUDIO_EXIT.terminated)
   expect(await gone(ready.server)).toBe(true)
+  expect(studio.events().some((event) => event.event === 'error')).toBe(false)
 }, 60_000)
 
-test('--json writes the events alone on stdout, with no token, no bootstrap and a launch of its own', async () => {
+test('a stop while the assets are copied or the server proves itself is a stop, never a failure', async () => {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'astrale-studio-holds-')))
+  made.push(scratch)
+  const cases = [
+    { hold: 'holdAssets', stop: 'eof', exit: STUDIO_EXIT.stopped },
+    { hold: 'holdAssets', stop: 'SIGTERM', exit: STUDIO_EXIT.terminated },
+    { hold: 'holdProof', stop: 'eof', exit: STUDIO_EXIT.stopped },
+    { hold: 'holdProof', stop: 'SIGTERM', exit: STUDIO_EXIT.terminated },
+  ] as const
+  await Promise.all(
+    cases.map(async ({ hold, stop, exit }, at) => {
+      const held = join(scratch, `held-${at}`)
+      const studio = launch({ opts: { embedded: true }, token: TOKEN, [hold]: held })
+      expect(await appears(held)).toBe(true)
+      if (stop === 'eof') studio.child.stdin!.end()
+      else studio.child.kill(stop)
+      expect([hold, stop, await studio.exited]).toEqual([hold, stop, exit])
+      const names = studio.events().map((event) => event.event)
+      expect(names).not.toContain('error')
+      expect(names).not.toContain('ready')
+      // the proof is asked of a bound server; the assets come before any
+      expect(names.includes('listening')).toBe(hold === 'holdProof')
+      expect(await nothingLeft(studio.marker)).toEqual([])
+    }),
+  )
+}, 90_000)
+
+test('--json prints the descriptor alone on stdout: no events, no token, no bootstrap', async () => {
   const studio = launch({ opts: { json: true } })
-  const ready = await eventOf(studio, 'ready')
-  expect(ready).toMatchObject({ event: 'ready', workspace: null, mode: 'prod' })
-  expect(ready).not.toHaveProperty('bootstrap')
-  expect(ready.launch).toMatch(/^[0-9a-f-]{36}$/)
-  expect(await (await fetch(`${ready.url}/api/launch`)).json()).toMatchObject({
-    auth: 'none',
-    launch: ready.launch,
+  const deadline = Date.now() + 40_000
+  while (!studio.stdout().trimEnd().endsWith('}') && Date.now() < deadline) await Bun.sleep(25)
+  const descriptor = JSON.parse(studio.stdout()) as Record<string, unknown>
+  expect(descriptor).toEqual({
+    url: `http://localhost:${Number(descriptor.port)}`,
+    port: expect.any(Number),
+    mode: 'prod',
+    workspace: null,
   })
+  expect(studio.stdout()).not.toContain('bootstrap')
+  const state = await fetch(`http://127.0.0.1:${Number(descriptor.port)}/api/launch`)
+  expect(await state.json()).toMatchObject({ auth: 'none', indexed: true })
   studio.child.kill('SIGTERM')
-  await studio.exited
-  expect(studio.events().every((event) => event.launch === ready.launch)).toBe(true)
+  expect(await studio.exited).toBe(STUDIO_EXIT.terminated)
 }, 60_000)
 
-test('the launch refusals say hello, then one coded error, and exit with the status the contract names', async () => {
+test('the launch refusals say hello, then one coded error without a secret, and exit with the status the contract names', async () => {
   const empty = mkdtempSync(join(tmpdir(), 'astrale-studio-no-project-'))
   made.push(empty)
   const cases: (LaunchArgs & { exit: number; code: string })[] = [
-    { opts: { embedded: true }, exit: STUDIO_EXIT.tokenMissing, code: 'STUDIO_TOKEN_MISSING' },
+    // no token line: stdin ends first
+    {
+      opts: { embedded: true },
+      endStdin: true,
+      exit: STUDIO_EXIT.tokenMissing,
+      code: 'STUDIO_TOKEN_MISSING',
+    },
     {
       opts: { embedded: true },
       token: 'short',
+      exit: STUDIO_EXIT.tokenMissing,
+      code: 'STUDIO_TOKEN_MISSING',
+    },
+    // contract 1's token, in the environment: refused even with a good one on stdin
+    {
+      opts: { embedded: true },
+      envToken: `${TOKEN}-from-the-environment`,
+      token: TOKEN,
       exit: STUDIO_EXIT.tokenMissing,
       code: 'STUDIO_TOKEN_MISSING',
     },
@@ -388,7 +588,8 @@ test('the launch refusals say hello, then one coded error, and exit with the sta
   await Promise.all(
     cases.map(async (refused) => {
       const studio = launch(refused)
-      expect([refused.opts, await studio.exited]).toEqual([refused.opts, refused.exit])
+      const label = JSON.stringify([refused.opts, refused.token, refused.envToken !== undefined])
+      expect([label, await studio.exited]).toEqual([label, refused.exit])
       // the start may have begun: progress, never listening or ready
       const [hello, error, ...rest] = studio.events().filter((event) => event.event !== 'progress')
       expect(hello).toMatchObject({ event: 'hello', contract: STUDIO_CONTRACT })
@@ -399,9 +600,45 @@ test('the launch refusals say hello, then one coded error, and exit with the sta
         launch: hello!.launch,
       })
       expect(rest).toEqual([])
-      if (refused.launch === undefined) return
-      // a generation refused is never echoed
-      expect(studio.stdout()).not.toContain(refused.launch)
+      // a secret refused or not, and a generation refused, are never echoed
+      for (const secret of [TOKEN, refused.token, refused.envToken, refused.launch])
+        if (secret !== undefined && secret.length > 8) {
+          expect(studio.stdout()).not.toContain(secret)
+          expect(studio.stderr()).not.toContain(secret)
+        }
     }),
   )
 }, 90_000)
+
+test('arguments the command line itself refuses are an embedded refusal too: hello, then INVALID_FLAG, exit 2', async () => {
+  const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'astrale-studio-argv-')))
+  made.push(temporary)
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    ASTRALE_HOME: join(temporary, 'home'),
+    ASTRALE_TELEMETRY: '0',
+    [STUDIO_LAUNCH_ENV]: 'desktop-8',
+  }
+  delete env[STUDIO_TOKEN_ENV]
+  const cli = Bun.spawnSync([process.execPath, astraleEntry, 'studio', '--embedded', '--port'], {
+    cwd: temporary,
+    env,
+    stdin: new TextEncoder().encode(`${TOKEN}\n`),
+  })
+  expect(cli.exitCode).toBe(STUDIO_EXIT.usage)
+  const events = cli.stdout
+    .toString()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as StudioLaunchEvent)
+  expect(events).toEqual([
+    expect.objectContaining({ event: 'hello', launch: 'desktop-8', contract: STUDIO_CONTRACT }),
+    expect.objectContaining({
+      event: 'error',
+      launch: 'desktop-8',
+      code: 'INVALID_FLAG',
+      exit: STUDIO_EXIT.usage,
+    }),
+  ])
+  expect((events[1] as { message: string }).message).not.toStartWith('error:')
+}, 30_000)

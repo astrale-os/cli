@@ -90,6 +90,26 @@ test('a bootstrap is read on a document navigation only: an asset, a frame or a 
   expect(load(gate, bootstrap, 'document')).toEqual({ refused: true })
 })
 
+test('a bootstrap is read on a GET of the entry document alone: another path or method neither spends nor is refused it', () => {
+  const gate = sessionGate({ token: TOKEN })
+  const { bootstrap } = gate.bootstrap()
+  const headers = { [STUDIO_BOOTSTRAP_HEADER]: bootstrap }
+  for (const [path, method] of [
+    ['/index.html', 'GET'],
+    ['/assets/index.js', 'GET'],
+    ['/schema', 'GET'],
+    ['/', 'POST'],
+    ['/', 'HEAD'],
+  ] as const)
+    expect([path, method, gate.enter(new Request(`${BASE}${path}`, { method, headers }))]).toEqual([
+      path,
+      method,
+      {},
+    ])
+  // still unspent: the entry document's GET takes it
+  expect('session' in gate.enter(new Request(`${BASE}/`, { headers }))).toBe(true)
+})
+
 test('only the token mints a bootstrap, and only by POST', async () => {
   const gate = sessionGate({ token: TOKEN })
   expect(call(gate, SESSION_ROUTES.bootstrap, { method: 'POST' })!.status).toBe(401)

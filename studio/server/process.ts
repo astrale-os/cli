@@ -12,52 +12,107 @@
  *   with `-` would be read as an option.
  *
  * Never throws: a child that could not start answers `exitCode` -1 and why. Long-lived children
- * with a lifecycle of their own — an agent harness session, a View session server — are not
- * run here, but are held here too (`holdChild`): a Studio that stops puts down every child it
- * holds, by its process group (`stopChildren`).
+ * with a lifecycle of their own — an agent harness session — are not run here, but are held here
+ * too (`holdChild`). A process group is held from its start until it is empty: when its leader
+ * exits, whatever it left in its group is put down, SIGTERM then SIGKILL, before the group is let
+ * go. A Studio that stops admits no new child and puts down every group it holds
+ * (`stopChildren`). Each group held and let go is told to whoever watches (`watchGroups`): the CLI
+ * that started this server, which puts down the groups of a server that died holding them.
+ *
+ * A View session is not a child of the Studio: it runs in a session of its own, which the
+ * Studio hands back on its way out (views/session.ts), never puts down.
  */
 import type { ChildProcess } from 'node:child_process'
 import type { Readable } from 'node:stream'
 
 import { spawn } from 'node:child_process'
 
-/** Every child the Studio started and has not seen exit. Each leads its own process group. */
-const held = new Set<ChildProcess>()
+import { groupAlive, putDownGroups, signalId } from './groups'
 
-/** Hold `child` among those a stopping Studio puts down; it is let go once it exits. */
-export function holdChild(child: ChildProcess): void {
-  held.add(child)
-  const release = () => held.delete(child)
-  child.once('exit', release)
-  child.once('error', release)
-}
+export { groupAlive, putDownGroups } from './groups'
 
-/** How many children are held now. */
-export const heldChildren = (): number => held.size
-
-function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
-  try {
-    if (process.platform !== 'win32' && child.pid !== undefined) process.kill(-child.pid, signal)
-    else child.kill(signal)
-  } catch {
-    try {
-      child.kill(signal)
-    } catch {
-      /* already gone */
-    }
-  }
-}
+const grouped = process.platform !== 'win32'
 
 /**
- * Put down every child held, each with its whole process group: SIGTERM, then SIGKILL for any
- * still running after `graceMs`. Answers once none is held, or once SIGKILL is sent.
+ * Every process group the Studio started and has not seen empty, by its id (its leader's pid),
+ * with what lets it go.
+ */
+const held = new Map<number, () => void>()
+
+/** A child of an ungrouped system, held until it exits. */
+const loose = new Set<ChildProcess>()
+
+/** Whether the Studio still starts children: not once it stops. */
+let admitting = true
+
+export type GroupChange = { held: number } | { released: number }
+
+let watcher: (change: GroupChange) => void = () => {}
+
+/** Hear each group held and let go, from now on. */
+export function watchGroups(heard: (change: GroupChange) => void): void {
+  watcher = heard
+}
+
+/** How long a group's leftovers get between SIGTERM and SIGKILL once its leader is gone. */
+const LEFTOVER_GRACE_MS = 1_000
+
+/**
+ * Hold `child`, the leader of a process group of its own, among those a stopping Studio puts
+ * down. Once it exits, whatever it left in its group is put down before the group is let go. A
+ * Studio already stopping holds nothing more: the child is put down at once.
+ */
+export function holdChild(child: ChildProcess): void {
+  const pgid = child.pid
+  if (!grouped || pgid === undefined) {
+    if (!admitting) child.kill('SIGKILL')
+    loose.add(child)
+    const release = () => loose.delete(child)
+    child.once('exit', release)
+    child.once('error', release)
+    return
+  }
+  if (!admitting) {
+    signalId(pgid, 'SIGKILL')
+    return
+  }
+  let released = false
+  const release = () => {
+    if (released) return
+    released = true
+    held.delete(pgid)
+    watcher({ released: pgid })
+  }
+  held.set(pgid, release)
+  watcher({ held: pgid })
+  child.once('error', release)
+  child.once('exit', () => {
+    // the leader is gone; its group may not be: an agent's tool, a bundler's service
+    if (!groupAlive(pgid)) return release()
+    void putDownGroups([pgid], LEFTOVER_GRACE_MS).finally(release)
+  })
+}
+
+/** How many process groups (or ungrouped children) are held now. */
+export const heldChildren = (): number => held.size + loose.size
+
+/**
+ * Admit no new child, and put down every group held: SIGTERM, then SIGKILL for any left after
+ * `graceMs`, then wait for SIGKILL to land. Answers once every group is empty or past saving.
  */
 export async function stopChildren(graceMs: number): Promise<void> {
-  if (held.size === 0) return
-  for (const child of held) signalGroup(child, 'SIGTERM')
-  const deadline = Date.now() + graceMs
-  while (held.size > 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25))
-  for (const child of held) signalGroup(child, 'SIGKILL')
+  admitting = false
+  for (const child of loose) child.kill('SIGTERM')
+  const pgids = [...held.keys()]
+  // each group found empty is let go now, and said so, before the Studio exits
+  const stubborn = pgids.length > 0 ? await putDownGroups(pgids, graceMs) : []
+  for (const pgid of pgids) if (!stubborn.includes(pgid)) held.get(pgid)?.()
+  for (const child of loose) child.kill('SIGKILL')
+}
+
+/** Admit children again: for tests that stop a Studio and start another in the same process. */
+export function admitChildren(): void {
+  admitting = true
 }
 
 /** How one child is run. */
@@ -154,8 +209,13 @@ export function createChildRunner(limits: { running: number; waiting: number }):
   return async (command, options) => {
     if (command.length === 0 || !command[0]) return failure('no command to run')
     if (!(options.timeoutMs > 0)) return failure('a child runs within a deadline')
+    if (!admitting) return failure('the Studio is stopping')
     const started = await slot(options.signal)
     if (started === 'aborted') return abandoned()
+    if (!admitting) {
+      release()
+      return failure('the Studio is stopping')
+    }
     if (started === 'full')
       return failure(
         `the Studio already runs ${limits.running} processes and ${limits.waiting} wait: try again`,
@@ -175,7 +235,6 @@ export const captureProcess: ChildRunner = createChildRunner(CHILD_LIMITS)
 async function run(command: readonly string[], options: ChildOptions): Promise<CapturedProcess> {
   try {
     return await new Promise<CapturedProcess>((resolve) => {
-      const grouped = process.platform !== 'win32'
       // Keep a live group leader until capture ends, even if the command exits first and an
       // attached child retains a pipe. The private fd announces the command's exit; the shell
       // closes its own output descriptors and waits for our release. "$@" preserves argv

@@ -4,7 +4,8 @@
  * The document a bootstrap loaded carries the session in a `<meta>`. It is taken from there once,
  * the element removed, and kept in memory and in this tab's session storage, which is this
  * origin's alone (a View preview on another port has its own) and outlives a reload of the same
- * tab. Every request this page makes to its own API carries it, the events stream included; a
+ * tab. Every request this page makes to its own API carries it, the events stream included, and
+ * only there: same origin, and a redirect fails the request rather than carry the header on. A
  * Studio started without a token hands no session, and the page sends none.
  */
 import {
@@ -60,7 +61,8 @@ export function installSession(): void {
     if (!ownApi(new URL(target, location.href))) return send(input, init)
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}))
     headers.set(STUDIO_SESSION_HEADER, held)
-    return send(input, { ...init, headers })
+    // the header goes to this origin alone: no redirect carries it anywhere else
+    return send(input, { ...init, headers, mode: 'same-origin', redirect: 'error' })
   }
   window.fetch = Object.assign(sendWithSession, window.fetch)
 }
@@ -70,18 +72,27 @@ let launchedByApp = false
 
 let told = false
 
+/** Tell the app that loaded this page: a page no app loaded (a terminal's, a browser tab's) tells no one. */
+function tell(route: string): void {
+  if (launchedByApp) void fetch(route, { method: 'POST' }).catch(() => {})
+}
+
 /**
- * Say the page has drawn its first screen: once per load, after the frame that shows it, on
- * `<html data-studio-rendered>`. The app that loaded the page also hears it as `rendered`; a page
- * no app loaded (a terminal's Studio, a browser tab) sends nothing.
+ * Say the page's first screen is shown, once per load, in two steps. Called from the effect of the
+ * commit that put it in the document: at once, `committed` (`<html data-studio-committed>`), what
+ * the app waits on to show its window, so it comes whether the window is visible or not. Then,
+ * after the frame that paints it, `rendered` (`<html data-studio-rendered>`): telemetry, which a
+ * hidden window, whose frames do not run, says only once shown.
  */
-export function markRendered(): void {
+export function markFirstScreen(): void {
   if (told) return
   told = true
+  document.documentElement.dataset.studioCommitted = 'true'
+  tell(SESSION_ROUTES.committed)
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
       document.documentElement.dataset.studioRendered = 'true'
-      if (launchedByApp) void fetch(SESSION_ROUTES.rendered, { method: 'POST' }).catch(() => {})
+      tell(SESSION_ROUTES.rendered)
     }),
   )
 }
