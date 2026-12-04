@@ -2,7 +2,8 @@
  * Any published version, opened read-only: the bundle its release serves (fetched and verified by
  * the CLI), decoded and admitted as that Publication's Schema, and projected into the same render
  * IR as a workspace Domain. A Publication has no sources, so its bundle has no overlay, and it is
- * marked as published so no editing surface treats it as a workspace Domain.
+ * marked as published so no editing surface treats it as a workspace Domain. What its release
+ * binds, serves and asks is read from the `release.json` its deployment serves (`release`).
  *
  * A Publication names one release forever, so a projected version is kept by origin, version and
  * release digest; the decoding SDK is recorded with it. A projection is kept for the life of the
@@ -20,6 +21,7 @@ import type { RegistryReader } from './registry/reader'
 import { publishedDomainId } from '../../../shared/contracts/versions'
 import { renderFingerprintOf } from '../../introspect/hash'
 import { remember } from '../../reads/limits'
+import { readRelease, releaseFactsOf } from '../../source/release'
 import { decodingProject, projectSchema } from './decoding'
 
 const KEPT = 8
@@ -96,6 +98,7 @@ export function createPublishedViewer(
         readAt: readAt(),
       }
     }
+    const read = readRelease(context.deployment, publication)
     const bundle = await registry.bundleFile(origin, publication)
     if (bundle.status !== 'ok') return bundle
 
@@ -115,10 +118,19 @@ export function createPublishedViewer(
       }
     }
 
+    const served = await read
+    const release =
+      'release' in served
+        ? releaseFactsOf(origin, {
+            bindings: served.release.bindings,
+            capabilities: served.release.requirements.capabilities,
+            routes: served.release.routes,
+          })
+        : undefined
     const extractedAt = readAt()
     const value: PublishedSchemaBundle = {
       domainId: publishedDomainId(origin, version),
-      renderFingerprint: renderFingerprintOf(projected.root),
+      renderFingerprint: renderFingerprintOf({ root: projected.root, release }),
       schemaMode: 'canonical-admitted',
       schemaRevision: projected.revision,
       ir: projected.ir,
@@ -127,6 +139,7 @@ export function createPublishedViewer(
       overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
       error: null,
       extractedAt,
+      ...(release ? { release } : {}),
       publication: {
         origin,
         version,
@@ -141,7 +154,8 @@ export function createPublishedViewer(
         },
       },
     }
-    remember(kept, key, value, KEPT)
+    // a deployment that could not answer now is read again on the next opening
+    if (!('failed' in served && served.failed === 'retry')) remember(kept, key, value, KEPT)
     opened.set(`${origin}@${version}`, value.renderFingerprint)
     return { status: 'ok', value, readAt: extractedAt }
   }

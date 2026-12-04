@@ -222,6 +222,8 @@ export interface Recorded {
   registry: RegistryQuestion[]
   run: Array<{ command: string[]; options: ChildOptions }>
   island: IslandRequest[]
+  /** Every deployment URL read, in order. */
+  deployments: string[]
   /** How many times the Project read announced a new answer. */
   announced: number
 }
@@ -236,12 +238,28 @@ export function fakeContext(input: {
   publishing?: boolean
   /** The facts kept on this machine: share one to stand for another Studio process. */
   store?: DiskStore
+  /**
+   * What deployments serve, by URL: a document, or `unreachable` for no answer. Any other URL
+   * answers 404.
+   */
+  deployments?: Record<string, unknown>
 }): { context: VersionsContext; recorded: Recorded } {
-  const recorded: Recorded = { registry: [], run: [], island: [], announced: 0 }
+  const recorded: Recorded = { registry: [], run: [], island: [], deployments: [], announced: 0 }
   const scratch = mkdtempSync(join(tmpdir(), 'studio-versions-scratch-'))
   roots.push(scratch)
   const context: VersionsContext = {
     registry: scriptedRegistry(input.registry ?? {}, recorded.registry),
+    deployment: {
+      fetch: async (location) => {
+        recorded.deployments.push(location)
+        const served = input.deployments?.[location]
+        if (served === 'unreachable') throw new TypeError('fetch failed')
+        return served === undefined
+          ? new Response('not found', { status: 404 })
+          : Response.json(served)
+      },
+      timeoutMs: 1_000,
+    },
     run: async (command, options) => {
       recorded.run.push({ command: [...command], options })
       if (!input.run) throw new Error(`unexpected command: ${command.join(' ')}`)

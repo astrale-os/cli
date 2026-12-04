@@ -1,7 +1,9 @@
+import { url as releaseUrl } from '@astrale-os/sdk/release'
 import { afterEach, expect, test } from 'bun:test'
 
 import type { IslandRequest } from './island'
 
+import { sealedRelease } from '../../../../src/admin/registry/__tests__/fake-admin'
 import { DIFFERENCES_LIMIT, judgementOf, OBSERVED_VALUE_LIMIT } from './island'
 import { createPublishedViewer } from './published'
 import { createRegistryReader } from './registry/reader'
@@ -26,6 +28,9 @@ function setup(
     yanked?: () => boolean
     island?: (request: IslandRequest) => unknown
     ownCopy?: boolean
+    /** the release the Publication names, and what its deployment serves */
+    releaseDigest?: string
+    deployments?: Record<string, unknown>
   } = {},
 ) {
   const issues = project({ id: 'issues', sdk: '0.6.0-beta.62' })
@@ -41,7 +46,12 @@ function setup(
     },
     registry: {
       index: () =>
-        listed(SHELL, [publication('0.1.0', PUBLISHED, { yanked: options.yanked?.() ?? false })]),
+        listed(SHELL, [
+          publication('0.1.0', PUBLISHED, {
+            yanked: options.yanked?.() ?? false,
+            ...(options.releaseDigest ? { releaseDigest: options.releaseDigest } : {}),
+          }),
+        ]),
       bundle: (_origin, _version, file) => {
         files.push(file)
         return { status: 'ok', value: { digest: BUNDLE_DIGEST, size: 3 }, readAt: '' }
@@ -60,6 +70,7 @@ function setup(
               revision: request.revision,
             }
           : { ok: false, error: { message: 'project expected' } }),
+    ...(options.deployments ? { deployments: options.deployments } : {}),
   })
   const viewer = createPublishedViewer(
     fake.context,
@@ -146,6 +157,57 @@ test('a reader who asks again while a version is opened joins that opening', asy
   expect((await first).status).toBe('ok')
   expect((await second).status).toBe('ok')
   expect(recorded.island).toHaveLength(1)
+})
+
+const DEPLOYMENT = publication('0.1.0', PUBLISHED).url
+
+test('a published version reads what its release binds, serves and asks from its deployment', async () => {
+  const release = sealedRelease({
+    origin: SHELL,
+    url: DEPLOYMENT,
+    callables: [`${SHELL}:class.Window.method.open`],
+    views: [`${SHELL}:view.desktop`],
+    scopes: [
+      {
+        on: { origin: 'kernel.astrale.ai', kind: 'class', name: 'Identity' },
+        operations: ['read'],
+      },
+    ],
+  })
+  const { viewer, recorded } = setup({
+    releaseDigest: release.digest,
+    deployments: { [releaseUrl(DEPLOYMENT)]: release },
+  })
+  const answer = await viewer.open(SHELL, '0.1.0')
+  expect(answer.status === 'ok' && answer.value.release).toEqual({
+    implemented: ['Window.open'],
+    views: [{ name: 'desktop', href: `${DEPLOYMENT}/ui/desktop` }],
+    routes: [],
+    scopes: [
+      {
+        kind: 'class',
+        class: { origin: 'kernel.astrale.ai', name: 'Identity' },
+        operations: ['read'],
+      },
+    ],
+  })
+  await viewer.open(SHELL, '0.1.0', { fresh: true })
+  expect(recorded.deployments).toEqual([releaseUrl(DEPLOYMENT)])
+})
+
+test('without the release its Publication names, a version opens with no release facts; a deployment that could not answer is read again', async () => {
+  const other = sealedRelease({ origin: SHELL, url: DEPLOYMENT })
+  const refused = setup({ deployments: { [releaseUrl(DEPLOYMENT)]: other } })
+  const opened = await refused.viewer.open(SHELL, '0.1.0')
+  expect(opened.status === 'ok' && 'release' in opened.value).toBe(false)
+  await refused.viewer.open(SHELL, '0.1.0')
+  // a deployment is immutable: one that serves another release never serves this one
+  expect(refused.recorded.deployments).toHaveLength(1)
+
+  const away = setup({ deployments: { [releaseUrl(DEPLOYMENT)]: 'unreachable' } })
+  expect((await away.viewer.open(SHELL, '0.1.0')).status).toBe('ok')
+  await away.viewer.open(SHELL, '0.1.0')
+  expect(away.recorded.deployments).toHaveLength(2)
 })
 
 test('an unknown version is not found and an unadmitted bundle is not opened', async () => {

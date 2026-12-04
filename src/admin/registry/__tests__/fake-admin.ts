@@ -11,6 +11,8 @@ import {
   seal,
   url as releaseUrl,
   type DomainRelease,
+  type HttpRoute,
+  type ScopeBinding,
 } from '@astrale-os/sdk/release'
 import { createHash } from 'node:crypto'
 
@@ -70,17 +72,44 @@ export function digestOf(bytes: Uint8Array): `sha256:${string}` {
 }
 
 export function release(name: string): FakeRelease {
-  const origin = 'issues.astrale.ai'
   const bytes = new TextEncoder().encode(JSON.stringify({ bundle: name }))
   const url = `https://${name}.svc.registry-proof.test`
   const buildDigest = digestOf(new TextEncoder().encode(`build:${name}`))
+  const document = sealedRelease({
+    origin: 'issues.astrale.ai',
+    url,
+    bundle: bytes,
+    build: buildDigest,
+  })
+  return { url, releaseDigest: document.digest, buildDigest, document, bytes }
+}
+
+/**
+ * The `DomainRelease` v4 of `origin` the deployment at `url` serves for the Schema
+ * bundle `bundle` and the build `build`, binding each of `callables` to the deployment's invoke
+ * endpoint and each of `views` (`<origin>:view.<name>`) at `/ui/<name>`, with `routes`, and asking
+ * `scopes`.
+ */
+export function sealedRelease(parts: {
+  readonly origin: string
+  readonly url: string
+  readonly bundle?: Uint8Array
+  readonly build?: `sha256:${string}`
+  readonly callables?: readonly string[]
+  readonly views?: readonly string[]
+  readonly routes?: readonly HttpRoute[]
+  readonly scopes?: readonly ScopeBinding[]
+}): DomainRelease {
+  const { origin } = parts
+  const url = new URL(parts.url).origin
+  const bytes = parts.bundle ?? new TextEncoder().encode(JSON.stringify({ bundle: url }))
   const bundle = digestOf(bytes)
-  const document = seal({
+  return seal({
     format: 'astrale.domain.release',
     version: 4,
     origin,
     identity: { issuer: url, subject: origin },
-    build: { digest: buildDigest },
+    build: { digest: parts.build ?? digestOf(new TextEncoder().encode(`build:${url}`)) },
     schema: {
       revision: REVISION,
       bundle: {
@@ -88,11 +117,20 @@ export function release(name: string): FakeRelease {
         ref: { digest: bundle, mediaType: BUNDLE_MEDIA_TYPE, size: bytes.length },
       },
     },
-    requirements: { capabilities: {} },
-    bindings: { callables: [], views: [] },
-    routes: [],
+    requirements: { capabilities: parts.scopes ? { scopes: parts.scopes } : {} },
+    bindings: {
+      callables: (parts.callables ?? []).map((callable) => ({
+        callable,
+        endpoint: { http: `${url}/.well-known/astrale/invoke` },
+      })),
+      views: (parts.views ?? []).map((view) => ({
+        view,
+        href: `${url}/ui/${view.slice(view.lastIndexOf('.') + 1)}`,
+        handshake: 'shell',
+      })),
+    },
+    routes: parts.routes ?? [],
   } as never)
-  return { url, releaseDigest: document.digest, buildDigest, document, bytes }
 }
 
 export function publication(

@@ -306,19 +306,36 @@ describe('Views the reading has no pages of', () => {
     )
   })
 
-  test('a Publication’s Views are declared only', () => {
-    const value = domain({ booking: undefined })
+  test('a Publication’s View says whether its release serves it, and where; nothing unread', () => {
+    const value = domain({ booking: undefined, waitlist: undefined })
     value.bundle.domainId = publishedDomainId(DOMAIN, '1.2.0')
+    expect(project(value).nodes.map((each) => each.badges ?? [])).toEqual([[], []])
+
+    value.bundle.release = {
+      implemented: [],
+      views: [{ name: 'booking', href: 'https://clinic.deployments.test/ui/booking' }],
+      scopes: [],
+    }
     const scene = project(value)
-    expect(scene.nodes).toHaveLength(1)
-    expect(scene.nodes[0]!.badges?.map((badge) => badge.label)).toEqual(['declared only'])
+    expect(node(scene, 'view.booking').badges).toEqual([
+      {
+        label: 'served',
+        tone: 'success',
+        dot: true,
+        title: 'https://clinic.deployments.test/ui/booking',
+      },
+    ])
+    expect(node(scene, 'view.waitlist').badges?.map((badge) => badge.label)).toEqual([
+      'declared only',
+    ])
   })
 
-  test('a Live Domain’s Views are declared only until the instance gives their code', () => {
+  test('a Live Domain’s View says what the release the instance recorded serves', () => {
     const value = domain({ booking: undefined })
     value.bundle.installed = { instance: 'demo', origin: DOMAIN, extension: 'none' }
-    const badge = project(value).nodes[0]!.badges?.at(-1)
-    expect(badge).toMatchObject({ label: 'declared only', title: 'Not on the instance yet' })
+    expect(project(value).nodes[0]!.badges ?? []).toEqual([])
+    value.bundle.release = { implemented: [], views: [], scopes: [] }
+    expect(project(value).nodes[0]!.badges?.map((badge) => badge.label)).toEqual(['declared only'])
   })
 
   test('a Domain with no View says so, a Publication in its own words', () => {

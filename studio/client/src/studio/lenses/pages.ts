@@ -44,7 +44,6 @@ import {
   type SceneNode,
   type SceneRow,
 } from '../scene/types'
-import { noCodeState } from '../states'
 import { classOfRead, type Reachable, VIEW_KIND, type ViewFacts, viewPlace, viewsOf } from './views'
 
 export const VIEWS_OPTIONS: LensOption[] = []
@@ -205,6 +204,17 @@ function rowsOf(
   return rows
 }
 
+/**
+ * What a View's release says of it, as a state on its card: served, where on hover, or declared
+ * only; nothing where no release was read.
+ */
+function servedBadges(served: ViewFacts['served']): SceneBadge[] {
+  if (served === undefined) return []
+  return served === false
+    ? [{ label: 'declared only', tone: 'muted', outline: true, title: 'No code in its release' }]
+    : [{ label: 'served', tone: 'success', dot: true, title: served }]
+}
+
 const untoldBadge = (count: number, what: string, title: string): SceneBadge[] =>
   count === 0
     ? []
@@ -308,15 +318,9 @@ function viewNode(
                 },
           ]
         : []),
+      ...servedBadges(view.served),
       ...(view.noCode
-        ? [
-            {
-              label: 'declared only',
-              tone: 'muted' as const,
-              outline: true,
-              title: noCodeState(view.noCode)!.label,
-            },
-          ]
+        ? []
         : reach === undefined || reach.status === 'unread'
           ? [
               {

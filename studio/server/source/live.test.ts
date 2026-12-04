@@ -4,10 +4,11 @@
  */
 import { afterEach, expect, test } from 'bun:test'
 
-import type { InstalledRevision, InstanceAnswer } from '../instances/live'
+import type { InstalledRevision, InstalledSchemaDocument, InstanceAnswer } from '../instances/live'
 import type { IslandRequest } from '../workspace/versions/island'
 import type { LiveReads, SchemaExtensions } from './live'
 
+import { sealedRelease } from '../../../src/admin/registry/__tests__/fake-admin'
 import { KERNEL_ORIGIN } from '../../shared/contracts/project'
 import {
   admittedBundle,
@@ -17,11 +18,17 @@ import {
   revision,
 } from '../workspace/versions/test-fixtures'
 import { createLiveSource, NO_EXTENSIONS } from './live'
+import { readRelease } from './release'
 
 afterEach(disposeProjects)
 
 const ORIGIN = 'tasks.example'
 const INSTALLED = revision('installed')
+const ARTIFACT = `sha256:${'f'.repeat(64)}`
+const NOTHING_RECORDED: InstalledSchemaDocument['recorded'] = {
+  bindings: { callables: [], views: [] },
+  capabilities: {},
+}
 
 const projected = (request: IslandRequest) =>
   request.op === 'project'
@@ -37,9 +44,11 @@ const projected = (request: IslandRequest) =>
 
 function setup(
   input: {
-    installed?: InstanceAnswer<InstalledRevision[]>
-    served?: InstanceAnswer<{ revision: string; document: { root: unknown; closure: unknown[] } }>
+    installed?: InstanceAnswer<InstalledRevision[]> | (() => InstanceAnswer<InstalledRevision[]>)
+    served?: InstanceAnswer<InstalledSchemaDocument>
     extensions?: SchemaExtensions
+    /** what deployments serve, by URL */
+    deployments?: Record<string, unknown>
   } = {},
 ) {
   const tasks = { ...project({ id: 'tasks', sdk: '0.6.0-beta.62' }), origin: ORIGIN }
@@ -47,23 +56,35 @@ function setup(
     domains: [tasks],
     bundles: { tasks: admittedBundle('tasks', ORIGIN, revision('draft')) },
     island: projected,
+    ...(input.deployments ? { deployments: input.deployments } : {}),
   })
   const asked = { installed: 0, schema: [] as string[] }
   let now = 0
   const reads: LiveReads = {
     installed: async () => {
       asked.installed += 1
-      return input.installed ?? { ok: true, value: [{ origin: ORIGIN, revision: INSTALLED }] }
+      const installed = input.installed
+      return typeof installed === 'function'
+        ? installed()
+        : (installed ?? {
+            ok: true,
+            value: [{ origin: ORIGIN, revision: INSTALLED, pin: ARTIFACT }],
+          })
     },
     schema: async (_instance, origin) => {
       asked.schema.push(origin)
       return (
         input.served ?? {
           ok: true,
-          value: { revision: INSTALLED, document: { root: { origin }, closure: [] } },
+          value: {
+            revision: INSTALLED,
+            document: { root: { origin }, closure: [] },
+            recorded: NOTHING_RECORDED,
+          },
         }
       )
     },
+    release: (place) => readRelease(fake.context.deployment, place),
     versions: () => fake.context,
     extensions: input.extensions ?? NO_EXTENSIONS,
     now: () => now,
@@ -166,4 +187,93 @@ test('what the Schema lacks comes only from the extension the instance gives', a
   expect(bundle?.installed?.extension).toBe('read')
   expect(bundle?.overlay.definitions.map((each) => each.id)).toEqual(['open'])
   expect(asked).toEqual([`demo ${ORIGIN} ${INSTALLED}`])
+})
+
+const DEPLOYMENT = 'https://tasks.deployments.example'
+
+test('what its release binds, serves and asks is what the instance recorded, with the routes its pinned deployment serves', async () => {
+  const release = sealedRelease({
+    origin: ORIGIN,
+    url: DEPLOYMENT,
+    callables: [`${ORIGIN}:class.Task.method.close`],
+    routes: [
+      {
+        name: 'close-hook',
+        callable: `${ORIGIN}:class.Task.method.close`,
+        href: `${DEPLOYMENT}/hooks/close`,
+        method: 'POST',
+      },
+    ],
+  })
+  const { source, target, recorded } = setup({
+    installed: {
+      ok: true,
+      value: [
+        {
+          origin: ORIGIN,
+          revision: INSTALLED,
+          pin: release.digest,
+          release: { url: DEPLOYMENT, digest: release.digest },
+        },
+      ],
+    },
+    served: {
+      ok: true,
+      value: {
+        revision: INSTALLED,
+        document: { root: { origin: ORIGIN }, closure: [] },
+        recorded: {
+          bindings: {
+            callables: [
+              { callable: `${ORIGIN}:class.Task.method.close`, endpoint: { http: DEPLOYMENT } },
+            ] as never,
+            views: [
+              { view: `${ORIGIN}:view.board`, href: `${DEPLOYMENT}/ui/board`, handshake: 'shell' },
+            ] as never,
+          },
+          capabilities: {
+            scopes: [{ on: `${ORIGIN}:function.archive`, operations: ['call'] }],
+          } as never,
+        },
+      },
+    },
+    deployments: { [`${DEPLOYMENT}/.well-known/astrale/release.json`]: release },
+  })
+  expect((await source.bundle(target))?.release).toEqual({
+    implemented: ['Task.close'],
+    views: [{ name: 'board', href: `${DEPLOYMENT}/ui/board` }],
+    routes: [
+      {
+        name: 'close-hook',
+        method: 'POST',
+        href: `${DEPLOYMENT}/hooks/close`,
+        callable: 'Task.close',
+      },
+    ],
+    scopes: [{ kind: 'call', callable: 'archive' }],
+  })
+  expect(recorded.deployments).toEqual([`${DEPLOYMENT}/.well-known/astrale/release.json`])
+})
+
+test('a Domain installed from a local build names no deployment: its release holds no routes, and none is read', async () => {
+  const { source, target, recorded } = setup()
+  expect((await source.bundle(target))?.release).toEqual({ implemented: [], views: [], scopes: [] })
+  expect(recorded.deployments).toEqual([])
+})
+
+test('the Kernel’s callables are bound by no release', async () => {
+  const { source } = setup()
+  expect('release' in ((await source.bundle({ kind: 'kernel' })) ?? {})).toBe(false)
+})
+
+test('the same revision installed again from another build is read again', async () => {
+  let pin = ARTIFACT
+  const { source, target, recorded, later } = setup({
+    installed: () => ({ ok: true, value: [{ origin: ORIGIN, revision: INSTALLED, pin }] }),
+  })
+  const first = await source.bundle(target)
+  pin = `sha256:${'e'.repeat(64)}`
+  later(6_000)
+  expect(await source.bundle(target)).not.toBe(first!)
+  expect(recorded.island).toHaveLength(2)
 })

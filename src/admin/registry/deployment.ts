@@ -1,7 +1,17 @@
 import { accept, url as releaseUrl, type DomainRelease } from '@astrale-os/sdk/release'
 import { createHash } from 'node:crypto'
 
-import type { PublicationBundleV1, PublicationSummaryV1 } from './model'
+// What a reader of an admitted release needs of it, in the SDK's own terms: Domain Studio reads
+// the CLI's dependencies through the CLI (`studio-server-deps.test.ts`).
+export { isLegacyCapabilities } from '@astrale-os/sdk/release'
+export type {
+  DeclaredCapabilities,
+  DomainRelease,
+  HttpRoute,
+  ScopeBinding,
+} from '@astrale-os/sdk/release'
+
+import type { PublicationBundleV1 } from './model'
 
 import { AstraleError } from '../../errors'
 import { RegistryError } from './model'
@@ -32,7 +42,7 @@ const RELEASE_ACCEPT = 'application/json'
  */
 export async function publishedRelease(
   reader: DeploymentReader,
-  publication: PublicationSummaryV1,
+  publication: { readonly url: string; readonly releaseDigest: string },
 ): Promise<DomainRelease> {
   let location: string
   try {

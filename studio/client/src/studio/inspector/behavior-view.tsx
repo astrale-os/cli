@@ -38,6 +38,7 @@ import type {
 import type { ClassLink } from './structure'
 
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
+import { routeWords } from '../lenses/behavior'
 import { StateChip } from '../state-chip'
 import { cantTell, noCodeState, ONLY_IN_USE } from '../states'
 import { arrangeWrites, saidByFields, writesByClass } from './behavior'
@@ -197,6 +198,11 @@ export function ClassBehaviorView({
 }) {
   return (
     <>
+      {behavior.scopes !== undefined && (
+        <Section label="Scopes" data-inspector-scopes="">
+          <p className="text-body font-medium">{behavior.scopes.join(' · ')}</p>
+        </Section>
+      )}
       <Section
         label={behavior.relationship ? 'What makes and removes it' : 'What writes it'}
         kind="writes"
@@ -504,8 +510,15 @@ export function FunctionFacts({
   behavior: FunctionBehavior
   domainId: string
 }) {
+  // without its code, what its release binds says whether it has any; nothing when none was read
   const handler = behavior.noCode
-    ? noCodeState(behavior.noCode)!.label
+    ? behavior.abstract
+      ? 'Set by each implementation'
+      : behavior.bound === undefined
+        ? undefined
+        : behavior.bound
+          ? 'Implemented'
+          : 'Declared only'
     : behavior.flavor === undefined
       ? behavior.abstract
         ? 'Set by each implementation'
@@ -543,14 +556,19 @@ export function FunctionFacts({
         </Fact>
       )}
       {behavior.foreign !== undefined && <ReadThere foreign={behavior.foreign} />}
-      {behavior.foreign === undefined && (
+      {behavior.foreign === undefined && (!behavior.noCode || handler !== undefined) && (
         <Fact label="Handler">
           {handler !== undefined ? (
             <span
+              data-function-handler={
+                behavior.bound === undefined ? undefined : behavior.bound ? 'bound' : 'unbound'
+              }
               className={
                 !behavior.noCode && behavior.flavor === undefined && !behavior.abstract
                   ? 'text-warning'
-                  : 'text-muted-foreground'
+                  : behavior.bound === true
+                    ? undefined
+                    : 'text-muted-foreground'
               }
             >
               {handler}
@@ -563,6 +581,26 @@ export function FunctionFacts({
               {where(behavior.source.file, behavior.source.line)}
             </span>
           )}
+        </Fact>
+      )}
+      {behavior.routes !== undefined && (
+        <Fact label="HTTP">
+          <span data-function-routes="" className="block space-y-0.5">
+            {behavior.routes.map((route) => (
+              <span
+                key={route.name}
+                title={route.href}
+                className="block [overflow-wrap:anywhere] font-mono text-label"
+              >
+                {routeWords(route)}
+              </span>
+            ))}
+          </span>
+        </Fact>
+      )}
+      {behavior.scoped && (
+        <Fact label="Scope">
+          <span data-function-scope="">call</span>
         </Fact>
       )}
       {behavior.scheduled && <Fact label="Started by">A schedule</Fact>}
