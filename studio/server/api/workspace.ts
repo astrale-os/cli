@@ -15,7 +15,6 @@ import { readWorkspaceUiState, updateWorkspaceUiState } from '../state/workspace
 import { buildCatalog } from '../workspace/catalog'
 import { createDomain } from '../workspace/create'
 import { pickFolder, recentFolders, revealFolder } from '../workspace/folders'
-import { detectGit } from '../workspace/git'
 import { installDomains, installer } from '../workspace/install'
 import { openWorkspace } from '../workspace/open'
 import { initRepository, repository } from '../workspace/repository'
@@ -52,7 +51,6 @@ export async function handleWorkspaceRoute(
       path: handle.root,
       schemaDir: handle.schemaDirName,
       dependencies: dependencyState(handle.root),
-      hasGit: detectGit(handle.root).hasGit,
       configFile: handle.configFile,
     }))
     return json(domains)

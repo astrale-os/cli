@@ -14,26 +14,15 @@ import { join, relative } from 'node:path'
 import type {
   RepositoryAbsence,
   RepositoryInit,
-  RepositoryState,
-  Upstream,
   WorkspaceRepository,
   Worktree,
 } from '../../shared/contracts/repository'
 import type { StudioEvent } from '../../shared/contracts/runtime'
+import type { CapturedProcess } from '../process'
 
 import { STUDIO_CACHE_IGNORE } from '../../shared/contracts/repository'
 import { broadcast, observe } from '../api/sse'
-import { type CapturedProcess, captureProcess } from '../process'
-
-/** How long one git command may take; past it, it answers nothing. */
-const GIT_TIMEOUT_MS = 15_000
-const COMMIT = /^[0-9a-f]{40,64}$/
-
-const run = (root: string, args: readonly string[]): Promise<CapturedProcess> =>
-  captureProcess(['git', '-C', root, ...args], { timeoutMs: GIT_TIMEOUT_MS })
-
-const answered = (result: CapturedProcess) =>
-  result.exitCode === 0 && !result.timedOut && !result.spawnError
+import { answered, COMMIT, parseStatus, runGit, STATUS_ARGS } from './git'
 
 /** A folder through its symlinks, so two spellings of one folder compare equal. */
 function canonical(path: string): string {
@@ -57,45 +46,6 @@ function absenceOf(result: CapturedProcess): RepositoryAbsence {
   return result.exitCode === 128 && !result.timedOut && !result.spawnError
     ? 'not-a-repository'
     : 'git-unavailable'
-}
-
-/** `git status --porcelain=v2 --branch`: the branch's headers, then one line per differing file. */
-export function parseStatus(
-  text: string,
-): Pick<RepositoryState, 'branch' | 'head' | 'upstream' | 'changed'> {
-  let branch: string | undefined
-  let head: string | undefined
-  let upstreamName: string | undefined
-  let ahead = 0
-  let behind = 0
-  let changed = 0
-  for (const line of text.split('\n')) {
-    if (line === '') continue
-    if (!line.startsWith('# ')) {
-      changed += 1
-      continue
-    }
-    const [key, ...rest] = line.slice(2).split(' ')
-    const value = rest.join(' ')
-    if (key === 'branch.oid' && COMMIT.test(value)) head = value
-    else if (key === 'branch.head' && value !== '(detached)') branch = value
-    else if (key === 'branch.upstream') upstreamName = value
-    else if (key === 'branch.ab') {
-      const counts = /^\+(\d+) -(\d+)$/.exec(value)
-      if (counts) {
-        ahead = Number(counts[1])
-        behind = Number(counts[2])
-      }
-    }
-  }
-  const upstream: Upstream | undefined =
-    upstreamName === undefined ? undefined : { name: upstreamName, ahead, behind }
-  return {
-    ...(branch === undefined ? {} : { branch }),
-    ...(head === undefined ? {} : { head }),
-    ...(upstream === undefined ? {} : { upstream }),
-    changed,
-  }
 }
 
 /** `git worktree list --porcelain`: one block per working tree, the main one first. */
@@ -130,22 +80,24 @@ export function parseWorktrees(text: string, top: string): Worktree[] {
 /** The Workspace's folder and the repository it stands in. */
 export async function readRepository(root: string): Promise<WorkspaceRepository> {
   const display = displayPath(root)
-  const top = await run(root, ['rev-parse', '--show-toplevel'])
+  const top = await runGit(root, ['rev-parse', '--show-toplevel'])
   if (!answered(top)) return { root, display, git: null, absent: absenceOf(top) }
   const topPath = top.stdout.trim()
   const [status, listed] = await Promise.all([
-    run(root, ['status', '--porcelain=v2', '--branch', '--untracked-files=normal', '--', '.']),
-    run(root, ['worktree', 'list', '--porcelain']),
+    runGit(root, [...STATUS_ARGS, '--', '.']),
+    runGit(root, ['worktree', 'list', '--porcelain']),
   ])
   if (!answered(status)) return { root, display, git: null, absent: 'git-unavailable' }
   const within = relative(canonical(topPath), canonical(root)).split('\\').join('/')
+  const { changes, ...checkout } = parseStatus(status.stdout)
   return {
     root,
     display,
     git: {
       top: topPath,
       within,
-      ...parseStatus(status.stdout),
+      ...checkout,
+      changed: changes.length,
       worktrees: answered(listed) ? parseWorktrees(listed.stdout, topPath) : [],
     },
   }
@@ -285,7 +237,7 @@ export async function initRepository(root: string): Promise<RepositoryInit> {
     return { ok: false, error: `This folder is already in the repository at ${before.git.top}.` }
   if (before.absent === 'git-unavailable')
     return { ok: false, error: 'git did not answer on this machine: install it, then try again.' }
-  const made = await run(root, ['init'])
+  const made = await runGit(root, ['init'])
   if (!answered(made))
     return {
       ok: false,
