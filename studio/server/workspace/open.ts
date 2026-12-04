@@ -52,7 +52,7 @@ let stopWatch: (() => Promise<void>) | undefined
 let opening = false
 
 /**
- * Bring `domains` online behind an open port, announcing each as it lands, then the Workspace.
+ * Bring `domains` online behind an open port, announcing each as it lands, then the Project.
  * Answers how many failed. Stopped early, it has booted only what it had started. `landed` hears
  * each Domain as it lands or fails, counted.
  */

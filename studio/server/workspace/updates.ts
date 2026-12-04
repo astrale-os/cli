@@ -1,5 +1,5 @@
 /**
- * Workspace update bridge for the header Update badge.
+ * Update bridge for the header Update badge.
  *
  * We don't reimplement staleness: the `astrale` CLI owns it. `astrale update
  * --check --json`, run in the DOMAIN ROOT (so its @astrale-os/* SDK-dep axis sees

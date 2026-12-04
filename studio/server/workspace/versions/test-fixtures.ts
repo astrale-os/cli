@@ -1,5 +1,5 @@
 /**
- * Test support for the Workspace level: on-disk projects with a package, a Project definition and
+ * Test support for the Project level: on-disk projects with a package, a Project definition and
  * a linked (never executed) `astrale-domain`, admitted bundles, and a context whose registry,
  * process runner and island are scripted, with a store of its own unless it is handed one. No test
  * reaches the network or starts a platform command.

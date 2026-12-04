@@ -1,6 +1,6 @@
 /**
  * The layout record's route: one contract wherever a record is kept — a Domain's in its
- * `.domain-studio/`, the Kernel's and the Workspace map's on this machine, since no project owns
+ * `.domain-studio/`, the Kernel's and the Project map's on this machine, since no project owns
  * them. A GET reads the record whole. A write names its lens: `set` merges positions by box id;
  * `collapse` and `open` add ids to the lens's shut modules or its folds opened by hand and remove
  * others (`add`, `remove`), so a write from another tab is never undone; `share` says how the

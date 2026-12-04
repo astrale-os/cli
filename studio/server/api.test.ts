@@ -103,7 +103,7 @@ test('domain routes validate their bodies', async () => {
   ).toBe(400)
 })
 
-test('the Workspace map keeps its arrangement on this machine, in no Domain', async () => {
+test('the Project map keeps its arrangement on this machine, in no Domain', async () => {
   const handle = testDomain()
   const layout = '/api/workspace/layout'
   const box = `domain:${handle.id}`

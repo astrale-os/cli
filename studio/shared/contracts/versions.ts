@@ -1,5 +1,5 @@
 /**
- * Shared contracts of the Workspace level: where each workspace Domain stands against its
+ * Shared contracts of the Project level: where each Project Domain stands against its
  * Publications, what changed since the last one and the bump it requires, its dependencies and
  * their compatibility, the registry's Domains, and Publish.
  *
@@ -436,8 +436,8 @@ export interface PublicationAddress {
 }
 
 /**
- * Prefix of the Domain id of a published version. Workspace ids are `<name>-<hash>` and the
- * Kernel's is `@kernel`, so it addresses no workspace Domain.
+ * Prefix of the Domain id of a published version. Project Domain ids are `<name>-<hash>` and
+ * the Kernel's is `@kernel`, so it addresses no Project Domain.
  */
 export const PUBLISHED_DOMAIN_PREFIX = '@registry:'
 

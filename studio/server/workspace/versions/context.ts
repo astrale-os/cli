@@ -1,6 +1,6 @@
 /**
- * Everything the Workspace-level modules reach outside themselves, as one injectable value: the
- * Admin registry, the Domain's own commands and git, the versions island, the workspace's Domains
+ * Everything the Project-level modules reach outside themselves, as one injectable value: the
+ * Admin registry, the Domain's own commands and git, the versions island, the Project's Domains
  * and their bundles, the facts kept on this machine, a scratch directory, the pages listening, and
  * the clock. Routes use the default context; tests pass fakes, so no test ever starts a real
  * command or reaches the network.
