@@ -222,6 +222,8 @@ test('a dataset that stops loading while open says where and why, and comes back
   page,
   request,
 }) => {
+  // two refreshes, each building every Domain of the Project again: the waits below allow 60 s
+  test.slow()
   await openSupportDesk(page)
 
   // the module breaks while it is open: the server's next extraction refuses it
