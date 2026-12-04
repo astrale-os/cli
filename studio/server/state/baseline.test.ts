@@ -186,28 +186,21 @@ test('uses equal admitted revisions to suppress projection-only schema churn', (
     root,
     { state: 'read', ir: schema('new-projection.example.dev'), revision },
     {},
-    { git: { hasGit: false } },
   )
   expect(changes.schema).toEqual({ state: 'unchanged' })
-  expect(changes.baselineRevision).toBe(revision)
-  expect(changes.currentRevision).toBe(revision)
 })
 
-test('uses caller-provided Git enrichment without importing workspace effects', () => {
+test('keeps the git diff the caller read, once a baseline is held', () => {
   const root = mkdtempSync(join(tmpdir(), 'studio-enriched-baseline-'))
   roots.push(root)
+  const current = { state: 'read', ir: schema('notes.example.dev'), revision: null } as const
+  const diff = 'diff --git a/schema/index.ts b/schema/index.ts'
+  expect(computeChanges(root, current, {}, diff)).toEqual({
+    schema: { state: 'unchanged' },
+    fileChanges: [],
+  })
   captureBaseline(root, { ir: schema('notes.example.dev'), root: null, revision: null }, {})
-
-  const changes = computeChanges(
-    root,
-    { state: 'read', ir: schema('notes.example.dev'), revision: null },
-    {},
-    { git: { hasGit: true, diffText: 'diff --git a/schema/index.ts b/schema/index.ts' } },
-  )
-
-  expect(changes.source).toBe('git')
-  expect(changes.hasGit).toBe(true)
-  expect(changes.schemaDiffText).toBe('diff --git a/schema/index.ts b/schema/index.ts')
+  expect(computeChanges(root, current, {}, diff).gitDiff).toBe(diff)
 })
 
 test('a current extraction that holds no Schema is unread, with its reason, never unchanged', () => {
@@ -220,19 +213,11 @@ test('a current extraction that holds no Schema is unread, with its reason, neve
   expect(current).toEqual(unread)
 
   // no baseline yet: still unread, not "no changes"
-  expect(computeChanges(root, current, {}, { git: { hasGit: false } })).toMatchObject({
-    hasBaseline: false,
-    schema: unread,
-  })
+  expect(computeChanges(root, current, {})).toEqual({ schema: unread, fileChanges: [] })
 
-  // against a baseline: unread, and the baseline source's diff text says so and why
+  // against a baseline: still unread
   captureBaseline(root, { ir: schema('notes.example.dev'), root: null, revision: null }, {})
-  const changes = computeChanges(root, current, {}, { git: { hasGit: false } })
-  expect(changes.hasBaseline).toBe(true)
-  expect(changes.schema).toEqual(unread)
-  expect(changes.schemaDiffText).toBe(
-    'The Schema cannot be read, so nothing is compared: schema/index.ts(4,1): Cannot find name `Clas`.',
-  )
+  expect(computeChanges(root, current, {}).schema).toEqual(unread)
   expect(currentSchemaOf(null)).toEqual({
     state: 'unread',
     reason: 'The Domain is no longer in the workspace.',
@@ -247,11 +232,9 @@ test('a read Schema that differs from the baseline is changed, with each change'
     root,
     { state: 'read', ir: schema('renamed.example.dev'), revision: null },
     {},
-    { git: { hasGit: false } },
   )
   expect(changes.schema).toEqual({
     state: 'changed',
     changes: [{ kind: 'schema-metadata-changed', target: 'renamed.example.dev' }],
   })
-  expect(changes.schemaDiffText).toBe('schema-metadata-changed renamed.example.dev')
 })

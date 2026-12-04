@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { ChangeSet } from '../../shared/contracts/workspace'
+import type { ChangeSet } from '../state/baseline'
 
 import { changeText, schemaChangeDigest } from './service'
 
@@ -8,9 +8,6 @@ const NOTICE =
   'Indicative source/structure diff only; the Kernel Runtime has not assessed installation or data migration.'
 
 const changeSet = (schema: ChangeSet['schema'], extra: Partial<ChangeSet> = {}): ChangeSet => ({
-  source: 'baseline',
-  hasGit: false,
-  hasBaseline: true,
   schema,
   fileChanges: [],
   ...extra,
@@ -25,13 +22,7 @@ describe('the handoff says what the Schema comparison is', () => {
     )
     // under Git too: the diff is still listed, after the Schema's state
     expect(
-      changeText(
-        changeSet(unread, {
-          source: 'git',
-          hasGit: true,
-          schemaDiffText: 'diff --git a/schema/index.ts b/schema/index.ts',
-        }),
-      ),
+      changeText(changeSet(unread, { gitDiff: 'diff --git a/schema/index.ts b/schema/index.ts' })),
     ).toBe(
       [
         NOTICE,

@@ -17,8 +17,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 import type { SchemaIR, SchemaRevision, StudioSchemaBundle } from '../../shared/contracts/schema'
-import type { ChangeSet, FileChange, SchemaComparison } from '../../shared/contracts/workspace'
 import type { DomainHandle } from '../domain/registry'
+import type { SchemaChange } from '../introspect/diff'
 
 import { isSchemaRevision, STUDIO_SCHEMA_PROJECTION_VERSION } from '../../shared/contracts/schema'
 import { unreadSchemaReason } from '../introspect/bundle'
@@ -284,6 +284,30 @@ export function seedBaseline(
   )
 }
 
+/** A file of the Domain's anatomy that differs from the baseline. */
+interface FileChange {
+  file: string
+  status: 'added' | 'modified' | 'removed'
+}
+
+/**
+ * The current Schema beside the baseline's, as the Studio observes its structure; never a Runtime
+ * migration verdict. An extraction that holds no Schema compares nothing: it is unread, and says
+ * why, instead of reading as unchanged.
+ */
+type SchemaComparison =
+  | { state: 'unchanged' }
+  | { state: 'changed'; changes: SchemaChange[] }
+  | { state: 'unread'; reason: string }
+
+/** What changed since the baseline, as the handoff tells an agent (`computeChanges`). */
+export interface ChangeSet {
+  schema: SchemaComparison
+  fileChanges: FileChange[]
+  /** the Schema folder's `git diff`, when the Domain is in git and a baseline is held */
+  gitDiff?: string
+}
+
 /** Compare two file-hash maps into added/modified/removed FileChange[]. */
 function diffFiles(prev: Record<string, string>, next: Record<string, string>): FileChange[] {
   const out: FileChange[] = []
@@ -310,23 +334,6 @@ export function currentSchemaOf(bundle: StudioSchemaBundle | null): CurrentSchem
     : { state: 'unread', reason: unreadSchemaReason(bundle) }
 }
 
-/** The comparison in a few lines: the baseline source's diff text, and the handoff's digest. */
-export function schemaComparisonText(schema: SchemaComparison): string {
-  switch (schema.state) {
-    case 'unchanged':
-      return 'No schema changes.'
-    case 'unread':
-      return `The Schema cannot be read, so nothing is compared: ${schema.reason}`
-    case 'changed':
-      return schema.changes
-        .map((c) => {
-          const detail = c.detail ? `: ${c.detail}` : ''
-          return `${c.kind} ${c.target}${detail}`
-        })
-        .join('\n')
-  }
-}
-
 function compare(
   baseline: { ir: SchemaIR; revision: SchemaRevision | null } | null,
   current: CurrentSchema,
@@ -339,47 +346,24 @@ function compare(
 }
 
 /**
- * Compute the live ChangeSet against the captured baseline. Without one (no bundle has held a
- * Schema yet) nothing is compared and `hasBaseline` is false. A current extraction that holds no
- * Schema is unread, with the extraction's reason, whether or not a baseline is held: a failed
- * extraction never reads as "no changes".
+ * The current state against the captured baseline: the Schema compared, and each anatomy file that
+ * differs, with `gitDiff`, the Schema folder's diff the caller read from git, when one is given.
+ * Without a baseline (no bundle has held a Schema yet) no file is compared and no diff is kept. A
+ * current extraction that holds no Schema is unread, with the extraction's reason, whether or not
+ * a baseline is held: a failed extraction never reads as "no changes".
  */
 export function computeChanges(
   root: string,
   current: CurrentSchema,
   currentFiles: Record<string, string>,
-  opts: { git: { hasGit: boolean; diffText?: string } },
+  gitDiff: string | null = null,
 ): ChangeSet {
-  const { hasGit } = opts.git
-  const source: ChangeSet['source'] = hasGit ? 'git' : 'baseline'
   const baseline = loadBaseline(root)
-  const currentRevision =
-    current.state === 'read' && current.revision ? { currentRevision: current.revision } : {}
   const schema = compare(baseline, current)
-
-  if (!baseline) {
-    return {
-      source,
-      hasGit,
-      hasBaseline: false,
-      schema,
-      fileChanges: [],
-      ...currentRevision,
-    }
-  }
-
-  const fileChanges = diffFiles(baseline.files, currentFiles)
-  const schemaDiffText = hasGit ? opts.git.diffText : schemaComparisonText(schema)
-
+  if (!baseline) return { schema, fileChanges: [] }
   return {
-    source,
-    hasGit,
-    hasBaseline: true,
     schema,
-    fileChanges,
-    schemaDiffText,
-    ...(baseline.revision ? { baselineRevision: baseline.revision } : {}),
-    ...currentRevision,
-    baselineCapturedAt: baseline.capturedAt,
+    fileChanges: diffFiles(baseline.files, currentFiles),
+    ...(gitDiff === null ? {} : { gitDiff }),
   }
 }

@@ -7,7 +7,6 @@
  */
 
 import type { DependencyState } from './dependencies'
-import type { SchemaRevision } from './schema'
 
 import { PUBLISHED_DOMAIN_PREFIX, publicationOf, type PublicationAddress } from './versions'
 
@@ -121,75 +120,6 @@ export interface MergeResult {
   unknownIds: string[]
   schemaMismatch: boolean
   pastedSchemaVersion?: string
-}
-
-export type SchemaChangeKind =
-  | 'schema-metadata-changed'
-  | 'import-added'
-  | 'import-removed'
-  | 'import-changed'
-  | 'class-added'
-  | 'class-removed'
-  | 'class-contract-changed'
-  | 'edge-added'
-  | 'edge-removed'
-  | 'edge-contract-changed'
-  | 'definition-metadata-changed'
-  | 'prop-added'
-  | 'prop-removed'
-  | 'prop-type-changed'
-  | 'prop-schema-changed'
-  | 'prop-required-changed'
-  | 'method-added'
-  | 'method-removed'
-  | 'method-signature-changed'
-  | 'method-metadata-changed'
-  | 'function-added'
-  | 'function-removed'
-  | 'function-signature-changed'
-  | 'function-metadata-changed'
-  | 'view-added'
-  | 'view-removed'
-  | 'view-metadata-changed'
-  | 'policy-added'
-  | 'policy-removed'
-  | 'policy-changed'
-  | 'dependency-added'
-  | 'dependency-removed'
-  | 'dependency-changed'
-  | 'core-changed'
-
-export interface SchemaChange {
-  kind: SchemaChangeKind
-  target: string
-  detail?: string
-}
-
-export interface FileChange {
-  file: string
-  status: 'added' | 'modified' | 'removed'
-}
-
-/**
- * The current Schema beside the baseline's, as the Studio observes its structure; never a Runtime
- * migration verdict. An extraction that holds no Schema compares nothing: it is unread, and says
- * why, instead of reading as unchanged.
- */
-export type SchemaComparison =
-  | { state: 'unchanged' }
-  | { state: 'changed'; changes: SchemaChange[] }
-  | { state: 'unread'; reason: string }
-
-export interface ChangeSet {
-  source: 'baseline' | 'git'
-  hasGit: boolean
-  hasBaseline: boolean
-  schema: SchemaComparison
-  fileChanges: FileChange[]
-  schemaDiffText?: string
-  baselineRevision?: SchemaRevision
-  currentRevision?: SchemaRevision
-  baselineCapturedAt?: string
 }
 
 export interface ContextItem {
