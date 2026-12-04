@@ -1,6 +1,6 @@
 /**
- * Folders as the machine's own tools know them: the ones the Studio read lately, the system's
- * dialog that chooses one, and the file manager that shows one.
+ * Folders as the machine's own tools know them: the one the Studio reads, the ones it read lately,
+ * the system's dialog that chooses one, and the file manager that shows one.
  *
  * The recent folders are the machine's, kept in the Studio's home; a folder that is gone is not
  * listed. The dialog and the file manager open on the machine the server runs on, so they are
@@ -10,17 +10,28 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
-import type { FolderPick, RecentFolder } from '../../shared/contracts/repository'
+import type { FolderPick, ProjectFolder } from '../../shared/contracts/repository'
 
 import { asJsonArray, asJsonRecord, asString, parseJson } from '../json'
 import { captureProcess } from '../process'
 import { studioHome } from '../state/home'
-import { displayPath } from './repository'
 
 /** How many folders the list keeps. */
 const RECENT_KEPT = 12
 /** How long the system's dialog may stay open before the Studio stops waiting for it. */
 const PICK_TIMEOUT_MS = 10 * 60_000
+
+/** A folder as a reader writes it: `~` for their home folder. */
+export function displayPath(path: string, home = homedir()): string {
+  if (home === '' || home === '/') return path
+  if (path === home) return '~'
+  return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
+}
+
+/** A folder by its path, as the page shows it. */
+export function folderOf(root: string): ProjectFolder {
+  return { root, display: displayPath(root), name: basename(root) || root }
+}
 
 const recentFile = () => join(studioHome(), 'recent-folders.json')
 
@@ -52,10 +63,10 @@ export function rememberFolder(root: string): void {
 }
 
 /** The folders read lately that still exist, the latest first, without the one being read. */
-export function recentFolders(current: string): RecentFolder[] {
+export function recentFolders(current: string): ProjectFolder[] {
   return storedFolders()
     .filter((folder) => folder !== current && isFolder(folder))
-    .map((root) => ({ root, display: displayPath(root), name: basename(root) || root }))
+    .map(folderOf)
 }
 
 function isFolder(path: string): boolean {

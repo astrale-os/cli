@@ -7,15 +7,14 @@ import { PROJECT_MAP_ID } from '@shared/contracts/project'
 import { ArrowRight, Layers, Plus, Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { useRepository } from '@/lib/hooks'
+import { useFolder } from '@/lib/hooks'
 
 import type { SceneBadge } from '../scene/types'
 import type { DomainFacts, Fact } from './facts'
 
 import { DetailsFold } from '../dependencies/parts'
 import { Empty, Fold, Page, Section } from '../inspector/parts'
-import { RepositoryFacts } from '../repository/repository-facts'
-import { repositoryName } from '../repository/words'
+import { FolderFacts } from '../repository/repository-facts'
 import { AsksSection } from './asks'
 import { draftBadge, draftOf } from './draft'
 import { domainOfOrigin, originOf, valueOf } from './facts'
@@ -45,17 +44,13 @@ export function ProjectPage({
   onReadAgain: (domainIds: readonly string[]) => Promise<unknown>
   onNewDomain: () => void
 }) {
-  const { data: repository } = useRepository()
+  const { data: folder } = useFolder()
   // a cause outside every Domain is the Project's to say; a Domain's own state is its card's
   const asks = asksOf(domains).filter((ask) => ask.key.startsWith('session:'))
   const undrawn = domains.slice(MAP_DOMAIN_BUDGET)
   return (
     <Page domainId={PROJECT_MAP_ID} data-project-page="project">
-      <PageHeader
-        kicker="Project"
-        icon={<Layers />}
-        name={repository ? repositoryName(repository) : 'Project'}
-      >
+      <PageHeader kicker="Project" icon={<Layers />} name={folder?.name ?? 'Project'}>
         <Button size="sm" variant="outline" onClick={onNewDomain} data-action="new-domain">
           <Plus />
           New Domain
@@ -71,9 +66,9 @@ export function ProjectPage({
       )}
       {asks.length > 0 && <AsksSection asks={asks} onSelect={onSelect} onReadAgain={onReadAgain} />}
 
-      {repository && (
+      {folder && (
         <Section label="Folder" kind={WORKSPACE_SECTIONS.folder} data-project-section="folder">
-          <RepositoryFacts repository={repository} />
+          <FolderFacts folder={folder} />
         </Section>
       )}
 

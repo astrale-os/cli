@@ -33,13 +33,7 @@ import type {
   ThreadEntry,
   ProjectUiState,
 } from '@shared/contracts/project'
-import type {
-  FolderPick,
-  RecentFolder,
-  RepositoryInit,
-  ProjectOpen,
-  WorkspaceRepository,
-} from '@shared/contracts/repository'
+import type { FolderPick, ProjectFolder, ProjectOpen } from '@shared/contracts/repository'
 import type {
   IntrospectionStatus,
   StudioSettings,
@@ -202,14 +196,12 @@ export const api = {
       '/api/project/create',
       { name },
     ),
-  /** The Project's folder and the git repository it stands in. */
-  repository: () => get<WorkspaceRepository>('/api/project/repository'),
-  /** Makes the Project's folder a repository; refused where one already holds it. */
-  initRepository: () => post<RepositoryInit>('/api/project/repository', { action: 'init' }),
+  /** The Project's folder. */
+  folder: () => get<ProjectFolder>('/api/project/folder'),
   /** This launch: its contract, and the Project open now, if any. */
   launch: () => get<LaunchState>('/api/launch'),
   /** The folders the Studio read lately on this machine, without the one being read. */
-  recentFolders: () => get<RecentFolder[]>('/api/project/recent'),
+  recentFolders: () => get<ProjectFolder[]>('/api/project/recent'),
   /** Opens the system's folder dialog on the Studio's machine; answers once the reader chose. */
   pickFolder: () => post<FolderPick>('/api/project/pick', {}),
   /** Shows the folder being read in the system's file manager. */
@@ -470,7 +462,7 @@ export const qk = {
   launch: ['launch'] as const,
   projectDomains: ['project-domains'] as const,
   installs: ['installs'] as const,
-  repository: ['repository'] as const,
+  folder: ['folder'] as const,
   recentFolders: ['recent-folders'] as const,
   studioRuntime: ['studio-runtime'] as const,
   projectState: ['project-state'] as const,

@@ -1,19 +1,11 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { STUDIO_CACHE_IGNORE } from '../../shared/contracts/repository'
-import { commitOf, parseStatus, readGitTree } from './git'
-import {
-  createRepositoryReader,
-  REPOSITORY_FRESH_MS,
-  displayPath,
-  initRepository,
-  parseWorktrees,
-  readRepository,
-} from './repository'
+import { displayPath } from './folders'
+import { commitOf, readGitTree } from './git'
 
 const made: string[] = []
 /** A fresh folder outside any repository, through its symlinks as git prints it. */
@@ -55,168 +47,40 @@ function repository(): string {
 }
 
 describe('the status git prints', () => {
-  test('names the branch, its commit, its upstream and how far apart they are', () => {
-    expect(
-      parseStatus(
-        [
-          '# branch.oid 4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e',
-          '# branch.head feat/changes',
-          '# branch.upstream origin/feat/changes',
-          '# branch.ab +3 -1',
-          '1 .M N... 100644 100644 100644 aaa bbb billing/package.json',
-          '? support/notes.md',
-          '',
-        ].join('\0'),
-      ),
-    ).toEqual({
-      branch: 'feat/changes',
+  /** A git that prints `lines` for any command. */
+  const printing = (lines: string[]) => async () => ({
+    exitCode: 0,
+    stdout: lines.join('\0'),
+    stderr: '',
+    timedOut: false,
+  })
+
+  test('names the commit, and every change from it', async () => {
+    const tree = await readGitTree(
+      '/shop',
+      printing([
+        '# branch.oid 4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e',
+        '# branch.head feat/changes',
+        '# branch.upstream origin/feat/changes',
+        '# branch.ab +3 -1',
+        '1 .M N... 100644 100644 100644 aaa bbb billing/package.json',
+        '? support/notes.md',
+        '',
+      ]),
+    )
+    expect(tree).toEqual({
+      top: '/shop',
       head: '4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e',
-      upstream: { name: 'origin/feat/changes', ahead: 3, behind: 1 },
       changes: [['billing/package.json'], ['support/notes.md']],
     })
   })
 
-  test('a detached HEAD has no branch; a repository with no commit, no HEAD', () => {
-    expect(parseStatus('# branch.oid (initial)\0# branch.head main\0')).toEqual({
-      branch: 'main',
-      changes: [],
-    })
-    expect(
-      parseStatus(
-        '# branch.oid 4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e\0# branch.head (detached)\0',
-      ),
-    ).toEqual({ head: '4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e', changes: [] })
-  })
-})
-
-describe('the working trees git lists', () => {
-  test('the main one first, this one marked, a bare repository left out', () => {
-    const text = [
-      'worktree /work/shop',
-      'HEAD 4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e',
-      'branch refs/heads/main',
-      '',
-      'worktree /work/shop-agent',
-      'HEAD 57eebc50aa11bb22cc33dd44ee55ff6677889900',
-      'detached',
-      '',
-    ].join('\n')
-    expect(parseWorktrees(text, '/work/shop-agent')).toEqual([
-      {
-        path: '/work/shop',
-        branch: 'main',
-        head: '4a6fc0152b8f6f0f4b7f9a1f0c5d2e3a4b5c6d7e',
-        main: true,
-        current: false,
-      },
-      {
-        path: '/work/shop-agent',
-        head: '57eebc50aa11bb22cc33dd44ee55ff6677889900',
-        main: false,
-        current: true,
-      },
-    ])
-    expect(parseWorktrees('worktree /srv/shop.git\nbare\n', '/srv/shop.git')).toEqual([])
-  })
-})
-
-describe('a folder read', () => {
-  test('outside any repository it says so, and can become one', async () => {
-    const root = folder()
-    expect(await readRepository(root)).toEqual({
-      root,
-      display: displayPath(root),
-      git: null,
-      absent: 'not-a-repository',
-    })
-  })
-
-  test('the top of a repository: its branch, its commit, what differs, its one working tree', async () => {
-    const root = repository()
-    const head = git(root, 'rev-parse', 'HEAD')
-    expect(await readRepository(root)).toEqual({
-      root,
-      display: displayPath(root),
-      git: {
-        top: root,
-        within: '',
-        branch: 'main',
-        head,
-        changed: 0,
-        worktrees: [{ path: root, branch: 'main', head, main: true, current: true }],
-      },
-    })
-    writeFileSync(join(root, 'billing', 'notes.md'), 'draft\n')
-    writeFileSync(join(root, 'billing', 'package.json'), '{"name":"billing","version":"0.2.0"}\n')
-    expect((await readRepository(root)).git?.changed).toBe(2)
-  })
-
-  test('a folder inside a repository counts what differs under it alone', async () => {
-    const root = repository()
-    writeFileSync(join(root, 'billing', 'notes.md'), 'draft\n')
-    const inside = await readRepository(join(root, 'support'))
-    expect(inside.git).toMatchObject({ top: root, within: 'support', changed: 0 })
-    expect((await readRepository(join(root, 'billing'))).git?.changed).toBe(1)
-  })
-
-  test('a linked worktree reads as itself, beside the main working tree', async () => {
-    const root = repository()
-    const linked = `${folder()}/agent`
-    git(root, 'worktree', 'add', '-b', 'agent/task', linked)
-    const read = await readRepository(linked)
-    expect(read.git).toMatchObject({ top: linked, within: '', branch: 'agent/task' })
-    expect(
-      read.git?.worktrees.map((tree) => [tree.path, tree.branch, tree.main, tree.current]),
-    ).toEqual([
-      [root, 'main', true, false],
-      [linked, 'agent/task', false, true],
-    ])
-  })
-
-  test('against its upstream: commits ahead and behind', async () => {
-    const origin = repository()
-    const root = `${folder()}/clone`
-    git(folder(), 'clone', origin, root)
-    writeFileSync(join(root, 'billing', 'a.md'), 'a\n')
-    git(root, 'add', '.')
-    git(root, 'commit', '-m', 'ahead')
-    expect((await readRepository(root)).git?.upstream).toEqual({
-      name: 'origin/main',
-      ahead: 1,
-      behind: 0,
-    })
-  })
-})
-
-describe('initializing a repository', () => {
-  test('makes the folder one, ignores the Studio’s cache, and commits nothing', async () => {
-    const root = folder()
-    writeFileSync(join(root, '.gitignore'), 'node_modules')
-    const result = await initRepository(root)
-    expect(result).toMatchObject({ ok: true, ignored: true })
-    if (!result.ok) throw new Error(result.error)
-    expect(result.repository.git).toMatchObject({ top: root, within: '' })
-    expect(result.repository.git?.head).toBeUndefined()
-    // what was there is kept, the line added on a line of its own
-    expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe(
-      `node_modules\n${STUDIO_CACHE_IGNORE}\n`,
+  test('a repository with no commit has no HEAD', async () => {
+    const tree = await readGitTree(
+      '/shop',
+      printing(['# branch.oid (initial)', '# branch.head main', '']),
     )
-    expect(git(root, 'status', '--porcelain')).toContain('.gitignore')
-  })
-
-  test('writes the line once', async () => {
-    const root = folder()
-    writeFileSync(join(root, '.gitignore'), `${STUDIO_CACHE_IGNORE}\n`)
-    expect(await initRepository(root)).toMatchObject({ ok: true, ignored: false })
-    expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe(`${STUDIO_CACHE_IGNORE}\n`)
-  })
-
-  test('is refused where a repository already holds the folder', async () => {
-    const root = repository()
-    expect(await initRepository(join(root, 'billing'))).toEqual({
-      ok: false,
-      error: `This folder is already in the repository at ${root}.`,
-    })
+    expect(tree).toEqual({ top: '/shop', head: null, changes: [] })
   })
 })
 
@@ -250,121 +114,6 @@ describe('a working tree, read with one git status', () => {
 
   test('where git answers nothing, there is no tree', async () => {
     expect(await readGitTree(folder())).toBeNull()
-  })
-})
-
-describe('the repository as the page reads it', () => {
-  /** A reader over a folder whose answer the test sets, with each read held until released. */
-  function reading() {
-    let clock = 0
-    let says = 'clean'
-    const release: (() => void)[] = []
-    const state = { reads: 0, announced: 0 }
-    const reader = createRepositoryReader({
-      read: async (root) => {
-        state.reads += 1
-        const answer = { root, display: says, git: null }
-        await new Promise<void>((resolve) => release.push(resolve))
-        return answer
-      },
-      announce: () => (state.announced += 1),
-      now: () => clock,
-    })
-    const settle = async () => {
-      while (release.length) {
-        for (const go of release.splice(0)) go()
-        await new Promise((resolve) => setTimeout(resolve, 0))
-      }
-    }
-    return {
-      reader,
-      state,
-      settle,
-      release,
-      later: (ms: number) => (clock += ms),
-      write: (text: string) => (says = text),
-    }
-  }
-
-  test('what was read answers at once; once stale, it is read again behind it and the change announced', async () => {
-    const { reader, state, settle, later, write } = reading()
-    const first = reader.read('/shop')
-    await settle()
-    expect((await first).display).toBe('clean')
-
-    write('edited')
-    expect((await reader.read('/shop')).display).toBe('clean')
-    expect(state.reads).toBe(1)
-    later(REPOSITORY_FRESH_MS)
-    expect((await reader.read('/shop')).display).toBe('clean')
-    await settle()
-    expect(state).toEqual({ reads: 2, announced: 1 })
-    expect((await reader.read('/shop')).display).toBe('edited')
-
-    // a read that finds nothing new announces nothing
-    later(REPOSITORY_FRESH_MS)
-    await reader.read('/shop')
-    await settle()
-    expect(state).toEqual({ reads: 3, announced: 1 })
-
-    // another folder is never answered with what this one said
-    const other = reader.read('/desk')
-    await settle()
-    expect((await other).root).toBe('/desk')
-  })
-
-  test('changed files are read again, and a reader waits for that read; a burst costs two reads', async () => {
-    const { reader, state, settle, later, write } = reading()
-    // nothing is read for a page that never asked
-    reader.changed()
-    expect(state.reads).toBe(0)
-    const first = reader.read('/shop')
-    await settle()
-    await first
-
-    write('edited')
-    reader.changed()
-    const once = reader.read('/shop')
-    write('edited twice')
-    reader.changed()
-    reader.changed()
-    const twice = reader.read('/shop')
-    expect(state.reads).toBe(2)
-    await settle()
-    // the last read begun after every change
-    expect(state.reads).toBe(3)
-    expect((await once).display).toBe('edited')
-    expect((await twice).display).toBe('edited twice')
-    expect((await reader.read('/shop')).display).toBe('edited twice')
-    expect(state.announced).toBe(2)
-
-    // once that read has landed, what is held answers again, and is read again once stale
-    write('committed')
-    later(REPOSITORY_FRESH_MS)
-    await reader.read('/shop')
-    await settle()
-    expect((await reader.read('/shop')).display).toBe('committed')
-  })
-
-  test('another folder opened while the one left is read again: its readers never have the old answer', async () => {
-    const { reader, state, settle, release } = reading()
-    const first = reader.read('/shop')
-    await settle()
-    await first
-
-    // opening another folder changes files: the folder left is read again, and held there
-    reader.changed()
-    const [left, opened] = [release.shift()!, reader.read('/desk')]
-    await settle()
-    expect((await opened).root).toBe('/desk')
-    // a reader of the new folder, the old one's read still under way
-    expect((await reader.read('/desk')).root).toBe('/desk')
-
-    // that read lands late: it holds nothing, and the new folder answers at once
-    left()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect((await reader.read('/desk')).root).toBe('/desk')
-    expect(state.reads).toBe(3)
   })
 })
 

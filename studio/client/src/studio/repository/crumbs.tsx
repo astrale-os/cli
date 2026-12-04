@@ -1,11 +1,10 @@
 /**
  * The header's first two elements, one meaning each. Home: the Project overview, under the
- * Astrale symbol. The folder crumb: which repository is read, quiet, since it rarely changes;
- * opened, a menu: the folder with copy and reveal, Open Folder…, the folders read lately. What is
- * checked out there is the Project page's to say (`RepositoryFacts`).
+ * Astrale symbol. The folder crumb: which Project's folder is read, quiet, since it rarely
+ * changes; opened, a menu: the folder with copy and reveal, Open Folder…, the folders read lately.
  */
 
-import type { WorkspaceRepository } from '@shared/contracts/repository'
+import type { ProjectFolder } from '@shared/contracts/repository'
 
 import { AstraleMark } from '@astrale-os/ui/brand'
 import { ChevronsUpDown } from 'lucide-react'
@@ -15,7 +14,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils'
 
 import { FolderMenu } from './folder-menu'
-import { repositoryName } from './words'
 
 const TRIGGER =
   'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-[13px] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
@@ -88,18 +86,18 @@ function Crumb({
   )
 }
 
-/** Which repository, or folder, is read. */
+/** Which folder is read: the Project, by its folder's name. */
 export function FolderCrumb({
-  repository,
+  folder,
   home,
   className,
 }: {
-  repository: WorkspaceRepository
+  folder: ProjectFolder
   /** every Project is on screen, not this one */
   home: boolean
   className?: string | undefined
 }) {
-  const name = home ? 'Projects' : repositoryName(repository)
+  const name = home ? 'Projects' : folder.name
   return (
     <Crumb
       testId="folder"
@@ -111,7 +109,7 @@ export function FolderCrumb({
         className,
       )}
       menu
-      content={(close) => <FolderMenu repository={repository} onClose={close} />}
+      content={(close) => <FolderMenu folder={folder} onClose={close} />}
     >
       <span data-folder-name="" className="max-w-40 truncate">
         {name}

@@ -6,6 +6,7 @@
  * with: the folders opened lately, and Open Folder…. Opening one starts the page again from it.
  */
 
+import type { ProjectFolder } from '@shared/contracts/repository'
 import type { StudioEvent } from '@shared/contracts/runtime'
 
 import { useQuery } from '@tanstack/react-query'
@@ -17,14 +18,13 @@ import { Surface } from '@/components/studio-kit'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { api, qk } from '@/lib/api'
-import { useRepository } from '@/lib/hooks'
+import { useFolder } from '@/lib/hooks'
 import { useOnScreen } from '@/lib/notices'
 import { startAgainAtProject } from '@/lib/reopen'
 import { useEventStream } from '@/lib/sse'
 
 import { DomainIcon } from '../domain-icon'
 import { PathField, useChooseFolder } from '../repository/repository-facts'
-import { repositoryName } from '../repository/words'
 import { candidatesOf } from './draft'
 import { domainIconsOf, originOf } from './facts'
 import { StateWord } from './parts'
@@ -51,9 +51,9 @@ interface Current {
 
 /** The Projects home of a Studio with a Project open. */
 export function ProjectsHome() {
-  const { data: repository } = useRepository()
+  const { data: folder } = useFolder()
   useOnScreen({ level: 'project' })
-  return repository ? <OpenHome key={repository.root} repository={repository} /> : null
+  return folder ? <OpenHome key={folder.root} folder={folder} /> : null
 }
 
 /**
@@ -91,19 +91,13 @@ export function NoProjectHome() {
   )
 }
 
-function OpenHome({
-  repository,
-}: {
-  repository: NonNullable<ReturnType<typeof useRepository>['data']>
-}) {
+function OpenHome({ folder }: { folder: ProjectFolder }) {
   const { domains } = useProjectFacts()
   const icons = useMemo(() => domainIconsOf(domains), [domains])
   return (
     <Projects
       current={{
-        root: repository.root,
-        name: repositoryName(repository),
-        display: repository.display,
+        ...folder,
         domains: domains.map(originOf),
         toPublish: candidatesOf(domains).length,
         icons,

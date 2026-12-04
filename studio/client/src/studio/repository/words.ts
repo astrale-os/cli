@@ -1,66 +1,17 @@
 /**
- * The Project's folder and its repository, in the words the header's folder crumb and the
- * Project page read: what branch, how far from its upstream, what differs from `HEAD`, which
- * other working trees exist. Pure: every function takes what the server read and returns words.
+ * The Project's folder in the words the header's folder crumb and the Project page read. Pure:
+ * every function takes what the server read and returns words.
  */
 
-import type { RepositoryState, WorkspaceRepository, Worktree } from '@shared/contracts/repository'
-
-const counted = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`
-
-/** A commit as a reader tells it apart: its first seven characters. */
-export const shortCommit = (commit: string) => commit.slice(0, 7)
-
-/** A folder's own name: the last part of its path. */
-export function folderName(path: string): string {
-  const parts = path.split(/[\\/]/).filter(Boolean)
-  return parts.at(-1) ?? path
-}
-
-/** What is checked out: the branch, a commit `HEAD` is detached at, or a branch with no commit yet. */
-export function checkedOut(state: Pick<RepositoryState, 'branch' | 'head'>): string {
-  if (state.branch !== undefined) return state.branch
-  return state.head === undefined ? 'no commit yet' : `detached at ${shortCommit(state.head)}`
-}
+import type { ProjectFolder } from '@shared/contracts/repository'
 
 /**
  * The browser tab's title: what is read, then the Project. `issues.astrale.ai — shop`; at the
  * Project level, `shop`.
  */
-export function tabTitle(repository: WorkspaceRepository | undefined, reading?: string): string {
-  if (repository === undefined) return reading ?? 'Domain Studio'
-  const name = repositoryName(repository)
-  return reading === undefined ? name : `${reading} — ${name}`
-}
-
-/** `clean`, `1 uncommitted file`, `12 uncommitted files`. */
-export function changedWords(changed: number): string {
-  return changed === 0 ? 'clean' : `${counted(changed, 'uncommitted file')}`
-}
-
-/** Where the branch stands against the one it tracks, for a reader who cannot see the arrows. */
-export function upstreamWords(state: Pick<RepositoryState, 'upstream'>): string | undefined {
-  const { upstream } = state
-  if (upstream === undefined) return undefined
-  if (upstream.ahead === 0 && upstream.behind === 0) return `level with ${upstream.name}`
-  const parts = [
-    ...(upstream.ahead > 0 ? [`${counted(upstream.ahead, 'commit')} ahead of`] : []),
-    ...(upstream.behind > 0 ? [`${counted(upstream.behind, 'commit')} behind`] : []),
-  ]
-  return `${parts.join(', ')} ${upstream.name}`
-}
-
-/**
- * What the folder is called: its repository's name, else its own. It is what the header's first
- * crumb reads; the branch beside it tells one working tree of the repository from another.
- */
-export function repositoryName(repository: WorkspaceRepository): string {
-  const { git } = repository
-  if (git === null) return folderName(repository.root)
-  // a linked worktree is a working tree of its repository: the main one's folder names it
-  const main = git.worktrees.find((tree) => tree.main)
-  return folderName(main?.path ?? git.top)
+export function tabTitle(folder: ProjectFolder | undefined, reading?: string): string {
+  if (folder === undefined) return reading ?? 'Domain Studio'
+  return reading === undefined ? folder.name : `${reading} — ${folder.name}`
 }
 
 /**
@@ -79,9 +30,4 @@ export function trimPath(path: string, max = 36): string {
     kept.unshift(parts[at]!)
   }
   return `${head}/${kept.join('/')}`
-}
-
-/** The folder another working tree holds for this Project: the same folder under its top. */
-export function folderIn(tree: Pick<Worktree, 'path'>, state: Pick<RepositoryState, 'within'>) {
-  return state.within === '' ? tree.path : `${tree.path}/${state.within}`
 }

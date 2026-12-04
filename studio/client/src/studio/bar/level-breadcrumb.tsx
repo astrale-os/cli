@@ -20,7 +20,7 @@ import { DomainInstalledChip } from '@/components/instance-domains'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DomainPackageUpdates } from '@/components/updates-badge'
 import { projectQueryOptions } from '@/lib/domain-queries'
-import { useRepository } from '@/lib/hooks'
+import { useFolder } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
@@ -57,12 +57,12 @@ export function LevelBreadcrumb({
   const domain = atProject ? undefined : domains.find((candidate) => candidate.id === domainId)
   // A Publication is no Domain of the Project: it has no installs, threads or updates.
   const publication = atProject || !domainId ? undefined : publicationOf(domainId)
-  const { data: repository } = useRepository()
+  const { data: folder } = useFolder()
   // the tab says what is read and in which Project: several Studios are told apart by it
   const reading = publication ? `${publication.origin} ${publication.version}` : domain?.origin
   useEffect(() => {
-    document.title = tabTitle(repository, reading)
-  }, [repository, reading])
+    document.title = tabTitle(folder, reading)
+  }, [folder, reading])
   return (
     <nav
       aria-label="Level"
@@ -77,9 +77,9 @@ export function LevelBreadcrumb({
           openProject()
         }}
       />
-      {repository && (
+      {folder && (
         <FolderCrumb
-          repository={repository}
+          folder={folder}
           home={home && atProject}
           className={atProject ? undefined : FOLDER_CRUMB[crowding]}
         />

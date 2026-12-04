@@ -16,8 +16,8 @@ import { useEventStream } from './sse'
 
 export type StudioEventEffect =
   | { type: 'invalidate-domain'; domainId: string }
-  /** a Domain's sources changed: so did what differs from HEAD */
-  | { type: 'invalidate-repository' }
+  /** the Studio may read another folder than the page last read: a reconnect */
+  | { type: 'invalidate-folder' }
   | { type: 'invalidate-project-domains' }
   | { type: 'invalidate-project' }
   | { type: 'invalidate-installs' }
@@ -51,9 +51,9 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
           type: 'invalidate-domain',
           domainId,
         })),
-        ...(event.domains.length > 0 ? [{ type: 'invalidate-repository' } as const] : []),
         // what the Project read holds may have changed while the page was not listening
         { type: 'invalidate-project' },
+        { type: 'invalidate-folder' },
         { type: 'invalidate-agent' },
         { type: 'invalidate-agent-history' },
         { type: 'invalidate-chats' },
@@ -63,8 +63,6 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
       return [{ type: 'invalidate-project-domains' }]
     case 'project':
       return [{ type: 'invalidate-project' }]
-    case 'repository':
-      return [{ type: 'invalidate-repository' }]
     case 'folder':
       return [{ type: 'reopen' }]
     case 'agent-event':
@@ -151,8 +149,8 @@ export function useStudioEventSync(): void {
           case 'invalidate-domain':
             invalidateDomain(effect.domainId)
             break
-          case 'invalidate-repository':
-            void queryClient.invalidateQueries({ queryKey: qk.repository })
+          case 'invalidate-folder':
+            void queryClient.invalidateQueries({ queryKey: qk.folder })
             break
           case 'invalidate-project':
             void queryClient.invalidateQueries({ queryKey: versionsKeys.project })
@@ -162,7 +160,6 @@ export function useStudioEventSync(): void {
             break
           case 'invalidate-project-domains':
             void queryClient.invalidateQueries({ queryKey: qk.projectDomains })
-            void queryClient.invalidateQueries({ queryKey: qk.repository })
             break
           case 'invalidate-installs':
             void queryClient.invalidateQueries({ queryKey: qk.installs })
