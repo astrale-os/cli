@@ -647,7 +647,7 @@ export function QuestionBar(props: QuestionBarProps) {
             <button
               type="button"
               aria-label="Close the Query"
-              title="Back to the dataset, measured"
+              title="Back to every Class, counted"
               onClick={props.onClose}
               className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
@@ -656,7 +656,7 @@ export function QuestionBar(props: QuestionBarProps) {
           </span>
         </div>
       ) : (
-        <BarLine glyph={Ruler} title="Measured against its Schema">
+        <BarLine glyph={Ruler} title="Every Class, counted">
           {props.breaches === 0
             ? 'every end holds as many links as it declares'
             : `${props.breaches} ${props.breaches === 1 ? 'end breaks' : 'ends break'} what ${props.breaches === 1 ? 'it declares' : 'they declare'}`}

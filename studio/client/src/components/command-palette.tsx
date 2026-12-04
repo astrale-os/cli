@@ -254,7 +254,8 @@ function buildDomainIndex(domain: PaletteDomain, bundle?: StudioSchemaBundle): S
         ...base,
         name: candidate.name,
         value: `${domain.label} class ${candidate.name} ${module} ${counts}`,
-        meta: [domain.label, module === 'root' ? '' : module, counts].filter(Boolean).join(' · '),
+        // the module stays searchable; at a glance, the Domain and the counts are enough
+        meta: [domain.label, counts].filter(Boolean).join(' · '),
       }
     })
 

@@ -47,8 +47,13 @@ function HarnessPresenceRow({ presence }: { presence: HarnessPresence }) {
   // the agent CLI's own version: the build Studio pins, or what a local one reported
   const version = presence.cli?.version ?? presence.version
   const warned = presence.ok && !!presence.cli?.warning
+  // what answered is said only when it is news: a missing or warned agent; else on hover
+  const news = !presence.ok || warned
   return (
-    <div className="flex items-start gap-2.5 px-3 py-2.5">
+    <div
+      className="flex items-start gap-2.5 px-3 py-2.5"
+      title={news ? undefined : presence.message}
+    >
       <HarnessLogo
         harness={presence.id}
         className={cn(
@@ -61,7 +66,7 @@ function HarnessPresenceRow({ presence }: { presence: HarnessPresence }) {
           <span className="truncate text-[13px]">{presence.label}</span>
           <span
             className={cn(
-              'ml-auto shrink-0 font-mono text-[11px]',
+              'ml-auto shrink-0 text-[11px] tabular-nums',
               !presence.ok ? 'text-destructive' : warned ? 'text-warning' : 'text-muted-foreground',
             )}
           >
@@ -75,12 +80,14 @@ function HarnessPresenceRow({ presence }: { presence: HarnessPresence }) {
             )}
           />
         </div>
-        <p
-          className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground"
-          title={presence.message}
-        >
-          {presence.message}
-        </p>
+        {news && (
+          <p
+            className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground"
+            title={presence.message}
+          >
+            {presence.message}
+          </p>
+        )}
       </div>
     </div>
   )
@@ -112,28 +119,28 @@ export function AgentSettings({ harness }: { harness?: HarnessStatus }) {
           detected.map((presence) => <HarnessPresenceRow key={presence.id} presence={presence} />)
         )}
       </div>
-      <p
-        className={cn(
-          'mt-1.5 px-1 text-[11px] leading-snug',
-          missing ? 'text-destructive' : 'text-muted-foreground',
-        )}
-      >
-        {missing ? (
-          missing
-        ) : harness?.locked ? (
-          <span className="inline-flex items-center gap-1">
-            <Lock className="h-3 w-3 shrink-0" />
-            Locked to {harness.label} by --harness. New chats open on it.
-          </span>
-        ) : stranded ? (
-          <>
-            Your starred model is {stranded}&apos;s, and {stranded} is not installed here — new
-            chats open on {harness?.label} until it is back. The star is kept, not replaced.
-          </>
-        ) : (
-          <>New chats open on the model you starred in the composer — star another to move it.</>
-        )}
-      </p>
+      {(missing || harness?.locked || stranded) && (
+        <p
+          className={cn(
+            'mt-1.5 px-1 text-[11px] leading-snug',
+            missing ? 'text-destructive' : 'text-muted-foreground',
+          )}
+        >
+          {missing ? (
+            missing
+          ) : harness?.locked ? (
+            <span className="inline-flex items-center gap-1">
+              <Lock className="h-3 w-3 shrink-0" />
+              Locked to {harness.label} by --harness. New chats open on it.
+            </span>
+          ) : (
+            <>
+              Your starred model is {stranded}&apos;s, and {stranded} is not installed here — new
+              chats open on {harness?.label} until it is back. The star is kept, not replaced.
+            </>
+          )}
+        </p>
+      )}
     </div>
   )
 }

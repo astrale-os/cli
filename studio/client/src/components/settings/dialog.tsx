@@ -85,6 +85,15 @@ export function SettingsDialog() {
     if (detailsOpen) detailsStartRef.current?.scrollIntoView({ block: 'start' })
   }, [detailsOpen])
 
+  // The rows above Details save as they change; only the fields under it wait for Save.
+  const saved = new Map<string, unknown>(settings ? Object.entries(settings) : [])
+  const edited =
+    settings !== undefined &&
+    Object.entries(values).some(
+      ([key, value]) => typeof saved.get(key) !== 'object' && String(saved.get(key)) !== value,
+    )
+  const saving = detailsOpen || edited
+
   const save = useMutation({
     mutationFn: async (input: SettingsSaveInput) => {
       const patch = generalSettingsPatch(input.values, input.settings)
@@ -112,7 +121,9 @@ export function SettingsDialog() {
       <DialogContent className="w-[calc(100%-2rem)] max-w-xl">
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>Machine-wide — saved under ~/.astrale/studio</DialogDescription>
+          <DialogDescription className="sr-only">
+            Appearance, agents and help; advanced settings under Details.
+          </DialogDescription>
         </DialogHeader>
         <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen} className="contents">
           <div className="-mx-1 max-h-[60vh] space-y-5 overflow-y-auto px-1">
@@ -131,6 +142,9 @@ export function SettingsDialog() {
               className="overflow-hidden data-[state=open]:animate-in data-[state=closed]:hidden"
             >
               <div ref={detailsStartRef} className="space-y-5 border-t border-border/70 pt-5">
+                <p className="px-1 text-[12px] text-muted-foreground">
+                  For every Project on this machine, saved under ~/.astrale/studio.
+                </p>
                 <SettingsFields
                   values={values}
                   onChange={(key, value) => setValues((current) => ({ ...current, [key]: value }))}
@@ -172,24 +186,26 @@ export function SettingsDialog() {
                 Details
               </button>
             </CollapsibleTrigger>
-            <div className="ml-auto flex items-center gap-2">
-              <Button size="sm" variant="ghost" onClick={() => changeOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                disabled={!settings || save.isPending}
-                onClick={() =>
-                  save.mutate({
-                    settings: settings!,
-                    harness,
-                    values: { ...values },
-                  })
-                }
-              >
-                Save
-              </Button>
-            </div>
+            {saving && (
+              <div className="ml-auto flex items-center gap-2">
+                <Button size="sm" variant="ghost" onClick={() => changeOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={!settings || save.isPending}
+                  onClick={() =>
+                    save.mutate({
+                      settings: settings!,
+                      harness,
+                      values: { ...values },
+                    })
+                  }
+                >
+                  Save
+                </Button>
+              </div>
+            )}
           </div>
         </Collapsible>
       </DialogContent>
@@ -207,7 +223,7 @@ function HelpSettings() {
       <div className="divide-y rounded-lg border bg-card">
         <SettingRow
           label="Studio tour"
-          description={`${TOUR_STEPS.length} short steps through the studio and Astrale's building blocks.`}
+          description={`${TOUR_STEPS.length} short steps through the Studio and Astrale's building blocks.`}
         >
           <Button
             variant="outline"

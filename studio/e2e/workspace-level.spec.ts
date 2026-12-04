@@ -145,6 +145,13 @@ test('each Domain is drawn by its own icon, on the map and in the Index', async 
   await expect(
     indexRow(page, `domain:${FIXTURE_ID}`).locator('[data-domain-icon="none"]'),
   ).toHaveCount(1)
+  // the Domain switcher draws each Domain by the same icon, its Schema read or not
+  await page.goto(`/domain/${encodeURIComponent(FIXTURE_ID)}`)
+  await page.getByTestId('level-domain').click()
+  const choice = (name: string) =>
+    page.getByRole('menu').getByRole('menuitemradio', { name, exact: true })
+  await expect(choice('Ops').locator('[data-domain-icon="declared"]')).toHaveCount(1)
+  await expect(choice('CRM').locator('[data-domain-icon="none"]')).toHaveCount(1)
   // a read still in flight when the test ends is no failure of it
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })

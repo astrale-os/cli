@@ -26,15 +26,7 @@ import { definitionTarget } from '../../schema-studio/definitions'
 import { moduleLabel } from '../../schema-studio/modules'
 import { GLYPHS } from '../canvas/glyphs'
 import { TONE_COLOR } from '../canvas/tones'
-import {
-  nameWords,
-  pageId,
-  pagePlace,
-  pageReaches,
-  pagesOf,
-  pageTitle,
-  ROUTER_WORDS,
-} from '../lenses/pages'
+import { nameWords, pageId, pagePlace, pageReaches, pagesOf, pageTitle } from '../lenses/pages'
 import {
   classOfRead,
   openBlocker,
@@ -467,11 +459,11 @@ function Pages({ view, domainId }: { view: ViewFacts; domainId: string }) {
   const pages = countPages(read)
   return (
     <Section label="Pages" kind="views" count={pages} data-inspector-view-pages={read.router}>
-      <Meta>
-        Read from {ROUTER_WORDS[read.router]}.
-        {read.gaps.length > 0 &&
-          ` ${read.gaps.length} ${read.gaps.length === 1 ? 'route is' : 'routes are'} not read: ${read.gaps.length === 1 ? 'its path is' : 'their paths are'} computed.`}
-      </Meta>
+      {read.gaps.length > 0 && (
+        <Meta>
+          {`${read.gaps.length} ${read.gaps.length === 1 ? 'route is' : 'routes are'} not read: ${read.gaps.length === 1 ? 'its path is' : 'their paths are'} computed.`}
+        </Meta>
+      )}
       <Fold
         items={read.pages}
         limit={12}

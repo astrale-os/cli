@@ -31,7 +31,10 @@ const NOT_OWNER = 'Not owner'
 export function activeInstanceWarning(instances: readonly InstanceInfo[]): string | null {
   const current = instances.find((instance) => instance.active)
   if (!current || current.owned) return null
-  return `You are not the owner of ${current.name} in Admin (${current.reason ?? NOT_OWNER}). Its Views cannot be opened in Studio.`
+  const reason = current.reason ?? NOT_OWNER
+  return reason === NOT_OWNER
+    ? `You do not own ${current.name} in Admin: Studio cannot open its Views.`
+    : `${current.name}: ${reason}. Studio opens Views only on instances you own in Admin.`
 }
 
 /**
@@ -126,7 +129,7 @@ function InstanceTrigger({
           <TriangleAlert
             className="h-3.5 w-3.5 shrink-0 text-warning"
             role="img"
-            aria-label="You are not the owner of the active instance"
+            aria-label="You do not own the active instance"
           />
         )}
         <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

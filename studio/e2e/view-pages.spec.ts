@@ -252,12 +252,11 @@ test('a function says which pages call it; the View lists its pages; a layout wh
   await on.locator(`[data-inspector-link="${P('/invoices')}"]`).click()
   await expect(sceneBox(page, P('/invoices'))).toHaveAttribute('data-selected', 'true')
 
-  // the View's own page lists its pages, read from its router
+  // the View's own page lists its pages, read from its router, without saying how
   await indexRow(page, 'view.overview').click()
   const view = page.locator('[data-inspector-view="overview"]')
   const pages = view.locator('[data-inspector-view-pages]')
   await expect(pages).toHaveAttribute('data-inspector-view-pages', 'tanstack-file')
-  await expect(pages).toContainText('its router, a route per file')
   for (const name of ['Desk frame', 'Home', 'About', 'Invoices', 'Tickets', 'Ticket'])
     await expect(pages).toContainText(name)
 

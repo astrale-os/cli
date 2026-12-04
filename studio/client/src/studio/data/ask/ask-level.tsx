@@ -212,7 +212,7 @@ export function AskLevel({ domainId, origin, dataset, bundle }: AskLevelProps) {
     const entries: SceneEntry[] = [
       {
         id: MEASURE,
-        label: 'Measured against its Schema',
+        label: 'Every Class, counted',
         group: 'ask.data',
         tone: 'muted',
         icon: { glyph: 'measure' },
