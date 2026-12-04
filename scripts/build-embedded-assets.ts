@@ -1,9 +1,11 @@
 #!/usr/bin/env bun
 
 import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { extractionSourcesModule } from '../studio/server/introspect/extraction-digest'
 import { buildViewer } from './build-viewer'
 import {
   embeddedAssetCacheIsCurrent,
@@ -29,6 +31,7 @@ export async function buildEmbeddedAssets(
   }
 
   return withEmbeddedAssetLock(root, async () => {
+    await writeExtractionSources(root)
     const inputDigest = await embeddedAssetInputDigest(root)
     if (!options.force && (await embeddedAssetCacheIsCurrent(root, inputDigest))) {
       if (!options.quiet) console.log(`embedded assets current (${inputDigest.slice(0, 12)})`)
@@ -68,6 +71,21 @@ export async function buildEmbeddedAssets(
     await writeEmbeddedAssetCache(root, inputDigest)
     return 'built'
   })
+}
+
+/**
+ * The Studio's extraction sources, as a build carries them (`extractionSourcesModule`). Written on
+ * every run, apart from the assets' cache: a source edited since moves the digest of the next
+ * build, and rebuilds nothing else. Left alone when it already says the same.
+ */
+async function writeExtractionSources(root: string): Promise<void> {
+  const output = join(root, 'src', 'generated', 'extraction-sources.ts')
+  const text = extractionSourcesModule()
+  if ((await readFile(output, 'utf8').catch(() => '')) === text) return
+  await mkdir(dirname(output), { recursive: true })
+  const staged = `${output}.${process.pid}.next`
+  await writeFile(staged, text)
+  await rename(staged, output)
 }
 
 if (import.meta.main) await buildEmbeddedAssets({ force: process.argv.includes('--force') })
