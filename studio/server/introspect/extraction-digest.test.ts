@@ -8,6 +8,7 @@ import {
   EXTRACTION_SOURCES,
   extractionDigest,
   extractionSource,
+  extractionSourcesModule,
 } from './extraction-digest'
 
 const SERVER = join(import.meta.dir, '..')
@@ -23,6 +24,22 @@ test('every module that reads sources into the overlay is digested', () => {
     .map((name) => `introspect/source-overlay/${name}`)
   expect(readers.length).toBeGreaterThan(0)
   expect(EXTRACTION_SOURCES).toEqual(expect.arrayContaining(readers))
+})
+
+test('no module of the program imports a TypeScript source as text', () => {
+  // a bundle keeps one module per path: a source imported as text there is no longer the code
+  // the program imports from it, whichever import the bundler meets first
+  const root = join(SERVER, '../..')
+  const textImport = /\bfrom\s+['"]([^'"]+)['"]\s+with\s*\{\s*type:\s*['"]text['"]\s*\}/gu
+  const found: string[] = []
+  for (const folder of ['bin', 'src', 'studio/server', 'studio/shared', 'studio/client/src'])
+    for (const path of new Bun.Glob('**/*.{ts,tsx}').scanSync(join(root, folder)))
+      for (const [, specifier] of readFileSync(join(root, folder, path), 'utf8').matchAll(
+        textImport,
+      ))
+        if (!/\.(?:md|txt|css|html|svg|json)$/u.test(specifier!))
+          found.push(`${folder}/${path}: ${specifier}`)
+  expect(found).toEqual([])
 })
 
 test('the digest moves with a source or the runtime, and with nothing else', () => {
@@ -59,27 +76,54 @@ test("this program's digest is its own sources under its own runtime", () => {
   )
 })
 
-test('a build carries the sources it digests: built again, elsewhere, it is the same digest', async () => {
-  const out = mkdtempSync(join(tmpdir(), 'studio-extraction-build-'))
+test('the module a build carries holds each source as it is on disk', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'studio-extraction-sources-'))
   try {
+    writeFileSync(join(out, 'sources.ts'), extractionSourcesModule())
+    const { EXTRACTION_SOURCE_TEXTS } = (await import(join(out, 'sources.ts'))) as {
+      EXTRACTION_SOURCE_TEXTS: Record<string, string>
+    }
+    expect(Object.keys(EXTRACTION_SOURCE_TEXTS)).toEqual([...EXTRACTION_SOURCES])
+    for (const path of EXTRACTION_SOURCES)
+      expect(EXTRACTION_SOURCE_TEXTS[path]).toBe(readFileSync(join(SERVER, path), 'utf8'))
+  } finally {
+    rmSync(out, { recursive: true, force: true })
+  }
+})
+
+test('a build carries the sources it digests and runs them as code: built again, elsewhere, it is the same digest', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'studio-extraction-build-'))
+  const module = (path: string) => JSON.stringify(join(SERVER, path))
+  try {
+    writeFileSync(join(out, 'sources.ts'), extractionSourcesModule())
     const entry = join(out, 'entry.ts')
+    // the program imports the sources it digests as code, as the CLI does
     writeFileSync(
       entry,
-      `import { extractionDigest } from ${JSON.stringify(join(import.meta.dir, 'extraction-digest.ts'))}\nconsole.log(extractionDigest())\n`,
+      `import { firstExisting } from ${module('introspect/source-overlay/project.ts')}
+import { classRefKey } from ${module('../shared/schema/identity.ts')}
+import { carryExtractionSources, extractionDigest } from ${module('introspect/extraction-digest.ts')}
+import { EXTRACTION_SOURCE_TEXTS } from './sources.ts'
+carryExtractionSources(EXTRACTION_SOURCE_TEXTS)
+console.log(JSON.stringify({ digest: extractionDigest(), code: [typeof firstExisting, typeof classRefKey] }))
+`,
     )
-    const digests: string[] = []
+    const runs: unknown[] = []
     for (const name of ['first', 'second']) {
       const built = await Bun.build({
         entrypoints: [entry],
         outdir: join(out, name),
         target: 'bun',
       })
+      expect(built.logs.map(String)).toEqual([])
       expect(built.success).toBe(true)
       // run from a folder with no source beside it
       const run = Bun.spawnSync([process.execPath, built.outputs[0]!.path], { cwd: out })
-      digests.push(run.stdout.toString().trim())
+      expect(run.stderr.toString()).toBe('')
+      runs.push(JSON.parse(run.stdout.toString()))
     }
-    expect(digests).toEqual([extractionDigest(), extractionDigest()])
+    const expected = { digest: extractionDigest(), code: ['function', 'function'] }
+    expect(runs).toEqual([expected, expected])
   } finally {
     rmSync(out, { recursive: true, force: true })
   }

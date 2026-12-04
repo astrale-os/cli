@@ -1,76 +1,83 @@
 /**
  * What reads a Domain into a Schema bundle, as one digest: the sources of the extraction and of
- * the overlay, and the runtime that runs them. Each source is imported as text, so the digest is
- * the same whether the sources are on disk (`bun`, `astrale studio --dev`) or bundled into the
- * standalone executable. It moves only when one of them does: another build of the same sources,
- * a new desktop sidecar say, reads every bundle it has read before from the cache.
+ * the overlay, and the runtime that runs them. The digest is of each source's text, so it is the
+ * same whether the sources are on disk (`bun`, `astrale studio --dev`) or carried by a build of
+ * the CLI. It moves only when one of them does: another build of the same sources, a new desktop
+ * sidecar say, reads every bundle it has read before from the cache.
+ *
+ * A program run from source reads the sources from disk. A build has none on disk: it carries
+ * their text in a module of its own (`extractionSourcesModule`, which the embedded-assets step
+ * writes to `src/generated/extraction-sources.ts`), and its entry hands them over
+ * (`carryExtractionSources`) before anything asks for the digest. The text is never imported from
+ * the sources themselves: a bundle keeps one module per path, so a source imported as text there
+ * stops being the code the program imports from it.
  *
  * A module that reads sources into the bundle belongs here; the test holds every module of
  * `source-overlay/` to it.
  */
 import { createHash } from 'node:crypto'
-
-import * as dependenciesContract from '../../shared/contracts/dependencies' with { type: 'text' }
-import * as schemaContract from '../../shared/contracts/schema' with { type: 'text' }
-import * as schemaIdentity from '../../shared/schema/identity' with { type: 'text' }
-import * as dependencies from '../domain/dependencies' with { type: 'text' }
-import * as registry from '../domain/registry' with { type: 'text' }
-import * as baseline from '../state/baseline' with { type: 'text' }
-import * as bundle from './bundle' with { type: 'text' }
-import * as cache from './cache' with { type: 'text' }
-import * as canonicalSchema from './canonical-schema' with { type: 'text' }
-import * as dependencyFootprint from './dependency-footprint' with { type: 'text' }
-import * as extractor from './extractor' with { type: 'text' }
-import * as hash from './hash' with { type: 'text' }
-import * as island from './island' with { type: 'text' }
-import * as overlay from './overlay' with { type: 'text' }
-import * as readFailure from './read-failure' with { type: 'text' }
-import * as runtime from './runtime' with { type: 'text' }
-import * as overlayDefinitions from './source-overlay/definitions' with { type: 'text' }
-import * as overlayFlow from './source-overlay/flow' with { type: 'text' }
-import * as overlayHandlers from './source-overlay/handlers' with { type: 'text' }
-import * as overlayInputs from './source-overlay/inputs' with { type: 'text' }
-import * as overlayIntegrations from './source-overlay/integrations' with { type: 'text' }
-import * as overlayKernelCalls from './source-overlay/kernel-calls' with { type: 'text' }
-import * as overlayProject from './source-overlay/project' with { type: 'text' }
-import * as overlaySpans from './source-overlay/spans' with { type: 'text' }
-
-/** Each source, by its path from `studio/server`, as the namespace its text import gives. */
-const SOURCES: Readonly<Record<string, unknown>> = {
-  'introspect/cache.ts': cache,
-  'domain/registry.ts': registry,
-  'domain/dependencies.ts': dependencies,
-  'introspect/read-failure.ts': readFailure,
-  'introspect/bundle.ts': bundle,
-  'introspect/runtime.ts': runtime,
-  'introspect/extractor.ts': extractor,
-  'introspect/island.ts': island,
-  'introspect/canonical-schema.ts': canonicalSchema,
-  'introspect/dependency-footprint.ts': dependencyFootprint,
-  'introspect/overlay.ts': overlay,
-  'introspect/hash.ts': hash,
-  'state/baseline.ts': baseline,
-  '../shared/contracts/schema.ts': schemaContract,
-  '../shared/contracts/dependencies.ts': dependenciesContract,
-  '../shared/schema/identity.ts': schemaIdentity,
-  'introspect/source-overlay/definitions.ts': overlayDefinitions,
-  'introspect/source-overlay/flow.ts': overlayFlow,
-  'introspect/source-overlay/handlers.ts': overlayHandlers,
-  'introspect/source-overlay/inputs.ts': overlayInputs,
-  'introspect/source-overlay/integrations.ts': overlayIntegrations,
-  'introspect/source-overlay/kernel-calls.ts': overlayKernelCalls,
-  'introspect/source-overlay/project.ts': overlayProject,
-  'introspect/source-overlay/spans.ts': overlaySpans,
-}
+import { readFileSync } from 'node:fs'
 
 /** The sources digested, by their path from `studio/server`. */
-export const EXTRACTION_SOURCES: readonly string[] = Object.keys(SOURCES)
+export const EXTRACTION_SOURCES: readonly string[] = [
+  'introspect/cache.ts',
+  'domain/registry.ts',
+  'domain/dependencies.ts',
+  'introspect/read-failure.ts',
+  'introspect/bundle.ts',
+  'introspect/runtime.ts',
+  'introspect/extractor.ts',
+  'introspect/island.ts',
+  'introspect/canonical-schema.ts',
+  'introspect/dependency-footprint.ts',
+  'introspect/overlay.ts',
+  'introspect/hash.ts',
+  'state/baseline.ts',
+  '../shared/contracts/schema.ts',
+  '../shared/contracts/dependencies.ts',
+  '../shared/schema/identity.ts',
+  'introspect/source-overlay/definitions.ts',
+  'introspect/source-overlay/flow.ts',
+  'introspect/source-overlay/handlers.ts',
+  'introspect/source-overlay/inputs.ts',
+  'introspect/source-overlay/integrations.ts',
+  'introspect/source-overlay/kernel-calls.ts',
+  'introspect/source-overlay/project.ts',
+  'introspect/source-overlay/spans.ts',
+]
 
-/** The text of one digested source, as this program carries it. */
+/** The sources a build carries, once its entry handed them over. */
+let carried: Readonly<Record<string, string>> | undefined
+let own: string | undefined
+
+/** Hand over the sources a build carries: this program then reads them, and never the disk. */
+export function carryExtractionSources(sources: Readonly<Record<string, string>>): void {
+  carried = sources
+  own = undefined
+}
+
+/** The text of one digested source, as this program has it. */
 export function extractionSource(path: string): string {
-  const text = (SOURCES[path] as { default?: unknown } | undefined)?.default
-  if (typeof text !== 'string') throw new Error(`${path} is not an extraction source read as text`)
+  if (!EXTRACTION_SOURCES.includes(path)) throw new Error(`${path} is not an extraction source`)
+  if (carried === undefined) return readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+  const text = carried[path]
+  if (typeof text !== 'string') throw new Error(`this build does not carry ${path}`)
   return text
+}
+
+/** The module a build carries the sources in, each as it is on disk now. */
+export function extractionSourcesModule(): string {
+  const texts = EXTRACTION_SOURCES.map(
+    (path) =>
+      `  ${JSON.stringify(path)}: ${JSON.stringify(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'))},`,
+  )
+  return [
+    '// Generated from studio/server/introspect/extraction-digest.ts. Do not edit.',
+    'export const EXTRACTION_SOURCE_TEXTS: Readonly<Record<string, string>> = {',
+    ...texts,
+    '}',
+    '',
+  ].join('\n')
 }
 
 /** The digest of `sources` run by `runtime`. */
@@ -84,8 +91,6 @@ export function digestExtraction(
     digest.update(`${path}\0${text.length}\0${text}\0`)
   return digest.digest('hex')
 }
-
-let own: string | undefined
 
 /** This program's extraction: its sources and the runtime running it. */
 export function extractionDigest(): string {

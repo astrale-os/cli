@@ -5,6 +5,7 @@ node_modules
 dist
 dist-e2e
 src/generated/embedded-assets.ts
+src/generated/extraction-sources.ts
 .*.bun-build
 *.tsbuildinfo
 .output
