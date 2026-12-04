@@ -1,0 +1,103 @@
+import { SESSION_ROUTES } from '../shared/contracts/launch'
+import { bareOffset, drag, layoutWrite } from './arrange'
+import { launchEmbedded, type EmbeddedStudio } from './embedded'
+import { expect, FIXTURE_ID, layoutRoute, sceneBox, test } from './test'
+
+/**
+ * The Studio an app embeds (`--embedded`), in each browser engine an app runs it in: the desktop
+ * app's webview is WebKit, and the WebKit project runs this spec (playwright.config.ts).
+ *
+ * A page the app loaded reports its first screen to the app, draws its canvas, saves what the
+ * reader does and hears the events stream, and no request it makes to its own API is refused. Its
+ * writes carry the page's `Origin`, which the guard answers only when it is this Studio's: an
+ * engine that sends `Origin: null` instead (WebKit, under a document served `no-referrer`) has
+ * every write refused, though every read still answers.
+ */
+
+const ORIGIN = 'crm.studio-demo.astrale.ai'
+const comments = `/api/domain/${encodeURIComponent(FIXTURE_ID)}/comments`
+
+let studio: EmbeddedStudio
+
+test.beforeAll(async () => {
+  test.setTimeout(240_000)
+  studio = await launchEmbedded()
+})
+
+test.afterAll(async () => {
+  await studio?.stop()
+})
+
+test('a page an app loads says its first screen, draws, saves, and hears the events stream', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  const refused: string[] = []
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  page.on('response', (response) => {
+    const path = new URL(response.url()).pathname
+    if (path.startsWith('/api/') && response.status() >= 400)
+      refused.push(`${response.request().method()} ${path}: ${response.status()}`)
+  })
+  const answerTo = (path: string) =>
+    page.waitForResponse((response) => new URL(response.url()).pathname === path)
+  const stream = answerTo('/api/events')
+  const committed = answerTo(SESSION_ROUTES.committed)
+  let comment: string | undefined
+  const since = studio.heardSoFar()
+  try {
+    await studio.load(page)
+
+    // its first screen is in the document, and the app hears it on the launch's channel
+    await expect(page.locator('html')).toHaveAttribute('data-studio-committed', 'true')
+    const told = await committed
+    const why = told.status() === 204 ? '' : await told.text().catch(() => '')
+    expect(told.status(), `POST ${SESSION_ROUTES.committed} ${why}`).toBe(204)
+    await studio.heard('committed', since)
+
+    // the canvas draws the Domain's Schema, and the app hears it painted
+    await expect(page.getByTestId('schema-level')).toBeVisible()
+    const card = sceneBox(page, 'class.Team')
+    await expect(card).toBeVisible({ timeout: 60_000 })
+    await studio.heard('rendered', since)
+
+    // a card dropped on the canvas is saved, and the app reads it where it was dropped
+    const { dx, dy } = await bareOffset(page, 'class.Team')
+    const saved = layoutWrite(page, 'set')
+    await drag(page, 'class.Team', dx, dy)
+    expect((await saved).status()).toBe(200)
+    const stored = (await (await studio.app(layoutRoute(FIXTURE_ID))).json()) as {
+      lenses?: Record<string, unknown>
+    }
+    expect(Object.keys(stored.lenses ?? {})).toContain('structure')
+
+    // the events stream is open, and what the app writes reaches the page without a reload
+    expect((await stream).status()).toBe(200)
+    const created = await studio.app(comments, {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'create',
+        anchors: [ORIGIN],
+        anchorRefs: [{ ref: `domain.${ORIGIN}`, kind: 'section' }],
+        text: 'written by the app',
+      }),
+    })
+    expect(created.ok).toBe(true)
+    comment = ((await created.json()) as { id: string }).id
+    await expect(page.getByRole('button', { name: `Comments on domain.${ORIGIN}` })).toBeVisible()
+
+    expect(refused).toEqual([])
+    expect(pageErrors).toEqual([])
+  } finally {
+    if (comment)
+      await studio.app(comments, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'delete', id: comment }),
+      })
+    await studio.app(layoutRoute(FIXTURE_ID), {
+      method: 'POST',
+      body: JSON.stringify({ action: 'reset' }),
+    })
+  }
+})

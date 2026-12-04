@@ -130,8 +130,8 @@ jobs:
           NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
           NPM_CONFIG_USERCONFIG: /dev/null
         run: STANDALONE=true pnpm install --frozen-lockfile
-      - name: Install Chromium
-        run: pnpm --dir studio exec playwright install --with-deps chromium
+      - name: Install Chromium and WebKit
+        run: pnpm --dir studio exec playwright install --with-deps chromium webkit
       # The viewer suite drives the real CLI session server, so this job builds
       # the CLI's generated assets exactly as the test job does.
       - name: Generate embedded assets

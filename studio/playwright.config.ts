@@ -28,6 +28,15 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      // The desktop app's webview is WebKit, which differs from Chromium where the Studio leans on
+      // the platform: the `Origin` a write carries, streamed fetches, the frames of a canvas. A
+      // subset proves each on WebKit: the embedded page (a write, the events stream, the first
+      // screen's reports), the canvas, and a hidden window's first screen.
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+      testMatch: ['embedded.spec.ts', 'studio.smoke.spec.ts', 'first-screen.spec.ts'],
+    },
   ],
   webServer: {
     command: 'bun e2e/server.ts',
