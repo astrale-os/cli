@@ -65,7 +65,7 @@ interface Wanted {
   source(): Promise<Remote<CompareTarget['source']>>
 }
 
-export type VerdictTarget = { origin: string; version: string } | { origin: string; local: true }
+type VerdictTarget = { origin: string; version: string } | { origin: string; local: true }
 
 export interface CompatibilityJudge {
   verdict(handle: DomainHandle, target: VerdictTarget): Promise<Remote<CompatibilityVerdict>>

@@ -24,7 +24,7 @@ const ISLAND_TIMEOUT_MS = REGISTRY_STEP_LIMITS_MS.judgement
 /** Studio's own checkout, used only when no workspace Domain has an installed SDK. */
 const STUDIO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 
-export interface DecodingProject {
+interface DecodingProject {
   root: string
   /** the installed SDK's version */
   sdk: string
@@ -70,7 +70,7 @@ function newestFirst(left: string, right: string): number {
 }
 
 /** A Schema projected: its render IR, and the admitted root and closure it is projected from. */
-export interface ProjectedSchema {
+interface ProjectedSchema {
   ir: SchemaIR
   root: Record<string, unknown>
   closure: unknown[]

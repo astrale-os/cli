@@ -20,7 +20,7 @@ export interface FactKind<V> {
   readonly bound: number
 }
 
-export interface FactCache<V> {
+interface FactCache<V> {
   read(key: string, options?: { fresh?: boolean }): Promise<V>
   /** Drop what is held of `key`, or of every key; a read under way then lands nowhere. */
   forget(key?: string): void

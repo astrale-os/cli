@@ -106,7 +106,6 @@ export const KERNEL_DOMAIN: DomainSummary = {
   path: '',
   schemaDir: '',
   dependencies: null,
-  hasGit: false,
   configFile: '',
 }
 
@@ -120,7 +119,6 @@ export function publicationSummary(domainId: string): DomainSummary | undefined 
     path: '',
     schemaDir: '',
     dependencies: null,
-    hasGit: false,
     configFile: '',
   }
 }

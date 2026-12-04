@@ -243,7 +243,6 @@ export interface DomainSummary {
    * disk to install: the Kernel, a Publication.
    */
   dependencies: DependencyState | null
-  hasGit: boolean
   configFile: string
 }
 
@@ -278,7 +277,7 @@ export const WORKSPACE_UI_LIMITS = {
 export interface WorkspaceUiState {
   version: 1
   /**
-   * The Workspace this state is of, as the server answers it. A page sends it back with what it
+   * The Project this state is of, as the server answers it. A page sends it back with what it
    * saves: one left open on a folder the Studio no longer reads writes nothing into another's.
    */
   workspace?: string
@@ -301,7 +300,7 @@ export interface NodePosition {
 }
 
 /**
- * A canvas's persisted arrangement: a Domain's, the Kernel's, or the Workspace map's
+ * A canvas's persisted arrangement: a Domain's, the Kernel's, or the Project map's
  * (`WORKSPACE_MAP_ID`). This is the sole authority for its JSON shape.
  */
 export interface LayoutState {
@@ -377,9 +376,9 @@ export function isRegistryOrigin(origin: string): boolean {
 }
 
 /**
- * Studio's id for the read-only Kernel Domain. Not a workspace Domain: it has no project on
- * disk, so it never appears in `/api/workspace`. Workspace ids are `<name>-<hash>`, so this
- * one cannot collide with them.
+ * Studio's id for the read-only Kernel Domain. Not a Project Domain: it has no project on
+ * disk, so it never appears in `/api/workspace`. Project Domain ids are `<name>-<hash>`, so
+ * this one cannot collide with them.
  */
 export const KERNEL_DOMAIN_ID = '@kernel'
 
@@ -422,7 +421,7 @@ export function isReadOnlyDomainId(domainId: string): boolean {
 }
 
 /**
- * The Workspace map's id where a canvas names whose layout record it reads. The map names no
- * Domain: its record is the scanned workspace's, kept on this machine (`/api/workspace/layout`).
+ * The Project map's id where a canvas names whose layout record it reads. The map names no
+ * Domain: its record is the Project's, kept on this machine (`/api/workspace/layout`).
  */
 export const WORKSPACE_MAP_ID = '@workspace'

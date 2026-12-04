@@ -52,7 +52,7 @@ import { channelReport, noReport, type LaunchReport } from './report'
 import { sessionGate, type SessionGate } from './session'
 
 /** What a Studio is launched with. */
-export interface LaunchOptions {
+interface LaunchOptions {
   /** the Project folder, Domain folder or `astrale.config.ts` to open; null opens none */
   readonly target: string | null
   /** 0 binds any free port */
@@ -77,7 +77,7 @@ export interface LaunchOptions {
 }
 
 /** What a Studio needs from the process it runs in. Tests fake them. */
-export interface LaunchPorts {
+interface LaunchPorts {
   readonly parent: ParentLink
   /** the private channel to `astrale studio` */
   readonly report: LaunchReport

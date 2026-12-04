@@ -32,7 +32,7 @@ import type { VersionsContext } from './context'
 import type { RegistryReader } from './registry/reader'
 
 import { isRegistryOrigin } from '../../../shared/contracts/workspace'
-import { detectGit, readGitTree, type GitTree } from '../git'
+import { gitTop, readGitTree, type GitTree } from '../git'
 import { readLocal } from './local'
 import { INDEX_FRESH_MS } from './registry/reader'
 import { carriersOf, relationOf } from './relation'
@@ -41,7 +41,7 @@ import { carriersOf, relationOf } from './relation'
  * How long local facts, and the status of the repository holding them, stand before a read has
  * them read again.
  */
-export const LOCAL_FRESH_MS = 5_000
+const LOCAL_FRESH_MS = 5_000
 
 export interface ProjectReader {
   /** What is held now of every workspace Domain; whatever is missing or stale is read meanwhile. */
@@ -94,7 +94,7 @@ export function createProjectReader(
     }
     return entry
   }
-  const topOf = (handle: DomainHandle) => detectGit(handle.root).gitRoot
+  const topOf = (handle: DomainHandle) => gitTop(handle.root)
   const treeOf = (handle: DomainHandle): GitTree | null => {
     const top = topOf(handle)
     return top === undefined ? null : (trees.get(top) ?? null)

@@ -31,12 +31,13 @@ test('a static token is trimmed, and a blank one is refused', async () => {
 })
 
 test('mints once per audience and instance, coalescing concurrent callers', async () => {
-  const calls: { args: string[]; timeoutMs?: number }[] = []
+  const calls: { command: readonly string[]; timeoutMs: number }[] = []
   const broker = new HarnessTokenBroker({
-    capture: async (_bin, args, _cwd, options) => {
-      calls.push({ args, timeoutMs: options?.timeoutMs })
+    run: async (command, options) => {
+      calls.push({ command, timeoutMs: options.timeoutMs })
       await Promise.resolve()
-      return { code: 0, stdout: `${jwt(args[args.indexOf('--audience') + 1]!)}\n`, stderr: '' }
+      const audience = command[command.indexOf('--audience') + 1]!
+      return { exitCode: 0, stdout: `${jwt(audience)}\n`, stderr: '', timedOut: false }
     },
   })
   const audience = 'https://gateway.example'
@@ -48,7 +49,7 @@ test('mints once per audience and instance, coalescing concurrent callers', asyn
   expect(await acquire(broker, { mode: 'mint', instance: 'prod' })).toBe(first!)
   expect(calls).toEqual([
     {
-      args: ['token', '--audience', audience, '--ttl', '240', '--raw', '-i', 'prod'],
+      command: ['astrale', 'token', '--audience', audience, '--ttl', '240', '--raw', '-i', 'prod'],
       timeoutMs: 12_000,
     },
   ])
@@ -58,13 +59,15 @@ test('mints once per audience and instance, coalescing concurrent callers', asyn
   expect(calls).toHaveLength(3)
 })
 
-test('turns failed, blank, or wrong-audience mint output into a typed failure', async () => {
+test('turns failed, cut short, blank, or wrong-audience mint output into a typed failure', async () => {
+  const ran = { exitCode: 0, stderr: '', timedOut: false }
   for (const result of [
-    { code: 7, stdout: '', stderr: 'not signed in' },
-    { code: 0, stdout: ' ', stderr: '' },
-    { code: 0, stdout: jwt('https://other.example'), stderr: '' },
+    { ...ran, exitCode: 7, stdout: '', stderr: 'not signed in' },
+    { ...ran, stdout: jwt('https://gateway.example'), timedOut: true },
+    { ...ran, stdout: ' ' },
+    { ...ran, stdout: jwt('https://other.example') },
   ]) {
-    const broker = new HarnessTokenBroker({ capture: async () => result })
+    const broker = new HarnessTokenBroker({ run: async () => result })
     expect(await failure(acquire(broker, { mode: 'mint' }))).toBe('mint-failed')
   }
 })

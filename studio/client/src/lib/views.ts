@@ -1,6 +1,6 @@
 /**
  * views.ts - cross-reference the declared views (from anatomy) against the schema
- * (bundle.ir.views) and the client implementation (anatomy.client.routes) to produce
+ * (bundle.ir.views) and the client implementation (anatomy.routes) to produce
  * the studio's view model: each view and its drift status. Every View belongs to its
  * Domain; none is bound to a Class. Pure derivation over server-provided ground truths.
  * A bundle without code (a Publication's, or a Live one the instance gives its Schema alone for)
@@ -56,7 +56,7 @@ export function buildViewsModel(anatomy?: DomainAnatomy, bundle?: StudioSchemaBu
     return { all, orphanRoutes: [], hasDrift: false }
   }
   const views = anatomy?.views ?? []
-  const routes = anatomy?.client.routes ?? {}
+  const routes = anatomy?.routes ?? {}
 
   const all: ViewModel[] = views.map((v) => {
     // Current frontends declare their route as a verified SDK artifact rather

@@ -15,9 +15,9 @@ import { join, resolve } from 'node:path'
 
 import type { EnvFileModel, EnvName, EnvVarRow } from '../../shared/contracts/schema'
 
-import { buildEnvFields } from '../introspect/anatomy/env-fields'
-import { readConfigPreview } from '../introspect/config-preview'
+import { readConfigPreview } from './config-preview'
 import { parseDotenvPreview } from './dotenv-preview'
+import { buildEnvFields } from './fields'
 
 const ENV_NAMES: EnvName[] = ['dev', 'prod']
 export const isEnvName = (v: unknown): v is EnvName =>

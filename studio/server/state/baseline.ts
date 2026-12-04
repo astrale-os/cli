@@ -299,7 +299,7 @@ function diffFiles(prev: Record<string, string>, next: Record<string, string>): 
 }
 
 /** What the current extraction holds: its Schema and admitted revision, or why it holds none. */
-export type CurrentSchema =
+type CurrentSchema =
   | { state: 'read'; ir: SchemaIR; revision: SchemaRevision | null }
   | { state: 'unread'; reason: string }
 

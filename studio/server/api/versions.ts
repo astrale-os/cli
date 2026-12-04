@@ -1,5 +1,5 @@
 /**
- * Workspace-level routes: the Project read, the change report and compatibility of workspace
+ * Project-level routes: the Project read, the change report and compatibility of Project
  * Domains, the registry, and Publish. A remote fact answers inside the body with its own status,
  * so a route answers 200 with whatever is known; only a malformed request or a refused Publish is
  * an HTTP error. `?fresh=1` reads registry indexes again instead of the briefly kept answers.

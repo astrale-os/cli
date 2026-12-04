@@ -2,7 +2,6 @@ import { expect, test } from './test'
 
 const detailLabels = [
   'Performance',
-  'Detection',
   'Environment',
   'Model gateway',
   'Usage',

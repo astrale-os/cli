@@ -36,26 +36,21 @@ import { decodingProject, projectSchema } from '../workspace/versions/decoding'
 import { schemaOnlyAnatomy } from './anatomy'
 
 /** What the Schema does not hold yet, as the instance gives it for one installed revision. */
-export interface SchemaExtension {
+interface SchemaExtension {
   overlay: SchemaOverlay
   /** the Views with their pages and what their code reaches */
   views?: ViewInfo[]
 }
 
 /**
- * The payload Studio reads beside an installed Schema: the key it is served under in the
- * Domain's extension set, and the versions of it this Studio reads.
- */
-export const BEHAVIOR_EXTENSION = { key: 'studio.astrale.ai/behavior', accepts: '^1.0.0' } as const
-
-/**
  * Where Live finds the Schema extension of an installed Domain. None is served by an instance
  * yet: until deployments carry one, every installed Domain reads as its Schema alone (`null`).
  *
  * Once `@astrale-os/sdk/extension` ships, an implementation reads the set the instance serves
- * (`readInstalledExtensions(session.schema, origin)`), takes `BEHAVIOR_EXTENSION` from it
- * (`readExtension(set, key, { accepts })`) and decodes that payload into a `SchemaExtension`;
- * one absent or of a version this Studio does not read is `null`, the Schema alone.
+ * (`readInstalledExtensions(session.schema, origin)`), takes the payload under the key
+ * `studio.astrale.ai/behavior` in the versions this Studio reads, `^1.0.0`
+ * (`readExtension(set, key, { accepts })`), and decodes it into a `SchemaExtension`; one absent
+ * or of a version this Studio does not read is `null`, the Schema alone.
  */
 export interface SchemaExtensions {
   read(instance: string, origin: string, revision: string): Promise<SchemaExtension | null>

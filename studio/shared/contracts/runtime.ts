@@ -75,7 +75,7 @@ export type StudioEvent =
   | { type: 'workspace'; domains: string[] }
   /** The Project read holds a new answer: `GET /api/project` says what. */
   | { type: 'project' }
-  /** The Workspace's repository reads otherwise: `GET /api/workspace/repository` says how. */
+  /** The Project's repository reads otherwise: `GET /api/workspace/repository` says how. */
   | { type: 'repository' }
   /** The Studio now reads another folder: nothing a page shows belongs to it any more. */
   | { type: 'folder'; root: string }
@@ -102,8 +102,6 @@ export interface StudioSettings {
   agentAccess: AgentAccess
   /** the starred model for new chats; null ⇒ each harness uses its own default */
   agentModel: AgentModelPreference | null
-  /** folder under the domain root scanned for integrations (default 'integrations') */
-  integrationsDir: string
   /** schema/core extraction subprocess timeout in ms (default 60000) */
   introspectTimeoutMs: number
   /** how often the per-domain instance status refreshes, ms (default 30000) */

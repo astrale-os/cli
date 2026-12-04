@@ -40,7 +40,7 @@ export function isCallable(node: Node): node is Callable {
 }
 
 /** A value a language gives meaning to; `function` and `object` are the reading's own kinds. */
-export interface FlowValue {
+interface FlowValue {
   readonly kind: string
 }
 
@@ -57,7 +57,7 @@ export interface FunctionFlow<V extends FlowValue> {
 }
 
 /** An object carrying values under named properties, as a handler's context does. */
-export interface ObjectFlow<V extends FlowValue> {
+interface ObjectFlow<V extends FlowValue> {
   readonly kind: 'object'
   readonly properties: ReadonlyMap<string, Flow<V>>
 }
@@ -193,10 +193,10 @@ const TESTS_ARGUMENT = new Set([
 
 /** How far one session follows, so a helper recursing with new closures ends. */
 export const MAX_DEPTH = 32
-export const MAX_READINGS = 2000
+const MAX_READINGS = 2000
 
 /** A property access's name, or an element access's literal one; undefined when computed. */
-export function memberName(access: Node): string | undefined {
+function memberName(access: Node): string | undefined {
   if (Node.isPropertyAccessExpression(access)) return access.getName()
   if (!Node.isElementAccessExpression(access)) return undefined
   const argument = access.getArgumentExpression()

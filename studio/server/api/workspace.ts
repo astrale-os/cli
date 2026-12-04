@@ -1,4 +1,4 @@
-/** Workspace-wide routes that do not require a DomainHandle. */
+/** Project-wide routes that do not require a DomainHandle. */
 import { agentWorkspace } from '../agent/workspace'
 import { dependencyState } from '../domain/dependencies'
 import { allDomains } from '../domain/registry'
@@ -15,7 +15,6 @@ import { readWorkspaceUiState, updateWorkspaceUiState } from '../state/workspace
 import { buildCatalog } from '../workspace/catalog'
 import { createDomain } from '../workspace/create'
 import { pickFolder, recentFolders, revealFolder } from '../workspace/folders'
-import { detectGit } from '../workspace/git'
 import { installDomains, installer } from '../workspace/install'
 import { openWorkspace } from '../workspace/open'
 import { initRepository, repository } from '../workspace/repository'
@@ -52,7 +51,6 @@ export async function handleWorkspaceRoute(
       path: handle.root,
       schemaDir: handle.schemaDirName,
       dependencies: dependencyState(handle.root),
-      hasGit: detectGit(handle.root).hasGit,
       configFile: handle.configFile,
     }))
     return json(domains)
@@ -98,7 +96,7 @@ export async function handleWorkspaceRoute(
     return badRequest('GET or POST')
   }
 
-  // The Workspace map's arrangement names no Domain: like the rest of the workspace's UI state,
+  // The Project map's arrangement names no Domain: like the rest of the workspace's UI state,
   // it is kept on this machine for the scanned workspace, and written into no Domain.
   if (path === '/api/workspace/layout') {
     const body = req.method === 'POST' ? await readJsonRecord(req) : {}
@@ -136,7 +134,7 @@ export async function handleWorkspaceRoute(
       const body = await readJsonRecord(req)
       if (body.action !== 'init') return badRequest('unknown repository action')
       const result = await initRepository(workspaceRoot())
-      // every Domain's standing reads git: the Workspace is read again
+      // every Domain's standing reads git: the Project is read again
       if (result.ok) notify({ type: 'workspace', domains: allDomains().map((domain) => domain.id) })
       return json(result)
     }
@@ -179,14 +177,7 @@ export async function handleWorkspaceRoute(
     if (req.method === 'POST') {
       const body = await readJsonRecord(req)
       if (body.action !== 'update') return badRequest('unknown settings action')
-      const next = updateStudioSettings(body.settings)
-      // `integrationsDir` is read while composing every domain's anatomy, so a settings
-      // write is news to all of them — not to the one that happened to be on screen.
-      for (const handle of allDomains()) {
-        invalidate(handle.id, 'anatomy')
-        notify({ type: 'anatomy-diff', domainId: handle.id })
-      }
-      return json(next)
+      return json(updateStudioSettings(body.settings))
     }
     return badRequest('GET or POST')
   }

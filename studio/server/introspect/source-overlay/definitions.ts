@@ -64,7 +64,7 @@ import {
   valueOfIdentifier,
 } from './project'
 
-export interface DefinitionReading {
+interface DefinitionReading {
   definitions: DefinitionLink[]
   /** `nodeKey` of each `define…()(…)` call → its declared id. */
   idByDeclaration: Map<string, string>
@@ -2131,7 +2131,7 @@ function readsParameter(fn: Callable): boolean {
 }
 
 /** Reads one `defineQuery()` or `defineMutation()` call into its link; undefined for any other call. */
-export type DefinitionLinkReader = (call: CallExpression) => DefinitionLink | undefined
+type DefinitionLinkReader = (call: CallExpression) => DefinitionLink | undefined
 
 /**
  * A reader of single definitions, wherever they are written, with what each does to which

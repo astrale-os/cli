@@ -57,7 +57,7 @@ export interface IslandJudgement {
   evidence: { structure: string; meaning: string }
 }
 
-export type IslandAnswer =
+type IslandAnswer =
   | {
       ok: true
       op: 'compare'

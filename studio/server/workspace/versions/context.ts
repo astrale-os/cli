@@ -1,6 +1,6 @@
 /**
- * Everything the Workspace-level modules reach outside themselves, as one injectable value: the
- * Admin registry, the Domain's own commands and git, the versions island, the workspace's Domains
+ * Everything the Project-level modules reach outside themselves, as one injectable value: the
+ * Admin registry, the Domain's own commands and git, the versions island, the Project's Domains
  * and their bundles, the facts kept on this machine, a scratch directory, the pages listening, and
  * the clock. Routes use the default context; tests pass fakes, so no test ever starts a real
  * command or reaches the network.
@@ -26,7 +26,7 @@ import { runIsland } from './island-runner'
 import { createCliSessionRegistry } from './registry/cli-session'
 
 /** Answers one versions-island request with the SDK installed in `request.projectRoot`. */
-export type IslandRunner = (request: IslandRequest, timeoutMs: number) => Promise<unknown>
+type IslandRunner = (request: IslandRequest, timeoutMs: number) => Promise<unknown>
 
 export interface VersionsContext {
   /** The Admin registry, asked through the caller's own CLI session. */

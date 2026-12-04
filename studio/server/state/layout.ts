@@ -1,5 +1,5 @@
 /**
- * layout.ts — a canvas's persisted arrangement: a Domain's, the Kernel's or the Workspace map's.
+ * layout.ts — a canvas's persisted arrangement: a Domain's, the Kernel's or the Project map's.
  * Each Studio lens keeps its own under `lenses`, positions keyed by box id (e.g. `class.Monitor`),
  * so they survive schema changes: a removed box's position is harmless, a new box is laid out
  * automatically. Its shut modules are under `collapsed`, the folds opened by hand under `opened`,

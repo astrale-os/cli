@@ -22,14 +22,6 @@
 export const STUDIO_CONTRACT = 3
 
 /**
- * How the app hands the per-launch token: the first line it writes on the CLI's stdin, the pipe it
- * holds, ended by `\n`. Never in the environment, where a process inspector reads it for the
- * process's whole life, nor on the command line. The CLI hands it to its server on their private
- * channel; no process either of them starts receives it.
- */
-export const STUDIO_TOKEN_TRANSPORT = 'stdin' as const
-
-/**
  * Contract 1's environment variable for the token. Refused under contract 2: a launch that finds
  * it fails `STUDIO_TOKEN_MISSING`, and the variable is removed before any process is started.
  */
@@ -44,7 +36,13 @@ export const STUDIO_TOKEN_MAX_LENGTH = 512
 /** What a token may hold: printable ASCII, no space. */
 export const STUDIO_TOKEN_PATTERN = /^[\x21-\x7e]+$/
 
-/** How long the CLI waits for the token's line on stdin before it refuses the launch. */
+/**
+ * How the app hands the per-launch token: the first line it writes on the CLI's stdin, the pipe it
+ * holds, ended by `\n`. Never in the environment, where a process inspector reads it for the
+ * process's whole life, nor on the command line. The CLI hands it to its server on their private
+ * channel; no process either of them starts receives it. The CLI waits this long for that line
+ * before it refuses the launch.
+ */
 export const STUDIO_TOKEN_WAIT_MS = 10_000
 
 /**
@@ -82,8 +80,6 @@ export const STUDIO_EXIT = {
   /** stopped by SIGTERM */
   terminated: 143,
 } as const
-
-export type StudioExit = (typeof STUDIO_EXIT)[keyof typeof STUDIO_EXIT]
 
 /**
  * How long a launch may go quiet before the CLI gives it up (`STUDIO_TIMEOUT`, exit 1): `bindMs`

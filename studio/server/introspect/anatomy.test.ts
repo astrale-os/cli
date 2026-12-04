@@ -32,7 +32,7 @@ export default defineProject({ domain, environments: { development: { deployment
   return { root, schemaDirName: nested ? 'domain/schema' : 'schema' }
 }
 
-test('the overview names the Domain definition the configuration imports', () => {
-  expect(buildAnatomy(project(false)).overview.domainFile).toBe('domain.ts')
-  expect(buildAnatomy(project(true)).overview.domainFile).toBe('domain/domain.ts')
+test('the anatomy names the origin the Schema declares, its Domain at the root or nested', () => {
+  expect(buildAnatomy(project(false)).origin).toBe('example.astrale.ai')
+  expect(buildAnatomy(project(true)).origin).toBe('example.astrale.ai')
 })

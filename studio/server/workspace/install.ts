@@ -72,7 +72,7 @@ const domainsAt = (root: string): string[] =>
     .filter((handle) => dependencyState(handle.root).installRoot === root)
     .map((handle) => handle.id)
 
-export const studioInstallHooks: InstallerHooks = {
+const studioInstallHooks: InstallerHooks = {
   announce: (run) => broadcast({ type: 'install', run }),
   output: (root, lines) => broadcast({ type: 'install-output', root, lines }),
   started: (root) => {

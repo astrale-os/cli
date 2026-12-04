@@ -1,5 +1,5 @@
 /**
- * Workspace domain detection. Walks a directory tree (symlink-safe,
+ * Project Domain detection. Walks a directory tree (symlink-safe,
  * ignoring node_modules/.git/.astrale/dist/…), registering every confirmed
  * domain whose Domain definition selects an authored Schema. Also handles being pointed
  * at a single astrale.config.ts.

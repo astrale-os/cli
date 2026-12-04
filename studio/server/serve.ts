@@ -23,7 +23,7 @@ import { handleApi } from './api'
 import { refusal, type Audience } from './api/guard'
 import { sseResponse } from './api/sse'
 
-export interface StudioRoutes {
+interface StudioRoutes {
   /** who may drive the server; read per request, once the port is bound */
   readonly audience: () => Audience
   /** what a request must carry besides, when a launch token guards the Studio */
