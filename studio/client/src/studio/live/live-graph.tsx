@@ -55,6 +55,7 @@ import { IndexRail } from '../index-rail/index-rail'
 import { Page } from '../inspector/parts'
 import { projectStructure } from '../lenses/structure'
 import { arrange } from '../scene/arrange'
+import { QueryModeSlot } from './query-mode'
 import { liveSourcesOf } from './sources'
 
 const NOTHING: ReadonlySet<string> = new Set()
@@ -863,6 +864,7 @@ function GraphBar({
           )}
           {close}
         </span>
+        <QueryModeSlot />
       </div>
     )
   if (!definition)
@@ -895,6 +897,7 @@ function GraphBar({
             </span>
           ) : null}
         </span>
+        <QueryModeSlot />
       </div>
     )
   return (
@@ -926,6 +929,7 @@ function GraphBar({
         )}
         {close}
       </span>
+      <QueryModeSlot />
     </div>
   )
 }
