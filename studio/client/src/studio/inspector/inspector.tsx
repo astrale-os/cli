@@ -223,7 +223,8 @@ function headingOf(
     case 'function': {
       const fn = behavior?.kind === 'function' ? behavior : undefined
       const kind = fn?.runsAs
-      const KindGlyph = GLYPHS[kind ?? 'function']
+      // its kind's mark, the one its card and Index row wear; none where nothing tells its kind
+      const KindGlyph = kind === undefined ? undefined : GLYPHS[kind]
       const name = fn?.foreign?.name ?? target.key
       return {
         kicker: [
@@ -243,7 +244,7 @@ function headingOf(
           .filter((each) => each !== undefined)
           .join(' · '),
         name,
-        icon: <KindGlyph />,
+        icon: KindGlyph && <KindGlyph />,
         ...(fn?.description === undefined ? {} : { description: fn.description }),
         ...(fn?.source === undefined ? {} : { file: fn.source.file }),
       }

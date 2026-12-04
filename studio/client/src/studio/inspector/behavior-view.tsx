@@ -40,7 +40,7 @@ import type { ClassLink } from './structure'
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { routeWords } from '../lenses/behavior'
 import { StateChip } from '../state-chip'
-import { cantTell, noCodeState, ONLY_IN_USE } from '../states'
+import { cantTell, ONLY_IN_USE } from '../states'
 import { arrangeWrites, saidByFields, writesByClass } from './behavior'
 import {
   EffectSaid,
@@ -159,6 +159,7 @@ function CallableList({
   const [open, setOpen] = useState(false)
   // a fold that would hide a single name hides nothing worth a click
   const shown = open || items.length <= limit + 1 ? items : items.slice(0, limit)
+  const place = items.some((each) => each.kind !== undefined)
   return (
     <div className="flex flex-col items-start gap-y-0.5 text-body leading-relaxed">
       {shown.map((each) => (
@@ -168,6 +169,7 @@ function CallableList({
           name={each.key}
           glyph={each.kind ?? 'function'}
           domainId={domainId}
+          place={place}
         />
       ))}
       {shown.length < items.length && (
@@ -203,44 +205,47 @@ export function ClassBehaviorView({
           <p className="text-body font-medium">{behavior.scopes.join(' · ')}</p>
         </Section>
       )}
-      <Section
-        label={behavior.relationship ? 'What makes and removes it' : 'What writes it'}
-        kind="writes"
-        tally={behavior.groups.map((group) => group.verb)}
-        data-inspector-changes=""
-      >
-        {behavior.noCode ? (
-          <StateChip state={noCodeState(behavior.noCode)!} />
-        ) : behavior.groups.length === 0 ? (
-          <Empty>No function writes it.</Empty>
-        ) : (
-          <div className="space-y-5">
-            {behavior.groups.map((group) => (
-              <Group key={group.verb} group={group} domainId={domainId} />
-            ))}
-          </div>
-        )}
-      </Section>
+      {/* without its Domain's code, what writes it is not known: nothing is said */}
+      {!behavior.noCode && (
+        <Section
+          label={behavior.relationship ? 'What makes and removes it' : 'What writes it'}
+          kind="writes"
+          tally={behavior.groups.map((group) => group.verb)}
+          data-inspector-changes=""
+        >
+          {behavior.groups.length === 0 ? (
+            <Empty>No function writes it.</Empty>
+          ) : (
+            <div className="space-y-5">
+              {behavior.groups.map((group) => (
+                <Group key={group.verb} group={group} domainId={domainId} />
+              ))}
+            </div>
+          )}
+        </Section>
+      )}
       {behavior.lifecycles.map((lifecycle) => (
         <LifecycleView key={lifecycle.property} lifecycle={lifecycle} domainId={domainId} />
       ))}
       {behavior.methods.length > 0 && (
-        <Section
-          label="Methods"
-          kind="methods"
-          count={behavior.methods.length}
-          data-inspector-methods=""
-        >
+        <Section label="Methods" count={behavior.methods.length} data-inspector-methods="">
           <Fold
             items={behavior.methods}
             limit={8}
             rows
-            render={(method) => <Method key={method.fn.key} method={method} domainId={domainId} />}
+            render={(method) => (
+              <Method
+                key={method.fn.key}
+                method={method}
+                domainId={domainId}
+                place={behavior.methods.some((each) => each.fn.kind !== undefined)}
+              />
+            )}
           />
         </Section>
       )}
       {behavior.functions.length > 0 && (
-        <Section label="Functions that take it" kind="functions" count={behavior.functions.length}>
+        <Section label="Functions that take it" count={behavior.functions.length}>
           <CallableList items={behavior.functions} domainId={domainId} />
         </Section>
       )}
@@ -277,6 +282,7 @@ export function ClassBehaviorView({
 
 /** One verb: the functions sure to make the change, then those that may. */
 function Group({ group, domainId }: { group: ChangeGroup; domainId: string }) {
+  const place = [...group.by, ...group.may].some((by) => by.fn.kind !== undefined)
   return (
     <div data-inspector-change={group.verb} className="space-y-1.5">
       <Sublabel>
@@ -293,7 +299,7 @@ function Group({ group, domainId }: { group: ChangeGroup; domainId: string }) {
         <Fold
           items={group.by}
           limit={5}
-          render={(by) => <Changer key={by.fn.key} by={by} domainId={domainId} />}
+          render={(by) => <Changer key={by.fn.key} by={by} domainId={domainId} place={place} />}
         />
       )}
       {group.may.length > 0 && (
@@ -302,7 +308,7 @@ function Group({ group, domainId }: { group: ChangeGroup; domainId: string }) {
         >
           <div className="space-y-2">
             {group.may.map((by) => (
-              <Changer key={by.fn.key} by={by} domainId={domainId} />
+              <Changer key={by.fn.key} by={by} domainId={domainId} place={place} />
             ))}
           </div>
         </Disclosure>
@@ -311,7 +317,7 @@ function Group({ group, domainId }: { group: ChangeGroup; domainId: string }) {
   )
 }
 
-function Changer({ by, domainId }: { by: ChangeBy; domainId: string }) {
+function Changer({ by, domainId, place }: { by: ChangeBy; domainId: string; place: boolean }) {
   return (
     <div className="space-y-0.5">
       <p className="text-body leading-relaxed">
@@ -320,6 +326,7 @@ function Changer({ by, domainId }: { by: ChangeBy; domainId: string }) {
           name={by.fn.key}
           glyph={by.fn.kind ?? 'function'}
           domainId={domainId}
+          place={place}
         />
       </p>
       <Meta>
@@ -465,7 +472,15 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
   )
 }
 
-function Method({ method, domainId }: { method: MethodLine; domainId: string }) {
+function Method({
+  method,
+  domainId,
+  place,
+}: {
+  method: MethodLine
+  domainId: string
+  place: boolean
+}) {
   // an inherited contract is commented under the Class that declares it
   const anchor = `${method.from?.target ?? `class.${method.fn.key.slice(0, method.fn.key.indexOf('.'))}`}.method.${method.name}`
   const reveal = useAnchorReveal(anchor, method.fn.key)
@@ -484,6 +499,7 @@ function Method({ method, domainId }: { method: MethodLine; domainId: string }) 
         name={method.name}
         glyph={method.fn.kind ?? 'function'}
         domainId={domainId}
+        place={place}
       />
       {method.from !== undefined && (
         <span className="text-label text-muted-foreground">
@@ -651,7 +667,8 @@ export function FunctionBehaviorView({
           <ValueLine value={behavior.output} domainId={domainId} />
         )}
       </Section>
-      {behavior.foreign === undefined && (
+      {/* without its Domain's code, what it writes is not known: nothing is said */}
+      {behavior.foreign === undefined && !behavior.noCode && (
         <Section
           label="Writes"
           kind="writes"
@@ -666,11 +683,7 @@ export function FunctionBehaviorView({
           data-inspector-function-changes=""
         >
           {behavior.changes.length === 0 ? (
-            behavior.noCode ? (
-              <StateChip state={noCodeState(behavior.noCode)!} />
-            ) : (
-              <Empty>{behavior.flavor === undefined ? 'No handler yet' : 'None'}</Empty>
-            )
+            <Empty>{behavior.flavor === undefined ? 'No handler yet' : 'None'}</Empty>
           ) : (
             <Writes steps={behavior.changes} domainId={domainId} />
           )}
@@ -1171,7 +1184,7 @@ export function DefinitionBehaviorView({
       {behavior.preconditions.length > 0 && (
         <PreconditionsSection preconditions={behavior.preconditions} domainId={domainId} />
       )}
-      <Section label="Used by" kind="functions" count={behavior.usedBy.length || undefined}>
+      <Section label="Used by" count={behavior.usedBy.length || undefined}>
         {behavior.usedBy.length === 0 ? (
           <Empty>None</Empty>
         ) : (

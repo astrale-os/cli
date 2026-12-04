@@ -53,7 +53,7 @@ import { datasetName } from '@/studio/data/model'
 import { type DatasetTab, isDataTab } from '@/studio/data/tabs'
 import { DataWait } from '@/studio/data/wait'
 import { DependencyBar } from '@/studio/dependencies/bar'
-import { isLensId, type LensId } from '@/studio/lenses/keys'
+import { isLensId } from '@/studio/lenses/keys'
 import { LiveQuery } from '@/studio/live/finder-panel'
 import { ProjectsHome } from '@/studio/project/home'
 import {
@@ -226,26 +226,17 @@ function DataRouter({
   )
 }
 
-/** What a lens can read of a published Schema, and what it cannot, where it differs from the rest. */
-const PUBLISHED_READS: Partial<Record<LensId, string>> = {
-  behavior: 'Source not published: functions show what they declare, not what they do.',
-  views: 'Source not published: Views can’t open here.',
-}
-
 /**
  * A Publication at the Schema level. The registry answers first: while it is read, and when it
  * does not give the Publication, the page says which — never a blank canvas. Once read, the
- * Schema level draws it as it draws any Domain, under a line that says it is a Publication and
- * what a published bundle does not carry.
+ * Schema level draws it as it draws any Domain; its crumb says it is a Publication, read-only.
  */
 function PublicationRouter({
   domainId,
   publication,
-  lens,
 }: {
   domainId: string
   publication: PublicationAddress
-  lens: LensId
 }) {
   const queryClient = useQueryClient()
   const openProject = useUI((s) => s.openProject)
@@ -293,31 +284,11 @@ function PublicationRouter({
       </div>
     )
   }
-  return (
-    <div className="flex h-full flex-col">
-      <p
-        data-publication-notice={lens}
-        className="shrink-0 border-b bg-muted/40 px-3 py-1.5 text-body leading-relaxed text-muted-foreground"
-      >
-        <span className="font-medium text-foreground">Publication {what}, read-only.</span>{' '}
-        {PUBLISHED_READS[lens] ??
-          'Its Schema is the one the registry serves: no sources, datasets or View code come with it, and nothing here writes to it.'}
-      </p>
-      <div className="relative min-h-0 flex-1">
-        <SchemaRouter domainId={domainId} />
-      </div>
-    </div>
-  )
+  return <SchemaRouter domainId={domainId} />
 }
 
 /** The Data level, asked of a Publication: a published bundle carries no dataset. */
-function PublicationWithoutData({
-  domainId,
-  publication,
-}: {
-  domainId: string
-  publication: PublicationAddress
-}) {
+function PublicationWithoutData({ domainId }: { domainId: string }) {
   const openSchema = useUI((s) => s.openSchema)
   useOnScreen({ level: 'data', domainId })
   return (
@@ -325,10 +296,7 @@ function PublicationWithoutData({
       data-publication-status="no-datasets"
       className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-name text-muted-foreground"
     >
-      <p>
-        Publication {publication.origin} {publication.version} carries no dataset: datasets are read
-        from a Domain’s sources, and a published bundle holds its Schema alone.
-      </p>
+      <p>No datasets</p>
       <button
         type="button"
         onClick={openSchema}
@@ -628,13 +596,9 @@ export function App() {
               <ProjectRouter onOpenDomain={openDomain} onOpenPublished={openPublished} />
             ) : publication && scopedDomainId ? (
               level === 'data' ? (
-                <PublicationWithoutData domainId={scopedDomainId} publication={publication} />
+                <PublicationWithoutData domainId={scopedDomainId} />
               ) : (
-                <PublicationRouter
-                  domainId={scopedDomainId}
-                  publication={publication}
-                  lens={lens}
-                />
+                <PublicationRouter domainId={scopedDomainId} publication={publication} />
               )
             ) : level === 'data' && scopedDomainId && live && dataTab === 'query' ? (
               // in Live, Query explores the instance's own data, from the open Domain

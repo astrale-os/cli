@@ -62,7 +62,7 @@ import type { Lifetime } from '../lenses/lifetimes'
 import type { SceneTone } from '../scene/types'
 import type { ClassLink, Count, MarkKind, ValueKind } from './structure'
 
-import { GLYPH_COLOR, GLYPHS } from '../canvas/glyphs'
+import { GLYPH_COLOR } from '../canvas/glyphs'
 import { moduleTint } from '../canvas/palette'
 import { TONE_COLOR } from '../canvas/tones'
 import { SchemaIcon } from '../schema-icon'
@@ -115,8 +115,6 @@ export type SectionKind =
   | 'input'
   | 'output'
   | 'integrations'
-  | 'methods'
-  | 'functions'
   | 'lifecycle'
   | 'deletion'
   | 'untold'
@@ -146,8 +144,6 @@ export const SECTION_MARKS: Record<SectionKind, SectionMark> = {
   input: { glyph: ArrowRightToLine, tone: 'fn' },
   output: { glyph: ArrowRightFromLine, tone: 'fn' },
   integrations: { glyph: Plug, tone: 'call' },
-  methods: { glyph: GLYPHS.function, tone: 'fn' },
-  functions: { glyph: GLYPHS.function, tone: 'fn' },
   lifecycle: { glyph: Route, tone: 'transition' },
   deletion: { glyph: Trash2, tone: 'delete' },
   untold: { glyph: CircleQuestionMark, tone: 'muted' },

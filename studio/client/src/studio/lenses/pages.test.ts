@@ -380,7 +380,7 @@ describe('several Views', () => {
 
   test('a route the reading could not name is counted, per View', () => {
     expect(scene.folded).toEqual([
-      { label: 'Routes of kiosk not shown', count: 1, reason: 'path computed in code' },
+      { label: 'Routes of kiosk not shown', count: 1, reason: 'Its path is computed in code.' },
     ])
   })
 

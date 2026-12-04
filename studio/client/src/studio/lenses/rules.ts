@@ -502,7 +502,8 @@ export function projectRules(
       shape: 'card',
       label: 'Domain functions',
       sublabel: plural(functions.length, 'function'),
-      icon: { glyph: 'function' },
+      // functions of every kind: no one mark says what they are
+      icon: {},
       tone: 'fn',
       rules: callRowsOf(
         callablesOf(rules, (name) => `function.${name}`, ir.functions),

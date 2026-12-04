@@ -1,8 +1,8 @@
 /**
  * The Inspector's page for a View, the same under every lens: what it is, where the Schema
  * declares it, what its code reaches as read from source, and the one thing to do with it —
- * open it on the active instance, chosen beside Open — or, under a disabled Open, the one reason
- * it cannot open.
+ * open it on the active instance, chosen beside Open — or, on a disabled Open, the one reason it
+ * cannot open, on hover.
  */
 import type {
   StudioSchemaBundle,
@@ -14,10 +14,13 @@ import type {
 } from '@shared/contracts/schema'
 
 import { noCodeOf } from '@shared/contracts/source'
+import { Check, Copy } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
 
 import { activeInstanceWarning, InstanceSwitcher } from '@/components/instance-switcher'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ViewModal } from '@/components/view-modal'
 import { useAnatomy, useInstances } from '@/lib/hooks'
 import { viewAnchor } from '@/lib/views'
@@ -26,19 +29,19 @@ import { GLYPHS } from '../canvas/glyphs'
 import { TONE_COLOR } from '../canvas/tones'
 import { nameWords, pageId, pagePlace, pageReaches, pagesOf, pageTitle } from '../lenses/pages'
 import {
+  addressHost,
   classOfRead,
   openBlocker,
   type Reachable,
   VIEW_KIND,
   type ViewFacts,
-  viewPlace,
   viewsOf,
   viewsReaching,
 } from '../lenses/views'
 import { definitionTarget } from '../schema/definitions'
 import { moduleLabel } from '../schema/modules'
 import { StateChip } from '../state-chip'
-import { EFFECTS_NOT_SHOWN, NOT_SHOWN, onePage, routesNotShown, noCodeState } from '../states'
+import { EFFECTS_NOT_SHOWN, NOT_SHOWN, onePage, routesNotShown } from '../states'
 import { Untold } from './behavior-view'
 import {
   CallableName,
@@ -116,7 +119,6 @@ export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: s
  */
 function ViewFactsBlock({ view }: { view: ViewFacts }) {
   const kind = VIEW_KIND[view.kind]
-  const place = viewPlace(view)
   // without its code, what its release serves says whether it has any; nothing when none was read
   const built =
     kind ?? (view.noCode ? (view.served === false ? 'Declared only' : undefined) : 'Code not found')
@@ -129,17 +131,20 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
       )}
       {typeof view.served === 'string' && (
         <Fact label="Served at">
-          <span data-view-served="" className="[overflow-wrap:anywhere] font-mono text-body">
-            {view.served}
-          </span>
+          <Address href={view.served} data-view-served="" />
         </Fact>
       )}
-      {place !== undefined && (view.mount !== undefined || typeof view.served !== 'string') && (
-        <Fact label={view.mount !== undefined ? 'Mounts at' : 'Served at'}>
-          <span className="[overflow-wrap:anywhere] font-mono text-body">
-            {view.mount ?? view.url}
-          </span>
+      {view.mount !== undefined ? (
+        <Fact label="Mounts at">
+          <span className="[overflow-wrap:anywhere] font-mono text-body">{view.mount}</span>
         </Fact>
+      ) : (
+        view.url !== undefined &&
+        typeof view.served !== 'string' && (
+          <Fact label="Served at">
+            <Address href={view.url} />
+          </Fact>
+        )
       )}
       {view.drift === 'missing-impl' && (
         <Fact label="Route">
@@ -166,9 +171,42 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
   )
 }
 
+/** An address said by its host, shortened; the whole of it on hover, and to copy. */
+function Address({ href, ...data }: { href: string } & Record<`data-${string}`, string>) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(href)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      toast.error('The address could not be copied')
+    }
+  }
+  const Glyph = copied ? Check : Copy
+  return (
+    <span className="flex min-w-0 items-center gap-1">
+      <span {...data} title={href} className="min-w-0 truncate font-mono text-body">
+        {addressHost(href)}
+      </span>
+      <button
+        type="button"
+        onClick={() => void copy()}
+        aria-label={`Copy ${href}`}
+        title={copied ? 'Copied' : 'Copy the address'}
+        data-action="copy-address"
+        className="grid size-5 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      >
+        <Glyph aria-hidden className="size-3" />
+      </button>
+    </span>
+  )
+}
+
 /**
- * The page's one action: open the View on the active instance, chosen beside it, or the reason it
- * cannot. A Publication is not installed: no instance is chosen for it.
+ * The page's one action: open the View on the active instance, chosen beside it. Where it cannot,
+ * Open is disabled and says why on hover. A Publication is not installed: no instance is chosen
+ * for it.
  */
 function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
   const [open, setOpen] = useState(false)
@@ -177,50 +215,64 @@ function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
   const blocker = instances.isError
     ? 'Couldn’t load instances.'
     : openBlocker(view, list, list === undefined ? null : activeInstanceWarning(list))
+  const action = (
+    <Button
+      size="sm"
+      disabled={blocker !== undefined}
+      onClick={() => setOpen(true)}
+      data-action="open-view"
+      aria-describedby={blocker === undefined ? undefined : `open-view-${view.slug}`}
+    >
+      <GLYPHS.view />
+      Open
+    </Button>
+  )
   return (
-    <div className="space-y-1.5" data-inspector-open="">
+    <div data-inspector-open="">
       <div className="flex min-w-0 items-center gap-2">
-        <Button
-          size="sm"
-          disabled={blocker !== undefined}
-          onClick={() => setOpen(true)}
-          data-action="open-view"
-          aria-describedby={blocker === undefined ? undefined : `open-view-${view.slug}`}
-        >
-          <GLYPHS.view />
-          Open
-        </Button>
+        {blocker === undefined ? (
+          action
+        ) : (
+          <Tooltip>
+            {/* a disabled button takes no hover: what holds it says why */}
+            <TooltipTrigger asChild>
+              <span
+                tabIndex={0}
+                data-open-blocked=""
+                className="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                {action}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="px-2.5 py-1.5 text-label leading-relaxed">
+              {blocker}
+            </TooltipContent>
+          </Tooltip>
+        )}
         {view.noCode !== 'published' && (
           <span className="flex min-w-0 items-center gap-1.5 text-label text-muted-foreground">
             on
             <InstanceSwitcher />
           </span>
         )}
+        {blocker !== undefined && (
+          <span id={`open-view-${view.slug}`} data-open-blocker="" className="sr-only">
+            {blocker}
+          </span>
+        )}
       </div>
-      {blocker !== undefined && (
-        <p
-          id={`open-view-${view.slug}`}
-          data-open-blocker=""
-          className="text-label leading-relaxed text-muted-foreground"
-        >
-          {blocker}
-        </p>
-      )}
       {open && <ViewModal domainId={domainId} view={view} open={open} onOpenChange={setOpen} />}
     </div>
   )
 }
 
-/** What the View's code reaches, read from its sources; what the reading cannot tell, said. */
+/**
+ * What the View's code reaches, read from its sources; what the reading cannot tell, said. Nothing
+ * where its Domain's code is not read (a Publication, an instance that gives its Schema only).
+ */
 function Reaches({ bundle, view }: { bundle: StudioSchemaBundle; view: ViewFacts }) {
   const reach: ViewReach | undefined = view.reach
-  const noCode = noCodeState(view.noCode)
-  if (noCode)
-    return (
-      <Section label="Reaches" kind="calls" data-inspector-reach={view.noCode}>
-        <StateChip state={noCode} />
-      </Section>
-    )
+  if (view.noCode) return null
   if (reach === undefined)
     return (
       <Section label="Reaches" kind="calls" data-inspector-reach="unread">
@@ -681,13 +733,8 @@ export function ViewsBody({
         </Empty>
       </Section>
     )
-  const unread = noCodeState(noCode)
-  if (unread)
-    return (
-      <Section label="Views" kind="views">
-        <StateChip state={unread} />
-      </Section>
-    )
+  // without its Domain's code, nothing is known of what its Views reach
+  if (noCode) return null
   if (what === undefined)
     return (
       <Section label="Views" kind="views">

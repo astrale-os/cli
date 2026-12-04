@@ -358,6 +358,8 @@ export interface BoxModel {
   rows: SceneRow[]
   /** the rows are the group's member nodes: each one selects its node */
   memberRows: boolean
+  /** some row wears a mark: the rows that wear none keep its place, so the names line up */
+  rowGutter: boolean
   /** rows left out past `CARD.maxRows` */
   moreRows: number
   rowsTop: number
@@ -464,10 +466,10 @@ function headerWidth(
   return labelEnd(title, sublabel, measure) + countsWidth(counts, measure) + CARD.padX
 }
 
-function rowWidth(row: SceneRow, measure: TextMeasure): number {
+function rowWidth(row: SceneRow, gutter: boolean, measure: TextMeasure): number {
   return (
     CARD.padX * 2 +
-    (row.icon ? CARD.rowIcon + CARD.rowIconGap : 0) +
+    (gutter ? CARD.rowIcon + CARD.rowIconGap : 0) +
     measure(row.label, 'row') +
     (row.nameMark ? CARD.rowMarkGap + CARD.rowMark : 0) +
     CARD.gap +
@@ -487,6 +489,7 @@ const EMPTY_PARTS = {
   badgesTop: 0,
   rows: [],
   memberRows: false,
+  rowGutter: false,
   moreRows: 0,
   rowsTop: 0,
   rules: [],
@@ -588,7 +591,8 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   } else if (tallies.length > 0) {
     natural = Math.max(natural, CARD.padX * 2 + tallyRoom(tallyWidths, CARD.tallyLines))
   }
-  for (const row of rows) natural = Math.max(natural, rowWidth(row, measure))
+  const rowGutter = rows.some((row) => row.icon?.glyph !== undefined)
+  for (const row of rows) natural = Math.max(natural, rowWidth(row, rowGutter, measure))
   const rules = node?.rules ?? []
   if (rules.length > 0) natural = Math.max(natural, RULE.width)
   if (node?.note) natural = Math.max(natural, NOTE.width)
@@ -651,6 +655,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
     ...(note.length > 0 ? { note, noteTop } : {}),
     rows,
     memberRows: rowsGroup,
+    rowGutter,
     moreRows,
     rowsTop,
     rules: placedRules,

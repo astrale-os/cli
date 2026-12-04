@@ -306,15 +306,15 @@ test('each function wears its kind, and a clock where a schedule starts it, in t
           .evaluateAll((marks) =>
             marks
               .map((mark) => mark.getAttribute('aria-label'))
-              .filter((word) => /^(Action|Workflow|Function|Scheduled)$/.test(word ?? '')),
+              .filter((word) => /^(Action|Workflow|Scheduled)$/.test(word ?? '')),
           ),
       ),
     )
   const both = (...words: string[]) => [words, words]
-  // an Action, by its handler; a Workflow, by its contract; one no handler was read for, by neither
+  // an Action, by its handler; a Workflow, by its contract; one no handler was read for wears none
   await expect.poll(() => marksOf('function.Invoice.settle')).toEqual(both('Action'))
   await expect.poll(() => marksOf('function.Invoice.remind')).toEqual(both('Workflow', 'Scheduled'))
-  await expect.poll(() => marksOf('function.exportLedger')).toEqual(both('Function'))
+  await expect.poll(() => marksOf('function.exportLedger')).toEqual(both())
   // each says its word on hover
   await expect(drawn('function.Invoice.remind').getByTitle('Scheduled')).toBeVisible()
   await expect(indexRow(page, 'function.Invoice.remind').getByTitle('Workflow')).toBeVisible()

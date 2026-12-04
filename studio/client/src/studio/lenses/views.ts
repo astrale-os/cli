@@ -120,17 +120,35 @@ export function viewPlace(view: Pick<ViewModel, 'mount' | 'url'>): string | unde
 }
 
 /**
- * Why a View cannot be opened, in one sentence; nothing when it can. A View opens on the active
- * instance, which its user must own; a Publication is not installed there to open. A View the
- * instance gives its Schema alone for opens all the same: the instance serves it.
- * `ownerWarning` is the Studio's sentence for an active instance its user does not own.
+ * An address as a page heads it: its host, whose long first label (a deployment's hash) is cut to
+ * its start. The whole address is the caller's to give on hover.
+ */
+export function addressHost(href: string): string {
+  let host: string
+  try {
+    host = new URL(href).host
+  } catch {
+    return href
+  }
+  if (host === '') return href
+  const [first, ...rest] = host.split('.')
+  if (first === undefined || first.length <= 12 || rest.length === 0) return host
+  return [`${first.slice(0, 6)}…`, ...rest].join('.')
+}
+
+/**
+ * Why a View cannot be opened, in one sentence, said on hover over its disabled Open; nothing when
+ * it can. A View opens on the active instance, which its user must own; a Publication is not
+ * installed there to open. A View the instance gives its Schema alone for opens all the same: the
+ * instance serves it. `ownerWarning` is the Studio's sentence for an active instance its user does
+ * not own.
  */
 export function openBlocker(
   view: Pick<ViewFacts, 'noCode'>,
   instances: readonly InstanceInfo[] | undefined,
   ownerWarning: string | null,
 ): string | undefined {
-  if (view.noCode === 'published') return 'Source not published, so it can’t open here.'
+  if (view.noCode === 'published') return 'A Publication’s Views can’t open here.'
   if (instances === undefined) return 'Loading instances…'
   if (!instances.some((instance) => instance.active))
     return 'Choose an instance you own to open it.'

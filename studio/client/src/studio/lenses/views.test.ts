@@ -5,7 +5,7 @@ import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'
 
 import { anatomy, bundle } from '../schema/__tests__/fixture'
-import { openBlocker, viewsOf, viewsReaching } from './views'
+import { addressHost, openBlocker, viewsOf, viewsReaching } from './views'
 
 const DOMAIN = 'local.example.dev'
 
@@ -126,7 +126,7 @@ describe('opening a View', () => {
 
   test('says, in one sentence, why it cannot', () => {
     expect(openBlocker({ noCode: 'published' }, [instance({})], null)).toBe(
-      'Source not published, so it can’t open here.',
+      'A Publication’s Views can’t open here.',
     )
     expect(openBlocker({}, undefined, null)).toBe('Loading instances…')
     expect(openBlocker({}, [], null)).toBe('Choose an instance you own to open it.')
@@ -134,6 +134,17 @@ describe('opening a View', () => {
       'Choose an instance you own to open it.',
     )
     expect(openBlocker({}, [instance({ owned: false })], 'Not yours.')).toBe('Not yours.')
+  })
+})
+
+describe('where a View is served', () => {
+  test('reads as its host, a long hashed label cut short', () => {
+    expect(addressHost('https://payments.example.dev/ui/refunds')).toBe('payments.example.dev')
+    expect(addressHost('https://3f9a2c4b8e1d7f60a5b2.workers.example.dev/ui/refunds')).toBe(
+      '3f9a2c….workers.example.dev',
+    )
+    expect(addressHost('localhost:4400/ui')).toBe('localhost:4400/ui')
+    expect(addressHost('/ui/refunds')).toBe('/ui/refunds')
   })
 })
 
