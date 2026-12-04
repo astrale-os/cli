@@ -98,9 +98,12 @@ export function DraftChanges({
       />
     )
   if (!bundle) return <Skeleton className="h-12 w-full" />
+  const counts = countsOf(bundle)
+  // the counts stand right-aligned in one column, so that their nouns start on one line
+  const digits = Math.max(...counts.map(({ count }) => String(count).length))
   return (
     <ul>
-      {countsOf(bundle).map(({ count, noun }) => (
+      {counts.map(({ count, noun }) => (
         <li key={noun} className="flex items-center gap-2 py-[3px] text-[13px]">
           <span
             className={cn(
@@ -110,7 +113,9 @@ export function DraftChanges({
           >
             +
           </span>
-          <span className="tabular-nums">{count}</span>
+          <span className="shrink-0 text-right tabular-nums" style={{ minWidth: `${digits}ch` }}>
+            {count}
+          </span>
           <span className="text-muted-foreground">{noun}</span>
         </li>
       ))}
