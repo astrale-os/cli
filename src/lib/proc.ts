@@ -19,11 +19,12 @@ export type RunResult = {
 export function run(
   file: string,
   args: string[] = [],
-  opts: { cwd?: string } = {},
+  opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
 ): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, {
       cwd: opts.cwd,
+      env: opts.env,
       shell: false,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
