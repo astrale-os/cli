@@ -710,13 +710,16 @@ function kindOf(
   return { ...(kind ? { kind } : {}), scheduled: declared?.scheduled === true }
 }
 
-/** The marks around a function's name: its kind before it, a clock after it when a schedule starts it. */
+/**
+ * The marks around a function's name: its kind before it, none where nothing tells its kind (its
+ * place stays empty), a clock after it when a schedule starts it.
+ */
 function kindMarks({
   kind,
   scheduled,
 }: Pick<FunctionModel, 'kind' | 'scheduled'>): Pick<SceneNode, 'icon' | 'nameMark'> {
   return {
-    icon: { glyph: kind ?? 'function', title: kind ? FUNCTION_KIND_WORDS[kind] : 'Function' },
+    icon: kind ? { glyph: kind, title: FUNCTION_KIND_WORDS[kind] } : {},
     ...(scheduled ? { nameMark: { glyph: 'schedule', title: 'Scheduled' } } : {}),
   }
 }
@@ -1401,9 +1404,11 @@ export function projectBehavior(
   ).length
   if (unchanged > 0) {
     folded.push({
-      label: model.handlers ? 'Unchanged Classes' : 'Classes no function names',
+      label: model.handlers ? 'Unchanged Classes' : 'Classes not shown',
       count: unchanged,
-      reason: 'read in the Structure lens',
+      reason: model.handlers
+        ? 'No function changes them. Structure shows them.'
+        : 'No function names them. Structure shows them.',
       lens: 'structure',
     })
   }
@@ -1412,7 +1417,7 @@ export function projectBehavior(
     folded.push({
       label: 'Unreached Integrations',
       count: unreached.length,
-      reason: 'no function reaches them',
+      reason: 'No function reaches them.',
     })
   }
 

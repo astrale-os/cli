@@ -335,7 +335,7 @@ body[data-target-mode] .scene-canvas * {
   width: var(--card-row-icon);
   height: var(--card-row-icon);
   margin-right: -2px;
-  color: color-mix(in oklch, var(--box-mark) 80%, var(--color-muted-foreground));
+  color: var(--box-mark);
 }
 .scene-box-row-name-mark {
   width: var(--card-row-mark);

@@ -28,7 +28,17 @@
  */
 
 import './scene-canvas.css'
-import { CornerDownRight, Focus, LayoutGrid, Maximize, Minus, Plus, Spline, X } from 'lucide-react'
+import {
+  ArrowRight,
+  CornerDownRight,
+  Focus,
+  LayoutGrid,
+  Maximize,
+  Minus,
+  Plus,
+  Spline,
+  X,
+} from 'lucide-react'
 import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
@@ -1741,14 +1751,16 @@ export function SceneCanvas({
             </CanvasToolbar>
           )}
           {(frame?.arrangement.folded ?? []).map((fold) => {
+            // what it folds and how many, its reason on hover; one another lens draws leads there
+            const way = fold.lens !== undefined && onLens !== undefined
             const content = (
               <>
-                {fold.label} <span className="tabular-nums">{fold.count}</span>
-                <span className="text-muted-foreground/80"> · {fold.reason}</span>
+                {fold.label}{' '}
+                <span className="tabular-nums text-muted-foreground">{fold.count}</span>
+                {way && <ArrowRight aria-hidden className="size-3 text-muted-foreground" />}
               </>
             )
-            // A fold another lens draws is a way there.
-            return fold.lens && onLens ? (
+            return way ? (
               <button
                 key={fold.label}
                 type="button"

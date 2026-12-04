@@ -205,10 +205,20 @@ test.describe('a Publication', () => {
       sceneBox(page, 'view.disputes').locator('[data-badge="declared only"][data-outline]'),
     ).toHaveAttribute('title', 'No code in its release')
 
-    // its page says where it is served
+    // its page says where it is served: the host, the whole address on hover and to copy
     const viewPage = (slug: string) => page.locator(`[data-inspector-view="${slug}"]`)
     await indexRow(page, 'view.refunds').click()
-    await expect(viewPage('refunds').locator('[data-view-served]')).toHaveText(/\/ui\/refunds$/)
+    const served = viewPage('refunds').locator('[data-view-served]')
+    await expect(served).toHaveAttribute('title', /^https:\/\/[^/]+\/ui\/refunds$/)
+    await expect(served).not.toContainText('/ui/refunds')
+    await expect(
+      viewPage('refunds').getByRole('button', { name: /^Copy https:\/\/.+\/ui\/refunds$/ }),
+    ).toBeVisible()
+    // it cannot open here, and says why only when asked
+    const open = viewPage('refunds').locator('[data-open-blocked]')
+    await expect(open.getByRole('button', { name: 'Open' })).toBeDisabled()
+    await open.hover()
+    await expect(page.getByRole('tooltip')).toHaveText('A Publication’s Views can’t open here.')
     await indexRow(page, 'view.disputes').click()
     await expect(viewPage('disputes').locator('[data-inspector-view-facts]')).toContainText(
       'Declared only',
@@ -216,14 +226,11 @@ test.describe('a Publication', () => {
     await expect(viewPage('disputes').locator('[data-view-served]')).toHaveCount(0)
   })
 
-  test('reads its declared Views, and says no View code comes with it', async ({ page }) => {
+  test('reads its declared Views', async ({ page }) => {
     await page.goto(`/publication/${PAYMENTS}/1.1.0?lens=views`)
-    await expect(page.locator('[data-publication-notice="views"]')).toContainText(
-      'Source not published: Views can’t open here.',
-      { timeout: 60_000 },
-    )
     await expect(page.getByTestId('scene-empty')).toHaveText(
       'The published Schema declares no View.',
+      { timeout: 60_000 },
     )
   })
 })

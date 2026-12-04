@@ -84,8 +84,6 @@ export const FATE_TONES: Record<KeyFate, SceneTone> = {
 /** The section a Key's kind is listed in on the Schema, which gives it its glyph and hue. */
 const KEY_SECTIONS: Partial<Record<string, SectionKind>> = {
   property: 'properties',
-  method: 'methods',
-  function: 'functions',
   Policy: 'policies',
   Integration: 'integrations',
 }

@@ -165,12 +165,13 @@ export function ClassName({
   )
 }
 
-// The glyph and hue each wears on its card and Index row: a function's by its kind, where told.
+// The glyph and hue each wears on its card and Index row: a function's by its kind, where told; a
+// function whose kind nothing tells wears none.
 const CALLABLE_MARKS: Record<
   'function' | 'action' | 'workflow' | 'mutation' | 'query' | 'integration',
-  { glyph: LucideIcon; tone: SceneTone; title?: string }
+  { glyph?: LucideIcon; tone: SceneTone; title?: string }
 > = {
-  function: { glyph: GLYPHS.function, tone: 'fn' },
+  function: { tone: 'fn' },
   action: { glyph: GLYPHS.action, tone: 'fn', title: FUNCTION_KIND_WORDS.action },
   workflow: { glyph: GLYPHS.workflow, tone: 'fn', title: FUNCTION_KIND_WORDS.workflow },
   mutation: { glyph: GLYPHS.mutation, tone: 'fn' },
@@ -188,6 +189,7 @@ export function CallableName({
   name,
   glyph,
   domainId,
+  place = false,
 }: {
   /** what it opens; none where it is said, not linked */
   target: string | undefined
@@ -195,21 +197,26 @@ export function CallableName({
   name: string
   glyph: keyof typeof CALLABLE_MARKS
   domainId: string
+  /** in a list some of whose names wear a mark: one that wears none keeps its place */
+  place?: boolean
 }) {
   const { glyph: Glyph, tone, title } = CALLABLE_MARKS[glyph]
   const method = glyph === 'function' || glyph === 'action' || glyph === 'workflow'
   const dot = method ? name.lastIndexOf('.') : -1
   return (
     <span className="whitespace-nowrap" data-callable-name={name}>
-      <span
-        {...(title === undefined
-          ? { 'aria-hidden': true }
-          : { role: 'img', 'aria-label': title, title })}
-        className="mr-[0.3em] inline-block h-[1em] w-[1em] align-[-0.15em]"
-        style={{ color: TONE_COLOR[tone] }}
-      >
-        <Glyph aria-hidden className="h-full w-full" />
-      </span>
+      {Glyph && (
+        <span
+          {...(title === undefined
+            ? { 'aria-hidden': true }
+            : { role: 'img', 'aria-label': title, title })}
+          className="mr-[0.3em] inline-block h-[1em] w-[1em] align-[-0.15em]"
+          style={{ color: TONE_COLOR[tone] }}
+        >
+          <Glyph aria-hidden className="h-full w-full" />
+        </span>
+      )}
+      {!Glyph && place && <span aria-hidden className="mr-[0.3em] inline-block w-[1em]" />}
       <Link target={target} domainId={domainId}>
         {dot > 0 && <span className="text-muted-foreground">{name.slice(0, dot + 1)}</span>}
         {dot > 0 ? name.slice(dot + 1) : name}

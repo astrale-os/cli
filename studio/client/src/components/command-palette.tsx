@@ -9,7 +9,6 @@ import { Command } from 'cmdk'
 import {
   AppWindow,
   Box,
-  Braces,
   Database,
   Folder,
   Globe,
@@ -22,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { TOUR_STEPS } from '@/components/tour'
 import { api, qk } from '@/lib/api'
+import { type FunctionKind, functionKindOf } from '@/lib/callable'
 import { bundleQueryOptions, readSourceOf } from '@/lib/domain-queries'
 import { buildFunctionsModel } from '@/lib/functions'
 import { useDomainSource, useProjectDomains } from '@/lib/hooks'
@@ -29,6 +29,7 @@ import { introspectionPhaseLabel } from '@/lib/introspection'
 import { shownDomainId, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { BUILD_TABS, LIVE_TABS } from '@/studio/bar/domain-tabs'
+import { GLYPHS } from '@/studio/canvas/glyphs'
 import { switchToData } from '@/studio/data/entry'
 import { isDataTab } from '@/studio/data/tabs'
 import { isLensId } from '@/studio/lenses/keys'
@@ -70,13 +71,18 @@ function Row({
   label,
   meta,
 }: {
-  icon: typeof Box
+  /** none for a function whose kind nothing tells: its place stays, so the names line up */
+  icon: typeof Box | undefined
   label: React.ReactNode
   meta?: string
 }) {
   return (
     <>
-      <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+      {Icon ? (
+        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+      ) : (
+        <span aria-hidden className="h-4 w-4 shrink-0" />
+      )}
       <span className="flex-1 truncate">{label}</span>
       {meta ? (
         <span className="ml-2 shrink-0 truncate text-label text-muted-foreground">{meta}</span>
@@ -121,6 +127,8 @@ interface IndexEntry {
 
 interface NamedEntry extends IndexEntry {
   name: string
+  /** a function's kind, where told: it wears that kind's mark */
+  kind?: FunctionKind
 }
 
 interface SearchIndex {
@@ -282,9 +290,11 @@ function buildDomainIndex(domain: PaletteDomain, bundle?: StudioSchemaBundle): S
   const functions = buildFunctionsModel(bundle).all.map((fn) => {
     const worksOn = fn.boundClasses.join(' ')
     const kind = fn.link?.kind ?? 'contract'
+    const runsAs = functionKindOf(fn.fn, fn.link)
     return {
       ...base,
       name: fn.name,
+      ...(runsAs === undefined ? {} : { kind: runsAs }),
       value: `${domain.label} function ${fn.name} ${kind} ${worksOn}`,
       meta: [domain.label, kind, worksOn].filter(Boolean).join(' · '),
     }
@@ -500,7 +510,7 @@ export function CommandPalette() {
                   openInSchema(f.domainId, () => focusOnCanvas(`function.${f.name}`, f.domainId))
                 }
               >
-                <Row icon={Braces} label={f.name} meta={f.meta} />
+                <Row icon={f.kind && GLYPHS[f.kind]} label={f.name} meta={f.meta} />
               </Command.Item>
             ))}
           </Command.Group>

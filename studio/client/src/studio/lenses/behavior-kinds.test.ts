@@ -15,7 +15,7 @@ const marks = (bundle: StudioSchemaBundle, key: string) => {
     return [drawn.icon?.title, drawn.nameMark?.title]
   })
 }
-const both = (kind: string, schedule?: string) => [
+const both = (kind: string | undefined, schedule?: string) => [
   [kind, schedule],
   [kind, schedule],
 ]
@@ -25,15 +25,15 @@ describe('a function wears its kind, on the canvas and in the Index', () => {
     const bundle = behaviorBundle()
     expect(marks(bundle, 'Host.create')).toEqual(both('Action'))
     expect(marks(bundle, 'Host.retire')).toEqual(both('Workflow'))
-    // an abstract Method: each Class that implements it decides
-    expect(marks(bundle, 'Fleet.plan')).toEqual(both('Function'))
+    // an abstract Method: each Class that implements it decides, so it wears no mark
+    expect(marks(bundle, 'Fleet.plan')).toEqual(both(undefined))
   })
 
   test('with no handler source, a durable contract alone is a Workflow’s', () => {
     const bundle = publishedBehaviorBundle()
     bundle.ir!.classes.Host!.methods.retire!.durable = true
     expect(marks(bundle, 'Host.retire')).toEqual(both('Workflow'))
-    expect(marks(bundle, 'Host.create')).toEqual(both('Function'))
+    expect(marks(bundle, 'Host.create')).toEqual(both(undefined))
     // its page says the same, and the Class’s lists it by the same icon
     expect(behaviorOf(bundle, targetOf(bundle, 'function.Host.retire'))).toMatchObject({
       runsAs: 'workflow',

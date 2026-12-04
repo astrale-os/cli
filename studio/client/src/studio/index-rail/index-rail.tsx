@@ -31,6 +31,7 @@ import { TONE_TEXT } from '../canvas/tones'
 import { DATA_ACCENT, DATA_GLYPH } from '../data/accent'
 import { DomainIcon } from '../domain-icon'
 import { columnsFrom, opColumns, OpMarks } from '../rules/rule-mark'
+import { blankIcon } from '../scene/types'
 import { SchemaIcon } from '../schema-icon'
 import { linesApart, measureIn, sublabelRoom } from './label-lines'
 import { type IndexAreaRow, type IndexItemRow, type IndexRow, indexRows } from './model'
@@ -584,6 +585,9 @@ function ItemRowView({
           svg={icon.svg}
           className={cn('h-3.5 w-3.5 shrink-0', wrapped && 'mt-0.5', tone)}
         />
+      ) : blankIcon(icon) ? (
+        // a function whose kind nothing tells wears no mark: its name still lines up
+        <span aria-hidden className="h-3.5 w-3.5 shrink-0" />
       ) : (
         <GlyphMark
           glyph={icon?.glyph ?? 'class'}

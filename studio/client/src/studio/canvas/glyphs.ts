@@ -3,7 +3,6 @@
 import {
   AppWindow,
   Box,
-  Braces,
   CircleDashed,
   ClipboardCheck,
   Clock,
@@ -30,8 +29,7 @@ import type { LensOptionIcon, SceneGlyph } from '../scene/types'
 export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   class: Box,
   relationship: Spline,
-  // a function whose kind nothing tells, and functions as a whole
-  function: Braces,
+  // a callable's kind; one whose kind nothing tells wears none
   action: Zap,
   // a run that goes from step to step; `Workflow` is the call's (`OP_GLYPHS`)
   workflow: Waypoints,

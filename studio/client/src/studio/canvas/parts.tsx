@@ -29,6 +29,7 @@ import type { Tier } from './viewport'
 
 import { DomainIcon } from '../domain-icon'
 import { ConstraintMark, RuleMark, RuleMarks } from '../rules/rule-mark'
+import { blankIcon } from '../scene/types'
 import { SchemaIcon } from '../schema-icon'
 import { AREA_HEADER } from './areas'
 import { commentTarget } from './comment-target'
@@ -202,6 +203,8 @@ export const BoxView = memo(function BoxView({
           />
         ) : icon?.svg ? (
           <SchemaIcon svg={icon.svg} className="size-(--card-icon)" style={{ color: mark }} />
+        ) : blankIcon(icon) ? (
+          <span aria-hidden className="size-(--card-icon) shrink-0" />
         ) : (
           <GlyphIcon className="size-(--card-icon) shrink-0" style={{ color: mark }} />
         )}
@@ -284,12 +287,15 @@ export const BoxView = memo(function BoxView({
               {...(model.memberRows ? memberRowData(row, selectedId, hoveredId, litNodes) : {})}
               {...commentTarget(row.anchor, row.label, row.anchorDomain)}
             >
-              {row.icon?.glyph && (
+              {row.icon?.glyph ? (
                 <GlyphMark
                   glyph={row.icon.glyph}
                   title={row.icon.title}
                   className="scene-box-row-icon"
                 />
+              ) : (
+                // a row whose kind nothing tells keeps its place in a list whose others wear one
+                model.rowGutter && <span aria-hidden className="scene-box-row-icon" />
               )}
               <span className="scene-box-row-label">{row.label}</span>
               {row.nameMark && <GlyphMark {...row.nameMark} className="scene-box-row-name-mark" />}

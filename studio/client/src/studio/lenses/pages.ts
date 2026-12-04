@@ -470,7 +470,10 @@ export function projectViews(
       folded.push({
         label: framed ? `Routes of ${view.slug} not shown` : 'Routes not shown',
         count: read.gaps.length,
-        reason: 'path computed in code',
+        reason:
+          read.gaps.length === 1
+            ? 'Its path is computed in code.'
+            : 'Their paths are computed in code.',
       })
   }
   // The pages no link read leads to stand last, apart from every journey.

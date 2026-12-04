@@ -10,7 +10,6 @@
  */
 
 import type { InstanceReadReason } from '@shared/contracts/schema'
-import type { NoCode } from '@shared/contracts/source'
 
 import {
   CircleAlert,
@@ -21,7 +20,6 @@ import {
   CloudOff,
   EyeOff,
   File,
-  FileX,
   History,
   Layers,
   Lock,
@@ -109,23 +107,11 @@ export const shownIn = (lens: LensId): State => ({
   glyph: EyeOff,
 })
 
-/** A Publication's behavior: its bundle holds no handler sources to read it from. */
-export const SOURCE_NOT_PUBLISHED: State = { label: 'Source not published', glyph: FileX }
-
 /** What an installed Domain does beside its Schema: the instance does not give it yet. */
 export const NOT_ON_INSTANCE: State = {
   label: 'Not on the instance yet',
   hint: 'The instance gives this Domain’s Schema only.',
   glyph: CloudOff,
-}
-
-/** What stands where a Domain's code would be shown, by why none is: nothing where it is. */
-export function noCodeState(noCode: NoCode | undefined): State | undefined {
-  return noCode === 'published'
-    ? SOURCE_NOT_PUBLISHED
-    : noCode === 'instance'
-      ? NOT_ON_INSTANCE
-      : undefined
 }
 
 /**

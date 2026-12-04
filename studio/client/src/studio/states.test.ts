@@ -1,5 +1,3 @@
-import { noCodeOf } from '@shared/contracts/source'
-import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'
 
 import { unread, type UnreadReason } from './rules/catalogue'
@@ -10,12 +8,10 @@ import {
   fromDomain,
   NO_IDENTITIES,
   NOT_ON_INSTANCE,
-  noCodeState,
   onePage,
   routesNotShown,
   ruleState,
   shownIn,
-  SOURCE_NOT_PUBLISHED,
   type State,
 } from './states'
 
@@ -93,7 +89,6 @@ test('every other state is as short, and plain', () => {
     shownIn('behavior'),
     NO_IDENTITIES,
     EARLIER_SCHEMA,
-    SOURCE_NOT_PUBLISHED,
     NOT_ON_INSTANCE,
     onePage(),
     routesNotShown(2),
@@ -104,19 +99,4 @@ test('every other state is as short, and plain', () => {
     expect(state.label).not.toMatch(JARGON)
   }
   expect(shownIn('behavior').label).toBe('Shown in Behavior')
-})
-
-test('a Domain without code says why: not published, or not on the instance yet', () => {
-  const installed = { instance: 'demo', origin: 'acme.example' }
-  const codeState = (bundle: Parameters<typeof noCodeOf>[0]) => noCodeState(noCodeOf(bundle))
-  expect(codeState({ domainId: 'acme', installed: { ...installed, extension: 'none' } })).toBe(
-    NOT_ON_INSTANCE,
-  )
-  expect(codeState({ domainId: 'acme', installed: { ...installed, extension: 'read' } })).toBe(
-    undefined,
-  )
-  expect(codeState({ domainId: 'acme' })).toBe(undefined)
-  expect(codeState({ domainId: publishedDomainId('acme.example', '1.0.0') })).toBe(
-    SOURCE_NOT_PUBLISHED,
-  )
 })

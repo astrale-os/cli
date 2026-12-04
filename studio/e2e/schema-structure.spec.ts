@@ -156,7 +156,8 @@ test('the folded count opens the lens that reads what it folds', async ({ page }
   await expect(lensButton(page, 'behavior')).toHaveAttribute('aria-pressed', 'true')
   // Behavior counts the Classes nothing changes: they are Structure's to draw
   const folded = page.getByTestId('scene-folded').filter({ hasText: 'Unchanged Classes' })
-  await expect(folded).toContainText('read in the Structure lens')
+  await expect(folded).toHaveText('Unchanged Classes 11')
+  await expect(folded).toHaveAttribute('title', 'No function changes them. Structure shows them.')
   await folded.click()
   await expect(lensButton(page, 'structure')).toHaveAttribute('aria-pressed', 'true')
   await expect(sceneBox(page, 'class.Invoice')).toBeVisible()

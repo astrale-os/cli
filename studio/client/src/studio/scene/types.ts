@@ -220,7 +220,6 @@ export const HUED_TONES: ReadonlySet<SceneTone> = new Set<VerbTone | StandingTon
 export type SceneGlyph =
   | 'class'
   | 'relationship'
-  | 'function'
   | 'action'
   | 'workflow'
   | 'schedule'
@@ -236,12 +235,24 @@ export type SceneGlyph =
   | 'query'
   | 'measure'
 
+/** An icon that marks nothing (`SceneIcon`): its place stays empty. */
+export const blankIcon = (icon: SceneIcon | undefined): boolean =>
+  icon !== undefined &&
+  icon.glyph === undefined &&
+  icon.svg === undefined &&
+  icon.domain === undefined
+
 /** A mark at the right end of a card's header or an Index row: a glyph, said in words on hover. */
 export interface SceneEmblem {
   glyph: SceneGlyph
   title: string
 }
 
+/**
+ * A node's mark before its name. One with neither `svg`, `glyph` nor `domain` marks nothing: what
+ * it stands for has no mark that says what it is (a callable whose kind nothing tells), so its
+ * place stays empty rather than wearing a generic one.
+ */
 export interface SceneIcon {
   /** Authored SVG markup; the renderer sanitizes it. Wins over `glyph`. */
   svg?: string

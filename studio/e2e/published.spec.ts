@@ -120,20 +120,17 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
   await expect(sceneBox(page, 'class.Payout')).toBeVisible()
   await expect(sceneBox(page, 'class.Refund')).toHaveCount(0)
   await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.1.0`)
+  // the bar says what it is, in a short state; no sentence over its canvas
   await expect(crumb(page).getByTestId('read-only')).toHaveText('read-only')
-  await expect(page.locator('[data-publication-notice="structure"]')).toContainText(
-    `Publication ${PAYMENTS} 1.1.0, read-only.`,
-  )
   // no Publish, no dataset, nothing to install from a Publication: its Live tabs stay closed
   await expect(page.getByTestId('lens-switch')).toHaveAttribute('data-live', 'off')
   await expect(dataTabButton(page, 'query')).toBeDisabled()
 
-  // Structure, Behavior and Rules read it; Behavior says what a published Schema cannot tell. What a lens
-  // finds none of, its canvas and its Index say, instead of a blank
+  // Structure, Behavior and Rules read it. What a lens finds none of, its canvas and its Index say,
+  // instead of a blank
   for (const lens of ['behavior', 'rules', 'structure'] as const) {
     await lensButton(page, lens).click()
     await expect(schemaLevel(page)).toHaveAttribute('data-lens', lens)
-    await expect(page.locator(`[data-publication-notice="${lens}"]`)).toBeVisible()
     if (lens === 'behavior') {
       await expect(sceneCanvas(page).getByTestId('scene-empty')).toHaveText(
         'The Schema declares no function: nothing here runs or changes the graph.',
@@ -149,11 +146,6 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
         'No rule is written: the Kernel’s defaults apply.',
       )
   }
-  await lensButton(page, 'behavior').click()
-  await expect(page.locator('[data-publication-notice="behavior"]')).toContainText(
-    'Source not published: functions show what they declare, not what they do.',
-  )
-  await lensButton(page, 'structure').click()
 
   // its menu says what it holds, and leads back to the Domain built against it
   await crumb(page).click()
@@ -166,7 +158,7 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
 
   // Back walks the places visited: the lens read before, on the same Publication
   await page.goBack()
-  await expect(schemaLevel(page)).toHaveAttribute('data-lens', 'behavior')
+  await expect(schemaLevel(page)).toHaveAttribute('data-lens', 'rules')
   await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.1.0`)
 
   // and leads back to the Domain built against it
@@ -254,7 +246,7 @@ test('a Publication has an address: a reload and another browser land on it', as
   await page.goto(`/publication/${PAYMENTS}/1.1.0/data`)
   await expect(dataTabButton(page, 'query')).toBeDisabled()
   const none = page.locator('[data-publication-status="no-datasets"]')
-  await expect(none).toContainText('carries no dataset')
+  await expect(none).toContainText('No datasets')
   await none.getByRole('button', { name: 'Read its Schema' }).click()
   await expect(sceneBox(page, 'class.Payout')).toBeVisible()
 })

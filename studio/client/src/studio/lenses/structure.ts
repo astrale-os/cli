@@ -295,7 +295,7 @@ function projectPart(
     folded.push({
       label: beside ? `Classes of ${beside.label}` : 'Classes',
       count: local.length - drawnLocal.length,
-      reason: 'over the Structure budget — search the Index or isolate a neighbourhood (F)',
+      reason: 'Too many to draw. Search the Index, or isolate one (F).',
     })
   }
   const localIds = new Set(drawnLocal.map(({ name }) => classTarget(own(name), home)))
