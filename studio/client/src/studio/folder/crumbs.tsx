@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { FolderMenu } from './folder-menu'
 
 const TRIGGER =
-  'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-[13px] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
+  'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-body transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
 
 /** Home: the Project overview. Lit when that is what is on screen. */
 export function HomeButton({ current, onOpen }: { current: boolean; onOpen: () => void }) {

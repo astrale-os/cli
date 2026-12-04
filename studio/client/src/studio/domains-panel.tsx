@@ -53,8 +53,8 @@ function DomainRow({ domain }: { domain: ExternalDomain }) {
         {entry.icon ? <SchemaIcon svg={entry.icon} className="h-3.5 w-3.5" /> : <Globe />}
       </IconTile>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium leading-tight">{entry.name}</div>
-        <div className="text-[11px] text-muted-foreground leading-tight">
+        <div className="truncate text-body font-medium leading-tight">{entry.name}</div>
+        <div className="text-meta text-muted-foreground leading-tight">
           {count} {count === 1 ? 'type' : 'types'}
           {linked > 0 && ` · ${linked} linked`}
         </div>
@@ -78,8 +78,8 @@ function RequestedRow({ domainId, origin }: { domainId: string; origin: string }
           {entry.icon ? <SchemaIcon svg={entry.icon} className="h-3.5 w-3.5" /> : <Globe />}
         </IconTile>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium leading-tight">{entry.name}</div>
-          <div className="text-[11px] text-muted-foreground leading-tight">import requested</div>
+          <div className="truncate text-body font-medium leading-tight">{entry.name}</div>
+          <div className="text-meta text-muted-foreground leading-tight">import requested</div>
         </div>
       </div>
     </Commentable>
@@ -122,7 +122,7 @@ function ImportButton({ domainId, taken }: { domainId: string; taken: Set<string
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+          className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-label font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
         >
           <Plus className="h-3.5 w-3.5" />
           Import a domain
@@ -131,7 +131,7 @@ function ImportButton({ domainId, taken }: { domainId: string; taken: Set<string
       <PopoverContent align="start" side="top" className="w-64 p-1.5">
         <div className="px-1.5 pb-1.5 pt-1 section-label">Catalog</div>
         {available.length === 0 ? (
-          <div className="px-1.5 py-3 text-center text-xs text-muted-foreground">
+          <div className="px-1.5 py-3 text-center text-label text-muted-foreground">
             Everything imported
           </div>
         ) : (
@@ -148,12 +148,12 @@ function ImportButton({ domainId, taken }: { domainId: string; taken: Set<string
                   {e.icon ? <SchemaIcon svg={e.icon} className="h-3.5 w-3.5" /> : <Globe />}
                 </IconTile>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-medium leading-tight">{e.name}</div>
-                  <DescriptionText className="truncate text-[11px] leading-tight text-muted-foreground">
+                  <div className="truncate text-body font-medium leading-tight">{e.name}</div>
+                  <DescriptionText className="truncate text-meta leading-tight text-muted-foreground">
                     {e.description}
                   </DescriptionText>
                 </div>
-                <span className="shrink-0 text-[11px] font-medium text-primary opacity-0 transition-opacity group-hover/imp:opacity-100">
+                <span className="shrink-0 text-meta font-medium text-primary opacity-0 transition-opacity group-hover/imp:opacity-100">
                   Import
                 </span>
               </button>
@@ -203,8 +203,8 @@ export function DomainsPanel({ domainId }: { domainId: string }) {
     <ScrollArea className="h-full">
       <div className="p-5">
         <div className="mb-5 flex items-baseline gap-2 pr-8">
-          <h1 className="text-base font-semibold">Domains</h1>
-          <span className="text-xs text-muted-foreground">{domains.length}</span>
+          <h1 className="text-title font-semibold">Domains</h1>
+          <span className="text-label text-muted-foreground">{domains.length}</span>
         </div>
 
         {domains.length > 0 && (
@@ -231,7 +231,7 @@ export function DomainsPanel({ domainId }: { domainId: string }) {
         )}
 
         {domains.length === 0 && requested.length === 0 && (
-          <p className="px-2 pb-1 pt-0.5 text-[11px] text-muted-foreground">
+          <p className="px-2 pb-1 pt-0.5 text-meta text-muted-foreground">
             No imported domains yet.
           </p>
         )}
@@ -239,7 +239,7 @@ export function DomainsPanel({ domainId }: { domainId: string }) {
         <Separator className="my-3 opacity-60" />
         {/* an import is requested by a comment: a read-only Domain takes none */}
         {readOnly ? (
-          <p className="px-2 text-[12px] leading-relaxed text-muted-foreground">{readOnly}</p>
+          <p className="px-2 text-label leading-relaxed text-muted-foreground">{readOnly}</p>
         ) : (
           <ImportButton domainId={domainId} taken={taken} />
         )}

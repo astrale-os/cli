@@ -228,7 +228,7 @@ export function AgentAsideButton() {
             ?.focus(),
         )
       }}
-      className="h-7 gap-1.5 px-2 text-[12px] text-muted-foreground hover:text-foreground"
+      className="h-7 gap-1.5 px-2 text-label text-muted-foreground hover:text-foreground"
     >
       {working ? <Loader2 aria-hidden className="animate-spin" /> : <MessageSquare aria-hidden />}
       Message the agent
@@ -312,7 +312,7 @@ export function AgentTranscript({
             </div>
           ))}
           {turns.length === 0 && (
-            <p className="px-2 py-6 text-center text-[12px] text-muted-foreground">
+            <p className="px-2 py-6 text-center text-label text-muted-foreground">
               {origin
                 ? 'Continue the work below — the summary above goes with your first message.'
                 : chat?.newDomain
@@ -385,7 +385,7 @@ function LinkStatus({
     <div
       role="status"
       className={cn(
-        'flex gap-1.5 px-3 pt-2 text-[12px]',
+        'flex gap-1.5 px-3 pt-2 text-label',
         missing ? 'items-start' : 'items-center',
         connecting ? 'text-muted-foreground' : 'text-destructive',
       )}
@@ -810,7 +810,7 @@ export function AgentComposer({
               <span
                 aria-hidden
                 data-draft-preview=""
-                className="pointer-events-none absolute inset-0 truncate px-1 py-1 text-[14px] leading-relaxed text-foreground"
+                className="pointer-events-none absolute inset-0 truncate px-1 py-1 text-name leading-relaxed text-foreground"
               >
                 {draftPreview}
               </span>
@@ -825,7 +825,7 @@ export function AgentComposer({
               <span
                 title={imagesLabel(images.length)}
                 aria-label={`${imagesLabel(images.length)} attached`}
-                className="flex h-6 items-center gap-1 rounded-full bg-muted px-2 text-[11px] text-muted-foreground"
+                className="flex h-6 items-center gap-1 rounded-full bg-muted px-2 text-meta text-muted-foreground"
               >
                 {uploading ? (
                   <Loader2 className="h-3 w-3 animate-spin" />

@@ -24,7 +24,7 @@ export function UnreadableState({
     <section
       role="alert"
       data-state-unreadable={file.path}
-      className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-[13px] leading-relaxed"
+      className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-body leading-relaxed"
     >
       <p className="flex items-center gap-1.5 font-medium text-warning">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -33,7 +33,7 @@ export function UnreadableState({
       <p>
         {reason}. The Studio leaves the file as it is and saves nothing to it until it is fixed.
       </p>
-      <code className="block [overflow-wrap:anywhere] rounded-md border bg-muted/40 p-2 font-mono text-[11px] text-foreground">
+      <code className="block [overflow-wrap:anywhere] rounded-md border bg-muted/40 p-2 font-mono text-meta text-foreground">
         {file.path}
       </code>
       {onRetry && (

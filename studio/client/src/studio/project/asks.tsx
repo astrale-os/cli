@@ -73,7 +73,7 @@ function AskRow({
         aria-controls={id}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+          'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-body transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
           open && 'bg-accent/40',
         )}
       >
@@ -96,7 +96,7 @@ function AskRow({
         <div
           id={id}
           data-project-ask-detail=""
-          className="space-y-2 pb-2.5 pl-[30px] pr-1.5 pt-1 text-[12.5px] leading-relaxed"
+          className="space-y-2 pb-2.5 pl-[30px] pr-1.5 pt-1 text-body leading-relaxed"
         >
           <p>
             {ask.sentence}
@@ -105,7 +105,7 @@ function AskRow({
           {ask.command && (
             <code
               data-remote-command=""
-              className="block w-fit select-all rounded border bg-background px-1.5 py-0.5 font-mono text-[12px]"
+              className="block w-fit select-all rounded border bg-background px-1.5 py-0.5 font-mono text-label"
             >
               {ask.command}
             </code>
@@ -145,7 +145,7 @@ function AskedLine({
         <DomainGlyph origin={domain.origin} className="mr-1.5" />
         <span className="font-medium">{domain.name}</span>
         {domain.detail && (
-          <span className="ml-1.5 text-[12px] text-muted-foreground">{domain.detail}</span>
+          <span className="ml-1.5 text-label text-muted-foreground">{domain.detail}</span>
         )}
       </SelectLine>
       {domain.reason && <Reason reason={domain.reason} code={code} />}
@@ -156,9 +156,9 @@ function AskedLine({
 /** The registry's or the platform's own words, as they gave them. */
 function Reason({ reason, code }: { reason: string; code?: string }) {
   return (
-    <p data-project-ask-reason="" className="break-words text-[12px] text-muted-foreground">
+    <p data-project-ask-reason="" className="break-words text-label text-muted-foreground">
       <span className="text-foreground/80">“{reason}”</span>
-      {code && <span className="ml-1.5 font-mono text-[11px]">{code}</span>}
+      {code && <span className="ml-1.5 font-mono text-meta">{code}</span>}
     </p>
   )
 }

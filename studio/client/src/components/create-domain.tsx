@@ -184,9 +184,9 @@ function NewDomainCard({
             event.preventDefault()
             if (reading.valid) field.current?.focus()
           }}
-          className="w-full bg-transparent font-mono text-[26px] font-semibold tracking-tight outline-none placeholder:text-muted-foreground/40 focus:placeholder:text-muted-foreground/70 disabled:opacity-60"
+          className="w-full bg-transparent font-mono text-display font-semibold tracking-tight outline-none placeholder:text-muted-foreground/40 focus:placeholder:text-muted-foreground/70 disabled:opacity-60"
         />
-        <p className="h-4 text-[11.5px] text-destructive">{reading.error}</p>
+        <p className="h-4 text-label text-destructive">{reading.error}</p>
       </div>
 
       {/* The composer, exactly as it is in the dock — the domain it will talk to
@@ -243,7 +243,7 @@ function NewDomainCard({
       </DropZone>
 
       {error ? (
-        <div className="w-full rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] leading-relaxed text-destructive">
+        <div className="w-full rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-label leading-relaxed text-destructive">
           {error}
         </div>
       ) : (
@@ -251,7 +251,7 @@ function NewDomainCard({
         // line only says WHICH of the three steps that spinner is on — and says
         // nothing at rest, where the composer explains itself. Its height is held
         // either way, so the card does not move when the send begins.
-        <p aria-live="polite" className="min-h-4 px-[13px] text-[12px] text-muted-foreground">
+        <p aria-live="polite" className="min-h-4 px-[13px] text-label text-muted-foreground">
           {progress(phase, reading.slug, files.length)}
         </p>
       )}

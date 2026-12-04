@@ -34,9 +34,9 @@ import { type Crowding, FOLDER_CRUMB } from './fold'
 import { PublicationCrumb } from './publication-crumb'
 
 const TRIGGER =
-  'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-[13px] transition-colors hover:bg-accent'
+  'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-body transition-colors hover:bg-accent'
 const OPTION =
-  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] hover:bg-accent'
+  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-body hover:bg-accent'
 
 export function LevelBreadcrumb({
   domains,

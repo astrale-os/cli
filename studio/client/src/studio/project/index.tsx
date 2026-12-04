@@ -311,8 +311,8 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
               </div>
             ) : projectDomains.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center gap-1 bg-canvas px-6 text-center">
-                <p className="text-sm font-medium">This Project holds no Domain.</p>
-                <p className="text-[13px] text-muted-foreground">
+                <p className="text-name font-medium">This Project holds no Domain.</p>
+                <p className="text-body text-muted-foreground">
                   The registry is still listed in the panel.
                 </p>
               </div>

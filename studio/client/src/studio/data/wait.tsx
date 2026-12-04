@@ -28,8 +28,8 @@ export function DataWait({
       data-data-wait=""
       className="flex h-full flex-col items-center justify-center gap-1.5 px-6 text-center"
     >
-      <p className="text-[13px] font-medium text-foreground">Opening {dataset}</p>
-      <p className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+      <p className="text-body font-medium text-foreground">Opening {dataset}</p>
+      <p className="inline-flex items-center gap-1.5 text-body text-muted-foreground">
         <Loader2 aria-hidden className="h-3.5 w-3.5 shrink-0 animate-spin" />
         <span>
           {reading}…

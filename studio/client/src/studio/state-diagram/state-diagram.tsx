@@ -240,7 +240,7 @@ export function StateDiagram({
           })}
       </svg>
       {(caption || expandable) && (
-        <div className="mt-1.5 flex min-h-[18px] items-start gap-2 text-[11.5px] leading-[18px] text-muted-foreground">
+        <div className="mt-1.5 flex min-h-[18px] items-start gap-2 text-label leading-[18px] text-muted-foreground">
           {caption && (
             <p data-state-diagram-caption="" className="min-w-0 flex-1">
               {active === undefined ? (
@@ -290,8 +290,8 @@ export function StateDiagram({
             className="flex max-h-[88vh] w-max max-w-[min(94vw,1240px)] flex-col gap-4"
           >
             <DialogHeader>
-              <DialogTitle className="text-[15px]">{title ?? 'State machine'}</DialogTitle>
-              <DialogDescription className="text-[12px]">
+              <DialogTitle className="text-title">{title ?? 'State machine'}</DialogTitle>
+              <DialogDescription className="text-label">
                 {plural(layout.states.length, 'state')} ·{' '}
                 {plural(machine.transitions.length, 'transition')}
                 {machine.initial ? (

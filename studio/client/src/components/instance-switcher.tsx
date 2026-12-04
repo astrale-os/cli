@@ -115,7 +115,7 @@ function InstanceTrigger({
             ? 'Loading instances'
             : (warning ?? `Active instance: ${active ?? 'none'} — click to switch`)
         }
-        className="inline-flex h-8 min-w-0 shrink items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-[13px] transition-colors hover:bg-accent"
+        className="inline-flex h-8 min-w-0 shrink items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-body transition-colors hover:bg-accent"
       >
         <Server className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         {loading ? (
@@ -152,11 +152,11 @@ function UnavailableReason({ name, reason }: { name: string; reason: string }) {
         </button>
       </HoverCardTrigger>
       <HoverCardContent side="right" align="center" className="w-64 space-y-1 p-3">
-        <div className="flex items-center gap-1.5 text-[12px] font-semibold">
+        <div className="flex items-center gap-1.5 text-label font-semibold">
           <TriangleAlert className="h-3.5 w-3.5 text-warning" />
           {reason}
         </div>
-        <p className="text-[12px] leading-snug text-muted-foreground">
+        <p className="text-label leading-snug text-muted-foreground">
           Studio works only with the instances you own in Admin, so it cannot switch to {name}. You
           can still open it in a new tab.
         </p>
@@ -184,7 +184,7 @@ export function InstanceList({
       {warning && (
         <div
           role="alert"
-          className="mx-1 mb-1 flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-[11px] leading-snug"
+          className="mx-1 mb-1 flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-meta leading-snug"
         >
           <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0 text-warning" />
           <span>{warning}</span>
@@ -220,13 +220,13 @@ export function InstanceList({
                   ) : null}
                 </span>
                 <span className={cn('min-w-0 flex-1', reason && 'opacity-60')}>
-                  <span className="block truncate text-sm font-medium">{i.name}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground">
+                  <span className="block truncate text-name font-medium">{i.name}</span>
+                  <span className="block truncate text-meta text-muted-foreground">
                     {openUrl ? openUrl.replace(/^https?:\/\//, '') : 'no URL'}
                   </span>
                 </span>
                 {!reason && i.kind === 'managed' && (
-                  <span className="max-w-24 shrink-0 truncate text-[11px] text-muted-foreground">
+                  <span className="max-w-24 shrink-0 truncate text-meta text-muted-foreground">
                     Managed
                   </span>
                 )}
@@ -260,7 +260,7 @@ export function InstanceList({
           </div>
         ) : (
           instances.length === 0 && (
-            <div className="px-2 py-3 text-center text-[12px] text-muted-foreground">
+            <div className="px-2 py-3 text-center text-label text-muted-foreground">
               No instances found
             </div>
           )

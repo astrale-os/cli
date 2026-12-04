@@ -85,7 +85,7 @@ export function InstancePage({
       {installed.status === 'failed' && (
         <div className="space-y-2" data-instance-failed="">
           <StateWord badge={{ label: 'can’t be read', tone: 'warning', dot: true }} />
-          <p className="line-clamp-4 break-words text-[12.5px] leading-relaxed text-muted-foreground">
+          <p className="line-clamp-4 break-words text-body leading-relaxed text-muted-foreground">
             {installed.message}
           </p>
           <RetryButton onRetry={reread} label="Read again" />
@@ -100,7 +100,7 @@ export function InstancePage({
             data-project-section="installed"
           >
             {ours.length === 0 ? (
-              <p className="text-[13px] text-muted-foreground">No Domain of this Project.</p>
+              <p className="text-body text-muted-foreground">No Domain of this Project.</p>
             ) : (
               <div>
                 {ours.map((one) => (
@@ -189,7 +189,7 @@ function InstalledLine({
         />
         <span className="font-medium">{domainName(domain.origin)}</span>
         {domain.version && (
-          <span className="ml-1.5 text-[12px] text-muted-foreground">{domain.version}</span>
+          <span className="ml-1.5 text-label text-muted-foreground">{domain.version}</span>
         )}
       </span>
     </SelectLine>
@@ -224,7 +224,7 @@ export function InstalledPage({
       name={domainName(origin)}
       {...(sublabel ? { sublabel } : {})}
     >
-      {state && <StateWord badge={state} className="text-[13px]" />}
+      {state && <StateWord badge={state} className="text-body" />}
     </PageHeader>
   )
   if (installed.status !== 'ready')

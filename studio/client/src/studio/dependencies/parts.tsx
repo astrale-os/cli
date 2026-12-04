@@ -27,7 +27,7 @@ export function CommandLine({ command }: { command: InstallCommand }) {
       data-dependency-command
       className="flex items-start gap-1 rounded-md border bg-muted/40 py-1 pl-2.5 pr-1"
     >
-      <code className="min-w-0 flex-1 [overflow-wrap:anywhere] py-1 font-mono text-[12px] leading-relaxed">
+      <code className="min-w-0 flex-1 [overflow-wrap:anywhere] py-1 font-mono text-label leading-relaxed">
         {line}
       </code>
       <Button
@@ -65,7 +65,7 @@ export function InstallOutput({
       aria-label="Install output"
       data-install-output
       className={cn(
-        'max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2.5 font-mono text-[11.5px] leading-relaxed text-muted-foreground',
+        'max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-2.5 font-mono text-label leading-relaxed text-muted-foreground',
         className,
       )}
     >
@@ -83,7 +83,7 @@ export function DetailsFold({
   children: ReactNode
 }) {
   return (
-    <details data-dependency-details className="group text-[12.5px]">
+    <details data-dependency-details className="group text-body">
       <summary className="cursor-pointer select-none text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
         {label}
       </summary>
@@ -100,7 +100,7 @@ export function WritesLockfile({ where, className }: { where?: string; className
   return (
     <span
       data-writes-lockfile
-      className={cn('min-w-0 text-[12px] text-muted-foreground', className)}
+      className={cn('min-w-0 text-label text-muted-foreground', className)}
     >
       Writes <code className="font-mono">pnpm-lock.yaml</code>
       {where && (

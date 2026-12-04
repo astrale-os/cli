@@ -73,7 +73,7 @@ export function Effects({
   return (
     <>
       {effects.length > 0 ? (
-        <ol className="space-y-0.5 border-l border-border/70 pl-3 text-[13px] leading-relaxed">
+        <ol className="space-y-0.5 border-l border-border/70 pl-3 text-body leading-relaxed">
           {shown.map((effect, index) => (
             <li
               key={index}
@@ -83,7 +83,7 @@ export function Effects({
             >
               <EffectSaid effect={effect} domainId={domainId} />
               {effect.note !== undefined && (
-                <span className="block text-[12px] text-muted-foreground">{effect.note}</span>
+                <span className="block text-label text-muted-foreground">{effect.note}</span>
               )}
               {effect.deletion?.map((meets) => (
                 <Meets key={meetsKey(meets)} meets={meets} domainId={domainId} />
@@ -96,7 +96,7 @@ export function Effects({
                 type="button"
                 data-effects-fold={hidden}
                 onClick={() => setOpen(true)}
-                className="rounded-sm text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="rounded-sm text-label text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               >
                 {more(hidden)}
               </button>
@@ -163,7 +163,7 @@ export function Meets({ meets, domainId }: { meets: DeletionMeets; domainId: str
       data-deletion-outcome={meets.outcome}
       data-deletion-lifetime={meets.outcome === 'unlinked' ? meets.lifetime : undefined}
       title={title}
-      className="flex items-baseline gap-1.5 pl-3 text-[12px] leading-relaxed text-muted-foreground"
+      className="flex items-baseline gap-1.5 pl-3 text-label leading-relaxed text-muted-foreground"
     >
       <DeletionMark outcome={meets.outcome} className="translate-y-[2px]" />
       <span>{said}</span>
@@ -195,7 +195,7 @@ export function EffectSaid({ effect, domainId }: { effect: EffectRow; domainId: 
     <>
       <Spoken effect={effect} domainId={domainId} />
       {effect.names !== undefined && effect.names.length > 0 && (
-        <span className="text-[12px] text-muted-foreground">
+        <span className="text-label text-muted-foreground">
           {' · '}
           {effect.names.map((name, at) => (
             <span key={at}>
@@ -210,7 +210,7 @@ export function EffectSaid({ effect, domainId }: { effect: EffectRow; domainId: 
         </span>
       )}
       {effect.aside !== undefined && (
-        <span className="text-[12px] text-muted-foreground"> · {effect.aside}</span>
+        <span className="text-label text-muted-foreground"> · {effect.aside}</span>
       )}
     </>
   )
@@ -319,18 +319,18 @@ export function Preconditions({
             {/* the mark stands in the first line's height; the words take the room beside it
                 and wrap there, so a long line never leaves the mark alone above it */}
             <span className="flex h-6 shrink-0 items-center self-start">
-              <PreconditionMark kind={stated.kind} className="text-[14px]" />
+              <PreconditionMark kind={stated.kind} className="size-3.5" />
             </span>
             <span className="min-w-0 flex-1 self-start py-0.5">
               <Requires stated={stated} domainId={domainId} />
               {conditions > 0 && (
-                <span className="text-[12px] text-muted-foreground">
+                <span className="text-label text-muted-foreground">
                   {' · '}
                   {conditions === 1 ? 'under a condition' : `under ${conditions} conditions`}
                 </span>
               )}
               {stated.gap !== undefined && (
-                <span className="text-[12px] text-warning"> · can’t tell all</span>
+                <span className="text-label text-warning"> · can’t tell all</span>
               )}
             </span>
           </OpenRow>
@@ -389,7 +389,7 @@ function Stated({
           />
         </p>
       )}
-      <p className="[overflow-wrap:anywhere] font-mono text-[11.5px]">{`${stated.file}:${stated.line}`}</p>
+      <p className="[overflow-wrap:anywhere] font-mono text-label">{`${stated.file}:${stated.line}`}</p>
     </>
   )
 }

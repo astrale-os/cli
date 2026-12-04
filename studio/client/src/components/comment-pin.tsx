@@ -29,7 +29,7 @@ export function CommentPin({
     orphaned ? ' · orphaned' : status === 'resolved' ? ' · resolved' : ''
   }`
   const classes = cn(
-    'inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none tabular-nums shadow-sm transition-colors',
+    'inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-meta font-semibold leading-none tabular-nums shadow-sm transition-colors',
     'ring-1 ring-inset cursor-pointer select-none',
     status === 'open'
       ? 'bg-primary text-primary-foreground ring-primary/40 hover:bg-primary/90'

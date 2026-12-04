@@ -19,7 +19,7 @@ export function StateWord({ badge, className }: { badge: SceneBadge; className?:
       title={badge.title}
       data-state-word={badge.label}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 text-[12px]',
+        'inline-flex shrink-0 items-center gap-1.5 text-label',
         TONE_TEXT[badge.tone ?? 'muted'],
         className,
       )}
@@ -36,12 +36,12 @@ function ChangeLine({ row, bundle }: { row: ChangeRow; bundle?: StudioSchemaBund
     <div
       title={row.detail}
       data-change={`${row.sign} ${row.name}`}
-      className="flex items-center gap-2 py-[3px] text-[13px]"
+      className="flex items-center gap-2 py-[3px] text-body"
     >
       <span
         aria-label={row.sign === '+' ? 'added' : row.sign === '~' ? 'changed' : 'removed'}
         className={cn(
-          'w-3 shrink-0 text-center font-mono text-[13px] font-semibold',
+          'w-3 shrink-0 text-center font-mono text-body font-semibold',
           TONE_TEXT[SIGN_TONES[row.sign]],
         )}
       >
@@ -51,7 +51,7 @@ function ChangeLine({ row, bundle }: { row: ChangeRow; bundle?: StudioSchemaBund
       <span className={cn('min-w-0 truncate', row.sign === '−' && 'text-muted-foreground')}>
         {row.name}
       </span>
-      <span className="ml-auto shrink-0 text-[12px] text-muted-foreground">{row.noun}</span>
+      <span className="ml-auto shrink-0 text-label text-muted-foreground">{row.noun}</span>
     </div>
   )
 }
@@ -104,10 +104,10 @@ export function DraftChanges({
   return (
     <ul>
       {counts.map(({ count, noun }) => (
-        <li key={noun} className="flex items-center gap-2 py-[3px] text-[13px]">
+        <li key={noun} className="flex items-center gap-2 py-[3px] text-body">
           <span
             className={cn(
-              'w-3 shrink-0 text-center font-mono text-[13px] font-semibold',
+              'w-3 shrink-0 text-center font-mono text-body font-semibold',
               TONE_TEXT[SIGN_TONES['+']],
             )}
           >

@@ -204,13 +204,13 @@ function ToolStepRow({
         <>
           <span className="shrink-0 text-foreground/70">{step.tool}</span>
           {step.detail && (
-            <span className="min-w-0 truncate font-mono text-[11px]" title={step.detail}>
+            <span className="min-w-0 truncate font-mono text-meta" title={step.detail}>
               {step.detail}
             </span>
           )}
         </>
       )}
-      {failed && <span className="shrink-0 text-[11px] text-destructive">failed</span>}
+      {failed && <span className="shrink-0 text-meta text-destructive">failed</span>}
     </>
   )
 
@@ -249,7 +249,7 @@ function ToolStepRow({
 
 function StepRow({ step, run, onOpen }: { step: AgentStep; run: AgentRun; onOpen: () => void }) {
   if (step.kind === 'note')
-    return <Markdown text={step.text} className="py-0.5 text-[12px] text-foreground/75" />
+    return <Markdown text={step.text} className="py-0.5 text-label text-foreground/75" />
   if (step.kind === 'thinking')
     return (
       <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -295,7 +295,7 @@ export function AgentSteps({ run, steps }: { run: AgentRun; steps: AgentStep[] }
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger
         className={cn(
-          'group flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md text-left text-[12px] text-muted-foreground transition-colors hover:text-foreground',
+          'group flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md text-left text-label text-muted-foreground transition-colors hover:text-foreground',
           'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
         )}
       >
@@ -307,7 +307,7 @@ export function AgentSteps({ run, steps }: { run: AgentRun; steps: AgentStep[] }
                 through */}
             <span
               data-testid="agent-progress"
-              className="flex shrink-0 items-baseline gap-1.5 text-[11px] text-muted-foreground/80"
+              className="flex shrink-0 items-baseline gap-1.5 text-meta text-muted-foreground/80"
             >
               <RunElapsed run={run} />
               {tools > 0 && (
@@ -317,7 +317,7 @@ export function AgentSteps({ run, steps }: { run: AgentRun; steps: AgentStep[] }
                 </>
               )}
             </span>
-            <span aria-hidden className="shrink-0 text-[11px] text-muted-foreground/80">
+            <span aria-hidden className="shrink-0 text-meta text-muted-foreground/80">
               ·
             </span>
             {/* the agent's own words say what it is doing; the raw tool call
@@ -351,7 +351,7 @@ export function AgentSteps({ run, steps }: { run: AgentRun; steps: AgentStep[] }
             const element = event.currentTarget
             pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24
           }}
-          className="mt-1.5 max-h-[min(28rem,55vh)] space-y-1 overflow-y-auto border-l border-border pl-3 text-[12px]"
+          className="mt-1.5 max-h-[min(28rem,55vh)] space-y-1 overflow-y-auto border-l border-border pl-3 text-label"
         >
           {steps.length === 0 ? (
             <p className="text-muted-foreground">Nothing reported yet.</p>
