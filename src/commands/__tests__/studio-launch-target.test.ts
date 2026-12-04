@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { extractionDigest } from '../../../studio/server/introspect/extraction-digest'
 import { STUDIO_CONTRACT } from '../../../studio/shared/contracts/launch'
 
 const cliRoot = fileURLToPath(new URL('../../../', import.meta.url))
@@ -141,7 +142,12 @@ describe('Studio launch targets', () => {
         expect(await response.json()).toEqual({
           cwd: realpathSync(dev ? studio : project),
           target: expectedTarget,
-          descriptor: { version: 1, executable: process.execPath, args: [realpathSync(launcher)] },
+          descriptor: {
+            version: 1,
+            executable: process.execPath,
+            args: [realpathSync(launcher)],
+            extraction: extractionDigest(),
+          },
         })
       } finally {
         if (child) await stop(child)

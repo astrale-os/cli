@@ -6,9 +6,10 @@
  * Returns the raw render IR plus the raw canonical root (when present), or an
  * error render-state — never throws.
  */
+import { realpathSync, statSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 
 import type {
   ReadFailure,
@@ -19,10 +20,11 @@ import type {
 import type { ReadableDependencies } from '../domain/dependencies'
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
-import { studioCliCommand } from '../cli'
+import { studioCliCommand, studioCliExtraction } from '../cli'
 import { asJsonRecord, parseJson } from '../json'
 import { captureProcess } from '../process'
 import { isCanonicalDomainSchemaV1 } from './canonical-schema'
+import { extractionDigest } from './extraction-digest'
 import { classifyIslandFailure, decodeIslandFailure, studioFailure } from './read-failure'
 
 const EXTRACTOR = new URL('./extractor.ts', import.meta.url).pathname
@@ -71,6 +73,29 @@ export function extractorCommand(
 /** The program that reads a Domain's Schema, before its per-Domain arguments. */
 export function schemaExtractorCommand(): string[] {
   return extractorCommand('__studio-extractor', EXTRACTOR, [])
+}
+
+/**
+ * The program that reads a Domain's Schema, as a key that moves only when what it extracts does.
+ * The launching CLI names its extraction on its descriptor; with no CLI, this server runs
+ * `extractor.ts` itself. A CLI that names none is keyed by its program as it is on disk.
+ */
+export function schemaExtractorKey(): string {
+  const cli = studioCliExtraction()
+  if (cli === null) return `self:${extractionDigest()}`
+  if (cli !== undefined) return `cli:${cli}`
+  return `program:${schemaExtractorCommand().map(programFileStamp).join('\0')}`
+}
+
+/** A program file as it is on disk: where it resolves, its size and its modification time. */
+function programFileStamp(part: string): string {
+  if (!isAbsolute(part)) return part
+  try {
+    const stat = statSync(part)
+    return `${realpathSync(part)}:${stat.size}:${stat.mtimeMs}`
+  } catch {
+    return `${part}:missing`
+  }
 }
 
 /**

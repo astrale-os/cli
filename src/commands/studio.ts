@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import type { CommandDefinition } from '../program/index'
 
 import { putDownGroups } from '../../studio/server/groups'
+import { extractionDigest } from '../../studio/server/introspect/extraction-digest'
 import {
   STUDIO_CONTRACT,
   STUDIO_EXIT,
@@ -79,7 +80,8 @@ export function encodeStudioCliDescriptor(
     entry && entry !== executable && !entry.startsWith('/$bunfs') && existsSync(entry)
       ? [realpathSync(entry)]
       : []
-  return JSON.stringify({ version: 1, executable, args })
+  // what this program extracts a Schema with: a new build of the same keeps every cached bundle
+  return JSON.stringify({ version: 1, executable, args, extraction: extractionDigest() })
 }
 
 /**
