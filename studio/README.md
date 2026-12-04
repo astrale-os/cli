@@ -66,7 +66,7 @@ its canvas.
 
 An app that shows the Studio in its own window (a desktop shell above all) starts
 `astrale studio --embedded`, reads its events from stdout, and loads the page in a webview. This
-is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `2`), on `hello`, on
+is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `3`), on `hello`, on
 `ready` and on `/api/launch`; a change that an app built against an earlier version would misread
 raises it. The definitions are in `shared/contracts/launch.ts`; the server keeps its half in
 `server/launch/` (start-up and shutdown, the token's gate, the parent link, the report channel)
@@ -94,6 +94,16 @@ What changed from contract 1, for an app:
   bearer no longer goes over HTTP before that;
 - `--json` without `--embedded` prints the descriptor it printed before contract 1, not events.
 
+What changed from contract 2, for an app:
+
+- `hello` carries the launch's `budget`; an app's own watchdog runs on inactivity, not a fixed
+  limit (below);
+- `workspace` says each Project the Studio opens after `ready`, whoever asked;
+- `POST /api/launch/close` answers the close disposition, and holds new work off once granted;
+- the refusal screen no longer says `committed`, and `<html data-studio-screen>` names the first
+  screen;
+- the page frames the View origins alone (`studioViewOrigins()`), not every loopback port.
+
 **`--embedded`** turns on, together: a launch token is required; machine output (the events alone
 on stdout); no Project unless `path` is given, never the working folder; any free loopback port
 unless `--port` names one; the Studio answers its reported origin alone; and it ends with the app.
@@ -106,12 +116,13 @@ below and no others. Every other line, the server's included, goes to stderr.
 
 | event       | fields                                                                     | when                                              |
 | ----------- | -------------------------------------------------------------------------- | ------------------------------------------------- |
-| `hello`     | `contract`, `cli` (version), `pid`                                         | first, before anything is tried, even a refusal   |
+| `hello`     | `contract`, `cli` (version), `pid`, `budget` (`bindMs`, `quietMs`)         | first, before anything is tried, even a refusal   |
 | `progress`  | `phase`: `assets`, `server` or `index` (with `done`, `total`)              | while it starts; never after `ready`              |
 | `listening` | `url`, `port`, `server` (its pid)                                          | the server bound its port; nothing may load yet   |
 | `ready`     | `contract`, `url`, `port`, `pid`, `server`, `mode`, `workspace`, `failed`, `bootstrap` | indexed, and the server proved it is this launch's |
 | `committed` | —                                                                          | after `ready`, each time a page has its first screen in the document: show the window |
 | `rendered`  | —                                                                          | after `ready`, each time a page painted its first screen: telemetry |
+| `workspace` | `workspace` (the folder)                                                   | after `ready`, each time the Studio opens another Project |
 | `error`     | `code`, `message`, `exit`                                                  | the launch failed, or the Studio did after `ready`; the process exits with `exit` next |
 
 - `launch` is the launch generation: the app's `ASTRALE_STUDIO_LAUNCH` (1 to 64 of `A-Z a-z 0-9
@@ -122,15 +133,37 @@ below and no others. Every other line, the server's included, goes to stderr.
   reports it on a private channel, so no port is checked free and then lost to another process.
 - `ready` comes only once the index is done and the server on the port proved it is the one the
   CLI spawned for this launch (below). Without that, there is no `ready`: a server that does not
-  bind within 60 s, or goes 180 s without indexing another Domain, is killed with everything it
-  started, and the launch ends with `error` `STUDIO_TIMEOUT`, exit 1. `failed` counts the Domains
-  that could not be indexed (the Studio says why). `workspace` is the Project opened at launch,
-  `null` with none.
+  bind within `budget.bindMs` (60 s), or goes `budget.quietMs` (180 s) without indexing another
+  Domain, is killed with everything it started, and the launch ends with `error`
+  `STUDIO_TIMEOUT`, exit 1. `failed` counts the Domains that could not be indexed (the Studio says
+  why). `workspace` is the Project opened at launch, `null` with none.
+- `budget` (`STUDIO_LAUNCH_BUDGET`) is that deadline, so a large Project takes as long as it keeps
+  reporting: one `progress` of phase `index` (`done` of `total`) as each Domain lands or fails. An
+  app that keeps a deadline of its own makes it an inactivity one: it restarts on every event, and
+  allows at least `bindMs` until `listening`, then at least `quietMs` between events until
+  `ready`. The CLI's deadline then ends a launch that stalls, with an `error` the app can show, and
+  never the app's, which would kill a large healthy Project.
 - `committed` is the page's word, from React's commit of its first real screen, that the screen
   is in the document: a level with what it reads answered (never "Connecting to studio…" or a
-  level's loading line), the Projects home with no Project open, or the refusal of a page that
-  could not reach its API. It comes whether the window is visible or not: **show the window on
-  it**, and on a deadline of the app's own after `ready` for a page that never loaded its script.
+  level's loading line), or the Projects home with no Project open. It comes whether the window
+  is visible or not: **show the window on it**, and on a deadline of the app's own after `ready`
+  for a page that never loaded its script. It comes only from a page that holds this launch's
+  session: a page its API refused (no session, or one that is not this launch's) shows the
+  refusal and never says `committed`.
+- The document says it too, for an app that reads it rather than the events (after a reload, say):
+  `<html data-studio-committed="true">`, with `data-studio-screen` (`STUDIO_SCREEN_ATTRIBUTE`)
+  naming the first screen, once per load: `project`, `home` (no Project open) or `refused` (the
+  API refused the page, or did not answer; the screen says why). `refused` is committed too, and
+  is no usable Studio: tell them apart by `data-studio-screen`, never by `data-studio-committed`
+  alone.
+- `workspace` comes each time the Studio opens another Project after `ready`, whoever asked: the
+  page's folder menu, its Projects home, or the app itself (`POST /api/workspace/open`). It names
+  the folder `/api/launch` answers as `project` from then on. The app's title, its reveal in the
+  file manager and the folder it relaunches follow it, never a guess of the app's own. A Project
+  opened before `ready` (by an app that opened one early) is said right after `ready`, in order. A
+  folder no event could name (a path over `STUDIO_FOLDER_MAX_LENGTH`, 1024 characters, or with a
+  control character) is not opened. The page then starts again at `/workspace`, a new load: its
+  `committed` and `rendered` follow the `workspace`, and a window already shown stays shown.
 - `rendered` follows two animation frames after the commit, once the screen is painted, and sets
   `data-studio-rendered="true"` on `<html>`. A hidden window paints nothing, so it may come only
   once the window is shown, or never: telemetry alone, never a reason to show a window.
@@ -202,7 +235,8 @@ path); the API answers only `/api/launch`, `/api/ready`, `/api/events` and
 `{ error, project: null }`. `POST /api/workspace/open { path }` opens one; every page,
 told by the `folder` event, starts again from it, and a page that was not listening when it was
 opened reads `/api/launch` on each `hello` of its events stream and starts again if a Project is
-open. The app can open one the same way, with the bearer. `GET /api/launch` answers
+open. The app can open one the same way, with the bearer; either way it hears `workspace`.
+`GET /api/launch` answers
 `{ contract, launch, pid, project, indexed, auth, work }`; `GET /api/ready` 204 once the Project is
 indexed, 503 before.
 
@@ -213,25 +247,36 @@ its webview reports, even when it cannot tell which frame made it or whether a c
   `http://127.0.0.1:<port>`. An app lets those through and refuses any other top-level navigation
   in its webview.
 - **Frames.** The page frames one thing: a View's preview, from the CLI's View session server, at
-  `http://127.0.0.1:<view port>/s/<session>/`. The frame is sandboxed without top navigation, so it
-  cannot move the Studio's page, and its navigations stay inside it. An app whose navigation hook
-  cannot tell a frame from the window lets loopback `http://127.0.0.1:*` through there (the page
-  itself makes no top-level navigation to it) and refuses every other scheme and host.
+  `http://127.0.0.1:<view port>/s/<session>/`. A View port is one of `STUDIO_VIEW_PORTS`, 4419 to
+  4438 (`astrale view` takes no other), so the preview origins are exactly
+  `studioViewOrigins()`: `http://127.0.0.1:4419` to `http://127.0.0.1:4438`. The frame is
+  sandboxed without top navigation, so it cannot move the Studio's page, and its navigations stay
+  inside it. An app registers those twenty origins as the frames it admits; one whose navigation
+  hook cannot tell a frame from the window lets them through there (the page itself makes no
+  top-level navigation to them) and refuses every other origin, other loopback ports included.
 - **Popups** (new-window requests). The page makes them only on a click, always with
   `target="_blank" rel="noreferrer"`: links out (an agent's links, an instance's address) and a
   View popped out of its preview. An app opens `http:`, `https:` and `mailto:` ones in the system's
   browser or mail app and refuses the rest.
 - **Downloads.** Under an app (a page that holds a session), a document the Studio cannot edit
-  is handed over as a download: a `blob:` URL, named after the document, that the app saves or
-  opens with the system. In a browser, it opens in a tab instead. A View's frame may ask for
-  downloads too.
+  is handed over as a download: the page reads it from its own API (the documents route answers
+  every type it does not show inline as an `attachment`), then asks for a download of a `blob:`
+  URL of its own origin, named after the document. In a browser, it opens in a tab instead. A
+  View's frame may ask for downloads too (its sandbox allows them), from a View origin. The
+  page asks for no other. An app implements downloads for exactly these: a `blob:` URL of the
+  Studio's origin, or a URL or `blob:` of a View origin, saved where the operator says (or to the
+  Downloads folder), under the name suggested; and refuses every other download. An app that
+  implements none refuses them all: the operator then cannot save a document from the Studio,
+  and nothing else breaks.
 
 The shell's content security policy enforces the rest. Scripts come from the page's own files,
 plus the shell's one inline script, allowed by its hash. Connections go to its own origin alone.
 Images come from the page itself, `data:` or `blob:`, never another origin, so markup an agent
-writes cannot send anything out through an image. Frames come only from `http://127.0.0.1:*`.
+writes cannot send anything out through an image. Frames come only from the View origins.
 There are no plugins and no `<base>`, and nothing may frame the page (`frame-ancestors 'none'`).
-Every file is sent `nosniff`. `--dev` (Vite) has no policy, and `--embedded` refuses it.
+Every other file is served under the same policy without the shell's inline script, so one opened
+as a document (an SVG, say) runs nothing of its own. Every file is sent `nosniff`. `--dev` (Vite)
+has no policy, and `--embedded` refuses it.
 
 **Window chrome.** An app that draws its window controls over the page (an overlay title bar)
 defines, in an initialization script that runs before the page's own,
@@ -285,9 +330,28 @@ lists it, empty when nothing is (`StudioWork`):
 - `{ kind: 'publish', domains }`: a Publish of each of `domains` is running;
 - `{ kind: 'opening' }`: another folder is being opened.
 
-Before it closes the Studio on the operator's word (a window closed, the app quit), an app reads
-it with the bearer and, when it is not empty, asks whether to stop anyway. The Studio itself
-refuses to open another folder while any of it is under way, for the same reasons.
+The Studio itself refuses to open another folder while any of it is under way, for the same
+reasons.
+
+**Closing.** Before it closes the Studio on the operator's word (Close Project, a window closed,
+the app quit), an app asks for the close disposition, and acts on the answer alone: reading
+`work`, then stopping, leaves a moment in which an agent turn or a Publish can start.
+`POST /api/launch/close` with the bearer (a page's session is refused, 401; a Studio without a
+token answers 404) answers a `StudioClose`, `{ closing, work }`:
+
+- **200, `closing: true`**: nothing was under way, or the body said `{ "interrupt": true }`; then
+  `work` is what the close cuts short. From this moment the Studio starts no new work: an agent
+  turn (a queued message stays in its queue), a Publish (refused `studio-closing`) or another
+  folder are refused, for `STUDIO_CLOSE_HOLD_MS` (30 s) or until the app takes the close back with
+  `DELETE /api/launch/close` (204). The app ends the launch within that time (closing stdin), or
+  asks again.
+- **409, `closing: false`**: work is under way and the body did not say to interrupt it. Nothing
+  changes. The app tells the operator what `work` would be cut short, then asks again with
+  `{ "interrupt": true }` on their word, or does not close.
+
+A body is empty or `{ "interrupt": true | false }` (anything else is 400); any other method is
+405. An app that relaunches the Studio, or that kept it on a refusal, takes the close back so the
+Studio does not hold work off.
 
 **Exit status** (`STUDIO_EXIT`), with the `error` event's `code`:
 

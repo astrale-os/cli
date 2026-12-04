@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { STUDIO_VIEW_PORTS, studioViewOrigins } from '../../shared/contracts/launch'
 import { shellPolicy, staticFiles } from './static'
 
 const roots: string[] = []
@@ -112,7 +113,10 @@ test('the shell carries its policy: its own scripts, by hash for those written i
   // the inline script by its hash alone: no 'unsafe-inline', and nothing evaluated
   expect(directives.get('script-src')).toBe(`'self' ${hash}`)
   expect(directives.get('connect-src')).toBe("'self'")
-  expect(directives.get('frame-src')).toBe('http://127.0.0.1:*')
+  // the View previews' origins alone: no other loopback port is framed
+  expect(directives.get('frame-src')).toBe(studioViewOrigins().join(' '))
+  expect(studioViewOrigins()).toHaveLength(STUDIO_VIEW_PORTS.count)
+  expect(studioViewOrigins()[0]).toBe(`http://127.0.0.1:${STUDIO_VIEW_PORTS.first}`)
   expect(directives.get('img-src')).toBe("'self' data: blob:")
   expect(directives.get('object-src')).toBe("'none'")
   expect(directives.get('frame-ancestors')).toBe("'none'")
@@ -125,8 +129,10 @@ test('the shell carries its policy: its own scripts, by hash for those written i
     `'sha256-${createHash('sha256').update('void 0').digest('base64')}'`,
   )
 
-  // an asset is served as its type, never sniffed, and carries no policy of its own
+  // an asset is served as its type, never sniffed, under the shell's policy without its inline
+  // scripts: opened as a document, it runs none of its own
   const bundle = serve('/assets/index-EEEEEEEE.js', browser('/assets/index-EEEEEEEE.js'))
   expect(bundle.headers.get('x-content-type-options')).toBe('nosniff')
-  expect(bundle.headers.get('content-security-policy')).toBeNull()
+  expect(bundle.headers.get('content-security-policy')).toBe(shellPolicy(''))
+  expect(shellPolicy('')).toContain("script-src 'self';")
 })

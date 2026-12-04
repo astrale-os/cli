@@ -25,6 +25,7 @@ import {
   STUDIO_CONTRACT,
   STUDIO_EVENT_MAX_BYTES,
   STUDIO_EXIT,
+  STUDIO_LAUNCH_BUDGET,
   STUDIO_LAUNCH_ENV,
   STUDIO_LAUNCH_PATTERN,
   STUDIO_TOKEN_ENV,
@@ -346,8 +347,8 @@ export function readReports(
 /**
  * The order the channel keeps, checked report by report: `bound` first and once, by the process
  * `astrale studio` started (`pid`, when the server is that process); `indexing` after it;
- * `indexed` once, carrying a bootstrap exactly when a token guards the launch; `committed` and
- * `rendered` once bound. `group` comes at any time. Answers why a report breaks the order, or
+ * `indexed` once, carrying a bootstrap exactly when a token guards the launch; `committed`,
+ * `rendered` and `workspace` once bound. `group` comes at any time. Answers why a report breaks the order, or
  * undefined.
  */
 export function reportOrder(expected: {
@@ -377,7 +378,8 @@ export function reportOrder(expected: {
           : 'the server handed a bootstrap to a launch without a token'
       return undefined
     }
-    // a page shown: one an app loaded early, with a bootstrap of its own, is heard as well
+    // a page shown, or another Project opened: early ones (an app that loaded a page, or opened a
+    // folder, with a bootstrap or the token of its own) are heard as well
     return undefined
   }
 }
@@ -427,7 +429,13 @@ export function launchEvents(
 
 /** The first event: the contract this binary keeps. */
 export function hello(events: LaunchEvents): void {
-  events.emit({ event: 'hello', contract: STUDIO_CONTRACT, cli: pkg.version, pid: process.pid })
+  events.emit({
+    event: 'hello',
+    contract: STUDIO_CONTRACT,
+    cli: pkg.version,
+    pid: process.pid,
+    budget: { ...STUDIO_LAUNCH_BUDGET },
+  })
 }
 
 /** A proof as the server answered it, checked for shape: the proof, or undefined. */

@@ -6,6 +6,7 @@ import type { AgentRun } from '../../../shared/contracts/agent'
 import type { StudioEvent } from '../../../shared/contracts/runtime'
 import type { DomainHandle } from '../../domain/registry'
 
+import { askClose, CLOSING, takeBackClose } from '../../launch/closing'
 import { readComments, upsertComment } from '../../state/comments'
 import { studioHome } from '../../state/home'
 import { updateStudioSettings } from '../../state/settings'
@@ -38,6 +39,7 @@ import { currentRun, isRunActive, setCurrentRun } from './live-state'
 import { persistRun, readRunHistory } from './transcript'
 
 afterEach(disposeTestDomains)
+afterEach(takeBackClose)
 
 const stateRoot = () => agentWorkspace().stateRoot
 const active = () => listChats().activeId
@@ -274,6 +276,29 @@ describe.serial('agent runner invariants', () => {
     expect(ran()).toEqual(['first', 'second'])
     expect(stored()).toMatchObject({ sessionId: 'mock-session', turns: 2 })
     expect(bridgeFiles()).toEqual([])
+  })
+
+  test('a close the app was granted holds every new turn off: a queued one waits in its queue', async () => {
+    useMock('normal', '150')
+    askClose([], false)
+    expect(await submitRun(() => {}, { message: 'not now' })).toEqual({ error: CLOSING })
+    expect(isRunActive(active())).toBe(false)
+    takeBackClose()
+
+    const first = submitRun(() => {}, { message: 'first' })
+    expect((await submitRun(() => {}, { message: 'second' })).queued).toMatchObject({
+      text: 'second',
+    })
+    // the app interrupts the turn under way: the one queued behind it does not start
+    askClose([{ kind: 'agent-turn', count: 1 }], true)
+    expect((await first).run?.status).toBe('running')
+    expect((await settled()).status).toBe('succeeded')
+    for (let i = 0; i < 40 && (isRunActive(active()) || queueOf().length === 0); i++)
+      await Bun.sleep(25)
+    await Bun.sleep(100)
+    expect(isRunActive(active())).toBe(false)
+    expect(queueOf()).toEqual(['second'])
+    expect(ran()).toEqual(['first'])
   })
 
   test('can cancel a reserved turn before the harness launches', async () => {

@@ -88,7 +88,7 @@ export function useOnScreen(place: Place | undefined): void {
       level === 'workspace' || domainId === undefined ? { level: 'workspace' } : { level, domainId }
     const number = board.getState().drawnCount + 1
     board.setState({ drawn: { place: shown, number }, drawnCount: number })
-    markFirstScreen()
+    markFirstScreen('project')
     sayDue()
     return () => {
       if (board.getState().drawn?.number === number) board.setState({ drawn: undefined })

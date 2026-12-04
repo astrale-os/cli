@@ -14,9 +14,11 @@ import {
   STUDIO_SESSION_META,
   type LaunchState,
   type StudioBootstrap,
+  type StudioWork,
 } from '../shared/contracts/launch'
 import { studioAudience } from './api/guard'
 import { broadcast } from './api/sse'
+import { askClose, CLOSING, closingRefusal, takeBackClose } from './launch/closing'
 import { sessionGate } from './launch/session'
 import { studioFetch } from './serve'
 import { disposeTestDomains, testDomain } from './test-domain'
@@ -32,6 +34,13 @@ const TOKEN = 'a-launch-token-of-at-least-32-characters'
 let rendered = 0
 afterEach(() => (rendered = 0))
 
+/** the work under way, as the launch and the close disposition read it */
+let work: StudioWork[] = []
+afterEach(() => {
+  work = []
+  takeBackClose()
+})
+
 function server(
   dev?: string,
   options: { token?: string; project?: string | null; indexed?: boolean } = {},
@@ -44,7 +53,7 @@ function server(
     project: options.project === undefined ? '/a/project' : options.project,
     indexed: options.indexed ?? true,
     auth: gate.guarded ? 'token' : 'none',
-    work: [],
+    work,
   })
   return studioFetch({
     audience: () =>
@@ -56,6 +65,7 @@ function server(
       }),
     session: () => gate,
     launch,
+    close: { ask: (interrupt) => askClose(work, interrupt), takeBack: takeBackClose },
     rendered: () => rendered++,
     domains: () => [],
     notify: () => {},
@@ -372,6 +382,68 @@ test('the page says it has drawn, by POST and with its session', async () => {
       .status,
   ).toBe(204)
   expect(rendered).toBe(1)
+})
+
+test('the app asks for its close: granted at once with nothing under way, and taken back', async () => {
+  const fetch = server(undefined, { token: TOKEN })
+  const close = (init: RequestInit & { headers?: Record<string, string> } = {}) =>
+    fetch(request(STUDIO, SESSION_ROUTES.close, { method: 'POST', ...init }))
+  const granted = await close({ headers: bearer })
+  expect(granted.status).toBe(200)
+  expect(granted.headers.get('cache-control')).toBe('no-store')
+  expect(await granted.json()).toEqual({ closing: true, work: [] })
+  // nothing new starts while it holds
+  expect(closingRefusal()).toBe(CLOSING)
+  const back = await fetch(
+    request(STUDIO, SESSION_ROUTES.close, { method: 'DELETE', headers: bearer }),
+  )
+  expect(back.status).toBe(204)
+  expect(closingRefusal()).toBeUndefined()
+  // a body says whether to interrupt, and nothing else
+  for (const body of ['{"interrupt":"yes"}', '{"interrupt":true,"now":1}', '[]', 'not json'])
+    expect((await close({ headers: bearer, body })).status).toBe(400)
+  expect((await close({ headers: bearer, body: '{}' })).status).toBe(200)
+  expect((await fetch(request(STUDIO, SESSION_ROUTES.close, { headers: bearer }))).status).toBe(405)
+})
+
+test('a close over work under way is refused, and changes nothing, until the app says to interrupt', async () => {
+  const fetch = server(undefined, { token: TOKEN })
+  work = [
+    { kind: 'publish', domains: ['shop'] },
+    { kind: 'agent-turn', count: 1 },
+  ]
+  const asked = await fetch(request(STUDIO, SESSION_ROUTES.close, { ...write({}, bearer) }))
+  expect(asked.status).toBe(409)
+  expect(await asked.json()).toEqual({ closing: false, work })
+  expect(closingRefusal()).toBeUndefined()
+  const interrupted = await fetch(
+    request(STUDIO, SESSION_ROUTES.close, { ...write({ interrupt: true }, bearer) }),
+  )
+  expect(interrupted.status).toBe(200)
+  // what the close cuts short
+  expect(await interrupted.json()).toEqual({ closing: true, work })
+  expect(closingRefusal()).toBe(CLOSING)
+})
+
+test("the close is the app's alone: a page, its session included, asks nothing", async () => {
+  const fetch = server(undefined, { token: TOKEN })
+  const { session } = await load(fetch)
+  const own = {
+    [STUDIO_SESSION_HEADER]: session!,
+    'sec-fetch-site': 'same-origin',
+    origin: `http://${STUDIO}`,
+  }
+  for (const headers of [own, {}]) {
+    for (const method of ['POST', 'DELETE'])
+      expect((await fetch(request(STUDIO, SESSION_ROUTES.close, { method, headers }))).status).toBe(
+        401,
+      )
+  }
+  expect(closingRefusal()).toBeUndefined()
+  // a Studio started with no token has no app to ask it
+  const open = await server()(request(STUDIO, SESSION_ROUTES.close, { method: 'POST' }))
+  expect(open.status).toBe(404)
+  expect(closingRefusal()).toBeUndefined()
 })
 
 test("the agent's bridge routes are left to their own grant", async () => {

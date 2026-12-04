@@ -1,8 +1,8 @@
 /**
  * The Studio server's request handler: the guard first, then for the API the launch token's gate,
- * this launch's state, readiness, the page's first-paint marker, the events stream and the JSON
- * API; for everything else the page, proxied to Vite under `--dev`, else the built files, with
- * the session a bootstrap hands it (launch/session.ts).
+ * this launch's state, readiness, the close disposition, the page's first-paint marker, the
+ * events stream and the JSON API; for everything else the page, proxied to Vite under `--dev`,
+ * else the built files, with the session a bootstrap hands it (launch/session.ts).
  *
  * While no Project is open, the API answers only what opens one; every other route is refused
  * (409), so nothing reads or writes in a folder nobody chose.
@@ -17,6 +17,7 @@ import {
   STUDIO_SESSION_META,
   type LaunchProof,
   type LaunchState,
+  type StudioClose,
 } from '../shared/contracts/launch'
 import { handleApi } from './api'
 import { refusal, type Audience } from './api/guard'
@@ -31,6 +32,11 @@ export interface StudioRoutes {
   readonly launch: () => LaunchState
   /** the proof this is the server the CLI started, for a challenge; none without a key */
   readonly proof?: (challenge: string) => LaunchProof | undefined
+  /**
+   * the close disposition the app asks for (`SESSION_ROUTES.close`), and takes back; a Studio
+   * without a launch token has no app, and answers none
+   */
+  readonly close?: { ask(interrupt: boolean): StudioClose; takeBack(): void }
   /** a page of this launch has its first screen in the document */
   readonly committed?: () => void
   /** a page of this launch has painted its first screen */
@@ -70,6 +76,7 @@ export function studioFetch(routes: StudioRoutes): (req: Request) => Promise<Res
     if (url.pathname === '/api/launch') return Response.json(launch, { headers: NO_STORE })
     if (url.pathname === '/api/ready')
       return new Response(null, { status: launch.indexed ? 204 : 503, headers: NO_STORE })
+    if (url.pathname === SESSION_ROUTES.close) return closed(routes, req)
     if (url.pathname === SESSION_ROUTES.committed || url.pathname === SESSION_ROUTES.rendered) {
       if (req.method !== 'POST') return new Response(null, { status: 405, headers: NO_STORE })
       if (url.pathname === SESSION_ROUTES.committed) routes.committed?.()
@@ -99,6 +106,49 @@ function proven(routes: StudioRoutes, req: Request): Response {
       { status: 400, headers: NO_STORE },
     )
   return Response.json(answer, { headers: NO_STORE })
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * The close disposition (shared/contracts/launch.ts, `StudioClose`): `POST` asks, answered 200
+ * when the close is granted and 409 when work under way stands in its way; `DELETE` takes it back.
+ */
+async function closed(routes: StudioRoutes, req: Request): Promise<Response> {
+  const close = routes.close
+  if (close === undefined || !routes.session().guarded)
+    return Response.json(
+      { error: 'This Studio has no app to ask for its close.' },
+      { status: 404, headers: NO_STORE },
+    )
+  if (req.method === 'DELETE') {
+    close.takeBack()
+    return new Response(null, { status: 204, headers: NO_STORE })
+  }
+  if (req.method !== 'POST') return new Response(null, { status: 405, headers: NO_STORE })
+  const text = await req.text()
+  let interrupt = false
+  if (text.trim() !== '') {
+    let body: unknown
+    try {
+      body = JSON.parse(text)
+    } catch {
+      body = undefined
+    }
+    if (
+      !isRecord(body) ||
+      Object.keys(body).some((key) => key !== 'interrupt') ||
+      (body.interrupt !== undefined && typeof body.interrupt !== 'boolean')
+    )
+      return Response.json(
+        { error: 'A close is asked with no body, or with `{ "interrupt": true | false }`.' },
+        { status: 400, headers: NO_STORE },
+      )
+    interrupt = body.interrupt === true
+  }
+  const answer = close.ask(interrupt)
+  return Response.json(answer, { status: answer.closing ? 200 : 409, headers: NO_STORE })
 }
 
 /**

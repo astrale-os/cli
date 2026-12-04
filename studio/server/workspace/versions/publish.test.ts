@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { PublishEvent } from '../../../shared/contracts/versions'
 import type { CapturedProcess, ChildOptions } from '../../process'
 
+import { askClose, CLOSING, takeBackClose } from '../../launch/closing'
 import { createChangeJudge, LOOK_TTL_MS } from './changes'
 import { defaultVersionsContext, publishSwitchOf } from './context'
 import { createPublisher, decodePublishReport } from './publish'
@@ -354,6 +355,23 @@ test('one Publish per Domain at a time, never cancelled by a closed stream', asy
   await Bun.sleep(0)
   expect(fixture.publisher.running()).toEqual([])
   expect(fixture.publishes()).toHaveLength(1)
+})
+
+test('a close the app was granted holds a new Publish off, and spends no look', async () => {
+  const fixture = setup({ publish: () => answered(publishReport) })
+  const look = await fixture.look()
+  askClose([], false)
+  try {
+    expect(
+      await fixture.publisher.start(fixture.issues, { environment: 'production', look }),
+    ).toMatchObject({ status: 409, refusal: { error: 'studio-closing', message: CLOSING } })
+    expect(fixture.publisher.running()).toEqual([])
+    expect(fixture.changes.look(look)).toBeDefined()
+  } finally {
+    takeBackClose()
+  }
+  const started = await fixture.publisher.start(fixture.issues, { environment: 'production', look })
+  expect(started.ok).toBe(true)
 })
 
 test('a publish report is decoded whole or not at all', () => {

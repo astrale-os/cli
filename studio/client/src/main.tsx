@@ -37,9 +37,10 @@ function ThemedToaster() {
  */
 function ProjectGate({ children }: { children: ReactNode }) {
   const launch = useQuery({ queryKey: qk.launch, queryFn: api.launch, staleTime: Infinity })
-  const final = launch.isError || (launch.isSuccess && launch.data.project === null)
+  // the refusal: the launch was not answered to this page (no session, or not this launch's)
+  const final = launch.isError ? 'refused' : launch.data?.project === null ? 'home' : undefined
   useEffect(() => {
-    if (final) markFirstScreen()
+    if (final) markFirstScreen(final)
   }, [final])
   if (launch.isPending)
     return (

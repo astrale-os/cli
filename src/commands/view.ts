@@ -11,6 +11,7 @@ import type { ConnectionTarget } from '../connection/target'
 import type { ViewOwnerConfig, ViewServeConfig, ViewSessionRecord } from '../lib/view/session'
 import type { CommandDefinition } from '../program/index'
 
+import { STUDIO_VIEW_PORTS } from '../../studio/shared/contracts/launch'
 import { withClientSession } from '../connection'
 import { AgentBrowserMissingError, AstraleError, InternalError } from '../errors'
 import { notOwnerError } from '../lib/admin/ownership'
@@ -95,8 +96,9 @@ export type ViewOpts = KernelCommandOpts &
     serveRuntime?: { file: string; args: string[] }
   }
 
-const VIEW_PORT_BASE = 4419
-const VIEW_PORT_SPAN = 20
+// the ports the Studio's page frames a preview from (`frame-src`), and an app admits
+const VIEW_PORT_BASE = STUDIO_VIEW_PORTS.first
+const VIEW_PORT_SPAN = STUDIO_VIEW_PORTS.count
 const IDLE_MS = 30 * 60_000
 const READY_TIMEOUT_MS = 8000
 const STATE_TIMEOUT_MS = 25_000

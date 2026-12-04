@@ -13,8 +13,13 @@
  * 2: the token is handed on stdin, never in the environment; `committed` says when to show the
  * window, `rendered` is paint telemetry alone; `ready` is announced only after the server proved
  * it holds this launch's secret; the NDJSON events are `--embedded`'s alone.
+ *
+ * 3: `hello` carries the launch's `budget`; `workspace` says each Project the Studio opens after
+ * `ready`, whoever asked; `POST /api/launch/close` answers the close disposition and holds new work
+ * off; the page names its first screen (`STUDIO_SCREEN_ATTRIBUTE`); a View preview comes from one of
+ * `studioViewOrigins()` alone.
  */
-export const STUDIO_CONTRACT = 2
+export const STUDIO_CONTRACT = 3
 
 /**
  * How the app hands the per-launch token: the first line it writes on the CLI's stdin, the pipe it
@@ -81,6 +86,20 @@ export const STUDIO_EXIT = {
 export type StudioExit = (typeof STUDIO_EXIT)[keyof typeof STUDIO_EXIT]
 
 /**
+ * How long a launch may go quiet before the CLI gives it up (`STUDIO_TIMEOUT`, exit 1): `bindMs`
+ * from the server's start to its bind (`listening`), then `quietMs` from each report of the index
+ * to the next (`listening`, each `progress` of phase `index`), until `ready`. A large Project takes
+ * as long as it keeps reporting. `hello` carries it: an app that keeps a deadline of its own resets
+ * it on every event and allows at least this, so the CLI's is the one that ends a launch.
+ */
+export const STUDIO_LAUNCH_BUDGET = { bindMs: 60_000, quietMs: 180_000 } as const
+
+export interface StudioLaunchBudget {
+  bindMs: number
+  quietMs: number
+}
+
+/**
  * How a Studio stops, whoever asks: the CLI gives its server `supervisorMs` from the first stop
  * signal before it kills the server's process group; the server finishes within `serverMs`, its
  * View sessions handed back alongside its children put down, these given `childGraceMs` between
@@ -92,7 +111,8 @@ export const STUDIO_STOP_MS = { supervisorMs: 5_000, serverMs: 4_000, childGrace
  * The events `astrale studio --embedded` writes to stdout, one JSON object per line, and nothing
  * else. `hello` comes first; then `listening`, `progress`, and `ready` or one `error`; after
  * `ready`, `committed` and `rendered` each time a page of this launch has shown its first screen,
- * and an `error` if the Studio fails. Every event carries the launch generation it belongs to.
+ * `workspace` each time the Studio opens another Project, and an `error` if the Studio fails.
+ * Every event carries the launch generation it belongs to.
  */
 export type StudioLaunchEvent =
   | StudioHello
@@ -101,6 +121,7 @@ export type StudioLaunchEvent =
   | StudioReady
   | StudioCommitted
   | StudioRendered
+  | StudioWorkspace
   | StudioLaunchError
 
 interface LaunchEventBase {
@@ -116,6 +137,8 @@ export interface StudioHello extends LaunchEventBase {
   cli: string
   /** `astrale studio` itself: the process the app signals */
   pid: number
+  /** how long the launch may go quiet before the CLI gives it up (`STUDIO_LAUNCH_BUDGET`) */
+  budget: StudioLaunchBudget
 }
 
 /** The server bound its port. Not ready yet: nothing may be loaded before `ready`. */
@@ -128,7 +151,10 @@ export interface StudioListening extends LaunchEventBase {
   server: number
 }
 
-/** Where the launch is. `index` counts the Project's Domains as they are read. */
+/**
+ * Where the launch is. `index` counts the Project's Domains as they are read: `done` of `total`,
+ * one event as each lands or fails.
+ */
 export interface StudioProgress extends LaunchEventBase {
   event: 'progress'
   phase: 'assets' | 'server' | 'index'
@@ -161,6 +187,8 @@ export interface StudioReady extends LaunchEventBase {
 /**
  * A page of this launch has its first screen in the document (React committed it): the app shows
  * its window now. Sent from the commit itself, so it comes whether the window is visible or not.
+ * Only a page that holds this launch's session sends it: a page the API refused (no session, or a
+ * spent one) shows its refusal, and never says it is committed (`STUDIO_SCREEN_ATTRIBUTE`).
  */
 export interface StudioCommitted extends LaunchEventBase {
   event: 'committed'
@@ -172,6 +200,18 @@ export interface StudioCommitted extends LaunchEventBase {
  */
 export interface StudioRendered extends LaunchEventBase {
   event: 'rendered'
+}
+
+/**
+ * The Studio has another Project open: `workspace` is its folder, as `/api/launch` answers it as
+ * `project` from now on. Said after `ready` for every Project the Studio opens, whoever asked: the
+ * page's folder menu, its Projects home, or the app (`POST /api/workspace/open`). The Project
+ * opened at launch is `ready`'s `workspace`. The app's title, its reveal in the file manager and
+ * the folder it relaunches follow this event, never a guess of its own.
+ */
+export interface StudioWorkspace extends LaunchEventBase {
+  event: 'workspace'
+  workspace: string
 }
 
 /** The launch failed, or the Studio did after `ready`. The process exits with `exit` next. */
@@ -211,6 +251,51 @@ export type StudioWork =
   | { kind: 'opening' }
 
 /**
+ * What `POST /api/launch/close` answers, with the bearer alone: the close disposition. `closing`
+ * when nothing is under way, or when the app said to interrupt it (`{ "interrupt": true }`); then
+ * `work` is what the close cuts short, and the Studio starts no new work (an agent turn, a Publish,
+ * another folder) for `STUDIO_CLOSE_HOLD_MS`, or until the app takes the close back
+ * (`DELETE /api/launch/close`). Else not `closing`, answered 409, with the work under way, and
+ * nothing changes: the app asks its owner, then asks again with `interrupt`, or does not close.
+ */
+export interface StudioClose {
+  closing: boolean
+  work: StudioWork[]
+}
+
+/**
+ * How long a close the Studio granted holds new work off: the app ends the launch within it (it
+ * takes `STUDIO_STOP_MS.supervisorMs` at most), or asks again.
+ */
+export const STUDIO_CLOSE_HOLD_MS = 30_000
+
+/**
+ * The attribute on the page's `<html>` that names its first screen, set with
+ * `data-studio-committed` and never changed after: `project` (a Project's Studio), `home` (the
+ * Projects home, no Project open) or `refused` (the API refused this page: no session, or one
+ * that is not this launch's; the screen says why, and is no usable Studio). An app that reads the
+ * document rather than the `committed` event (after a reload, say) tells a usable first screen by
+ * this, not by `data-studio-committed` alone.
+ */
+export const STUDIO_SCREEN_ATTRIBUTE = 'data-studio-screen'
+
+export type StudioScreen = 'project' | 'home' | 'refused'
+
+/**
+ * The ports a View preview is served on (`astrale view`, one session per port), and so the only
+ * origins the page frames: the Studio's content security policy names them (`frame-src`), and an
+ * app admits them in a frame and nothing else of the loopback.
+ */
+export const STUDIO_VIEW_PORTS = { first: 4419, count: 20 } as const
+
+/** The origins a View preview may come from: `http://127.0.0.1:<port>`, each of `STUDIO_VIEW_PORTS`. */
+export const studioViewOrigins = (): string[] =>
+  Array.from(
+    { length: STUDIO_VIEW_PORTS.count },
+    (_, at) => `http://127.0.0.1:${STUDIO_VIEW_PORTS.first + at}`,
+  )
+
+/**
  * The window global an app that draws its window controls over the page (an overlay title bar)
  * defines in an initialization script, before the page's own script runs: a `StudioHostChrome`.
  * A global, because such a script may run before the document has an `<html>` to mark.
@@ -246,6 +331,11 @@ export const SESSION_ROUTES = {
   committed: '/api/launch/committed',
   /** `POST`, with the session: the page has painted its first screen */
   rendered: '/api/launch/rendered',
+  /**
+   * `POST` (`{ "interrupt"?: boolean }`), with the launch token as a bearer: a `StudioClose`.
+   * `DELETE`, with the bearer: the app takes back a close it asked for.
+   */
+  close: '/api/launch/close',
   /**
    * `GET` with `STUDIO_CHALLENGE_HEADER`, no credential: a `LaunchProof`. How the CLI tells its
    * server from whatever else answers the port, before anything secret goes over HTTP.
@@ -309,9 +399,9 @@ export interface ServerGrant {
  * What the server tells `astrale studio` on the private channel (fd 3) it is started with, one
  * JSON object per line of at most `STUDIO_EVENT_MAX_BYTES`. Not part of the app's contract: the
  * CLI turns them into events. `bound` comes first; `indexed` once, carrying the page's first
- * bootstrap under a token, which never goes over HTTP to the CLI. `group` names each process group
- * the server holds (`held`) and lets go (`released`): a server that dies with groups held has them
- * put down by the CLI.
+ * bootstrap under a token, which never goes over HTTP to the CLI. `workspace` names each folder the
+ * Studio opens once bound. `group` names each process group the server holds (`held`) and lets go
+ * (`released`): a server that dies with groups held has them put down by the CLI.
  */
 export type ServerReport =
   | { bound: { port: number; pid: number } }
@@ -319,7 +409,26 @@ export type ServerReport =
   | { indexed: { failed: number; bootstrap?: string } }
   | { committed: true }
   | { rendered: true }
+  | { workspace: { root: string } }
   | { group: { held: number } | { released: number } }
+
+/**
+ * The longest folder the Studio opens once launched (macOS's `PATH_MAX`), so the report that names
+ * it and the event it becomes each fit their line, whatever its characters.
+ */
+export const STUDIO_FOLDER_MAX_LENGTH = 1024
+
+/**
+ * A folder a `workspace` report may name: a full path of at most `STUDIO_FOLDER_MAX_LENGTH`, without
+ * a control character. The Studio opens no other once launched.
+ */
+export const reportableFolder = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length > 0 &&
+  value.length <= STUDIO_FOLDER_MAX_LENGTH &&
+  (value.startsWith('/') || /^[A-Za-z]:[\\/]/.test(value)) &&
+  // oxlint-disable-next-line no-control-regex
+  !/[\u0000-\u001f\u007f]/.test(value)
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -358,6 +467,10 @@ export function serverReportOf(value: unknown): ServerReport | undefined {
       return body === true ? { committed: true } : undefined
     case 'rendered':
       return body === true ? { rendered: true } : undefined
+    case 'workspace':
+      return isRecord(body) && Object.keys(body).length === 1 && reportableFolder(body.root)
+        ? { workspace: { root: body.root } }
+        : undefined
     case 'group':
       if (!isRecord(body) || Object.keys(body).length !== 1) return undefined
       if (count(body.held) && body.held > 1) return { group: { held: body.held } }

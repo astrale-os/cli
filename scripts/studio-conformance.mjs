@@ -13,7 +13,8 @@
  *
  * The launches:
  * 1. one driven as an app drives it: the token on stdin, the page loaded with its bootstrap, its
- *    first screen committed, then ended by closing stdin;
+ *    first screen committed, a close asked and taken back, a Project opened through the API and
+ *    heard as `workspace`, then ended by closing stdin;
  * 2. one whose CLI is killed outright once ready;
  * 3. four on a Project whose Schema never finishes loading, so the server holds work and is never
  *    ready: the CLI killed, the server killed, SIGTERM, and stdin closed, each before ready;
@@ -26,7 +27,15 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs'
 import { writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -34,7 +43,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /** The contract this script checks. */
-export const CONTRACT = 2
+export const CONTRACT = 3
 /** contract 1's token transport, refused since 2 */
 const TOKEN_ENV = 'ASTRALE_STUDIO_TOKEN'
 const LAUNCH_ENV = 'ASTRALE_STUDIO_LAUNCH'
@@ -47,6 +56,11 @@ const EVENT_MAX_BYTES = 4096
 const PHASES = new Set(['assets', 'server', 'index'])
 /** how long a stop may take, from its asking to the CLI's exit (`STUDIO_STOP_MS.supervisorMs`) */
 const STOP_MS = 5_000
+/** how long a launch may go quiet before the CLI gives it up (`STUDIO_LAUNCH_BUDGET`) */
+const BUDGET = { bindMs: 60_000, quietMs: 180_000 }
+/** the origins a View preview may come from, and so the only ones the page frames */
+const VIEW_ORIGINS = Array.from({ length: 20 }, (_, at) => `http://127.0.0.1:${4419 + at}`)
+const CLOSE_ROUTE = '/api/launch/close'
 /** the environment variable each launch's processes carry, to find any left behind */
 const MARKER = 'ASTRALE_STUDIO_CONFORMANCE'
 const EXIT = { stopped: 0, failed: 1, usage: 2, tokenMissing: 5, terminated: 143 }
@@ -67,9 +81,15 @@ function eventProblem(event) {
       : `unknown fields: ${keys.join(', ')}`
   switch (event.event) {
     case 'hello':
-      return isInt(event.contract) && typeof event.cli === 'string' && isInt(event.pid)
-        ? only('contract', 'cli', 'pid')
-        : 'hello: contract, cli, pid'
+      return isInt(event.contract) &&
+        typeof event.cli === 'string' &&
+        isInt(event.pid) &&
+        isObject(event.budget) &&
+        Object.keys(event.budget).length === 2 &&
+        isInt(event.budget.bindMs) &&
+        isInt(event.budget.quietMs)
+        ? only('contract', 'cli', 'pid', 'budget')
+        : 'hello: contract, cli, pid, budget { bindMs, quietMs }'
     case 'listening':
       return isInt(event.port) &&
         event.url === `http://127.0.0.1:${event.port}` &&
@@ -107,6 +127,10 @@ function eventProblem(event) {
     case 'committed':
     case 'rendered':
       return only()
+    case 'workspace':
+      return typeof event.workspace === 'string' && event.workspace.length > 0
+        ? only('workspace')
+        : 'workspace: workspace'
     case 'error':
       return typeof event.code === 'string' &&
         typeof event.message === 'string' &&
@@ -233,7 +257,7 @@ function launch(command, options) {
 }
 
 /** One request to the Studio, its Host and headers as given; `stream` reads the first chunk only. */
-function ask(port, path, { method = 'GET', headers = {}, stream = false } = {}) {
+function ask(port, path, { method = 'GET', headers = {}, stream = false, body } = {}) {
   return new Promise((resolve) => {
     const req = request(
       { host: '127.0.0.1', port, path, method, headers: { host: `127.0.0.1:${port}`, ...headers } },
@@ -253,7 +277,7 @@ function ask(port, path, { method = 'GET', headers = {}, stream = false } = {}) 
     )
     req.setTimeout(10_000, () => req.destroy(new Error('timed out')))
     req.on('error', (error) => resolve({ status: 0, error: error.message, headers: {}, body: '' }))
-    req.end(method === 'POST' ? '' : undefined)
+    req.end(body ?? (method === 'POST' ? '' : undefined))
   })
 }
 
@@ -333,11 +357,18 @@ async function nothingLeftWithin(marker, ms) {
   return left
 }
 
-/** Within `ms`, and while `child` runs, `file` exists. */
-async function appears(file, ms, child) {
+/**
+ * The pid written to `file` within `ms`, while `child` runs; undefined if none is. A file seen
+ * between its creation and its write holds no pid yet: it is read again.
+ */
+async function pidWritten(file, ms, child) {
   const deadline = Date.now() + ms
-  while (!existsSync(file) && Date.now() < deadline && child.exitCode === null) await sleep(25)
-  return existsSync(file)
+  for (;;) {
+    const pid = existsSync(file) ? Number(readFileSync(file, 'utf8').trim()) : 0
+    if (Number.isInteger(pid) && pid > 0) return pid
+    if (Date.now() >= deadline || child.exitCode !== null) return undefined
+    await sleep(25)
+  }
 }
 
 /**
@@ -346,6 +377,17 @@ async function appears(file, ms, child) {
  * SDK is a stand-in that holds nothing but what the Project calls.
  */
 function barrierProject(root) {
+  return projectIn(root, true)
+}
+
+/** A Project in `root` of one Domain, whose Schema loads at once: one to open, and read. */
+function quickProject(root) {
+  projectIn(root, false)
+  return root
+}
+
+/** A Project of one Domain, on a stand-in SDK; its Schema blocks its reader when `held`. */
+function projectIn(root, held) {
   const extracting = join(root, 'extracting')
   const files = {
     'astrale.config.ts': `import { defineProject } from '@astrale-os/sdk/project'
@@ -356,11 +398,13 @@ export default defineProject({ domain })
 import { schema } from './schema/index.js'
 export default defineDomain({ schema, runtime: {} })
 `,
-    'schema/index.ts': `import { writeFileSync } from 'node:fs'
+    'schema/index.ts': held
+      ? `import { writeFileSync } from 'node:fs'
 writeFileSync(${JSON.stringify(extracting)}, String(process.pid))
 Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600_000)
 export const schema = {}
-`,
+`
+      : 'export const schema = {}\n',
     'node_modules/@astrale-os/sdk/package.json': JSON.stringify({
       name: '@astrale-os/sdk',
       type: 'module',
@@ -439,6 +483,11 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
     check('hello is the first event', studio.events[0]?.event === 'hello', studio.events[0])
     check(`hello keeps contract ${CONTRACT}`, hello?.contract === CONTRACT, hello)
     check('hello names the process the app started', hello?.pid === studio.child.pid, hello)
+    check(
+      'hello gives the launch budget an app allows at least',
+      hello?.budget?.bindMs === BUDGET.bindMs && hello?.budget?.quietMs === BUDGET.quietMs,
+      hello?.budget,
+    )
 
     const ready = await studio.next('ready', timeoutMs)
     if (ready?.bootstrap) secrets.add(ready.bootstrap)
@@ -609,6 +658,17 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
       ),
       policies,
     )
+    const frames = policies.map(({ policy }) =>
+      policy
+        .split('; ')
+        .find((directive) => directive.startsWith('frame-src '))
+        ?.slice('frame-src '.length),
+    )
+    check(
+      'the page frames the View previews’ origins and nothing else of the loopback',
+      frames.every((sources) => sources === VIEW_ORIGINS.join(' ')),
+      frames,
+    )
 
     const held = { [SESSION_HEADER]: session ?? 'none' }
     const read = await ask(port, '/api/launch', { headers: held })
@@ -654,6 +714,67 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
     const drawn = await ask(port, '/api/launch/rendered', { method: 'POST', headers: held })
     const rendered = drawn.status === 204 ? await studio.next('rendered', 5_000) : undefined
     check('the page’s first paint is heard as rendered', rendered !== undefined, drawn.status)
+
+    // the close disposition: the app's alone; granted at once with nothing under way, and then
+    // nothing new starts until the app takes it back
+    const json = { ...bearer, 'content-type': 'application/json' }
+    const pageClose = await ask(port, CLOSE_ROUTE, { method: 'POST', headers: held })
+    check('a page cannot ask for the close (401)', pageClose.status === 401, pageClose.status)
+    const readClose = await ask(port, CLOSE_ROUTE, { headers: bearer })
+    check(
+      'the close answers POST and DELETE alone (405)',
+      readClose.status === 405,
+      readClose.status,
+    )
+    const badClose = await ask(port, CLOSE_ROUTE, {
+      method: 'POST',
+      headers: json,
+      body: '{"interrupt":"yes"}',
+    })
+    check(
+      'a close with a body it does not hold is refused (400)',
+      badClose.status === 400,
+      badClose.status,
+    )
+    const close = await ask(port, CLOSE_ROUTE, { method: 'POST', headers: bearer })
+    const closing = jsonOf(close.body) ?? {}
+    check(
+      'with nothing under way, the close is granted at once',
+      close.status === 200 &&
+        close.headers['cache-control'] === 'no-store' &&
+        closing.closing === true &&
+        Array.isArray(closing.work) &&
+        closing.work.length === 0 &&
+        Object.keys(closing).length === 2,
+      { status: close.status, closing },
+    )
+    const project = quickProject(realpathSync(scratch()))
+    const openAt = (path) =>
+      ask(port, '/api/workspace/open', {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ path }),
+      })
+    const heldOff = jsonOf((await openAt(project)).body) ?? {}
+    check(
+      'a granted close holds another Project off',
+      heldOff.ok === false && /closing/.test(String(heldOff.error)),
+      heldOff,
+    )
+    const back = await ask(port, CLOSE_ROUTE, { method: 'DELETE', headers: bearer })
+    check('the app takes its close back (204)', back.status === 204, back.status)
+    const opened = jsonOf((await openAt(project)).body) ?? {}
+    check('taken back, the Project opens', opened.ok === true && opened.root === project, opened)
+    const changed = opened.ok ? await studio.next('workspace', 10_000) : undefined
+    check(
+      'the Project opened through the API is heard as workspace, after ready',
+      changed?.workspace === project &&
+        studio.events.indexOf(changed) >
+          studio.events.findIndex((event) => event.event === 'ready'),
+      changed,
+    )
+    const now = jsonOf((await ask(port, '/api/launch', { headers: bearer })).body) ?? {}
+    check('the launch names the Project now open', now.project === project, now.project)
 
     // finding 8: every line is an event of the contract
     check(
@@ -725,8 +846,7 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
       args: ['--embedded', project],
     })
     const listening = await studio.next('listening', timeoutMs)
-    const working = await appears(extracting, timeoutMs, studio.child)
-    const work = working ? Number(readFileSync(extracting, 'utf8')) : undefined
+    const work = await pidWritten(extracting, timeoutMs, studio.child)
     if (
       !check(
         `${name}: the server holds work, and is not ready`,
