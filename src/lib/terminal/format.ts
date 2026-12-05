@@ -1,3 +1,5 @@
+import type { IdentityProfile } from '../../state/index'
+
 // ESC[…m — built without a control char in the source so no lint disable is needed.
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
 
@@ -9,6 +11,12 @@ export function stripAnsi(s: string): string {
 /** Printable width of a string, ignoring ANSI color codes. */
 export function visibleWidth(s: string): number {
   return stripAnsi(s).length
+}
+
+/** An account the way a mail client shows one: `Name <email>`, or whichever of the two is known. */
+export function mailbox(profile: IdentityProfile): string {
+  if (profile.name === undefined) return profile.email ?? ''
+  return profile.email === undefined ? profile.name : `${profile.name} <${profile.email}>`
 }
 
 export function formatElapsed(ms: number): string {

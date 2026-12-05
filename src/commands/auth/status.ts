@@ -3,7 +3,7 @@ import chalk from 'chalk'
 import type { ListOpts, ListProjection } from '../../lib/terminal/output'
 import type { CommandDefinition } from '../../program/index'
 
-import { readIdentities } from '../../identity/index'
+import { readIdentities, type IdentityProfile } from '../../identity/index'
 import { isSessionExpired, listIdpSessions } from '../../lib/idp/provider'
 import { log } from '../../lib/terminal/log'
 import { isMachine, presentList, RAW_OUTPUT_OPTIONS } from '../../lib/terminal/output'
@@ -14,6 +14,8 @@ type AuthRow = {
   idp?: string
   issuer?: string
   subject: string
+  /** Present when the IdP asserted the account's email or name. */
+  profile?: IdentityProfile
   session:
     | {
         cached: true
@@ -34,12 +36,14 @@ function projection(items: AuthRow[]): ListProjection {
   return {
     columns: [
       { key: 'name', header: 'NAME', color: chalk.bold },
+      { key: 'email', header: 'EMAIL' },
       { key: 'session', header: 'SESSION' },
       { key: 'idp', header: 'IDP', color: chalk.dim },
       { key: 'subject', header: 'SUBJECT', color: chalk.dim },
     ],
     rows: items.map((i) => ({
       name: i.default ? `${i.name} ${chalk.green('*')}` : i.name,
+      email: i.profile?.email ?? '',
       session: sessionState(i.session),
       idp: i.idp ?? '',
       subject: i.subject,
@@ -65,6 +69,7 @@ export default {
           idp: identity.idp,
           issuer: identity.issuer,
           subject: identity.subject,
+          profile: identity.profile,
           session: session
             ? {
                 cached: true,

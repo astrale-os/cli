@@ -400,6 +400,10 @@ claims an unclaimed origin before its first deployment: its first claimer admini
   An unversioned export is refused; never strip the version or invent identity metadata or
   registrations. Transfer options: `identity import|export --help`.
 - `auth login` stores an IdP-backed identity; `identity create` a local key identity.
+- An IdP identity shows its account as `profile: { email?, name? }` in `identity list`,
+  `whoami`, `auth status` and `status` (`--json`; `status` under `identity`). Its IdP asserts it at
+  sign-in and each session refresh; it is absent for a key identity or when the IdP asserted
+  neither. It is for display: `issuer` and `subject` name the account.
 - `identity register` targets an existing Identity Node: it never creates a Node, changes business
   properties, assigns a Group, or replaces the local identity or keypair. It needs Kernel
   `identity.registrar` and update authority on that Node. `--via <callablePath>` names a Domain
@@ -765,6 +769,8 @@ session/installations.json
   2002 refusal of that confirmation re-reads the installation and exchanges at the new issuer in the
   same command, before any application call. Application calls are never replayed by this
   recovery.
+- `identities.json` keeps an IdP identity's profile as its `claims: { email, name }`, the member
+  every released CLI admits and keeps when it rewrites the file.
 - `idp-sessions/`: sign-ins whose refresh tokens work once, each owned by the home that wrote it. A
   copy in another `ASTRALE_HOME` may use its cached access token but refuses to refresh
   (`IDP_SESSION_COPIED`) while the original home holds the sign-in. Give another home its own

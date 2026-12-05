@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 import { AstraleError } from '../../errors'
+import { refreshIdentityProfile } from '../../identity/registry'
 import { withFileLock } from '../../state/index'
 import { orgIdForAudience } from '../instance/bookmarks'
 import { fetchOrgHint } from '../meta'
@@ -19,6 +20,7 @@ import {
   readIdpSessionIn,
   refreshSession,
   type IdpSession,
+  type RefreshedSession,
 } from './provider'
 
 /**
@@ -80,13 +82,14 @@ export async function ensureFreshSession(
   if (sessionServes(session, opts.audience, minimumRemainingMs, opts.organizationId)) return session
   if (!session.refresh_token) throw new IdpSessionNoRefreshTokenError(identityName)
 
-  return withFileLock(idpSessionLockPath(identityName), async () => {
+  const lock = idpSessionLockPath(identityName)
+  const refreshed = await withFileLock<RefreshedSession>(lock, async () => {
     // Re-read under the lock: a process that held the lock before us may have
     // already rotated the session — using its result is the whole point.
     const current = await readIdpSession(identityName)
     if (!current) throw new IdpSessionMissingError(identityName)
     if (sessionServes(current, opts.audience, minimumRemainingMs, opts.organizationId))
-      return current
+      return { session: current }
     // The lock serializes refreshes within this home only; a copy must not race its owner.
     await refuseCopiedSession(identityName, current)
 
@@ -105,7 +108,7 @@ export async function ensureFreshSession(
       })
       if (
         opts.organizationId &&
-        !sessionServes(refreshed, opts.audience, minimumRemainingMs, opts.organizationId)
+        !sessionServes(refreshed.session, opts.audience, minimumRemainingMs, opts.organizationId)
       )
         throw new AstraleError(
           'IDP_ORGANIZATION_UNSERVED',
@@ -138,10 +141,19 @@ export async function ensureFreshSession(
         opts.organizationId,
         e,
       )
-      if (rescued) return rescued
+      if (rescued) return { session: rescued }
       throw e
     }
   })
+  // The account profile belongs to the identity registry: recorded once the session lock is free,
+  // and only shown, so failing to record it never fails the refresh.
+  if (refreshed.profile) {
+    const { issuer, subject } = refreshed.session
+    await refreshIdentityProfile(identityName, { issuer, subject }, refreshed.profile).catch(
+      () => undefined,
+    )
+  }
+  return refreshed.session
 }
 
 /**

@@ -31,6 +31,13 @@ export const CLI_STATE_IDENTITY_READ_SAFE = defineLaw({
   ],
 })
 
+export const CLI_STATE_IDENTITY_PROFILE = defineLaw({
+  id: 'CLI-STATE-IDENTITY-PROFILE',
+  statement:
+    'An IdP identity profile is persisted only as the V1 entry `claims` record, under the OIDC names `email` and `name`, so every released CLI admits and carries it; an entry whose `claims` are the token claims a released login kept decodes to the profile they assert, and a key identity has none.',
+  tests: [{ file: '__tests__/identities.test.ts', id: 'TEST-CLI-STATE-IDENTITY-PROFILE' }],
+})
+
 export const CLI_STATE_IDENTITY_TRANSITIONS = defineLaw({
   id: 'CLI-STATE-IDENTITY-TRANSITIONS',
   statement:

@@ -32,17 +32,19 @@ type Answer = (form: URLSearchParams) => Promise<Response | undefined> | Respons
 /**
  * A WorkOS-style token endpoint. A refresh token is single-use: presenting anything but the current
  * one is invalid_grant. `answer` may respond first (an outage, a concurrent rotation); `mint` names
- * each access token.
+ * each access token; `user` is the account every grant answers with, as WorkOS does.
  */
 export function tokenEndpoint(
   options: {
     readonly mint?: (form: URLSearchParams, refreshes: number) => string
     readonly answer?: Answer
+    readonly user?: Record<string, unknown>
   } = {},
 ) {
   let current = 'rt-0'
   let refreshes = 0
   let answer = options.answer
+  let user = options.user
   const forms: URLSearchParams[] = []
   const server = Bun.serve({
     port: 0,
@@ -67,6 +69,7 @@ export function tokenEndpoint(
         refresh_token: current,
         token_type: 'Bearer',
         expires_in: 3600,
+        ...(user === undefined ? {} : { user }),
       })
     },
   })
@@ -75,6 +78,7 @@ export function tokenEndpoint(
     forms,
     refreshCount: () => refreshes,
     answer: (next: Answer | undefined) => void (answer = next),
+    user: (next: Record<string, unknown> | undefined) => void (user = next),
     stop: () => server.stop(true),
   }
 }

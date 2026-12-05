@@ -1,6 +1,6 @@
 import { AstraleError } from '../../errors'
 import { upsertIdpIdentity } from '../../identity/registry'
-import { readIdentityStore } from '../../state/index'
+import { readIdentityStore, type IdentityProfile } from '../../state/index'
 import { log, withSpinner } from '../terminal/log'
 import { isMachine } from '../terminal/output'
 import {
@@ -16,6 +16,7 @@ import {
   requireClientId,
   resolveClientSecret,
   saveIdpSession,
+  signInProfile,
   tokenAudienceMatches,
   tokenExpiresAt,
   withCachedToken,
@@ -64,6 +65,8 @@ export type LoginResult = {
   session: IdpSession
   identityName: string
   idpName: string
+  /** What the IdP asserted about the account at this sign-in. */
+  profile?: IdentityProfile
 }
 
 /**
@@ -120,17 +123,18 @@ export async function loginViaIdp(opts: LoginFlowOpts): Promise<LoginResult> {
     updatedAt: new Date().toISOString(),
   }
 
+  const profile = signInProfile(token)
   await saveIdpSession(session)
   await upsertIdpIdentity(identityName, {
     subject,
     idp: idpName,
     issuer,
     audience: opts.audience,
-    claims: session.claims,
+    profile,
     use: opts.use,
   })
 
-  return { session, identityName, idpName }
+  return { session, identityName, idpName, profile }
 }
 
 /** Resolve which IdP to use: explicit name, the sole configured one, or WorkOS. */
