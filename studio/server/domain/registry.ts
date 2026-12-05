@@ -41,7 +41,15 @@ interface ProjectConfigAnalysis {
   readonly datasets: readonly string[]
   /** The Environments of `environments: { … }`, by name, with their deployment adapter. */
   readonly environments: Readonly<DeclaredEnvironments>
+  /**
+   * The runtime module of `entrypoints: { runtime }`, from the Project's folder; the SDK's
+   * `./runtime.ts` when none is declared, null when one is declared but cannot be read statically.
+   */
+  readonly runtime: string | null
 }
+
+/** The runtime module the SDK builds when a Project's `entrypoints` names none. */
+const DEFAULT_RUNTIME = './runtime.ts'
 
 const NO_ENVIRONMENTS: Readonly<DeclaredEnvironments> = Object.freeze({
   declared: false,
@@ -53,6 +61,7 @@ const NO_PROJECT: ProjectConfigAnalysis = Object.freeze({
   domainFile: null,
   datasets: [],
   environments: NO_ENVIRONMENTS,
+  runtime: DEFAULT_RUNTIME,
 })
 
 /**
@@ -77,7 +86,23 @@ export function analyzeProjectConfig(root: string): ProjectConfigAnalysis {
     domainFile: domainOf(objectPropertyValue(input, 'domain'), source, project),
     datasets: Object.freeze(datasetsOf(objectPropertyValue(input, 'tests'), source)),
     environments: Object.freeze(environmentsOf(objectPropertyValue(input, 'environments'), source)),
+    runtime: runtimeOf(objectPropertyValue(input, 'entrypoints'), source),
   })
+}
+
+function runtimeOf(node: Node | undefined, source: SourceFile): string | null {
+  if (node === undefined) return DEFAULT_RUNTIME
+  const entrypoints = resolveLocalValue(node, source)
+  if (!entrypoints || !Node.isObjectLiteralExpression(entrypoints)) return null
+  const declared = objectPropertyValue(entrypoints, 'runtime')
+  if (declared === undefined)
+    return entrypoints.getProperties().some((property) => !Node.isPropertyAssignment(property))
+      ? null
+      : DEFAULT_RUNTIME
+  const runtime = resolveLocalValue(declared, source)
+  return runtime && (Node.isStringLiteral(runtime) || Node.isNoSubstitutionTemplateLiteral(runtime))
+    ? runtime.getLiteralValue()
+    : null
 }
 
 /**

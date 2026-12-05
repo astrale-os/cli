@@ -132,6 +132,7 @@ export default project({
     domainFile: join(root, 'domain/domain.ts'),
     datasets: ['./tests/demo.ts', './tests/big.ts'],
     environments: { declared: false, environments: [], complete: true },
+    runtime: './runtime.ts',
   })
   expect(register(root)).toMatchObject({
     domainFile: join(root, 'domain/domain.ts'),
@@ -184,6 +185,26 @@ export default defineProject({
     environments: [],
     complete: false,
   })
+})
+
+test('reads the runtime module the Project names, the conventional one by default', () => {
+  const runtimeOf = (entrypoints: string) =>
+    analyzeProjectConfig(
+      domainDir({
+        'astrale.config.ts': PROJECT.replace(
+          'defineProject({ domain })',
+          `defineProject({ domain${entrypoints} })`,
+        ).replace('export default', "const runtime = './src/runtime.ts'\nexport default"),
+      }),
+    ).runtime
+  expect(runtimeOf('')).toBe('./runtime.ts')
+  expect(runtimeOf(', entrypoints: { client: "./client.ts" }')).toBe('./runtime.ts')
+  expect(runtimeOf(", entrypoints: { runtime: './app/runtime.ts' }")).toBe('./app/runtime.ts')
+  expect(runtimeOf(', entrypoints: { runtime }')).toBe('./src/runtime.ts')
+  // a value the reading cannot tell names no runtime module
+  expect(runtimeOf(', entrypoints: { runtime: pick() }')).toBeNull()
+  expect(runtimeOf(', entrypoints: { ...shared }')).toBeNull()
+  expect(runtimeOf(', entrypoints')).toBeNull()
 })
 
 test.each([

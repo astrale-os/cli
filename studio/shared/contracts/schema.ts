@@ -196,13 +196,13 @@ export interface HandlerLink {
   /** the resolved handler file (followed from the `execute` import) */
   handlerFile?: string
   handlerLine?: number
-  /** kernel ops detected in the handler (::update, ::link, createNode, …) */
+  /** Kernel session operations the handler reaches: `query`, `get`, `auth.can`, `schema.…` */
   kernelCalls?: string[]
   /** ids of the Query and Mutation definitions the handler reaches, itself or through authored helpers */
   definitions?: string[]
   /**
-   * other callables the handler reaches the same way, keyed `Class.method`; a Method of another
-   * Domain's Class, by that Class's Key: `<origin>:class.<Class>.<method>`
+   * other callables the handler names, keyed `Class.method` or the Function's name; another
+   * Domain's by its origin: `<origin>:class.<Class>.<method>`, `<origin>:function.<name>`
    */
   calls?: string[]
   /** Integration operations the handler reaches the same way, keyed `key.operation` */
@@ -278,8 +278,8 @@ export type DefinitionInputKind = 'node' | 'nodes' | 'value' | 'values' | 'unkno
 export interface DefinitionInputField {
   name: string
   optional: boolean
-  /** the declared type as written, on one line */
-  type: string
+  /** the declared type as written, on one line; absent where Studio reads no sources */
+  type?: string
   kind: DefinitionInputKind
   /** the literals a `value` or `values` field takes, when its type is a union of literals */
   literals?: Array<string | number | boolean>
@@ -357,11 +357,12 @@ export type PreconditionTermName =
 
 /**
  * One part of a precondition as the source writes it, whitespace folded to one line. A bare name
- * of a `const` the same file initialises reads as that initialiser.
+ * of a `const` the same file initialises reads as that initialiser. `text` is absent where Studio
+ * reads no sources (a deployment's facts carry none).
  */
 export interface PreconditionTerm {
   term: PreconditionTermName
-  text: string
+  text?: string
 }
 
 /**
@@ -396,8 +397,11 @@ export interface DefinitionPrecondition {
  */
 export interface PreconditionCondition {
   kind: 'when' | 'unless' | 'each' | 'caught'
-  /** folded to one line: `input.force`, `input.previousTopics`, `nextName === undefined` */
-  source: string
+  /**
+   * folded to one line: `input.force`, `input.previousTopics`, `nextName === undefined`; absent
+   * where Studio reads no sources
+   */
+  source?: string
   line: number
 }
 
@@ -498,18 +502,12 @@ export type ReadFailure =
  */
 export type InstanceReadReason = 'not-installed' | 'refused' | 'unreachable' | 'unreadable'
 
-/**
- * Where a Live bundle comes from: the Domain installed on one instance, at the Schema revision it
- * runs. `extension` says whether the instance gave the Schema extension (what the Schema does not
- * hold yet: functions' handlers, what they read, write and call, the Views' pages); without it the
- * bundle holds the installed Schema only.
- */
+/** Where a Live bundle comes from: the Domain installed on one instance, at the Schema revision it runs. */
 export interface InstalledSchema {
   instance: string
   origin: string
   /** absent when the Domain is not installed there */
   revision?: SchemaRevision
-  extension: 'none' | 'read'
 }
 
 export interface StudioSchemaBundle {
@@ -539,6 +537,12 @@ export interface StudioSchemaBundle {
   extractedAt: string
   /** Read in Live: the installed Domain it is. Absent for a bundle read from code or the registry. */
   installed?: InstalledSchema
+  /**
+   * For a bundle without code (a Publication, or Live): `read` when its overlay is the behavior
+   * facts its deployment serves (`sdk.astrale.ai/behavior`), what its functions read, write and
+   * call; `none` when it serves none this Studio reads. Absent for a bundle read from code.
+   */
+  facts?: 'none' | 'read'
   /**
    * What the Domain's release binds, serves and asks, for a bundle without code (a Publication, or
    * Live); absent when it could not be read, and for a bundle read from code.

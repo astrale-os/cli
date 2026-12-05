@@ -1,0 +1,385 @@
+/**
+ * The behavior facts on Studio's overlay: each callable's handler link, each Query and Mutation
+ * with its effects, preconditions and input, and each Integration. The facts name Schema Keys,
+ * SDK verbs, codes and locations; Studio keys its own Classes and callables by name, says each gap
+ * in its words (`./words`) and, where it has the sources, quotes them (`./quotes`).
+ *
+ * The format's codes are open: a later minor version may add one. Studio ignores what it does not
+ * know, as the format asks: an entry, a part or a use with an unknown code is left out, a field of
+ * an unknown kind reads as `unknown`.
+ */
+import type {
+  Behavior,
+  CallableBehavior,
+  DefinitionBehavior,
+  Effect,
+  InputField,
+  InputUse,
+  IntegrationBehavior,
+  Precondition,
+} from '../../../../src/lib/behavior'
+import type {
+  DefinitionEffect,
+  DefinitionEffectKind,
+  DefinitionInput,
+  DefinitionInputField,
+  DefinitionInputKind,
+  DefinitionInputUse,
+  DefinitionLink,
+  DefinitionPrecondition,
+  DefinitionPreconditionKind,
+  HandlerLink,
+  IntegrationLink,
+  IntegrationReplay,
+  PreconditionCondition,
+  PreconditionTermName,
+  SchemaIR,
+  SchemaOverlay,
+} from '../../../shared/contracts/schema'
+import type { Quotes } from './quotes'
+
+import { callableKeyOf } from '../../source/release'
+import { gapWords, sourceGaps } from './words'
+
+/** What a Domain's behavior adds to its overlay; its source spans are read apart. */
+export type BehaviorOverlay = Pick<SchemaOverlay, 'handlerLinks' | 'definitions' | 'integrations'>
+
+export const NO_BEHAVIOR: BehaviorOverlay = { handlerLinks: [], definitions: [], integrations: [] }
+
+/** The codes Studio knows, by what they name. */
+const CALLABLE_KINDS: readonly HandlerLink['kind'][] = ['action', 'workflow']
+const EFFECT_KINDS: readonly DefinitionEffectKind[] = [
+  'create',
+  'update',
+  'delete',
+  'transition',
+  'expect',
+  'read',
+]
+const ROLES: readonly NonNullable<DefinitionEffect['role']>[] = ['root', 'traverse']
+const PRECONDITION_KINDS: readonly DefinitionPreconditionKind[] = [
+  'node',
+  'edge',
+  'none',
+  'exists',
+  'count',
+  'unchanged',
+  'query',
+]
+const TERMS: readonly PreconditionTermName[] = [
+  'node',
+  'source',
+  'target',
+  'slug',
+  'equals',
+  'absent',
+  'props',
+  'range',
+  'bounds',
+  'ids',
+  'query',
+]
+const CONDITIONS: readonly PreconditionCondition['kind'][] = ['when', 'unless', 'each', 'caught']
+const FORMS: readonly DefinitionInput['form'][] = ['fields', 'value', 'none', 'unread']
+const INPUT_KINDS: readonly DefinitionInputKind[] = ['node', 'nodes', 'value', 'values', 'unknown']
+const USE_KINDS: readonly DefinitionInputUse['kind'][] = ['node', 'property']
+const REPLAYS: readonly IntegrationReplay[] = ['safe', 'keyed', 'unsafe']
+
+/** Whether `code` is one of `codes`, the ones Studio knows. */
+function known<Code extends string>(
+  codes: readonly Code[],
+  code: string | undefined,
+): code is Code {
+  return (codes as readonly string[]).includes(code as string)
+}
+
+/**
+ * The facts on the overlay of the Domain `origin`, whose Schema is `ir`. With `quotes`, each name,
+ * doc, type, part and condition reads as the source writes it; without, as the facts say it.
+ */
+export function behaviorOverlay(
+  facts: Behavior,
+  { origin, ir, quotes }: { origin: string; ir: SchemaIR | null; quotes?: Quotes },
+): BehaviorOverlay {
+  const classOf = (key: string) => {
+    const match = /^(.+?):class\.(.+)$/.exec(key)
+    return match && match[1] === origin ? match[2]! : key
+  }
+  return {
+    handlerLinks: Object.entries(facts.callables)
+      .flatMap(([key, callable]) => {
+        const link = handlerLink(origin, ir, key, callable)
+        return link ? [link] : []
+      })
+      .sort((left, right) =>
+        left.owner === right.owner
+          ? left.method.localeCompare(right.method)
+          : left.owner.localeCompare(right.owner),
+      ),
+    definitions: [
+      ...Object.entries(facts.queries).map(([id, definition]) =>
+        definitionLink('query', id, definition, { facts, classOf, quotes }),
+      ),
+      ...Object.entries(facts.mutations).map(([id, definition]) =>
+        definitionLink('mutation', id, definition, { facts, classOf, quotes }),
+      ),
+    ].sort((left, right) => left.id.localeCompare(right.id)),
+    integrations: Object.entries(facts.integrations)
+      .map(([key, integration]) => integrationLink(key, integration, quotes))
+      .sort((left, right) => left.key.localeCompare(right.key)),
+  }
+}
+
+/** A callable Key's owner on Studio's terms: the Domain's Function, or a Method of its Class. */
+function ownerOf(
+  origin: string,
+  ir: SchemaIR | null,
+  key: string,
+): Pick<HandlerLink, 'owner' | 'ownerKind' | 'method' | 'static'> | undefined {
+  const prefix = `${origin}:`
+  if (!key.startsWith(prefix)) return undefined
+  const local = key.slice(prefix.length)
+  if (local.startsWith('function.'))
+    return { owner: origin, ownerKind: 'function', method: local.slice(9), static: true }
+  const method = /^class\.([^.]+)\.method\.(.+)$/.exec(local)
+  if (!method) return undefined
+  const [, owner, name] = method as unknown as [string, string, string]
+  return {
+    owner,
+    ownerKind: 'class',
+    method: name,
+    static: ir?.classes[owner]?.methods[name]?.static ?? false,
+  }
+}
+
+function handlerLink(
+  origin: string,
+  ir: SchemaIR | null,
+  key: string,
+  callable: CallableBehavior,
+): HandlerLink | undefined {
+  const owner = ownerOf(origin, ir, key)
+  const kind = callable.kind
+  if (!owner || !known(CALLABLE_KINDS, kind)) return undefined
+  const definitions = [...new Set([...(callable.queries ?? []), ...(callable.mutations ?? [])])]
+  const calls = (callable.calls ?? []).map((called) => callableKeyOf(origin, called))
+  const integrationGaps = sourceGaps(
+    callable.gaps?.filter((gap) => gap.subject === 'integrations' || gap.subject === 'context'),
+  )
+  return {
+    ...owner,
+    kind,
+    wiringFile: callable.declaration.file,
+    wiringLine: callable.declaration.line,
+    ...(callable.handler
+      ? { handlerFile: callable.handler.file, handlerLine: callable.handler.line }
+      : { unlinked: true }),
+    implemented: callable.implemented,
+    ...(callable.kernel?.length ? { kernelCalls: [...callable.kernel] } : {}),
+    ...(definitions.length > 0 ? { definitions: definitions.sort() } : {}),
+    ...(calls.length > 0 ? { calls: calls.sort() } : {}),
+    ...(callable.integrations?.length ? { integrations: [...callable.integrations] } : {}),
+    ...(integrationGaps.length > 0 ? { integrationGaps } : {}),
+  }
+}
+
+/** What maps a definition: the facts it is part of, Studio's Class names and the quotes. */
+interface Reading {
+  facts: Behavior
+  classOf: (key: string) => string
+  quotes: Quotes | undefined
+}
+
+function definitionLink(
+  kind: DefinitionLink['kind'],
+  id: string,
+  definition: DefinitionBehavior,
+  reading: Reading,
+): DefinitionLink {
+  const { classOf, quotes } = reading
+  const declared = quotes?.declaration(definition) ?? {}
+  const effects = (definition.effects ?? []).flatMap((effect) => {
+    const mapped = definitionEffect(effect, classOf)
+    return mapped ? [mapped] : []
+  })
+  const preconditions = (definition.preconditions ?? []).flatMap((precondition) => {
+    const mapped = definitionPrecondition(precondition, classOf, quotes)
+    return mapped ? [mapped] : []
+  })
+  const input = definition.input && definitionInput(definition.input, reading)
+  const gaps = sourceGaps(definition.gaps)
+  return {
+    kind,
+    id,
+    ...(declared.name ? { name: declared.name } : {}),
+    file: definition.file,
+    line: definition.line,
+    classes: [...new Set(effects.map((effect) => effect.class))],
+    ...(declared.doc ? { doc: declared.doc } : {}),
+    ...(effects.length > 0 ? { effects } : {}),
+    ...(preconditions.length > 0 ? { preconditions } : {}),
+    ...(gaps.length > 0 ? { gaps } : {}),
+    ...(input ? { input } : {}),
+  }
+}
+
+function definitionEffect(
+  effect: Effect,
+  classOf: (key: string) => string,
+): DefinitionEffect | undefined {
+  const kind = effect.kind
+  if (!known(EFFECT_KINDS, kind)) return undefined
+  const role = effect.role
+  return {
+    kind,
+    class: classOf(effect.class),
+    verb: effect.verb,
+    file: effect.file,
+    line: effect.line,
+    ...(effect.property !== undefined ? { property: effect.property } : {}),
+    ...(effect.from !== undefined ? { from: effect.from } : {}),
+    ...(effect.event !== undefined ? { event: effect.event } : {}),
+    ...(effect.to !== undefined ? { to: effect.to } : {}),
+    ...(known(ROLES, role) ? { role } : {}),
+  }
+}
+
+function definitionPrecondition(
+  precondition: Precondition,
+  classOf: (key: string) => string,
+  quotes: Quotes | undefined,
+): DefinitionPrecondition | undefined {
+  const kind = precondition.kind
+  if (!known(PRECONDITION_KINDS, kind)) return undefined
+  const terms = precondition.terms.filter((term) => known(TERMS, term))
+  const under = (precondition.under ?? []).flatMap((condition) => {
+    const conditionKind = condition.kind
+    return known(CONDITIONS, conditionKind) ? [{ kind: conditionKind, line: condition.line }] : []
+  })
+  const written = quotes?.precondition(precondition, kind, terms, under)
+  const gap = precondition.gaps
+    ?.map((each) =>
+      each.reason === 'name-unknown' && written?.failure
+        ? `${gapWords(each)}: ${written.failure}`
+        : gapWords(each),
+    )
+    .join('; ')
+  return {
+    kind,
+    classes: precondition.classes.map(classOf),
+    ...(precondition.name !== undefined ? { name: precondition.name } : {}),
+    terms: terms.map((term, index) => {
+      const text = written?.terms[index]
+      return { term, ...(text !== undefined ? { text } : {}) }
+    }),
+    file: precondition.file,
+    line: precondition.line,
+    ...(under.length > 0
+      ? {
+          under: under.map((condition, index) => {
+            const source = written?.under[index]
+            return {
+              kind: condition.kind,
+              ...(source !== undefined ? { source } : {}),
+              line: condition.line,
+            }
+          }),
+        }
+      : {}),
+    ...(gap ? { gap } : {}),
+  }
+}
+
+/**
+ * A definition's input on Studio's terms: the fields of the shape it names, each with whether
+ * `build` reads it and what it compares it with. A field `build` does not list is unread, unless
+ * the input escapes the reading: then the reading cannot tell.
+ */
+function definitionInput(
+  input: NonNullable<DefinitionBehavior['input']>,
+  { facts, classOf, quotes }: Reading,
+): DefinitionInput | undefined {
+  const form = input.form
+  if (!known(FORMS, form)) return undefined
+  const fields = (input.shape !== undefined && facts.inputs?.[input.shape]?.fields) || []
+  const gaps = sourceGaps(input.gaps)
+  return {
+    form,
+    fields: fields.map((field) =>
+      inputField(field, {
+        read: input.read?.includes(field.name) ? true : input.escapes ? undefined : false,
+        uses: input.uses?.[field.name] ?? [],
+        classOf,
+        quotes,
+      }),
+    ),
+    ...(gaps.length > 0 ? { gaps } : {}),
+  }
+}
+
+function inputField(
+  field: InputField,
+  args: {
+    read: boolean | undefined
+    uses: readonly InputUse[]
+    classOf: (key: string) => string
+    quotes: Quotes | undefined
+  },
+): DefinitionInputField {
+  const declared = args.quotes?.field(field, field.name) ?? {}
+  const kind = field.kind
+  return {
+    name: field.name,
+    optional: field.optional,
+    ...(declared.type !== undefined ? { type: declared.type } : {}),
+    kind: known(INPUT_KINDS, kind) ? kind : 'unknown',
+    ...(field.literals ? { literals: [...field.literals] } : {}),
+    ...(declared.doc ? { doc: declared.doc } : {}),
+    file: field.file,
+    line: field.line,
+    ...(args.read !== undefined ? { read: args.read } : {}),
+    uses: args.uses.flatMap((use) => {
+      const mapped = inputUse(use, args.classOf)
+      return mapped ? [mapped] : []
+    }),
+  }
+}
+
+function inputUse(use: InputUse, classOf: (key: string) => string): DefinitionInputUse | undefined {
+  const kind = use.kind
+  if (!known(USE_KINDS, kind)) return undefined
+  return {
+    kind,
+    class: classOf(use.class),
+    ...(use.property !== undefined ? { property: use.property } : {}),
+    verb: use.verb,
+    ...(use.path ? { path: [...use.path] } : {}),
+    file: use.file,
+    line: use.line,
+  }
+}
+
+function integrationLink(
+  key: string,
+  integration: IntegrationBehavior,
+  quotes: Quotes | undefined,
+): IntegrationLink {
+  const at = integration.declaration
+  const declared = (at && quotes?.declaration(at)) || {}
+  return {
+    key,
+    ...(integration.id !== undefined ? { id: integration.id } : {}),
+    ...(declared.name ? { name: declared.name } : {}),
+    ...(at ? { file: at.file, line: at.line } : {}),
+    ...(declared.doc ? { doc: declared.doc } : {}),
+    ...(integration.operations
+      ? {
+          operations: Object.entries(integration.operations).map(([name, operation]) => ({
+            name,
+            replay: (operation.replay ?? []).filter((replay) => known(REPLAYS, replay)),
+            line: operation.line,
+          })),
+        }
+      : {}),
+  }
+}

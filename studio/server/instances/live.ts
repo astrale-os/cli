@@ -23,8 +23,10 @@ import type { ReleaseRecord } from '../source/release'
 import { withClientSession } from '../../../src/connection'
 import { lookupManagedInstance } from '../../../src/connection/session'
 import { resolveConnectionTarget } from '../../../src/connection/target'
+import { readInstalledExtensions } from '../../../src/lib/behavior'
 import { readConfig } from '../../../src/lib/config'
 import { LIVE_METHODS } from '../../shared/contracts/live'
+import { type ExtensionReads, servedFacts, type ServedFacts } from '../introspect/behavior/read'
 import { createFactCache } from '../reads/fact-cache'
 import { mapLimit } from '../reads/limits'
 import { aroundOf, countOf, type GraphClient, readOnlyGraph, runLiveQuery } from './live-query'
@@ -120,6 +122,14 @@ function open(instance: string, identity: string): { lease: Promise<Lease>; ende
             recorded: { bindings: domain.bindings, capabilities: domain.capabilities.requested },
           }
         },
+        facts: (origin, revision, through) =>
+          servedFacts(async () => {
+            const read = await readInstalledExtensions(context.session.schema, origin, through)
+            // a set of the revision the instance runs now, not of the one read before
+            return read.status === 'served' && read.set.subject.revision === revision
+              ? read.set
+              : undefined
+          }),
       }
       const identities = createGraphIdentitySource(kernel)
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -255,6 +265,11 @@ interface InstanceSchemas {
   installed(): Promise<InstalledRevision[]>
   /** the Schema an installed Domain runs, as a DSL Bundle's root and closure */
   bundle(origin: string): Promise<InstalledSchemaDocument>
+  /**
+   * the behavior facts the deployment an installation pins serves for its Schema `revision`, read
+   * `through` Studio's deployment reads; none when the Domain has no deployment or it serves none
+   */
+  facts(origin: string, revision: string, through: ExtensionReads): Promise<ServedFacts>
 }
 
 export interface InstalledRevision {
@@ -316,6 +331,16 @@ export function installedSchemaOf(
   origin: string,
 ): Promise<InstanceAnswer<InstalledSchemaDocument>> {
   return schemaRead(instance, (schema) => schema.bundle(origin))
+}
+
+/** The behavior facts `instance`'s installed Domain `origin` is served with at `revision`. */
+export function installedFactsOf(
+  instance: string,
+  origin: string,
+  revision: string,
+  through: ExtensionReads,
+): Promise<InstanceAnswer<ServedFacts>> {
+  return schemaRead(instance, (schema) => schema.facts(origin, revision, through))
 }
 
 /** A Domain's Query, from the Domain's own module, run on `instance` as its root. */

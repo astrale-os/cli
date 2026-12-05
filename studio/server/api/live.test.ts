@@ -100,7 +100,7 @@ test('a Query is built from the code only while the instance runs the Schema the
   const draft = bundle({ schemaRevision: revision })
   const on = (installed: Partial<InstalledSchema>, error: ReadFailure | null = null) =>
     bundle({
-      installed: { instance: 'demo', origin: 'tasks.example', extension: 'none', ...installed },
+      installed: { instance: 'demo', origin: 'tasks.example', ...installed },
       error,
     })
   expect(unlikeInstalled(draft, on({ revision }))).toBeUndefined()

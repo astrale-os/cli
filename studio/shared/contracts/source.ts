@@ -41,8 +41,8 @@ export function sourceKey(source: DomainSourceRef): string {
 
 /**
  * Why a bundle holds a Domain's Schema and none of its code: a Publication's is the registry's
- * Schema alone (`published`); a Live one is what the instance gives, its Schema alone until the
- * instance gives the Schema extension too (`instance`). Undefined where the code is read.
+ * Schema (`published`); a Live one is what the instance runs (`instance`). Undefined where the code
+ * is read. Its Views' pages are read from code alone.
  */
 export type NoCode = 'published' | 'instance'
 
@@ -50,5 +50,15 @@ export function noCodeOf(
   bundle: Pick<StudioSchemaBundle, 'domainId' | 'installed'>,
 ): NoCode | undefined {
   if (publicationOf(bundle.domainId) !== undefined) return 'published'
-  return bundle.installed?.extension === 'none' ? 'instance' : undefined
+  return bundle.installed === undefined ? undefined : 'instance'
+}
+
+/**
+ * Why a bundle holds nothing of what its functions read, write and call: it has no code, and its
+ * deployment serves no behavior facts this Studio reads (`facts`). Undefined where either is read.
+ */
+export function noBehaviorOf(
+  bundle: Pick<StudioSchemaBundle, 'domainId' | 'installed' | 'facts'>,
+): NoCode | undefined {
+  return bundle.facts === 'read' ? undefined : noCodeOf(bundle)
 }

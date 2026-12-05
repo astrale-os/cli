@@ -179,7 +179,12 @@ function valueOf(field: DefinitionInputField, held: readonly string[]): unknown 
   const [one] = held
   if (one === undefined) return undefined
   if (field.literals) return field.literals.find((literal) => String(literal) === one) ?? one
-  if (/\bnumber\b/u.test(field.type) && one.trim() !== '' && !Number.isNaN(Number(one)))
+  if (
+    field.type !== undefined &&
+    /\bnumber\b/u.test(field.type) &&
+    one.trim() !== '' &&
+    !Number.isNaN(Number(one))
+  )
     return Number(one)
   if (field.kind === 'unknown') {
     try {

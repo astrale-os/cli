@@ -2,9 +2,9 @@
  * Tolerant ts-morph project construction and authored-source resolution.
  *
  * This module owns syntax/value lookup only. It does not interpret handlers or
- * schema members.
+ * schema members: what a Domain's code does is the SDK's reading (`./behavior`).
  */
-import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath } from 'node:path'
 import {
   Node,
@@ -14,11 +14,12 @@ import {
   type CallExpression,
   type FunctionDeclaration,
   type FunctionExpression,
+  type MethodDeclaration,
   type ObjectLiteralExpression,
   type SourceFile,
 } from 'ts-morph'
 
-import { isPackageImportSpecifier, resolvePackageImport } from '../../domain/package-imports'
+import { isPackageImportSpecifier, resolvePackageImport } from '../domain/package-imports'
 
 /** A fresh, in-memory-ish ts-morph project: no tsconfig, tolerant of errors. */
 export function newProject(): Project {
@@ -183,7 +184,7 @@ export function declarationOf(identifier: Node): Node | undefined {
 }
 
 /** Resolve a relative module specifier to a concrete .ts file path on disk. */
-export function resolveModuleFile(from: SourceFile, spec: string): string | undefined {
+function resolveModuleFile(from: SourceFile, spec: string): string | undefined {
   const baseDir = dirname(from.getFilePath())
   if (!spec.startsWith('.')) {
     // Current SDK projects use package `imports` aliases such as `#functions/risk`.
@@ -229,14 +230,19 @@ function isFile(path: string): boolean {
 }
 
 /** A function written as a declaration, an arrow or an expression: what a helper is. */
-export function isFunction(
-  node: Node,
-): node is FunctionDeclaration | ArrowFunction | FunctionExpression {
+function isFunction(node: Node): node is FunctionDeclaration | ArrowFunction | FunctionExpression {
   return (
     Node.isFunctionDeclaration(node) ||
     Node.isArrowFunction(node) ||
     Node.isFunctionExpression(node)
   )
+}
+
+type Callable = FunctionDeclaration | ArrowFunction | FunctionExpression | MethodDeclaration
+
+/** A function or a method: what a call can run. */
+export function isCallable(node: Node): node is Callable {
+  return isFunction(node) || Node.isMethodDeclaration(node)
 }
 
 /** The binding that holds a declaration: `export const deleteComment = …`. */
@@ -304,46 +310,32 @@ export function propertyKey(prop: Node): string | undefined {
   return undefined
 }
 
-const IGNORED_DIRECTORIES = new Set([
-  '.git',
-  '.history',
-  '.astrale',
-  '.cache',
-  '__tests__',
-  'dist',
-  'node_modules',
-])
-
-/** Every authored, non-test TypeScript file under `root`. */
-export function authoredTypeScriptFiles(root: string): string[] {
-  const files: string[] = []
-  const visit = (directory: string) => {
-    let entries
-    try {
-      entries = readdirSync(directory, { withFileTypes: true })
-    } catch {
-      return
-    }
-    for (const entry of entries) {
-      if (entry.isSymbolicLink()) continue
-      const path = join(directory, entry.name)
-      if (entry.isDirectory()) {
-        if (!IGNORED_DIRECTORIES.has(entry.name)) visit(path)
-      } else if (entry.isFile() && path.endsWith('.ts') && !path.endsWith('.test.ts')) {
-        files.push(path)
-      }
-    }
-  }
-  visit(root)
-  return files
-}
-
 /** The factory of an SDK curried declaration: `defineAction<S>()(…)` → 'defineAction'. */
-export function curriedFactory(call: CallExpression): string | undefined {
+function curriedFactory(call: CallExpression): string | undefined {
   const expression = unwrapExpression(call.getExpression())
   if (!Node.isCallExpression(expression)) return undefined
   const factory = unwrapExpression(expression.getExpression())
   return Node.isIdentifier(factory) ? factory.getText() : undefined
+}
+
+/** What a `defineQuery()(…)` or `defineMutation()(…)` call declares; undefined for any other call. */
+export function definitionKind(call: CallExpression): 'query' | 'mutation' | undefined {
+  const factory = curriedFactory(call)
+  if (factory === 'defineQuery') return 'query'
+  if (factory === 'defineMutation') return 'mutation'
+  return undefined
+}
+
+/**
+ * A node's source as a code span in gap prose: on one line, shortened, and fenced with more
+ * backticks than any run it holds, so a template literal still reads as one span.
+ */
+export function quotedSource(node: Node): string {
+  const text = node.getText().replace(/\s+/g, ' ')
+  const short = text.length > 48 ? `${text.slice(0, 47)}…` : text
+  const fence = '`'.repeat(Math.max(0, ...(short.match(/`+/g) ?? []).map((run) => run.length)) + 1)
+  const pad = short.startsWith('`') || short.endsWith('`') ? ' ' : ''
+  return `${fence}${pad}${short}${pad}${fence}`
 }
 
 /** A string-literal call argument, e.g. the declared key of `defineAction()('Issue.rename', …)`. */

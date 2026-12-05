@@ -7,9 +7,10 @@
  * installed it; its HTTP routes are read from the `release.json` of the deployment a release pin
  * names, and a Domain installed from a local build names none.
  *
- * What the Schema does not hold yet (functions' handlers, what they read, write and call, the
- * Views' pages) comes only from the Schema extension the instance gives, through `extensions`.
- * Without one, a Live bundle holds the installed Schema alone and says so (`installed.extension`).
+ * What the Schema does not hold (functions' handlers, what they read, write and call) comes only
+ * from the behavior facts the installation's deployment serves (`sdk.astrale.ai/behavior`), through
+ * `behavior`. Without them, a Live bundle holds the installed Schema and its release facts alone,
+ * and says so (`facts`).
  *
  * A projection is kept by instance, origin and Schema revision; what is installed is read again
  * at most every few seconds, so a deployment shows on the next read after it.
@@ -20,7 +21,6 @@ import type {
   InstanceReadReason,
   SchemaOverlay,
   StudioSchemaBundle,
-  ViewInfo,
 } from '../../shared/contracts/schema'
 import type { VersionsContext } from '../workspace/versions/context'
 import type { DomainSource, SourceTarget } from './types'
@@ -33,37 +33,29 @@ import {
   type InstalledSchemaDocument,
   type InstanceAnswer,
   type InstalledRevision,
+  installedFactsOf,
   installedOn,
   installedSchemaOf,
 } from '../instances/live'
+import { behaviorOverlay } from '../introspect/behavior/overlay'
+import { extensionReads, NO_FACTS, type ServedFacts } from '../introspect/behavior/read'
 import { renderFingerprintOf } from '../introspect/hash'
 import { remember } from '../reads/limits'
 import { decodingProject, projectSchema } from '../workspace/versions/decoding'
 import { schemaOnlyAnatomy } from './anatomy'
 import { readRelease, releaseFactsOf } from './release'
 
-/** What the Schema does not hold yet, as the instance gives it for one installed revision. */
-interface SchemaExtension {
-  overlay: SchemaOverlay
-  /** the Views with their pages and what their code reaches */
-  views?: ViewInfo[]
-}
-
 /**
- * Where Live finds the Schema extension of an installed Domain. None is served by an instance
- * yet: until deployments carry one, every installed Domain reads as its Schema alone (`null`).
- *
- * Once `@astrale-os/sdk/extension` ships, an implementation reads the set the instance serves
- * (`readInstalledExtensions(session.schema, origin)`), takes the payload under the key
- * `studio.astrale.ai/behavior` in the versions this Studio reads, `^1.0.0`
- * (`readExtension(set, key, { accepts })`), and decodes it into a `SchemaExtension`; one absent
- * or of a version this Studio does not read is `null`, the Schema alone.
+ * Where Live finds the behavior facts of an installed Domain at its Schema `revision`: those its
+ * deployment serves, at a version this Studio reads. None when the Domain is installed from a
+ * local build, or its deployment serves none or of another version; `retry` when it could not
+ * answer now.
  */
-export interface SchemaExtensions {
-  read(instance: string, origin: string, revision: string): Promise<SchemaExtension | null>
+export interface BehaviorReads {
+  read(instance: string, origin: string, revision: string): Promise<ServedFacts>
 }
 
-export const NO_EXTENSIONS: SchemaExtensions = { read: async () => null }
+export const NO_BEHAVIOR_READS: BehaviorReads = { read: async () => NO_FACTS }
 
 /** What Live reads an instance through: the instance's answers, and the SDK that decodes them. */
 export interface LiveReads {
@@ -72,7 +64,7 @@ export interface LiveReads {
   /** the release a deployment serves, admitted only under `releaseDigest` (`readRelease`) */
   release: (place: { url: string; releaseDigest: string }) => ReturnType<typeof readRelease>
   versions: () => VersionsContext
-  extensions: SchemaExtensions
+  behavior: BehaviorReads
   now: () => number
 }
 
@@ -113,7 +105,7 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
   > {
     // the Kernel is not listed as installed: the instance serves its Schema all the same
     if (target.kind === 'kernel') return { origin: KERNEL_ORIGIN }
-    const origin = target.handle.origin ?? declaredOrigin(target.handle) ?? undefined
+    const origin = originOf(target)
     if (origin === undefined)
       return { failure: 'not-installed', message: 'The Domain declares no origin.' }
     const answer = await installedNow(fresh)
@@ -123,6 +115,12 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
       ? { origin, listed }
       : { failure: 'not-installed', message: `${origin} is not installed on ${instance}.`, origin }
   }
+
+  /** The origin that names a target's Domain on the instance. */
+  const originOf = (target: SourceTarget) =>
+    target.kind === 'kernel'
+      ? KERNEL_ORIGIN
+      : (target.handle.origin ?? declaredOrigin(target.handle) ?? undefined)
 
   const domainIdOf = (target: SourceTarget) =>
     target.kind === 'kernel' ? KERNEL_DOMAIN_ID : target.handle.id
@@ -141,7 +139,8 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
       overlay: EMPTY_OVERLAY,
       error: { kind: 'instance', reason, message },
       extractedAt: new Date(reads.now()).toISOString(),
-      installed: { instance, origin: origin ?? '', extension: 'none' },
+      installed: { instance, origin: origin ?? '' },
+      facts: 'none',
     }
   }
 
@@ -193,31 +192,36 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
     )
     if ('failed' in projected) return failed(target, 'unreadable', projected.failed, origin)
 
-    const extension = await reads.extensions.read(instance, origin, revision)
-    // the Kernel's own callables are bound by no release
-    const released =
-      target.kind === 'kernel' ? undefined : await releaseOf(origin, served.value, listed)
+    // the Kernel's own callables are bound by no release, and no deployment serves its facts
+    const [behavior, released] =
+      target.kind === 'kernel'
+        ? [NO_FACTS, undefined]
+        : await Promise.all([
+            reads.behavior.read(instance, origin, revision),
+            releaseOf(origin, served.value, listed),
+          ])
     const release = released?.facts
+    const { facts } = behavior
+    const overlay: SchemaOverlay | undefined = facts
+      ? { ...behaviorOverlay(facts, { origin, ir: projected.ir }), sourceSpans: {} }
+      : undefined
     const value: StudioSchemaBundle = {
       domainId: domainIdOf(target),
-      renderFingerprint: renderFingerprintOf({
-        root: projected.root,
-        overlay: extension?.overlay,
-        release,
-      }),
+      renderFingerprint: renderFingerprintOf({ root: projected.root, overlay, release }),
       schemaMode: 'canonical-admitted',
       schemaRevision: projected.revision,
       ir: projected.ir,
       schemaRoot: projected.root,
       schemaClosure: projected.closure,
-      overlay: extension?.overlay ?? EMPTY_OVERLAY,
+      overlay: overlay ?? EMPTY_OVERLAY,
       error: null,
       extractedAt: new Date(reads.now()).toISOString(),
-      installed: { instance, origin, revision, extension: extension ? 'read' : 'none' },
+      installed: { instance, origin, revision },
+      facts: overlay ? 'read' : 'none',
       ...(release ? { release } : {}),
     }
     // a deployment that could not answer now is read again on the next read
-    if (!released?.retry) remember(kept, key(revision), value, KEPT)
+    if (!released?.retry && !behavior.retry) remember(kept, key(revision), value, KEPT)
     return value
   }
 
@@ -241,20 +245,14 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
     }
   }
 
-  async function anatomy(target: SourceTarget, fresh: boolean): Promise<DomainAnatomy | null> {
-    const place = await placeOf(target, fresh)
-    if ('failure' in place) return schemaOnlyAnatomy(place.origin ?? '')
-    const extension =
-      place.listed === undefined
-        ? null
-        : await reads.extensions.read(instance, place.origin, place.listed.revision)
-    return schemaOnlyAnatomy(place.origin, extension?.views ?? [])
-  }
+  /** A Live Domain's anatomy is its Schema's alone: no code is read for its Views' pages. */
+  const anatomy = async (target: SourceTarget): Promise<DomainAnatomy | null> =>
+    schemaOnlyAnatomy(originOf(target) ?? '')
 
   return {
     ref,
     bundle: (target, read = {}) => bundle(target, read.fresh === true),
-    anatomy: (target, read = {}) => anatomy(target, read.fresh === true),
+    anatomy: (target) => anatomy(target),
   }
 }
 
@@ -265,7 +263,13 @@ export function instanceReads(versions: () => VersionsContext): LiveReads {
     schema: installedSchemaOf,
     release: (place) => readRelease(versions().deployment, place),
     versions,
-    extensions: NO_EXTENSIONS,
+    behavior: {
+      read: async (instance, origin, revision) => {
+        const through = extensionReads(versions().deployment)
+        const answer = await installedFactsOf(instance, origin, revision, through)
+        return answer.ok ? answer.value : { facts: null, retry: true }
+      },
+    },
     now: Date.now,
   }
 }

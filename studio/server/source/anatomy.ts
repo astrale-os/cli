@@ -1,10 +1,10 @@
-import type { DomainAnatomy, ViewInfo } from '../../shared/contracts/schema'
+import type { DomainAnatomy } from '../../shared/contracts/schema'
 
 /**
- * The anatomy of a Domain read without its project: its origin, and the Views a Schema extension
- * lists, if any. No client route comes with a Schema alone. The Kernel's, a Publication's and an
+ * The anatomy of a Domain read without its project: its origin alone. Neither a Schema nor its
+ * behavior facts list a View's pages or a client route. The Kernel's, a Publication's and an
  * installed Domain's.
  */
-export function schemaOnlyAnatomy(origin: string, views: ViewInfo[] = []): DomainAnatomy {
-  return { origin, views, routes: {} }
+export function schemaOnlyAnatomy(origin: string): DomainAnatomy {
+  return { origin, views: [], routes: {} }
 }

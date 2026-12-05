@@ -12,7 +12,7 @@ import {
   type SourceFile,
 } from 'ts-morph'
 
-import type { SchemaIR, SourceSpan } from '../../../shared/contracts/schema'
+import type { SchemaIR, SourceSpan } from '../../shared/contracts/schema'
 
 import {
   calleeName,
@@ -26,7 +26,7 @@ import {
   stringLiteralOfProp,
   unwrapExpression,
   valueOfIdentifier,
-} from './project'
+} from './syntax'
 
 const DECL_HELPERS: Record<string, 'node' | 'edge' | 'function'> = {
   nodeClass: 'node',
@@ -154,7 +154,7 @@ export function buildSourceSpans(args: {
   ir: SchemaIR | null
   domainRoot: string
   schemaDir: string
-  /** Shared with the handler reading — see buildOverlay. */
+  /** Shared with the quotes of the behavior facts — see buildOverlay. */
   project?: Project
 }): Record<string, SourceSpan> {
   const { ir, domainRoot, schemaDir } = args

@@ -25,7 +25,7 @@ import type {
 import type { IrClassRef } from '@shared/schema/identity'
 
 import { nodePathsIn } from '@shared/contracts/schema'
-import { type NoCode, noCodeOf } from '@shared/contracts/source'
+import { type NoCode, noBehaviorOf } from '@shared/contracts/source'
 import { classRefKey } from '@shared/schema/identity'
 
 import { type FunctionKind, functionKindOf } from '@/lib/callable'
@@ -59,9 +59,9 @@ import {
 import { callableTargetOf, type InspectorTarget } from './target'
 import { articleOf, NO_TERMS, type Terms } from './words'
 
-/** Why a bundle holds no handler sources, as a behavior states it: nothing where it holds them. */
+/** Why a bundle holds nothing of what its functions do, as a behavior states it. */
 function noCodeIn(bundle: StudioSchemaBundle): { noCode?: NoCode } {
-  const noCode = noCodeOf(bundle)
+  const noCode = noBehaviorOf(bundle)
   return noCode === undefined ? {} : { noCode }
 }
 
@@ -1128,7 +1128,8 @@ function preconditionLine(
 /** A condition a precondition is stated under, as its words go around the source. */
 export interface ConditionWords {
   readonly lead: string
-  readonly source: string
+  /** absent where Studio reads no sources: the condition is then told by where it stands */
+  readonly source?: string
   /** after the source: what of it the precondition waits on */
   readonly trail?: string
 }
@@ -1146,7 +1147,7 @@ const CONDITION_LEADS: Record<PreconditionCondition['kind'], string> = {
  */
 export const conditionWords = (condition: PreconditionCondition): ConditionWords => ({
   lead: CONDITION_LEADS[condition.kind],
-  source: condition.source,
+  ...(condition.source === undefined ? {} : { source: condition.source }),
   ...(condition.kind === 'caught' ? { trail: 'throws' } : {}),
 })
 

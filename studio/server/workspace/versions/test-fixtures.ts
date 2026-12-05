@@ -239,8 +239,8 @@ export function fakeContext(input: {
   /** The facts kept on this machine: share one to stand for another Studio process. */
   store?: DiskStore
   /**
-   * What deployments serve, by URL: a document, or `unreachable` for no answer. Any other URL
-   * answers 404.
+   * What deployments serve, by URL: a document, a `Response`, or `unreachable` for no answer. Any
+   * other URL answers 404.
    */
   deployments?: Record<string, unknown>
 }): { context: VersionsContext; recorded: Recorded } {
@@ -254,6 +254,7 @@ export function fakeContext(input: {
         recorded.deployments.push(location)
         const served = input.deployments?.[location]
         if (served === 'unreachable') throw new TypeError('fetch failed')
+        if (served instanceof Response) return served.clone()
         return served === undefined
           ? new Response('not found', { status: 404 })
           : Response.json(served)

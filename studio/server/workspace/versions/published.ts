@@ -1,9 +1,11 @@
+import type { SchemaOverlay } from '../../../shared/contracts/schema'
 /**
  * Any published version, opened read-only: the bundle its release serves (fetched and verified by
  * the CLI), decoded and admitted as that Publication's Schema, and projected into the same render
- * IR as a workspace Domain. A Publication has no sources, so its bundle has no overlay, and it is
- * marked as published so no editing surface treats it as a workspace Domain. What its release
- * binds, serves and asks is read from the `release.json` its deployment serves (`release`).
+ * IR as a workspace Domain, marked as published so no editing surface treats it as a workspace
+ * Domain. What its release binds, serves and asks is read from the `release.json` its deployment
+ * serves (`release`). A Publication has no sources: its overlay is the behavior facts its
+ * deployment serves beside them (`sdk.astrale.ai/behavior`), with no source quoted, or none.
  *
  * A Publication names one release forever, so a projected version is kept by origin, version and
  * release digest; the decoding SDK is recorded with it. A projection is kept for the life of the
@@ -19,6 +21,8 @@ import type { VersionsContext } from './context'
 import type { RegistryReader } from './registry/reader'
 
 import { publishedDomainId } from '../../../shared/contracts/versions'
+import { behaviorOverlay } from '../../introspect/behavior/overlay'
+import { publishedFacts } from '../../introspect/behavior/read'
 import { renderFingerprintOf } from '../../introspect/hash'
 import { remember } from '../../reads/limits'
 import { readRelease, releaseFactsOf } from '../../source/release'
@@ -99,6 +103,10 @@ export function createPublishedViewer(
       }
     }
     const read = readRelease(context.deployment, publication)
+    const behavior = publishedFacts(context.deployment, publication, {
+      origin,
+      revision: publication.schemaRevision,
+    })
     const bundle = await registry.bundleFile(origin, publication)
     if (bundle.status !== 'ok') return bundle
 
@@ -127,16 +135,21 @@ export function createPublishedViewer(
             routes: served.release.routes,
           })
         : undefined
+    const { facts, retry } = await behavior
+    const overlay: SchemaOverlay | undefined = facts
+      ? { ...behaviorOverlay(facts, { origin, ir: projected.ir }), sourceSpans: {} }
+      : undefined
     const extractedAt = readAt()
     const value: PublishedSchemaBundle = {
       domainId: publishedDomainId(origin, version),
-      renderFingerprint: renderFingerprintOf({ root: projected.root, release }),
+      renderFingerprint: renderFingerprintOf({ root: projected.root, overlay, release }),
       schemaMode: 'canonical-admitted',
       schemaRevision: projected.revision,
       ir: projected.ir,
       schemaRoot: projected.root,
       schemaClosure: projected.closure,
-      overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
+      overlay: overlay ?? { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
+      facts: overlay ? 'read' : 'none',
       error: null,
       extractedAt,
       ...(release ? { release } : {}),
@@ -155,7 +168,8 @@ export function createPublishedViewer(
       },
     }
     // a deployment that could not answer now is read again on the next opening
-    if (!('failed' in served && served.failed === 'retry')) remember(kept, key, value, KEPT)
+    if (!('failed' in served && served.failed === 'retry') && !retry)
+      remember(kept, key, value, KEPT)
     opened.set(`${origin}@${version}`, value.renderFingerprint)
     return { status: 'ok', value, readAt: extractedAt }
   }

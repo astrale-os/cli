@@ -26,9 +26,16 @@ import type {
 import type { ViewEntry } from './entries'
 import type { PageReach } from './pages'
 
-import { definitionKind, definitionReader } from '../../source-overlay/definitions'
-import { flowCache, quotedSource } from '../../source-overlay/flow'
-import { declarationOf, nodeKey, relToRoot, unwrapExpression } from '../../source-overlay/project'
+import {
+  bindingName,
+  declarationOf,
+  definitionKind,
+  nodeKey,
+  quotedSource,
+  relToRoot,
+  stringArgument,
+  unwrapExpression,
+} from '../../syntax'
 import {
   declarationTarget,
   moduleDeclaration,
@@ -39,14 +46,12 @@ import {
 } from './modules'
 import { readViewPages } from './pages'
 
-/** What the reading knows of the Domain: its IR, the overlay's definitions and its dependencies. */
+/** What the reading knows of the Domain: its IR and the overlay's definitions. */
 export interface ReachContext {
   root: string
   schemaDirName: string
   ir: SchemaIR | null
   definitions: readonly DefinitionLink[]
-  /** dependency alias → origin, as the Schema declares them */
-  dependencies: Readonly<Record<string, string>>
 }
 
 const SHELL_REACT = '@astrale-os/shell-react'
@@ -974,20 +979,20 @@ export function readViewReach(
       line: node.getStartLineNumber(),
     })
     const overlay = new Map(context.definitions.map((link) => [`${link.file}:${link.line}`, link]))
-    const read = definitionReader({
-      domainRoot: context.root,
-      ir: context.ir,
-      dependencies: context.dependencies,
-      cache: flowCache(),
-    })
-    const own = new Map<string, DefinitionLink | null>()
+    /**
+     * The definition a call declares: the overlay's, as the SDK reads the Domain's code, or the
+     * View's own, which it does not read (one in a `.tsx` module or outside the Project), by its
+     * id alone.
+     */
     const identify = (call: CallExpression): { link: DefinitionLink; own: boolean } | undefined => {
-      const link = overlay.get(`${site(call).file}:${site(call).line}`)
+      const at = site(call)
+      const link = overlay.get(`${at.file}:${at.line}`)
       if (link) return { link, own: false }
-      const key = nodeKey(call)
-      if (!own.has(key)) own.set(key, read(call) ?? null)
-      const read_ = own.get(key)
-      return read_ ? { link: read_, own: true } : undefined
+      const kind = definitionKind(call)
+      const id = stringArgument(call, 0)
+      if (!kind || !id) return undefined
+      const name = bindingName(call)
+      return { link: { kind, id, ...(name ? { name } : {}), ...at, classes: [] }, own: true }
     }
 
     const readings = new Map<string, { graph: ModuleGraph; reading: FrontendReading }>()

@@ -6,7 +6,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import type { InstalledRevision, InstalledSchemaDocument, InstanceAnswer } from '../instances/live'
 import type { IslandRequest } from '../workspace/versions/island'
-import type { LiveReads, SchemaExtensions } from './live'
+import type { BehaviorReads, LiveReads } from './live'
 
 import { sealedRelease } from '../../../src/admin/registry/__tests__/fake-admin'
 import { KERNEL_ORIGIN } from '../../shared/contracts/project'
@@ -17,7 +17,7 @@ import {
   project,
   revision,
 } from '../workspace/versions/test-fixtures'
-import { createLiveSource, NO_EXTENSIONS } from './live'
+import { createLiveSource, NO_BEHAVIOR_READS } from './live'
 import { readRelease } from './release'
 
 afterEach(disposeProjects)
@@ -46,7 +46,7 @@ function setup(
   input: {
     installed?: InstanceAnswer<InstalledRevision[]> | (() => InstanceAnswer<InstalledRevision[]>)
     served?: InstanceAnswer<InstalledSchemaDocument>
-    extensions?: SchemaExtensions
+    behavior?: BehaviorReads
     /** what deployments serve, by URL */
     deployments?: Record<string, unknown>
   } = {},
@@ -86,7 +86,7 @@ function setup(
     },
     release: (place) => readRelease(fake.context.deployment, place),
     versions: () => fake.context,
-    extensions: input.extensions ?? NO_EXTENSIONS,
+    behavior: input.behavior ?? NO_BEHAVIOR_READS,
     now: () => now,
   }
   return {
@@ -110,7 +110,8 @@ test('an installed Domain reads as the Schema the instance serves, never the cod
     ir: { domain: ORIGIN },
     error: null,
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
-    installed: { instance: 'demo', origin: ORIGIN, revision: INSTALLED, extension: 'none' },
+    installed: { instance: 'demo', origin: ORIGIN, revision: INSTALLED },
+    facts: 'none',
   })
   expect(recorded.island).toHaveLength(1)
   expect(recorded.island[0]).toMatchObject({
@@ -128,7 +129,8 @@ test('a Domain the instance does not run says so, and reads nothing more', async
     schemaMode: 'unavailable',
     ir: null,
     error: { kind: 'instance', reason: 'not-installed' },
-    installed: { instance: 'demo', origin: ORIGIN, extension: 'none' },
+    installed: { instance: 'demo', origin: ORIGIN },
+    facts: 'none',
   })
   expect(asked.schema).toEqual([])
 })
@@ -164,29 +166,104 @@ test('a revision is projected once; what is installed is asked again after a few
   expect(recorded.island).toHaveLength(1)
 })
 
-test('what the Schema lacks comes only from the extension the instance gives', async () => {
+test('what the Schema lacks comes only from the behavior facts its deployment serves', async () => {
   const asked: string[] = []
   const { source, target } = setup({
-    extensions: {
+    behavior: {
       read: async (instance, origin, revision) => {
         asked.push(`${instance} ${origin} ${revision}`)
         return {
-          overlay: {
-            handlerLinks: [],
-            definitions: [
-              { kind: 'query', id: 'open', name: 'open', file: 'q.ts', line: 1, classes: [] },
-            ],
-            integrations: [],
-            sourceSpans: {},
+          retry: false,
+          facts: {
+            callables: {
+              [`${ORIGIN}:class.Task.method.close`]: {
+                kind: 'action',
+                implemented: true,
+                declaration: { file: 'src/task.ts', line: 4 },
+                handler: { file: 'src/task.ts', line: 9 },
+                mutations: ['close'],
+                calls: ['other.example:function.notify'],
+              },
+            },
+            queries: {},
+            mutations: {
+              close: {
+                file: 'src/close.ts',
+                line: 2,
+                effects: [
+                  {
+                    kind: 'update',
+                    class: `${ORIGIN}:class.Task`,
+                    verb: 'update',
+                    file: 'src/close.ts',
+                    line: 5,
+                  },
+                ],
+              },
+            },
+            integrations: {},
           },
         }
       },
     },
   })
   const bundle = await source.bundle(target)
-  expect(bundle?.installed?.extension).toBe('read')
-  expect(bundle?.overlay.definitions.map((each) => each.id)).toEqual(['open'])
+  expect(bundle?.facts).toBe('read')
+  // the facts' Keys on Studio's terms: its own Classes by name, another Domain's by Key
+  expect(bundle?.overlay).toMatchObject({
+    handlerLinks: [
+      {
+        owner: 'Task',
+        method: 'close',
+        handlerFile: 'src/task.ts',
+        definitions: ['close'],
+        calls: ['other.example:function.notify'],
+      },
+    ],
+    definitions: [{ kind: 'mutation', id: 'close', classes: ['Task'] }],
+    sourceSpans: {},
+  })
+  // no source is read: the facts hold no name, doc or text
+  expect(bundle?.overlay.definitions[0]).not.toHaveProperty('name')
   expect(asked).toEqual([`demo ${ORIGIN} ${INSTALLED}`])
+  expect(await source.anatomy(target)).toEqual({ origin: ORIGIN, views: [], routes: {} })
+})
+
+test('without facts, or for the Kernel, a Live bundle holds the Schema and release alone', async () => {
+  const asked: string[] = []
+  const { source, target } = setup({
+    behavior: {
+      read: async (_instance, origin) => {
+        asked.push(origin)
+        return { facts: null, retry: false }
+      },
+    },
+  })
+  expect(await source.bundle(target)).toMatchObject({
+    overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
+    facts: 'none',
+    release: { implemented: [], views: [], scopes: [] },
+  })
+  await source.bundle({ kind: 'kernel' })
+  expect(asked).toEqual([ORIGIN])
+})
+
+test('facts its deployment could not serve now are read again on the next read', async () => {
+  let answers = 0
+  const { source, target, recorded } = setup({
+    behavior: {
+      read: async () => {
+        answers += 1
+        return { facts: null, retry: answers === 1 }
+      },
+    },
+  })
+  const first = await source.bundle(target)
+  const second = await source.bundle(target)
+  expect(second).not.toBe(first!)
+  expect(await source.bundle(target)).toBe(second!)
+  expect(answers).toBe(2)
+  expect(recorded.island).toHaveLength(2)
 })
 
 const DEPLOYMENT = 'https://tasks.deployments.example'

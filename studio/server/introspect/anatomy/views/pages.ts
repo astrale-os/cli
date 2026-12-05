@@ -32,7 +32,7 @@ import type {
 } from '../../../../shared/contracts/schema'
 import type { ModuleGraph } from './modules'
 
-import { unwrapExpression } from '../../source-overlay/project'
+import { unwrapExpression } from '../../syntax'
 
 /** How many pages one View's reading carries. */
 const MAX_PAGES = 400

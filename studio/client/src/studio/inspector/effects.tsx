@@ -310,7 +310,7 @@ export function Preconditions({
         const conditions = stated.under?.length ?? 0
         return (
           <OpenRow
-            key={`${stated.file}:${stated.line}|${stated.kind}|${stated.terms.map((term) => term.text).join('|')}`}
+            key={`${stated.file}:${stated.line}|${stated.kind}|${stated.terms.map((term) => term.text ?? term.term).join('|')}`}
             data-precondition={stated.kind}
             label={requiresText(stated)}
             detailsClassName="space-y-0.5 pl-[22px]"
@@ -357,14 +357,17 @@ function Stated({
   return (
     <>
       {stated.under !== undefined && <Under stated={stated} />}
-      {stated.terms.length > 0 && (
+      {stated.terms.some((term) => term.text !== undefined) && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 leading-relaxed text-foreground">
-          {stated.terms.map((term, index) => (
-            <div key={index} data-precondition-term={term.term} className="contents">
-              <dt className="font-mono text-muted-foreground">{term.term}</dt>
-              <dd className="font-mono [overflow-wrap:anywhere]">{term.text}</dd>
-            </div>
-          ))}
+          {stated.terms.map(
+            (term, index) =>
+              term.text !== undefined && (
+                <div key={index} data-precondition-term={term.term} className="contents">
+                  <dt className="font-mono text-muted-foreground">{term.term}</dt>
+                  <dd className="font-mono [overflow-wrap:anywhere]">{term.text}</dd>
+                </div>
+              ),
+          )}
         </dl>
       )}
       {stated.name !== undefined && (
@@ -411,7 +414,7 @@ function Under({ stated }: { stated: PreconditionLine }) {
           >
             <span className="italic">{said.lead}</span>{' '}
             <span className="font-mono text-foreground/70 [overflow-wrap:anywhere]">
-              {said.source}
+              {said.source ?? `${stated.file}:${condition.line}`}
             </span>
             {said.trail !== undefined && <span className="italic"> {said.trail}</span>}
           </li>

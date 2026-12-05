@@ -25,7 +25,7 @@ export function liveQueriesOf(
   draft: StudioSchemaBundle | undefined,
 ): LiveQueries {
   const installed = live.installed
-  if (installed === undefined || installed.extension === 'read') return { queries: queriesIn(live) }
+  if (installed === undefined || live.facts === 'read') return { queries: queriesIn(live) }
   if (installed.revision === undefined)
     return { queries: [], hint: live.error?.message ?? 'The instance names no version.' }
   if (draft === undefined) return { queries: [], hint: 'Reading this Project’s code.' }
