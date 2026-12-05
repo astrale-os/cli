@@ -422,6 +422,49 @@ on a terminal, offers to install them; `--install` installs them without asking.
 which `--embedded` refuses): each Domain's state is on `/api/project/domains`, and the page offers the
 install.
 
+## Repositories
+
+The Studio keeps every repository of the open Project current with its remote's main branch by
+itself (`server/workspace/repositories/`). The Project's repositories are the working trees that
+hold its Domains, and the Project folder's own, each at or below the Project folder: a repository
+the folder only sits in is never touched.
+
+Each is fetched when the Project opens, when a Build page regains focus (what was fetched in the
+last minute is not fetched again), and every five minutes. A fetch moves remote-tracking refs only,
+never prompts (no terminal, no askpass, no credential window), and gives up after two minutes. A
+failed fetch says nothing and is tried again after a minute, then twice as long each time, up to
+half an hour. The main branch is the remote's `HEAD` (`origin/HEAD`), else `main`, else `master`;
+the remote is `origin`, else the repository's only one.
+
+When **Keep up to date** is on (the default; Settings → Project, kept per Project on this machine in
+`workspaces/<name>-<hash>/repositories.json`, never in the repository), a repository on its main
+branch, with no tracked change and no commit of its own, is fast-forwarded to what was fetched
+(`git merge --ff-only <commit>`), and the Domains whose files moved are read again at once, as an
+edit would be: the page keeps its place. Their cards on the Project map, or their frames on a
+canvas, glow once in Build (not where motion is reduced). Nothing else is ever run: no merge that
+makes a commit, no rebase, stash, reset or checkout, no conflict resolved.
+A fast-forward waits while an agent turn, a Publish, an opening or an install is under way, and no
+git runs while another one holds the repository (`index.lock`); one repository is worked on by one
+round at a time. A file of the person's that a fast-forward would overwrite makes git refuse it:
+nothing changes, and it is tried again on the next fetch or focus.
+
+The normal case shows nothing. When keeping a repository current takes the person, one quiet mark
+in the bar (Build only) says the Project's worst need in a word, and opens on the repositories
+involved:
+
+| Word | The repository |
+| --- | --- |
+| `Diverged` | has commits of its own on its main branch, and the remote moved. |
+| `Local changes` | has tracked changes, or a file of its own in the way, and the remote moved. |
+| `On <branch>` / `Detached` | is on another branch, or a detached `HEAD`, while main moved. |
+| `Behind` | is behind with Keep up to date off; **Update** fast-forwards it. |
+| `Offline` | could not be fetched three times in a row over half an hour. |
+
+`GET /api/project/repositories` answers each repository's name and need; `POST` takes
+`{ action: 'sync' }` (look again, as a focus does), `{ action: 'update' }` (fast-forward what a
+fast-forward brings current) or `{ action: 'settings', keepUpToDate }`. A `repositories` event says
+when this changed, and which Domains a fast-forward moved.
+
 ## Levels, lenses and tabs
 
 The Studio reads at three levels. The breadcrumb in the header (Project › Domain) opens the
@@ -880,7 +923,7 @@ The Studio home is `$ASTRALE_HOME/studio/` (`~/.astrale/studio/` by default):
 | `settings.json` | Studio settings. |
 | `harness-gateway.json` | The model-gateway configuration, mode `0600`. |
 | `agent/` | Chats, transcripts, attachments and session ids, for every Project. |
-| `workspaces/<name>-<hash>/` | One Project's UI state (`ui.json`), the Project map's arrangement (`layout.json`) and its active chat. |
+| `workspaces/<name>-<hash>/` | One Project's UI state (`ui.json`), the Project map's arrangement (`layout.json`), its active chat and whether it is kept up to date (`repositories.json`). |
 | `kernel/` | The Kernel canvas's arrangement. |
 | `publications/<origin>/` | A Publication's canvas arrangement. |
 

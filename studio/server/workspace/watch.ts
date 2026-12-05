@@ -24,15 +24,20 @@ import { scanWorkspace } from './scan'
 /** How often the workspace is re-read for domains that appeared or vanished. */
 const WORKSPACE_RESCAN_MS = 15_000
 
+/** A workspace being watched. */
+export interface WorkspaceWatch {
+  /** Stops it: once it answers, it registers and boots nothing more. */
+  stop(): Promise<void>
+  /** Reads the workspace again now, unless a reading is under way. */
+  rescan(): void
+}
+
 /**
  * Watch `root` for domains appearing/disappearing.
  * @param stoppers shared `domainId → file-watcher stop` map. The startup scan seeds
  *   it (via bootDomain); this watcher keeps it in sync as domains come and go.
  */
-export function watchWorkspace(
-  root: string,
-  stoppers: Map<string, () => void>,
-): () => Promise<void> {
+export function watchWorkspace(root: string, stoppers: Map<string, () => void>): WorkspaceWatch {
   let running: Promise<void> | undefined
   let stopped = false
 
@@ -88,11 +93,14 @@ export function watchWorkspace(
 
   const timer = setInterval(run, WORKSPACE_RESCAN_MS)
   timer.unref?.() // a periodic scan must never be the reason the process stays alive
-  // Stopping waits for a reconcile under way, which gives up at its next step: once it answers,
-  // this watcher registers and boots nothing more.
-  return async () => {
-    stopped = true
-    clearInterval(timer)
-    await running
+  return {
+    // Stopping waits for a reconcile under way, which gives up at its next step: once it answers,
+    // this watcher registers and boots nothing more.
+    async stop() {
+      stopped = true
+      clearInterval(timer)
+      await running
+    },
+    rescan: run,
   }
 }

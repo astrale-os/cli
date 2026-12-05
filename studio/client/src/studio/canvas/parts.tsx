@@ -10,6 +10,7 @@ import { concreteAnchorKind } from '@shared/comment-anchors'
 import { Box as BoxIcon, ChevronDown, ChevronRight, Layers, Spline } from 'lucide-react'
 import { memo } from 'react'
 
+import { useRefreshed } from '@/lib/repositories'
 import { domainAnchorRef } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
@@ -28,6 +29,7 @@ import type { Rect } from './geometry'
 import type { Tier } from './viewport'
 
 import { DomainIcon } from '../domain-icon'
+import { domainNodeId } from '../project/map'
 import { ConstraintMark, RuleMark, RuleMarks } from '../rules/rule-mark'
 import { blankIcon } from '../scene/types'
 import { SchemaIcon } from '../schema-icon'
@@ -127,6 +129,11 @@ export const BoxView = memo(function BoxView({
   litRules,
   litNames,
 }: BoxViewProps) {
+  // a Project Domain's card, when a fast-forward just moved its code
+  const refreshed = useRefreshed(
+    (state) =>
+      state.domains.size > 0 && [...state.domains].some((id) => domainNodeId(id) === box.id),
+  )
   const tint = hue === undefined ? undefined : moduleTint(hue)
   const tone = box.kind === 'node' ? (box.node.tone ?? 'node') : 'node'
   const mark = tint?.mark ?? TONE_COLOR[tone]
@@ -172,6 +179,7 @@ export const BoxView = memo(function BoxView({
       data-faded={(box.kind === 'node' && box.node.faded) || undefined}
       data-unmarked={(box.kind === 'node' && box.node.unmarked) || undefined}
       data-raised={raised || undefined}
+      data-refreshed={refreshed || undefined}
       {...commentTarget(anchor.ref, anchor.excerpt, anchor.domainId)}
       className="scene-box"
       style={style}
@@ -932,11 +940,14 @@ export const AreaView = memo(function AreaView({
   const zoom = far
     ? 1
     : nameZoom(reading, rect.width, AREA_NAME_ROOM + measureText(area.label, 'title'))
+  // a Domain drawn whole, when a fast-forward just moved its code (a reached one names another's)
+  const refreshed = useRefreshed((state) => !area.reached && state.domains.has(area.domainId))
   return (
     <div
       data-area-id={area.id}
       data-home={area.home || undefined}
       data-reached={area.reached || undefined}
+      data-refreshed={refreshed || undefined}
       className="scene-area"
       style={
         {

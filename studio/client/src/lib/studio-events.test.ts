@@ -11,6 +11,7 @@ const RECONNECT: StudioEventEffect[] = [
   { type: 'invalidate-agent-history' },
   { type: 'invalidate-chats' },
   { type: 'invalidate-installs' },
+  { type: 'invalidate-repositories' },
 ]
 
 test('each event invalidates its own scope: a domain, the Project, chats, or all on reconnect', () => {
@@ -40,6 +41,17 @@ test('each event invalidates its own scope: a domain, the Project, chats, or all
   expect(
     studioEventEffects({ type: 'scenarios', domainId: 'billing', revisions: { 'who-runs': 2 } }),
   ).toEqual([{ type: 'read-scenarios', domainId: 'billing', revisions: { 'who-runs': 2 } }])
+  // the repositories said something new: read again; a fast-forward moved code under the person
+  expect(studioEventEffects({ type: 'repositories' })).toEqual([
+    { type: 'invalidate-repositories' },
+  ])
+  expect(studioEventEffects({ type: 'repositories', updated: [] })).toEqual([
+    { type: 'invalidate-repositories' },
+  ])
+  expect(studioEventEffects({ type: 'repositories', updated: ['billing'] })).toEqual([
+    { type: 'invalidate-repositories' },
+    { type: 'mark-refreshed', domainIds: ['billing'] },
+  ])
 })
 
 test('live agent events merge directly and only terminal runs refresh history', () => {

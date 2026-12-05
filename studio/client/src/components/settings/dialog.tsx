@@ -25,6 +25,7 @@ import { AppearanceSettings } from './appearance'
 import { SettingRow, SettingsHeading } from './controls'
 import { generalSettingsPatch, SettingsFields } from './fields'
 import { HarnessGatewaySettings } from './gateway'
+import { ProjectSettings } from './project'
 
 interface SettingsSaveInput {
   harness?: HarnessStatus
@@ -118,7 +119,7 @@ export function SettingsDialog() {
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription className="sr-only">
-            Appearance, agents and help; advanced settings under Details.
+            Appearance, the Project, agents and help; advanced settings under Details.
           </DialogDescription>
         </DialogHeader>
         <Collapsible open={detailsOpen} onOpenChange={setDetailsOpen} className="contents">
@@ -131,6 +132,7 @@ export function SettingsDialog() {
               />
             )}
             <AppearanceSettings />
+            <ProjectSettings />
             <AgentSettings harness={harness} />
             <HelpSettings />
             <CollapsibleContent

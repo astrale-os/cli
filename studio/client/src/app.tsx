@@ -22,6 +22,7 @@ import { CommentDraftPopover } from '@/components/comment-draft-popover'
 import { CommentModeOverlay } from '@/components/comment-mode'
 import { NewDomainDialog } from '@/components/create-domain'
 import { dragRegion, titlebar } from '@/components/host-chrome'
+import { RepositoriesSignal } from '@/components/repositories-signal'
 import { SettingsDialog } from '@/components/settings/dialog'
 import { StudioRuntimeNotice } from '@/components/studio-runtime-notice'
 import { Tour } from '@/components/tour'
@@ -40,6 +41,7 @@ import {
 import { useDatasets, useDomainSource, useLiveInstanceName, useProjectDomains } from '@/lib/hooks'
 import { OnScreen, useOnScreen } from '@/lib/notices'
 import { useProjectUiSync } from '@/lib/project-ui'
+import { useRepositoriesOnFocus } from '@/lib/repositories'
 import { shownDomainId, useUI } from '@/lib/store'
 import { useStudioEventSync } from '@/lib/studio-events'
 import { useAddress } from '@/lib/use-address'
@@ -362,6 +364,8 @@ export function App() {
   const level = useUI((s) => s.level)
   const atHome = useProjectView((s) => s.home) && level === 'project'
   const live = useProjectView((s) => s.mode === 'live')
+  // back on the page, in Build, the Studio looks at the Project's repositories again
+  useRepositoriesOnFocus(!atHome && !live)
   const sectionDomainId = useUI((s) => s.readerDomainId)
   const selectionDomainId = useUI((s) => s.selectionDomainId)
   const setSectionDomainId = useUI((s) => s.setReaderDomain)
@@ -531,6 +535,8 @@ export function App() {
               narrower than its controls */}
           <div {...dragRegion()} className="flex min-w-max flex-1 items-center justify-end gap-1">
             <StudioRuntimeNotice />
+            {/* the Project's repositories, in Build: nothing while they are kept current */}
+            {!atHome && !live && <RepositoriesSignal />}
             {!atHome && updatesDomain && (
               <UpdatesBadge domainId={updatesDomain.id} domainPath={updatesDomain.path} />
             )}

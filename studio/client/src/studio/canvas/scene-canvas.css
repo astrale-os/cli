@@ -689,6 +689,30 @@ body[data-target-mode] .scene-canvas * {
   filter: drop-shadow(0 10px 18px color-mix(in oklch, var(--color-foreground) 22%, transparent));
 }
 
+/* A Domain whose code the Studio just brought up to date (lib/repositories.ts), as its card or
+   its frame: one soft glow that fades, and nothing for whoever asks for less motion. */
+@keyframes scene-refreshed {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-primary) 0%, transparent);
+  }
+  25% {
+    box-shadow: 0 0 0 4px color-mix(in oklch, var(--color-primary) 22%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 8px color-mix(in oklch, var(--color-primary) 0%, transparent);
+  }
+}
+.scene-box[data-refreshed],
+.scene-area[data-refreshed] {
+  animation: scene-refreshed 1.6s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-box[data-refreshed],
+  .scene-area[data-refreshed] {
+    animation: none;
+  }
+}
+
 /* A Scene of thin lines draws its links lighter until lit: its cards say what it is about,
    and a link matters where something walks it. A relationship keeps its hue there, a step
    lighter than where relationships are the subject. */

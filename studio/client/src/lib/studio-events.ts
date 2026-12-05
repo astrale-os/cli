@@ -6,12 +6,14 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 
 import { scenariosWritten } from '@/studio/data/use-scenarios'
+import { useProjectView } from '@/studio/project/store'
 
 import { useAgentLive } from './agent'
 import { qk, versionsKeys } from './api'
 import { useInvalidateDomain } from './hooks'
 import { putInstallOutput, putInstallRun } from './installs'
 import { startAgainAtProject } from './reopen'
+import { useRefreshed } from './repositories'
 import { useEventStream } from './sse'
 
 export type StudioEventEffect =
@@ -21,6 +23,9 @@ export type StudioEventEffect =
   | { type: 'invalidate-project-domains' }
   | { type: 'invalidate-project' }
   | { type: 'invalidate-installs' }
+  | { type: 'invalidate-repositories' }
+  /** a fast-forward moved these Domains' code under the person: their cards or frames glow, once */
+  | { type: 'mark-refreshed'; domainIds: readonly string[] }
   | { type: 'put-install-run'; run: InstallRun }
   | { type: 'put-install-output'; root: string; lines: readonly string[] }
   /** the Studio reads another folder: the page starts again from its Project level */
@@ -58,6 +63,7 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
         { type: 'invalidate-agent-history' },
         { type: 'invalidate-chats' },
         { type: 'invalidate-installs' },
+        { type: 'invalidate-repositories' },
       ]
     case 'project-domains':
       return [{ type: 'invalidate-project-domains' }]
@@ -121,6 +127,13 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
       return [{ type: 'invalidate-datasets', domainId: event.domainId }]
     case 'install':
       return [{ type: 'put-install-run', run: event.run }]
+    case 'repositories':
+      return [
+        { type: 'invalidate-repositories' },
+        ...(event.updated && event.updated.length > 0
+          ? [{ type: 'mark-refreshed' as const, domainIds: event.updated }]
+          : []),
+      ]
     case 'install-output':
       return [{ type: 'put-install-output', root: event.root, lines: event.lines }]
     case 'scenarios':
@@ -163,6 +176,14 @@ export function useStudioEventSync(): void {
             break
           case 'invalidate-installs':
             void queryClient.invalidateQueries({ queryKey: qk.installs })
+            break
+          case 'invalidate-repositories':
+            void queryClient.invalidateQueries({ queryKey: qk.repositories })
+            break
+          case 'mark-refreshed':
+            // Live reads the instance: code moving on disk changes nothing it shows
+            if (useProjectView.getState().mode === 'build')
+              useRefreshed.getState().mark(effect.domainIds)
             break
           case 'put-install-run':
             putInstallRun(queryClient, effect.run)
