@@ -78,6 +78,11 @@ export type StudioEvent =
   | { type: 'project' }
   /** The Studio now reads another folder: nothing a page shows belongs to it any more. */
   | { type: 'folder'; root: string }
+  /**
+   * The Project's repositories stand otherwise: `GET /api/project/repositories` says how. `updated`:
+   * the Domains whose files a fast-forward just moved.
+   */
+  | { type: 'repositories'; updated?: readonly string[] }
 
 /**
  * The one model new chats open on — starred in the composer.

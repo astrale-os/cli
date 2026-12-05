@@ -26,18 +26,30 @@ const NO_GIT: CapturedProcess = {
 /** Found once, the developer tools stay: no git command asks again. */
 let tools = false
 
+/** How one git command runs, past the Studio's defaults. */
+export interface GitOptions {
+  /** its deadline, `GIT_TIMEOUT_MS` when none */
+  readonly timeoutMs?: number
+  /** added to the environment it runs in */
+  readonly env?: Record<string, string>
+}
+
 /** One git command run in `root`; none on a Mac whose git is only Apple's installer offer. */
 export async function runGit(
   root: string,
   args: readonly string[],
   run: ChildRunner = captureProcess,
+  options: GitOptions = {},
 ): Promise<CapturedProcess> {
   if (!tools) {
     const found = await developerTools()
     if (found === false) return NO_GIT
     tools = found === true
   }
-  return run(['git', '-C', root, ...args], { timeoutMs: GIT_TIMEOUT_MS })
+  return run(['git', '-C', root, ...args], {
+    timeoutMs: options.timeoutMs ?? GIT_TIMEOUT_MS,
+    ...(options.env ? { env: options.env } : {}),
+  })
 }
 
 /**
@@ -100,9 +112,11 @@ export async function gitDiff(root: string, schemaDirName: string): Promise<stri
 }
 
 /** What one `git status` says of a working tree. */
-interface GitStatus {
+export interface GitStatus {
   /** `HEAD`'s commit; none before the first commit */
   readonly head?: string
+  /** the branch `HEAD` is on; none when it is detached */
+  readonly branch?: string
   /**
    * Every change from `HEAD`, tracked or untracked (ignored files never count): its path relative
    * to the top of the working tree, an untracked directory's ending in `/`; a rename is its new
@@ -120,9 +134,10 @@ const STATUS_ARGS = [
   '--untracked-files=normal',
 ] as const
 
-/** What `git status` printed with `STATUS_ARGS`. */
-function parseStatus(printed: string): GitStatus {
+/** What `git status --porcelain=v2 --branch -z` printed. */
+export function parseStatus(printed: string): GitStatus {
   let head: string | undefined
+  let branch: string | undefined
   const changes: string[][] = []
   const entries = printed.split('\0')
   for (let index = 0; index < entries.length; index += 1) {
@@ -130,6 +145,8 @@ function parseStatus(printed: string): GitStatus {
     if (entry.startsWith('# ')) {
       const oid = /^# branch\.oid (\S+)$/.exec(entry)?.[1]
       if (oid !== undefined && COMMIT.test(oid)) head = oid
+      const name = /^# branch\.head (.+)$/.exec(entry)?.[1]
+      if (name !== undefined && name !== '(detached)') branch = name
       continue
     }
     const fields = entry.split(' ')
@@ -141,7 +158,11 @@ function parseStatus(printed: string): GitStatus {
     else if (fields[0] === 'u') changes.push([pathAfter(10)])
     else if (fields[0] === '?') changes.push([pathAfter(1)])
   }
-  return { ...(head === undefined ? {} : { head }), changes }
+  return {
+    ...(head === undefined ? {} : { head }),
+    ...(branch === undefined ? {} : { branch }),
+    changes,
+  }
 }
 
 /** A working tree as one `git status` saw it: `HEAD`, and every change from it. */

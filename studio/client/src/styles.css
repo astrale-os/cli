@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 
+/* The @astrale-os/ui components the Studio uses whole: Tailwind compiles their classes with the
+   Studio's own, on the Studio's tokens. */
+@source '../../node_modules/@astrale-os/ui/dist/input/switch/index.js';
+
 /* Domain Studio — two themes, one set of tokens. Neutral surfaces, a single
    calm accent, and a small set of semantic hues for the schema grammar (node /
    edge / view / core / function). Everything else derives from these tokens;

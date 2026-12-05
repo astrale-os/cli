@@ -41,6 +41,7 @@ import { releaseOpenedViews } from '../views/session'
 import { rememberFolder } from '../workspace/folders'
 import { watchDependencies } from '../workspace/install'
 import { indexDomains, watchRoot, workUnderWay } from '../workspace/open'
+import { stopKeeping } from '../workspace/repositories/keeper'
 import { initWorkspaceRoot, projectRoot, stoppers } from '../workspace/root'
 import { initStudioRuntime } from '../workspace/runtime'
 import { resolveTarget } from '../workspace/scan'
@@ -319,6 +320,8 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
       unobserve()
       unwatch()
       unwatchDependencies()
+      // no git starts any more; one under way is put down with the other children
+      void stopKeeping()
       for (const stopWatching of stoppers.values()) stopWatching()
       void server.stop(true)
       let budget: ReturnType<typeof setTimeout> | undefined

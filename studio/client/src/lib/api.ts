@@ -34,6 +34,7 @@ import type {
   ThreadEntry,
   ProjectUiState,
 } from '@shared/contracts/project'
+import type { ProjectRepositories } from '@shared/contracts/repositories'
 import type {
   IntrospectionStatus,
   StudioSettings,
@@ -180,6 +181,16 @@ export const api = {
       ...(domainIds ? { domainIds } : {}),
       ...(writeLockfile ? { writeLockfile } : {}),
     }),
+  /** The Project's repositories, as the Studio keeps them current with their default branch. */
+  repositories: () => get<ProjectRepositories>('/api/project/repositories'),
+  /** Look again, fetching what was not fetched lately: the page regained focus. */
+  syncRepositories: () =>
+    post<ProjectRepositories>('/api/project/repositories', { action: 'sync' }),
+  /** Fast-forward each repository a fast-forward brings current. */
+  updateRepositories: () =>
+    post<ProjectRepositories>('/api/project/repositories', { action: 'update' }),
+  keepUpToDate: (keepUpToDate: boolean) =>
+    post<ProjectRepositories>('/api/project/repositories', { action: 'settings', keepUpToDate }),
   projectState: () => get<ProjectUiState>('/api/project/state'),
   /** `project`: the Project the page read its state from; another's is refused (409). */
   updateProjectState: (
@@ -466,6 +477,7 @@ export const qk = {
   recentFolders: ['recent-folders'] as const,
   studioRuntime: ['studio-runtime'] as const,
   projectState: ['project-state'] as const,
+  repositories: ['repositories'] as const,
   catalog: ['catalog'] as const,
   instances: ['instances'] as const,
   instanceDomains: (name: string) => ['instance-domains', name] as const,

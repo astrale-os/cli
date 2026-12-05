@@ -27,14 +27,17 @@ import { activeRunCount, anyRunActive } from '../agent/run/live-state'
 import { broadcast } from '../api/sse'
 import { bootDomain } from '../domain/boot'
 import { allDomains, arrangeDomains, unregisterDomain } from '../domain/registry'
-import { invalidate } from '../introspect/cache'
+import { invalidate, rebuildAndAnnounce } from '../introspect/cache'
 import { closingRefusal } from '../launch/closing'
 import { rememberFolder } from './folders'
+import { installer } from './install'
+import { startKeeping, stopKeeping } from './repositories/keeper'
+import { keepsUpToDate } from './repositories/preference'
 import { initWorkspaceRoot, projectRoot, stoppers, workspaceRoot } from './root'
 import { retargetStudioRuntime } from './runtime'
 import { resolveTarget } from './scan'
 import { publishing } from './versions/service'
-import { watchWorkspace } from './watch'
+import { watchWorkspace, type WorkspaceWatch } from './watch'
 
 /**
  * TWO at a time, not more. Extraction is CPU-bound, so widening the fan-out does not finish the
@@ -48,7 +51,7 @@ type Boot = typeof bootDomain
 
 /** The indexing under way: asked to stop, it finishes the Domains it is booting and takes no more. */
 let indexing: { stop: () => void; done: Promise<unknown> } | undefined
-let stopWatch: (() => Promise<void>) | undefined
+let watch: WorkspaceWatch | undefined
 let opening = false
 
 /**
@@ -110,23 +113,49 @@ export function indexDomains(
 }
 
 /**
- * Keep the registry in sync with `root` — pick up domains added/removed at runtime. Started only
- * once the initial set is live: it boots what `stoppers` does not hold yet, and would otherwise
- * re-boot every domain still being indexed.
+ * Keep the registry in sync with `root` — pick up domains added/removed at runtime — and its
+ * repositories current (`repositories/keeper.ts`). Started only once the initial set is live: it
+ * boots what `stoppers` does not hold yet, and would otherwise re-boot every domain still being
+ * indexed.
  */
 export function watchRoot(root: string): void {
-  if (existsSync(root) && statSync(root).isDirectory()) stopWatch = watchWorkspace(root, stoppers)
+  if (!existsSync(root) || !statSync(root).isDirectory()) return
+  watch = watchWorkspace(root, stoppers)
+  startKeeping({
+    root,
+    domains: allDomains,
+    keepUpToDate: () => keepsUpToDate(root),
+    // the code is not moved under an agent turn, a Publish, an opening or an install
+    holdsOff: () =>
+      workUnderWay().length > 0 || installer.runs().some((run) => run.status === 'running'),
+    reread: rereadMoved,
+    notify: broadcast,
+  })
 }
 
 /**
- * End the indexing and the watching of the folder being read: once it answers, nothing of that
- * folder registers or boots a Domain.
+ * A fast-forward moved the files of `domainIds`: each is read again and announced, as an edit
+ * would be, and the folder is scanned for Domains it added or removed.
+ */
+function rereadMoved(domainIds: readonly string[]): void {
+  watch?.rescan()
+  for (const id of domainIds) {
+    invalidate(id, 'all')
+    void rebuildAndAnnounce(id, broadcast)
+      .then(() => broadcast({ type: 'datasets', domainId: id }))
+      .catch((error: unknown) => console.error(`  Domain Studio — reading ${id} failed:`, error))
+  }
+}
+
+/**
+ * End the indexing, the watching and the keeping of the folder being read: once it answers,
+ * nothing of that folder registers or boots a Domain, and nothing moves its code.
  */
 export async function quiesce(): Promise<void> {
   indexing?.stop()
-  const watch = stopWatch
-  stopWatch = undefined
-  await Promise.all([indexing?.done, watch?.()])
+  const watched = watch
+  watch = undefined
+  await Promise.all([indexing?.done, watched?.stop(), stopKeeping()])
 }
 
 /** The folder a reader named: `~` is their home; a path to `astrale.config.ts` names its Domain. */
@@ -224,7 +253,7 @@ export async function openWorkspace(path: string, boot: Boot = bootDomain): Prom
       boot,
     ).then(() => {
       // a later opening has taken over: its own watcher follows its own indexing
-      if (resolve(workspaceRoot()) === root && stopWatch === undefined) watchRoot(root)
+      if (resolve(workspaceRoot()) === root && watch === undefined) watchRoot(root)
     })
     return { ok: true, root, domains: found.length }
   } finally {

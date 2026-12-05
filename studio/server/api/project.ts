@@ -1,4 +1,6 @@
 /** Project-wide routes that do not require a DomainHandle. */
+import type { ProjectRepositories } from '../../shared/contracts/repositories'
+
 import { agentWorkspace } from '../agent/workspace'
 import { dependencyState } from '../domain/dependencies'
 import { allDomains } from '../domain/registry'
@@ -17,7 +19,9 @@ import { createDomain } from '../workspace/create'
 import { folderOf, pickFolder, recentFolders, revealFolder } from '../workspace/folders'
 import { installDomains, installer } from '../workspace/install'
 import { openWorkspace } from '../workspace/open'
-import { workspaceRoot } from '../workspace/root'
+import { keeping } from '../workspace/repositories/keeper'
+import { keepsUpToDate, keepUpToDate } from '../workspace/repositories/preference'
+import { projectRoot, workspaceRoot } from '../workspace/root'
 import { getStudioRuntime } from '../workspace/runtime'
 import { versions } from '../workspace/versions/service'
 import { badRequest, json, readJsonRecord, type Notify } from './http'
@@ -76,6 +80,42 @@ export async function handleProjectRoute(
       return json(
         installDomains(named as string[] | undefined, { writeLockfile: writeLockfile === true }),
       )
+    }
+    return badRequest('GET or POST')
+  }
+
+  // The Project's repositories, as the Studio keeps them current (repositories/keeper.ts). A
+  // `sync` looks again, fetching what was not fetched lately (a page regained focus); `update`
+  // fast-forwards what a fast-forward brings current; `settings` saves "Keep up to date".
+  if (path === '/api/project/repositories') {
+    const root = projectRoot()
+    const standing = (): ProjectRepositories =>
+      keeping()?.standing() ?? {
+        keepUpToDate: root === null || keepsUpToDate(root),
+        repositories: [],
+      }
+    if (req.method === 'GET') return json(standing())
+    if (req.method === 'POST') {
+      const body = await readJsonRecord(req)
+      if (body.action === 'sync') {
+        void keeping()?.sync('focus')
+        return json(standing())
+      }
+      if (body.action === 'update') {
+        await keeping()?.update()
+        return json(standing())
+      }
+      if (body.action === 'settings') {
+        if (typeof body.keepUpToDate !== 'boolean')
+          return badRequest('keepUpToDate is true or false')
+        if (root === null) return json({ error: 'No Project is open.' }, 409)
+        keepUpToDate(root, body.keepUpToDate)
+        notify({ type: 'repositories' })
+        // turned on, what is behind is brought current now
+        if (body.keepUpToDate) void keeping()?.sync('update')
+        return json(standing())
+      }
+      return badRequest('unknown repositories action')
     }
     return badRequest('GET or POST')
   }
