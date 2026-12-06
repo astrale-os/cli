@@ -345,7 +345,7 @@ async function main(): Promise<void> {
   const shell = createShell({
     mode: 'standalone',
     session: {
-      kernel: cfg.kernelIssuer,
+      url: cfg.kernelIssuer,
       auth: {
         ttlSeconds: cfg.delegationTtlSeconds,
         resolve: async (invoked, signal) =>

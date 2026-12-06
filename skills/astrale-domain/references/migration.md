@@ -61,10 +61,13 @@ An install or uninstall is a durable Execution; its status `detail.class`:
 
 ## Dependency compatibility and grouped activation
 
-- A Domain keeps the exact dependency revision it was authored against. The Kernel binds it to
-  another active revision when the structural comparison preserves its referenced Schema,
-  inheritance obligations, and the callables and Classes its release scopes name (`policies.md`);
-  a new dependency revision alone does not force rebuilding dependents, with one exception below.
+- A Domain keeps the exact dependency revision it was authored against. An install judges every
+  Domain it reaches on all the Host would then serve: a Domain holds when it finds there what its
+  Schema references and inherits, and each Class and callable its release scopes name
+  (`policies.md`) with the same kind. It is excused only what it already lacked on that closure and
+  on the Host before. A new dependency revision alone does not force rebuilding dependents, with
+  one exception below. A release that lacks something on the closure it was built against is
+  refused `SCHEMA_ARTIFACT_INVALID`.
 - A build pins the fingerprint of each dependency callable it invokes: key, owner, static and
   abstract flags, execution mode, and semantic input and output (authorization excluded). A call
   whose pinned fingerprint differs from the installed callable's is refused

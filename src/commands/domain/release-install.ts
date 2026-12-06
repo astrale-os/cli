@@ -499,7 +499,11 @@ async function installReleases(
   if (failure !== undefined) {
     // Only a refusal the pre-check predicts is shown beside it. A transport failure or an unknown
     // outcome is never replaced by the proposed install.
-    const predicted = ['SCHEMA_DEPENDENCY_INCOMPATIBLE', 'SCHEMA_DEPENDENTS_INCOMPATIBLE'].includes(
+    const predicted = [
+      'SCHEMA_ARTIFACT_INVALID',
+      'SCHEMA_DEPENDENCY_INCOMPATIBLE',
+      'SCHEMA_DEPENDENTS_INCOMPATIBLE',
+    ].includes(
       failure.error instanceof IncompleteInstallation &&
         failure.error.installation.status.outcome?.kind === 'failed'
         ? failure.error.installation.status.outcome.error.code
@@ -764,6 +768,7 @@ function uniqueOrigins(dependents: InstallPrecheck['dependents']): readonly stri
 function failedPrecheck(roots: readonly PlannedRoot[]): InstallPrecheck {
   return {
     compared: 0,
+    invalid: [],
     dependencies: [],
     dependents: [],
     skipped: roots.map(({ source }) => ({ reference: source.reference, reason: 'failed' })),
@@ -777,16 +782,24 @@ function failedPrecheck(roots: readonly PlannedRoot[]): InstallPrecheck {
  * refuse, the grouped install that would pass, and what it could not evaluate.
  */
 function presentPrecheck(precheck: InstallPrecheck): void {
+  for (const finding of precheck.invalid) {
+    log.warn(
+      `Pre-check: ${finding.origin} is invalid on the closure it was built against ` +
+        `(SCHEMA_ARTIFACT_INVALID): ${issuesLabel(finding)}.`,
+    )
+  }
   for (const finding of precheck.dependencies) {
     log.warn(
-      `Pre-check: ${finding.origin} was built against ${finding.dependency} ${shortDigest(finding.expected)}, ` +
-        `which ${shortDigest(finding.actual)} changes: ${changesLabel(finding.changes)}.`,
+      finding.expected === finding.actual
+        ? `Pre-check: ${finding.origin} cannot bind ${finding.dependency} ${shortDigest(finding.actual)}: ${issuesLabel(finding)}.`
+        : `Pre-check: ${finding.origin} was built against ${finding.dependency} ${shortDigest(finding.expected)}, ` +
+            `which ${shortDigest(finding.actual)} changes: ${issuesLabel(finding)}.`,
     )
   }
   for (const finding of precheck.dependents) {
     log.warn(
       `Pre-check: installing ${finding.dependency} ${shortDigest(finding.actual)} breaks installed ` +
-        `${finding.domain.origin}, built against ${shortDigest(finding.expected)}: ${changesLabel(finding.changes)}.`,
+        `${finding.domain.origin}, built against ${shortDigest(finding.expected)}: ${issuesLabel(finding)}.`,
     )
   }
   for (const proposal of precheck.proposals) {
@@ -818,14 +831,18 @@ function presentPrecheck(precheck: InstallPrecheck): void {
   if (count > 0) {
     log.dim(
       `  Pre-check could not evaluate ${count === 1 ? '1 Domain' : `${count} Domains`} (${precheck.unevaluated.join(', ')}): ` +
-        `${count === 1 ? 'its' : 'their'} installed schema or bindings are not readable here, or the engine could not compare them.`,
+        `${count === 1 ? 'its' : 'their'} installed Schema, or one it imports, is not readable here, or the SDK could not judge it.`,
     )
   }
-  if (precheck.dependencies.length > 0 || precheck.dependents.length > 0) {
+  if (
+    precheck.invalid.length > 0 ||
+    precheck.dependencies.length > 0 ||
+    precheck.dependents.length > 0
+  ) {
     log.dim('  The pre-check is advisory: the install is sent and the Kernel decides.')
   } else if (precheck.compared > 0) {
     log.dim(
-      `  Pre-check: ${precheck.compared} dependency ${precheck.compared === 1 ? 'binding holds' : 'bindings hold'}; the Kernel checks again.`,
+      `  Pre-check: ${precheck.compared === 1 ? '1 Domain holds' : `${precheck.compared} Domains hold`} on what this install leaves; the Kernel checks again.`,
     )
   }
 }
@@ -836,11 +853,32 @@ const SKIPPED: Readonly<Record<InstallPrecheck['skipped'][number]['reason'], str
   failed: 'the pre-check failed; the Kernel still checks the install.',
 }
 
-function changesLabel(changes: InstallPrecheck['dependencies'][number]['changes']): string {
-  const shown = changes.slice(0, 3).map(({ key, kind }) => `${key} ${kind}`)
-  return changes.length > 3
-    ? `${shown.join(', ')} and ${changes.length - 3} more`
-    : shown.join(', ')
+/** How many issues a finding describes, as many as a Kernel refusal does; `--json` names all. */
+const DESCRIBED = 5
+
+/**
+ * The first issues of a finding in words, as the Kernel's refusal states them (`sentences` in
+ * `runtime/schema/compatibility/refusal.ts`): a Key that is gone, else what the Domain lacks at which
+ * place.
+ */
+function issuesLabel(finding: {
+  readonly issues: InstallPrecheck['invalid'][number]['issues']
+  readonly changes?: InstallPrecheck['dependencies'][number]['changes']
+}): string {
+  const gone = new Set(
+    (finding.changes ?? []).filter(({ kind }) => kind === 'missing').map(({ key }) => key),
+  )
+  const all = [
+    ...new Set(
+      finding.issues.map(({ code, at, key, message }) =>
+        gone.has(key)
+          ? `${key} missing`
+          : `${key} — ${code} at ${at}: ${message.replace(/\.$/u, '')}`,
+      ),
+    ),
+  ]
+  const shown = all.slice(0, DESCRIBED).join('; ')
+  return all.length > DESCRIBED ? `${shown}; and ${all.length - DESCRIBED} more` : shown
 }
 
 /**

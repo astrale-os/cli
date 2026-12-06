@@ -26,8 +26,8 @@ describe('connection session', () => {
     const routeStore: SessionRouteStore = { read: () => undefined, write: () => undefined }
     const auth = { ttlSeconds: 60, resolve: async () => ({ credential: 'credential' }) }
     const options = createClientSessionOptions(target, globalThis.fetch, auth, 2_500, routeStore)
-    expect(options).toMatchObject({ kernel: target.kernelIssuer, auth, routeStore })
-    expect(options).not.toHaveProperty('url')
+    expect(options).toMatchObject({ url: target.kernelIssuer, auth, routeStore })
+    expect(options).not.toHaveProperty('issuer')
     expect(
       Object.hasOwn(createClientSessionOptions(target, globalThis.fetch, undefined, 2_500), 'auth'),
     ).toBe(false)

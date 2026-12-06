@@ -313,9 +313,11 @@ domain uninstall <origin>... [--destructive] [--yes] [--operation <id>] [--no-wa
 - Validation: `--validation-scope incremental` (default) validates incrementally, `full`
   revalidates all retained data; `--validation-counts sample` (default) samples the failures,
   `exact` counts them all.
-- An advisory pre-check reports installed Domains the change would break and proposes compatible
-  published versions with the grouped command (`--json`: `precheck`). The install is still sent;
-  the Kernel decides.
+- An advisory pre-check judges each Domain the install reaches on what the Host would then serve,
+  as the Kernel does: a release invalid on the closure it was built against
+  (`SCHEMA_ARTIFACT_INVALID`), and each requested or installed Domain left lacking something, with
+  what, where, and under which dependency. It proposes compatible published versions with the
+  grouped command (`--json`: `precheck`). The install is still sent; the Kernel decides.
 - An issuer change is never silent: `--allow-issuer-change` for a new deployment of the same line,
   `--allow-issuer-change=<origin>` for any other change, or type the origin at a terminal. The
   replaced issuer keeps serving its in-flight work; `--revoke-previous` cuts it at the activation.

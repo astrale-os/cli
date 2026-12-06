@@ -16,7 +16,7 @@ export function adminSession(implementation?: (target: string, input: unknown) =
   })
   const session = Object.assign(
     new ClientSession({
-      kernel: 'https://admin.test',
+      url: 'https://admin.test',
       policy: { maximumRouteAgeMs: 60_000 },
     }),
     {
