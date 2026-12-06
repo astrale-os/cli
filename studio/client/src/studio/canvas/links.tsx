@@ -171,6 +171,7 @@ const TONE_WORDS: Partial<Record<SceneTone, string>> = {
   call: 'calls',
   warning: 'may repeat',
   muted: 'reads',
+  trigger: 'starts',
 }
 
 /** The name a box reads by, for a ribbon's tooltip. */

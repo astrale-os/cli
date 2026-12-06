@@ -23,6 +23,7 @@ import type {
   SceneGroup,
   SceneRow,
   SceneSign,
+  SceneTone,
 } from '../scene/types'
 import type { Emphasis } from './emphasis'
 import type { Rect } from './geometry'
@@ -231,14 +232,20 @@ export const BoxView = memo(function BoxView({
                 title={`${countFigure(count.value)} ${count.label}`}
                 className="scene-box-count"
               >
-                {count.label === 'relationships' || count.label === 'links inside' ? (
+                {count.glyph ? (
+                  <CountGlyph glyph={count.glyph} tone={count.tone} />
+                ) : count.label === 'relationships' || count.label === 'links inside' ? (
                   <Spline className="size-(--card-count-icon)" />
                 ) : count.label.toLowerCase() === 'nodes' || count.label === 'Node' ? (
                   <BoxIcon className="size-(--card-count-icon)" />
                 ) : (
                   <span className="scene-box-count-dot" />
                 )}
-                {countFigure(count.value)}
+                {count.tone ? (
+                  <span style={{ color: TONE_INK[count.tone] }}>{countFigure(count.value)}</span>
+                ) : (
+                  countFigure(count.value)
+                )}
               </span>
             ))}
           </span>
@@ -292,6 +299,7 @@ export const BoxView = memo(function BoxView({
             <div
               key={row.id}
               className="scene-box-row"
+              title={row.hint}
               {...(model.memberRows ? memberRowData(row, selectedId, hoveredId, litNodes) : {})}
               {...commentTarget(row.anchor, row.label, row.anchorDomain)}
             >
@@ -676,10 +684,13 @@ function badgesZoomOf(model: BoxModel, reading: number): number {
 export function GlyphMark({
   glyph,
   title,
+  solid,
   className,
 }: {
   glyph: SceneGlyph
   title?: string | undefined
+  /** a chip of the glyph's own colour, the glyph cut out of it (`SceneEmblem.solid`) */
+  solid?: true | undefined
   className?: string
 }) {
   const Glyph = GLYPHS[glyph]
@@ -689,10 +700,31 @@ export function GlyphMark({
         ? { 'aria-hidden': true }
         : { role: 'img', 'aria-label': title, title })}
       data-glyph={glyph}
+      data-solid-glyph={solid || undefined}
       className={cn('inline-flex shrink-0', className)}
+      {...(solid
+        ? {
+            style: {
+              '--solid-glyph': GLYPH_COLOR[glyph] ?? 'var(--color-foreground)',
+            } as CSSProperties,
+          }
+        : {})}
     >
-      <Glyph aria-hidden className="h-full w-full" />
+      <Glyph aria-hidden className="h-full w-full" {...(solid ? { strokeWidth: 2.75 } : {})} />
     </span>
+  )
+}
+
+/** A count's pictogram, in its tone's hue. */
+function CountGlyph({ glyph, tone }: { glyph: SceneGlyph; tone?: SceneTone | undefined }) {
+  const Glyph = GLYPHS[glyph]
+  return (
+    <Glyph
+      aria-hidden
+      strokeWidth={2.5}
+      className="size-(--card-count-icon)"
+      style={tone ? { color: TONE_COLOR[tone] } : undefined}
+    />
   )
 }
 

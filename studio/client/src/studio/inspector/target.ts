@@ -8,6 +8,7 @@ import type {
   IntegrationLink,
   IrCallable,
   IrClass,
+  IrTrigger,
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
 import type { IrClassRef } from '@shared/schema/identity'
@@ -21,6 +22,7 @@ import { parsePageId } from '../lenses/pages'
 import { definitionOfTarget, foreignCallableOf, isDefinitionTarget } from '../schema/definitions'
 import { resolveClass } from '../schema/inheritance'
 import { integrationOfTarget, isIntegrationTarget } from '../schema/integrations'
+import { parseTriggerTarget } from '../schema/triggers'
 import { classSelectionId } from './model'
 
 export type InspectorTarget =
@@ -54,6 +56,14 @@ export type InspectorTarget =
     }
   | { readonly kind: 'definition'; readonly id: string; readonly definition: DefinitionLink }
   | { readonly kind: 'integration'; readonly id: string; readonly integration: IntegrationLink }
+  /** what starts a callable of the Domain with no caller: `trigger.<callable key>:<name>` */
+  | {
+      readonly kind: 'trigger'
+      readonly id: string
+      /** the callable it starts: `Class.method` or the function's name */
+      readonly key: string
+      readonly trigger: IrTrigger
+    }
   | { readonly kind: 'view'; readonly id: string; readonly slug: string }
   /** a page of a View: `page.<view>:<path>`; whether the View has it is the page's to say */
   | { readonly kind: 'page'; readonly id: string; readonly slug: string; readonly page: string }
@@ -145,6 +155,18 @@ export function targetOf(bundle: StudioSchemaBundle, id: string): InspectorTarge
     return integration === undefined
       ? { kind: 'missing', id }
       : { kind: 'integration', id, integration }
+  }
+  const triggered = parseTriggerTarget(id)
+  if (triggered) {
+    const dot = triggered.key.indexOf('.')
+    const callable =
+      dot < 0
+        ? ir.functions[triggered.key]
+        : ir.classes[triggered.key.slice(0, dot)]?.methods[triggered.key.slice(dot + 1)]
+    const trigger = callable?.triggers?.find((each) => each.name === triggered.name)
+    return trigger === undefined
+      ? { kind: 'missing', id }
+      : { kind: 'trigger', id, key: triggered.key, trigger }
   }
   if (id.startsWith(VIEW_ANCHOR)) return { kind: 'view', id, slug: id.slice(VIEW_ANCHOR.length) }
   const page = parsePageId(id)

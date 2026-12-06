@@ -4,6 +4,7 @@
  * owned by the Domain's installed DSL.
  */
 import type {
+  IrCalendar,
   IrCallableAuth,
   IrCallableOutput,
   IrClass,
@@ -11,6 +12,7 @@ import type {
   IrFunction,
   IrImportDescriptor,
   IrMethod,
+  IrTrigger,
   IrView,
   JsonSchema,
   SchemaIR,
@@ -259,6 +261,7 @@ function projectMethod(name: string, value: unknown, ownerAbstract: boolean): Ir
 function projectFunction(name: string, value: unknown): IrFunction {
   const declaration = asRecord(value) ?? {}
   const auth = callableAuth(declaration.auth)
+  const triggers = callableTriggers(declaration.trigger)
   return {
     name,
     input: studioSchema(declaration.input),
@@ -269,11 +272,45 @@ function projectFunction(name: string, value: unknown): IrFunction {
     ...(auth === undefined ? {} : { auth }),
     ...(declaration.policy === undefined ? {} : { policy: jsonCopy(declaration.policy) }),
     ...(asRecord(declaration.execution)?.durable === true ? { durable: true as const } : {}),
-    ...(arrayOf(declaration.trigger).some((each) => asRecord(each)?.kind === 'schedule')
-      ? { scheduled: true as const }
-      : {}),
+    ...(triggers.length > 0 ? { triggers } : {}),
   }
 }
+
+/** The triggers a callable's contract declares, as Studio reads them: kinds it knows, well formed. */
+function callableTriggers(value: unknown): IrTrigger[] {
+  return arrayOf(value).flatMap((each): IrTrigger[] => {
+    const trigger = asRecord(each)
+    const calendar = asRecord(trigger?.calendar)
+    if (
+      trigger?.kind !== 'schedule' ||
+      typeof trigger.name !== 'string' ||
+      typeof trigger.timezone !== 'string' ||
+      calendar === null
+    ) {
+      return []
+    }
+    const fields: IrCalendar = {}
+    for (const field of CALENDAR_FIELDS) {
+      const values = calendar[field]
+      if (values === undefined) continue
+      if (!Array.isArray(values) || !values.every(Number.isInteger)) return []
+      fields[field] = [...(values as number[])]
+    }
+    return [
+      {
+        kind: 'schedule',
+        name: trigger.name,
+        calendar: fields,
+        timezone: trigger.timezone,
+        ...(trigger.input === undefined ? {} : { input: jsonCopy(trigger.input) }),
+        ...(trigger.overlap === 'allow' ? { overlap: 'allow' as const } : {}),
+        ...(typeof trigger.maxDelay === 'number' ? { maxDelay: trigger.maxDelay } : {}),
+      },
+    ]
+  })
+}
+
+const CALENDAR_FIELDS = ['minute', 'hour', 'day', 'month', 'weekday'] as const
 
 function projectView(name: string, value: unknown): IrView {
   const declaration = asRecord(value) ?? {}

@@ -80,7 +80,7 @@ export function isSchemaRevision(value: unknown): value is SchemaRevision {
  * Version of Studio's lossy canonical-schema -> render-IR projection. Persisted
  * baselines must match this value before their IR can be compared.
  */
-export const STUDIO_SCHEMA_PROJECTION_VERSION = 5
+export const STUDIO_SCHEMA_PROJECTION_VERSION = 6
 
 export type IrCallableAuth = 'anonymous' | 'authenticated' | 'authorized'
 
@@ -111,8 +111,69 @@ export interface IrCallable {
   policy?: unknown
   /** Its contract is durable (`execution: { durable: true }`): only a Workflow implements it. */
   durable?: true
-  /** Its contract declares a schedule that starts it (`trigger: onSchedule(…)`). */
-  scheduled?: true
+  /** What starts it without a caller (`trigger: onSchedule(…)`), in its contract's order. */
+  triggers?: IrTrigger[]
+}
+
+/**
+ * The wall-clock minutes a schedule fires on, read in its time zone. Each field lists the sorted
+ * values it matches; an absent field matches every value. `day` and `weekday` are never both set.
+ */
+export interface IrCalendar {
+  /** 0 to 59 */
+  minute?: number[]
+  /** 0 to 23 */
+  hour?: number[]
+  /** 1 to 31 */
+  day?: number[]
+  /** 1 (January) to 12 */
+  month?: number[]
+  /** 0 (Sunday) to 6 */
+  weekday?: number[]
+}
+
+/** A schedule that starts a callable: one `onSchedule(…)` of its contract. */
+export interface IrScheduleTrigger {
+  kind: 'schedule'
+  /** its identity within its callable */
+  name: string
+  calendar: IrCalendar
+  /** an IANA zone, or `UTC` */
+  timezone: string
+  /** the input every tick records; absent means `{}` */
+  input?: unknown
+  /** present only as `'allow'`: a tick starts while the previous one is still open */
+  overlap?: 'allow'
+  /** how late, in whole seconds, a tick may still start; absent means no limit */
+  maxDelay?: number
+}
+
+/** What starts a callable without a caller. The Kernel reserves an event kind for later. */
+export type IrTrigger = IrScheduleTrigger
+
+/** A trigger with the callable it starts: a function's name, or `Class.method`. */
+export interface IrCallableTrigger {
+  key: string
+  trigger: IrTrigger
+}
+
+/**
+ * Every trigger a Schema declares, with the callable each starts: by callable key, each
+ * callable's in its contract's order.
+ */
+export function triggersOf(ir: Pick<SchemaIR, 'classes' | 'functions'>): IrCallableTrigger[] {
+  const callables: [string, IrCallable][] = [
+    ...Object.entries(ir.classes).flatMap(([owner, member]) =>
+      Object.entries(member.methods).map(([name, method]): [string, IrCallable] => [
+        `${owner}.${name}`,
+        method,
+      ]),
+    ),
+    ...Object.entries(ir.functions),
+  ]
+  return callables
+    .sort(([left], [right]) => left.localeCompare(right))
+    .flatMap(([key, callable]) => (callable.triggers ?? []).map((trigger) => ({ key, trigger })))
 }
 
 export interface IrMethod extends IrCallable {

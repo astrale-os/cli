@@ -68,6 +68,9 @@
   --schema-function: oklch(0.5 0.14 300);
   /* who acts: a Class that is or extends Kernel Identity, and each of its Nodes */
   --identity: oklch(0.66 0.15 82);
+  /* what starts a function with no caller — a schedule: a fuchsia of its own, apart from the
+     function's violet and the unlink verb's rose, solid where it marks a function */
+  --trigger: oklch(0.56 0.21 334);
   /* the Schema level's own colour on the Schema | Data switch; Data wears the primary */
   --level-schema: oklch(0.5 0.19 292);
 
@@ -159,6 +162,7 @@
   --schema-core: oklch(0.7 0.11 155);
   --schema-function: oklch(0.72 0.12 300);
   --identity: oklch(0.84 0.15 88);
+  --trigger: oklch(0.74 0.18 336);
   --level-schema: oklch(0.62 0.18 292);
 
   --verb-create: oklch(0.76 0.15 148);
@@ -234,6 +238,7 @@
   --color-schema-core: var(--schema-core);
   --color-schema-function: var(--schema-function);
   --color-identity: var(--identity);
+  --color-trigger: var(--trigger);
   --color-level-schema: var(--level-schema);
   --color-verb-create: var(--verb-create);
   --color-verb-update: var(--verb-update);
@@ -460,4 +465,14 @@ html[data-resizing] * {
   :is(button, a, input, select, textarea, [role], [tabindex]) {
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+/* A glyph drawn solid (`SceneEmblem.solid`): a chip of its own colour with the glyph cut out of
+   it, as a function a schedule starts wears beside its name. Unlayered, so it wins over the text
+   colour its place gives a mark. */
+[data-solid-glyph] {
+  padding: 2px;
+  border-radius: 4px;
+  background: var(--solid-glyph);
+  color: var(--color-card);
 }

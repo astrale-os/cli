@@ -157,6 +157,8 @@ export interface DomainLocal {
   declared: string | null
   /** The Schema revision of the current sources, as the Domain's installed SDK admits them. */
   revision: SchemaRevision | null
+  /** How many triggers (`onSchedule`, …) its callables declare; none until its Schema is read. */
+  triggers?: number
   /** Why `revision` is unknown. */
   revisionError?: string
   /** Null outside a git repository, without git, or before the first commit. */

@@ -343,6 +343,12 @@ body[data-target-mode] .scene-canvas * {
   margin-left: -4px;
   color: var(--color-muted-foreground);
 }
+.scene-box-row-name-mark[data-solid-glyph] {
+  width: var(--card-row-solid-mark);
+  height: var(--card-row-solid-mark);
+  margin-left: -2px;
+  color: var(--color-card);
+}
 .scene-box-row-label {
   min-width: 0;
   overflow: hidden;

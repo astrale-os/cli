@@ -87,6 +87,7 @@ function domainNode(domain: DomainFacts, icons: ReadonlyMap<string, string>): Sc
   const origin = originOf(domain)
   const badge = draftBadge(draftOf(domain))
   const version = versionWords(domain.local, domain.standing)
+  const triggers = valueOf(domain.local)?.triggers ?? 0
   return {
     id: domainNodeId(domain.summary.id),
     anchor: `domain.${origin}`,
@@ -98,6 +99,18 @@ function domainNode(domain: DomainFacts, icons: ReadonlyMap<string, string>): Sc
     icon: domainIcon(origin, icons),
     tone: 'node',
     unmarked: true,
+    ...(triggers > 0
+      ? {
+          counts: [
+            {
+              label: triggers === 1 ? 'schedule' : 'schedules',
+              value: triggers,
+              glyph: 'schedule',
+              tone: 'trigger',
+            },
+          ],
+        }
+      : {}),
     ...(badge ? { badges: [badge] } : {}),
   }
 }

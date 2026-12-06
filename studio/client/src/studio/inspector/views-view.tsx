@@ -713,7 +713,7 @@ export function ViewsBody({
   target,
 }: {
   bundle: StudioSchemaBundle
-  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' }>
+  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' | 'trigger' }>
 }) {
   const noCode = noCodeOf(bundle)
   const { data: anatomy } = useAnatomy(bundle.domainId)
@@ -810,7 +810,7 @@ function PagesReaching({
 }
 
 function reachableOf(
-  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' }>,
+  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' | 'trigger' }>,
 ): Reachable | undefined {
   switch (target.kind) {
     case 'class':
@@ -824,7 +824,9 @@ function reachableOf(
   }
 }
 
-function nameOf(target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' | 'class' }>) {
+function nameOf(
+  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' | 'trigger' | 'class' }>,
+) {
   return target.kind === 'function'
     ? target.key
     : target.kind === 'definition'

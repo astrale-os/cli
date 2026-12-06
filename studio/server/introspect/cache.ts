@@ -91,8 +91,9 @@ const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
  * v18: a callable carries whether its contract is durable and whether a schedule starts it.
  * v19: the overlay is the SDK's behavior facts (`@astrale-os/sdk/analysis`), quoted from the
  * sources; Kernel calls are the session operations a handler reaches.
+ * v20: a callable carries the triggers its contract declares, each schedule with its calendar.
  */
-const BUNDLE_CACHE_VERSION = 19
+const BUNDLE_CACHE_VERSION = 20
 const LOCKFILES = ['bun.lock', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
 
 interface BundleCacheEntry {

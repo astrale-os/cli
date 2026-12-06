@@ -117,6 +117,22 @@ describe('the Project map', () => {
     expect(sublabel(issuesFacts({ standing: LOADING }))).toBe('0.8.8')
   })
 
+  test('a card counts the schedules its Domain declares, by a clock in the trigger hue', () => {
+    const counts = (triggers: number | undefined) =>
+      node(
+        projectMap([
+          issuesFacts({ local: ready({ ...ISSUES_LOCAL, ...(triggers ? { triggers } : {}) }) }),
+        ]),
+        domainNodeId('issues'),
+      ).counts
+    expect(counts(3)).toEqual([
+      { label: 'schedules', value: 3, glyph: 'schedule', tone: 'trigger' },
+    ])
+    expect(counts(1)).toEqual([{ label: 'schedule', value: 1, glyph: 'schedule', tone: 'trigger' }])
+    // a Domain nothing starts keeps its card bare
+    expect(counts(undefined)).toBeUndefined()
+  })
+
   test('the map shows no hash: revisions and commits are read on a page', () => {
     const shown = [scene, projectMap([issuesFacts({ changes: ready(ok(CHANGED)) })])]
       .flatMap((map) => [

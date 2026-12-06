@@ -37,6 +37,7 @@ import { classLink, holdsOf, structureOf } from './structure'
 import { StructureView } from './structure-view'
 import { switchesOf } from './switches'
 import { anchorOf, type InspectorTarget, targetOf } from './target'
+import { TriggerPage } from './trigger-view'
 import { PageDetail, ViewPage, ViewsBody } from './views-view'
 import { NO_TERMS, termsOf } from './words'
 
@@ -93,6 +94,7 @@ export function Inspector({
   if (target.kind === 'view') return <ViewPage bundle={bundle} slug={target.slug} />
   if (target.kind === 'page')
     return <PageDetail bundle={bundle} slug={target.slug} page={target.page} />
+  if (target.kind === 'trigger') return <TriggerPage bundle={bundle} target={target} />
 
   const heading = headingOf(bundle, target, structure, behavior)
   const users = usersOf(behavior)
@@ -193,7 +195,7 @@ interface Heading {
 
 function headingOf(
   bundle: StudioSchemaBundle,
-  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' }>,
+  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' | 'trigger' }>,
   structure: ReturnType<typeof structureOf>,
   behavior: Behavior | undefined,
 ): Heading {

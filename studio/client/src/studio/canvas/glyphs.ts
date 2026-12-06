@@ -53,6 +53,7 @@ export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
  */
 export const GLYPH_COLOR: Partial<Record<SceneGlyph, string>> = {
   identity: 'var(--color-identity)',
+  schedule: 'var(--color-trigger)',
 }
 
 /** The pictogram each lens option's toggle wears: what turning it on draws. */

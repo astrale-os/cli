@@ -10,6 +10,8 @@ describe('an Index name in its lines', () => {
     expect(nameParts('ownsOrBelongsToProject')).toEqual(['owns', 'Or', 'Belongs', 'To', 'Project'])
     expect(nameParts('policy.mayRead_ticket')).toEqual(['policy.', 'may', 'Read_', 'ticket'])
     expect(nameParts('Admin → Issues')).toEqual(['Admin ', '→ ', 'Issues'])
+    expect(nameParts('shell:Role')).toEqual(['shell:', 'Role'])
+    expect(nameParts('Weekdays at 07:00')).toEqual(['Weekdays ', 'at ', '07:00'])
   })
 
   test('reads whole on one line where it fits, else on up to three, then ends with "…"', () => {

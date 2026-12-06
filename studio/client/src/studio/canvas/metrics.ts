@@ -10,6 +10,7 @@
 import type {
   RuleOp,
   SceneBadge,
+  SceneCount,
   SceneNode,
   SceneRow,
   SceneRule,
@@ -101,6 +102,8 @@ export const CARD = {
   rowIcon: 14,
   rowIconGap: 6,
   rowMark: 12,
+  /** a mark drawn solid (`SceneEmblem.solid`): a chip, larger so its glyph reads as large */
+  rowSolidMark: 16,
   rowMarkGap: 4,
   maxRows: 14,
   /** a count's icon, or its dot: the dot is the icon's room less 3px each side */
@@ -152,6 +155,7 @@ export const CANVAS_SIZES: Readonly<Record<`--${string}`, string>> = {
   '--card-row-h': px(CARD.rowH),
   '--card-row-icon': px(CARD.rowIcon),
   '--card-row-mark': px(CARD.rowMark),
+  '--card-row-solid-mark': px(CARD.rowSolidMark),
   '--card-tally-h': px(CARD.tallyH),
   '--card-tally-dot': px(CARD.tallyDot),
   '--card-sign-dot': px(CARD.signDot),
@@ -346,7 +350,7 @@ export interface BoxModel {
    * member of a module — when its title does not say it: it reads at every zoom.
    */
   frame?: string
-  counts: { label: string; value: number }[]
+  counts: SceneCount[]
   tallies: PlacedTally[]
   /** the tallies read on the name's line, beside it: the name cannot grow past them */
   talliesBeside?: true
@@ -471,7 +475,7 @@ function rowWidth(row: SceneRow, gutter: boolean, measure: TextMeasure): number 
     CARD.padX * 2 +
     (gutter ? CARD.rowIcon + CARD.rowIconGap : 0) +
     measure(row.label, 'row') +
-    (row.nameMark ? CARD.rowMarkGap + CARD.rowMark : 0) +
+    (row.nameMark ? CARD.rowMarkGap + (row.nameMark.solid ? CARD.rowSolidMark : CARD.rowMark) : 0) +
     CARD.gap +
     Math.min(140, measure(row.detail ?? '', 'rowDetail')) +
     (row.marks?.length ?? 0) * 14 +
@@ -893,6 +897,7 @@ function memberRow(node: SceneNode, group: string): SceneRow {
     ...(node.icon ? { icon: node.icon } : {}),
     label: node.label,
     ...(node.nameMark ? { nameMark: node.nameMark } : {}),
+    ...(node.hint ? { hint: node.hint } : {}),
     ...(node.sublabel && !repeatsGroup(group, node.sublabel) ? { detail: node.sublabel } : {}),
     ...(node.signs && node.signs.length > 0 ? { signs: node.signs } : {}),
   }
