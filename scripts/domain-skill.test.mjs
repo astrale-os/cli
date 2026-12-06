@@ -202,6 +202,10 @@ test('the guides keep the boundary rules a reader cannot derive', () => {
   assert.match(read('schema.md'), /A durable callable\s+takes and answers values only/)
   assert.match(read('roles.md'), /Never declare a `call` scope on a Kernel callable/)
   assert.match(read('roles.md'), /`identity.impersonator` \| `Identity.impersonate`/)
+  assert.match(
+    read('workflows.md'),
+    /reads\s+Executions only for Root and a holder of `execution.reader`/,
+  )
 })
 
 test('the Domain skill teaches only durable Workflows, started by a call or a schedule', () => {

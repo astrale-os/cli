@@ -422,7 +422,11 @@ async ({ input, self, step, error }) => {
   a durable Function or static Method, or a runtime Schedule of a `schedulable` one; see Scheduled
   Workflows in `docs/durable-workflows.md`. No graph-event trigger.
 - A run waits only on a timer or a signal.
-- A Domain cannot list its Executions: record each `execution.id` it needs in the graph.
+- A Query on `K.Execution` (a Schedule's ticks by `schedule` and `scheduledAt`, for instance) reads
+  Executions only for Root and a holder of `execution.reader` (also in `execution.manager` and
+  `admin`), beside a Role that may run a Query (`graph.reader`). Starting or owning a run grants
+  no such read. `execution.reader` reads every Execution of the instance, inputs included: a
+  Domain records each `execution.id` it needs in the graph instead of declaring it (`roles.md`).
 - No manual pause: `resume` continues only a run the engine paused. A paused Execution's status
   gives no cause; read the Domain's logs.
 - The run acts as its Domain, never its caller; the callable's Policy is checked once, at the call.
