@@ -164,9 +164,13 @@ export const reassign = defineAction<typeof schema>()(
   handler gets a file object (`text()`, `bytes()`, `stream()`) and attaches it to a blob Property of
   its own Class as the Domain (`mutate(..., { as: 'executor' })`). A receipt serves whoever presents
   it until it expires (`files.md`).
-- Storing a received file is two effects, the upload and the Mutation recording its receipt in the
-  same invocation (receipts expire). A binary input excludes a durable Workflow: write an inline
-  Workflow (`workflows.md`); after a failure, the caller sends the file again.
+- A file the Domain stores belongs in a `file()` field, attached by one Mutation (`files.md`). A
+  binary-input Function that keeps its body anyway is an Action, never a Workflow (a durable
+  callable takes no binary input): `kernel.content.upload(body, { mediaType })` answers
+  `{ receipt }`, then one Mutation attaches that receipt as the Domain, in the same invocation
+  (receipts expire). Until attached, nothing holds the upload: after a failure it only counts
+  against the Kernel quota until the Host's collection removes it, and the caller sends the body
+  again.
 
 ## Expected errors
 
