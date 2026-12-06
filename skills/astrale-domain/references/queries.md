@@ -232,7 +232,7 @@ again: `{ errors: { ...query.errors } }`.
 
 | Call | Use |
 | --- | --- |
-| `query(q, input, { as: 'executor' \| 'caller' })` | An Action or an inline Workflow. `as` is required. No input: `undefined`. |
+| `query(q, input, { as: 'executor' \| 'caller' })` | An Action; in a Workflow, inside `step.run`, as `executor` only. `as` is required. No input: `undefined`. |
 | `query(q, input, { as, size?, after? })` | A page Query (single read `.page({ max })`): answers `{ rows, next? }`. |
 | `query.all(q, input, { as, max })` | Every row of a page Query, page after page; `TOO_MANY` past `max`. |
 | `step.query(id, q, input, { as: 'executor' })` | A durable Workflow: journaled, replayed from the journal. |

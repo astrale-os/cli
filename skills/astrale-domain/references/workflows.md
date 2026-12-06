@@ -15,13 +15,11 @@ followed, signalled or cancelled. Full reference: `docs/durable-workflows.md` in
 
 - Effect = a Mutation, or a state-changing Integration, dependency or Kernel call. Reads never make
   a Workflow; two Mutations that can commit together are one Mutation.
-- Durability is Schema-declared: `execution: { durable: true }` on the method. Without it the
-  Workflow is inline (legacy): the Action context plus a `step.run` that records nothing; a failure
-  leaves earlier effects, with no resume, retry or compensation. Write no new one (Migrate an
-  inline Workflow), except a binary-input Function storing its file (`actions.md`, Streams and
-  bytes).
+- A Workflow is durable: its callable declares `execution: { durable: true }` in the Schema, and
+  `defineWorkflow` implements it. A callable without it is an Action (`defineAction`), however many
+  reads precede its one effect.
 - A durable callable needs `auth: 'authenticated' | 'authorized'`, value input and output (no
-  binary, no stream), and a remote binding; it never runs inline. `defineAction` refuses it.
+  binary, no stream), and a remote binding. `defineAction` refuses it.
 - Cost: N sequential Steps = N + 2 engine → Domain requests, each replaying the journal so far; an
   Action is one request. The caller gets `ExecutionRef<Output>`, not the output, and follows the
   Execution (Callers). The run acts as its Domain only, never as its caller. A user waiting on
@@ -379,65 +377,15 @@ A run finishes on the code of the deployment that started it.
 | Deployment retired | Runs stop; their signals time out; a cancel ends them without compensation | Retire once its runs ended |
 | Durable callable removed | The Kernel cancels its runs within minutes, without compensation | Remove once its runs ended |
 
-## Migrate an inline Workflow
+## Make an Action durable
 
-Count effects, not Steps or reads:
-
-| The inline Workflow | Becomes |
-| --- | --- |
-| makes no effect, or one (exclusive branches each making one count as one) | an Action (most cases) |
-| makes several writes one Mutation can commit | an Action with that Mutation |
-| makes effects that cannot commit together, or waits | a durable Workflow |
-
-Making a read-and-one-write Workflow durable buys a round trip per Step and an Execution to follow,
-for no guarantee an Action lacks. An inline Workflow stays only when its effects cannot commit
-together and its caller needs the output in the response; then make each effect safe to repeat, so
-the caller's retry completes a call that failed halfway.
-
-### To an Action
-
-`defineWorkflow` → `defineAction` (`@astrale-os/sdk/action`), each `step.run` unwrapped; callable,
-Schema and callers unchanged.
-
-```ts
-const executor = { as: 'executor' } as const
-
-// before: an inline Workflow
-export const editComment = defineWorkflow<typeof schema>()(
-  'Comment.edit',
-  { errors },
-  async ({ error, query, mutate, input, self, step }) => {
-    const comment = await step.run('read-comment', () => query(commentOf, self, executor))
-    const issue = await step.run('read-issue', () => query(issueOf, comment.issue, executor))
-    if (issue.archived) throw error('ISSUE_ARCHIVED', {})
-    return step.run('edit-comment', () =>
-      mutate(editBody, { comment: self, body: input.body }, executor),
-    )
-  },
-)
-
-// after: an Action
-export const editComment = defineAction<typeof schema>()(
-  'Comment.edit',
-  { errors },
-  async ({ error, query, mutate, input, self }) => {
-    const comment = await query(commentOf, self, executor)
-    const issue = await query(issueOf, comment.issue, executor)
-    if (issue.archived) throw error('ISSUE_ARCHIVED', {})
-    return mutate(editBody, { comment: self, body: input.body }, executor)
-  },
-)
-```
-
-The effect stays last (`actions.md`); a fact that must hold at commit is a `mutation.expect` guard.
-Tests invoke the Action's `run` directly (`testing.md`).
-
-### To a durable Workflow
+An Action that gains a second effect it cannot commit with the first, or a wait, becomes a durable
+Workflow:
 
 1. Add `execution: { durable: true }` to the callable.
-2. Move every Kernel call into a Step: `step.query`, `step.mutate`, else
-   `step.run(id, ({ query, mutate, kernel, integrations, dependencies }) => …)`. Drop `caller` and
-   `{ as: 'caller' }`.
+2. `defineAction` → `defineWorkflow`. Move every Kernel call into a Step: `step.query`,
+   `step.mutate`, else `step.run(id, ({ query, mutate, kernel, integrations, dependencies }) => …)`.
+   Drop `caller` and `{ as: 'caller' }`.
 3. Fix what the typecheck reports: members the durable context lacks; callers reading the output
    (a durable callable answers `ExecutionRef<Output>`).
 4. Check what it cannot see: refusals thrown as `error(...)` inside their Step; clock and
@@ -448,14 +396,11 @@ Tests invoke the Action's `run` directly (`testing.md`).
 ```ts
 const executor = { as: 'executor' } as const
 
-// before: an inline Workflow
-async ({ input, self, query, mutate, integrations, step, error }) => {
-  const invoice = await step.run('read-invoice', () => query(invoiceOf, { invoice: self }, executor))
+// before: an Action, which now must also notify
+async ({ input, self, query, mutate, error }) => {
+  const invoice = await query(invoiceOf, { invoice: self }, executor)
   if (invoice.balance > 0) throw error('OPEN_BALANCE', { invoice: self })
-  await step.run('archive', () =>
-    mutate(markArchived, { invoice: self, reason: input.reason }, executor),
-  )
-  await step.run('notify', () => integrations.mailer.send({ invoice: self, template: 'archived' }))
+  await mutate(markArchived, { invoice: self, reason: input.reason }, executor)
   return null
 }
 
@@ -473,7 +418,9 @@ async ({ input, self, step, error }) => {
 
 ## Limits
 
-- A run starts only from a call: no schedule, no graph-event trigger.
+- A run starts from a call or a schedule: `trigger: onSchedule(...)` (`@astrale-os/sdk/schema`) on
+  a durable Function or static Method, or a runtime Schedule of a `schedulable` one; see Scheduled
+  Workflows in `docs/durable-workflows.md`. No graph-event trigger.
 - A run waits only on a timer or a signal.
 - A Domain cannot list its Executions: record each `execution.id` it needs in the graph.
 - No manual pause: `resume` continues only a run the engine paused. A paused Execution's status

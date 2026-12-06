@@ -204,6 +204,25 @@ test('the guides keep the boundary rules a reader cannot derive', () => {
   assert.match(read('roles.md'), /`identity.impersonator` \| `Identity.impersonate`/)
 })
 
+test('the Domain skill teaches only durable Workflows, started by a call or a schedule', () => {
+  const source = markdownFiles(root)
+    .map((path) => readFileSync(path, 'utf8'))
+    .join('\n')
+  for (const name of ['InlineWorkflowContext', 'createInlineWorkflowRunner']) {
+    assert.doesNotMatch(source, new RegExp(`\\b${name}\\b`), name)
+  }
+  assert.doesNotMatch(source, /\binline\s+Workflows?\b/i, 'inline Workflow')
+  assert.doesNotMatch(source, /\bnon-?durable\s+Workflows?\b/i, 'non-durable Workflow')
+  assert.doesNotMatch(source, /Workflow\s+is\s+inline\b/i, 'inline Workflow')
+
+  const workflows = readFileSync(join(root, 'references', 'workflows.md'), 'utf8')
+  assert.match(
+    workflows,
+    /A Workflow is durable: its callable declares `execution: \{ durable: true \}`/,
+  )
+  assert.match(workflows, /A run starts from a call or a schedule: `trigger: onSchedule\(\.\.\.\)`/)
+})
+
 /** Each `policy({ ... })` call in a text, up to its balancing parenthesis. */
 function policyDeclarations(text) {
   return [...text.matchAll(/\bpolicy\(\{/g)].map(({ index }) => {

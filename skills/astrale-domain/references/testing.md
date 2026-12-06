@@ -10,8 +10,7 @@ Read for Domain tests, fixtures, demos and live acceptance.
 | A Query | `checkQuery(query, sampleInput, { domain })` (`@astrale-os/sdk/testing`) checks bounds and declared crossings without a Kernel, on an input that builds every optional condition; it checks the first step only. `output` as an ordinary function. What it answers: `runQuery(client, domain, query, input)` (`@astrale-os/sdk/query`) through a real Client, once per authority whose answer differs |
 | A Mutation | `executeMutation(client, domain, mutation, input)` (`@astrale-os/sdk/mutation`) with a narrow `{ mutate(ast) }` double: it realizes the definition, guards, `output` and `reject`; assert `MutationAST.encode(ast)` |
 | Action orchestration | The Action definition's `run` with an admitted, typed context (an Action has no Step API) |
-| Durable Workflow step order and values | `createTestWorkflowEngine` (`workflows.md`, Test) |
-| Inline Workflow step order and values | An inline Step implementation |
+| Workflow step order, values, retries, waits and replay | `createTestWorkflowEngine` (`workflows.md`, Test) |
 | Action/Workflow exhaustiveness, Provider initialization | A realized Runtime |
 | Installation, identity, Roles, scopes, callable authority, Policy, routing, persistence | A real Kernel |
 
@@ -28,9 +27,8 @@ Read for Domain tests, fixtures, demos and live acceptance.
   between the read and the commit.
 - A "complete collection" claim needs a fixture that crosses a page boundary and one past `max`:
   `all({ max })` or `query.all` must raise `TOO_MANY` without publishing partial output.
-- An inline Workflow run in memory proves structure and step order; never durable replay,
-  exactly-once effects, compensation or crash recovery. `createTestWorkflowEngine` proves replay
-  against the code, not crash recovery on a Host.
+- `createTestWorkflowEngine` proves a Workflow's replay against its code, on a virtual clock; never
+  crash recovery on a Host: run one live call before claiming delivery (`workflows.md`, Test).
 - Compute expected results independently of the implementation; reusing its calculation proves
   agreement only.
 - A complete delivery exercises every exposed Action and Workflow with representative success and

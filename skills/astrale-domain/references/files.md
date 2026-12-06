@@ -189,5 +189,6 @@ in `@astrale-os/sdk`, "Files in a durable Workflow".
 ## Binary input
 
 `input.binary(...)` is for a callable that consumes a stream it does not store (convert, scan, relay
-and answer). A file the graph keeps goes through upload, a `file()` field, and a blob property,
-never through a binary input.
+and answer). A file the graph keeps goes through upload, a `file()` field, and a blob property. A
+binary-input Function that must keep its body anyway uploads it and attaches the receipt in one
+Action (`actions.md`, Streams and bytes).
