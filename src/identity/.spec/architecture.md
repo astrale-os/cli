@@ -4,6 +4,14 @@ Identity owns local identity selection and the coordination between the State re
 Keys, and IdP sessions. State owns durable registry decoding and locking; Keys owns JWK admission,
 pair proof, and private files. Commands own prompts and presentation, not persistence mechanics.
 
+An IdP identity carries the profile its IdP asserts about the account: email and name, from the
+token response's `user`, then the ID token, then the access token. Sign-in records it with the
+identity; each session refresh folds what the IdP asserts into it once the session lock is released,
+and only while the identity still holds that account. A member the IdP stops asserting keeps its
+value, an unchanged profile writes nothing, and failing to record it never fails the refresh. The
+profile is shown, never trusted: `issuer` and `subject` alone name the account. A key identity has
+none.
+
 Identity transfer accepts the V1 and V2 envelopes, as plaintext JSON or compact JWE. Unversioned
 and unknown versions are rejected. Export writes V2: the key identity with every Kernel registration
 it holds, the `(iss, sub)` keyed by the exact Kernel issuer it was registered on, so the imported

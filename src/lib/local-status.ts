@@ -2,7 +2,7 @@ import { decodeJwt } from 'jose'
 
 import type { AstraleConfig } from './config'
 
-import { readIdentities, type IdentityStore } from '../identity/index'
+import { readIdentities, type IdentityProfile, type IdentityStore } from '../identity/index'
 import { resolveAdminTargetFromStore } from './admin/target'
 import { DEFAULT_CONFIG, readConfig } from './config'
 import { isSessionExpired, readIdpSession, type IdpSession } from './idp/provider'
@@ -32,6 +32,8 @@ type LocalIdentityStatus = {
   subject: string
   source: 'key' | 'idp'
   idp: string | null
+  /** Present when the identity's IdP asserted its account's email or name. */
+  profile?: IdentityProfile
   session: {
     cached: boolean
     requiresLogin?: boolean
@@ -87,10 +89,7 @@ export async function buildLocalStatus(
       ? await readSession(identities.default)
           .then((value) => {
             if (!value) return { cached: false }
-            const expiresAt =
-              value.expires_at ??
-              expClaimToIso(value.claims?.exp) ??
-              expClaimToIso(identityEntry.claims?.exp)
+            const expiresAt = value.expires_at ?? expClaimToIso(value.claims?.exp)
             const hasRefreshToken = !!value.refresh_token
             return {
               cached: true,
@@ -111,6 +110,7 @@ export async function buildLocalStatus(
       subject: identityEntry.subject,
       source,
       idp: identityEntry.idp ?? null,
+      profile: identityEntry.profile,
       session,
     },
   }

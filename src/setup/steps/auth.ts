@@ -3,6 +3,7 @@ import type { SetupContext, SetupStep } from '../types'
 import { ACCOUNT_ACTIVATION_WARNINGS, activateLoggedInAccount } from '../../lib/admin/activation'
 import { loginViaIdp } from '../../lib/idp/login'
 import { readLocalStatus } from '../../lib/local-status'
+import { mailbox } from '../../lib/terminal/format'
 import { log } from '../../lib/terminal/log'
 
 const FIX = 'astrale auth login'
@@ -50,6 +51,7 @@ export const authStep: SetupStep = {
     log.step('Sign in with your Astrale account (a URL + code will appear) …')
     const login = await loginViaIdp({ use: true })
     log.success(`Signed in as "${login.identityName}"`)
+    if (login.profile) log.dim(`  account: ${mailbox(login.profile)}`)
     // Setup records its Admin target in a later step; activate on the one it was given now.
     const access = await activateLoggedInAccount(login, {
       admin: ctx.opts.admin,
