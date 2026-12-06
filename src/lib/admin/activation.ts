@@ -289,7 +289,7 @@ export async function activateInstance(
       ),
     whoami: async (token, signal) => {
       const session = new ClientSession({
-        kernel: target.href,
+        url: target.href,
         timeoutMs: 15_000,
         policy: { maximumRouteAgeMs: 30_000 },
         auth: { ttlSeconds: 30, resolve: () => ({ credential: token }) },

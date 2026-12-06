@@ -240,7 +240,7 @@ function bearerSession(
   ttlSeconds: number,
 ): ClientSession {
   return new ClientSession({
-    kernel: kernelIssuer,
+    url: kernelIssuer,
     fetch,
     client: resendingClients(fetch, timeoutMs),
     timeoutMs,
