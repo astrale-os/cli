@@ -289,7 +289,14 @@ test('each function wears its kind, and a clock where a schedule starts it, in t
       const bundle = (await response.json()) as StudioSchemaBundle
       const remind = bundle.ir!.classes.Invoice!.methods.remind!
       remind.durable = true
-      remind.scheduled = true
+      remind.triggers = [
+        {
+          kind: 'schedule',
+          name: 'default',
+          calendar: { minute: [0], hour: [9] },
+          timezone: 'UTC',
+        },
+      ]
       await route.fulfill({ response, json: bundle })
     },
   )
@@ -305,7 +312,11 @@ test('each function wears its kind, and a clock where a schedule starts it, in t
           .locator('[role="img"]')
           .evaluateAll((marks) =>
             marks
-              .map((mark) => mark.getAttribute('aria-label'))
+              .map((mark) =>
+                mark.getAttribute('data-glyph') === 'schedule'
+                  ? 'Scheduled'
+                  : mark.getAttribute('aria-label'),
+              )
               .filter((word) => /^(Action|Workflow|Scheduled)$/.test(word ?? '')),
           ),
       ),
@@ -316,7 +327,9 @@ test('each function wears its kind, and a clock where a schedule starts it, in t
   await expect.poll(() => marksOf('function.Invoice.remind')).toEqual(both('Workflow', 'Scheduled'))
   await expect.poll(() => marksOf('function.exportLedger')).toEqual(both())
   // each says its word on hover
-  await expect(drawn('function.Invoice.remind').getByTitle('Scheduled')).toBeVisible()
+  await expect(
+    drawn('function.Invoice.remind').getByTitle('Every day at 09:00 · 0 9 * * * · UTC'),
+  ).toBeVisible()
   await expect(indexRow(page, 'function.Invoice.remind').getByTitle('Workflow')).toBeVisible()
 })
 

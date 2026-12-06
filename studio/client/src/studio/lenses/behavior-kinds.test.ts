@@ -44,12 +44,29 @@ describe('a function wears its kind, on the canvas and in the Index', () => {
     ).toContainEqual(['retire', 'workflow'])
   })
 
-  test('a clock where a schedule starts it, whatever its kind', () => {
+  test('a clock where a schedule starts it, whatever its kind, each schedule said on hover', () => {
     const bundle = behaviorBundle()
-    bundle.ir!.functions.provision!.scheduled = true
-    expect(marks(bundle, 'provision')).toEqual(both('Action', 'Scheduled'))
+    bundle.ir!.functions.provision!.triggers = [
+      { kind: 'schedule', name: 'default', calendar: { minute: [0], hour: [9] }, timezone: 'UTC' },
+      { kind: 'schedule', name: 'odd', calendar: { minute: [0], hour: [9, 18] }, timezone: 'UTC' },
+    ]
+    expect(marks(bundle, 'provision')).toEqual(
+      both(
+        'Action',
+        'Every day at 09:00 · 0 9 * * * · UTC\nEvery day at 09:00 and 18:00 · 0 9,18 * * * · UTC',
+      ),
+    )
     expect(behaviorOf(bundle, targetOf(bundle, 'function.provision'))).toMatchObject({
-      scheduled: true,
+      triggers: [
+        {
+          target: 'trigger.provision:default',
+          kind: 'schedule',
+          sentence: 'Every day at 09:00',
+          cron: '0 9 * * *',
+          timezone: 'UTC',
+        },
+        { target: 'trigger.provision:odd', sentence: 'Every day at 09:00 and 18:00' },
+      ],
     })
   })
 })

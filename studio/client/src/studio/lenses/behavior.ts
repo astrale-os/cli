@@ -17,6 +17,9 @@
  *   link warns when another attempt may repeat one of them.
  * - A target most functions reach is a hub: its links are ambient, and its card says so.
  * - A call between functions is a mark on the caller, drawn while lit.
+ * - What starts a function with no caller — a schedule — is a row of the Triggers box, outside the
+ *   Domain, said in a few words and linked to the function it starts; the function wears a solid
+ *   clock after its name. Its cron text and zone are read on hover.
  * - What the source reading cannot follow is said on the node ("can't tell"), never left out.
  * - A mutation the Domain declares and no function's handler reaches is listed and, with the
  *   mutations drawn, stands in their column saying so: nothing leads to it.
@@ -41,6 +44,7 @@ import type {
   IntegrationLink,
   IrCallable,
   IrClass,
+  IrTrigger,
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
 
@@ -72,6 +76,15 @@ import { callableKeyOf, effectClass, foreignCallableOf } from '../schema/definit
 import { isKernelClass, resolveClass } from '../schema/inheritance'
 import { integrationTarget, replayLabel } from '../schema/integrations'
 import { moduleHues, moduleLabel, moduleOfMember } from '../schema/modules'
+import {
+  TRIGGER_GLYPH,
+  TRIGGER_HUE,
+  TRIGGER_KIND_WORDS,
+  triggerHint,
+  triggersMark,
+  triggerTargetOf,
+  triggerWords,
+} from '../schema/triggers'
 import { consequencesOf } from './deletion'
 import { classIcon, classTarget, endpointRefs, lineage, originShort } from './structure'
 
@@ -195,8 +208,8 @@ export interface FunctionModel {
   link?: HandlerLink
   /** undefined where nothing tells (`functionKindOf`) */
   kind?: FunctionKind
-  /** its contract declares a schedule that starts it */
-  scheduled: boolean
+  /** what its contract declares starts it with no caller, in its order */
+  triggers: readonly IrTrigger[]
   abstract: boolean
   /** the mutations its handler reaches, by selection id, in the handler's order */
   mutations: string[]
@@ -264,7 +277,7 @@ export interface ForeignFunction {
   owner: IrClassRef
   method: string
   kind?: FunctionKind
-  scheduled: boolean
+  triggers: readonly IrTrigger[]
   /** the Domain's release asks to call it */
   scoped?: true
 }
@@ -701,28 +714,35 @@ const className = (model: BehaviorModel, id: string) => {
 
 const functionsWord = (count: number) => `${count} ${count === 1 ? 'function' : 'functions'}`
 
-/** A callable's kind, and whether a schedule starts it. */
+/** A callable's kind, and what starts it with no caller. */
 function kindOf(
   declared: IrCallable | undefined,
   link?: HandlerLink,
-): Pick<FunctionModel, 'kind' | 'scheduled'> {
+): Pick<FunctionModel, 'kind' | 'triggers'> {
   const kind = functionKindOf(declared, link)
-  return { ...(kind ? { kind } : {}), scheduled: declared?.scheduled === true }
+  return { ...(kind ? { kind } : {}), triggers: declared?.triggers ?? [] }
 }
 
 /**
  * The marks around a function's name: its kind before it, none where nothing tells its kind (its
- * place stays empty), a clock after it when a schedule starts it.
+ * place stays empty), a solid clock after it when a schedule starts it.
  */
 function kindMarks({
   kind,
-  scheduled,
-}: Pick<FunctionModel, 'kind' | 'scheduled'>): Pick<SceneNode, 'icon' | 'nameMark'> {
+  triggers,
+}: Pick<FunctionModel, 'kind' | 'triggers'>): Pick<SceneNode, 'icon' | 'nameMark'> {
+  const mark = triggersMark(triggers)
   return {
     icon: kind ? { glyph: kind, title: FUNCTION_KIND_WORDS[kind] } : {},
-    ...(scheduled ? { nameMark: { glyph: 'schedule', title: 'Scheduled' } } : {}),
+    ...(mark ? { nameMark: mark } : {}),
   }
 }
+
+/** The box of the Domain's triggers, outside the Domain. */
+const TRIGGERS_GROUP = 'triggers'
+const TRIGGER_KIND = 'trigger'
+
+const schedulesWord = (count: number) => `${count} ${count === 1 ? 'schedule' : 'schedules'}`
 
 /** A function its Domain's release binds no code to. */
 const DECLARED_ONLY: SceneSign = {
@@ -923,6 +943,7 @@ function behaviorIndex(
     ...(node.tone ? { tone: node.tone } : {}),
     ...(node.icon ? { icon: node.icon } : {}),
     ...(node.nameMark ? { nameMark: node.nameMark } : {}),
+    ...(node.hint ? { title: node.hint } : {}),
   })
   const used = new Set(model.functions.flatMap((fn) => fn.mutations))
   const mutations = [...model.mutations.values()].sort((left, right) =>
@@ -936,7 +957,10 @@ function behaviorIndex(
     ],
     entries: [
       ...nodes
-        .filter((node) => node.kind === 'function' || node.kind === FOREIGN_KIND)
+        .filter(
+          (node) =>
+            node.kind === 'function' || node.kind === FOREIGN_KIND || node.kind === TRIGGER_KIND,
+        )
         .map((node) => entry(node, node.group)),
       ...nodes
         .filter((node) => node.kind === 'integration')
@@ -1197,6 +1221,35 @@ export function projectBehavior(
     }
   })
 
+  // Each trigger is a row of the Triggers box, outside the Domain, its line drawn at rest.
+  const triggered = functions.flatMap((fn) => fn.triggers.map((trigger) => ({ fn, trigger })))
+  for (const { fn, trigger } of triggered) {
+    const id = triggerTargetOf(fn.key, trigger.name)
+    nodes.push({
+      id,
+      kind: TRIGGER_KIND,
+      shape: 'card',
+      column: COLUMN.integrations,
+      label: triggerWords(trigger).sentence,
+      sublabel: `→ ${fn.key}`,
+      group: TRIGGERS_GROUP,
+      icon: { glyph: TRIGGER_GLYPH[trigger.kind], title: TRIGGER_KIND_WORDS[trigger.kind] },
+      hint: triggerHint(trigger),
+      tone: 'trigger',
+      counts: [],
+    })
+    links.push({
+      id: `starts:${id}`,
+      opens: id,
+      kind: 'starts',
+      label: '',
+      from: { nodes: [id] },
+      to: { nodes: [fn.id] },
+      directed: true,
+      tone: 'trigger',
+    })
+  }
+
   for (const id of drawn) {
     const mutation = mutations.get(id)!
     nodes.push({
@@ -1373,17 +1426,33 @@ export function projectBehavior(
     })
   }
 
-  // Every module is one box, its functions its rows; the box says how many.
-  const groups: SceneGroup[] = modules.map((module) => {
-    const count = functions.filter((fn) => fn.module === module).length
-    return {
-      id: `module.${module}`,
-      label: moduleLabel(module, SCHEMA_DIR),
-      ...(hues.has(module) ? { hue: hues.get(module)! } : {}),
-      members: 'rows',
-      caption: functionsWord(count),
-    }
-  })
+  // Every module is one box, its functions its rows; the box says how many. The triggers' box
+  // heads the outside column.
+  const groups: SceneGroup[] = [
+    ...(triggered.length > 0
+      ? [
+          {
+            id: TRIGGERS_GROUP,
+            label: 'Triggers',
+            hue: TRIGGER_HUE,
+            members: 'rows' as const,
+            caption: schedulesWord(triggered.length),
+          },
+        ]
+      : []),
+  ]
+  groups.push(
+    ...modules.map((module): SceneGroup => {
+      const count = functions.filter((fn) => fn.module === module).length
+      return {
+        id: `module.${module}`,
+        label: moduleLabel(module, SCHEMA_DIR),
+        ...(hues.has(module) ? { hue: hues.get(module)! } : {}),
+        members: 'rows',
+        caption: functionsWord(count),
+      }
+    }),
+  )
 
   for (const origin of new Set(abroad.map((called) => called.owner.origin))) {
     const rows = abroad.filter((called) => called.owner.origin === origin)

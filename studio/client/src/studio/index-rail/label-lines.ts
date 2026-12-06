@@ -10,10 +10,13 @@ export type Measure = (text: string) => number
 
 /**
  * A name's words, where it may break: before a capital after a lower-case letter or digit,
- * after `.`, `_`, `-`, `:`, and after a space.
+ * after `.`, `_`, `-`, after a `:` that no digit follows (a time of day stays whole), and after a
+ * space.
  */
 export function nameParts(name: string): string[] {
-  return name.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[._:-])(?=.)|(?<=\s)(?=\S)/u).filter(Boolean)
+  return name
+    .split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[._-])(?=.)|(?<=:)(?=\D)|(?<=\s)(?=\S)/u)
+    .filter(Boolean)
 }
 
 /** The parts that fit on one line `room` wide, from the start; always at least one. */

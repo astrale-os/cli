@@ -60,8 +60,9 @@ const ROW_CHROME = {
   end: 8,
   mark: 14,
   markGap: 2,
-  /** the mark right after a name (`SceneNode.nameMark`) and the gap before it */
+  /** the mark right after a name (`SceneNode.nameMark`), drawn solid or not, and the gap before it */
   nameMark: 12,
+  solidNameMark: 16,
   nameMarkGap: 4,
 } as const
 
@@ -128,7 +129,10 @@ export function IndexRail({
         ROW_CHROME.glyph -
         ROW_CHROME.gap -
         ROW_CHROME.end -
-        (row.nameMark ? ROW_CHROME.nameMarkGap + ROW_CHROME.nameMark : 0) -
+        (row.nameMark
+          ? ROW_CHROME.nameMarkGap +
+            (row.nameMark.solid ? ROW_CHROME.solidNameMark : ROW_CHROME.nameMark)
+          : 0) -
         (marks > 0
           ? marks * ROW_CHROME.mark + (marks - 1) * ROW_CHROME.markGap + ROW_CHROME.gap
           : 0)
@@ -617,7 +621,11 @@ function ItemRowView({
       {row.nameMark && (
         <GlyphMark
           {...row.nameMark}
-          className={cn('-ml-0.5 h-3 w-3 text-muted-foreground', wrapped && 'mt-[3px]')}
+          className={cn(
+            '-ml-0.5 text-muted-foreground',
+            row.nameMark.solid ? 'size-4' : 'size-3',
+            wrapped && (row.nameMark.solid ? 'mt-px' : 'mt-[3px]'),
+          )}
         />
       )}
       {row.sublabel && (

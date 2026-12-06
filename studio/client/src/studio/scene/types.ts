@@ -162,7 +162,7 @@ export interface SceneBand {
  * what the link says, so it shows at rest; a rule's hue (`who`, `what`) says which question
  * a rule answers, everywhere it is read — on a link, as the mark before its name.
  */
-export type SceneTone = KindTone | VerbTone | StandingTone | RuleTone | ObserveTone
+export type SceneTone = KindTone | VerbTone | StandingTone | RuleTone | ObserveTone | TriggerTone
 
 export type KindTone = 'node' | 'edge' | 'view' | 'core' | 'fn' | 'muted'
 
@@ -180,6 +180,9 @@ export type RuleTone = 'who' | 'what'
 
 /** The operations that observe a Node or an Edge, each in its own hue; writes wear their verb's. */
 export type ObserveTone = 'read' | 'traverse'
+
+/** What starts a function with no caller (a schedule), wherever it is read: on its line, its mark. */
+export type TriggerTone = 'trigger'
 
 /**
  * What a rule decides: an operation on a Class or relationship, or calling a callable. Each is
@@ -203,8 +206,8 @@ export interface SceneRuleMark {
   unwritten?: boolean
 }
 
-/** The hues a link's line and name wear at rest: the verbs, and where something stands. */
-export const HUED_TONES: ReadonlySet<SceneTone> = new Set<VerbTone | StandingTone>([
+/** The hues a link's line and name wear at rest: the verbs, where something stands, a trigger. */
+export const HUED_TONES: ReadonlySet<SceneTone> = new Set<VerbTone | StandingTone | TriggerTone>([
   'create',
   'update',
   'delete',
@@ -214,6 +217,7 @@ export const HUED_TONES: ReadonlySet<SceneTone> = new Set<VerbTone | StandingTon
   'call',
   'warning',
   'success',
+  'trigger',
 ])
 
 /** A built-in pictogram, for nodes whose definition carries no icon of its own. */
@@ -246,6 +250,8 @@ export const blankIcon = (icon: SceneIcon | undefined): boolean =>
 export interface SceneEmblem {
   glyph: SceneGlyph
   title: string
+  /** Drawn as a chip of its glyph's own colour (`GLYPH_COLOR`), the glyph cut out of it. */
+  solid?: true
 }
 
 /**
@@ -301,6 +307,8 @@ export interface SceneNode {
   emblem?: SceneEmblem
   /** A small mark right after its name where it reads as a row: a function a schedule starts. */
   nameMark?: SceneEmblem
+  /** Read on hover over its row: what it says beyond its name, a schedule's cron text. */
+  hint?: string
   tone?: SceneTone
   /** Read at every zoom. */
   counts?: SceneCount[]
@@ -377,6 +385,9 @@ export interface SceneCount {
   /** The plural noun, e.g. `properties`. */
   label: string
   value: number
+  /** The pictogram before the figure, in its tone's hue; a dot where none. */
+  glyph?: SceneGlyph
+  tone?: SceneTone
 }
 
 export interface SceneBadge {
@@ -403,6 +414,8 @@ export interface SceneRow {
   label: string
   /** Right after the label (`SceneNode.nameMark`). */
   nameMark?: SceneEmblem
+  /** Read on hover (`SceneNode.hint`). */
+  hint?: string
   /** Read after the label, e.g. the value a Node's Property holds. */
   detail?: string
   /** Short flags, e.g. `unsafe`. */

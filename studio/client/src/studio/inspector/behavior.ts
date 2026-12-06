@@ -16,6 +16,7 @@ import type {
   IrCallable,
   IrEndpoint,
   IrMethod,
+  IrTrigger,
   JsonSchema,
   PreconditionCondition,
   PreconditionTerm,
@@ -45,6 +46,7 @@ import {
 } from '../schema/definitions'
 import { ancestryOfClass, inheritedGroupsOfClass, resolveClass } from '../schema/inheritance'
 import { integrationTarget, replayLabel, replayMeaning } from '../schema/integrations'
+import { triggerTargetOf, triggerWords } from '../schema/triggers'
 import {
   acceptsOf,
   type ClassLink,
@@ -419,8 +421,8 @@ export interface FunctionBehavior {
   readonly flavor?: FunctionKind
   /** its kind, undefined where nothing tells (`functionKindOf`): its contract may tell it alone */
   readonly runsAs?: FunctionKind
-  /** its contract declares a schedule that starts it */
-  readonly scheduled: boolean
+  /** what its contract declares starts it with no caller, in its order */
+  readonly triggers: readonly TriggerLine[]
   readonly static: boolean
   readonly abstract: boolean
   /** false for a stub (`todo()`), undefined when no handler is linked */
@@ -460,6 +462,25 @@ export interface FunctionBehavior {
   readonly calledBy: readonly CallableLink[]
   readonly untold: readonly SourceGap[]
   readonly source?: { readonly file: string; readonly line?: number }
+}
+
+/** A trigger as the page names it: in a few words, its cron text and zone on hover, a link. */
+export interface TriggerLine {
+  /** its selection id */
+  readonly target: string
+  readonly kind: IrTrigger['kind']
+  readonly sentence: string
+  readonly cron: string
+  readonly timezone: string
+}
+
+/** The trigger `trigger` of the callable `key`, as the page names it. */
+export function triggerLine(key: string, trigger: IrTrigger): TriggerLine {
+  return {
+    target: triggerTargetOf(key, trigger.name),
+    kind: trigger.kind,
+    ...triggerWords(trigger),
+  }
 }
 
 export interface DefinitionBehavior extends DefinitionStep {
@@ -524,6 +545,10 @@ function indexOf(bundle: StudioSchemaBundle): Index {
   }
   return index
 }
+
+/** A callable as a page names it, by its key: its target, and what it runs as where that is read. */
+export const callableLinkOf = (bundle: StudioSchemaBundle, key: string): CallableLink =>
+  indexOf(bundle).callable(key)
 
 /** What a callable's Schema declares of it, this Domain's or another's. */
 function declaredCallable(bundle: StudioSchemaBundle, key: string): IrCallable | undefined {
@@ -1020,7 +1045,11 @@ function functionBehavior(
     ...(link === undefined ? {} : { flavor: link.kind, implemented: link.implemented }),
     ...releaseOfCallable(bundle, target.key, target.origin === undefined, target.abstract),
     ...(runsAs === undefined ? {} : { runsAs }),
-    scheduled: declared.scheduled === true,
+    // another Domain's triggers start it there: this one has nothing of them to open
+    triggers:
+      target.origin === undefined
+        ? (declared.triggers ?? []).map((trigger) => triggerLine(target.key, trigger))
+        : [],
     ...(link?.unlinked === true ? { unlinked: true } : {}),
     kernelCalls: link?.kernelCalls ?? [],
     static: target.static,

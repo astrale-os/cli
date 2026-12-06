@@ -72,6 +72,7 @@ import {
   ValueHead,
   ValueLine,
 } from './parts'
+import { TriggerName } from './trigger-view'
 import { opening, withArticle } from './words'
 
 const plural = (count: number, one: string, other = `${one}s`) =>
@@ -619,7 +620,15 @@ export function FunctionFacts({
           <span data-function-scope="">call</span>
         </Fact>
       )}
-      {behavior.scheduled && <Fact label="Started by">A schedule</Fact>}
+      {behavior.triggers.length > 0 && (
+        <Fact label="Started by">
+          <span data-function-triggers="" className="block space-y-0.5">
+            {behavior.triggers.map((trigger) => (
+              <TriggerName key={trigger.target} trigger={trigger} domainId={domainId} />
+            ))}
+          </span>
+        </Fact>
+      )}
       {behavior.kernelCalls.length > 0 && (
         <Fact label="Kernel">
           <span className="font-medium">{behavior.kernelCalls.join(', ')}</span>

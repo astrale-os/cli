@@ -14,6 +14,8 @@ import {
 } from '@astrale-os/sdk/schema'
 import { describe, expect, test } from 'bun:test'
 
+import type { IrTrigger } from '../../shared/contracts/schema'
+
 import {
   extractCanonicalSchemaFromSdk,
   findCanonicalDomainSchemaExport,
@@ -156,24 +158,45 @@ describe('canonical Schema projection', () => {
     ])
   })
 
-  test('a callable says it is durable, and that a schedule starts it, only where its contract does', () => {
+  test('a callable says it is durable, and carries the triggers its contract declares', () => {
     const { search } = schema.functions
+    const nightly: IrTrigger = {
+      kind: 'schedule',
+      name: 'nightly',
+      calendar: { minute: [0], hour: [3] },
+      timezone: 'UTC',
+    }
+    const mondays: IrTrigger = {
+      kind: 'schedule',
+      name: 'mondays',
+      calendar: { minute: [30], hour: [8], weekday: [1] },
+      timezone: 'Europe/Paris',
+      input: { full: true },
+      overlap: 'allow',
+      maxDelay: 600,
+    }
     const { ir } = extractCanonicalSchemaFromSdk(sdk, {
       ...schema,
       functions: {
         search,
         rebuild: { ...search, execution: { durable: true } },
-        // the installed SDK declares no trigger yet: the shape is the one it will accept
+        // the installed SDK declares no trigger yet: the shape is the one the Kernel's DSL admits
         sweep: {
           ...search,
-          trigger: [{ kind: 'schedule', name: 'nightly', calendar: '0 3 * * *', timezone: 'UTC' }],
+          trigger: [
+            mondays,
+            nightly,
+            // a kind this Studio does not know yet, and a calendar it cannot read: left out
+            { kind: 'event', name: 'created' },
+            { kind: 'schedule', name: 'broken', calendar: { hour: ['3'] }, timezone: 'UTC' },
+          ],
         },
       },
     } as unknown as CanonicalDomainSchemaV1)
     const { search: plain, rebuild, sweep } = ir.functions
-    expect([plain?.durable, plain?.scheduled]).toEqual([undefined, undefined])
-    expect([rebuild?.durable, rebuild?.scheduled]).toEqual([true, undefined])
-    expect([sweep?.durable, sweep?.scheduled]).toEqual([undefined, true])
+    expect([plain?.durable, plain?.triggers]).toEqual([undefined, undefined])
+    expect([rebuild?.durable, rebuild?.triggers]).toEqual([true, undefined])
+    expect([sweep?.durable, sweep?.triggers]).toEqual([undefined, [mondays, nightly]])
   })
 
   test('falls back to a preview when the Domain cannot compare dependency meaning', () => {
