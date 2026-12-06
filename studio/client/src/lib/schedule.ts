@@ -144,6 +144,8 @@ const MOST_DAYS = 3
 const MOST_MONTHS = 4
 
 function daysOf({ day, month, weekday }: IrCalendar): Days | null {
+  // The DSL never accepts both; a calendar that has them is not said, rather than half said.
+  if (day !== undefined && weekday !== undefined) return null
   if (month !== undefined && month.length > MOST_MONTHS) return null
   if (day !== undefined && day.length > MOST_DAYS) return null
   const months = month === undefined ? undefined : listed(month.map((m) => MONTHS[m - 1]!))

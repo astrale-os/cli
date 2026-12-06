@@ -13,7 +13,14 @@ import { compile } from '@astrale-os/sdk/deployment/build'
 import { assemble } from '@astrale-os/sdk/deployment/release'
 import { defineDomain, requirements } from '@astrale-os/sdk/domain'
 import { defineRuntime } from '@astrale-os/sdk/runtime'
-import { bundle, classIcon, defineSchema, nodeClass, schema } from '@astrale-os/sdk/schema'
+import {
+  bundle,
+  classIcon,
+  defineSchema,
+  nodeClass,
+  schema,
+  valueSchema,
+} from '@astrale-os/sdk/schema'
 import { describe, expect, test } from 'bun:test'
 
 import type { ServedDeployment } from '../../../lib/deployment/release'
@@ -52,7 +59,13 @@ const INVOCATION = {
 
 const icon = classIcon.neutral
 const policies = { read: true } as const
-const Member = nodeClass({ icon, inheritance: 'open', policies })
+/** Member's `name` is what a Class extending it, even through another Domain, inherits. */
+const Member = nodeClass({
+  icon,
+  inheritance: 'open',
+  policies,
+  properties: { name: valueSchema<string>()({ type: 'string' }) },
+})
 const Badge = nodeClass({ icon, inheritance: 'open', policies })
 /** Shell R1 declares Member; R2 drops it for Badge (breaking); R1b adds Badge beside it. */
 const ShellR1 = defineSchema(SHELL, { name: 'Test Domain', classes: { Member } })
@@ -82,7 +95,10 @@ const TasksR1 = defineSchema(TASKS, {
   classes: { Task: nodeClass({ icon, policies }) },
 })
 
-/** Ledger depends on CRM only; its Entry extends CRM's Profile, so it reaches Shell's Member through CRM. */
+/**
+ * Ledger depends on CRM only; its Entry extends CRM's Profile, so it inherits Shell's Member's
+ * `name` through CRM.
+ */
 const LEDGER = 'ledger.example.test'
 const LedgerR1 = defineSchema(LEDGER, {
   name: 'Test Domain',
@@ -139,6 +155,7 @@ function built<const Source extends schema.DomainSchema>(
 }
 
 const shellMember = schema.resolve(ShellR1).classes.Member
+const shellMemberName = `${shellMember.key}.property.name`
 const deployments = {
   shell1: built(ShellR1, 'https://shell-r1.svc.registry-proof.test'),
   shell2: built(ShellR2, 'https://shell-r2.svc.registry-proof.test'),
@@ -436,7 +453,10 @@ function handWrittenDependentsRefusal(): ResponseError {
             dependency: SHELL,
             expected: R.shell1,
             actual: R.shell2,
-            changes: [{ key: shellMember.key, kind: 'missing' }],
+            changes: [
+              { key: shellMember.key, kind: 'missing' },
+              { key: shellMemberName, kind: 'missing' },
+            ],
           },
         ],
       },
@@ -634,8 +654,9 @@ describe('install pre-check in the install command ([.69634])', () => {
       { origin: LEDGER, kind: 'indirect', dependencies: [SHELL] },
     ])
     expect(document.precheck.command).toBeUndefined()
-    // Ledger's Entry extends CRM's Profile, which extends Shell's Member: Ledger breaks on Shell
-    // although it depends on CRM only. The reach is the CLI's bookkeeping, not part of --json.
+    // Ledger's Entry extends CRM's Profile, which extends Shell's Member: Ledger loses the `name`
+    // it inherits, so it breaks on Shell although it depends on CRM only. The reach is the CLI's
+    // bookkeeping, not part of --json.
     expect(document.precheck).not.toHaveProperty('indirect')
   })
 

@@ -2,6 +2,7 @@ import {
   edgeClass,
   method,
   nodeClass,
+  onSchedule,
   output,
   policy,
   property,
@@ -56,6 +57,31 @@ export const Invoice = nodeClass({
         properties: { sentAt: { type: 'string' }, channel: { type: 'string' } },
         required: ['sentAt', 'channel'],
       }),
+    }),
+    // A static Method that two schedules start: on weekday mornings in Paris by email, and on the
+    // 1st of each month by text message.
+    remindOverdue: method({
+      description: 'Remind every customer whose invoice is overdue.',
+      static: true,
+      auth: 'authorized',
+      policy: false,
+      input: valueSchema<{ channel: 'email' | 'sms' }>()({
+        type: 'object',
+        properties: { channel: { type: 'string', enum: ['email', 'sms'] } },
+        required: ['channel'],
+      }),
+      output: number,
+      execution: { durable: true },
+      trigger: [
+        onSchedule({
+          name: 'weekdays',
+          cron: '0 7 * * 1-5',
+          timezone: 'Europe/Paris',
+          input: { channel: 'email' },
+          maxDelay: 600,
+        }),
+        onSchedule({ name: 'monthly', cron: '0 0 1 * *', input: { channel: 'sms' } }),
+      ],
     }),
     search: method({
       description: 'Find invoices by reference.',

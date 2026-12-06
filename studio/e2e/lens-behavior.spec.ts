@@ -276,30 +276,12 @@ test('a call into another Domain is drawn at rest, and the Method called has a p
 
 /*
  * What runs is told by an icon before its name, in the Index as on the canvas, and a schedule
- * that starts it by a clock after it. No SDK published today declares a schedule, so the Schema
- * of one that does is stood in for: `Invoice.remind` runs durably, and a schedule starts it.
+ * that starts it by a clock after it: the fixture's `syncPayments` runs durably, and a schedule
+ * starts it every quarter hour.
  */
 test('each function wears its kind, and a clock where a schedule starts it, in the Index and on the canvas', async ({
   page,
 }) => {
-  await page.route(
-    (url) => url.pathname.endsWith('/bundle') && url.pathname.includes(FIXTURE_ID),
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      const remind = bundle.ir!.classes.Invoice!.methods.remind!
-      remind.durable = true
-      remind.triggers = [
-        {
-          kind: 'schedule',
-          name: 'default',
-          calendar: { minute: [0], hour: [9] },
-          timezone: 'UTC',
-        },
-      ]
-      await route.fulfill({ response, json: bundle })
-    },
-  )
   await openSchema(page)
   await lensButton(page, 'behavior').click()
   await expect(sceneCanvas(page).locator('.scene-band')).toHaveCount(3)
@@ -324,13 +306,13 @@ test('each function wears its kind, and a clock where a schedule starts it, in t
   const both = (...words: string[]) => [words, words]
   // an Action, by its handler; a Workflow, by its contract; one no handler was read for wears none
   await expect.poll(() => marksOf('function.Invoice.settle')).toEqual(both('Action'))
-  await expect.poll(() => marksOf('function.Invoice.remind')).toEqual(both('Workflow', 'Scheduled'))
+  await expect.poll(() => marksOf('function.syncPayments')).toEqual(both('Workflow', 'Scheduled'))
   await expect.poll(() => marksOf('function.exportLedger')).toEqual(both())
   // each says its word on hover
   await expect(
-    drawn('function.Invoice.remind').getByTitle('Every day at 09:00 · 0 9 * * * · UTC'),
+    drawn('function.syncPayments').getByTitle('Every 15 min · */15 * * * * · UTC'),
   ).toBeVisible()
-  await expect(indexRow(page, 'function.Invoice.remind').getByTitle('Workflow')).toBeVisible()
+  await expect(indexRow(page, 'function.syncPayments').getByTitle('Workflow')).toBeVisible()
 })
 
 test('a source path breaks after a hyphen, never inside a word', async ({ page }) => {
