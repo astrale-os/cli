@@ -1,4 +1,4 @@
-import { func, output, path, valueSchema } from '@astrale-os/sdk/schema'
+import { func, onSchedule, output, path, valueSchema } from '@astrale-os/sdk/schema'
 import { z } from 'zod'
 
 import { Invoice } from '../billing/index.js'
@@ -31,4 +31,26 @@ export const exportLedger = func({
     required: ['period'],
   }),
   output: output.stream(string),
+})
+
+/** A Function that one schedule starts every quarter hour, even while its last run is open. */
+export const syncPayments = func({
+  description: 'Pull the payments the processor recorded since the last sync.',
+  auth: 'authorized',
+  policy: false,
+  input: z.object({}),
+  output: boolean,
+  execution: { durable: true },
+  trigger: onSchedule({ cron: '*/15 * * * *', overlap: 'allow' }),
+})
+
+/** A Function on a calendar no sentence says: every third hour from 08:00 to 20:00. */
+export const checkDisputes = func({
+  description: 'Look for payments the processor reports as disputed.',
+  auth: 'authorized',
+  policy: false,
+  input: z.object({}),
+  output: boolean,
+  execution: { durable: true },
+  trigger: onSchedule({ cron: '0 8-20/3 * * *', timezone: 'Europe/Paris' }),
 })

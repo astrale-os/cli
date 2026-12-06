@@ -95,6 +95,7 @@ describe('schedule sentence', () => {
       '0 9 1-22/7 * *',
       '0 9 * 1-6 *',
       '*/20 9,17 * * *',
+      '0 2 1,15 * 1-5', // days of the month and weekdays, which the DSL never accepts together
     ]) {
       const calendar = lower(cron)
       expect(calendarSentence(calendar)).toBeNull()

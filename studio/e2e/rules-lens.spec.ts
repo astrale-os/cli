@@ -112,7 +112,7 @@ test('Rules keeps the Structure map and reads each Class card’s rules (U1, U3,
   // the Methods' call rules fold into one row, shut at rest
   const calls = rule(page, 'class.Invoice', 'class.Invoice#call')
   await expect(calls).toHaveAttribute('data-fold', 'shut')
-  await expect(calls).toContainText('3 functions')
+  await expect(calls).toContainText('4 functions')
   // no row is cut in its middle: a row that does not fit ends with "…"
   const lines = await sceneCanvas(page).locator('.scene-rule-line').allTextContents()
   expect(lines.length).toBeGreaterThan(0)
@@ -165,9 +165,10 @@ test('a function selected in Behavior arrives in Rules on its call rule (U1, U7)
   // Policy says who it admits, instead of showing nothing
   await selectCard(page, 'class.Invoice')
   const calls = inspector(page).locator('[data-inspector-calls]')
-  await expect(calls.locator('[data-rule-fold-row]')).toHaveCount(3)
+  await expect(calls.locator('[data-rule-fold-row]')).toHaveCount(4)
   await expect(calls).toContainText('settle')
   await expect(calls).toContainText('remind')
+  await expect(calls).toContainText('remindOverdue')
   await expect(calls).toContainText('search')
 })
 

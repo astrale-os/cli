@@ -159,14 +159,45 @@ describe('canonical Schema projection', () => {
   })
 
   test('a callable says it is durable, and carries the triggers its contract declares', () => {
-    const { search } = schema.functions
-    const nightly: IrTrigger = {
+    const full = valueSchema<{ full?: boolean }>()({
+      type: 'object',
+      properties: { full: { type: 'boolean' } },
+    })
+    const job = { input: full, output: boolean, auth: 'authorized', policy: false } as const
+    const durable = { ...job, execution: { durable: true } } as const
+    const nightly = sdk.onSchedule({ name: 'nightly', cron: '0 3 * * *' })
+    const mondays = sdk.onSchedule({
+      name: 'mondays',
+      cron: '30 8 * * 1',
+      timezone: 'Europe/Paris',
+      input: { full: true },
+      overlap: 'allow',
+      maxDelay: 600,
+    })
+    const Ledger = nodeClass({
+      icon: classIcon.neutral,
+      policies: { read: true },
+      methods: { close: method({ ...durable, static: true, trigger: nightly }) },
+    })
+    const jobs = defineSchema('jobs.example.dev', {
+      name: 'Test Domain',
+      classes: { Ledger },
+      functions: {
+        search: func(job),
+        rebuild: func(durable),
+        sweep: func({ ...durable, trigger: [nightly, mondays] }),
+      },
+    })
+    const extraction = extractCanonicalSchemaFromSdk(sdk, jobs)
+    expect(extraction.status).toBe('admitted')
+    // the Kernel's DSL lowers each cron text to its calendar, and orders the triggers by name
+    const nightlyIr: IrTrigger = {
       kind: 'schedule',
       name: 'nightly',
       calendar: { minute: [0], hour: [3] },
       timezone: 'UTC',
     }
-    const mondays: IrTrigger = {
+    const mondaysIr: IrTrigger = {
       kind: 'schedule',
       name: 'mondays',
       calendar: { minute: [30], hour: [8], weekday: [1] },
@@ -175,28 +206,28 @@ describe('canonical Schema projection', () => {
       overlap: 'allow',
       maxDelay: 600,
     }
+    const { search, rebuild, sweep } = extraction.ir.functions
+    expect([search?.durable, search?.triggers]).toEqual([undefined, undefined])
+    expect([rebuild?.durable, rebuild?.triggers]).toEqual([true, undefined])
+    expect([sweep?.durable, sweep?.triggers]).toEqual([true, [mondaysIr, nightlyIr]])
+    const close = extraction.ir.classes.Ledger?.methods?.close
+    expect([close?.static, close?.durable, close?.triggers]).toEqual([true, true, [nightlyIr]])
+
+    // a kind this Studio does not know yet, and a calendar it cannot read: left out
     const { ir } = extractCanonicalSchemaFromSdk(sdk, {
-      ...schema,
+      ...jobs,
       functions: {
-        search,
-        rebuild: { ...search, execution: { durable: true } },
-        // the installed SDK declares no trigger yet: the shape is the one the Kernel's DSL admits
         sweep: {
-          ...search,
+          ...jobs.functions.sweep,
           trigger: [
-            mondays,
-            nightly,
-            // a kind this Studio does not know yet, and a calendar it cannot read: left out
+            ...(jobs.functions.sweep.trigger ?? []),
             { kind: 'event', name: 'created' },
             { kind: 'schedule', name: 'broken', calendar: { hour: ['3'] }, timezone: 'UTC' },
           ],
         },
       },
     } as unknown as CanonicalDomainSchemaV1)
-    const { search: plain, rebuild, sweep } = ir.functions
-    expect([plain?.durable, plain?.triggers]).toEqual([undefined, undefined])
-    expect([rebuild?.durable, rebuild?.triggers]).toEqual([true, undefined])
-    expect([sweep?.durable, sweep?.triggers]).toEqual([undefined, [mondays, nightly]])
+    expect(ir.functions.sweep?.triggers).toEqual([mondaysIr, nightlyIr])
   })
 
   test('falls back to a preview when the Domain cannot compare dependency meaning', () => {

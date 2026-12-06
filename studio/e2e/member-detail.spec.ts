@@ -219,17 +219,19 @@ test('Behavior reads what changes a Class and what it does', async ({ page }) =>
   const methods = panel.locator('[data-method-row]')
   expect(await refsOf(methods)).toEqual([
     'class.Invoice.method.remind',
+    'class.Invoice.method.remindOverdue',
     'class.Invoice.method.search',
     'class.Invoice.method.settle',
   ])
   await expect(panel.locator('[data-anchor-ref="class.Document.method.archive"]')).toHaveCount(0)
   await expect(methods.nth(1)).toContainText('static')
+  await expect(methods.nth(2)).toContainText('static')
   // its kind is its icon's to say
-  await expect(methods.nth(2).getByRole('img', { name: 'Action', exact: true })).toBeVisible()
-  await expect(methods.nth(2)).toContainText('contract')
+  await expect(methods.nth(3).getByRole('img', { name: 'Action', exact: true })).toBeVisible()
+  await expect(methods.nth(3)).toContainText('contract')
 
   // a method opens its function: what it does, takes, returns and changes
-  await methods.nth(2).locator('[data-inspector-link="function.Invoice.settle"]').click()
+  await methods.nth(3).locator('[data-inspector-link="function.Invoice.settle"]').click()
   await expect(panel.getByRole('heading', { name: 'Invoice.settle', exact: true })).toBeVisible()
   await expect(panel).toContainText('Record a payment against this invoice.')
   await expect(panel).toContainText('amount')
