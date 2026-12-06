@@ -1,9 +1,11 @@
 /**
- * Live routes: reads of an instance's graph, and a Domain's own Queries run on it, as its root.
+ * Live routes: reads of an instance's graph, and a Domain's own Queries run on it, as one reader:
+ * the instance's root, or an identity the root views it as (`as`).
  *
- * Both act as the instance's root, so each refuses before acting: the request guard first (every
- * route's, `guard.ts`), then its inputs here. Only reads are named: a source and a method of
- * `LIVE_METHODS`, or a Query the Domain declares and exports. The server picks the identity.
+ * Both act on the instance under its root's authority, so each refuses before acting: the request
+ * guard first (every route's, `guard.ts`), then its inputs here. Only reads are named: a source and
+ * a method of `LIVE_METHODS`, or a Query the Domain declares and exports. The server picks the root
+ * identity, and decides how each reader reads (`../instances/live`).
  *
  * A Query is built from the Project's code, so it runs only while the instance runs the Schema
  * that code declares (`unlikeInstalled`): never the code's Query on another version.
@@ -14,7 +16,7 @@ import type { StudioSchemaBundle } from '../../shared/contracts/schema'
 import { LIVE_METHODS } from '../../shared/contracts/live'
 import { liveSource } from '../../shared/contracts/source'
 import { liveQuery } from '../instances/live'
-import { liveInstanceOf } from '../instances/name'
+import { liveReaderOf } from '../instances/name'
 import { getBundle } from '../introspect/cache'
 import { asJsonArray, asJsonRecord, asString } from '../json'
 import { sourceOf } from '../source'
@@ -50,8 +52,8 @@ export function liveCallsOf(value: unknown): LiveCall[] | { problem: string } {
 export async function handleLiveRoute(context: DomainRouteContext): Promise<Response | null> {
   const { req, rest, body, handle } = context
   if (rest !== '/live/query' || req.method !== 'POST') return null
-  const instance = liveInstanceOf(body.instance)
-  if (typeof instance !== 'string') return badRequest(instance.problem)
+  const reader = liveReaderOf(body.instance, body.as)
+  if ('problem' in reader) return badRequest(reader.problem)
   const id = asString(body.query) ?? ''
   const bundle = await getBundle(handle.id)
   const definition = bundle?.overlay.definitions.find(
@@ -61,12 +63,15 @@ export async function handleLiveRoute(context: DomainRouteContext): Promise<Resp
   if (!definition.name) return badRequest(`The Query ${id} is not exported.`)
   const origin = bundle?.ir?.domain ?? handle.origin
   if (!origin) return badRequest('The Domain declares no origin.')
-  const installed = await sourceOf(liveSource(instance)).bundle({ kind: 'workspace', handle })
+  const installed = await sourceOf(liveSource(reader.instance, reader.as)).bundle({
+    kind: 'workspace',
+    handle,
+  })
   const unlike = unlikeInstalled(bundle, installed)
   if (unlike) return json(unlike)
   return json(
     await liveQuery({
-      instance,
+      reader,
       root: handle.root,
       schema: handle.schemaIndex,
       origin,
@@ -93,7 +98,12 @@ export function unlikeInstalled(
   if (installed?.error?.kind === 'instance')
     return {
       ok: false,
-      kind: REACH.has(installed.error.reason) ? 'refused' : 'differs',
+      kind:
+        installed.error.reason === 'denied'
+          ? 'denied'
+          : REACH.has(installed.error.reason)
+            ? 'refused'
+            : 'differs',
       error: installed.error.message,
     }
   if (on?.revision === undefined)

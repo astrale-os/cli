@@ -1,18 +1,19 @@
 /**
  * Live, at the Project and the Domain levels: one button, `Live` and grey while off, `Connected`
  * with its icon green and breathing while on. Off is Build, the code in the folder; on, the Studio
- * reads what one instance runs, as its root. Beside it in Live, the selector says which instance.
+ * reads what one instance runs, as its root or as whom View as chose. Beside it in Live, the
+ * selector says which instance, and a chip whom it is viewed as, with the way back to root.
  *
  * Live reads as the instance's root, so it is offered only on an instance the user holds root on,
  * proven against the keys the instance publishes (`server/instances/root.ts`). Every other
  * instance is listed below, locked, with why. The first time, Live asks which instance; the
- * Project remembers it. View as (`../live/view-as.tsx`) chooses whom to view it as; reading as
- * them is not applied yet, and the menu says so.
+ * Project remembers it. View as (`../live/view-as.tsx`) chooses whom to view it as.
  */
 
 import type { InstanceInfo } from '@shared/contracts/project'
 
-import { ChevronsUpDown, Lock, Radio, Server } from 'lucide-react'
+import { IdentityAvatar } from '@astrale-os/ui/identity-finder'
+import { ChevronsUpDown, Lock, Radio, Server, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 
 import { MenuChoice } from '@/components/studio-kit'
@@ -30,9 +31,6 @@ import { useProjectView } from './store'
 import { useLiveInstance, useProjectFacts } from './use-project'
 
 export const LIVE_SHORTCUT = 'L'
-
-/** What View as says of itself until reading as someone is applied. */
-export const VIEW_AS_NOT_APPLIED = 'Not applied yet: Live still reads everything as root.'
 
 /** Turns Live on or off from anywhere: the button asks which instance where it has none to use. */
 const TOGGLE_LIVE = 'studio:toggle-live'
@@ -167,52 +165,92 @@ export function InstanceSelector({
   if (!on || !name) return null
   const locked = info?.root !== undefined && !rooted(info)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid="instance-selector"
-          aria-label={`Live on ${name}`}
-          className={cn(
-            'inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-body font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-            open && 'bg-accent',
-          )}
+    <>
+      <ViewingAs instance={name} fold={fold} />
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            data-testid="instance-selector"
+            aria-label={`Live on ${name}`}
+            className={cn(
+              'inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-body font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+              open && 'bg-accent',
+            )}
+          >
+            {locked ? (
+              <Lock className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+            ) : (
+              <Server className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
+            )}
+            <span className={cn('max-w-40 truncate', fold && INSTANCE_NAME)}>{name}</span>
+            <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          side="bottom"
+          align="end"
+          data-testid="instance-menu"
+          className="w-80 p-1.5"
         >
-          {locked ? (
-            <Lock className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
-          ) : (
-            <Server className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
-          )}
-          <span className={cn('max-w-40 truncate', fold && INSTANCE_NAME)}>{name}</span>
-          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent side="bottom" align="end" data-testid="instance-menu" className="w-80 p-1.5">
-        <MenuLabel>Instance</MenuLabel>
-        <InstanceChoices
-          current={name}
-          onPick={(instance) => {
-            setOpen(false)
-            if (!root || instance.name === name) return
-            goLive(root, instance.name)
-            select(undefined)
-          }}
-        />
-        <div className="-mx-1.5 my-1.5 h-px bg-border" />
-        <MenuLabel>View as</MenuLabel>
-        <p
-          className="px-2 pb-1.5 text-label leading-snug text-muted-foreground"
-          data-view-as-note=""
-        >
-          {VIEW_AS_NOT_APPLIED}
-        </p>
-        <ViewAs
-          instance={name}
-          {...(info?.root?.status === 'proven' ? { root: info.root.identity } : {})}
-          onDone={() => setOpen(false)}
-        />
-      </PopoverContent>
-    </Popover>
+          <MenuLabel>Instance</MenuLabel>
+          <InstanceChoices
+            current={name}
+            onPick={(instance) => {
+              setOpen(false)
+              if (!root || instance.name === name) return
+              goLive(root, instance.name)
+              select(undefined)
+            }}
+          />
+          <div className="-mx-1.5 my-1.5 h-px bg-border" />
+          <MenuLabel>View as</MenuLabel>
+          <ViewAs
+            instance={name}
+            {...(info?.root?.status === 'proven' ? { root: info.root.identity } : {})}
+            onDone={() => setOpen(false)}
+          />
+        </PopoverContent>
+      </Popover>
+    </>
+  )
+}
+
+/** Whom Live views `instance` as, while it is not its root, and the way back to root. */
+function ViewingAs({ instance, fold }: { instance: string; fold: boolean }) {
+  const viewer = useProjectView((state) =>
+    state.viewer?.instance === instance ? state.viewer : undefined,
+  )
+  const viewAs = useProjectView((state) => state.viewAs)
+  if (!viewer) return null
+  return (
+    <span
+      data-testid="viewing-as"
+      data-viewer={viewer.id}
+      title={`Viewing as ${viewer.name}`}
+      className="mr-1 inline-flex h-7 min-w-0 shrink items-center gap-1.5 rounded-full border border-identity/25 bg-identity/10 pl-1 pr-0.5 text-label font-medium text-identity"
+    >
+      <IdentityAvatar
+        name={viewer.name}
+        className={cn(
+          'grid h-5 w-5 shrink-0 place-items-center overflow-hidden bg-identity/15 text-meta font-semibold',
+          viewer.round ? 'rounded-full' : 'rounded',
+        )}
+      />
+      <span className={cn('max-w-40 truncate', fold && INSTANCE_NAME)}>
+        Viewing as {viewer.name}
+      </span>
+      <button
+        type="button"
+        aria-label="View as root"
+        title="View as root"
+        data-testid="viewing-as-clear"
+        onClick={() => viewAs(undefined)}
+        className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-identity/80 transition-colors hover:bg-identity/15 hover:text-identity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      >
+        <X className="h-3 w-3" aria-hidden />
+      </button>
+    </span>
   )
 }
 

@@ -1,6 +1,6 @@
 /**
- * Live's Query tab, drawn: the Domain's own Queries run on the instance, as its root, each answer
- * a graph on the canvas. At rest the map is the Schema measured on the instance: every Class with
+ * Live's Query tab, drawn: the Domain's own Queries run on the instance, as Live's reader (its root,
+ * or whom View as chose), each answer a graph on the canvas. At rest the map is the Schema measured on the instance: every Class with
  * how many Nodes the instance holds of it, every relationship with how many Edges.
  *
  * A Query runs as the Domain wrote it (`server/instances/live-query.ts`): its filters, order and
@@ -8,7 +8,7 @@
  * instance, the first one picked for a start.
  */
 
-import type { LiveGraph, LiveQueryResult } from '@shared/contracts/live'
+import type { LiveGraph, LiveQueryResult, LiveReader } from '@shared/contracts/live'
 import type {
   DefinitionInputField,
   DefinitionLink,
@@ -16,6 +16,7 @@ import type {
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
 
+import { readerKey } from '@shared/contracts/live'
 import { BUILD_SOURCE } from '@shared/contracts/source'
 import { type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 import { useQuery } from '@tanstack/react-query'
@@ -59,11 +60,11 @@ import { classTarget, projectStructure } from '../lenses/structure'
 import { PanelShell } from '../panel-shell'
 import { arrange } from '../scene/arrange'
 import { StateChip } from '../state-chip'
-import { instanceState, NOT_ON_INSTANCE } from '../states'
+import { instanceState, NO_ACCESS, NOT_ON_INSTANCE } from '../states'
 import { countedScene } from './counted-scene'
 import { type LiveQueries, liveQueriesOf, rootsOf, titleOf } from './queries'
 import { QueryModeSlot } from './query-mode'
-import { liveSourcesOf } from './sources'
+import { isNoAccess, liveSourcesOf } from './sources'
 
 const NOTHING: ReadonlySet<string> = new Set()
 const NO_PINS: Pins = new Map()
@@ -75,7 +76,7 @@ const UP_TO = 100_000
 /** The Nodes a parameter offers from the instance. */
 const OFFERED = 100
 
-// ── What the reader asks, kept per Domain and instance for the session ─────────────────────────
+// ── What the reader asks, kept per Domain and Live reader for the session ─────────────────────────
 
 /** A Node the Finder showed on the graph, drawn with its neighbours. */
 export interface AroundNode {
@@ -111,13 +112,13 @@ export const useLiveGraph = create<GraphState>((set) => ({
     })),
 }))
 
-const scopeOf = (domainId: string, instance: string) => `${domainId}\n${instance}`
+const scopeOf = (domainId: string, reader: LiveReader) => `${domainId}\n${readerKey(reader)}`
 
 /** Open a Query, or the measure with none; the selection does not carry over. */
-export function openLiveQuery(domainId: string, instance: string, query: string | undefined) {
+export function openLiveQuery(domainId: string, reader: LiveReader, query: string | undefined) {
   useLiveGraph
     .getState()
-    .update(scopeOf(domainId, instance), (view) =>
+    .update(scopeOf(domainId, reader), (view) =>
       view.query === query && view.around === undefined
         ? view
         : { values: {}, picked: {}, ...(query === undefined ? {} : { query }) },
@@ -125,8 +126,8 @@ export function openLiveQuery(domainId: string, instance: string, query: string 
 }
 
 /** Show a Node on the graph, with its neighbours, selected. */
-export function showOnGraph(domainId: string, instance: string, node: AroundNode) {
-  useLiveGraph.getState().update(scopeOf(domainId, instance), () => ({
+export function showOnGraph(domainId: string, reader: LiveReader, node: AroundNode) {
+  useLiveGraph.getState().update(scopeOf(domainId, reader), () => ({
     values: {},
     picked: {},
     around: node,
@@ -246,7 +247,7 @@ function fieldsOf(definition: DefinitionLink): readonly DefinitionInputField[] {
 
 async function runQuery(
   domainId: string,
-  instance: string,
+  { instance, as }: LiveReader,
   query: string,
   input: unknown,
   signal: AbortSignal,
@@ -254,7 +255,7 @@ async function runQuery(
   const response = await fetch(`/api/domain/${encodeURIComponent(domainId)}/live/query`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ instance, query, ...(input === undefined ? {} : { input }) }),
+    body: JSON.stringify({ instance, as, query, ...(input === undefined ? {} : { input }) }),
     signal,
   })
   if (!response.ok) {
@@ -297,6 +298,8 @@ interface InstanceMeasure {
   relations: Map<string, { target: string; name: string; edges: number }>
   /** the Classes and relationships the instance does not declare: what it runs predates them */
   missing: Set<string>
+  /** the Classes and relationships the reader may not read: never counted as holding nothing */
+  denied: Set<string>
   /** the Domain's own, as the instance declares them: Nodes of its Classes, Edges of its relationships */
   nodes: number
   edges: number
@@ -307,16 +310,24 @@ interface InstanceMeasure {
 const undeclared = (error: unknown) =>
   error instanceof Error && /QUERY_CLASS|Class the schema declares/u.test(error.message)
 
-function useInstanceMeasure(instance: string, bundle: StudioSchemaBundle | undefined) {
+/**
+ * The Schema measured on the instance, as `reader` sees it: a Class or relationship it may not read
+ * goes uncounted, and a reader who may read none is refused (`NoAccess`), never shown an empty
+ * instance.
+ */
+function useInstanceMeasure(reader: LiveReader, bundle: StudioSchemaBundle | undefined) {
   const origin = bundle?.ir?.domain ?? ''
   return useQuery({
-    queryKey: ['live', 'measure', instance, origin, bundle?.renderFingerprint ?? ''],
+    queryKey: ['live', 'measure', readerKey(reader), origin, bundle?.renderFingerprint ?? ''],
     enabled: !!bundle?.ir,
     staleTime: 30_000,
+    retry: (failures, error) => !isNoAccess(error) && failures < 3,
     queryFn: async ({ signal }): Promise<InstanceMeasure> => {
       const structure = projectStructure(bundle!, {})
-      const { count } = liveSourcesOf(instance).graph
+      const { count } = liveSourcesOf(reader).graph
       const missing = new Set<string>()
+      const denied = new Set<string>()
+      let refusal: unknown
       // one count per Class and relationship, asked at once: they travel to the instance together
       const each = async (target: string, what: 'nodes' | 'edges') => {
         const key = keyOfTarget(target, origin)
@@ -325,7 +336,10 @@ function useInstanceMeasure(instance: string, bundle: StudioSchemaBundle | undef
           return { key, found: await count({ [what]: [key], upTo: UP_TO, signal }) }
         } catch (error) {
           if (undeclared(error)) missing.add(target)
-          else if (signal.aborted) throw error
+          else if (isNoAccess(error)) {
+            denied.add(target)
+            refusal ??= error
+          } else if (signal.aborted) throw error
           return undefined
         }
       }
@@ -341,6 +355,8 @@ function useInstanceMeasure(instance: string, bundle: StudioSchemaBundle | undef
             .map(async (link) => ({ link, counted: await each(link.id, 'edges') })),
         ),
       ])
+      // a reader who may count nothing is refused, not shown an empty instance
+      if (refusal && [...classes, ...relations].every(({ counted }) => !counted)) throw refusal
       // the Domain's own in all, counted once each, of what the instance declares
       const own = (counted: { key: string } | undefined) =>
         counted && counted.key.startsWith(`${origin}:class.`) ? [counted.key] : []
@@ -381,6 +397,7 @@ function useInstanceMeasure(instance: string, bundle: StudioSchemaBundle | undef
           ),
         ),
         missing,
+        denied,
         nodes: nodes.value,
         edges: edges.value,
         more: nodes.more || edges.more,
@@ -394,11 +411,11 @@ function useInstanceMeasure(instance: string, bundle: StudioSchemaBundle | undef
 export function LiveGraphMode({
   domainId,
   origin,
-  instance,
+  reader,
 }: {
   domainId: string
   origin: string
-  instance: string
+  reader: LiveReader
 }) {
   const { data: bundle, error } = useBundle(domainId)
   // the Project's own, to run its Queries while the instance runs the Schema they were written to
@@ -414,14 +431,16 @@ export function LiveGraphMode({
   if (!bundle.ir && bundle.error?.kind === 'instance')
     return (
       <Centered icon={null}>
-        <StateChip state={instanceState(bundle.error.reason, instance, bundle.error.message)} />
+        <StateChip
+          state={instanceState(bundle.error.reason, reader.instance, bundle.error.message)}
+        />
       </Centered>
     )
   return (
     <LiveGraphLevel
       domainId={domainId}
       origin={origin}
-      instance={instance}
+      reader={reader}
       bundle={bundle}
       listed={listed}
     />
@@ -431,17 +450,19 @@ export function LiveGraphMode({
 function LiveGraphLevel({
   domainId,
   origin,
-  instance,
+  reader,
   bundle,
   listed,
 }: {
   domainId: string
   origin: string
-  instance: string
+  reader: LiveReader
   bundle: StudioSchemaBundle
   listed: LiveQueries
 }) {
-  const scope = scopeOf(domainId, instance)
+  const { instance } = reader
+  const readBy = readerKey(reader)
+  const scope = scopeOf(domainId, reader)
   const view = useLiveGraph((state) => state.views[scope] ?? EMPTY_VIEW)
   const update = useLiveGraph((state) => state.update)
   const domain = bundle.ir?.domain ?? origin
@@ -457,31 +478,31 @@ function LiveGraphLevel({
     [scope, update],
   )
   const open = useCallback(
-    (query: string | undefined) => openLiveQuery(domainId, instance, query),
-    [domainId, instance],
+    (query: string | undefined) => openLiveQuery(domainId, reader, query),
+    [domainId, reader],
   )
 
   // The Query run on the instance; the answer before stays, dimmed, while the same Query runs again.
   const run = useQuery<LiveQueryResult>({
-    queryKey: ['live', 'query', domainId, instance, definition?.id ?? '', inputKey],
+    queryKey: ['live', 'query', domainId, readBy, definition?.id ?? '', inputKey],
     enabled: !!definition && asked?.ready === true,
     staleTime: 30_000,
     retry: false,
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[4] === definition?.id ? previous : undefined,
-    queryFn: ({ signal }) => runQuery(domainId, instance, definition!.id, input, signal),
+    queryFn: ({ signal }) => runQuery(domainId, reader, definition!.id, input, signal),
   })
   const result = definition ? run.data : undefined
 
   // A Node from the Finder, with its neighbours, while no Query is open.
   const around = definition ? undefined : view.around
   const aroundRun = useQuery({
-    queryKey: ['live', 'around', instance, around?.id ?? '', bundle.renderFingerprint ?? ''],
+    queryKey: ['live', 'around', readBy, around?.id ?? '', bundle.renderFingerprint ?? ''],
     enabled: !!around,
     staleTime: 30_000,
     retry: false,
     queryFn: ({ signal }) =>
-      liveSourcesOf(instance).graph.around({
+      liveSourcesOf(reader).graph.around({
         id: around!.id,
         origin: domain,
         steps: stepsAround(bundle, around!.class),
@@ -496,7 +517,7 @@ function LiveGraphLevel({
       ? aroundRun.data
       : undefined
 
-  const measured = useInstanceMeasure(instance, bundle)
+  const measured = useInstanceMeasure(reader, bundle)
 
   // What the map draws: the answer's graph, else the Schema measured on the instance.
   const sceneKey = definition
@@ -507,9 +528,9 @@ function LiveGraphLevel({
   const model = useMemo(
     () =>
       graph
-        ? datasetModel(datasetOf(graph, domain, `live:${instance}:${sceneKey}:${inputKey}`), bundle)
+        ? datasetModel(datasetOf(graph, domain, `live:${readBy}:${sceneKey}:${inputKey}`), bundle)
         : undefined,
-    [bundle, domain, graph, inputKey, instance, sceneKey],
+    [bundle, domain, graph, inputKey, readBy, sceneKey],
   )
   const [shut, setShut] = useState<Record<string, readonly string[]>>({})
   const collapsed = useMemo(
@@ -538,12 +559,12 @@ function LiveGraphLevel({
             bundle,
             { origin: domain, classes: measure.classes },
             measure.relations,
-            `live:${instance}`,
+            `live:${readBy}`,
             'The instance',
-            measure.missing,
+            measure,
           )
         : projectStructure(bundle, {}),
-    [bundle, domain, instance, measure],
+    [bundle, domain, readBy, measure],
   )
   const scene = projection ? projection.scene : definition || around ? EMPTY_SCENE : restScene
   const arrangement = useMemo(() => arrange(scene, { collapsed }), [collapsed, scene])
@@ -596,14 +617,14 @@ function LiveGraphLevel({
       })
     }
     return {
-      key: `live:${instance}:${queries.length}`,
+      key: `live:${readBy}:${queries.length}`,
       nodes: [],
       links: [],
       groups: [],
       folded: [],
       index: { groups, entries, empty: 'The Domain declares no Query.' },
     }
-  }, [bundle, instance, listed, queries])
+  }, [bundle, readBy, listed, queries])
   const [indexShut, setIndexShut] = useState<ReadonlySet<string>>(NOTHING)
 
   // Esc backs out of the selection, then out of the Query.
@@ -635,13 +656,17 @@ function LiveGraphLevel({
     ? aroundRun.isPending
       ? 'running'
       : aroundRun.isError
-        ? 'error'
+        ? isNoAccess(aroundRun.error)
+          ? 'denied'
+          : 'error'
         : 'ready'
     : !definition
       ? measured.isPending
         ? 'measuring'
         : measured.isError
-          ? 'error'
+          ? isNoAccess(measured.error)
+            ? 'denied'
+            : 'error'
           : 'measured'
       : !asked?.ready
         ? 'asking'
@@ -674,7 +699,7 @@ function LiveGraphLevel({
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <GraphBar
-          instance={instance}
+          reader={reader}
           origin={domain}
           {...(definition ? { definition } : {})}
           {...(around ? { around } : {})}
@@ -701,7 +726,7 @@ function LiveGraphLevel({
         />
         <div className="relative min-h-0 flex-1">
           <SceneCanvas
-            key={`${domainId}:${instance}:live`}
+            key={`${domainId}:${readBy}:live`}
             scene={scene}
             arrangement={arrangement}
             domainId={domainId}
@@ -750,7 +775,12 @@ function LiveGraphLevel({
               onRetry={() => void aroundRun.refetch()}
             />
           )}
-          {!definition && measured.isError && (
+          {!definition && measured.isError && isNoAccess(measured.error) && (
+            <Centered overlay icon={null}>
+              <StateChip state={NO_ACCESS} />
+            </Centered>
+          )}
+          {!definition && measured.isError && !isNoAccess(measured.error) && (
             <Centered
               overlay
               icon={<TriangleAlert className="h-5 w-5 text-warning" aria-hidden />}
@@ -833,7 +863,7 @@ const CHIP =
   'inline-flex h-7 max-w-64 items-center gap-1.5 rounded-md border bg-card px-2 text-body transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
 
 function GraphBar({
-  instance,
+  reader,
   origin,
   definition,
   around,
@@ -847,7 +877,7 @@ function GraphBar({
   onValue,
   onClose,
 }: {
-  instance: string
+  reader: LiveReader
   origin: string
   definition?: DefinitionLink
   around?: AroundNode
@@ -861,6 +891,7 @@ function GraphBar({
   onValue: (field: string, values: readonly string[] | undefined, picked?: boolean) => void
   onClose: () => void
 }) {
+  const { instance } = reader
   const found = graph ? (
     <span title={`${graph.reads} ${graph.reads === 1 ? 'read' : 'reads'} · ${graph.ms} ms`}>
       {countFigure(graph.nodes.length)} {graph.nodes.length === 1 ? 'Node' : 'Nodes'} ·{' '}
@@ -943,7 +974,7 @@ function GraphBar({
       {fields.map((field) => (
         <ParamChip
           key={`${definition.id}:${field.name}`}
-          instance={instance}
+          reader={reader}
           origin={origin}
           field={field}
           value={view.values[field.name]}
@@ -971,13 +1002,14 @@ interface Offered {
 }
 
 /** The Nodes a parameter can take, read from the instance; the first is picked for a start. */
-function useOffered(instance: string, classKey: string | undefined, wanted: boolean) {
+function useOffered(reader: LiveReader, classKey: string | undefined, wanted: boolean) {
   return useQuery({
-    queryKey: ['live', 'offered', instance, classKey ?? ''],
+    queryKey: ['live', 'offered', readerKey(reader), classKey ?? ''],
     enabled: wanted && !!classKey,
     staleTime: 30_000,
+    retry: (failures, error) => !isNoAccess(error) && failures < 3,
     queryFn: async ({ signal }): Promise<Offered[]> => {
-      const page = await liveSourcesOf(instance).finder.nodes({
+      const page = await liveSourcesOf(reader).finder.nodes({
         classes: [classKey!],
         rules: [],
         order: [],
@@ -992,7 +1024,7 @@ function useOffered(instance: string, classKey: string | undefined, wanted: bool
 }
 
 function ParamChip({
-  instance,
+  reader,
   origin,
   field,
   value,
@@ -1000,7 +1032,7 @@ function ParamChip({
   refused,
   onValue,
 }: {
-  instance: string
+  reader: LiveReader
   origin: string
   field: DefinitionInputField
   value: readonly string[] | undefined
@@ -1015,7 +1047,7 @@ function ParamChip({
   const classKey = nodes ? classOfField(field, origin) : undefined
   const held = value ?? []
   // a Node it needs is offered at once, so the Query can run with the first
-  const offered = useOffered(instance, classKey, open || (!field.optional && held.length === 0))
+  const offered = useOffered(reader, classKey, open || (!field.optional && held.length === 0))
   useEffect(() => {
     if (field.optional || held.length > 0 || !offered.data?.[0]) return
     onValue([offered.data[0].id], true)
@@ -1114,6 +1146,10 @@ function ParamChip({
                   {[70, 55, 62].map((width) => (
                     <Skeleton key={width} className="h-3" style={{ width: `${width}%` }} />
                   ))}
+                </div>
+              ) : offered.isError && isNoAccess(offered.error) ? (
+                <div className="px-2 py-1.5">
+                  <StateChip state={NO_ACCESS} className="text-label" />
                 </div>
               ) : offered.isError ? (
                 <p className="px-2 py-1.5 text-label text-muted-foreground">
@@ -1263,6 +1299,12 @@ function RunState({
         icon={<CircleSlash className="h-5 w-5 text-muted-foreground" aria-hidden />}
       >
         Nothing: the Query answers no Node here.
+      </Centered>
+    )
+  if (state === 'denied')
+    return (
+      <Centered overlay icon={null}>
+        <StateChip state={NO_ACCESS} {...(reason ? { 'data-reason': reason } : {})} />
       </Centered>
     )
   if (state === 'refused')

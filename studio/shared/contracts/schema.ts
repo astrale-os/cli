@@ -497,10 +497,16 @@ export type ReadFailure =
  *
  * - `not-installed`: the instance holds no Domain of that origin.
  * - `refused`: the user holds no proven root on the instance, or the instance refused the read.
+ * - `denied`: the identity Live views the instance as may not read it (ACCESS_DENIED).
  * - `unreachable`: the instance did not answer.
  * - `unreadable`: it answered a Schema this Studio cannot decode.
  */
-export type InstanceReadReason = 'not-installed' | 'refused' | 'unreachable' | 'unreadable'
+export type InstanceReadReason =
+  | 'not-installed'
+  | 'refused'
+  | 'denied'
+  | 'unreachable'
+  | 'unreadable'
 
 /** Where a Live bundle comes from: the Domain installed on one instance, at the Schema revision it runs. */
 export interface InstalledSchema {

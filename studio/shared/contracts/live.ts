@@ -1,10 +1,27 @@
 /**
  * Live reads of an instance's graph. The browser holds no credential: it names a read of the
- * Finder's or the identity finder's source, and the Studio server runs it under the instance's
- * root identity, the one Live is offered with.
+ * Finder's or the identity finder's source and whom it reads as (`LiveReader`), and the Studio
+ * server runs it under that reader's session: the instance's root identity, the one Live is
+ * offered with, or an identity the root views the instance as.
  */
 
 import type { StudioCoreEdge, StudioCoreNode } from './schema'
+
+/**
+ * Who reads an instance in Live: its root, by default, or the identity the root views it as
+ * (`as`, that identity's Node id). The browser names whom; the server decides how each reads.
+ */
+export interface LiveReader {
+  readonly instance: string
+  readonly as?: string
+}
+
+/** The instance's root, the reader Live has without View as. */
+export const rootReader = (instance: string): LiveReader => ({ instance })
+
+/** One key per reader: the instance alone for its root, `<instance>:<as>` otherwise. */
+export const readerKey = (reader: LiveReader): string =>
+  reader.as === undefined ? reader.instance : `${reader.instance}:${reader.as}`
 
 /**
  * Which source a read is of: the Finder's (Domains, Classes, Nodes), the identity finder's, or the
@@ -26,7 +43,11 @@ export interface LiveCall {
   input: Record<string, unknown>
 }
 
-export type LiveAnswer = { ok: true; value: unknown } | { ok: false; error: string }
+/**
+ * A read's answer. `denied`: the instance refused the reader access (ACCESS_DENIED), which is what
+ * that reader can see, not a failure to read.
+ */
+export type LiveAnswer = { ok: true; value: unknown } | { ok: false; error: string; denied?: true }
 
 /** What a Domain's Query read on the instance, drawn as a dataset draws its Nodes and Edges. */
 export interface LiveGraph {
@@ -42,13 +63,20 @@ export interface LiveGraph {
 }
 
 /**
- * Why a run gave no graph: `refused`, the Kernel refused a read; `undeclared`, the instance does
- * not declare a Class the Query reads (what it runs predates it); `input`, the Query's own parse
- * refused what it was asked with; `build`, the Query module does not build; `differs`, the instance
- * runs another version of the Domain than the code the Query would be built from, or none;
- * `error`, anything else.
+ * Why a run gave no graph: `refused`, the Kernel refused a read; `denied`, it refused the reader
+ * access (ACCESS_DENIED); `undeclared`, the instance does not declare a Class the Query reads (what
+ * it runs predates it); `input`, the Query's own parse refused what it was asked with; `build`, the
+ * Query module does not build; `differs`, the instance runs another version of the Domain than the
+ * code the Query would be built from, or none; `error`, anything else.
  */
-export type LiveQueryFailure = 'refused' | 'undeclared' | 'input' | 'build' | 'differs' | 'error'
+export type LiveQueryFailure =
+  | 'refused'
+  | 'denied'
+  | 'undeclared'
+  | 'input'
+  | 'build'
+  | 'differs'
+  | 'error'
 
 export type LiveQueryResult =
   | { ok: true; graph: LiveGraph }

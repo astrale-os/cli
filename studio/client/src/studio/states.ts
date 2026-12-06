@@ -114,6 +114,9 @@ export const NOT_ON_INSTANCE: State = {
   glyph: CloudOff,
 }
 
+/** What the identity Live views an instance as may not read. */
+export const NO_ACCESS: State = { label: 'No access', glyph: Lock }
+
 /**
  * What stands where a Live Domain would be, by why the instance gave none: the instance's own
  * sentence a hover away.
@@ -124,6 +127,8 @@ export function instanceState(reason: InstanceReadReason, instance: string, why:
       return { label: `Not installed on ${instance}`, hint: why, glyph: CloudOff }
     case 'refused':
       return { label: `Refused by ${instance}`, hint: why, glyph: ShieldX, tone: 'warning' }
+    case 'denied':
+      return NO_ACCESS
     case 'unreachable':
       return { label: `Can’t reach ${instance}`, hint: why, glyph: CloudAlert, tone: 'warning' }
     case 'unreadable':

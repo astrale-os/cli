@@ -1,7 +1,8 @@
 import { SESSION_ROUTES, STUDIO_SCREEN_ATTRIBUTE } from '../shared/contracts/launch'
 import { bareOffset, drag, layoutWrite } from './arrange'
 import { launchEmbedded, type EmbeddedStudio } from './embedded'
-import { expect, FIXTURE_ID, layoutRoute, sceneBox, test } from './test'
+import { INSTANCE, liveOnFixture, released, viewAs } from './live-fixture'
+import { dataTabButton, expect, FIXTURE_ID, layoutRoute, sceneBox, test } from './test'
 
 /**
  * The Studio an app embeds (`--embedded`), in each browser engine an app runs it in: the desktop
@@ -11,7 +12,8 @@ import { expect, FIXTURE_ID, layoutRoute, sceneBox, test } from './test'
  * reader does and hears the events stream, and no request it makes to its own API is refused. Its
  * writes carry the page's `Origin`, which the guard answers only when it is this Studio's: an
  * engine that sends `Origin: null` instead (WebKit, under a document served `no-referrer`) has
- * every write refused, though every read still answers.
+ * every write refused, though every read still answers. Leaving View as releases the identity's
+ * session there too: the release, sent to outlive the page, carries the page's session.
  */
 
 const ORIGIN = 'crm.studio-demo.astrale.ai'
@@ -102,6 +104,26 @@ test('a page an app loads says its first screen, draws, saves, and hears the eve
       body: JSON.stringify({ action: 'reset' }),
     })
   }
+})
+
+test('a page an app loads lets go of whom Live viewed its instance as', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000)
+  await liveOnFixture(page, request, 'finder')
+  await studio.load(page)
+  await expect(page.getByTestId('schema-level')).toBeVisible()
+  await dataTabButton(page, 'query').click()
+  await expect(page.getByTestId('live-finder')).toBeVisible({ timeout: 60_000 })
+  await viewAs(page, 'ada', 'ada')
+  await expect(page.getByTestId('viewing-as')).toContainText('Viewing as Ada Lovelace')
+
+  // the release carries the page's session, which the app's Studio asks of every request
+  const release = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/live/release')
+  await page.getByTestId('viewing-as-clear').click()
+  expect((await release).status()).toBe(200)
+  expect(await released(page)).toEqual([{ instance: INSTANCE, as: 'ada', keepalive: true }])
 })
 
 test('a page loaded with no bootstrap shows the refusal, names it, and tells the app nothing', async ({

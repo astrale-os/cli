@@ -1,3 +1,4 @@
+import type { LiveReader } from '@shared/contracts/live'
 import type { DomainSummary } from '@shared/contracts/project'
 import type { EnvName } from '@shared/contracts/schema'
 import type { DomainSourceRef } from '@shared/contracts/source'
@@ -78,15 +79,30 @@ export function useLiveInstanceName(): string | undefined {
 }
 
 /**
- * Where the Domains on screen are read from: the Live instance while Live is on and one is
- * chosen, else the Project's code. Every read of a Domain's Schema and anatomy takes it.
+ * Whom Live reads the Project's instance as: the identity View as chose on it, else its root.
+ * Undefined until an instance is chosen. Every Live read takes it.
+ */
+export function useLiveReader(): LiveReader | undefined {
+  const instance = useLiveInstanceName()
+  const as = useProjectView((state) =>
+    state.viewer && state.viewer.instance === instance ? state.viewer.id : undefined,
+  )
+  return useMemo(
+    () => (instance === undefined ? undefined : as === undefined ? { instance } : { instance, as }),
+    [instance, as],
+  )
+}
+
+/**
+ * Where the Domains on screen are read from: the Live instance, as its reader, while Live is on
+ * and one is chosen, else the Project's code. Every read of a Domain's Schema and anatomy takes it.
  */
 export function useDomainSource(): DomainSourceRef {
-  const instance = useLiveInstanceName()
+  const reader = useLiveReader()
   const live = useProjectView((state) => state.mode === 'live')
   return useMemo(
-    () => (live && instance !== undefined ? liveSource(instance) : BUILD_SOURCE),
-    [instance, live],
+    () => (live && reader ? liveSource(reader.instance, reader.as) : BUILD_SOURCE),
+    [reader, live],
   )
 }
 

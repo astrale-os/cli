@@ -1,9 +1,10 @@
 /**
- * View as: whom Live is to view an instance as. The choice is kept, not applied yet: every read
- * stays the root's, as the menu says above it. At rest it lists only the user, as root, and whom
- * it was chosen as; typing searches the instance's Identities, every kind of them (people, groups,
- * Roles, service accounts…), with the identity finder of `@astrale-os/ui`, styled as the Shell's
- * identity browser and read as the instance's root (`./sources.ts`).
+ * View as: whom Live views an instance as. Once an identity is chosen, every Live read is that
+ * identity's own (`./sources.ts`, `server/instances/live.ts`): the instance decides what it sees.
+ * At rest it lists only the user, as root, and whom it views as; typing searches the instance's
+ * Identities, every kind of them (people, groups, Roles, service accounts…), with the identity
+ * finder of `@astrale-os/ui`, styled as the Shell's identity browser. The search itself is the
+ * root's: who to view as is found whoever Live views as now.
  */
 
 import {
@@ -18,6 +19,7 @@ import {
   type IdentityRow,
   useIdentityFinder,
 } from '@astrale-os/ui/identity-finder'
+import { rootReader } from '@shared/contracts/live'
 import { ChevronLeft, ChevronRight, Search, ShieldCheck, UsersRound, X } from 'lucide-react'
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from 'react'
 
@@ -52,9 +54,11 @@ export function ViewAs({
   root?: string
   onDone: () => void
 }) {
-  const viewer = useProjectView((state) => state.viewer)
+  const viewer = useProjectView((state) =>
+    state.viewer?.instance === instance ? state.viewer : undefined,
+  )
   const viewAs = useProjectView((state) => state.viewAs)
-  const source = useMemo(() => searched(liveSourcesOf(instance).identities), [instance])
+  const source = useMemo(() => searched(liveSourcesOf(rootReader(instance)).identities), [instance])
   const finder = useRef<IdentityFinderController | null>(null)
   return (
     <IdentityFinder
@@ -67,6 +71,7 @@ export function ViewAs({
         if (choice) {
           const controller = finder.current
           viewAs({
+            instance,
             id: choice.id,
             name: choice.name,
             class: choice.class,

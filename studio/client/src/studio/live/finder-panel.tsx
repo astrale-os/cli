@@ -1,10 +1,12 @@
 /**
  * The Finder of `@astrale-os/ui`, exploring an instance's data in Live: its Domains, their Classes,
  * the Nodes of the chosen ones, filtered by rules on their properties, one previewed beside them.
- * It reads through the Shell's Finder source over the instance, as its root (`./sources.ts`), and
+ * It reads through the Shell's Finder source over the instance, as Live's reader (`./sources.ts`), and
  * opens on the Domain Studio has open. Laid out as the UI package's node browser, explore only:
  * a row opens its preview instead of being chosen.
  */
+
+import type { LiveReader } from '@shared/contracts/live'
 
 import {
   Finder,
@@ -37,6 +39,7 @@ import {
   useFinder,
 } from '@astrale-os/ui/finder'
 import { formatFinderCount, formatFinderValue, initialsOf } from '@astrale-os/ui/finder'
+import { readerKey } from '@shared/contracts/live'
 import { ArrowDown, ArrowUp, Box, ChevronRight, ListFilter, Waypoints, X } from 'lucide-react'
 import {
   createContext,
@@ -50,12 +53,14 @@ import {
 import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useLiveReader } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
-import { useLiveInstance } from '../project/use-project'
+import { StateChip } from '../state-chip'
+import { NO_ACCESS } from '../states'
 import { type AroundNode, LiveGraphMode, showOnGraph } from './live-graph'
 import { type QueryMode, QueryModeProvider, QueryModeSlot, QueryModeSwitch } from './query-mode'
-import { liveSourcesOf } from './sources'
+import { isNoAccess, liveSourcesOf } from './sources'
 
 const noop = () => {}
 
@@ -76,7 +81,7 @@ function rememberedMode(): QueryMode {
  * Domain. The mode last chosen is kept.
  */
 export function LiveQuery({ domainId, origin }: { domainId: string; origin: string }) {
-  const { name } = useLiveInstance()
+  const reader = useLiveReader()
   const [mode, setMode] = useState<QueryMode>(rememberedMode)
   const choose = (next: QueryMode) => {
     setMode(next)
@@ -86,19 +91,19 @@ export function LiveQuery({ domainId, origin }: { domainId: string; origin: stri
       // kept for the page only
     }
   }
-  if (!name) return <Note>Choose an instance for Live.</Note>
+  if (!reader) return <Note>Choose an instance for Live.</Note>
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="live-query" data-mode={mode}>
       <QueryModeProvider value={<QueryModeSwitch mode={mode} onChoose={choose} />}>
         <div className="min-h-0 flex-1">
           {mode === 'graph' ? (
-            <LiveGraphMode domainId={domainId} origin={origin} instance={name} />
+            <LiveGraphMode domainId={domainId} origin={origin} reader={reader} />
           ) : (
             <LiveFinder
-              instance={name}
+              reader={reader}
               origin={origin}
               onShow={(node) => {
-                showOnGraph(domainId, name, node)
+                showOnGraph(domainId, reader, node)
                 choose('graph')
               }}
             />
@@ -113,20 +118,20 @@ export function LiveQuery({ domainId, origin }: { domainId: string; origin: stri
 const ShowContext = createContext<((node: AroundNode) => void) | undefined>(undefined)
 
 export function LiveFinder({
-  instance,
+  reader,
   origin,
   onShow,
 }: {
-  instance: string
+  reader: LiveReader
   origin?: string
   onShow?: (node: AroundNode) => void
 }) {
   return (
     <ShowContext.Provider value={onShow}>
       <Finder
-        // another instance is another graph: the Finder starts over on it
-        key={instance}
-        source={liveSourcesOf(instance).finder}
+        // another instance, or another identity on it, is another graph: the Finder starts over
+        key={readerKey(reader)}
+        source={liveSourcesOf(reader).finder}
         maximum={1}
         {...(origin ? { defaultPlace: { domain: origin } } : {})}
         onConfirm={noop}
@@ -198,7 +203,10 @@ function ListSkeleton({ rows = 5 }: { rows?: number }) {
   ))
 }
 
-/** What went wrong, said in place, with a way to read again. */
+/**
+ * What went wrong, said in place, with a way to read again; what the reader may not read, said as
+ * such.
+ */
 function Failure({
   retry,
   error,
@@ -209,6 +217,12 @@ function Failure({
   children: ReactNode
 }) {
   const reason = error instanceof Error ? error.message : undefined
+  if (isNoAccess(error))
+    return (
+      <div role="status" className="px-2 py-3">
+        <StateChip state={NO_ACCESS} className="text-label" data-reason={reason} />
+      </div>
+    )
   return (
     <div
       role="alert"
@@ -321,6 +335,7 @@ function PathSegment({ segment }: { segment: FinderPathSegment }) {
 // ── Domains and Classes ───────────────────────────────────────────────────────────────────────
 
 function DomainsColumn() {
+  const finder = useFinder()
   return (
     <FinderDomains
       aria-label="Domains"
@@ -328,7 +343,11 @@ function DomainsColumn() {
       className={column}
       loading={<ListSkeleton />}
       empty={<Note>No Domain you can read</Note>}
-      error={(retry) => <Failure retry={retry}>Couldn’t read the Domains</Failure>}
+      error={(retry) => (
+        <Failure retry={retry} error={finder.domains.error}>
+          Couldn’t read the Domains
+        </Failure>
+      )}
     >
       {(entry) => (
         <FinderOption
@@ -358,6 +377,7 @@ function DomainsColumn() {
 }
 
 function ClassesColumn() {
+  const finder = useFinder()
   return (
     <FinderClasses
       aria-label="Classes"
@@ -365,7 +385,11 @@ function ClassesColumn() {
       className={column}
       loading={<ListSkeleton rows={4} />}
       empty={<Note>No Class you can read</Note>}
-      error={(retry) => <Failure retry={retry}>Couldn’t read the Classes</Failure>}
+      error={(retry) => (
+        <Failure retry={retry} error={finder.classes.error}>
+          Couldn’t read the Classes
+        </Failure>
+      )}
     >
       {(item: FinderClass) => (
         <FinderOption className={option} title={item.description}>
@@ -472,7 +496,11 @@ function NodesTable() {
           </Failure>
         )}
         more={<TableSkeleton rows={2} />}
-        moreError={(retry) => <Failure retry={retry}>Couldn’t read more</Failure>}
+        moreError={(retry) => (
+          <Failure retry={retry} error={finder.table.moreError}>
+            Couldn’t read more
+          </Failure>
+        )}
         className="pb-1"
       >
         {(row) => <NodeRow row={row} />}

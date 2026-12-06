@@ -67,13 +67,16 @@ function measuredNode(
   node: SceneNode,
   held: ReadonlyMap<string, HeldByClass>,
   holder: string,
-  missing: ReadonlySet<string>,
+  { missing, denied }: Unread,
 ): SceneNode {
   if (node.kind !== 'class' && node.kind !== 'imported class' && node.kind !== 'kernel class')
     return node
   const { nodes, through } = held.get(node.id) ?? { nodes: 0, through: [] }
   const as = through.length > 0 ? `, as ${through.join(', ')}` : ''
   const { rules: _rules, tallies: _tallies, ...rest } = node
+  // what the reader may not read is not said to hold nothing
+  if (denied.has(node.id))
+    return { ...rest, counts: [], badges: [{ label: 'No access', tone: 'muted' }], absent: true }
   if (missing.has(node.id))
     return {
       ...rest,
@@ -112,15 +115,25 @@ function measuredNode(
   }
 }
 
+/**
+ * What went uncounted, by selection id: the Classes and relationships the holder does not declare
+ * (`missing`), and those the reader may not read (`denied`).
+ */
+export interface Unread {
+  readonly missing: ReadonlySet<string>
+  readonly denied: ReadonlySet<string>
+}
+
 /** How many Edges each relationship holds, by its selection id. */
 export type CountedRelations = ReadonlyMap<string, { readonly edges: number }>
 
 function measuredLink(
   link: SceneLink,
   relations: CountedRelations,
-  missing: ReadonlySet<string>,
+  { missing, denied }: Unread,
 ): SceneLink {
   if (link.kind !== 'relationship') return link
+  if (denied.has(link.id)) return { ...link, name: link.name ?? link.label, dashed: true }
   if (missing.has(link.id))
     return { ...link, name: link.name ?? link.label, dashed: true, tone: 'warning' }
   const relation = relations.get(link.id)
@@ -141,16 +154,15 @@ export function countedScene(
   key: string,
   /** who holds the Nodes, as the cards say it */
   holder: string,
-  /** the Classes and relationships `holder` does not declare, by selection id */
-  missing: ReadonlySet<string>,
+  unread: Unread,
 ): Scene {
   const structure = projectStructure(bundle, {})
   const held = heldBy(bundle, tally, new Set(structure.nodes.map((node) => node.id)))
   return {
     ...structure,
     key: `measure:${key}:${structure.key}`,
-    nodes: structure.nodes.map((node) => measuredNode(node, held, holder, missing)),
-    links: structure.links.map((link) => measuredLink(link, relations, missing)),
+    nodes: structure.nodes.map((node) => measuredNode(node, held, holder, unread)),
+    links: structure.links.map((link) => measuredLink(link, relations, unread)),
     folded: [],
   }
 }
