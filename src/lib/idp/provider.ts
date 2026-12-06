@@ -4,7 +4,15 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 
 import { AstraleError, IdpNotFoundError } from '../../errors'
-import { atomicWrite, IDPS_PATH, IDP_SESSIONS_DIR, paths } from '../../state/index'
+import {
+  atomicWrite,
+  IDPS_PATH,
+  IDP_SESSIONS_DIR,
+  mergeProfiles,
+  paths,
+  profileFromClaims,
+  type IdentityProfile,
+} from '../../state/index'
 import { credentialLifetimeCovers } from '../credential-lifetime'
 import { log } from '../terminal/log'
 import { validateName, validateUrl } from '../validation'
@@ -538,6 +546,19 @@ export function normalizeTokenResponse(token: TokenResponse): TokenResponse {
   }
 }
 
+/**
+ * The account profile one token response asserts: WorkOS's user profile first, then the claims of
+ * the ID token, then those of the access token. The response comes straight from the token
+ * endpoint over TLS, which vouches for it as it does for the tokens.
+ */
+export function signInProfile(token: TokenResponse): IdentityProfile | undefined {
+  return mergeProfiles(
+    profileFromClaims(token.user),
+    profileFromClaims(decodeTokenClaims(token.id_token)),
+    profileFromClaims(decodeTokenClaims(token.access_token)),
+  )
+}
+
 export function identityNameFromClaims(claims: JWTPayload | undefined, fallback: string): string {
   const preferred = [claims?.email, claims?.preferred_username, claims?.sub, fallback].find(
     (v) => typeof v === 'string' && v.length > 0,
@@ -698,11 +719,17 @@ export function resolveClientSecret(idp: IdpConfig, overrideEnv?: string): strin
   return secret
 }
 
+/** A refreshed and saved session, with the account profile its IdP asserted in the same answer. */
+export type RefreshedSession = {
+  readonly session: IdpSession
+  readonly profile?: IdentityProfile
+}
+
 export async function refreshSession(
   identityName: string,
   session: IdpSession,
   opts: { readonly audience?: string; readonly organizationId?: string } = {},
-): Promise<IdpSession> {
+): Promise<RefreshedSession> {
   if (!session.refresh_token) throw new IdpSessionNoRefreshTokenError(identityName)
   const idp = await readIdpConfig(session.idp)
   const clientId = requireClientId(idp, session.clientId)
@@ -753,7 +780,7 @@ export async function refreshSession(
       Array.isArray(actual) ? actual.join(', ') : (actual as string | undefined),
     )
   }
-  return next
+  return { session: next, profile: signInProfile(token) }
 }
 
 type WorkosApplication = {

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import {
   IDENTITY_STORE_VERSION,
   IdentityStateError,
+  profileFromClaims,
   readIdentityStore,
   updateIdentityStore,
   type IdentityStore,
@@ -138,5 +139,81 @@ describe('identity state', () => {
     expect(store.default).toBe('alice')
     expect(Object.keys(store.identities.bob.registrations ?? {})).toHaveLength(8)
     await expect(readFile(`${path}.lock`, 'utf-8')).rejects.toThrow()
+  })
+
+  /** @evidence TEST-CLI-STATE-IDENTITY-PROFILE */
+  test('keeps an IdP profile in the V1 claims slot and reads one from the token claims a released login kept', async () => {
+    const createdAt = '2025-01-01T00:00:00.000Z'
+    const robot = { subject: 'robot', createdAt, source: 'key', mode: 'local' }
+    const alice = {
+      subject: 'user_123',
+      createdAt,
+      source: 'idp',
+      mode: 'remote',
+      idp: 'workos',
+      issuer: 'https://idp.example.com',
+    }
+    // A released `auth login` recorded the claims of its access token, profile and session alike.
+    const released = JSON.stringify({
+      version: IDENTITY_STORE_VERSION,
+      default: 'alice',
+      identities: {
+        alice: {
+          ...alice,
+          claims: {
+            iss: alice.issuer,
+            sub: alice.subject,
+            sid: 'session-1',
+            org_id: 'org_1',
+            exp: 1_893_456_000,
+            email: 'alice@example.com',
+            first_name: 'Alice',
+            last_name: 'Example',
+          },
+        },
+        robot,
+      },
+    })
+    await writeFile(path, released)
+
+    const store = await readIdentityStore({ path })
+    expect(store.identities).toEqual({
+      alice: { ...alice, profile: { email: 'alice@example.com', name: 'Alice Example' } },
+      robot,
+    } as IdentityStore['identities'])
+    expect(await readFile(path, 'utf-8')).toBe(released)
+
+    await updateIdentityStore(
+      (current) => ({ next: { ...current, default: 'robot' }, value: undefined }),
+      { path },
+    )
+    // Released CLIs refuse any entry member they do not know, but admit and rewrite every `claims`
+    // record: the profile lives there, under its OIDC claim names, and nothing else does.
+    expect(JSON.parse(await readFile(path, 'utf-8'))).toEqual({
+      version: IDENTITY_STORE_VERSION,
+      default: 'robot',
+      identities: {
+        alice: { ...alice, claims: { email: 'alice@example.com', name: 'Alice Example' } },
+        robot,
+      },
+    })
+  })
+
+  test('reads a profile from OIDC and WorkOS claims, and nothing from blank or foreign values', () => {
+    expect(profileFromClaims({ email: ' a@example.com ', name: 'Ada Lovelace' })).toEqual({
+      email: 'a@example.com',
+      name: 'Ada Lovelace',
+    })
+    expect(profileFromClaims({ given_name: 'Ada', family_name: 'Lovelace' })).toEqual({
+      name: 'Ada Lovelace',
+    })
+    expect(profileFromClaims({ object: 'user', first_name: 'Ada', last_name: null })).toEqual({
+      name: 'Ada',
+    })
+    for (const claims of [undefined, null, 'a@example.com', {}, { email: ' ', name: 42 }]) {
+      expect(profileFromClaims(claims)).toBeUndefined()
+    }
+    // An inherited member is not a claim.
+    expect(profileFromClaims(Object.create({ email: 'a@example.com' }))).toBeUndefined()
   })
 })

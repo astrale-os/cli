@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { tokenEndpoint, unsignedJwt, writeIdp } from '../../lib/__tests__/idp.fixture'
-import { runCli } from './fixtures/process'
+import { cliRuns, runCli } from './fixtures/process'
 
 let tmp: string
 const runAuthLogin = (...args: string[]) =>
@@ -137,4 +137,35 @@ describe('auth login command', () => {
       await server.stop()
     }
   })
+
+  test(
+    'records the account its IdP asserts at sign-in, keeping what a later sign-in omits',
+    async () => {
+      const server = tokenEndpoint({
+        mint: () => token(),
+        user: { object: 'user', id: 'user_123', email: 'alice@example.com', first_name: 'Alice' },
+      })
+      const recorded = async () =>
+        JSON.parse(await readFile(join(tmp, 'identities.json'), 'utf8')).identities.alice
+      try {
+        await writeIdp(tmp, server.url, CLIENT)
+        const login = await runAuthLogin(...LOGIN)
+        expect(login.exitCode).toBe(0)
+        expect(JSON.parse(login.stdout).profile).toEqual({
+          email: 'alice@example.com',
+          name: 'Alice',
+        })
+        expect((await recorded()).claims).toEqual({ email: 'alice@example.com', name: 'Alice' })
+        // The profile is account metadata: the IdP configuration never holds it.
+        expect(await readFile(join(tmp, 'idps', 'index.json'), 'utf8')).not.toContain('alice@')
+
+        server.user({ object: 'user', id: 'user_123', email: 'alice@new.example.com' })
+        expect((await runAuthLogin(...LOGIN)).exitCode).toBe(0)
+        expect((await recorded()).claims).toEqual({ email: 'alice@new.example.com', name: 'Alice' })
+      } finally {
+        await server.stop()
+      }
+    },
+    cliRuns(2),
+  )
 })

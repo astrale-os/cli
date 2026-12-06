@@ -101,6 +101,16 @@ export interface Registration {
   readonly registeredAt: string
 }
 
+/**
+ * What the IdP asserts about the account behind an IdP identity: its email address and the name of
+ * the person who holds it. A key identity has none, and a member the IdP did not assert is absent.
+ * V1 keeps it as the entry's `claims`, the open record every released CLI admits and rewrites.
+ */
+export interface IdentityProfile {
+  readonly email?: string
+  readonly name?: string
+}
+
 export interface Identity {
   readonly subject: string
   readonly createdAt: string
@@ -110,7 +120,7 @@ export interface Identity {
   readonly idp?: string
   readonly issuer?: string
   readonly audience?: string
-  readonly claims?: Readonly<Record<string, unknown>>
+  readonly profile?: IdentityProfile
   readonly registrations?: Readonly<Record<string, Registration>>
 }
 
@@ -135,6 +145,17 @@ interface IdentityUpdate<Value> {
 
 /** Decode missing or V1 identity state without writing it; refuse unversioned and unsupported files. */
 export function readIdentityStore(options?: IdentityStoreOptions): Promise<IdentityStore>
+
+/**
+ * The profile one set of IdP claims asserts: OIDC `email` and `name` (or `given_name` and
+ * `family_name`), or WorkOS `first_name` and `last_name`. Blank values assert nothing.
+ */
+export function profileFromClaims(claims: unknown): IdentityProfile | undefined
+
+/** Each member from the first of `profiles` that asserts it. */
+export function mergeProfiles(
+  ...profiles: readonly (IdentityProfile | undefined)[]
+): IdentityProfile | undefined
 
 /** Reread and commit one identity transition under the file's cross-process lock. */
 export function updateIdentityStore<Value>(

@@ -7,12 +7,13 @@ import type { RootIdentityRecipient, RootIdentityTransfer } from '../../admin/in
 import type {
   Identity,
   IdentityMode,
+  IdentityProfile,
   IdentityStore,
   IdentityStoreOptions,
   Registration,
 } from '../../state/.spec/api.js'
 
-export type { Identity, IdentityStore } from '../../state/.spec/api.js'
+export type { Identity, IdentityProfile, IdentityStore } from '../../state/.spec/api.js'
 
 /** Filesystem coordinates used only by explicit identity transfer operations. */
 interface IdentityFileOptions {
@@ -93,6 +94,7 @@ export function setDefault(name: string): Promise<void>
 export function getDefault(): Promise<Identity & { readonly name: string }>
 export function getIdentity(name: string): Promise<Identity>
 
+/** Record a sign-in as the IdP identity `name`, with the profile that sign-in asserted. */
 export function upsertIdpIdentity(
   name: string,
   options: {
@@ -100,10 +102,20 @@ export function upsertIdpIdentity(
     readonly idp: string
     readonly issuer: string
     readonly audience?: string
-    readonly claims?: Readonly<Record<string, unknown>>
+    readonly profile?: IdentityProfile
     readonly use?: boolean
   },
 ): Promise<Identity>
+
+/**
+ * Fold the profile an IdP asserted at a session refresh into the identity `name` while it still
+ * holds that account; unasserted members keep their value, and an unchanged profile writes nothing.
+ */
+export function refreshIdentityProfile(
+  name: string,
+  account: { readonly issuer: string; readonly subject: string },
+  asserted: IdentityProfile,
+): Promise<void>
 
 export function setRegistration(
   name: string,
