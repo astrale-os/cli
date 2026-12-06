@@ -1,6 +1,6 @@
 ---
 name: astrale-services
-description: Deploy and manage Cloudflare-backed Services on Astrale's Admin instance, including generic Workers, APIs, scheduled jobs, and hosted Domain releases. Use for scaffolding, immutable deployments, promotion, secrets, schedules, logs, ownership, retirement, and deletion.
+description: Deploy and manage Cloudflare-backed Services on Astrale's Admin instance, including generic Workers, APIs, infrastructure crons, and hosted Domain releases. Use for scaffolding, immutable deployments, promotion, secrets, Service crons, logs, ownership, retirement, and deletion. A Domain's own scheduled job is `onSchedule` in the Domain (astrale-domain), not a Service.
 ---
 
 # Astrale Services
@@ -15,8 +15,9 @@ The installed `services.astrale.ai` Domain on the Admin instance:
 
 | Task | Reference |
 | --- | --- |
+| A Domain's own job at fixed times | None: `trigger: onSchedule(...)` in the Domain ([astrale-domain workflows](../astrale-domain/references/workflows.md#on-a-schedule)); no Worker or cron |
 | Generic Worker, API or cron (no Domain Schema, no installation) | [workflows.md](references/workflows.md) |
-| Background job calling an installed Domain as a dedicated account | [service-account-cron.md](references/service-account-cron.md) |
+| Background job that must call an installed Domain as a separate account with its own Roles | [service-account-cron.md](references/service-account-cron.md) |
 | Existing code or requirements → a callable Domain release, installed only on requested consumers | [deployer-agent.md](references/deployer-agent.md) |
 | Operate a Service: promote or roll back, secrets, crons, logs, transfer, retire or delete | [workflows.md](references/workflows.md) |
 | Ownership, wire payloads, results | [schema.md](references/schema.md) |

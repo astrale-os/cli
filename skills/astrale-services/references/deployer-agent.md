@@ -1,7 +1,9 @@
 # Deploying a callable Domain through Services
 
 For code or requirements that become a hosted Domain with callable Functions. A plain API or
-background job: [workflows.md](workflows.md).
+infrastructure job: [workflows.md](workflows.md). A job the Domain runs at fixed times is its own
+`trigger: onSchedule(...)`, and the Domain's Service runs no cron
+([astrale-domain workflows](../../astrale-domain/references/workflows.md#on-a-schedule)).
 
 1. Inspect the source, identify the Function contracts and run the project's tests. Author the
    Domain with its pinned SDK and configuration (`astrale-domain` skill).
@@ -22,7 +24,7 @@ background job: [workflows.md](workflows.md).
 5. Confirm the exact installed release, then invoke the requested Functions through each consumer
    under its intended application identity, with representative inputs. Infrastructure readiness
    and Root access prove nothing about consumer Policy behavior.
-6. Exercise secrets, schedules or cleanup only when requested ([workflows.md](workflows.md),
+6. Exercise secrets or cleanup only when requested ([workflows.md](workflows.md),
    [schema.md](schema.md)).
 
 ## Upgrade and rollback
@@ -30,7 +32,7 @@ background job: [workflows.md](workflows.md).
 - Releases A and B have separate immutable URLs. A consumer pinned to A stays on A until it is
   explicitly installed to B, even when B is current on the Service. Test each requested consumer's
   own pin.
-- Roll back Service traffic or crons: promote an older active deployment. Roll back a consumer:
+- Roll back Service traffic: promote an older active deployment. Roll back a consumer:
   install the chosen prior release on it, with issuer consent when required. Compatible code never
   replaces an old deployment in place.
 - A failed deployment or an ambiguous reply: inspect its exact coordinates and recover within
