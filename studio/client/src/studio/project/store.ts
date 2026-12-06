@@ -1,7 +1,7 @@
 /**
  * What the Project level remembers: Build or Live, the instance each Project is read Live on, whom
- * Live is to be viewed as (chosen, not applied yet: Live reads as the root), whether the Projects
- * home is open, and what the Publish dialog was opened for.
+ * Live views it as (for this page alone: never kept), whether the Projects home is open, and what
+ * the Publish dialog was opened for.
  */
 
 import { create } from 'zustand'
@@ -9,8 +9,10 @@ import { persist } from 'zustand/middleware'
 
 export type Mode = 'build' | 'live'
 
-/** An Identity of the instance Live is viewed as, as the identity finder chose it. */
+/** An Identity Live views an instance as, as the identity finder chose it. */
 export interface Viewer {
+  /** the instance it is an Identity of: Live views no other instance as it */
+  instance: string
   id: string
   name: string
   /** its concrete Class */
@@ -23,7 +25,7 @@ interface ProjectView {
   mode: Mode
   /** the instance each Project is read Live on, by the Project's folder */
   instances: Record<string, string>
-  /** whom Live is to be viewed as; reads stay the root's until viewing as someone is applied */
+  /** whom Live views its instance as; none is its root */
   viewer?: Viewer
   /** the Projects home is on screen */
   home: boolean

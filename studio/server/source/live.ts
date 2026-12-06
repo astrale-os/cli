@@ -1,7 +1,8 @@
 /**
- * Live: a Domain as one instance runs it, read as the instance's root. Its Schema is the one the
- * instance serves for the installed Domain, decoded and projected as a Publication's is; nothing
- * is read from the Project's code but the Domain's origin, which names it on the instance.
+ * Live: a Domain as one instance runs it, read as one reader: the instance's root, or an identity
+ * the root views it as (`LiveReader`). Its Schema is the one the instance serves for the installed
+ * Domain, decoded and projected as a Publication's is; nothing is read from the Project's code but
+ * the Domain's origin, which names it on the instance.
  *
  * What its release binds, serves and asks (`release`) is what the instance recorded when it
  * installed it; its HTTP routes are read from the `release.json` of the deployment a release pin
@@ -12,9 +13,11 @@
  * `behavior`. Without them, a Live bundle holds the installed Schema and its release facts alone,
  * and says so (`facts`).
  *
- * A projection is kept by instance, origin and Schema revision; what is installed is read again
- * at most every few seconds, so a deployment shows on the next read after it.
+ * A projection is kept by instance, origin and Schema revision, whoever read it: a Schema revision
+ * names one Schema. What is installed is read again at most every few seconds, so a deployment
+ * shows on the next read after it.
  */
+import type { LiveReader } from '../../shared/contracts/live'
 import type { ReleaseFacts } from '../../shared/contracts/release'
 import type {
   DomainAnatomy,
@@ -52,15 +55,15 @@ import { readRelease, releaseFactsOf } from './release'
  * answer now.
  */
 export interface BehaviorReads {
-  read(instance: string, origin: string, revision: string): Promise<ServedFacts>
+  read(reader: LiveReader, origin: string, revision: string): Promise<ServedFacts>
 }
 
 export const NO_BEHAVIOR_READS: BehaviorReads = { read: async () => NO_FACTS }
 
 /** What Live reads an instance through: the instance's answers, and the SDK that decodes them. */
 export interface LiveReads {
-  installed(instance: string): Promise<InstanceAnswer<InstalledRevision[]>>
-  schema(instance: string, origin: string): Promise<InstanceAnswer<InstalledSchemaDocument>>
+  installed(reader: LiveReader): Promise<InstanceAnswer<InstalledRevision[]>>
+  schema(reader: LiveReader, origin: string): Promise<InstanceAnswer<InstalledSchemaDocument>>
   /** the release a deployment serves, admitted only under `releaseDigest` (`readRelease`) */
   release: (place: { url: string; releaseDigest: string }) => ReturnType<typeof readRelease>
   versions: () => VersionsContext
@@ -80,15 +83,16 @@ const EMPTY_OVERLAY: SchemaOverlay = {
   sourceSpans: {},
 }
 
-/** Live reads of `instance`, every read through `reads`. */
-export function createLiveSource(instance: string, reads: LiveReads): DomainSource {
-  const ref = liveSource(instance)
+/** Live reads of an instance as `reader`, every read through `reads`. */
+export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSource {
+  const { instance } = reader
+  const ref = liveSource(instance, reader.as)
   const kept = new Map<string, StudioSchemaBundle>()
   let installed: { at: number; answer: Promise<InstanceAnswer<InstalledRevision[]>> } | undefined
 
   const installedNow = (fresh: boolean) => {
     if (!installed || fresh || reads.now() - installed.at > INSTALLED_MS)
-      installed = { at: reads.now(), answer: reads.installed(instance) }
+      installed = { at: reads.now(), answer: reads.installed(reader) }
     return installed.answer
   }
 
@@ -169,7 +173,7 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
     const held = listed === undefined || fresh ? undefined : kept.get(key(listed.revision))
     if (held) return held
 
-    const served = await reads.schema(instance, origin)
+    const served = await reads.schema(reader, origin)
     if (!served.ok) {
       const reason = /not found/i.test(served.message) ? 'not-installed' : served.reason
       return failed(target, reason, served.message, origin)
@@ -197,7 +201,7 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
       target.kind === 'kernel'
         ? [NO_FACTS, undefined]
         : await Promise.all([
-            reads.behavior.read(instance, origin, revision),
+            reads.behavior.read(reader, origin, revision),
             releaseOf(origin, served.value, listed),
           ])
     const release = released?.facts
@@ -256,7 +260,7 @@ export function createLiveSource(instance: string, reads: LiveReads): DomainSour
   }
 }
 
-/** The instance's own reads, as the Studio's root lease makes them. */
+/** The instance's own reads, as the reader's lease makes them. */
 export function instanceReads(versions: () => VersionsContext): LiveReads {
   return {
     installed: installedOn,
@@ -264,9 +268,9 @@ export function instanceReads(versions: () => VersionsContext): LiveReads {
     release: (place) => readRelease(versions().deployment, place),
     versions,
     behavior: {
-      read: async (instance, origin, revision) => {
+      read: async (reader, origin, revision) => {
         const through = extensionReads(versions().deployment)
-        const answer = await installedFactsOf(instance, origin, revision, through)
+        const answer = await installedFactsOf(reader, origin, revision, through)
         return answer.ok ? answer.value : { facts: null, retry: true }
       },
     },

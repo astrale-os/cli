@@ -1,18 +1,39 @@
-/**
- * Live acts as an instance's root only once that root is proven, opens no session otherwise, and
- * through the session it holds only reads: the graph's mutations are never reached.
- */
 import { afterEach, expect, mock, test } from 'bun:test'
 
+/**
+ * Live acts as an instance's root only once that root is proven, opens no session otherwise, and
+ * through the session it holds only reads: the graph's mutations are never reached. An identity the
+ * root views the instance as reads through a session of its own, with credentials the proven root
+ * mints as that identity, and closes at once when released.
+ */
+import type { SessionAuth } from '../../../src/lib/client-session'
 import type { RootAccess } from '../../shared/contracts/project'
+import type { EphemeralSession } from './live-session'
 
 let root: RootAccess = { status: 'none' }
 /** Each session opened, as whom; and what the session's graph was asked. */
 let sessions: { instance: string; as: string }[] = []
+let intents: unknown[] = []
 let queried: unknown[] = []
 let mutated = 0
 let closed = 0
 let refuseSession: string | undefined
+/** What the root was asked to mint, and how it answers. */
+let minted: { identity: string; ttlSeconds: number }[] = []
+let mint: (identity: string) => Promise<string> = async (identity) => token(identity)
+/** Each viewer's session, the credentials it presented, and how its reads answer. */
+let viewers: { url: string; presented: string[]; closed: boolean }[] = []
+let answer: () => unknown = () => ({ count: 2, more: false })
+
+/** A compact credential as `sub`, as the Kernel's impersonation answers one (unsigned here). */
+function token(sub: string, seconds = 120): string {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const exp = Math.floor(Date.now() / 1000) + seconds
+  return `${part({ alg: 'ES256', typ: 'JWT' })}.${part({ sub, exp, iss: 'https://test' })}.c2ln`
+}
+
+const subjectOf = (credential: string) =>
+  JSON.parse(Buffer.from(credential.split('.')[1]!, 'base64url').toString()).sub as string
 
 mock.module('./root', () => ({
   currentRootOf: async () => root,
@@ -33,8 +54,10 @@ mock.module('../../../src/connection', () => ({
   withClientSession: async (
     options: { instance: string; as: string },
     run: (context: unknown) => Promise<void>,
+    intent: unknown,
   ) => {
     sessions.push(options)
+    intents.push(intent)
     if (refuseSession) throw new Error(refuseSession)
     await run({
       target: { url: `https://${options.instance}.example.test` },
@@ -48,21 +71,60 @@ mock.module('../../../src/connection', () => ({
           mutated += 1
         },
       },
-      auth: { token: 'not for Live' },
+      auth: {
+        token: 'not for Live',
+        impersonate: async (input: { identity: string; ttlSeconds: number }) => {
+          minted.push(input)
+          return mint(input.identity)
+        },
+      },
     })
     closed += 1
   },
 }))
+// a viewer's session, held in memory: what it presents, and what it is answered
+const real = await import('./live-session')
+const open = (target: { url: string }, auth: SessionAuth): EphemeralSession => {
+  const viewer = { url: target.url, presented: [] as string[], closed: false }
+  viewers.push(viewer)
+  return {
+    schema: {} as EphemeralSession['schema'],
+    call: (async (
+      call: Parameters<SessionAuth['resolve']>[0],
+      request?: { signal?: AbortSignal },
+    ) => {
+      const signal = request?.signal ?? new AbortController().signal
+      const presented = (await auth.resolve(call, signal)) as { credential: string }
+      viewer.presented.push(presented.credential)
+      return answer()
+    }) as unknown as EphemeralSession['call'],
+    close: () => {
+      viewer.closed = true
+    },
+  }
+}
+// the module is replaced in place: keep the adapter itself, before it is
+const { impersonatedSession } = real
+mock.module('./live-session', () => ({
+  ...real,
+  impersonatedSession: (...[target, mintAs]: Parameters<typeof impersonatedSession>) =>
+    impersonatedSession(target, mintAs, open),
+}))
 
-const { liveQuery, liveRead } = await import('./live')
+const { liveQuery, liveRead, releaseReader } = await import('./live')
 
 afterEach(() => {
   root = { status: 'none' }
   sessions = []
+  intents = []
   queried = []
   mutated = 0
   closed = 0
   refuseSession = undefined
+  minted = []
+  mint = async (identity) => token(identity)
+  viewers = []
+  answer = () => ({ count: 2, more: false })
 })
 
 const signal = new AbortController().signal
@@ -73,7 +135,7 @@ const count = {
 } as const
 
 test('no root, or a root not proven: every read is refused, and no session is opened', async () => {
-  expect(await liveRead('alpha', [count, count], signal)).toEqual([
+  expect(await liveRead({ instance: 'alpha' }, [count, count], signal)).toEqual([
     { ok: false, error: 'You hold no root identity on this instance.' },
     { ok: false, error: 'You hold no root identity on this instance.' },
   ])
@@ -82,12 +144,12 @@ test('no root, or a root not proven: every read is refused, and no session is op
     identity: 'test-root',
     reason: 'The instance no longer publishes this root key.',
   }
-  expect(await liveRead('alpha', [count], signal)).toEqual([
+  expect(await liveRead({ instance: 'alpha' }, [count], signal)).toEqual([
     { ok: false, error: 'The instance no longer publishes this root key.' },
   ])
   expect(
     await liveQuery({
-      instance: 'alpha',
+      reader: { instance: 'alpha' },
       root: '/nowhere',
       schema: '/nowhere/schema/index.ts',
       origin: 'test.example',
@@ -107,7 +169,7 @@ test('no root, or a root not proven: every read is refused, and no session is op
 test('a proven root reads as itself, through Queries only', async () => {
   root = { status: 'proven', identity: 'test-root' }
   const answers = await liveRead(
-    'beta',
+    { instance: 'beta' },
     [
       // what is not a Class name is dropped, and a count reads no further than its bound
       {
@@ -132,20 +194,20 @@ test('a proven root reads as itself, through Queries only', async () => {
   ])
   expect(mutated).toBe(0)
   // the session is kept for the next read
-  await liveRead('beta', [count], signal)
+  await liveRead({ instance: 'beta' }, [count], signal)
   expect(sessions).toHaveLength(1)
 })
 
 test('a root that stops being proven closes its session', async () => {
   root = { status: 'proven', identity: 'test-root' }
-  await liveRead('gamma', [count], signal)
+  await liveRead({ instance: 'gamma' }, [count], signal)
   expect(closed).toBe(0)
   root = {
     status: 'unproven',
     identity: 'test-root',
     reason: 'The instance no longer publishes this root key.',
   }
-  expect(await liveRead('gamma', [count], signal)).toEqual([
+  expect(await liveRead({ instance: 'gamma' }, [count], signal)).toEqual([
     { ok: false, error: 'The instance no longer publishes this root key.' },
   ])
   await Bun.sleep(0)
@@ -155,7 +217,99 @@ test('a root that stops being proven closes its session', async () => {
 test('a session the instance refuses refuses the reads with its reason', async () => {
   root = { status: 'proven', identity: 'test-root' }
   refuseSession = 'The credential exchange was refused.'
-  expect(await liveRead('delta', [count], signal)).toEqual([
+  expect(await liveRead({ instance: 'delta' }, [count], signal)).toEqual([
     { ok: false, error: 'The credential exchange was refused.' },
   ])
+})
+
+test('a viewer reads as itself, through its own session, with credentials the proven root mints', async () => {
+  root = { status: 'proven', identity: 'test-root' }
+  const reader = { instance: 'epsilon', as: 'ada' }
+  expect(await liveRead(reader, [count], signal)).toEqual([
+    { ok: true, value: { value: 2, more: false } },
+  ])
+  // the root's session mints, its carrier outliving every credential it mints, and reads nothing
+  expect(sessions).toEqual([{ instance: 'epsilon', as: 'test-root' }])
+  expect(intents).toEqual([{ principal: 'caller', nestedTtlSeconds: 120 }])
+  expect(queried).toEqual([])
+  expect(minted).toEqual([{ identity: 'ada', ttlSeconds: 120 }])
+  // the viewer's session reaches the root's Kernel, presenting the identity's own credential
+  expect(viewers).toHaveLength(1)
+  expect(viewers[0]!.url).toBe('https://epsilon.example.test')
+  expect(viewers[0]!.presented.map(subjectOf)).toEqual(['ada'])
+  // a credential that still covers a delegation serves the next read: no other is minted
+  await liveRead(reader, [count, count], signal)
+  expect(minted).toHaveLength(1)
+  expect(viewers).toHaveLength(1)
+  expect(viewers[0]!.presented.map(subjectOf)).toEqual(['ada', 'ada', 'ada'])
+})
+
+test('a viewer’s session is narrowed to reads, as the root’s is', async () => {
+  root = { status: 'proven', identity: 'test-root' }
+  expect(
+    await liveRead(
+      { instance: 'zeta', as: 'ada' },
+      [{ source: 'graph', method: 'mutate', input: {} }],
+      signal,
+    ),
+  ).toEqual([{ ok: false, error: 'No read mutate.' }])
+  // nothing was minted for a read that is no read
+  expect(minted).toEqual([])
+})
+
+test('what the instance denies the viewer is answered as no access', async () => {
+  root = { status: 'proven', identity: 'test-root' }
+  answer = () => {
+    throw Object.assign(new Error('Access denied.'), { code: 2004 })
+  }
+  expect(await liveRead({ instance: 'eta', as: 'ada' }, [count], signal)).toEqual([
+    { ok: false, error: 'Access denied.', denied: true },
+  ])
+})
+
+test('a credential the root may not mint is refused as View as, never as the viewer’s access', async () => {
+  root = { status: 'proven', identity: 'test-root' }
+  mint = async () => {
+    throw Object.assign(new Error('Access denied.'), { code: 2004 })
+  }
+  const [answered] = await liveRead({ instance: 'theta', as: 'ada' }, [count], signal)
+  expect(answered).toMatchObject({ ok: false })
+  expect(answered).not.toHaveProperty('denied')
+  expect((answered as { error: string }).error).toContain('The instance refused to view it as ada')
+})
+
+test('a credential that names another identity is refused', async () => {
+  root = { status: 'proven', identity: 'test-root' }
+  mint = async () => token('someone-else')
+  const [answered] = await liveRead({ instance: 'iota', as: 'ada' }, [count], signal)
+  expect(answered).toMatchObject({ ok: false })
+  expect((answered as { error: string }).error).toContain('names another identity')
+  expect(viewers[0]?.presented ?? []).toEqual([])
+})
+
+test('releasing a viewer closes its session at once, and leaves the root’s', async () => {
+  root = { status: 'proven', identity: 'test-root' }
+  await liveRead({ instance: 'kappa', as: 'ada' }, [count], signal)
+  await liveRead({ instance: 'kappa' }, [count], signal)
+  releaseReader({ instance: 'kappa', as: 'ada' })
+  await Bun.sleep(0)
+  expect(viewers[0]!.closed).toBe(true)
+  expect(closed).toBe(0)
+  // viewed as again, it starts over: a new session, and a new credential
+  await liveRead({ instance: 'kappa', as: 'ada' }, [count], signal)
+  expect(viewers).toHaveLength(2)
+  expect(minted).toHaveLength(2)
+})
+
+test('a root no longer proven closes its viewers and mints nothing more', async () => {
+  root = { status: 'proven', identity: 'test-root' }
+  await liveRead({ instance: 'lambda', as: 'ada' }, [count], signal)
+  root = { status: 'none' }
+  expect(await liveRead({ instance: 'lambda', as: 'ada' }, [count], signal)).toEqual([
+    { ok: false, error: 'You hold no root identity on this instance.' },
+  ])
+  await Bun.sleep(0)
+  expect(viewers[0]!.closed).toBe(true)
+  expect(closed).toBe(1)
+  expect(minted).toHaveLength(1)
 })

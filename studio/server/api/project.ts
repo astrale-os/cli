@@ -6,12 +6,13 @@ import { dependencyState } from '../domain/dependencies'
 import { allDomains } from '../domain/registry'
 import { listInstances, setActiveInstance } from '../instances/active'
 import { listInstanceDomains } from '../instances/domains'
-import { liveRead } from '../instances/live'
-import { liveInstanceOf } from '../instances/name'
+import { liveRead, releaseReader } from '../instances/live'
+import { liveReaderOf } from '../instances/name'
 import { introspectionStatus, invalidate, rebuildAndAnnounce } from '../introspect/cache'
 import { invalidateKernel } from '../introspect/kernel'
 import { asString } from '../json'
 import { operandProblem } from '../process'
+import { forgetSource } from '../source'
 import { readProjectUiState, updateProjectUiState } from '../state/project-ui'
 import { storedSettings, updateStudioSettings } from '../state/settings'
 import { buildCatalog } from '../workspace/catalog'
@@ -220,11 +221,21 @@ export async function handleProjectRoute(
   }
   if (path === '/api/live/read' && req.method === 'POST') {
     const body = await readJsonRecord(req)
-    const name = liveInstanceOf(body.instance)
-    if (typeof name !== 'string') return badRequest(name.problem)
+    const reader = liveReaderOf(body.instance, body.as)
+    if ('problem' in reader) return badRequest(reader.problem)
     const calls = liveCallsOf(body.calls)
     if ('problem' in calls) return badRequest(calls.problem)
-    return json(await liveRead(name, calls, req.signal))
+    return json(await liveRead(reader, calls, req.signal))
+  }
+  // View as cleared, or its instance left: the identity's session and credential go at once
+  if (path === '/api/live/release' && req.method === 'POST') {
+    const body = await readJsonRecord(req)
+    const reader = liveReaderOf(body.instance, body.as)
+    if ('problem' in reader) return badRequest(reader.problem)
+    if (reader.as === undefined) return badRequest('the identity viewed as is missing')
+    releaseReader(reader)
+    forgetSource(reader)
+    return json({ ok: true })
   }
   if (path === '/api/instances/use' && req.method === 'POST') {
     const body = await readJsonRecord(req)

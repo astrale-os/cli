@@ -1,7 +1,7 @@
 /**
- * A Domain's own Query, run on an instance as its root: the Query module the Domain writes, read
+ * A Domain's own Query, run on an instance as one reader: the Query module the Domain writes, read
  * through the SDK the Domain installs (`runQuery`), every document it sends going to the
- * instance's graph under the root's session. What it read is kept as it went, and drawn as a
+ * instance's graph under the reader's session. What it read is kept as it went, and drawn as a
  * graph: each Node an answer names, each Edge a step of the Query followed between two of them.
  *
  * The Query is the Domain's code: its filters, order and bounds are its own, unlike the
@@ -257,7 +257,7 @@ export interface GraphClient {
  * The session's graph narrowed to reading: a Query of `astrale.query/7` (exactly one of list,
  * exists or count, which the Kernel answers on its query path) passes; anything else, a mutation
  * or the legacy query form among them, is refused before it leaves the server. Live hands only
- * this to what it runs as an instance's root.
+ * this to what it runs on an instance, as its root or as an identity it views it as.
  */
 export function readOnlyGraph(graph: GraphClient): GraphClient {
   return Object.freeze({
@@ -274,6 +274,14 @@ export function readOnlyGraph(graph: GraphClient): GraphClient {
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/** The Kernel's ACCESS_DENIED: the caller is authenticated, and may not read this. */
+const ACCESS_DENIED = 2004
+
+/** Whether the Kernel refused the reader access: what it may see, not a failure to read. */
+export function deniedOf(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === ACCESS_DENIED
+}
 
 /** A refusal of the Kernel, as opposed to a Query that cannot run. */
 function refusal(error: unknown): boolean {
@@ -310,13 +318,20 @@ export async function runLiveQuery(input: {
 
   const drawing = new Drawing(input.origin)
   let reads = 0
+  // whether the Kernel refused the reader access, however the Domain's SDK says the error after
+  let denied = false
   const options = { signal: input.signal }
   const recording: GraphClient = {
     async query(document, given) {
       reads += 1
-      const answer = (await input.graph.query(document, given ?? options)) as Answer
-      drawing.read(document as Document, answer)
-      return answer
+      try {
+        const answer = (await input.graph.query(document, given ?? options)) as Answer
+        drawing.read(document as Document, answer)
+        return answer
+      } catch (error) {
+        denied ||= deniedOf(error)
+        throw error
+      }
     },
   }
   const started = Date.now()
@@ -326,13 +341,15 @@ export async function runLiveQuery(input: {
     if (input.signal.aborted) return { ok: false, kind: 'error', error: 'Stopped.' }
     return {
       ok: false,
-      kind: /QUERY_CLASS/u.test(message(error))
-        ? 'undeclared'
-        : refusal(error)
-          ? 'refused'
-          : invalid(error)
-            ? 'input'
-            : 'error',
+      kind: denied
+        ? 'denied'
+        : /QUERY_CLASS/u.test(message(error))
+          ? 'undeclared'
+          : refusal(error)
+            ? 'refused'
+            : invalid(error)
+              ? 'input'
+              : 'error',
       error: message(error),
     }
   }

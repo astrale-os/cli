@@ -90,7 +90,7 @@ function setup(
     now: () => now,
   }
   return {
-    source: createLiveSource('demo', reads),
+    source: createLiveSource({ instance: 'demo' }, reads),
     target: { kind: 'workspace' as const, handle: tasks },
     asked,
     recorded: fake.recorded,
@@ -170,7 +170,7 @@ test('what the Schema lacks comes only from the behavior facts its deployment se
   const asked: string[] = []
   const { source, target } = setup({
     behavior: {
-      read: async (instance, origin, revision) => {
+      read: async ({ instance }, origin, revision) => {
         asked.push(`${instance} ${origin} ${revision}`)
         return {
           retry: false,
@@ -233,7 +233,7 @@ test('without facts, or for the Kernel, a Live bundle holds the Schema and relea
   const asked: string[] = []
   const { source, target } = setup({
     behavior: {
-      read: async (_instance, origin) => {
+      read: async (_reader, origin) => {
         asked.push(origin)
         return { facts: null, retry: false }
       },

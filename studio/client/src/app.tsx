@@ -57,6 +57,7 @@ import { DataWait } from '@/studio/data/wait'
 import { DependencyBar } from '@/studio/dependencies/bar'
 import { isLensId } from '@/studio/lenses/keys'
 import { LiveQuery } from '@/studio/live/finder-panel'
+import { useViewerRelease } from '@/studio/live/viewer'
 import { ProjectsHome } from '@/studio/project/home'
 import {
   InstanceSelector,
@@ -435,6 +436,7 @@ export function App() {
   }, [level])
 
   useStudioEventSync()
+  useViewerRelease()
 
   // keep the merge-forward agent store in sync with the authoritative snapshot —
   // recovers the terminal run state if an `agent-run` frame was ever missed.

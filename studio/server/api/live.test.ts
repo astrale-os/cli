@@ -84,6 +84,18 @@ test('a live read names an instance and reads only: anything else is refused bef
   expect(await write?.json()).toEqual({ error: 'No read mutate of graph.' })
 })
 
+test('a release names an instance and the identity it was viewed as: never its root', async () => {
+  for (const body of [
+    { instance: '-x', as: 'ada' },
+    { instance: 'test-instance' },
+    { instance: 'test-instance', as: '../ada' },
+  ])
+    expect((await route('/api/live/release', body))?.status).toBe(400)
+  const released = await route('/api/live/release', { instance: 'test-instance', as: 'ada' })
+  expect(released?.status).toBe(200)
+  expect(await released?.json()).toEqual({ ok: true })
+})
+
 test("a Domain's live Query names an instance and a Query it declares", async () => {
   const handle = testDomain()
   const path = `/api/domain/${encodeURIComponent(handle.id)}/live/query`
@@ -146,12 +158,13 @@ function studio(options: { token?: string; project?: string | null } = {}) {
   return { fetch, gate }
 }
 
-/** Both live routes, each with a body it would answer (after the guards) with a refusal. */
+/** Every live route, each with a body it would answer (after the guards) with a refusal. */
 function liveRoutes(): [string, unknown][] {
   const handle = testDomain()
   return [
     ['/api/live/read', { instance: '-x', calls: [count] }],
     [`/api/domain/${encodeURIComponent(handle.id)}/live/query`, { instance: '-x', query: 'tasks' }],
+    ['/api/live/release', { instance: '-x', as: 'ada' }],
   ]
 }
 

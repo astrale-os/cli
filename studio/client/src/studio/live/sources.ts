@@ -1,14 +1,24 @@
 /**
- * The Finder's and the identity finder's sources over an instance, read live as its root. Each
- * method is one read the Studio server runs (`/api/live/read`); the reads asked in the same moment
- * travel together, as the identity finder asks one per kind of Identity at once.
+ * The Finder's and the identity finder's sources over an instance, read live as one reader: its
+ * root, or the identity View as chose. Each method is one read the Studio server runs
+ * (`/api/live/read`) as that reader; the reads asked in the same moment travel together, as the
+ * identity finder asks one per kind of Identity at once.
  *
- * One object per instance: the Finder reads another object as another graph.
+ * One object per reader: the Finder reads another object as another graph. A read the instance
+ * refuses the reader fails with `NoAccess`: what that reader may not see, not a failure.
  */
 
 import type { FinderSource } from '@astrale-os/ui/finder'
 import type { IdentityFinderSource } from '@astrale-os/ui/identity-finder'
-import type { LiveAnswer, LiveCall, LiveGraph, LiveSource } from '@shared/contracts/live'
+
+import {
+  type LiveAnswer,
+  type LiveCall,
+  type LiveGraph,
+  type LiveReader,
+  type LiveSource,
+  readerKey,
+} from '@shared/contracts/live'
 
 /** How long a read waits for others to travel with it. */
 const GATHER_MS = 8
@@ -24,7 +34,14 @@ function aborted(signal: AbortSignal): Error {
   return signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError')
 }
 
-function createReader(instance: string) {
+/** The instance refused the reader access to what was read. */
+export class NoAccess extends Error {
+  override readonly name = 'NoAccess'
+}
+
+export const isNoAccess = (error: unknown): boolean => error instanceof NoAccess
+
+function createReader({ instance, as }: LiveReader) {
   let queue: Pending[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -51,7 +68,7 @@ function createReader(instance: string) {
       const response = await fetch('/api/live/read', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ instance, calls: batch.map((one) => one.call) }),
+        body: JSON.stringify({ instance, as, calls: batch.map((one) => one.call) }),
         signal: controller.signal,
       })
       if (!response.ok) throw new Error((await response.text()) || response.statusText)
@@ -59,6 +76,7 @@ function createReader(instance: string) {
       batch.forEach((one, index) => {
         const answer = answers[index]
         if (answer?.ok) one.resolve(answer.value)
+        else if (answer?.denied) one.reject(new NoAccess(answer.error))
         else one.reject(new Error(answer?.error ?? 'The instance did not answer.'))
       })
     } catch (error) {
@@ -109,11 +127,12 @@ interface LiveSources {
 
 const sources = new Map<string, LiveSources>()
 
-/** The instance's sources, the same objects for as long as the page lives. */
-export function liveSourcesOf(instance: string): LiveSources {
-  const kept = sources.get(instance)
+/** The reader's sources, the same objects until the reader is released. */
+export function liveSourcesOf(reader: LiveReader): LiveSources {
+  const key = readerKey(reader)
+  const kept = sources.get(key)
   if (kept) return kept
-  const read = createReader(instance)
+  const read = createReader(reader)
   const made: LiveSources = {
     finder: {
       domains: (input) => read('finder', 'domains', input),
@@ -133,6 +152,22 @@ export function liveSourcesOf(instance: string): LiveSources {
       around: (input) => read('graph', 'around', input),
     },
   }
-  sources.set(instance, made)
+  sources.set(key, made)
   return made
+}
+
+/**
+ * View as left `reader`: the server closes its session and drops its credential at once, and its
+ * sources go. A keepalive fetch outlives the page like a beacon, and carries the page's session,
+ * which an app's Studio asks of every request (`lib/session.ts`). The server drops an idle session
+ * on its own should it never arrive.
+ */
+export function releaseReader(reader: LiveReader): void {
+  sources.delete(readerKey(reader))
+  void fetch('/api/live/release', {
+    method: 'POST',
+    keepalive: true,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ instance: reader.instance, as: reader.as }),
+  }).catch(() => {})
 }

@@ -22,7 +22,7 @@ const RELATIONS = new Map([
   ['class.desk_holds_ticket', { edges: 5 }],
   ['class.ticket_carries_label', { edges: 0 }],
 ])
-const NONE: ReadonlySet<string> = new Set()
+const NONE = { missing: new Set<string>(), denied: new Set<string>() }
 
 describe('the Schema counted, on the map', () => {
   const scene = countedScene(bundle, tally(), RELATIONS, 'desk', 'The dataset', NONE)
@@ -50,5 +50,20 @@ describe('the Schema counted, on the map', () => {
     expect(label.absent).toBe(true)
     expect(label.badges?.[0]?.label).toBe('no Node')
     expect(label.counts).toEqual([])
+  })
+
+  test('a Class or relationship the reader may not read says so, and never that it holds nothing', () => {
+    const denied = {
+      missing: new Set<string>(),
+      denied: new Set(['class.Label', 'class.ticket_carries_label']),
+    }
+    const read = countedScene(bundle, tally('Label'), new Map(), 'desk', 'The instance', denied)
+    const label = read.nodes.find((one) => one.id === 'class.Label')!
+    expect(label.absent).toBe(true)
+    expect(label.counts).toEqual([])
+    expect(label.badges).toEqual([{ label: 'No access', tone: 'muted' }])
+    const carries = read.links.find((one) => one.id === 'class.ticket_carries_label')!
+    expect(carries.dashed).toBe(true)
+    expect(carries.label).not.toContain('·')
   })
 })
