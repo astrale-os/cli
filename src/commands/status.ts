@@ -3,6 +3,7 @@ import chalk from 'chalk'
 import type { CommandDefinition } from '../program/index'
 
 import { readLocalStatus } from '../lib/local-status'
+import { mailbox } from '../lib/terminal/format'
 import { log } from '../lib/terminal/log'
 import { outputForMachine, RAW_OUTPUT_OPTIONS } from '../lib/terminal/output'
 
@@ -42,6 +43,7 @@ export default {
           ? `idp:${status.identity.idp ?? 'unknown'}`
           : status.identity.source
       console.log(`  ${chalk.bold(status.identity.name)} ${chalk.dim(`[${source}]`)}`)
+      if (status.identity.profile) console.log(`  account: ${mailbox(status.identity.profile)}`)
       console.log(`  subject: ${chalk.dim(status.identity.subject)}`)
       if (status.identity.session) {
         const state =

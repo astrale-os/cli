@@ -1,9 +1,15 @@
 export { atomicWrite, withFileLock } from './files'
 export { ExchangeCredentialCache } from './exchange-credentials'
-export { readIdentityStore, updateIdentityStore } from './identities'
+export {
+  mergeProfiles,
+  profileFromClaims,
+  readIdentityStore,
+  updateIdentityStore,
+} from './identities'
 export type {
   Identity,
   IdentityMode,
+  IdentityProfile,
   IdentityStore,
   IdentityStoreOptions,
   Registration,

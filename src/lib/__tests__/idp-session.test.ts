@@ -7,6 +7,7 @@ import {
   readdir,
   realpath,
   rm,
+  stat,
   symlink,
   unlink,
   writeFile,
@@ -127,6 +128,57 @@ describe('ensureFreshSession', () => {
     expect(result.ok).toBe(true)
     expect(server.refreshCount()).toBe(1)
     expect(result.token).not.toBe(shortToken)
+  })
+
+  test('records the account a refresh asserts with the identity it holds, and only a change', async () => {
+    const identities = join(tmp, 'identities.json')
+    const alice = {
+      subject: 'user_123',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      source: 'idp',
+      mode: 'remote',
+      idp: 'test',
+      issuer: 'https://idp.example.com',
+    }
+    const robot = { subject: 'robot', createdAt: alice.createdAt, source: 'key', mode: 'local' }
+    const store = (entry: Record<string, unknown>) =>
+      writeFile(
+        identities,
+        JSON.stringify({ version: 1, default: 'alice', identities: { alice: entry, robot } }),
+      )
+    const recorded = async () => JSON.parse(await readFile(identities, 'utf-8')).identities
+    const refresh = async () => {
+      await writeSession({ expires_at: past(), refresh_token: `rt-${server.refreshCount()}` })
+      expect((await runDriver('ensure')).ok).toBe(true)
+    }
+    // A released login kept token claims that name no account.
+    await store({ ...alice, claims: { sid: 'session-1', exp: 1_893_456_000 } })
+    server.user({ object: 'user', id: 'user_123', email: 'alice@example.com', first_name: 'Alice' })
+
+    await refresh()
+    expect(await recorded()).toEqual({
+      alice: { ...alice, claims: { email: 'alice@example.com', name: 'Alice' } },
+      robot,
+    })
+
+    // The same assertion again leaves the registry file as it is.
+    const before = await stat(identities)
+    await refresh()
+    expect((await stat(identities)).ino).toBe(before.ino)
+
+    // A member the IdP no longer asserts keeps its value.
+    server.user({ object: 'user', id: 'user_123', email: 'alice@new.example.com' })
+    await refresh()
+    expect((await recorded()).alice.claims).toEqual({
+      email: 'alice@new.example.com',
+      name: 'Alice',
+    })
+
+    // Once the name holds another account, the session's account is not its profile.
+    await store({ ...alice, subject: 'user_456' })
+    await refresh()
+    expect((await recorded()).alice).toEqual({ ...alice, subject: 'user_456' })
+    expect(server.refreshCount()).toBe(4)
   })
 
   test.each([

@@ -3,6 +3,7 @@ import type { CommandDefinition } from '../../program/index'
 import { ACCOUNT_ACTIVATION_WARNINGS, activateLoggedInAccount } from '../../lib/admin/activation'
 import { loginViaIdp, type LoginFlowOpts } from '../../lib/idp/login'
 import { type IdpSession } from '../../lib/idp/provider'
+import { mailbox } from '../../lib/terminal/format'
 import { log } from '../../lib/terminal/log'
 import { isMachine, output, RAW_OUTPUT_OPTIONS } from '../../lib/terminal/output'
 
@@ -55,7 +56,7 @@ Notes:
   reached; run it again later to complete access.
 `,
   action: async (opts: LoginOpts) => {
-    const { session, identityName, idpName } = await loginViaIdp(opts)
+    const { session, identityName, idpName, profile } = await loginViaIdp(opts)
     const adminAccess = await activateLoggedInAccount({
       identityName,
       idpName,
@@ -64,13 +65,18 @@ Notes:
 
     if (isMachine(opts)) {
       output(
-        { ...publicSession(session), ...(adminAccess ? { admin_access: adminAccess } : {}) },
+        {
+          ...publicSession(session),
+          profile,
+          ...(adminAccess ? { admin_access: adminAccess } : {}),
+        },
         opts,
       )
       return
     }
 
     log.success(`Logged in as "${identityName}" via IdP "${idpName}"`)
+    if (profile) log.dim(`  account: ${mailbox(profile)}`)
     log.dim(`  subject: ${session.subject}`)
     if (adminAccess && adminAccess !== 'ready') log.warn(ACCOUNT_ACTIVATION_WARNINGS[adminAccess])
   },

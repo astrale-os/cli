@@ -14,6 +14,13 @@ keeps the exact prior bytes at `identities.json.v0.bak` (`src/lib/legacy-state.t
 orchestration owns key and IdP-session effects above this module and validates the registry before
 requesting login credentials.
 
+An IdP identity's `profile` (the account's email and name, as its IdP asserts them) is persisted as
+the V1 entry's `claims` record under the OIDC names `email` and `name`. Released CLIs refuse any
+entry member they do not know, but admit any `claims` record and carry it through every rewrite
+except their own sign-in, which replaces it with the claims of the token it was issued. Decoding
+reads a profile from either form, so the profile survives both until the next sign-in or session
+refresh records it again. Nothing else is kept in `claims`: no token and no session state.
+
 The exchange registry owns a versioned `exchange.Artifact`. Each V2 entry is keyed by the atomic
 `(Kernel issuer, Domain issuer, source issuer, source subject)` identity and stores one inspected
 Domain credential, expiry, and the exact registered Kernel User proven when that credential was

@@ -3,17 +3,19 @@ import { persistKeypair, removeKeypair } from '../keys/index'
 import { deleteIdpSession } from '../lib/idp/provider'
 import { validateName } from '../lib/validation'
 import {
+  mergeProfiles,
   readIdentityStore,
   updateIdentityStore,
   type Identity,
   type IdentityMode,
+  type IdentityProfile,
   type IdentityStore,
   type Registration,
   ExchangeCredentialCache,
   SESSION_ROUTE_STORE,
 } from '../state/index'
 
-export type { Identity, IdentityStore, Registration } from '../state/index'
+export type { Identity, IdentityProfile, IdentityStore, Registration } from '../state/index'
 
 export async function readIdentities(): Promise<IdentityStore> {
   return readIdentityStore()
@@ -112,6 +114,7 @@ export async function getIdentity(name: string): Promise<Identity> {
   return identityIn(await readIdentities(), name)
 }
 
+/** Record a sign-in as the IdP identity `name`, with the profile that sign-in asserted. */
 export async function upsertIdpIdentity(
   name: string,
   options: {
@@ -119,7 +122,7 @@ export async function upsertIdpIdentity(
     readonly idp: string
     readonly issuer: string
     readonly audience?: string
-    readonly claims?: Readonly<Record<string, unknown>>
+    readonly profile?: IdentityProfile
     readonly use?: boolean
   },
 ): Promise<Identity> {
@@ -129,6 +132,7 @@ export async function upsertIdpIdentity(
     const existing = findIdentity(store, name)
     if (existing && existing.source !== 'idp')
       throw new IdentityExistsError(name, { source: 'key' })
+    const sameAccount = existing?.issuer === options.issuer && existing.subject === options.subject
     const identity: Identity = {
       subject: options.subject,
       createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -137,7 +141,8 @@ export async function upsertIdpIdentity(
       idp: options.idp,
       issuer: options.issuer,
       audience: options.audience,
-      claims: options.claims,
+      // Signing in to the account again keeps what this sign-in did not assert, as a refresh does.
+      profile: mergeProfiles(options.profile, sameAccount ? existing.profile : undefined),
       registrations: existing?.registrations,
     }
     return {
@@ -148,6 +153,42 @@ export async function upsertIdpIdentity(
       value: identity,
     }
   })
+}
+
+/**
+ * Fold the profile an IdP asserted when it refreshed a session of `account` into the identity
+ * `name`, while that name still holds the account. A member the IdP did not assert this time keeps
+ * its recorded value. The registry is rewritten only when the profile changes.
+ */
+export async function refreshIdentityProfile(
+  name: string,
+  account: { readonly issuer: string; readonly subject: string },
+  asserted: IdentityProfile,
+): Promise<void> {
+  const refreshed = (store: IdentityStore) => {
+    const identity = findIdentity(store, name)
+    if (
+      identity?.source !== 'idp' ||
+      identity.issuer !== account.issuer ||
+      identity.subject !== account.subject
+    )
+      return undefined
+    const profile = mergeProfiles(asserted, identity.profile)
+    return sameProfile(profile, identity.profile) ? undefined : { ...identity, profile }
+  }
+  // Most refreshes assert the profile already recorded: they never take the registry lock.
+  if (refreshed(await readIdentityStore()) === undefined) return
+  await updateIdentityStore((store) => {
+    const identity = refreshed(store)
+    return {
+      next: identity ? { ...store, identities: { ...store.identities, [name]: identity } } : store,
+      value: undefined,
+    }
+  })
+}
+
+function sameProfile(a: IdentityProfile | undefined, b: IdentityProfile | undefined): boolean {
+  return a?.email === b?.email && a?.name === b?.name
 }
 
 export async function setRegistration(
