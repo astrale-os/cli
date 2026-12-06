@@ -246,9 +246,9 @@ Identical-release redeploy; not interruption-free:
 3. `astrale-domain deploy <environment> --json` from that project. Require the original `url` and
    `deployment.script` (label), `deployment.state: "reused"`, `secrets.state: "updated"`
    (`unchanged` only when those exact values were already applied).
-4. The Domain adapter promotes on every deploy, so the stable Service URL and cron target point
-   at the old release (consumers pinned to deployment URLs are unaffected). Recheck `current` (it
-   should be this redeploy; if another actor promoted, resolve it with them), then restore:
+4. The Domain adapter promotes on every deploy, so the stable Service URL points at the old
+   release (consumers pinned to deployment URLs are unaffected). Recheck `current` (it should be
+   this redeploy; if another actor promoted, resolve it with them), then restore:
 
 ```sh
 astrale call "@${SERVICE_NODE_ID}::services.astrale.ai:class.CloudflareService.method.promote" \
@@ -258,8 +258,8 @@ astrale-domain list --environment production --json
 
 - After an unexpected identity or partial failure, inspect current and restore the prior label
   under the same concurrency check. A `created` result left an unwanted active deployment: after
-  restoring current, retire exactly it if unused. Verify stable routing, cron target and the
-  intended deployment's behavior after propagation.
+  restoring current, retire exactly it if unused. Verify stable routing and the intended
+  deployment's behavior after propagation.
 - Deployments made before the Worker-request contract can get another label from current tooling
   even for the same source, and that deploy does not rotate their secrets: retire unused ones or use
   an operator-supported remediation. A historical deployment no consumer or in-flight work needs can

@@ -12,6 +12,7 @@ followed, signalled or cancelled. Full reference: `docs/durable-workflows.md` in
 | makes ≥ 2 effects that cannot commit together | a durable Workflow |
 | waits: a delay, a decision, a payment | a durable Workflow |
 | must finish after a crash or redeploy between two effects | a durable Workflow |
+| runs by itself at fixed times | a durable Workflow with `onSchedule` (On a schedule) |
 
 - Effect = a Mutation, or a state-changing Integration, dependency or Kernel call. Reads never make
   a Workflow; two Mutations that can commit together are one Mutation.
@@ -327,6 +328,36 @@ const outcome = await session.execution.result(run, { waitMs: 30_000 }) // typed
 A client call the caller may retry takes an `idempotencyKey`: the same key returns the same
 Execution (`replayed: true`).
 
+## On a schedule
+
+A durable Function or static Method declares `trigger: onSchedule(...)` (`@astrale-os/sdk/schema`)
+beside `execution`, 1 to 8 per callable. Every Instance that installs the Domain then starts one
+Execution per due instant, acting as the Domain. A callable that declares
+`schedulable: { minInterval }` also accepts Schedules created at runtime through the Kernel Method
+`Function.schedule`, each tick a call of its creator.
+
+```ts
+digest: func({
+  auth: 'authorized',
+  policy: false, // only the Domain and Root start it: no one runs it by hand
+  input: z.object({ until: z.string().optional() }),
+  output: z.object({ sent: z.number() }),
+  execution: { durable: true },
+  trigger: onSchedule({ cron: '0 7 * * 1-5', timezone: 'Europe/Paris' }),
+}),
+```
+
+- Each Schedule is a `K.Schedule` node: `Schedule.pause` and `resume` act on any, `update` and
+  `delete` on a runtime one; a declared one changes through a Release.
+- Derive a tick's window and effect keys from `execution.trigger.scheduledAt`, never the clock, so
+  a late or repeated tick covers the same period.
+- Test a declared schedule's tick with `engine.fire`, its instants with `schedule.next`
+  (`@astrale-os/sdk/testing`).
+- Not a Services cron: a Domain deployment runs none. A Services cron fits only a plain Worker or a
+  job that must act as a separate account (`astrale-services`).
+
+Options, guarantees, reading Schedules: Scheduled Workflows in `docs/durable-workflows.md`.
+
 ## Test
 
 `createTestWorkflowEngine` (`@astrale-os/sdk/testing`) runs the Workflow in memory against the
@@ -418,15 +449,16 @@ async ({ input, self, step, error }) => {
 
 ## Limits
 
-- A run starts from a call or a schedule: `trigger: onSchedule(...)` (`@astrale-os/sdk/schema`) on
-  a durable Function or static Method, or a runtime Schedule of a `schedulable` one; see Scheduled
-  Workflows in `docs/durable-workflows.md`. No graph-event trigger.
+- A run starts from a call or a schedule: `trigger: onSchedule(...)` or a runtime Schedule (On a
+  schedule). No graph-event trigger.
 - A run waits only on a timer or a signal.
 - A Query on `K.Execution` (a Schedule's ticks by `schedule` and `scheduledAt`, for instance) reads
   Executions only for Root and a holder of `execution.reader` (also in `execution.manager` and
   `admin`), beside a Role that may run a Query (`graph.reader`). Starting or owning a run grants
   no such read. `execution.reader` reads every Execution of the instance, inputs included: a
   Domain records each `execution.id` it needs in the graph instead of declaring it (`roles.md`).
-- No manual pause: `resume` continues only a run the engine paused. A paused Execution's status
-  gives no cause; read the Domain's logs.
-- The run acts as its Domain, never its caller; the callable's Policy is checked once, at the call.
+- No manual pause of a run (`Schedule.pause` stops a schedule's ticks, not a run): `resume`
+  continues only a run the engine paused. A paused Execution's status gives no cause; read the
+  Domain's logs.
+- The run acts as its Domain, never its caller; the callable's Policy is checked once, at the call
+  (each schedule tick is one).

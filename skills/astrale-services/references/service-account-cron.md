@@ -3,6 +3,11 @@
 A plain Worker, scaffolded and deployed as in [workflows.md](workflows.md): no Schema, Publication
 or consumer installation.
 
+A Domain's own business job needs none of this: its durable callable declares
+`trigger: onSchedule(...)` and each installing Kernel starts it as the Domain
+([astrale-domain workflows](../../astrale-domain/references/workflows.md#on-a-schedule)). Use this
+Worker only for a job that must act as a separate business account with its own Roles.
+
 ## Compute versus business authority
 
 | Owner | Responsibility |
