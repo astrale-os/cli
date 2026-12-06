@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.0-beta.186](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.185...cli/v1.0.0-beta.186) (2026-12-06)
+
+
+### Features
+
+* **commands:** pre-check an install on the whole state, as the Kernel does ([#929](https://github.com/astrale-os/cli/issues/929)) ([0346597](https://github.com/astrale-os/cli/commit/034659709c4eaaf58becaa16183fa47fe0b91d7e))
+* **commands:** show each IdP identity's account email and name ([#926](https://github.com/astrale-os/cli/issues/926)) ([f2013cf](https://github.com/astrale-os/cli/commit/f2013cf1a78a678f09c7bc60f0e77bd94c1dc00b))
+* **studio:** read each dependency footprint from the Schema's references ([#930](https://github.com/astrale-os/cli/issues/930)) ([881de3d](https://github.com/astrale-os/cli/commit/881de3d4ab7b809b111b086d86b62cd4e6138de2))
+
+
+### Bug Fixes
+
+* **studio:** answer only to local Host names when bound to loopback ([#889](https://github.com/astrale-os/cli/issues/889)) ([cca11b8](https://github.com/astrale-os/cli/commit/cca11b8a4572e3d05cdb86c44af5db116c38a273))
+
 ## [1.0.0-beta.185](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.184...cli/v1.0.0-beta.185) (2026-11-28)
 
 
