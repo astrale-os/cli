@@ -1,7 +1,8 @@
 /**
  * A schedule's calendar, said two ways: the cron text it lowers from, as the Kernel's DSL renders
  * it, and a short sentence for the forms people write ("Every day at 09:00", "Every 15 min",
- * "Mondays at 08:30"). A calendar no sentence covers reads as its cron text.
+ * "Every 3 hours, 08:00 to 20:00", "Mondays at 08:30"). A calendar no sentence covers reads as
+ * its cron text.
  */
 import type { IrCalendar } from '@shared/contracts/schema'
 
@@ -67,45 +68,47 @@ export function calendarSentence(calendar: IrCalendar): string | null {
 type TimeOfDay = { every: string } | { at: string }
 
 const MOST_TIMES = 3
+const MINUTES_IN_A_DAY = 24 * 60
 
 function timeOfDay({ minute, hour }: IrCalendar): TimeOfDay | null {
-  if (minute === undefined) return hour === undefined ? { every: 'Every minute' } : null
-  const minuteStep = wholeStep(minute, 60)
-  if (minuteStep !== null) {
-    if (hour === undefined) return { every: `Every ${minuteStep} min` }
-    const run = runOf(hour)
-    if (run !== null) {
-      const last = clock(run[1], minute.at(-1)!)
-      return { every: `Every ${minuteStep} min from ${clock(run[0], 0)} to ${last}` }
-    }
-  }
-  if (minute.length === 1) {
-    const at = minute[0]!
-    if (hour === undefined) return { every: at === 0 ? 'Every hour' : `Every hour at :${pad(at)}` }
-    const hourStep = wholeStep(hour, 24)
-    if (hourStep !== null) {
-      return { every: `Every ${hourStep} hours${at === 0 ? '' : ` at :${pad(at)}`}` }
-    }
-    const run = runOf(hour)
-    if (run !== null)
-      return { every: `Every hour from ${clock(run[0], at)} to ${clock(run[1], at)}` }
-  }
-  if (hour === undefined || minute.length * hour.length > MOST_TIMES) return null
-  return { at: listed(hour.flatMap((h) => minute.map((m) => clock(h, m)))) }
+  const minutes = minute ?? span(0, 59)
+  // each time it fires in a day, in minutes from midnight, in order
+  const times = (hour ?? span(0, 23)).flatMap((h) => minutes.map((m) => h * 60 + m))
+  const every = cadenceOf(times)
+  if (every !== null) return { every }
+  return times.length > MOST_TIMES ? null : { at: listed(times.map(clock)) }
 }
 
 /**
- * The step of a field listing every `step`-th value from 0 through its whole range, when the step
- * divides the range evenly: only then is the gap the same across the hour or the day.
+ * Three times or more that keep one gap, said as that cadence: round the clock when the gap holds
+ * across midnight too ("Every 15 min", "Every 2 hours at :30"), else from the first time to the
+ * last ("Every 3 hours, 08:00 to 20:00", "Every minute, 09:00 to 09:59"). Null for any
+ * other times, such as every 7th minute of each hour, whose gap is not 7 minutes across the hour.
  */
-function wholeStep(values: readonly number[], span: number): number | null {
-  const step = values.length >= 2 ? values[1]! - values[0]! : 0
-  return step >= 2 &&
-    span % step === 0 &&
-    values.length === span / step &&
-    values.every((value, index) => value === index * step)
-    ? step
-    : null
+function cadenceOf(times: readonly number[]): string | null {
+  const first = times[0]!
+  const last = times.at(-1)!
+  const gap = times.length >= 3 ? times[1]! - first : 0
+  if (gap === 0 || !times.every((time, index) => time === first + index * gap)) return null
+  // one minute in each hour named keeps a gap of whole hours, several minutes one under an hour
+  const every =
+    gap === 1
+      ? 'Every minute'
+      : gap < 60
+        ? `Every ${gap} min`
+        : gap === 60
+          ? 'Every hour'
+          : `Every ${gap / 60} hours`
+  if (last + gap - first === MINUTES_IN_A_DAY) {
+    if (first === 0) return every
+    if (gap >= 60 && first < 60) return `${every} at :${pad(first)}`
+  }
+  return `${every}, ${clock(first)} to ${clock(last)}`
+}
+
+/** Every value from `low` through `high`. */
+function span(low: number, high: number): number[] {
+  return Array.from({ length: high - low + 1 }, (_, index) => low + index)
 }
 
 /** The first and last value of three consecutive values or more. */
@@ -200,8 +203,9 @@ function listed(items: readonly string[]): string {
     : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
 }
 
-function clock(hour: number, minute: number): string {
-  return `${pad(hour)}:${pad(minute)}`
+/** A time of day, given in minutes from midnight. */
+function clock(time: number): string {
+  return `${pad(Math.floor(time / 60))}:${pad(time % 60)}`
 }
 
 function pad(value: number): string {
