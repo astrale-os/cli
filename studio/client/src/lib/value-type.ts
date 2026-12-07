@@ -1,9 +1,11 @@
 import type { JsonSchema, TypeDescriptor } from '@shared/contracts/schema'
 
 import { isNodePathSchema } from '@shared/contracts/schema'
+import { isFileSchema } from '@shared/schema/file-value'
 import {
   Braces,
   Circle,
+  File,
   Hash,
   Link2,
   List,
@@ -67,6 +69,8 @@ export function friendlyType(
 } {
   const d = describe(schema)
   const optional = optionalOverride ?? d.optional
+  // a file is one value, whatever shape the Kernel stores it in
+  if (isFileSchema(schema)) return { label: 'File', icon: File, optional }
   switch (d.kind) {
     case 'string':
       return { label: 'Text', icon: Type, optional }
@@ -106,7 +110,7 @@ export function friendlyFieldType(
 /**
  * The named fields a value schema carries — an object's own properties, or those of the
  * objects a List holds — so a structured input or return reads as rows rather than as
- * one opaque "Object". A Node path is a reference, never opened.
+ * one opaque "Object". A Node path is a reference and a file one value: neither is opened.
  */
 export function fieldChildren(
   schema?: JsonSchema,
@@ -114,7 +118,7 @@ export function fieldChildren(
   if (!schema) return []
   const kind = describe(schema).kind
   const holder = kind === 'object' ? schema : kind === 'array' ? schema.items : undefined
-  if (!holder?.properties) return []
+  if (!holder?.properties || isFileSchema(holder)) return []
   const required = new Set(holder.required ?? [])
   return Object.entries(holder.properties).map(([name, value]) => ({
     name,

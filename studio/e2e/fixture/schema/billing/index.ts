@@ -6,6 +6,7 @@ import {
   output,
   policy,
   property,
+  schema,
   stateProperty,
   valueSchema,
 } from '@astrale-os/sdk/schema'
@@ -29,7 +30,18 @@ export const Invoice = nodeClass({
   description: 'A demand for payment issued to a customer.',
   icon: icons.invoice,
   extends: [Document],
-  properties: { total: number, paid: property(boolean, { required: false }) },
+  properties: {
+    total: number,
+    paid: property(boolean, { required: false }),
+    // the invoice as sent: a file, never an object of its size and media type
+    attachment: property(
+      schema.values.blob({
+        maxBytes: 10 * 1024 * 1024,
+        mediaTypes: ['application/pdf', 'image/png'],
+      }),
+      { required: false },
+    ),
+  },
   methods: {
     settle: method({
       abstract: true,

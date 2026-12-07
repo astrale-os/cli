@@ -10,13 +10,20 @@
  * A Query is built from the Project's code, so it runs only while the instance runs the Schema
  * that code declares (`unlikeInstalled`): never the code's Query on another version.
  */
-import type { LiveCall, LiveQueryResult, LiveSource } from '../../shared/contracts/live'
+import type {
+  LiveCall,
+  LiveFileRequest,
+  LiveQueryResult,
+  LiveSource,
+} from '../../shared/contracts/live'
 import type { StudioSchemaBundle } from '../../shared/contracts/schema'
+import type { FileBytes } from '../instances/live-session'
+import type { JsonRecord } from '../json'
 
 import { LIVE_METHODS } from '../../shared/contracts/live'
 import { liveSource } from '../../shared/contracts/source'
-import { liveQuery } from '../instances/live'
-import { liveReaderOf } from '../instances/name'
+import { liveFile, liveQuery } from '../instances/live'
+import { isNodeId, liveReaderOf } from '../instances/name'
 import { getBundle } from '../introspect/cache'
 import { asJsonArray, asJsonRecord, asString } from '../json'
 import { sourceOf } from '../source'
@@ -47,6 +54,69 @@ export function liveCallsOf(value: unknown): LiveCall[] | { problem: string } {
     calls.push({ source, method, input })
   }
   return calls
+}
+
+/** A Property key, `origin:class.Name.property.name`: what a file's bytes are asked by. */
+const PROPERTY_KEY = /^[^\s:]{1,255}:class\.[^\s.]{1,255}\.property\.[^\s.]{1,255}$/u
+
+/** The file a request asks the bytes of, or why it is refused: a Node id and a Property key. */
+export function liveFileOf(body: JsonRecord): LiveFileRequest | { problem: string } {
+  const reader = liveReaderOf(body.instance, body.as)
+  if ('problem' in reader) return reader
+  if (!isNodeId(body.node)) return { problem: `${JSON.stringify(body.node)} is not a Node id` }
+  const property = asString(body.property)
+  if (property === undefined || !PROPERTY_KEY.test(property))
+    return { problem: `${JSON.stringify(body.property)} is not a Property key` }
+  return { ...reader, node: body.node, property }
+}
+
+/** A file's bytes, pulled as the browser reads them; a stop of the reader stops them. */
+function streamOf(body: FileBytes['body']): ReadableStream<Uint8Array> {
+  if (body instanceof Uint8Array)
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(body)
+        controller.close()
+      },
+    })
+  const iterator = body[Symbol.asyncIterator]()
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const next = await iterator.next()
+      if (next.done) controller.close()
+      else controller.enqueue(next.value)
+    },
+    async cancel() {
+      await iterator.return?.()
+    },
+  })
+}
+
+/**
+ * A file's bytes, served to be saved, never shown: an opaque type the browser does not sniff, as an
+ * attachment, never kept. What the file is, its media type, the page already knows from its Ref.
+ */
+export function fileResponse(bytes: FileBytes): Response {
+  const length = bytes.body instanceof Uint8Array ? bytes.body.byteLength : bytes.length
+  return new Response(streamOf(bytes.body), {
+    headers: {
+      'content-type': 'application/octet-stream',
+      'content-disposition': 'attachment',
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'no-store',
+      ...(length === undefined ? {} : { 'content-length': String(length) }),
+    },
+  })
+}
+
+/** The bytes of the file a request names, read as its reader; why not, as a JSON error. */
+export async function liveFileResponse(body: JsonRecord, signal: AbortSignal): Promise<Response> {
+  const request = liveFileOf(body)
+  if ('problem' in request) return badRequest(request.problem)
+  const { node, property, ...reader } = request
+  const answer = await liveFile(reader, { node, property }, signal)
+  if (answer.ok) return fileResponse(answer.bytes)
+  return json({ error: answer.error }, answer.denied || answer.refused ? 403 : 502)
 }
 
 export async function handleLiveRoute(context: DomainRouteContext): Promise<Response | null> {

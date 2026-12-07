@@ -3,6 +3,7 @@
  * boundary (`/api/instances`, `/api/live/read`, and a Schema read of the instance, answered from the
  * Project's code), and answers each read by whom it is made as: its root sees every Ticket and
  * Invoice; Ada, one Ticket and no Invoice; Max, nothing. A release reaches the Studio's server.
+ * `INV-001` holds a file, a PDF its Class says is one; its bytes are the fixture's (`FILE`).
  */
 import type { LiveAnswer, LiveCall } from '@shared/contracts/live'
 import type { InstancesState } from '@shared/contracts/project'
@@ -13,6 +14,13 @@ export const INSTANCE = 'fixture'
 const ORIGIN = 'crm.studio-demo.astrale.ai'
 const TICKET = `${ORIGIN}:class.Ticket`
 const INVOICE = `${ORIGIN}:class.Invoice`
+/** The file Property of an Invoice, and the file `INV-001` holds in it. */
+export const ATTACHMENT = `${ORIGIN}:class.Invoice.property.attachment`
+export const FILE = {
+  digest: `sha256:${'4'.repeat(64)}`,
+  mediaType: 'application/pdf',
+  size: 1234,
+}
 
 const instances: InstancesState = {
   active: INSTANCE,
@@ -62,8 +70,14 @@ const NODES: Record<string, Partial<Record<string, ReturnType<typeof node>[]>>> 
 const ok = (value: unknown): LiveAnswer => ({ ok: true, value })
 const DENIED: LiveAnswer = { ok: false, error: 'Access denied.', denied: true }
 
+/** How the fixture instance differs from what it answers by default. */
+export interface FixtureOptions {
+  /** it refuses to say which Properties hold a file */
+  readonly filesRefused?: true
+}
+
 /** What the fixture instance answers `call`, read as `as` (its root when undefined). */
-function answer(as: string | undefined, call: LiveCall): LiveAnswer {
+function answer(as: string | undefined, call: LiveCall, options: FixtureOptions): LiveAnswer {
   const reader = as ?? 'root'
   const input = call.input as Record<string, unknown>
   const nodesOf = (classes: readonly string[]) => {
@@ -112,10 +126,21 @@ function answer(as: string | undefined, call: LiveCall): LiveAnswer {
       const found = Object.values(NODES[reader] ?? {})
         .flat()
         .find((one) => one?.id === input.id)
+      const held =
+        found?.id === 'i1'
+          ? [{ key: ATTACHMENT, label: 'Attachment', kind: 'text', value: FILE }]
+          : []
       return found
-        ? ok({ id: found.id, class: found.class, name: found.name, properties: [] })
+        ? ok({ id: found.id, class: found.class, name: found.name, properties: held })
         : DENIED
     }
+    case 'graph.files':
+      if (options.filesRefused) return { ok: false, error: 'The Schema could not be read.' }
+      return ok(
+        input.class === INVOICE
+          ? { [ATTACHMENT]: { maxBytes: 10 * 1024 * 1024, mediaTypes: ['application/pdf'] } }
+          : {},
+      )
     default:
       return { ok: false, error: `The fixture does not answer ${call.source}.${call.method}.` }
   }
@@ -126,6 +151,8 @@ export interface Seen {
   reads: { as: string | undefined; call: LiveCall }[]
   /** the identity each Schema read of the instance named, `root` for none */
   schemaReads: string[]
+  /** each file whose bytes the page asked */
+  files: unknown[]
 }
 
 /** What the page asked the server to release: whom it viewed the instance as. */
@@ -154,8 +181,9 @@ export async function liveOnFixture(
   page: Page,
   request: APIRequestContext,
   mode: 'graph' | 'finder',
+  options: FixtureOptions = {},
 ): Promise<Seen> {
-  const seen: Seen = { reads: [], schemaReads: [] }
+  const seen: Seen = { reads: [], schemaReads: [], files: [] }
   const { root } = (await (await request.get('/api/project/folder')).json()) as { root: string }
   await page.addInitScript(
     ({ root, instance, mode, key }) => {
@@ -206,7 +234,19 @@ export async function liveOnFixture(
     }
     expect(body.instance).toBe(INSTANCE)
     for (const call of body.calls) seen.reads.push({ as: body.as, call })
-    return route.fulfill({ json: body.calls.map((call) => answer(body.as, call)) })
+    return route.fulfill({ json: body.calls.map((call) => answer(body.as, call, options)) })
+  })
+  // a file's bytes, served as the Studio's server serves them: to be saved, never shown
+  await page.route('**/api/live/file', (route) => {
+    seen.files.push(route.request().postDataJSON())
+    return route.fulfill({
+      body: Buffer.alloc(FILE.size, 1),
+      headers: {
+        'content-type': 'application/octet-stream',
+        'content-disposition': 'attachment',
+        'x-content-type-options': 'nosniff',
+      },
+    })
   })
   return seen
 }

@@ -21,7 +21,7 @@ import { sessionGate } from '../launch/session'
 import { studioFetch } from '../serve'
 import { disposeTestDomains, testDomain } from '../test-domain'
 import { studioAudience } from './guard'
-import { LIVE_CALLS, liveCallsOf, unlikeInstalled } from './live'
+import { fileResponse, LIVE_CALLS, liveCallsOf, liveFileOf, unlikeInstalled } from './live'
 
 afterEach(disposeTestDomains)
 
@@ -96,6 +96,42 @@ test('a release names an instance and the identity it was viewed as: never its r
   expect(await released?.json()).toEqual({ ok: true })
 })
 
+test('a file’s bytes are asked by an instance, a Node id and a Property key: nothing else', async () => {
+  const property = 'test.example:class.Invoice.property.receipt'
+  expect(liveFileOf({ instance: 'test-instance', as: 'ada', node: 'invoice-1', property })).toEqual(
+    { instance: 'test-instance', as: 'ada', node: 'invoice-1', property },
+  )
+  const refused = (body: Record<string, unknown>) =>
+    (liveFileOf({ instance: 'test-instance', ...body }) as { problem?: string }).problem
+  expect(refused({ node: '../n', property })).toBe('"../n" is not a Node id')
+  expect(refused({ node: 'n', property: 'receipt' })).toBe('"receipt" is not a Property key')
+  expect(refused({ node: 'n', property: 'a:class.B.method.c' })).toBe(
+    '"a:class.B.method.c" is not a Property key',
+  )
+  expect(refused({ instance: '-x', node: 'n', property })).toBeDefined()
+  expect((await route('/api/live/file', { instance: '-x', node: 'n', property }))?.status).toBe(400)
+})
+
+test('a file’s bytes are served to be saved, never shown nor kept', async () => {
+  const chunks = async function* () {
+    yield new Uint8Array([1, 2])
+    yield new Uint8Array([3])
+  }
+  for (const response of [
+    fileResponse({ body: new Uint8Array([1, 2, 3]) }),
+    fileResponse({ body: chunks(), length: 3 }),
+  ]) {
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      'content-type': 'application/octet-stream',
+      'content-disposition': 'attachment',
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'no-store',
+      'content-length': '3',
+    })
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([1, 2, 3])
+  }
+})
+
 test("a Domain's live Query names an instance and a Query it declares", async () => {
   const handle = testDomain()
   const path = `/api/domain/${encodeURIComponent(handle.id)}/live/query`
@@ -165,6 +201,7 @@ function liveRoutes(): [string, unknown][] {
     ['/api/live/read', { instance: '-x', calls: [count] }],
     [`/api/domain/${encodeURIComponent(handle.id)}/live/query`, { instance: '-x', query: 'tasks' }],
     ['/api/live/release', { instance: '-x', as: 'ada' }],
+    ['/api/live/file', { instance: '-x', node: 'n', property: 'a:class.B.property.c' }],
   ]
 }
 

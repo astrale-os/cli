@@ -13,6 +13,10 @@ const INSTANCE_NAME = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,127}$/u
 /** A Node id, as the Kernel admits one: 1 to 255 of letters, digits, `.`, `_` and `-`. */
 const NODE_ID = /^[A-Za-z0-9._-]{1,255}$/u
 
+/** Whether `value` is a Node id the Kernel admits. */
+export const isNodeId = (value: unknown): value is string =>
+  typeof value === 'string' && NODE_ID.test(value)
+
 /** The instance a request names, or why it is refused. */
 export function liveInstanceOf(value: unknown): string | { problem: string } {
   const name = (asString(value) ?? '').trim()

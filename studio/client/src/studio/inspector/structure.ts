@@ -8,6 +8,7 @@ import type { IrClass, IrEndpoint, JsonSchema, StudioSchemaBundle } from '@share
 import type { IrClassRef } from '@shared/schema/identity'
 
 import { nodePathAccepts } from '@shared/contracts/schema'
+import { type FileFacts, fileFactsOf } from '@shared/schema/file-value'
 import { classRefKey, parseClassRefKey } from '@shared/schema/identity'
 
 import { describe, friendlyFieldType } from '@/lib/value-type'
@@ -86,6 +87,7 @@ export type ValueKind =
   | 'object'
   | 'state'
   | 'binary'
+  | 'file'
   | 'value'
 
 /** A value's type: in words, its kind, and the Classes it refers to when it is a reference. */
@@ -95,6 +97,8 @@ export interface ValueType {
   readonly kind: ValueKind
   /** the Classes a reference accepts */
   readonly refs?: readonly ClassLink[]
+  /** what a file accepts: read on intent, never in the line */
+  readonly file?: FileFacts
 }
 
 /** A Property's mark: its kind, its label, and what it guarantees in a sentence. */
@@ -760,10 +764,12 @@ export function valueTypeOf(bundle: StudioSchemaBundle, schema: JsonSchema | und
     kind === 'reference' && schema !== undefined
       ? nodePathAccepts(describe(schema).kind === 'array' && schema.items ? schema.items : schema)
       : []
+  const file = fileFactsOf(schema)
   return {
     type: typeWords(schema),
     kind,
     ...(refs.length > 0 ? { refs: refs.map((ref) => classLink(bundle, ref)) } : {}),
+    ...(file === undefined ? {} : { file }),
   }
 }
 
@@ -773,6 +779,7 @@ export function valueKindOf(schema: JsonSchema | undefined): ValueKind {
   const descriptor = describe(schema)
   const item = descriptor.kind === 'array' && schema.items ? schema.items : schema
   if (descriptor.kind === 'ref' || nodePathAccepts(item).length > 0) return 'reference'
+  if (fileFactsOf(schema) !== undefined) return 'file'
   if (schema.format === 'date-time' || schema['x-astrale-value-kind'] === 'instant')
     return 'datetime'
   if (schema.format === 'date') return 'date'
@@ -814,6 +821,7 @@ export function typeWords(schema: JsonSchema | undefined): string {
       names.length > 3 ? `${names.slice(0, 3).join(', ')} or another` : names.join(' or ')
     return descriptor.kind === 'array' ? `List of references to ${list}` : `Reference to ${list}`
   }
+  if (fileFactsOf(schema) !== undefined) return 'File'
   const format = typeof schema.format === 'string' ? FORMATS[schema.format] : undefined
   if (format !== undefined) return format
   if (schema['x-astrale-value-kind'] === 'instant') return 'Date and time'

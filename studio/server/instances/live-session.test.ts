@@ -26,11 +26,23 @@ const credentialAs = (sub: string): SessionCredential => ({
 
 /** A session that presents what its auth resolves, and answers every call with `answer`. */
 function fake(answer: () => unknown = () => ({ count: 1, more: false })) {
-  const seen = { presented: [] as string[], calls: 0, closed: false, auth: undefined as unknown }
+  const seen = {
+    presented: [] as string[],
+    calls: 0,
+    uploads: 0,
+    closed: false,
+    auth: undefined as unknown,
+  }
   const open = (_target: ConnectionTarget, auth: SessionAuth): EphemeralSession => {
     seen.auth = auth
     return {
       schema: {} as EphemeralSession['schema'],
+      content: {
+        download: async () => ({ body: new Uint8Array(), mediaType: 'text/plain' }),
+        upload: async () => {
+          seen.uploads += 1
+        },
+      } as unknown as EphemeralSession['content'],
       call: (async (call: Parameters<SessionAuth['resolve']>[0]) => {
         seen.calls += 1
         const { credential } = (await auth.resolve(call, new AbortController().signal)) as {
@@ -83,6 +95,16 @@ test('its graph only reads: anything but a Query never reaches the instance', as
   expect(graph.call).toBeUndefined()
   await expect(session.graph.query({ mutate: {} }, {})).rejects.toThrow('Live only reads')
   expect(seen.calls).toBe(0)
+  held.close()
+})
+
+test('its content service only downloads: nothing is uploaded through it', async () => {
+  const { seen, open } = fake()
+  const held = impersonatedSession(target, async () => credentialAs('ada'), open)
+  const session = await held.opened
+  expect(Object.keys(session.content)).toEqual(['download'])
+  expect((session.content as unknown as Record<string, unknown>).upload).toBeUndefined()
+  expect(seen.uploads).toBe(0)
   held.close()
 })
 

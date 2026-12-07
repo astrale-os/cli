@@ -26,6 +26,7 @@ import {
   ClipboardCheck,
   Equal,
   Eye,
+  File,
   Fingerprint,
   Hash,
   Link,
@@ -290,6 +291,7 @@ const VALUE_GLYPHS: Record<Exclude<ValueKind, 'reference'>, LucideIcon> = {
   object: Braces,
   state: Route,
   binary: Binary,
+  file: File,
   value: Circle,
 }
 

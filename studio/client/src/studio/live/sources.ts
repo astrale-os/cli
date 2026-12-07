@@ -14,6 +14,7 @@ import type { IdentityFinderSource } from '@astrale-os/ui/identity-finder'
 import {
   type LiveAnswer,
   type LiveCall,
+  type LiveFiles,
   type LiveGraph,
   type LiveReader,
   type LiveSource,
@@ -122,6 +123,8 @@ interface LiveSources {
       steps: readonly { via: string; direction: 'outgoing' | 'incoming' }[]
       signal: AbortSignal
     }): Promise<LiveGraph>
+    /** which Properties of a Class hold a file, its ancestors' included, by Property key */
+    files(input: { class: string; signal: AbortSignal }): Promise<LiveFiles>
   }
 }
 
@@ -150,6 +153,7 @@ export function liveSourcesOf(reader: LiveReader): LiveSources {
     graph: {
       count: (input) => read('graph', 'count', input),
       around: (input) => read('graph', 'around', input),
+      files: (input) => read('graph', 'files', input),
     },
   }
   sources.set(key, made)

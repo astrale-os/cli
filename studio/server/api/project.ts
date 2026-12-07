@@ -29,7 +29,7 @@ import { getStudioRuntime } from '../workspace/runtime'
 import { versions } from '../workspace/versions/service'
 import { badRequest, json, readJsonRecord, type Notify } from './http'
 import { handleLayoutRoute } from './layout'
-import { liveCallsOf } from './live'
+import { liveCallsOf, liveFileResponse } from './live'
 
 export async function handleProjectRoute(
   req: Request,
@@ -255,6 +255,9 @@ export async function handleProjectRoute(
     if ('problem' in calls) return badRequest(calls.problem)
     return json(await liveRead(reader, calls, req.signal))
   }
+  // the bytes of a file a Node holds, read as the reader: to be saved, never shown
+  if (path === '/api/live/file' && req.method === 'POST')
+    return liveFileResponse(await readJsonRecord(req), req.signal)
   // View as cleared, or its instance left: the identity's session and credential go at once
   if (path === '/api/live/release' && req.method === 'POST') {
     const body = await readJsonRecord(req)

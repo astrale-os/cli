@@ -4,6 +4,7 @@ import type { StudioSchemaBundle } from '@shared/contracts/schema'
 import type { DomainSourceRef } from '@shared/contracts/source'
 
 import { publicationOf } from '@shared/contracts/versions'
+import { isFileSchema } from '@shared/schema/file-value'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Command } from 'cmdk'
 import {
@@ -52,6 +53,7 @@ function propTypeLabel(
   optionalOverride?: boolean,
 ): string {
   if (!schema) return 'unknown'
+  if (isFileSchema(schema)) return optionalOverride ? 'file?' : 'file'
   if (Array.isArray(schema.enum) && schema.enum.length) return optionalOverride ? 'enum?' : 'enum'
   const t = schema.type
   if (Array.isArray(t)) {
