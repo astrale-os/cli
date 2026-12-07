@@ -6,6 +6,8 @@ import {
   callWords,
   contractName,
   integrationCall,
+  integrationWords,
+  monogram,
   PROVIDER_UNKNOWN,
   providerOf,
   retrySafetyOf,
@@ -55,7 +57,27 @@ describe('what backs an Integration is what its runtime declares, never guessed'
   })
 })
 
-describe('a call reads as the contract, the operation, the Provider', () => {
+describe('an Integration leads with its Provider, its contract quieter', () => {
+  test('by its Provider where one is declared; by its contract, provider unknown, where none', () => {
+    const github = integrationWords('gitRepository', {
+      key: 'gitRepository',
+      provider: { id: 'github', name: 'GitHub' },
+    })
+    expect([github.title, github.subtitle]).toEqual(['GitHub', 'Git repository'])
+    const none = integrationWords('gitRepository', { key: 'gitRepository' })
+    expect([none.title, none.subtitle]).toEqual(['Git repository', PROVIDER_UNKNOWN])
+  })
+
+  test('its mark: the initials of its name, two at most, a word’s inner capital its own', () => {
+    expect(
+      ['GitHub', 'AI Gateway', 'Stripe', 'OpenAI', 'acme-ledger', 'Google Cloud Storage'].map(
+        monogram,
+      ),
+    ).toEqual(['GH', 'AG', 'S', 'OA', 'AL', 'GC'])
+  })
+})
+
+describe('a call reads as the Provider, the operation, the contract', () => {
   const integrations: IntegrationLink[] = [
     {
       key: 'git',
@@ -79,11 +101,11 @@ describe('a call reads as the contract, the operation, the Provider', () => {
       operation: 'readChanges',
       retry: 'safe',
     })
-    expect(callWords(call)).toBe('Git repository · readChanges · GitHub')
+    expect(callWords(call)).toBe('GitHub · readChanges · Git repository')
     expect(integrationCall(integrations, 'git.repository.read').operation).toBe('repository.read')
   })
 
-  test('an undeclared Integration is still said by its contract, its Provider unknown', () => {
+  test('an undeclared Integration is said by its contract, its Provider unknown', () => {
     const call = integrationCall(integrations, 'paymentGateway.charge')
     expect(callWords(call)).toBe('Payment gateway · charge · provider unknown')
     expect(call.retry).toBe('unknown')

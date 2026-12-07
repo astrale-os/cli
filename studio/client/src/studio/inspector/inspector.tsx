@@ -21,7 +21,7 @@ import { GLYPHS } from '../canvas/glyphs'
 import { originShort } from '../lenses/structure'
 import { rulesOf } from '../rules/model'
 import { constantsOfClass } from '../schema/constants'
-import { contractName, providerOf } from '../schema/integrations'
+import { integrationWords } from '../schema/integrations'
 import { StateChip } from '../state-chip'
 import { shownIn } from '../states'
 import { type Behavior, behaviorOf } from './behavior'
@@ -38,7 +38,7 @@ import { definitionName } from './calls'
 import { CodeProvider } from './code'
 import { codeMarksOf } from './code-marks'
 import { ConstantPage } from './constant-view'
-import { ProviderChip } from './integration-call'
+import { IntegrationMark } from './integration-call'
 import { ClassGlyph } from './marks'
 import { InspectorPlaceContext, LensSwitches, openTarget, Page, Section, Title } from './parts'
 import { RulesView } from './rules-view'
@@ -143,6 +143,7 @@ function InspectorPage({ bundle, selected, beside }: InspectorProps) {
         kicker={heading.kicker}
         name={heading.name}
         icon={heading.icon}
+        {...(heading.mark === undefined ? {} : { mark: heading.mark })}
         {...(heading.description === undefined ? {} : { description: heading.description })}
         domainId={domainId}
         anchor={anchorOf(target)}
@@ -222,6 +223,8 @@ interface Heading {
   readonly kicker: ReactNode
   readonly name: string
   readonly icon: ReactNode
+  /** a tile of its own in the icon's place: an Integration's Provider's mark */
+  readonly mark?: ReactNode
   readonly description?: string
   readonly file?: string
   /** its description's first sentence alone at rest */
@@ -298,21 +301,27 @@ function headingOf(
         ...(target.definition.doc === undefined ? {} : { description: target.definition.doc }),
         file: target.definition.file,
       }
-    case 'integration':
+    case 'integration': {
+      // who backs it, by its mark and name, then the contract it is, quieter: `GitHub`,
+      // `Git repository`; its contract, then `provider unknown`, where none is declared
+      const words = integrationWords(target.integration.key, target.integration)
       return {
-        // the contract it is, and what backs it, quieter: `Git repository`, `Integration · GitHub`
         kicker: (
-          <span className="inline-flex items-center gap-1.5">
-            Integration
-            <ProviderChip provider={providerOf(target.integration)} />
+          <span
+            data-provider={words.provider.known ? words.provider.name : ''}
+            title={words.provider.title}
+          >
+            {words.subtitle}
           </span>
         ),
-        name: contractName(target.integration.key),
+        name: words.title,
         icon: <Plug />,
+        mark: <IntegrationMark provider={words.provider} size={36} />,
         ...(target.integration.doc === undefined ? {} : { description: target.integration.doc }),
         brief: true,
         ...(target.integration.file === undefined ? {} : { file: target.integration.file }),
       }
+    }
   }
   return { kicker: '', name: bundle.domainId, icon: null }
 }

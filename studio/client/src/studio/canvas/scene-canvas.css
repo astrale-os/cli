@@ -202,6 +202,33 @@ body[data-target-mode] .scene-canvas * {
   font-size: var(--font-sublabel);
   color: var(--color-muted-foreground);
 }
+/*
+ * A name with a line under it (`SceneNode.subtitle`): who it is, then what it is, quieter. The
+ * header is taller, its mark beside both lines.
+ */
+.scene-box[data-subtitle] .scene-box-header {
+  gap: 10px;
+}
+.scene-box-names {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+.scene-box-name-line {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+}
+.scene-box-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-subtitle);
+  line-height: 1.2;
+  color: var(--color-muted-foreground);
+}
 .scene-box-counts {
   display: flex;
   flex: none;

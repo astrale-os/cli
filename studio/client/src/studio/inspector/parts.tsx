@@ -201,14 +201,17 @@ export function CallableName({
   target,
   name,
   glyph,
+  mark,
   domainId,
   place = false,
 }: {
   /** what it opens; none where it is said, not linked */
   target: string | undefined
-  /** `Class.method`, a function's name, a mutation's or query's id, an Integration's key */
+  /** `Class.method`, a function's name, a mutation's or query's id, an Integration's name */
   name: string
   glyph: keyof typeof CALLABLE_MARKS
+  /** a mark of its own in place of its kind's glyph: an Integration's Provider's */
+  mark?: ReactNode
   domainId: string
   /** in a list some of whose names wear a mark: one that wears none keeps its place */
   place?: boolean
@@ -218,7 +221,8 @@ export function CallableName({
   const dot = method ? name.lastIndexOf('.') : -1
   return (
     <span className="whitespace-nowrap" data-callable-name={name}>
-      {Glyph && (
+      {mark}
+      {mark === undefined && Glyph && (
         <span
           {...(title === undefined
             ? { 'aria-hidden': true }
@@ -229,7 +233,9 @@ export function CallableName({
           <Glyph aria-hidden className="h-full w-full" />
         </span>
       )}
-      {!Glyph && place && <span aria-hidden className="mr-[0.3em] inline-block w-[1em]" />}
+      {mark === undefined && !Glyph && place && (
+        <span aria-hidden className="mr-[0.3em] inline-block w-[1em]" />
+      )}
       <Link target={target} domainId={domainId}>
         {dot > 0 && <span className="text-muted-foreground">{name.slice(0, dot + 1)}</span>}
         {dot > 0 ? name.slice(dot + 1) : name}
@@ -633,6 +639,7 @@ export function Title({
   kicker,
   name,
   icon,
+  mark,
   description,
   domainId,
   anchor,
@@ -644,6 +651,8 @@ export function Title({
   kicker?: ReactNode
   name: string
   icon?: ReactNode
+  /** a mark that is a tile of its own (a Provider's), drawn in the icon's place, unframed */
+  mark?: ReactNode
   description?: string
   domainId: string
   anchor: string
@@ -655,7 +664,12 @@ export function Title({
   return (
     <header className="space-y-2.5 pr-8">
       <div className="flex items-center gap-2.5">
-        {icon !== undefined && (
+        {mark !== undefined && (
+          <span data-title-icon="" className="grid shrink-0 place-items-center">
+            {mark}
+          </span>
+        )}
+        {mark === undefined && icon !== undefined && (
           <span
             data-title-icon=""
             className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-border/70 bg-muted/50 [&_span]:size-5 [&_svg]:size-5"

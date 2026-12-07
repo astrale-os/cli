@@ -28,6 +28,7 @@ export type Detail = 'compact' | 'full'
 export type FontRole =
   | 'title'
   | 'sublabel'
+  | 'subtitle'
   | 'count'
   | 'badge'
   | 'row'
@@ -56,6 +57,7 @@ export const WEIGHTS: Record<Weight, number> = { regular: 400, medium: 550, semi
 export const FONTS: Record<FontRole, { weight: Weight; size: number }> = {
   title: { weight: 'semibold', size: 15 },
   sublabel: { weight: 'regular', size: 12 },
+  subtitle: { weight: 'regular', size: 12.5 },
   count: { weight: 'medium', size: 12 },
   badge: { weight: 'medium', size: 11.5 },
   row: { weight: 'medium', size: 12 },
@@ -84,6 +86,14 @@ export const CARD = {
   headerH: 46,
   /** the card's icon: its kind before its name is read, in proportion to the name */
   icon: 20,
+  /**
+   * A header that reads a line under its name (`SceneNode.subtitle`): taller, its icon a mark
+   * that stands beside both lines; `subtitleLines` the room its two lines take, gaps included.
+   */
+  subtitleHeaderH: 60,
+  subtitleIcon: 32,
+  subtitleGap: 10,
+  subtitleLines: 36,
   /** an emblem at the right end of the header */
   emblem: 16,
   gap: 8,
@@ -142,6 +152,7 @@ const px = (value: number) => `${value}px`
 export const CANVAS_SIZES: Readonly<Record<`--${string}`, string>> = {
   '--font-title': px(FONTS.title.size),
   '--font-sublabel': px(FONTS.sublabel.size),
+  '--font-subtitle': px(FONTS.subtitle.size),
   '--font-count': px(FONTS.count.size),
   '--font-badge': px(FONTS.badge.size),
   '--font-row': px(FONTS.row.size),
@@ -350,6 +361,10 @@ export interface BoxModel {
   height: number
   title: string
   sublabel?: string
+  /** the line read under its name, on a card (`SceneNode.subtitle`) */
+  subtitle?: string
+  /** its header's height: taller where a line reads under its name */
+  headerH: number
   /**
    * The name of the frame this box is drawn instead of — a lone Class of another Domain, a lone
    * member of a module — when its title does not say it: it reads at every zoom.
@@ -449,12 +464,25 @@ function placeTallies(
   return placed
 }
 
-/** Where a header's label ends, from the card's left, inside its border. */
-function labelEnd(title: string, sublabel: string | undefined, measure: TextMeasure): number {
-  let end = CARD.padX + CARD.icon + CARD.gap + measure(title, 'title')
+/**
+ * Where a header's label ends, from the card's left, inside its border: past its name and what is
+ * said beside it, or past the line under it where that runs longer.
+ */
+function labelEnd(
+  title: string,
+  sublabel: string | undefined,
+  measure: TextMeasure,
+  subtitle?: string,
+): number {
+  let end = measure(title, 'title')
   if (sublabel) end += 6 + measure(sublabel, 'sublabel')
-  return end
+  if (subtitle) end = Math.max(end, measure(subtitle, 'subtitle'))
+  return CARD.padX + headerIcon(subtitle) + end
 }
+
+/** The room a header's icon takes, the gap after it included. */
+export const headerIcon = (subtitle: string | undefined): number =>
+  subtitle ? CARD.subtitleIcon + CARD.subtitleGap : CARD.icon + CARD.gap
 
 /** A count as every card writes it: `1,274`, never `1274`. */
 export const countFigure = (value: number): string => value.toLocaleString('en-US')
@@ -472,8 +500,9 @@ function headerWidth(
   sublabel: string | undefined,
   counts: { value: number }[],
   measure: TextMeasure,
+  subtitle?: string,
 ): number {
-  return labelEnd(title, sublabel, measure) + countsWidth(counts, measure) + CARD.padX
+  return labelEnd(title, sublabel, measure, subtitle) + countsWidth(counts, measure) + CARD.padX
 }
 
 function rowWidth(row: SceneRow, gutter: boolean, measure: TextMeasure): number {
@@ -493,6 +522,7 @@ function rowWidth(row: SceneRow, gutter: boolean, measure: TextMeasure): number 
 export const JUNCTION_SIZE = 12
 
 const EMPTY_PARTS = {
+  headerH: CARD.headerH,
   counts: [],
   tallies: [],
   badges: [],
@@ -539,6 +569,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
       ...(sublabel ? { sublabel } : {}),
       ...(frame ? { frame } : {}),
       ...EMPTY_PARTS,
+      headerH: PILL.height,
     }
   }
   // A group of rows says what it holds in its caption; a collapsed group of boxes counts it.
@@ -569,10 +600,12 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   const rows = allRows.slice(0, box.kind === 'group' ? CARD.maxMemberRows : CARD.maxRows)
   const moreRows = allRows.length - rows.length
   const tallies = node?.tallies ?? []
+  const subtitle = node?.subtitle
+  const headerH = subtitle ? CARD.subtitleHeaderH : CARD.headerH
 
   // an emblem takes its place at the header's right end, after the counts
   const emblemWidth = node?.emblem ? CARD.gap + CARD.emblem : 0
-  let natural = headerWidth(title, sublabel, counts, measure) + emblemWidth
+  let natural = headerWidth(title, sublabel, counts, measure, subtitle) + emblemWidth
   if (badges.length > 0) {
     const badgesWidth =
       CARD.padX * 2 +
@@ -583,7 +616,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   // Tallies read on the header line when the card can grow wide enough for them; else they
   // wrap below it, the card as wide as keeps them to `CARD.tallyLines` lines.
   const tallyWidths = tallies.map((tally) => tallyWidth(tally, measure))
-  const label = labelEnd(title, sublabel, measure)
+  const label = labelEnd(title, sublabel, measure, subtitle)
   const besideWidth =
     tallies.length > 0
       ? label +
@@ -610,7 +643,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   const boxWidth =
     width ?? Math.round(Math.min(most, Math.max(CARD.minW, natural + CARD.border * 2)))
 
-  let height = CARD.headerH
+  let height = headerH
   const beside = tallies.length > 0 && besideWidth <= boxWidth - CARD.border * 2
   let placedTallies: PlacedTally[]
   if (beside) {
@@ -619,7 +652,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
       const placed = {
         ...tally,
         x,
-        y: (CARD.headerH - CARD.tallyH) / 2,
+        y: (headerH - CARD.tallyH) / 2,
         width: tallyWidths[index]!,
       }
       x += tallyWidths[index]! + CARD.badgeGap
@@ -656,6 +689,8 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
     height: Math.round(height),
     title,
     ...(sublabel ? { sublabel } : {}),
+    ...(subtitle ? { subtitle } : {}),
+    headerH,
     ...(frame ? { frame } : {}),
     counts,
     tallies: placedTallies,

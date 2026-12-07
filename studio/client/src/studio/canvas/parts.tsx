@@ -31,6 +31,7 @@ import type { Tier } from './viewport'
 
 import { DomainIcon } from '../domain-icon'
 import { domainNodeId } from '../project/map'
+import { ProviderMark } from '../provider-mark'
 import { ConstraintMark, RuleMark, RuleMarks } from '../rules/rule-mark'
 import { blankIcon } from '../scene/types'
 import { SchemaIcon } from '../schema-icon'
@@ -45,6 +46,7 @@ import {
   type BoxModel,
   CARD,
   countFigure,
+  headerIcon,
   namesIn,
   PILL,
   type PlacedRule,
@@ -147,9 +149,11 @@ export const BoxView = memo(function BoxView({
     model,
     far,
     signed ? 1 : reading,
-    pill ? PILL.height : CARD.headerH,
+    pill ? PILL.height : model.headerH,
     emblem !== undefined,
   )
+  // the line under the name reads from the middle zoom on; from afar, the name alone
+  const subtitle = far ? undefined : model.subtitle
   const badgesZoom = badgesZoomOf(model, reading)
   const open = box.kind === 'group' && box.open === true
   const icon = box.kind === 'node' ? box.node.icon : undefined
@@ -180,6 +184,7 @@ export const BoxView = memo(function BoxView({
       data-faded={(box.kind === 'node' && box.node.faded) || undefined}
       data-unmarked={(box.kind === 'node' && box.node.unmarked) || undefined}
       data-datum={(box.kind === 'node' && box.node.datum) || undefined}
+      data-subtitle={model.subtitle !== undefined || undefined}
       data-raised={raised || undefined}
       data-refreshed={refreshed || undefined}
       {...commentTarget(anchor.ref, anchor.excerpt, anchor.domainId)}
@@ -211,6 +216,11 @@ export const BoxView = memo(function BoxView({
             {...(icon.domain.svg ? { svg: icon.domain.svg } : {})}
             className="size-(--card-icon)"
           />
+        ) : icon?.provider ? (
+          <ProviderMark
+            {...(icon.provider.name === undefined ? {} : { name: icon.provider.name })}
+            size={model.subtitle ? CARD.subtitleIcon : CARD.icon}
+          />
         ) : icon?.svg ? (
           <SchemaIcon svg={icon.svg} className="size-(--card-icon)" style={{ color: mark }} />
         ) : blankIcon(icon) ? (
@@ -218,9 +228,21 @@ export const BoxView = memo(function BoxView({
         ) : (
           <GlyphIcon className="size-(--card-icon) shrink-0" style={{ color: mark }} />
         )}
-        <span className="scene-box-title">{model.title}</span>
-        {(far ? model.frame : model.sublabel) && (
-          <span className="scene-box-sublabel">{far ? model.frame : model.sublabel}</span>
+        {subtitle ? (
+          <span className="scene-box-names">
+            <span className="scene-box-name-line">
+              <span className="scene-box-title">{model.title}</span>
+              {model.sublabel && <span className="scene-box-sublabel">{model.sublabel}</span>}
+            </span>
+            <span className="scene-box-subtitle">{subtitle}</span>
+          </span>
+        ) : (
+          <>
+            <span className="scene-box-title">{model.title}</span>
+            {(far ? model.frame : model.sublabel) && (
+              <span className="scene-box-sublabel">{far ? model.frame : model.sublabel}</span>
+            )}
+          </>
         )}
         {pill && !far && box.node.signs && box.node.signs.length > 0 && (
           <Signs signs={box.node.signs} />
@@ -641,18 +663,25 @@ function headerOf(
   // zoom, the name grows only as far as leaves it room. A module's toggle stands where a card's
   // icon does.
   const aside = far ? model.frame : model.sublabel
+  // a line under the name reads from the middle zoom on, and both lines keep to the header
+  const subtitle = far ? undefined : model.subtitle
   let used =
     CARD.padX * 2 +
-    CARD.icon +
-    CARD.gap +
-    measureText(model.title, 'title') +
-    (aside ? 6 + measureText(aside, 'sublabel') : 0)
+    headerIcon(model.subtitle) +
+    Math.max(
+      measureText(model.title, 'title') + (aside ? 6 + measureText(aside, 'sublabel') : 0),
+      subtitle ? measureText(subtitle, 'subtitle') : 0,
+    )
   // So is a card's first count.
   const first = model.counts[0]
   const kept = first ? countWidth(first) : 0
   // And its emblem, which says what the card is.
   const worn = emblem ? CARD.gap + CARD.emblem : 0
-  const zoom = Math.min(reading, Math.max(1, room / (used + worn + kept)))
+  const zoom = Math.min(
+    reading,
+    subtitle ? height / CARD.subtitleLines : reading,
+    Math.max(1, room / (used + worn + kept)),
+  )
   // A card the layout measured whole reads whole where it has no room to grow.
   if (zoom === 1 && !far) return whole
   const shown = emblem && (used + worn) * zoom <= room + 0.5

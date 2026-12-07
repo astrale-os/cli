@@ -218,6 +218,8 @@ describe('a function', () => {
       {
         target: 'integration.billing',
         key: 'billing',
+        title: 'Acme Pay',
+        subtitle: 'Billing',
         contract: 'Billing',
         operation: 'charge',
         provider: {

@@ -94,10 +94,10 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
   await expect(
     sceneBox(page, 'class.Payment').locator('.scene-box-tally[title="created by 1"]'),
   ).toBeVisible()
-  // an Integration reads as its contract, the Provider its runtime declares a badge
+  // an Integration leads with the Provider its runtime declares, its contract under it
   const ledger = sceneBox(page, 'integration.ledger')
-  await expect(ledger.locator('.scene-box-title')).toHaveText('Ledger')
-  await expect(ledger.locator('[data-badge="Acme Ledger"]')).toBeVisible()
+  await expect(ledger.locator('.scene-box-title')).toHaveText('Acme Ledger')
+  await expect(ledger.locator('.scene-box-subtitle')).toHaveText('Ledger')
   // the Classes nothing changes are counted, not drawn
   await expect(sceneBox(page, 'class.Team')).toHaveCount(0)
   await expect(page.getByTestId('scene-folded')).toContainText('Unchanged Classes')
@@ -110,7 +110,7 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
       expect.arrayContaining([
         'Billing → Invoice · updates 1 · links 1',
         'Billing → Payment · creates 1',
-        'Billing → Ledger · may repeat 1',
+        'Billing → Acme Ledger · may repeat 1',
         'Schema → Invoice · updates 1',
       ]),
     )
@@ -119,28 +119,34 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
 })
 
 /*
- * An Integration reads as its contract, with the Provider its runtime declares beside it; its
- * page sums it up at a glance: its operations as rows, each with what another attempt may do and
- * the functions that call it as chips, then the Provider by its name and what it is. Its key, id
- * and paths wait, folded, for whoever asks. A call to it reads the same wherever it is listed.
+ * An Integration leads with the Provider its runtime declares, marked by its initials, its
+ * contract under it; its page sums it up at a glance: its operations as rows, each with what
+ * another attempt may do and the functions that call it as chips, then the Provider by its name
+ * and what it is. Its key, id and paths wait, folded, for whoever asks. A call to it reads the
+ * same wherever it is listed.
  */
-test('an Integration reads as its contract and its declared Provider, and opens who calls it', async ({
+test('an Integration leads with its declared Provider, its contract under it, and opens who calls it', async ({
   page,
 }) => {
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
   const card = sceneBox(page, 'integration.ledger')
-  await expect(card.locator('.scene-box-title')).toHaveText('Ledger')
-  const badge = card.locator('[data-badge="Acme Ledger"]')
-  await expect(badge).toBeVisible()
-  await expect(badge).not.toHaveAttribute('data-outline', 'true')
-  await expect(indexRow(page, 'integration.ledger')).toContainText('Acme Ledger')
+  await expect(card.locator('.scene-box-title')).toHaveText('Acme Ledger')
+  await expect(card.locator('.scene-box-subtitle')).toHaveText('Ledger')
+  await expect(card.locator('[data-provider-mark]')).toHaveAttribute('data-provider-mark', 'AL')
+  // its name says what backs it: no badge says it again
+  await expect(card.locator('[data-badge="Acme Ledger"]')).toHaveCount(0)
+  const row = indexRow(page, 'integration.ledger')
+  await expect(row).toContainText('Acme Ledger')
+  await expect(row).toContainText('Ledger')
+  await expect(row.locator('[data-provider-mark]')).toBeVisible()
 
-  await indexRow(page, 'integration.ledger').click()
+  await row.click()
   const read = inspector(page)
-  await expect(read.getByRole('heading', { name: 'Ledger', exact: true })).toBeVisible()
-  await expect(read.locator('[data-title-kicker] [data-provider]')).toHaveText('Acme Ledger')
+  await expect(read.getByRole('heading', { name: 'Acme Ledger', exact: true })).toBeVisible()
+  await expect(read.locator('[data-title-kicker] [data-provider]')).toHaveText('Ledger')
+  await expect(read.locator('[data-title-icon] [data-provider-mark]')).toHaveText('AL')
   // the Provider as a block: its name, and what its declaration's doc says it is
   const provider = read.locator('[data-integration-provider="Acme Ledger"]')
   await expect(provider).toContainText('Acme Ledger')
@@ -165,10 +171,10 @@ test('an Integration reads as its contract and its declared Provider, and opens 
   await expect(record.locator('[data-callable-chip]')).toHaveCount(1)
   await record.locator('[data-inspector-link="function.Invoice.settle"]').click()
   await expect(read.getByRole('heading', { name: 'Invoice.settle', exact: true })).toBeVisible()
-  await expect(read.locator('[data-inspector-calls] [data-integration-call]')).toHaveAttribute(
-    'data-integration-call',
-    'Ledger · record · Acme Ledger',
-  )
+  const call = read.locator('[data-inspector-calls] [data-integration-call]')
+  await expect(call).toHaveAttribute('data-integration-call', 'Acme Ledger · record · Ledger')
+  // a mark at a line's height has room for one initial
+  await expect(call.locator('[data-provider-mark]')).toHaveText('A')
   await shot(page, 'integration-call')
 })
 
@@ -222,7 +228,7 @@ test('an Integration with several operations sums them up, its description one l
   await lensButton(page, 'behavior').click()
   await indexRow(page, 'integration.ledger').click()
   const read = inspector(page)
-  await expect(read.getByRole('heading', { name: 'Ledger', exact: true })).toBeVisible()
+  await expect(read.getByRole('heading', { name: 'Acme Ledger', exact: true })).toBeVisible()
 
   // one line of its description at rest, the rest on intent
   const description = read.locator('[data-description-brief]')
@@ -274,14 +280,19 @@ test('an Integration no runtime declaration backs says provider unknown, never a
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
+  // its contract leads, `provider unknown` under it, its mark a quiet filler
   const card = sceneBox(page, 'integration.ledger')
-  await expect(card.locator('[data-badge="provider unknown"]')).toHaveAttribute(
-    'data-outline',
-    'true',
+  await expect(card.locator('.scene-box-title')).toHaveText('Ledger')
+  await expect(card.locator('.scene-box-subtitle')).toHaveText('provider unknown')
+  await expect(card.locator('[data-provider-mark]')).toHaveAttribute(
+    'data-provider-mark',
+    'unknown',
   )
   await expect(indexRow(page, 'integration.ledger')).toContainText('provider unknown')
   // its page says so where the Provider would stand, and why
   await indexRow(page, 'integration.ledger').click()
+  await expect(inspector(page).getByRole('heading', { name: 'Ledger', exact: true })).toBeVisible()
+  await expect(inspector(page).locator('[data-title-kicker]')).toHaveText('provider unknown')
   const provider = inspector(page).locator('[data-integration-provider=""]')
   await expect(provider).toContainText('Provider unknown')
   await expect(provider).toContainText('The runtime declares no Provider for it')
@@ -290,6 +301,74 @@ test('an Integration no runtime declaration backs says provider unknown, never a
   const call = inspector(page).locator('[data-inspector-calls] [data-integration-call]')
   await expect(call).toHaveAttribute('data-integration-call', 'Ledger · record · provider unknown')
   await shot(page, 'integration-call-provider-unknown')
+})
+
+/*
+ * The Index lists Integrations by the Provider that backs them: two one Provider backs stay apart
+ * by their contracts, side by side; one no runtime declaration backs leads with its contract, says
+ * `provider unknown`, and comes last. The fixture's Ledger is joined here by Ledger exports, which
+ * Acme Ledger backs too, and Notifications, which nothing declares a Provider for.
+ */
+test('the Index lists Integrations by Provider: one Provider’s apart by contract, an unknown one last', async ({
+  page,
+}) => {
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      const ledger = bundle.overlay.integrations.find((each) => each.key === 'ledger')!
+      bundle.overlay.integrations.push(
+        {
+          key: 'ledgerExports',
+          operations: [{ name: 'export', replay: ['safe'] }],
+          ...(ledger.provider === undefined ? {} : { provider: ledger.provider }),
+        },
+        { key: 'notifications', operations: [{ name: 'send', replay: ['unsafe'] }] },
+      )
+      const reaches: Record<string, string[]> = {
+        reconcileInvoice: ['ledgerExports.export'],
+        settle: ['notifications.send'],
+      }
+      for (const link of bundle.overlay.handlerLinks) {
+        const more = reaches[link.method]
+        if (more !== undefined) link.integrations = [...(link.integrations ?? []), ...more]
+      }
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  // by Provider in the Index: the two Acme Ledger backs, then the unknown one
+  const rows = page.locator('[data-index-row^="integration."]')
+  await expect(rows).toHaveCount(3)
+  expect(
+    await rows.evaluateAll((each) => each.map((row) => row.getAttribute('data-index-row'))),
+  ).toEqual(['integration.ledger', 'integration.ledgerExports', 'integration.notifications'])
+  await expect(rows.nth(0)).toContainText('Acme Ledger')
+  await expect(rows.nth(1)).toContainText('Acme Ledger')
+  await expect(rows.nth(1)).toContainText('Ledger exports')
+  await expect(rows.nth(2)).toContainText('Notifications')
+  await expect(rows.nth(2)).toContainText('provider unknown')
+
+  for (const [id, title, subtitle] of [
+    ['integration.ledger', 'Acme Ledger', 'Ledger'],
+    ['integration.ledgerExports', 'Acme Ledger', 'Ledger exports'],
+    ['integration.notifications', 'Notifications', 'provider unknown'],
+  ] as const) {
+    await expect(sceneBox(page, id).locator('.scene-box-title')).toHaveText(title)
+    await expect(sceneBox(page, id).locator('.scene-box-subtitle')).toHaveText(subtitle)
+  }
+  await shot(page, 'integration-providers')
+
+  await rows.nth(1).click()
+  const read = inspector(page)
+  await expect(read.getByRole('heading', { name: 'Acme Ledger', exact: true })).toBeVisible()
+  await expect(read.locator('[data-title-kicker]')).toHaveText('Ledger exports')
+  await shot(page, 'integration-providers-shared')
 })
 
 test('selecting a function opens what it runs: its mutation and what that changes', async ({

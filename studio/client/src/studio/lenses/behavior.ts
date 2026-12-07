@@ -8,10 +8,10 @@
  * that write.
  *
  * - Every card carries its answer: a Class counts the functions behind each verb, an
- *   Integration names its contract and, as a badge, the Provider its runtime declares
- *   (`provider unknown` where none), its operations as rows, each with what another attempt may
- *   do; a module counts its functions; a function's row wears a dot per verb and a plug when it
- *   calls an Integration.
+ *   Integration leads with the Provider its runtime declares, marked by its initials, its
+ *   contract under it (its contract, then `provider unknown`, where none is declared), its
+ *   operations as rows, each with what another attempt may do; a module counts its functions; a
+ *   function's row wears a dot per verb and a plug when it calls an Integration.
  * - At rest a function links straight to what it changes, one link per verb, its mutations
  *   folded into the link; the canvas carries them as one ribbon per module and target. A
  *   focus on a function or a mutation, or the `mutations` option, draws the mutations
@@ -80,15 +80,12 @@ import { type EnvironmentNeeds, needsLabel, needsOf, needsTitle } from '../schem
 import { isKernelClass, resolveClass } from '../schema/inheritance'
 import {
   callWords,
-  contractName,
   integrationCall,
-  integrationKeyOf,
   integrationTarget,
-  providerOf,
+  integrationWords,
   RETRY_MARKS,
   retrySafetyOf,
   retryTitle,
-  type ProviderWords,
 } from '../schema/integrations'
 import { moduleHues, moduleLabel, moduleOfMember } from '../schema/modules'
 import {
@@ -835,8 +832,8 @@ function functionSigns(
     const declared = [...model.integrations.values()].filter((each) => each !== undefined)
     const said = (call: string) => integrationCall(declared, call)
     const unsafe = unsafeOf(model, fn.calls).map((call) => {
-      const { contract, operation } = said(call)
-      return `${contract} · ${operation}`
+      const { title, operation } = said(call)
+      return `${title} · ${operation}`
     })
     signs.push({
       shape: 'glyph',
@@ -934,16 +931,6 @@ function changeLink(
   }
 }
 
-/** What backs an Integration, as its card's badge: its Provider, or `provider unknown`. */
-function providerBadge(provider: ProviderWords): SceneBadge {
-  return {
-    label: provider.name,
-    tone: 'muted',
-    title: provider.title,
-    ...(provider.known ? {} : { outline: true }),
-  }
-}
-
 /**
  * What an Integration's Provider needs of each Environment, as its card's badge: its keys, the
  * names read on hover; quiet and outlined where its Runtime declares none, or it is not known.
@@ -1017,12 +1004,12 @@ function behaviorIndex(
             node.kind === 'function' || node.kind === FOREIGN_KIND || node.kind === TRIGGER_KIND,
         )
         .map((node) => entry(node, node.group)),
-      // an Integration by its contract, what backs it after
+      // an Integration by its Provider, its contract after; listed by Provider, the unknown last
       ...nodes
         .filter((node) => node.kind === 'integration')
         .map((node) => ({
           ...entry(node, INTEGRATIONS_GROUP),
-          sublabel: providerOf(model.integrations.get(integrationKeyOf(node.id))).name,
+          ...(node.subtitle ? { sublabel: node.subtitle } : {}),
         })),
       // unknown, never none, where an installed Domain's deployment does not say them
       ...(unknown === undefined
@@ -1396,9 +1383,20 @@ export function projectBehavior(
     })
   }
 
-  // Each Integration reached is a card named by its contract, what backs it a badge, its
-  // operations its rows: each with the mark of what another attempt may do, at most.
-  for (const key of [...integrationsReached].sort()) {
+  // Each Integration reached is a card led by its Provider, its contract under it, its operations
+  // its rows: each with the mark of what another attempt may do, at most. They are listed by
+  // Provider, those one Provider backs together, those whose Provider is not known last: the Index
+  // keeps that order, the canvas's layout places each card beside the functions that call it.
+  const reachedWords = [...integrationsReached]
+    .map((key) => ({ key, words: integrationWords(key, model.integrations.get(key)) }))
+    .sort(
+      (left, right) =>
+        Number(!left.words.provider.known) - Number(!right.words.provider.known) ||
+        left.words.title.localeCompare(right.words.title) ||
+        left.words.contract.localeCompare(right.words.contract) ||
+        left.key.localeCompare(right.key),
+    )
+  for (const { key, words } of reachedWords) {
     const target = integrationTarget(key)
     const integration = model.integrations.get(key)
     const called = [
@@ -1419,8 +1417,11 @@ export function projectBehavior(
       kind: 'integration',
       shape: 'card',
       column: COLUMN.integrations,
-      label: contractName(key),
-      icon: { glyph: 'integration' },
+      label: words.title,
+      subtitle: words.subtitle,
+      icon: { provider: words.provider.known ? { name: words.provider.name } : {} },
+      // on hover over its Index row: what declares its Provider, or why none is known
+      hint: words.provider.title,
       tone: 'muted',
       tallies: [
         { label: `called by ${by}`, value: by, tone: 'call' },
@@ -1436,7 +1437,6 @@ export function projectBehavior(
           : []),
       ],
       badges: [
-        providerBadge(providerOf(integration)),
         ...keysBadge(needsOf(bundle.overlay.environment, key)),
         ...(integration?.operations
           ? []
