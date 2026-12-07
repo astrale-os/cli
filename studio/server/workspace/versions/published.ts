@@ -4,7 +4,7 @@ import type { SchemaOverlay } from '../../../shared/contracts/schema'
  * the CLI), decoded and admitted as that Publication's Schema, and projected into the same render
  * IR as a workspace Domain, marked as published so no editing surface treats it as a workspace
  * Domain. What its release binds, serves and asks is read from the `release.json` its deployment
- * serves (`release`). A Publication has no sources: its overlay is the behavior facts its
+ * serves (`release`). A Publication has no sources: its overlay is the behavior data its
  * deployment serves beside them (`sdk.astrale.ai/behavior`), with no source quoted, or none.
  *
  * A Publication names one release forever, so a projected version is kept by origin, version and
@@ -22,7 +22,7 @@ import type { RegistryReader } from './registry/reader'
 
 import { publishedDomainId } from '../../../shared/contracts/versions'
 import { behaviorOverlay } from '../../introspect/behavior/overlay'
-import { publishedFacts } from '../../introspect/behavior/read'
+import { publishedBehaviorData } from '../../introspect/behavior/read'
 import { renderFingerprintOf } from '../../introspect/hash'
 import { remember } from '../../reads/limits'
 import { readRelease, releaseFactsOf } from '../../source/release'
@@ -103,7 +103,7 @@ export function createPublishedViewer(
       }
     }
     const read = readRelease(context.deployment, publication)
-    const behavior = publishedFacts(context.deployment, publication, {
+    const behavior = publishedBehaviorData(context.deployment, publication, {
       origin,
       revision: publication.schemaRevision,
     })
@@ -135,9 +135,9 @@ export function createPublishedViewer(
             routes: served.release.routes,
           })
         : undefined
-    const { facts, retry } = await behavior
-    const overlay: SchemaOverlay | undefined = facts
-      ? { ...behaviorOverlay(facts, { origin, ir: projected.ir }), sourceSpans: {} }
+    const { behaviorData, retry } = await behavior
+    const overlay: SchemaOverlay | undefined = behaviorData
+      ? { ...behaviorOverlay(behaviorData, { origin, ir: projected.ir }), sourceSpans: {} }
       : undefined
     const extractedAt = readAt()
     const value: PublishedSchemaBundle = {
@@ -149,7 +149,7 @@ export function createPublishedViewer(
       schemaRoot: projected.root,
       schemaClosure: projected.closure,
       overlay: overlay ?? { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
-      facts: overlay ? 'read' : 'none',
+      behaviorData: overlay ? 'read' : 'none',
       error: null,
       extractedAt,
       ...(release ? { release } : {}),

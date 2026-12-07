@@ -232,7 +232,7 @@ function servedSet(
   })
 }
 
-const FACTS = {
+const BEHAVIOR_DATA = {
   callables: {
     [`${SHELL}:class.Window.method.open`]: {
       kind: 'action',
@@ -261,14 +261,17 @@ const FACTS = {
   integrations: {},
 }
 
-test('a published version shows the behavior facts its deployment serves beside its release', async () => {
+test('a published version shows the behavior data its deployment serves beside its release', async () => {
   const digest = publication('0.1.0', PUBLISHED).releaseDigest
   const { viewer } = setup({
     deployments: {
-      [EXTENSIONS]: servedSet(digest, [{ key: BEHAVIOR_KEY, version: '1.2.0', payload: FACTS }]),
+      [EXTENSIONS]: servedSet(digest, [
+        { key: BEHAVIOR_KEY, version: '1.2.0', payload: BEHAVIOR_DATA },
+      ]),
     },
   })
   const answer = await viewer.open(SHELL, '0.1.0')
+  expect(answer.status === 'ok' && answer.value.behaviorData).toBe('read')
   expect(answer.status === 'ok' && answer.value.overlay).toMatchObject({
     handlerLinks: [{ owner: 'Window', method: 'open', definitions: ['window.open'] }],
     definitions: [{ kind: 'mutation', id: 'window.open', classes: ['Window'] }],
@@ -277,12 +280,12 @@ test('a published version shows the behavior facts its deployment serves beside 
   })
 })
 
-test('facts of a version this Studio does not read, of another Schema, or none, leave the overlay empty', async () => {
+test('behavior data of a version this Studio does not read, of another Schema, or none, leaves the overlay empty', async () => {
   const digest = publication('0.1.0', PUBLISHED).releaseDigest
   const empty = { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} }
   for (const served of [
-    servedSet(digest, [{ key: BEHAVIOR_KEY, version: '2.0.0', payload: FACTS }]),
-    servedSet(digest, [{ key: BEHAVIOR_KEY, version: '1.0.0', payload: FACTS }], {
+    servedSet(digest, [{ key: BEHAVIOR_KEY, version: '2.0.0', payload: BEHAVIOR_DATA }]),
+    servedSet(digest, [{ key: BEHAVIOR_KEY, version: '1.0.0', payload: BEHAVIOR_DATA }], {
       origin: SHELL,
       revision: revision('another'),
     }),
@@ -292,6 +295,7 @@ test('facts of a version this Studio does not read, of another Schema, or none, 
     const { viewer, recorded } = setup(served ? { deployments: { [EXTENSIONS]: served } } : {})
     const answer = await viewer.open(SHELL, '0.1.0')
     expect(answer.status === 'ok' && answer.value.overlay).toEqual(empty)
+    expect(answer.status === 'ok' && answer.value.behaviorData).toBe('none')
     // none of them is served otherwise later: the version is kept
     await viewer.open(SHELL, '0.1.0')
     expect(recorded.deployments.filter((url) => url === EXTENSIONS)).toHaveLength(1)

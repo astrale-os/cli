@@ -58,13 +58,13 @@ describe('what changes a Class', () => {
     expect(mayChangersOf(invoice)).toBe(2)
   })
 
-  test('whose rights each writer writes with, where its facts place its calls', () => {
+  test('whose rights each writer writes with, where its behavior data places its calls', () => {
     const placed = ledger()
     const at = { file: 'src/ledger.ts', line: 3, column: 3, endLine: 3, endColumn: 40 }
     const links = placed.overlay.handlerLinks
     const createInvoice = links.find((link) => link.method === 'createInvoice')!
     createInvoice.sites = [{ ...at, kind: 'mutation', name: 'invoice.create', as: 'caller' }]
-    // the facts place calls, and none of this one's: as whom it writes is not known
+    // the behavior data places calls, and none of this one's: as whom it writes is not known
     links.find((link) => link.method === 'issue')!.sites = []
     const invoice = of(placed, 'class.Invoice', 'class')
     const by = (verb: string) => invoice.groups.find((group) => group.verb === verb)!.by
@@ -72,7 +72,7 @@ describe('what changes a Class', () => {
       ['createInvoice', ['caller']],
     ])
     expect(by('transition').map((each) => [each.fn.key, each.authority])).toEqual([
-      // facts that predate placing calls say nothing
+      // behavior data that predates placing calls says nothing
       ['Invoice.cancel', undefined],
       ['Invoice.issue', ['unknown']],
     ])
@@ -365,9 +365,9 @@ describe('a Publication', () => {
     expect(of(ledger(), 'class.Invoice', 'class').noCode).toBeUndefined()
   })
 
-  test('whose deployment serves its behavior facts reads what its functions do from them', () => {
+  test('whose deployment serves its behavior data reads what its functions do from it', () => {
     const served = { ...behaviorBundle(), domainId: publishedDomainId(HOME, '1.0.0') }
-    served.facts = 'read'
+    served.behaviorData = 'read'
     const plain = behaviorBundle()
     for (const [key, kind] of [
       ['function.Host.assign', 'function'],

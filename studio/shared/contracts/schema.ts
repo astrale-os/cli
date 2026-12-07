@@ -271,10 +271,10 @@ export interface HandlerLink {
   /** where the reading cannot tell which Integration operations the handler reaches */
   integrationGaps?: SourceGap[]
   /**
-   * where the handler, itself or through the helpers it calls, runs a Query or a Mutation, calls
-   * an Integration or a Kernel operation, or raises a declared error, in source order. Empty when
-   * the facts place calls and it makes none they can place; absent when they place none (facts
-   * older than SDK behavior 1.2.0, or bounded without them): whose rights it acts with is then
+   * where the handler, itself or through the helpers it calls, runs a Query or a Mutation, calls an
+   * Integration or a Kernel operation, or raises a declared error, in source order. Empty when the
+   * behavior data places calls and it makes none it can place; absent when it places none (behavior
+   * data older than SDK behavior 1.2.0, or bounded without them): whose rights it acts with is then
    * not said
    */
   sites?: CallSite[]
@@ -463,7 +463,7 @@ export type PreconditionTermName =
 /**
  * One part of a precondition as the source writes it, whitespace folded to one line. A bare name
  * of a `const` the same file initialises reads as that initialiser. `text` is absent where Studio
- * reads no sources (a deployment's facts carry none).
+ * reads no sources (a deployment's behavior data carries none).
  */
 export interface PreconditionTerm {
   term: PreconditionTermName
@@ -583,8 +583,8 @@ export interface IntegrationLink {
   /** absent when the declaration could not be read */
   operations?: IntegrationOperationLink[]
   /**
-   * the Provider its runtime binds to it; absent when the runtime declares none, or the facts
-   * read are older than the pairing: what backs it is then not known
+   * the Provider its runtime binds to it; absent when the runtime declares none, or the
+   * behavior data read is older than the pairing: what backs it is then not known
    */
   provider?: IntegrationProviderLink
 }
@@ -671,10 +671,10 @@ export interface StudioSchemaBundle {
   installed?: InstalledSchema
   /**
    * For a bundle without code (a Publication, or Live): `read` when its overlay is the behavior
-   * facts its deployment serves (`sdk.astrale.ai/behavior`), what its functions read, write and
+   * data its deployment serves (`sdk.astrale.ai/behavior`), what its functions read, write and
    * call; `none` when it serves none this Studio reads. Absent for a bundle read from code.
    */
-  facts?: 'none' | 'read'
+  behaviorData?: 'none' | 'read'
   /**
    * What the Domain's release binds, serves and asks, for a bundle without code (a Publication, or
    * Live); absent when it could not be read, and for a bundle read from code.

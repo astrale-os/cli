@@ -154,7 +154,7 @@ export function buildSourceSpans(args: {
   ir: SchemaIR | null
   domainRoot: string
   schemaDir: string
-  /** Shared with the quotes of the behavior facts — see buildOverlay. */
+  /** Shared with the quotes of the behavior data — see buildOverlay. */
   project?: Project
 }): Record<string, SourceSpan> {
   const { ir, domainRoot, schemaDir } = args

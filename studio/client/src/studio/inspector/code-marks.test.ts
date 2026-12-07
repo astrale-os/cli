@@ -104,7 +104,7 @@ describe('what the code modal marks', () => {
     expect(marks[0]!.authority).toBeUndefined()
   })
 
-  test('facts that place no call mark nothing', () => {
+  test('behavior data that places no call marks nothing', () => {
     expect(codeMarksOf(overlay([link('settle', [], { sites: undefined })])).size).toBe(0)
   })
 })

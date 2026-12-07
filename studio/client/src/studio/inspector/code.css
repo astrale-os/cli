@@ -55,7 +55,7 @@
   color: var(--foreground);
 }
 
-/* A call the behavior facts place, in the Studio's hue for its kind: a read blue, a write green,
+/* A call the behavior data places, in the Studio's hue for its kind: a read blue, a write green,
    an Integration orange, the Kernel pink, a declared error red. The hue goes under the code and
    on the margin's icon; the code keeps its own colours. */
 .code-view {

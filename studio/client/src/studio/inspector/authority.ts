@@ -1,6 +1,7 @@
 /**
- * Whose rights a function's calls act with, as its facts place them: the Domain's (`executor`),
- * the caller's, or not known. Facts that place no call say nothing of it. Pure.
+ * Whose rights a function's calls act with, as its behavior data places them: the Domain's
+ * (`executor`), the caller's, or not known. Behavior data that places no call says nothing of it.
+ * Pure.
  */
 import type { CallAuthority, CallSite } from '@shared/contracts/schema'
 
@@ -16,8 +17,8 @@ export const AUTHORITY_WORDS: Readonly<Record<CallAuthority, string>> = {
 
 /**
  * The authorities a function's calls of `names` act with, each once, in `AUTHORITY_ORDER`.
- * Undefined when its facts place no call (they predate placing it): nothing is said then. A name
- * they place no call of is `unknown`: it is called where the reading could not place it.
+ * Undefined when its behavior data places no call (it predates placing them): nothing is said then.
+ * A name it places no call of is `unknown`: it is called where the reading could not place it.
  */
 export function authoritiesOf(
   sites: readonly CallSite[] | undefined,

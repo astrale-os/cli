@@ -1,8 +1,8 @@
 /**
- * What the code modal marks on a file: each call the behavior facts place there (a read, a
- * write, an Integration or a Kernel call, a declared error) in plain words, with what a click
- * opens and whose rights it acts with. Only what the facts place is marked, never a name: a
- * local function called `query` or `error` stays plain. Pure.
+ * What the code modal marks on a file: each call the behavior data places there (a read, a write,
+ * an Integration or a Kernel call, a declared error) in plain words, with what a click opens and
+ * whose rights it acts with. Only what the behavior data places is marked, never a name: a local
+ * function called `query` or `error` stays plain. Pure.
  */
 import type {
   CallAuthority,

@@ -9,9 +9,9 @@
  * names, and a Domain installed from a local build names none.
  *
  * What the Schema does not hold (functions' handlers, what they read, write and call) comes only
- * from the behavior facts the installation's deployment serves (`sdk.astrale.ai/behavior`), through
- * `behavior`. Without them, a Live bundle holds the installed Schema and its release facts alone,
- * and says so (`facts`).
+ * from the behavior data the installation's deployment serves (`sdk.astrale.ai/behavior`), through
+ * `behavior`. Without it, a Live bundle holds the installed Schema and its release facts alone,
+ * and says so (`behaviorData`).
  *
  * A projection is kept by instance, origin and Schema revision, whoever read it: a Schema revision
  * names one Schema. What is installed is read again at most every few seconds, so a deployment
@@ -36,12 +36,16 @@ import {
   type InstalledSchemaDocument,
   type InstanceAnswer,
   type InstalledRevision,
-  installedFactsOf,
+  installedBehaviorDataOf,
   installedOn,
   installedSchemaOf,
 } from '../instances/live'
 import { behaviorOverlay } from '../introspect/behavior/overlay'
-import { extensionReads, NO_FACTS, type ServedFacts } from '../introspect/behavior/read'
+import {
+  extensionReads,
+  NO_BEHAVIOR_DATA,
+  type ServedBehaviorData,
+} from '../introspect/behavior/read'
 import { renderFingerprintOf } from '../introspect/hash'
 import { remember } from '../reads/limits'
 import { decodingProject, projectSchema } from '../workspace/versions/decoding'
@@ -49,16 +53,16 @@ import { schemaOnlyAnatomy } from './anatomy'
 import { readRelease, releaseFactsOf } from './release'
 
 /**
- * Where Live finds the behavior facts of an installed Domain at its Schema `revision`: those its
+ * Where Live finds the behavior data of an installed Domain at its Schema `revision`: those its
  * deployment serves, at a version this Studio reads. None when the Domain is installed from a
  * local build, or its deployment serves none or of another version; `retry` when it could not
  * answer now.
  */
 export interface BehaviorReads {
-  read(reader: LiveReader, origin: string, revision: string): Promise<ServedFacts>
+  read(reader: LiveReader, origin: string, revision: string): Promise<ServedBehaviorData>
 }
 
-export const NO_BEHAVIOR_READS: BehaviorReads = { read: async () => NO_FACTS }
+export const NO_BEHAVIOR_READS: BehaviorReads = { read: async () => NO_BEHAVIOR_DATA }
 
 /** What Live reads an instance through: the instance's answers, and the SDK that decodes them. */
 export interface LiveReads {
@@ -143,7 +147,7 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
       error: { kind: 'instance', reason, message },
       extractedAt: new Date(reads.now()).toISOString(),
       installed: { instance, origin: origin ?? '' },
-      facts: 'none',
+      behaviorData: 'none',
     }
   }
 
@@ -197,18 +201,19 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
     )
     if ('failed' in projected) return failed(target, 'unreadable', projected.failed, origin)
 
-    // the Kernel's own callables are bound by no release, and no deployment serves its facts
+    // the Kernel's own callables are bound by no release, and no deployment serves its behavior
+    // data
     const [behavior, released] =
       target.kind === 'kernel'
-        ? [NO_FACTS, undefined]
+        ? [NO_BEHAVIOR_DATA, undefined]
         : await Promise.all([
             reads.behavior.read(reader, origin, revision),
             releaseOf(origin, served.value, listed),
           ])
-    const release = released?.facts
-    const { facts } = behavior
-    const overlay: SchemaOverlay | undefined = facts
-      ? { ...behaviorOverlay(facts, { origin, ir: projected.ir }), sourceSpans: {} }
+    const release = released?.release
+    const { behaviorData } = behavior
+    const overlay: SchemaOverlay | undefined = behaviorData
+      ? { ...behaviorOverlay(behaviorData, { origin, ir: projected.ir }), sourceSpans: {} }
       : undefined
     const value: StudioSchemaBundle = {
       domainId: domainIdOf(target),
@@ -222,7 +227,7 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
       error: null,
       extractedAt: new Date(reads.now()).toISOString(),
       installed: { instance, origin, revision },
-      facts: overlay ? 'read' : 'none',
+      behaviorData: overlay ? 'read' : 'none',
       ...(release ? { release } : {}),
     }
     // a deployment that could not answer now is read again on the next read
@@ -238,14 +243,14 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
     origin: string,
     served: InstalledSchemaDocument,
     listed: InstalledRevision | undefined,
-  ): Promise<{ facts: ReleaseFacts; retry: boolean }> {
+  ): Promise<{ release: ReleaseFacts; retry: boolean }> {
     const pinned = listed?.release
     const read = pinned
       ? await reads.release({ url: pinned.url, releaseDigest: pinned.digest })
       : undefined
     const routes = read && 'release' in read ? read.release.routes : undefined
     return {
-      facts: releaseFactsOf(origin, { ...served.recorded, ...(routes ? { routes } : {}) }),
+      release: releaseFactsOf(origin, { ...served.recorded, ...(routes ? { routes } : {}) }),
       retry: read !== undefined && 'failed' in read && read.failed === 'retry',
     }
   }
@@ -271,8 +276,8 @@ export function instanceReads(versions: () => VersionsContext): LiveReads {
     behavior: {
       read: async (reader, origin, revision) => {
         const through = extensionReads(versions().deployment)
-        const answer = await installedFactsOf(reader, origin, revision, through)
-        return answer.ok ? answer.value : { facts: null, retry: true }
+        const answer = await installedBehaviorDataOf(reader, origin, revision, through)
+        return answer.ok ? answer.value : { behaviorData: null, retry: true }
       },
     },
     now: Date.now,

@@ -1,12 +1,12 @@
 /**
- * The source text at the places the behavior facts name. The facts carry codes, names and
+ * The source text at the places the behavior data names. The behavior data carries codes, names and
  * locations, never source text; a Domain read from its Project has its sources at hand, so Build
  * mode shows what is written there: the binding that exports a declaration and its doc, a field's
  * declared type and doc, a precondition's parts and the conditions it is stated under.
  *
- * Each quote looks up one place, by its file and line and what the facts say stands there. It
- * follows no value and decides nothing: what the code does is the facts'. A place it cannot find
- * quotes nothing, and the facts read without that text.
+ * Each quote looks up one place, by its file and line and what the behavior data says stands there.
+ * It follows no value and decides nothing: what the code does is the behavior data's. A place it
+ * cannot find quotes nothing, and the behavior data reads without that text.
  */
 import { join } from 'node:path'
 import {
@@ -150,7 +150,7 @@ const joins = (node: Node | undefined) =>
 /**
  * The types a field is declared with in the object type that declares it: one, unless a union or
  * an intersection of object types written with it declares it again (`{ event: 'a' } | { event:
- * 'b' }`). The facts locate its first declaration.
+ * 'b' }`). The behavior data locates its first declaration.
  */
 function declaredAgain(property: PropertySignature): Array<TypeNode | undefined> {
   let whole: Node | undefined = property.getParent()
@@ -342,8 +342,8 @@ interface Written {
 /**
  * The conditions and loops written around `node` in the function it is written in, outermost
  * first, each with its source: the branches it is in, the guards before it, the loops, and the
- * array callbacks that run once per item. The facts say which of them it is stated under; this
- * gives each its words.
+ * array callbacks that run once per item. The behavior data says which of them it is stated under;
+ * this gives each its words.
  */
 function conditionsAround(node: Node): Written[] {
   const under: Written[] = []

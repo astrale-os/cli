@@ -31,7 +31,11 @@ import { resolveConnectionTarget } from '../../../src/connection/target'
 import { readInstalledExtensions } from '../../../src/lib/behavior'
 import { readConfig } from '../../../src/lib/config'
 import { LIVE_METHODS } from '../../shared/contracts/live'
-import { type ExtensionReads, servedFacts, type ServedFacts } from '../introspect/behavior/read'
+import {
+  type ExtensionReads,
+  servedBehaviorData,
+  type ServedBehaviorData,
+} from '../introspect/behavior/read'
 import { createFactCache } from '../reads/fact-cache'
 import { mapLimit } from '../reads/limits'
 import { classRefOf, fileProperties, type SchemaBundle } from './live-files'
@@ -148,8 +152,8 @@ function leaseFrom(session: LiveSession, held: HeldSession): Lease {
         recorded: { bindings: domain.bindings, capabilities: domain.capabilities.requested },
       }
     },
-    facts: (origin, revision, through) =>
-      servedFacts(async () => {
+    behaviorData: (origin, revision, through) =>
+      servedBehaviorData(async () => {
         const read = await readInstalledExtensions(session.schema, origin, through)
         // a set of the revision the instance runs now, not of the one read before
         return read.status === 'served' && read.set.subject.revision === revision
@@ -388,16 +392,22 @@ interface InstanceSchemas {
   /** the Schema an installed Domain runs, as a DSL Bundle's root and closure */
   bundle(origin: string): Promise<InstalledSchemaDocument>
   /**
-   * the behavior facts the deployment an installation pins serves for its Schema `revision`, read
+   * the behavior data the deployment an installation pins serves for its Schema `revision`, read
    * `through` Studio's deployment reads; none when the Domain has no deployment or it serves none
    */
-  facts(origin: string, revision: string, through: ExtensionReads): Promise<ServedFacts>
+  behaviorData(
+    origin: string,
+    revision: string,
+    through: ExtensionReads,
+  ): Promise<ServedBehaviorData>
 }
 
 export interface InstalledRevision {
   origin: string
   revision: string
-  /** what the installation pins: its release digest, or the digest of the artifact it was built from */
+  /**
+   * what the installation pins: its release digest, or the digest of the artifact it was built from
+   */
   pin: string
   /** the deployment serving the pinned release; none for a Domain installed from a local build */
   release?: { url: string; digest: string }
@@ -462,14 +472,14 @@ export function installedSchemaOf(
   return schemaRead(reader, (schema) => schema.bundle(origin))
 }
 
-/** The behavior facts the instance's installed Domain `origin` is served with at `revision`. */
-export function installedFactsOf(
+/** The behavior data the instance's installed Domain `origin` is served with at `revision`. */
+export function installedBehaviorDataOf(
   reader: LiveReader,
   origin: string,
   revision: string,
   through: ExtensionReads,
-): Promise<InstanceAnswer<ServedFacts>> {
-  return schemaRead(reader, (schema) => schema.facts(origin, revision, through))
+): Promise<InstanceAnswer<ServedBehaviorData>> {
+  return schemaRead(reader, (schema) => schema.behaviorData(origin, revision, through))
 }
 
 /** A Domain's Query, from the Domain's own module, run on the instance as `reader`. */

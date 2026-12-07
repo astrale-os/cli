@@ -147,7 +147,10 @@ export interface ChangeBy {
    * the Node has, and those the reading cannot tell it deletes first
    */
   readonly blocked?: readonly DeletionMeets[]
-  /** whose rights its mutations write with, each once; absent where its facts place no call */
+  /**
+   * whose rights its mutations write with, each once; absent where its behavior data places no
+   * call
+   */
   readonly authority?: readonly CallAuthority[]
 }
 
@@ -474,8 +477,8 @@ export interface FunctionBehavior {
   readonly calledBy: readonly CallableLink[]
   readonly untold: readonly SourceGap[]
   /**
-   * where its handler makes each call, with whose rights; absent where its facts place no call
-   * (they predate placing them): whose rights it acts with is then not said
+   * where its handler makes each call, with whose rights; absent where its behavior data places no
+   * call (it predates placing them): whose rights it acts with is then not said
    */
   readonly sites?: readonly CallSite[]
   readonly source?: { readonly file: string; readonly line?: number }

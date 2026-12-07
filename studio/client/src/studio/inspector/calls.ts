@@ -1,6 +1,6 @@
 /**
  * What a function calls, as one list, and the plain names the Inspector reads a call or a
- * definition by. Pure: from a function's behavior facts alone.
+ * definition by. Pure: from a function's behavior data alone.
  */
 import type { CallableLink, FunctionBehavior, OperationReach } from './behavior'
 

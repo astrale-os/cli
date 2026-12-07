@@ -89,7 +89,7 @@ const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
  * v17: a Schema is read only with dependencies installed as pinned; a failure is classified
  * (`ReadFailure`), and `depsInstalled`/`extractedBy` are gone.
  * v18: a callable carries whether its contract is durable and whether a schedule starts it.
- * v19: the overlay is the SDK's behavior facts (`@astrale-os/sdk/analysis`), quoted from the
+ * v19: the overlay is the SDK's behavior data (`@astrale-os/sdk/analysis`), quoted from the
  * sources; Kernel calls are the session operations a handler reaches.
  * v20: a callable carries the triggers its contract declares, each schedule with its calendar.
  */

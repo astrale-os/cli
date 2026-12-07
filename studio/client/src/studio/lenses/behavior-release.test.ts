@@ -125,11 +125,11 @@ describe('what a release binds, in the Inspector', () => {
 })
 
 describe('an installed Domain whose deployment says nothing of what its functions do', () => {
-  const installed = (facts?: 'read' | 'none') => {
+  const installed = (behaviorData?: 'read' | 'none') => {
     const bundle = publishedBehaviorBundle()
     bundle.domainId = 'local'
     bundle.installed = { instance: 'demo', origin: 'local.example.dev' }
-    if (facts) bundle.facts = facts
+    if (behaviorData) bundle.behaviorData = behaviorData
     return bundle
   }
   const unknown = (bundle: StudioSchemaBundle) =>
@@ -141,8 +141,7 @@ describe('an installed Domain whose deployment says nothing of what its function
         label: 'Unknown',
         group: 'index.integrations',
         quiet: true,
-        title:
-          'This deployment publishes no behavior details: redeploy with a recent SDK to see them.',
+        title: 'This deployment publishes no behavior data: redeploy with a recent SDK to see it.',
       }),
     ])
     expect(unknown(installed('read'))).toEqual([])

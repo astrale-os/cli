@@ -30,7 +30,7 @@ describe('whose rights a row acts with', () => {
     expect(authoritiesOf(sites, 'mutation', ['tasks.open'])).toEqual(['caller'])
   })
 
-  test('a call the facts reach but place nowhere is not known', () => {
+  test('a call the behavior data reaches but places nowhere is not known', () => {
     expect(authoritiesOf([site('kernel', 'query', 'executor')], 'kernel', ['create'])).toEqual([
       'unknown',
     ])
@@ -39,7 +39,7 @@ describe('whose rights a row acts with', () => {
     expect(authoritiesOf([site('kernel', 'query')], 'kernel', ['query'])).toEqual(['unknown'])
   })
 
-  test('facts that place no call say nothing', () => {
+  test('behavior data that places no call says nothing', () => {
     expect(authoritiesOf(undefined, 'mutation', ['tasks.close'])).toBeUndefined()
     expect(
       authoritiesOf([site('mutation', 'tasks.close', 'caller')], 'mutation', []),

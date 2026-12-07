@@ -111,7 +111,7 @@ test('an installed Domain reads as the Schema the instance serves, never the cod
     error: null,
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
     installed: { instance: 'demo', origin: ORIGIN, revision: INSTALLED },
-    facts: 'none',
+    behaviorData: 'none',
   })
   expect(recorded.island).toHaveLength(1)
   expect(recorded.island[0]).toMatchObject({
@@ -137,7 +137,7 @@ test('a Domain the instance does not list is asked for by origin: only its answe
       message: `${ORIGIN} is not installed on demo.`,
     },
     installed: { instance: 'demo', origin: ORIGIN },
-    facts: 'none',
+    behaviorData: 'none',
   })
   expect(notFound.asked.schema).toEqual([ORIGIN])
   // installed from a local build, which the Kernel does not list: read all the same
@@ -190,7 +190,7 @@ test('a revision is projected once; what is installed is asked again after a few
   expect(recorded.island).toHaveLength(1)
 })
 
-test('what the Schema lacks comes only from the behavior facts its deployment serves', async () => {
+test('what the Schema lacks comes only from the behavior data its deployment serves', async () => {
   const asked: string[] = []
   const { source, target } = setup({
     behavior: {
@@ -198,7 +198,7 @@ test('what the Schema lacks comes only from the behavior facts its deployment se
         asked.push(`${instance} ${origin} ${revision}`)
         return {
           retry: false,
-          facts: {
+          behaviorData: {
             callables: {
               [`${ORIGIN}:class.Task.method.close`]: {
                 kind: 'action',
@@ -232,8 +232,8 @@ test('what the Schema lacks comes only from the behavior facts its deployment se
     },
   })
   const bundle = await source.bundle(target)
-  expect(bundle?.facts).toBe('read')
-  // the facts' Keys on Studio's terms: its own Classes by name, another Domain's by Key
+  expect(bundle?.behaviorData).toBe('read')
+  // the behavior data's Keys on Studio's terms: its own Classes by name, another Domain's by Key
   expect(bundle?.overlay).toMatchObject({
     handlerLinks: [
       {
@@ -247,38 +247,38 @@ test('what the Schema lacks comes only from the behavior facts its deployment se
     definitions: [{ kind: 'mutation', id: 'close', classes: ['Task'] }],
     sourceSpans: {},
   })
-  // no source is read: the facts hold no name, doc or text
+  // no source is read: the behavior data holds no name, doc or text
   expect(bundle?.overlay.definitions[0]).not.toHaveProperty('name')
   expect(asked).toEqual([`demo ${ORIGIN} ${INSTALLED}`])
   expect(await source.anatomy(target)).toEqual({ origin: ORIGIN, views: [], routes: {} })
 })
 
-test('without facts, or for the Kernel, a Live bundle holds the Schema and release alone', async () => {
+test('without behavior data, or for the Kernel, a Live bundle holds the Schema and release alone', async () => {
   const asked: string[] = []
   const { source, target } = setup({
     behavior: {
       read: async (_reader, origin) => {
         asked.push(origin)
-        return { facts: null, retry: false }
+        return { behaviorData: null, retry: false }
       },
     },
   })
   expect(await source.bundle(target)).toMatchObject({
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
-    facts: 'none',
+    behaviorData: 'none',
     release: { implemented: [], views: [], scopes: [] },
   })
   await source.bundle({ kind: 'kernel' })
   expect(asked).toEqual([ORIGIN])
 })
 
-test('facts its deployment could not serve now are read again on the next read', async () => {
+test('behavior data its deployment could not serve now is read again on the next read', async () => {
   let answers = 0
   const { source, target, recorded } = setup({
     behavior: {
       read: async () => {
         answers += 1
-        return { facts: null, retry: answers === 1 }
+        return { behaviorData: null, retry: answers === 1 }
       },
     },
   })

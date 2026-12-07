@@ -99,7 +99,7 @@ import {
   triggerTargetOf,
   triggerWords,
 } from '../schema/triggers'
-import { NO_BEHAVIOR_DETAILS } from '../states'
+import { NO_BEHAVIOR_DATA_HINT } from '../states'
 import { consequencesOf } from './deletion'
 import { classIcon, classTarget, endpointRefs, lineage, originShort } from './structure'
 
@@ -465,8 +465,8 @@ function preconditionSigns(mutation: MutationModel): SceneSign[] {
 }
 
 /**
- * Whether a bundle holds what its functions read, write and call: read from its handler sources,
- * or the facts its deployment serves. One with neither (`noBehaviorOf`) holds its Schema only.
+ * Whether a bundle holds what its functions read, write and call: read from its handler sources, or
+ * the behavior data its deployment serves. One with neither (`noBehaviorOf`) holds its Schema only.
  */
 export function readsHandlers(bundle: StudioSchemaBundle): boolean {
   return noBehaviorOf(bundle) === undefined
@@ -1572,7 +1572,7 @@ export function projectBehavior(
       model,
       nodes,
       groups,
-      noBehaviorOf(bundle) === 'instance' ? NO_BEHAVIOR_DETAILS : undefined,
+      noBehaviorOf(bundle) === 'instance' ? NO_BEHAVIOR_DATA_HINT : undefined,
     ),
     ...(nodes.length === 0
       ? { empty: 'The Schema declares no function: nothing here runs or changes the graph.' }

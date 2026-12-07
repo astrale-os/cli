@@ -1,6 +1,6 @@
 /**
- * The behavior facts on Studio's overlay: Keys on Studio's terms, gaps in its words, and, where the
- * sources are at hand, the text they write at the places the facts name.
+ * The behavior data on Studio's overlay: Keys on Studio's terms, gaps in its words, and, where the
+ * sources are at hand, the text they write at the places the behavior data names.
  */
 import type { Behavior } from '@astrale-os/sdk/behavior'
 
@@ -53,7 +53,7 @@ const ir = {
 
 const at = (line: number) => ({ file: 'src/close.ts', line })
 
-const facts: Behavior = {
+const behaviorData: Behavior = {
   callables: {
     [`${ORIGIN}:class.Task.method.close`]: {
       kind: 'action',
@@ -116,8 +116,8 @@ const facts: Behavior = {
   },
 }
 
-test('the facts read on Studio’s terms: its own Classes by name, another Domain’s by Key', () => {
-  const overlay = behaviorOverlay(facts, { origin: ORIGIN, ir })
+test('the behavior data read on Studio’s terms: its own Classes by name, another Domain’s by Key', () => {
+  const overlay = behaviorOverlay(behaviorData, { origin: ORIGIN, ir })
   expect(overlay.handlerLinks).toEqual([
     {
       owner: 'Task',
@@ -187,7 +187,7 @@ test('a field build does not list is unread, unless the input escapes the readin
   const reading = (input: { read?: string[]; escapes?: true }) =>
     behaviorOverlay(
       {
-        ...facts,
+        ...behaviorData,
         mutations: {
           'tasks.task.close': { ...at(10), input: { form: 'fields', shape: 'Close', ...input } },
         },
@@ -261,7 +261,7 @@ test('a code a later format adds is left out, and a field of an unknown kind rea
 test('each Integration names the Provider its runtime binds, as far as the reading tells it', () => {
   const overlay = behaviorOverlay(
     {
-      ...facts,
+      ...behaviorData,
       integrations: {
         repository: {
           id: 'code-repository',
@@ -273,7 +273,7 @@ test('each Integration names the Provider its runtime binds, as far as the readi
         },
         // bound, but to a Provider whose identity the reading cannot resolve
         mail: { provider: {} },
-        // none declared, or facts from before the pairing
+        // none declared, or behavior data from before the pairing
         ledger: {},
       },
     },
@@ -296,11 +296,11 @@ test('the calls a handler makes, where its code makes them, and the errors it de
   })
   const close = `${ORIGIN}:class.Task.method.close`
   const placed = {
-    ...facts,
+    ...behaviorData,
     callables: {
-      ...facts.callables,
+      ...behaviorData.callables,
       [close]: {
-        ...facts.callables[close]!,
+        ...behaviorData.callables[close]!,
         sites: [
           {
             kind: 'mutation',
@@ -340,16 +340,16 @@ test('the calls a handler makes, where its code makes them, and the errors it de
     CLOSED: { message: 'This Task is closed', ...at(3) },
     LOST: {},
   })
-  // the facts place calls: a handler none of whose calls they place makes none they can place
+  // the behavior data places calls: a handler none of whose calls it places makes none it can place
   expect(opening?.sites).toEqual([])
-  // facts older than placing, or bounded without it, say nothing of it
-  for (const older of [facts, { ...placed, omitted: ['sites'] } as Behavior])
+  // behavior data older than placing, or bounded without it, says nothing of it
+  for (const older of [behaviorData, { ...placed, omitted: ['sites'] } as Behavior])
     for (const link of behaviorOverlay(older, { origin: ORIGIN, ir }).handlerLinks)
       expect(link).not.toHaveProperty('sites')
 })
 
 test('with the sources, each place reads as it is written', () => {
-  const overlay = behaviorOverlay(facts, { origin: ORIGIN, ir, quotes: sourceQuotes(root) })
+  const overlay = behaviorOverlay(behaviorData, { origin: ORIGIN, ir, quotes: sourceQuotes(root) })
   const [close] = overlay.definitions
   expect(close).toMatchObject({ name: 'closeTask', doc: 'Closes one Task, once.' })
   expect(close?.preconditions?.[0]).toMatchObject({
@@ -409,7 +409,7 @@ test('the modules that declare a Query or a Mutation, tests, declarations and bu
 test('the definitions the runtime does not import are read from their own modules', () => {
   const query = (file: string) => ({ file, line: 1 })
   const runtime: Behavior = {
-    ...facts,
+    ...behaviorData,
     queries: { 'tasks.task.open': query('queries/open.ts') },
     inputs: { a: { fields: [] } },
   }
@@ -443,6 +443,6 @@ test('the definitions the runtime does not import are read from their own module
   // the runtime's reading wins; another reading adds definitions and inputs, never its gaps
   expect(merged.queries['tasks.task.open']).toEqual(query('queries/open.ts'))
   expect(merged.inputs).toEqual({ a: { fields: [] } })
-  expect(merged.callables).toBe(facts.callables)
+  expect(merged.callables).toBe(behaviorData.callables)
   expect(merged).not.toHaveProperty('gaps')
 })
