@@ -56,8 +56,8 @@
 }
 
 /* A call the behavior data places, in the Studio's hue for its kind: a read blue, a write green,
-   an Integration orange, the Kernel pink, a declared error red. The hue goes under the code and
-   on the margin's icon; the code keeps its own colours. */
+   an Integration orange, the Kernel pink, a declared error red. The hue colours the call's one
+   keyword and the margin's icon, nothing else: the rest of the call keeps the code's colours. */
 .code-view {
   --code-site-query: var(--op-read);
   --code-site-mutation: var(--verb-create);
@@ -90,25 +90,34 @@
   --site: var(--code-site-error);
 }
 
-/* the line under a call is a shadow, not an underline, so it runs on under the glyph it holds */
 .code-view .code-site {
-  border-radius: 2px;
-  background-color: color-mix(in oklab, var(--site) 9%, transparent);
-  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--site) 70%, transparent);
+  color: var(--site);
+  font-weight: 600;
 }
 
+/* a keyword the highlighting coloured (a capitalised name) wears its call's hue instead */
+.code-view .code-site [class^='tok-'] {
+  color: inherit;
+}
+
+/* one that opens something says so under the pointer alone */
 .code-view .code-site-open {
   cursor: pointer;
-  transition:
-    background-color 120ms,
-    box-shadow 120ms;
+  border-radius: 2px;
+  text-decoration-line: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 120ms;
 }
 
-.code-view .code-site-open:hover,
+.code-view .code-site-open:hover {
+  text-decoration-color: color-mix(in oklab, var(--site) 70%, transparent);
+}
+
 .code-view .code-site-open:focus-visible {
-  outline: none;
-  background-color: color-mix(in oklab, var(--site) 20%, transparent);
-  box-shadow: inset 0 -2px 0 var(--site);
+  outline: 1.5px solid color-mix(in oklab, var(--site) 60%, transparent);
+  outline-offset: 1px;
 }
 
 .code-view .code-site-icon {

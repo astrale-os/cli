@@ -1,8 +1,9 @@
 /**
  * What the code modal marks on a file: each call the behavior data places there (a read, a write,
- * an Integration or a Kernel call, a declared error) in plain words, with what a click opens and
- * whose rights it acts with. Only what the behavior data places is marked, never a name: a local
- * function called `query` or `error` stays plain. Pure.
+ * an Integration or a Kernel call, a declared error) by the one word that says it, coloured, with
+ * its plain words and whose rights it acts with on hover, and what a click opens. Only what the
+ * behavior data places is marked, never a name: a local function called `query` or `error` stays
+ * plain. Pure.
  */
 import type {
   CallAuthority,
@@ -16,10 +17,18 @@ import type { Token } from '@/lib/highlight'
 
 import { definitionTarget } from '../schema/definitions'
 import { integrationCall } from '../schema/integrations'
+import { AUTHORITY_WORDS } from './authority'
 import { definitionName, kernelWords } from './calls'
 import { opening } from './words'
 
 export type CodeMarkKind = CallSite['kind']
+
+/** Where a call's keyword is written: on one line, 1-based, its end excluded. */
+export interface CodeKeyword {
+  readonly line: number
+  readonly column: number
+  readonly endColumn: number
+}
 
 /** One call, as the modal marks it. */
 export interface CodeMark extends CodeSpan {
@@ -30,8 +39,8 @@ export interface CodeMark extends CodeSpan {
   readonly target?: string
   /** a read's, a write's or a Kernel operation's authority */
   readonly as?: CallAuthority
-  /** where the code names that authority, when it is in the same file */
-  readonly authority?: CodeSpan
+  /** the word the call is written with, once found in the file's text */
+  readonly keyword?: CodeKeyword
 }
 
 /**
@@ -78,12 +87,10 @@ export function codeMarksOf(
       ].join('|')
       const known = marks.get(key)
       if (known !== undefined) {
-        if (known.as === site.as) continue
-        const { authority: _, ...rest } = known
-        marks.set(key, { ...rest, as: 'unknown' })
+        if (known.as !== site.as) marks.set(key, { ...known, as: 'unknown' })
         continue
       }
-      const { file, line, column, endLine, endColumn, kind, as, authority } = site
+      const { file, line, column, endLine, endColumn, kind, as } = site
       marks.set(key, {
         file,
         line,
@@ -93,7 +100,6 @@ export function codeMarksOf(
         kind,
         ...wordsOf(site, link),
         ...(as === undefined ? {} : { as }),
-        ...(authority?.file === file ? { authority } : {}),
       })
     }
   }
@@ -104,15 +110,104 @@ export function codeMarksOf(
   return byFile
 }
 
-/** A part of a line as the modal draws it: code, marked or not, or an authority's glyph. */
-export type LinePiece =
-  | { readonly kind: 'code'; readonly tokens: readonly Token[]; readonly mark?: CodeMark }
-  | { readonly kind: 'authority'; readonly as: CallAuthority; readonly mark: CodeMark }
+/** What a mark says on hover: its words, and on a line of their own whose rights it acts with. */
+export function hoverOf(mark: CodeMark): string {
+  return mark.as === undefined ? mark.words : `${mark.words}\n${AUTHORITY_WORDS[mark.as]}`
+}
+
+/** The context's own word for each kind of call. */
+const KEYWORDS: Readonly<Record<CodeMarkKind, string>> = {
+  query: 'query',
+  mutation: 'mutate',
+  error: 'error',
+  integration: 'integrations',
+  kernel: 'kernel',
+}
 
 /**
- * Line `number`'s tokens, cut where the marks on it start and end. Where marks nest (a Kernel
- * call in a query's arguments), the inner one marks its own span. An authority's glyph follows
- * where the code names it, or a call whose authority it leaves out.
+ * Each mark with the word its call is written with, found in the file's `lines`: in the name the
+ * call is made by (`query(…)`, `context.mutate(…)`, `integrations.ledger.record(…)`,
+ * `kernel.self.get(…)`), the context's own word for its kind; where the code does not write it
+ * there (a destructured operation, a renamed helper), the name called. A call made by no plain
+ * name (`(pick ? a : b)(…)`) has no keyword, and keeps its margin icon alone.
+ */
+export function withKeywords(lines: readonly string[], marks: readonly CodeMark[]): CodeMark[] {
+  return marks.map((mark) => {
+    const names = calleeOf(lines, mark.line, mark.column)
+    const name = names?.find((each) => each.text === KEYWORDS[mark.kind]) ?? names?.at(-1)
+    if (name === undefined) return mark
+    const keyword = {
+      line: name.line,
+      column: name.column,
+      endColumn: name.column + name.text.length,
+    }
+    return { ...mark, keyword }
+  })
+}
+
+const NAME = /[A-Za-z_$][\w$]*/y
+
+/**
+ * The names a call at `line`:`column` is made by, read up to its arguments: `context`, `mutate`
+ * for `context.mutate(…)`. Undefined where the callee is not a chain of names.
+ */
+function calleeOf(
+  lines: readonly string[],
+  line: number,
+  column: number,
+): { text: string; line: number; column: number }[] | undefined {
+  const names: { text: string; line: number; column: number }[] = []
+  let row = line - 1
+  let at = column - 1
+  const char = (ahead = 0) => lines[row]?.[at + ahead]
+  /** past spaces and line breaks; false at the file's end */
+  const skip = () => {
+    while (row < lines.length) {
+      const text = lines[row]!
+      while (at < text.length && /\s/.test(text[at]!)) at++
+      if (at < text.length) return true
+      row++
+      at = 0
+    }
+    return false
+  }
+  for (;;) {
+    NAME.lastIndex = at
+    const name = NAME.exec(lines[row] ?? '')
+    if (name === null) return undefined
+    names.push({ text: name[0], line: row + 1, column: at + 1 })
+    at += name[0].length
+    if (!skip()) return undefined
+    // a non-null assertion: `context.integrations!.ledger`
+    if (char() === '!' && char(1) !== '=') {
+      at++
+      if (!skip()) return undefined
+    }
+    if (char() === '?' && char(1) === '.') {
+      at += 2
+      if (!skip()) return undefined
+      if (char() === '(') return names
+      continue
+    }
+    if (char() === '.') {
+      at++
+      if (!skip()) return undefined
+      continue
+    }
+    // its arguments, or its type arguments
+    return char() === '(' || char() === '<' ? names : undefined
+  }
+}
+
+/** A part of a line as the modal draws it: code, a call's keyword or not. */
+export interface LinePiece {
+  readonly tokens: readonly Token[]
+  readonly mark?: CodeMark
+}
+
+/**
+ * Line `number`'s tokens, cut around the keywords written on it. Two calls one word makes (a
+ * helper placed twice) wear the first one's.
  */
 export function linePieces(
   tokens: readonly Token[],
@@ -120,101 +215,20 @@ export function linePieces(
   marks: readonly CodeMark[],
 ): LinePiece[] {
   const length = tokens.reduce((sum, token) => sum + token.text.length, 0)
-  // each mark on the line, as the columns it covers there (1-based, end excluded)
-  const covering = marks.flatMap((mark) => {
-    if (number < mark.line || number > mark.endLine) return []
-    const from = number === mark.line ? mark.column : 1
-    const to = number === mark.endLine ? mark.endColumn : length + 1
-    return to > from ? [{ mark, from, to }] : []
-  })
-  const glyphs = marks.flatMap((mark) => {
-    if (mark.as === undefined) return []
-    const at = mark.authority ?? (mark.as === 'unknown' ? mark : undefined)
-    return at !== undefined && at.endLine === number
-      ? [{ column: Math.min(at.endColumn, length + 1), as: mark.as, mark }]
-      : []
-  })
-  const cuts = [
-    ...new Set([
-      1,
-      length + 1,
-      ...covering.flatMap(({ from, to }) => [from, to]),
-      ...glyphs.map((glyph) => glyph.column),
-    ]),
-  ]
-    .filter((column) => column >= 1 && column <= length + 1)
-    .sort((left, right) => left - right)
-  const size = (mark: CodeMark) =>
-    (mark.endLine - mark.line) * 100_000 + mark.endColumn - mark.column
+  const words = marks
+    .filter(({ keyword }) => keyword?.line === number && keyword.endColumn <= length + 1)
+    .sort((left, right) => left.keyword!.column - right.keyword!.column)
   const pieces: LinePiece[] = []
-  const placed = new Set<CodeMark>()
-  for (let index = 0; index < cuts.length; index++) {
-    const column = cuts[index]!
-    // a glyph whose span is shared (one `as` for two calls) is drawn once
-    for (const glyph of glyphs)
-      if (glyph.column === column && !placed.has(glyph.mark)) {
-        const twin = pieces.some(
-          (piece) =>
-            piece.kind === 'authority' &&
-            piece.as === glyph.as &&
-            sameSpan(piece.mark.authority, glyph.mark.authority),
-        )
-        placed.add(glyph.mark)
-        if (!twin) pieces.push({ kind: 'authority', as: glyph.as, mark: glyph.mark })
-      }
-    const next = cuts[index + 1]
-    if (next === undefined) break
-    const inner = covering
-      .filter(({ from, to }) => from <= column && to >= next)
-      .map(({ mark }) => mark)
-      .sort((left, right) => size(left) - size(right))[0]
-    const cut = sliceTokens(tokens, column - 1, next - 1)
-    const last = pieces.at(-1)
-    if (last?.kind === 'code' && last.mark === inner)
-      pieces[pieces.length - 1] = { ...last, tokens: [...last.tokens, ...cut] }
-    else pieces.push({ kind: 'code', tokens: cut, ...(inner === undefined ? {} : { mark: inner }) })
+  let at = 1
+  for (const mark of words) {
+    const { column, endColumn } = mark.keyword!
+    if (column < at) continue
+    if (column > at) pieces.push({ tokens: sliceTokens(tokens, at - 1, column - 1) })
+    pieces.push({ tokens: sliceTokens(tokens, column - 1, endColumn - 1), mark })
+    at = endColumn
   }
+  if (at <= length) pieces.push({ tokens: sliceTokens(tokens, at - 1, length) })
   return pieces
-}
-
-/** Whether two placed spans are the same stretch of code: each call's data carries its own. */
-function sameSpan(left: CodeSpan | undefined, right: CodeSpan | undefined): boolean {
-  return (
-    left !== undefined &&
-    right !== undefined &&
-    left.file === right.file &&
-    left.line === right.line &&
-    left.column === right.column &&
-    left.endLine === right.endLine &&
-    left.endColumn === right.endColumn
-  )
-}
-
-/** Pieces drawn as one: a call's code, with the authority glyph written inside it. */
-export interface LineRun {
-  readonly mark?: CodeMark
-  readonly pieces: readonly LinePiece[]
-}
-
-/**
- * A line's pieces as the modal draws them: each call's code as one run, a glyph inside the call
- * it follows, so the call reads, hovers and opens as one.
- */
-export function lineRuns(pieces: readonly LinePiece[]): LineRun[] {
-  const runs: { mark?: CodeMark; pieces: LinePiece[] }[] = []
-  for (const piece of pieces) {
-    const last = runs.at(-1)
-    const joins =
-      last !== undefined &&
-      (piece.kind === 'authority' ? last.mark !== undefined : last.mark === piece.mark)
-    if (joins) last.pieces.push(piece)
-    else
-      runs.push({
-        ...(piece.kind === 'code' && piece.mark !== undefined ? { mark: piece.mark } : {}),
-        pieces: [piece],
-      })
-  }
-  return runs
 }
 
 /** The tokens between two offsets of their line, cut where needed. */
@@ -234,7 +248,10 @@ function sliceTokens(tokens: readonly Token[], from: number, to: number): Token[
   return cut
 }
 
-/** The mark whose call starts on line `number`, for its margin icon: the first on the line. */
+/**
+ * The mark whose call is said on line `number`, for its margin icon: the first whose keyword is
+ * written there, or whose call starts there when it has none.
+ */
 export function lineMark(number: number, marks: readonly CodeMark[]): CodeMark | undefined {
-  return marks.find((mark) => mark.line === number)
+  return marks.find((mark) => (mark.keyword?.line ?? mark.line) === number)
 }
