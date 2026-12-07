@@ -1,16 +1,25 @@
 # Integrations
 
 An Integration is a consumer-owned, provider-neutral contract for behavior outside the Domain
-graph. A Provider implements it for one environment and is constructed at Runtime initialization.
+graph. A Provider declares who it is once, and its implementation is constructed at Runtime
+initialization.
 
 ```ts
+// integrations/weather-forecast.ts
 import { defineIntegration, defineProvider } from '@astrale-os/sdk/integration'
 
-export const openMeteo = defineIntegration({
-  id: 'open-meteo',
+export const weatherForecast = defineIntegration({
+  id: 'weather-forecast',
   operations: {
     forecast: defineIntegration.operation<Coordinates, Forecast>({ replay: { kind: 'safe' } }),
   },
+})
+
+// providers/open-meteo.ts: what the Runtime names in `providers`
+export const openMeteo = defineProvider(weatherForecast, {
+  id: 'open-meteo',
+  name: 'Open-Meteo',
+  icon: openMeteoSvg, // optional
 })
 
 export function createOpenMeteo(configuration: Configuration) {
@@ -41,7 +50,20 @@ export function createOpenMeteo(configuration: Configuration) {
 
 ## Providers
 
-- Construct Providers only inside Runtime `initialize(environment)`. Admit the configuration once,
+- Declare each Provider once: `defineProvider(integration, { id, name, icon? })`, with a literal,
+  stable `id` and the `name` a person reads. The Runtime names it in `providers`; `initialize`
+  returns `defineProvider(declared, implementation)` under the same key. A Provider without
+  environment may declare and implement at once (`defineProvider(integration, identity,
+  implementation)`). `defineProvider(integration, implementation)`, without identity, is deprecated.
+- `icon` is one small inline SVG string kept in the Domain's sources (the service's mark, or
+  `classIcon.lucide(...)`), drawn at 16 to 24 px on a `0 0 24 24` artboard. It is admitted exactly
+  as the Domain icon's `small` size: trimmed, at most 8192 UTF-8 bytes, same accepted SVG
+  (`icons.md`, Accepted SVG). A refused icon throws at `defineProvider`
+  (`Provider open-meteo icon exceeds 8192 bytes of UTF-8.`).
+- The build records the icon inline, beside the Provider's `id` and `name`, in its behavior data
+  (`sdk.astrale.ai/behavior` 1.3.0), from which Studio draws the Provider in Live. Without an icon,
+  Studio shows the name.
+- Construct Provider implementations only inside Runtime `initialize(environment)`. Admit the configuration once,
   keep only the values needed, and expose Integration clients, never the raw environment or
   secrets. No I/O at module import.
 - Validate unknown remote bytes and responses at the Provider boundary. Translate only declared
@@ -68,7 +90,8 @@ export function createOpenMeteo(environment: EnvironmentOf<typeof openMeteoEnvir
 
 // runtime.ts
 export default defineRuntime<typeof schema>()({
-  integrations, // { weather: … }
+  integrations, // { weather: weatherForecast }
+  providers: { weather: openMeteo },
   environment: { ...openMeteoEnvironment, SUPPORT_EMAIL: variable() },
   // environment: { OPEN_METEO_URL: string; OPEN_METEO_KEY?: string; SUPPORT_EMAIL: string }
   initialize: (environment) => ({ providers: { weather: createOpenMeteo(environment) } }),

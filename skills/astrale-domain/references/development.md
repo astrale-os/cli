@@ -40,7 +40,7 @@ integrations/       consumer-owned external contracts
 providers/          environment-backed implementations
 routes/             optional native HTTP-to-callable declarations
 views/ and ui/      client orchestration and presentation
-runtime.ts          integrations, initialize, functions
+runtime.ts          integrations, providers, environment, initialize, functions
 domain.ts           schema, runtime, frontend, optional routes, requirements
 astrale.config.ts   defineProject: domain, environments, optional tests
 ```
@@ -57,6 +57,8 @@ import type { schema } from '#schema'
 
 export default defineRuntime<typeof schema>()({
   integrations,
+  // who backs each Integration, with its optional icon (integrations.md, Providers)
+  providers: { weather: weatherProvider },
   // every secret and variable it reads, declared once (integrations.md, Environment)
   environment: { ...weatherEnvironment, SUPPORT_EMAIL: variable() },
   initialize(environment) {
