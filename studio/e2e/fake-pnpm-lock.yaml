@@ -11,17 +11,17 @@ importers:
         specifier: 0.5.0-beta.235
         version: 0.5.0-beta.235
       '@astrale-os/sdk':
-        specifier: 0.6.0-beta.80
-        version: 0.6.0-beta.80
+        specifier: 0.6.0-beta.81
+        version: 0.6.0-beta.81
 
 packages:
   '@astrale-os/adapter-cloudflare@0.5.0-beta.235':
     resolution: { integrity: sha512-e2e }
 
-  '@astrale-os/sdk@0.6.0-beta.80':
+  '@astrale-os/sdk@0.6.0-beta.81':
     resolution: { integrity: sha512-e2e }
 
 snapshots:
   '@astrale-os/adapter-cloudflare@0.5.0-beta.235': {}
 
-  '@astrale-os/sdk@0.6.0-beta.80': {}
+  '@astrale-os/sdk@0.6.0-beta.81': {}

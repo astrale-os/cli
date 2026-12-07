@@ -6,15 +6,19 @@ graph. A Provider implements it for one environment and is constructed at Runtim
 ```ts
 import { defineIntegration, defineProvider } from '@astrale-os/sdk/integration'
 
-export const openMeteo = defineIntegration({
-  id: 'open-meteo',
+// integrations/: the contract, named for what the Domain needs
+export const weatherForecast = defineIntegration({
+  id: 'weather-forecast',
   operations: {
     forecast: defineIntegration.operation<Coordinates, Forecast>({ replay: { kind: 'safe' } }),
   },
 })
 
+// providers/: who backs it, declared once, then implemented where the environment is known
+export const OpenMeteo = defineProvider(weatherForecast, { id: 'open-meteo', name: 'Open-Meteo' })
+
 export function createOpenMeteo(configuration: Configuration) {
-  return defineProvider(openMeteo, {
+  return defineProvider(OpenMeteo, {
     async forecast(input) {
       const response = await fetch(buildUrl(configuration, input))
       return admitForecastResponse(response)
@@ -41,6 +45,15 @@ export function createOpenMeteo(configuration: Configuration) {
 
 ## Providers
 
+- Every Provider says who it is: `defineProvider(integration, { id, name })`, a literal stable id
+  and the name a person reads, declared once (`PRV-IDENTITY`). Implement that declaration with
+  `defineProvider(declared, implementation)`; one that needs no environment may declare and
+  implement itself at once, `defineProvider(integration, { id, name }, implementation)`. Without an
+  identity it is deprecated.
+- The Runtime names the declared Provider of each Integration in `providers`
+  (`ROOT-PROVIDERS`, `development.md`), and `initialize` implements exactly those. Studio and the
+  behavior facts read the pairing without running the Domain. An Integration whose Runtime
+  declares none reads `provider unknown`.
 - Construct Providers only inside Runtime `initialize(environment)`. Admit the configuration once,
   keep only the values needed, and expose Integration clients, never the raw environment or
   secrets. No I/O at module import.
