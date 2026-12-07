@@ -578,10 +578,18 @@ query [<path>...]                    positional Paths = Path source terms
   --edge <class> [--direction outgoing|incoming|incident]   one exact expansion (exact neighborhood)
   --limit <n>                        finite; default 100
   --cursor <token>                   resumes the same caller-bound query scope
-  --ast <json> | --file <path>       a complete canonical Query V6 document
+  --ast <json> | --file <path>       a complete canonical Query V6 or v7 document
+  --search <text> [--class <path>]   word-prefix search over name and description (Query v7)
 ```
 
+`--search` and a v7 document (`"query": "astrale.query/7"`) answer
+`{ list: { items, complete, cursor?, stop? }, facts, schema }`. Each search word (1–8, case and
+accents folded) must start a word of the name or the description. Names starting with the text
+rank first, then names holding every word, then the rest. While `complete` is `false`, pass
+`list.cursor` to `--cursor`, even when `items` is empty (`stop: "budget"` or `"preparing"`).
+
 ```bash
+astrale query --search "elo mar" --limit 20 --json
 astrale query /:notes.example:class.Note --limit 50 --json
 astrale query --class /:notes.example:class.Note --limit 50 --json
 astrale query @note \
