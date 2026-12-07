@@ -3,6 +3,16 @@
 /* The @astrale-os/ui components the Studio uses whole: Tailwind compiles their classes with the
    Studio's own, on the Studio's tokens. */
 @source '../../node_modules/@astrale-os/ui/dist/input/switch/index.js';
+@source '../../node_modules/@astrale-os/ui/dist/menu/command/index.js';
+@source '../../node_modules/@astrale-os/ui/dist/input/input-group/index.js';
+
+/* As the package says it: the command list writes `data-selected` on every item, `"true"` on the
+   one under the cursor and `"false"` on the rest, so only the first is selected. */
+@custom-variant data-selected {
+  &:where([data-selected='true']) {
+    @slot;
+  }
+}
 
 /* Domain Studio — two themes, one set of tokens. Neutral surfaces, a single
    calm accent, and a small set of semantic hues for the schema grammar (node /

@@ -31,6 +31,7 @@ import {
   openChat,
   sendQueuedNow,
   setSessionId,
+  startTask,
   submitRun,
   switchChatHarness,
   updateChat,
@@ -299,6 +300,37 @@ describe.serial('agent runner invariants', () => {
     expect(isRunActive(active())).toBe(false)
     expect(queueOf()).toEqual(['second'])
     expect(ran()).toEqual(['first'])
+  })
+
+  test("a task of the Studio's runs in a chat of its own, in front, and says how its turn ended", async () => {
+    useMock()
+    const before = active()
+    const ended = Promise.withResolvers<AgentRun>()
+    const started = await startTask(() => {}, {
+      title: 'Bring app up to date',
+      message: 'merge it',
+      onEnded: ended.resolve,
+    })
+    if ('error' in started) throw new Error(started.error)
+    expect(started.chatId).not.toBe(before)
+    expect(active()).toBe(started.chatId)
+    expect(listChats().chats.find((chat) => chat.id === started.chatId)?.title).toBe(
+      'Bring app up to date',
+    )
+    const run = await ended.promise
+    expect(run.status).toBe('succeeded')
+    expect(run.events.some((event) => event.kind === 'message')).toBe(true)
+    expect(ran(started.chatId)).toEqual(['merge it'])
+  })
+
+  test("a task of the Studio's refused leaves no chat behind", async () => {
+    useMock()
+    const chats = listChats().chats.map((chat) => chat.id)
+    askClose([], false)
+    expect(
+      await startTask(() => {}, { title: 'Bring app up to date', message: 'merge it' }),
+    ).toEqual({ error: CLOSING })
+    expect(listChats().chats.map((chat) => chat.id)).toEqual(chats)
   })
 
   test('can cancel a reserved turn before the harness launches', async () => {

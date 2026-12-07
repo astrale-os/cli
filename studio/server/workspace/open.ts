@@ -23,6 +23,7 @@ import {
   STUDIO_FOLDER_MAX_LENGTH,
   type StudioWork,
 } from '../../shared/contracts/launch'
+import { startTask } from '../agent/run/coordinator'
 import { activeRunCount, anyRunActive } from '../agent/run/live-state'
 import { broadcast } from '../api/sse'
 import { bootDomain } from '../domain/boot'
@@ -31,7 +32,7 @@ import { invalidate, rebuildAndAnnounce } from '../introspect/cache'
 import { closingRefusal } from '../launch/closing'
 import { rememberFolder } from './folders'
 import { installer } from './install'
-import { startKeeping, stopKeeping } from './repositories/keeper'
+import { startKeeping, stopKeeping, type HeldBy, type StartedTurn } from './repositories/keeper'
 import { keepsUpToDate } from './repositories/preference'
 import { initWorkspaceRoot, projectRoot, stoppers, workspaceRoot } from './root'
 import { retargetStudioRuntime } from './runtime'
@@ -125,12 +126,36 @@ export function watchRoot(root: string): void {
     root,
     domains: allDomains,
     keepUpToDate: () => keepsUpToDate(root),
-    // the code is not moved under an agent turn, a Publish, an opening or an install
-    holdsOff: () =>
-      workUnderWay().length > 0 || installer.runs().some((run) => run.status === 'running'),
+    holdsOff: heldBy,
     reread: rereadMoved,
     notify: broadcast,
+    startTurn,
   })
+}
+
+/** The code is not moved under an agent turn, a Publish, an opening or an install. */
+function heldBy(): HeldBy | undefined {
+  return (
+    workUnderWay()[0]?.kind ??
+    (installer.runs().some((run) => run.status === 'running') ? 'install' : undefined)
+  )
+}
+
+/** The Studio's own agent turn (Resolve with agent), followed to its end and its last message. */
+async function startTurn(task: {
+  title: string
+  message: string
+}): Promise<StartedTurn | { error: string }> {
+  let ended!: (end: { finalText: string }) => void
+  const end = new Promise<{ finalText: string }>((resolve) => (ended = resolve))
+  const started = await startTask(broadcast, {
+    ...task,
+    onEnded: (run) =>
+      ended({
+        finalText: run.events.findLast((event) => event.kind === 'message')?.text ?? '',
+      }),
+  })
+  return 'error' in started ? started : { chatId: started.chatId, ended: end }
 }
 
 /**

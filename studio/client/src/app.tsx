@@ -22,7 +22,7 @@ import { CommentDraftPopover } from '@/components/comment-draft-popover'
 import { CommentModeOverlay } from '@/components/comment-mode'
 import { NewDomainDialog } from '@/components/create-domain'
 import { dragRegion, titlebar } from '@/components/host-chrome'
-import { RepositoriesSignal } from '@/components/repositories-signal'
+import { RepositoriesLabel } from '@/components/repositories-label'
 import { SettingsDialog } from '@/components/settings/dialog'
 import { StudioRuntimeNotice } from '@/components/studio-runtime-notice'
 import { Tour } from '@/components/tour'
@@ -537,8 +537,8 @@ export function App() {
               narrower than its controls */}
           <div {...dragRegion()} className="flex min-w-max flex-1 items-center justify-end gap-1">
             <StudioRuntimeNotice />
-            {/* the Project's repositories, in Build: nothing while they are kept current */}
-            {!atHome && !live && <RepositoriesSignal />}
+            {/* the Project's repositories, in Build: the branch each is on and how it stands */}
+            {!atHome && !live && <RepositoriesLabel />}
             {!atHome && updatesDomain && (
               <UpdatesBadge domainId={updatesDomain.id} domainPath={updatesDomain.path} />
             )}

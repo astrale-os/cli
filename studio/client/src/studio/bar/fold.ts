@@ -4,7 +4,7 @@
  * glyph before a name is cut, and a glyph keeps its word as its accessible name and tooltip:
  *
  * 1. the Domain tabs not in use show their chip alone;
- * 2. Live's word, the instance's name and Submit to agent's word give way;
+ * 2. Live's word, the instance's name, Submit to agent's word and the Project's branch give way;
  * 3. the tab in use shows its chip alone;
  * 4. at the narrowest, the tabs fold into the one in use, which lists them all;
  * 5. at the very narrowest of a full bar, the folder crumb gives way (Home still opens the Project).
@@ -42,6 +42,12 @@ export const INSTANCE_NAME = '@max-[1100px]/bar:max-w-24 @max-[900px]/bar:sr-onl
 
 /** 2. Submit to agent: its glyph and the count of threads it sends. */
 export const AGENT_WORD = '@max-[1000px]/bar:sr-only'
+
+/** 2. The Project's branch: the word its state is said in gives way to its glyph … */
+export const BRANCH_STATE_WORD = '@max-[1000px]/bar:sr-only'
+export const BRANCH_STATE_GLYPH = 'hidden @max-[1000px]/bar:inline-block'
+/** … then its name, to the branch's glyph. */
+export const BRANCH_NAME = '@max-[800px]/bar:sr-only'
 
 /** 3. The tab in use: its chip alone. */
 export const TAB_IN_USE_WORD: Record<Crowding, string> = {

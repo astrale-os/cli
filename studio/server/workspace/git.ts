@@ -117,6 +117,8 @@ export interface GitStatus {
   readonly head?: string
   /** the branch `HEAD` is on; none when it is detached */
   readonly branch?: string
+  /** commits `HEAD` has that the branch's own upstream has not; none when it tracks none */
+  readonly unpushed?: number
   /**
    * Every change from `HEAD`, tracked or untracked (ignored files never count): its path relative
    * to the top of the working tree, an untracked directory's ending in `/`; a rename is its new
@@ -138,6 +140,7 @@ const STATUS_ARGS = [
 export function parseStatus(printed: string): GitStatus {
   let head: string | undefined
   let branch: string | undefined
+  let unpushed: number | undefined
   const changes: string[][] = []
   const entries = printed.split('\0')
   for (let index = 0; index < entries.length; index += 1) {
@@ -147,6 +150,8 @@ export function parseStatus(printed: string): GitStatus {
       if (oid !== undefined && COMMIT.test(oid)) head = oid
       const name = /^# branch\.head (.+)$/.exec(entry)?.[1]
       if (name !== undefined && name !== '(detached)') branch = name
+      const ahead = /^# branch\.ab \+(\d+) -\d+$/.exec(entry)?.[1]
+      if (ahead !== undefined) unpushed = Number(ahead)
       continue
     }
     const fields = entry.split(' ')
@@ -161,6 +166,7 @@ export function parseStatus(printed: string): GitStatus {
   return {
     ...(head === undefined ? {} : { head }),
     ...(branch === undefined ? {} : { branch }),
+    ...(unpushed === undefined ? {} : { unpushed }),
     changes,
   }
 }

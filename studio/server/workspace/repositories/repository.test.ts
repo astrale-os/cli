@@ -8,8 +8,11 @@ import {
   fastForward,
   fastForwardable,
   fetchRepository,
+  holds,
+  listBranches,
   lockHeld,
   readRepository,
+  switchBranch,
 } from './repository'
 
 afterAll(removeFolders)
@@ -239,5 +242,95 @@ describe('a repository the Studio cannot keep current', () => {
       rmSync(shared)
     }
     expect(await readRepository(linked)).toMatchObject({ branch: null, remote: 'origin' })
+  })
+})
+
+describe("a repository's branches", () => {
+  /** A commit dated `seconds` past an hour to come, after any made now: listings order by it. */
+  const dated = (root: string, seconds: number, files: Record<string, string>) => {
+    const date = `2099-01-01T10:00:${String(seconds).padStart(2, '0')}Z`
+    const prior = { author: process.env.GIT_AUTHOR_DATE, committer: process.env.GIT_COMMITTER_DATE }
+    process.env.GIT_AUTHOR_DATE = date
+    process.env.GIT_COMMITTER_DATE = date
+    try {
+      return commit(root, files)
+    } finally {
+      if (prior.author === undefined) delete process.env.GIT_AUTHOR_DATE
+      else process.env.GIT_AUTHOR_DATE = prior.author
+      if (prior.committer === undefined) delete process.env.GIT_COMMITTER_DATE
+      else process.env.GIT_COMMITTER_DATE = prior.committer
+    }
+  }
+
+  test("its own, the latest committed first, then its remote's it has none of", async () => {
+    const repo = fixture()
+    git(repo.colleague, 'checkout', '-q', '-b', 'topic')
+    dated(repo.colleague, 30, { 'topic.md': 'topic\n' })
+    git(repo.colleague, 'push', '-q', 'origin', 'topic')
+    git(repo.colleague, 'checkout', '-q', '-b', 'older', 'main')
+    dated(repo.colleague, 10, { 'older.md': 'older\n' })
+    git(repo.colleague, 'push', '-q', 'origin', 'older')
+    await fetched(repo.clone)
+    git(repo.clone, 'checkout', '-q', '-b', 'feature')
+    dated(repo.clone, 20, { 'feature.md': 'feature\n' })
+    // one of the remote's it made its own: listed once, as its own
+    git(repo.clone, 'branch', '-q', '--track', 'older', 'origin/older')
+    expect(await listBranches(repo.clone, 'origin')).toEqual({
+      local: ['feature', 'older', 'main'],
+      remote: ['topic'],
+    })
+    // no remote: its own alone
+    expect(await listBranches(repo.clone, null)).toEqual({
+      local: ['feature', 'older', 'main'],
+      remote: [],
+    })
+  })
+
+  test('a switch while another git holds the lock: nothing runs', async () => {
+    const repo = fixture()
+    git(repo.clone, 'branch', 'feature')
+    const lock = join(repo.clone, '.git', 'index.lock')
+    writeFileSync(lock, '')
+    try {
+      expect(await switchBranch(repo.clone, 'feature')).toEqual({ status: 'refused', why: 'busy' })
+    } finally {
+      rmSync(lock)
+    }
+    expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
+  })
+
+  test('a switch in the middle of a merge: its changes, never set aside', async () => {
+    const repo = fixture()
+    git(repo.clone, 'branch', 'feature')
+    commit(repo.clone, { 'README.md': 'mine\n' })
+    push(repo, { 'README.md': 'theirs\n' })
+    await fetched(repo.clone)
+    expect(() => git(repo.clone, 'merge', '-q', 'origin/main')).toThrow()
+    expect(await switchBranch(repo.clone, 'feature')).toEqual({
+      status: 'refused',
+      why: 'local-changes',
+    })
+    expect(existsSync(join(repo.clone, '.git', 'MERGE_HEAD'))).toBe(true)
+  })
+
+  test('whether a commit is in its history', async () => {
+    const repo = fixture()
+    const first = headOf(repo.clone)
+    const pushed = push(repo, { 'domain/schema.ts': 'theirs\n' })
+    await fetched(repo.clone)
+    expect(await holds(repo.clone, first)).toBe(true)
+    expect(await holds(repo.clone, pushed)).toBe(false)
+    git(repo.clone, 'merge', '-q', '--ff-only', 'origin/main')
+    expect(await holds(repo.clone, pushed)).toBe(true)
+  })
+
+  test("the commits its branch's own remote branch has not: none when it tracks none", async () => {
+    const repo = fixture()
+    expect(await readRepository(repo.clone)).toMatchObject({ unpushed: 0 })
+    commit(repo.clone, { 'notes.md': 'mine\n' })
+    commit(repo.clone, { 'more.md': 'more\n' })
+    expect(await readRepository(repo.clone)).toMatchObject({ unpushed: 2 })
+    git(repo.clone, 'checkout', '-q', '-b', 'local-only')
+    expect(await readRepository(repo.clone)).toMatchObject({ unpushed: null })
   })
 })
