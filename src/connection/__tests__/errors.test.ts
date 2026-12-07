@@ -5,6 +5,7 @@ import { stripVTControlCharacters } from 'node:util'
 
 import { AstraleError } from '../../errors'
 import { formatKernelError } from '../errors'
+import { failureExitCode } from '../installation-result'
 import { functionInputIssues, queryInputRepair } from '../reasons'
 import { transportFailure } from './failure-fixtures'
 
@@ -152,6 +153,33 @@ describe('Kernel refusals', () => {
     expect((await machine(refusal(1003, privateSource))).json).toMatchObject({
       message: 'Expose the Domain through a public HTTPS URL or public tunnel, then retry.',
     })
+  })
+
+  test('INSTANCE_UNCERTIFIED is named, keeps the Kernel message and asks an operator to validate', async () => {
+    const message =
+      "This Instance's data has not been validated. An operator must validate it before this can be read."
+    const reason = { code: 'INSTANCE_UNCERTIFIED', details: {} }
+    const uncertified = new ResponseError(4001, message, INVOCATION, reason)
+    const printed = await human(uncertified)
+    expect(printed).toContain(`INSTANCE_UNCERTIFIED: ${message}`)
+    expect(printed).not.toContain('RESPONSE_ERROR')
+    expect(printed).not.toContain('reason: INSTANCE_UNCERTIFIED')
+    expect(printed).toContain('An operator (root) must validate this Instance')
+    expect(printed).toContain('installing its active release')
+    expect(printed).toContain('lifts the mark')
+    // --json keeps the Kernel's code and reason object, beside the same hint.
+    expect((await machine(uncertified)).json).toEqual({
+      error: 'RESPONSE_ERROR',
+      code: 4001,
+      message,
+      reason,
+      hint: expect.stringContaining('An operator (root) must validate this Instance'),
+    })
+    expect(failureExitCode(uncertified)).toBe(1)
+    // The reason names it only on the Kernel's CONFLICT, as isInstanceUncertified reads it.
+    expect(await human(new ResponseError(5001, message, INVOCATION, reason))).toContain(
+      'RESPONSE_ERROR(5001)',
+    )
   })
 
   /** @evidence TEST-CLI-CONNECTION-PRESENTS-BOUNDED-REPAIRS */
