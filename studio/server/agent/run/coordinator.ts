@@ -1,4 +1,5 @@
 import type {
+  AgentRun,
   AgentRunSnapshot,
   ChatAttachment,
   AgentRunStatus,
@@ -430,7 +431,12 @@ export function setSessionId(
  */
 export async function submitRun(
   notify: Notify,
-  options?: SubmitOpts & { chatId?: string; queue?: boolean },
+  options?: SubmitOpts & {
+    chatId?: string
+    queue?: boolean
+    /** told once the turn this submit started ended, however it ended */
+    onEnded?: (run: AgentRun) => void
+  },
 ): Promise<AgentSubmitResult> {
   const workspace = agentWorkspace()
   const chat = chatOf(workspace, options?.chatId)
@@ -482,23 +488,60 @@ export async function submitRun(
     setCurrentRun(prepared.run)
     persistRun(workspace.stateRoot, prepared.run)
     emitStudioEvent(notify, { type: 'agent-run', chatId: chat.id, run: prepared.run })
-    void runThenDrain(prepared, controller, notify)
+    void runThenDrain(prepared, controller, notify, options?.onEnded)
     return { run: prepared.run }
   } finally {
     releasePreparation(chat.id, controller)
   }
 }
 
-/** Run one turn to its end, then let the queue move. */
+/**
+ * Start a turn the Studio itself asks of the agent (Resolve with agent), in a chat of its own,
+ * opened for it on the agent the next chat opens on and made the one on screen. It runs as any
+ * turn does: the same preparation, the same refusals (a close granted, no agent), the same
+ * transcript. Refused, the chat opened for it is closed again. `onEnded` is told once it ended.
+ */
+export async function startTask(
+  notify: Notify,
+  task: { title: string; message: string; onEnded?: (run: AgentRun) => void },
+): Promise<{ chatId: string; run: AgentRun } | { error: string }> {
+  const opened = openChat({ title: task.title })
+  if (!opened.ok) return { error: opened.error }
+  const chatId = opened.value.id
+  emitStudioEvent(notify, { type: 'chats' })
+  let submitted: AgentSubmitResult
+  try {
+    submitted = await submitRun(notify, {
+      message: task.message,
+      chatId,
+      queue: false,
+      ...(task.onEnded ? { onEnded: task.onEnded } : {}),
+    })
+  } catch (error) {
+    submitted = { error: error instanceof Error ? error.message : String(error) }
+  }
+  if (submitted.run) return { chatId, run: submitted.run }
+  closeChat(chatId)
+  emitStudioEvent(notify, { type: 'chats' })
+  return { error: submitted.error ?? 'the agent did not start' }
+}
+
+/** Run one turn to its end, tell who asked, then let the queue move. */
 async function runThenDrain(
   prepared: PreparedRun,
   controller: AbortController,
   notify: Notify,
+  onEnded?: (run: AgentRun) => void,
 ): Promise<void> {
   try {
     await completeRun(prepared, controller, notify)
   } catch {
     /* completeRun records its own failure on the run it settles */
+  }
+  try {
+    onEnded?.(prepared.run)
+  } catch (error) {
+    console.error('  Domain Studio — a turn’s end was not taken:', error)
   }
   try {
     await drainQueue(prepared.chat.id, notify, prepared.run.status)

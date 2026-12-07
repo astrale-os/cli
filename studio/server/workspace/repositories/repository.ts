@@ -1,9 +1,10 @@
 /**
  * One git repository of the Project, as the Studio keeps it current: where it stands against its
- * remote's default branch, a fetch, and a fast-forward. Nothing else is ever run in it: no merge
- * that makes a commit, no rebase, stash, reset or checkout, and no conflict resolved. A fetch moves
- * remote-tracking refs only; a fast-forward moves the default branch to the commit just read, and
- * only when the working tree holds no change of its own and the branch no commit of its own.
+ * remote's default branch, its branches, a fetch, a fast-forward, and a switch the person asks for.
+ * Nothing else is ever run in it: no merge that makes a commit, no rebase, stash, reset or forced
+ * checkout, and no conflict resolved. A fetch moves remote-tracking refs only; a fast-forward moves
+ * the default branch to the commit just read, and only when the working tree holds no change of its
+ * own and the branch no commit of its own; a switch runs only on a tree with no tracked change.
  *
  * No git runs while another git holds the repository's index lock, and nothing here asks the
  * person anything: a prompt for a password or a passphrase fails the command instead.
@@ -33,6 +34,8 @@ export interface RepositoryRead {
   readonly behind: number
   /** a tracked file changed, or a merge, rebase, cherry-pick or revert is under way */
   readonly changed: boolean
+  /** commits `HEAD` has that its branch's own upstream has not; null when it tracks none */
+  readonly unpushed: number | null
 }
 
 /** The git folders of the working tree at `top`: its own, and the one its worktrees share. */
@@ -187,7 +190,7 @@ export async function readRepository(
   if (!dirs || lockHeld(top)) return null
   const status = await runGit(top, STATUS, run)
   if (!answered(status)) return null
-  const { head, branch, changes } = parseStatus(status.stdout)
+  const { head, branch, unpushed, changes } = parseStatus(status.stdout)
   const underWay = UNDER_WAY.some((name) => existsSync(join(dirs.gitDir, name)))
   const remote = await remoteOf(top, run)
   const fetched = remote === null ? null : await defaultOf(top, remote, run)
@@ -203,6 +206,7 @@ export async function readRepository(
     ahead: apart?.ahead ?? 0,
     behind: apart?.behind ?? 0,
     changed: changes.length > 0 || underWay,
+    unpushed: unpushed ?? null,
   }
 }
 
@@ -285,4 +289,103 @@ export async function changedFiles(
   const listed = await runGit(top, ['diff', '--name-only', '-z', from, to], run)
   if (!answered(listed)) return null
   return listed.stdout.split('\0').filter(Boolean)
+}
+
+/** A repository's branches: its own, and its remote's it has none of its own for. */
+export interface BranchList {
+  /** its own branches, the most recently committed first */
+  readonly local: string[]
+  /** its remote's branches it has none of its own for, the most recently committed first */
+  readonly remote: string[]
+}
+
+/** The repository's branches, with git's local data alone; null where git answers nothing. */
+export async function listBranches(
+  top: string,
+  remote: string | null,
+  run: ChildRunner = captureProcess,
+): Promise<BranchList | null> {
+  const remotePrefix = remote === null ? null : `refs/remotes/${remote}/`
+  const listed = await runGit(
+    top,
+    [
+      'for-each-ref',
+      '--sort=-committerdate',
+      '--format=%(refname)%00%(symref)',
+      'refs/heads/',
+      ...(remotePrefix === null ? [] : [remotePrefix]),
+    ],
+    run,
+  )
+  if (!answered(listed)) return null
+  const local: string[] = []
+  const remotes: string[] = []
+  for (const line of listed.stdout.split('\n')) {
+    const [name, symref] = line.split('\0')
+    // `origin/HEAD` names another of them
+    if (!name || symref) continue
+    if (name.startsWith('refs/heads/')) local.push(name.slice('refs/heads/'.length))
+    else if (remotePrefix !== null && name.startsWith(remotePrefix))
+      remotes.push(name.slice(remotePrefix.length))
+  }
+  const own = new Set(local)
+  return { local, remote: remotes.filter((name) => !own.has(name)) }
+}
+
+/** What a switch did: moved `HEAD` from one commit to another, or why it did not. */
+export type Switch =
+  | { readonly status: 'switched'; readonly from: string | null; readonly to: string | null }
+  | {
+      readonly status: 'refused'
+      readonly why: 'local-changes' | 'unknown-branch' | 'refused' | 'busy'
+    }
+
+/** How long a switch may take: a large working tree takes a while to write. */
+const SWITCH_TIMEOUT_MS = 60_000
+
+/**
+ * Switch the repository at `top` to `branch`: one of its own, or its remote's, which then becomes
+ * one of its own following it. Runs only on a working tree with no tracked change and nothing
+ * under way, never forced: git itself refuses a switch that would overwrite a file it does not
+ * track, and nothing changes then.
+ */
+export async function switchBranch(
+  top: string,
+  branch: string,
+  run: ChildRunner = captureProcess,
+): Promise<Switch> {
+  const read = await readRepository(top, run)
+  if (!read) return { status: 'refused', why: 'busy' }
+  if (read.changed) return { status: 'refused', why: 'local-changes' }
+  if (read.branch === branch) return { status: 'switched', from: read.head, to: read.head }
+  const branches = await listBranches(top, read.remote, run)
+  // only a branch it lists is named to git: no name of the page's reaches it as an option
+  const own = branches?.local.includes(branch) ?? false
+  if ((!own && !branches?.remote.includes(branch)) || branch.startsWith('-'))
+    return { status: 'refused', why: 'unknown-branch' }
+  if (lockHeld(top)) return { status: 'refused', why: 'busy' }
+  const switched = await runGit(
+    top,
+    [
+      ...QUIET_CONFIG,
+      'switch',
+      '--quiet',
+      ...(own ? ['--no-guess', branch] : ['--track', `${read.remote}/${branch}`]),
+    ],
+    run,
+    { timeoutMs: SWITCH_TIMEOUT_MS, env: QUIET_ENV },
+  )
+  if (!answered(switched)) return { status: 'refused', why: 'refused' }
+  const now = await readRepository(top, run)
+  return { status: 'switched', from: read.head, to: now?.head ?? null }
+}
+
+/** Whether `commit` is in `HEAD`'s history; false where git answers nothing. */
+export async function holds(
+  top: string,
+  commit: string,
+  run: ChildRunner = captureProcess,
+): Promise<boolean> {
+  const asked = await runGit(top, ['merge-base', '--is-ancestor', commit, 'HEAD'], run)
+  return answered(asked)
 }

@@ -34,7 +34,7 @@ import type {
   ThreadEntry,
   ProjectUiState,
 } from '@shared/contracts/project'
-import type { ProjectRepositories } from '@shared/contracts/repositories'
+import type { ProjectRepositories, RepositoryBranches } from '@shared/contracts/repositories'
 import type {
   IntrospectionStatus,
   StudioSettings,
@@ -191,6 +191,21 @@ export const api = {
     post<ProjectRepositories>('/api/project/repositories', { action: 'update' }),
   keepUpToDate: (keepUpToDate: boolean) =>
     post<ProjectRepositories>('/api/project/repositories', { action: 'settings', keepUpToDate }),
+  /** One repository's branches to switch to, and why no switch runs now, if none may. */
+  repositoryBranches: (repository: string) =>
+    get<RepositoryBranches>(
+      `/api/project/repositories/branches?repository=${encodeURIComponent(repository)}`,
+    ),
+  /** Switch one repository's branch, on a clean tree; refused, 409 says why in a word. */
+  switchRepository: (repository: string, branch: string) =>
+    post<ProjectRepositories>('/api/project/repositories', {
+      action: 'switch',
+      repository,
+      branch,
+    }),
+  /** Have the agent bring one repository current, merging; refused, 409 says why. */
+  resolveRepository: (repository: string) =>
+    post<ProjectRepositories>('/api/project/repositories', { action: 'resolve', repository }),
   projectState: () => get<ProjectUiState>('/api/project/state'),
   /** `project`: the Project the page read its state from; another's is refused (409). */
   updateProjectState: (
@@ -478,6 +493,11 @@ export const qk = {
   studioRuntime: ['studio-runtime'] as const,
   projectState: ['project-state'] as const,
   repositories: ['repositories'] as const,
+  /** under `repositories`: what the repositories say again, their branches are read again */
+  repositoryBranches: (repository?: string) =>
+    repository
+      ? (['repositories', 'branches', repository] as const)
+      : (['repositories', 'branches'] as const),
   catalog: ['catalog'] as const,
   instances: ['instances'] as const,
   instanceDomains: (name: string) => ['instance-domains', name] as const,

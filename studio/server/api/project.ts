@@ -1,6 +1,8 @@
 /** Project-wide routes that do not require a DomainHandle. */
 import type { ProjectRepositories } from '../../shared/contracts/repositories'
+import type { KeeperAnswer } from '../workspace/repositories/keeper'
 
+import { REFUSAL_WORDS } from '../../shared/contracts/repositories'
 import { agentWorkspace } from '../agent/workspace'
 import { dependencyState } from '../domain/dependencies'
 import { allDomains } from '../domain/registry'
@@ -85,9 +87,18 @@ export async function handleProjectRoute(
     return badRequest('GET or POST')
   }
 
+  // One repository's branches, to switch to: its own, then its remote's it has none of.
+  if (path === '/api/project/repositories/branches' && req.method === 'GET') {
+    const name = new URL(req.url).searchParams.get('repository') ?? ''
+    const branches = await keeping()?.branches(name)
+    return branches ? json(branches) : json({ error: REFUSAL_WORDS['unknown-repository'] }, 404)
+  }
+
   // The Project's repositories, as the Studio keeps them current (repositories/keeper.ts). A
   // `sync` looks again, fetching what was not fetched lately (a page regained focus); `update`
-  // fast-forwards what a fast-forward brings current; `settings` saves "Keep up to date".
+  // fast-forwards what a fast-forward brings current; `settings` saves "Keep up to date"; `switch`
+  // switches one repository's branch, on a clean tree; `resolve` has the agent bring one current.
+  // A switch or a resolve refused answers 409, its reason in a word (`refusal`, `error`).
   if (path === '/api/project/repositories') {
     const root = projectRoot()
     const standing = (): ProjectRepositories =>
@@ -95,9 +106,26 @@ export async function handleProjectRoute(
         keepUpToDate: root === null || keepsUpToDate(root),
         repositories: [],
       }
+    const answer = (done: KeeperAnswer | undefined): Response => {
+      if (done === undefined) return json({ error: 'No Project is open.' }, 409)
+      if (done.ok) return json(standing())
+      const word = done.refusal === 'agent' ? undefined : REFUSAL_WORDS[done.refusal]
+      return json({ error: done.error ?? word, refusal: done.refusal }, 409)
+    }
     if (req.method === 'GET') return json(standing())
     if (req.method === 'POST') {
       const body = await readJsonRecord(req)
+      if (body.action === 'switch') {
+        const repository = asString(body.repository)
+        const branch = asString(body.branch)
+        if (!repository || !branch) return badRequest('repository and branch are names')
+        return answer(await keeping()?.switchTo(repository, branch))
+      }
+      if (body.action === 'resolve') {
+        const repository = asString(body.repository)
+        if (!repository) return badRequest('repository is a name')
+        return answer(await keeping()?.resolve(repository))
+      }
       if (body.action === 'sync') {
         void keeping()?.sync('focus')
         return json(standing())

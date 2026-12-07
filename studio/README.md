@@ -441,29 +441,57 @@ When **Keep up to date** is on (the default; Settings → Project, kept per Proj
 branch, with no tracked change and no commit of its own, is fast-forwarded to what was fetched
 (`git merge --ff-only <commit>`), and the Domains whose files moved are read again at once, as an
 edit would be: the page keeps its place. Their cards on the Project map, or their frames on a
-canvas, glow once in Build (not where motion is reduced). Nothing else is ever run: no merge that
-makes a commit, no rebase, stash, reset or checkout, no conflict resolved.
+canvas, glow once in Build (not where motion is reduced). Nothing else runs by itself: no merge
+that makes a commit, no rebase, stash, reset or checkout, no conflict resolved. A switch and
+Resolve with agent, below, run only when the person asks.
 A fast-forward waits while an agent turn, a Publish, an opening or an install is under way, and no
 git runs while another one holds the repository (`index.lock`); one repository is worked on by one
 round at a time. A file of the person's that a fast-forward would overwrite makes git refuse it:
 nothing changes, and it is tried again on the next fetch or focus.
 
-The normal case shows nothing. When keeping a repository current takes the person, one quiet mark
-in the bar (Build only) says the Project's worst need in a word, and opens on the repositories
-involved:
+In Build, one quiet label in the bar always says the branch and how it stands against the remote's
+main branch: the branch name, then a tick when current, an arrow and a count when behind,
+`diverged`, `local changes`, or a cloud struck through when offline (`detached` names a detached
+`HEAD`). With several repositories it says the worst of them, in that order, and opens on a row for
+each, worst first. No commit is ever named.
 
-| Word | The repository |
+| The label | The repository |
 | --- | --- |
-| `Diverged` | has commits of its own on its main branch, and the remote moved. |
-| `Local changes` | has tracked changes, or a file of its own in the way, and the remote moved. |
-| `On <branch>` / `Detached` | is on another branch, or a detached `HEAD`, while main moved. |
-| `Behind` | is behind with Keep up to date off; **Update** fast-forwards it. |
-| `Offline` | could not be fetched three times in a row over half an hour. |
+| `main` ✓ | holds its remote's main branch. |
+| `main` ↓3 | is 3 commits behind it: on its main branch, Keep up to date fast-forwards it, else **Update** does. |
+| `diverged` | has commits of its own, and the remote moved. |
+| `local changes` | has tracked changes, or a file of its own in the way of a fast-forward. |
+| `offline` | could not be fetched three times in a row over half an hour. |
 
-`GET /api/project/repositories` answers each repository's name and need; `POST` takes
-`{ action: 'sync' }` (look again, as a focus does), `{ action: 'update' }` (fast-forward what a
-fast-forward brings current) or `{ action: 'settings', keepUpToDate }`. A `repositories` event says
-when this changed, and which Domains a fast-forward moved.
+Opened on one repository, the popover lists its branches to switch to: its own, then its remote's
+it has none of its own for, the most recently committed first, searched past seven. A switch is
+`git switch`, never forced, and runs only on a tree with no tracked change and nothing under way
+(merge, rebase), never under an agent turn, a Publish, an opening or an install; a remote's branch
+becomes one of its own, following it (`--track`). Git itself refuses a switch that would overwrite a
+file it does not track. Otherwise the list stays and says why, in a word (`Local changes`,
+`Agent working`, …).
+
+**Resolve with agent** is offered where a merge, not a fast-forward, brings the repository current:
+it is behind the remote's main branch and on another branch, has commits of its own, or a
+fast-forward was refused. It starts one agent turn of the Studio's own, in a chat of its own made
+the active one, under the agent's usual refusals and holding off fast-forwards and switches like any
+turn (`server/workspace/repositories/resolution.ts` says what it is asked): merge the remote's main
+branch into the current one, resolving conflicts while keeping the intent of both sides; run the
+checks of the Domains the repository holds; never push, never force, and never reset, stash or
+discard the person's uncommitted work: commit it first, or stop and say so. Once the turn ends, the
+repository is read again: the branch holds what was fetched (**Merged**: how many files changed and
+the first of them, whether the checks pass as the agent last said, **Push when ready** until its own
+remote branch holds it), or it does not (**Not resolved**, its state as it was). Either keeps the
+chat one click away, until `HEAD` moves again. The push is always the person's.
+
+`GET /api/project/repositories` answers each repository's name, branch, state, counts, need,
+whether it is resolvable, and the agent's resolution; `POST` takes `{ action: 'sync' }` (look
+again, as a focus does), `{ action: 'update' }` (fast-forward what a fast-forward brings current),
+`{ action: 'settings', keepUpToDate }`, `{ action: 'switch', repository, branch }` or
+`{ action: 'resolve', repository }`; a switch or a resolve refused answers 409 with its reason
+(`refusal`). `GET /api/project/repositories/branches?repository=<name>` lists one's branches and
+what holds a switch off. A `repositories` event says when any of this changed, and which Domains a
+fast-forward, a switch or a merge moved.
 
 ## Levels, lenses and tabs
 
@@ -507,8 +535,9 @@ The header's top-left says where the Studio reads, one meaning per element:
 The browser tab says what is read, then the Project (`issues.astrale.ai — shop`), so several
 Studios open at once are told apart.
 
-The Studio shows the folder as it is and takes no position on git: no branch, no working trees,
-nothing uncommitted. Git is the agents' to manage; what they merge is read like any other change.
+The Studio shows the folder as it is. Of git, it says each repository's branch and how it stands
+(see [Repositories](#repositories)) and no more: no working trees, no diff of what is uncommitted.
+What the agents merge is read like any other change.
 
 **Opening another folder** (chosen under the folder crumb) points the running Studio at that
 folder: its Domains replace the ones read, the watcher follows, and the page starts again from its
