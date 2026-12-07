@@ -51,19 +51,21 @@ const overlay = (handlerLinks: HandlerLink[]): { overlay: SchemaOverlay } => ({
         operations: [],
         provider: { id: 'stripe', name: 'Stripe' },
       },
+      { key: 'notifications', operations: [] },
     ],
     sourceSpans: {},
   },
 })
 
 describe('what the code modal marks', () => {
-  test('each placed call, in words, with what a click opens', () => {
+  test('each placed call, in words, with what a click opens; an Integration by its Provider', () => {
     const marks = codeMarksOf(
       overlay([
         link(
           'settle',
           [
             site('integration', 'ledger.record', [4, 11, 4, 52]),
+            site('integration', 'notifications.send', [4, 60, 4, 90]),
             site('mutation', 'invoice.settle', [5, 11, 5, 70], { as: 'caller' }),
             site('query', 'invoice.unknown', [6, 11, 6, 40], { as: 'executor' }),
             site('kernel', 'content.download', [7, 11, 7, 50], { as: 'executor' }),
@@ -78,8 +80,15 @@ describe('what the code modal marks', () => {
     expect(marks.map(({ kind, words, target, as }) => ({ kind, words, target, as }))).toEqual([
       {
         kind: 'integration',
-        words: 'Ledger · Stripe',
+        words: 'Stripe · Ledger',
         target: 'integration.ledger',
+        as: undefined,
+      },
+      // no Provider declared: its contract leads, and says so
+      {
+        kind: 'integration',
+        words: 'Notifications · provider unknown',
+        target: 'integration.notifications',
         as: undefined,
       },
       {
