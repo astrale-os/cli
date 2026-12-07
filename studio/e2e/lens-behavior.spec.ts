@@ -136,6 +136,8 @@ test('an Integration leads with its declared Provider, its contract under it, an
   await expect(card.locator('[data-provider-mark]')).toHaveAttribute('data-provider-mark', 'AL')
   // its name says what backs it: no badge says it again
   await expect(card.locator('[data-badge="Acme Ledger"]')).toHaveCount(0)
+  // what its Provider's code calls is not read: said so, never left as nothing
+  await expect(card.locator('[data-badge="calls: can’t tell"]')).toBeVisible()
   const row = indexRow(page, 'integration.ledger')
   await expect(row).toContainText('Acme Ledger')
   await expect(row).toContainText('Ledger')
@@ -150,6 +152,7 @@ test('an Integration leads with its declared Provider, its contract under it, an
   const provider = read.locator('[data-integration-provider="Acme Ledger"]')
   await expect(provider).toContainText('Acme Ledger')
   await expect(provider).toContainText('the fictional accounting service')
+  await expect(provider.locator('[data-provider-calls="unread"]')).toContainText('Calls not read')
   // its callers counted, and the rules that guard it in a few words
   await expect(read.locator('[data-integration-operations] h3')).toContainText('1 caller')
   await expect(read.locator('[data-lens-switch="rules"]')).toContainText(
@@ -295,6 +298,9 @@ test('an Integration no runtime declaration backs says provider unknown, never a
   const provider = inspector(page).locator('[data-integration-provider=""]')
   await expect(provider).toContainText('Provider unknown')
   await expect(provider).toContainText('The runtime declares no Provider for it')
+  // no Provider known, nothing more to say of what it calls
+  await expect(provider.locator('[data-provider-calls]')).toHaveCount(0)
+  await expect(card.locator('[data-badge="calls: can’t tell"]')).toHaveCount(0)
   await shot(page, 'integration-provider-unknown')
   await indexRow(page, 'function.Invoice.settle').click()
   const call = inspector(page).locator('[data-inspector-calls] [data-integration-call]')
@@ -886,4 +892,50 @@ test('a mutation’s page reads by its plain name, its code a button away', asyn
   const dialog = page.locator('[data-code-dialog]')
   await expect(dialog.locator('[data-code-path]')).toHaveText('mutations/invoice.ts:4')
   await expect(dialog.locator('[data-code-mark]').first()).toContainText("'crm.invoice.settle'")
+})
+
+/*
+ * A read of another Domain's Class leaves the Domain: it is drawn at rest, as a call there is,
+ * the card naming that Domain and counting its readers. The fixture's functions read none of
+ * payments' Classes, so one Query that does is stood in for.
+ */
+test('a read of another Domain’s Class is drawn at rest, its card naming that Domain', async ({
+  page,
+}) => {
+  const processor = 'payments.studio-demo.astrale.ai:class.PaymentProcessor'
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      const at = { file: 'queries/processors.ts', line: 2 }
+      bundle.overlay.definitions.push({
+        kind: 'query',
+        id: 'billing.processors',
+        file: at.file,
+        line: 1,
+        classes: [processor],
+        effects: [{ kind: 'read', class: processor, verb: 'where', role: 'root', ...at }],
+      })
+      const handled = bundle.overlay.handlerLinks.find(
+        (link) => link.method === 'reconcileInvoice',
+      )!
+      handled.definitions = [...(handled.definitions ?? []), 'billing.processors']
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  const card = sceneBox(page, `class.${processor}`)
+  await expect(card.locator('.scene-box-title')).toHaveText('PaymentProcessor')
+  await expect(card).toContainText('payments')
+  await expect(card.locator('.scene-box-tally[title="read by 1"]')).toBeVisible()
+  // the Domain's own reads still wait for the Reads option
+  await expect(
+    sceneBox(page, 'class.Invoice').locator('.scene-box-tally[title^="read by"]'),
+  ).toHaveCount(0)
+  await shot(page, 'read-abroad')
 })

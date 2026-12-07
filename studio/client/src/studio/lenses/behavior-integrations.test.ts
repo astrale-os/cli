@@ -39,6 +39,18 @@ describe('Behavior draws each Integration called led by its Provider, its contra
     ])
   })
 
+  test('what a Provider calls is said unread, on its card: never as nothing', () => {
+    // a Provider may call functions as its caller, another Domain's too: the reading names it only
+    const machines = card('integration.machines')
+    expect(machines.badges?.find((badge) => badge.label === 'calls: can’t tell')).toMatchObject({
+      tone: 'muted',
+      title: expect.stringContaining('What its Provider calls is not read'),
+    })
+    // none known: its card already says so, and nothing more
+    const routes = card('integration.routes')
+    expect(routes.badges?.some((badge) => badge.label === 'calls: can’t tell')).toBe(false)
+  })
+
   test('they stand by Provider, those one Provider backs apart by their contracts', () => {
     const shared = providedBundle()
     shared.overlay.integrations.find((each) => each.key === 'routes')!.provider = {

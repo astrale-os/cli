@@ -97,7 +97,7 @@ import {
   triggerTargetOf,
   triggerWords,
 } from '../schema/triggers'
-import { NO_BEHAVIOR_DATA_HINT } from '../states'
+import { NO_BEHAVIOR_DATA_HINT, PROVIDER_CALLS_UNREAD } from '../states'
 import { consequencesOf } from './deletion'
 import { classIcon, classTarget, endpointRefs, lineage, originShort } from './structure'
 
@@ -555,7 +555,11 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
       for (const effect of definition.effects ?? []) {
         if (effect.kind !== 'read' && effect.kind !== 'expect') continue
         const ref = effectClass(domain, effect.class)
-        if (resolveClass(bundle, ref)?.type !== 'node') continue
+        const member = resolveClass(bundle, ref)
+        // a read the Schemas read cannot place is said, not left out
+        if (member === undefined)
+          gaps.push(`it reads ${effect.class}, which isn’t in the Schemas read`)
+        if (member?.type !== 'node') continue
         const target = classTarget(ref, domain)
         reads.add(target)
         classes.set(target, ref)
@@ -878,6 +882,22 @@ function functionSigns(
 
 /** A callable its Domain's release asks to call. */
 const MAY_CALL: SceneSign = { shape: 'text', text: 'may call', tone: 'call', title: 'Scope: call' }
+
+/**
+ * A callable its release asks to call that no function read calls: what calls it is code the
+ * reading does not follow, an Integration's Provider or a View.
+ */
+const MAY_CALL_UNREAD: SceneSign = {
+  ...MAY_CALL,
+  title: 'Scope: call. No function read calls it: what does is not read, a Provider or a View may.',
+}
+
+/** On an Integration whose Provider is known: what the Provider's code calls is not read. */
+const PROVIDER_CALLS: SceneBadge = {
+  label: 'calls: can’t tell',
+  tone: 'muted',
+  title: PROVIDER_CALLS_UNREAD.hint,
+}
 
 /** The scopes a Domain's release asks on a Class, as a badge on its card. */
 function scopeBadge(operations: readonly string[]): SceneBadge {
@@ -1211,8 +1231,10 @@ export function projectBehavior(
       }
     }
 
-    if (showReads) {
-      for (const node of fn.reads) {
+    // A read of another Domain's Class leaves this one: it is drawn at rest, as a call there is.
+    for (const node of fn.reads) {
+      const abroad = model.classes.get(node)!.origin !== domain
+      if (showReads || abroad) {
         targets.add(node)
         links.push({
           id: `read:${fn.id}:${node}`,
@@ -1340,6 +1362,9 @@ export function projectBehavior(
   const modules = [...new Set(functions.map((fn) => fn.module))].sort((left, right) =>
     left.localeCompare(right),
   )
+  const readers = new Map<string, number>()
+  for (const fn of functions)
+    for (const node of fn.reads) readers.set(node, (readers.get(node) ?? 0) + 1)
   const classNodes = [...targets]
     .map((id) => ({ id, ref: model.classes.get(id)! }))
     .sort(
@@ -1356,6 +1381,9 @@ export function projectBehavior(
       const by = verbs?.get(verb)?.size ?? 0
       return by > 0 ? [{ label: `${VERB_PASSIVE[verb]} by ${by}`, value: by, tone: verb }] : []
     })
+    // where its reads are drawn, the card counts its readers
+    const read = showReads || !home ? (readers.get(id) ?? 0) : 0
+    if (read > 0) tallies.push({ label: `read by ${read}`, value: read, tone: 'read' })
     // A Class stands beside the module that declares it, when that module has functions.
     const declared = home ? moduleOfMember(bundle, 'class', ref.name, SCHEMA_DIR) : undefined
     nodes.push({
@@ -1438,6 +1466,7 @@ export function projectBehavior(
       ],
       badges: [
         ...keysBadge(needsOf(bundle.overlay.environment, key)),
+        ...(words.provider.known ? [PROVIDER_CALLS] : []),
         ...(integration?.operations
           ? []
           : [
@@ -1503,7 +1532,7 @@ export function projectBehavior(
               },
             ]
           : []),
-        ...(called.scoped ? [MAY_CALL] : []),
+        ...(called.scoped ? [by > 0 ? MAY_CALL : MAY_CALL_UNREAD] : []),
       ],
     })
   }
