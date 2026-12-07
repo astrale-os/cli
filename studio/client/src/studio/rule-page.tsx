@@ -7,7 +7,7 @@
  * as every place it sits. Where the Schema writes nothing, the page says what the Kernel admits
  * instead.
  */
-import type { StudioSchemaBundle } from '@shared/contracts/schema'
+import type { SourceSpan, StudioSchemaBundle } from '@shared/contracts/schema'
 
 import { Cast, FocusedWordCard, Notation, Reading } from '@astrale-os/visual/react'
 import {
@@ -22,7 +22,9 @@ import {
 
 import type { SceneRule, SceneRuleName } from './scene/types'
 
-import { Empty, Fact, Link, Meta, Page, Section, Title } from './inspector/parts'
+import { CodeButton, CodeName, codePlaceOf, useCodeOpener } from './inspector/code'
+import { DomainCode } from './inspector/domain-code'
+import { Disclosure, Empty, Fact, Link, Meta, Page, Section, Title } from './inspector/parts'
 import {
   constraintFormOf,
   constraintSites,
@@ -63,6 +65,14 @@ export function ruleDetailOf(id: string): string {
 }
 
 export function RulePage({ bundle, selected }: { bundle: StudioSchemaBundle; selected: string }) {
+  return (
+    <DomainCode bundle={bundle}>
+      <RulePageBody bundle={bundle} selected={selected} />
+    </DomainCode>
+  )
+}
+
+function RulePageBody({ bundle, selected }: { bundle: StudioSchemaBundle; selected: string }) {
   const domain = bundle.ir ? originShort(bundle.ir.domain) : ''
   if (selected.startsWith('constraint.'))
     return <ConstraintPage bundle={bundle} id={selected} domain={domain} />
@@ -110,6 +120,7 @@ function SitePage({
   const through = site.policies.filter((policy) => !policy.direct)
   // A call rule others read alike guards them all: the map names them in one row.
   const guards = ruleRowOf(bundle, site.id)?.names ?? []
+  const inCode = useInCode(bundle, site)
   const sitsOn = (
     <>
       <Fact label={who ? 'Sits on' : 'Declared on'}>
@@ -122,6 +133,11 @@ function SitePage({
           <span data-rule-guards="">
             <Names names={guards} domainId={bundle.domainId} />
           </span>
+        </Fact>
+      )}
+      {inCode?.kind === 'written' && (
+        <Fact label="Code">
+          <CodeButton place={codePlaceOf(inCode.span, name)} />
         </Fact>
       )}
     </>
@@ -146,7 +162,13 @@ function SitePage({
         {sitsOn}
       </Title>
       {kernel !== undefined ? (
-        <KernelDefault site={site} domain={domain} domainId={bundle.domainId} sentence={kernel} />
+        <KernelDefault
+          site={site}
+          domain={domain}
+          domainId={bundle.domainId}
+          sentence={kernel}
+          inCode={inCode}
+        />
       ) : reading.status === 'unread' ? (
         <Section label="Rule">
           {mark && <Admission mark={mark} />}
@@ -286,45 +308,138 @@ function AdmittedMarks({ admitted }: { admitted: readonly Admitted[] }) {
 }
 
 /**
- * A rule nothing writes: the Kernel's default as its mark, whom that admits as marks (the
- * sentence on hover), and where a rule would be written to decide instead.
+ * Where the Domain's code writes a site's rule, read from its sources in Build: the entry that
+ * writes it, or the declaration that writes none. Unknown in Live, and for another Domain's Class.
+ */
+type InCode =
+  | { readonly kind: 'written'; readonly span: SourceSpan }
+  | { readonly kind: 'unwritten'; readonly declaration: SourceSpan }
+
+function useInCode(bundle: StudioSchemaBundle, site: RuleSite): InCode | undefined {
+  const readable = useCodeOpener() !== undefined
+  if (!readable) return undefined
+  const spans = bundle.overlay.sourceSpans
+  const span = spans[site.id]
+  if (span !== undefined) return { kind: 'written', span }
+  const { target } = site.on
+  const declaration = spans[target] ?? spans[target.replace(/^class\./, 'edge.')]
+  return declaration === undefined ? undefined : { kind: 'unwritten', declaration }
+}
+
+/** The constant the Kernel reads as its default at a site: `true` to read, `false` otherwise. */
+const defaultConstant = (site: RuleSite) =>
+  site.slot === 'read' || site.slot === 'traverse' ? 'true' : 'false'
+
+/**
+ * A rule the Schema stores none of: the Kernel's default, as one mark that says so (the sentence
+ * on hover), whom it admits beside it where the mark says less, and whether the code writes the
+ * constant the Kernel reads as that default or nothing at all. How to write a rule instead is
+ * one click away.
  */
 function KernelDefault({
   site,
   domain,
   domainId,
   sentence,
+  inCode,
 }: {
   site: RuleSite
   domain: string
   domainId: string
   sentence: string
+  inCode: InCode | undefined
 }) {
   const mark = markOf(site)
-  const callable = site.on.kind === 'method' || site.on.kind === 'function'
-  const slot = callable ? 'policy' : `policies: { ${site.slot}`
+  const admitted = admittedOf(site, domain)
+  // `false` stays in the compiled Schema where reading is open by default: a written constant,
+  // which says it in Live too.
+  const constant = site.written === 'false' ? 'false' : defaultConstant(site)
+  const writes =
+    site.written === 'false' || inCode?.kind === 'written'
+      ? constant
+      : inCode?.kind === 'unwritten'
+        ? null
+        : undefined
   return (
     <>
       <Section label="Who is admitted" data-rule-page-kernel="">
         <div className="space-y-2.5">
-          {mark && <Admission mark={mark} title={sentence} />}
-          <AdmittedMarks admitted={admittedOf(site, domain)} />
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            {mark && (
+              <Admission mark={mark} title={sentence}>
+                {site.written === 'false' ? undefined : '· default'}
+              </Admission>
+            )}
+            {writes === null ? (
+              <span
+                data-rule-written="none"
+                title="Nothing is written for this rule: the Kernel’s default applies."
+                className="rounded border border-dashed border-border px-1.5 text-label leading-[18px] text-muted-foreground"
+              >
+                not written
+              </span>
+            ) : writes !== undefined ? (
+              <span
+                data-rule-written={writes}
+                title={
+                  site.written === 'false'
+                    ? undefined
+                    : `${site.slot}: ${writes} is the Kernel’s default: the Schema stores no rule for it.`
+                }
+                className="text-label text-muted-foreground"
+              >
+                written{' '}
+                {inCode?.kind === 'written' ? (
+                  <CodeName place={codePlaceOf(inCode.span, `${onName(site)} · ${site.slot}`)}>
+                    <code className="font-mono">{writes}</code>
+                  </CodeName>
+                ) : (
+                  <code className="font-mono font-medium text-foreground">{writes}</code>
+                )}
+              </span>
+            ) : null}
+          </div>
+          {admitted.length > 1 && <AdmittedMarks admitted={admitted} />}
         </div>
       </Section>
-      <Section label="Where a rule goes" data-rule-page-where="">
-        <p className="text-body leading-relaxed">
-          {site.written === 'false' ? 'It is written false in ' : 'A rule is written in '}
-          the declaration of{' '}
-          <Link target={site.on.target} domainId={domainId}>
-            {onName(site)}
-          </Link>
-          {site.written === 'false' ? '; a Policy there decides instead:' : ':'}
-        </p>
-        <pre className="mt-1.5 overflow-x-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-label">
-          {callable ? `${slot}: ({ check, self }) => …` : `${slot}: () => SomePolicy }`}
-        </pre>
-      </Section>
+      <div data-rule-page-where="">
+        <Disclosure label="How to write a rule">
+          <HowToWrite site={site} domainId={domainId} inCode={inCode} />
+        </Disclosure>
+      </div>
     </>
+  )
+}
+
+/** Where a rule is written to decide instead of the default, and what it looks like. */
+function HowToWrite({
+  site,
+  domainId,
+  inCode,
+}: {
+  site: RuleSite
+  domainId: string
+  inCode: InCode | undefined
+}) {
+  const callable = site.on.kind === 'method' || site.on.kind === 'function'
+  // a written constant opens from the page's Code fact; an unwritten rule, at its declaration
+  const declaration = inCode?.kind === 'unwritten' ? inCode.declaration : undefined
+  return (
+    <div className="space-y-1.5 text-body">
+      <p className="text-body leading-relaxed">
+        In the declaration of{' '}
+        <Link target={site.on.target} domainId={domainId}>
+          {onName(site)}
+        </Link>
+        , a Policy decides instead:
+      </p>
+      <pre className="overflow-x-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-label">
+        {callable
+          ? 'policy: ({ check, self }) => …'
+          : `policies: { ${site.slot}: () => SomePolicy }`}
+      </pre>
+      {declaration !== undefined && <CodeButton place={codePlaceOf(declaration, onName(site))} />}
+    </div>
   )
 }
 
@@ -362,15 +477,16 @@ function OpenCallPage({ bundle, row }: { bundle: StudioSchemaBundle; row: SceneR
           <p className="text-body leading-relaxed text-muted-foreground">{row.title}</p>
         </div>
       </Section>
-      <Section label="Where a rule goes" data-rule-page-where="">
-        <p className="text-body leading-relaxed">
-          A call rule is written on each function, beside its contract; one written there decides
-          instead of the contract:
-        </p>
-        <pre className="mt-1.5 overflow-x-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-label">
-          {"auth: 'authorized',\npolicy: ({ check, self }) => …"}
-        </pre>
-      </Section>
+      <div data-rule-page-where="">
+        <Disclosure label="How to write a rule">
+          <p className="text-body leading-relaxed">
+            On each function, beside its contract, a Policy decides instead:
+          </p>
+          <pre className="mt-1.5 overflow-x-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-label">
+            {"auth: 'authorized',\npolicy: ({ check, self }) => …"}
+          </pre>
+        </Disclosure>
+      </div>
     </Page>
   )
 }

@@ -69,6 +69,7 @@ import {
   type Unread,
 } from '../rules/model'
 import { placesWord, policyIndex } from '../rules/policy-names'
+import { roleTokensOf, withRoleNames } from '../rules/role-tokens'
 import { isKernelClass, resolveClass } from '../schema/inheritance'
 import { ruleState } from '../states'
 import { phraseIn } from './rule-phrase'
@@ -229,11 +230,12 @@ function siteRow(
   }
   if (site.reading.status === 'unread')
     return { ...ref, label, ...unreadWords(site.reading), unread: true }
-  const reading = textOf(site.reading.rule, 'en')
-  const sentence = renderPlain(reading)
+  const full = textOf(site.reading.rule, 'en')
+  // the row says each Role by its name, as the rule's page draws it as one token
+  const reading = withRoleNames(full, roleTokensOf(full, site.reading.rule.catalogue))
   // A rule with no condition of its own reads whole.
-  const text = (site.kind === 'who' && phraseIn(reading, 'f/condition')) || sentence
-  return { ...ref, label, text, title: sentence }
+  const text = (site.kind === 'who' && phraseIn(reading, 'f/condition')) || renderPlain(reading)
+  return { ...ref, label, text, title: renderPlain(full) }
 }
 
 /** Where a who-slot reads: observing (`read`, `traverse`) first, writing next, any other slot after. */

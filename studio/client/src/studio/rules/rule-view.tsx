@@ -34,6 +34,7 @@ import {
   sitesOn,
   type Unread,
 } from './model'
+import { RoleTokenStyle, useScopeClass } from './role-token-style'
 import { RuleMark } from './rule-mark'
 import './rules.css'
 
@@ -52,14 +53,16 @@ export function RuleHost({
     (selection: Selection) => setPinned({ rule, selection }),
     [rule],
   )
+  const scope = useScopeClass()
   return (
     <RuleScope
-      className={cn('studio-rules outline-none', className)}
+      className={cn('studio-rules outline-none', scope, className)}
       rule={rule}
       locale="en"
       selection={pinned?.rule === rule ? pinned.selection : undefined}
       onSelectionChange={onSelectionChange}
     >
+      <RoleTokenStyle scope={scope} />
       {children}
     </RuleScope>
   )

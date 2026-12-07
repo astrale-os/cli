@@ -22,12 +22,15 @@ import {
   schemaOfBundle,
 } from '@astrale-os/visual'
 
+import { withoutTautologies } from './simplify'
+
 /**
  * A Domain's rules as `@astrale-os/visual` reads them, from the Bundle the installed SDK admitted:
  * the Studio's `schemaRoot` with its `schemaClosure`. The catalogue is `catalogueOfBundle`'s, built
  * from the package's own parts (its Schema, Terminologies, Iconography and Policy documents), with
  * one difference: a Policy use the reader cannot read costs that use alone, where the package's
- * catalogue refuses every use for one.
+ * catalogue refuses every use for one; and a type check that always holds is left unsaid
+ * (`withoutTautologies`).
  */
 
 /** What the Studio's bundle reply carries that a rule reader reads. */
@@ -177,7 +180,11 @@ function read(source: RulesSource): DomainCatalogue | Unread {
         ...(document.description === undefined ? {} : { purpose: document.description }),
       }
       entries.push(entry)
-      read.push({ id, document, made: { entry, ...canonical(written, schema) } })
+      read.push({
+        id,
+        document,
+        made: { entry, ...canonical(withoutTautologies(written, schema), schema) },
+      })
     } catch (error) {
       read.push({ id, document, failure: failed(error) })
     }

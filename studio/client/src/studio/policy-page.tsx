@@ -10,7 +10,9 @@ import { useBundle, useSchemaDomains } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { LIVE_CLOSED } from '@/studio/bar/domain-tabs'
 import { carryToDataset } from '@/studio/data/carry'
-import { LensSwitches, Page, Section, Title } from '@/studio/inspector/parts'
+import { CodeButton, codePlaceOf, useCodeOpener } from '@/studio/inspector/code'
+import { DomainCode } from '@/studio/inspector/domain-code'
+import { Fact, LensSwitches, Page, Section, Title } from '@/studio/inspector/parts'
 import { type LensSwitch } from '@/studio/inspector/switches'
 import { useProjectView } from '@/studio/project/store'
 import { type PolicyRule, policyRuleOf, rulesOf } from '@/studio/rules/model'
@@ -46,7 +48,11 @@ export function SchemaPolicyDetail({
         <EmptyState title="Policy unavailable" hint={ref?.name ?? policyKey} />
       </div>
     )
-  return <PolicyDetail bundle={bundle} policyKey={policyKey} />
+  return (
+    <DomainCode bundle={bundle}>
+      <PolicyDetail bundle={bundle} policyKey={policyKey} />
+    </DomainCode>
+  )
 }
 
 /**
@@ -58,6 +64,7 @@ function PolicyDetail({ bundle, policyKey }: { bundle: StudioSchemaBundle; polic
   const lens = useUI((state) => state.lens)
   const readerDomainId = useUI((state) => state.readerDomainId)
   const live = useProjectView((state) => state.mode === 'live')
+  const readable = useCodeOpener() !== undefined
   const rules = rulesOf(bundle)
   const key = policyKey.includes(':policy.')
     ? policyKey
@@ -76,6 +83,11 @@ function PolicyDetail({ bundle, policyKey }: { bundle: StudioSchemaBundle; polic
   const origin = policy?.origin ?? parseSchemaRefKey(key)?.origin
   const switches: LensSwitch[] =
     lens === 'rules' || policy === undefined ? [] : [{ lens: 'rules', text: policyWords(policy) }]
+  // The code of the bundle's own Policies, where it is read (Build): another Domain's is in its own.
+  const span =
+    readable && origin !== undefined && origin === rules.origin
+      ? bundle.overlay.sourceSpans[`policy.${name}`]
+      : undefined
   return (
     <Page domainId={bundle.domainId} data-inspector-lens={lens} data-policy-detail="">
       <Title
@@ -85,7 +97,13 @@ function PolicyDetail({ bundle, policyKey }: { bundle: StudioSchemaBundle; polic
         {...(policy?.description === undefined ? {} : { description: policy.description })}
         domainId={bundle.domainId}
         anchor={`policy.${key}`}
-      />
+      >
+        {span !== undefined && (
+          <Fact label="Code">
+            <CodeButton place={codePlaceOf(span, name)} />
+          </Fact>
+        )}
+      </Title>
       {lens !== 'rules' ? (
         <Section label={lens === 'structure' ? 'Structure' : 'Behavior'}>
           <StateChip state={shownIn('rules')} />

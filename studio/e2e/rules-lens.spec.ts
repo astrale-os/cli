@@ -201,6 +201,44 @@ test('the Index lists the rules; selecting one lights every place it applies (U5
   expect(await places(page)).toEqual(rested)
 })
 
+test('a rule left to the Kernel says so in one mark, and its code opens where it is written', async ({
+  page,
+}) => {
+  await openRules(page)
+  const kernel = page.locator('[data-rule-page-kernel]')
+  const where = page.locator('[data-rule-page-where]')
+  const code = page.locator('[data-code-dialog] [data-code-mark]')
+
+  // Team writes `read: true`, which is the Kernel's default: one mark, and what is written
+  await rule(page, 'class.Team', 'class.Team#read').click()
+  await expect(kernel).toContainText(/Everyone\s*· default/)
+  await expect(kernel.locator('[data-rule-written="true"]')).toHaveText('written true')
+  // how to write a rule stays shut until asked
+  await expect(where.locator('pre')).toHaveCount(0)
+  // the page's Code fact and the written `true` both open it
+  await expect(page.locator('[data-code-open="schema/people/index.ts:31"]')).toHaveCount(2)
+  await kernel.locator('[data-code-open="schema/people/index.ts:31"]').click()
+  await expect(code).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(code).toHaveCount(0)
+
+  // Team writes no create: the same default, said not written
+  await rule(page, 'class.Team', 'class.Team#create').click()
+  await expect(kernel).toContainText(/Owning Domain only\s*· default/)
+  await expect(kernel.locator('[data-rule-written="none"]')).toHaveText('not written')
+  await expect(kernel.locator('[data-rule-written="true"]')).toHaveCount(0)
+  await where.getByRole('button', { name: 'How to write a rule' }).click()
+  await expect(where.locator('pre')).toHaveText('policies: { create: () => SomePolicy }')
+  await expect(where.locator('[data-code-open="schema/people/index.ts:30"]')).toBeVisible()
+
+  // a Policy's code, from its page
+  await policyRow(page, 'mayManageInvoice').click()
+  await page.locator('[data-code-open="schema/billing/index.ts:22"]').click()
+  // every line it is written on is marked
+  await expect(code).toHaveCount(5)
+  await expect(code.first()).toBeInViewport()
+})
+
 test('a constraint’s page counts its places once, in its Sits on heading', async ({ page }) => {
   await openRules(page)
   await indexRail(page).locator('[data-index-row^="constraint."]').first().click()
