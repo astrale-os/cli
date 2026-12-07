@@ -192,6 +192,8 @@ describe('the word a call is written with', () => {
     const lines = ['  const note = await query(readNote, self)']
     const at = mark('query', [1, 22, 1, 43])
     expect(keywords(lines, [at])).toEqual(['1:query'])
+    // a place inside a name, where a file changed since it was read, is none
+    expect(keywords(lines, [mark('query', [1, 24, 1, 43])])).toEqual(['-'])
   })
 })
 

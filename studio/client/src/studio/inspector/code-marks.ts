@@ -160,6 +160,8 @@ function calleeOf(
   let row = line - 1
   let at = column - 1
   const char = (ahead = 0) => lines[row]?.[at + ahead]
+  // a place inside a name is not where a call starts: the file changed since it was read
+  if (/[\w$]/.test(char(-1) ?? '')) return undefined
   /** past spaces and line breaks; false at the file's end */
   const skip = () => {
     while (row < lines.length) {
