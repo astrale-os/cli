@@ -69,6 +69,9 @@ test('Structure reads what a Class is, and leaves what it does to Behavior', asy
   await expect(panel.locator('[data-method-row]')).toHaveCount(0)
   const toBehavior = panel.locator('[data-lens-switch="behavior"]')
   await expect(toBehavior).toContainText('2 functions write an Invoice')
+  // each link wears its lens's icon, as the lens switcher draws it
+  await expect(toBehavior.locator('[data-lens-chip="behavior"] svg')).toBeVisible()
+  await expect(panel.locator('[data-lens-switch]:not(:has([data-lens-chip]))')).toHaveCount(0)
   await toBehavior.click()
   await expect(lensButton(page, 'behavior')).toHaveAttribute('aria-pressed', 'true')
   await expect(panel).toHaveAttribute('data-inspector-lens', 'behavior')
@@ -202,15 +205,29 @@ test('Behavior reads what changes a Class and what it does', async ({ page }) =>
   const panel = inspector(page)
   await expect(panel).toHaveAttribute('data-inspector-lens', 'behavior')
 
-  // what changes it: each verb, the function that does it and the mutation it runs
+  // what changes it: each verb and the functions that do it; a function's line opens the
+  // mutations it runs, by plain name, each opening its code
   const changes = panel.locator('[data-inspector-changes]')
   const update = changes.locator('[data-inspector-change="update"]')
   await expect(update.locator('[data-inspector-link="function.Invoice.settle"]')).toBeVisible()
   await expect(update.locator('[data-inspector-link="function.reconcileInvoice"]')).toBeVisible()
-  await expect(
-    update.locator('[data-inspector-link="mutation.crm.invoice.reconcile"]'),
-  ).toBeVisible()
+  await expect(changes).not.toContainText('crm.invoice')
+  // at rest, a function's name and icon alone: what it writes with and through opens on demand
+  await expect(changes.locator('[data-row-details]')).toHaveCount(0)
+  await expect(changes).not.toContainText('With ')
+  await expect(changes).not.toContainText('Writes ')
+  const reconcile = update.locator('[data-changer="reconcileInvoice"]')
+  await reconcile.getByRole('button', { name: 'reconcileInvoice: how it makes the change' }).click()
+  const mutation = reconcile.locator('[data-definition-name="crm.invoice.reconcile"]')
+  await expect(mutation).toHaveText('invoice · reconcile')
+  await mutation.getByRole('button').click()
+  const code = page.locator('[data-code-dialog]')
+  await expect(code.locator('[data-code-mark]').first()).toBeInViewport()
+  await expect(code.locator('[data-code-path]')).toContainText('mutations/')
+  await page.keyboard.press('Escape')
+  await expect(code).toHaveCount(0)
   const link = changes.locator('[data-inspector-change="link"]')
+  await link.locator('[data-changer]').first().getByRole('button').first().click()
   await expect(link.locator('[data-inspector-link="class.SettledBy"]')).toBeVisible()
   // the Structure facts are one switch away, not repeated
   await expect(panel.locator('[data-inspector-relationships]')).toHaveCount(0)
@@ -240,7 +257,9 @@ test('Behavior reads what changes a Class and what it does', async ({ page }) =>
   await expect(
     panel.locator('[data-writes-class="class.Payment"] [data-write-verb="create"]'),
   ).toHaveText('creates')
-  await expect(panel.locator('[data-inspector-reaches]')).toContainText('Ledger · record')
+  await expect(panel.locator('[data-inspector-calls] [data-call="integration"]')).toContainText(
+    'Ledger · record',
+  )
 })
 
 test('the lineage draws each Class it extends over it, and each opens its Class', async ({

@@ -124,6 +124,8 @@ export interface DefinitionRef {
   readonly target: string
   readonly id: string
   readonly kind: 'query' | 'mutation'
+  /** where it is declared, relative to the Domain */
+  readonly source: { readonly file: string; readonly line: number }
 }
 
 /** The change a write makes to a Class. */
@@ -590,10 +592,14 @@ function callableOf(key: string, kind: FunctionKind | undefined): CallableLink {
   }
 }
 
-const definitionRef = (definition: Pick<DefinitionLink, 'kind' | 'id'>): DefinitionRef => ({
+/** A mutation or a query as a page names it: what it opens, its id, and where its code is. */
+export const definitionRef = (
+  definition: Pick<DefinitionLink, 'kind' | 'id' | 'file' | 'line'>,
+): DefinitionRef => ({
   target: definitionTarget(definition),
   id: definition.id,
   kind: definition.kind,
+  source: { file: definition.file, line: definition.line },
 })
 
 const byKey = (left: { key: string }, right: { key: string }) => left.key.localeCompare(right.key)

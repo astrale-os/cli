@@ -262,6 +262,9 @@ export const api = {
   introspection: () => get<IntrospectionStatus>('/api/project/introspection'),
   anatomy: (id: string, source: DomainSourceRef) =>
     get<DomainAnatomy>(withQuery(`${d(id)}/anatomy`, sourceQuery(source))),
+  /** A code file of the Domain, by its Domain-relative path: Build only. */
+  code: (id: string, path: string) =>
+    get<{ path: string; text: string }>(`${d(id)}/code?path=${encodeURIComponent(path)}`),
   viewRuntime: (id: string, slug: string) =>
     get<ViewRuntime>(`${d(id)}/views/${encodeURIComponent(slug)}/runtime`),
   launchView: (id: string, slug: string, request: { preparationId: string; page: string }) =>
@@ -506,6 +509,7 @@ export const qk = {
   introspection: ['project-introspection'] as const,
   datasets: (id: string) => ['datasets', id] as const,
   anatomy: (id: string, source: DomainSourceRef) => ['anatomy', id, sourceKey(source)] as const,
+  code: (id: string, path: string) => ['code', id, path] as const,
   viewRuntime: (id: string, slug: string) => ['view-runtime', id, slug] as const,
   updates: (id: string) => ['updates', id] as const,
   comments: (id: string) => ['comments', id] as const,

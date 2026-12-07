@@ -7,6 +7,7 @@
  */
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
+import { noCodeOf } from '@shared/contracts/source'
 import { MousePointerClick, PenLine, Plug, Search } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 
@@ -17,6 +18,7 @@ import { useUI } from '@/lib/store'
 import type { CallableLink } from './behavior'
 
 import { GLYPHS } from '../canvas/glyphs'
+import { originShort } from '../lenses/structure'
 import { rulesOf } from '../rules/model'
 import { contractName, providerOf } from '../schema/integrations'
 import { StateChip } from '../state-chip'
@@ -31,6 +33,8 @@ import {
   IntegrationBehaviorView,
   IntegrationFacts,
 } from './behavior-view'
+import { definitionName } from './calls'
+import { CodeProvider } from './code'
 import { ProviderChip } from './integration-call'
 import { ClassGlyph } from './marks'
 import { LensSwitches, Page, Section, Title } from './parts'
@@ -43,16 +47,28 @@ import { TriggerPage } from './trigger-view'
 import { PageDetail, ViewPage, ViewsBody } from './views-view'
 import { NO_TERMS, termsOf } from './words'
 
-export function Inspector({
-  bundle,
-  selected,
-  beside,
-}: {
+interface InspectorProps {
   bundle: StudioSchemaBundle
   selected?: string
   /** what heads the page when it reads a Domain drawn beside the open one: that Domain's name */
   beside?: ReactNode
-}) {
+}
+
+/** The page about a selection, with its Domain's code a click away where it can be read. */
+export function Inspector(props: InspectorProps) {
+  const { bundle } = props
+  return (
+    <CodeProvider
+      domainId={bundle.domainId}
+      {...(bundle.ir === null ? {} : { domain: originShort(bundle.ir.domain) })}
+      readable={bundle.ir !== null && noCodeOf(bundle) === undefined}
+    >
+      <InspectorPage {...props} />
+    </CodeProvider>
+  )
+}
+
+function InspectorPage({ bundle, selected, beside }: InspectorProps) {
   const lens = useUI((state) => state.lens)
   const rules = rulesOf(bundle)
   const terms = useMemo(
@@ -256,7 +272,11 @@ function headingOf(
     case 'definition':
       return {
         kicker: target.definition.kind === 'query' ? 'Query' : 'Mutation',
-        name: target.definition.id,
+        // its plain name: its id shows in its code alone
+        name: definitionName(
+          target.definition.id,
+          bundle.ir === null ? undefined : originShort(bundle.ir.domain),
+        ),
         icon: target.definition.kind === 'query' ? <Search /> : <PenLine />,
         ...(target.definition.doc === undefined ? {} : { description: target.definition.doc }),
         file: target.definition.file,

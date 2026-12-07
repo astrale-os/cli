@@ -195,6 +195,15 @@ function Chip({ icon: Icon, current, off }: { icon: LucideIcon; current: boolean
   )
 }
 
+/** A lens's glyph in its tab's hue, wherever a lens is named outside the bar. */
+export function LensChip({ lens }: { lens: LensId }) {
+  return (
+    <span data-lens-chip={lens} style={hue(lens)} className="inline-flex shrink-0">
+      <Chip icon={ICONS[lens]} current={false} off={false} />
+    </span>
+  )
+}
+
 /**
  * At the narrowest, the tabs folded into the one in use: its chip opens them all, Build then Live,
  * each with its digit. What Live closes stays listed, greyed, with why.

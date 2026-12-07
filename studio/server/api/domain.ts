@@ -3,6 +3,7 @@ import type { DomainRouteContext, Notify } from './http'
 
 /** Domain-scoped route composition and the multipart/JSON body boundary. */
 import { getBundle } from '../introspect/cache'
+import { handleCodeRoute } from './code'
 import { handleCommentRoute } from './comments'
 import { handleDocumentMutation, handleDocumentTransport } from './documents'
 import { handleEnvRoute } from './env'
@@ -41,6 +42,9 @@ export async function handleDomainRoute(input: {
 
   const view = await handleViewRoute(context)
   if (view) return view
+
+  const code = await handleCodeRoute(context)
+  if (code) return code
 
   const comment = await handleCommentRoute(context)
   if (comment) return comment

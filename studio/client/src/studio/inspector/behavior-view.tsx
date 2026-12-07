@@ -8,7 +8,7 @@ import type { SourceGap } from '@shared/contracts/schema'
 
 import { domainAddressOf } from '@shared/contracts/project'
 import { ArrowUpRight, TextSearch } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 
 import { AnchorButton } from '@/components/anchor'
 import { useSchemaDomains } from '@/lib/hooks'
@@ -42,6 +42,8 @@ import { routeWords } from '../lenses/behavior'
 import { StateChip } from '../state-chip'
 import { cantTell, ONLY_IN_USE } from '../states'
 import { arrangeWrites, saidByFields, writesByClass } from './behavior'
+import { type CallRow, callRowsOf } from './calls'
+import { CodeButton, useCodeOpener, usePlainName } from './code'
 import {
   EffectSaid,
   type EffectRow,
@@ -53,11 +55,12 @@ import {
   UNLINKS_WORDS,
 } from './effects'
 import { IntegrationCallLine, RetrySign } from './integration-call'
-import { DeletionMark } from './marks'
+import { DeletionMark, KernelGlyph } from './marks'
 import {
   CallableName,
   ClassChip,
   ClassName,
+  DefinitionName,
   Disclosure,
   Empty,
   Fact,
@@ -136,13 +139,7 @@ function Definitions({ items, domainId }: { items: readonly DefinitionRef[]; dom
     <Joined
       limit={8}
       items={items.map((each) => (
-        <CallableName
-          key={each.id}
-          target={each.target}
-          name={each.id}
-          glyph={each.kind}
-          domainId={domainId}
-        />
+        <DefinitionName key={each.id} definition={each} domainId={domainId} />
       ))}
     />
   )
@@ -319,42 +316,67 @@ function Group({ group, domainId }: { group: ChangeGroup; domainId: string }) {
   )
 }
 
+/**
+ * A function that makes a change, on one line, with a mark for each way a deletion of it may be
+ * stopped. The line opens what it makes it with: its mutations by name, each opening its code,
+ * the relationships it writes, the ancestor it names, and what stops a deletion.
+ */
 function Changer({ by, domainId, place }: { by: ChangeBy; domainId: string; place: boolean }) {
   return (
-    <div className="space-y-0.5">
-      <p className="text-body leading-relaxed">
-        <CallableName
-          target={by.fn.target}
-          name={by.fn.key}
-          glyph={by.fn.kind ?? 'function'}
-          domainId={domainId}
-          place={place}
-        />
-      </p>
-      <Meta>
-        {'with '}
-        <Definitions items={by.definitions} domainId={domainId} />
-        {by.relationships.length > 0 && (
-          <>
-            {' · writes '}
-            <Joined
-              items={by.relationships.map((link) => (
-                <ClassName key={link.target} link={link} domainId={domainId} />
-              ))}
-            />
-          </>
-        )}
-        {by.through !== undefined && (
-          <>
-            {' · names '}
-            <ClassName link={by.through} domainId={domainId} />
-          </>
-        )}
-      </Meta>
+    <OpenRow
+      data-changer={by.fn.key}
+      label={`${by.fn.key}: how it makes the change`}
+      detailsClassName="space-y-0.5 pl-2"
+      details={
+        <>
+          <p data-changer-with="">
+            {'With '}
+            <Definitions items={by.definitions} domainId={domainId} />
+          </p>
+          {by.relationships.length > 0 && (
+            <p>
+              {'Writes '}
+              <Joined
+                items={by.relationships.map((link) => (
+                  <ClassName key={link.target} link={link} domainId={domainId} />
+                ))}
+              />
+            </p>
+          )}
+          {by.through !== undefined && (
+            <p>
+              {'Names '}
+              <ClassName link={by.through} domainId={domainId} />
+            </p>
+          )}
+          {by.blocked?.map((meets) => (
+            <Meets key={meetsKey(meets)} meets={meets} domainId={domainId} />
+          ))}
+        </>
+      }
+    >
+      <CallableName
+        target={by.fn.target}
+        name={by.fn.key}
+        glyph={by.fn.kind ?? 'function'}
+        domainId={domainId}
+        place={place}
+      />
       {by.blocked?.map((meets) => (
-        <Meets key={meetsKey(meets)} meets={meets} domainId={domainId} />
+        <span
+          key={meetsKey(meets)}
+          data-changer-meets={meets.outcome}
+          title={
+            meets.outcome === 'unlinked'
+              ? UNLINKS_WORDS[meets.lifetime].title
+              : MEETS_WORDS[meets.outcome].title
+          }
+          className="relative inline-flex"
+        >
+          <DeletionMark outcome={meets.outcome} />
+        </span>
       ))}
-    </div>
+    </OpenRow>
   )
 }
 
@@ -546,11 +568,11 @@ export function FunctionFacts({
         : behavior.implemented === false
           ? 'Stub: still todo()'
           : undefined
+  const code = useCodeOpener() !== undefined && behavior.source !== undefined
   // the title's kicker already says what it runs as: the handler's own word only when it differs,
-  // or when no file follows to fill the row
+  // or when no code button follows to fill the row
   const flavor =
-    behavior.flavor !== undefined &&
-    (behavior.flavor !== behavior.runsAs || behavior.source === undefined)
+    behavior.flavor !== undefined && (behavior.flavor !== behavior.runsAs || !code)
       ? opening(withArticle(behavior.flavor))
       : undefined
   return (
@@ -574,33 +596,35 @@ export function FunctionFacts({
         </Fact>
       )}
       {behavior.foreign !== undefined && <ReadThere foreign={behavior.foreign} />}
-      {behavior.foreign === undefined && (!behavior.noCode || handler !== undefined) && (
-        <Fact label="Handler">
-          {handler !== undefined ? (
-            <span
-              data-function-handler={
-                behavior.bound === undefined ? undefined : behavior.bound ? 'bound' : 'unbound'
-              }
-              className={
-                !behavior.noCode && behavior.flavor === undefined && !behavior.abstract
-                  ? 'text-warning'
-                  : behavior.bound === true
-                    ? undefined
-                    : 'text-muted-foreground'
-              }
-            >
-              {handler}
-            </span>
-          ) : (
-            flavor !== undefined && <span className="text-muted-foreground">{flavor}</span>
-          )}
-          {behavior.source !== undefined && (
-            <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-              {where(behavior.source.file, behavior.source.line)}
-            </span>
-          )}
-        </Fact>
-      )}
+      {behavior.foreign === undefined &&
+        (handler !== undefined || flavor !== undefined || code) && (
+          <Fact label="Handler">
+            {handler !== undefined ? (
+              <span
+                data-function-handler={
+                  behavior.bound === undefined ? undefined : behavior.bound ? 'bound' : 'unbound'
+                }
+                className={
+                  !behavior.noCode && behavior.flavor === undefined && !behavior.abstract
+                    ? 'text-warning'
+                    : behavior.bound === true
+                      ? undefined
+                      : 'text-muted-foreground'
+                }
+              >
+                {handler}
+              </span>
+            ) : (
+              flavor !== undefined && <span className="text-muted-foreground">{flavor}</span>
+            )}
+            {behavior.source !== undefined && (
+              <CodeButton
+                place={{ ...behavior.source, title: behavior.key }}
+                className={handler !== undefined || flavor !== undefined ? 'ml-2' : undefined}
+              />
+            )}
+          </Fact>
+        )}
       {behavior.routes !== undefined && (
         <Fact label="HTTP">
           <span data-function-routes="" className="block space-y-0.5">
@@ -628,11 +652,6 @@ export function FunctionFacts({
               <TriggerName key={trigger.target} trigger={trigger} domainId={domainId} />
             ))}
           </span>
-        </Fact>
-      )}
-      {behavior.kernelCalls.length > 0 && (
-        <Fact label="Kernel">
-          <span className="font-medium">{behavior.kernelCalls.join(', ')}</span>
         </Fact>
       )}
     </div>
@@ -723,48 +742,73 @@ export function FunctionBehaviorView({
           <Gaps steps={behavior.reads} />
         </Section>
       )}
-      {behavior.reaches.length > 0 && (
-        <Section
-          label="Integrations"
-          kind="integrations"
-          count={behavior.reaches.length}
-          data-inspector-reaches=""
-        >
-          <div className="space-y-1">
-            {behavior.reaches.map((reach) => (
-              <IntegrationCallLine
-                key={`${reach.key}.${reach.operation}`}
-                call={reach}
-                title={reach.meaning}
-                domainId={domainId}
-              />
-            ))}
-          </div>
-        </Section>
-      )}
-      {(behavior.calls.length > 0 || behavior.calledBy.length > 0) && (
-        <Section label="Calls" kind="calls">
-          <div className="space-y-1.5 text-body leading-relaxed">
-            {behavior.calls.length > 0 && (
-              <p>
-                <Callables items={behavior.calls} domainId={domainId} />
-              </p>
-            )}
-            {behavior.calls.length === 0 && behavior.foreign === undefined && (
-              <Empty>It calls no other function.</Empty>
-            )}
-            {behavior.calledBy.length > 0 && (
-              <p>
-                <span className="text-muted-foreground">Called by </span>
-                <Callables items={behavior.calledBy} domainId={domainId} />
-              </p>
-            )}
-          </div>
-        </Section>
-      )}
+      <CallsSection behavior={behavior} domainId={domainId} />
       {behavior.untold.length > 0 && <Untold gaps={behavior.untold} />}
     </>
   )
+}
+
+function CallsSection({ behavior, domainId }: { behavior: FunctionBehavior; domainId: string }) {
+  const rows = useMemo(() => callRowsOf(behavior), [behavior])
+  if (rows.length === 0 && behavior.calledBy.length === 0) return null
+  return (
+    <Section label="Calls" kind="calls" count={rows.length || undefined} data-inspector-calls="">
+      <div className="space-y-2 text-body leading-relaxed">
+        {rows.length > 0 ? (
+          <ul className="space-y-1">
+            {rows.map((row) => (
+              <li key={`${row.kind}|${row.key}`} data-call={row.kind} data-call-key={row.key}>
+                <CallLine row={row} domainId={domainId} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          behavior.foreign === undefined && <Empty>It calls nothing.</Empty>
+        )}
+        {behavior.calledBy.length > 0 && (
+          <p>
+            <span className="text-muted-foreground">Called by </span>
+            <Callables items={behavior.calledBy} domainId={domainId} />
+          </p>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+/**
+ * One call, as the Index marks what it names: an Integration's operation with its Provider,
+ * another function with its kind's glyph and, when another Domain declares it, that Domain; a
+ * Kernel operation in words, its code on hover.
+ */
+function CallLine({ row, domainId }: { row: CallRow; domainId: string }) {
+  switch (row.kind) {
+    case 'integration':
+      return <IntegrationCallLine call={row.call} title={row.call.meaning} domainId={domainId} />
+    case 'function':
+      return (
+        <p className="text-body leading-relaxed">
+          <CallableName
+            target={row.call.target}
+            name={row.call.foreign?.name ?? row.call.key}
+            glyph={row.call.kind ?? 'function'}
+            domainId={domainId}
+            place
+          />
+          {row.call.foreign !== undefined && (
+            <span className="text-muted-foreground"> · {row.call.foreign.domain} Domain</span>
+          )}
+        </p>
+      )
+    case 'kernel':
+      return (
+        <p className="text-body leading-relaxed" title={`Kernel: ${row.key}`}>
+          <KernelGlyph />
+          <span className="font-medium">{opening(row.words)}</span>
+          <span className="text-muted-foreground"> · Kernel</span>
+        </p>
+      )
+  }
 }
 
 /** Fields as rows, as a Class's Properties read: kind, name, required, type, what it says. Long lists fold. */
@@ -995,13 +1039,7 @@ function WritesDetails({ writes, domainId }: { writes: ClassWrites; domainId: st
         In{' '}
         <Joined
           items={by.map((each) => (
-            <CallableName
-              key={each.id}
-              target={each.target}
-              name={each.id}
-              glyph={each.kind}
-              domainId={domainId}
-            />
+            <DefinitionName key={each.id} definition={each} domainId={domainId} />
           ))}
         />
       </p>
@@ -1040,13 +1078,7 @@ function Read({ step, domainId }: { step: DefinitionStep; domainId: string }) {
             more={(count) => `${count} more`}
           />
           <p>
-            In{' '}
-            <CallableName
-              target={step.definition.target}
-              name={step.definition.id}
-              glyph={step.definition.kind}
-              domainId={domainId}
-            />
+            In <DefinitionName definition={step.definition} domainId={domainId} />
           </p>
         </>
       }
@@ -1112,11 +1144,9 @@ export function Untold({ gaps }: { gaps: readonly SourceGap[] }) {
     <Section label="Can’t tell" kind="untold" count={gaps.length} data-inspector-untold="">
       <ul className="space-y-1.5">
         {gaps.map((gap, index) => (
-          <li key={index} className="text-body leading-relaxed">
-            {gap.reason}
-            <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-              {where(gap.file, gap.line)}
-            </span>
+          <li key={index} className="flex items-start gap-1.5 text-body leading-relaxed">
+            <span className="min-w-0 flex-1">{gap.reason}</span>
+            <CodeButton small place={{ file: gap.file, line: gap.line }} />
           </li>
         ))}
       </ul>
@@ -1133,6 +1163,9 @@ export function DefinitionFacts({
   behavior: DefinitionBehavior
   domainId: string
 }) {
+  const code = useCodeOpener()
+  const plain = usePlainName()
+  if (behavior.name === undefined && behavior.names.length === 0 && code === undefined) return null
   return (
     <div className="-mt-3 space-y-1.5">
       {behavior.name !== undefined && (
@@ -1149,11 +1182,11 @@ export function DefinitionFacts({
           />
         </Fact>
       )}
-      <Fact label="Declared">
-        <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-          {where(behavior.source.file, behavior.source.line)}
-        </span>
-      </Fact>
+      {code !== undefined && (
+        <Fact label="Code">
+          <CodeButton place={{ ...behavior.source, title: plain(behavior.definition.id) }} />
+        </Fact>
+      )}
     </div>
   )
 }
@@ -1204,8 +1237,14 @@ export function DefinitionBehaviorView({
  */
 export function IntegrationFacts({ behavior }: { behavior: IntegrationBehavior }) {
   const provider = behavior.providerSource
+  const code = useCodeOpener() !== undefined && behavior.source !== undefined
   return (
-    <div className="-mt-3" data-integration-details="">
+    <div className="-mt-3 space-y-1.5" data-integration-details="">
+      {code && behavior.source !== undefined && (
+        <Fact label="Code">
+          <CodeButton place={{ ...behavior.source, title: behavior.key }} />
+        </Fact>
+      )}
       <Disclosure label="Details">
         <div className="space-y-1.5">
           <Fact label="Key">

@@ -1,0 +1,56 @@
+/* The code modal's colours: a token's kind, and the lines it opens on. */
+.code-view {
+  --code-keyword: #cf222e;
+  --code-string: #0a3069;
+  --code-number: #0550ae;
+  --code-type: #953800;
+  --code-comment: #6e7781;
+  --code-mark: rgb(234 179 8 / 0.16);
+  --code-mark-edge: #ca8a04;
+}
+
+.dark .code-view {
+  --code-keyword: #ff7b72;
+  --code-string: #a5d6ff;
+  --code-number: #79c0ff;
+  --code-type: #ffa657;
+  --code-comment: #8b949e;
+  --code-mark: rgb(250 204 21 / 0.13);
+  --code-mark-edge: #facc15;
+}
+
+.code-view .tok-keyword {
+  color: var(--code-keyword);
+}
+
+.code-view .tok-string {
+  color: var(--code-string);
+}
+
+.code-view .tok-number {
+  color: var(--code-number);
+}
+
+.code-view .tok-type {
+  color: var(--code-type);
+}
+
+.code-view .tok-comment {
+  color: var(--code-comment);
+  font-style: italic;
+}
+
+.code-view .code-gutter {
+  color: var(--muted-foreground);
+  opacity: 0.7;
+}
+
+.code-view .code-line-mark {
+  background: var(--code-mark);
+  box-shadow: inset 3px 0 0 var(--code-mark-edge);
+}
+
+.code-view .code-line-mark .code-gutter {
+  opacity: 1;
+  color: var(--foreground);
+}

@@ -204,7 +204,9 @@ test('a page’s panel says where it leads, what leads to it and what it reaches
   const facts = panel.locator('[data-inspector-page-facts]')
   await expect(facts).toContainText('/tickets/$ticketId')
   await expect(facts).toContainText('takes ticketId')
-  await expect(facts).toContainText('frontend/src/app.tsx:41')
+  // its code opens on its route, and no path shows before
+  await expect(facts.locator('[data-code-open="frontend/src/app.tsx:41"]')).toBeVisible()
+  await expect(facts).not.toContainText('frontend/src')
 
   // where it leads, with the words on the link
   const leads = panel.locator('[data-inspector-page-links] [data-page-link]')
@@ -216,7 +218,8 @@ test('a page’s panel says where it leads, what leads to it and what it reaches
   await expect(panel.locator('[data-inspector-page-from]')).not.toContainText('Desk frame')
   // what its code reaches, and what the reading could not follow
   await expect(panel.locator('[data-inspector-view-calls]')).toContainText('escalateTicket')
-  await expect(panel.locator('[data-inspector-view-uses]')).toContainText('crm.ticket.page')
+  await expect(panel.locator('[data-inspector-view-uses]')).toContainText('ticket · page')
+  await expect(panel.locator('[data-inspector-view-uses]')).not.toContainText('crm.ticket.page')
   await expect(panel).toContainText('links to a page the code computes')
 
   // the page it leads to opens from its name

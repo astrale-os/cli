@@ -1,6 +1,6 @@
 /**
- * The Inspector's page for a View, the same under every lens: what it is, where the Schema
- * declares it, what its code reaches as read from source, and the one thing to do with it —
+ * The Inspector's page for a View, the same under every lens: what it is, its code where the
+ * Schema declares it, what its code reaches as read from source, and the one thing to do with it —
  * open it on the active instance, chosen beside Open — or, on a disabled Open, the one reason it
  * cannot open, on hover.
  */
@@ -43,10 +43,13 @@ import { contractName } from '../schema/integrations'
 import { moduleLabel } from '../schema/modules'
 import { StateChip } from '../state-chip'
 import { EFFECTS_NOT_SHOWN, NOT_SHOWN, onePage, routesNotShown } from '../states'
+import { definitionRef } from './behavior'
 import { Untold } from './behavior-view'
+import { CodeButton, useCodeOpener, usePlainName } from './code'
 import {
   CallableName,
   ClassName,
+  DefinitionName,
   Empty,
   Fact,
   Fold,
@@ -60,8 +63,6 @@ import { classLink } from './structure'
 import { callableTargetOf, type InspectorTarget } from './target'
 
 const SCHEMA_DIR = 'schema'
-
-const where = (file: string, line?: number) => `${file}${line === undefined ? '' : `:${line}`}`
 
 export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: string }) {
   const noCode = noCodeOf(bundle)
@@ -115,10 +116,11 @@ export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: s
 }
 
 /**
- * What the View is, under its title: how it is built, where it opens, where the Schema declares
- * it, and where its frontend is declared when that is another file.
+ * What the View is, under its title: how it is built, where it opens, and, where its code can be
+ * read, its declaration's code and its frontend's when that is another file.
  */
 function ViewFactsBlock({ view }: { view: ViewFacts }) {
+  const code = useCodeOpener() !== undefined
   const kind = VIEW_KIND[view.kind]
   // without its code, what its release serves says whether it has any; nothing when none was read
   const built =
@@ -154,18 +156,14 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
           </span>
         </Fact>
       )}
-      {view.declared !== undefined && (
-        <Fact label="Declared">
-          <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-            {where(view.declared.file, view.declared.line)}
-          </span>
+      {code && view.declared !== undefined && (
+        <Fact label="Code">
+          <CodeButton place={{ ...view.declared, title: view.slug }} />
         </Fact>
       )}
-      {view.file !== undefined && view.file !== view.declared?.file && (
+      {code && view.file !== undefined && view.file !== view.declared?.file && (
         <Fact label="Frontend">
-          <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-            {view.file}
-          </span>
+          <CodeButton place={{ file: view.file, title: `${view.slug} · frontend` }} />
         </Fact>
       )}
     </div>
@@ -289,12 +287,18 @@ function Reaches({ bundle, view }: { bundle: StudioSchemaBundle; view: ViewFacts
   if (reach.status === 'unread')
     return (
       <Section label="Reaches" kind="calls" data-inspector-reach="unread">
-        <StateChip state={{ ...NOT_SHOWN, hint: reach.reason }} />
-        {reach.file !== undefined && (
-          <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-            {where(reach.file, reach.line)}
-          </span>
-        )}
+        <span className="inline-flex items-center gap-1.5">
+          <StateChip state={{ ...NOT_SHOWN, hint: reach.reason }} />
+          {reach.file !== undefined && (
+            <CodeButton
+              small
+              place={{
+                file: reach.file,
+                ...(reach.line === undefined ? {} : { line: reach.line }),
+              }}
+            />
+          )}
+        </span>
       </Section>
     )
   return <ReachRead bundle={bundle} reach={reach} />
@@ -309,13 +313,13 @@ function ReachRead({ bundle, reach }: { bundle: StudioSchemaBundle; reach: ViewR
   return (
     <>
       <div className="-mt-3 space-y-1.5" data-inspector-reach="read">
-        <Fact label="Read from">
-          <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-            {reach.entries.join(' · ')}
-          </span>
-          <span className="block text-label text-muted-foreground">
+        <Fact label="Read">
+          <span className="text-muted-foreground">
             {reach.files} {reach.files === 1 ? 'module' : 'modules'} followed, never run
           </span>
+          {reach.entries.map((entry) => (
+            <CodeButton key={entry} small place={{ file: entry }} className="ml-1" />
+          ))}
         </Fact>
         {reach.scope === 'frontend' && (
           <Fact label="Shared">
@@ -340,9 +344,13 @@ function ReachRead({ bundle, reach }: { bundle: StudioSchemaBundle; reach: ViewR
       <ReachFacts bundle={bundle} facts={reach} />
       {reach.ownDefinitions.length > 0 && (
         <Section label="Its own definitions" count={reach.ownDefinitions.length}>
-          <p className="text-body leading-relaxed">
-            {reach.ownDefinitions.map((definition) => definition.id).join(', ')}
-          </p>
+          <ul className="space-y-0.5 text-body leading-relaxed">
+            {reach.ownDefinitions.map((definition) => (
+              <li key={`${definition.kind}.${definition.id}`}>
+                <DefinitionName definition={definitionRef(definition)} domainId={bundle.domainId} />
+              </li>
+            ))}
+          </ul>
           <StateChip state={EFFECTS_NOT_SHOWN} />
         </Section>
       )}
@@ -363,6 +371,7 @@ function ReachFacts({
   facts: Pick<ViewReachRead, 'calls' | 'reads' | 'definitions'>
 }) {
   const domainId = bundle.domainId
+  const plain = usePlainName()
   return (
     <>
       {reach.calls.length > 0 && (
@@ -380,8 +389,8 @@ function ReachFacts({
                     glyph="function"
                     domainId={domainId}
                   />
+                  <Sites sites={call.sites} />
                 </p>
-                <Sites sites={call.sites} />
               </div>
             )}
           />
@@ -398,9 +407,11 @@ function ReachFacts({
                     link={classLink(bundle, classRefOf(bundle, read))}
                     domainId={domainId}
                   />
+                  <Sites sites={read.sites} />
                 </p>
-                {read.definitions.length > 0 && <Meta>through {read.definitions.join(', ')}</Meta>}
-                <Sites sites={read.sites} />
+                {read.definitions.length > 0 && (
+                  <Meta>through {read.definitions.map(plain).join(', ')}</Meta>
+                )}
               </div>
             )}
           />
@@ -421,12 +432,12 @@ function ReachFacts({
                         ? definitionTarget(use)
                         : undefined
                     }
-                    name={use.id}
+                    name={plain(use.id)}
                     glyph={use.kind === 'query' ? 'query' : 'mutation'}
                     domainId={domainId}
                   />
+                  <Sites sites={use.sites} />
                 </p>
-                <Sites sites={use.sites} />
               </div>
             )}
           />
@@ -436,15 +447,19 @@ function ReachFacts({
   )
 }
 
-/** Where the code names it: the first place, and how many more. */
+/** Where the code names it: its code, opened at the first place; how many more, on hover. */
 function Sites({ sites }: { sites: readonly { file: string; line: number }[] }) {
   const [first] = sites
   if (first === undefined) return null
   return (
-    <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-      {where(first.file, first.line)}
-      {sites.length > 1 && <span className="font-sans"> and {sites.length - 1} more</span>}
-    </span>
+    <CodeButton
+      small
+      place={first}
+      className="ml-1"
+      {...(sites.length > 1
+        ? { label: `See the code: the first of ${sites.length} places it is named` }
+        : {})}
+    />
   )
 }
 
@@ -532,8 +547,8 @@ function Pages({ view, domainId }: { view: ViewFacts; domainId: string }) {
 }
 
 /**
- * The Inspector's page for one page of a View: what its code calls it, where its router declares
- * it, where its links lead and which pages lead to it, and what the code it renders reaches.
+ * The Inspector's page for one page of a View: what its code calls it, its code where its router
+ * declares it, where its links lead and which pages lead to it, and what the code it renders reaches.
  */
 export function PageDetail({
   bundle,
@@ -546,6 +561,7 @@ export function PageDetail({
   page: string
 }) {
   const { data: anatomy } = useAnatomy(bundle.domainId)
+  const code = useCodeOpener() !== undefined
   const domainId = bundle.domainId
   const view = useMemo(
     () => viewsOf(bundle, anatomy).find((each) => each.slug === slug),
@@ -613,11 +629,11 @@ export function PageDetail({
                 )}
               </Fact>
             )}
-            <Fact label="Declared">
-              <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-                {where(page.file, page.line)}
-              </span>
-            </Fact>
+            {code && (
+              <Fact label="Code">
+                <CodeButton place={{ file: page.file, line: page.line, title: name }} />
+              </Fact>
+            )}
             <Fact label="View">
               <Link target={view.id} domainId={domainId}>
                 {view.slug}
