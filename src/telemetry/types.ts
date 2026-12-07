@@ -1,7 +1,6 @@
 /**
  * Telemetry contracts. One CLI invocation = one appended event; one session =
- * one directory of evidence under `~/.astrale/sessions/`; harness adapters
- * contribute transcript discovery + a reading guide, never normalization.
+ * one directory under `~/.astrale/sessions/`.
  */
 
 /** One CLI invocation, one JSON line in events.jsonl. */
@@ -30,35 +29,4 @@ export type SessionMeta = {
   /** true when the id came from ASTRALE_SESSION (a surface owns the lifecycle). */
   explicit: boolean
   createdAt: string
-}
-
-/** Written by the analyzer when it finishes with a session (any outcome). */
-export type AnalyzedMarker = {
-  analyzedAt: string
-  outcome: 'skipped-quiet' | 'reported' | 'filed' | 'error'
-  note?: string
-}
-
-/** An agent-harness session discovered on this machine (transcript = evidence). */
-export type HarnessSession = {
-  harness: string
-  sessionId?: string
-  transcriptPath: string
-  cwd?: string
-  startedAt?: string
-  endedAt?: string
-  sizeBytes: number
-}
-
-/** Deterministic signals extracted from events.jsonl — the free gate's input. */
-export type SessionSignals = {
-  eventCount: number
-  /** Events with a non-zero exit, grouped by leading command tokens. */
-  failures: { command: string; count: number; errorNames: string[] }[]
-  /** Same leading command tokens re-run 3+ times (retry smell). */
-  retries: { command: string; count: number }[]
-  firstEventAt?: string
-  lastEventAt?: string
-  /** Harness transcripts overlapping this session's root + time window. */
-  harnessSessions: HarnessSession[]
 }

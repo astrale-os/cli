@@ -19,7 +19,7 @@ const SOURCE_ISSUER = 'https://workos.example'
 const config: AstraleConfig = {
   issuer: 'https://cli.example',
   admin: { name: 'admin', url: KERNEL, kernelIssuer: KERNEL },
-  telemetry: { enabled: false, analyzerEnabled: false },
+  telemetry: { enabled: false },
   browser: {},
 }
 const code = process.argv[2] ?? 'EACCES'
