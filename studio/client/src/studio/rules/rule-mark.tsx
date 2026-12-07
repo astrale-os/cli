@@ -24,13 +24,13 @@ import {
   ShieldCheck,
   Trash2,
   UserCheck,
-  Workflow,
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
 import type { RuleAdmission, RuleOp, SceneRuleMark } from '../scene/types'
 
+import { CALL_GLYPH } from '../canvas/glyphs'
 import { INKED, TONE_COLOR, TONE_INK } from '../canvas/tones'
 import { admissionLabel, markWords } from './admission'
 import './rule-mark.css'
@@ -143,7 +143,7 @@ export const OP_GLYPHS: Record<RuleOp, LucideIcon> = {
   create: Plus,
   update: PencilLine,
   delete: Trash2,
-  call: Workflow,
+  call: CALL_GLYPH,
 }
 
 /** What deciding an operation decides, in words. */

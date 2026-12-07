@@ -53,7 +53,6 @@ import {
   TriangleAlert,
   Type,
   Unlink2,
-  Workflow,
   Wrench,
 } from 'lucide-react'
 
@@ -64,7 +63,7 @@ import type { Lifetime } from '../lenses/lifetimes'
 import type { SceneTone } from '../scene/types'
 import type { ClassLink, Count, MarkKind, ValueKind } from './structure'
 
-import { GLYPH_COLOR } from '../canvas/glyphs'
+import { CALL_GLYPH, GLYPH_COLOR } from '../canvas/glyphs'
 import { moduleTint } from '../canvas/palette'
 import { TONE_COLOR } from '../canvas/tones'
 import { SchemaIcon } from '../schema-icon'
@@ -137,7 +136,7 @@ export const SECTION_MARKS: Record<SectionKind, SectionMark> = {
   ends: { glyph: Spline, tone: 'edge' },
   constraints: { glyph: ListChecks, tone: 'what' },
   policies: { glyph: ShieldCheck, tone: 'who' },
-  calls: { glyph: Workflow, tone: 'call' },
+  calls: { glyph: CALL_GLYPH, tone: 'call' },
   reads: { glyph: Eye, tone: 'read' },
   // Writing is each verb's: the section's rows wear them, and its head counts them in theirs.
   writes: { glyph: PencilLine, tone: 'muted' },
