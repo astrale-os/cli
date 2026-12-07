@@ -136,8 +136,8 @@ function ReadThere({ foreign }: { foreign: NonNullable<FunctionBehavior['foreign
 }
 
 /**
- * Whose rights a line's calls act with, one glyph each, said on hover; nothing where the facts
- * place no call. Above the line's toggle, so hovering it says it.
+ * Whose rights a line's calls act with, one glyph each, said on hover; nothing where the behavior
+ * data places no call. Above the line's toggle, so hovering it says it.
  */
 function Authorities({
   list,

@@ -1,11 +1,12 @@
 /**
  * The SDK's reading of a Domain's code: `analyseBehavior` from the Project's runtime module, keyed
- * by the Schema Studio read. Studio keeps no reading of its own; it reads the facts (`./overlay`).
+ * by the Schema Studio read. Studio keeps no reading of its own; it reads the behavior data
+ * (`./overlay`).
  *
- * Studio reads a Project, not a Build, so it hands the SDK the Schema alone and the facts hold
- * every callable the runtime lists, and every Query and Mutation the Project declares, imported
- * by the runtime or not. A Schema that does not compile, or a runtime module the Project's
- * configuration does not name statically, leaves no facts.
+ * Studio reads a Project, not a Build, so it hands the SDK the Schema alone and the behavior data
+ * holds every callable the runtime lists, and every Query and Mutation the Project declares,
+ * imported by the runtime or not. A Schema that does not compile, or a runtime module the Project's
+ * configuration does not name statically, leaves no behavior data.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -24,8 +25,8 @@ import {
 } from '../../../../src/lib/behavior'
 
 /**
- * The facts of the Domain at `projectDir`, read from its `runtime` module (from `projectDir`) with
- * its canonical Schema and its closure.
+ * The behavior data of the Domain at `projectDir`, read from its `runtime` module (from
+ * `projectDir`) with its canonical Schema and its closure.
  */
 export function projectBehavior(args: {
   projectDir: string
@@ -54,20 +55,20 @@ export function projectBehavior(args: {
 }
 
 /**
- * The facts with the Queries and Mutations of the `modules` the runtime does not import: a View's,
- * or one no module imports yet. The SDK reads what a build selects; Studio lists every definition
- * the Project declares (Data Ask, the Views lens). Each such module is read as the root of a
- * reading of its own, which finds no Runtime there: only its definitions, and the inputs they
+ * The behavior data with the Queries and Mutations of the `modules` the runtime does not import: a
+ * View's, or one no module imports yet. The SDK reads what a build selects; Studio lists every
+ * definition the Project declares (Data Ask, the Views lens). Each such module is read as the root
+ * of a reading of its own, which finds no Runtime there: only its definitions, and the inputs they
  * name, are kept.
  */
 export function withAuthoredDefinitions(
-  facts: Behavior,
+  behaviorData: Behavior,
   modules: readonly string[],
   read: (module: string) => Behavior,
 ): Behavior {
-  const queries = { ...facts.queries }
-  const mutations = { ...facts.mutations }
-  const inputs = { ...facts.inputs }
+  const queries = { ...behaviorData.queries }
+  const mutations = { ...behaviorData.mutations }
+  const inputs = { ...behaviorData.inputs }
   const seen = new Set(
     [...Object.values(queries), ...Object.values(mutations)].map((definition) => definition.file),
   )
@@ -87,7 +88,7 @@ export function withAuthoredDefinitions(
     seen.add(module)
   }
   return {
-    ...facts,
+    ...behaviorData,
     queries,
     mutations,
     ...(Object.keys(inputs).length > 0 ? { inputs } : {}),
@@ -107,8 +108,8 @@ const UNREAD_DIRECTORIES = new Set([
 
 /**
  * The authored modules of the Project at `projectDir` that declare a Query or a Mutation, as the
- * facts locate them: POSIX paths relative to it, in code-point order. Declarations and tests aside,
- * as the SDK sets them aside.
+ * behavior data locates them: POSIX paths relative to it, in code-point order. Declarations and
+ * tests aside, as the SDK sets them aside.
  */
 export function definitionModules(projectDir: string): string[] {
   const found: string[] = []
@@ -133,45 +134,49 @@ export function definitionModules(projectDir: string): string[] {
 }
 
 /**
- * The facts a deployment serves, when the SDK's reader reads them: a version of the major it reads,
- * valid against the format's JSON Schema. Absent, of another major or invalid: none, and Studio
- * shows what the release states.
+ * The behavior data a deployment serves, when the SDK's reader reads it: a version of the major it
+ * reads, valid against the format's JSON Schema. Absent, of another major or invalid: none, and
+ * Studio shows what the release states.
  */
 export function servedBehavior(set: ExtensionSet | undefined): Behavior | null {
   const reading = readBehavior(set)
   return reading.status === 'compatible' ? reading.behavior : null
 }
 
-/** The facts a deployment serves, if any; `retry` when it could not answer now. */
-export interface ServedFacts {
-  facts: Behavior | null
+/** The behavior data a deployment serves, if any; `retry` when it could not answer now. */
+export interface ServedBehaviorData {
+  behaviorData: Behavior | null
   retry: boolean
 }
 
-export const NO_FACTS: ServedFacts = { facts: null, retry: false }
+export const NO_BEHAVIOR_DATA: ServedBehaviorData = { behaviorData: null, retry: false }
 
 /**
- * The facts in the set `read` reads from a deployment. A set the deployment serves invalid, or for
- * another release or Schema, is none for good; one it could not serve now is read again (`retry`).
+ * The behavior data in the set `read` reads from a deployment. A set the deployment serves invalid,
+ * or for another release or Schema, is none for good; one it could not serve now is read again
+ * (`retry`).
  */
-export async function servedFacts(
+export async function servedBehaviorData(
   read: () => Promise<ExtensionSet | undefined>,
-): Promise<ServedFacts> {
+): Promise<ServedBehaviorData> {
   try {
-    return { facts: servedBehavior(await read()), retry: false }
+    return { behaviorData: servedBehavior(await read()), retry: false }
   } catch (error) {
     const final = error instanceof ExtensionReadError && error.code !== 'EXTENSIONS_UNAVAILABLE'
-    return { facts: null, retry: !final }
+    return { behaviorData: null, retry: !final }
   }
 }
 
-/** The facts the deployment of a Publication serves, for its release and its Schema `subject`. */
-export function publishedFacts(
+/**
+ * The behavior data the deployment of a Publication serves, for its release and its Schema
+ * `subject`.
+ */
+export function publishedBehaviorData(
   reader: DeploymentReader,
   place: { url: string; releaseDigest: string },
   subject: { origin: string; revision: string },
-): Promise<ServedFacts> {
-  return servedFacts(async () => {
+): Promise<ServedBehaviorData> {
+  return servedBehaviorData(async () => {
     const served = await readDeploymentExtensions(place.url, {
       release: place.releaseDigest,
       ...extensionReads(reader),

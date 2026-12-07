@@ -108,8 +108,8 @@ export const shownIn = (lens: LensId): State => ({
 })
 
 /** Why what an installed Domain's functions do is unknown, said once and wherever it is missing. */
-export const NO_BEHAVIOR_DETAILS =
-  'This deployment publishes no behavior details: redeploy with a recent SDK to see them.'
+export const NO_BEHAVIOR_DATA_HINT =
+  'This deployment publishes no behavior data: redeploy with a recent SDK to see it.'
 
 /**
  * What an installed Domain does beside its Schema (what it calls, writes and reads, its
@@ -117,14 +117,14 @@ export const NO_BEHAVIOR_DETAILS =
  */
 export const UNKNOWN_ON_INSTANCE: State = {
   label: 'Unknown',
-  hint: NO_BEHAVIOR_DETAILS,
+  hint: NO_BEHAVIOR_DATA_HINT,
   glyph: CircleHelp,
 }
 
 /** Said once beside an installed Domain whose deployment does not say what its functions do. */
 export const BEHAVIOR_UNKNOWN: State = {
   label: 'Behavior unknown',
-  hint: NO_BEHAVIOR_DETAILS,
+  hint: NO_BEHAVIOR_DATA_HINT,
   glyph: CircleHelp,
 }
 

@@ -30,7 +30,7 @@ export function buildOverlay({
 }: OverlayArgs): SchemaOverlay {
   // ONE ts-morph project for the quotes and the spans: both read the Domain's own files
   const project = newProject()
-  const facts =
+  const behaviorData =
     ir && schemaRoot !== undefined
       ? projectBehavior({
           projectDir: domainRoot,
@@ -40,8 +40,8 @@ export function buildOverlay({
         })
       : null
   return {
-    ...(facts && ir
-      ? behaviorOverlay(facts, {
+    ...(behaviorData && ir
+      ? behaviorOverlay(behaviorData, {
           origin: ir.domain,
           ir,
           quotes: sourceQuotes(domainRoot, project),

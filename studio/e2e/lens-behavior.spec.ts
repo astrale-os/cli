@@ -162,7 +162,7 @@ test('an Integration reads as its contract and its declared Provider, and opens 
 })
 
 /*
- * A Domain whose runtime declares no Provider, or whose facts predate the pairing, says
+ * A Domain whose runtime declares no Provider, or whose behavior data predates the pairing, says
  * `provider unknown` wherever the Provider would stand, and never a guess from its key or files.
  * The fixture declares one, so the reading of a Domain built before the pairing is stood in for.
  */
@@ -494,7 +494,7 @@ test('the code opens on its line, read-only, and its path shows there alone', as
   await openSchema(page)
   await lensButton(page, 'behavior').click()
   await indexRow(page, 'function.Invoice.settle').click()
-  // facts that place no call say nothing of whose rights a call acts with
+  // behavior data that places no call says nothing of whose rights a call acts with
   await expect(inspector(page).locator('[data-authority]')).toHaveCount(0)
   await inspector(page).locator('[data-code-open="actions/invoice.ts:18"]').click()
 
@@ -604,7 +604,7 @@ function placeCalls(page: Page): Promise<void> {
   })
 }
 
-/** Facts read by an SDK older than behavior 1.2.0: they place no call. */
+/** Behavior data read by an SDK older than behavior 1.2.0: it places no call. */
 function placeNone(page: Page): Promise<void> {
   return editLinks(page, (link) => {
     delete link.sites

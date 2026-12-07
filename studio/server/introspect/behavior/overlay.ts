@@ -1,6 +1,6 @@
 /**
- * The behavior facts on Studio's overlay: each callable's handler link, each Query and Mutation
- * with its effects, preconditions and input, and each Integration. The facts name Schema Keys,
+ * The behavior data on Studio's overlay: each callable's handler link, each Query and Mutation with
+ * its effects, preconditions and input, and each Integration. The behavior data names Schema Keys,
  * SDK verbs, codes and locations; Studio keys its own Classes and callables by name, says each gap
  * in its words (`./words`) and, where it has the sources, quotes them (`./quotes`).
  *
@@ -101,7 +101,8 @@ const AUTHORITIES: readonly CallAuthority[] = ['executor', 'caller', 'unknown']
 
 /**
  * What SDK behavior 1.2.0 adds to a callable: where it calls what it reaches, with whose rights,
- * and the errors it declares. Read by shape, so facts from an SDK that predates it place nothing.
+ * and the errors it declares. Read by shape, so behavior data from an SDK that predates it places
+ * nothing.
  */
 interface Placed {
   readonly sites?: readonly unknown[]
@@ -117,24 +118,27 @@ function known<Code extends string>(
 }
 
 /**
- * The facts on the overlay of the Domain `origin`, whose Schema is `ir`. With `quotes`, each name,
- * doc, type, part and condition reads as the source writes it; without, as the facts say it.
+ * The behavior data on the overlay of the Domain `origin`, whose Schema is `ir`. With `quotes`,
+ * each name, doc, type, part and condition reads as the source writes it; without, as the behavior
+ * data says it.
  */
 export function behaviorOverlay(
-  facts: Behavior,
+  behaviorData: Behavior,
   { origin, ir, quotes }: { origin: string; ir: SchemaIR | null; quotes?: Quotes },
 ): BehaviorOverlay {
   const classOf = (key: string) => {
     const match = /^(.+?):class\.(.+)$/.exec(key)
     return match && match[1] === origin ? match[2]! : key
   }
-  // facts that place calls place each one a handler makes; older ones, or ones bounded without
-  // them, place none: a handler's calls are then not said to be placed, rather than said none
+  // behavior data that places calls places each one a handler makes; older data, or data bounded
+  // without placing, places none: a handler's calls are then not said to be placed, not said none
   const placing =
-    !(facts.omitted ?? []).includes('sites' as never) &&
-    Object.values(facts.callables).some((callable) => (callable as Placed).sites !== undefined)
+    !(behaviorData.omitted ?? []).includes('sites' as never) &&
+    Object.values(behaviorData.callables).some(
+      (callable) => (callable as Placed).sites !== undefined,
+    )
   return {
-    handlerLinks: Object.entries(facts.callables)
+    handlerLinks: Object.entries(behaviorData.callables)
       .flatMap(([key, callable]) => {
         const link = handlerLink(origin, ir, key, callable, placing)
         return link ? [link] : []
@@ -145,14 +149,14 @@ export function behaviorOverlay(
           : left.owner.localeCompare(right.owner),
       ),
     definitions: [
-      ...Object.entries(facts.queries).map(([id, definition]) =>
-        definitionLink('query', id, definition, { facts, classOf, quotes }),
+      ...Object.entries(behaviorData.queries).map(([id, definition]) =>
+        definitionLink('query', id, definition, { behaviorData, classOf, quotes }),
       ),
-      ...Object.entries(facts.mutations).map(([id, definition]) =>
-        definitionLink('mutation', id, definition, { facts, classOf, quotes }),
+      ...Object.entries(behaviorData.mutations).map(([id, definition]) =>
+        definitionLink('mutation', id, definition, { behaviorData, classOf, quotes }),
       ),
     ].sort((left, right) => left.id.localeCompare(right.id)),
-    integrations: Object.entries(facts.integrations)
+    integrations: Object.entries(behaviorData.integrations)
       .map(([key, integration]) => integrationLink(key, integration, quotes))
       .sort((left, right) => left.key.localeCompare(right.key)),
   }
@@ -214,8 +218,8 @@ function handlerLink(
 }
 
 /**
- * A callable's sites, every one when the facts are `placing` them (none placed is then none), and
- * its declared errors; a site of a kind Studio does not know is left out.
+ * A callable's sites, every one when the behavior data is `placing` them (none placed is then
+ * none), and its declared errors; a site of a kind Studio does not know is left out.
  */
 function placedOf(
   callable: CallableBehavior & Placed,
@@ -268,9 +272,9 @@ function spanOf(value: unknown): CodeSpan | undefined {
     : undefined
 }
 
-/** What maps a definition: the facts it is part of, Studio's Class names and the quotes. */
+/** What maps a definition: the behavior data it is part of, Studio's Class names and the quotes. */
 interface Reading {
-  facts: Behavior
+  behaviorData: Behavior
   classOf: (key: string) => string
   quotes: Quotes | undefined
 }
@@ -382,11 +386,11 @@ function definitionPrecondition(
  */
 function definitionInput(
   input: NonNullable<DefinitionBehavior['input']>,
-  { facts, classOf, quotes }: Reading,
+  { behaviorData, classOf, quotes }: Reading,
 ): DefinitionInput | undefined {
   const form = input.form
   if (!known(FORMS, form)) return undefined
-  const fields = (input.shape !== undefined && facts.inputs?.[input.shape]?.fields) || []
+  const fields = (input.shape !== undefined && behaviorData.inputs?.[input.shape]?.fields) || []
   const gaps = sourceGaps(input.gaps)
   return {
     form,

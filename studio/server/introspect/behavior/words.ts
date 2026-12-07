@@ -1,7 +1,7 @@
 /**
- * The behavior facts say where a reading lost track as codes (`GapReason`, `GapSubject`), and
- * leave the words to their reader: these are Studio's. A code this Studio does not know yet (a
- * later minor version of the facts) still reads as a place the reading cannot follow.
+ * The behavior data says where a reading lost track as codes (`GapReason`, `GapSubject`), and
+ * leaves the words to its reader: these are Studio's. A code this Studio does not know yet (a
+ * later minor version of the behavior data) still reads as a place the reading cannot follow.
  */
 import type { Gap } from '../../../../src/lib/behavior'
 import type { SourceGap } from '../../../shared/contracts/schema'

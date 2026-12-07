@@ -66,10 +66,11 @@ export function noCodeOf(
 
 /**
  * Why a bundle holds nothing of what its functions read, write and call: it has no code, and its
- * deployment serves no behavior facts this Studio reads (`facts`). Undefined where either is read.
+ * deployment serves no behavior data this Studio reads (`behaviorData`). Undefined where either is
+ * read.
  */
 export function noBehaviorOf(
-  bundle: Pick<StudioSchemaBundle, 'domainId' | 'installed' | 'facts'>,
+  bundle: Pick<StudioSchemaBundle, 'domainId' | 'installed' | 'behaviorData'>,
 ): NoCode | undefined {
-  return bundle.facts === 'read' ? undefined : noCodeOf(bundle)
+  return bundle.behaviorData === 'read' ? undefined : noCodeOf(bundle)
 }

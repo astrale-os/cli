@@ -3,10 +3,10 @@
  * mutation, a query. The page shows no path; a "See the code" button opens one modal, read-only,
  * on the file, scrolled to the place and marking it. File paths show only there.
  *
- * On the file, each call the behavior facts place there wears its kind's hue under the code, and
+ * On the file, each call the behavior data places there wears its kind's hue under the code, and
  * an icon in the margin: a read, a write, an Integration, the Kernel, a declared error. Hovering
  * says what it is; a click opens it. Whose rights a read, a write or a Kernel call acts with
- * shows where the code says it. Only what the facts place is marked, never a name.
+ * shows where the code says it. Only what the behavior data places is marked, never a name.
  *
  * Only Build reads the code: the Studio serves a code file of the Domain's own folder. Live and a
  * published Domain carry none, and then no button is shown.
