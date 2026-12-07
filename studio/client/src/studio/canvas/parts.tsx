@@ -4,10 +4,21 @@
  * renders is exactly what the layout reserved.
  */
 
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
+import type {
+  CSSProperties,
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react'
 
 import { concreteAnchorKind } from '@shared/comment-anchors'
-import { Box as BoxIcon, ChevronDown, ChevronRight, Layers, Spline } from 'lucide-react'
+import {
+  Box as BoxIcon,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  Spline,
+} from 'lucide-react'
 import { memo } from 'react'
 
 import { useRefreshed } from '@/lib/repositories'
@@ -48,6 +59,7 @@ import {
   countFigure,
   headerIcon,
   namesIn,
+  type Pager,
   PILL,
   type PlacedRule,
   RULE,
@@ -82,6 +94,8 @@ export interface BoxViewProps {
   onToggleGroup: (group: string) => void
   /** opens or shuts a fold of the card's rules, for good */
   onToggleFold?: (fold: string) => void
+  /** turns an open group read a page at a time to another page */
+  onPage?: (group: string, page: number) => void
   /** drawn over the map: a selection opened its folds, and the card stands taller than its place */
   raised?: boolean
   /**
@@ -125,6 +139,7 @@ export const BoxView = memo(function BoxView({
   leaving,
   onToggleGroup,
   onToggleFold,
+  onPage,
   raised,
   selectedId,
   hoveredId,
@@ -183,7 +198,6 @@ export const BoxView = memo(function BoxView({
       data-absent={(box.kind === 'node' && box.node.absent) || undefined}
       data-faded={(box.kind === 'node' && box.node.faded) || undefined}
       data-unmarked={(box.kind === 'node' && box.node.unmarked) || undefined}
-      data-datum={(box.kind === 'node' && box.node.datum) || undefined}
       data-subtitle={model.subtitle !== undefined || undefined}
       data-raised={raised || undefined}
       data-refreshed={refreshed || undefined}
@@ -324,6 +338,7 @@ export const BoxView = memo(function BoxView({
               className="scene-box-row"
               title={row.hint}
               {...(model.memberRows ? memberRowData(row, selectedId, hoveredId, litNodes) : {})}
+              data-datum={row.datum || undefined}
               {...commentTarget(row.anchor, row.label, row.anchorDomain)}
             >
               {row.icon?.glyph ? (
@@ -353,6 +368,13 @@ export const BoxView = memo(function BoxView({
           ))}
           {model.moreRows > 0 && (
             <div className="scene-box-row scene-box-row-more">+{model.moreRows} more</div>
+          )}
+          {model.pager && (
+            <PagerView
+              pager={model.pager}
+              label={box.kind === 'group' ? box.group.label : model.title}
+              onPage={(page) => onPage?.(box.id, page)}
+            />
           )}
         </div>
       )}
@@ -389,6 +411,54 @@ export const BoxView = memo(function BoxView({
     </div>
   )
 })
+
+/**
+ * An open group's pager, under its last row's place: the members its page reads, of how many,
+ * between a step back and a step on.
+ */
+function PagerView({
+  pager,
+  label,
+  onPage,
+}: {
+  pager: Pager
+  label: string
+  onPage: (page: number) => void
+}) {
+  const step = (by: -1 | 1) => (event: ReactMouseEvent) => {
+    event.stopPropagation()
+    onPage(pager.page + by)
+  }
+  return (
+    <div className="scene-box-row scene-box-pager" data-pager={`${pager.page + 1}/${pager.pages}`}>
+      <button
+        type="button"
+        aria-label={`Previous ${label} page`}
+        title="Previous page"
+        className="scene-box-pager-step"
+        disabled={pager.page === 0}
+        onPointerDown={stopPointer}
+        onClick={step(-1)}
+      >
+        <ChevronLeft className="h-3.5 w-3.5" />
+      </button>
+      <span className="scene-box-pager-count">
+        {pager.first}–{pager.last} of {pager.total}
+      </span>
+      <button
+        type="button"
+        aria-label={`Next ${label} page`}
+        title="Next page"
+        className="scene-box-pager-step"
+        disabled={pager.page === pager.pages - 1}
+        onPointerDown={stopPointer}
+        onClick={step(1)}
+      >
+        <ChevronRight className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  )
+}
 
 /** The groups a card's rows read in, each where its rows stand: what draws them apart. */
 function groupsOf(rules: readonly PlacedRule[]): { group: RuleGroup; y: number; height: number }[] {
@@ -890,7 +960,7 @@ const AREA_NAME_ROOM = 16 * 2 + 20 + 8
 export const RegionView = memo(function RegionView({
   group,
   rect,
-  members,
+  framed,
   tier,
   reading = 1,
   emphasis,
@@ -900,7 +970,8 @@ export const RegionView = memo(function RegionView({
 }: {
   group: SceneGroup
   rect: Rect
-  members: number
+  /** drawn as a frame: it holds more than one card, or a group's box */
+  framed: boolean
   tier: Tier
   /** how many times its size its name is drawn at the zoom shown (`readingScale`) */
   reading?: number
@@ -910,8 +981,6 @@ export const RegionView = memo(function RegionView({
   onToggleGroup: (group: string) => void
 }) {
   const tint = group.hue === undefined ? undefined : moduleTint(group.hue)
-  // One card needs no frame around it: its module's name above it says the same.
-  const framed = members > 1
   const anchor = group.anchor ?? group.id
   const far = tier === 'far'
   const marked = !far && group.badges !== undefined && group.badges.length > 0

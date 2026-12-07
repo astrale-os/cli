@@ -65,7 +65,7 @@ export function openTarget(target: string, domainId: string) {
   const id = method === null ? target : `function.${method[1]}.${method[2]}`
   const ui = useUI.getState()
   ui.openSchema()
-  // a constant is drawn on the Structure lens's constants alone
+  // a constant is drawn on Structure, in its Constants module, shown to be opened
   if (slugOfConstantId(id) !== undefined) {
     if (ui.lens !== 'structure') ui.setLens('structure')
     useCanvas.getState().setOption('structure', 'constants', true)

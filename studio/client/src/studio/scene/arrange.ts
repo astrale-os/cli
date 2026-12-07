@@ -16,6 +16,10 @@
  *   members are its rows, and their ends land on it either way.
  * - An expanded group of one box is not framed: the box carries the group's name, unless
  *   its own name already says it.
+ * - A group of rows may stand inside another group (`SceneGroup.within`): its box is one of that
+ *   group's, and while that group is collapsed, its box stands for these members too. Open, a
+ *   group of rows that reads a page at a time (`SceneGroup.pageSize`) draws the page the reader
+ *   turned to.
  * - In a Scene of ribbons, the links between two boxes of different columns travel as one
  *   ribbon instead of a trunk; any other link — within a column, dashed, latent — is drawn
  *   on its own.
@@ -39,6 +43,8 @@ import type {
 export interface ArrangeState {
   /** Groups drawn as a single box. */
   collapsed: ReadonlySet<string>
+  /** The page each group read a page at a time is turned to, by group id; the first by default. */
+  pages?: ReadonlyMap<string, number>
 }
 
 export interface ArrangeLimits {
@@ -79,6 +85,8 @@ export type Box =
       open?: boolean
       /** a group of rows: its member nodes, in scene order, each drawn as one of its rows */
       rows?: SceneNode[]
+      /** the page its rows are turned to, for an open group of more rows than a page holds */
+      page?: number
     }
   | {
       kind: 'junction'
@@ -188,20 +196,42 @@ export interface Arrangement {
 /**
  * The groups a Scene opens with collapsed: all of them once it is too large to read whole. In
  * a Scene of several Domains each area is read on its own: its groups collapse as its own
- * Scene's would.
+ * Scene's would. A group shut until opened (`SceneGroup.shut`) is left to `shutUnlessOpened`, and
+ * its members, drawn as its one box, do not count.
  */
 export function defaultCollapsed(scene: Scene, above = COLLAPSE_ABOVE): Set<string> {
+  const shut = new Set(scene.groups.flatMap((group) => (group.shut ? [group.id] : [])))
+  const counted = scene.nodes.filter((node) => node.group === undefined || !shut.has(node.group))
+  const open = scene.groups.filter((group) => !group.shut)
   if (scene.areas && scene.areas.length > 0) {
     const collapsed = new Set<string>()
     for (const area of scene.areas) {
-      const nodes = scene.nodes.filter((node) => node.area === area.id).length
-      const groups = scene.groups.filter((group) => group.area === area.id)
+      const nodes = counted.filter((node) => node.area === area.id).length
+      const groups = open.filter((group) => group.area === area.id)
       if (nodes > above && groups.length >= 2) for (const group of groups) collapsed.add(group.id)
     }
     return collapsed
   }
-  if (scene.nodes.length <= above || scene.groups.length < 2) return new Set()
-  return new Set(scene.groups.map((group) => group.id))
+  if (counted.length <= above || open.length < 2) return new Set()
+  return new Set(open.map((group) => group.id))
+}
+
+/**
+ * The groups drawn collapsed: those `collapsed` names but a group shut until opened
+ * (`SceneGroup.shut`), and every such group the reader has not `opened`.
+ */
+export function shutUnlessOpened(
+  scene: Scene,
+  collapsed: ReadonlySet<string>,
+  opened: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const shut = scene.groups.filter((group) => group.shut)
+  if (shut.length === 0) return collapsed
+  const drawn = new Set(collapsed)
+  for (const group of shut)
+    if (opened.has(group.id)) drawn.delete(group.id)
+    else drawn.add(group.id)
+  return drawn
 }
 
 export const isJunction = (id: string) => id.startsWith(JUNCTION_PREFIX)
@@ -224,12 +254,20 @@ const STRIPE_ORDER: readonly SceneTone[] = [
   'muted',
 ]
 
-/** The arrangement key of a Scene with these groups collapsed. */
-export const arrangementKey = (scene: Scene, collapsed: ReadonlySet<string>) =>
-  `${scene.key}|${[...collapsed]
-    .filter((id) => scene.groups.some((group) => group.id === id))
+/** The arrangement key of a Scene with these groups collapsed, and its groups at these pages. */
+export const arrangementKey = (
+  scene: Scene,
+  collapsed: ReadonlySet<string>,
+  pages?: ReadonlyMap<string, number>,
+) => {
+  const known = (id: string) => scene.groups.some((group) => group.id === id)
+  const key = `${scene.key}|${[...collapsed].filter(known).sort(compare).join(',')}`
+  const turned = [...(pages ?? [])]
+    .filter(([id, page]) => page > 0 && known(id))
+    .map(([id, page]) => `${id}=${page}`)
     .sort(compare)
-    .join(',')}`
+  return turned.length > 0 ? `${key}|${turned.join(',')}` : key
+}
 
 const stem = (text: string) =>
   text
@@ -272,10 +310,12 @@ export function arrange(
   }
 
   // Nodes first, in scene order; a collapsed group's box, or a group of rows, takes the place
-  // of its first member.
+  // of its first member. A group inside a collapsed one is drawn as that group's box.
   let droppedNodes = 0
   for (const node of scene.nodes) {
-    const group = node.group && groups.has(node.group) ? node.group : undefined
+    const own = node.group && groups.has(node.group) ? node.group : undefined
+    const outer = own === undefined ? undefined : groups.get(own)!.within
+    const group = outer !== undefined && collapsed.has(outer) && groups.has(outer) ? outer : own
     const rows = group !== undefined && groups.get(group)!.members === 'rows'
     if (group && (rows || collapsed.has(group))) {
       const existing = boxIndex.get(group)
@@ -308,6 +348,13 @@ export function arrange(
     }
     addBox({ kind: 'node', id: node.id, node, ...(group ? { group } : {}) })
     boxOf.set(node.id, node.id)
+  }
+  // An open group read a page at a time draws the page it is turned to: the last, at most.
+  for (const box of boxes) {
+    if (box.kind !== 'group' || !box.open || !box.rows || !box.group.pageSize) continue
+    const last = Math.ceil(box.rows.length / box.group.pageSize) - 1
+    const page = Math.min(last, Math.max(0, Math.floor(state.pages?.get(box.id) ?? 0)))
+    if (last > 0) box.page = page
   }
   if (droppedNodes > 0) {
     folded.push({
@@ -373,9 +420,16 @@ export function arrange(
   let drawnLinks = 0
   let droppedLinks = 0
 
+  /** Whether one of these boxes is a folded group's, which a link drawn when open leaves out. */
+  const folds = (ids: readonly string[]) =>
+    ids.some((id) => {
+      const box = boxIndex.get(id)
+      return box?.kind === 'group' && !box.open
+    })
   for (const link of scene.links) {
     const fromBoxes = acceptedBy(link, 'from')
     const toBoxes = acceptedBy(link, 'to')
+    if (link.whenOpen && (folds(fromBoxes) || folds(toBoxes))) continue
     if (fromBoxes.length === 0 || toBoxes.length === 0) {
       // Only an end whose every node went over the box budget is left with nothing drawn.
       droppedLinks += 1
@@ -453,7 +507,9 @@ export function arrange(
   const regions: Region[] = []
   for (const group of scene.groups) {
     if (collapsed.has(group.id)) continue
-    const members = boxes.filter((box) => box.kind !== 'group' && box.group === group.id)
+    const members = boxes.filter((box) =>
+      box.kind === 'group' ? box.group.within === group.id : box.group === group.id,
+    )
     const [only] = members
     if (members.length === 1 && only?.kind === 'node') {
       only.caption = group.label
@@ -467,7 +523,7 @@ export function arrange(
   for (const [id, box] of boxIndex) if (box.kind !== 'group') boxOf.set(id, id)
 
   return {
-    key: arrangementKey(scene, collapsed),
+    key: arrangementKey(scene, collapsed, state.pages),
     lines,
     flow: scene.flow ?? 'across',
     bands: scene.bands ?? [],

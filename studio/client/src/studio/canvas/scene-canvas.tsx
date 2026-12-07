@@ -74,7 +74,7 @@ import { linkName } from '../scene/types'
 import { useStage } from '../stage/store'
 import { type Back, type CameraCause, cameraFor } from './camera'
 import { bandHeadings } from './columns'
-import { type Emphasis, faintLines, type LineFocus, nameDrawn } from './emphasis'
+import { type Emphasis, faintLines, type LineFocus, nameDrawn, namedOnFocus } from './emphasis'
 import {
   anchorShift,
   type Frame,
@@ -186,6 +186,8 @@ export interface SceneCanvasProps {
   onToggleGroup: (group: string) => void
   /** opens or shuts a fold of a card's rules for good: the map makes room for it */
   onToggleFold?: (fold: string) => void
+  /** turns an open group read a page at a time (`SceneGroup.pageSize`) to another page */
+  onPage?: (group: string, page: number) => void
   onIsolate: (id: string | null) => void
   /**
    * Changes when what the reader looks at changes — the lens, the selection: the next frame
@@ -408,6 +410,7 @@ export function SceneCanvas({
   onRevealed,
   onToggleGroup,
   onToggleFold,
+  onPage,
   onIsolate,
   frameToken,
   lens,
@@ -925,9 +928,13 @@ export function SceneCanvas({
     return ids
   }, [frame, peek])
   const namesAtRest = frame?.scene.linkNames !== 'focus'
+  const quiet = useMemo(
+    () => (frame ? namedOnFocus(frame.scene, frame.arrangement) : NONE),
+    [frame],
+  )
   const lineFocus = useMemo<LineFocus>(
-    () => ({ lit, asLit: alone ? peekedLinks : NONE, faint, namesAtRest, pointed }),
-    [alone, faint, lit, namesAtRest, peekedLinks, pointed],
+    () => ({ lit, asLit: alone ? peekedLinks : NONE, faint, namesAtRest, quiet, pointed }),
+    [alone, faint, lit, namesAtRest, peekedLinks, pointed, quiet],
   )
   const headings = useMemo(
     () => (frame ? bandHeadings(frame.arrangement, frame.placement.boxes) : []),
@@ -1543,7 +1550,14 @@ export function SceneCanvas({
                   key={region.id}
                   group={region.group}
                   rect={rect}
-                  members={region.members.length}
+                  // One card needs no frame around it: its module's name above it says the
+                  // same. A group's box is no card: the frame says whose it is.
+                  framed={
+                    region.members.length > 1 ||
+                    frame.arrangement.boxes.some(
+                      (box) => box.kind === 'group' && box.id === region.members[0],
+                    )
+                  }
                   tier={tier}
                   reading={reading}
                   emphasis={regionEmphasis(region.id, region.members)}
@@ -1607,6 +1621,7 @@ export function SceneCanvas({
                   domainId={domainId}
                   onToggleGroup={onToggleGroup}
                   onToggleFold={onToggleFold}
+                  onPage={onPage}
                   {...(box.kind === 'group' && box.open
                     ? { selectedId: selected, hoveredId: hovered, litNodes: lit?.nodes ?? null }
                     : model.rules.length > 0

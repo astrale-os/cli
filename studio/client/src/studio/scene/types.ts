@@ -451,6 +451,8 @@ export interface SceneRow {
   /** Short flags, e.g. `unsafe`. */
   marks?: string[]
   signs?: SceneSign[]
+  /** The member is data, not structure (`SceneNode.datum`): its row is a solid pill of its hue. */
+  datum?: true
 }
 
 /**
@@ -565,6 +567,16 @@ export interface SceneLink {
   latent?: boolean
   /** The rules that sit on the link: not drawn, but selecting one lights what it walks. */
   rules?: SceneRuleRef[]
+  /**
+   * Says its name only once lit or under the pointer, whatever the Scene's `linkNames`: a line
+   * its dash and hue already tell (`instance of`).
+   */
+  nameOnFocus?: true
+  /**
+   * Drawn only between rows that show: while the group of either end is folded, the link is left
+   * out, as if it were not there (a Domain's constants' Edges, between their groups).
+   */
+  whenOpen?: true
 }
 
 /** What a link is called apart from the cards it joins: its name, else what its line says. */
@@ -618,6 +630,26 @@ export interface SceneGroup {
   members?: 'boxes' | 'rows'
   /** Read after the label, quieter, e.g. `12 functions`. */
   caption?: string
+  /** Read on its box's header at every zoom, in place of what it holds counted. */
+  counts?: SceneCount[]
+  /**
+   * The group whose frame its box stands in: a group of rows drawn as one box among another
+   * group's. While that group is collapsed, its box stands for these members too.
+   */
+  within?: string
+  /**
+   * Folded until the reader opens it: its box is collapsed at rest whatever the Scene's size, a
+   * selection opens it only to show its own member, and its members never count toward the
+   * Scene's size (`defaultCollapsed`).
+   */
+  shut?: true
+  /** Open, a group of rows reads this many of them at a time, a page at a time. */
+  pageSize?: number
+  /**
+   * Its boxes stand in rows, in Scene order, whatever links them: things side by side (each
+   * Class's constants), not a network of their own.
+   */
+  grid?: true
   /**
    * Marks on the whole group, read beside its name from the middle zoom on — on its frame, on
    * its box when collapsed, on its one card when it holds one: what a selection says of it.

@@ -12,6 +12,7 @@ import { concreteAnchorKind } from '@shared/comment-anchors'
  *   view.<slug>                           a declared domain view (Views panel rows)
  *   function.<name>                       a standalone domain Function (no receiver)
  *   module.<path>                         a file/folder grouping of members
+ *   module.~constants[/class.<Name>]      the constants the domain ships, [of one Class]
  *   class|edge.<Name>                     a member
  *   class|edge.<Name>.property|method|endpoint.<x>             a member's field
  *
@@ -64,6 +65,9 @@ export function parseMemberFieldRef(
 export function detailRefFor(ref: string): string {
   return parseMemberFieldRef(ref)?.owner ?? ref
 }
+
+/** The module of a Domain's constants; `<it>/<class target>` groups one Class's. */
+export const CONSTANTS_MODULE = 'module.~constants'
 
 /** A module only GROUPS members, so the detail panel never opens one. */
 export function isModuleRef(ref: string): boolean {

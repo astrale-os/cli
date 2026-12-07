@@ -180,18 +180,26 @@ export function indexRows(scene: Scene, collapsed: ReadonlySet<string>): IndexRo
   return rows
 }
 
-/** Each group's header, then its items; the items no group holds after them. */
+/**
+ * Each group's header, then its items; the items no group holds after them. A group drawn inside
+ * another (`SceneGroup.within`) is listed as part of it.
+ */
 function grouped(
   items: readonly IndexItemRow[],
   groups: Scene['groups'],
   collapsed: ReadonlySet<string>,
 ): (IndexGroupRow | IndexItemRow)[] {
   const known = new Set(groups.map((group) => group.id))
+  const within = new Map(
+    groups.flatMap((group) => (group.within ? [[group.id, group.within]] : [])),
+  )
+  const listedIn = (item: IndexItemRow) =>
+    item.group === undefined ? undefined : (within.get(item.group) ?? item.group)
   const rows: (IndexGroupRow | IndexItemRow)[] = []
   for (const group of groups) {
     // under its heading, an item does not say the heading's name again
     const members = items
-      .filter((item) => item.group === group.id)
+      .filter((item) => listedIn(item) === group.id)
       .map(({ sublabel, ...item }) =>
         sublabel === undefined || repeatsGroup(group.label, sublabel)
           ? item

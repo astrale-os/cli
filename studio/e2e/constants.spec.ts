@@ -1,3 +1,4 @@
+import { liveOnFixture } from './live-fixture'
 import {
   expect,
   indexRow,
@@ -9,32 +10,53 @@ import {
   test,
 } from './test'
 
+const MODULE = 'module.~constants'
+const PRODUCTS = `${MODULE}/class.Product`
+
 /**
- * A Domain's constants, the Nodes it ships with its Schema, are drawn on Structure behind a
- * toggle: each a solid pill beside its Class, the Edges the Domain ships between them drawn. A
- * constant reads as data — its Class, its values, its Edges — and its Class lists it, closed at
- * rest.
+ * A Domain's constants, the Nodes it ships with its Schema, stand on Structure beside its Classes:
+ * one Constants module, a group of each Class's folded to its name and count, each an instance of
+ * its Class by a dotted line. Open, a group reads its constants a page at a time, each a solid pill
+ * that reads as data — its Class, its values, its Edges — and its Class lists it, closed at rest.
  */
-test('the constants are drawn on Structure behind a toggle, and read as data', async ({ page }) => {
+test('the constants stand in a module of their own, folded by Class, and read as data', async ({
+  page,
+}) => {
   await openSchema(page)
   const toggle = page.getByTestId('constants-control')
-  await expect(toggle).toHaveText(/Constants\s*6/)
-  await toggle.click()
+  await expect(toggle).toHaveText(/Constants\s*14/)
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('domains-control')).toBeVisible()
 
-  const platform = sceneBox(page, 'constant.platform')
-  await expect(platform).toHaveAttribute('data-datum', 'true')
-  await expect(platform).toContainText('Platform')
-  await expect(sceneBox(page, 'class.Team')).toBeVisible()
-  // Ops bot belongs to Platform, and works at the house: Edges the Domain ships
-  for (const name of ['BelongsToTeam', 'WorksAt'])
-    await expect(sceneCanvas(page).getByText(name, { exact: true })).toBeVisible()
-  // each constant hangs from its Class by a line that opens it
-  await expect(sceneLink(page, 'constant.platform')).not.toHaveCount(0)
+  const region = sceneCanvas(page).locator(`[data-region-id="${MODULE}"]`)
+  await expect(region.locator('.scene-region-label')).toHaveText('Constants')
+  const products = sceneBox(page, PRODUCTS)
+  await expect(products).toContainText('Product')
+  await expect(products).toContainText('10')
+  await expect(products.locator('[data-member]')).toHaveCount(0)
+  await expect(sceneBox(page, `${MODULE}/class.Team`)).toContainText('2')
+  // each group is an instance of its Class: a dotted line, never the dashed "is a"
+  const instance = sceneLink(page, 'class.Product').filter({ has: page.locator('[data-dotted]') })
+  await expect(instance).toHaveCount(1)
+  await expect(instance.locator('[data-dashed]')).toHaveCount(0)
   await expect(indexRow(page, 'constant.ops-bot')).toBeVisible()
 
+  // open, a group reads its constants a page at a time
+  await products.getByRole('button', { name: 'Expand Product' }).click()
+  const rows = products.locator('[data-member]')
+  await expect(rows).toHaveCount(8)
+  await expect(rows.first()).toHaveAttribute('data-datum', 'true')
+  const pager = products.locator('[data-pager]')
+  await expect(pager).toContainText('1–8 of 10')
+  await expect(pager.getByRole('button', { name: 'Previous Product page' })).toBeDisabled()
+  await pager.getByRole('button', { name: 'Next Product page' }).click()
+  await expect(pager).toContainText('9–10 of 10')
+  await expect(rows).toHaveCount(2)
+  await expect(pager.getByRole('button', { name: 'Next Product page' })).toBeDisabled()
+
   // a constant reads as data: its Class, its values, the Edges it ships
-  await platform.click()
+  await indexRow(page, 'constant.platform').click()
+  await expect(sceneBox(page, `${MODULE}/class.Team`).locator('[data-member]')).toHaveCount(2)
   const constant = page.locator('[data-inspector-constant="constant.platform"]')
   await expect(constant.locator('h2')).toHaveText('Platform')
   await expect(constant.locator('[data-title-kicker]')).toHaveText('Constant')
@@ -58,5 +80,28 @@ test('the constants are drawn on Structure behind a toggle, and read as data', a
   await expect(page.locator('[data-inspector-constant="constant.support"] h2')).toHaveText(
     'Support',
   )
-  await expect(sceneBox(page, 'constant.support')).toHaveAttribute('data-selected', 'true')
+  await expect(
+    sceneBox(page, `${MODULE}/class.Team`).locator('[data-select-id="constant.support"]'),
+  ).toHaveAttribute('data-selected', 'true')
+
+  // the button hides the module, and shows it again as it was left
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(region).toHaveCount(0)
+  await expect(products).toHaveCount(0)
+  await toggle.click()
+  await expect(region).toBeVisible()
+})
+
+test('in Live, the constants of the installed Schema stand on Structure all the same', async ({
+  page,
+  request,
+}) => {
+  await liveOnFixture(page, request, 'graph')
+  await openSchema(page)
+  await expect(page.getByTestId('constants-control')).toHaveText(/Constants\s*14/)
+  await expect(sceneBox(page, PRODUCTS)).toContainText('10')
+  await expect(
+    sceneLink(page, 'class.Product').filter({ has: page.locator('[data-dotted]') }),
+  ).toHaveCount(1)
 })

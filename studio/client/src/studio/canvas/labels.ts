@@ -24,7 +24,7 @@ import {
   OFF_PATH_LIMIT,
   placeEdgeLabel,
 } from './edge-label-layout'
-import { atRest, faintLines, nameDrawn } from './emphasis'
+import { atRest, faintLines, nameDrawn, namedOnFocus } from './emphasis'
 import { REGION_HEADER, trunkSpread } from './layout'
 import { lineShapeOf } from './line-shape'
 import {
@@ -225,7 +225,11 @@ export function closedLabels(
   const requests: EdgeLabelRequest[] = []
   const texts = new Map<string, string>()
   const tones = new Map<string, SceneTone>()
-  const rest = atRest(faintLines(scene, arrangement), scene.linkNames !== 'focus')
+  const rest = atRest(
+    faintLines(scene, arrangement),
+    scene.linkNames !== 'focus',
+    namedOnFocus(scene, arrangement),
+  )
   const shape = lineShapeOf(placement)
   for (const trunk of arrangement.trunks) {
     const laid = placement.routes.get(trunk.id)
