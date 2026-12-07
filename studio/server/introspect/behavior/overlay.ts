@@ -16,6 +16,7 @@ import type {
   InputField,
   InputUse,
   IntegrationBehavior,
+  IntegrationProvider,
   Precondition,
 } from '../../../../src/lib/behavior'
 import type {
@@ -30,6 +31,7 @@ import type {
   DefinitionPreconditionKind,
   HandlerLink,
   IntegrationLink,
+  IntegrationProviderLink,
   IntegrationReplay,
   PreconditionCondition,
   PreconditionTermName,
@@ -381,5 +383,20 @@ function integrationLink(
           })),
         }
       : {}),
+    ...(integration.provider ? { provider: providerLink(integration.provider) } : {}),
+  }
+}
+
+/**
+ * The Provider the runtime binds to an Integration, as far as the reading tells it: none from a
+ * payload before 1.1.0 or a runtime that declares none, and one without an id or a name where the
+ * reading cannot resolve its declaration.
+ */
+function providerLink(provider: IntegrationProvider): IntegrationProviderLink {
+  const at = provider.declaration
+  return {
+    ...(provider.id !== undefined ? { id: provider.id } : {}),
+    ...(provider.name !== undefined ? { name: provider.name } : {}),
+    ...(at ? { file: at.file, line: at.line } : {}),
   }
 }

@@ -258,6 +258,34 @@ test('a code a later format adds is left out, and a field of an unknown kind rea
   ])
 })
 
+test('each Integration names the Provider its runtime binds, as far as the reading tells it', () => {
+  const overlay = behaviorOverlay(
+    {
+      ...facts,
+      integrations: {
+        repository: {
+          id: 'code-repository',
+          provider: {
+            id: 'github',
+            name: 'GitHub',
+            declaration: { file: 'src/github.ts', line: 4 },
+          },
+        },
+        // bound, but to a Provider whose identity the reading cannot resolve
+        mail: { provider: {} },
+        // none declared, or facts from before the pairing
+        ledger: {},
+      },
+    },
+    { origin: ORIGIN, ir },
+  )
+  expect(overlay.integrations.map(({ key, provider }) => [key, provider])).toEqual([
+    ['ledger', undefined],
+    ['mail', {}],
+    ['repository', { id: 'github', name: 'GitHub', file: 'src/github.ts', line: 4 }],
+  ])
+})
+
 test('with the sources, each place reads as it is written', () => {
   const overlay = behaviorOverlay(facts, { origin: ORIGIN, ir, quotes: sourceQuotes(root) })
   const [close] = overlay.definitions

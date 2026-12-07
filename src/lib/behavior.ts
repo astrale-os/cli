@@ -20,6 +20,7 @@ export type {
   InputField,
   InputUse,
   IntegrationBehavior,
+  IntegrationProvider,
   Location,
   Precondition,
   PreconditionKind,

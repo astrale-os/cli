@@ -23,7 +23,8 @@ import {
  * Selecting a function opens its module: its mutations, and what each changes, light up.
  *
  * The fixture declares the source this lens reads: `actions/invoice.ts` (two handlers),
- * `mutations/invoice.ts` (their effects) and `integrations/ledger.ts` (one operation).
+ * `mutations/invoice.ts` (their effects), `integrations/ledger.ts` (one operation) and the
+ * Provider its runtime binds to it, `providers/acme-ledger.ts` (fictional).
  *
  * With `STUDIO_E2E_SHOTS` set to a folder, the Integration states are saved there, in the light
  * and the dark.
@@ -92,13 +93,10 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
   await expect(
     sceneBox(page, 'class.Payment').locator('.scene-box-tally[title="created by 1"]'),
   ).toBeVisible()
-  // an Integration reads as its contract; no Provider is declared, and the card says so
+  // an Integration reads as its contract, the Provider its runtime declares a badge
   const ledger = sceneBox(page, 'integration.ledger')
   await expect(ledger.locator('.scene-box-title')).toHaveText('Ledger')
-  await expect(ledger.locator('[data-badge="provider unknown"]')).toHaveAttribute(
-    'data-outline',
-    'true',
-  )
+  await expect(ledger.locator('[data-badge="Acme Ledger"]')).toBeVisible()
   // the Classes nothing changes are counted, not drawn
   await expect(sceneBox(page, 'class.Team')).toHaveCount(0)
   await expect(page.getByTestId('scene-folded')).toContainText('Unchanged Classes')
@@ -124,24 +122,10 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
  * page lists its operations, each with what another attempt may do and the functions that call
  * it, and keeps its id and paths for whoever asks. A call to it reads the same wherever it is
  * listed.
- *
- * The fixture's runtime declares no Provider, so the server's reading of one is stood in for.
  */
 test('an Integration reads as its contract and its declared Provider, and opens who calls it', async ({
   page,
 }) => {
-  await page.route(
-    (url) =>
-      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
-      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      const ledger = bundle.overlay.integrations.find((each) => each.key === 'ledger')
-      if (ledger) ledger.provider = { id: 'acme-ledger', name: 'Acme Ledger' }
-      await route.fulfill({ response, json: bundle })
-    },
-  )
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
@@ -163,6 +147,7 @@ test('an Integration reads as its contract and its declared Provider, and opens 
   await read.locator('[data-integration-details]').getByRole('button', { name: 'Details' }).click()
   await expect(read).toContainText('studio-demo.ledger')
   await expect(read).toContainText('acme-ledger')
+  await expect(read).toContainText('providers/acme-ledger.ts')
 
   const record = read.locator('[data-integration-operation="record"]')
   await expect(record.locator('[data-retry="unsafe"]')).toBeVisible()
@@ -173,6 +158,40 @@ test('an Integration reads as its contract and its declared Provider, and opens 
     'Ledger · record · Acme Ledger',
   )
   await shot(page, 'integration-call')
+})
+
+/*
+ * A Domain whose runtime declares no Provider, or whose facts predate the pairing, says
+ * `provider unknown` wherever the Provider would stand, and never a guess from its key or files.
+ * The fixture declares one, so the reading of a Domain built before the pairing is stood in for.
+ */
+test('an Integration no runtime declaration backs says provider unknown, never a guess', async ({
+  page,
+}) => {
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      for (const integration of bundle.overlay.integrations) delete integration.provider
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  const card = sceneBox(page, 'integration.ledger')
+  await expect(card.locator('[data-badge="provider unknown"]')).toHaveAttribute(
+    'data-outline',
+    'true',
+  )
+  await expect(indexRow(page, 'integration.ledger')).toContainText('provider unknown')
+  await indexRow(page, 'function.Invoice.settle').click()
+  const call = inspector(page).locator('[data-inspector-reaches] [data-integration-call]')
+  await expect(call).toHaveAttribute('data-integration-call', 'Ledger · record · provider unknown')
+  await shot(page, 'integration-call-provider-unknown')
 })
 
 test('selecting a function opens what it runs: its mutation and what that changes', async ({
@@ -234,9 +253,8 @@ test('selecting a function opens what it runs: its mutation and what that change
   await expect(payment).toContainText('crm.invoice.settle')
   // the call reads as the contract, the Provider quieter, the operation's retry mark last
   const call = inspector(page).locator('[data-inspector-reaches] [data-integration-call]')
-  await expect(call).toHaveAttribute('data-integration-call', 'Ledger · record · provider unknown')
+  await expect(call).toHaveAttribute('data-integration-call', 'Ledger · record · Acme Ledger')
   await expect(call.locator('[data-retry="unsafe"]')).toBeVisible()
-  await shot(page, 'integration-call-provider-unknown')
   await expect(inspector(page)).toContainText('actions/invoice.ts:6')
   // `Invoice.settle` says whose Method it is, its kicker what it runs as: neither is said again
   await expect(inspector(page).locator('[data-title-kicker]')).toHaveText(/^Method · Action$/i)
