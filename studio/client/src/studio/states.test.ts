@@ -3,16 +3,20 @@ import { describe, expect, test } from 'bun:test'
 import { unread, type UnreadReason } from './rules/catalogue'
 import { constraintsOf } from './rules/constraints'
 import {
+  BEHAVIOR_UNKNOWN,
   cantTell,
   EARLIER_SCHEMA,
   fromDomain,
   NO_IDENTITIES,
-  NOT_ON_INSTANCE,
+  instanceState,
   onePage,
   routesNotShown,
   ruleState,
   shownIn,
   type State,
+  UNKNOWN_ON_INSTANCE,
+  UNKNOWN_VIEW_CODE,
+  unknownQueries,
 } from './states'
 
 /** Every reason a rule has no sentence: the record keeps the list whole as the union grows. */
@@ -89,7 +93,11 @@ test('every other state is as short, and plain', () => {
     shownIn('behavior'),
     NO_IDENTITIES,
     EARLIER_SCHEMA,
-    NOT_ON_INSTANCE,
+    UNKNOWN_ON_INSTANCE,
+    UNKNOWN_VIEW_CODE,
+    BEHAVIOR_UNKNOWN,
+    unknownQueries('This deployment publishes no Queries.'),
+    instanceState('no-origin', 'demo', ''),
     onePage(),
     routesNotShown(2),
     cantTell(['it calls x, which wasn’t found']),

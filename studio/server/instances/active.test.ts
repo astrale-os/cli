@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import { instancesState } from './active'
+import type { RootAccess } from '../../shared/contracts/project'
+
+import { type InstanceListing, instancesState, listInstances } from './active'
 
 /** `instance list --admin-only --json` for one caller: an owned Instance, and one it only uses. */
 const managed = {
@@ -136,5 +138,64 @@ describe('Studio instance ownership', () => {
       owned: false,
       reason: 'Ownership unknown',
     })
+  })
+})
+
+describe('listing the instances', () => {
+  const MINE = 'https://mine.eu.astrale.ai/api'
+  /** A listing whose parts answer as given; it counts Admin's listings and the targets resolved. */
+  function listing(admin: Awaited<ReturnType<InstanceListing['admin']>>) {
+    const asked = { admin: 0, targets: [] as string[] }
+    const value: InstanceListing = {
+      bookmarks: async () => ({
+        active: 'work',
+        bookmarks: [
+          { name: 'work', url: 'https://mine.eu.astrale.ai/api', issuer: null, active: true },
+        ],
+      }),
+      admin: async () => {
+        asked.admin += 1
+        return admin
+      },
+      active: async () => null,
+      target: async (name) => {
+        asked.targets.push(name)
+        return { url: 'https://mine.eu.astrale.ai/api', issuer: MINE }
+      },
+      root: async (instances) =>
+        new Map<string, RootAccess>(
+          instances.flatMap(({ issuer }) =>
+            issuer === MINE ? [[issuer, { status: 'proven', identity: 'root' }] as const] : [],
+          ),
+        ),
+    }
+    return { value, asked }
+  }
+
+  test('asks Admin once, and proves a bookmark’s root through the target Live reads it at', async () => {
+    const { value, asked } = listing({ ok: true, value: managed })
+    const state = await listInstances(value)
+    expect(asked.admin).toBe(1)
+    expect(state.unlisted).toBeUndefined()
+    // Admin names the issuer of `mine` and `team`: only the bookmark that names none is resolved
+    expect(asked.targets).toEqual(['work'])
+    expect(state.instances.find((each) => each.name === 'work')?.root).toEqual({
+      status: 'proven',
+      identity: 'root',
+    })
+  })
+
+  test('when Admin does not answer, says the listing failed, and still proves the bookmarks', async () => {
+    const { value, asked } = listing({ ok: false, detail: 'timed out after 20000ms' })
+    const state = await listInstances(value)
+    expect(state.unlisted).toBe('timed out after 20000ms')
+    expect(asked.targets).toEqual(['work'])
+    expect(state.instances).toEqual([
+      expect.objectContaining({
+        name: 'work',
+        active: true,
+        root: { status: 'proven', identity: 'root' },
+      }),
+    ])
   })
 })

@@ -101,11 +101,11 @@ describe('the Views a Domain declares', () => {
     expect(view).toMatchObject({ slug: 'board', noCode: 'published', reach: { status: 'none' } })
   })
 
-  test('a Live Domain’s Views are what the instance gives: its Schema alone, yet', () => {
+  test('a Live Domain’s Views are what the instance gives: its Schema, their code unknown', () => {
     const value = domain({ board: 'The team board.' }, [])
     value.bundle.installed = { instance: 'demo', origin: DOMAIN }
     const [view] = viewsOf(value.bundle, value.anatomy)
-    expect(view).toMatchObject({ slug: 'board', noCode: 'instance', reach: { status: 'none' } })
+    expect(view).toMatchObject({ slug: 'board', noCode: 'instance', reach: { status: 'unread' } })
     expect(openBlocker(view!, [], null)).toBe('Choose an instance you own to open it.')
   })
 })

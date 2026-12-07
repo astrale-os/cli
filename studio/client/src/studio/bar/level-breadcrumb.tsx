@@ -30,6 +30,7 @@ import { FolderCrumb, HomeButton } from '../folder/crumbs'
 import { tabTitle } from '../folder/words'
 import { useProjectView } from '../project/store'
 import { domainName } from '../project/words'
+import { BehaviorUnknownChip } from './behavior-unknown'
 import { type Crowding, FOLDER_CRUMB } from './fold'
 import { PublicationCrumb } from './publication-crumb'
 
@@ -98,6 +99,7 @@ export function LevelBreadcrumb({
           {!isReadOnlyDomainId(domain.id) && (
             <>
               <DomainInstalledChip origin={domain.origin} />
+              <BehaviorUnknownChip domainId={domain.id} />
               <DomainPackageUpdates domainId={domain.id} origin={domain.origin} />
               <AnchorButton
                 domainId={domain.id}

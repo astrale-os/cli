@@ -60,7 +60,7 @@ import { classTarget, projectStructure } from '../lenses/structure'
 import { PanelShell } from '../panel-shell'
 import { arrange } from '../scene/arrange'
 import { StateChip } from '../state-chip'
-import { instanceState, NO_ACCESS, NOT_ON_INSTANCE } from '../states'
+import { instanceState, NO_ACCESS, unknownQueries } from '../states'
 import { countedScene } from './counted-scene'
 import { downloadLiveFile } from './file-download'
 import { type LiveQueries, liveQueriesOf, rootsOf, titleOf } from './queries'
@@ -609,7 +609,7 @@ function LiveGraphLevel({
       groups.push({ id: 'live.queries', label: 'Queries' })
       entries.push({
         id: 'live.queries.none',
-        label: NOT_ON_INSTANCE.label,
+        label: unknownQueries(listed.hint).label,
         title: listed.hint,
         group: 'live.queries',
         tone: 'muted',

@@ -42,7 +42,7 @@ import { definitionTarget } from '../schema/definitions'
 import { contractName } from '../schema/integrations'
 import { moduleLabel } from '../schema/modules'
 import { StateChip } from '../state-chip'
-import { EFFECTS_NOT_SHOWN, NOT_SHOWN, onePage, routesNotShown } from '../states'
+import { EFFECTS_NOT_SHOWN, NOT_SHOWN, onePage, routesNotShown, UNKNOWN_VIEW_CODE } from '../states'
 import { definitionRef } from './behavior'
 import { Untold } from './behavior-view'
 import { CodeButton, useCodeOpener, usePlainName } from './code'
@@ -266,11 +266,17 @@ function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
 }
 
 /**
- * What the View's code reaches, read from its sources; what the reading cannot tell, said. Nothing
- * where its Domain's code is not read (a Publication, an instance that gives its Schema only).
+ * What the View's code reaches, read from its sources; what the reading cannot tell, said. Unknown
+ * for an installed View, whose deployment does not publish its code; nothing for a Publication's.
  */
 function Reaches({ bundle, view }: { bundle: StudioSchemaBundle; view: ViewFacts }) {
   const reach: ViewReach | undefined = view.reach
+  if (view.noCode === 'instance' && view.served !== false)
+    return (
+      <Section label="Reaches" kind="calls" data-inspector-reach="unknown">
+        <StateChip state={UNKNOWN_VIEW_CODE} />
+      </Section>
+    )
   if (view.noCode) return null
   if (reach === undefined)
     return (
@@ -517,9 +523,18 @@ function PageName({
 
 const countPages = (read: ViewPages) => read.pages.filter((page) => !page.layout).length
 
-/** A View's pages, as its router declares them; none said for a View read as one page. */
+/**
+ * A View's pages, as its router declares them; none said for a View read as one page. Unknown for
+ * an installed View, whose deployment does not publish its code.
+ */
 function Pages({ view, domainId }: { view: ViewFacts; domainId: string }) {
   const read = pagesOf(view)
+  if (read === undefined && view.noCode === 'instance' && view.served !== false)
+    return (
+      <Section label="Pages" kind="views" data-inspector-view-pages="unknown">
+        <StateChip state={UNKNOWN_VIEW_CODE} />
+      </Section>
+    )
   if (read === undefined) return null
   if (read.router === 'none')
     return (
@@ -750,7 +765,13 @@ export function ViewsBody({
         </Empty>
       </Section>
     )
-  // without its Domain's code, nothing is known of what its Views reach
+  // without its Domain's code, nothing is known of what its Views reach: unknown where installed
+  if (noCode === 'instance' && views.some((view) => view.served !== false))
+    return (
+      <Section label="Views" kind="views" data-inspector-views-reaching="unknown">
+        <StateChip state={UNKNOWN_VIEW_CODE} />
+      </Section>
+    )
   if (noCode) return null
   if (what === undefined)
     return (

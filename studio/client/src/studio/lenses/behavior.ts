@@ -99,6 +99,7 @@ import {
   triggerTargetOf,
   triggerWords,
 } from '../schema/triggers'
+import { NO_BEHAVIOR_DETAILS } from '../states'
 import { consequencesOf } from './deletion'
 import { classIcon, classTarget, endpointRefs, lineage, originShort } from './structure'
 
@@ -966,6 +967,8 @@ function behaviorIndex(
   model: BehaviorModel,
   nodes: readonly SceneNode[],
   groups: readonly SceneGroup[],
+  /** why its Integrations are unknown: its deployment does not say them */
+  unknown?: string,
 ): NonNullable<Scene['index']> {
   const entry = (node: SceneNode, group: string | undefined): SceneEntry => ({
     id: node.id,
@@ -1002,6 +1005,20 @@ function behaviorIndex(
           ...entry(node, INTEGRATIONS_GROUP),
           sublabel: providerOf(model.integrations.get(integrationKeyOf(node.id))).name,
         })),
+      // unknown, never none, where an installed Domain's deployment does not say them
+      ...(unknown === undefined
+        ? []
+        : [
+            {
+              id: `${INTEGRATIONS_GROUP}.unknown`,
+              label: 'Unknown',
+              title: unknown,
+              group: INTEGRATIONS_GROUP,
+              tone: 'muted' as const,
+              icon: { glyph: 'integration' as const },
+              quiet: true as const,
+            },
+          ]),
       ...mutations.map((mutation) => {
         const verbs = [...new Set(mutation.changes.map((change) => VERB_WORDS[change.verb]))]
         return {
@@ -1551,7 +1568,12 @@ export function projectBehavior(
     trunkLabel: 'labels',
     lines: 'ribbons',
     bands: BANDS,
-    index: behaviorIndex(model, nodes, groups),
+    index: behaviorIndex(
+      model,
+      nodes,
+      groups,
+      noBehaviorOf(bundle) === 'instance' ? NO_BEHAVIOR_DETAILS : undefined,
+    ),
     ...(nodes.length === 0
       ? { empty: 'The Schema declares no function: nothing here runs or changes the graph.' }
       : {}),

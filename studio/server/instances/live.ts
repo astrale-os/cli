@@ -95,6 +95,14 @@ const targets = createFactCache<{ url: string; issuer: string }>(
   },
 )
 
+/**
+ * The address and issuer Live reads `instance` at, as the CLI resolves them: what the listing of
+ * the instances proves a root against when the CLI listed no issuer for it.
+ */
+export function instanceTargetOf(instance: string): Promise<{ url: string; issuer: string }> {
+  return targets.read(instance)
+}
+
 /** Whether the user holds `instance`'s root, proven against its published keys within a minute. */
 async function rootOf(instance: string): Promise<RootAccess> {
   return currentRootOf(await targets.read(instance))

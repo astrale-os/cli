@@ -21,9 +21,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { ErrorBanner } from '@/components/error-banner'
+import { deployedLabel } from '@/components/instance-domains'
 import { api, qk } from '@/lib/api'
 import { bundleQueryOptions, projectQueryOptions } from '@/lib/domain-queries'
-import { useDomainSource, useSchemaDomains } from '@/lib/hooks'
+import { useDomainSource, useInstanceDomains, useSchemaDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { toggled } from '@/lib/set'
 import { useUI } from '@/lib/store'
@@ -205,6 +206,15 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     select: versionsOf,
     enabled: composes,
   })
+  // in Live, a Domain's version is what the instance runs, never its local package's
+  const { data: listed } = useInstanceDomains(source.kind === 'live' ? source.instance : undefined)
+  const deployed = useMemo(
+    () =>
+      source.kind === 'live'
+        ? new Map((listed?.ok ? listed.domains : []).map((one) => [one.origin, deployedLabel(one)]))
+        : undefined,
+    [listed, source.kind],
+  )
   const readOrigins = useMemo(
     () => new Set(whole.bundles.map((each) => each.ir!.domain)),
     [whole.bundles],
@@ -230,7 +240,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const composition = useMemo<StructureComposition>(() => {
     if (!bundle?.ir) return NO_COMPOSITION
     const named = (origin: string, id: string) => {
-      const version = versions?.[id]
+      const version = deployed ? deployed.get(origin) : versions?.[id]
       return { label: domainName(origin), ...(version ? { version } : {}) }
     }
     // every lens frames the open Domain by its name and version; only one that composes draws others
@@ -244,7 +254,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
       })),
       home,
     }
-  }, [bundle, composes, domainId, drawnShares, versions, whole.bundles])
+  }, [bundle, composes, deployed, domainId, drawnShares, versions, whole.bundles])
 
   // The folds the reader opened are laid out open, at rest and under a focus alike.
   const atRest = useMemo(() => {

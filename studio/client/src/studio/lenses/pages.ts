@@ -319,26 +319,37 @@ function viewNode(
           ]
         : []),
       ...servedBadges(view.served),
-      ...(view.noCode
-        ? []
-        : reach === undefined || reach.status === 'unread'
-          ? [
-              {
-                label: 'code not shown',
-                tone: 'warning' as const,
-                title: reach?.reason ?? 'Studio can’t show this View’s code yet.',
-              },
-            ]
-          : reach.status === 'none'
+      // an installed View's code is not published: its pages are unknown, never none, unless its
+      // release serves no code for it
+      ...(view.noCode === 'instance' && view.served !== false
+        ? [
+            {
+              label: 'pages unknown',
+              tone: 'muted' as const,
+              outline: true,
+              ...(reach?.status === 'unread' ? { title: reach.reason } : {}),
+            },
+          ]
+        : view.noCode
+          ? []
+          : reach === undefined || reach.status === 'unread'
             ? [
                 {
-                  label: 'no code found',
-                  tone: 'muted' as const,
-                  outline: true,
-                  title: reach.reason,
+                  label: 'code not shown',
+                  tone: 'warning' as const,
+                  title: reach?.reason ?? 'Studio can’t show this View’s code yet.',
                 },
               ]
-            : []),
+            : reach.status === 'none'
+              ? [
+                  {
+                    label: 'no code found',
+                    tone: 'muted' as const,
+                    outline: true,
+                    title: reach.reason,
+                  },
+                ]
+              : []),
       ...untoldBadge(
         gaps.length,
         'route',

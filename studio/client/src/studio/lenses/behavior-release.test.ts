@@ -123,3 +123,40 @@ describe('what a release binds, in the Inspector', () => {
     expect(host?.kind === 'class' && 'scopes' in host).toBe(false)
   })
 })
+
+describe('an installed Domain whose deployment says nothing of what its functions do', () => {
+  const installed = (facts?: 'read' | 'none') => {
+    const bundle = publishedBehaviorBundle()
+    bundle.domainId = 'local'
+    bundle.installed = { instance: 'demo', origin: 'local.example.dev' }
+    if (facts) bundle.facts = facts
+    return bundle
+  }
+  const unknown = (bundle: StudioSchemaBundle) =>
+    projectBehavior(bundle, {}).index?.entries.filter((entry) => entry.id.endsWith('.unknown'))
+
+  test('lists its Integrations as unknown, why on hover; never as none', () => {
+    expect(unknown(installed('none'))).toEqual([
+      expect.objectContaining({
+        label: 'Unknown',
+        group: 'index.integrations',
+        quiet: true,
+        title:
+          'This deployment publishes no behavior details: redeploy with a recent SDK to see them.',
+      }),
+    ])
+    expect(unknown(installed('read'))).toEqual([])
+    // a Publication's code is not published: nothing is said
+    expect(unknown(publishedBehaviorBundle())).toEqual([])
+  })
+
+  test('says what its functions write is unknown, never that they write nothing', () => {
+    const bundle = installed('none')
+    const page = behaviorOf(bundle, targetOf(bundle, 'function.Host.retire'))
+    expect(page).toMatchObject({ kind: 'function', noCode: 'instance' })
+    expect(behaviorOf(bundle, targetOf(bundle, 'class.Host'))).toMatchObject({
+      kind: 'class',
+      noCode: 'instance',
+    })
+  })
+})

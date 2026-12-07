@@ -123,16 +123,40 @@ test('an installed Domain reads as the Schema the instance serves, never the cod
   expect(await source.anatomy(target)).toMatchObject({ views: [] })
 })
 
-test('a Domain the instance does not run says so, and reads nothing more', async () => {
-  const { source, target, asked } = setup({ installed: { ok: true, value: [] } })
-  expect(await source.bundle(target)).toMatchObject({
+test('a Domain the instance does not list is asked for by origin: only its answer says not installed', async () => {
+  const notFound = setup({
+    installed: { ok: true, value: [] },
+    served: { ok: false, reason: 'refused', message: 'Domain tasks.example not found' },
+  })
+  expect(await notFound.source.bundle(notFound.target)).toMatchObject({
     schemaMode: 'unavailable',
     ir: null,
-    error: { kind: 'instance', reason: 'not-installed' },
+    error: {
+      kind: 'instance',
+      reason: 'not-installed',
+      message: `${ORIGIN} is not installed on demo.`,
+    },
     installed: { instance: 'demo', origin: ORIGIN },
     facts: 'none',
   })
-  expect(asked.schema).toEqual([])
+  expect(notFound.asked.schema).toEqual([ORIGIN])
+  // installed from a local build, which the Kernel does not list: read all the same
+  const unlisted = setup({ installed: { ok: true, value: [] } })
+  expect(await unlisted.source.bundle(unlisted.target)).toMatchObject({
+    schemaMode: 'canonical-admitted',
+    installed: { instance: 'demo', origin: ORIGIN, revision: INSTALLED },
+  })
+})
+
+test('a Domain whose origin Studio cannot read is unknown on the instance, never not installed', async () => {
+  const { source, target, asked } = setup()
+  const { origin: _origin, ...rest } = target.handle
+  const handle = { ...rest, root: '/nowhere', schemaIndex: '/nowhere/schema/index.ts' }
+  expect(await source.bundle({ kind: 'workspace', handle })).toMatchObject({
+    schemaMode: 'unavailable',
+    error: { kind: 'instance', reason: 'no-origin' },
+  })
+  expect(asked).toEqual({ installed: 0, schema: [] })
 })
 
 test('an instance that refuses the Studio is said to, by its own words', async () => {

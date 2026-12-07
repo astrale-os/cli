@@ -40,7 +40,7 @@ import type { ClassLink } from './structure'
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { routeWords } from '../lenses/behavior'
 import { StateChip } from '../state-chip'
-import { cantTell, ONLY_IN_USE } from '../states'
+import { cantTell, ONLY_IN_USE, UNKNOWN_ON_INSTANCE } from '../states'
 import { authoritiesOf } from './authority'
 import { arrangeWrites, saidByFields, writesByClass } from './behavior'
 import { type CallRow, callRowsOf } from './calls'
@@ -229,7 +229,16 @@ export function ClassBehaviorView({
           <p className="text-body font-medium">{behavior.scopes.join(' · ')}</p>
         </Section>
       )}
-      {/* without its Domain's code, what writes it is not known: nothing is said */}
+      {/* what writes it is unknown where its deployment does not say; a Publication's says nothing */}
+      {behavior.noCode === 'instance' && (
+        <Section
+          label={behavior.relationship ? 'What makes and removes it' : 'What writes it'}
+          kind="writes"
+          data-inspector-changes="unknown"
+        >
+          <StateChip state={UNKNOWN_ON_INSTANCE} />
+        </Section>
+      )}
       {!behavior.noCode && (
         <Section
           label={behavior.relationship ? 'What makes and removes it' : 'What writes it'}
@@ -273,10 +282,16 @@ export function ClassBehaviorView({
           <CallableList items={behavior.functions} domainId={domainId} />
         </Section>
       )}
-      {behavior.readers.length > 0 && (
+      {behavior.readers.length > 0 ? (
         <Section label="Read without changing it" kind="reads" count={behavior.readers.length}>
           <CallableList items={behavior.readers} domainId={domainId} />
         </Section>
+      ) : (
+        behavior.noCode === 'instance' && (
+          <Section label="Read without changing it" kind="reads" data-inspector-readers="unknown">
+            <StateChip state={UNKNOWN_ON_INSTANCE} />
+          </Section>
+        )
       )}
       {(behavior.unreached.length > 0 || behavior.untold.length > 0) && (
         <Section label="Can’t tell" kind="untold" data-inspector-untold="">
@@ -722,7 +737,12 @@ export function FunctionBehaviorView({
           <ValueLine value={behavior.output} domainId={domainId} />
         )}
       </Section>
-      {/* without its Domain's code, what it writes is not known: nothing is said */}
+      {/* what it writes is unknown where its deployment does not say; a Publication's says nothing */}
+      {behavior.foreign === undefined && behavior.noCode === 'instance' && (
+        <Section label="Writes" kind="writes" data-inspector-function-changes="unknown">
+          <StateChip state={UNKNOWN_ON_INSTANCE} />
+        </Section>
+      )}
       {behavior.foreign === undefined && !behavior.noCode && (
         <Section
           label="Writes"
@@ -751,7 +771,7 @@ export function FunctionBehaviorView({
           domainId={domainId}
         />
       )}
-      {behavior.reads.length > 0 && (
+      {behavior.reads.length > 0 ? (
         <Section
           label="Reads"
           kind="reads"
@@ -774,6 +794,13 @@ export function FunctionBehaviorView({
           </div>
           <Gaps steps={behavior.reads} />
         </Section>
+      ) : (
+        behavior.foreign === undefined &&
+        behavior.noCode === 'instance' && (
+          <Section label="Reads" kind="reads" data-inspector-function-reads="unknown">
+            <StateChip state={UNKNOWN_ON_INSTANCE} />
+          </Section>
+        )
       )}
       <CallsSection behavior={behavior} domainId={domainId} />
       {behavior.untold.length > 0 && <Untold gaps={behavior.untold} />}
@@ -783,6 +810,13 @@ export function FunctionBehaviorView({
 
 function CallsSection({ behavior, domainId }: { behavior: FunctionBehavior; domainId: string }) {
   const rows = useMemo(() => callRowsOf(behavior), [behavior])
+  // what it calls is unknown where its deployment does not say, never nothing
+  if (rows.length === 0 && behavior.foreign === undefined && behavior.noCode === 'instance')
+    return (
+      <Section label="Calls" kind="calls" data-inspector-calls="unknown">
+        <StateChip state={UNKNOWN_ON_INSTANCE} />
+      </Section>
+    )
   if (rows.length === 0 && behavior.calledBy.length === 0) return null
   return (
     <Section label="Calls" kind="calls" count={rows.length || undefined} data-inspector-calls="">

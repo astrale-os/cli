@@ -216,6 +216,10 @@ export async function liveOnFixture(
       json: { ok: true, domains: [{ origin: ORIGIN, name: 'local' }] },
     }),
   )
+  // what the fixture instance runs depends on nothing it runs
+  await page.route('**/api/live/domains', (route) =>
+    route.fulfill({ json: { ok: true, domains: [{ origin: ORIGIN, dependencies: [] }] } }),
+  )
   await page.route(
     (url) => url.pathname.startsWith('/api/domain/') && url.searchParams.has('live'),
     (route) => {

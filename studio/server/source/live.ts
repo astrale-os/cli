@@ -111,13 +111,12 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
     if (target.kind === 'kernel') return { origin: KERNEL_ORIGIN }
     const origin = originOf(target)
     if (origin === undefined)
-      return { failure: 'not-installed', message: 'The Domain declares no origin.' }
+      return { failure: 'no-origin', message: 'Studio can’t read the origin this Domain declares.' }
     const answer = await installedNow(fresh)
     if (!answer.ok) return { failure: answer.reason, message: answer.message, origin }
-    const listed = answer.value.find((entry) => entry.origin === origin)
-    return listed
-      ? { origin, listed }
-      : { failure: 'not-installed', message: `${origin} is not installed on ${instance}.`, origin }
+    // the Kernel lists only what a deployment pins: one it does not list is asked for by origin,
+    // and only that answer says whether it is installed
+    return { origin, listed: answer.value.find((entry) => entry.origin === origin) }
   }
 
   /** The origin that names a target's Domain on the instance. */
@@ -176,7 +175,9 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
     const served = await reads.schema(reader, origin)
     if (!served.ok) {
       const reason = /not found/i.test(served.message) ? 'not-installed' : served.reason
-      return failed(target, reason, served.message, origin)
+      const message =
+        reason === 'not-installed' ? `${origin} is not installed on ${instance}.` : served.message
+      return failed(target, reason, message, origin)
     }
     const { revision, document } = served.value
     if (!isSchemaRevision(revision))

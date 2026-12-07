@@ -2,7 +2,7 @@
  * The Queries Live lists for a Domain on one instance. A Query runs as the Domain's code, and the
  * instance runs the code it was deployed with: Live lists the Queries the instance gives, with
  * the Schema extension, else the Project's, only while the instance runs the very Schema the
- * Project's code declares. Otherwise it lists none, and says why. The server holds the same line
+ * Project's code declares. Otherwise what runs there is unknown, and it says why. The server holds the same line
  * when a Query is asked to run. Each is listed by its title, under the Class it starts from.
  */
 import type { DefinitionLink, IrClass, StudioSchemaBundle } from '@shared/contracts/schema'
@@ -15,6 +15,8 @@ export type LiveQueries =
   | { readonly queries: readonly DefinitionLink[] }
   /** none listed: the hint says why, on hover */
   | { readonly queries: readonly []; readonly hint: string }
+
+const NO_QUERIES = 'This deployment publishes no Queries'
 
 const queriesIn = (bundle: StudioSchemaBundle) =>
   bundle.overlay.definitions.filter((definition) => definition.kind === 'query')
@@ -29,10 +31,14 @@ export function liveQueriesOf(
   if (installed.revision === undefined)
     return { queries: [], hint: live.error?.message ?? 'The instance names no version.' }
   if (draft === undefined) return { queries: [], hint: 'Reading this Project’s code.' }
+  // the deployment lists none, and the code can't stand in for it: what runs there is unknown
   if (draft.schemaRevision === undefined)
-    return { queries: [], hint: 'This Project’s code has no Schema to compare.' }
+    return { queries: [], hint: `${NO_QUERIES}, and this Project’s code can’t be compared.` }
   if (draft.schemaRevision !== installed.revision)
-    return { queries: [], hint: `${installed.instance} runs another version of this Domain.` }
+    return {
+      queries: [],
+      hint: `${NO_QUERIES}, and ${installed.instance} runs another version than this code.`,
+    }
   return { queries: queriesIn(draft) }
 }
 

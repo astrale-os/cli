@@ -306,11 +306,26 @@ function InstanceChoices({
         <Skeleton className="h-4 w-36" />
       </div>
     )
+  // a listing that failed says so, and is asked again: what it left out is not known to be absent
+  const unlisted = data.unlisted !== undefined && (
+    <p
+      className="px-2 py-1.5 text-body text-muted-foreground"
+      title={data.unlisted}
+      data-instances-unlisted=""
+    >
+      Couldn’t list the instances.{' '}
+      <button type="button" className="underline" onClick={() => void refetch()}>
+        Try again
+      </button>
+    </p>
+  )
   if (data.instances.length === 0)
     return (
-      <p className="px-2 py-1.5 text-body text-muted-foreground">
-        No instance yet. Add one with <span className="font-mono">astrale instance</span>.
-      </p>
+      unlisted || (
+        <p className="px-2 py-1.5 text-body text-muted-foreground">
+          No instance yet. Add one with <span className="font-mono">astrale instance</span>.
+        </p>
+      )
     )
   // where an instance runs is said only where it tells two apart
   const regions = new Set(data.instances.map((instance) => regionOf(instance.url)))
@@ -319,9 +334,22 @@ function InstanceChoices({
   const locked = data.instances.filter((instance) => !rooted(instance))
   return (
     <div className="max-h-80 overflow-y-auto" role="group" aria-label="Instances">
-      {open.length === 0 && (
-        <p className="px-2 py-1.5 text-body text-muted-foreground">No instance you hold root on.</p>
-      )}
+      {unlisted}
+      {open.length === 0 &&
+        !unlisted &&
+        // none is said rooted only where every root was checked; else it is asked again
+        (locked.every((instance) => instance.root?.status === 'none') ? (
+          <p className="px-2 py-1.5 text-body text-muted-foreground" data-instances-rootless="">
+            You hold root on none of them.
+          </p>
+        ) : (
+          <p className="px-2 py-1.5 text-body text-muted-foreground" data-instances-unchecked="">
+            Root not checked on every instance yet.{' '}
+            <button type="button" className="underline" onClick={() => void refetch()}>
+              Check again
+            </button>
+          </p>
+        ))}
       {open.map((instance) => (
         <MenuChoice
           key={instance.name}

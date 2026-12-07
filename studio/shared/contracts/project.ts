@@ -45,6 +45,11 @@ export type RootAccess =
 export interface InstancesState {
   active: string | null
   instances: InstanceInfo[]
+  /**
+   * Why the instances could not all be listed, when Admin's listing failed or timed out: those
+   * listed are the bookmarks alone, and an instance left out is not known not to be there.
+   */
+  unlisted?: string
 }
 
 /** One Domain installed on an instance, as `astrale domain list -i <instance> --json` names it. */
@@ -66,8 +71,30 @@ export interface InstanceDomain {
 export interface InstanceDomains {
   ok: boolean
   domains: InstanceDomain[]
+  /**
+   * The listing may leave Domains out (the Kernel lists only what a deployment pins): one it does
+   * not name may still run there, so it is not listed, never not installed.
+   */
+  partial?: boolean
   error?: string
 }
+
+/**
+ * What Live's Overview draws of one Domain an instance runs, read from the Schema it runs there,
+ * never from the Project's code.
+ */
+export interface InstanceMapDomain {
+  origin: string
+  /** the Domains its Schema depends on, under their aliases; unknown where its Schema was not read */
+  dependencies?: { alias: string; origin: string }[]
+  /** its icon as SVG: its Schema's, else the logo its release carries */
+  icon?: string
+}
+
+/** The Domains an instance runs and what each depends on, or why they could not be read. */
+export type InstanceMap =
+  | { ok: true; domains: InstanceMapDomain[] }
+  | { ok: false; domains: []; error: string }
 
 export type ThreadRole = 'user' | 'author'
 export type ThreadEntryType = 'text' | 'choice'
@@ -165,7 +192,13 @@ export interface DomainCatalogEntry {
 
 export interface DomainSummary {
   id: string
+  /** the origin its code declares; its directory's name until that is read (`originUnknown`) */
   origin: string
+  /**
+   * Studio could not read the origin its code declares: `origin` is its directory's name, and
+   * whether an instance runs it is unknown, never not installed.
+   */
+  originUnknown?: true
   path: string
   schemaDir: string
   /**

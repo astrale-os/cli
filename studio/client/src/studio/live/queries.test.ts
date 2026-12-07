@@ -49,7 +49,7 @@ test('the Project’s Queries are listed while the instance runs the Schema they
 test('none is listed from the code once the instance runs another version, and it says why', () => {
   expect(liveQueriesOf(installed(OTHER), draft)).toEqual({
     queries: [],
-    hint: 'demo runs another version of this Domain.',
+    hint: 'This deployment publishes no Queries, and demo runs another version than this code.',
   })
   expect(liveQueriesOf(installed(undefined), draft).queries).toEqual([])
   expect(liveQueriesOf(installed(REVISION), undefined).queries).toEqual([])

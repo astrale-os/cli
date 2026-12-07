@@ -333,7 +333,14 @@ describe('Views the reading has no pages of', () => {
   test('a Live Domain’s View says what the release the instance recorded serves', () => {
     const value = domain({ booking: undefined })
     value.bundle.installed = { instance: 'demo', origin: DOMAIN }
-    expect(project(value).nodes[0]!.badges ?? []).toEqual([])
+    expect(project(value).nodes[0]!.badges).toEqual([
+      {
+        label: 'pages unknown',
+        tone: 'muted',
+        outline: true,
+        title: 'This deployment doesn’t publish its Views’ code.',
+      },
+    ])
     value.bundle.release = { implemented: [], views: [], scopes: [] }
     expect(project(value).nodes[0]!.badges?.map((badge) => badge.label)).toEqual(['declared only'])
   })

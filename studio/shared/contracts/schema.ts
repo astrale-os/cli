@@ -618,7 +618,9 @@ export type ReadFailure =
 /**
  * Why Live has no Schema of a Domain from its instance:
  *
- * - `not-installed`: the instance holds no Domain of that origin.
+ * - `not-installed`: the instance holds no Domain of that origin, by its own answer for that origin.
+ * - `no-origin`: Studio cannot read the origin the Domain's code declares, so it cannot tell
+ *   which Domain of the instance it is: whether it is installed is unknown.
  * - `refused`: the user holds no proven root on the instance, or the instance refused the read.
  * - `denied`: the identity Live views the instance as may not read it (ACCESS_DENIED).
  * - `unreachable`: the instance did not answer.
@@ -626,6 +628,7 @@ export type ReadFailure =
  */
 export type InstanceReadReason =
   | 'not-installed'
+  | 'no-origin'
   | 'refused'
   | 'denied'
   | 'unreachable'

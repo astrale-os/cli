@@ -261,34 +261,66 @@ export function resolveSchemaEntry(root: string, domainFile: string): string | n
 
 /**
  * The origin a Domain's Schema declares (`defineSchema('<origin>', …)`), read without importing
- * it: in the Schema module, else in the modules it re-exports, one level down. Only a literal,
- * directly or through a local `const`, and only one: anything else is no answer. It names a
- * Domain its dependencies keep from being read, which has no other name than its id.
+ * it, so without the SDK its dependencies hold: in the Schema module, else in the modules it
+ * re-exports, one level down. Only a literal, directly, through a local `const`, or through a
+ * `const` the Domain's own module exports (`import { ORIGIN } from './origin.js'`), and only one:
+ * anything else is no answer. It names a Domain its dependencies keep from being read, which has
+ * no other name than its id.
  */
 export function declaredOrigin(handle: Pick<DomainHandle, 'root' | 'schemaIndex'>): string | null {
   const root = resolve(handle.root)
   const entry = addSourceFile(handle.schemaIndex)
   if (entry === null) return null
-  const origins = new Set(originsIn(entry))
+  const origins = new Set(originsIn(root, entry))
   if (origins.size === 0)
     for (const declaration of entry.getExportDeclarations()) {
       const specifier = declaration.getModuleSpecifierValue()
       const file = specifier ? resolveAuthoredModule(root, entry, specifier) : null
       const source = file ? addSourceFile(file) : null
-      if (source) for (const origin of originsIn(source)) origins.add(origin)
+      if (source) for (const origin of originsIn(root, source)) origins.add(origin)
     }
   const [only, ...rest] = origins
   return only !== undefined && rest.length === 0 ? only : null
 }
 
-function originsIn(source: SourceFile): string[] {
+function originsIn(root: string, source: SourceFile): string[] {
   return source.getDescendantsOfKind(SyntaxKind.CallExpression).flatMap((call) => {
     if (!isSdkCall(call, source, 'defineSchema', SCHEMA_MODULES)) return []
-    const origin = resolveLocalValue(call.getArguments()[0], source)
+    const origin = resolveAuthoredValue(root, call.getArguments()[0], source)
     return origin && (Node.isStringLiteral(origin) || Node.isNoSubstitutionTemplateLiteral(origin))
       ? [origin.getLiteralValue()]
       : []
   })
+}
+
+/** How many imports a value is followed through, across the Domain's own modules. */
+const AUTHORED_HOPS = 3
+
+/**
+ * A value as `resolveLocalValue` reads it, followed through a named import of the Domain's own
+ * modules (relative, or its `#` imports) to the `const` exported there: never into a package.
+ */
+function resolveAuthoredValue(
+  root: string,
+  node: Node | undefined,
+  source: SourceFile,
+  hops = AUTHORED_HOPS,
+): Node | null {
+  const value = resolveLocalValue(node, source)
+  if (value === null || !Node.isIdentifier(value) || hops === 0) return value
+  const local = value.getText()
+  for (const declaration of source.getImportDeclarations()) {
+    const named = declaration
+      .getNamedImports()
+      .find((each) => (each.getAliasNode()?.getText() ?? each.getName()) === local)
+    if (named === undefined) continue
+    const file = resolveAuthoredModule(root, source, declaration.getModuleSpecifierValue())
+    const module = file ? addSourceFile(file) : null
+    const exported = module?.getVariableDeclaration(named.getName())
+    if (!module || !exported?.isExported()) return value
+    return resolveAuthoredValue(root, exported.getNameNode(), module, hops - 1)
+  }
+  return value
 }
 
 export function isDomainDir(root: string): boolean {

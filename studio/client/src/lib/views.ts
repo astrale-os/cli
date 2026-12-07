@@ -25,10 +25,13 @@ export interface ViewModel extends ViewInfo {
   drift: ViewDrift
 }
 
-/** What a View reaches as far as a bundle without code says: nothing it can tell. */
+/**
+ * What a View reaches as far as a bundle without code says: nothing for a Publication, whose source
+ * is not published; unknown for an installed one, whose deployment does not publish it.
+ */
 const SCHEMA_ONLY_REACH: Record<NoCode, ViewReach> = {
   published: { status: 'none', reason: 'Source not published.' },
-  instance: { status: 'none', reason: 'Not on the instance yet.' },
+  instance: { status: 'unread', reason: 'This deployment doesn’t publish its Views’ code.' },
 }
 const UNSENT_REACH: ViewReach = {
   status: 'unread',

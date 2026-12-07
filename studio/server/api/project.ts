@@ -14,7 +14,7 @@ import { introspectionStatus, invalidate, rebuildAndAnnounce } from '../introspe
 import { invalidateKernel } from '../introspect/kernel'
 import { asString } from '../json'
 import { operandProblem } from '../process'
-import { forgetSource } from '../source'
+import { forgetSource, liveInstanceMap } from '../source'
 import { readProjectUiState, updateProjectUiState } from '../state/project-ui'
 import { storedSettings, updateStudioSettings } from '../state/settings'
 import { buildCatalog } from '../workspace/catalog'
@@ -54,6 +54,7 @@ export async function handleProjectRoute(
     const domains = allDomains().map((handle) => ({
       id: handle.id,
       origin: handle.origin || handle.id,
+      ...(handle.origin ? {} : { originUnknown: true as const }),
       path: handle.root,
       schemaDir: handle.schemaDirName,
       dependencies: dependencyState(handle.root),
@@ -254,6 +255,13 @@ export async function handleProjectRoute(
     const calls = liveCallsOf(body.calls)
     if ('problem' in calls) return badRequest(calls.problem)
     return json(await liveRead(reader, calls, req.signal))
+  }
+  // what Live's Overview draws: what each installed Domain depends on and its icon, as it runs
+  if (path === '/api/live/domains' && req.method === 'POST') {
+    const body = await readJsonRecord(req)
+    const reader = liveReaderOf(body.instance, body.as)
+    if ('problem' in reader) return badRequest(reader.problem)
+    return json(await liveInstanceMap(reader))
   }
   // the bytes of a file a Node holds, read as the reader: to be saved, never shown
   if (path === '/api/live/file' && req.method === 'POST')
