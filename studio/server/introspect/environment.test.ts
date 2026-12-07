@@ -83,6 +83,13 @@ export const ledgerEnvironment = {
 
 test('a Runtime that types its environment with an interface only declares none', () => {
   expect(read({ 'runtime.ts': runtimeWith('functions: [],') })).toEqual({ status: 'undeclared' })
+  // a method beside it hides nothing: only the environment must be read
+  expect(read({ 'runtime.ts': runtimeWith('initialize(ctx) { return ctx },') })).toEqual({
+    status: 'undeclared',
+  })
+  expect(
+    read({ 'runtime.ts': runtimeWith('initialize() {},\n  environment: { REGION: variable() },') }),
+  ).toEqual({ status: 'declared', names: [{ name: 'REGION', kind: 'variable', required: true }] })
 })
 
 test('what the reading cannot tell is unknown, never guessed', () => {

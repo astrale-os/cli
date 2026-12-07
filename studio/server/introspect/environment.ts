@@ -138,11 +138,12 @@ function propertiesOf(
     }
     const key = propertyKey(property)
     if (key === undefined) return { unknown: `Studio can’t read ${property.getText()}.` }
+    // a method (`initialize() {…}`) is its own value: no name it declares, no doubt on the others
     const value = Node.isPropertyAssignment(property)
       ? property.getInitializer()
       : Node.isShorthandPropertyAssignment(property)
         ? property.getNameNode()
-        : undefined
+        : property
     if (value === undefined) return { unknown: `Studio can’t read the value of ${key}.` }
     properties.set(key, value)
   }
