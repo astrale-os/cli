@@ -52,7 +52,7 @@ export function createOpenMeteo(configuration: Configuration) {
   identity it is deprecated.
 - The Runtime names the declared Provider of each Integration in `providers`
   (`ROOT-PROVIDERS`, `development.md`), and `initialize` implements exactly those. Studio and the
-  behavior facts read the pairing without running the Domain. An Integration whose Runtime
+  behavior data read the pairing without running the Domain. An Integration whose Runtime
   declares none reads `provider unknown`.
 - Construct Providers only inside Runtime `initialize(environment)`. Admit the configuration once,
   keep only the values needed, and expose Integration clients, never the raw environment or
