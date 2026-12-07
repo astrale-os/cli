@@ -7,6 +7,8 @@ import type { ReleaseRoute } from '@shared/contracts/release'
  * the reading cannot follow is said, never left out.
  */
 import type {
+  CallAuthority,
+  CallSite,
   DefinitionEffect,
   DefinitionLink,
   DefinitionPrecondition,
@@ -57,6 +59,7 @@ import {
   retryTitle,
 } from '../schema/integrations'
 import { triggerTargetOf, triggerWords } from '../schema/triggers'
+import { authoritiesOf } from './authority'
 import {
   acceptsOf,
   type ClassLink,
@@ -144,6 +147,8 @@ export interface ChangeBy {
    * the Node has, and those the reading cannot tell it deletes first
    */
   readonly blocked?: readonly DeletionMeets[]
+  /** whose rights its mutations write with, each once; absent where its facts place no call */
+  readonly authority?: readonly CallAuthority[]
 }
 
 /** What becomes of a deleted Node's links of some relationships, as the Kernel's lifetimes say. */
@@ -468,6 +473,11 @@ export interface FunctionBehavior {
   readonly calls: readonly CallableLink[]
   readonly calledBy: readonly CallableLink[]
   readonly untold: readonly SourceGap[]
+  /**
+   * where its handler makes each call, with whose rights; absent where its facts place no call
+   * (they predate placing them): whose rights it acts with is then not said
+   */
+  readonly sites?: readonly CallSite[]
   readonly source?: { readonly file: string; readonly line?: number }
 }
 
@@ -857,11 +867,17 @@ interface Move {
 }
 
 function changeBy(index: Index, key: string, entry: Changing): ChangeBy {
+  const definitions = [...entry.definitions.values()]
+    .filter((each) => each.sure || !entry.sure)
+    .map((each) => each.ref)
+  const authority = authoritiesOf(
+    index.links.get(key)?.sites,
+    'mutation',
+    definitions.flatMap((each) => (each.kind === 'mutation' ? [each.id] : [])),
+  )
   return {
     fn: index.callable(key),
-    definitions: [...entry.definitions.values()]
-      .filter((each) => each.sure || !entry.sure)
-      .map((each) => each.ref),
+    definitions,
     relationships: [...entry.relationships.values()]
       .filter((each) => each.sure || !entry.sure)
       .map((each) => each.link),
@@ -874,6 +890,7 @@ function changeBy(index: Index, key: string, entry: Changing): ChangeBy {
             return relationships ? [{ outcome, relationships: [...relationships.values()] }] : []
           }),
         }),
+    ...(authority === undefined ? {} : { authority }),
   }
 }
 
@@ -1102,6 +1119,7 @@ function functionBehavior(
       ),
     calledBy: (index.callers.get(target.key) ?? []).map((key) => index.callable(key)),
     untold: [...(link?.integrationGaps ?? []), ...steps.flatMap((step) => step.gaps)],
+    ...(link?.sites === undefined ? {} : { sites: link.sites }),
     ...(file === undefined ? {} : { source: { file, ...(line === undefined ? {} : { line }) } }),
   }
 }
