@@ -26,7 +26,7 @@
     "@agentclientprotocol/sdk": "2.1.0",
     "@astrale-os/sdk": "0.6.0-beta.82",
     "@astrale-os/shell": "0.7.0-beta.29",
-    "@astrale-os/ui": "1.0.0-beta.51",
+    "@astrale-os/ui": "1.0.0-beta.55",
     "@astrale-os/visual": "file:vendor/astrale-os-visual-0.1.0.tgz",
     "@radix-ui/react-collapsible": "^1.1.0",
     "@radix-ui/react-dialog": "^1.1.6",
