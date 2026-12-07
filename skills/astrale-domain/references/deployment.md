@@ -123,7 +123,8 @@ astrale-domain publish production    # deploys, verifies, then creates the versi
 
 1. Before any effect, refuses an Environment that does not deploy immutable deployments, a dirty
    tree, or no git commit (`--allow-dirty` marks the Publication dirty); warns when no remote branch
-   holds the commit.
+   holds the commit. Refuses an Environment that does not set what the Runtime's environment
+   requires, as `deploy` does (Secrets of a deployment).
 2. Reads the version and the registry. Same version, same release: success without effect. Same
    version, other release: refused (a published version never changes). An unregistered origin is
    claimed: Admin gives it to its first claimer, who administers its Domain; an origin another
@@ -200,7 +201,26 @@ astrale-domain yank 1.5.0                                                       
 
 Secrets belong to the publisher: each Environment declares its secrets file
 (`astrale({ secrets: '.env.staging' })`); no Instance supplies secrets to a Domain it installs.
+Plain variables are the Environment's `vars`, frozen into its configuration.
 
+A Runtime that declares its `environment` (`integrations.md`, Environment) is checked before any
+effect: `deploy` and `publish` read the secrets file (names only) and the Environment's `vars`, then
+refuse, naming each name, its user and the file:
+
+| Refusal | Cause |
+| --- | --- |
+| `secret-missing`, `no-secrets-file` | a required secret absent from the secrets file, or no secrets file configured |
+| `secret-empty` | a required secret set to an empty value |
+| `variable-unset` | a required variable without a default that `vars` does not set |
+| `secret-in-vars`, `variable-in-secrets` | a name set as the other kind |
+| `binding-collision` | a declared name the Environment binds as something other than text (a service, a dispatch namespace) |
+
+- A name the Environment sets but the Runtime does not declare only warns: `initialize` never
+  receives it.
+- A Runtime without `environment` (interface-only) is not checked: a missing secret surfaces only
+  when the deployment initializes.
+- The release's environment data records the declared names, never a value
+  (`sdk.astrale.ai/environment`).
 - A deploy binds the Environment's current secrets to the new deployment only.
 - Values rotate in place: script, URL, issuer and key unchanged, no reinstall. Adding or removing a
   secret name is a new release.

@@ -83,7 +83,8 @@ installed-Domain binding → source Kernel → local result
 ## Runtime failures
 
 - Initialization errors precede invocation: inspect admitted environment and Provider construction
-  without printing secrets.
+  without printing secrets. `Runtime environment is incomplete` names each declared name the
+  deployment does not bind: set it in the Environment and deploy again.
 - Action dispatch: one registered Action address, no Step lifecycle.
 - Durable Workflow: an exhausted Step ends `STEP_EXHAUSTED`, naming the Step and the Kernel refusal;
   a paused Execution gives no cause: read the Domain's logs (`workflows.md`).
