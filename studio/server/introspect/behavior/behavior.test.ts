@@ -310,7 +310,7 @@ test('the calls a handler makes, where its code makes them, and the errors it de
     endColumn,
   })
   const close = `${ORIGIN}:class.Task.method.close`
-  const placed = {
+  const placed: Behavior = {
     ...behaviorData,
     callables: {
       ...behaviorData.callables,
@@ -336,7 +336,7 @@ test('the calls a handler makes, where its code makes them, and the errors it de
         },
       },
     },
-  } as unknown as Behavior
+  }
   const links = behaviorOverlay(placed, { origin: ORIGIN, ir }).handlerLinks
   const [closing, opening] = links
   expect(closing?.sites).toEqual([
@@ -358,7 +358,7 @@ test('the calls a handler makes, where its code makes them, and the errors it de
   // the behavior data places calls: a handler none of whose calls it places makes none it can place
   expect(opening?.sites).toEqual([])
   // behavior data older than placing, or bounded without it, says nothing of it
-  for (const older of [behaviorData, { ...placed, omitted: ['sites'] } as Behavior])
+  for (const older of [behaviorData, { ...placed, omitted: ['sites'] }])
     for (const link of behaviorOverlay(older, { origin: ORIGIN, ir }).handlerLinks)
       expect(link).not.toHaveProperty('sites')
 })

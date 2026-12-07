@@ -18,6 +18,7 @@ import type {
   IntegrationBehavior,
   IntegrationProvider,
   Precondition,
+  Span,
 } from '../../../../src/lib/behavior'
 import type {
   CallAuthority,
@@ -99,16 +100,6 @@ const SITE_KINDS: readonly CallSite['kind'][] = [
 ]
 const AUTHORITIES: readonly CallAuthority[] = ['executor', 'caller', 'unknown']
 
-/**
- * What SDK behavior 1.2.0 adds to a callable: where it calls what it reaches, with whose rights,
- * and the errors it declares. Read by shape, so behavior data from an SDK that predates it places
- * nothing.
- */
-interface Placed {
-  readonly sites?: readonly unknown[]
-  readonly errors?: Readonly<Record<string, unknown>>
-}
-
 /** Whether `code` is one of `codes`, the ones Studio knows. */
 function known<Code extends string>(
   codes: readonly Code[],
@@ -130,13 +121,12 @@ export function behaviorOverlay(
     const match = /^(.+?):class\.(.+)$/.exec(key)
     return match && match[1] === origin ? match[2]! : key
   }
-  // behavior data that places calls places each one a handler makes; older data, or data bounded
-  // without placing, places none: a handler's calls are then not said to be placed, not said none
+  // behavior data that places calls (1.2.0) places each one a handler makes; older data, or data
+  // bounded without placing, places none: a handler's calls are then not said to be placed, not
+  // said none
   const placing =
-    !(behaviorData.omitted ?? []).includes('sites' as never) &&
-    Object.values(behaviorData.callables).some(
-      (callable) => (callable as Placed).sites !== undefined,
-    )
+    !(behaviorData.omitted ?? []).includes('sites') &&
+    Object.values(behaviorData.callables).some((callable) => callable.sites !== undefined)
   return {
     handlerLinks: Object.entries(behaviorData.callables)
       .flatMap(([key, callable]) => {
@@ -222,54 +212,41 @@ function handlerLink(
  * none), and its declared errors; a site of a kind Studio does not know is left out.
  */
 function placedOf(
-  callable: CallableBehavior & Placed,
+  callable: CallableBehavior,
   placing: boolean,
 ): Pick<HandlerLink, 'sites' | 'errors'> {
-  const sites = (Array.isArray(callable.sites) ? callable.sites : []).flatMap(
-    (site): CallSite[] => {
-      const span = spanOf(site)
-      const { kind, name, as, authority } = site as Record<string, unknown>
-      if (!span || typeof name !== 'string' || typeof kind !== 'string' || !known(SITE_KINDS, kind))
-        return []
-      const named = spanOf(authority)
-      return [
-        {
-          ...span,
-          kind,
-          name,
-          // an authority Studio does not know is one it cannot say
-          ...(typeof as === 'string' ? { as: known(AUTHORITIES, as) ? as : 'unknown' } : {}),
-          ...(named ? { authority: named } : {}),
-        },
-      ]
-    },
-  )
-  const errors = Object.entries(
-    typeof callable.errors === 'object' && callable.errors !== null ? callable.errors : {},
-  ).map(([code, declared]): [string, DeclaredErrorLink] => {
-    const { message, declaration } = (declared ?? {}) as Record<string, unknown>
-    const { file, line } = (declaration ?? {}) as Record<string, unknown>
+  const sites = (callable.sites ?? []).flatMap((site): CallSite[] => {
+    const { kind, name, as, authority } = site
+    if (!known(SITE_KINDS, kind)) return []
     return [
-      code,
       {
-        ...(typeof message === 'string' ? { message } : {}),
-        ...(typeof file === 'string' && typeof line === 'number' ? { file, line } : {}),
+        ...spanOf(site),
+        kind,
+        name,
+        // an authority Studio does not know is one it cannot say
+        ...(as !== undefined ? { as: known(AUTHORITIES, as) ? as : 'unknown' } : {}),
+        ...(authority ? { authority: spanOf(authority) } : {}),
       },
     ]
   })
+  const errors = Object.entries(callable.errors ?? {}).map(
+    ([code, { message, declaration }]): [string, DeclaredErrorLink] => [
+      code,
+      {
+        ...(message !== undefined ? { message } : {}),
+        ...(declaration ? { file: declaration.file, line: declaration.line } : {}),
+      },
+    ],
+  )
   return {
     ...(placing ? { sites } : {}),
     ...(errors.length > 0 ? { errors: Object.fromEntries(errors) } : {}),
   }
 }
 
-function spanOf(value: unknown): CodeSpan | undefined {
-  if (typeof value !== 'object' || value === null) return undefined
-  const { file, line, column, endLine, endColumn } = value as Record<string, unknown>
-  const at = [line, column, endLine, endColumn]
-  return typeof file === 'string' && at.every((each) => Number.isInteger(each))
-    ? ({ file, line, column, endLine, endColumn } as CodeSpan)
-    : undefined
+/** A span on Studio's terms, without what the behavior data carries beside it. */
+function spanOf({ file, line, column, endLine, endColumn }: Span): CodeSpan {
+  return { file, line, column, endLine, endColumn }
 }
 
 /** What maps a definition: the behavior data it is part of, Studio's Class names and the quotes. */

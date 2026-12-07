@@ -24,6 +24,7 @@ export type {
   Location,
   Precondition,
   PreconditionKind,
+  Span,
 } from '@astrale-os/sdk/behavior'
 export {
   ExtensionReadError,

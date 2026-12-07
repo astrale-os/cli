@@ -634,10 +634,7 @@ test('the code opens on its line, read-only, and its path shows there alone', as
   await expect(dialog).toHaveCount(0)
 })
 
-/**
- * Where the fixture's handlers make each call, as the SDK's reading places them (behavior 1.2.0):
- * stood in for while the CLI's SDK predates it, the same as that reading gives.
- */
+/** Where the fixture's handlers make each call, as the SDK's reading places them (behavior 1.2.0). */
 const at = (line: number, column: number, endColumn: number) => ({
   file: 'actions/invoice.ts',
   line,
@@ -694,13 +691,6 @@ async function editLinks(page: Page, edit: (link: HandlerLink) => void): Promise
   )
 }
 
-function placeCalls(page: Page): Promise<void> {
-  return editLinks(page, (link) => {
-    const placed = PLACED[link.method]
-    if (placed !== undefined && link.sites === undefined) Object.assign(link, placed)
-  })
-}
-
 /** Behavior data read by an SDK older than behavior 1.2.0: it places no call. */
 function placeNone(page: Page): Promise<void> {
   return editLinks(page, (link) => {
@@ -711,8 +701,14 @@ function placeNone(page: Page): Promise<void> {
 
 test('the code marks each call where it is made, and says whose rights it acts with', async ({
   page,
+  request,
 }) => {
-  await placeCalls(page)
+  // the CLI's SDK places each call the fixture's handlers make, and reads the errors they declare
+  const bundle = (await (
+    await request.get(`/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle`)
+  ).json()) as StudioSchemaBundle
+  for (const [method, placed] of Object.entries(PLACED))
+    expect(bundle.overlay.handlerLinks.find((link) => link.method === method)).toMatchObject(placed)
   await openSchema(page)
   await lensButton(page, 'behavior').click()
   await indexRow(page, 'function.Invoice.settle').click()
