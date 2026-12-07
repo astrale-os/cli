@@ -132,6 +132,7 @@ export default project({
     domainFile: join(root, 'domain/domain.ts'),
     datasets: ['./tests/demo.ts', './tests/big.ts'],
     environments: { declared: false, environments: [], complete: true },
+    sets: {},
     runtime: './runtime.ts',
   })
   expect(register(root)).toMatchObject({
@@ -184,6 +185,45 @@ export default defineProject({
     declared: true,
     environments: [],
     complete: false,
+  })
+})
+
+test('reads what each Environment sets, by name only, as its adapter parameters write them', () => {
+  const root = domainDir({
+    'astrale.config.ts': `import { cloudflare } from '@astrale-os/adapter-cloudflare'
+import { defineProject } from '@astrale-os/sdk/project'
+import domain from './domain.js'
+const shared = { namespace: { name: 'astrale-platform' }, vars: { REGION: 'eu' } } as const
+const vars = { REGION: 'us', 'SUPPORT_EMAIL': 'help@example.com' }
+export default defineProject({
+  domain,
+  environments: {
+    development: { deployment: cloudflare() },
+    staging: { deployment: cloudflare({ ...shared, secrets: '.env.staging' }) },
+    production: {
+      deployment: cloudflare({
+        secrets: \`.env.production\`,
+        vars,
+        wrangler: { services: [{ binding: 'ROUTER', service: 'r' }] },
+      }),
+    },
+    preview: { deployment: cloudflare({ secrets: pick(), vars }) },
+    demo: { deployment: cloudflare({ vars: load() }) },
+  },
+})
+`,
+  })
+  expect(analyzeProjectConfig(root).sets).toEqual({
+    development: { vars: [], bindings: [] },
+    staging: { secretsFile: '.env.staging', vars: ['REGION'], bindings: [] },
+    production: {
+      secretsFile: '.env.production',
+      vars: ['REGION', 'SUPPORT_EMAIL'],
+      bindings: ['ROUTER'],
+    },
+    // a secrets file or vars Studio cannot read leave what the Environment sets unknown
+    preview: null,
+    demo: null,
   })
 })
 

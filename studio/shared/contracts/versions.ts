@@ -9,7 +9,7 @@
  * (`astrale-domain diff`, the DSL's `compare`), never a Studio approximation.
  */
 
-import type { SchemaRevision, StudioSchemaBundle } from './schema'
+import type { DomainEnvironment, SchemaRevision, StudioSchemaBundle } from './schema'
 
 // ─── Remote facts ────────────────────────────────────────────────────────────
 
@@ -127,7 +127,40 @@ export interface DeclaredEnvironment {
   name: string
   /** The deployment adapter factory and the module it is imported from, when visible. */
   adapter?: { module: string; export: string }
+  /**
+   * What it sets of the environment the Domain's Runtime declares, by name; absent when the
+   * Runtime declares none, or what it declares is not known.
+   */
+  settings?: EnvironmentSettings
 }
+
+/**
+ * How one Environment stands for one declared name, as the SDK's check reads its secrets file and
+ * its vars, names only: `set` where its kind belongs; a variable it leaves to its `default`; an
+ * optional name it does not set (`unset`); or why a deploy would refuse it (the SDK's codes).
+ */
+export type EnvironmentNameState =
+  | 'set'
+  | 'default'
+  | 'unset'
+  | 'secret-missing'
+  | 'secret-empty'
+  | 'no-secrets-file'
+  | 'secret-in-vars'
+  | 'variable-unset'
+  | 'variable-in-secrets'
+  | 'binding-collision'
+
+/**
+ * What one Environment sets of a Runtime's declared environment, never a value: each name's state,
+ * with the SDK's words for a refusal; or why it cannot be read (`unknown`).
+ */
+export type EnvironmentSettings =
+  | {
+      status: 'read'
+      names: Record<string, { state: EnvironmentNameState; message?: string }>
+    }
+  | { status: 'unknown'; reason: string }
 
 export interface DeclaredEnvironments {
   /** False when the Project declares no `environments`; the SDK refuses such a Project. */
@@ -164,6 +197,8 @@ export interface DomainLocal {
   /** Null outside a git repository, without git, or before the first commit. */
   git: GitState | null
   environments: DeclaredEnvironments
+  /** The environment its Runtime declares, as its code reads; absent until its code is read. */
+  environment?: DomainEnvironment
   /**
    * The revision of each dependency the Schema is built against, under its declared alias, with
    * the icon the dependency's Schema declares when this Schema's closure holds one.

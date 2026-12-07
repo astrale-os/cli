@@ -92,8 +92,9 @@ const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
  * v19: the overlay is the SDK's behavior data (`@astrale-os/sdk/analysis`), quoted from the
  * sources; Kernel calls are the session operations a handler reaches.
  * v20: a callable carries the triggers its contract declares, each schedule with its calendar.
+ * v21: the overlay carries the environment the Runtime declares.
  */
-const BUNDLE_CACHE_VERSION = 20
+const BUNDLE_CACHE_VERSION = 21
 const LOCKFILES = ['bun.lock', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
 
 interface BundleCacheEntry {

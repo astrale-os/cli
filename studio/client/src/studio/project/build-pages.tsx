@@ -14,6 +14,7 @@ import type { DomainFacts, Fact } from './facts'
 
 import { DetailsFold } from '../dependencies/parts'
 import { FolderFacts } from '../folder/folder-facts'
+import { EnvironmentSection } from '../inspector/environment-view'
 import { Empty, Fold, Page, Section } from '../inspector/parts'
 import { AsksSection } from './asks'
 import { draftBadge, draftOf } from './draft'
@@ -118,6 +119,7 @@ export function DraftPage({
   const draft = draftOf(domain)
   const badge = draftBadge(draft)
   const version = versionWords(domain.local, domain.standing)
+  const local = valueOf(domain.local)
   const openPublish = useProjectView((state) => state.openPublish)
   return (
     <Page
@@ -181,6 +183,10 @@ export function DraftPage({
           </div>
         )
       )}
+      <EnvironmentSection
+        environment={local?.environment}
+        environments={local?.environments.environments ?? []}
+      />
       <Button
         size="sm"
         variant="outline"

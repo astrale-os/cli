@@ -283,18 +283,27 @@ test('a published version shows the behavior data its deployment serves beside i
 test('behavior data of a version this Studio does not read, of another Schema, or none, leaves the overlay empty', async () => {
   const digest = publication('0.1.0', PUBLISHED).releaseDigest
   const empty = { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} }
-  for (const served of [
-    servedSet(digest, [{ key: BEHAVIOR_KEY, version: '2.0.0', payload: BEHAVIOR_DATA }]),
-    servedSet(digest, [{ key: BEHAVIOR_KEY, version: '1.0.0', payload: BEHAVIOR_DATA }], {
-      origin: SHELL,
-      revision: revision('another'),
-    }),
-    servedSet(digest, []),
-    undefined,
-  ]) {
+  // the environment its deployment declares stands apart: none in a set read, unknown without one
+  for (const [served, environment] of [
+    [
+      servedSet(digest, [{ key: BEHAVIOR_KEY, version: '2.0.0', payload: BEHAVIOR_DATA }]),
+      'undeclared',
+    ],
+    [
+      servedSet(digest, [{ key: BEHAVIOR_KEY, version: '1.0.0', payload: BEHAVIOR_DATA }], {
+        origin: SHELL,
+        revision: revision('another'),
+      }),
+      'unknown',
+    ],
+    [servedSet(digest, []), 'undeclared'],
+    [undefined, 'unknown'],
+  ] as const) {
     const { viewer, recorded } = setup(served ? { deployments: { [EXTENSIONS]: served } } : {})
     const answer = await viewer.open(SHELL, '0.1.0')
-    expect(answer.status === 'ok' && answer.value.overlay).toEqual(empty)
+    const { environment: read, ...overlay } = answer.status === 'ok' ? answer.value.overlay : {}
+    expect(overlay).toEqual(empty)
+    expect(read?.status).toBe(environment)
     expect(answer.status === 'ok' && answer.value.behaviorData).toBe('none')
     // none of them is served otherwise later: the version is kept
     await viewer.open(SHELL, '0.1.0')

@@ -76,6 +76,7 @@ import type {
 import { domainName } from '../project/words'
 import { listed } from '../scene/types'
 import { callableKeyOf, effectClass, foreignCallableOf } from '../schema/definitions'
+import { type EnvironmentNeeds, needsLabel, needsOf, needsTitle } from '../schema/environment'
 import { isKernelClass, resolveClass } from '../schema/inheritance'
 import {
   callWords,
@@ -943,6 +944,24 @@ function providerBadge(provider: ProviderWords): SceneBadge {
   }
 }
 
+/**
+ * What an Integration's Provider needs of each Environment, as its card's badge: its keys, the
+ * names read on hover; quiet and outlined where its Runtime declares none, or it is not known.
+ */
+function keysBadge(needs: EnvironmentNeeds | undefined): SceneBadge[] {
+  const label = needs && needsLabel(needs)
+  if (needs === undefined || label === undefined) return []
+  return [
+    {
+      label,
+      glyph: 'environment',
+      tone: 'muted',
+      title: needsTitle(needs),
+      ...(needs.status === 'declared' ? {} : { outline: true, near: true }),
+    },
+  ]
+}
+
 /** What a hub's card says of it. */
 const hubBadge = (reached: number, of: number, verb: string): SceneBadge => ({
   label: 'most functions',
@@ -1418,6 +1437,7 @@ export function projectBehavior(
       ],
       badges: [
         providerBadge(providerOf(integration)),
+        ...keysBadge(needsOf(bundle.overlay.environment, key)),
         ...(integration?.operations
           ? []
           : [

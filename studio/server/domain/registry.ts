@@ -42,10 +42,27 @@ interface ProjectConfigAnalysis {
   /** The Environments of `environments: { … }`, by name, with their deployment adapter. */
   readonly environments: Readonly<DeclaredEnvironments>
   /**
+   * What each Environment's deployment sets, by Environment name: null when its adapter's
+   * parameters are not written literally.
+   */
+  readonly sets: Readonly<Record<string, EnvironmentSets | null>>
+  /**
    * The runtime module of `entrypoints: { runtime }`, from the Project's folder; the SDK's
    * `./runtime.ts` when none is declared, null when one is declared but cannot be read statically.
    */
   readonly runtime: string | null
+}
+
+/**
+ * What one Environment's deployment sets for the Runtime's environment, by name only, as its
+ * adapter's parameters write them: the secrets file `secrets` names, the plain variables `vars`
+ * freezes and the names `wrangler` binds as services or namespaces. Never a value.
+ */
+export interface EnvironmentSets {
+  /** as the Project writes it, from the Project's folder */
+  readonly secretsFile?: string
+  readonly vars: readonly string[]
+  readonly bindings: readonly string[]
 }
 
 /** The runtime module the SDK builds when a Project's `entrypoints` names none. */
@@ -61,6 +78,7 @@ const NO_PROJECT: ProjectConfigAnalysis = Object.freeze({
   domainFile: null,
   datasets: [],
   environments: NO_ENVIRONMENTS,
+  sets: {},
   runtime: DEFAULT_RUNTIME,
 })
 
@@ -82,10 +100,15 @@ export function analyzeProjectConfig(root: string): ProjectConfigAnalysis {
   if (!isSdkCall(call, source, 'defineProject', PROJECT_MODULES)) return NO_PROJECT
   const input = resolveLocalValue(call.getArguments()[0], source)
   if (!input || !Node.isObjectLiteralExpression(input)) return NO_PROJECT
+  const { sets, ...environments } = environmentsOf(
+    objectPropertyValue(input, 'environments'),
+    source,
+  )
   return Object.freeze({
     domainFile: domainOf(objectPropertyValue(input, 'domain'), source, project),
     datasets: Object.freeze(datasetsOf(objectPropertyValue(input, 'tests'), source)),
-    environments: Object.freeze(environmentsOf(objectPropertyValue(input, 'environments'), source)),
+    environments: Object.freeze(environments),
+    sets: Object.freeze(sets),
     runtime: runtimeOf(objectPropertyValue(input, 'entrypoints'), source),
   })
 }
@@ -110,11 +133,15 @@ function runtimeOf(node: Node | undefined, source: SourceFile): string | null {
  * calls, when visible. A spread, a computed name or a non-literal `environments` is not read and
  * leaves `complete` false: the names are then not all known.
  */
-function environmentsOf(node: Node | undefined, source: SourceFile): DeclaredEnvironments {
-  if (node === undefined) return { declared: false, environments: [], complete: true }
+function environmentsOf(
+  node: Node | undefined,
+  source: SourceFile,
+): DeclaredEnvironments & { sets: Record<string, EnvironmentSets | null> } {
+  const sets: Record<string, EnvironmentSets | null> = {}
+  if (node === undefined) return { declared: false, environments: [], complete: true, sets }
   const value = resolveLocalValue(node, source)
   if (!value || !Node.isObjectLiteralExpression(value)) {
-    return { declared: true, environments: [], complete: false }
+    return { declared: true, environments: [], complete: false, sets }
   }
   const environments: DeclaredEnvironment[] = []
   let complete = true
@@ -143,8 +170,78 @@ function environmentsOf(node: Node | undefined, source: SourceFile): DeclaredEnv
         ? importedBindingOf(deployment.getExpression(), source)
         : null
     environments.push({ name, ...(adapter ? { adapter } : {}) })
+    sets[name] = deployment && Node.isCallExpression(deployment) ? setsOf(deployment, source) : null
   }
-  return { declared: true, environments, complete }
+  return { declared: true, environments, complete, sets }
+}
+
+/**
+ * What a deployment call's parameters set, by name: `secrets`, the keys of `vars`, and the
+ * `binding` of each of `wrangler`'s `services` and `dispatch_namespaces`. Null when `secrets` or
+ * `vars` is not written literally; bindings Studio cannot read are left out.
+ */
+function setsOf(deployment: CallExpression, source: SourceFile): EnvironmentSets | null {
+  const argument = deployment.getArguments()[0]
+  if (argument === undefined) return { vars: [], bindings: [] }
+  const parameters = literalEntries(resolveLocalValue(argument, source), source)
+  if (parameters === null) return null
+  const secrets = resolveLocalValue(parameters.get('secrets'), source)
+  if (secrets && !(Node.isStringLiteral(secrets) || Node.isNoSubstitutionTemplateLiteral(secrets)))
+    return null
+  const written = parameters.get('vars')
+  const vars =
+    written === undefined ? new Map() : literalEntries(resolveLocalValue(written, source), source)
+  if (vars === null) return null
+  const wrangler = literalEntries(resolveLocalValue(parameters.get('wrangler'), source), source)
+  const bindings = ['services', 'dispatch_namespaces'].flatMap((key) => {
+    const list = resolveLocalValue(wrangler?.get(key), source)
+    if (!list || !Node.isArrayLiteralExpression(list)) return []
+    return list.getElements().flatMap((element) => {
+      const binding = resolveLocalValue(
+        literalEntries(resolveLocalValue(element, source), source)?.get('binding'),
+        source,
+      )
+      return binding && Node.isStringLiteral(binding) ? [binding.getLiteralValue()] : []
+    })
+  })
+  return {
+    ...(secrets ? { secretsFile: secrets.getLiteralValue() } : {}),
+    vars: [...vars.keys()].sort(),
+    bindings: bindings.sort(),
+  }
+}
+
+/**
+ * An object literal's values by key, with the entries of a local object literal it spreads, the
+ * last one written winning; null when it is no object literal or Studio cannot name a key.
+ */
+function literalEntries(
+  node: Node | null,
+  source: SourceFile,
+  depth = 0,
+): Map<string, Node> | null {
+  if (!node || !Node.isObjectLiteralExpression(node) || depth > 3) return null
+  const entries = new Map<string, Node>()
+  for (const property of node.getProperties()) {
+    if (Node.isSpreadAssignment(property)) {
+      const spread = literalEntries(
+        resolveLocalValue(property.getExpression(), source),
+        source,
+        depth + 1,
+      )
+      if (spread === null) return null
+      for (const [key, value] of spread) entries.set(key, value)
+      continue
+    }
+    if (Node.isPropertyAssignment(property)) {
+      const key = literalPropertyName(property.getNameNode())
+      if (key === null) return null
+      entries.set(key, property.getInitializer() ?? property)
+    } else if (Node.isShorthandPropertyAssignment(property)) {
+      entries.set(property.getName(), property.getNameNode())
+    } else return null
+  }
+  return entries
 }
 
 function literalPropertyName(node: Node): string | null {

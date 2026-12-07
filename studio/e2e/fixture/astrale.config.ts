@@ -9,5 +9,14 @@ export default defineProject({
   tests: tests({
     datasets: [dataset('./tests/datasets/support-desk.ts'), dataset('./tests/datasets/broken.ts')],
   }),
-  environments: { development: { deployment: cloudflare({}) } },
+  environments: {
+    development: {
+      deployment: cloudflare({
+        secrets: '.env.development',
+        vars: { SUPPORT_EMAIL: 'support@studio-demo.example' },
+      }),
+    },
+    // sets none of what the Runtime requires: Studio shows each missing name
+    production: { deployment: cloudflare({ secrets: '.env.production' }) },
+  },
 })

@@ -55,6 +55,7 @@ import {
   Preconditions,
   UNLINKS_WORDS,
 } from './effects'
+import { Needs } from './environment-view'
 import {
   IntegrationCallLine,
   OPERATION_GLYPH,
@@ -1542,6 +1543,11 @@ function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
           />
         )}
       </div>
+      {behavior.environment !== undefined && (
+        <div className="pl-12">
+          <Needs needs={behavior.environment} />
+        </div>
+      )}
     </Section>
   )
 }

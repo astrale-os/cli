@@ -1,4 +1,3 @@
-import type { SchemaOverlay } from '../../../shared/contracts/schema'
 /**
  * Any published version, opened read-only: the bundle its release serves (fetched and verified by
  * the CLI), decoded and admitted as that Publication's Schema, and projected into the same render
@@ -21,8 +20,7 @@ import type { VersionsContext } from './context'
 import type { RegistryReader } from './registry/reader'
 
 import { publishedDomainId } from '../../../shared/contracts/versions'
-import { behaviorOverlay } from '../../introspect/behavior/overlay'
-import { publishedBehaviorData } from '../../introspect/behavior/read'
+import { publishedBehaviorData, servedOverlay } from '../../introspect/behavior/read'
 import { renderFingerprintOf } from '../../introspect/hash'
 import { remember } from '../../reads/limits'
 import { readRelease, releaseFactsOf } from '../../source/release'
@@ -135,10 +133,9 @@ export function createPublishedViewer(
             routes: served.release.routes,
           })
         : undefined
-    const { behaviorData, retry } = await behavior
-    const overlay: SchemaOverlay | undefined = behaviorData
-      ? { ...behaviorOverlay(behaviorData, { origin, ir: projected.ir }), sourceSpans: {} }
-      : undefined
+    const deployed = await behavior
+    const { retry } = deployed
+    const overlay = servedOverlay(deployed, { origin, ir: projected.ir })
     const extractedAt = readAt()
     const value: PublishedSchemaBundle = {
       domainId: publishedDomainId(origin, version),
@@ -148,8 +145,8 @@ export function createPublishedViewer(
       ir: projected.ir,
       schemaRoot: projected.root,
       schemaClosure: projected.closure,
-      overlay: overlay ?? { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
-      behaviorData: overlay ? 'read' : 'none',
+      overlay,
+      behaviorData: deployed.behaviorData ? 'read' : 'none',
       error: null,
       extractedAt,
       ...(release ? { release } : {}),
