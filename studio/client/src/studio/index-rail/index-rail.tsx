@@ -30,6 +30,7 @@ import { useCanvas } from '../canvas/store'
 import { TONE_TEXT } from '../canvas/tones'
 import { DATA_ACCENT, DATA_GLYPH } from '../data/accent'
 import { DomainIcon } from '../domain-icon'
+import { ProviderMark } from '../provider-mark'
 import { columnsFrom, opColumns, OpMarks } from '../rules/rule-mark'
 import { blankIcon } from '../scene/types'
 import { SchemaIcon } from '../schema-icon'
@@ -583,6 +584,12 @@ function ItemRowView({
             // dashed, as its card's border: there, though not the Scene's own
             row.absent && 'outline-1 outline-offset-2 outline-dashed outline-muted-foreground/70',
           )}
+        />
+      ) : icon?.provider ? (
+        <ProviderMark
+          {...(icon.provider.name === undefined ? {} : { name: icon.provider.name })}
+          size={16}
+          className={cn('-mx-px', wrapped && 'mt-px')}
         />
       ) : icon?.svg ? (
         <SchemaIcon

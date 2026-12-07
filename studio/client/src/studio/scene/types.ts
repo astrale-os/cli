@@ -254,7 +254,8 @@ export const blankIcon = (icon: SceneIcon | undefined): boolean =>
   icon !== undefined &&
   icon.glyph === undefined &&
   icon.svg === undefined &&
-  icon.domain === undefined
+  icon.domain === undefined &&
+  icon.provider === undefined
 
 /** A mark at the right end of a card's header or an Index row: a glyph, said in words on hover. */
 export interface SceneEmblem {
@@ -281,6 +282,12 @@ export interface SceneIcon {
    * mark. Wins over `svg` and `glyph`.
    */
   domain?: { origin: string; svg?: string }
+  /**
+   * The node is an Integration, marked by the Provider that backs it: drawn as a Provider is
+   * wherever it is named (`ProviderMark`), a tile of its initials; a quiet filler where no `name`
+   * is known. Wins over `svg` and `glyph`.
+   */
+  provider?: { name?: string }
 }
 
 export interface SceneNode {
@@ -300,6 +307,12 @@ export interface SceneNode {
   label: string
   /** Read after the label, quieter: another Domain's name, a qualifier. */
   sublabel?: string
+  /**
+   * Read under the label, quieter, on a card's header: what the node is where its label says who
+   * (an Integration's contract under its Provider's name). The header grows to hold both lines,
+   * its icon with them.
+   */
+  subtitle?: string
   /** The id of the SceneGroup the node belongs to. */
   group?: string
   /** The id of the SceneArea the node belongs to, on a canvas of several Domains. */

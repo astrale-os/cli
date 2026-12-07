@@ -50,11 +50,10 @@ import {
 import { type EnvironmentNeeds, needsOf } from '../schema/environment'
 import { ancestryOfClass, inheritedGroupsOfClass, resolveClass } from '../schema/inheritance'
 import {
-  contractName,
   type IntegrationCall,
   integrationCall,
-  providerOf,
-  type ProviderWords,
+  integrationWords,
+  type IntegrationWords,
   type RetrySafety,
   retrySafetyOf,
   retryTitle,
@@ -512,13 +511,13 @@ export interface DefinitionBehavior extends DefinitionStep {
   readonly source: { readonly file: string; readonly line: number }
 }
 
-export interface IntegrationBehavior {
+/**
+ * An Integration as its page reads it: by its Provider, its contract under it (`IntegrationWords`),
+ * or by its contract and `provider unknown`.
+ */
+export interface IntegrationBehavior extends IntegrationWords {
   readonly kind: 'integration'
   readonly key: string
-  /** the contract its key names, in words: `Git repository` */
-  readonly contract: string
-  /** what backs it, as its runtime declares it, or `provider unknown` */
-  readonly provider: ProviderWords
   /** its Provider's id and where it is declared, as read: details, shown on intent */
   readonly providerSource?: IntegrationProviderLink
   readonly id?: string
@@ -1415,8 +1414,7 @@ function integrationBehavior(bundle: StudioSchemaBundle, key: string): Integrati
   return {
     kind: 'integration',
     key,
-    contract: contractName(key),
-    provider: providerOf(integration),
+    ...integrationWords(key, integration),
     ...(integration.provider === undefined ? {} : { providerSource: integration.provider }),
     ...(integration.id === undefined ? {} : { id: integration.id }),
     ...(integration.doc === undefined ? {} : { doc: integration.doc }),

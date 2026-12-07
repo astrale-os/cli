@@ -1488,8 +1488,9 @@ function CallerChips({
 }
 
 /**
- * The Provider that serves an Integration, as a block: its mark, its name, and what it is in the
- * first sentence of its doc; or that it is not known, and why. Its code a click away.
+ * The Provider that serves an Integration, as a block: its name, and what it is in the first
+ * sentence of its doc; or that it is not known, and why. Its code a click away. Its mark stands on
+ * the page's title, which it leads: it is not drawn twice.
  */
 function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
   const { provider, providerSource } = behavior
@@ -1502,17 +1503,6 @@ function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
       data-integration-provider={provider.known ? provider.name : ''}
     >
       <div className="flex items-center gap-3">
-        <span
-          aria-hidden
-          className={cn(
-            'grid size-9 shrink-0 place-items-center rounded-[10px] border',
-            provider.known
-              ? 'border-border/70 bg-muted/50 text-foreground/80'
-              : 'border-dashed border-muted-foreground/50 text-muted-foreground',
-          )}
-        >
-          <PROVIDER_GLYPH className="size-[18px]" />
-        </span>
         <div className="min-w-0 flex-1">
           <p
             className={cn(
@@ -1543,11 +1533,7 @@ function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
           />
         )}
       </div>
-      {behavior.environment !== undefined && (
-        <div className="pl-12">
-          <Needs needs={behavior.environment} />
-        </div>
-      )}
+      {behavior.environment !== undefined && <Needs needs={behavior.environment} />}
     </Section>
   )
 }

@@ -3,10 +3,11 @@
  * vocabulary for every surface that lists or draws one, or a call to one (the canvas, the Index,
  * the Inspector).
  *
- * An Integration reads as its contract, provider-neutral: `Git repository` for the key
- * `gitRepository`. What backs it is the Provider its runtime declares (`GitHub`), said quieter
- * after it, or `provider unknown` where nothing declares one: Studio never guesses it from a key,
- * a file or a folder. A call reads `Git repository · readChanges · GitHub`.
+ * An Integration leads with the Provider its runtime declares — the tool a reader knows it by,
+ * `GitHub` — marked by its initials, its contract quieter under or after it: `Git repository` for
+ * the key `gitRepository`. Where nothing declares a Provider, it leads with its contract and says
+ * `provider unknown`: Studio never guesses one from a key, a file or a folder. A call reads
+ * `GitHub · readChanges · Git repository`.
  *
  * What another attempt of an operation may do is one small mark at most: none when every attempt
  * is safe, a key when it takes effect once per key, a warning when it may repeat its effect, and
@@ -114,6 +115,49 @@ export function providerOf(integration: IntegrationLink | undefined): ProviderWo
   }
 }
 
+// ── its name ──
+
+/**
+ * An Integration as every surface names it: by its Provider (`GitHub`), its contract quieter
+ * (`Git repository`); by its contract where no Provider is known, `provider unknown` quieter.
+ * Several Integrations one Provider backs stay apart by their contracts.
+ */
+export interface IntegrationWords {
+  /** what it leads with: its Provider's name, else its contract */
+  readonly title: string
+  /** said quieter, under or after it: its contract, else `provider unknown` */
+  readonly subtitle: string
+  readonly contract: string
+  readonly provider: ProviderWords
+}
+
+export function integrationWords(
+  key: string,
+  integration: IntegrationLink | undefined,
+): IntegrationWords {
+  const contract = contractName(key)
+  const provider = providerOf(integration)
+  return provider.known
+    ? { title: provider.name, subtitle: contract, contract, provider }
+    : { title: contract, subtitle: provider.name, contract, provider }
+}
+
+/**
+ * A Provider's mark where no logo of its own is known: the initials of its name, two at most —
+ * `GH` for GitHub, `AG` for AI Gateway, `S` for Stripe. A word's capitals inside it start a word
+ * of their own; a run of capitals (`AI`) is one.
+ */
+export function monogram(name: string): string {
+  const words = name
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+  return words
+    .slice(0, 2)
+    .map((word) => [...word][0]!.toUpperCase())
+    .join('')
+}
+
 // ── what another attempt may do ──
 
 /**
@@ -180,16 +224,15 @@ export function retryTitle(replay: readonly IntegrationReplay[]): string {
 // ── a call ──
 
 /**
- * A call to an Integration operation as every surface says it: the contract, the operation, the
- * Provider quieter, and the mark of what another attempt may do.
+ * A call to an Integration operation as every surface says it: the Integration by its Provider
+ * (`integrationWords`), the operation, its contract quieter, and the mark of what another attempt
+ * may do.
  */
-export interface IntegrationCall {
+export interface IntegrationCall extends IntegrationWords {
   /** `integration.<key>`: what it opens */
   readonly target: string
   readonly key: string
-  readonly contract: string
   readonly operation: string
-  readonly provider: ProviderWords
   readonly replay: readonly IntegrationReplay[]
   readonly retry: RetrySafety
 }
@@ -210,17 +253,19 @@ export function integrationCall(
   const operation = reached.slice(key.length + 1)
   const replay = integration?.operations?.find((each) => each.name === operation)?.replay ?? []
   return {
+    ...integrationWords(key, integration),
     target: integrationTarget(key),
     key,
-    contract: contractName(key),
     operation,
-    provider: providerOf(integration),
     replay,
     retry: retrySafetyOf(replay),
   }
 }
 
-/** A call in words, on one line: `Git repository · readChanges · GitHub`. */
-export function callWords(call: Pick<IntegrationCall, 'contract' | 'operation' | 'provider'>) {
-  return `${call.contract} · ${call.operation} · ${call.provider.name}`
+/**
+ * A call in words, on one line: `GitHub · readChanges · Git repository`; where no Provider is
+ * known, `Git repository · readChanges · provider unknown`.
+ */
+export function callWords(call: Pick<IntegrationCall, 'title' | 'operation' | 'subtitle'>) {
+  return `${call.title} · ${call.operation} · ${call.subtitle}`
 }

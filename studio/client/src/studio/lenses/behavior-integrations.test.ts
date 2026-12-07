@@ -13,25 +13,50 @@ function providedBundle(): StudioSchemaBundle {
   return bundle
 }
 
-describe('Behavior draws each Integration called as its contract and what backs it', () => {
+describe('Behavior draws each Integration called led by its Provider, its contract under it', () => {
   const scene = projectBehavior(providedBundle(), {})
   const card = (id: string) => scene.nodes.find((node) => node.id === id)!
+  const integrationEntries = (bundle: StudioSchemaBundle) =>
+    projectBehavior(bundle, {})
+      .index?.entries.filter((entry) => entry.id.startsWith('integration.'))
+      .map((entry) => [entry.label, entry.sublabel])
 
-  test('one band of Integrations; each card its contract, its declared Provider a badge', () => {
+  test('one band of Integrations; each card its Provider, marked by it, its contract under it', () => {
     expect(scene.bands?.[0]?.label).toBe('Integrations')
     const machines = card('integration.machines')
-    expect(machines.label).toBe('Machines')
-    expect(machines.badges?.[0]).toMatchObject({ label: 'Local VMs', tone: 'muted' })
-    expect(machines.badges?.[0]?.outline).toBeUndefined()
-    // none declared: said, outlined, never guessed from the key
-    expect(card('integration.routes').badges?.[0]).toMatchObject({
-      label: 'provider unknown',
-      outline: true,
-    })
-    const index = scene.index?.entries.filter((entry) => entry.id.startsWith('integration.'))
-    expect(index?.map((entry) => [entry.label, entry.sublabel])).toEqual([
-      ['Machines', 'Local VMs'],
+    expect([machines.label, machines.subtitle]).toEqual(['Local VMs', 'Machines'])
+    expect(machines.icon).toEqual({ provider: { name: 'Local VMs' } })
+    // what backs it is its name: no badge says it again
+    expect(machines.badges?.some((badge) => badge.label === 'Local VMs')).toBe(false)
+    // none declared: its contract, and said unknown, never guessed from the key
+    const routes = card('integration.routes')
+    expect([routes.label, routes.subtitle]).toEqual(['Routes', 'provider unknown'])
+    expect(routes.icon).toEqual({ provider: {} })
+    expect(routes.hint).toBe('The runtime declares no Provider for it')
+    expect(integrationEntries(providedBundle())).toEqual([
+      ['Local VMs', 'Machines'],
       ['Routes', 'provider unknown'],
+    ])
+  })
+
+  test('they stand by Provider, those one Provider backs apart by their contracts', () => {
+    const shared = providedBundle()
+    shared.overlay.integrations.find((each) => each.key === 'routes')!.provider = {
+      id: 'local-vm',
+      name: 'Local VMs',
+    }
+    expect(integrationEntries(shared)).toEqual([
+      ['Local VMs', 'Machines'],
+      ['Local VMs', 'Routes'],
+    ])
+    // by Provider, not by key: Cloudflare's `routes` before Local VMs' `machines`
+    const apart = providedBundle()
+    apart.overlay.integrations.find((each) => each.key === 'routes')!.provider = {
+      name: 'Cloudflare',
+    }
+    expect(integrationEntries(apart)).toEqual([
+      ['Cloudflare', 'Routes'],
+      ['Local VMs', 'Machines'],
     ])
   })
 
@@ -49,11 +74,11 @@ describe('Behavior draws each Integration called as its contract and what backs 
     ).toEqual([['publish', '?']])
   })
 
-  test('a function’s plug says each call as the contract, the operation, the Provider', () => {
+  test('a function’s plug says each call as the Provider, the operation, the contract', () => {
     const create = scene.nodes.find((node) => node.id === 'function.Host.create')!
     const plug = create.signs?.find((sign) => sign.glyph === 'integration')
     expect(plug?.title).toBe(
-      'calls Machines · create · Local VMs, Machines · status · Local VMs; another attempt may repeat Machines · create',
+      'calls Local VMs · create · Machines, Local VMs · status · Machines; another attempt may repeat Local VMs · create',
     )
   })
 })
