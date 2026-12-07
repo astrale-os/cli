@@ -271,11 +271,26 @@ describe('a function', () => {
   test('a precondition several mutations reach is read once, with each', () => {
     const [stated] = of(ledger(), 'function.Invoice.issue', 'function').preconditions
     const step = (id: string) => ({
-      definition: { target: `mutation.${id}`, id, kind: 'mutation' as const },
+      definition: {
+        target: `mutation.${id}`,
+        id,
+        kind: 'mutation' as const,
+        source: { file: 'm.ts', line: 1 },
+      },
       effects: [],
       gaps: [],
       preconditions: [
-        { ...stated!, mutations: [{ target: `mutation.${id}`, id, kind: 'mutation' as const }] },
+        {
+          ...stated!,
+          mutations: [
+            {
+              target: `mutation.${id}`,
+              id,
+              kind: 'mutation' as const,
+              source: { file: 'm.ts', line: 1 },
+            },
+          ],
+        },
       ],
     })
     expect(
@@ -376,7 +391,12 @@ describe('a mutation’s writes', () => {
     const about = link('class.about')
     const reports = link('class.reports')
     const step = (id: string, effects: EffectLine[]) => ({
-      definition: { target: `mutation.${id}`, id, kind: 'mutation' as const },
+      definition: {
+        target: `mutation.${id}`,
+        id,
+        kind: 'mutation' as const,
+        source: { file: 'm.ts', line: 1 },
+      },
       effects,
       preconditions: [],
       gaps: [],

@@ -153,7 +153,7 @@ test('an Integration reads as its contract and its declared Provider, and opens 
   await expect(record.locator('[data-retry="unsafe"]')).toBeVisible()
   await record.locator('[data-inspector-link="function.Invoice.settle"]').click()
   await expect(read.getByRole('heading', { name: 'Invoice.settle', exact: true })).toBeVisible()
-  await expect(read.locator('[data-inspector-reaches] [data-integration-call]')).toHaveAttribute(
+  await expect(read.locator('[data-inspector-calls] [data-integration-call]')).toHaveAttribute(
     'data-integration-call',
     'Ledger · record · Acme Ledger',
   )
@@ -189,7 +189,7 @@ test('an Integration no runtime declaration backs says provider unknown, never a
   )
   await expect(indexRow(page, 'integration.ledger')).toContainText('provider unknown')
   await indexRow(page, 'function.Invoice.settle').click()
-  const call = inspector(page).locator('[data-inspector-reaches] [data-integration-call]')
+  const call = inspector(page).locator('[data-inspector-calls] [data-integration-call]')
   await expect(call).toHaveAttribute('data-integration-call', 'Ledger · record · provider unknown')
   await shot(page, 'integration-call-provider-unknown')
 })
@@ -250,12 +250,17 @@ test('selecting a function opens what it runs: its mutation and what that change
   await opens.click()
   await expect(opens).toHaveAttribute('aria-expanded', 'true')
   await expect(payment).toContainText('links an Invoice to a Payment')
-  await expect(payment).toContainText('crm.invoice.settle')
-  // the call reads as the contract, the Provider quieter, the operation's retry mark last
-  const call = inspector(page).locator('[data-inspector-reaches] [data-integration-call]')
+  // the mutation by its plain name, its Domain left out: never its id nor its file
+  await expect(payment.locator('[data-writes-by]')).toHaveText('In invoice · settle')
+  // its calls in one list: an Integration's reads as the contract, the Provider quieter, the
+  // operation's retry mark last
+  const call = inspector(page).locator('[data-inspector-calls] [data-integration-call]')
   await expect(call).toHaveAttribute('data-integration-call', 'Ledger · record · Acme Ledger')
   await expect(call.locator('[data-retry="unsafe"]')).toBeVisible()
-  await expect(inspector(page)).toContainText('actions/invoice.ts:6')
+  // no path and no id in the page: the handler's code is a button away
+  await expect(inspector(page)).not.toContainText('actions/invoice.ts')
+  await expect(inspector(page)).not.toContainText('crm.invoice.settle')
+  await expect(inspector(page).locator('[data-code-open="actions/invoice.ts:6"]')).toBeVisible()
   // `Invoice.settle` says whose Method it is, its kicker what it runs as: neither is said again
   await expect(inspector(page).locator('[data-title-kicker]')).toHaveText(/^Method · Action$/i)
   await expect(inspector(page)).not.toContainText('An action')
@@ -370,13 +375,76 @@ test('a call into another Domain is drawn at rest, and the Method called has a p
   // the caller names it by its Domain, and its line to it lights
   await read.locator('[data-callable-name="Invoice.settle"]').getByRole('button').click()
   await expect(indexRow(page, 'function.Invoice.settle')).toHaveAttribute('aria-selected', 'true')
-  const call = read.locator('[data-callable-domain="kernel.astrale.ai"]')
-  await expect(call).toContainText('Identity.whoami')
-  await expect(call).toContainText('of Kernel')
+  const call = read.locator(
+    '[data-call="function"][data-call-key="kernel.astrale.ai:class.Identity.whoami"]',
+  )
+  await expect(call).toContainText('Identity.whoami · Kernel Domain')
   await expect(linkMark(page, `calls:function.Invoice.settle:${CALLED}`)).toHaveAttribute(
     'data-emphasis',
     'lit',
   )
+})
+
+/*
+ * A function's calls read as one list, each marked as the Index marks what it names: an
+ * Integration's operation, another function, then the Kernel's operations in words. No handler of
+ * the fixture calls the Kernel or another Domain, so the server's reading of them is stood in for.
+ */
+test('a function’s calls read as one list: its Integrations, the functions, the Kernel', async ({
+  page,
+}) => {
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      const settle = bundle.overlay.handlerLinks.find(
+        (link) => link.owner === 'Invoice' && link.method === 'settle',
+      )
+      if (settle) {
+        settle.calls = [...(settle.calls ?? []), 'kernel.astrale.ai:class.Identity.whoami']
+        settle.kernelCalls = ['query', 'content.download']
+      }
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+  await openSchema(page)
+  // a Class's writers, at rest: each function's name and icon under its verb, nothing more
+  await sceneBox(page, 'class.Invoice').click()
+  await lensButton(page, 'behavior').click()
+  const read = inspector(page)
+  await expect(read.locator('[data-inspector-changes] [data-changer]').first()).toBeVisible()
+  await expect(read.locator('[data-inspector-changes] [data-row-details]')).toHaveCount(0)
+  await shot(page, 'class-writers')
+
+  await indexRow(page, 'function.Invoice.settle').click()
+  await expect(read.getByRole('heading', { name: 'Invoice.settle', exact: true })).toBeVisible()
+  const calls = read.locator('[data-inspector-calls] [data-call]')
+  const kinds = await calls.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-call')))
+  // each kind together, in this order
+  expect(kinds.filter((kind, at) => kind !== kinds[at - 1])).toEqual([
+    'integration',
+    'function',
+    'kernel',
+  ])
+  await expect(
+    read.locator('[data-call="function"][data-call-key="kernel.astrale.ai:class.Identity.whoami"]'),
+  ).toHaveText('Identity.whoami · Kernel Domain')
+  await expect(read.locator('[data-call="kernel"]')).toHaveText([
+    'Reads the graph · Kernel',
+    'Downloads a file · Kernel',
+  ])
+  // no section of their own for the Integrations, no Kernel row of codes
+  await expect(read.locator('[data-inspector-reaches]')).toHaveCount(0)
+  await expect(read).not.toContainText('content.download')
+  await shot(page, 'calls')
+
+  // the handler's code, a button away
+  await read.locator('[data-code-open="actions/invoice.ts:6"]').click()
+  await expect(page.locator('[data-code-dialog] [data-code-mark]')).toBeInViewport()
+  await shot(page, 'code')
 })
 
 /*
@@ -420,15 +488,27 @@ test('each function wears its kind, and a clock where a schedule starts it, in t
   await expect(indexRow(page, 'function.syncPayments').getByTitle('Workflow')).toBeVisible()
 })
 
-test('a source path breaks after a hyphen, never inside a word', async ({ page }) => {
+test('the code opens on its line, read-only, and its path shows there alone', async ({ page }) => {
   await openSchema(page)
   await lensButton(page, 'behavior').click()
   await indexRow(page, 'function.Invoice.settle').click()
-  const path = inspector(page)
-    .getByText(/\.ts:\d+$/)
-    .first()
-  await expect(path).toBeVisible()
-  // the owner's longest handler path, at the width that makes it wrap once in the panel
+  await inspector(page).locator('[data-code-open="actions/invoice.ts:6"]').click()
+
+  const dialog = page.locator('[data-code-dialog]')
+  await expect(dialog.getByRole('heading')).toHaveText('Invoice.settle')
+  const path = dialog.locator('[data-code-path]')
+  await expect(path).toHaveText('actions/invoice.ts:6')
+  // the handler's line, marked and in view, its words coloured by kind
+  const line = dialog.locator('[data-code-line="6"]')
+  await expect(line).toHaveAttribute('data-code-mark', '')
+  await expect(line).toContainText('export const settle')
+  await expect(line).toBeInViewport()
+  await expect(line.locator('.tok-keyword').first()).toHaveText('export')
+  await expect(dialog.locator('[data-code-mark]')).toHaveCount(1)
+  // read-only: nothing in it is editable
+  await expect(dialog.locator('[contenteditable], textarea, input')).toHaveCount(0)
+
+  // the owner's longest handler path, at the width that makes it wrap once: after a hyphen
   const lines = await path.evaluate((element: HTMLElement) => {
     element.textContent = 'functions/release-note/publish-release-note.ts:19'
     element.style.width = '40ch'
@@ -446,4 +526,25 @@ test('a source path breaks after a hyphen, never inside a word', async ({ page }
     return starts.map((start, index) => text.data.slice(start, starts[index + 1]))
   })
   expect(lines).toEqual(['functions/release-note/publish-release-', 'note.ts:19'])
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+})
+
+test('a mutation’s page reads by its plain name, its code a button away', async ({ page }) => {
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+  // a function selected opens its module, where its mutation is drawn
+  await indexRow(page, 'function.Invoice.settle').click()
+  await sceneBox(page, 'mutation.crm.invoice.settle').click()
+
+  const read = inspector(page)
+  await expect(read.locator('[data-title-kicker]')).toHaveText(/^Mutation$/i)
+  await expect(read.getByRole('heading', { name: 'invoice · settle', exact: true })).toBeVisible()
+  await expect(read).not.toContainText('crm.invoice.settle')
+  await expect(read).not.toContainText('mutations/invoice.ts')
+  await read.locator('[data-code-open="mutations/invoice.ts:4"]').click()
+  const dialog = page.locator('[data-code-dialog]')
+  await expect(dialog.locator('[data-code-path]')).toHaveText('mutations/invoice.ts:4')
+  await expect(dialog.locator('[data-code-mark]').first()).toContainText("'crm.invoice.settle'")
 })

@@ -25,9 +25,11 @@ import { FUNCTION_KIND_WORDS } from '@/lib/callable'
 import { useUI } from '@/lib/store'
 import { anchorData, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
+import { LensChip } from '@/studio/bar/domain-tabs'
 import { type LensId, lensName } from '@/studio/lenses/keys'
 
 import type { SceneTone } from '../scene/types'
+import type { DefinitionRef } from './behavior'
 import type { ClassLink, Phrase, PropertyMark, ValueType } from './structure'
 import type { LensSwitch } from './switches'
 
@@ -35,6 +37,7 @@ import { GLYPHS } from '../canvas/glyphs'
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { DomainIcon } from '../domain-icon'
 import { FileTypeWords } from '../file-value'
+import { CodeName, useCodeOpener, usePlainName } from './code'
 import {
   BUMP_MARKS,
   ClassGlyph,
@@ -222,6 +225,45 @@ export function CallableName({
         {dot > 0 && <span className="text-muted-foreground">{name.slice(0, dot + 1)}</span>}
         {dot > 0 ? name.slice(dot + 1) : name}
       </Link>
+    </span>
+  )
+}
+
+/**
+ * A mutation or a query by its plain name, its Domain left out: a click opens its code where the
+ * code can be read, its own page otherwise. Its id shows on hover.
+ */
+export function DefinitionName({
+  definition,
+  domainId,
+}: {
+  definition: DefinitionRef
+  domainId: string
+}) {
+  const code = useCodeOpener()
+  const plain = usePlainName()(definition.id)
+  if (code === undefined)
+    return (
+      <CallableName
+        target={definition.target}
+        name={plain}
+        glyph={definition.kind}
+        domainId={domainId}
+      />
+    )
+  const { glyph: Glyph, tone } = CALLABLE_MARKS[definition.kind]
+  return (
+    <span className="whitespace-nowrap" data-definition-name={definition.id} title={definition.id}>
+      {Glyph && (
+        <span
+          aria-hidden
+          className="mr-[0.3em] inline-block h-[1em] w-[1em] align-[-0.15em]"
+          style={{ color: TONE_COLOR[tone] }}
+        >
+          <Glyph aria-hidden className="h-full w-full" />
+        </span>
+      )}
+      <CodeName place={{ ...definition.source, title: plain }}>{plain}</CodeName>
     </span>
   )
 }
@@ -819,10 +861,11 @@ export function LensSwitches({ switches }: { switches: readonly LensSwitch[] }) 
           type="button"
           data-lens-switch={each.lens}
           onClick={() => (place ? place.ask(each.lens) : setLens(each.lens))}
-          className="group flex w-full items-baseline gap-2 rounded-sm py-0.5 text-left text-body text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="group flex w-full items-start gap-2 rounded-sm py-0.5 text-left text-body text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
+          <LensChip lens={each.lens} />
           <span className="min-w-0 flex-1">{each.text}</span>
-          <span className="shrink-0 text-label font-medium text-foreground/70 group-hover:text-foreground">
+          <span className="shrink-0 pt-px text-label font-medium text-foreground/70 group-hover:text-foreground">
             {lensName(each.lens).label} →
           </span>
         </button>

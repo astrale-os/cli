@@ -21,8 +21,9 @@ import {
   type DeletionMeets,
   type PreconditionLine,
 } from './behavior'
+import { CodeButton } from './code'
 import { DeletionMark, PreconditionMark } from './marks'
-import { CallableName, ClassName, Joined, Meta, OpenRow, Phrases } from './parts'
+import { ClassName, DefinitionName, Joined, Meta, OpenRow, Phrases } from './parts'
 
 /** One thing done, in words. */
 export interface EffectRow {
@@ -381,18 +382,14 @@ function Stated({
           In{' '}
           <Joined
             items={stated.mutations.map((each) => (
-              <CallableName
-                key={each.id}
-                target={each.target}
-                name={each.id}
-                glyph="mutation"
-                domainId={domainId}
-              />
+              <DefinitionName key={each.id} definition={each} domainId={domainId} />
             ))}
           />
         </p>
       )}
-      <p className="[overflow-wrap:anywhere] font-mono text-label">{`${stated.file}:${stated.line}`}</p>
+      <p>
+        <CodeButton place={{ file: stated.file, line: stated.line }} />
+      </p>
     </>
   )
 }
@@ -414,7 +411,7 @@ function Under({ stated }: { stated: PreconditionLine }) {
           >
             <span className="italic">{said.lead}</span>{' '}
             <span className="font-mono text-foreground/70 [overflow-wrap:anywhere]">
-              {said.source ?? `${stated.file}:${condition.line}`}
+              {said.source ?? `line ${condition.line}`}
             </span>
             {said.trail !== undefined && <span className="italic"> {said.trail}</span>}
           </li>

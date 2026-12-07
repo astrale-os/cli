@@ -23,6 +23,7 @@ import {
   CircleDot,
   CircleQuestionMark,
   CircleSlash,
+  Cpu,
   ClipboardCheck,
   Equal,
   Eye,
@@ -217,6 +218,20 @@ export function PreconditionMark({
       className={cn('h-[1em] w-[1em] shrink-0', className)}
       style={{ color: TONE_COLOR[SECTION_MARKS.preconditions.tone] }}
     />
+  )
+}
+
+/** The Kernel, where a function calls it: a chip's glyph, in the hue the Kernel's Classes wear. */
+export function KernelGlyph() {
+  return (
+    <span
+      aria-hidden
+      data-kernel-glyph=""
+      className="mr-[0.3em] inline-block h-[1em] w-[1em] align-[-0.15em]"
+      style={{ color: TONE_COLOR.core }}
+    >
+      <Cpu aria-hidden className="h-full w-full" />
+    </span>
   )
 }
 
