@@ -30,16 +30,18 @@ import {
 
 const ORIGIN = 'crm.studio-demo.astrale.ai'
 
-/** Where every card stands in the world, by id: the camera moving changes none of it. */
+/**
+ * Where every card the map draws stands in the world, by id, none fading out of the lens left:
+ * the camera moving changes none of it.
+ */
 const places = (page: Page) =>
   page
     .locator('.scene-world')
     .evaluate((world) =>
       Object.fromEntries(
-        [...world.querySelectorAll<HTMLElement>('.scene-box[data-box-id]')].map((box) => [
-          box.dataset.boxId,
-          box.style.transform,
-        ]),
+        [...world.querySelectorAll<HTMLElement>('.scene-box[data-box-id]:not([data-leaving])')].map(
+          (box) => [box.dataset.boxId, box.style.transform],
+        ),
       ),
     )
 
