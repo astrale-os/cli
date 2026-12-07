@@ -15,11 +15,6 @@ const KERNEL: Readonly<Record<string, string>> = {
   call: 'runs a function',
 }
 
-/** A Kernel operation in words: `query` reads `reads the graph`. */
-export function kernelWords(operation: string): string {
-  return KERNEL[operation] ?? operation
-}
-
 /** A Query's or a Mutation's id, read: its Domain's segment dropped, `·` between the others. */
 export function definitionName(id: string, domain?: string): string {
   const parts = id.split('.')
@@ -60,7 +55,7 @@ export function callRowsOf(
   const kernel: CallRow[] = [...new Set(behavior.kernelCalls)].map((operation) => ({
     kind: 'kernel',
     key: operation,
-    words: kernelWords(operation),
+    words: KERNEL[operation] ?? operation,
   }))
   return [...integrations, ...functions, ...kernel]
 }

@@ -1,7 +1,7 @@
 /**
  * The Integrations a Domain's runtime declares, as Studio names, marks and selects them: one
  * vocabulary for every surface that lists or draws one, or a call to one (the canvas, the Index,
- * the Inspector, a handler's flow).
+ * the Inspector).
  *
  * An Integration reads as its contract, provider-neutral: `Git repository` for the key
  * `gitRepository`. What backs it is the Provider its runtime declares (`GitHub`), said quieter

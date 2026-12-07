@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { CallableLink, OperationReach } from './behavior'
 
-import { callRowsOf, definitionName, kernelWords } from './calls'
+import { callRowsOf, definitionName } from './calls'
 
 const reach = (key: string, operation: string) =>
   ({ target: `integration.${key}`, key, contract: key, operation }) as OperationReach
@@ -51,9 +51,16 @@ describe('what a function calls', () => {
   })
 
   test('a Kernel operation reads in words, an unknown one by its code', () => {
-    expect(kernelWords('query')).toBe('reads the graph')
-    expect(kernelWords('content.download')).toBe('downloads a file')
-    expect(kernelWords('somethingNew')).toBe('somethingNew')
+    const rows = callRowsOf({
+      reaches: [],
+      calls: [],
+      kernelCalls: ['query', 'content.download', 'somethingNew'],
+    })
+    expect(rows.map((row) => row.kind === 'kernel' && row.words)).toEqual([
+      'reads the graph',
+      'downloads a file',
+      'somethingNew',
+    ])
   })
 })
 

@@ -1,7 +1,7 @@
 /**
  * A Domain's code, opened where the inspector names something written in it: a handler, a
- * mutation, a query, a step of a flow. The page shows no path; a "See the code" button opens one
- * modal, read-only, on the file, scrolled to the place and marking it. File paths show only there.
+ * mutation, a query. The page shows no path; a "See the code" button opens one modal, read-only,
+ * on the file, scrolled to the place and marking it. File paths show only there.
  *
  * Only Build reads the code: the Studio serves a code file of the Domain's own folder. Live and a
  * published Domain carry none, and then no button is shown.
