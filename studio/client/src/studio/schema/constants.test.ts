@@ -11,6 +11,7 @@ import { boxModels } from '../canvas/layout'
 import { estimateText } from '../canvas/metrics'
 import { placeArrangement } from '../canvas/place'
 import { datasetModel } from '../data/model'
+import { indexRows } from '../index-rail/model'
 import { CONSTANTS_PAGE, pageOfConstant, withConstants } from '../lenses/constants'
 import { projectStructure } from '../lenses/structure'
 import { arrange, arrangementKey, defaultCollapsed, shutUnlessOpened } from '../scene/arrange'
@@ -234,6 +235,32 @@ describe('a Domain’s constants on its Structure', () => {
     const [bots, teams] = [BOTS, TEAMS].map((id) => placement.boxes.get(id)!)
     expect(bots!.y).toBe(teams!.y)
     expect(bots!.x).toBeLessThan(teams!.x)
+  })
+
+  test('the Index lists them as the canvas draws them: each Class’s group under Constants', () => {
+    const scene = drawn(desk())
+    const listed = (opened: string[] = []) =>
+      indexRows(scene, folded(scene, opened))
+        .filter((row) => row.id.startsWith(MODULE) || row.id.startsWith('constant.'))
+        .map((row) => [
+          row.id,
+          row.type,
+          row.type === 'group' ? row.within : row.type === 'item' ? row.nested : undefined,
+        ])
+    expect(listed()).toEqual([
+      [MODULE, 'group', undefined],
+      [BOTS, 'group', MODULE],
+      [TEAMS, 'group', MODULE],
+    ])
+    expect(listed([TEAMS])).toEqual([
+      [MODULE, 'group', undefined],
+      [BOTS, 'group', MODULE],
+      [TEAMS, 'group', MODULE],
+      ['constant.platform', 'item', true],
+      ['constant.blank', 'item', true],
+    ])
+    const module = indexRows(scene, new Set([MODULE])).filter((row) => row.id.startsWith(MODULE))
+    expect(module).toMatchObject([{ id: MODULE, count: 3, collapsed: true }])
   })
 
   test('a Domain that ships none is drawn as it was', () => {

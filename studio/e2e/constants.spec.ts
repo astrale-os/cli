@@ -1,6 +1,7 @@
 import { liveOnFixture } from './live-fixture'
 import {
   expect,
+  indexRail,
   indexRow,
   inspector,
   openSchema,
@@ -39,7 +40,10 @@ test('the constants stand in a module of their own, folded by Class, and read as
   const instance = sceneLink(page, 'class.Product').filter({ has: page.locator('[data-dotted]') })
   await expect(instance).toHaveCount(1)
   await expect(instance.locator('[data-dashed]')).toHaveCount(0)
-  await expect(indexRow(page, 'constant.ops-bot')).toBeVisible()
+  // the Index lists them as the canvas draws them: each Class's group, folded
+  const rail = indexRail(page)
+  await expect(indexRow(page, PRODUCTS)).toHaveAttribute('aria-expanded', 'false')
+  await expect(rail.locator('[data-index-row^="constant."]')).toHaveCount(0)
 
   // open, a group reads its constants a page at a time
   await products.getByRole('button', { name: 'Expand Product' }).click()
@@ -53,8 +57,11 @@ test('the constants stand in a module of their own, folded by Class, and read as
   await expect(pager).toContainText('9–10 of 10')
   await expect(rows).toHaveCount(2)
   await expect(pager.getByRole('button', { name: 'Next Product page' })).toBeDisabled()
+  await expect(indexRow(page, PRODUCTS)).toHaveAttribute('aria-expanded', 'true')
+  await expect(rail.locator('[data-index-row^="constant."]')).toHaveCount(10)
 
   // a constant reads as data: its Class, its values, the Edges it ships
+  await rail.getByRole('button', { name: 'Open Team', exact: true }).click()
   await indexRow(page, 'constant.platform').click()
   await expect(sceneBox(page, `${MODULE}/class.Team`).locator('[data-member]')).toHaveCount(2)
   const constant = page.locator('[data-inspector-constant="constant.platform"]')
