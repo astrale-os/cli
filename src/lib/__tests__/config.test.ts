@@ -13,13 +13,14 @@ describe('AstraleConfigSchema', () => {
     })
   })
 
-  test('keeps retention bounds through a rewrite and drops only an invalid bound', () => {
+  test('keeps retention bounds through a rewrite and drops only an invalid bound or a retired key', () => {
     const result = AstraleConfigSchema.parse({
       issuer: 'https://test.astrale.ai',
-      telemetry: { enabled: true, maxAgeDays: 7, maxBytes: -1 },
+      // An older CLI wrote analyzerEnabled and maxBytes; their config must still load.
+      telemetry: { enabled: true, analyzerEnabled: false, maxAgeDays: 7, maxBytes: 1 },
       browser: { maxCacheBytes: 52_428_800, maxProfileAgeDays: 'lots' },
     })
-    expect(result.telemetry).toEqual({ enabled: true, analyzerEnabled: false, maxAgeDays: 7 })
+    expect(result.telemetry).toEqual({ enabled: true, maxAgeDays: 7 })
     expect(result.browser).toEqual({ maxCacheBytes: 52_428_800 })
     expect(result.issuer).toBe('https://test.astrale.ai')
   })

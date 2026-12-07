@@ -18,7 +18,7 @@ const config: AstraleConfig = {
     kernelIssuer: 'https://admin.example/issuer',
     domainIssuer: 'https://admin-domain.example',
   },
-  telemetry: { enabled: false, analyzerEnabled: false },
+  telemetry: { enabled: false },
   browser: {},
 }
 
