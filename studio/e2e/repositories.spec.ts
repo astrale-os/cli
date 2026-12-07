@@ -49,6 +49,7 @@ const label = (page: Page): Locator => page.getByTestId('repositories-label')
 const popover = (page: Page): Locator => page.getByTestId('repositories-popover')
 const rows = (page: Page): Locator => popover(page).getByTestId('repository-row')
 const branchItems = (page: Page): Locator => popover(page).getByTestId('branch-item')
+const search = (page: Page): Locator => popover(page).getByTestId('branch-search')
 
 /** The bar's right end, and what hangs under it: the label, its tooltip, its popover. */
 async function shot(page: Page, name: string, height = 96): Promise<void> {
@@ -270,7 +271,10 @@ test('several repositories: the worst says the Project; each in a row, opened on
   }
 })
 
-test('its branch: switched from a list searched when long, refused in a word', async ({ page }) => {
+test('its branch: switched from its list, searched by typing, refused in a word', async ({
+  page,
+}) => {
+  const LONG = 'fix/upgrade-the-integrations-to-the-new-provider-catalog'
   const many: RepositoryBranches = {
     current: 'main',
     local: [
@@ -282,6 +286,7 @@ test('its branch: switched from a list searched when long, refused in a word', a
       'spike/canvas',
       'docs/readme',
       'chore/deps',
+      LONG,
     ],
     remote: ['feature/search', 'feature/export', 'hotfix/login'],
   }
@@ -308,37 +313,66 @@ test('its branch: switched from a list searched when long, refused in a word', a
     const branches = popover(page).getByTestId('repository-branches')
     await expect(branches.getByText('Local', { exact: true })).toBeVisible()
     await expect(branches.getByText('Remote', { exact: true })).toBeVisible()
-    await expect(branchItems(page)).toHaveCount(11)
-    await expect(branchItems(page).filter({ hasText: /^main$/ })).toHaveAttribute(
-      'data-checked',
-      'true',
-    )
+    await expect(branchItems(page)).toHaveCount(12)
+    const current = branchItems(page).filter({ hasText: /^main$/ })
+    await expect(current).toHaveAttribute('data-checked', 'true')
+    // the keys start on the branch it is on: an Enter there switches nothing
+    await expect(current).toHaveAttribute('data-selected', 'true')
+    // the list alone: no search until something is typed
+    await expect(search(page)).toHaveAttribute('data-state', 'closed')
+    // a long name loses its middle, never its end, and says itself whole on hover
+    const long = branchItems(page).filter({ hasText: LONG })
+    await expect(long).toHaveAttribute('title', LONG)
+    const row = (await long.boundingBox())!
+    const end = (await long.getByText('-catalog', { exact: true }).boundingBox())!
+    expect(end.x + end.width).toBeLessThanOrEqual(row.x + row.width)
     await shot(page, `branches-${theme}`, 480)
 
-    // many: searched
-    const search = popover(page).getByPlaceholder('Search branches')
-    await search.fill('login')
+    // typed: a search line, the list narrowed to what it finds
+    await page.keyboard.type('login')
+    await expect(search(page)).toHaveAttribute('data-state', 'open')
+    await expect(search(page).getByRole('combobox')).toHaveValue('login')
     await expect(branchItems(page)).toHaveText(['feature/login', 'hotfix/login'])
     await shot(page, `branches-search-${theme}`, 300)
+    // Escape takes the search away and keeps the list open
+    await page.keyboard.press('Escape')
+    await expect(search(page)).toHaveAttribute('data-state', 'closed')
+    await expect(branchItems(page)).toHaveCount(12)
+    // and so does emptying it
+    await page.keyboard.type('x')
+    await expect(search(page)).toHaveAttribute('data-state', 'open')
+    await page.keyboard.press('Backspace')
+    await expect(search(page)).toHaveAttribute('data-state', 'closed')
+
+    // searched, then switched from the keys: the arrows move, Enter switches
+    await page.keyboard.type('login')
     const asked = page.waitForRequest(
       (request) => request.method() === 'POST' && request.postDataJSON()?.action === 'switch',
     )
-    await branchItems(page).filter({ hasText: 'hotfix/login' }).click()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
     expect((await asked).postDataJSON()).toEqual({
       action: 'switch',
       repository: 'app',
       branch: 'hotfix/login',
     })
     await expect(label(page)).toHaveText(/^hotfix\/login$/)
+    // the branch is switched: the search has served
+    await expect(search(page)).toHaveAttribute('data-state', 'closed')
 
     // git refused it: said in a word, nothing moved
     refuse = true
-    await search.fill('')
     await branchItems(page)
       .filter({ hasText: /^main$/ })
       .click()
     await expect(popover(page).getByTestId('switch-refusal')).toHaveText('Refused')
     await expect(label(page)).toHaveText(/^hotfix\/login$/)
+    // typed after a click in the list, the keys still search it, never the Studio's shortcuts
+    await page.keyboard.type('feat')
+    await expect(search(page).getByRole('combobox')).toHaveValue('feat')
+    await expect(page.getByText(/^Ask mode/)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(search(page)).toHaveAttribute('data-state', 'closed')
 
     // its own changes in the tree: no switch offered, and why, in a word
     blocked = 'local-changes'
@@ -351,14 +385,6 @@ test('its branch: switched from a list searched when long, refused in a word', a
     await page.keyboard.press('Escape')
     await page.unrouteAll()
   }
-
-  // a few branches: nothing to search
-  await standIn(page, one(app({ state: 'current' })))
-  await branchesStandIn(page, { current: 'main', local: ['main', 'feature'], remote: ['topic'] })
-  await openProject(page)
-  await label(page).click()
-  await expect(branchItems(page)).toHaveText(['main', 'feature', 'topic'])
-  await expect(popover(page).getByPlaceholder('Search branches')).toHaveCount(0)
 })
 
 test('Resolve with agent: its turn opens in front, the result said, the push left to the person', async ({

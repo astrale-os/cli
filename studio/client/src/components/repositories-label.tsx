@@ -87,7 +87,8 @@ export function RepositoriesLabel() {
       <PopoverContent
         align="end"
         side="bottom"
-        className="w-80 p-3"
+        // a column: on a short window, the branch list gives up its height before anything is cut
+        className="flex w-80 flex-col p-3"
         data-testid="repositories-popover"
       >
         {shown ? (

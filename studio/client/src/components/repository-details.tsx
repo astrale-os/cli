@@ -9,7 +9,6 @@ import {
   Command,
   CommandEmpty,
   CommandGroup,
-  CommandInput,
   CommandItem,
   CommandList,
 } from '@astrale-os/ui/command'
@@ -19,6 +18,7 @@ import {
   type RepositoryStanding,
 } from '@shared/contracts/repositories'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Command as CommandPrimitive } from 'cmdk'
 import {
   ArrowDown,
   ArrowUp,
@@ -29,9 +29,10 @@ import {
   GitMerge,
   Loader2,
   Lock,
+  Search,
   Sparkles,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Freshness } from '@/components/repository-freshness'
@@ -40,9 +41,6 @@ import { api, qk, refusalOf } from '@/lib/api'
 import { useChatMutations } from '@/lib/chats'
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
-
-/** Past this many branches, the list is searched. */
-const SEARCHED_PAST = 7
 
 export function RepositoryDetails({
   standing,
@@ -88,7 +86,11 @@ export function RepositoryDetails({
 
   const running = standing.resolution?.status === 'running'
   return (
-    <div className="space-y-3" data-testid="repository-details" data-name={standing.name}>
+    <div
+      className="flex min-h-0 flex-col gap-3"
+      data-testid="repository-details"
+      data-name={standing.name}
+    >
       <div className="flex items-center gap-1.5">
         {onBack && (
           <button
@@ -277,10 +279,17 @@ function Merged({ resolution }: { resolution: RepositoryResolution }) {
   )
 }
 
-/** The repository's branches, to switch to: its own, then its remote's, searched when many. */
+/** The repository's branches, to switch to: its own, then its remote's. The list takes the keys
+ *  from the moment it shows: arrows move, Enter switches, and typing searches it on a line of its
+ *  own, which Escape, or emptying it, puts away. */
 function Branches({ name }: { name: string }) {
   const queryClient = useQueryClient()
   const [refusal, setRefusal] = useState<string>()
+  const [search, setSearch] = useState('')
+  // the branch the keys are on, the current one until they move
+  const [active, setActive] = useState<string>()
+  const list = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLInputElement>(null)
   const { data } = useQuery({
     queryKey: qk.repositoryBranches(name),
     queryFn: () => api.repositoryBranches(name),
@@ -291,11 +300,39 @@ function Branches({ name }: { name: string }) {
     mutationFn: (branch: string) => api.switchRepository(name, branch),
     onMutate: () => setRefusal(undefined),
     onSuccess: (repositories) => {
+      setSearch('')
       queryClient.setQueryData(qk.repositories, repositories)
       void queryClient.invalidateQueries({ queryKey: qk.repositoryBranches(name) })
     },
     onError: (error) => setRefusal(refusalOf(error)),
   })
+
+  useEffect(() => field.current?.focus({ preventScroll: true }), [])
+  // Typed anywhere in the popover, a key goes to the search; Escape takes the search away before
+  // it closes the popover. Captured on the window, ahead of the popover's own Escape and the
+  // Studio's single-key shortcuts.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement
+      const popover = list.current?.closest('[role="dialog"]') ?? list.current
+      if (event.isComposing || !popover?.contains(target)) return
+      if (event.key === 'Escape' && search) {
+        setSearch('')
+      } else if (
+        event.key.trim().length === 1 &&
+        !(event.metaKey || event.ctrlKey || event.altKey) &&
+        !(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) &&
+        !target.isContentEditable
+      ) {
+        setSearch((typed) => typed + event.key)
+      } else return
+      event.preventDefault()
+      event.stopPropagation()
+      field.current?.focus({ preventScroll: true })
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [search])
 
   const local = data?.local ?? []
   const remote = data?.remote ?? []
@@ -305,20 +342,21 @@ function Branches({ name }: { name: string }) {
     <CommandItem
       key={branch}
       value={branch}
+      title={branch}
       disabled={disabled}
       data-checked={branch === data?.current}
       data-testid="branch-item"
       onSelect={() => {
         if (branch !== data?.current) change.mutate(branch)
       }}
-      className="text-body"
+      className="h-7 rounded-md px-1.5 py-0 text-body font-medium data-selected:bg-accent"
     >
-      <span className="min-w-0 truncate">{branch}</span>
+      <BranchName name={branch} />
     </CommandItem>
   )
 
   return (
-    <div className="space-y-1.5" data-testid="repository-branches">
+    <div className="flex min-h-0 flex-col gap-1.5" data-testid="repository-branches">
       <div className="flex items-center gap-2">
         <span className="section-label flex-1">Branch</span>
         {change.isPending && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
@@ -333,18 +371,73 @@ function Branches({ name }: { name: string }) {
         )}
       </div>
       {refusal && <Refused word={refusal} testId="switch-refusal" />}
-      <Command className="rounded-md border border-border bg-transparent p-0" loop>
-        {local.length + remote.length > SEARCHED_PAST && (
-          <CommandInput placeholder="Search branches" />
-        )}
-        <CommandList className="max-h-52">
+      <Command
+        ref={list}
+        label="Search branches"
+        loop
+        value={active ?? data?.current ?? ''}
+        onValueChange={setActive}
+        className="-mx-1.5 size-auto min-h-0 rounded-none! bg-transparent p-0"
+      >
+        <div
+          data-testid="branch-search"
+          data-state={search ? 'open' : 'closed'}
+          className="flex h-7 shrink-0 items-center gap-1.5 px-1.5 data-[state=closed]:sr-only"
+        >
+          <Search aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <CommandPrimitive.Input
+            ref={field}
+            value={search}
+            onValueChange={setSearch}
+            className="min-w-0 flex-1 bg-transparent text-body font-semibold outline-none"
+          />
+        </div>
+        {/* a heading and eight rows, then the next cut through its words: the list says it goes on */}
+        <CommandList className="max-h-66 min-h-0 scroll-pt-6">
           {data && (
-            <CommandEmpty className="py-3 text-label text-muted-foreground">None</CommandEmpty>
+            <CommandEmpty className="px-1.5 py-1.5 text-left text-body text-muted-foreground">
+              None
+            </CommandEmpty>
           )}
-          {local.length > 0 && <CommandGroup heading="Local">{local.map(item)}</CommandGroup>}
-          {remote.length > 0 && <CommandGroup heading="Remote">{remote.map(item)}</CommandGroup>}
+          {local.length > 0 && (
+            <CommandGroup heading={<span className="text-meta">Local</span>} className={GROUP}>
+              {local.map(item)}
+            </CommandGroup>
+          )}
+          {remote.length > 0 && (
+            <CommandGroup heading={<span className="text-meta">Remote</span>} className={GROUP}>
+              {remote.map(item)}
+            </CommandGroup>
+          )}
         </CommandList>
       </Command>
     </div>
   )
 }
+
+/** A group's heading stays in view while its branches scroll under it. (Its size is set on the
+ *  words: given here, the package's class merge would take `text-meta` for a colour.) */
+const GROUP =
+  'overflow-visible p-0 **:[[cmdk-group-heading]]:sticky **:[[cmdk-group-heading]]:top-0 **:[[cmdk-group-heading]]:z-[1] **:[[cmdk-group-heading]]:bg-popover **:[[cmdk-group-heading]]:px-1.5 **:[[cmdk-group-heading]]:pb-1 **:[[cmdk-group-heading]]:pt-1.5 **:[[cmdk-group-heading]]:font-semibold'
+
+/** A long name loses its middle, never its end: its last word stays whole after the ellipsis, so
+ *  branches that share a beginning still read apart. The row's tooltip says it whole. */
+function BranchName({ name }: { name: string }) {
+  const end = keptEnd(name)
+  return (
+    <span className="flex min-w-0 flex-1">
+      <span className="truncate">{name.slice(0, end)}</span>
+      <span className="shrink-0">{name.slice(end)}</span>
+    </span>
+  )
+}
+
+/** Where a name's kept end begins: at a separator among its last characters. */
+function keptEnd(name: string): number {
+  const from = Math.max(0, name.length - KEPT)
+  const separator = name.slice(from).search(/[-/_.]/)
+  return separator === -1 ? from : from + separator
+}
+
+/** The most of a name's end kept whole when it is cut. */
+const KEPT = 16
