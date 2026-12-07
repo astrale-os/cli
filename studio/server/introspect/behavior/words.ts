@@ -60,3 +60,31 @@ export function gapWords(gap: Pick<Gap, 'reason' | 'subject'>): string {
 export function sourceGaps(gaps: readonly Gap[] | undefined): SourceGap[] {
   return (gaps ?? []).map((gap) => ({ file: gap.file, line: gap.line, reason: gapWords(gap) }))
 }
+
+/**
+ * Why the reading cannot tell what runs at a place of a flow, said of the handler. A reason with a
+ * subject is the handler's context leaving the reading, and reads as a gap does.
+ */
+const FLOW_REASONS: Readonly<Record<string, string>> = {
+  syntax: 'is written in a way the reading does not read',
+  label: 'jumps to a label, which the reading does not follow',
+  generator: 'runs a generator, which the reading does not follow',
+  'async-iteration': 'iterates with `for await`, which the reading does not follow',
+  fallthrough: 'falls from one `case` into the next',
+  unread: 'runs code the reading never reached',
+  'callee-unknown': 'calls a function that is unknown',
+  'opaque-call': 'calls code from outside the Domain, whose steps are unknown',
+  'computed-member': 'calls a function by a computed name',
+  eval: 'runs code from a string',
+  'dynamic-import': 'loads a module and runs it',
+  callback: 'hands a function to code that may call it at any time, any number of times',
+  recursion: 'may call itself, any number of times',
+  'too-deep': 'calls deeper than the reading follows',
+  unawaited: 'starts a promise nothing awaits',
+  'target-unknown': 'runs a step whose target is unknown',
+}
+
+/** Why the reading cannot tell what runs at a place of a flow, in Studio's words. */
+export function flowWords(unknown: Pick<Gap, 'reason' | 'subject'>): string {
+  return (unknown.subject === undefined && FLOW_REASONS[unknown.reason]) || gapWords(unknown)
+}

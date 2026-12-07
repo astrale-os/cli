@@ -11,6 +11,7 @@ import type {
   DefinitionLink,
   DefinitionPrecondition,
   DefinitionPreconditionKind,
+  HandlerFlow,
   HandlerLink,
   IntegrationProviderLink,
   IntegrationReplay,
@@ -469,6 +470,11 @@ export interface FunctionBehavior {
   readonly calledBy: readonly CallableLink[]
   readonly untold: readonly SourceGap[]
   readonly source?: { readonly file: string; readonly line?: number }
+  /**
+   * what its handler runs, in order, as the reading of its code gives it; absent where no handler
+   * is read. Its steps name what `changes`, `reads`, `reaches` and `calls` list, by id and key.
+   */
+  readonly flow?: HandlerFlow
 }
 
 /** A trigger as the page names it: in a few words, its cron text and zone on hover, a link. */
@@ -1103,6 +1109,7 @@ function functionBehavior(
     calledBy: (index.callers.get(target.key) ?? []).map((key) => index.callable(key)),
     untold: [...(link?.integrationGaps ?? []), ...steps.flatMap((step) => step.gaps)],
     ...(file === undefined ? {} : { source: { file, ...(line === undefined ? {} : { line }) } }),
+    ...(link?.flow === undefined ? {} : { flow: link.flow }),
   }
 }
 

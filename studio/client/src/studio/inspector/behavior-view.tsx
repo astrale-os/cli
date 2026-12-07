@@ -54,6 +54,7 @@ import {
   Preconditions,
   UNLINKS_WORDS,
 } from './effects'
+import { FlowOpener } from './flow-dialog'
 import { IntegrationCallLine, RetrySign } from './integration-call'
 import { DeletionMark, KernelGlyph } from './marks'
 import {
@@ -546,9 +547,12 @@ function Method({
 export function FunctionFacts({
   behavior,
   domainId,
+  domain,
 }: {
   behavior: FunctionBehavior
   domainId: string
+  /** its Domain's short name, which its flow's ids start with */
+  domain: string
 }) {
   // without its code, what its release binds says whether it has any; nothing when none was read
   const handler = behavior.noCode
@@ -625,6 +629,25 @@ export function FunctionFacts({
             )}
           </Fact>
         )}
+      {behavior.flow !== undefined ? (
+        <Fact label="Flow">
+          <FlowOpener
+            flow={behavior.flow}
+            title={behavior.key}
+            domain={domain}
+            behavior={behavior}
+          />
+        </Fact>
+      ) : behavior.foreign === undefined && behavior.runsAs && !behavior.abstract ? (
+        <Fact label="Flow">
+          <span
+            className="text-muted-foreground"
+            title="These behavior facts do not include a handler flow"
+          >
+            Unknown
+          </span>
+        </Fact>
+      ) : null}
       {behavior.routes !== undefined && (
         <Fact label="HTTP">
           <span data-function-routes="" className="block space-y-0.5">

@@ -274,7 +274,186 @@ export interface HandlerLink {
   implemented: boolean
   /** true ⇒ resolver could not link a file → "unlinked" badge */
   unlinked?: boolean
+  /** what the handler runs, in order; absent when the reading cannot find the handler */
+  flow?: HandlerFlow
 }
+
+/**
+ * The ordered logic of a handler: its steps in the order they run, with the branches, loops, `try`
+ * blocks, parallel lanes and authored helpers around them, and where each path ends. Wherever the
+ * reading cannot tell what runs, it holds an `unknown` node with its reason and place, never a
+ * shorter flow: `complete` is true only when it holds none.
+ */
+export interface HandlerFlow {
+  doc?: string
+  complete: boolean
+  nodes: FlowNode[]
+}
+
+/**
+ * A stretch of the sources: `file`:`line`:`column` to `endLine`:`endColumn`, 1-based, the end
+ * excluded; with the sources at hand, what is written there: `code` as written (its first lines
+ * when long), `text` on one line, shortened.
+ */
+export interface FlowPlace {
+  file: string
+  line: number
+  column: number
+  endLine: number
+  endColumn: number
+  code?: string
+  text?: string
+}
+
+/**
+ * What a step does: runs a Query (`query`, `target` its id) or a Mutation (`mutation`), calls a
+ * callable (`invoke`, `target` its key on Studio's terms), an Integration operation
+ * (`integration`, `<key>.<operation>`) or a Kernel session operation (`kernel`), creates a
+ * Schedule (`schedule`), runs a Workflow Step (`run`), sleeps (`sleep`), waits for a signal
+ * (`signal`), starts a task after the response (`background`), or calls `fetch`.
+ */
+export type FlowStepOp =
+  | 'query'
+  | 'mutation'
+  | 'invoke'
+  | 'integration'
+  | 'kernel'
+  | 'schedule'
+  | 'run'
+  | 'sleep'
+  | 'signal'
+  | 'background'
+  | 'fetch'
+
+/**
+ * How a path is taken: `when` its test holds, `unless` it holds, a `case` of a `switch`, its
+ * `default`, when its test is `nullish` (`??`), when it is `defined` (`?.`); `other`, a way this
+ * Studio does not know, named by `code`.
+ */
+export type FlowGuard = 'when' | 'unless' | 'case' | 'default' | 'nullish' | 'defined' | 'other'
+
+/** A loop statement, or a callback an array calls once per item (`each`); `other`, one Studio does not know. */
+export type FlowLoopKind = 'for-of' | 'for-in' | 'for' | 'while' | 'do' | 'each' | 'other'
+
+export type FlowExitKind = 'return' | 'throw' | 'break' | 'continue'
+
+export interface FlowStepNode {
+  kind: 'step'
+  op: FlowStepOp
+  target?: string
+  /** the Workflow Step id it runs under, when the source writes it */
+  step?: string
+  /** journaled by the Workflow engine: a replay answers it from the journal */
+  durable?: true
+  at: FlowPlace
+  /** what runs inside it: a Step's callback, a background task */
+  nodes?: FlowNode[]
+}
+
+export interface FlowPath {
+  guard: FlowGuard
+  /** the guard as the facts name it, when Studio does not know it */
+  code?: string
+  /** its test, or a `case` label */
+  test?: FlowPlace
+  /** the `case` labels grouped with it */
+  also?: FlowPlace[]
+  nodes: FlowNode[]
+}
+
+export interface FlowBranchNode {
+  kind: 'branch'
+  at: FlowPlace
+  gate?: { id: string; workflowFailure?: string; label?: { text?: string; source: string } }
+  paths: FlowPath[]
+}
+
+/** Its nodes run once per pass, as many times as `over` says, which the reading does not count. */
+export interface FlowLoopNode {
+  kind: 'loop'
+  item?: string
+  loop: FlowLoopKind
+  /** the loop as the facts name it, when Studio does not know it */
+  code?: string
+  /** what it iterates, or its condition */
+  over: FlowPlace
+  /** passes run together, not one after the other */
+  parallel?: true
+  at: FlowPlace
+  nodes: FlowNode[]
+}
+
+/** A `try` block: `caught` runs when its nodes throw, `finally` after them in every case. */
+export interface FlowTryNode {
+  kind: 'try'
+  at: FlowPlace
+  nodes: FlowNode[]
+  caught?: FlowNode[]
+  finally?: FlowNode[]
+}
+
+/** Lanes started together, each awaited: `Promise.all`, a Workflow's `step.parallel`. */
+export interface FlowParallelNode {
+  kind: 'parallel'
+  at: FlowPlace
+  branches: FlowNode[][]
+}
+
+/** An authored function the handler calls, read inline; `function` is where it is declared. */
+export interface FlowCallNode {
+  kind: 'call'
+  at: FlowPlace
+  function: { file: string; line: number }
+  nodes: FlowNode[]
+}
+
+export type FlowValue =
+  | { literal: string | number | boolean | null }
+  | { text: readonly (string | { hole: string })[] }
+  | { fields: Readonly<Record<string, FlowValue>>; open?: true }
+  | { of: FlowPlace }
+  | { hole: string | null }
+
+/** Where a path ends: `return`, `throw` (`error` its declared error code), `break`, `continue`. */
+export interface FlowExitNode {
+  kind: 'exit'
+  message?: string
+  value?: FlowValue
+  ends?: true
+  passes?: true
+  rethrows?: true
+  exit: FlowExitKind
+  error?: string
+  at: FlowPlace
+}
+
+/**
+ * A place the reading cannot tell what runs: anything may run there, any number of times. `reason`
+ * is the facts' code and `words` Studio's sentence for it; a step it knows of is told (`op`,
+ * `target`, `step`); `nodes` are what it could still read inside. A node or a code this Studio
+ * does not know reads as one of these, never as nothing.
+ */
+export interface FlowUnknownNode {
+  kind: 'unknown'
+  reason: string
+  words: string
+  subject?: string
+  op?: string
+  target?: string
+  step?: string
+  at: FlowPlace
+  nodes?: FlowNode[]
+}
+
+export type FlowNode =
+  | FlowStepNode
+  | FlowBranchNode
+  | FlowLoopNode
+  | FlowTryNode
+  | FlowParallelNode
+  | FlowCallNode
+  | FlowExitNode
+  | FlowUnknownNode
 
 export interface SourceSpan {
   file: string

@@ -21,6 +21,7 @@ import {
 } from 'ts-morph'
 
 import type { Condition, Location, PreconditionKind } from '../../../../src/lib/behavior'
+import type { FlowPlace as Span } from '../../../shared/contracts/schema'
 
 import {
   bindingName,
@@ -53,6 +54,11 @@ export interface Quotes {
     terms: readonly string[],
     under: readonly Condition[],
   ): { terms: Array<string | undefined>; under: Array<string | undefined>; failure?: string }
+  /**
+   * what is written over `at`: `code`, its lines as written, dedented, the first ones when long;
+   * `text`, the stretch itself on one line, shortened
+   */
+  span(at: Span): { code?: string; text?: string }
 }
 
 /** Quotes of the sources under `domainRoot`, each file parsed once, when first quoted. */
@@ -137,6 +143,23 @@ export function sourceQuotes(domainRoot: string, project: Project = newProject()
           return around[index]!.source
         }),
       }
+    },
+
+    span(at) {
+      const source = sourceOf(at.file)
+      if (!source) return {}
+      const text = source.getFullText()
+      const starts = source.compilerNode.getLineStarts()
+      const position = (line: number, column: number) => {
+        const start = starts[line - 1]
+        if (start === undefined || column < 1) return undefined
+        return Math.min(start + column - 1, starts[line] ?? text.length)
+      }
+      const start = position(at.line, at.column)
+      const end = position(at.endLine, at.endColumn)
+      if (start === undefined || end === undefined || end < start) return {}
+      const lines = text.slice(starts[at.line - 1], starts[at.endLine] ?? text.length)
+      return { code: codeText(lines), text: oneLine(text.slice(start, end)) }
     },
   }
 }
@@ -440,6 +463,30 @@ function conditionsAround(node: Node): Written[] {
     parent = parent.getParent()
   }
   return under
+}
+
+/** The most lines a quoted stretch of code shows. */
+const CODE_LINES = 12
+
+/** Lines of code as written, their shared indent removed, the first `CODE_LINES` when longer. */
+function codeText(written: string): string {
+  const lines = written
+    .replace(/\s+$/, '')
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+  const indent = Math.min(
+    ...lines.filter((line) => line.trim() !== '').map((line) => /^\s*/.exec(line)![0].length),
+  )
+  const shown = lines.map((line) => line.slice(Number.isFinite(indent) ? indent : 0))
+  return shown.length > CODE_LINES
+    ? [...shown.slice(0, CODE_LINES - 1), '…'].join('\n')
+    : shown.join('\n')
+}
+
+/** A stretch of code on one line, shortened past 96 characters. */
+function oneLine(written: string): string {
+  const text = written.replace(/\s+/g, ' ').trim()
+  return text.length > 96 ? `${text.slice(0, 95)}…` : text
 }
 
 /**

@@ -1,0 +1,228 @@
+{
+  "crm.studio-demo.astrale.ai:class.Invoice.method.settle": {
+    "flow": {
+      "complete": false,
+      "nodes": [
+        {
+          "kind": "branch",
+          "gate": {
+            "id": "actions/invoice.ts:settle:amount <= 0"
+          },
+          "at": {
+            "file": "actions/invoice.ts",
+            "line": 8,
+            "column": 3,
+            "endLine": 8,
+            "endColumn": 56
+          },
+          "paths": [
+            {
+              "guard": "when",
+              "test": {
+                "file": "actions/invoice.ts",
+                "line": 8,
+                "column": 7,
+                "endLine": 8,
+                "endColumn": 18
+              },
+              "nodes": [
+                {
+                  "kind": "exit",
+                  "exit": "throw",
+                  "value": {
+                    "literal": "Nothing to settle"
+                  },
+                  "at": {
+                    "file": "actions/invoice.ts",
+                    "line": 8,
+                    "column": 20,
+                    "endLine": 8,
+                    "endColumn": 56
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "try",
+          "at": {
+            "file": "actions/invoice.ts",
+            "line": 9,
+            "column": 3,
+            "endLine": 14,
+            "endColumn": 4
+          },
+          "nodes": [
+            {
+              "kind": "step",
+              "op": "integration",
+              "target": "ledger.record",
+              "at": {
+                "file": "actions/invoice.ts",
+                "line": 10,
+                "column": 11,
+                "endLine": 10,
+                "endColumn": 80
+              }
+            }
+          ],
+          "caught": [
+            {
+              "kind": "branch",
+              "gate": {
+                "id": "actions/invoice.ts:settle:note === undefined"
+              },
+              "at": {
+                "file": "actions/invoice.ts",
+                "line": 13,
+                "column": 5,
+                "endLine": 13,
+                "endColumn": 40
+              },
+              "paths": [
+                {
+                  "guard": "when",
+                  "test": {
+                    "file": "actions/invoice.ts",
+                    "line": 13,
+                    "column": 9,
+                    "endLine": 13,
+                    "endColumn": 27
+                  },
+                  "nodes": [
+                    {
+                      "kind": "exit",
+                      "exit": "throw",
+                      "rethrows": true,
+                      "at": {
+                        "file": "actions/invoice.ts",
+                        "line": 13,
+                        "column": 29,
+                        "endLine": 13,
+                        "endColumn": 40
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "step",
+          "op": "mutation",
+          "target": "crm.invoice.settle",
+          "at": {
+            "file": "actions/invoice.ts",
+            "line": 15,
+            "column": 25,
+            "endLine": 15,
+            "endColumn": 89
+          }
+        },
+        {
+          "kind": "loop",
+          "loop": "for-of",
+          "over": {
+            "file": "actions/invoice.ts",
+            "line": 16,
+            "column": 26,
+            "endLine": 16,
+            "endColumn": 35
+          },
+          "item": "listener",
+          "at": {
+            "file": "actions/invoice.ts",
+            "line": 16,
+            "column": 3,
+            "endLine": 16,
+            "endColumn": 65
+          },
+          "nodes": [
+            {
+              "kind": "unknown",
+              "reason": "callee-unknown",
+              "at": {
+                "file": "actions/invoice.ts",
+                "line": 16,
+                "column": 43,
+                "endLine": 16,
+                "endColumn": 65
+              }
+            }
+          ]
+        },
+        {
+          "kind": "exit",
+          "exit": "return",
+          "value": {
+            "of": {
+              "file": "actions/invoice.ts",
+              "line": 15,
+              "column": 25,
+              "endLine": 15,
+              "endColumn": 89
+            }
+          },
+          "at": {
+            "file": "actions/invoice.ts",
+            "line": 17,
+            "column": 3,
+            "endLine": 17,
+            "endColumn": 17
+          }
+        }
+      ]
+    },
+    "doc": "Settle: record the Payment in the ledger, then in the graph, then tell who listens.",
+    "handler": {
+      "file": "actions/invoice.ts",
+      "line": 6
+    }
+  },
+  "crm.studio-demo.astrale.ai:function.reconcileInvoice": {
+    "flow": {
+      "complete": true,
+      "nodes": [
+        {
+          "kind": "step",
+          "op": "mutation",
+          "target": "crm.invoice.reconcile",
+          "at": {
+            "file": "actions/invoice.ts",
+            "line": 25,
+            "column": 3,
+            "endLine": 25,
+            "endColumn": 83
+          }
+        },
+        {
+          "kind": "exit",
+          "exit": "return",
+          "value": {
+            "of": {
+              "file": "actions/invoice.ts",
+              "line": 25,
+              "column": 3,
+              "endLine": 25,
+              "endColumn": 83
+            }
+          },
+          "at": {
+            "file": "actions/invoice.ts",
+            "line": 25,
+            "column": 3,
+            "endLine": 25,
+            "endColumn": 83
+          }
+        }
+      ]
+    },
+    "doc": "Reconcile: the Invoice is paid when its Payments cover its total.",
+    "handler": {
+      "file": "actions/invoice.ts",
+      "line": 24
+    }
+  }
+}

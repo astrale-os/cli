@@ -135,7 +135,13 @@ function InspectorPage({ bundle, selected, beside }: InspectorProps) {
         anchor={anchorOf(target)}
         {...(heading.file === undefined ? {} : { file: heading.file })}
       />
-      {behavior?.kind === 'function' && <FunctionFacts behavior={behavior} domainId={domainId} />}
+      {behavior?.kind === 'function' && (
+        <FunctionFacts
+          behavior={behavior}
+          domainId={domainId}
+          domain={originShort(bundle.ir.domain)}
+        />
+      )}
       {behavior?.kind === 'definition' && (
         <DefinitionFacts behavior={behavior} domainId={domainId} />
       )}

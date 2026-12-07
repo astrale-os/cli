@@ -39,6 +39,7 @@ export const EXTRACTION_SOURCES: readonly string[] = [
   '../shared/contracts/schema.ts',
   '../shared/contracts/dependencies.ts',
   '../shared/schema/identity.ts',
+  'introspect/behavior/flow.ts',
   'introspect/behavior/overlay.ts',
   'introspect/behavior/quotes.ts',
   'introspect/behavior/read.ts',

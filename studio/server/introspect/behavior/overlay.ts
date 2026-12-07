@@ -6,7 +6,8 @@
  *
  * The format's codes are open: a later minor version may add one. Studio ignores what it does not
  * know, as the format asks: an entry, a part or a use with an unknown code is left out, a field of
- * an unknown kind reads as `unknown`.
+ * an unknown kind reads as `unknown`. A handler's flow is the exception (`./flow`): what it does
+ * not know there reads as an unknown node, since a node left out would make the flow look whole.
  */
 import type {
   Behavior,
@@ -41,6 +42,7 @@ import type {
 import type { Quotes } from './quotes'
 
 import { callableKeyOf } from '../../source/release'
+import { handlerFlow } from './flow'
 import { gapWords, sourceGaps } from './words'
 
 /** What a Domain's behavior adds to its overlay; its source spans are read apart. */
@@ -110,7 +112,7 @@ export function behaviorOverlay(
   return {
     handlerLinks: Object.entries(facts.callables)
       .flatMap(([key, callable]) => {
-        const link = handlerLink(origin, ir, key, callable)
+        const link = handlerLink(origin, ir, key, callable, quotes)
         return link ? [link] : []
       })
       .sort((left, right) =>
@@ -159,6 +161,7 @@ function handlerLink(
   ir: SchemaIR | null,
   key: string,
   callable: CallableBehavior,
+  quotes: Quotes | undefined,
 ): HandlerLink | undefined {
   const owner = ownerOf(origin, ir, key)
   const kind = callable.kind
@@ -182,6 +185,17 @@ function handlerLink(
     ...(calls.length > 0 ? { calls: calls.sort() } : {}),
     ...(callable.integrations?.length ? { integrations: [...callable.integrations] } : {}),
     ...(integrationGaps.length > 0 ? { integrationGaps } : {}),
+    ...('flow' in callable && callable.flow
+      ? {
+          flow: handlerFlow(callable.flow, {
+            origin,
+            handler: callable.handler ?? callable.declaration,
+            quotes,
+            ...('errors' in callable ? { errors: callable.errors } : {}),
+            ...('doc' in callable && typeof callable.doc === 'string' ? { doc: callable.doc } : {}),
+          }),
+        }
+      : {}),
   }
 }
 
