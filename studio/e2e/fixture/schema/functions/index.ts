@@ -44,7 +44,7 @@ export const syncPayments = func({
   trigger: onSchedule({ cron: '*/15 * * * *', overlap: 'allow' }),
 })
 
-/** A Function on a calendar no sentence says: every third hour from 08:00 to 20:00. */
+/** A Function that one schedule starts every third hour from 08:00 to 20:00, in Paris. */
 export const checkDisputes = func({
   description: 'Look for payments the processor reports as disputed.',
   auth: 'authorized',

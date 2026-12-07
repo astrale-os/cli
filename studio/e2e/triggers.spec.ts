@@ -13,12 +13,12 @@ import {
 /*
  * What starts a function with no caller, read from the fixture Domain's Schema:
  * `Invoice.remindOverdue` runs on weekday mornings in Paris and on the 1st of each month,
- * `syncPayments` every quarter hour, and `checkDisputes` on a calendar no sentence covers.
+ * `syncPayments` every quarter hour, and `checkDisputes` every third hour from 08:00 to 20:00.
  */
 const WEEKDAYS = 'trigger.Invoice.remindOverdue:weekdays'
 const MONTHLY = 'trigger.Invoice.remindOverdue:monthly'
 const QUARTER = 'trigger.syncPayments:default'
-const ODD = 'trigger.checkDisputes:default'
+const STEPPED = 'trigger.checkDisputes:default'
 
 const row = (page: Page, id: string) =>
   sceneCanvas(page).locator(`.scene-box-row[data-select-id="${id}"]`)
@@ -36,8 +36,8 @@ test('Behavior lists each schedule in a few words, the function it starts, and a
     [WEEKDAYS, 'Weekdays at 07:00', '→ Invoice.remindOverdue'],
     [MONTHLY, 'Monthly on the 1st at 00:00', '→ Invoice.remindOverdue'],
     [QUARTER, 'Every 15 min', '→ syncPayments'],
-    // a calendar no sentence covers reads as its cron text
-    [ODD, '0 8-20/3 * * *', '→ checkDisputes'],
+    // stepped hours read as their cadence, from the first time to the last
+    [STEPPED, 'Every 3 hours, 08:00 to 20:00', '→ checkDisputes'],
   ] as const) {
     await expect(row(page, id)).toContainText(sentence)
     await expect(row(page, id)).toContainText(starts)
@@ -47,7 +47,8 @@ test('Behavior lists each schedule in a few words, the function it starts, and a
   await expect(row(page, WEEKDAYS)).toHaveAttribute('title', '0 7 * * 1-5 · Europe/Paris')
   await expect(indexRow(page, WEEKDAYS)).toHaveAttribute('title', '0 7 * * 1-5 · Europe/Paris')
   await expect(row(page, WEEKDAYS)).not.toContainText('Europe/Paris')
-  await expect(row(page, ODD)).toHaveAttribute('title', '0 8-20/3 * * * · Europe/Paris')
+  await expect(row(page, STEPPED)).toHaveAttribute('title', '0 8-20/3 * * * · Europe/Paris')
+  await expect(row(page, STEPPED)).not.toContainText('8-20/3')
 
   // each function a schedule starts wears a solid clock, in the Index as on the canvas
   for (const id of [
@@ -114,6 +115,15 @@ test('a schedule’s page says when it fires, what it starts, its cron text, zon
   await expect(triggerPage(page, QUARTER).locator('[data-trigger-overlap]')).toHaveText('Allowed')
   // its only schedule is the callable's default: its name is not said
   await expect(triggerPage(page, QUARTER)).not.toContainText('default')
+
+  // stepped hours, said in words: the cron text stays on the page
+  await indexRow(page, STEPPED).click()
+  const stepped = triggerPage(page, STEPPED)
+  await expect(
+    stepped.getByRole('heading', { name: 'Every 3 hours, 08:00 to 20:00' }),
+  ).toBeVisible()
+  await expect(stepped.locator('[data-trigger-cron]')).toHaveText('0 8-20/3 * * *')
+  await expect(stepped.locator('[data-trigger-timezone]')).toHaveText('Europe/Paris')
 })
 
 test('a Domain card counts the schedules its Domain declares', async ({ page }) => {

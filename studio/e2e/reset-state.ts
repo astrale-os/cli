@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { REGISTRY_DIR } from './registry'
+import { prepareSkills } from './studio-env'
 
 const FIXTURE = fileURLToPath(new URL('./fixture/', import.meta.url))
 const STUDIO = fileURLToPath(new URL('../', import.meta.url))
@@ -43,4 +44,6 @@ export default async function resetFixtureState(): Promise<void> {
   // the workspace fixture and the peer domain it imports
   await resetDomainState(FIXTURE)
   await resetDomainState(join(FIXTURE, 'peer'))
+  // the skills the Studio reads, never the machine's
+  prepareSkills()
 }
