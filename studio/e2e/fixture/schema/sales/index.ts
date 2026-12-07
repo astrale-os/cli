@@ -1,4 +1,4 @@
-import { edgeClass, nodeClass, policy } from '@astrale-os/sdk/schema'
+import { core, edgeClass, nodeClass, policy } from '@astrale-os/sdk/schema'
 
 import { icons } from '../icons.js'
 import { Company, Person } from '../people/index.js'
@@ -61,3 +61,6 @@ export const QuoteLine = edgeClass.directed({
   source: { as: 'quote', accepts: [Quote], outgoing: '0..*' },
   target: { as: 'product', accepts: [Product], incoming: '0..*' },
 })
+
+export const seatPlan = core.node(Product, { sku: 'CRM-SEAT', label: 'CRM seat', unitPrice: 29 })
+export const apiPlan = core.node(Product, { sku: 'CRM-API', label: 'API access', unitPrice: 99 })

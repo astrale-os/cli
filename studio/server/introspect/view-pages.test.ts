@@ -62,7 +62,7 @@ const library: SchemaIR = {
   views: {},
   policies: {},
   dependencies: [],
-  core: {},
+  core: { nodes: {}, edges: [] },
 }
 
 const query = (id: string, name: string, cls: string): DefinitionLink => ({

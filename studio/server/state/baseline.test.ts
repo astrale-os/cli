@@ -69,7 +69,7 @@ const schema = (domain: string): SchemaIR => ({
   views: {},
   policies: {},
   dependencies: [],
-  core: {},
+  core: { nodes: {}, edges: [] },
 })
 
 const canonicalRoot = {

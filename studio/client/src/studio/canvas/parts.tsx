@@ -179,6 +179,7 @@ export const BoxView = memo(function BoxView({
       data-absent={(box.kind === 'node' && box.node.absent) || undefined}
       data-faded={(box.kind === 'node' && box.node.faded) || undefined}
       data-unmarked={(box.kind === 'node' && box.node.unmarked) || undefined}
+      data-datum={(box.kind === 'node' && box.node.datum) || undefined}
       data-raised={raised || undefined}
       data-refreshed={refreshed || undefined}
       {...commentTarget(anchor.ref, anchor.excerpt, anchor.domainId)}

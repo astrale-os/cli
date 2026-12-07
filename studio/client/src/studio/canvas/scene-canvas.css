@@ -102,6 +102,30 @@ body[data-target-mode] .scene-canvas * {
 .scene-box[data-shape='pill'] .scene-box-header {
   padding: 0 10px;
 }
+/*
+ * A constant: data the Domain ships with its Schema, never a Class. A solid pill of the core's
+ * hue, its name in the canvas's ground, its glyph solid where a Class's is drawn in outline.
+ */
+.scene-box[data-datum] {
+  border-color: transparent;
+  background: var(--box-mark);
+  color: var(--color-background);
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--box-mark) 35%, transparent);
+}
+.scene-box[data-datum] .scene-box-header > svg:first-child {
+  fill: currentColor;
+  color: var(--color-background) !important;
+}
+.scene-box[data-datum][data-selected] {
+  box-shadow:
+    0 0 0 2px var(--color-canvas),
+    0 0 0 4px var(--box-mark) !important;
+}
+.scene-box[data-datum][data-hovered]:not([data-selected]),
+.scene-box[data-datum][data-emphasis='lit']:not([data-selected]) {
+  border-color: transparent;
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--box-mark) 30%, transparent);
+}
 /* A card of the Scene's own that is not there: faint, its icon grey, until pointed at. */
 .scene-box[data-faded]:where(:not([data-selected], [data-hovered])) {
   opacity: 0.45;

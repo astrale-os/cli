@@ -50,3 +50,17 @@ export const BelongsToTeam = edgeClass.directed({
 })
 
 export const platformTeam = core.node(Team, { name: 'Platform', region: 'EU' })
+export const supportTeam = core.node(Team, { name: 'Support', region: 'US' })
+export const opsBot = core.node(Person, {
+  displayName: 'Ops bot',
+  fullName: 'Operations Bot',
+  email: 'ops-bot@studio-demo.astrale.ai',
+})
+export const house = core.node(Company, {
+  displayName: 'Studio Demo',
+  legalName: 'Studio Demo SAS',
+  country: 'FR',
+  active: true,
+})
+export const opsBotInPlatform = core.edge(opsBot, BelongsToTeam, platformTeam, {})
+export const opsBotAtHouse = core.edge(opsBot, WorksAt, house, { title: 'Automation' })

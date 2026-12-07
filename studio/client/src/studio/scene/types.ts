@@ -244,6 +244,8 @@ export type SceneGlyph =
   | 'repeats'
   /** a value that is a file, as a row of its Node's card */
   | 'file'
+  /** a Node the Domain ships with its Schema: data, not structure */
+  | 'constant'
 
 /** An icon that marks nothing (`SceneIcon`): its place stays empty. */
 export const blankIcon = (icon: SceneIcon | undefined): boolean =>
@@ -365,6 +367,11 @@ export interface SceneNode {
    * declares it. A hint, weighed above any link.
    */
   beside?: string
+  /**
+   * The node is data the Domain ships, not structure (a constant): a solid pill of its hue, so it
+   * never reads as a Class.
+   */
+  datum?: true
 }
 
 /** A phrase that counts, e.g. `updated by 11`. */

@@ -59,6 +59,7 @@ import { Page } from '../inspector/parts'
 import { classTarget, projectStructure } from '../lenses/structure'
 import { PanelShell } from '../panel-shell'
 import { arrange } from '../scene/arrange'
+import { constantReferences } from '../schema/constants'
 import { StateChip } from '../state-chip'
 import { instanceState, NO_ACCESS, unknownQueries } from '../states'
 import { countedScene } from './counted-scene'
@@ -266,8 +267,16 @@ async function runQuery(
   return (await response.json()) as LiveQueryResult
 }
 
-/** What a Query read, as a dataset the Data level draws. */
-function datasetOf(graph: LiveGraph, origin: string, key: string): StudioDataset {
+/**
+ * What a Query read, as a dataset the Data level draws: the Domain's constants among its Nodes,
+ * known by their Class and values (`constantReferences`).
+ */
+function datasetOf(
+  graph: LiveGraph,
+  bundle: StudioSchemaBundle,
+  origin: string,
+  key: string,
+): StudioDataset {
   return {
     status: 'ready',
     path: key,
@@ -275,7 +284,7 @@ function datasetOf(graph: LiveGraph, origin: string, key: string): StudioDataset
     origin,
     revision: '',
     schemaMatch: true,
-    references: {},
+    references: constantReferences(bundle, graph.nodes),
     nodes: graph.nodes,
     edges: graph.edges,
     variables: {},
@@ -529,7 +538,10 @@ function LiveGraphLevel({
   const model = useMemo(
     () =>
       graph
-        ? datasetModel(datasetOf(graph, domain, `live:${readBy}:${sceneKey}:${inputKey}`), bundle)
+        ? datasetModel(
+            datasetOf(graph, bundle, domain, `live:${readBy}:${sceneKey}:${inputKey}`),
+            bundle,
+          )
         : undefined,
     [bundle, domain, graph, inputKey, readBy, sceneKey],
   )

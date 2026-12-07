@@ -1,5 +1,6 @@
 /**
- * Source coordinates and leading documentation for authored schema members.
+ * Source coordinates and leading documentation for authored schema members, and for the
+ * constants the Domain ships with its Schema (`constant.<slug>`).
  */
 import { existsSync } from 'node:fs'
 import {
@@ -188,6 +189,8 @@ export function buildSourceSpans(args: {
     )
   }
 
+  collectConstantSpans(spans, sourceFiles, domainRoot)
+
   for (const sf of sourceFiles) {
     const fileRel = relToRoot(domainRoot, sf.getFilePath())
 
@@ -222,6 +225,65 @@ export function buildSourceSpans(args: {
   }
 
   return spans
+}
+
+/**
+ * `constant.<slug>` for each Node the Domain ships, as its `defineSchema` core map names it
+ * (`core: { nodes: { slug: value, ...more } }`): where its values are written. A constant declared
+ * as a variable spans its statement; one written in a map (`{ reader: role('reader') }`), its
+ * entry there; one the map names but cannot be followed to, the map's own entry.
+ */
+function collectConstantSpans(
+  spans: Record<string, SourceSpan>,
+  files: SourceFile[],
+  domainRoot: string,
+): void {
+  for (const sf of files) {
+    if (sf.getFilePath().includes('/node_modules/')) continue
+    for (const call of sf.getDescendantsOfKind(SyntaxKind.CallExpression)) {
+      if (calleeName(call) !== 'defineSchema') continue
+      const input = call.getArguments()[1]
+      const cfg = input ? resolveObjectLiteral(input) : undefined
+      const shipped = cfg ? getObjectProp(cfg, 'core') : undefined
+      const nodes = shipped ? getObjectProp(shipped, 'nodes') : undefined
+      if (nodes) collectConstantMap(spans, nodes, domainRoot, new Set([nodeKey(nodes)]))
+    }
+  }
+}
+
+function collectConstantMap(
+  spans: Record<string, SourceSpan>,
+  map: ObjectLiteralExpression,
+  domainRoot: string,
+  seen: Set<string>,
+): void {
+  for (const entry of map.getProperties()) {
+    if (Node.isSpreadAssignment(entry)) {
+      const spread = resolveObjectLiteral(entry.getExpression())
+      if (!spread || seen.has(nodeKey(spread))) continue
+      seen.add(nodeKey(spread))
+      collectConstantMap(spans, spread, domainRoot, seen)
+      continue
+    }
+    const slug = propertyKey(entry)
+    const declared = objectPropertyValue(entry)
+    if (!slug || !declared) continue
+    const value = memberValue(declared)
+    const holder = value?.getParent()
+    const span =
+      value === undefined || Node.isIdentifier(value)
+        ? entry
+        : Node.isPropertyAssignment(holder)
+          ? holder
+          : Node.isVariableDeclaration(holder)
+            ? (holder.getVariableStatement() ?? holder)
+            : value
+    spans[`constant.${slug}`] = makeSpan(
+      relToRoot(domainRoot, span.getSourceFile().getFilePath()),
+      span,
+      span,
+    )
+  }
 }
 
 /** Build a SourceSpan, harvesting leading doc from the declaration `docNode`. */

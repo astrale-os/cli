@@ -35,6 +35,7 @@ import { DependencySetup } from '@/studio/dependencies/setup'
 import type { Frame } from './canvas/frame'
 import type { Pins } from './canvas/pins'
 
+import { ConstantsControl } from './canvas/constants-control'
 import { DomainsControl, type DrawnAs } from './canvas/domains-control'
 import { OPTION_GLYPHS } from './canvas/glyphs'
 import { DOCK_CLEARANCE, TOOLBAR_CLEARANCE } from './canvas/palette'
@@ -53,8 +54,9 @@ import {
   redraws,
   wholeDomainIds,
 } from './lenses/composition'
+import { projectConstants } from './lenses/constants'
 import { isLensId } from './lenses/keys'
-import { NO_COMPOSITION, type StructureComposition } from './lenses/structure'
+import { inHomeArea, NO_COMPOSITION, type StructureComposition } from './lenses/structure'
 import { spotlit, standIns } from './lenses/thread'
 import { PanelShell } from './panel-shell'
 import { SchemaPolicyDetail } from './policy-page'
@@ -65,6 +67,7 @@ import { isPolicyGroup } from './rules/policy-names'
 import { arrange, arrangementKey, defaultCollapsed } from './scene/arrange'
 import { isolateScene, openedBy } from './scene/focus'
 import { withFoldsOpen } from './scene/rules'
+import { constantsOf } from './schema/constants'
 import { StateChip } from './state-chip'
 import { instanceState, type State } from './states'
 import { useDomainInputs } from './use-domain-inputs'
@@ -139,8 +142,13 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const panelSide = useUI((state) => state.panelSide)
 
   const lens = lensOf(lensKey)
-  const scope = `${domainId}:${lens.id}`
   const setOptions = useCanvas((state) => state.options[lens.id])
+  // Structure draws the Domain's constants instead of its Classes while the reader asks it to:
+  // a canvas of its own, with its own arrangement.
+  const constantCount = input?.bundle?.ir ? constantsOf(input.bundle).constants.length : 0
+  const constantsOn = lens.id === 'structure' && constantCount > 0 && setOptions?.constants === true
+  const canvasLens = constantsOn ? 'constants' : lens.id
+  const scope = `${domainId}:${canvasLens}`
   const setOption = useCanvas((state) => state.setOption)
   const isolatedId = useCanvas((state) => state.isolated[scope])
   const setIsolated = useCanvas((state) => state.setIsolated)
@@ -155,7 +163,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     toggleFold,
     shares,
     share,
-  } = useLensPins(domainId, lens.id)
+  } = useLensPins(domainId, canvasLens)
   // An isolated neighbourhood is laid out for the moment: what is placed in it lasts until
   // it is left, and the lens's own arrangement is never written.
   const [momentary, setMomentary] = useState<{ scope: string; id: string; pins: Pins }>()
@@ -259,11 +267,13 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   // The folds the reader opened are laid out open, at rest and under a focus alike.
   const atRest = useMemo(() => {
     if (!bundle?.ir) return undefined
+    if (constantsOn) return inHomeArea(projectConstants(bundle), bundle, composition.home)
     const projected = sceneOf(lens, bundle, options, undefined, anatomy, composition)
     return projected ? withFoldsOpen(projected, openFolds) : undefined
-  }, [anatomy, bundle, composition, lens, openFolds, options])
+  }, [anatomy, bundle, composition, constantsOn, lens, openFolds, options])
   // What of the selection the lens draws more of: a function's mutations, in Behavior.
-  const focus = bundle && lens.focus ? lens.focus(bundle, options, selected) : undefined
+  const focus =
+    bundle && lens.focus && !constantsOn ? lens.focus(bundle, options, selected) : undefined
   const scene = useMemo(() => {
     if (!bundle || !focus) return atRest
     const projected = sceneOf(lens, bundle, options, focus, anatomy, composition)
@@ -493,14 +503,39 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     () =>
       composes && bundle?.ir
         ? (redrawn: () => void) => (
-            <DomainsControl
-              home={{ label: homeLabel, origin: homeOrigin, domainId }}
-              choices={choices}
-              onChoose={(origin, drawn) => onChoose(origin, drawn, redrawn)}
-            />
+            <>
+              {constantCount > 0 && (
+                <ConstantsControl
+                  count={constantCount}
+                  on={constantsOn}
+                  onChange={(on) => {
+                    redrawn()
+                    setOption('structure', 'constants', on)
+                  }}
+                />
+              )}
+              {!constantsOn && (
+                <DomainsControl
+                  home={{ label: homeLabel, origin: homeOrigin, domainId }}
+                  choices={choices}
+                  onChoose={(origin, drawn) => onChoose(origin, drawn, redrawn)}
+                />
+              )}
+            </>
           )
         : undefined,
-    [bundle, choices, composes, domainId, homeLabel, homeOrigin, onChoose],
+    [
+      bundle,
+      choices,
+      composes,
+      constantCount,
+      constantsOn,
+      domainId,
+      homeLabel,
+      homeOrigin,
+      onChoose,
+      setOption,
+    ],
   )
 
   const { data: introspection } = useQuery({
@@ -621,8 +656,8 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
               onToggleFold={onToggleFold}
               onIsolate={onIsolate}
               onLens={onLens}
-              frameToken={`${lens.id}|${selected ?? ''}`}
-              lens={lens.id}
+              frameToken={`${canvasLens}|${selected ?? ''}`}
+              lens={canvasLens}
             />
           ) : null}
         </div>

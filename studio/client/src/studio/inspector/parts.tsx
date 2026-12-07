@@ -34,13 +34,16 @@ import type { ClassLink, Phrase, PropertyMark, ValueType } from './structure'
 import type { LensSwitch } from './switches'
 
 import { GLYPHS } from '../canvas/glyphs'
+import { useCanvas } from '../canvas/store'
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { DomainIcon } from '../domain-icon'
 import { FileTypeWords } from '../file-value'
+import { slugOfConstantId } from '../schema/constant-ids'
 import { CodeName, useCodeOpener, usePlainName } from './code'
 import {
   BUMP_MARKS,
   ClassGlyph,
+  ConstantGlyph,
   IdentityMark,
   classColor,
   PropertyMarks,
@@ -62,6 +65,11 @@ export function openTarget(target: string, domainId: string) {
   const id = method === null ? target : `function.${method[1]}.${method[2]}`
   const ui = useUI.getState()
   ui.openSchema()
+  // a constant is drawn on the Structure lens's constants alone
+  if (slugOfConstantId(id) !== undefined) {
+    if (ui.lens !== 'structure') ui.setLens('structure')
+    useCanvas.getState().setOption('structure', 'constants', true)
+  }
   ui.selectClass(id, domainId)
   ui.revealOnCanvas(id)
 }
@@ -294,6 +302,41 @@ export function ClassChip({ link, domainId }: { link: ClassLink; domainId: strin
         <span className="shrink-0 text-meta text-muted-foreground">{link.domain}</span>
       )}
       {link.identity && <IdentityMark className="text-label" />}
+    </span>
+  )
+}
+
+/**
+ * A constant as a chip, as a Class reads as one: its solid diamond and its name on a wash of the
+ * core's hue. Its name opens it.
+ */
+export function ConstantChip({
+  id,
+  label,
+  domainId,
+}: {
+  id: string
+  label: string
+  domainId: string
+}) {
+  const color = TONE_COLOR.core
+  return (
+    <span
+      data-constant-chip={id}
+      className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border px-1.5 text-body leading-[20px]"
+      style={{
+        borderColor: `color-mix(in oklch, ${color} 32%, transparent)`,
+        background: `color-mix(in oklch, ${color} 7%, transparent)`,
+      }}
+    >
+      <ConstantGlyph className="text-label" />
+      <Link
+        target={id}
+        domainId={domainId}
+        className="min-w-0 truncate font-medium decoration-transparent hover:decoration-foreground/50"
+      >
+        {label}
+      </Link>
     </span>
   )
 }

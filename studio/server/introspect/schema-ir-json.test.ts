@@ -42,7 +42,7 @@ function canonicalIr() {
     },
     policies: {},
     dependencies: [],
-    core: {},
+    core: { nodes: {}, edges: [] },
   }
 }
 

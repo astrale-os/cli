@@ -20,6 +20,7 @@ import type { CallableLink } from './behavior'
 import { GLYPHS } from '../canvas/glyphs'
 import { originShort } from '../lenses/structure'
 import { rulesOf } from '../rules/model'
+import { constantsOfClass } from '../schema/constants'
 import { contractName, providerOf } from '../schema/integrations'
 import { StateChip } from '../state-chip'
 import { shownIn } from '../states'
@@ -36,6 +37,7 @@ import {
 import { definitionName } from './calls'
 import { CodeProvider } from './code'
 import { codeMarksOf } from './code-marks'
+import { ConstantPage } from './constant-view'
 import { ProviderChip } from './integration-call'
 import { ClassGlyph } from './marks'
 import { InspectorPlaceContext, LensSwitches, openTarget, Page, Section, Title } from './parts'
@@ -123,6 +125,7 @@ function InspectorPage({ bundle, selected, beside }: InspectorProps) {
   if (target.kind === 'page')
     return <PageDetail bundle={bundle} slug={target.slug} page={target.page} />
   if (target.kind === 'trigger') return <TriggerPage bundle={bundle} target={target} />
+  if (target.kind === 'constant') return <ConstantPage bundle={bundle} target={target} />
 
   const heading = headingOf(bundle, target, structure, behavior)
   const users = usersOf(behavior)
@@ -156,6 +159,7 @@ function InspectorPage({ bundle, selected, beside }: InspectorProps) {
           <StructureView
             structure={structure}
             holds={holdsOf(rules, target.id)}
+            constants={constantsOfClass(bundle, target.id)}
             domainId={domainId}
           />
         ) : (
@@ -226,7 +230,7 @@ interface Heading {
 
 function headingOf(
   bundle: StudioSchemaBundle,
-  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' | 'trigger' }>,
+  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' | 'trigger' | 'constant' }>,
   structure: ReturnType<typeof structureOf>,
   behavior: Behavior | undefined,
 ): Heading {

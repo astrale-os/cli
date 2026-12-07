@@ -24,6 +24,7 @@ import {
   CircleQuestionMark,
   CircleSlash,
   Cpu,
+  Diamond,
   ClipboardCheck,
   Equal,
   Eye,
@@ -90,6 +91,18 @@ export function ClassGlyph({ link, className }: { link: ClassLink; className?: s
     )
   const Glyph = link.relationship ? Spline : Box
   return <Glyph className={size} style={style} aria-hidden />
+}
+
+/** A constant's mark, as its pill wears it: a solid diamond in the core's hue. */
+export function ConstantGlyph({ className }: { className?: string }) {
+  return (
+    <Diamond
+      aria-hidden
+      data-constant-glyph=""
+      className={cn('h-[1em] w-[1em] shrink-0', className)}
+      style={{ color: TONE_COLOR.core, fill: 'currentColor' }}
+    />
+  )
 }
 
 /** Beside an identity's name: the identity's emblem, as its card wears it. */
