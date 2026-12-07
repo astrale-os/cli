@@ -9,13 +9,34 @@ import type { Column } from '../lib/terminal/table'
 import type { CommandDefinition } from '../program/index'
 
 import { createPathCall, expandSelfInPath, runKernelCommand } from '../connection'
+import { targetFlags } from '../connection/target'
 import { AstraleError } from '../errors'
+import { shellCommand } from '../lib/shell-command'
 import { failInput, log } from '../lib/terminal/log'
 import { isMachine, output, presentList } from '../lib/terminal/output'
 
 const JOURNAL_PATH = Path.project(K.functions.journal.ref).raw
 const DEFAULT_LIMIT = 200
 const FOLLOW_INTERVAL_MS = 2_000
+
+/** The flags that make up a journal selection: a cursor continues only the selection it was issued for. */
+const SELECTION_FLAGS = '--since, --until, --topic, --topic-prefix and --principal'
+
+/**
+ * How a cursor continues, in the words of the help and of a refusal. Today the Kernel continues a
+ * cursor only when the request restates, exactly, the selection of the page that returned it, and
+ * answers any other selection with the gap `cursor/selection`. When the Kernel continues a cursor's
+ * selection by itself, these texts are the ones to relax.
+ */
+const CURSOR_RULE = {
+  flag: "Continue after the page that returned the cursor; repeat that page's exact filters",
+  help: `--cursor continues after the page that returned it only with that page's exact
+  filters: repeat its ${SELECTION_FLAGS}.
+  A page with a cursor prints the whole command for the next page (JSON: next).
+  A cursor sent with other filters is refused with JOURNAL_CURSOR_INVALID, exit 1;
+  it is not the end of the journal.`,
+  resend: `Resend the cursor with exactly that page's ${SELECTION_FLAGS}`,
+} as const
 
 type LogsOpts = KernelCommandOpts & {
   since?: string
@@ -182,24 +203,164 @@ export function acceptJournalPage(input: unknown): JournalPage {
   throw new TypeError(`${record}.${field.join('.')} ${issue!.message}`)
 }
 
-/** One sentence naming what the reader lost or why its cursor was refused. */
-function describeJournalGap(gap: JournalGap): string {
+/** One journal read as the caller wrote it, for the commands that read on or resend it. */
+interface JournalRead {
+  /** The flags as given: `@self` stays `@self`, so the command resolves it again. */
+  readonly opts: LogsOpts
+  /** The cursor this read sent, given with --cursor or carried by --follow. */
+  readonly cursor?: string
+}
+
+/**
+ * What a page's gap means for its read. A refused cursor ends the read, since the Kernel served
+ * nothing for it. Every other gap is a notice beside the records the page serves; `restarts` when
+ * the cursor no longer continues, so the read goes on without one, from the oldest record it can serve.
+ */
+type JournalGapReport =
+  | { readonly kind: 'notice'; readonly message: string; readonly restarts: boolean }
+  | { readonly kind: 'refused'; readonly error: AstraleError }
+
+/**
+ * The one rendering of every gap kind the Kernel journal defines. The switch has no default: a kind
+ * or a cursor reason added to the schema without its own case here does not compile.
+ */
+export function reportJournalGap(gap: JournalGap, read: JournalRead): JournalGapReport {
   switch (gap.kind) {
     case 'retention':
-      return gap.frontier.first === undefined
-        ? 'Journal records after this cursor were evicted by retention'
-        : `Journal records before #${gap.frontier.first} were evicted by retention`
+      return notice(
+        gap.frontier.first === undefined
+          ? 'Journal records after this cursor were evicted by retention'
+          : `Journal records before position ${gap.frontier.first} were evicted by retention`,
+        { restarts: true },
+      )
     case 'recovery':
-      return `Journal records #${gap.from}–#${gap.through} were lost during journal recovery`
+      return notice(
+        `Old Host recovery: this journal serves no record at positions ${gap.from}–${gap.through} (a range of positions, not a count of records). Every read that starts before position ${gap.from} reports it, whatever its time window; it does not mean the journal stopped, and the records after it are served.`,
+        { restarts: false },
+      )
     case 'generation':
-      return 'The journal was recreated; records of the previous journal are gone'
+      return notice('The journal was recreated; records of the previous journal are gone', {
+        restarts: true,
+      })
     case 'cursor':
-      return {
-        stale: 'The Kernel no longer accepts this journal cursor',
-        selection: 'This journal cursor belongs to another topic, principal or time selection',
-        visibility: 'This journal cursor was issued under other read authority',
-      }[gap.reason]
+      return { kind: 'refused', error: refusedCursor(gap.reason, read) }
   }
+}
+
+function notice(message: string, { restarts }: { restarts: boolean }): JournalGapReport {
+  return { kind: 'notice', message, restarts }
+}
+
+type CursorRefusal = Extract<JournalGap, { kind: 'cursor' }>['reason']
+
+/**
+ * A refused cursor fails the read with JOURNAL_CURSOR_INVALID, exit 1, like every Kernel refusal:
+ * the request was not served, and a page with no records and no cursor would otherwise read as the
+ * end of the journal. The hint ends with the command to send instead.
+ */
+function refusedCursor(reason: CursorRefusal, read: JournalRead): AstraleError {
+  const cursor = read.cursor ?? '<cursor>'
+  const sent = selectionFlags(read.opts)
+  const { limit: _limit, ...selection } = buildJournalInput({ ...read.opts, cursor: undefined })
+  const refusal = {
+    selection: {
+      message:
+        'The Kernel refused this journal cursor because the filters sent with it differ from those of the page that returned it',
+      hint: `${CURSOR_RULE.resend} (this request sent ${sent.length === 0 ? 'no filters' : shellCommand(sent)}).`,
+      next: resendCommand(
+        read,
+        targetFlags(read.opts),
+        '<filters of the page that returned the cursor>',
+        cursor,
+      ),
+    },
+    visibility: {
+      message:
+        'The Kernel refused this journal cursor because it was issued under other read authority',
+      hint: "Resend it on the Instance and as the identity (-i, --as) of the read that returned it, with that read's filters.",
+      next: resendCommand(
+        read,
+        [],
+        '<-i, --as and filters of the read that returned the cursor>',
+        cursor,
+      ),
+    },
+    stale: {
+      message: 'The Kernel no longer accepts this journal cursor',
+      hint: 'Read again without it; --since skips the records already read.',
+      next: logsCommand(read.opts),
+    },
+  }[reason]
+  const error = new AstraleError(
+    'JOURNAL_CURSOR_INVALID',
+    `${refusal.message}; this is not the end of the journal.`,
+    `${refusal.hint} Run: ${refusal.next}`,
+  )
+  error.details = {
+    gap: { kind: 'cursor', reason },
+    ...(read.cursor === undefined ? {} : { cursor: read.cursor }),
+    selection,
+    next: refusal.next,
+  }
+  return error
+}
+
+/**
+ * The command that reads on after `page`, as `--follow` would: the next page with its cursor, or,
+ * once a gap retired the cursor, the same read without one.
+ */
+function readOn(page: JournalPage, notice: GapNotice | undefined, read: JournalRead) {
+  if (page.cursor !== undefined) return logsCommand(read.opts, page.cursor)
+  if (notice?.restarts === true && read.cursor !== undefined) return logsCommand(read.opts)
+  return undefined
+}
+
+/** `astrale logs` on the same target, with the same filters, caller and limit, then `cursor`. */
+export function logsCommand(opts: LogsOpts, cursor?: string): string {
+  return shellCommand([
+    'astrale',
+    'logs',
+    ...targetFlags(opts),
+    ...selectionFlags(opts),
+    ...readFlags(opts),
+    ...(cursor === undefined ? [] : ['--cursor', cursor]),
+  ])
+}
+
+/** A command with a placeholder the caller fills: the CLI cannot read a selection from an opaque cursor. */
+function resendCommand(
+  read: JournalRead,
+  target: readonly string[],
+  placeholder: string,
+  cursor: string,
+): string {
+  const head = shellCommand(['astrale', 'logs', ...target])
+  return `${head} ${placeholder} ${shellCommand([...readFlags(read.opts), '--cursor', cursor])}`
+}
+
+/** The selection flags as the Kernel receives them, timestamps in canonical UTC. */
+function selectionFlags(opts: LogsOpts): string[] {
+  const input = buildJournalInput({ ...opts, cursor: undefined })
+  return [
+    ...flag('--since', input.since),
+    ...flag('--until', input.until),
+    ...flag('--topic', input.topics?.exact?.[0]),
+    ...flag('--topic-prefix', input.topics?.prefixes?.[0]),
+    ...flag('--principal', input.principal),
+  ]
+}
+
+/** Flags of the read that are not part of the Kernel selection. */
+function readFlags(opts: LogsOpts): string[] {
+  return [
+    ...flag('--caller', nonEmpty(opts.caller)),
+    ...flag('--limit', opts.limit),
+    ...(opts.follow ? ['--follow'] : []),
+  ]
+}
+
+function flag(name: string, value: string | undefined): string[] {
+  return value === undefined ? [] : [name, value]
 }
 
 /**
@@ -229,20 +390,51 @@ async function fetchPage(context: ConnectionContext, opts: LogsOpts): Promise<Jo
   )
 }
 
-async function runOnce(opts: LogsOpts): Promise<void> {
-  await runKernelCommand({
+type ReadDependencies = { readonly run: typeof runKernelCommand }
+
+/**
+ * Read one journal page. A refused cursor fails the read; any other gap is reported on stderr
+ * beside the page. The command that reads on is printed whole, filters included, since a cursor
+ * continues only its own selection: on stderr for a person, as `next` in structured output.
+ */
+export async function readLogs(
+  opts: LogsOpts,
+  dependencies: ReadDependencies = { run: runKernelCommand },
+): Promise<void> {
+  const read: JournalRead = { opts, cursor: buildJournalInput(opts).cursor }
+  await dependencies.run({
     opts,
     label: 'Kernel journal',
-    fn: async (context) => fetchPage(context, await resolveLogsOpts(opts, context)),
-    format: (page, format) => {
-      if (isMachine(format) || format.format !== undefined) output(page, format)
-      else {
-        presentList([...page.records], format, journalProjection)
-        if (page.cursor) process.stderr.write(`  cursor: ${page.cursor}\n`)
-        if (page.gap) log.warn(describeJournalGap(page.gap))
+    fn: async (context) => {
+      const page = await fetchPage(context, await resolveLogsOpts(opts, context))
+      return { page, notice: admitGap(page, read) }
+    },
+    format: ({ page, notice }, format) => {
+      const next = readOn(page, notice, read)
+      if (isMachine(format) || format.format !== undefined) {
+        output(next === undefined ? page : { ...page, next }, format)
+      } else presentList([...page.records], format, journalProjection)
+      if (notice !== undefined) reportGap(notice, format)
+      if (next !== undefined && !isMachine(format) && format.format === undefined) {
+        process.stderr.write(`  next: ${next}\n`)
       }
     },
   })
+}
+
+/** A gap the read reports beside its records. */
+interface GapNotice {
+  readonly message: string
+  readonly gap: JournalGap
+  readonly restarts: boolean
+}
+
+/** Fail the read on a refused cursor; return the notice of any other gap. */
+function admitGap(page: JournalPage, read: JournalRead): GapNotice | undefined {
+  if (page.gap === undefined) return undefined
+  const report = reportJournalGap(page.gap, read)
+  if (report.kind === 'refused') throw report.error
+  return { message: report.message, gap: page.gap, restarts: report.restarts }
 }
 
 type FollowDependencies = {
@@ -258,7 +450,7 @@ type FollowDependencies = {
  * once per journal generation by sequence. A new cursor means the Kernel stopped before the end, so
  * the next page is read at once; the follow waits only once it has caught up. A gap is reported on
  * stderr; after retention or a new generation the Kernel returns no cursor, and the follow resumes
- * at the oldest retained record.
+ * at the oldest retained record. A refused cursor ends the follow (see {@link reportJournalGap}).
  */
 export async function followLogs(
   opts: LogsOpts,
@@ -273,18 +465,12 @@ export async function followLogs(
     label: 'Kernel journal',
     fn: async (context): Promise<never> => {
       const resolved = await resolveLogsOpts(opts, context)
-      let cursor = resolved.cursor
+      let cursor = buildJournalInput(resolved).cursor
       let emitted: { readonly journal?: string; readonly sequence: number } = { sequence: 0 }
       for (;;) {
         const page = await fetchPage(context, { ...resolved, cursor })
-        if (page.gap?.kind === 'cursor') {
-          throw new AstraleError(
-            'JOURNAL_CURSOR_INVALID',
-            describeJournalGap(page.gap),
-            'Restart without --cursor, or with --since, to read from a known position.',
-          )
-        }
-        if (page.gap !== undefined) reportGap(page.gap, opts)
+        const notice = admitGap(page, { opts, cursor })
+        if (notice !== undefined) reportGap(notice, opts)
         if (page.frontier !== undefined && page.frontier.id !== emitted.journal) {
           emitted = { journal: page.frontier.id, sequence: 0 }
         }
@@ -297,7 +483,7 @@ export async function followLogs(
           cursor = page.cursor
           continue
         }
-        if (page.cursor === undefined && page.gap !== undefined && cursor !== undefined) {
+        if (notice?.restarts === true && cursor !== undefined) {
           cursor = undefined
           continue
         }
@@ -307,9 +493,8 @@ export async function followLogs(
   })
 }
 
-/** Diagnostics never share stdout with the record stream; machine modes get one JSON line. */
-function reportGap(gap: JournalGap, opts: LogsOpts): void {
-  const message = describeJournalGap(gap)
+/** Diagnostics never share stdout with the records; machine modes get one JSON line. */
+function reportGap({ message, gap }: GapNotice, opts: LogsOpts): void {
   if (isMachine(opts) || opts.format === 'json') {
     process.stderr.write(`${JSON.stringify({ warning: 'JOURNAL_GAP', message, gap })}\n`)
   } else log.warn(message)
@@ -387,8 +572,12 @@ export default {
 Behavior:
   Calls the public Kernel journal syscall and emits its { records, cursor, frontier, gap }
   page. Topic selection is exact or prefix-based; cursors are opaque backend tokens.
-  A page without a cursor reached the end of the journal. A gap names records lost
-  to retention or recovery, a recreated journal, or a refused cursor.
+  A page with neither a cursor nor a gap reached the end of the selection.
+  ${CURSOR_RULE.help}
+  A gap names records evicted by retention, a recreated journal, or the positions an
+  old Host recovery left without records: every read that starts before those
+  positions reports that gap, whatever its time window, and it does not mean the
+  journal stopped.
   Timestamps accept ISO-8601 with a timezone and millisecond precision; offsets
   are converted to canonical UTC (e.g. 2026-08-19T16:51:10.000Z).
   --follow reuses one Client Session, advances with the returned cursors and emits
@@ -412,6 +601,8 @@ Examples:
   $ astrale logs --topic function.invoke
   $ astrale logs --topic-prefix function. --follow
   $ astrale logs --caller @self --topic-prefix function.
+  $ astrale logs --since 2026-12-07T00:00:00Z
+  $ astrale logs --since 2026-12-07T00:00:00.000Z --cursor <the cursor it returned>
 `,
   options: [
     { flags: '--since <timestamp>', description: 'Inclusive journal timestamp lower bound' },
@@ -421,7 +612,7 @@ Examples:
     { flags: '--principal <id>', description: 'Filter by executing principal identity ID' },
     { flags: '--caller <id>', description: 'Filter by effective caller identity ID' },
     { flags: '--limit <n>', description: `Maximum records (default: ${DEFAULT_LIMIT})` },
-    { flags: '--cursor <token>', description: 'Resume from an opaque journal cursor' },
+    { flags: '--cursor <token>', description: CURSOR_RULE.flag },
     { flags: '--follow', description: 'Poll using returned cursors until interrupted' },
   ],
   action: async (opts: LogsOpts) => {
@@ -431,6 +622,6 @@ Examples:
       failInput(error, opts)
     }
     if (opts.follow) await followLogs(opts)
-    else await runOnce(opts)
+    else await readLogs(opts)
   },
 } satisfies CommandDefinition
