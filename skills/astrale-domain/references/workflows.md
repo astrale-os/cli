@@ -140,7 +140,8 @@ every resume. Hence:
 
 - **Refuse inside the Step.** `throw error(code, details)` inside the Step that detects it ends the
   Execution `failed` with that code, no retry. Any other error retries until the budget is spent,
-  then the Execution ends `STEP_EXHAUSTED`.
+  then the Execution ends `STEP_EXHAUSTED`; what the last attempt threw is in the Domain's Worker
+  logs (Retries, failures and outcomes).
 - **Deterministic code between Steps.** Read the clock, randomness and generated ids inside a Step.
   `FNC-REPLAY-VALUES` warns on `Date.now()`, `new Date()`, `Math.random()`, `crypto.randomUUID()`
   outside one, Step-call arguments included.
@@ -259,6 +260,13 @@ runs keep the old values. A Step declaring `maxAttempts` or `maxDurationMs` repl
 - A Step that spends its budget or fails at once throws into the Workflow; catch with
   `exhausted(cause)`. Uncaught: `failed`, `STEP_EXHAUSTED`,
   `details: { step, refusal?: { code, reason? } }`.
+- The outcome never carries what the last attempt threw. The run logs it once, at warn level, in
+  the Domain's Worker logs (Workers Logs, `wrangler tail`, Cockpit), caught or not, as
+  `[sdk] Workflow Step exhausted its retries` with `function`, `execution`, `step`, `kind?`,
+  `refusal?` and `error: { name?, code?, message }` (`code` when a string, `message` at most 1,024
+  characters). Search by the Execution id; a replay never logs it again.
+- Whoever reads the Domain's logs reads a Step's error messages: never put a secret, token, key or
+  data the logs may not show in one.
 - A declared `error(...)` ends `failed` with its code. A failed Execution never resumes; retrying is
   a new call.
 - A failure outside any Step (an error between Steps, a journal the code no longer replays, an
