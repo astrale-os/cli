@@ -700,6 +700,18 @@ astrale logs --topic-prefix function. --follow
 - Filters match exact values; `--topic-prefix` matches prefixes. Function invocation records use
   `function.invoke`, with their outcome in `payload.outcome`. Also `--principal`, `--caller`,
   `--since`, `--until`, an opaque `--cursor`.
+- `--cursor` continues after the page that returned it only with that page's exact filters: repeat
+  its `--since`, `--until`, `--topic`, `--topic-prefix` and `--principal`. A page with a cursor
+  prints the whole command for the next page (`next:` on stderr; `next` in JSON). Run that command.
+- A cursor sent with other filters fails with `JOURNAL_CURSOR_INVALID`, exit 1
+  (`details.gap.reason: "selection"`, `details.next`). It is not the end of the journal: resend the
+  cursor with the first page's filters. `stale` reads again without the cursor; `visibility` resends
+  it with the `-i` and `--as` of the first read.
+- Gaps are reported on stderr (one `JOURNAL_GAP` JSON line in machine modes) beside the records. A
+  `recovery` gap is an old Host recovery: a range of journal positions without records, not a count
+  of records. Every read that starts before it reports it, whatever its `--since`/`--until`; it
+  does not mean the journal stopped. After `retention` or `generation`, `next` reads on without the
+  cursor.
 - `--principal` filters in the Kernel by the executor: a Domain acting for a user (Console,
   `astrale call` through a Domain token exchange) is the executor of its records.
 - `--caller` keeps the records whose caller (the identity whose authority the operation exercised)
