@@ -8,6 +8,7 @@ export type {
   DeclaredCapabilities,
   DomainRelease,
   HttpRoute,
+  RoleBinding,
   ScopeBinding,
 } from '@astrale-os/sdk/release'
 

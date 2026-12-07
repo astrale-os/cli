@@ -1,7 +1,8 @@
 /**
  * Source-only metadata that the admitted DSL Schema cannot carry: what the Domain's code does, as
  * the SDK reads it (`./behavior`), quoted from its sources, where each Schema member is written,
- * and the environment its Runtime declares (`./environment`).
+ * the environment its Runtime declares (`./environment`), and the Roles its release binds
+ * (`./requirements`).
  */
 import type { SchemaIR, SchemaOverlay } from '../../shared/contracts/schema'
 
@@ -10,6 +11,7 @@ import { behaviorOverlay, NO_BEHAVIOR } from './behavior/overlay'
 import { sourceQuotes } from './behavior/quotes'
 import { projectBehavior } from './behavior/read'
 import { declaredEnvironment } from './environment'
+import { declaredRoles, roleSchemasOf } from './requirements'
 import { buildSourceSpans } from './spans'
 import { newProject } from './syntax'
 
@@ -32,7 +34,7 @@ export function buildOverlay({
 }: OverlayArgs): SchemaOverlay {
   // ONE ts-morph project for the quotes and the spans: both read the Domain's own files
   const project = newProject()
-  const { runtime } = analyzeProjectConfig(domainRoot)
+  const { runtime, domainFile } = analyzeProjectConfig(domainRoot)
   const behaviorData =
     ir && schemaRoot !== undefined
       ? projectBehavior({
@@ -52,5 +54,14 @@ export function buildOverlay({
       : NO_BEHAVIOR),
     sourceSpans: buildSourceSpans({ ir, domainRoot, schemaDir, project }),
     environment: declaredEnvironment(project, domainRoot, runtime),
+    ...(ir
+      ? {
+          roles: declaredRoles(
+            project,
+            domainFile,
+            roleSchemasOf(ir.domain, schemaRoot, closure ?? []),
+          ),
+        }
+      : {}),
   }
 }

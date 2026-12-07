@@ -27,6 +27,33 @@ export type ReleaseScope =
       operations: string[]
     }
 
+/** A Core Node by the Domain that declares it and its name: `kernel.astrale.ai` · `reader`. */
+export interface CoreNodeRef {
+  origin: string
+  name: string
+}
+
+/** Who holds or grants a Role: the installed Domain itself, or a Core Node (a Role or an Identity). */
+export type RoleHolder = { kind: 'domain' } | ({ kind: 'node' } & CoreNodeRef)
+
+/**
+ * One Role the Domain's release binds (`requirements({ roles })`): each member extends it, so a
+ * holder of the member holds the Role; each granter may grant and revoke it.
+ */
+export interface RoleBinding {
+  role: CoreNodeRef
+  members: RoleHolder[]
+  granters: RoleHolder[]
+}
+
+/**
+ * The Roles a Domain's release binds (`declared`, none for a Domain that requires none), or what
+ * cannot be known of them, and why (`unknown`).
+ */
+export type DomainRoles =
+  | { status: 'declared'; bindings: RoleBinding[] }
+  | { status: 'unknown'; reason: string }
+
 export interface ReleaseFacts {
   /** the Domain's own Methods and functions its release binds to code */
   implemented: string[]
@@ -35,4 +62,6 @@ export interface ReleaseFacts {
   /** absent when no `release.json` was read: an instance names none for a Domain it installed from a local build */
   routes?: ReleaseRoute[]
   scopes: ReleaseScope[]
+  /** the Roles it binds; none for a release published before Roles */
+  roles: RoleBinding[]
 }
