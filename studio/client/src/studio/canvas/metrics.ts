@@ -96,6 +96,9 @@ export const CARD = {
   badgeDot: 8,
   badgeDotGap: 5,
   badgeDotPadX: 2,
+  /** a badge's glyph before its word (`SceneBadge.glyph`), and the gap after it */
+  badgeGlyph: 11,
+  badgeGlyphGap: 4,
   rowH: 22,
   rowsPad: 6,
   /** a row's icon before its label, its mark after it, each with its gap */
@@ -152,6 +155,8 @@ export const CANVAS_SIZES: Readonly<Record<`--${string}`, string>> = {
   '--card-badge-row': px(CARD.badgeRowH),
   '--card-badge-dot': px(CARD.badgeDot),
   '--card-badge-dot-gap': px(CARD.badgeDotGap),
+  '--card-badge-glyph': px(CARD.badgeGlyph),
+  '--card-badge-glyph-gap': px(CARD.badgeGlyphGap),
   '--card-row-h': px(CARD.rowH),
   '--card-row-icon': px(CARD.rowIcon),
   '--card-row-mark': px(CARD.rowMark),
@@ -390,7 +395,8 @@ export function signsWidth(signs: readonly SceneSign[] | undefined, measure: Tex
 
 /** A badge's width, as the card draws it: a chip, or a state's dot and word. */
 export function badgeWidth(badge: SceneBadge, measure: TextMeasure): number {
-  const text = measure(badge.label, 'badge')
+  const text =
+    measure(badge.label, 'badge') + (badge.glyph ? CARD.badgeGlyph + CARD.badgeGlyphGap : 0)
   return badge.dot
     ? text + CARD.badgeDot + CARD.badgeDotGap + CARD.badgeDotPadX * 2
     : text + CARD.badgePadX * 2

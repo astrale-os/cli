@@ -4,6 +4,7 @@
  */
 
 import { PROJECT_MAP_ID } from '@shared/contracts/project'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Database, ExternalLink, Hammer, Server } from 'lucide-react'
 import { useMemo } from 'react'
 
@@ -11,12 +12,16 @@ import { instancePageUrl } from '@/components/instance-switcher'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { api } from '@/lib/api'
+import { bundleQueryOptions, readSourceOf } from '@/lib/domain-queries'
+import { useDomainSource } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
 import type { SceneBadge } from '../scene/types'
 import type { DomainFacts } from './facts'
 import type { LiveInstance } from './use-project'
 
+import { EnvironmentSection } from '../inspector/environment-view'
 import { Fold, Page, Section } from '../inspector/parts'
 import { originOf, originUnread } from './facts'
 import { FoldingSection, PageHeader, SelectLine } from './header'
@@ -233,6 +238,13 @@ export function InstalledPage({
     installed.status === 'ready'
       ? installed.domains.find((one) => one.origin === origin)
       : undefined
+  // what its deployment declares of its environment comes with what it serves of it
+  const source = useDomainSource()
+  const { data: bundle } = useQuery({
+    ...bundleQueryOptions(id, source),
+    queryFn: () => api.bundle(id, readSourceOf(id, source), 'background'),
+    enabled: there !== undefined && source.kind === 'live',
+  })
   const header = (state?: SceneBadge, sublabel?: string) => (
     <PageHeader
       kicker="Domain"
@@ -271,6 +283,7 @@ export function InstalledPage({
   return (
     <Page domainId={id} data-project-page="domain" data-installed="yes">
       {header({ label: `installed on ${name}`, tone: 'success', dot: true }, there.version)}
+      <EnvironmentSection environment={bundle?.overlay.environment} />
       <Button
         size="sm"
         variant="outline"

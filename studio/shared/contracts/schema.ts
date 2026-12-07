@@ -624,10 +624,42 @@ export interface IntegrationLink {
   provider?: IntegrationProviderLink
 }
 
+/**
+ * One name of the environment a Domain's Runtime declares (`defineRuntime({ environment })`): what
+ * a deployment binds, never its value.
+ */
+export interface EnvironmentNameLink {
+  /** the binding name, e.g. `GITHUB_TOKEN` */
+  name: string
+  /** `secret` or `variable`; a kind a later SDK adds is kept as written */
+  kind: string
+  /** whether every Environment must set it: false when it is optional or has a default */
+  required: boolean
+  /** a variable's declared default, which is part of the code; never on a secret */
+  default?: string
+  /** the key of the Integration whose Provider uses it; absent: the Domain's own code */
+  integration?: string
+}
+
+/**
+ * What a Domain's Runtime declares of its environment: its names (`declared`); nothing, as a
+ * Runtime that types it with an interface only (`undeclared`); or what cannot be known, and why
+ * (`unknown`).
+ */
+export type DomainEnvironment =
+  | { status: 'declared'; names: EnvironmentNameLink[] }
+  | { status: 'undeclared' }
+  | { status: 'unknown'; reason: string }
+
 export interface SchemaOverlay {
   handlerLinks: HandlerLink[]
   definitions: DefinitionLink[]
   integrations: IntegrationLink[]
+  /**
+   * the environment its Runtime declares: read from its code in Build, from what its deployment
+   * serves elsewhere; absent when nothing was read, as for the Kernel
+   */
+  environment?: DomainEnvironment
   /** Keyed by Class, Property, Method, Function, Policy, View, or Core anchor. */
   sourceSpans: Record<string, SourceSpan>
 }

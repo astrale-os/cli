@@ -268,6 +268,17 @@ body[data-target-mode] .scene-canvas * {
   border-radius: 9999px;
   background: currentColor;
 }
+/* What it counts, before its word (`CARD.badgeGlyph`). */
+.scene-box-badge[data-badge-glyph] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--card-badge-glyph-gap);
+}
+.scene-box-badge-glyph {
+  flex: none;
+  width: var(--card-badge-glyph);
+  height: var(--card-badge-glyph);
+}
 /* What would happen, as declared: an outline in its hue, the same size as a badge. */
 .scene-box-badge[data-outline] {
   padding: 0 5px;

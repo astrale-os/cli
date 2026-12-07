@@ -11,6 +11,7 @@ import {
   File,
   Fingerprint,
   Globe,
+  Key,
   KeyRound,
   Layers,
   ListChecks,
@@ -54,6 +55,8 @@ export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   repeats: Repeat2,
   file: File,
   constant: Diamond,
+  // what a deployment binds for a Runtime: never `keyed`, the key of an operation's retry
+  environment: Key,
 }
 
 /**

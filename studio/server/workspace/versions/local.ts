@@ -1,6 +1,7 @@
 /**
  * What a workspace Domain is on disk: its package, the Schema revision its installed SDK admits,
- * the icon its Schema declares, its git provenance and the Environments its Project declares.
+ * the icon its Schema declares, its git provenance, the Environments its Project declares and what
+ * each sets of the environment its Runtime declares, names only.
  * Nothing here touches the network or starts a process: git is read by the caller, once per
  * repository.
  */
@@ -14,6 +15,7 @@ import type { VersionsContext } from './context'
 
 import { isSchemaRevision, triggersOf } from '../../../shared/contracts/schema'
 import { domainIconOf } from '../../../shared/schema/domain-icon'
+import { environmentSettings } from '../../domain/environment-settings'
 import { analyzeProjectConfig } from '../../domain/registry'
 import { unreadSchemaReason } from '../../introspect/bundle'
 import { asJsonRecord, asString, parseJson } from '../../json'
@@ -30,12 +32,20 @@ type DomainSources = Pick<
   | 'revisionError'
   | 'triggers'
   | 'dependencies'
+  | 'environment'
 >
 
 export async function readSources(
   context: VersionsContext,
   handle: DomainHandle,
 ): Promise<DomainSources> {
+  return (await readSourcesWithBundle(context, handle)).sources
+}
+
+async function readSourcesWithBundle(
+  context: VersionsContext,
+  handle: DomainHandle,
+): Promise<{ sources: DomainSources; bundle: StudioSchemaBundle | null }> {
   const manifest = readManifest(handle.root)
   let bundle: StudioSchemaBundle | null = null
   let readError: string | undefined
@@ -50,7 +60,8 @@ export async function readSources(
   const origin = asString(root?.origin) ?? bundle?.ir?.domain ?? null
   const icon = origin === null ? undefined : domainIconOf(bundle, origin)
   const triggers = bundle?.ir ? triggersOf(bundle.ir).length : 0
-  return {
+  const environment = bundle?.overlay.environment
+  const sources: DomainSources = {
     origin,
     ...(icon === undefined ? {} : { icon }),
     ...(triggers > 0 ? { triggers } : {}),
@@ -62,7 +73,9 @@ export async function readSources(
       const drawn = domainIconOf(bundle, dependency.origin)
       return drawn === undefined ? dependency : { ...dependency, icon: drawn }
     }),
+    ...(environment === undefined ? {} : { environment }),
   }
+  return { sources, bundle }
 }
 
 /** The Domain's local facts; `tree` is the working tree it stands in, as git last read it. */
@@ -71,11 +84,29 @@ export async function readLocal(
   handle: DomainHandle,
   tree: GitTree | null,
 ): Promise<DomainLocal> {
+  const { sources, bundle } = await readSourcesWithBundle(context, handle)
+  const { environments, sets } = analyzeProjectConfig(handle.root)
+  const declared = sources.environment
   return {
     domainId: handle.id,
-    ...(await readSources(context, handle)),
+    ...sources,
     git: tree === null ? null : commitOf(tree),
-    environments: analyzeProjectConfig(handle.root).environments,
+    environments:
+      declared?.status === 'declared'
+        ? {
+            ...environments,
+            environments: environments.environments.map((environment) => ({
+              ...environment,
+              settings: environmentSettings({
+                root: handle.root,
+                environment: environment.name,
+                sets: sets[environment.name] ?? null,
+                names: declared.names,
+                integrations: bundle?.overlay.integrations ?? [],
+              }),
+            })),
+          }
+        : environments,
   }
 }
 

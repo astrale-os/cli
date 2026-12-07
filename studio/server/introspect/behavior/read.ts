@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { DeploymentReader } from '../../../../src/admin/registry/deployment'
+import type { DomainEnvironment, SchemaIR, SchemaOverlay } from '../../../shared/contracts/schema'
 
 import {
   analyseBehavior,
@@ -23,6 +24,8 @@ import {
   type Behavior,
   type ExtensionSet,
 } from '../../../../src/lib/behavior'
+import { servedEnvironment, unknown } from '../environment'
+import { behaviorOverlay, NO_BEHAVIOR } from './overlay'
 
 /**
  * The behavior data of the Domain at `projectDir`, read from its `runtime` module (from
@@ -143,27 +146,55 @@ export function servedBehavior(set: ExtensionSet | undefined): Behavior | null {
   return reading.status === 'compatible' ? reading.behavior : null
 }
 
-/** The behavior data a deployment serves, if any; `retry` when it could not answer now. */
+/**
+ * The behavior data a deployment serves, if any, and the environment its Runtime declares, from
+ * the same set; `retry` when it could not answer now. No environment when no deployment was asked.
+ */
 export interface ServedBehaviorData {
   behaviorData: Behavior | null
+  environment?: DomainEnvironment
   retry: boolean
 }
 
 export const NO_BEHAVIOR_DATA: ServedBehaviorData = { behaviorData: null, retry: false }
 
 /**
- * The behavior data in the set `read` reads from a deployment. A set the deployment serves invalid,
- * or for another release or Schema, is none for good; one it could not serve now is read again
- * (`retry`).
+ * The behavior data in the set `read` reads from a deployment, with its environment data. A set
+ * the deployment serves invalid, or for another release or Schema, is none for good; one it could
+ * not serve now is read again (`retry`).
  */
 export async function servedBehaviorData(
   read: () => Promise<ExtensionSet | undefined>,
 ): Promise<ServedBehaviorData> {
   try {
-    return { behaviorData: servedBehavior(await read()), retry: false }
+    const set = await read()
+    return { behaviorData: servedBehavior(set), environment: servedEnvironment(set), retry: false }
   } catch (error) {
     const final = error instanceof ExtensionReadError && error.code !== 'EXTENSIONS_UNAVAILABLE'
-    return { behaviorData: null, retry: !final }
+    return {
+      behaviorData: null,
+      environment: unknown(
+        final
+          ? 'What its deployment serves of it is not readable.'
+          : 'Its deployment did not answer.',
+      ),
+      retry: !final,
+    }
+  }
+}
+
+/**
+ * The overlay of a Schema a deployment serves for: its behavior data and its environment, when it
+ * serves them, and no source spans, since no source is read.
+ */
+export function servedOverlay(
+  served: ServedBehaviorData,
+  at: { origin: string; ir: SchemaIR },
+): SchemaOverlay {
+  return {
+    ...(served.behaviorData ? behaviorOverlay(served.behaviorData, at) : NO_BEHAVIOR),
+    sourceSpans: {},
+    ...(served.environment ? { environment: served.environment } : {}),
   }
 }
 

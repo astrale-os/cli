@@ -10,8 +10,9 @@
  *
  * What the Schema does not hold (functions' handlers, what they read, write and call) comes only
  * from the behavior data the installation's deployment serves (`sdk.astrale.ai/behavior`), through
- * `behavior`. Without it, a Live bundle holds the installed Schema and its release facts alone,
- * and says so (`behaviorData`).
+ * `behavior`, as the environment its Runtime declares does (`sdk.astrale.ai/environment`). Without
+ * it, a Live bundle holds the installed Schema and its release facts alone, and says so
+ * (`behaviorData`).
  *
  * A projection is kept by instance, origin and Schema revision, whoever read it: a Schema revision
  * names one Schema. What is installed is read again at most every few seconds, so a deployment
@@ -40,10 +41,10 @@ import {
   installedOn,
   installedSchemaOf,
 } from '../instances/live'
-import { behaviorOverlay } from '../introspect/behavior/overlay'
 import {
   extensionReads,
   NO_BEHAVIOR_DATA,
+  servedOverlay,
   type ServedBehaviorData,
 } from '../introspect/behavior/read'
 import { renderFingerprintOf } from '../introspect/hash'
@@ -211,10 +212,7 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
             releaseOf(origin, served.value, listed),
           ])
     const release = released?.release
-    const { behaviorData } = behavior
-    const overlay: SchemaOverlay | undefined = behaviorData
-      ? { ...behaviorOverlay(behaviorData, { origin, ir: projected.ir }), sourceSpans: {} }
-      : undefined
+    const overlay = servedOverlay(behavior, { origin, ir: projected.ir })
     const value: StudioSchemaBundle = {
       domainId: domainIdOf(target),
       renderFingerprint: renderFingerprintOf({ root: projected.root, overlay, release }),
@@ -223,11 +221,11 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
       ir: projected.ir,
       schemaRoot: projected.root,
       schemaClosure: projected.closure,
-      overlay: overlay ?? EMPTY_OVERLAY,
+      overlay,
       error: null,
       extractedAt: new Date(reads.now()).toISOString(),
       installed: { instance, origin, revision },
-      behaviorData: overlay ? 'read' : 'none',
+      behaviorData: behavior.behaviorData ? 'read' : 'none',
       ...(release ? { release } : {}),
     }
     // a deployment that could not answer now is read again on the next read

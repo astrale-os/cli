@@ -752,16 +752,19 @@ export function EmblemMark({ emblem, className }: { emblem: SceneEmblem; classNa
  */
 export function BadgeView({ badge }: { badge: SceneBadge }) {
   const tone = badge.tone ?? 'muted'
+  const Glyph = badge.glyph ? GLYPHS[badge.glyph] : undefined
   return (
     <span
       title={badge.title}
       data-badge={badge.label}
       data-badge-tone={badge.tone}
+      data-badge-glyph={badge.glyph}
       data-outline={badge.outline || undefined}
       data-dot={badge.dot || undefined}
       className={cn('scene-box-badge', badge.dot ? TONE_TEXT[tone] : TONE_CHIP[tone])}
     >
       {badge.dot && <span aria-hidden className="scene-box-badge-dot" />}
+      {Glyph && <Glyph aria-hidden className="scene-box-badge-glyph" />}
       {badge.label}
     </span>
   )

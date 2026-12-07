@@ -47,6 +47,7 @@ import {
   foreignCallableOf,
   reachUsers,
 } from '../schema/definitions'
+import { type EnvironmentNeeds, needsOf } from '../schema/environment'
 import { ancestryOfClass, inheritedGroupsOfClass, resolveClass } from '../schema/inheritance'
 import {
   contractName,
@@ -526,6 +527,8 @@ export interface IntegrationBehavior {
   readonly binding?: string
   /** whether its declaration was read; when not, its operations are those its users name */
   readonly declared: boolean
+  /** what its Provider needs of each Environment; absent when the environment was not read */
+  readonly environment?: EnvironmentNeeds
   readonly operations: readonly {
     readonly name: string
     readonly replay: readonly IntegrationReplay[]
@@ -1395,6 +1398,9 @@ function changeOf(kind: SaidEffect['kind'], edge: boolean): ChangeVerb | undefin
 
 // ── an Integration ──
 
+const optionalNeeds = (environment: EnvironmentNeeds | undefined) =>
+  environment === undefined ? {} : { environment }
+
 function integrationBehavior(bundle: StudioSchemaBundle, key: string): IntegrationBehavior {
   const index = indexOf(bundle)
   const integration = bundle.overlay.integrations.find((each) => each.key === key)!
@@ -1416,6 +1422,7 @@ function integrationBehavior(bundle: StudioSchemaBundle, key: string): Integrati
     ...(integration.doc === undefined ? {} : { doc: integration.doc }),
     ...(integration.name === undefined ? {} : { binding: integration.name }),
     declared: integration.operations !== undefined,
+    ...optionalNeeds(needsOf(bundle.overlay.environment, key)),
     operations: names.map((name) => {
       const replay = integration.operations?.find((each) => each.name === name)?.replay ?? []
       return {

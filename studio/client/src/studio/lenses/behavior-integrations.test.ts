@@ -57,3 +57,51 @@ describe('Behavior draws each Integration called as its contract and what backs 
     )
   })
 })
+
+describe('Behavior counts the keys each Integration’s Provider needs of every Environment', () => {
+  const badges = (bundle: StudioSchemaBundle, key: string) =>
+    projectBehavior(bundle, {}).nodes.find((node) => node.id === `integration.${key}`)!.badges ?? []
+  const keys = (bundle: StudioSchemaBundle, key: string) =>
+    badges(bundle, key).find((badge) => badge.glyph === 'environment')
+
+  test('a count with the key glyph, the names read on hover; none where it needs none', () => {
+    const bundle = providedBundle()
+    bundle.overlay.environment = {
+      status: 'declared',
+      names: [
+        { name: 'MACHINES_TOKEN', kind: 'secret', required: true, integration: 'machines' },
+        {
+          name: 'MACHINES_URL',
+          kind: 'variable',
+          required: false,
+          default: 'https://vm.example',
+          integration: 'machines',
+        },
+        { name: 'SUPPORT_EMAIL', kind: 'variable', required: true },
+      ],
+    }
+    expect(keys(bundle, 'machines')).toMatchObject({
+      label: '2 keys',
+      tone: 'muted',
+      title:
+        'MACHINES_TOKEN · secret, required\nMACHINES_URL · variable, default https://vm.example',
+    })
+    expect(keys(bundle, 'machines')?.outline).toBeUndefined()
+    // the Domain's own name is no Integration's
+    expect(keys(bundle, 'routes')).toBeUndefined()
+  })
+
+  test('not declared, or unknown, quietly and outlined; nothing where it was not read', () => {
+    const bundle = providedBundle()
+    bundle.overlay.environment = { status: 'undeclared' }
+    expect(keys(bundle, 'machines')).toMatchObject({ label: 'not declared', outline: true })
+    bundle.overlay.environment = { status: 'unknown', reason: 'Its deployment did not answer.' }
+    expect(keys(bundle, 'machines')).toMatchObject({
+      label: 'unknown',
+      outline: true,
+      title: 'Its deployment did not answer.',
+    })
+    delete bundle.overlay.environment
+    expect(keys(bundle, 'machines')).toBeUndefined()
+  })
+})

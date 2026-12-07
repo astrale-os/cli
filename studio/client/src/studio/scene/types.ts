@@ -246,6 +246,8 @@ export type SceneGlyph =
   | 'file'
   /** a Node the Domain ships with its Schema: data, not structure */
   | 'constant'
+  /** the secrets and variables a deployment binds: its keys */
+  | 'environment'
 
 /** An icon that marks nothing (`SceneIcon`): its place stays empty. */
 export const blankIcon = (icon: SceneIcon | undefined): boolean =>
@@ -414,6 +416,8 @@ export interface SceneBadge {
   outline?: boolean
   /** Drawn as a state: a dot in its tone before its word, no chip. */
   dot?: boolean
+  /** Before its word, in its tone: what it counts (`environment`: keys). */
+  glyph?: SceneGlyph
 }
 
 export interface SceneRow {
