@@ -512,6 +512,19 @@ export interface IntegrationOperationLink {
   line?: number
 }
 
+/**
+ * The Provider a Domain's runtime binds to an Integration, as it declares the pairing
+ * (`defineRuntime({ providers })`): read from the declaration, never guessed.
+ */
+export interface IntegrationProviderLink {
+  /** the `defineProvider` id, e.g. `github`; absent when the reading cannot tell it */
+  id?: string
+  /** its name, e.g. `GitHub`; absent when the reading cannot tell it */
+  name?: string
+  file?: string
+  line?: number
+}
+
 /** An Integration the Domain's runtime declares, under the key its handlers reach it by. */
 export interface IntegrationLink {
   /** `context.integrations.<key>` */
@@ -525,6 +538,11 @@ export interface IntegrationLink {
   doc?: string
   /** absent when the declaration could not be read */
   operations?: IntegrationOperationLink[]
+  /**
+   * the Provider its runtime binds to it; absent when the runtime declares none, or the facts
+   * read are older than the pairing: what backs it is then not known
+   */
+  provider?: IntegrationProviderLink
 }
 
 export interface SchemaOverlay {

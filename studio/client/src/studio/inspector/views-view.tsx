@@ -39,6 +39,7 @@ import {
   viewsReaching,
 } from '../lenses/views'
 import { definitionTarget } from '../schema/definitions'
+import { contractName } from '../schema/integrations'
 import { moduleLabel } from '../schema/modules'
 import { StateChip } from '../state-chip'
 import { EFFECTS_NOT_SHOWN, NOT_SHOWN, onePage, routesNotShown } from '../states'
@@ -831,5 +832,5 @@ function nameOf(
     ? target.key
     : target.kind === 'definition'
       ? target.definition.id
-      : target.integration.key
+      : contractName(target.integration.key)
 }

@@ -239,7 +239,7 @@ test('Behavior reads what changes a Class and what it does', async ({ page }) =>
   await expect(
     panel.locator('[data-writes-class="class.Payment"] [data-write-verb="create"]'),
   ).toHaveText('creates')
-  await expect(panel.locator('[data-inspector-reaches]')).toContainText('ledger.record')
+  await expect(panel.locator('[data-inspector-reaches]')).toContainText('Ledger · record')
 })
 
 test('the lineage draws each Class it extends over it, and each opens its Class', async ({

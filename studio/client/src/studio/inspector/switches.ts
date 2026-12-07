@@ -89,7 +89,7 @@ function behaviorWords(bundle: StudioSchemaBundle, target: InspectorTarget, term
           ? [`uses ${plural(behavior.changes.length, 'mutation')}`]
           : []),
         ...(behavior.reaches.length > 0
-          ? [`reaches ${plural(behavior.reaches.length, 'operation')} outside`]
+          ? [`calls ${plural(behavior.reaches.length, 'Integration operation')}`]
           : []),
         ...(behavior.calls.length > 0
           ? [`calls ${plural(behavior.calls.length, 'function')}`]
@@ -109,7 +109,7 @@ function behaviorWords(bundle: StudioSchemaBundle, target: InspectorTarget, term
       ].join(', ')
     }
     case 'integration':
-      return `${plural(behavior.operations.length, 'operation')}, reached by ${plural(new Set(behavior.operations.flatMap((each) => each.users.map((user) => user.key))).size, 'function')}`
+      return `${plural(behavior.operations.length, 'operation')}, called by ${plural(new Set(behavior.operations.flatMap((each) => each.users.map((user) => user.key))).size, 'function')}`
   }
 }
 
