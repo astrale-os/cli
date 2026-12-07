@@ -279,9 +279,9 @@ function Merged({ resolution }: { resolution: RepositoryResolution }) {
   )
 }
 
-/** The repository's branches, to switch to: its own, then its remote's. The list takes the keys
- *  from the moment it shows: arrows move, Enter switches, and typing searches it on a line of its
- *  own, which Escape, or emptying it, puts away. */
+/** The repository's branches, to switch to: its own, then its remote's, under a search line that
+ *  takes the keys from the moment the list shows. Typing filters, arrows move, Enter switches;
+ *  Escape empties the search before it closes the popover. */
 function Branches({ name }: { name: string }) {
   const queryClient = useQueryClient()
   const [refusal, setRefusal] = useState<string>()
@@ -308,9 +308,9 @@ function Branches({ name }: { name: string }) {
   })
 
   useEffect(() => field.current?.focus({ preventScroll: true }), [])
-  // Typed anywhere in the popover, a key goes to the search; Escape takes the search away before
-  // it closes the popover. Captured on the window, ahead of the popover's own Escape and the
-  // Studio's single-key shortcuts.
+  // Typed anywhere in the popover, a key goes to the search; Escape empties the search before it
+  // closes the popover. Captured on the window, ahead of the popover's own Escape and the Studio's
+  // single-key shortcuts.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement
@@ -349,7 +349,7 @@ function Branches({ name }: { name: string }) {
       onSelect={() => {
         if (branch !== data?.current) change.mutate(branch)
       }}
-      className="h-7 rounded-md px-1.5 py-0 text-body font-medium data-selected:bg-accent"
+      className="h-6 snap-start rounded-md px-1.5 py-0 text-body font-medium data-selected:bg-accent"
     >
       <BranchName name={branch} />
     </CommandItem>
@@ -357,19 +357,6 @@ function Branches({ name }: { name: string }) {
 
   return (
     <div className="flex min-h-0 flex-col gap-1.5" data-testid="repository-branches">
-      <div className="flex items-center gap-2">
-        <span className="section-label flex-1">Branch</span>
-        {change.isPending && <Loader2 aria-hidden className="h-3 w-3 animate-spin" />}
-        {blocked && (
-          <span
-            className="inline-flex items-center gap-1 text-label font-semibold text-muted-foreground"
-            data-testid="branches-blocked"
-          >
-            <Lock aria-hidden className="h-3 w-3" />
-            {REFUSAL_WORDS[blocked]}
-          </span>
-        )}
-      </div>
       {refusal && <Refused word={refusal} testId="switch-refusal" />}
       <Command
         ref={list}
@@ -379,23 +366,33 @@ function Branches({ name }: { name: string }) {
         onValueChange={setActive}
         className="-mx-1.5 size-auto min-h-0 rounded-none! bg-transparent p-0"
       >
-        <div
-          data-testid="branch-search"
-          data-state={search ? 'open' : 'closed'}
-          className="flex h-7 shrink-0 items-center gap-1.5 px-1.5 data-[state=closed]:sr-only"
-        >
+        <div data-testid="branch-search" className="flex h-7 shrink-0 items-center gap-1.5 px-1.5">
           <Search aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <CommandPrimitive.Input
             ref={field}
             value={search}
             onValueChange={setSearch}
-            className="min-w-0 flex-1 bg-transparent text-body font-semibold outline-none"
+            placeholder="Search branches"
+            className="min-w-0 flex-1 bg-transparent text-label font-semibold outline-none placeholder:font-medium placeholder:text-muted-foreground"
           />
+          {change.isPending && (
+            <Loader2 aria-hidden className="h-3 w-3 shrink-0 animate-spin text-muted-foreground" />
+          )}
+          {blocked && (
+            <span
+              className="inline-flex shrink-0 items-center gap-1 text-label font-semibold text-muted-foreground"
+              data-testid="branches-blocked"
+            >
+              <Lock aria-hidden className="h-3 w-3" />
+              {REFUSAL_WORDS[blocked]}
+            </span>
+          )}
         </div>
-        {/* a heading and eight rows, then the next cut through its words: the list says it goes on */}
-        <CommandList className="max-h-66 min-h-0 scroll-pt-6">
+        {/* Headings and rows share one height; the list stops at a heading and eight rows and snaps
+            to rows as it scrolls, so at its full height its edge falls between two rows. */}
+        <CommandList className="max-h-54 min-h-0 snap-y snap-mandatory scroll-py-0 scroll-pt-6">
           {data && (
-            <CommandEmpty className="px-1.5 py-1.5 text-left text-body text-muted-foreground">
+            <CommandEmpty className="flex h-6 items-center px-1.5 py-0 text-left text-body text-muted-foreground">
               None
             </CommandEmpty>
           )}
@@ -415,10 +412,11 @@ function Branches({ name }: { name: string }) {
   )
 }
 
-/** A group's heading stays in view while its branches scroll under it. (Its size is set on the
- *  words: given here, the package's class merge would take `text-meta` for a colour.) */
+/** A group's heading, a row's height, stays in view while its branches scroll under it. (Its size
+ *  is set on the words: given here, the package's class merge would take `text-meta` for a
+ *  colour.) */
 const GROUP =
-  'overflow-visible p-0 **:[[cmdk-group-heading]]:sticky **:[[cmdk-group-heading]]:top-0 **:[[cmdk-group-heading]]:z-[1] **:[[cmdk-group-heading]]:bg-popover **:[[cmdk-group-heading]]:px-1.5 **:[[cmdk-group-heading]]:pb-1 **:[[cmdk-group-heading]]:pt-1.5 **:[[cmdk-group-heading]]:font-semibold'
+  'overflow-visible p-0 **:[[cmdk-group-heading]]:sticky **:[[cmdk-group-heading]]:top-0 **:[[cmdk-group-heading]]:z-[1] **:[[cmdk-group-heading]]:flex **:[[cmdk-group-heading]]:h-6 **:[[cmdk-group-heading]]:items-end **:[[cmdk-group-heading]]:bg-popover **:[[cmdk-group-heading]]:px-1.5 **:[[cmdk-group-heading]]:py-1 **:[[cmdk-group-heading]]:font-semibold'
 
 /** A long name loses its middle, never its end: its last word stays whole after the ellipsis, so
  *  branches that share a beginning still read apart. The row's tooltip says it whole. */

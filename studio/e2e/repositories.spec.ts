@@ -318,8 +318,15 @@ test('its branch: switched from its list, searched by typing, refused in a word'
     await expect(current).toHaveAttribute('data-checked', 'true')
     // the keys start on the branch it is on: an Enter there switches nothing
     await expect(current).toHaveAttribute('data-selected', 'true')
-    // the list alone: no search until something is typed
-    await expect(search(page)).toHaveAttribute('data-state', 'closed')
+    // the search shows at once, empty, and holds the keys
+    const field = search(page).getByRole('combobox')
+    await expect(field).toHaveAttribute('placeholder', 'Search branches')
+    await expect(field).toHaveValue('')
+    await expect(field).toBeFocused()
+    // the list stops on a whole row: a heading and eight branches, the ninth below its edge
+    const list = (await popover(page).locator('[cmdk-list]').boundingBox())!
+    const eighth = (await branchItems(page).nth(7).boundingBox())!
+    expect(eighth.y + eighth.height).toBeCloseTo(list.y + list.height, 0)
     // a long name loses its middle, never its end, and says itself whole on hover
     const long = branchItems(page).filter({ hasText: LONG })
     await expect(long).toHaveAttribute('title', LONG)
@@ -328,21 +335,15 @@ test('its branch: switched from its list, searched by typing, refused in a word'
     expect(end.x + end.width).toBeLessThanOrEqual(row.x + row.width)
     await shot(page, `branches-${theme}`, 480)
 
-    // typed: a search line, the list narrowed to what it finds
+    // typed: the list narrowed to what it finds
     await page.keyboard.type('login')
-    await expect(search(page)).toHaveAttribute('data-state', 'open')
-    await expect(search(page).getByRole('combobox')).toHaveValue('login')
+    await expect(field).toHaveValue('login')
     await expect(branchItems(page)).toHaveText(['feature/login', 'hotfix/login'])
     await shot(page, `branches-search-${theme}`, 300)
-    // Escape takes the search away and keeps the list open
+    // Escape empties the search and keeps the list open
     await page.keyboard.press('Escape')
-    await expect(search(page)).toHaveAttribute('data-state', 'closed')
+    await expect(field).toHaveValue('')
     await expect(branchItems(page)).toHaveCount(12)
-    // and so does emptying it
-    await page.keyboard.type('x')
-    await expect(search(page)).toHaveAttribute('data-state', 'open')
-    await page.keyboard.press('Backspace')
-    await expect(search(page)).toHaveAttribute('data-state', 'closed')
 
     // searched, then switched from the keys: the arrows move, Enter switches
     await page.keyboard.type('login')
@@ -358,7 +359,7 @@ test('its branch: switched from its list, searched by typing, refused in a word'
     })
     await expect(label(page)).toHaveText(/^hotfix\/login$/)
     // the branch is switched: the search has served
-    await expect(search(page)).toHaveAttribute('data-state', 'closed')
+    await expect(field).toHaveValue('')
 
     // git refused it: said in a word, nothing moved
     refuse = true
@@ -369,10 +370,11 @@ test('its branch: switched from its list, searched by typing, refused in a word'
     await expect(label(page)).toHaveText(/^hotfix\/login$/)
     // typed after a click in the list, the keys still search it, never the Studio's shortcuts
     await page.keyboard.type('feat')
-    await expect(search(page).getByRole('combobox')).toHaveValue('feat')
+    await expect(field).toHaveValue('feat')
     await expect(page.getByText(/^Ask mode/)).toHaveCount(0)
     await page.keyboard.press('Escape')
-    await expect(search(page)).toHaveAttribute('data-state', 'closed')
+    await expect(field).toHaveValue('')
+    await expect(popover(page)).toBeVisible()
 
     // its own changes in the tree: no switch offered, and why, in a word
     blocked = 'local-changes'
