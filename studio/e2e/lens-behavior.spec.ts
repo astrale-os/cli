@@ -818,7 +818,7 @@ test('the code marks each call where it is made, and says whose rights it acts w
   await expect(site('error')).toHaveText('error')
   await expect(site('error')).toHaveAttribute('title', 'A payment settles a positive amount.')
   await expect(site('integration')).toHaveText('integrations')
-  await expect(site('integration')).toHaveAttribute('title', 'Ledger · Acme Ledger')
+  await expect(site('integration')).toHaveAttribute('title', 'Acme Ledger · Ledger')
   await expect(site('mutation')).toHaveText('mutate')
   // whose rights a write acts with is said on hover, after what it is, and drawn nowhere in the code
   await expect(site('mutation')).toHaveAttribute(

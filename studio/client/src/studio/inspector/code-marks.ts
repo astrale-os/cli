@@ -65,8 +65,9 @@ export function codeMarksOf(
         }
       }
       case 'integration': {
+        // its Provider, then its contract; its contract, then `provider unknown`, where none is
         const call = integrationCall(integrations, site.name)
-        return { words: `${call.contract} · ${call.provider.name}`, target: call.target }
+        return { words: `${call.title} · ${call.subtitle}`, target: call.target }
       }
       case 'kernel':
         return { words: `${opening(kernelWords(site.name))} · Kernel` }
