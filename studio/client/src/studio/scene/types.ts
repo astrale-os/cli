@@ -631,8 +631,6 @@ export interface SceneFold {
   count: number
   /** Where it is read instead, or why it is not drawn. */
   reason: string
-  /** The lens that draws it, when another one does: the fold switches to it. */
-  lens?: string
 }
 
 /**

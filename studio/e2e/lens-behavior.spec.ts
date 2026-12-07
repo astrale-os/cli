@@ -98,9 +98,8 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
   const ledger = sceneBox(page, 'integration.ledger')
   await expect(ledger.locator('.scene-box-title')).toHaveText('Acme Ledger')
   await expect(ledger.locator('.scene-box-subtitle')).toHaveText('Ledger')
-  // the Classes nothing changes are counted, not drawn
+  // the Classes nothing changes are not drawn
   await expect(sceneBox(page, 'class.Team')).toHaveCount(0)
-  await expect(page.getByTestId('scene-folded')).toContainText('Unchanged Classes')
 
   // at rest: one ribbon per module and target, nothing drawn twice; the Edge a mutation writes
   // between a Payment it creates and an Invoice it does not is the Invoice's to draw

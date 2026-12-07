@@ -1361,19 +1361,6 @@ body[data-target-mode] .scene-canvas * {
   font-size: 11px;
   backdrop-filter: blur(6px);
 }
-button.scene-folded {
-  transition:
-    border-color 150ms ease,
-    background-color 150ms ease;
-}
-button.scene-folded:hover {
-  border-color: color-mix(in oklch, var(--color-primary) 45%, var(--color-border));
-  background: var(--color-card);
-}
-button.scene-folded:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 1px;
-}
 .scene-isolated {
   display: inline-flex;
   align-items: center;

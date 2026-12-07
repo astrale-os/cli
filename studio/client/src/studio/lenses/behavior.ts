@@ -1549,20 +1549,6 @@ export function projectBehavior(
   }
 
   const folded: SceneFold[] = []
-  const unchanged = Object.entries(bundle.ir.classes).filter(
-    ([name, member]) =>
-      member.type === 'node' && !(model.handlers ? doneTo : targets).has(`class.${name}`),
-  ).length
-  if (unchanged > 0) {
-    folded.push({
-      label: model.handlers ? 'Unchanged Classes' : 'Classes not shown',
-      count: unchanged,
-      reason: model.handlers
-        ? 'No function changes them. Structure shows them.'
-        : 'No function names them. Structure shows them.',
-      lens: 'structure',
-    })
-  }
   const unreached = [...model.integrations.keys()].filter((key) => !integrationsReached.has(key))
   if (unreached.length > 0) {
     folded.push({
