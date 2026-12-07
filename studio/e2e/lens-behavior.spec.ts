@@ -434,10 +434,10 @@ test('selecting a function opens what it runs: its mutation and what that change
   await expect(payment).toContainText('links an Invoice to a Payment')
   // the mutation by its plain name, its Domain left out: never its id nor its file
   await expect(payment.locator('[data-writes-by]')).toHaveText('In invoice · settle')
-  // its calls in one list: an Integration's reads as the contract, the Provider quieter, the
+  // its calls in one list: an Integration's reads as its Provider, the contract quieter, the
   // operation's retry mark last
   const call = inspector(page).locator('[data-inspector-calls] [data-integration-call]')
-  await expect(call).toHaveAttribute('data-integration-call', 'Ledger · record · Acme Ledger')
+  await expect(call).toHaveAttribute('data-integration-call', 'Acme Ledger · record · Ledger')
   await expect(call.locator('[data-retry="unsafe"]')).toBeVisible()
   // no path and no id in the page: the handler's code is a button away
   await expect(inspector(page)).not.toContainText('actions/invoice.ts')
