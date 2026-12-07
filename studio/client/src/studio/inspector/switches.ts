@@ -158,7 +158,7 @@ function rulesWords(
           ? new Set(behavior.operations.flatMap((each) => each.users.map((user) => user.key))).size
           : 0
     if (users === 0) return undefined
-    return `The call ${users === 1 ? 'rule' : 'rules'} of ${plural(users, 'function')} guard${users === 1 ? 's' : ''} it`
+    return users === 1 ? 'Guarded by its caller’s rule' : `Guarded by its ${users} callers’ rules`
   }
   return undefined
 }

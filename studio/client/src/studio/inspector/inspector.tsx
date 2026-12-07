@@ -144,6 +144,7 @@ function InspectorPage({ bundle, selected, beside }: InspectorProps) {
         domainId={domainId}
         anchor={anchorOf(target)}
         {...(heading.file === undefined ? {} : { file: heading.file })}
+        brief={heading.brief === true}
       />
       {behavior?.kind === 'function' && <FunctionFacts behavior={behavior} domainId={domainId} />}
       {behavior?.kind === 'definition' && (
@@ -219,6 +220,8 @@ interface Heading {
   readonly icon: ReactNode
   readonly description?: string
   readonly file?: string
+  /** its description's first sentence alone at rest */
+  readonly brief?: boolean
 }
 
 function headingOf(
@@ -303,6 +306,7 @@ function headingOf(
         name: contractName(target.integration.key),
         icon: <Plug />,
         ...(target.integration.doc === undefined ? {} : { description: target.integration.doc }),
+        brief: true,
         ...(target.integration.file === undefined ? {} : { file: target.integration.file }),
       }
   }

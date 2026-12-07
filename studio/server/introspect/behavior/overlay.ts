@@ -470,20 +470,26 @@ function integrationLink(
           })),
         }
       : {}),
-    ...(integration.provider ? { provider: providerLink(integration.provider) } : {}),
+    ...(integration.provider ? { provider: providerLink(integration.provider, quotes) } : {}),
   }
 }
 
 /**
  * The Provider the runtime binds to an Integration, as far as the reading tells it: none from a
  * payload before 1.1.0 or a runtime that declares none, and one without an id or a name where the
- * reading cannot resolve its declaration.
+ * reading cannot resolve its declaration. Where the sources are at hand, the doc above its
+ * declaration says what it is.
  */
-function providerLink(provider: IntegrationProvider): IntegrationProviderLink {
+function providerLink(
+  provider: IntegrationProvider,
+  quotes: Quotes | undefined,
+): IntegrationProviderLink {
   const at = provider.declaration
+  const doc = at && quotes?.declaration(at).doc
   return {
     ...(provider.id !== undefined ? { id: provider.id } : {}),
     ...(provider.name !== undefined ? { name: provider.name } : {}),
     ...(at ? { file: at.file, line: at.line } : {}),
+    ...(doc ? { doc } : {}),
   }
 }

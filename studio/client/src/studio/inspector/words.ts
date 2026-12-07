@@ -128,3 +128,13 @@ export function relationPhrase(
   }
   return undefined
 }
+
+/**
+ * The first sentence of some prose, where another follows it: `A ledger.` of `A ledger. It
+ * records each Payment.` The whole text where no other sentence follows.
+ */
+export function leadSentence(text: string): string {
+  const trimmed = text.trim()
+  const match = /^[\s\S]+?[.!?](?=\s+[\p{Lu}\d(“"'`])/u.exec(trimmed)
+  return match === null ? trimmed : match[0]
+}
