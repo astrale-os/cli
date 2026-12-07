@@ -1,47 +1,138 @@
+/* A handler's business flow: a spine of steps from `Called`, checks as diamonds on it, each side
+   path told on its arm and drawn as a chain of steps to how it ends. */
 .bf {
+  --bf-col: min(46cqw, 340px);
+  --bf-spine: 21px;
   --bf-line: var(--border);
+  container-type: inline-size;
   font-size: 14px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.bf-changes,
-.bf-called,
-.bf-pill,
-.bf-source,
-.bf-icon,
-.bf-changed b {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+
+/* each kind's ink, as the Index and the panels colour them */
+.bf-read {
+  --ink: light-dark(#1d4ed8, #8ab4ff);
 }
+.bf-write,
+.bf-ok {
+  --ink: light-dark(#15803d, #82d997);
+}
+.bf-ext {
+  --ink: light-dark(#c2410c, #ffae73);
+}
+.bf-permission {
+  --ink: light-dark(#be185d, #ff9aca);
+}
+.bf-file,
+.bf-fn {
+  --ink: light-dark(#6d28d9, #c1a8ff);
+}
+.bf-check,
+.bf-sys,
+.bf-loop,
+.bf-none {
+  --ink: var(--muted-foreground);
+}
+.bf-no {
+  --ink: light-dark(#b91c1c, #ff99a2);
+}
+.bf-half,
+.bf-unknown,
+.bf-standing {
+  --ink: light-dark(#b45309, #ffd18c);
+}
+
+.bf-standing {
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 12px;
+}
+.bf-source {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.bf-source:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.bf-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+/* the header's changes, and every step a side path runs: a chip */
 .bf-changes {
+  display: flex;
   flex-wrap: wrap;
-  margin: 0 0 20px;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 18px;
 }
 .bf-changes > b,
 .bf-footer > b {
+  margin-right: 2px;
   color: var(--muted-foreground);
   font-size: 12px;
-}
-.bf-pill,
-.bf-called {
-  width: fit-content;
-  border-radius: 99px;
   font-weight: 650;
 }
-.bf-pill {
-  border: 1px solid var(--border);
-  padding: 3px 9px;
+.bf-none {
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.bf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 3px 10px 3px 4px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 650;
+}
+.bf-chip .bf-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
+button.bf-chip:hover {
+  border-color: color-mix(in srgb, var(--ink) 45%, var(--border));
+}
+.bf-chip-small {
+  gap: 5px;
+  border-width: 1px;
+  border-radius: 8px;
+  padding: 1px 7px 1px 2px;
   font-size: 12px;
 }
-.bf-pill svg {
-  color: var(--ink);
-  width: 14px;
+.bf-chip-small .bf-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
 }
+
 .bf-called {
-  padding: 7px 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 99px;
+  padding: 6px 14px;
   background: var(--secondary);
+  font-weight: 700;
 }
+
+/* the spine */
 .bf-list {
   list-style: none;
   padding: 0;
@@ -50,17 +141,16 @@
 .bf-row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, min(43%, 375px)) minmax(0, 1fr);
+  grid-template-columns: var(--bf-col) minmax(0, 1fr);
   align-items: center;
-  row-gap: 0;
-  padding-top: 14px;
+  padding-top: 12px;
 }
 .bf-row:before {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 25px;
+  left: var(--bf-spine);
   border-left: 2px solid var(--bf-line);
 }
 .bf-row:last-child:before {
@@ -68,223 +158,285 @@
 }
 .bf-node {
   position: relative;
-  grid-column: 1;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
   width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 11px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 7px 11px 7px 8px;
   background: var(--card);
-  color: var(--foreground);
 }
-.bf-source {
-  width: 100%;
-  padding: 8px 11px;
-  text-align: left;
-  border-radius: inherit;
-  color: inherit;
+button.bf-node:hover {
+  border-color: color-mix(in srgb, var(--ink) 45%, var(--border));
 }
-button.bf-source {
-  cursor: pointer;
-}
-button.bf-source:hover {
-  background: var(--accent);
-}
-button.bf-source:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.bf-icon {
-  flex: none;
-  justify-content: center;
-  width: 27px;
-  height: 27px;
-  border-radius: 8px;
-  color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
+.bf-copy {
+  min-width: 0;
 }
 .bf-copy strong {
-  font-size: 14px;
+  display: block;
+  font-size: 15px;
   font-weight: 700;
 }
 .bf-copy small {
   display: block;
+  margin-top: 1px;
   color: var(--muted-foreground);
   font-size: 12px;
+  font-weight: 500;
 }
-.bf-read {
-  --ink: light-dark(#1d4ed8, #8ab4ff);
+.bf-unknown.bf-node {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--ink) 45%, var(--border));
 }
-.bf-write,
-.bf-ok {
-  --ink: light-dark(#13773b, #82d997);
-}
-.bf-ext {
-  --ink: light-dark(#ad4916, #ffae73);
-}
-.bf-permission {
-  --ink: light-dark(#af256c, #ff9aca);
-}
-.bf-file,
-.bf-fn {
-  --ink: light-dark(#6742ae, #c1a8ff);
-}
-.bf-check,
-.bf-sys,
-.bf-loop {
-  --ink: var(--muted-foreground);
-}
-.bf-no {
-  --ink: light-dark(#b52133, #ff99a2);
-}
-.bf-half,
-.bf-unknown,
-.bf-standing {
-  --ink: light-dark(#995300, #ffd18c);
-}
-.bf-ok,
-.bf-no,
-.bf-half,
-.bf-unknown {
-  background: color-mix(in srgb, var(--ink) 9%, var(--card));
-  border-color: color-mix(in srgb, var(--ink) 30%, var(--border));
-}
-.bf-standing {
-  color: var(--ink);
-  font-weight: 650;
-  font-size: 12px;
-}
-.bf-diamond {
-  width: 51px;
-  border: 0;
-  background: transparent;
-}
-.bf-diamond .bf-source {
-  justify-content: center;
-  padding: 5px;
-}
-.bf-diamond .bf-icon {
-  width: 17px;
-  height: 17px;
+.bf-check.bf-node .bf-icon {
+  width: 22px;
+  height: 22px;
+  margin: 4px;
+  border-radius: 6px;
   transform: rotate(45deg);
-  border: 2px solid var(--muted-foreground);
+}
+.bf-check.bf-node .bf-icon svg {
+  transform: rotate(-45deg);
+}
+/* the line of code, on hover */
+.bf-src {
+  position: absolute;
+  top: -9px;
+  right: 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 5px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font: 600 10px/1 var(--font-mono, ui-monospace, monospace);
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+.bf-node:hover .bf-src,
+.bf-node:focus-visible .bf-src {
+  opacity: 1;
+}
+
+/* a check: a diamond on the spine */
+.bf-diamond {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: calc(var(--bf-spine) * 2 + 2px);
+  height: 26px;
+}
+.bf-diamond > span {
+  width: 16px;
+  height: 16px;
+  border: 2px solid light-dark(#94a3b8, #7c8799);
   border-radius: 3px;
   background: var(--card);
+  transform: rotate(45deg);
 }
-.bf-diamond svg {
-  display: none;
+button.bf-diamond:hover > span {
+  border-color: var(--foreground);
 }
+.bf-gate > .bf-side:before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: calc(var(--bf-col) - var(--bf-spine) * 2 - 2px);
+  border-top: 2px dashed var(--bf-line);
+}
+
+/* a side path: its arm, then each way it goes */
 .bf-side {
+  position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
-  position: relative;
-}
-.bf-side > .bf-list {
-  flex: 1;
 }
 .bf-arm {
-  color: var(--muted-foreground);
+  position: relative;
+  flex: none;
   display: flex;
   align-items: center;
-  min-width: 30px;
-  width: clamp(28px, 5vw, 75px);
+  width: 92px;
 }
 .bf-arm:before {
   content: '';
   flex: 1;
-  border-top: 1.5px dashed var(--muted-foreground);
+  border-top: 2px dashed var(--bf-line);
 }
-.bf-fork:has(> .bf-diamond) > .bf-side:before {
+.bf-arm:after {
   content: '';
+  margin-right: 6px;
+  border: 5px solid transparent;
+  border-right: 0;
+  border-left: 7px solid var(--bf-line);
+}
+.bf-arm small {
   position: absolute;
-  right: 100%;
-  width: calc(min(43cqw, 375px) - 36px);
-  border-top: 1.5px dashed var(--border);
+  bottom: calc(50% + 4px);
+  left: 10px;
+  color: var(--muted-foreground);
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
-.bf {
-  container-type: inline-size;
+.bf-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
 }
-.bf-side .bf-row {
-  display: block;
-  padding: 4px 0;
+.bf-chain,
+.bf-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
-.bf-side .bf-row:before {
-  display: none;
+.bf-link {
+  flex-wrap: nowrap;
 }
-.bf-side .bf-side {
-  margin-left: 12px;
+.bf-to,
+.bf-goes-on {
+  color: var(--muted-foreground);
+  font-weight: 700;
 }
-.bf-group {
+
+/* how it ends */
+.bf-end {
+  position: relative;
   z-index: 1;
-  grid-column: 1/-1;
-  width: 100%;
-  padding: 6px 12px 12px;
-  border: 1.5px dashed var(--border);
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 420px;
   border-radius: 12px;
+  padding: 7px 12px 8px;
+  background: color-mix(in srgb, var(--ink) 12%, var(--card));
+  color: color-mix(in srgb, var(--ink) 78%, var(--foreground));
+}
+.bf-end-ok {
+  --ink: light-dark(#15803d, #82d997);
+}
+.bf-end-no {
+  --ink: light-dark(#b91c1c, #ff99a2);
+}
+.bf-end-half {
+  --ink: light-dark(#b45309, #ffd18c);
+}
+.bf-end-none {
+  --ink: light-dark(#94a3b8, #8a94a6);
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.bf-end-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+}
+.bf-end-title i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 11px;
+  font-style: normal;
+}
+.bf-end-detail {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+.bf-end-changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.bf-fin {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+}
+
+/* a loop, a cleanup or parallel paths: a dashed box, titled on its border */
+.bf-boxed {
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 22px;
+}
+.bf-box {
+  --bf-spine: 7px;
+  --bf-col: calc(min(46cqw, 340px) - 16px);
+  position: relative;
+  z-index: 1;
+  border: 2px dashed color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+  border-radius: 16px;
+  padding: 6px 12px 14px;
   background: var(--card);
 }
-.bf-changed {
-  margin: 0 12px 9px 45px;
-  color: var(--ink);
-  font-size: 12px;
+.bf-box .bf-diamond {
+  margin-left: -14px;
 }
-.bf-changed span {
-  display: block;
+.bf-box-title {
+  position: absolute;
+  top: -11px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 700;
 }
+button.bf-box-title:hover {
+  color: var(--foreground);
+}
+
+/* what a workflow runs before it fails for good */
 .bf-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
   margin-top: 20px;
-  padding-top: 12px;
   border-top: 1px solid var(--border);
+  padding-top: 14px;
 }
-@container (max-width:520px) {
+
+@container (max-width: 560px) {
   .bf-row {
     grid-template-columns: minmax(0, 1fr);
   }
   .bf-side {
-    grid-column: 1;
-    padding-left: 28px;
+    padding: 6px 0 0 calc(var(--bf-spine) + 10px);
   }
-  .bf-fork:has(> .bf-diamond) > .bf-side:before {
+  .bf-gate > .bf-side {
+    padding-top: 0;
+  }
+  .bf-gate > .bf-side:before {
     display: none;
   }
   .bf-arm {
-    width: 20px;
-    min-width: 20px;
+    width: 28px;
   }
-}
-
-.bf-arm {
-  position: relative;
-}
-.bf-arm small {
-  position: absolute;
-  left: 2px;
-  bottom: 100%;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-}
-.bf-side .bf-side .bf-arm:before,
-.bf-side .bf-fork:has(> .bf-diamond) > .bf-side:before {
-  display: none;
-}
-.bf-side .bf-fork:has(> .bf-diamond) {
-  display: flex;
-  align-items: center;
-}
-.bf-side .bf-fork:has(> .bf-diamond) > .bf-side {
-  flex: 1;
-  margin: 0;
-}
-.bf-side .bf-arm {
-  width: 24px;
-  min-width: 24px;
-}
-.bf-side .bf-arm small {
-  display: none;
-}
-@container (max-width:520px) {
   .bf-arm small {
     display: none;
   }

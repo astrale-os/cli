@@ -333,7 +333,15 @@ export type FlowStepOp =
 export type FlowGuard = 'when' | 'unless' | 'case' | 'default' | 'nullish' | 'defined' | 'other'
 
 /** A loop statement, or a callback an array calls once per item (`each`); `other`, one Studio does not know. */
-export type FlowLoopKind = 'for-of' | 'for-in' | 'for' | 'while' | 'do' | 'each' | 'other'
+export type FlowLoopKind =
+  | 'for-of'
+  | 'for-await'
+  | 'for-in'
+  | 'for'
+  | 'while'
+  | 'do'
+  | 'each'
+  | 'other'
 
 export type FlowExitKind = 'return' | 'throw' | 'break' | 'continue'
 

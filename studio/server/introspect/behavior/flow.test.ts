@@ -202,6 +202,18 @@ test('a guard or a loop this Studio does not know keeps its nodes, under its cod
   expect(flow.nodes[1]).toMatchObject({ loop: 'other', code: 'repeat' })
 })
 
+test('a `for await` loop and a throw that passes a helper’s failure on read as the facts say', () => {
+  const flow = flowOf([
+    { kind: 'loop', loop: 'for-await', over: AT, at: AT, nodes: [] },
+    { kind: 'exit', exit: 'throw', passes: true, at: AT },
+  ])
+  expect(flow.complete).toBe(true)
+  expect(flow.nodes).toMatchObject([
+    { kind: 'loop', loop: 'for-await' },
+    { kind: 'exit', exit: 'throw', passes: true },
+  ])
+})
+
 test('a flow is complete only when the facts say so and no node, at any depth, is unknown', () => {
   const unknown = { kind: 'unknown', reason: 'callee-unknown', at: AT }
   expect(flowOf([], false).complete).toBe(false)

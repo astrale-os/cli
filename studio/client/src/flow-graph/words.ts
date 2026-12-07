@@ -27,6 +27,21 @@ function kernelStep(operation: string) {
   return [verb.charAt(0).toUpperCase() + verb.slice(1).replace(/s$/, ''), ...rest].join(' ')
 }
 
+/**
+ * An Integration call as a step: its Provider and what kind of service it is, then the operation,
+ * as `Cloudflare hosting: route`; the contract's name where no Provider is declared.
+ */
+export function integrationStep(
+  call: Pick<IntegrationCall, 'contract' | 'operation' | 'provider'>,
+) {
+  const operation = words(call.operation).toLowerCase()
+  if (!call.provider.known) return call.contract + ': ' + operation
+  const kind = call.contract.split(' ').at(-1) ?? ''
+  const said = kind === kind.toUpperCase() ? kind : kind.toLowerCase()
+  const named = call.provider.name.toLowerCase().split(/\s+/).includes(said.toLowerCase())
+  return call.provider.name + (named || !said ? '' : ' ' + said) + ': ' + operation
+}
+
 export function stepName(node: FlowStepNode, reaches: readonly IntegrationCall[]) {
   const id = node.target
   switch (node.op) {
@@ -44,13 +59,7 @@ export function stepName(node: FlowStepNode, reaches: readonly IntegrationCall[]
     }
     case 'integration': {
       const call = reaches.find((r) => r.key + '.' + r.operation === id)
-      if (call)
-        return (
-          call.contract +
-          ': ' +
-          words(call.operation).toLowerCase() +
-          (call.provider.known ? ' · ' + call.provider.name : '')
-        )
+      if (call) return integrationStep(call)
       if (!id) return 'Unknown integration call'
       const parts = id.split('.')
       const operation = parts.pop()!
@@ -83,4 +92,19 @@ export function placeTitle(place: FlowPlace) {
   return [place.file + ':' + place.line, (place.code ?? place.text)?.split('\n')[0]]
     .filter(Boolean)
     .join('\n')
+}
+
+/**
+ * A doc comment's first sentence, up to a colon that opens its details; whole where what comes
+ * before the colon only names the function (`Settle: record the Payment…`).
+ */
+export function firstSentence(doc: string | undefined): string | undefined {
+  const sentence = doc
+    ?.replace(/\s+/g, ' ')
+    .trim()
+    .match(/^.*?(?:[.!?](?=\s|$)|$)/)?.[0]
+  if (!sentence) return undefined
+  const colon = sentence.indexOf(': ')
+  const before = colon > 0 ? sentence.slice(0, colon) : ''
+  return before.split(' ').length >= 4 ? before.replace(/[,;]$/, '') + '.' : sentence
 }

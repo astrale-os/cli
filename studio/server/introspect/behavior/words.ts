@@ -69,7 +69,6 @@ const FLOW_REASONS: Readonly<Record<string, string>> = {
   syntax: 'is written in a way the reading does not read',
   label: 'jumps to a label, which the reading does not follow',
   generator: 'runs a generator, which the reading does not follow',
-  'async-iteration': 'iterates with `for await`, which the reading does not follow',
   fallthrough: 'falls from one `case` into the next',
   unread: 'runs code the reading never reached',
   'callee-unknown': 'calls a function that is unknown',

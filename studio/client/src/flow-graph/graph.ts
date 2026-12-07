@@ -36,7 +36,31 @@ export interface Row {
   side?: Row[]
   changed?: string[]
   possible?: string[]
+  /** the words on a side path's arm: `refuses`, `fails`, `ends`, `otherwise` */
   arm?: string
+  /** an ending the Domain declares: a named error or a returned refusal */
+  refuses?: boolean
+}
+/** Rows that run nothing of their own: a check, an ending. */
+export const QUIET: ReadonlySet<Tone> = new Set<Tone>(['check', 'ok', 'no', 'half'])
+const ENDINGS: ReadonlySet<Tone> = new Set<Tone>(['ok', 'no', 'half'])
+
+/** The first ending a side path reaches, through the checks along it. */
+function firstEnding(rows: readonly Row[]): Row | undefined {
+  for (const row of rows) {
+    if (ENDINGS.has(row.tone)) return row
+    const nested = row.tone === 'check' && row.side ? firstEnding(row.side) : undefined
+    if (nested) return nested
+  }
+  return undefined
+}
+
+/** What a check's side path is called on its arm, from how it ends. */
+function armOf(rows: readonly Row[], guard: string | undefined): { arm?: string } {
+  const end = firstEnding(rows)
+  if (!end) return {}
+  if (end.tone !== 'ok') return { arm: end.refuses ? 'refuses' : 'fails' }
+  return { arm: guard === 'unless' || guard === 'default' ? 'otherwise' : 'ends' }
 }
 interface Options {
   reaches?: readonly IntegrationCall[]
@@ -85,8 +109,8 @@ function ending(
   const tag = fields?.kind && 'literal' in fields.kind ? fields.kind.literal : undefined
   const rejected = tag === 'rejected' || tag === 'refused'
   if (n.exit === 'throw' || rejected) {
-    const reason =
-      fields?.reason && 'literal' in fields.reason ? String(fields.reason.literal) : n.error
+    const said = fields?.reason ?? fields?.code
+    const reason = said && 'literal' in said ? String(said.literal) : n.error
     const name = reason ? words(reason) : rejected ? 'Rejected' : caught ? 'Caught' : 'Fails'
     const detail =
       n.message ??
@@ -96,6 +120,7 @@ function ending(
       tone: caught ? 'sys' : state.possible.size ? 'half' : 'no',
       name,
       at: n.at,
+      ...(reason || rejected ? { refuses: true } : {}),
       ...(detail ? { detail } : {}),
       ...(!caught && state.possible.size
         ? {
@@ -171,6 +196,8 @@ export function businessFlow(flow: HandlerFlow, options: Options = {}) {
     continues?: Effects[]
     summary?: boolean
     cleanupPending?: boolean
+    /** a failure told as a plain `Fails`: the cleanup a workflow runs before it fails */
+    plain?: boolean
   }
   function project(
     nodes: readonly FlowNode[],
@@ -234,7 +261,15 @@ export function businessFlow(flow: HandlerFlow, options: Options = {}) {
             jumps?.push(state)
           } else if (n.exit === 'throw') {
             ctx.failed?.push(state)
-            const end = ending(n, state, [], ctx.caught === true, writeName)
+            // a throw that passes on a helper's named failure, or a bare rethrow, tells nothing new
+            const told = n.passes || (n.rethrows && rows.every((row) => QUIET.has(row.tone)))
+            if (told && !ctx.plain) {
+              next = undefined
+              break
+            }
+            const end = ctx.plain
+              ? { tone: 'no' as const, name: 'Fails', at: n.at }
+              : ending(n, state, [], ctx.caught === true, writeName)
             if (ctx.cleanupPending)
               end.detail = [end.detail, 'Subject to cleanup'].filter(Boolean).join(' · ')
             rows.push(end)
@@ -280,12 +315,7 @@ export function businessFlow(flow: HandlerFlow, options: Options = {}) {
                 name: n.gate?.label?.text ?? 'Check',
                 at,
                 side: path.rows,
-                arm:
-                  path.rows[0]?.tone === 'ok'
-                    ? 'succeeds'
-                    : path.rows[0]?.tone === 'no' || path.rows[0]?.tone === 'half'
-                      ? 'refuses'
-                      : 'if so',
+                ...armOf(path.rows, n.paths[i]?.guard),
               })
           }
           break
@@ -360,10 +390,16 @@ export function businessFlow(flow: HandlerFlow, options: Options = {}) {
                   ...project(
                     [...(gate.paths.find((p) => p.guard === 'when')?.nodes ?? []), rethrows],
                     catchState,
-                    ctx,
+                    { ...ctx, plain: true },
                   ).rows,
                 )
             } else if (recovery.rows.length) {
+              // a recovery that only checks the failure reads as what that check ends in
+              const [only] = recovery.rows
+              const side =
+                recovery.rows.length === 1 && only?.tone === 'check' && only.side
+                  ? only.side
+                  : recovery.rows
               const last = body.rows.length === 1 ? body.rows[0] : undefined
               if (
                 last &&
@@ -371,10 +407,9 @@ export function businessFlow(flow: HandlerFlow, options: Options = {}) {
                 !last.children &&
                 !['ok', 'no', 'half', 'unknown'].includes(last.tone)
               ) {
-                last.side = recovery.rows
-                last.arm = 'if it fails'
-              } else
-                rows.push({ tone: 'check', name: 'If it fails', at: n.at, side: recovery.rows })
+                last.side = side
+                last.arm = 'fails'
+              } else rows.push({ tone: 'check', name: 'If it fails', at: n.at, side, arm: 'fails' })
             }
             const onward = [next, recovery.next].filter((s): s is Effects => s !== undefined)
             next = onward.length ? join(onward) : undefined

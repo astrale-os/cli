@@ -40,7 +40,15 @@ const OPS: readonly FlowStepOp[] = [
   'fetch',
 ]
 const GUARDS: readonly FlowGuard[] = ['when', 'unless', 'case', 'default', 'nullish', 'defined']
-const LOOPS: readonly FlowLoopKind[] = ['for-of', 'for-in', 'for', 'while', 'do', 'each']
+const LOOPS: readonly FlowLoopKind[] = [
+  'for-of',
+  'for-await',
+  'for-in',
+  'for',
+  'while',
+  'do',
+  'each',
+]
 const EXITS: readonly FlowExitKind[] = ['return', 'throw', 'break', 'continue']
 
 /** The reason an `unknown` node gives for a node or a code this Studio does not know. */

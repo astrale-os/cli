@@ -3,6 +3,7 @@ import type { FlowNode, FlowPlace } from '@shared/contracts/schema'
 import { expect, test } from 'bun:test'
 
 import { businessFlow } from './graph'
+import { firstSentence, integrationStep } from './words'
 
 const at: FlowPlace = { file: 'fn.ts', line: 1, column: 1, endLine: 1, endColumn: 20 }
 const write: FlowNode = { kind: 'step', op: 'mutation', target: 'services.service.promote', at }
@@ -87,4 +88,101 @@ test('a later failure sees all completed parallel lanes and leaves sibling timin
   const failure = model({ ...lanes, branches: [[write], [refuse]] }).rows[0]?.children?.[1]
     ?.children?.[0]
   expect(failure).toMatchObject({ tone: 'half', changed: [], possible: ['Promote service'] })
+})
+
+const thrown = (error: string, extra: Partial<FlowNode> = {}): FlowNode =>
+  ({ kind: 'exit', exit: 'throw', error, message: error + ' said', at, ...extra }) as FlowNode
+const rethrow: FlowNode = { kind: 'exit', exit: 'throw', rethrows: true, at }
+
+test('a throw that passes on a helper’s failure, or a bare rethrow, adds no ending of its own', () => {
+  const helper: FlowNode = {
+    kind: 'call',
+    function: at,
+    nodes: [branch([thrown('EMPTY')]), thrown('GONE')],
+    at,
+  }
+  const { rows } = model(helper, { kind: 'exit', exit: 'throw', passes: true, at })
+  expect(rows.map((row) => row.name)).toEqual(['Check', 'Gone'])
+  const recovered = model({
+    kind: 'try',
+    at,
+    nodes: [write],
+    caught: [branch([thrown('CHANGED')]), rethrow],
+  })
+  expect(recovered.rows[0]).toMatchObject({ name: 'Promote service', arm: 'fails' })
+  expect(recovered.rows[0]?.side?.map((row) => row.name)).toEqual(['Changed'])
+})
+test('a check’s arm says how its path ends: a refusal, a failure, an end, or otherwise', () => {
+  const ends: FlowNode = { kind: 'exit', exit: 'return', at }
+  const fails: FlowNode = { kind: 'exit', exit: 'throw', at }
+  const otherwise: FlowNode = {
+    kind: 'branch',
+    paths: [
+      { guard: 'when', nodes: [] },
+      { guard: 'unless', nodes: [write, ends] },
+    ],
+    at,
+  }
+  const { rows } = model(
+    branch([thrown('EMPTY')]),
+    branch([fails]),
+    branch([ends]),
+    otherwise,
+    write,
+  )
+  expect(rows.map((row) => row.arm)).toEqual([
+    'refuses',
+    'fails',
+    'ends',
+    'otherwise',
+    undefined,
+    undefined,
+  ])
+})
+test('a refusal returned with a `code` is named by it', () => {
+  const coded: FlowNode = {
+    kind: 'exit',
+    exit: 'return',
+    ends: true,
+    value: { fields: { kind: { literal: 'rejected' }, code: { literal: 'NOT_FOUND' } } },
+    at,
+  }
+  expect(model(branch([coded])).rows[0]?.side?.[0]).toMatchObject({ name: 'Not found', tone: 'no' })
+})
+test('an Integration call reads by its Provider and the kind of service the contract names', () => {
+  const provider = (known: boolean, name: string) => ({ known, name, title: '' })
+  expect(
+    integrationStep({
+      contract: 'Deployment hosting',
+      operation: 'route',
+      provider: provider(true, 'Cloudflare'),
+    }),
+  ).toBe('Cloudflare hosting: route')
+  expect(
+    integrationStep({
+      contract: 'Ledger',
+      operation: 'recordPayment',
+      provider: provider(false, 'Unknown'),
+    }),
+  ).toBe('Ledger: record payment')
+  expect(
+    integrationStep({ contract: 'GitHub', operation: 'read', provider: provider(true, 'GitHub') }),
+  ).toBe('GitHub: read')
+  expect(
+    integrationStep({
+      contract: 'Ledger',
+      operation: 'record',
+      provider: provider(true, 'Acme Ledger'),
+    }),
+  ).toBe('Acme Ledger: record')
+})
+test('a doc comment reads as its first sentence, cut where a colon opens its details', () => {
+  expect(firstSentence('Copy it, one Pack a Step, as the Domain: nothing is read. More.')).toBe(
+    'Copy it, one Pack a Step, as the Domain.',
+  )
+  expect(firstSentence('Make it current.  Then more.')).toBe('Make it current.')
+  expect(firstSentence('Settle: record it, then tell who listens.')).toBe(
+    'Settle: record it, then tell who listens.',
+  )
+  expect(firstSentence(undefined)).toBeUndefined()
 })

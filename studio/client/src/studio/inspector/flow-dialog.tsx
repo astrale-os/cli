@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { FlowGraph, FlowStanding } from '@/flow-graph/flow-graph'
 import { businessFlow } from '@/flow-graph/graph'
-import { words } from '@/flow-graph/words'
+import { firstSentence, words } from '@/flow-graph/words'
 
 import type { FunctionBehavior } from './behavior'
 
@@ -42,7 +42,7 @@ export function FlowOpener({
       }),
     [flow, behavior],
   )
-  const doc = flow.doc?.replace(/\s+/g, ' ').match(/^.*?(?:[.!?](?=\s|$)|$)/)?.[0]
+  const doc = firstSentence(flow.doc)
   return (
     <>
       <span className="inline-flex flex-wrap items-center gap-2">

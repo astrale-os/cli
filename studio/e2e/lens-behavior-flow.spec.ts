@@ -44,7 +44,7 @@ test('a business check opens its source and keeps the flow beneath it', async ({
   await expect(dialog.getByRole('heading')).toHaveText('Settle')
   await expect(dialog).toContainText('Invoice.settle')
   await expect(dialog).toContainText('Nothing to settle')
-  await expect(dialog).toContainText('Ledger: record')
+  await expect(dialog).toContainText('Acme Ledger: record')
   await expect(dialog).toContainText('For each listener')
   await expect(dialog.locator('[data-flow-mark="unknown"]')).toBeVisible()
   await expect(dialog).not.toContainText('amount <= 0')
