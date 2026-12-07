@@ -16,13 +16,13 @@ import {
   ListTodo,
   type LucideIcon,
   PencilLine,
+  Play,
   Plug,
   Repeat2,
   Ruler,
   Search,
   ShieldCheck,
   Spline,
-  Waypoints,
   Workflow,
   Zap,
 } from 'lucide-react'
@@ -34,8 +34,8 @@ export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   relationship: Spline,
   // a callable's kind; one whose kind nothing tells wears none
   action: Zap,
-  // a run that goes from step to step; `Workflow` is the call's (`OP_GLYPHS`)
-  workflow: Waypoints,
+  // two steps joined by a line, the mark a Workflow wears everywhere; calling wears `CALL_GLYPH`
+  workflow: Workflow,
   schedule: Clock,
   mutation: PencilLine,
   integration: Plug,
@@ -63,11 +63,17 @@ export const GLYPH_COLOR: Partial<Record<SceneGlyph, string>> = {
   schedule: 'var(--color-trigger)',
 }
 
+/**
+ * What calling wears wherever it is said: a Policy's call column, a Calls section, the toggle that
+ * draws calls. Never a Workflow's (`GLYPHS.workflow`): a call may run an Action as well.
+ */
+export const CALL_GLYPH: LucideIcon = Play
+
 /** The pictogram each lens option's toggle wears: what turning it on draws. */
 export const OPTION_GLYPHS: Record<LensOptionIcon, LucideIcon> = {
   domains: Globe,
   unwritten: CircleDashed,
   mutations: PencilLine,
   reads: Eye,
-  calls: Workflow,
+  calls: CALL_GLYPH,
 }
