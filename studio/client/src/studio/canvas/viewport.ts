@@ -112,10 +112,13 @@ export function visibleWorld(viewport: Viewport, pane: { width: number; height: 
   }
 }
 
+/** How far past its margin a rect may reach and still show whole: the arithmetic's rounding. */
+const ROUNDING = 0.5
+
 /**
  * The smallest move that brings `rect` into what the insets leave of the pane: unchanged when it
  * already shows whole there, centred on it otherwise, zoomed out only when it cannot fit at the
- * current zoom.
+ * current zoom. A rect framed right to its margin shows whole, however the sums round.
  */
 export function revealRect(
   viewport: Viewport,
@@ -138,10 +141,10 @@ export function revealRect(
     bottom: (rect.y + rect.height) * viewport.zoom + viewport.y,
   }
   if (
-    screen.left >= shown.left &&
-    screen.right <= shown.right &&
-    screen.top >= shown.top &&
-    screen.bottom <= shown.bottom
+    screen.left >= shown.left - ROUNDING &&
+    screen.right <= shown.right + ROUNDING &&
+    screen.top >= shown.top - ROUNDING &&
+    screen.bottom <= shown.bottom + ROUNDING
   ) {
     return viewport
   }

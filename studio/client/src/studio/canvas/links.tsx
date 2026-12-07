@@ -42,6 +42,8 @@ const ARROW_INSET = ARROW - 2
 const RELATIONSHIP = 'relationship'
 /** The kind of an "is a" link. */
 const INHERITANCE = 'extends'
+/** The kind of an "instance of" link: what a Domain's constants are Nodes of. */
+const INSTANCE = 'instance of'
 
 /** A line's hue: its tone's, but a function's lines read as inheritance does. */
 const STROKE: Record<SceneTone, string> = { ...TONE_COLOR, fn: 'var(--color-edge-inherit)' }
@@ -67,6 +69,8 @@ interface LinkMarkProps {
   relationship: boolean
   /** an "is a" line: it wears inheritance's hue at rest too */
   inherits?: boolean
+  /** an "instance of" line: dotted in inheritance's hue, so it never reads as "is a" */
+  dotted?: boolean
   /** faint until lit: the link reaches a hub */
   ambient: boolean
   emphasis: Emphasis
@@ -95,6 +99,7 @@ const LinkMark = memo(function LinkMark({
   tone,
   relationship,
   inherits,
+  dotted,
   ambient,
   emphasis,
   selected,
@@ -139,7 +144,12 @@ const LinkMark = memo(function LinkMark({
       style={{ '--link-tone': STROKE[tone], '--link-weight': weight } as CSSProperties}
     >
       <path className="scene-link-hit" d={drawn.hit} />
-      <path className="scene-link-stroke" data-dashed={dashed || undefined} d={drawn.stroke} />
+      <path
+        className="scene-link-stroke"
+        data-dashed={dashed || undefined}
+        data-dotted={dotted || undefined}
+        d={drawn.stroke}
+      />
       {drawn.arrow && <path className="scene-link-arrow" d={drawn.arrow} />}
     </g>
   )
@@ -335,6 +345,7 @@ export const LinksLayer = memo(function LinksLayer({
               tone={toneOf(members)}
               relationship={members.every((link) => link.kind === RELATIONSHIP)}
               inherits={members.every((link) => link.kind === INHERITANCE)}
+              dotted={members.every((link) => link.kind === INSTANCE)}
               ambient={members.every((link) => link.ambient === true)}
               emphasis={emphasis}
               selected={single !== undefined && single.id === selected}
@@ -360,6 +371,7 @@ export const LinksLayer = memo(function LinksLayer({
                   tone={link.tone ?? 'edge'}
                   relationship={link.kind === RELATIONSHIP}
                   inherits={link.kind === INHERITANCE}
+                  dotted={link.kind === INSTANCE}
                   ambient={link.ambient === true}
                   emphasis={lineEmphasis(link.id, focus)}
                   selected={link.id === selected}

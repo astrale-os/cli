@@ -102,30 +102,6 @@ body[data-target-mode] .scene-canvas * {
 .scene-box[data-shape='pill'] .scene-box-header {
   padding: 0 10px;
 }
-/*
- * A constant: data the Domain ships with its Schema, never a Class. A solid pill of the core's
- * hue, its name in the canvas's ground, its glyph solid where a Class's is drawn in outline.
- */
-.scene-box[data-datum] {
-  border-color: transparent;
-  background: var(--box-mark);
-  color: var(--color-background);
-  box-shadow: 0 1px 2px color-mix(in oklch, var(--box-mark) 35%, transparent);
-}
-.scene-box[data-datum] .scene-box-header > svg:first-child {
-  fill: currentColor;
-  color: var(--color-background) !important;
-}
-.scene-box[data-datum][data-selected] {
-  box-shadow:
-    0 0 0 2px var(--color-canvas),
-    0 0 0 4px var(--box-mark) !important;
-}
-.scene-box[data-datum][data-hovered]:not([data-selected]),
-.scene-box[data-datum][data-emphasis='lit']:not([data-selected]) {
-  border-color: transparent;
-  box-shadow: 0 0 0 3px color-mix(in oklch, var(--box-mark) 30%, transparent);
-}
 /* A card of the Scene's own that is not there: faint, its icon grey, until pointed at. */
 .scene-box[data-faded]:where(:not([data-selected], [data-hovered])) {
   opacity: 0.45;
@@ -470,6 +446,64 @@ body[data-target-mode] .scene-canvas * {
   height: var(--card-tally-dot);
   border-radius: 9999px;
   background: var(--tally-tone);
+}
+
+/* A member that is data (a constant), never a Class: a solid pill of the core's hue, its name in
+   the canvas's ground, its glyph solid where a Class's is drawn in outline. */
+.scene-box-row[data-member][data-datum] {
+  margin: 1px 6px;
+  height: calc(var(--card-row-h) - 2px);
+  border-radius: 9999px;
+  background: var(--color-schema-core);
+  color: var(--color-background);
+}
+.scene-box-row[data-datum] .scene-box-row-icon {
+  color: var(--color-background);
+}
+.scene-box-row[data-datum] .scene-box-row-icon svg {
+  fill: currentColor;
+}
+.scene-box-row[data-member][data-datum]:hover,
+.scene-box-row[data-member][data-datum][data-hovered] {
+  background: var(--color-schema-core);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--color-schema-core) 30%, transparent);
+}
+.scene-box-row[data-member][data-datum][data-selected] {
+  background: var(--color-schema-core);
+  color: var(--color-background);
+  box-shadow:
+    0 0 0 2px var(--color-card),
+    0 0 0 4px var(--color-schema-core);
+}
+/* An open group's pager, where its last row of a page would stand. */
+.scene-box-pager {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  justify-content: center;
+  gap: 6px;
+  font-size: var(--font-row-detail);
+  font-weight: var(--weight-medium);
+  color: var(--color-muted-foreground);
+}
+.scene-box-pager-count {
+  font-variant-numeric: tabular-nums;
+}
+.scene-box-pager-step {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--color-foreground);
+}
+.scene-box-pager-step:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--color-schema-core) 16%, transparent);
+}
+.scene-box-pager-step:disabled {
+  opacity: 0.3;
 }
 
 /* A group's member rows: each its node, lit, dimmed, hovered and selected as a card would be. */
@@ -1129,6 +1163,17 @@ body[data-target-mode] .scene-canvas * {
   stroke: color-mix(in oklch, var(--color-scene-link) 75%, transparent);
   stroke-width: calc(1px * var(--stroke-unit));
   stroke-linejoin: round;
+}
+/* An instance of a Class (a Domain's constants, of their Class) says what a thing is a Node of:
+   inheritance's hue at rest, in round dots where "is a" is dashed, so the two never read alike. */
+.scene-link-stroke[data-dotted] {
+  stroke: color-mix(in oklab, var(--link-tone) 70%, transparent);
+  stroke-width: calc(2.25px * var(--stroke-unit));
+  stroke-dasharray: 0 calc(5px * var(--stroke-unit));
+  stroke-linecap: round;
+}
+.scene-link-stroke[data-dotted] + .scene-link-arrow {
+  fill: color-mix(in oklab, var(--link-tone) 70%, transparent);
 }
 /* Inheritance says what a Class is, not what it is linked to: its dashed line and its open
    head wear inheritance's own hue at rest too, half seen through, so they read after the

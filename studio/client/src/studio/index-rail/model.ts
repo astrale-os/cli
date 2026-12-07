@@ -7,7 +7,15 @@
  * lists each Domain under a row of its own, in the Scene's order, its groups and items inside.
  */
 
-import type { RuleOp, Scene, SceneBadge, SceneEmblem, SceneIcon, SceneTone } from '../scene/types'
+import type {
+  RuleOp,
+  Scene,
+  SceneBadge,
+  SceneEmblem,
+  SceneGroup,
+  SceneIcon,
+  SceneTone,
+} from '../scene/types'
 
 import { repeatsGroup } from '../scene/arrange'
 import { linkName } from '../scene/types'
@@ -44,6 +52,8 @@ export interface IndexGroupRow {
   area?: string
   /** listed quieter (`SceneGroup.quiet`) */
   quiet?: true
+  /** the group it is listed under, as the canvas draws it inside (`SceneGroup.within`) */
+  within?: string
 }
 
 export interface IndexItemRow {
@@ -76,6 +86,8 @@ export interface IndexItemRow {
   area?: string
   /** listed under a quiet group (`SceneGroup.quiet`) */
   quiet?: true
+  /** listed under a group inside another (`SceneGroup.within`) */
+  nested?: true
   /** listed faint (`SceneEntry.faded`) */
   faded?: true
   /** its icon ringed by a dashed line (`SceneEntry.absent`) */
@@ -180,38 +192,63 @@ export function indexRows(scene: Scene, collapsed: ReadonlySet<string>): IndexRo
   return rows
 }
 
-/** Each group's header, then its items; the items no group holds after them. */
+/**
+ * Each group's header, then its items; the items no group holds after them. A group drawn inside
+ * another (`SceneGroup.within`) is listed under it, after its own items, as the canvas draws it:
+ * its items only while it is open.
+ */
 function grouped(
   items: readonly IndexItemRow[],
   groups: Scene['groups'],
   collapsed: ReadonlySet<string>,
 ): (IndexGroupRow | IndexItemRow)[] {
   const known = new Set(groups.map((group) => group.id))
-  const rows: (IndexGroupRow | IndexItemRow)[] = []
-  for (const group of groups) {
-    // under its heading, an item does not say the heading's name again
-    const members = items
+  const inside = (group: SceneGroup) =>
+    group.within !== undefined && known.has(group.within) ? group.within : undefined
+  // under its heading, an item does not say the heading's name again
+  const membersOf = (group: SceneGroup) =>
+    items
       .filter((item) => item.group === group.id)
       .map(({ sublabel, ...item }) =>
         sublabel === undefined || repeatsGroup(group.label, sublabel)
           ? item
           : { ...item, sublabel },
       )
-    if (members.length === 0) continue
-    const shut = collapsed.has(group.id)
-    rows.push({
-      type: 'group',
-      id: group.id,
-      label: group.label,
-      ...(group.hue !== undefined ? { hue: group.hue } : {}),
-      count: members.length,
-      collapsed: shut,
-      ...(group.quiet ? { quiet: true as const } : {}),
-    })
-    if (!shut)
-      rows.push(
-        ...(group.quiet ? members.map((row) => ({ ...row, quiet: true as const })) : members),
-      )
+  const listed = (group: SceneGroup, members: IndexItemRow[]) =>
+    group.quiet ? members.map((row) => ({ ...row, quiet: true as const })) : members
+  const header = (group: SceneGroup, count: number): IndexGroupRow => ({
+    type: 'group',
+    id: group.id,
+    label: group.label,
+    ...(group.hue !== undefined ? { hue: group.hue } : {}),
+    count,
+    collapsed: collapsed.has(group.id),
+    ...(group.quiet ? { quiet: true as const } : {}),
+    ...(inside(group) ? { within: inside(group) } : {}),
+  })
+
+  const rows: (IndexGroupRow | IndexItemRow)[] = []
+  for (const group of groups) {
+    if (inside(group)) continue
+    const members = membersOf(group)
+    const nested = groups
+      .filter((one) => inside(one) === group.id)
+      .map((one) => ({ group: one, members: membersOf(one) }))
+      .filter((one) => one.members.length > 0)
+    const count = nested.reduce((sum, one) => sum + one.members.length, members.length)
+    if (count === 0) continue
+    const head = header(group, count)
+    rows.push(head)
+    if (head.collapsed) continue
+    rows.push(...listed(group, members))
+    for (const one of nested) {
+      const sub = header(one.group, one.members.length)
+      rows.push(sub)
+      if (!sub.collapsed)
+        rows.push(
+          ...listed(one.group, one.members).map((row) => ({ ...row, nested: true as const })),
+        )
+    }
   }
   rows.push(...items.filter((item) => !item.group || !known.has(item.group)))
   return rows

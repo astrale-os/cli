@@ -2,8 +2,20 @@ import type { StudioDataset, StudioSchemaBundle } from '@shared/contracts/schema
 
 import { describe, expect, test } from 'bun:test'
 
+import type { Scene } from '../scene/types'
+
+import { bundledElk } from '../canvas/__tests__/bundled-elk'
+import { atRest, nameDrawn, namedOnFocus } from '../canvas/emphasis'
+import { lineLabelSizes } from '../canvas/labels'
+import { boxModels } from '../canvas/layout'
+import { estimateText } from '../canvas/metrics'
+import { placeArrangement } from '../canvas/place'
 import { datasetModel } from '../data/model'
-import { projectConstants } from '../lenses/constants'
+import { indexRows } from '../index-rail/model'
+import { CONSTANTS_PAGE, pageOfConstant, withConstants } from '../lenses/constants'
+import { projectStructure } from '../lenses/structure'
+import { arrange, arrangementKey, defaultCollapsed, shutUnlessOpened } from '../scene/arrange'
+import { openedBy } from '../scene/focus'
 import { bundle, classRef, edgeClass, nodeClass } from './__tests__/fixture'
 import { constantOfPath } from './constant-ids'
 import { constantReferences, constantsOf, constantsOfClass, linksOfConstant } from './constants'
@@ -145,27 +157,161 @@ test('a dataset’s references mark the Nodes it holds as constants', () => {
   expect(model.nodes.get('other')?.constant).toBeUndefined()
 })
 
-test('the constants lens draws each constant as a pill of data beside its Class', () => {
-  const scene = projectConstants(desk())
-  expect(scene.nodes.map((node) => [node.id, node.shape, node.column, node.datum])).toEqual([
-    ['class.Bot', 'card', 0, undefined],
-    ['class.Team', 'card', 0, undefined],
-    ['constant.ops-bot', 'pill', 1, true],
-    ['constant.platform', 'pill', 2, true],
-    ['constant.blank', 'pill', 1, true],
-  ])
-  expect(scene.nodes.find((node) => node.id === 'class.Team')?.counts).toEqual([
-    { label: 'constants', value: 2, glyph: 'constant', tone: 'core' },
-  ])
-  const links = scene.links.map((link) => [link.id, link.label, link.dashed === true])
-  expect(links).toContainEqual(['of:constant.platform', '', true])
-  // the Edge to the Domain itself is not drawn: only those between constants
-  expect(links.filter(([id]) => String(id).startsWith('constant-link.'))).toEqual([
-    ['constant-link.0', 'memberOf', false],
-  ])
-  expect(scene.index?.entries.map((entry) => [entry.id, entry.group])).toEqual([
-    ['constant.ops-bot', 'class.Bot'],
-    ['constant.platform', 'class.Team'],
-    ['constant.blank', 'class.Team'],
-  ])
+describe('a Domain’s constants on its Structure', () => {
+  const MODULE = 'module.~constants'
+  const TEAMS = `${MODULE}/class.Team`
+  const BOTS = `${MODULE}/class.Bot`
+  const drawn = (value: StudioSchemaBundle) => withConstants(projectStructure(value, {}), value)
+  const folded = (scene: Scene, opened: Iterable<string> = []) =>
+    shutUnlessOpened(scene, defaultCollapsed(scene), new Set(opened))
+  /** A desk of eleven Teams: more than a page holds. */
+  function crowded(): StudioSchemaBundle {
+    const value = desk()
+    for (let index = 0; index < 9; index += 1)
+      value.ir!.core!.nodes[`team-${index}`] = {
+        ref: core(`team-${index}`),
+        class: Team,
+        properties: { [key('Team', 'name')]: `Team ${index}` },
+      }
+    return value
+  }
+
+  test('stand in one Constants module, a group of each Class’s folded to its name and count', () => {
+    const scene = drawn(desk())
+    const groups = scene.groups.filter((group) => group.id.startsWith(MODULE))
+    expect(groups.map((group) => [group.id, group.label, group.within, group.shut])).toEqual([
+      [MODULE, 'Constants', undefined, undefined],
+      [BOTS, 'Bot', MODULE, true],
+      [TEAMS, 'Team', MODULE, true],
+    ])
+    expect(groups.map((group) => group.counts?.[0]?.value)).toEqual([3, 1, 2])
+    const platform = scene.nodes.find((node) => node.id === 'constant.platform')
+    expect(platform).toMatchObject({ group: TEAMS, datum: true, shape: 'card' })
+
+    // folded at rest: one box a group, in the module's frame; no constant drawn on its own
+    const arrangement = arrange(scene, { collapsed: folded(scene) })
+    const boxes = arrangement.boxes.filter((box) => box.id.startsWith(MODULE))
+    expect(boxes.map((box) => [box.id, box.kind === 'group' && box.open === true])).toEqual([
+      [BOTS, false],
+      [TEAMS, false],
+    ])
+    expect(arrangement.boxes.some((box) => box.id.startsWith('constant.'))).toBe(false)
+    expect(arrangement.regions.find((region) => region.id === MODULE)?.members).toEqual([
+      BOTS,
+      TEAMS,
+    ])
+
+    // each group an instance of its Class; between constants, only what the Domain ships
+    // across Classes, drawn once both are open, and never an Edge to the Domain itself
+    const links = scene.links.filter((link) => !link.id.startsWith('class.'))
+    expect(links.map((link) => [link.id, link.kind, link.to.nodes, link.whenOpen])).toEqual([
+      [`instance:${BOTS}`, 'instance of', ['class.Bot'], undefined],
+      [`instance:${TEAMS}`, 'instance of', ['class.Team'], undefined],
+      ['constant-link.0', 'constant link', ['constant.platform'], true],
+    ])
+    expect(scene.links.find((link) => link.id === `instance:${TEAMS}`)?.from.nodes).toEqual([
+      'constant.platform',
+      'constant.blank',
+    ])
+  })
+
+  test('stand side by side in their module, the Edges between them drawn once both are open', async () => {
+    const scene = drawn(desk())
+    const arrangement = arrange(scene, { collapsed: folded(scene) })
+    expect(arrangement.linkPlace.has('constant-link.0')).toBe(false)
+    const open = arrange(scene, { collapsed: folded(scene, [BOTS, TEAMS]) })
+    expect(open.linkPlace.has('constant-link.0')).toBe(true)
+    expect(
+      arrange(scene, { collapsed: folded(scene, [TEAMS]) }).linkPlace.has('constant-link.0'),
+    ).toBe(false)
+
+    const placement = await placeArrangement(
+      arrangement,
+      'compact',
+      estimateText,
+      bundledElk(),
+      lineLabelSizes(scene, arrangement, estimateText),
+    )
+    const [bots, teams] = [BOTS, TEAMS].map((id) => placement.boxes.get(id)!)
+    expect(bots!.y).toBe(teams!.y)
+    expect(bots!.x).toBeLessThan(teams!.x)
+  })
+
+  test('the Index lists them as the canvas draws them: each Class’s group under Constants', () => {
+    const scene = drawn(desk())
+    const listed = (opened: string[] = []) =>
+      indexRows(scene, folded(scene, opened))
+        .filter((row) => row.id.startsWith(MODULE) || row.id.startsWith('constant.'))
+        .map((row) => [
+          row.id,
+          row.type,
+          row.type === 'group' ? row.within : row.type === 'item' ? row.nested : undefined,
+        ])
+    expect(listed()).toEqual([
+      [MODULE, 'group', undefined],
+      [BOTS, 'group', MODULE],
+      [TEAMS, 'group', MODULE],
+    ])
+    expect(listed([TEAMS])).toEqual([
+      [MODULE, 'group', undefined],
+      [BOTS, 'group', MODULE],
+      [TEAMS, 'group', MODULE],
+      ['constant.platform', 'item', true],
+      ['constant.blank', 'item', true],
+    ])
+    const module = indexRows(scene, new Set([MODULE])).filter((row) => row.id.startsWith(MODULE))
+    expect(module).toMatchObject([{ id: MODULE, count: 3, collapsed: true }])
+  })
+
+  test('a Domain that ships none is drawn as it was', () => {
+    const value = desk()
+    value.ir!.core = { nodes: {}, edges: [] }
+    const scene = projectStructure(value, {})
+    expect(withConstants(scene, value)).toBe(scene)
+  })
+
+  test('a group opens by the reader’s hand, or to show a constant selected, never for its Class', () => {
+    const scene = drawn(desk())
+    // a module collapsed before keeps its groups folded all the same
+    expect([...shutUnlessOpened(scene, new Set([TEAMS]), new Set())].sort()).toEqual([BOTS, TEAMS])
+    expect(folded(scene, [TEAMS]).has(TEAMS)).toBe(false)
+    expect(openedBy(scene, 'constant.platform')).toEqual(new Set([TEAMS, MODULE]))
+    expect(openedBy(scene, 'class.Team').has(TEAMS)).toBe(false)
+  })
+
+  test('open, a group reads its constants a page at a time', () => {
+    const scene = drawn(crowded())
+    const collapsed = folded(scene, [TEAMS])
+    const box = (pages: Map<string, number>) =>
+      boxModels(arrange(scene, { collapsed, pages }), 'compact', estimateText).get(TEAMS)!
+    const first = box(new Map())
+    expect(first.pager).toEqual({ page: 0, pages: 2, first: 1, last: 8, total: 11 })
+    expect(first.rows.map((row) => row.label)).toHaveLength(CONSTANTS_PAGE)
+    const second = box(new Map([[TEAMS, 1]]))
+    expect(second.pager).toMatchObject({ page: 1, first: 9, last: 11 })
+    expect(second.rows.map((row) => row.label)).toEqual(['Team 6', 'Team 7', 'Team 8'])
+    // a page turned keeps the box as it stood
+    expect([second.width, second.height]).toEqual([first.width, first.height])
+    // past the last, the last
+    expect(box(new Map([[TEAMS, 5]])).pager?.page).toBe(1)
+    expect(arrangementKey(scene, collapsed, new Map([[TEAMS, 1]]))).not.toBe(
+      arrangementKey(scene, collapsed),
+    )
+    // a constant selected is found on the page that holds it
+    expect(pageOfConstant(scene, 'constant.team-8')).toEqual({ group: TEAMS, page: 1 })
+    expect(pageOfConstant(scene, 'constant.platform')).toEqual({ group: TEAMS, page: 0 })
+    expect(pageOfConstant(scene, 'class.Team')).toBeUndefined()
+  })
+
+  test('an instance line says its name only once lit or under the pointer', () => {
+    const scene = drawn(desk())
+    const arrangement = arrange(scene, { collapsed: folded(scene) })
+    const quiet = namedOnFocus(scene, arrangement)
+    const rest = atRest(new Set(), true, quiet)
+    const line = arrangement.trunks.find((trunk) => trunk.links.includes(`instance:${TEAMS}`))
+    const id = line?.id ?? `instance:${TEAMS}`
+    expect(nameDrawn(id, rest)).toBe(false)
+    expect(nameDrawn(id, { ...rest, pointed: new Set([id]) })).toBe(true)
+    expect(nameDrawn('constant-link.0', rest)).toBe(true)
+  })
 })

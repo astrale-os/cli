@@ -56,6 +56,8 @@ const ROW_CHROME = {
   loose: 10,
   /** what a row listed under a Domain's row adds to its indent */
   area: 12,
+  /** what a row listed under a group inside another adds to its indent */
+  nested: 12,
   glyph: 14,
   gap: 6,
   end: 8,
@@ -127,6 +129,7 @@ export function IndexRail({
         width -
         (row.group ? ROW_CHROME.grouped : ROW_CHROME.loose) -
         (row.area ? ROW_CHROME.area : 0) -
+        (row.nested ? ROW_CHROME.nested : 0) -
         ROW_CHROME.glyph -
         ROW_CHROME.gap -
         ROW_CHROME.end -
@@ -225,7 +228,7 @@ export function IndexRail({
           row.type === 'item'
             ? (row.group ?? row.area)
             : row.type === 'group'
-              ? row.area
+              ? (row.within ?? row.area)
               : undefined
         if (up) focusRow(elements.find((element) => element.dataset.indexRow === up))
         return
@@ -288,6 +291,7 @@ export function IndexRail({
                   domainId={groupOf.get(row.id)?.anchorDomain ?? domainId}
                   anchor={groupOf.get(row.id)?.anchor}
                   inArea={row.area !== undefined}
+                  nested={row.within !== undefined}
                   quiet={row.quiet === true}
                   onToggle={() => onToggleGroup(row.id)}
                   onSelect={() => onSelect(row.id)}
@@ -420,6 +424,7 @@ function GroupRowView({
   domainId,
   anchor,
   inArea,
+  nested,
   quiet,
   onToggle,
   onSelect,
@@ -443,6 +448,8 @@ function GroupRowView({
   anchor?: string
   /** listed under a Domain's row */
   inArea: boolean
+  /** listed under a group it is drawn inside (`SceneGroup.within`) */
+  nested: boolean
   /** listed quieter: what stands beside the Scene's own (`SceneGroup.quiet`) */
   quiet: boolean
   onToggle: () => void
@@ -464,7 +471,8 @@ function GroupRowView({
       className={cn(
         ROW,
         phrase && 'h-auto min-h-7 py-[5px] leading-[18px]',
-        inArea ? 'mt-1 pl-[18px]' : 'mt-1 pl-1.5',
+        'mt-1',
+        inArea ? (nested ? 'pl-[30px]' : 'pl-[18px]') : nested ? 'pl-[18px]' : 'pl-1.5',
         selected ? 'bg-accent' : hovered ? 'bg-accent/60' : 'hover:bg-accent/40',
       )}
       onPointerEnter={(event) => {
@@ -560,7 +568,17 @@ function ItemRowView({
           ? 'font-normal text-muted-foreground [&_svg]:opacity-60 [&_img]:opacity-60'
           : 'font-medium',
         row.faded && !selected && 'opacity-50 [&_svg]:grayscale [&_img]:grayscale',
-        row.area ? (row.group ? 'pl-10' : 'pl-[22px]') : row.group ? 'pl-7' : 'pl-2.5',
+        row.area
+          ? row.nested
+            ? 'pl-[52px]'
+            : row.group
+              ? 'pl-10'
+              : 'pl-[22px]'
+          : row.nested
+            ? 'pl-10'
+            : row.group
+              ? 'pl-7'
+              : 'pl-2.5',
         selected
           ? 'bg-accent text-foreground before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary'
           : hovered

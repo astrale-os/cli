@@ -10,6 +10,8 @@
  * hidden, reached or whole, the choice kept in the lens's arrangement. A Domain drawn whole is
  * read as its own canvas reads it, and what it declares opens on its own page. Every other lens
  * reads the open Domain alone and lets go of a selection only a Domain drawn whole declares.
+ * Structure also draws the open Domain's constants, in a module of their own, unless the reader
+ * hides them (`ConstantsControl`).
  */
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
@@ -54,8 +56,8 @@ import {
   redraws,
   wholeDomainIds,
 } from './lenses/composition'
-import { projectConstants } from './lenses/constants'
-import { inHomeArea, NO_COMPOSITION, type StructureComposition } from './lenses/structure'
+import { pageOfConstant, withConstants } from './lenses/constants'
+import { NO_COMPOSITION, type StructureComposition } from './lenses/structure'
 import { spotlit, standIns } from './lenses/thread'
 import { PanelShell } from './panel-shell'
 import { SchemaPolicyDetail } from './policy-page'
@@ -63,7 +65,7 @@ import { factOfReading } from './project/use-facts'
 import { domainName, versionWords } from './project/words'
 import { opensRulePage, ruleDetailOf, RulePage } from './rule-page'
 import { isPolicyGroup } from './rules/policy-names'
-import { arrange, arrangementKey, defaultCollapsed } from './scene/arrange'
+import { arrange, arrangementKey, defaultCollapsed, shutUnlessOpened } from './scene/arrange'
 import { isolateScene, openedBy } from './scene/focus'
 import { withFoldsOpen } from './scene/rules'
 import { constantsOf } from './schema/constants'
@@ -73,6 +75,7 @@ import { useDomainInputs } from './use-domain-inputs'
 
 const NOTHING: ReadonlySet<string> = new Set()
 const NO_PINS: Pins = new Map()
+const NO_PAGES: ReadonlyMap<string, number> = new Map()
 
 /**
  * What reading the Domains drawn whole gave, in their order: the bundles read, and whether each
@@ -141,12 +144,11 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
 
   const lens = lensOf(lensKey)
   const setOptions = useCanvas((state) => state.options[lens.id])
-  // Structure draws the Domain's constants instead of its Classes while the reader asks it to:
-  // a canvas of its own, with its own arrangement.
+  // Structure draws the Domain's constants beside its Classes unless the reader hides them.
   const constantCount = input?.bundle?.ir ? constantsOf(input.bundle).constants.length : 0
-  const constantsOn = lens.id === 'structure' && constantCount > 0 && setOptions?.constants === true
-  const canvasLens = constantsOn ? 'constants' : lens.id
-  const scope = `${domainId}:${canvasLens}`
+  const constantsShown =
+    lens.id === 'structure' && constantCount > 0 && setOptions?.constants !== false
+  const scope = `${domainId}:${lens.id}`
   const setOption = useCanvas((state) => state.setOption)
   const isolatedId = useCanvas((state) => state.isolated[scope])
   const setIsolated = useCanvas((state) => state.setIsolated)
@@ -161,7 +163,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     toggleFold,
     shares,
     share,
-  } = useLensPins(domainId, canvasLens)
+  } = useLensPins(domainId, lens.id)
   // An isolated neighbourhood is laid out for the moment: what is placed in it lasts until
   // it is left, and the lens's own arrangement is never written.
   const [momentary, setMomentary] = useState<{ scope: string; id: string; pins: Pins }>()
@@ -263,26 +265,47 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   }, [bundle, composes, deployed, domainId, drawnShares, versions, whole.bundles])
 
   // The folds the reader opened are laid out open, at rest and under a focus alike.
-  const atRest = useMemo(() => {
-    if (!bundle?.ir) return undefined
-    if (constantsOn) return inHomeArea(projectConstants(bundle), bundle, composition.home)
-    const projected = sceneOf(lens, bundle, options, undefined, anatomy, composition)
-    return projected ? withFoldsOpen(projected, openFolds) : undefined
-  }, [anatomy, bundle, composition, constantsOn, lens, openFolds, options])
-  // What of the selection the lens draws more of: a function's mutations, in Behavior.
-  const focus =
-    bundle && lens.focus && !constantsOn ? lens.focus(bundle, options, selected) : undefined
-  const scene = useMemo(() => {
-    if (!bundle || !focus) return atRest
-    const projected = sceneOf(lens, bundle, options, focus, anatomy, composition)
-    return projected ? withFoldsOpen(projected, openFolds) : atRest
-  }, [anatomy, atRest, bundle, composition, focus, lens, openFolds, options])
-  // Modules open or collapse as the reader leaves them, at rest; a focus never changes that.
-  const collapsed = useMemo(
-    () =>
-      storedCollapsed ? new Set(storedCollapsed) : atRest ? defaultCollapsed(atRest) : NOTHING,
-    [atRest, storedCollapsed],
+  const drawn = useCallback(
+    (focused?: string) => {
+      if (!bundle?.ir) return undefined
+      const projected = sceneOf(lens, bundle, options, focused, anatomy, composition)
+      if (!projected) return undefined
+      return withFoldsOpen(constantsShown ? withConstants(projected, bundle) : projected, openFolds)
+    },
+    [anatomy, bundle, composition, constantsShown, lens, openFolds, options],
   )
+  const atRest = useMemo(() => drawn(), [drawn])
+  // What of the selection the lens draws more of: a function's mutations, in Behavior.
+  const focus = bundle && lens.focus ? lens.focus(bundle, options, selected) : undefined
+  const scene = useMemo(() => (focus ? (drawn(focus) ?? atRest) : atRest), [atRest, drawn, focus])
+  // Modules open or collapse as the reader leaves them, at rest; a focus never changes that. A
+  // group shut until opened is opened by the reader alone, and stays so (`opened`).
+  const collapsed = useMemo(() => {
+    if (!atRest) return NOTHING
+    const left = storedCollapsed ? new Set(storedCollapsed) : defaultCollapsed(atRest)
+    return shutUnlessOpened(atRest, left, openFolds)
+  }, [atRest, openFolds, storedCollapsed])
+  const shutGroups = useMemo(
+    () => new Set(atRest?.groups.flatMap((group) => (group.shut ? [group.id] : [])) ?? []),
+    [atRest],
+  )
+  // The page each group read a page at a time is turned to, on this canvas; a constant selected
+  // turns its group to the page that holds it.
+  const [paged, setPaged] = useState<{ scope: string; pages: ReadonlyMap<string, number> }>()
+  const pages = paged?.scope === scope ? paged.pages : NO_PAGES
+  const turn = useCallback(
+    (group: string, page: number) =>
+      setPaged((current) => {
+        const before = current?.scope === scope ? current.pages : NO_PAGES
+        if ((before.get(group) ?? 0) === page) return current
+        return { scope, pages: new Map(before).set(group, Math.max(0, page)) }
+      }),
+    [scope],
+  )
+  useEffect(() => {
+    const at = atRest && selected ? pageOfConstant(atRest, selected) : undefined
+    if (at) turn(at.group, at.page)
+  }, [atRest, selected, turn])
   const isolated = useMemo(
     () => (scene && isolatedId ? isolateScene(scene, isolatedId) : null),
     [isolatedId, scene],
@@ -300,7 +323,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     )
     return opened.length > 0 ? new Set(opened) : NOTHING
   }, [collapsed, isolated, scene, selected, selection, shut])
-  const restArrangementKey = atRest ? arrangementKey(atRest, collapsed) : undefined
+  const restArrangementKey = atRest ? arrangementKey(atRest, collapsed, pages) : undefined
   const focusPins = useMemo(() => {
     const rest = restPins.current
     // Once the reader places or rearranges anything, their pins say where everything is.
@@ -319,11 +342,11 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   // An isolated neighbourhood is small by construction: every module in it is open.
   const arrangement = useMemo(() => {
     if (!shown) return undefined
-    if (isolated) return arrange(shown, { collapsed: NOTHING })
+    if (isolated) return arrange(shown, { collapsed: NOTHING, pages })
     const open =
       opening.size > 0 ? new Set([...collapsed].filter((id) => !opening.has(id))) : collapsed
-    return arrange(shown, { collapsed: open })
-  }, [collapsed, isolated, opening, shown])
+    return arrange(shown, { collapsed: open, pages })
+  }, [collapsed, isolated, opening, pages, shown])
 
   const lights = useMemo(
     () => (bundle && shown ? standIns(bundle, shown, selected) : undefined),
@@ -355,9 +378,23 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
       // Opening or closing a module keeps every other box where the reader sees it.
       const frame = shownFrame.current
       if (!isolated && frame && frame.arrangement.key === arrangement?.key) place(frame.pins)
-      collapse([...toggled(collapsed, group)], collapsed)
+      // a group shut until opened is kept open by the reader's hand, as a fold is
+      if (shutGroups.has(group)) return toggleFold(group)
+      const left = (ids: Iterable<string>) => [...ids].filter((id) => !shutGroups.has(id))
+      collapse(left(toggled(collapsed, group)), left(collapsed))
     },
-    [arrangement, collapse, collapsed, isolated, opening, place, selection, shut],
+    [
+      arrangement,
+      collapse,
+      collapsed,
+      isolated,
+      opening,
+      place,
+      selection,
+      shut,
+      shutGroups,
+      toggleFold,
+    ],
   )
   const onToggleFold = useCallback(
     (fold: string) => {
@@ -499,20 +536,18 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
               {constantCount > 0 && (
                 <ConstantsControl
                   count={constantCount}
-                  on={constantsOn}
-                  onChange={(on) => {
+                  shown={constantsShown}
+                  onChange={(shown) => {
                     redrawn()
-                    setOption('structure', 'constants', on)
+                    setOption('structure', 'constants', shown)
                   }}
                 />
               )}
-              {!constantsOn && (
-                <DomainsControl
-                  home={{ label: homeLabel, origin: homeOrigin, domainId }}
-                  choices={choices}
-                  onChoose={(origin, drawn) => onChoose(origin, drawn, redrawn)}
-                />
-              )}
+              <DomainsControl
+                home={{ label: homeLabel, origin: homeOrigin, domainId }}
+                choices={choices}
+                onChoose={(origin, drawn) => onChoose(origin, drawn, redrawn)}
+              />
             </>
           )
         : undefined,
@@ -521,7 +556,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
       choices,
       composes,
       constantCount,
-      constantsOn,
+      constantsShown,
       domainId,
       homeLabel,
       homeOrigin,
@@ -646,9 +681,10 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
               onRevealed={onRevealed}
               onToggleGroup={onToggleGroup}
               onToggleFold={onToggleFold}
+              onPage={turn}
               onIsolate={onIsolate}
-              frameToken={`${canvasLens}|${selected ?? ''}`}
-              lens={canvasLens}
+              frameToken={`${lens.id}|${selected ?? ''}`}
+              lens={lens.id}
             />
           ) : null}
         </div>

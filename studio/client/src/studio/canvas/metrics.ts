@@ -386,10 +386,31 @@ export interface BoxModel {
   rowGutter: boolean
   /** rows left out past `CARD.maxRows` */
   moreRows: number
+  /** an open group read a page at a time (`SceneGroup.pageSize`): the page its rows are */
+  pager?: Pager
   rowsTop: number
   /** the node's rules, read from the middle zoom on */
   rules: PlacedRule[]
   rulesTop: number
+}
+
+/**
+ * The page an open group's rows are, of those it holds: its place (from 0), how many pages, and
+ * which members it reads, counted from 1.
+ */
+export interface Pager {
+  page: number
+  pages: number
+  first: number
+  last: number
+  total: number
+}
+
+/** The page `page` of `total` rows read `size` at a time: the last, at most. */
+export function pagerOf(page: number, size: number, total: number): Pager {
+  const pages = Math.max(1, Math.ceil(total / size))
+  const at = Math.min(pages - 1, Math.max(0, page))
+  return { page: at, pages, first: at * size + 1, last: Math.min(total, (at + 1) * size), total }
 }
 
 /** A sign's width, as the row draws it. */
@@ -572,28 +593,39 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
       headerH: PILL.height,
     }
   }
-  // A group of rows says what it holds in its caption; a collapsed group of boxes counts it.
+  // A group of rows says what it holds in its caption; a collapsed group of boxes counts it;
+  // either reads its own counts where it gives them.
   const counts =
     box.kind === 'node'
       ? (box.node.counts ?? [])
-      : rowsGroup
-        ? []
-        : [
-            { label: 'nodes', value: box.members.length },
-            ...(box.inner.length > 0 ? [{ label: 'links inside', value: box.inner.length }] : []),
-          ]
+      : (box.group.counts ??
+        (rowsGroup
+          ? []
+          : [
+              { label: 'nodes', value: box.members.length },
+              ...(box.inner.length > 0 ? [{ label: 'links inside', value: box.inner.length }] : []),
+            ]))
   // A group's marks read on its box when collapsed, and on its one card when it holds one.
   const badges = [
     ...(box.kind === 'node' ? [...(box.captionBadges ?? []), ...(box.node.badges ?? [])] : []),
     ...(box.kind === 'group' ? (box.group.badges ?? []) : []),
   ].filter((badge) => detail === 'full' || !badge.near)
-  // A group of rows shows its members whenever it is open; a card its own rows when near, or
-  // at every detail when they are what it is read for.
+  // A group of rows shows its members whenever it is open, a page at a time where it reads so;
+  // a card its own rows when near, or at every detail when they are what it is read for.
+  const members =
+    box.kind === 'group' && box.open
+      ? (box.rows ?? []).map((member) => memberRow(member, box.group.label))
+      : []
+  const pageSize = box.kind === 'group' ? box.group.pageSize : undefined
+  const pager =
+    pageSize !== undefined && members.length > pageSize
+      ? pagerOf(box.kind === 'group' ? (box.page ?? 0) : 0, pageSize, members.length)
+      : undefined
   const allRows =
     box.kind === 'group'
-      ? box.open
-        ? (box.rows ?? []).map((member) => memberRow(member, box.group.label))
-        : []
+      ? pager
+        ? members.slice(pager.first - 1, pager.last)
+        : members
       : detail === 'full' || node?.rowsAlways
         ? (node?.rows ?? [])
         : []
@@ -634,8 +666,11 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   } else if (tallies.length > 0) {
     natural = Math.max(natural, CARD.padX * 2 + tallyRoom(tallyWidths, CARD.tallyLines))
   }
-  const rowGutter = rows.some((row) => row.icon?.glyph !== undefined)
-  for (const row of rows) natural = Math.max(natural, rowWidth(row, rowGutter, measure))
+  // a group read a page at a time is as wide as its widest member on any page: turning a page
+  // moves nothing
+  const measured = pager ? members : rows
+  const rowGutter = measured.some((row) => row.icon?.glyph !== undefined)
+  for (const row of measured) natural = Math.max(natural, rowWidth(row, rowGutter, measure))
   const rules = node?.rules ?? []
   if (rules.length > 0) natural = Math.max(natural, RULE.width)
   if (node?.note) natural = Math.max(natural, NOTE.width)
@@ -675,7 +710,9 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
     : []
   if (note.length > 0) height = noteTop + note.length * NOTE.lineH + NOTE.bottom
   const rowsTop = height
-  if (rows.length > 0)
+  // every page of a group's rows takes a whole page's room, its pager after it
+  if (pager) height += CARD.rowsPad * 2 + (pageSize! + 1) * CARD.rowH
+  else if (rows.length > 0)
     height += CARD.rowsPad * 2 + (rows.length + (moreRows > 0 ? 1 : 0)) * CARD.rowH
   const rulesTop = height
   const placedRules = placeRules(rules, boxWidth - CARD.border * 2 - CARD.padX * 2, measure)
@@ -702,6 +739,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
     memberRows: rowsGroup,
     rowGutter,
     moreRows,
+    ...(pager ? { pager } : {}),
     rowsTop,
     rules: placedRules,
     rulesTop,
@@ -941,6 +979,7 @@ function memberRow(node: SceneNode, group: string): SceneRow {
     ...(node.hint ? { hint: node.hint } : {}),
     ...(node.sublabel && !repeatsGroup(group, node.sublabel) ? { detail: node.sublabel } : {}),
     ...(node.signs && node.signs.length > 0 ? { signs: node.signs } : {}),
+    ...(node.datum ? { datum: true as const } : {}),
   }
 }
 

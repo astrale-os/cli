@@ -270,6 +270,9 @@ export function isolateScene(scene: Scene, id: string): Scene | null {
   }
   const nodes = scene.nodes.filter((node) => keep.has(node.id))
   const groups = new Set(nodes.flatMap((node) => (node.group ? [node.group] : [])))
+  // a group kept keeps the group its box stands in
+  for (const group of scene.groups)
+    if (groups.has(group.id) && group.within) groups.add(group.within)
   return {
     ...scene,
     key: `${scene.key}|isolate:${id}`,
@@ -282,7 +285,8 @@ export function isolateScene(scene: Scene, id: string): Scene | null {
 
 /**
  * The groups of rows a focus on `id` opens: those holding a node its links reach, so every
- * line it lights leaves a row that shows. A group is never opened by its own focus.
+ * line it lights leaves a row that shows, with the group each stands in. A group is never opened
+ * by its own focus, and one shut until opened (`SceneGroup.shut`) only to show the node focused.
  */
 export function openedBy(scene: Scene, id: string | undefined): Set<string> {
   const opened = new Set<string>()
@@ -305,7 +309,11 @@ export function openedBy(scene: Scene, id: string | undefined): Set<string> {
   const reached = new Set(own)
   for (const current of links)
     for (const node of [...current.from.nodes, ...current.to.nodes]) reached.add(node)
+  const shut = new Set(scene.groups.flatMap((group) => (group.shut ? [group.id] : [])))
   for (const node of scene.nodes)
-    if (reached.has(node.id) && node.group && rows.has(node.group)) opened.add(node.group)
+    if (reached.has(node.id) && node.group && rows.has(node.group))
+      if (!shut.has(node.group) || own.has(node.id)) opened.add(node.group)
+  for (const group of scene.groups)
+    if (opened.has(group.id) && group.within) opened.add(group.within)
   return opened
 }

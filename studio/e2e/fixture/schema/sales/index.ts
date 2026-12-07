@@ -64,3 +64,39 @@ export const QuoteLine = edgeClass.directed({
 
 export const seatPlan = core.node(Product, { sku: 'CRM-SEAT', label: 'CRM seat', unitPrice: 29 })
 export const apiPlan = core.node(Product, { sku: 'CRM-API', label: 'API access', unitPrice: 99 })
+export const analyticsPlan = core.node(Product, {
+  sku: 'CRM-ANALYTICS',
+  label: 'Analytics',
+  unitPrice: 49,
+})
+export const workflowPlan = core.node(Product, {
+  sku: 'CRM-FLOW',
+  label: 'Workflows',
+  unitPrice: 39,
+})
+export const storagePlan = core.node(Product, {
+  sku: 'CRM-STORAGE',
+  label: 'Extra storage',
+  unitPrice: 9,
+})
+export const supportPlan = core.node(Product, {
+  sku: 'CRM-SUPPORT',
+  label: 'Priority support',
+  unitPrice: 149,
+})
+export const ssoPlan = core.node(Product, {
+  sku: 'CRM-SSO',
+  label: 'Single sign-on',
+  unitPrice: 19,
+})
+export const auditPlan = core.node(Product, { sku: 'CRM-AUDIT', label: 'Audit log', unitPrice: 25 })
+export const sandboxPlan = core.node(Product, {
+  sku: 'CRM-SANDBOX',
+  label: 'Sandbox',
+  unitPrice: 15,
+})
+export const onboardingPlan = core.node(Product, {
+  sku: 'CRM-ONBOARD',
+  label: 'Onboarding',
+  unitPrice: 499,
+})

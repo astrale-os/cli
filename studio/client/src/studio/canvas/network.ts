@@ -8,7 +8,7 @@
  * - No two boxes come closer than `GAP`. A box grows in place: the map laid out on compact cards
  *   keeps every card where it stood when they are read whole.
  * - A module is laid out on its own and stands among the others as one frame; so is a Domain's
- *   area. An area after the first stands beside those already standing, on the side where its
+ *   area. A module of things side by side (`SceneGroup.grid`) stands its boxes in rows, in order. An area after the first stands beside those already standing, on the side where its
  *   lines are shortest, level with what reaches it. A Domain the others only reach is one tidy
  *   column or row of the Classes reached, in the order of what reaches them.
  * - A junction between areas is the way into the area that holds most of what it accepts: it
@@ -54,6 +54,8 @@ const VIEW_ASPECT = 1.6
 const STRETCH = 1.3
 /** The gap between the Classes of a Domain only reached. */
 const COLUMN_GAP = 18
+/** The most boxes a grid module stands in one row. */
+const GRID_ROW = 4
 /** The least room kept around a junction between areas. */
 const JUNCTION_ROOM = 28
 /** The most boxes one frame is laid out with; past it the Scene keeps its layered layout. */
@@ -264,6 +266,34 @@ function engineSeed(engine: LayoutEngine, turned: boolean): Seed {
   }
 }
 
+/**
+ * A module's boxes in rows, in order: as many to a row as stand side by side at a glance, each
+ * column as wide as its widest box, each row as tall as its tallest.
+ */
+function gridOf(items: readonly Item[]): Map<string, Rect> {
+  const across = Math.min(items.length, Math.max(GRID_ROW, Math.ceil(Math.sqrt(items.length))))
+  const widths: number[] = []
+  const heights: number[] = []
+  items.forEach((item, index) => {
+    const [column, row] = [index % across, Math.floor(index / across)]
+    widths[column] = Math.max(widths[column] ?? 0, item.width)
+    heights[row] = Math.max(heights[row] ?? 0, item.height)
+  })
+  const offset = (sizes: readonly number[], at: number, gap: number) =>
+    sizes.slice(0, at).reduce((sum, size) => sum + size + gap, 0)
+  return new Map(
+    items.map((item, index) => [
+      item.id,
+      {
+        x: offset(widths, index % across, COLUMN_GAP),
+        y: offset(heights, Math.floor(index / across), COLUMN_GAP),
+        width: item.width,
+        height: item.height,
+      },
+    ]),
+  )
+}
+
 /** One frame's items, laid out: the seed, then apart. */
 async function frameOf(
   seed: Seed,
@@ -319,12 +349,16 @@ async function layOut(
   const regionSize = new Map<string, { width: number; height: number }>()
   for (const region of arrangement.regions) {
     const members = new Set(region.members)
-    const rects = await frameOf(
-      seed,
-      region.id,
-      region.members.map(sized),
-      lines.flatMap(([id, a, b]) => (members.has(a) && members.has(b) ? [pullOf(id, a, b)] : [])),
-    )
+    const rects = region.group.grid
+      ? gridOf(region.members.map(sized))
+      : await frameOf(
+          seed,
+          region.id,
+          region.members.map(sized),
+          lines.flatMap(([id, a, b]) =>
+            members.has(a) && members.has(b) ? [pullOf(id, a, b)] : [],
+          ),
+        )
     remember(region.id, rects)
     const frame = union([...rects.values()])!
     for (const rect of rects.values()) {
