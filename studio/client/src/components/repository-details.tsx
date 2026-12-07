@@ -366,7 +366,12 @@ function Branches({ name }: { name: string }) {
         onValueChange={setActive}
         className="-mx-1.5 size-auto min-h-0 rounded-none! bg-transparent p-0"
       >
-        <div data-testid="branch-search" className="flex h-7 shrink-0 items-center gap-1.5 px-1.5">
+        {/* a field's fill, no border, as wide as the rows: `muted` all but vanishes on the dark
+            popover, so it takes the input's tint, as the package's own command input does */}
+        <div
+          data-testid="branch-search"
+          className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-input/30 px-1.5"
+        >
           <Search aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <CommandPrimitive.Input
             ref={field}
