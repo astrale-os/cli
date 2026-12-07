@@ -1,11 +1,11 @@
-import type { InstanceDomain } from '@shared/contracts/project'
+import type { InstanceDomain, InstanceMapDomain } from '@shared/contracts/project'
 
 import { describe, expect, test } from 'bun:test'
 
 import type { SceneNode } from '../scene/types'
 
 import { differs, drifts, type InstalledDomain, installedDomains, liveScene } from './live'
-import { domainNodeId, originNodeId, OUTSIDE_GROUP, projectMap } from './map'
+import { dependencyLinkId, domainNodeId, originNodeId, OUTSIDE_GROUP, projectMap } from './map'
 import { adminFacts, issuesFacts, REVISION } from './test-fixtures'
 
 const ISSUES = domainNodeId('issues')
@@ -67,9 +67,98 @@ describe('the Project map in Live', () => {
     expect(fromAdmin.every((link) => link.dashed)).toBe(true)
   })
 
-  test('before the instance answers, the cards alone, in no state', () => {
+  test('before the instance answers, the cards alone, in no state, their lines dashed', () => {
     const scene = liveScene(projectMap([issuesFacts(), adminFacts()]), undefined)
     expect(scene.nodes.every((each) => !each.faded && !each.absent && !each.badges)).toBe(true)
+    // what the Project's code depends on is not what the instance runs
+    expect(scene.links.length).toBeGreaterThan(0)
+    expect(scene.links.every((link) => link.dashed)).toBe(true)
+  })
+
+  test('where the listing may leave Domains out, one it does not name is not listed', () => {
+    const scene = liveScene(projectMap([issuesFacts(), adminFacts()]), INSTALLED, {
+      partial: true,
+    })
+    expect(stateOf(scene, ADMIN)).toEqual(['faded', ['not listed']])
+    expect(stateOf(scene, ISSUES)).toEqual(['plain', ['installed']])
+    const entries = new Map(scene.index!.entries.map((entry) => [entry.id, entry]))
+    expect(entries.get(ADMIN)).toMatchObject({ faded: true, state: { label: 'not listed' } })
+  })
+
+  test('a Domain whose origin Studio cannot read is unknown there, never not installed', () => {
+    const scene = liveScene(projectMap([issuesFacts(), adminFacts()]), INSTALLED, {
+      unread: new Set([ADMIN]),
+    })
+    expect(stateOf(scene, ADMIN)).toEqual(['faded', ['unknown']])
+  })
+})
+
+describe('the lines of the map in Live', () => {
+  /** What the instance gave the Schema of: Issues on Shell, Stories on Shell and Notes. */
+  const MAP: InstanceMapDomain[] = [
+    {
+      origin: 'issues.astrale.ai',
+      dependencies: [{ alias: 'shell', origin: 'shell.astrale.ai' }],
+      icon: '<svg id="issues"/>',
+    },
+    { origin: 'shell.astrale.ai' },
+    {
+      origin: 'stories.example.dev',
+      dependencies: [
+        { alias: 'shell', origin: 'shell.astrale.ai' },
+        { alias: 'notes', origin: 'notes.example.dev' },
+      ],
+      icon: '<svg id="stories"/>',
+    },
+  ]
+  const scene = () =>
+    liveScene(projectMap([issuesFacts(), adminFacts()]), INSTALLED, { partial: true, map: MAP })
+  const link = (id: string) => scene().links.find((each) => each.id === id)
+
+  test('are what each installed Schema depends on, drawn whole, never the Project’s code', () => {
+    expect(link(dependencyLinkId('issues', 'shell'))).toMatchObject({
+      from: { nodes: [ISSUES] },
+      to: { nodes: [SHELL] },
+    })
+    expect(link(dependencyLinkId('issues', 'shell'))?.dashed).toBeUndefined()
+    // its code depends on the Kernel; the Schema it runs there does not say so
+    expect(link(dependencyLinkId('issues', 'kernel'))).toBeUndefined()
+  })
+
+  test('a Domain not installed keeps the lines its code draws, dashed', () => {
+    const fromAdmin = scene().links.filter((each) => each.from.nodes?.includes(ADMIN))
+    expect(fromAdmin.map((each) => each.id).sort()).toEqual([
+      dependencyLinkId('admin', 'issues'),
+      dependencyLinkId('admin', 'kernel'),
+      dependencyLinkId('admin', 'shell'),
+    ])
+    expect(fromAdmin.every((each) => each.dashed)).toBe(true)
+  })
+
+  test('a Domain outside the Project draws its own, to a card for what no listing names', () => {
+    const drawn = scene()
+    const fromStories = drawn.links.filter((each) => each.from.nodes?.includes(STORIES))
+    expect(fromStories.map((each) => each.to.nodes?.[0])).toEqual([
+      SHELL,
+      originNodeId('notes.example.dev'),
+    ])
+    expect(stateOf(drawn, originNodeId('notes.example.dev'))).toEqual(['faded', ['not listed']])
+    expect(node(drawn, originNodeId('notes.example.dev')).group).toBe(OUTSIDE_GROUP)
+  })
+
+  test('a card wears the icon its installed Schema draws', () => {
+    expect(node(scene(), STORIES).icon?.domain?.svg).toBe('<svg id="stories"/>')
+    expect(node(scene(), ISSUES).icon?.domain?.svg).toBe('<svg id="issues"/>')
+  })
+
+  test('two Domains of the same name each say their origin', () => {
+    const twin: InstalledDomain = { origin: 'issues.example.dev', version: '2.0.0', past: false }
+    const drawn = liveScene(projectMap([issuesFacts()]), [...INSTALLED, twin], { partial: true })
+    expect(node(drawn, ISSUES).sublabel).toBe('issues.astrale.ai · 0.8.8')
+    expect(node(drawn, originNodeId('issues.example.dev')).sublabel).toBe(
+      'issues.example.dev · 2.0.0',
+    )
+    expect(node(drawn, SHELL).sublabel).toBe('0.3.0')
   })
 })
 
@@ -92,6 +181,18 @@ describe('what the instance runs', () => {
       { origin: 'b', version: '1.5.0', past: false },
       { origin: 'c', version: '1.4.2', past: true },
       { origin: 'd', revision: REVISION.shell030, past: true },
+    ])
+  })
+
+  test('holds what the instance gave the Schema of, though its listing leaves it out', () => {
+    expect(
+      installedDomains(
+        [listed({ origin: 'a', name: '1.5.0', version: '1.5.0' })],
+        [{ origin: 'a' }, { origin: 'b', dependencies: [] }],
+      ),
+    ).toEqual([
+      { origin: 'a', version: '1.5.0', past: false },
+      { origin: 'b', past: true },
     ])
   })
 

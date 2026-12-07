@@ -107,11 +107,42 @@ export const shownIn = (lens: LensId): State => ({
   glyph: EyeOff,
 })
 
-/** What an installed Domain does beside its Schema: the instance does not give it yet. */
-export const NOT_ON_INSTANCE: State = {
-  label: 'Not on the instance yet',
-  hint: 'The instance gives this Domain’s Schema only.',
-  glyph: CloudOff,
+/** Why what an installed Domain's functions do is unknown, said once and wherever it is missing. */
+export const NO_BEHAVIOR_DETAILS =
+  'This deployment publishes no behavior details: redeploy with a recent SDK to see them.'
+
+/**
+ * What an installed Domain does beside its Schema (what it calls, writes and reads, its
+ * Integrations), where its deployment does not say: unknown, never nothing.
+ */
+export const UNKNOWN_ON_INSTANCE: State = {
+  label: 'Unknown',
+  hint: NO_BEHAVIOR_DETAILS,
+  glyph: CircleHelp,
+}
+
+/** Said once beside an installed Domain whose deployment does not say what its functions do. */
+export const BEHAVIOR_UNKNOWN: State = {
+  label: 'Behavior unknown',
+  hint: NO_BEHAVIOR_DETAILS,
+  glyph: CircleHelp,
+}
+
+/** An installed Domain's Queries, where its deployment does not list them; why, on hover. */
+export const unknownQueries = (why: string): State => ({
+  label: 'Unknown on the instance',
+  hint: why,
+  glyph: CircleHelp,
+})
+
+/** Why an installed View's pages and what it reaches are unknown. */
+export const NO_VIEW_CODE = 'This deployment doesn’t publish its Views’ code.'
+
+/** An installed View's pages and what it reaches: its deployment does not say them. */
+export const UNKNOWN_VIEW_CODE: State = {
+  label: 'Unknown',
+  hint: NO_VIEW_CODE,
+  glyph: CircleHelp,
 }
 
 /** What the identity Live views an instance as may not read. */
@@ -125,6 +156,12 @@ export function instanceState(reason: InstanceReadReason, instance: string, why:
   switch (reason) {
     case 'not-installed':
       return { label: `Not installed on ${instance}`, hint: why, glyph: CloudOff }
+    case 'no-origin':
+      return {
+        label: `Unknown on ${instance}`,
+        hint: 'Studio can’t read this Domain’s origin, so it can’t find it there.',
+        glyph: CircleHelp,
+      }
     case 'refused':
       return { label: `Refused by ${instance}`, hint: why, glyph: ShieldX, tone: 'warning' }
     case 'denied':

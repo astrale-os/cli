@@ -7,6 +7,7 @@
  * A Publication is the registry's and reads the same in both modes: it has no source here.
  */
 import type { LiveReader } from '../../shared/contracts/live'
+import type { InstanceMap } from '../../shared/contracts/project'
 import type { DomainSourceRef } from '../../shared/contracts/source'
 import type { DomainSource } from './types'
 
@@ -14,6 +15,7 @@ import { liveSource, sourceKey, sourceOfQuery } from '../../shared/contracts/sou
 import { liveReaderOf } from '../instances/name'
 import { defaultVersionsContext } from '../workspace/versions/context'
 import { buildSource } from './build'
+import { instanceMap, instanceMapReads } from './instance-map'
 import { createLiveSource, instanceReads } from './live'
 
 export type { DomainSource, SourceRead, SourceTarget } from './types'
@@ -45,4 +47,11 @@ export function requestedSource(url: URL): DomainSource | { problem: string } {
   if (ref.kind === 'build') return buildSource
   const reader = liveReaderOf(ref.instance, ref.as)
   return 'problem' in reader ? reader : sourceOf(liveSource(reader.instance, reader.as))
+}
+
+const mapReads = instanceMapReads(() => defaultVersionsContext)
+
+/** What Live's Overview draws of the Domains `reader` sees on its instance (`instance-map.ts`). */
+export function liveInstanceMap(reader: LiveReader): Promise<InstanceMap> {
+  return instanceMap(reader, mapReads)
 }

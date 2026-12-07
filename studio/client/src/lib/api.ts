@@ -18,6 +18,7 @@ import type {
 import type { InstallRun, InstallStart } from '@shared/contracts/dependencies'
 import type { FolderPick, ProjectFolder, ProjectOpen } from '@shared/contracts/folder'
 import type { LaunchState } from '@shared/contracts/launch'
+import type { LiveReader } from '@shared/contracts/live'
 import type {
   AnchorRef,
   Comment,
@@ -27,6 +28,7 @@ import type {
   DomainShare,
   DomainSummary,
   InstanceDomains,
+  InstanceMap,
   InstancesState,
   LayoutState,
   MergeResult,
@@ -238,6 +240,8 @@ export const api = {
   instances: () => get<InstancesState>('/api/instances'),
   instanceDomains: (name: string) =>
     get<InstanceDomains>(`/api/instances/domains?name=${encodeURIComponent(name)}`),
+  /** What each Domain `reader` sees on its instance depends on, and its icon, as it runs there. */
+  instanceMap: (reader: LiveReader) => post<InstanceMap>('/api/live/domains', reader),
   switchInstance: (name: string) =>
     post<{ ok: boolean; active: string | null; output: string }>('/api/instances/use', { name }),
 
@@ -504,6 +508,8 @@ export const qk = {
   catalog: ['catalog'] as const,
   instances: ['instances'] as const,
   instanceDomains: (name: string) => ['instance-domains', name] as const,
+  instanceMap: (reader: LiveReader) =>
+    ['instance-map', reader.instance, reader.as ?? null] as const,
   /** A Domain's bundle, one per source; `['bundle', id]` holds every source's. */
   bundle: (id: string, source: DomainSourceRef) => ['bundle', id, sourceKey(source)] as const,
   introspection: ['project-introspection'] as const,

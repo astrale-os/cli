@@ -103,6 +103,14 @@ export function originOf(domain: DomainFacts): string {
 }
 
 /**
+ * Whether the origin the Domain's code declares is unknown: neither its sources nor its Schema
+ * said it. Where it is installed then is unknown, never not installed.
+ */
+export function originUnread(domain: DomainFacts): boolean {
+  return domain.summary.originUnknown === true && valueOf(domain.local)?.origin === undefined
+}
+
+/**
  * Whether its dependencies keep the Domain from being read: no Schema, so nothing that follows
  * from one (revision, judgement, relation) can be said of it until they are installed.
  */

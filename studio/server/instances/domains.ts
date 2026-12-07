@@ -14,14 +14,21 @@ export async function listInstanceDomains(name: string): Promise<InstanceDomains
   const result = await runStudioCliJson(['domain', 'list', '--instance', name], decodeInstalled, {
     timeoutMs: LIST_TIMEOUT_MS,
   })
-  if (result.ok && result.data) return { ok: true, domains: result.data }
+  if (result.ok && result.data)
+    return { ok: true, domains: result.data.domains, partial: result.data.partial }
   return { ok: false, domains: [], error: result.detail || 'Could not read the installed Domains' }
 }
 
-export function decodeInstalled(value: unknown): InstanceDomain[] | undefined {
+/**
+ * The listing `astrale domain list --json` prints. It is partial unless it says otherwise: a
+ * Domain it does not name is unknown on the instance, never not installed.
+ */
+export function decodeInstalled(
+  value: unknown,
+): { domains: InstanceDomain[]; partial: boolean } | undefined {
   const list = asJsonRecord(value)
   if (list?.format !== 'astrale.installed-list') return undefined
-  return decodeEach(list.domains, (item) => {
+  const domains = decodeEach(list.domains, (item) => {
     const domain = asJsonRecord(item)
     if (typeof domain?.origin !== 'string' || typeof domain.name !== 'string') return undefined
     return {
@@ -33,4 +40,5 @@ export function decodeInstalled(value: unknown): InstanceDomain[] | undefined {
       ...(typeof domain.available === 'string' ? { available: domain.available } : {}),
     }
   })
+  return domains === undefined ? undefined : { domains, partial: list.partial !== false }
 }

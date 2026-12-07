@@ -18,9 +18,9 @@ import type { DomainFacts } from './facts'
 import type { LiveInstance } from './use-project'
 
 import { Fold, Page, Section } from '../inspector/parts'
-import { originOf } from './facts'
+import { originOf, originUnread } from './facts'
 import { FoldingSection, PageHeader, SelectLine } from './header'
-import { type InstalledDomain, nodeOfOrigin } from './live'
+import { type InstalledDomain, nodeOfOrigin, NOT_LISTED, ORIGIN_UNKNOWN } from './live'
 import { DomainGlyph, WORKSPACE_SECTIONS } from './marks'
 import { StateWord } from './parts'
 import { RetryButton } from './remote'
@@ -45,6 +45,9 @@ export function InstancePage({
   const others = there.filter((one) => !used.has(one.origin))
   const runs = new Set(there.map((one) => one.origin))
   const missing = domains.filter((domain) => !runs.has(originOf(domain)))
+  // a listing that may leave Domains out does not say one it leaves out is not installed; nor
+  // does one Studio cannot read the origin of
+  const partial = (installed.status === 'ready' && installed.partial) || missing.some(originUnread)
   const url = instancePageUrl(info?.url)
   return (
     <Page domainId={PROJECT_MAP_ID} data-project-page="instance">
@@ -115,17 +118,17 @@ export function InstancePage({
           </Section>
           {missing.length > 0 && (
             <Section
-              label="Not installed"
+              label={partial ? 'Not listed' : 'Not installed'}
               kind={WORKSPACE_SECTIONS.domains}
               count={missing.length}
-              data-project-section="not-installed"
+              data-project-section={partial ? 'not-listed' : 'not-installed'}
             >
               <div>
                 {missing.map((domain) => (
                   <InstalledLine
                     key={domain.summary.id}
                     domain={{ origin: originOf(domain), past: false }}
-                    state="faded"
+                    state={originUnread(domain) ? 'unknown' : partial ? 'unlisted' : 'faded'}
                     onSelect={() => onSelect(nodeOfOrigin(domains, originOf(domain)))}
                   />
                 ))}
@@ -170,14 +173,27 @@ function InstalledLine({
   onSelect,
 }: {
   domain: InstalledDomain
-  state?: 'faded' | 'absent'
+  /**
+   * faded where the instance does not run it; unlisted where its listing does not name it;
+   * unknown where Studio cannot read its origin
+   */
+  state?: 'faded' | 'unlisted' | 'unknown' | 'absent'
   onSelect: () => void
 }) {
+  const faint = state === 'faded' || state === 'unlisted' || state === 'unknown'
   return (
     <SelectLine onSelect={onSelect} data-installed={domain.origin} data-state={state}>
       <span
-        className={cn(state === 'faded' && 'opacity-50 grayscale')}
-        title={state === 'faded' ? NOT_INSTALLED_TITLE : undefined}
+        className={cn(faint && 'opacity-50 grayscale')}
+        title={
+          state === 'faded'
+            ? NOT_INSTALLED_TITLE
+            : state === 'unlisted'
+              ? NOT_LISTED.title
+              : state === 'unknown'
+                ? ORIGIN_UNKNOWN.title
+                : undefined
+        }
       >
         <DomainGlyph
           origin={domain.origin}
@@ -237,7 +253,13 @@ export function InstalledPage({
   if (!there)
     return (
       <Page domainId={id} data-project-page="domain" data-installed="no">
-        {header({ label: `not installed on ${name}`, tone: 'muted' })}
+        {header(
+          originUnread(domain)
+            ? { ...ORIGIN_UNKNOWN, label: `unknown on ${name}` }
+            : installed.partial
+              ? { ...NOT_LISTED, label: `not listed on ${name}` }
+              : { label: `not installed on ${name}`, tone: 'muted' },
+        )}
         <div>
           <Button size="sm" variant="outline" onClick={onBuild}>
             <Hammer />

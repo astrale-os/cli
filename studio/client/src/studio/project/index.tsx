@@ -37,10 +37,10 @@ import {
   OutsidePage,
   ProjectPage,
 } from './build-pages'
-import { domainIconsOf } from './facts'
-import { liveScene } from './live'
+import { domainIconsOf, originUnread } from './facts'
+import { liveScene, NOT_LISTED } from './live'
 import { InstalledPage, InstancePage } from './live-pages'
-import { projectMap, targetOf } from './map'
+import { domainNodeId, projectMap, targetOf } from './map'
 import { DomainIcons } from './marks'
 import { useMapView } from './selection'
 import { useProjectView } from './store'
@@ -53,15 +53,20 @@ export interface ProjectLevelProps {
   onOpenPublished: (origin: string, version: string) => void
 }
 
-/** Where a Domain outside the Project stands on the instance; the Kernel is the instance itself. */
+/**
+ * Where a Domain outside the Project stands on the instance; the Kernel is the instance itself.
+ * One the instance does not name is not installed only where its listing is whole.
+ */
 function outsideState(
   origin: string,
   there: InstalledDomain | undefined,
   instance: string | undefined,
+  partial: boolean,
 ): SceneBadge | undefined {
   if (origin === KERNEL_ORIGIN || !instance) return undefined
-  return there
-    ? { label: `installed on ${instance}`, tone: 'success', dot: true }
+  if (there) return { label: `installed on ${instance}`, tone: 'success', dot: true }
+  return partial
+    ? { ...NOT_LISTED, label: `not listed on ${instance}` }
     : { label: `not installed on ${instance}`, tone: 'muted' }
 }
 
@@ -83,13 +88,30 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
   const setMode = useProjectView((state) => state.setMode)
   // Live is read on an instance: without one, there is only Build
   const inLive = useProjectView((state) => state.mode === 'live') && live.name !== undefined
-  const installed = live.installed.status === 'ready' ? live.installed.domains : undefined
+  const ready = live.installed.status === 'ready' ? live.installed : undefined
+  const installed = ready?.domains
   const built = useMemo(() => projectMap(facts.domains), [facts.domains])
   const scene = useMemo(
-    () => (inLive ? liveScene(built, installed) : built),
-    [built, inLive, installed],
+    () =>
+      inLive
+        ? liveScene(built, installed, {
+            partial: ready?.partial === true,
+            ...(ready?.map ? { map: ready.map } : {}),
+            unread: new Set(
+              facts.domains.filter(originUnread).map((domain) => domainNodeId(domain.summary.id)),
+            ),
+          })
+        : built,
+    [built, inLive, installed, ready?.partial, ready?.map, facts.domains],
   )
-  const icons = useMemo(() => domainIconsOf(facts.domains), [facts.domains])
+  // in Live, a Domain wears what it runs there: its installed Schema's icon, else its release's logo
+  const icons = useMemo(() => {
+    const built = domainIconsOf(facts.domains)
+    if (!inLive || !ready?.map) return built
+    const there = new Map(built)
+    for (const one of ready.map) if (one.icon !== undefined) there.set(one.origin, one.icon)
+    return there
+  }, [facts.domains, inLive, ready?.map])
 
   // A selection the map no longer draws — a Domain removed, a dependency dropped — is let go.
   const drawn = useMemo(
@@ -247,7 +269,11 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
     page = (
       <OutsidePage
         origin={origin}
-        state={inLive && installed ? outsideState(origin, there, live.name) : undefined}
+        state={
+          inLive && installed
+            ? outsideState(origin, there, live.name, ready?.partial === true)
+            : undefined
+        }
         version={
           inLive
             ? there && !there.past

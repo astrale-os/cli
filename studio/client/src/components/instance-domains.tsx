@@ -16,6 +16,17 @@ export function installedLabel(domain: InstanceDomain): string {
   return domain.version ?? domain.name.split(' · ')[0]!
 }
 
+/**
+ * What a canvas names an installed Domain's version by: its registry version, else the head of its
+ * deployment's name (`1.4.2 + 7 commits`); nothing for one no version or commit names (`local`,
+ * `unknown`).
+ */
+export function deployedLabel(domain: InstanceDomain): string | undefined {
+  if (domain.version) return domain.version
+  const head = domain.name.split(' · ')[0]!
+  return head === 'local' || head === 'unknown' || head === '' ? undefined : head
+}
+
 function hostOf(url: string): string {
   return url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 }

@@ -1,24 +1,24 @@
 import type { InstanceState } from '../../../src/admin/instance'
-import type { InstanceInfo, InstancesState } from '../../shared/contracts/project'
+import type { InstanceInfo, InstancesState, RootAccess } from '../../shared/contracts/project'
 
 import { studioActiveInstanceName } from '../../../src/commands/studio-views'
 import { matchAdminInstance, ownershipReason } from '../../../src/lib/admin/ownership'
+import { readInstances, resetInstancesMemo } from '../../../src/lib/instance/bookmarks'
 import { runStudioCliJson, runStudioCliText } from '../cli'
 import { asJsonRecord, decodeEach, type JsonRecord } from '../json'
 import { operandProblem } from '../process'
+import { mapLimit, withDeadline } from '../reads/limits'
+import { instanceTargetOf } from './live'
 import { rootAccessOf } from './root'
 
-/** How long one listing of the instances may take; past it the listing reads as unavailable. */
+/** How long Admin's listing of the instances may take; past it, the listing says it failed. */
 const LIST_TIMEOUT_MS = 20_000
 /** How long a listing waits on the proof of each instance's root. */
 const ROOT_PROOF_DEADLINE_MS = 3_000
+/** How many instances listed with no issuer are resolved at once, as Live resolves them. */
+const RESOLVES = 4
 /** How long `instance use` may take. */
 const USE_TIMEOUT_MS = 30_000
-
-async function astraleJson(args: string[]): Promise<JsonRecord | undefined> {
-  const result = await runStudioCliJson(args, asJsonRecord, { timeoutMs: LIST_TIMEOUT_MS })
-  return result.ok ? result.data : undefined
-}
 
 function records(value: unknown): JsonRecord[] {
   return decodeEach(value, asJsonRecord) ?? []
@@ -47,33 +47,104 @@ function adminRecord(value: JsonRecord): AdminRecord | undefined {
 
 const UNKNOWN = 'Ownership unknown'
 
-export async function listInstances(): Promise<InstancesState> {
-  // Each of these spawns the CLI — an 85 MB executable — and the header asks for the
-  // list on every load. Run them together instead of one after another: the header
-  // was costing three sequential process starts, on six browser connections the
-  // canvas also needs. The Admin listing also decides ownership, in the same process.
-  const [local, managed] = await Promise.all([
-    astraleJson(['instance', 'list', '--bookmarked', '--json']),
-    astraleJson(['instance', 'list', '--admin-only', '--json']),
-  ])
-  const active = typeof local?.active === 'string' ? local.active : await studioActiveInstanceName()
+/** What a listing of the instances reads, each part apart, so a test can stand in for it. */
+export interface InstanceListing {
+  /** the bookmarks the CLI keeps, as `instance list --bookmarked --json` shapes them */
+  bookmarks(): Promise<JsonRecord | undefined>
+  /** Admin's Instances and which the user owns (`instance list --admin-only --json`), or why not */
+  admin(): Promise<{ ok: true; value: JsonRecord } | { ok: false; detail: string }>
+  /** the instance the CLI uses, where its bookmarks name none */
+  active(): Promise<string | null>
+  /** an instance's address and issuer as Live resolves them, for one the listings name no issuer of */
+  target(name: string): Promise<{ url: string; issuer: string }>
+  /** which issuers the user holds the root of, each proven within `deadlineMs` */
+  root(
+    instances: readonly { url: string; issuer: string | null }[],
+    deadlineMs: number,
+  ): Promise<Map<string, RootAccess>>
+}
+
+/**
+ * The bookmarks the CLI keeps, read in this process as the CLI reads them: no CLI is started for
+ * them. Read again each time, so a bookmark another terminal adds is listed.
+ */
+async function readBookmarks(): Promise<JsonRecord | undefined> {
+  try {
+    resetInstancesMemo()
+    const store = await readInstances()
+    return {
+      active: store.active || null,
+      bookmarks: Object.entries(store.instances).map(([name, entry]) => ({
+        name,
+        url: entry.url ?? null,
+        issuer: entry.issuer ?? null,
+        active: name === store.active,
+      })),
+    }
+  } catch {
+    return undefined
+  }
+}
+
+const CLI_LISTING: InstanceListing = {
+  bookmarks: readBookmarks,
+  admin: async () => {
+    const result = await runStudioCliJson(
+      ['instance', 'list', '--admin-only', '--json'],
+      asJsonRecord,
+      { timeoutMs: LIST_TIMEOUT_MS },
+    )
+    return result.ok && result.data
+      ? { ok: true, value: result.data }
+      : { ok: false, detail: result.detail || 'Admin did not answer.' }
+  },
+  active: () => studioActiveInstanceName(),
+  target: instanceTargetOf,
+  root: rootAccessOf,
+}
+
+/**
+ * Every instance the user can reach, and whether they hold its root. The CLI is started once, for
+ * Admin's listing, which also decides ownership; the bookmarks are read in this process. When
+ * Admin's listing fails or times out, the bookmarks are still listed and the failure is said
+ * (`unlisted`). An instance neither listing names an issuer of is resolved as Live resolves it, so
+ * its root is proven all the same.
+ */
+export async function listInstances(
+  listing: InstanceListing = CLI_LISTING,
+): Promise<InstancesState> {
+  const [local, admin] = await Promise.all([listing.bookmarks(), listing.admin()])
+  const managed = admin.ok ? admin.value : undefined
+  const active =
+    typeof local?.active === 'string' && local.active ? local.active : await listing.active()
   const state = instancesState(local, managed, active)
   // which of them the user holds the root of, by each one's issuer
   const issuers = new Map<string, { url: string; issuer: string | null }>()
   for (const item of [...records(managed?.instances), ...records(local?.bookmarks)]) {
     const name = typeof item.name === 'string' ? item.name : item.slug
     if (typeof name !== 'string') continue
-    issuers.set(name, {
-      url: typeof item.url === 'string' ? item.url : '',
-      issuer: typeof item.issuer === 'string' ? item.issuer : null,
-    })
+    const issuer = typeof item.issuer === 'string' ? item.issuer : null
+    // a bookmark that names no issuer does not hide the one Admin names
+    if (issuer === null && issuers.get(name)?.issuer) continue
+    issuers.set(name, { url: typeof item.url === 'string' ? item.url : '', issuer })
   }
+  const unresolved = state.instances.filter((instance) => !issuers.get(instance.name)?.issuer)
+  const resolved = await mapLimit(unresolved, RESOLVES, async ({ name }) => {
+    const target = await withDeadline(
+      listing.target(name).catch(() => undefined),
+      ROOT_PROOF_DEADLINE_MS,
+      () => undefined,
+    )
+    return [name, target] as const
+  })
+  for (const [name, target] of resolved) if (target) issuers.set(name, target)
   // a listing waits on no instance's keys for long: a slow one is checked for the next listing
-  const access = await rootAccessOf([...issuers.values()], ROOT_PROOF_DEADLINE_MS)
+  const access = await listing.root([...issuers.values()], ROOT_PROOF_DEADLINE_MS)
   return {
     ...state,
+    ...(admin.ok ? {} : { unlisted: admin.detail }),
     instances: state.instances.map((instance) => {
-      // a listing cut short knows no issuer: its root is not known, which is not "none"
+      // an instance whose issuer is not known has a root not known, which is not "none"
       const issuer = issuers.get(instance.name)?.issuer
       if (!issuer) return instance
       return { ...instance, root: access.get(issuer) ?? { status: 'none' } }

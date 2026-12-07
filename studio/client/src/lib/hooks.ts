@@ -181,6 +181,18 @@ export function useInstanceDomains(name: string | null | undefined, enabled = tr
     staleTime: 60_000,
   })
 }
+/**
+ * What each Domain the Live reader sees on its instance depends on, and its icon, read from what
+ * runs there: what Live's Overview draws its links from.
+ */
+export function useInstanceMap(reader: LiveReader | undefined, enabled = true) {
+  return useQuery({
+    queryKey: qk.instanceMap(reader ?? { instance: '' }),
+    queryFn: () => api.instanceMap(reader!),
+    enabled: reader !== undefined && enabled,
+    staleTime: 60_000,
+  })
+}
 /** A Domain's Schema bundle, from the source on screen. */
 export function useBundle(id?: string) {
   const source = useDomainSource()

@@ -308,6 +308,28 @@ export const schema = defineSchema(origin, {})
       'schema/limits.ts': 'export const limits = {}\n',
     }),
   ).toBe('notes.astrale.ai')
+  // a const the Domain's own module exports, as a Schema built from several modules names it
+  const IMPORTED = `import { defineSchema } from '@astrale-os/sdk/schema'
+import { ORIGIN as origin } from './origin.js'
+export const schema = defineSchema(origin, {})
+`
+  expect(
+    originOf({
+      'schema/index.ts': "export { schema, ORIGIN } from './schema.js'\n",
+      'schema/schema.ts': IMPORTED,
+      'schema/origin.ts': "export const ORIGIN = 'notes.astrale.ai' as const\n",
+    }),
+  ).toBe('notes.astrale.ai')
+  // a const left unexported, or a package's: no answer
+  expect(
+    originOf({
+      'schema/index.ts': IMPORTED,
+      'schema/origin.ts': "const ORIGIN = 'notes.astrale.ai'\n",
+    }),
+  ).toBeNull()
+  expect(
+    originOf({ 'schema/index.ts': IMPORTED.replace("'./origin.js'", "'@acme/origins'") }),
+  ).toBeNull()
   // computed, or ambiguous: no answer rather than a wrong one
   expect(
     originOf({
