@@ -219,7 +219,8 @@ refuse, naming each name, its user and the file:
   receives it.
 - A Runtime without `environment` (interface-only) is not checked: a missing secret surfaces only
   when the deployment initializes.
-- The release records the declared names, never a value (`sdk.astrale.ai/environment`).
+- The release's environment data records the declared names, never a value
+  (`sdk.astrale.ai/environment`).
 - A deploy binds the Environment's current secrets to the new deployment only.
 - Values rotate in place: script, URL, issuer and key unchanged, no reinstall. Adding or removing a
   secret name is a new release.

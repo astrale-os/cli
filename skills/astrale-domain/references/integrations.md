@@ -95,12 +95,12 @@ export default defineRuntime<typeof schema>()({
 - `deploy` and `publish` check the declaration against the Environment before any effect
   (`deployment.md`, Secrets of a deployment).
 - The build records each name, its kind, whether it is required, a variable's default and its user
-  (the Domain, or the Integration and its declared Provider) under `sdk.astrale.ai/environment`,
-  which Studio reads. No value an Environment sets is recorded.
+  (the Domain, or the Integration and its declared Provider) as its environment data, under
+  `sdk.astrale.ai/environment`, which Studio reads. No value an Environment sets is recorded.
 - Interface-only stays supported: a Runtime with no `environment` whose
   `initialize(environment: Environment)` names a hand-written interface builds, deploys and runs as
-  before, receives the host's bindings as they are, and gets no check and no record (read as "not
-  declared"). To migrate, declare each name the interface lists and drop the annotation.
+  before, receives the host's bindings as they are, and gets no check and no environment data (read
+  as "not declared"). To migrate, declare each name the interface lists and drop the annotation.
 
 ## Effects
 
