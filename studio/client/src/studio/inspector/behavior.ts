@@ -12,6 +12,7 @@ import type {
   DefinitionPrecondition,
   DefinitionPreconditionKind,
   HandlerLink,
+  IntegrationProviderLink,
   IntegrationReplay,
   IrCallable,
   IrEndpoint,
@@ -45,7 +46,16 @@ import {
   reachUsers,
 } from '../schema/definitions'
 import { ancestryOfClass, inheritedGroupsOfClass, resolveClass } from '../schema/inheritance'
-import { integrationTarget, replayLabel, replayMeaning } from '../schema/integrations'
+import {
+  contractName,
+  type IntegrationCall,
+  integrationCall,
+  providerOf,
+  type ProviderWords,
+  type RetrySafety,
+  retrySafetyOf,
+  retryTitle,
+} from '../schema/integrations'
 import { triggerTargetOf, triggerWords } from '../schema/triggers'
 import {
   acceptsOf,
@@ -401,15 +411,10 @@ export interface PreconditionLine {
   readonly gap?: string
 }
 
-export interface OperationReach {
-  /** `integration.<key>` */
-  readonly target: string
-  readonly integration: string
-  readonly operation: string
-  readonly replay: readonly IntegrationReplay[]
-  /** what another attempt may do, as a label: none when every attempt is safe */
-  readonly label?: string
-  readonly meaning?: string
+/** An Integration operation a function calls: the call as every surface says it. */
+export interface OperationReach extends IntegrationCall {
+  /** what another attempt may do, said in full, or that the reading cannot tell it */
+  readonly meaning: string
 }
 
 export interface FunctionBehavior {
@@ -494,6 +499,12 @@ export interface DefinitionBehavior extends DefinitionStep {
 export interface IntegrationBehavior {
   readonly kind: 'integration'
   readonly key: string
+  /** the contract its key names, in words: `Git repository` */
+  readonly contract: string
+  /** what backs it, as its runtime declares it, or `provider unknown` */
+  readonly provider: ProviderWords
+  /** its Provider's id and where it is declared, as read: details, shown on intent */
+  readonly providerSource?: IntegrationProviderLink
   readonly id?: string
   readonly doc?: string
   /** the name its declaration is bound to in source */
@@ -503,8 +514,9 @@ export interface IntegrationBehavior {
   readonly operations: readonly {
     readonly name: string
     readonly replay: readonly IntegrationReplay[]
-    readonly label?: string
-    readonly meaning?: string
+    readonly retry: RetrySafety
+    /** what another attempt may do, said in full, or that the reading cannot tell it */
+    readonly meaning: string
     readonly users: readonly CallableLink[]
   }[]
   /** functions whose reading cannot tell every operation they reach */
@@ -1071,22 +1083,8 @@ function functionBehavior(
     preconditions: preconditionsOf(steps),
     reads: steps.filter((step) => step.definition.kind === 'query'),
     reaches: (link?.integrations ?? []).map((reached) => {
-      const integration = integrations
-        .filter((each) => reached.startsWith(`${each.key}.`))
-        .sort((left, right) => right.key.length - left.key.length)[0]
-      const key = integration?.key ?? reached.slice(0, reached.lastIndexOf('.'))
-      const operation = reached.slice(key.length + 1)
-      const replay = integration?.operations?.find((each) => each.name === operation)?.replay ?? []
-      const label = replayLabel(replay)
-      const meaning = replayMeaning(replay)
-      return {
-        target: integrationTarget(key),
-        integration: key,
-        operation,
-        replay,
-        ...(label === undefined ? {} : { label }),
-        ...(meaning === undefined ? {} : { meaning }),
-      }
+      const call = integrationCall(integrations, reached)
+      return { ...call, meaning: retryTitle(call.replay) }
     }),
     // its own Domain's first, then what it calls in other Domains
     calls: (link?.calls ?? [])
@@ -1384,19 +1382,20 @@ function integrationBehavior(bundle: StudioSchemaBundle, key: string): Integrati
   return {
     kind: 'integration',
     key,
+    contract: contractName(key),
+    provider: providerOf(integration),
+    ...(integration.provider === undefined ? {} : { providerSource: integration.provider }),
     ...(integration.id === undefined ? {} : { id: integration.id }),
     ...(integration.doc === undefined ? {} : { doc: integration.doc }),
     ...(integration.name === undefined ? {} : { binding: integration.name }),
     declared: integration.operations !== undefined,
     operations: names.map((name) => {
       const replay = integration.operations?.find((each) => each.name === name)?.replay ?? []
-      const label = replayLabel(replay)
-      const meaning = replayMeaning(replay)
       return {
         name,
         replay,
-        ...(label === undefined ? {} : { label }),
-        ...(meaning === undefined ? {} : { meaning }),
+        retry: retrySafetyOf(replay),
+        meaning: retryTitle(replay),
         users: (users.get(`${prefix}${name}`) ?? []).map((each) => index.callable(each)),
       }
     }),

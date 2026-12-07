@@ -52,6 +52,7 @@ import {
   Preconditions,
   UNLINKS_WORDS,
 } from './effects'
+import { IntegrationCallLine, RetrySign } from './integration-call'
 import { DeletionMark } from './marks'
 import {
   CallableName,
@@ -729,23 +730,14 @@ export function FunctionBehaviorView({
           count={behavior.reaches.length}
           data-inspector-reaches=""
         >
-          <div className="space-y-2.5">
+          <div className="space-y-1">
             {behavior.reaches.map((reach) => (
-              <div key={`${reach.integration}.${reach.operation}`} className="space-y-0.5">
-                <p className="text-body leading-relaxed">
-                  <CallableName
-                    target={reach.target}
-                    name={reach.integration}
-                    glyph="integration"
-                    domainId={domainId}
-                  />
-                  <span className="font-medium">.{reach.operation}</span>
-                  {reach.label !== undefined && (
-                    <span className="text-label text-warning"> · {reach.label}</span>
-                  )}
-                </p>
-                <Meta>{reach.meaning ?? 'Another attempt does nothing more.'}</Meta>
-              </div>
+              <IntegrationCallLine
+                key={`${reach.key}.${reach.operation}`}
+                call={reach}
+                title={reach.meaning}
+                domainId={domainId}
+              />
             ))}
           </div>
         </Section>
@@ -1206,28 +1198,50 @@ export function DefinitionBehaviorView({
 
 // ── an Integration ──
 
+/**
+ * What names an Integration in code — its key, its id, the binding it is declared as, where, and
+ * its Provider's id and declaration — folded: read on intent, never at first glance.
+ */
 export function IntegrationFacts({ behavior }: { behavior: IntegrationBehavior }) {
-  if (behavior.source === undefined && behavior.binding === undefined && behavior.id === undefined)
-    return null
+  const provider = behavior.providerSource
   return (
-    <div className="-mt-3 space-y-1.5">
-      {behavior.id !== undefined && (
-        <Fact label="Id">
-          <span className="font-medium">{behavior.id}</span>
-        </Fact>
-      )}
-      {behavior.binding !== undefined && (
-        <Fact label="Bound as">
-          <span className="font-medium">{behavior.binding}</span>
-        </Fact>
-      )}
-      {behavior.source !== undefined && (
-        <Fact label="Declared">
-          <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-            {where(behavior.source.file, behavior.source.line)}
-          </span>
-        </Fact>
-      )}
+    <div className="-mt-3" data-integration-details="">
+      <Disclosure label="Details">
+        <div className="space-y-1.5">
+          <Fact label="Key">
+            <span className="font-mono text-label">{behavior.key}</span>
+          </Fact>
+          {behavior.id !== undefined && (
+            <Fact label="Id">
+              <span className="font-mono text-label">{behavior.id}</span>
+            </Fact>
+          )}
+          {behavior.binding !== undefined && (
+            <Fact label="Bound as">
+              <span className="font-mono text-label">{behavior.binding}</span>
+            </Fact>
+          )}
+          {behavior.source !== undefined && (
+            <Fact label="Declared">
+              <span className="[overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
+                {where(behavior.source.file, behavior.source.line)}
+              </span>
+            </Fact>
+          )}
+          {(provider?.id !== undefined || provider?.file !== undefined) && (
+            <Fact label="Provider">
+              {provider.id !== undefined && (
+                <span className="block font-mono text-label">{provider.id}</span>
+              )}
+              {provider.file !== undefined && (
+                <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
+                  {where(provider.file, provider.line)}
+                </span>
+              )}
+            </Fact>
+          )}
+        </div>
+      </Disclosure>
     </div>
   )
 }
@@ -1256,19 +1270,16 @@ export function IntegrationBehaviorView({
                 data-integration-operation={operation.name}
                 className="space-y-0.5 py-2 first:pt-0"
               >
-                <p className="text-body leading-relaxed">
-                  <span className="font-medium">{operation.name}</span>
-                  {operation.label !== undefined && (
-                    <span className="text-label text-warning"> · {operation.label}</span>
-                  )}
+                <p className="text-body font-semibold leading-relaxed">
+                  {operation.name}
+                  <RetrySign retry={operation.retry} title={operation.meaning} />
                 </p>
-                {operation.meaning !== undefined && <Meta>{operation.meaning}</Meta>}
                 <Meta>
                   {operation.users.length === 0 ? (
-                    'Not used'
+                    'No function calls it'
                   ) : (
                     <>
-                      Reached by <Callables items={operation.users} domainId={domainId} />
+                      Called by <Callables items={operation.users} domainId={domainId} />
                     </>
                   )}
                 </Meta>

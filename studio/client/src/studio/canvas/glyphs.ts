@@ -9,12 +9,14 @@ import {
   Eye,
   Fingerprint,
   Globe,
+  KeyRound,
   Layers,
   ListChecks,
   ListTodo,
   type LucideIcon,
   PencilLine,
   Plug,
+  Repeat2,
   Ruler,
   Search,
   ShieldCheck,
@@ -45,6 +47,9 @@ export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   scenario: ListTodo,
   query: Search,
   measure: Ruler,
+  // what another attempt of an Integration operation may do (`RETRY_MARKS`)
+  keyed: KeyRound,
+  repeats: Repeat2,
 }
 
 /**

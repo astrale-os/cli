@@ -195,10 +195,16 @@ describe('a function', () => {
     expect(fn.reaches).toEqual([
       {
         target: 'integration.billing',
-        integration: 'billing',
+        key: 'billing',
+        contract: 'Billing',
         operation: 'charge',
+        provider: {
+          known: true,
+          name: 'Acme Pay',
+          title: 'Provided by Acme Pay (acme-pay), as the runtime declares',
+        },
         replay: ['keyed'],
-        label: 'keyed',
+        retry: 'keyed',
         meaning: 'Another attempt takes effect once per key.',
       },
     ])
@@ -290,12 +296,13 @@ describe('a mutation and an Integration', () => {
     expect(definition.source).toEqual({ file: 'src/ledger.ts', line: 1 })
   })
 
-  test('an Integration: its operations, what another attempt may do, who reaches each', () => {
+  test('an Integration: its contract and Provider, its operations, what another attempt may do, who calls each', () => {
     const integration = of(ledger(), 'integration.billing', 'integration')
+    expect([integration.contract, integration.provider.name]).toEqual(['Billing', 'Acme Pay'])
     expect(
       integration.operations.map((operation) => [
         operation.name,
-        operation.label,
+        operation.retry,
         keys(operation.users),
       ]),
     ).toEqual([

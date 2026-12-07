@@ -1,25 +1,28 @@
 /**
- * Behavior lens: what happens. Three bands read left to right — the outside world, the
- * functions, the graph — and no line crosses one: Integrations stand left, functions
- * (Methods and Domain functions) in the middle as rows of their module, and the Classes they
- * change right. Relationships are not drawn as nodes: every Edge write is drawn as `links` or
- * `unlinks` on each end Class the same mutation does not itself create or delete, the line
- * naming the relationship; the end it does create or delete carries the Edge in that write.
+ * Behavior lens: what happens. Three bands read left to right — the Integrations, the
+ * functions, the graph — and no line crosses one: what the Domain reaches or is started by
+ * stands left, functions (Methods and Domain functions) in the middle as rows of their module,
+ * and the Classes they change right. Relationships are not drawn as nodes: every Edge write is
+ * drawn as `links` or `unlinks` on each end Class the same mutation does not itself create or
+ * delete, the line naming the relationship; the end it does create or delete carries the Edge in
+ * that write.
  *
  * - Every card carries its answer: a Class counts the functions behind each verb, an
- *   Integration the functions and operations that reach it, a module its functions; a
- *   function's row wears a dot per verb and a plug when it reaches outside.
+ *   Integration names its contract and, as a badge, the Provider its runtime declares
+ *   (`provider unknown` where none), its operations as rows, each with what another attempt may
+ *   do; a module counts its functions; a function's row wears a dot per verb and a plug when it
+ *   calls an Integration.
  * - At rest a function links straight to what it changes, one link per verb, its mutations
  *   folded into the link; the canvas carries them as one ribbon per module and target. A
  *   focus on a function or a mutation, or the `mutations` option, draws the mutations
  *   between, in a column of their own.
- * - A function links once to each Integration it reaches, naming the operations it calls; the
+ * - A function links once to each Integration it calls, naming the operations it calls; the
  *   link warns when another attempt may repeat one of them.
  * - A target most functions reach is a hub: its links are ambient, and its card says so.
  * - A call between functions is a mark on the caller, drawn while lit.
- * - What starts a function with no caller — a schedule — is a row of the Triggers box, outside the
- *   Domain, said in a few words and linked to the function it starts; the function wears a solid
- *   clock after its name. Its cron text and zone are read on hover.
+ * - What starts a function with no caller — a schedule — is a row of the Triggers box, in the
+ *   Integrations band, said in a few words and linked to the function it starts; the function
+ *   wears a solid clock after its name. Its cron text and zone are read on hover.
  * - What the source reading cannot follow is said on the node ("can't tell"), never left out.
  * - A mutation the Domain declares and no function's handler reaches is listed and, with the
  *   mutations drawn, stands in their column saying so: nothing leads to it.
@@ -74,7 +77,18 @@ import { domainName } from '../project/words'
 import { listed } from '../scene/types'
 import { callableKeyOf, effectClass, foreignCallableOf } from '../schema/definitions'
 import { isKernelClass, resolveClass } from '../schema/inheritance'
-import { integrationTarget, replayLabel } from '../schema/integrations'
+import {
+  callWords,
+  contractName,
+  integrationCall,
+  integrationKeyOf,
+  integrationTarget,
+  providerOf,
+  RETRY_MARKS,
+  retrySafetyOf,
+  retryTitle,
+  type ProviderWords,
+} from '../schema/integrations'
 import { moduleHues, moduleLabel, moduleOfMember } from '../schema/modules'
 import {
   TRIGGER_GLYPH,
@@ -114,14 +128,14 @@ export const BEHAVIOR_OPTIONS: LensOption[] = [
 ]
 
 /**
- * The columns the flow reads in, left to right: outside (the Integrations, and the functions of
- * other Domains this one calls), functions, mutations, the graph.
+ * The columns the flow reads in, left to right: the Integrations (with the triggers, and the
+ * functions of other Domains this one calls), functions, mutations, the graph.
  */
 const COLUMN = { integrations: 0, functions: 1, mutations: 2, changed: 3 } as const
 
 /** The bands' headings: what each one holds. */
 const BANDS = [
-  { column: COLUMN.integrations, label: 'Outside the Domain' },
+  { column: COLUMN.integrations, label: 'Integrations' },
   { column: COLUMN.functions, label: 'Functions' },
   { column: COLUMN.changed, label: 'Graph' },
 ]
@@ -738,7 +752,7 @@ function kindMarks({
   }
 }
 
-/** The box of the Domain's triggers, outside the Domain. */
+/** The box of the Domain's triggers, in the Integrations band. */
 const TRIGGERS_GROUP = 'triggers'
 const TRIGGER_KIND = 'trigger'
 
@@ -816,13 +830,22 @@ function functionSigns(
     title: `${VERB_WORDS[verb]} ${listed([...nodes].map((node) => className(model, node)))}`,
   }))
   if (fn.calls.length > 0) {
-    const unsafe = unsafeOf(model, fn.calls)
+    const declared = [...model.integrations.values()].filter((each) => each !== undefined)
+    const said = (call: string) => integrationCall(declared, call)
+    const unsafe = unsafeOf(model, fn.calls).map((call) => {
+      const { contract, operation } = said(call)
+      return `${contract} · ${operation}`
+    })
     signs.push({
       shape: 'glyph',
       glyph: 'integration',
       tone: unsafe.length > 0 ? 'warning' : 'call',
       title: [
-        `reaches ${listed(fn.calls)}`,
+        `calls ${listed(
+          fn.calls.map((call) => callWords(said(call))),
+          3,
+          ', ',
+        )}`,
         ...(unsafe.length > 0 ? [`another attempt may repeat ${unsafe.join(', ')}`] : []),
       ].join('; '),
     })
@@ -909,6 +932,16 @@ function changeLink(
   }
 }
 
+/** What backs an Integration, as its card's badge: its Provider, or `provider unknown`. */
+function providerBadge(provider: ProviderWords): SceneBadge {
+  return {
+    label: provider.name,
+    tone: 'muted',
+    title: provider.title,
+    ...(provider.known ? {} : { outline: true }),
+  }
+}
+
 /** What a hub's card says of it. */
 const hubBadge = (reached: number, of: number, verb: string): SceneBadge => ({
   label: 'most functions',
@@ -962,9 +995,13 @@ function behaviorIndex(
             node.kind === 'function' || node.kind === FOREIGN_KIND || node.kind === TRIGGER_KIND,
         )
         .map((node) => entry(node, node.group)),
+      // an Integration by its contract, what backs it after
       ...nodes
         .filter((node) => node.kind === 'integration')
-        .map((node) => entry(node, INTEGRATIONS_GROUP)),
+        .map((node) => ({
+          ...entry(node, INTEGRATIONS_GROUP),
+          sublabel: providerOf(model.integrations.get(integrationKeyOf(node.id))).name,
+        })),
       ...mutations.map((mutation) => {
         const verbs = [...new Set(mutation.changes.map((change) => VERB_WORDS[change.verb]))]
         return {
@@ -1221,7 +1258,7 @@ export function projectBehavior(
     }
   })
 
-  // Each trigger is a row of the Triggers box, outside the Domain, its line drawn at rest.
+  // Each trigger is a row of the Triggers box, in the Integrations band, its line drawn at rest.
   const triggered = functions.flatMap((fn) => fn.triggers.map((trigger) => ({ fn, trigger })))
   for (const { fn, trigger } of triggered) {
     const id = triggerTargetOf(fn.key, trigger.name)
@@ -1323,46 +1360,48 @@ export function projectBehavior(
     })
   }
 
+  // Each Integration reached is a card named by its contract, what backs it a badge, its
+  // operations its rows: each with the mark of what another attempt may do, at most.
   for (const key of [...integrationsReached].sort()) {
     const target = integrationTarget(key)
     const integration = model.integrations.get(key)
-    const operations = integration?.operations
-    const calls = [
+    const called = [
       ...new Set(
-        functions.flatMap((fn) => fn.calls.filter((call) => operationOf(call).key === key)),
+        functions.flatMap((fn) =>
+          fn.calls
+            .filter((call) => operationOf(call).key === key)
+            .map((call) => operationOf(call).name),
+        ),
       ),
-    ]
-    const used = calls.length
-    const unsafe = unsafeOf(model, calls).map((call) => operationOf(call).name)
+    ].sort()
+    const operations =
+      integration?.operations ?? called.map((name) => ({ name, replay: [] as const }))
+    const uncalled = operations.filter((operation) => !called.includes(operation.name)).length
     const by = reach.get(target)?.size ?? 0
-    const tallies: SceneTally[] = [
-      { label: `reached by ${by}`, value: by, tone: 'call' },
-      {
-        label: `${used}${operations ? ` of ${operations.length}` : ''} ${(operations?.length ?? used) === 1 ? 'operation' : 'operations'}`,
-        value: used,
-        tone: 'call',
-      },
-      ...(unsafe.length > 0
-        ? [
-            {
-              label: `may repeat ${listed(unsafe, 2)}`,
-              value: unsafe.length,
-              tone: 'warning' as const,
-            },
-          ]
-        : []),
-    ]
     nodes.push({
       id: target,
       kind: 'integration',
       shape: 'card',
       column: COLUMN.integrations,
-      label: key,
+      label: contractName(key),
       icon: { glyph: 'integration' },
       tone: 'muted',
-      tallies,
+      tallies: [
+        { label: `called by ${by}`, value: by, tone: 'call' },
+        // said only where some go uncalled: its rows list them all
+        ...(uncalled > 0
+          ? [
+              {
+                label: `${operations.length - uncalled} of ${operations.length} operations called`,
+                value: operations.length - uncalled,
+                tone: 'call' as const,
+              },
+            ]
+          : []),
+      ],
       badges: [
-        ...(operations
+        providerBadge(providerOf(integration)),
+        ...(integration?.operations
           ? []
           : [
               {
@@ -1373,23 +1412,29 @@ export function projectBehavior(
             ]),
         ...(hubs.has(target) ? [hubBadge(by, functions.length, 'reach')] : []),
       ],
-      ...(operations
-        ? {
-            rows: operations.map((operation) => {
-              const replay = replayLabel(operation.replay)
-              return {
-                id: `${target}.operation.${operation.name}`,
-                label: operation.name,
-                ...(replay ? { detail: replay } : {}),
-                ...(operation.replay.includes('unsafe') ? { marks: ['unsafe'] } : {}),
+      rows: operations.map((operation) => {
+        const mark = RETRY_MARKS[retrySafetyOf(operation.replay)]
+        const title = retryTitle(operation.replay)
+        return {
+          id: `${target}.operation.${operation.name}`,
+          label: operation.name,
+          hint: called.includes(operation.name) ? title : `${title} No function calls it.`,
+          ...(mark
+            ? {
+                signs: [
+                  mark.glyph
+                    ? { shape: 'glyph' as const, glyph: mark.glyph, tone: mark.tone, title }
+                    : { shape: 'text' as const, text: mark.text, tone: mark.tone, title },
+                ],
               }
-            }),
-          }
-        : {}),
+            : {}),
+        }
+      }),
+      rowsAlways: true,
     })
   }
 
-  // Each other Domain called is one box in the outside column, the Methods called its rows.
+  // Each other Domain called is one box in the Integrations column, the Methods called its rows.
   const abroad = [...model.foreign.values()].sort(
     (left, right) =>
       left.owner.origin.localeCompare(right.owner.origin) || left.id.localeCompare(right.id),
@@ -1427,7 +1472,7 @@ export function projectBehavior(
   }
 
   // Every module is one box, its functions its rows; the box says how many. The triggers' box
-  // heads the outside column.
+  // heads the Integrations column.
   const groups: SceneGroup[] = [
     ...(triggered.length > 0
       ? [

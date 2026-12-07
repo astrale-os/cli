@@ -59,12 +59,13 @@ export function domainName(origin: string): string {
   return originShort(origin)
     .split(/[-_]+/)
     .filter(Boolean)
-    .map((word) =>
-      ACRONYMS.has(word.toLowerCase())
-        ? word.toUpperCase()
-        : word.charAt(0).toUpperCase() + word.slice(1),
-    )
+    .map((word) => acronym(word) ?? word.charAt(0).toUpperCase() + word.slice(1))
     .join(' ')
+}
+
+/** A word a name spells in capitals, in them: `AI` for `ai`; none for any other word. */
+export function acronym(word: string): string | undefined {
+  return ACRONYMS.has(word.toLowerCase()) ? word.toUpperCase() : undefined
 }
 
 /**

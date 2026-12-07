@@ -238,6 +238,10 @@ export type SceneGlyph =
   | 'scenario'
   | 'query'
   | 'measure'
+  /** an Integration operation another attempt applies once per key */
+  | 'keyed'
+  /** an Integration operation another attempt may repeat */
+  | 'repeats'
 
 /** An icon that marks nothing (`SceneIcon`): its place stays empty. */
 export const blankIcon = (icon: SceneIcon | undefined): boolean =>
@@ -605,10 +609,13 @@ export interface SceneFold {
   lens?: string
 }
 
-/** Names as a label lists them: the first `most` in order, any more counted. */
-export function listed(names: readonly string[], most = 3): string {
-  if (names.length <= most) return names.join(' · ')
-  return `${names.slice(0, most - 1).join(' · ')} +${names.length - most + 1}`
+/**
+ * Names as a label lists them: the first `most` in order, any more counted. Names that are
+ * themselves said in parts with ` · ` (an Integration call) are set apart by `between`.
+ */
+export function listed(names: readonly string[], most = 3, between = ' · '): string {
+  if (names.length <= most) return names.join(between)
+  return `${names.slice(0, most - 1).join(between)} +${names.length - most + 1}`
 }
 
 /** A toggle a lens offers; the canvas stores its value and hands it back to the projector. */

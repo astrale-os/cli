@@ -18,6 +18,7 @@ import type { CallableLink } from './behavior'
 
 import { GLYPHS } from '../canvas/glyphs'
 import { rulesOf } from '../rules/model'
+import { contractName, providerOf } from '../schema/integrations'
 import { StateChip } from '../state-chip'
 import { shownIn } from '../states'
 import { type Behavior, behaviorOf } from './behavior'
@@ -30,6 +31,7 @@ import {
   IntegrationBehaviorView,
   IntegrationFacts,
 } from './behavior-view'
+import { ProviderChip } from './integration-call'
 import { ClassGlyph } from './marks'
 import { LensSwitches, Page, Section, Title } from './parts'
 import { RulesView } from './rules-view'
@@ -186,7 +188,7 @@ function usersOf(behavior: Behavior | undefined): CallableLink[] {
 }
 
 interface Heading {
-  readonly kicker: string
+  readonly kicker: ReactNode
   readonly name: string
   readonly icon: ReactNode
   readonly description?: string
@@ -261,8 +263,14 @@ function headingOf(
       }
     case 'integration':
       return {
-        kicker: 'Integration',
-        name: target.integration.key,
+        // the contract it is, and what backs it, quieter: `Git repository`, `Integration · GitHub`
+        kicker: (
+          <span className="inline-flex items-center gap-1.5">
+            Integration
+            <ProviderChip provider={providerOf(target.integration)} />
+          </span>
+        ),
+        name: contractName(target.integration.key),
         icon: <Plug />,
         ...(target.integration.doc === undefined ? {} : { description: target.integration.doc }),
         ...(target.integration.file === undefined ? {} : { file: target.integration.file }),

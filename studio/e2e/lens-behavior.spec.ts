@@ -1,5 +1,8 @@
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+
 import {
   expect,
   FIXTURE_ID,
@@ -14,14 +17,32 @@ import {
 } from './test'
 
 /**
- * Behavior answers "what can happen": what it reaches outside the Domain, the functions that run,
- * and the graph they change, as three bands. At rest every Class a function changes carries
+ * Behavior answers "what can happen": the Integrations it calls, the functions that run, and the
+ * graph they change, as three bands. At rest every Class a function changes carries
  * its verb tallies, and one ribbon runs from each module to each thing its functions reach.
  * Selecting a function opens its module: its mutations, and what each changes, light up.
  *
  * The fixture declares the source this lens reads: `actions/invoice.ts` (two handlers),
  * `mutations/invoice.ts` (their effects) and `integrations/ledger.ts` (one operation).
+ *
+ * With `STUDIO_E2E_SHOTS` set to a folder, the Integration states are saved there, in the light
+ * and the dark.
  */
+
+const SHOTS = process.env.STUDIO_E2E_SHOTS
+const THEMES = ['light', 'dark'] as const
+
+/** The page as it stands, in the light and the dark. */
+async function shot(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return
+  mkdirSync(SHOTS, { recursive: true })
+  for (const theme of THEMES) {
+    await page.emulateMedia({ colorScheme: theme })
+    await page.waitForTimeout(150)
+    await page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) })
+  }
+  await page.emulateMedia({ colorScheme: 'light' })
+}
 
 /** One drawn line, by the mark it draws (`uses:…`, `call:…`, `change:…`). */
 const linkMark = (page: Page, mark: string) =>
@@ -49,7 +70,7 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
 
   const bands = sceneCanvas(page).locator('.scene-band')
   await expect(bands).toHaveCount(3)
-  await expect(bands.nth(0)).toHaveText(/outside the domain/i)
+  await expect(bands.nth(0)).toHaveText(/^integrations$/i)
   await expect(bands.nth(1)).toHaveText(/functions/i)
   await expect(bands.nth(2)).toHaveText(/^graph$/i)
 
@@ -71,7 +92,13 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
   await expect(
     sceneBox(page, 'class.Payment').locator('.scene-box-tally[title="created by 1"]'),
   ).toBeVisible()
-  await expect(sceneBox(page, 'integration.ledger')).toBeVisible()
+  // an Integration reads as its contract; no Provider is declared, and the card says so
+  const ledger = sceneBox(page, 'integration.ledger')
+  await expect(ledger.locator('.scene-box-title')).toHaveText('Ledger')
+  await expect(ledger.locator('[data-badge="provider unknown"]')).toHaveAttribute(
+    'data-outline',
+    'true',
+  )
   // the Classes nothing changes are counted, not drawn
   await expect(sceneBox(page, 'class.Team')).toHaveCount(0)
   await expect(page.getByTestId('scene-folded')).toContainText('Unchanged Classes')
@@ -84,12 +111,68 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
       expect.arrayContaining([
         'Billing → Invoice · updates 1 · links 1',
         'Billing → Payment · creates 1',
-        'Billing → ledger · may repeat 1',
+        'Billing → Ledger · may repeat 1',
         'Schema → Invoice · updates 1',
       ]),
     )
   const pairs = (await ribbonTitles(page)).map((title) => title.split(' · ')[0])
   expect(new Set(pairs).size).toBe(pairs.length)
+})
+
+/*
+ * An Integration reads as its contract, with the Provider its runtime declares beside it; its
+ * page lists its operations, each with what another attempt may do and the functions that call
+ * it, and keeps its id and paths for whoever asks. A call to it reads the same wherever it is
+ * listed.
+ *
+ * The fixture's runtime declares no Provider, so the server's reading of one is stood in for.
+ */
+test('an Integration reads as its contract and its declared Provider, and opens who calls it', async ({
+  page,
+}) => {
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      const ledger = bundle.overlay.integrations.find((each) => each.key === 'ledger')
+      if (ledger) ledger.provider = { id: 'acme-ledger', name: 'Acme Ledger' }
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  const card = sceneBox(page, 'integration.ledger')
+  await expect(card.locator('.scene-box-title')).toHaveText('Ledger')
+  const badge = card.locator('[data-badge="Acme Ledger"]')
+  await expect(badge).toBeVisible()
+  await expect(badge).not.toHaveAttribute('data-outline', 'true')
+  await expect(indexRow(page, 'integration.ledger')).toContainText('Acme Ledger')
+
+  await indexRow(page, 'integration.ledger').click()
+  const read = inspector(page)
+  await expect(read.getByRole('heading', { name: 'Ledger', exact: true })).toBeVisible()
+  await expect(read.locator('[data-title-kicker] [data-provider]')).toHaveText('Acme Ledger')
+  // no id and no path at first glance: they wait under Details
+  await expect(read).not.toContainText('studio-demo.ledger')
+  await expect(read).not.toContainText('integrations/ledger.ts')
+  await shot(page, 'integration')
+  await read.locator('[data-integration-details]').getByRole('button', { name: 'Details' }).click()
+  await expect(read).toContainText('studio-demo.ledger')
+  await expect(read).toContainText('acme-ledger')
+
+  const record = read.locator('[data-integration-operation="record"]')
+  await expect(record.locator('[data-retry="unsafe"]')).toBeVisible()
+  await record.locator('[data-inspector-link="function.Invoice.settle"]').click()
+  await expect(read.getByRole('heading', { name: 'Invoice.settle', exact: true })).toBeVisible()
+  await expect(read.locator('[data-inspector-reaches] [data-integration-call]')).toHaveAttribute(
+    'data-integration-call',
+    'Ledger · record · Acme Ledger',
+  )
+  await shot(page, 'integration-call')
 })
 
 test('selecting a function opens what it runs: its mutation and what that changes', async ({
@@ -149,7 +232,11 @@ test('selecting a function opens what it runs: its mutation and what that change
   await expect(opens).toHaveAttribute('aria-expanded', 'true')
   await expect(payment).toContainText('links an Invoice to a Payment')
   await expect(payment).toContainText('crm.invoice.settle')
-  await expect(inspector(page).locator('[data-inspector-reaches]')).toContainText('ledger')
+  // the call reads as the contract, the Provider quieter, the operation's retry mark last
+  const call = inspector(page).locator('[data-inspector-reaches] [data-integration-call]')
+  await expect(call).toHaveAttribute('data-integration-call', 'Ledger · record · provider unknown')
+  await expect(call.locator('[data-retry="unsafe"]')).toBeVisible()
+  await shot(page, 'integration-call-provider-unknown')
   await expect(inspector(page)).toContainText('actions/invoice.ts:6')
   // `Invoice.settle` says whose Method it is, its kicker what it runs as: neither is said again
   await expect(inspector(page).locator('[data-title-kicker]')).toHaveText(/^Method · Action$/i)
@@ -244,8 +331,8 @@ test('a call into another Domain is drawn at rest, and the Method called has a p
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
-  // the other Domain, among what is outside this one; its Method a row, listed under it
-  await expect(sceneCanvas(page).locator('.scene-band').first()).toHaveText('Outside the Domain')
+  // the other Domain, in the Integrations band; its Method a row, listed under it
+  await expect(sceneCanvas(page).locator('.scene-band').first()).toHaveText('Integrations')
   const row = sceneCanvas(page).locator(`.scene-box-row[data-select-id="${CALLED}"]`)
   await expect(row).toBeVisible()
   await expect(row).toContainText('whoami')
