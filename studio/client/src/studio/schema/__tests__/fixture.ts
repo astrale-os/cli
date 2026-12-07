@@ -62,7 +62,7 @@ export function bundle(
       views: {},
       policies: {},
       dependencies: [],
-      core: {},
+      core: { nodes: {}, edges: [] },
     },
     overlay: {
       handlerLinks: [],

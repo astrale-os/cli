@@ -231,6 +231,39 @@ export interface IrView {
   description?: string
 }
 
+/**
+ * A Node the Domain ships with its Schema (`core.node(Class, {...})`): a constant. It is installed
+ * with the Schema and exists on every instance that runs the Domain.
+ */
+export interface IrCoreNode {
+  /** its own coordinate: `{ origin, kind: 'core', name }`, `name` the slug it is declared under */
+  ref: IrSchemaRef
+  /** the Class it is a Node of: always one of the Domain's own */
+  class: IrClassRef
+  /** its values, by exact property key (`<origin>:class.<Class>.property.<name>`) */
+  properties: Record<string, unknown>
+}
+
+/** What a core Edge joins: a constant, a Definition of the Domain, one of its Methods, or the Domain. */
+export type IrCoreEndpoint =
+  | IrSchemaRef
+  | { kind: 'method'; owner: IrClassRef; name: string }
+  | { kind: 'domain' }
+
+/** An Edge the Domain ships with its Schema (`core.edge(source, Class, target, {...})`). */
+export interface IrCoreEdge {
+  class: IrClassRef
+  source: IrCoreEndpoint
+  target: IrCoreEndpoint
+  properties: Record<string, unknown>
+}
+
+/** What the Domain ships with its Schema: its constants, by slug, and the Edges between them. */
+export interface IrCore {
+  nodes: Record<string, IrCoreNode>
+  edges: IrCoreEdge[]
+}
+
 export interface SchemaIR {
   format: 'astrale.dsl'
   version: 'v1'
@@ -242,7 +275,7 @@ export interface SchemaIR {
   views: Record<string, IrView>
   policies: Record<string, unknown>
   dependencies: Array<{ origin: string; revision: string }>
-  core: unknown
+  core: IrCore
 }
 
 export interface HandlerLink {

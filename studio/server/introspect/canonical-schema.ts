@@ -8,6 +8,10 @@ import type {
   IrCallableAuth,
   IrCallableOutput,
   IrClass,
+  IrCore,
+  IrCoreEdge,
+  IrCoreEndpoint,
+  IrCoreNode,
   IrEndpoint,
   IrFunction,
   IrImportDescriptor,
@@ -163,8 +167,46 @@ function projectSchema(root: CanonicalDomainSchemaV1, imports?: ImportProjection
       origin,
       revision,
     })),
-    core: jsonCopy(root.core),
+    core: projectCore(root.core),
   }
+}
+
+/**
+ * What the Domain ships with its Schema, as Studio reads it: each constant whose coordinates are
+ * well formed, and each Edge whose Class and ends are. A preview's partial edit drops what it
+ * cannot read rather than failing the whole Schema.
+ */
+export function projectCore(value: unknown): IrCore {
+  const core = asRecord(value)
+  const nodes: Record<string, IrCoreNode> = {}
+  for (const [slug, raw] of entriesOf(core?.nodes)) {
+    const node = asRecord(raw)
+    const ref = definitionRefOf(node?.ref)
+    const owner = classRef(node?.class)
+    if (!node || ref?.kind !== 'core' || owner === null) continue
+    nodes[slug] = { ref, class: owner, properties: recordCopy(node.properties) }
+  }
+  const edges = arrayOf(core?.edges).flatMap((raw): IrCoreEdge[] => {
+    const edge = asRecord(raw)
+    const owner = classRef(edge?.class)
+    const source = coreEndpoint(edge?.source)
+    const target = coreEndpoint(edge?.target)
+    if (!edge || owner === null || source === null || target === null) return []
+    return [{ class: owner, source, target, properties: recordCopy(edge.properties) }]
+  })
+  return { nodes, edges }
+}
+
+function coreEndpoint(value: unknown): IrCoreEndpoint | null {
+  const endpoint = asRecord(value)
+  if (endpoint?.kind === 'domain') return { kind: 'domain' }
+  if (endpoint?.kind === 'method') {
+    const owner = classRef(endpoint.owner)
+    return owner && typeof endpoint.name === 'string'
+      ? { kind: 'method', owner, name: endpoint.name }
+      : null
+  }
+  return definitionRefOf(endpoint)
 }
 
 function projectImports(

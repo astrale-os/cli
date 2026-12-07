@@ -6,6 +6,7 @@ import {
   CircleDashed,
   ClipboardCheck,
   Clock,
+  Diamond,
   Eye,
   File,
   Fingerprint,
@@ -52,6 +53,7 @@ export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   keyed: KeyRound,
   repeats: Repeat2,
   file: File,
+  constant: Diamond,
 }
 
 /**

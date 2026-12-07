@@ -19,6 +19,7 @@ import type { IrTrigger } from '../../shared/contracts/schema'
 import {
   extractCanonicalSchemaFromSdk,
   findCanonicalDomainSchemaExport,
+  projectCore,
   isCanonicalDomainSchemaV1,
   type CanonicalDomainSchemaV1,
 } from './canonical-schema'
@@ -156,6 +157,50 @@ describe('canonical Schema projection', () => {
     expect(extraction.ir.dependencies).toEqual([
       { origin: dependency.origin, revision: sdk.schema.revision(dependency) },
     ])
+    const primaryRef = { origin: schema.origin, kind: 'core', name: 'primary' } as const
+    expect(extraction.ir.core).toEqual({
+      nodes: {
+        primary: {
+          ref: primaryRef,
+          class: documentRef,
+          properties: {
+            'docs.example.dev:class.Document.property.slug': 'primary',
+            'shared.example.dev:class.Named.property.title': 'Primary',
+          },
+        },
+      },
+      edges: [
+        {
+          class: { origin: schema.origin, kind: 'class', name: 'links' },
+          source: primaryRef,
+          target: primaryRef,
+          properties: {},
+        },
+      ],
+    })
+  })
+
+  test('a core it cannot read in part keeps the rest', () => {
+    const constant = {
+      ref: { origin: 'docs.example.dev', kind: 'core' as const, name: 'primary' },
+      class: documentRef,
+      properties: { slug: 'primary' },
+    }
+    expect(
+      projectCore({
+        nodes: { primary: constant, broken: { ref: documentRef, class: documentRef } },
+        edges: [
+          { class: documentRef, source: { kind: 'domain' }, target: constant.ref },
+          { class: documentRef, source: { kind: 'elsewhere' }, target: constant.ref },
+        ],
+      }),
+    ).toEqual({
+      nodes: { primary: constant },
+      edges: [
+        { class: documentRef, source: { kind: 'domain' }, target: constant.ref, properties: {} },
+      ],
+    })
+    expect(projectCore(undefined)).toEqual({ nodes: {}, edges: [] })
   })
 
   test('a callable says it is durable, and carries the triggers its contract declares', () => {

@@ -12,7 +12,6 @@
 
 import type { Data, FactId, Rule } from '@astrale-os/visual'
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
-import type { FileRef } from '@shared/schema/file-value'
 
 import { Reading } from '@astrale-os/visual/react'
 import { ArrowUpRight, Lightbulb, ShieldCheck } from 'lucide-react'
@@ -30,7 +29,7 @@ import type { DataTab } from './tabs'
 
 import { TONE_TEXT } from '../canvas/tones'
 import { FileValue } from '../file-value'
-import { ClassGlyph } from '../inspector/marks'
+import { ClassGlyph, ConstantGlyph } from '../inspector/marks'
 import {
   CallableName,
   ClassName,
@@ -38,6 +37,7 @@ import {
   Empty,
   Fact,
   Fold,
+  Link,
   Meta,
   openTarget,
   Page,
@@ -76,6 +76,7 @@ import {
 import { PinButton } from './pin'
 import { pairCase, pairVerdicts } from './policy-pairs'
 import { isGathered, isStandIn, regionOfStandIn } from './project'
+import { type FileLine, PropertyTable } from './property-table'
 import { DatasetRule } from './rule-scope'
 import { PathList, VerdictBy } from './verdict-parts'
 import { verdictView } from './verdict-view'
@@ -127,8 +128,6 @@ export interface DataPanelProps {
   onIdentity: (identity: string) => void
 }
 
-/** How many characters of a property's value the table shows; the whole value is its title. */
-const VALUE_SHOWN = 160
 /** How many rows a table shows before the rest fold behind a count. */
 const TABLE_ROWS = 50
 
@@ -195,88 +194,11 @@ function Pick({
 const pickIdOf = (model: DatasetModel, path: string) =>
   model.outside.has(path) ? outsideId(path) : nodeId(path)
 
-/** Properties as a small table: the name, then the value; a nested value's parts indented under it. */
-/**
- * A drawing a property holds (`<svg …>`), as an image address: an SVG shown as an image runs no
- * script, so it is encoded, never sanitized.
- */
-function drawingOf(value: string): string | undefined {
-  if (!/^\s*<svg[\s>]/iu.test(value)) return undefined
-  const source = value.trim()
-  const rooted = /^<svg\b[^>]*\bxmlns\s*=/iu.test(source)
-    ? source
-    : source.replace(/^<svg\b/iu, '<svg xmlns="http://www.w3.org/2000/svg"')
-  return `data:image/svg+xml;utf8,${encodeURIComponent(rooted)}`
-}
-
 /** A Node's value in its Class's table: a file as a file, anything else as written. */
 function ColumnValue({ line }: { line: PropertyLine | undefined }) {
   if (line === undefined) return '—'
   if (line.file) return <FileValue file={line.file} className="font-sans" />
   return line.value
-}
-
-/** A value that is a file. */
-export type FileLine = PropertyLine & { readonly file: FileRef }
-
-function FileCell({
-  line,
-  file,
-  saveFile,
-}: {
-  line: PropertyLine
-  file: FileRef
-  saveFile: ((line: FileLine) => Promise<void>) | undefined
-}) {
-  return (
-    <FileValue file={file} {...(saveFile ? { download: () => saveFile({ ...line, file }) } : {})} />
-  )
-}
-
-function PropertyTable({
-  lines,
-  saveFile,
-}: {
-  lines: readonly PropertyLine[]
-  saveFile?: (line: FileLine) => Promise<void>
-}) {
-  if (lines.length === 0) return <Empty>No property is set.</Empty>
-  return (
-    <table data-data-properties="" className="w-full table-fixed border-collapse text-body">
-      <tbody>
-        {lines.map((line) => (
-          <tr key={line.key} className="border-b border-border/60 last:border-0 align-top">
-            <th
-              scope="row"
-              title={line.key}
-              className="w-[38%] truncate py-1.5 pr-3 text-left font-normal text-muted-foreground"
-              style={{ paddingLeft: `${line.depth * 0.75}rem` }}
-            >
-              {line.label}
-            </th>
-            {line.file ? (
-              <td className="py-1.5">
-                <FileCell line={line} file={line.file} saveFile={saveFile} />
-              </td>
-            ) : drawingOf(line.value) ? (
-              <td className="py-1.5">
-                <img src={drawingOf(line.value)} alt="" className="h-6 w-6 object-contain" />
-              </td>
-            ) : (
-              <td
-                title={line.value.length > VALUE_SHOWN ? line.value : undefined}
-                className="break-words py-1.5 font-mono text-label text-foreground/90"
-              >
-                {line.value.length > VALUE_SHOWN
-                  ? `${line.value.slice(0, VALUE_SHOWN)}…`
-                  : line.value}
-              </td>
-            )}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
 }
 
 /**
@@ -668,12 +590,27 @@ function NodePage(props: DataPanelProps & { node: DataNode }) {
               <span className="text-muted-foreground"> · an identity</span>
             )}
           </Fact>
-          {!props.pathless && (
+          {!props.pathless && !node.constant && (
             <Fact label="Path">
               <span className="[overflow-wrap:anywhere] font-mono text-label">{node.path}</span>
             </Fact>
           )}
           {node.variables.length > 0 && <Fact label="Named">{node.variables.join(', ')}</Fact>}
+          {node.constant && (
+            <Fact label="Constant">
+              <span className="whitespace-nowrap" data-data-constant={node.constant.slug}>
+                <ConstantGlyph className="mr-[0.3em] inline-block align-[-0.15em]" />
+                <Link target={node.constant.id} domainId={domainId}>
+                  {node.constant.slug}
+                </Link>
+              </span>
+              <span className="text-muted-foreground">
+                {' '}
+                · comes with{' '}
+                {node.constant.id === undefined ? originShort(node.constant.origin) : 'the Domain'}
+              </span>
+            </Fact>
+          )}
         </div>
       </Title>
       {tab === 'scenarios' && props.steps}

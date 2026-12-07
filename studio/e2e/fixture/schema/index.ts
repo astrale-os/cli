@@ -21,7 +21,19 @@ import {
   reconcileInvoice,
   syncPayments,
 } from './functions/index.js'
-import { BelongsToTeam, Company, Person, platformTeam, Team, WorksAt } from './people/index.js'
+import {
+  BelongsToTeam,
+  Company,
+  house,
+  opsBot,
+  opsBotAtHouse,
+  opsBotInPlatform,
+  Person,
+  platformTeam,
+  supportTeam,
+  Team,
+  WorksAt,
+} from './people/index.js'
 import {
   mayReadOpportunity,
   Opportunity,
@@ -31,6 +43,8 @@ import {
   Quote,
   QuoteLine,
   QuoteOf,
+  apiPlan,
+  seatPlan,
 } from './sales/index.js'
 import { Document, Party } from './shared/index.js'
 import {
@@ -85,7 +99,17 @@ export const StudioE2ESchema = defineSchema('crm.studio-demo.astrale.ai', {
     }),
   },
   policies: { mayManageInvoice, mayReadOpportunity, mayReadSubscription, mayReadTicket },
-  core: { nodes: { platform: platformTeam }, edges: [] },
+  core: {
+    nodes: {
+      platform: platformTeam,
+      support: supportTeam,
+      'ops-bot': opsBot,
+      house,
+      'crm-seat': seatPlan,
+      'api-access': apiPlan,
+    },
+    edges: [opsBotInPlatform, opsBotAtHouse],
+  },
 })
 
 export type StudioE2ESchema = typeof StudioE2ESchema

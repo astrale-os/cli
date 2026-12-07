@@ -13,8 +13,10 @@ import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
 import { TONE_TEXT } from '../canvas/tones'
+import { ConstantGlyph } from '../inspector/marks'
 import { Disclosure, Empty, Joined, Link, Meta, Section } from '../inspector/parts'
 import { extendersWords } from '../inspector/words'
+import { constantOfPath } from '../schema/constant-ids'
 import { Staged } from '../stage/staged'
 import { RuleStage } from '../stage/walk-stage'
 import { StateChip } from '../state-chip'
@@ -144,10 +146,22 @@ export function RuleNames({ rule, domainId }: { rule: Rule; domainId: string }) 
             {classOfTarget(name.target).name}
           </Link>
         )
-      case 'node':
+      case 'node': {
+        // a constant of the Domain opens; another Domain's is said
+        const constant = constantOfPath(name.path, origin ?? '')?.id
         return (
           <span key={name.path} title={name.path}>
-            the <span className="font-medium">{name.name}</span>
+            the{' '}
+            {constant === undefined ? (
+              <span className="font-medium">{name.name}</span>
+            ) : (
+              <span className="whitespace-nowrap">
+                <ConstantGlyph className="mr-[0.3em] inline-block align-[-0.15em]" />
+                <Link target={constant} domainId={domainId}>
+                  {name.name}
+                </Link>
+              </span>
+            )}
             {name.classes.length > 0 && (
               <>
                 {' '}
@@ -167,6 +181,7 @@ export function RuleNames({ rule, domainId }: { rule: Rule; domainId: string }) 
             </span>
           </span>
         )
+      }
     }
   }
   return (

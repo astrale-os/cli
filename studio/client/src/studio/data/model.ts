@@ -19,6 +19,7 @@ import { parseClassRefKey } from '@shared/schema/identity'
 import { fileWords } from '@/lib/file-words'
 
 import { originShort } from '../lenses/structure'
+import { constantOfPath } from '../schema/constant-ids'
 import { resolveClass } from '../schema/inheritance'
 import { moduleHues, moduleOfMember } from '../schema/modules'
 import { valueSchema, valueStanding } from '../schema/property-order'
@@ -68,6 +69,11 @@ export interface DataNode {
   readonly properties: readonly PropertyLine[]
   /** the dataset's variables that name it */
   readonly variables: readonly string[]
+  /**
+   * The constant it is: a Node its Domain ships with its Schema, as the dataset's references name
+   * it (`<origin>:core.<slug>`); its selection id when it is the Domain's own.
+   */
+  readonly constant?: { readonly origin: string; readonly slug: string; readonly id?: string }
 }
 
 export interface DataEdge {
@@ -272,6 +278,13 @@ function build(dataset: StudioDataset, bundle: StudioSchemaBundle | undefined): 
   ))
     for (const path of paths) variablesOf.set(path, [...(variablesOf.get(path) ?? []), name])
 
+  // the Nodes the dataset names as constants its Domain, or one it depends on, ships
+  const constants = new Map<string, NonNullable<DataNode['constant']>>()
+  for (const [path, node] of Object.entries(dataset.references)) {
+    const constant = constantOfPath(path, origin)
+    if (constant) constants.set(node, constant)
+  }
+
   const readings = new Map<string, ValueReading>()
   /** How the Schema reads each value of a Class; nothing when the Schema is not read. */
   const readingOf = (ref: { key: string; name: string; origin: string }): ValueReading => {
@@ -322,6 +335,7 @@ function build(dataset: StudioDataset, bundle: StudioSchemaBundle | undefined): 
       label: displayName(node),
       properties: propertyLines(node.data, readingOf(ref)),
       variables: variablesOf.get(node.path) ?? [],
+      ...(constants.has(node.path) ? { constant: constants.get(node.path)! } : {}),
     }
     if (!nodes.has(node.path)) {
       nodes.set(node.path, model)

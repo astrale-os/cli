@@ -22,7 +22,7 @@ const schema = (functions: SchemaIR['functions']): SchemaIR => ({
   views: {},
   policies: {},
   dependencies: [],
-  core: {},
+  core: { nodes: {}, edges: [] },
 })
 
 const withClass = (member: IrClass): SchemaIR => ({
@@ -103,7 +103,16 @@ describe('canonical standalone Function diffs', () => {
       },
       policies: { canRead: { anyOf: [{ name: 'owner' }] } },
       dependencies: [{ origin: 'kernel.astrale.ai', revision: 'sha256:two' }],
-      core: { nodes: { root: {} }, edges: [] },
+      core: {
+        nodes: {
+          root: {
+            ref: { origin: 'kernel.astrale.ai', kind: 'core', name: 'root' },
+            class: { origin: 'kernel.astrale.ai', kind: 'class', name: 'Root' },
+            properties: {},
+          },
+        },
+        edges: [],
+      },
     }
 
     expect(diffSchemas(before, after).map((change) => change.kind)).toEqual([

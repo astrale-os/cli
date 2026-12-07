@@ -4,6 +4,7 @@ const PREFIXES: readonly { prefix: string; kind: AnchorKind }[] = [
   { prefix: 'class.', kind: 'schema' },
   { prefix: 'edge.', kind: 'schema' },
   { prefix: 'function.', kind: 'schema' },
+  { prefix: 'constant.', kind: 'schema' },
   { prefix: 'domain.', kind: 'section' },
   { prefix: 'module.', kind: 'section' },
   { prefix: 'view.', kind: 'section' },

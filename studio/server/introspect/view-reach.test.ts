@@ -75,7 +75,7 @@ const billing: SchemaIR = {
   views: {},
   policies: {},
   dependencies: [],
-  core: {},
+  core: { nodes: {}, edges: [] },
 }
 
 /** The overlay's reading of the Domain's own Query, as the Bundle carries it. */

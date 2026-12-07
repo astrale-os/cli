@@ -46,7 +46,7 @@ function entry(mutate: (bundle: Record<string, any>) => void = () => {}): Record
     views: {},
     policies: {},
     dependencies: [],
-    core: {},
+    core: { nodes: {}, edges: [] },
   }
   const bundle: Record<string, any> = {
     domainId: 'notes',

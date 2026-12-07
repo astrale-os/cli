@@ -37,10 +37,12 @@ import type { JudgedStep } from './scenarios'
 import type { DataTab } from './tabs'
 
 import { withArticle } from '../inspector/words'
+import { originShort } from '../lenses/structure'
 import { COLLAPSE_ABOVE } from '../scene/arrange'
 import { OUTCOME_MARKS } from './marks'
 import {
   type DataClass,
+  type DataNode,
   type DatasetModel,
   classLabel,
   indexOfEdgeId,
@@ -219,6 +221,18 @@ const NODE_IDENTITY: SceneEmblem = {
   title: 'An identity: a Node of a Class that is or extends Kernel Identity.',
 }
 
+/** A Node a Domain ships with its Schema: one of its constants, installed with it. */
+function constantBadge(constant: NonNullable<DataNode['constant']>): SceneBadge {
+  const own = constant.id !== undefined
+  return {
+    label: own ? 'comes with the Domain' : `comes with ${originShort(constant.origin)}`,
+    tone: 'core',
+    title: own
+      ? 'A constant: the Domain ships this Node with its Schema.'
+      : `A constant of ${constant.origin}: its Domain ships this Node with its Schema.`,
+  }
+}
+
 const READ_BADGE: Record<Outcome, SceneBadge> = {
   allowed: {
     label: 'can read',
@@ -339,13 +353,15 @@ export function projectData(model: DatasetModel, input: DataSceneInput): DataSce
             near: true,
             title: `The dataset’s variable ${name} names this Node.`,
           })
+      if (node.constant) badges.push(constantBadge(node.constant))
       const scene: SceneNode = {
         id: node.id,
         kind: 'node',
         shape: 'card',
         // without a name, a pathless Node is called by its Class: its id says nothing to a reader
         label: input.pathless && node.label === path ? cls.name : node.label,
-        ...(node.label === path || input.pathless ? {} : { sublabel: path }),
+        // a constant's path is the dataset's own (`reference-1`): it says nothing to a reader
+        ...(node.label === path || input.pathless || node.constant ? {} : { sublabel: path }),
         group: cls.target,
         icon: cls.icon ? { svg: cls.icon } : { glyph: 'class' },
         // an identity wears its emblem whatever its Class is drawn as

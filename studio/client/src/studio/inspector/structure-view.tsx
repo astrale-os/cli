@@ -11,6 +11,7 @@ import { AnchorButton } from '@/components/anchor'
 import { cn } from '@/lib/utils'
 
 import type { Lifetime } from '../lenses/lifetimes'
+import type { Constant } from '../schema/constants'
 
 import { TONE_COLOR } from '../canvas/tones'
 import { DomainIcon } from '../domain-icon'
@@ -18,9 +19,10 @@ import { StateChip } from '../state-chip'
 import { StateDiagram } from '../state-diagram/state-diagram'
 import { NOT_SHOWN } from '../states'
 import './lineage.css'
-import { ClassGlyph, CountMark, LifetimeMark } from './marks'
+import { ClassGlyph, ConstantGlyph, CountMark, LifetimeMark } from './marks'
 import {
   ClassChip,
+  ConstantChip,
   ClassName,
   Empty,
   Fold,
@@ -51,11 +53,14 @@ import {
 export function StructureView({
   structure,
   holds,
+  constants = [],
   domainId,
 }: {
   structure: Structure
   /** its constraints beyond its ends and marks, in the reader's words */
   holds: readonly string[]
+  /** the Nodes of it the Domain ships with its Schema */
+  constants?: readonly Constant[]
   domainId: string
 }) {
   return (
@@ -76,7 +81,54 @@ export function StructureView({
         </Section>
       )}
       {structure.kind === 'class' && <WhenDeleted structure={structure} domainId={domainId} />}
+      {constants.length > 0 && <Constants constants={constants} domainId={domainId} />}
     </>
+  )
+}
+
+/**
+ * The Class's constants: the Nodes of it the Domain ships with its Schema. One line at rest, its
+ * count; it opens them as chips, each opening its constant.
+ */
+function Constants({ constants, domainId }: { constants: readonly Constant[]; domainId: string }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <section data-inspector-constants="">
+      <h3 className="section-label">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          title="Nodes the Domain ships with its Schema"
+          onClick={() => setOpen((value) => !value)}
+          className="-mx-1.5 flex min-h-7 w-[calc(100%+0.75rem)] items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          <ConstantGlyph className="size-3.5" />
+          Constants
+          <span className="font-normal tabular-nums">{constants.length}</span>
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform',
+              open && 'rotate-90',
+            )}
+          />
+        </button>
+      </h3>
+      {open && (
+        <div id={id} className="flex flex-wrap gap-1.5 pt-1.5">
+          {constants.map((constant) => (
+            <ConstantChip
+              key={constant.id}
+              id={constant.id}
+              label={constant.label}
+              domainId={domainId}
+            />
+          ))}
+        </div>
+      )}
+    </section>
   )
 }
 

@@ -19,6 +19,8 @@ import { handlerLinkFor } from '@/lib/callable'
 import { viewAnchor } from '@/lib/views'
 
 import { parsePageId } from '../lenses/pages'
+import { slugOfConstantId } from '../schema/constant-ids'
+import { type Constant, constantsOf } from '../schema/constants'
 import { definitionOfTarget, foreignCallableOf, isDefinitionTarget } from '../schema/definitions'
 import { resolveClass } from '../schema/inheritance'
 import { integrationOfTarget, isIntegrationTarget } from '../schema/integrations'
@@ -67,6 +69,8 @@ export type InspectorTarget =
   | { readonly kind: 'view'; readonly id: string; readonly slug: string }
   /** a page of a View: `page.<view>:<path>`; whether the View has it is the page's to say */
   | { readonly kind: 'page'; readonly id: string; readonly slug: string; readonly page: string }
+  /** a Node the Domain ships with its Schema: `constant.<slug>` */
+  | { readonly kind: 'constant'; readonly id: string; readonly constant: Constant }
   /** a selection the bundle names nothing for */
   | { readonly kind: 'missing'; readonly id: string }
 
@@ -167,6 +171,10 @@ export function targetOf(bundle: StudioSchemaBundle, id: string): InspectorTarge
     return trigger === undefined
       ? { kind: 'missing', id }
       : { kind: 'trigger', id, key: triggered.key, trigger }
+  }
+  if (slugOfConstantId(id) !== undefined) {
+    const constant = constantsOf(bundle).byId.get(id)
+    return constant === undefined ? { kind: 'missing', id } : { kind: 'constant', id, constant }
   }
   if (id.startsWith(VIEW_ANCHOR)) return { kind: 'view', id, slug: id.slice(VIEW_ANCHOR.length) }
   const page = parsePageId(id)
