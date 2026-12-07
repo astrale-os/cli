@@ -55,9 +55,15 @@ import {
   Preconditions,
   UNLINKS_WORDS,
 } from './effects'
-import { IntegrationCallLine, RetrySign } from './integration-call'
+import {
+  IntegrationCallLine,
+  OPERATION_GLYPH,
+  PROVIDER_GLYPH,
+  RetryBadge,
+} from './integration-call'
 import { AuthorityMark, DeletionMark, KernelGlyph } from './marks'
 import {
+  CallableChip,
   CallableName,
   ClassChip,
   ClassName,
@@ -78,7 +84,7 @@ import {
   ValueLine,
 } from './parts'
 import { TriggerName } from './trigger-view'
-import { opening, withArticle } from './words'
+import { leadSentence, opening, withArticle } from './words'
 
 const plural = (count: number, one: string, other = `${one}s`) =>
   `${count} ${count === 1 ? one : other}`
@@ -1346,20 +1352,208 @@ export function DefinitionBehaviorView({
 
 // ── an Integration ──
 
+/** An Integration's code, under its title on every lens, as a function's handler is. */
+export function IntegrationFacts({ behavior }: { behavior: IntegrationBehavior }) {
+  const code = useCodeOpener() !== undefined && behavior.source !== undefined
+  if (!code || behavior.source === undefined) return null
+  return (
+    <div className="-mt-3 space-y-1.5" data-integration-facts="">
+      <Fact label="Code">
+        <CodeButton place={{ ...behavior.source, title: behavior.contract }} />
+      </Fact>
+    </div>
+  )
+}
+
+/**
+ * An Integration at a glance: its operations as rows, each with what another attempt may do and
+ * the functions that call it as chips; the Provider that serves it, by name and what it is; then,
+ * folded, what names it in code — its key, its id, its binding, the files that declare it and its
+ * Provider: read on intent, never at first glance.
+ */
+export function IntegrationBehaviorView({
+  behavior,
+  domainId,
+}: {
+  behavior: IntegrationBehavior
+  domainId: string
+}) {
+  const callers = new Set(
+    behavior.operations.flatMap((operation) => operation.users.map((user) => user.key)),
+  ).size
+  return (
+    <>
+      <Section
+        label="Operations"
+        kind="integrations"
+        count={behavior.operations.length || undefined}
+        {...(callers === 0 ? {} : { hint: plural(callers, 'caller') })}
+        data-integration-operations=""
+      >
+        {behavior.operations.length === 0 ? (
+          <Empty>None found</Empty>
+        ) : (
+          <Fold
+            items={behavior.operations}
+            limit={6}
+            rows
+            render={(operation) => (
+              <Operation key={operation.name} operation={operation} domainId={domainId} />
+            )}
+          />
+        )}
+        {!behavior.declared && behavior.operations.length > 0 && <StateChip state={ONLY_IN_USE} />}
+      </Section>
+      <ProviderBlock behavior={behavior} />
+      {behavior.untold.length > 0 && (
+        <Section label="Can’t tell" kind="untold" count={behavior.untold.length}>
+          <Meta>These may use it too.</Meta>
+          <CallerChips items={behavior.untold} domainId={domainId} />
+        </Section>
+      )}
+      <IntegrationDetails behavior={behavior} />
+    </>
+  )
+}
+
+/** One operation: its glyph and name, what another attempt may do at the edge, its callers under. */
+function Operation({
+  operation,
+  domainId,
+}: {
+  operation: IntegrationBehavior['operations'][number]
+  domainId: string
+}) {
+  return (
+    <div data-integration-operation={operation.name} className="space-y-2 py-2.5 first:pt-0">
+      <div className="flex min-w-0 items-center gap-2">
+        <OPERATION_GLYPH
+          aria-hidden
+          className="size-3.5 shrink-0"
+          style={{ color: TONE_COLOR.call }}
+        />
+        <span className="min-w-0 truncate text-name font-semibold leading-5">{operation.name}</span>
+        <span className="ml-auto flex shrink-0 items-center">
+          <RetryBadge retry={operation.retry} title={operation.meaning} />
+        </span>
+      </div>
+      <div className="pl-[22px]">
+        {operation.users.length === 0 ? (
+          <Meta>No function calls it</Meta>
+        ) : (
+          <CallerChips items={operation.users} domainId={domainId} />
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Functions as chips that wrap, each opening its own page; past `limit` the rest fold. */
+function CallerChips({
+  items,
+  domainId,
+  limit = 6,
+}: {
+  items: readonly CallableLink[]
+  domainId: string
+  limit?: number
+}) {
+  const [open, setOpen] = useState(false)
+  // a fold that would hide a single name hides nothing worth a click
+  const shown = open || items.length <= limit + 1 ? items : items.slice(0, limit)
+  return (
+    <div data-integration-callers="" className="flex flex-wrap items-center gap-1.5">
+      {shown.map((each) => (
+        <CallableChip
+          key={each.key}
+          target={each.target}
+          name={each.foreign?.name ?? each.key}
+          glyph={each.kind ?? 'function'}
+          domainId={domainId}
+          {...(each.foreign === undefined ? {} : { domain: each.foreign.domain })}
+        />
+      ))}
+      {shown.length < items.length && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded-md px-1.5 text-label font-medium leading-[22px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          +{items.length - shown.length} more
+        </button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The Provider that serves an Integration, as a block: its mark, its name, and what it is in the
+ * first sentence of its doc; or that it is not known, and why. Its code a click away.
+ */
+function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
+  const { provider, providerSource } = behavior
+  const code = useCodeOpener() !== undefined && providerSource?.file !== undefined
+  const doc = providerSource?.doc
+  return (
+    <Section
+      label="Provider"
+      kind={{ glyph: PROVIDER_GLYPH, tone: 'muted' }}
+      data-integration-provider={provider.known ? provider.name : ''}
+    >
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className={cn(
+            'grid size-9 shrink-0 place-items-center rounded-[10px] border',
+            provider.known
+              ? 'border-border/70 bg-muted/50 text-foreground/80'
+              : 'border-dashed border-muted-foreground/50 text-muted-foreground',
+          )}
+        >
+          <PROVIDER_GLYPH className="size-[18px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p
+            className={cn(
+              'truncate text-name font-semibold leading-5',
+              !provider.known && 'text-muted-foreground',
+            )}
+          >
+            {provider.known ? provider.name : opening(provider.name)}
+          </p>
+          {(provider.known ? doc : provider.title) !== undefined && (
+            <p
+              title={provider.known ? doc : undefined}
+              className="line-clamp-2 text-label leading-relaxed text-muted-foreground"
+            >
+              {provider.known ? leadSentence(doc!) : provider.title}
+            </p>
+          )}
+        </div>
+        {code && providerSource?.file !== undefined && (
+          <CodeButton
+            small
+            label="See the Provider’s code"
+            place={{
+              file: providerSource.file,
+              ...(providerSource.line === undefined ? {} : { line: providerSource.line }),
+              title: provider.name,
+            }}
+          />
+        )}
+      </div>
+    </Section>
+  )
+}
+
 /**
  * What names an Integration in code — its key, its id, the binding it is declared as, where, and
  * its Provider's id and declaration — folded: read on intent, never at first glance.
  */
-export function IntegrationFacts({ behavior }: { behavior: IntegrationBehavior }) {
+function IntegrationDetails({ behavior }: { behavior: IntegrationBehavior }) {
   const provider = behavior.providerSource
-  const code = useCodeOpener() !== undefined && behavior.source !== undefined
   return (
-    <div className="-mt-3 space-y-1.5" data-integration-details="">
-      {code && behavior.source !== undefined && (
-        <Fact label="Code">
-          <CodeButton place={{ ...behavior.source, title: behavior.key }} />
-        </Fact>
-      )}
+    <div data-integration-details="">
       <Disclosure label="Details">
         <div className="space-y-1.5">
           <Fact label="Key">
@@ -1397,58 +1591,5 @@ export function IntegrationFacts({ behavior }: { behavior: IntegrationBehavior }
         </div>
       </Disclosure>
     </div>
-  )
-}
-
-export function IntegrationBehaviorView({
-  behavior,
-  domainId,
-}: {
-  behavior: IntegrationBehavior
-  domainId: string
-}) {
-  return (
-    <>
-      <Section
-        label="Operations"
-        kind="integrations"
-        count={behavior.operations.length || undefined}
-      >
-        {behavior.operations.length === 0 ? (
-          <Empty>None found</Empty>
-        ) : (
-          <div className="divide-y divide-border/60">
-            {behavior.operations.map((operation) => (
-              <div
-                key={operation.name}
-                data-integration-operation={operation.name}
-                className="space-y-0.5 py-2 first:pt-0"
-              >
-                <p className="text-body font-semibold leading-relaxed">
-                  {operation.name}
-                  <RetrySign retry={operation.retry} title={operation.meaning} />
-                </p>
-                <Meta>
-                  {operation.users.length === 0 ? (
-                    'No function calls it'
-                  ) : (
-                    <>
-                      Called by <Callables items={operation.users} domainId={domainId} />
-                    </>
-                  )}
-                </Meta>
-              </div>
-            ))}
-          </div>
-        )}
-        {!behavior.declared && behavior.operations.length > 0 && <StateChip state={ONLY_IN_USE} />}
-      </Section>
-      {behavior.untold.length > 0 && (
-        <Section label="Can’t tell" kind="untold" count={behavior.untold.length}>
-          <Meta>These may use it too.</Meta>
-          <CallableList items={behavior.untold} domainId={domainId} />
-        </Section>
-      )}
-    </>
   )
 }

@@ -145,6 +145,14 @@ export const RETRY_MARKS: Record<RetrySafety, RetryMark | undefined> = {
   unknown: { text: '?', tone: 'muted' },
 }
 
+/** What another attempt may do, in a word or two beside its mark: none for a safe one. */
+export const RETRY_WORDS: Record<RetrySafety, string | undefined> = {
+  safe: undefined,
+  keyed: 'once per key',
+  unsafe: 'may repeat',
+  unknown: 'can’t tell',
+}
+
 const ATTEMPT: Record<IntegrationReplay, string> = {
   safe: 'does nothing more',
   keyed: 'takes effect once per key',

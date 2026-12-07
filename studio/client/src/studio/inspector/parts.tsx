@@ -51,6 +51,7 @@ import {
   ToneDots,
   ValueMark,
 } from './marks'
+import { leadSentence } from './words'
 
 /**
  * Opens a selection: the Studio selects it, the canvas brings it into view. A Method named as a
@@ -298,6 +299,65 @@ export function ClassChip({ link, domainId }: { link: ClassLink; domainId: strin
 }
 
 /**
+ * A callable as a chip, as a Class reads as one: the glyph its card and Index row wear, then its
+ * name — a Method's Class before it, quieter — on a wash of its hue, its Domain after it when not
+ * this one. The whole chip opens it.
+ */
+export function CallableChip({
+  target,
+  name,
+  glyph,
+  domainId,
+  domain,
+}: {
+  target: string | undefined
+  name: string
+  glyph: keyof typeof CALLABLE_MARKS
+  domainId: string
+  /** the Domain that declares it, when another one does */
+  domain?: string
+}) {
+  const { glyph: Glyph, tone, title } = CALLABLE_MARKS[glyph]
+  const color = TONE_COLOR[tone === 'muted' ? 'fn' : tone]
+  const dot =
+    glyph === 'function' || glyph === 'action' || glyph === 'workflow' ? name.lastIndexOf('.') : -1
+  return (
+    <span
+      data-callable-chip={name}
+      className="relative inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border px-1.5 text-body leading-[22px] transition-colors hover:bg-accent/60"
+      style={{
+        borderColor: `color-mix(in oklch, ${color} 28%, transparent)`,
+        background: `color-mix(in oklch, ${color} 6%, transparent)`,
+      }}
+    >
+      {Glyph && (
+        <Glyph
+          {...(title === undefined
+            ? { 'aria-hidden': true }
+            : { role: 'img', 'aria-label': title })}
+          className="size-3.5 shrink-0"
+          style={{ color: TONE_COLOR[tone] }}
+        />
+      )}
+      <Link
+        target={target}
+        domainId={domainId}
+        title={domain === undefined ? name : `${name} (${domain})`}
+        className="min-w-0 truncate font-medium decoration-transparent after:absolute after:inset-0 after:rounded-md hover:decoration-foreground/50"
+      >
+        {dot > 0 && (
+          <span className="font-normal text-muted-foreground">{name.slice(0, dot + 1)}</span>
+        )}
+        {dot > 0 ? name.slice(dot + 1) : name}
+      </Link>
+      {domain !== undefined && (
+        <span className="shrink-0 text-meta text-muted-foreground">{domain}</span>
+      )}
+    </span>
+  )
+}
+
+/**
  * A version bump as a chip, beside a Class's: its glyph and word in its hue, on a wash of it
  * (`BUMP_MARKS`); the platform's rule for it on hover.
  */
@@ -534,6 +594,7 @@ export function Title({
   domainId,
   anchor,
   file,
+  brief = false,
   children,
 }: {
   /** what kind of thing it is, and where it lives; none when the name and icon say it */
@@ -544,6 +605,8 @@ export function Title({
   domainId: string
   anchor: string
   file?: string
+  /** its description's first sentence alone, on one line, at rest: the rest on intent */
+  brief?: boolean
   children?: ReactNode
 }) {
   return (
@@ -575,19 +638,23 @@ export function Title({
         />
       </div>
       {description !== undefined && (
-        <Description key={`${anchor}:${description}`} text={description} />
+        <Description key={`${anchor}:${description}`} text={description} brief={brief} />
       )}
       {children}
     </header>
   )
 }
 
-/** Domain-authored prose, three lines until asked for more. */
-function Description({ text }: { text: string }) {
+/**
+ * Domain-authored prose, three lines until asked for more; `brief`, its first sentence on one
+ * line, the rest a click away beside it.
+ */
+function Description({ text, brief = false }: { text: string; brief?: boolean }) {
   const id = useId()
   const element = useRef<HTMLParagraphElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [overflowing, setOverflowing] = useState(false)
+  const lead = brief ? leadSentence(text) : text
   useEffect(() => {
     const node = element.current
     if (expanded || node === null) return
@@ -597,29 +664,36 @@ function Description({ text }: { text: string }) {
     measure()
     return () => observer.disconnect()
   }, [text, expanded])
+  const more = overflowing || (brief && lead !== text)
+  const toggle = more && (
+    <button
+      type="button"
+      aria-controls={id}
+      aria-expanded={expanded}
+      onClick={() => setExpanded((value) => !value)}
+      className={cn(
+        'rounded-sm text-label text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+        brief ? 'shrink-0 font-medium' : 'mt-1',
+      )}
+    >
+      {brief ? (expanded ? 'Less' : 'More') : expanded ? 'Show less' : 'Show more'}
+    </button>
+  )
   return (
-    <div>
+    <div className={brief ? 'flex items-baseline gap-2' : undefined}>
       <DescriptionText
         ref={element}
         id={id}
+        data-description-brief={brief ? '' : undefined}
         className={cn(
           'text-body leading-relaxed text-muted-foreground',
-          !expanded && 'line-clamp-3',
+          brief && 'min-w-0 flex-1',
+          !expanded && (brief ? 'line-clamp-1' : 'line-clamp-3'),
         )}
       >
-        {text}
+        {expanded ? text : lead}
       </DescriptionText>
-      {overflowing && (
-        <button
-          type="button"
-          aria-controls={id}
-          aria-expanded={expanded}
-          onClick={() => setExpanded((value) => !value)}
-          className="mt-1 rounded-sm text-label text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-        >
-          {expanded ? 'Show less' : 'Show more'}
-        </button>
-      )}
+      {toggle}
     </div>
   )
 }

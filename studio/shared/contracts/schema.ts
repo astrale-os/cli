@@ -567,6 +567,8 @@ export interface IntegrationProviderLink {
   name?: string
   file?: string
   line?: number
+  /** what it is: the doc above its declaration, where the sources are at hand */
+  doc?: string
 }
 
 /** An Integration the Domain's runtime declares, under the key its handlers reach it by. */

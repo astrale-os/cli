@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { extendersWords, indefiniteArticle, opening, withArticle } from './words'
+import { extendersWords, indefiniteArticle, leadSentence, opening, withArticle } from './words'
 
 test('the Classes that extend another agree with their count', () => {
   expect(extendersWords(1)).toBe('the Class that extends it')
@@ -31,4 +31,19 @@ describe('the indefinite article', () => {
     expect(opening(withArticle('action'))).toBe('An action')
     expect(opening('a workflow')).toBe('A workflow')
   })
+})
+
+test('the lead sentence of a description is its first, where another follows it', () => {
+  expect(
+    leadSentence(
+      'A language model asked for the caller. The contract names no service: a Provider asks each one.',
+    ),
+  ).toBe('A language model asked for the caller.')
+  // one sentence, or none that ends before the rest, is said whole
+  expect(leadSentence('The ledger every Payment is recorded in.')).toBe(
+    'The ledger every Payment is recorded in.',
+  )
+  expect(leadSentence('  Records payments  ')).toBe('Records payments')
+  // a stop inside a sentence does not end it
+  expect(leadSentence('Calls v1.2 of the API. Then waits.')).toBe('Calls v1.2 of the API.')
 })

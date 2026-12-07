@@ -38,6 +38,11 @@ export const closeTask = defineMutation()('tasks.task.close', {
   },
 })
 `,
+  'src/github.ts': `import { defineProvider } from '@astrale-os/sdk/integration'
+
+/** Where the code is kept. */
+export const GitHub = defineProvider(CodeRepository, { id: 'github', name: 'GitHub' })
+`,
 }
 for (const [path, text] of Object.entries(files)) {
   mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -277,12 +282,22 @@ test('each Integration names the Provider its runtime binds, as far as the readi
         ledger: {},
       },
     },
-    { origin: ORIGIN, ir },
+    { origin: ORIGIN, ir, quotes: sourceQuotes(root) },
   )
   expect(overlay.integrations.map(({ key, provider }) => [key, provider])).toEqual([
     ['ledger', undefined],
     ['mail', {}],
-    ['repository', { id: 'github', name: 'GitHub', file: 'src/github.ts', line: 4 }],
+    // the doc above its declaration says what it is
+    [
+      'repository',
+      {
+        id: 'github',
+        name: 'GitHub',
+        file: 'src/github.ts',
+        line: 4,
+        doc: 'Where the code is kept.',
+      },
+    ],
   ])
 })
 

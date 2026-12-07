@@ -120,9 +120,9 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
 
 /*
  * An Integration reads as its contract, with the Provider its runtime declares beside it; its
- * page lists its operations, each with what another attempt may do and the functions that call
- * it, and keeps its id and paths for whoever asks. A call to it reads the same wherever it is
- * listed.
+ * page sums it up at a glance: its operations as rows, each with what another attempt may do and
+ * the functions that call it as chips, then the Provider by its name and what it is. Its key, id
+ * and paths wait, folded, for whoever asks. A call to it reads the same wherever it is listed.
  */
 test('an Integration reads as its contract and its declared Provider, and opens who calls it', async ({
   page,
@@ -141,9 +141,19 @@ test('an Integration reads as its contract and its declared Provider, and opens 
   const read = inspector(page)
   await expect(read.getByRole('heading', { name: 'Ledger', exact: true })).toBeVisible()
   await expect(read.locator('[data-title-kicker] [data-provider]')).toHaveText('Acme Ledger')
-  // no id and no path at first glance: they wait under Details
+  // the Provider as a block: its name, and what its declaration's doc says it is
+  const provider = read.locator('[data-integration-provider="Acme Ledger"]')
+  await expect(provider).toContainText('Acme Ledger')
+  await expect(provider).toContainText('the fictional accounting service')
+  // its callers counted, and the rules that guard it in a few words
+  await expect(read.locator('[data-integration-operations] h3')).toContainText('1 caller')
+  await expect(read.locator('[data-lens-switch="rules"]')).toContainText(
+    'Guarded by its caller’s rule',
+  )
+  // no id and no path at first glance: they wait under Details, shut
   await expect(read).not.toContainText('studio-demo.ledger')
   await expect(read).not.toContainText('integrations/ledger.ts')
+  await expect(read).not.toContainText('acme-ledger')
   await shot(page, 'integration')
   await read.locator('[data-integration-details]').getByRole('button', { name: 'Details' }).click()
   await expect(read).toContainText('studio-demo.ledger')
@@ -151,7 +161,8 @@ test('an Integration reads as its contract and its declared Provider, and opens 
   await expect(read).toContainText('providers/acme-ledger.ts')
 
   const record = read.locator('[data-integration-operation="record"]')
-  await expect(record.locator('[data-retry="unsafe"]')).toBeVisible()
+  await expect(record.locator('[data-retry="unsafe"]')).toHaveText('may repeat')
+  await expect(record.locator('[data-callable-chip]')).toHaveCount(1)
   await record.locator('[data-inspector-link="function.Invoice.settle"]').click()
   await expect(read.getByRole('heading', { name: 'Invoice.settle', exact: true })).toBeVisible()
   await expect(read.locator('[data-inspector-calls] [data-integration-call]')).toHaveAttribute(
@@ -159,6 +170,86 @@ test('an Integration reads as its contract and its declared Provider, and opens 
     'Ledger · record · Acme Ledger',
   )
   await shot(page, 'integration-call')
+})
+
+/*
+ * An Integration with a long description and several operations, each called by several
+ * functions, still reads at a glance: one line of its description, the rest on intent; a row per
+ * operation, its callers as chips; the callers counted once. The fixture's Ledger has one
+ * operation and one caller, so its reading is widened here.
+ */
+test('an Integration with several operations sums them up, its description one line at rest', async ({
+  page,
+}) => {
+  const doc =
+    'The accounting ledger every Payment is recorded in. Each entry is final: a correction is a new entry, never an edit. Reads are free; writes are billed per entry.'
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      const ledger = bundle.overlay.integrations.find((each) => each.key === 'ledger')!
+      ledger.doc = doc
+      ledger.operations = [
+        ...(ledger.operations ?? []),
+        { name: 'reverse', replay: ['keyed'] },
+        { name: 'balance', replay: ['safe'] },
+      ]
+      const reaches: Record<string, string[]> = {
+        settle: ['ledger.reverse'],
+        reconcileInvoice: ['ledger.record', 'ledger.reverse', 'ledger.balance'],
+        syncPayments: ['ledger.record', 'ledger.balance'],
+        exportLedger: ['ledger.balance'],
+        checkDisputes: ['ledger.balance'],
+      }
+      const links = bundle.overlay.handlerLinks
+      const handled = links.find((link) => link.method === 'reconcileInvoice')!
+      // the functions the fixture leaves without a handler are given one that reaches the ledger
+      for (const method of ['syncPayments', 'exportLedger', 'checkDisputes'])
+        links.push({ ...handled, method, definitions: [], integrations: [], calls: [], sites: [] })
+      for (const link of links) {
+        const more = reaches[link.method]
+        if (more !== undefined) link.integrations = [...(link.integrations ?? []), ...more]
+      }
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+  // tall enough for the whole page, its foot included
+  await page.setViewportSize({ width: 1280, height: 960 })
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+  await indexRow(page, 'integration.ledger').click()
+  const read = inspector(page)
+  await expect(read.getByRole('heading', { name: 'Ledger', exact: true })).toBeVisible()
+
+  // one line of its description at rest, the rest on intent
+  const description = read.locator('[data-description-brief]')
+  await expect(description).toHaveText('The accounting ledger every Payment is recorded in.')
+  await expect(read).not.toContainText('Each entry is final')
+
+  const operations = read.locator('[data-integration-operation]')
+  await expect(operations).toHaveCount(3)
+  await expect(read.locator('[data-integration-operations] h3')).toContainText('5 callers')
+  await expect(
+    read.locator('[data-integration-operation="reverse"] [data-retry="keyed"]'),
+  ).toHaveText('once per key')
+  // a safe operation wears no mark
+  await expect(read.locator('[data-integration-operation="balance"] [data-retry]')).toHaveCount(0)
+  await expect(
+    read.locator('[data-integration-operation="balance"] [data-callable-chip]'),
+  ).toHaveCount(4)
+  await shot(page, 'integration-summary')
+
+  await expect(read.locator('[data-lens-switch="rules"]')).toContainText(
+    'Guarded by its 5 callers’ rules',
+  )
+  await read.getByRole('button', { name: 'More', exact: true }).click()
+  await expect(description).toHaveText(doc)
+  await read.locator('[data-integration-details]').getByRole('button', { name: 'Details' }).click()
+  await expect(read).toContainText('studio-demo.ledger')
+  await shot(page, 'integration-open')
 })
 
 /*
@@ -189,6 +280,12 @@ test('an Integration no runtime declaration backs says provider unknown, never a
     'true',
   )
   await expect(indexRow(page, 'integration.ledger')).toContainText('provider unknown')
+  // its page says so where the Provider would stand, and why
+  await indexRow(page, 'integration.ledger').click()
+  const provider = inspector(page).locator('[data-integration-provider=""]')
+  await expect(provider).toContainText('Provider unknown')
+  await expect(provider).toContainText('The runtime declares no Provider for it')
+  await shot(page, 'integration-provider-unknown')
   await indexRow(page, 'function.Invoice.settle').click()
   const call = inspector(page).locator('[data-inspector-calls] [data-integration-call]')
   await expect(call).toHaveAttribute('data-integration-call', 'Ledger · record · provider unknown')
