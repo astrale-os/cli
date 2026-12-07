@@ -3,10 +3,11 @@
  * mutation, a query. The page shows no path; a "See the code" button opens one modal, read-only,
  * on the file, scrolled to the place and marking it. File paths show only there.
  *
- * On the file, each call the behavior data places there wears its kind's hue under the code, and
- * an icon in the margin: a read, a write, an Integration, the Kernel, a declared error. Hovering
- * says what it is; a click opens it. Whose rights a read, a write or a Kernel call acts with
- * shows where the code says it. Only what the behavior data places is marked, never a name.
+ * On the file, each call the behavior data places there colours the one word it is written with
+ * (`query`, `mutate`, `integrations`, `kernel`, `error`) in its kind's hue, and wears an icon in
+ * the margin. Hovering the word says what the call is, and whose rights a read, a write or a
+ * Kernel call acts with; a click opens it. The rest of the call keeps the code's own colours.
+ * Only what the behavior data places is marked, never a name.
  *
  * Only Build reads the code: the Studio serves a code file of the Domain's own folder. Live and a
  * published Domain carry none, and then no button is shown.
@@ -43,13 +44,12 @@ import { definitionName } from './calls'
 import {
   type CodeMark,
   type CodeMarkKind,
-  type LinePiece,
+  hoverOf,
   lineMark,
   linePieces,
-  lineRuns,
+  withKeywords,
 } from './code-marks'
 import './code.css'
-import { AuthorityMark } from './marks'
 
 /** A place in the Domain's code: a file relative to the Domain, and the lines to mark. */
 export interface CodePlace {
@@ -78,6 +78,7 @@ const SITE_GLYPHS: Readonly<Record<CodeMarkKind, LucideIcon>> = {
 }
 
 const NO_MARKS: ReadonlyMap<string, readonly CodeMark[]> = new Map()
+const NONE: readonly CodeMark[] = []
 
 const CodeContext = createContext<CodeContextValue>({})
 
@@ -124,7 +125,7 @@ export function CodeProvider({
         <CodeDialog
           domainId={domainId}
           place={place}
-          marks={marks.get(place.file) ?? []}
+          marks={marks.get(place.file) ?? NONE}
           {...(visit === undefined ? {} : { visit })}
           onClose={() => setPlace(undefined)}
         />
@@ -232,6 +233,17 @@ function CodeDialog({
     retry: false,
   })
   const lines = useMemo(() => (code.data ? highlight(code.data.text) : undefined), [code.data])
+  // each call's keyword, found in the text as the lines draw it
+  const placed = useMemo(
+    () =>
+      lines === undefined
+        ? NONE
+        : withKeywords(
+            lines.map((tokens) => tokens.map((token) => token.text).join('')),
+            marks,
+          ),
+    [lines, marks],
+  )
   const first = place.line
   const last = first === undefined ? undefined : Math.max(first, place.endLine ?? first)
   const marked = useRef<HTMLDivElement>(null)
@@ -302,19 +314,19 @@ function CodeDialog({
                     >
                       {number}
                     </span>
-                    {marks.length > 0 && <SiteIcon mark={lineMark(number, marks)} />}
+                    {placed.length > 0 && <SiteIcon mark={lineMark(number, placed)} />}
                     <code className="whitespace-pre">
                       {tokens.length === 0 ? (
                         ' '
-                      ) : marks.length === 0 ? (
+                      ) : placed.length === 0 ? (
                         <Tokens tokens={tokens} />
                       ) : (
-                        lineRuns(linePieces(tokens, number, marks)).map((run, at) =>
-                          run.mark === undefined ? (
-                            <Pieces key={at} pieces={run.pieces} />
+                        linePieces(tokens, number, placed).map((piece, at) =>
+                          piece.mark === undefined ? (
+                            <Tokens key={at} tokens={piece.tokens} />
                           ) : (
-                            <Site key={at} mark={run.mark} visit={visit}>
-                              <Pieces pieces={run.pieces} />
+                            <Site key={at} mark={piece.mark} visit={visit}>
+                              <Tokens tokens={piece.tokens} />
                             </Site>
                           ),
                         )
@@ -331,17 +343,6 @@ function CodeDialog({
   )
 }
 
-/** Code and the authority glyphs written in it. */
-function Pieces({ pieces }: { pieces: readonly LinePiece[] }) {
-  return pieces.map((piece, at) =>
-    piece.kind === 'authority' ? (
-      <AuthorityMark key={at} as={piece.as} className="mx-[0.35ch] text-[0.9em]" />
-    ) : (
-      <Tokens key={at} tokens={piece.tokens} />
-    ),
-  )
-}
-
 function Tokens({ tokens }: { tokens: readonly Token[] }) {
   return tokens.map((token, at) =>
     token.kind === 'plain' ? (
@@ -354,7 +355,10 @@ function Tokens({ tokens }: { tokens: readonly Token[] }) {
   )
 }
 
-/** A marked call: its kind's hue under the code, its words on hover, and a click that opens it. */
+/**
+ * A marked call's keyword, in its kind's hue: what the call is and whose rights it acts with on
+ * hover, and a click that opens it.
+ */
 function Site({
   mark,
   visit,
@@ -365,19 +369,23 @@ function Site({
   children: ReactNode
 }) {
   const { target } = mark
+  const said = {
+    'data-code-site': mark.kind,
+    ...(mark.as === undefined ? {} : { 'data-code-as': mark.as }),
+    title: hoverOf(mark),
+  }
   if (target === undefined || visit === undefined)
     return (
-      <span className="code-site" data-code-site={mark.kind} title={mark.words}>
+      <span className="code-site" {...said}>
         {children}
       </span>
     )
   return (
     <button
       type="button"
-      className="code-site code-site-open whitespace-pre"
-      data-code-site={mark.kind}
+      className="code-site code-site-open"
+      {...said}
       data-code-target={target}
-      title={mark.words}
       onClick={() => visit(target)}
     >
       {children}
@@ -393,7 +401,7 @@ function SiteIcon({ mark }: { mark: CodeMark | undefined }) {
       className="code-site-icon inline-flex w-[2.5ch] shrink-0 select-none items-center justify-center"
       {...(mark === undefined
         ? { 'aria-hidden': true }
-        : { 'data-code-site': mark.kind, title: mark.words })}
+        : { 'data-code-site': mark.kind, title: hoverOf(mark) })}
     >
       {Glyph && <Glyph aria-hidden className="size-[0.95em]" />}
     </span>

@@ -4,7 +4,14 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Token } from '@/lib/highlight'
 
-import { type CodeMark, codeMarksOf, lineMark, linePieces, lineRuns } from './code-marks'
+import {
+  type CodeMark,
+  codeMarksOf,
+  hoverOf,
+  lineMark,
+  linePieces,
+  withKeywords,
+} from './code-marks'
 
 const FILE = 'src/actions/invoice.ts'
 
@@ -101,7 +108,20 @@ describe('what the code modal marks', () => {
     ).get(FILE)!
     expect(marks).toHaveLength(1)
     expect(marks[0]!.as).toBe('unknown')
-    expect(marks[0]!.authority).toBeUndefined()
+    expect(hoverOf(marks[0]!)).toBe('invoice · settle · mutation\nas whom is not known')
+  })
+
+  test('says whose rights a call acts with on hover, after what it is', () => {
+    const marks = codeMarksOf(
+      overlay([
+        link('settle', [
+          site('mutation', 'invoice.settle', [3, 3, 3, 40], { as: 'caller' }),
+          site('error', 'LOST', [4, 3, 4, 20]),
+        ]),
+      ]),
+      'invoice',
+    ).get(FILE)!
+    expect(marks.map(hoverOf)).toEqual(['settle · mutation\nas the caller', 'LOST · error'])
   })
 
   test('behavior data that places no call marks nothing', () => {
@@ -118,139 +138,138 @@ const mark = (
   more: Partial<CodeMark> = {},
 ): CodeMark => ({ file: FILE, line, column, endLine, endColumn, kind, words: kind, ...more })
 
+/** The text each mark's keyword covers in `lines`; `-` where it has none. */
+const keywords = (lines: string[], marks: CodeMark[]) =>
+  withKeywords(lines, marks).map(({ keyword }) =>
+    keyword === undefined
+      ? '-'
+      : `${keyword.line}:${lines[keyword.line - 1]!.slice(keyword.column - 1, keyword.endColumn - 1)}`,
+  )
+
+/** A call written at the start of `code`'s first line, to its end. */
+const call = (kind: CodeMark['kind'], code: string) => {
+  const lines = code.split('\n')
+  const at = mark(kind, [1, 1, lines.length, lines.at(-1)!.length + 1])
+  return keywords(lines, [at])[0]
+}
+
+describe('the word a call is written with', () => {
+  test('is the context’s own for its kind, however the call reaches it', () => {
+    expect(call('query', 'query(readOrder, self, { as: "executor" })')).toBe('1:query')
+    expect(call('query', 'context.query.all(listOrders, {})')).toBe('1:query')
+    expect(call('query', 'step.query(readOrder, self)')).toBe('1:query')
+    expect(call('mutation', 'context.mutate(settle, input)')).toBe('1:mutate')
+    expect(call('error', "error('LOST', {})")).toBe('1:error')
+    expect(call('integration', 'context.integrations.languageModel.ask({ prompt })')).toBe(
+      '1:integrations',
+    )
+    expect(call('integration', 'integrations?.ledger.record({})')).toBe('1:integrations')
+    expect(call('kernel', 'kernel.self.content.download(file)')).toBe('1:kernel')
+    expect(call('kernel', 'context.kernel!.get(id)')).toBe('1:kernel')
+  })
+
+  test('is the name called where the code does not write that word there', () => {
+    // a destructured Integration operation, a Kernel session kept aside, a renamed helper
+    expect(call('integration', 'record({ amount })')).toBe('1:record')
+    expect(call('kernel', 'session.get(id)')).toBe('1:get')
+    expect(call('query', 'read<Order>(readOrder, self)')).toBe('1:read')
+  })
+
+  test('follows a callee written over several lines', () => {
+    expect(call('integration', 'context\n  .integrations\n  .ledger.record({})')).toBe(
+      '2:integrations',
+    )
+    expect(call('mutation', 'context.mutate(\n  settle,\n  input,\n)')).toBe('1:mutate')
+  })
+
+  test('is none where the call is made by no plain name', () => {
+    expect(call('mutation', '(pick ? context.mutate : other)(settle)')).toBe('-')
+    expect(call('query', 'queries[name](self)')).toBe('-')
+    expect(call('query', 'query')).toBe('-')
+  })
+
+  test('is found where the call starts on its line', () => {
+    const lines = ['  const note = await query(readNote, self)']
+    const at = mark('query', [1, 22, 1, 43])
+    expect(keywords(lines, [at])).toEqual(['1:query'])
+    // a place inside a name, where a file changed since it was read, is none
+    expect(keywords(lines, [mark('query', [1, 24, 1, 43])])).toEqual(['-'])
+  })
+})
+
 const text = (pieces: ReturnType<typeof linePieces>) =>
-  pieces.map((piece) =>
-    piece.kind === 'authority'
-      ? `[${piece.as}]`
-      : `${piece.mark === undefined ? '' : `<${piece.mark.kind}>`}${piece.tokens.map((each) => each.text).join('')}`,
+  pieces.map(
+    (piece) =>
+      `${piece.mark === undefined ? '' : `<${piece.mark.kind}>`}${piece.tokens.map((each) => each.text).join('')}`,
   )
 
 describe('a line as the modal draws it', () => {
-  //            1234567890123456789012345678901234567890
   const line = 'await context.mutate(settle, input, { as: "caller" })'
   const code = tokens(
     ['keyword', 'await '],
     ['plain', 'context.mutate(settle, input, '],
     ['plain', '{ as: "caller" })'],
   )
+  const placed = (...marks: CodeMark[]) => withKeywords([line], marks)
 
-  test('cuts the tokens where a mark starts and ends, keeping their kinds', () => {
-    const write = mark('mutation', [1, 7, 1, line.length + 1])
-    const pieces = linePieces(code, 1, [write])
-    expect(text(pieces)).toEqual(['await ', `<mutation>${line.slice(6)}`])
-    const marked = pieces[1]!
-    expect(marked.kind === 'code' && marked.tokens.map((each) => each.kind)).toEqual([
-      'plain',
-      'plain',
+  test('marks the keyword alone, the rest of the call as the code colours it', () => {
+    const write = mark('mutation', [1, 7, 1, line.length + 1], { as: 'caller' })
+    const pieces = linePieces(code, 1, placed(write))
+    expect(text(pieces)).toEqual([
+      'await context.',
+      '<mutation>mutate',
+      '(settle, input, { as: "caller" })',
     ])
-  })
-
-  test('the authority glyph follows where the code names it', () => {
-    const start = line.indexOf('as:') + 1
-    const write = mark('mutation', [1, 7, 1, line.length + 1], {
-      as: 'caller',
-      authority: {
-        file: FILE,
-        line: 1,
-        column: start,
-        endLine: 1,
-        endColumn: start + 'as: "caller"'.length,
-      },
-    })
-    expect(text(linePieces(code, 1, [write]))).toEqual([
-      'await ',
-      '<mutation>context.mutate(settle, input, { as: "caller"',
-      '[caller]',
-      '<mutation> })',
-    ])
-  })
-
-  test('one `as` several calls share wears one glyph', () => {
-    const start = line.indexOf('as:') + 1
-    // each call's data carries the span it shares as a value of its own
-    const shared = () => ({ file: FILE, line: 1, column: start, endLine: 1, endColumn: start + 12 })
-    const calls = [3, 4, 5].map((at) =>
-      mark('mutation', [at, 3, at, 30], { as: 'caller', authority: shared() }),
+    expect(pieces[0]!.tokens.map((each) => each.kind)).toEqual(['keyword', 'plain'])
+    // whose rights is said on hover, never drawn in the code
+    expect(pieces.every((piece) => piece.mark === undefined || piece.tokens.length === 1)).toBe(
+      true,
     )
-    expect(text(linePieces(code, 1, calls))).toEqual([
-      'await context.mutate(settle, input, { as: "caller"',
-      '[caller]',
-      ' })',
-    ])
-    // another authority at the same place is not the same glyph
-    const other = mark('query', [6, 3, 6, 30], { as: 'executor', authority: shared() })
-    expect(text(linePieces(code, 1, [...calls, other]))).toContain('[executor]')
   })
 
-  test('a call whose authority is computed and not placed shows it after the call', () => {
-    const write = mark('mutation', [1, 7, 1, 28], { as: 'unknown' })
-    expect(text(linePieces(code, 1, [write]))).toEqual([
+  test('two calls on a line each mark their own word', () => {
+    const both = 'await query(read, kernel.self.get(id))'
+    const marks = withKeywords(
+      [both],
+      [mark('query', [1, 7, 1, both.length + 1]), mark('kernel', [1, 19, 1, both.length])],
+    )
+    expect(text(linePieces(tokens(['plain', both]), 1, marks))).toEqual([
       'await ',
-      '<mutation>context.mutate(settle',
-      '[unknown]',
-      ', input, { as: "caller" })',
+      '<query>query',
+      '(read, ',
+      '<kernel>kernel',
+      '.self.get(id))',
     ])
   })
 
-  test('a call is drawn as one run, the glyph written inside it', () => {
-    const start = line.indexOf('as:') + 1
-    const write = mark('mutation', [1, 7, 1, line.length + 1], {
-      as: 'caller',
-      authority: { file: FILE, line: 1, column: start, endLine: 1, endColumn: start + 12 },
-    })
-    const unknown = mark('query', [1, 7, 1, 28], { as: 'unknown' })
-    const runs = (marks: CodeMark[]) =>
-      lineRuns(linePieces(code, 1, marks)).map((run) => [
-        run.mark?.kind,
-        run.pieces
-          .map((piece) =>
-            piece.kind === 'authority'
-              ? `[${piece.as}]`
-              : piece.tokens.map((each) => each.text).join(''),
-          )
-          .join(''),
-      ])
-    expect(runs([write])).toEqual([
-      [undefined, 'await '],
-      ['mutation', 'context.mutate(settle, input, { as: "caller"[caller] })'],
-    ])
-    // a glyph that follows the call ends its run
-    expect(runs([unknown])).toEqual([
-      [undefined, 'await '],
-      ['query', 'context.mutate(settle[unknown]'],
-      [undefined, ', input, { as: "caller" })'],
-    ])
+  test('one word two marks share wears the first one’s', () => {
+    const marks = placed(
+      mark('mutation', [1, 7, 1, line.length + 1]),
+      mark('mutation', [1, 7, 1, line.length + 1], { words: 'other' }),
+    )
+    const pieces = linePieces(code, 1, marks)
+    expect(
+      pieces.filter((piece) => piece.mark !== undefined).map((piece) => piece.mark!.words),
+    ).toEqual(['mutation'])
   })
 
-  test('a call implied to act as the Domain has no glyph in the code', () => {
-    const write = mark('mutation', [1, 7, 1, 28], { as: 'executor' })
-    expect(text(linePieces(code, 1, [write]))).not.toContain('[executor]')
-  })
-
-  test('nested marks: the inner one marks its own span', () => {
-    const outer = mark('query', [1, 7, 1, line.length + 1])
-    const inner = mark('kernel', [1, 22, 1, 28])
-    expect(text(linePieces(code, 1, [outer, inner]))).toEqual([
-      'await ',
-      '<query>context.mutate(',
-      '<kernel>settle',
-      `<query>${line.slice(27)}`,
+  test('a call over several lines is marked once, its icon where its keyword is', () => {
+    const lines = ['await context', '  .mutate(', '    settle,', '  )']
+    const [write] = withKeywords(lines, [mark('mutation', [1, 7, 4, 4])])
+    expect(text(linePieces(tokens(['plain', lines[1]!]), 2, [write!]))).toEqual([
+      '  .',
+      '<mutation>mutate',
+      '(',
     ])
-  })
-
-  test('a call over several lines marks each, and its icon is on the first', () => {
-    const write = mark('mutation', [2, 3, 4, 5])
-    const middle = tokens(['plain', '  input,'])
-    expect(text(linePieces(middle, 3, [write]))).toEqual(['<mutation>  input,'])
-    expect(text(linePieces(tokens(['plain', '  })'], ['plain', ' // done']), 4, [write]))).toEqual([
-      '<mutation>  })',
-      ' // done',
-    ])
-    expect(lineMark(2, [write])).toBe(write)
-    expect(lineMark(3, [write])).toBeUndefined()
+    expect(text(linePieces(tokens(['plain', lines[2]!]), 3, [write!]))).toEqual(['    settle,'])
+    expect(lineMark(2, [write!])).toBe(write)
+    expect(lineMark(1, [write!])).toBeUndefined()
+    // a call with no keyword wears its icon where it starts
+    const unplaced = mark('query', [3, 5, 3, 11])
+    expect(lineMark(3, [unplaced])).toBe(unplaced)
   })
 
   test('an unmarked line is its tokens', () => {
-    expect(text(linePieces(code, 9, [mark('query', [1, 1, 1, 5])]))).toEqual([line])
+    expect(text(linePieces(code, 9, placed(mark('query', [1, 1, 1, 5]))))).toEqual([line])
   })
 })

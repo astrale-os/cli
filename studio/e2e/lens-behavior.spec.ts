@@ -735,20 +735,41 @@ test('the code marks each call where it is made, and says whose rights it acts w
   const lines = { error: 19, integration: 20, mutation: 22 }
   const site = (kind: keyof typeof lines) =>
     line(lines[kind]).locator(`.code-site[data-code-site="${kind}"]`)
-  // each call, marked where it is made, says what it is on hover
-  await expect(site('error')).toHaveText("context.error('NOT_POSITIVE', {})")
+  // each call is marked by its one word, in its kind's hue, and says what it is on hover
+  await expect(site('error')).toHaveText('error')
   await expect(site('error')).toHaveAttribute('title', 'A payment settles a positive amount.')
+  await expect(site('integration')).toHaveText('integrations')
   await expect(site('integration')).toHaveAttribute('title', 'Ledger · Acme Ledger')
-  await expect(site('mutation')).toHaveAttribute('title', 'invoice · settle · mutation')
-  // the code keeps its colours under the mark
-  await expect(site('error').locator('.tok-string')).toHaveText("'NOT_POSITIVE'")
+  await expect(site('mutation')).toHaveText('mutate')
+  // whose rights a write acts with is said on hover, after what it is, and drawn nowhere in the code
+  await expect(site('mutation')).toHaveAttribute(
+    'title',
+    'invoice · settle · mutation\nas the caller',
+  )
+  await expect(dialog.locator('[data-authority]')).toHaveCount(0)
+  // the rest of the call is the code as it is highlighted, unmarked
+  await expect(line(19).locator('.code-site')).toHaveCount(1)
+  await expect(line(19).locator('.tok-string')).toHaveText("'NOT_POSITIVE'")
+  await expect(line(22).locator('.code-site .tok-string')).toHaveCount(0)
+  // the keyword is coloured, not boxed nor underlined
+  const looks = await site('mutation').evaluate((element) => {
+    const style = getComputedStyle(element)
+    return {
+      color: style.color,
+      background: style.backgroundColor,
+      shadow: style.boxShadow,
+      underline: style.textDecorationColor,
+      plain: getComputedStyle(element.parentElement!).color,
+    }
+  })
+  expect(looks.color).not.toBe(looks.plain)
+  expect(looks.background).toBe('rgba(0, 0, 0, 0)')
+  expect(looks.shadow).toBe('none')
+  expect(looks.underline).toBe('rgba(0, 0, 0, 0)')
   // a line that makes a call wears its icon in the margin; one that makes none, none
   await expect(line(22).locator('.code-site-icon')).toHaveAttribute('data-code-site', 'mutation')
   await expect(line(21).locator('.code-site-icon')).not.toHaveAttribute('data-code-site')
   await expect(line(21).locator('.code-site')).toHaveCount(0)
-  // whose rights, where the code says it, inside the call it qualifies
-  await expect(site('mutation').locator('[data-authority="caller"]')).toBeVisible()
-  await expect(site('mutation')).toContainText("{ as: 'caller' })")
   await shot(page, 'code-marks')
 
   // a click opens what it names
