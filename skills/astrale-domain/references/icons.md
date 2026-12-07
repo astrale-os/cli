@@ -99,7 +99,8 @@ Each size is a separate drawing, not an export of the same file at another size:
 ## Accepted SVG
 
 The SDK at build time and the kernel at install apply the same rules, and refuse a drawing that
-breaks them:
+breaks them. A Provider `icon` (`integrations.md`, Providers) is held to the `small` limit and the
+same rules:
 
 - One complete root `<svg>` element with at least one visible graphic element, within its size's
   limit.
