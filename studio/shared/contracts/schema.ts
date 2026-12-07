@@ -270,10 +270,54 @@ export interface HandlerLink {
   integrations?: string[]
   /** where the reading cannot tell which Integration operations the handler reaches */
   integrationGaps?: SourceGap[]
+  /**
+   * where the handler, itself or through the helpers it calls, runs a Query or a Mutation, calls
+   * an Integration or a Kernel operation, or raises a declared error, in source order. Empty when
+   * the facts place calls and it makes none they can place; absent when they place none (facts
+   * older than SDK behavior 1.2.0, or bounded without them): whose rights it acts with is then
+   * not said
+   */
+  sites?: CallSite[]
+  /** the errors its options declare, by code */
+  errors?: Record<string, DeclaredErrorLink>
   /** false ⇒ a todo()/NotImplemented stub → "contract-only" badge */
   implemented: boolean
   /** true ⇒ resolver could not link a file → "unlinked" badge */
   unlinked?: boolean
+}
+
+/** Where some code is written: 1-based, its end excluded. */
+export interface CodeSpan {
+  file: string
+  line: number
+  column: number
+  endLine: number
+  endColumn: number
+}
+
+/**
+ * Whose rights a call acts with: the Domain's (`executor`), the caller's (`caller`), or
+ * `unknown` where the code computes it or leaves it out.
+ */
+export type CallAuthority = 'executor' | 'caller' | 'unknown'
+
+/** One call a handler makes, where its code writes it. */
+export interface CallSite extends CodeSpan {
+  kind: 'query' | 'mutation' | 'integration' | 'kernel' | 'error'
+  /** the Query or Mutation id, the Integration operation as `key.operation`, the Kernel operation, the error code */
+  name: string
+  /** a read's, a write's or a Kernel operation's authority */
+  as?: CallAuthority
+  /** where the code names that authority: the `as` option, `kernel.caller`, `kernel.self` */
+  authority?: CodeSpan
+}
+
+/** A business error a handler declares. */
+export interface DeclaredErrorLink {
+  /** what it says, when the code writes it as a literal */
+  message?: string
+  file?: string
+  line?: number
 }
 
 export interface SourceSpan {

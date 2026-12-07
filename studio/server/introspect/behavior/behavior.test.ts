@@ -286,6 +286,68 @@ test('each Integration names the Provider its runtime binds, as far as the readi
   ])
 })
 
+test('the calls a handler makes, where its code makes them, and the errors it declares', () => {
+  const span = (line: number, column: number, endColumn: number) => ({
+    file: 'src/task.ts',
+    line,
+    column,
+    endLine: line,
+    endColumn,
+  })
+  const close = `${ORIGIN}:class.Task.method.close`
+  const placed = {
+    ...facts,
+    callables: {
+      ...facts.callables,
+      [close]: {
+        ...facts.callables[close]!,
+        sites: [
+          {
+            kind: 'mutation',
+            name: 'tasks.task.close',
+            as: 'caller',
+            authority: span(10, 40, 52),
+            ...span(10, 5, 55),
+          },
+          { kind: 'kernel', name: 'query', as: 'executor', ...span(11, 5, 30) },
+          // an authority or a kind a later format adds: not known, or left out
+          { kind: 'mutation', name: 'tasks.task.close', as: 'later', ...span(12, 5, 55) },
+          { kind: 'later', name: 'x', ...span(13, 5, 9) },
+          { kind: 'error', name: 'CLOSED', ...span(14, 11, 30) },
+        ],
+        errors: {
+          CLOSED: { message: 'This Task is closed', declaration: at(3) },
+          LOST: {},
+        },
+      },
+    },
+  } as unknown as Behavior
+  const links = behaviorOverlay(placed, { origin: ORIGIN, ir }).handlerLinks
+  const [closing, opening] = links
+  expect(closing?.sites).toEqual([
+    {
+      kind: 'mutation',
+      name: 'tasks.task.close',
+      as: 'caller',
+      authority: span(10, 40, 52),
+      ...span(10, 5, 55),
+    },
+    { kind: 'kernel', name: 'query', as: 'executor', ...span(11, 5, 30) },
+    { kind: 'mutation', name: 'tasks.task.close', as: 'unknown', ...span(12, 5, 55) },
+    { kind: 'error', name: 'CLOSED', ...span(14, 11, 30) },
+  ])
+  expect(closing?.errors).toEqual({
+    CLOSED: { message: 'This Task is closed', ...at(3) },
+    LOST: {},
+  })
+  // the facts place calls: a handler none of whose calls they place makes none they can place
+  expect(opening?.sites).toEqual([])
+  // facts older than placing, or bounded without it, say nothing of it
+  for (const older of [facts, { ...placed, omitted: ['sites'] } as Behavior])
+    for (const link of behaviorOverlay(older, { origin: ORIGIN, ir }).handlerLinks)
+      expect(link).not.toHaveProperty('sites')
+})
+
 test('with the sources, each place reads as it is written', () => {
   const overlay = behaviorOverlay(facts, { origin: ORIGIN, ir, quotes: sourceQuotes(root) })
   const [close] = overlay.definitions

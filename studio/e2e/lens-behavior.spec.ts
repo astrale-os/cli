@@ -1,4 +1,4 @@
-import type { StudioSchemaBundle } from '@shared/contracts/schema'
+import type { HandlerLink, StudioSchemaBundle } from '@shared/contracts/schema'
 
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -22,7 +22,8 @@ import {
  * its verb tallies, and one ribbon runs from each module to each thing its functions reach.
  * Selecting a function opens its module: its mutations, and what each changes, light up.
  *
- * The fixture declares the source this lens reads: `actions/invoice.ts` (two handlers),
+ * The fixture declares the source this lens reads: `actions/invoice.ts` (two handlers, one
+ * acting with the caller's rights, the other with the Domain's, and an error one declares),
  * `mutations/invoice.ts` (their effects), `integrations/ledger.ts` (one operation) and the
  * Provider its runtime binds to it, `providers/acme-ledger.ts` (fictional).
  *
@@ -260,7 +261,7 @@ test('selecting a function opens what it runs: its mutation and what that change
   // no path and no id in the page: the handler's code is a button away
   await expect(inspector(page)).not.toContainText('actions/invoice.ts')
   await expect(inspector(page)).not.toContainText('crm.invoice.settle')
-  await expect(inspector(page).locator('[data-code-open="actions/invoice.ts:6"]')).toBeVisible()
+  await expect(inspector(page).locator('[data-code-open="actions/invoice.ts:18"]')).toBeVisible()
   // `Invoice.settle` says whose Method it is, its kicker what it runs as: neither is said again
   await expect(inspector(page).locator('[data-title-kicker]')).toHaveText(/^Method · Action$/i)
   await expect(inspector(page)).not.toContainText('An action')
@@ -442,7 +443,7 @@ test('a function’s calls read as one list: its Integrations, the functions, th
   await shot(page, 'calls')
 
   // the handler's code, a button away
-  await read.locator('[data-code-open="actions/invoice.ts:6"]').click()
+  await read.locator('[data-code-open="actions/invoice.ts:18"]').click()
   await expect(page.locator('[data-code-dialog] [data-code-mark]')).toBeInViewport()
   await shot(page, 'code')
 })
@@ -489,22 +490,27 @@ test('each function wears its kind, and a clock where a schedule starts it, in t
 })
 
 test('the code opens on its line, read-only, and its path shows there alone', async ({ page }) => {
+  await placeNone(page)
   await openSchema(page)
   await lensButton(page, 'behavior').click()
   await indexRow(page, 'function.Invoice.settle').click()
-  await inspector(page).locator('[data-code-open="actions/invoice.ts:6"]').click()
+  // facts that place no call say nothing of whose rights a call acts with
+  await expect(inspector(page).locator('[data-authority]')).toHaveCount(0)
+  await inspector(page).locator('[data-code-open="actions/invoice.ts:18"]').click()
 
   const dialog = page.locator('[data-code-dialog]')
   await expect(dialog.getByRole('heading')).toHaveText('Invoice.settle')
   const path = dialog.locator('[data-code-path]')
-  await expect(path).toHaveText('actions/invoice.ts:6')
+  await expect(path).toHaveText('actions/invoice.ts:18')
   // the handler's line, marked and in view, its words coloured by kind
-  const line = dialog.locator('[data-code-line="6"]')
+  const line = dialog.locator('[data-code-line="18"]')
   await expect(line).toHaveAttribute('data-code-mark', '')
   await expect(line).toContainText('export const settle')
   await expect(line).toBeInViewport()
   await expect(line.locator('.tok-keyword').first()).toHaveText('export')
   await expect(dialog.locator('[data-code-mark]')).toHaveCount(1)
+  // and mark no call: the code is its highlighting alone
+  await expect(dialog.locator('[data-code-site], [data-authority]')).toHaveCount(0)
   // read-only: nothing in it is editable
   await expect(dialog.locator('[contenteditable], textarea, input')).toHaveCount(0)
 
@@ -529,6 +535,147 @@ test('the code opens on its line, read-only, and its path shows there alone', as
 
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
+})
+
+/**
+ * Where the fixture's handlers make each call, as the SDK's reading places them (behavior 1.2.0):
+ * stood in for while the CLI's SDK predates it, the same as that reading gives.
+ */
+const at = (line: number, column: number, endColumn: number) => ({
+  file: 'actions/invoice.ts',
+  line,
+  column,
+  endLine: line,
+  endColumn,
+})
+const PLACED: Record<string, Pick<HandlerLink, 'sites' | 'errors'>> = {
+  settle: {
+    sites: [
+      { ...at(19, 40, 73), kind: 'error', name: 'NOT_POSITIVE' },
+      { ...at(20, 9, 100), kind: 'integration', name: 'ledger.record' },
+      {
+        ...at(22, 10, 66),
+        kind: 'mutation',
+        name: 'crm.invoice.settle',
+        as: 'caller',
+        authority: at(22, 51, 63),
+      },
+    ],
+    errors: {
+      NOT_POSITIVE: {
+        message: 'A payment settles a positive amount.',
+        file: 'actions/invoice.ts',
+        line: 9,
+      },
+    },
+  },
+  reconcileInvoice: {
+    sites: [
+      {
+        ...at(28, 10, 68),
+        kind: 'mutation',
+        name: 'crm.invoice.reconcile',
+        as: 'executor',
+        authority: at(28, 51, 65),
+      },
+    ],
+  },
+}
+
+/** The bundle the page reads, its handlers' links edited by `edit`. */
+async function editLinks(page: Page, edit: (link: HandlerLink) => void): Promise<void> {
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      for (const link of bundle.overlay.handlerLinks) edit(link)
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+}
+
+function placeCalls(page: Page): Promise<void> {
+  return editLinks(page, (link) => {
+    const placed = PLACED[link.method]
+    if (placed !== undefined && link.sites === undefined) Object.assign(link, placed)
+  })
+}
+
+/** Facts read by an SDK older than behavior 1.2.0: they place no call. */
+function placeNone(page: Page): Promise<void> {
+  return editLinks(page, (link) => {
+    delete link.sites
+    delete link.errors
+  })
+}
+
+test('the code marks each call where it is made, and says whose rights it acts with', async ({
+  page,
+}) => {
+  await placeCalls(page)
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+  await indexRow(page, 'function.Invoice.settle').click()
+  const read = inspector(page)
+  await expect(read.getByRole('heading', { name: 'Invoice.settle', exact: true })).toBeVisible()
+  // each write's line ends with whose rights it writes with, in a few words on hover
+  const writes = read.locator('[data-inspector-function-changes] [data-writes-class]')
+  await expect(writes.first().locator('[data-authorities]')).toHaveAttribute(
+    'data-authorities',
+    'caller',
+  )
+  await expect(writes.first().locator('[data-authority="caller"]')).toHaveAttribute(
+    'title',
+    'as the caller',
+  )
+  // an Integration's call says none
+  await expect(read.locator('[data-call="integration"] [data-authority]')).toHaveCount(0)
+  await shot(page, 'calls-authority')
+
+  await read.locator('[data-code-open="actions/invoice.ts:18"]').click()
+  const dialog = page.locator('[data-code-dialog]')
+  const line = (number: number) => dialog.locator(`[data-code-line="${number}"]`)
+  // settle's calls, each on its own line
+  const lines = { error: 19, integration: 20, mutation: 22 }
+  const site = (kind: keyof typeof lines) =>
+    line(lines[kind]).locator(`.code-site[data-code-site="${kind}"]`)
+  // each call, marked where it is made, says what it is on hover
+  await expect(site('error')).toHaveText("context.error('NOT_POSITIVE', {})")
+  await expect(site('error')).toHaveAttribute('title', 'A payment settles a positive amount.')
+  await expect(site('integration')).toHaveAttribute('title', 'Ledger · Acme Ledger')
+  await expect(site('mutation')).toHaveAttribute('title', 'invoice · settle · mutation')
+  // the code keeps its colours under the mark
+  await expect(site('error').locator('.tok-string')).toHaveText("'NOT_POSITIVE'")
+  // a line that makes a call wears its icon in the margin; one that makes none, none
+  await expect(line(22).locator('.code-site-icon')).toHaveAttribute('data-code-site', 'mutation')
+  await expect(line(21).locator('.code-site-icon')).not.toHaveAttribute('data-code-site')
+  await expect(line(21).locator('.code-site')).toHaveCount(0)
+  // whose rights, where the code says it, inside the call it qualifies
+  await expect(site('mutation').locator('[data-authority="caller"]')).toBeVisible()
+  await expect(site('mutation')).toContainText("{ as: 'caller' })")
+  await shot(page, 'code-marks')
+
+  // a click opens what it names
+  await site('mutation').click()
+  await expect(dialog).toHaveCount(0)
+  await expect(read.getByRole('heading', { name: 'invoice · settle', exact: true })).toBeVisible()
+
+  // the other handler writes with the Domain's rights
+  await indexRow(page, 'function.reconcileInvoice').click()
+  await expect(
+    read.locator('[data-inspector-function-changes] [data-authority="executor"]').first(),
+  ).toHaveAttribute('title', "as the Domain · the caller's rules are not checked here")
+
+  // what writes a Class: whose rights each writer writes with, behind its line
+  await sceneBox(page, 'class.Invoice').click()
+  const changer = read.locator('[data-inspector-changes] [data-changer="Invoice.settle"]').first()
+  await expect(changer.locator('[data-authority]')).toHaveCount(0)
+  await changer.getByRole('button', { name: 'Invoice.settle: how it makes the change' }).click()
+  await expect(changer.locator('[data-changer-with] [data-authority="caller"]')).toBeVisible()
+  await shot(page, 'writer-authority')
 })
 
 test('a mutation’s page reads by its plain name, its code a button away', async ({ page }) => {

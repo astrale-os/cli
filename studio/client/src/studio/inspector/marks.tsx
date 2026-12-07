@@ -1,4 +1,4 @@
-import type { DefinitionPreconditionKind } from '@shared/contracts/schema'
+import type { CallAuthority, DefinitionPreconditionKind } from '@shared/contracts/schema'
 import type { Bump } from '@shared/contracts/versions'
 import type { CSSProperties } from 'react'
 
@@ -30,6 +30,7 @@ import {
   File,
   Fingerprint,
   Hash,
+  Hexagon,
   Link,
   Link2,
   List,
@@ -53,6 +54,7 @@ import {
   TriangleAlert,
   Type,
   Unlink2,
+  UserRound,
   Wrench,
 } from 'lucide-react'
 
@@ -67,6 +69,7 @@ import { CALL_GLYPH, GLYPH_COLOR } from '../canvas/glyphs'
 import { moduleTint } from '../canvas/palette'
 import { TONE_COLOR } from '../canvas/tones'
 import { SchemaIcon } from '../schema-icon'
+import { AUTHORITY_WORDS } from './authority'
 
 /** The colour a Class wears: its module's hue, a relationship's, another Domain's quiet one. */
 export function classColor(link: ClassLink): string {
@@ -230,6 +233,40 @@ export function KernelGlyph() {
       style={{ color: TONE_COLOR.core }}
     >
       <Cpu aria-hidden className="h-full w-full" />
+    </span>
+  )
+}
+
+/**
+ * Whose rights a call acts with: the Domain's, the norm, a hexagon in the muted tone; the
+ * caller's, a person, accented; not known, a `?` in the warning tone. Said on hover.
+ */
+export function AuthorityMark({ as, className }: { as: CallAuthority; className?: string }) {
+  const words = AUTHORITY_WORDS[as]
+  const Glyph = as === 'executor' ? Hexagon : as === 'caller' ? UserRound : undefined
+  return (
+    <span
+      role="img"
+      aria-label={words}
+      title={words}
+      data-authority={as}
+      className={cn(
+        'inline-grid h-[1em] w-[1em] shrink-0 select-none place-items-center align-[-0.15em]',
+        className,
+      )}
+      style={{
+        color: TONE_COLOR[as === 'executor' ? 'muted' : as === 'caller' ? 'who' : 'warning'],
+      }}
+    >
+      {Glyph === undefined ? (
+        // drawn, not written: it is no part of the text it sits in, nor of the code copied
+        <span
+          aria-hidden
+          className="font-sans text-[0.95em] font-bold leading-none before:content-['?']"
+        />
+      ) : (
+        <Glyph aria-hidden className="h-full w-full" strokeWidth={2.25} />
+      )}
     </span>
   )
 }

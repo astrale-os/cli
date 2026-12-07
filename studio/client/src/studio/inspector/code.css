@@ -54,3 +54,63 @@
   opacity: 1;
   color: var(--foreground);
 }
+
+/* A call the behavior facts place, in the Studio's hue for its kind: a read blue, a write green,
+   an Integration orange, the Kernel pink, a declared error red. The hue goes under the code and
+   on the margin's icon; the code keeps its own colours. */
+.code-view {
+  --code-site-query: var(--op-read);
+  --code-site-mutation: var(--verb-create);
+  --code-site-integration: oklch(0.6 0.16 50);
+  --code-site-kernel: var(--op-traverse);
+  --code-site-error: var(--verb-delete);
+}
+
+.dark .code-view {
+  --code-site-integration: oklch(0.76 0.14 55);
+}
+
+.code-view [data-code-site='query'] {
+  --site: var(--code-site-query);
+}
+
+.code-view [data-code-site='mutation'] {
+  --site: var(--code-site-mutation);
+}
+
+.code-view [data-code-site='integration'] {
+  --site: var(--code-site-integration);
+}
+
+.code-view [data-code-site='kernel'] {
+  --site: var(--code-site-kernel);
+}
+
+.code-view [data-code-site='error'] {
+  --site: var(--code-site-error);
+}
+
+/* the line under a call is a shadow, not an underline, so it runs on under the glyph it holds */
+.code-view .code-site {
+  border-radius: 2px;
+  background-color: color-mix(in oklab, var(--site) 9%, transparent);
+  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--site) 70%, transparent);
+}
+
+.code-view .code-site-open {
+  cursor: pointer;
+  transition:
+    background-color 120ms,
+    box-shadow 120ms;
+}
+
+.code-view .code-site-open:hover,
+.code-view .code-site-open:focus-visible {
+  outline: none;
+  background-color: color-mix(in oklab, var(--site) 20%, transparent);
+  box-shadow: inset 0 -2px 0 var(--site);
+}
+
+.code-view .code-site-icon {
+  color: var(--site);
+}

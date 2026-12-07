@@ -9,7 +9,7 @@ import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
 import { noCodeOf } from '@shared/contracts/source'
 import { MousePointerClick, PenLine, Plug, Search } from 'lucide-react'
-import { type ReactNode, useMemo } from 'react'
+import { type ReactNode, useCallback, useContext, useMemo } from 'react'
 
 import { EmptyState } from '@/components/studio-kit'
 import { FUNCTION_KIND_WORDS } from '@/lib/callable'
@@ -35,9 +35,10 @@ import {
 } from './behavior-view'
 import { definitionName } from './calls'
 import { CodeProvider } from './code'
+import { codeMarksOf } from './code-marks'
 import { ProviderChip } from './integration-call'
 import { ClassGlyph } from './marks'
-import { LensSwitches, Page, Section, Title } from './parts'
+import { InspectorPlaceContext, LensSwitches, openTarget, Page, Section, Title } from './parts'
 import { RulesView } from './rules-view'
 import { classLink, holdsOf, structureOf } from './structure'
 import { StructureView } from './structure-view'
@@ -57,11 +58,20 @@ interface InspectorProps {
 /** The page about a selection, with its Domain's code a click away where it can be read. */
 export function Inspector(props: InspectorProps) {
   const { bundle } = props
+  const domain = bundle.ir === null ? undefined : originShort(bundle.ir.domain)
+  const place = useContext(InspectorPlaceContext)
+  const marks = useMemo(() => codeMarksOf(bundle, domain), [bundle, domain])
+  const go = useCallback(
+    (target: string) => (place?.open ?? openTarget)(target, bundle.domainId),
+    [place, bundle.domainId],
+  )
   return (
     <CodeProvider
       domainId={bundle.domainId}
-      {...(bundle.ir === null ? {} : { domain: originShort(bundle.ir.domain) })}
+      {...(domain === undefined ? {} : { domain })}
       readable={bundle.ir !== null && noCodeOf(bundle) === undefined}
+      marks={marks}
+      go={go}
     >
       <InspectorPage {...props} />
     </CodeProvider>

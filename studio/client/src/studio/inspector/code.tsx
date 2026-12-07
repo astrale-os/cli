@@ -3,11 +3,18 @@
  * mutation, a query. The page shows no path; a "See the code" button opens one modal, read-only,
  * on the file, scrolled to the place and marking it. File paths show only there.
  *
+ * On the file, each call the behavior facts place there wears its kind's hue under the code, and
+ * an icon in the margin: a read, a write, an Integration, the Kernel, a declared error. Hovering
+ * says what it is; a click opens it. Whose rights a read, a write or a Kernel call acts with
+ * shows where the code says it. Only what the facts place is marked, never a name.
+ *
  * Only Build reads the code: the Studio serves a code file of the Domain's own folder. Live and a
  * published Domain carry none, and then no button is shown.
  */
+import type { LucideIcon } from 'lucide-react'
+
 import { useQuery } from '@tanstack/react-query'
-import { Code2, X } from 'lucide-react'
+import { CircleAlert, Code2, Cpu, TextSearch, X } from 'lucide-react'
 import {
   createContext,
   type ReactNode,
@@ -28,11 +35,21 @@ import {
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, ApiError, qk } from '@/lib/api'
-import { highlight } from '@/lib/highlight'
+import { highlight, type Token } from '@/lib/highlight'
 import { cn } from '@/lib/utils'
 
+import { GLYPHS } from '../canvas/glyphs'
 import { definitionName } from './calls'
+import {
+  type CodeMark,
+  type CodeMarkKind,
+  type LinePiece,
+  lineMark,
+  linePieces,
+  lineRuns,
+} from './code-marks'
 import './code.css'
+import { AuthorityMark } from './marks'
 
 /** A place in the Domain's code: a file relative to the Domain, and the lines to mark. */
 export interface CodePlace {
@@ -51,6 +68,17 @@ interface CodeContextValue {
   readonly open?: (place: CodePlace) => void
 }
 
+/** Each kind of call the modal marks, by the glyph the Calls list gives it. */
+const SITE_GLYPHS: Readonly<Record<CodeMarkKind, LucideIcon>> = {
+  query: TextSearch,
+  mutation: GLYPHS.mutation,
+  integration: GLYPHS.integration,
+  kernel: Cpu,
+  error: CircleAlert,
+}
+
+const NO_MARKS: ReadonlyMap<string, readonly CodeMark[]> = new Map()
+
 const CodeContext = createContext<CodeContextValue>({})
 
 /** The inspector's code: the modal, and whether its Domain's code can be read here. */
@@ -58,15 +86,30 @@ export function CodeProvider({
   domainId,
   domain,
   readable,
+  marks = NO_MARKS,
+  go,
   children,
 }: {
   domainId: string
   domain?: string
   /** Build, with the Domain's code at hand */
   readable: boolean
+  /** the calls to mark, by file */
+  marks?: ReadonlyMap<string, readonly CodeMark[]>
+  /** opens what a marked call names */
+  go?: (target: string) => void
   children: ReactNode
 }) {
   const [place, setPlace] = useState<CodePlace>()
+  const visit = useMemo(
+    () =>
+      go &&
+      ((target: string) => {
+        setPlace(undefined)
+        go(target)
+      }),
+    [go],
+  )
   const value = useMemo<CodeContextValue>(
     () => ({
       ...(domain === undefined ? {} : { domain }),
@@ -78,7 +121,13 @@ export function CodeProvider({
     <CodeContext.Provider value={value}>
       {children}
       {place !== undefined && (
-        <CodeDialog domainId={domainId} place={place} onClose={() => setPlace(undefined)} />
+        <CodeDialog
+          domainId={domainId}
+          place={place}
+          marks={marks.get(place.file) ?? []}
+          {...(visit === undefined ? {} : { visit })}
+          onClose={() => setPlace(undefined)}
+        />
       )}
     </CodeContext.Provider>
   )
@@ -165,10 +214,14 @@ const codeKey = (place: CodePlace) =>
 function CodeDialog({
   domainId,
   place,
+  marks,
+  visit,
   onClose,
 }: {
   domainId: string
   place: CodePlace
+  marks: readonly CodeMark[]
+  visit?: (target: string) => void
   onClose: () => void
 }) {
   const code = useQuery({
@@ -249,18 +302,23 @@ function CodeDialog({
                     >
                       {number}
                     </span>
+                    {marks.length > 0 && <SiteIcon mark={lineMark(number, marks)} />}
                     <code className="whitespace-pre">
-                      {tokens.length === 0
-                        ? ' '
-                        : tokens.map((token, at) =>
-                            token.kind === 'plain' ? (
-                              token.text
-                            ) : (
-                              <span key={at} className={`tok-${token.kind}`}>
-                                {token.text}
-                              </span>
-                            ),
-                          )}
+                      {tokens.length === 0 ? (
+                        ' '
+                      ) : marks.length === 0 ? (
+                        <Tokens tokens={tokens} />
+                      ) : (
+                        lineRuns(linePieces(tokens, number, marks)).map((run, at) =>
+                          run.mark === undefined ? (
+                            <Pieces key={at} pieces={run.pieces} />
+                          ) : (
+                            <Site key={at} mark={run.mark} visit={visit}>
+                              <Pieces pieces={run.pieces} />
+                            </Site>
+                          ),
+                        )
+                      )}
                     </code>
                   </div>
                 )
@@ -270,5 +328,74 @@ function CodeDialog({
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Code and the authority glyphs written in it. */
+function Pieces({ pieces }: { pieces: readonly LinePiece[] }) {
+  return pieces.map((piece, at) =>
+    piece.kind === 'authority' ? (
+      <AuthorityMark key={at} as={piece.as} className="mx-[0.35ch] text-[0.9em]" />
+    ) : (
+      <Tokens key={at} tokens={piece.tokens} />
+    ),
+  )
+}
+
+function Tokens({ tokens }: { tokens: readonly Token[] }) {
+  return tokens.map((token, at) =>
+    token.kind === 'plain' ? (
+      token.text
+    ) : (
+      <span key={at} className={`tok-${token.kind}`}>
+        {token.text}
+      </span>
+    ),
+  )
+}
+
+/** A marked call: its kind's hue under the code, its words on hover, and a click that opens it. */
+function Site({
+  mark,
+  visit,
+  children,
+}: {
+  mark: CodeMark
+  visit: ((target: string) => void) | undefined
+  children: ReactNode
+}) {
+  const { target } = mark
+  if (target === undefined || visit === undefined)
+    return (
+      <span className="code-site" data-code-site={mark.kind} title={mark.words}>
+        {children}
+      </span>
+    )
+  return (
+    <button
+      type="button"
+      className="code-site code-site-open whitespace-pre"
+      data-code-site={mark.kind}
+      data-code-target={target}
+      title={mark.words}
+      onClick={() => visit(target)}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** The margin's icon: the first call that starts on the line, in its kind's hue. */
+function SiteIcon({ mark }: { mark: CodeMark | undefined }) {
+  const Glyph = mark && SITE_GLYPHS[mark.kind]
+  return (
+    <span
+      className="code-site-icon inline-flex w-[2.5ch] shrink-0 select-none items-center justify-center"
+      {...(mark === undefined
+        ? { 'aria-hidden': true }
+        : { 'data-code-site': mark.kind, title: mark.words })}
+    >
+      {Glyph && <Glyph aria-hidden className="size-[0.95em]" />}
+    </span>
   )
 }

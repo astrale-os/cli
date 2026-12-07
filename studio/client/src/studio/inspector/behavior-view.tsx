@@ -4,7 +4,7 @@
  * an Integration offers and who reaches it. Where the source reading cannot follow, the page
  * says so instead of leaving it out.
  */
-import type { SourceGap } from '@shared/contracts/schema'
+import type { CallAuthority, CallSite, SourceGap } from '@shared/contracts/schema'
 
 import { domainAddressOf } from '@shared/contracts/project'
 import { ArrowUpRight, TextSearch } from 'lucide-react'
@@ -41,6 +41,7 @@ import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { routeWords } from '../lenses/behavior'
 import { StateChip } from '../state-chip'
 import { cantTell, ONLY_IN_USE } from '../states'
+import { authoritiesOf } from './authority'
 import { arrangeWrites, saidByFields, writesByClass } from './behavior'
 import { type CallRow, callRowsOf } from './calls'
 import { CodeButton, useCodeOpener, usePlainName } from './code'
@@ -55,7 +56,7 @@ import {
   UNLINKS_WORDS,
 } from './effects'
 import { IntegrationCallLine, RetrySign } from './integration-call'
-import { DeletionMark, KernelGlyph } from './marks'
+import { AuthorityMark, DeletionMark, KernelGlyph } from './marks'
 import {
   CallableName,
   ClassChip,
@@ -131,6 +132,30 @@ function ReadThere({ foreign }: { foreign: NonNullable<FunctionBehavior['foreign
         </button>
       )}
     </Fact>
+  )
+}
+
+/**
+ * Whose rights a line's calls act with, one glyph each, said on hover; nothing where the facts
+ * place no call. Above the line's toggle, so hovering it says it.
+ */
+function Authorities({
+  list,
+  className,
+}: {
+  list: readonly CallAuthority[] | undefined
+  className?: string
+}) {
+  if (list === undefined || list.length === 0) return null
+  return (
+    <span
+      data-authorities={list.join(' ')}
+      className={cn('relative inline-flex shrink-0 items-center gap-1', className)}
+    >
+      {list.map((as) => (
+        <AuthorityMark key={as} as={as} />
+      ))}
+    </span>
   )
 }
 
@@ -332,6 +357,7 @@ function Changer({ by, domainId, place }: { by: ChangeBy; domainId: string; plac
           <p data-changer-with="">
             {'With '}
             <Definitions items={by.definitions} domainId={domainId} />
+            <Authorities list={by.authority} className="ml-1.5 align-[-0.15em]" />
           </p>
           {by.relationships.length > 0 && (
             <p>
@@ -714,7 +740,7 @@ export function FunctionBehaviorView({
           {behavior.changes.length === 0 ? (
             <Empty>{behavior.flavor === undefined ? 'No handler yet' : 'None'}</Empty>
           ) : (
-            <Writes steps={behavior.changes} domainId={domainId} />
+            <Writes steps={behavior.changes} sites={behavior.sites} domainId={domainId} />
           )}
         </Section>
       )}
@@ -736,7 +762,14 @@ export function FunctionBehaviorView({
             <Fold
               items={behavior.reads}
               limit={3}
-              render={(step) => <Read key={step.definition.id} step={step} domainId={domainId} />}
+              render={(step) => (
+                <Read
+                  key={step.definition.id}
+                  step={step}
+                  sites={behavior.sites}
+                  domainId={domainId}
+                />
+              )}
             />
           </div>
           <Gaps steps={behavior.reads} />
@@ -758,7 +791,7 @@ function CallsSection({ behavior, domainId }: { behavior: FunctionBehavior; doma
           <ul className="space-y-1">
             {rows.map((row) => (
               <li key={`${row.kind}|${row.key}`} data-call={row.kind} data-call-key={row.key}>
-                <CallLine row={row} domainId={domainId} />
+                <CallLine row={row} sites={behavior.sites} domainId={domainId} />
               </li>
             ))}
           </ul>
@@ -781,7 +814,15 @@ function CallsSection({ behavior, domainId }: { behavior: FunctionBehavior; doma
  * another function with its kind's glyph and, when another Domain declares it, that Domain; a
  * Kernel operation in words, its code on hover.
  */
-function CallLine({ row, domainId }: { row: CallRow; domainId: string }) {
+function CallLine({
+  row,
+  sites,
+  domainId,
+}: {
+  row: CallRow
+  sites: readonly CallSite[] | undefined
+  domainId: string
+}) {
   switch (row.kind) {
     case 'integration':
       return <IntegrationCallLine call={row.call} title={row.call.meaning} domainId={domainId} />
@@ -802,10 +843,16 @@ function CallLine({ row, domainId }: { row: CallRow; domainId: string }) {
       )
     case 'kernel':
       return (
-        <p className="text-body leading-relaxed" title={`Kernel: ${row.key}`}>
-          <KernelGlyph />
-          <span className="font-medium">{opening(row.words)}</span>
-          <span className="text-muted-foreground"> · Kernel</span>
+        <p
+          className="flex items-center gap-1.5 text-body leading-relaxed"
+          title={`Kernel: ${row.key}`}
+        >
+          <span>
+            <KernelGlyph />
+            <span className="font-medium">{opening(row.words)}</span>
+            <span className="text-muted-foreground"> · Kernel</span>
+          </span>
+          <Authorities list={authoritiesOf(sites, 'kernel', [row.key])} className="ml-auto" />
         </p>
       )
   }
@@ -852,7 +899,15 @@ function Fields({
  * Kernel. A line opens what it stands for: each write's own words, the links by name, and the
  * mutations that write them.
  */
-function Writes({ steps, domainId }: { steps: readonly DefinitionStep[]; domainId: string }) {
+function Writes({
+  steps,
+  sites,
+  domainId,
+}: {
+  steps: readonly DefinitionStep[]
+  sites: readonly CallSite[] | undefined
+  domainId: string
+}) {
   const writes = writesByClass(steps)
   return (
     <>
@@ -862,7 +917,12 @@ function Writes({ steps, domainId }: { steps: readonly DefinitionStep[]; domainI
             items={writes}
             limit={WRITES_SHOWN}
             render={(each) => (
-              <ClassWritesRow key={each.subject.target} writes={each} domainId={domainId} />
+              <ClassWritesRow
+                key={each.subject.target}
+                writes={each}
+                sites={sites}
+                domainId={domainId}
+              />
             )}
           />
         </div>
@@ -900,8 +960,19 @@ const MEETS_AT_REST: Record<
   detached: { word: 'detaches', tone: 'text-muted-foreground' },
 }
 
-function ClassWritesRow({ writes, domainId }: { writes: ClassWrites; domainId: string }) {
+function ClassWritesRow({
+  writes,
+  sites,
+  domainId,
+}: {
+  writes: ClassWrites
+  sites: readonly CallSite[] | undefined
+  domainId: string
+}) {
   const { subject, verbs, meets } = writes
+  const authority = authoritiesOf(sites, 'mutation', [
+    ...new Set(writes.rows.map(({ by }) => by.id)),
+  ])
   const counted = (verb: ChangeVerb, relationships: readonly ClassLink[]) =>
     verb === 'link' || verb === 'unlink' ? relationships.length : undefined
   const label = [
@@ -961,6 +1032,7 @@ function ClassWritesRow({ writes, domainId }: { writes: ClassWrites; domainId: s
           {mark}
         </Fragment>
       ))}
+      <Authorities list={authority} className="ml-auto" />
     </OpenRow>
   )
 }
@@ -1051,7 +1123,15 @@ function WritesDetails({ writes, domainId }: { writes: ClassWrites; domainId: st
  * A query a handler reaches, on one line: the Classes it reads, as chips, in the order it walks
  * to them. The line opens its walk, step by step, and the query's name.
  */
-function Read({ step, domainId }: { step: DefinitionStep; domainId: string }) {
+function Read({
+  step,
+  sites,
+  domainId,
+}: {
+  step: DefinitionStep
+  sites: readonly CallSite[] | undefined
+  domainId: string
+}) {
   const classes = [
     ...new Map(
       step.effects
@@ -1087,6 +1167,7 @@ function Read({ step, domainId }: { step: DefinitionStep; domainId: string }) {
       {classes.map((link) => (
         <ClassChip key={link.target} link={link} domainId={domainId} />
       ))}
+      <Authorities list={authoritiesOf(sites, 'query', [step.definition.id])} className="ml-auto" />
     </OpenRow>
   )
 }

@@ -58,6 +58,28 @@ describe('what changes a Class', () => {
     expect(mayChangersOf(invoice)).toBe(2)
   })
 
+  test('whose rights each writer writes with, where its facts place its calls', () => {
+    const placed = ledger()
+    const at = { file: 'src/ledger.ts', line: 3, column: 3, endLine: 3, endColumn: 40 }
+    const links = placed.overlay.handlerLinks
+    const createInvoice = links.find((link) => link.method === 'createInvoice')!
+    createInvoice.sites = [{ ...at, kind: 'mutation', name: 'invoice.create', as: 'caller' }]
+    // the facts place calls, and none of this one's: as whom it writes is not known
+    links.find((link) => link.method === 'issue')!.sites = []
+    const invoice = of(placed, 'class.Invoice', 'class')
+    const by = (verb: string) => invoice.groups.find((group) => group.verb === verb)!.by
+    expect(by('create').map((each) => [each.fn.key, each.authority])).toEqual([
+      ['createInvoice', ['caller']],
+    ])
+    expect(by('transition').map((each) => [each.fn.key, each.authority])).toEqual([
+      // facts that predate placing calls say nothing
+      ['Invoice.cancel', undefined],
+      ['Invoice.issue', ['unknown']],
+    ])
+    expect(of(placed, 'function.createInvoice', 'function').sites).toEqual(createInvoice.sites)
+    expect(of(ledger(), 'function.createInvoice', 'function')).not.toHaveProperty('sites')
+  })
+
   test('what no handler reaches, what only reads it, and what the reading cannot tell', () => {
     const invoice = of(ledger(), 'class.Invoice', 'class')
     expect(invoice.unreached.map((each) => each.id)).toEqual(['invoice.purge'])

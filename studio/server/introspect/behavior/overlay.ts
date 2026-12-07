@@ -20,6 +20,10 @@ import type {
   Precondition,
 } from '../../../../src/lib/behavior'
 import type {
+  CallAuthority,
+  CallSite,
+  CodeSpan,
+  DeclaredErrorLink,
   DefinitionEffect,
   DefinitionEffectKind,
   DefinitionInput,
@@ -86,6 +90,23 @@ const FORMS: readonly DefinitionInput['form'][] = ['fields', 'value', 'none', 'u
 const INPUT_KINDS: readonly DefinitionInputKind[] = ['node', 'nodes', 'value', 'values', 'unknown']
 const USE_KINDS: readonly DefinitionInputUse['kind'][] = ['node', 'property']
 const REPLAYS: readonly IntegrationReplay[] = ['safe', 'keyed', 'unsafe']
+const SITE_KINDS: readonly CallSite['kind'][] = [
+  'query',
+  'mutation',
+  'integration',
+  'kernel',
+  'error',
+]
+const AUTHORITIES: readonly CallAuthority[] = ['executor', 'caller', 'unknown']
+
+/**
+ * What SDK behavior 1.2.0 adds to a callable: where it calls what it reaches, with whose rights,
+ * and the errors it declares. Read by shape, so facts from an SDK that predates it place nothing.
+ */
+interface Placed {
+  readonly sites?: readonly unknown[]
+  readonly errors?: Readonly<Record<string, unknown>>
+}
 
 /** Whether `code` is one of `codes`, the ones Studio knows. */
 function known<Code extends string>(
@@ -107,10 +128,15 @@ export function behaviorOverlay(
     const match = /^(.+?):class\.(.+)$/.exec(key)
     return match && match[1] === origin ? match[2]! : key
   }
+  // facts that place calls place each one a handler makes; older ones, or ones bounded without
+  // them, place none: a handler's calls are then not said to be placed, rather than said none
+  const placing =
+    !(facts.omitted ?? []).includes('sites' as never) &&
+    Object.values(facts.callables).some((callable) => (callable as Placed).sites !== undefined)
   return {
     handlerLinks: Object.entries(facts.callables)
       .flatMap(([key, callable]) => {
-        const link = handlerLink(origin, ir, key, callable)
+        const link = handlerLink(origin, ir, key, callable, placing)
         return link ? [link] : []
       })
       .sort((left, right) =>
@@ -159,6 +185,7 @@ function handlerLink(
   ir: SchemaIR | null,
   key: string,
   callable: CallableBehavior,
+  placing: boolean,
 ): HandlerLink | undefined {
   const owner = ownerOf(origin, ir, key)
   const kind = callable.kind
@@ -182,7 +209,63 @@ function handlerLink(
     ...(calls.length > 0 ? { calls: calls.sort() } : {}),
     ...(callable.integrations?.length ? { integrations: [...callable.integrations] } : {}),
     ...(integrationGaps.length > 0 ? { integrationGaps } : {}),
+    ...placedOf(callable, placing),
   }
+}
+
+/**
+ * A callable's sites, every one when the facts are `placing` them (none placed is then none), and
+ * its declared errors; a site of a kind Studio does not know is left out.
+ */
+function placedOf(
+  callable: CallableBehavior & Placed,
+  placing: boolean,
+): Pick<HandlerLink, 'sites' | 'errors'> {
+  const sites = (Array.isArray(callable.sites) ? callable.sites : []).flatMap(
+    (site): CallSite[] => {
+      const span = spanOf(site)
+      const { kind, name, as, authority } = site as Record<string, unknown>
+      if (!span || typeof name !== 'string' || typeof kind !== 'string' || !known(SITE_KINDS, kind))
+        return []
+      const named = spanOf(authority)
+      return [
+        {
+          ...span,
+          kind,
+          name,
+          // an authority Studio does not know is one it cannot say
+          ...(typeof as === 'string' ? { as: known(AUTHORITIES, as) ? as : 'unknown' } : {}),
+          ...(named ? { authority: named } : {}),
+        },
+      ]
+    },
+  )
+  const errors = Object.entries(
+    typeof callable.errors === 'object' && callable.errors !== null ? callable.errors : {},
+  ).map(([code, declared]): [string, DeclaredErrorLink] => {
+    const { message, declaration } = (declared ?? {}) as Record<string, unknown>
+    const { file, line } = (declaration ?? {}) as Record<string, unknown>
+    return [
+      code,
+      {
+        ...(typeof message === 'string' ? { message } : {}),
+        ...(typeof file === 'string' && typeof line === 'number' ? { file, line } : {}),
+      },
+    ]
+  })
+  return {
+    ...(placing ? { sites } : {}),
+    ...(errors.length > 0 ? { errors: Object.fromEntries(errors) } : {}),
+  }
+}
+
+function spanOf(value: unknown): CodeSpan | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { file, line, column, endLine, endColumn } = value as Record<string, unknown>
+  const at = [line, column, endLine, endColumn]
+  return typeof file === 'string' && at.every((each) => Number.isInteger(each))
+    ? ({ file, line, column, endLine, endColumn } as CodeSpan)
+    : undefined
 }
 
 /** What maps a definition: the facts it is part of, Studio's Class names and the quotes. */
