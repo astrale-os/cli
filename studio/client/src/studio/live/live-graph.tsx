@@ -62,6 +62,7 @@ import { arrange } from '../scene/arrange'
 import { StateChip } from '../state-chip'
 import { instanceState, NO_ACCESS, NOT_ON_INSTANCE } from '../states'
 import { countedScene } from './counted-scene'
+import { downloadLiveFile } from './file-download'
 import { type LiveQueries, liveQueriesOf, rootsOf, titleOf } from './queries'
 import { QueryModeSlot } from './query-mode'
 import { isNoAccess, liveSourcesOf } from './sources'
@@ -812,6 +813,13 @@ function LiveGraphLevel({
             projection={projection}
             selected={selected}
             pathless
+            saveFile={(node, line) =>
+              downloadLiveFile(
+                { ...reader, node: node.path, property: line.key },
+                line.file,
+                `${node.label} ${line.label}`,
+              )
+            }
             onSelect={select}
             onLight={() => {}}
             onIdentity={() => {}}

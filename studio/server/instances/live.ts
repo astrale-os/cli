@@ -34,8 +34,11 @@ import { LIVE_METHODS } from '../../shared/contracts/live'
 import { type ExtensionReads, servedFacts, type ServedFacts } from '../introspect/behavior/read'
 import { createFactCache } from '../reads/fact-cache'
 import { mapLimit } from '../reads/limits'
+import { classRefOf, fileProperties, type SchemaBundle } from './live-files'
 import { aroundOf, countOf, deniedOf, type GraphClient, runLiveQuery } from './live-query'
 import {
+  type FileBytes,
+  type FileLocation,
   type HeldSession,
   impersonatedSession,
   type LiveSession,
@@ -61,6 +64,8 @@ interface Lease {
   readonly graph: {
     count(input: Record<string, unknown>): Promise<unknown>
     around(input: Record<string, unknown>): Promise<unknown>
+    /** the file Properties of a Class, its ancestors' included, from the Schema the instance runs */
+    files(input: Record<string, unknown>): Promise<unknown>
   }
   /** the session's graph, for a Domain's Query to read through */
   readonly client: GraphClient
@@ -144,6 +149,18 @@ function leaseFrom(session: LiveSession, held: HeldSession): Lease {
           : undefined
       }),
   }
+  // one Domain's Schema with its closure, read once for the life of the lease; a failed read is
+  // read again
+  const bundles = new Map<string, Promise<SchemaBundle>>()
+  const bundleOf = (origin: string): Promise<SchemaBundle> => {
+    let read = bundles.get(origin)
+    if (read === undefined) {
+      read = session.schema.bundle(origin).then(({ bundle }) => bundle)
+      bundles.set(origin, read)
+      read.catch(() => bundles.delete(origin))
+    }
+    return read
+  }
   const identities = createGraphIdentitySource(kernel)
   let timer: ReturnType<typeof setTimeout> | undefined
   const close = () => {
@@ -187,6 +204,10 @@ function leaseFrom(session: LiveSession, held: HeldSession): Lease {
           },
           signal as AbortSignal,
         ),
+      files: async ({ class: key }) => {
+        const ref = typeof key === 'string' ? classRefOf(key) : undefined
+        return ref === undefined ? {} : fileProperties(await bundleOf(ref.origin), String(key))
+      },
     },
     client,
     schema,
@@ -325,6 +346,31 @@ export async function liveRead(
       return failure(error)
     }
   })
+}
+
+/** The bytes of a file a Node holds, read as `reader`, or why they are not. */
+export type FileAnswer =
+  | { ok: true; bytes: FileBytes }
+  | { ok: false; error: string; denied?: true; refused?: true }
+
+/**
+ * The file `location` names, read as `reader` through the Kernel's content service: the Kernel
+ * decides whether the reader may read the Node and its Property, as for any read of it.
+ */
+export async function liveFile(
+  reader: LiveReader,
+  location: FileLocation,
+  signal: AbortSignal,
+): Promise<FileAnswer> {
+  const lease = await leaseOf(reader)
+  if ('refused' in lease) return { ok: false, error: lease.refused, refused: true }
+  try {
+    const bytes = await lease.session.content.download(location, signal)
+    lease.touch()
+    return { ok: true, bytes }
+  } catch (error) {
+    return failure(error)
+  }
 }
 
 /** What an instance's Schema service answers, and all Live reads of it. */

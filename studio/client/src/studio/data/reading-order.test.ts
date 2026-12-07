@@ -25,7 +25,7 @@ const data = {
 
 test('a Node’s values read in the order its Class’s Properties do', () => {
   const standing = valueStanding(fixture, classRef('local.example.dev', 'Shipment'))
-  expect(propertyLines(data, standing).map((line) => [line.depth, line.label])).toEqual([
+  expect(propertyLines(data, { standing }).map((line) => [line.depth, line.label])).toEqual([
     [0, 'progress'],
     [0, 'destination'],
     // a nested value keeps its parts under it, as written

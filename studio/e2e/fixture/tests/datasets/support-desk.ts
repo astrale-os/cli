@@ -33,7 +33,15 @@ export default defineDataset(StudioE2ESchema, {
     })
     const invoice = node(classes.Invoice, {
       id: 'invoice-1',
-      props: { reference: 'INV-1', total: 120 },
+      props: {
+        reference: 'INV-1',
+        total: 120,
+        attachment: {
+          digest: 'sha256:9f2c4b1e8a7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170f6e5d4c',
+          mediaType: 'application/pdf',
+          size: 48_213,
+        },
+      },
     })
     edge(classes.WorksAt, ann, acme)
     edge(classes.WorksAt, bob, acme)

@@ -242,6 +242,8 @@ export type SceneGlyph =
   | 'keyed'
   /** an Integration operation another attempt may repeat */
   | 'repeats'
+  /** a value that is a file, as a row of its Node's card */
+  | 'file'
 
 /** An icon that marks nothing (`SceneIcon`): its place stays empty. */
 export const blankIcon = (icon: SceneIcon | undefined): boolean =>

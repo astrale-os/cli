@@ -316,6 +316,7 @@ export function projectData(model: DatasetModel, input: DataSceneInput): DataSce
         .map((line) => ({
           id: `${node.id}.property.${line.key}`,
           label: line.label,
+          ...(line.file ? { icon: { glyph: 'file' as const, title: 'File' } } : {}),
           ...(line.value === '' ? {} : { detail: line.value }),
         }))
       const top = node.properties.filter((line) => line.depth === 0).length

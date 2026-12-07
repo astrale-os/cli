@@ -24,6 +24,12 @@ let mint: (identity: string) => Promise<string> = async (identity) => token(iden
 /** Each viewer's session, the credentials it presented, and how its reads answer. */
 let viewers: { url: string; presented: string[]; closed: boolean }[] = []
 let answer: () => unknown = () => ({ count: 2, more: false })
+/** Each file asked of a session's content service, and by whom; and what was uploaded. */
+let downloaded: { by: string; node: string; property: string }[] = []
+let uploaded = 0
+/** The Schema each installed Domain runs, as the instance's Schema service answers it. */
+let bundles: Record<string, { root: unknown; closure: unknown[] }> = {}
+const BYTES = new Uint8Array([1, 2, 3])
 
 /** A compact credential as `sub`, as the Kernel's impersonation answers one (unsigned here). */
 function token(sub: string, seconds = 120): string {
@@ -61,7 +67,22 @@ mock.module('../../../src/connection', () => ({
     if (refuseSession) throw new Error(refuseSession)
     await run({
       target: { url: `https://${options.instance}.example.test` },
-      session: { schema: { bundle: async () => ({ bundle: {} }) } },
+      session: {
+        schema: {
+          bundle: async (origin: string) => ({
+            bundle: bundles[origin] ?? { root: { origin, classes: {} }, closure: [] },
+          }),
+        },
+        content: {
+          download: async (location: { node: string; property: string }) => {
+            downloaded.push({ by: options.as, ...location })
+            return { body: BYTES, mediaType: 'application/octet-stream' }
+          },
+          upload: async () => {
+            uploaded += 1
+          },
+        },
+      },
       graph: {
         query: async (document: unknown) => {
           queried.push(document)
@@ -89,6 +110,16 @@ const open = (target: { url: string }, auth: SessionAuth): EphemeralSession => {
   viewers.push(viewer)
   return {
     schema: {} as EphemeralSession['schema'],
+    content: {
+      download: (async (location: { node: string; property: string }) => {
+        const signal = new AbortController().signal
+        const call = { target: '/', input: {} } as unknown as Parameters<SessionAuth['resolve']>[0]
+        const presented = (await auth.resolve(call, signal)) as { credential: string }
+        viewer.presented.push(presented.credential)
+        downloaded.push({ by: subjectOf(presented.credential), ...location })
+        return { body: BYTES, mediaType: 'application/octet-stream' }
+      }) as unknown as EphemeralSession['content']['download'],
+    },
     call: (async (
       call: Parameters<SessionAuth['resolve']>[0],
       request?: { signal?: AbortSignal },
@@ -111,7 +142,7 @@ mock.module('./live-session', () => ({
     impersonatedSession(target, mintAs, open),
 }))
 
-const { liveQuery, liveRead, releaseReader } = await import('./live')
+const { liveFile, liveQuery, liveRead, releaseReader } = await import('./live')
 
 afterEach(() => {
   root = { status: 'none' }
@@ -125,6 +156,9 @@ afterEach(() => {
   mint = async (identity) => token(identity)
   viewers = []
   answer = () => ({ count: 2, more: false })
+  downloaded = []
+  uploaded = 0
+  bundles = {}
 })
 
 const signal = new AbortController().signal
@@ -312,4 +346,55 @@ test('a root no longer proven closes its viewers and mints nothing more', async 
   expect(viewers[0]!.closed).toBe(true)
   expect(closed).toBe(1)
   expect(minted).toHaveLength(1)
+})
+
+test('a file’s bytes are read as the reader, through the content service’s downloads alone', async () => {
+  const location = { node: 'invoice-1', property: 'test.example:class.Invoice.property.receipt' }
+  expect(await liveFile({ instance: 'kappa' }, location, signal)).toEqual({
+    ok: false,
+    error: 'You hold no root identity on this instance.',
+    refused: true,
+  })
+  expect(downloaded).toEqual([])
+  root = { status: 'proven', identity: 'test-root' }
+  const read = await liveFile({ instance: 'kappa' }, location, signal)
+  expect(read.ok && read.bytes.body).toBe(BYTES)
+  // as a viewer: the viewer's own credential reads it, and the Kernel decides what it may read
+  await liveFile({ instance: 'kappa', as: 'ada' }, location, signal)
+  expect(downloaded).toEqual([
+    { by: 'test-root', ...location },
+    { by: 'ada', ...location },
+  ])
+  expect(uploaded).toBe(0)
+})
+
+test('which Properties of a Class hold a file is read from the Schema the instance runs', async () => {
+  root = { status: 'proven', identity: 'test-root' }
+  const blob = {
+    type: 'object',
+    'x-astrale-value-kind': 'blob',
+    properties: { size: { type: 'integer', maximum: 1024 } },
+  }
+  bundles['test.example'] = {
+    root: {
+      origin: 'test.example',
+      classes: {
+        Invoice: {
+          extends: [{ origin: 'test.example', name: 'Document' }],
+          properties: { total: { schema: { type: 'number' } } },
+        },
+        Document: { properties: { receipt: { schema: blob } } },
+      },
+    },
+    closure: [],
+  }
+  expect(
+    await liveRead(
+      { instance: 'lambda' },
+      [{ source: 'graph', method: 'files', input: { class: 'test.example:class.Invoice' } }],
+      signal,
+    ),
+  ).toEqual([
+    { ok: true, value: { 'test.example:class.Document.property.receipt': { maxBytes: 1024 } } },
+  ])
 })

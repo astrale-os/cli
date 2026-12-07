@@ -5,6 +5,7 @@
 @source '../../node_modules/@astrale-os/ui/dist/input/switch/index.js';
 @source '../../node_modules/@astrale-os/ui/dist/menu/command/index.js';
 @source '../../node_modules/@astrale-os/ui/dist/input/input-group/index.js';
+@source '../../node_modules/@astrale-os/ui/dist/content/badge/index.js';
 
 /* As the package says it: the command list writes `data-selected` on every item, `"true"` on the
    one under the cursor and `"false"` on the rest, so only the first is selected. */

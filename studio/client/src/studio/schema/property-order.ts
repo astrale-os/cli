@@ -4,7 +4,7 @@
  * what every one holds (what is written once before what changes), then what one may hold, and
  * last what the Kernel writes by itself. Within one standing, by name. Pure over the bundle.
  */
-import type { IrClass, StudioSchemaBundle } from '@shared/contracts/schema'
+import type { IrClass, JsonSchema, StudioSchemaBundle } from '@shared/contracts/schema'
 import type { IrClassRef } from '@shared/schema/identity'
 
 import { parseClassRefKey } from '@shared/schema/identity'
@@ -62,32 +62,70 @@ export function inReadingOrder<T>(
 
 const QUALIFIED = /^(.+:class\.[A-Za-z][A-Za-z0-9_]*)\.property\.([A-Za-z][A-Za-z0-9_]*)$/
 
+/** The Property a value is of: the Class that declares it, and its name there. */
+interface DeclaredProperty {
+  readonly owner: IrClass
+  readonly name: string
+}
+
 /**
- * Where a value a Node or an Edge of `ref` holds stands, by the key it is written under: a
+ * The Property a value a Node or an Edge of `ref` holds is of, by the key it is written under: a
  * Property's name, or its exact Key when two Classes it is of declare the name. The Class's own
- * declaration answers before an ancestor's; a key no Class declares stands with what one may hold.
+ * declaration answers before an ancestor's; a key no Class declares is of none.
+ */
+function declaredProperty(
+  bundle: StudioSchemaBundle,
+  ref: IrClassRef,
+): (key: string) => DeclaredProperty | undefined {
+  const byName = new Map<string, IrClass>()
+  const cls = resolveClass(bundle, ref)
+  for (const name of Object.keys(cls?.properties ?? {})) byName.set(name, cls!)
+  for (const group of inheritedGroupsOfClass(bundle, ref)) {
+    const owner = resolveClass(bundle, group.ref)
+    if (owner === undefined) continue
+    for (const [name] of group.props) if (!byName.has(name)) byName.set(name, owner)
+  }
+  const named = (name: string): DeclaredProperty | undefined => {
+    const owner = byName.get(name)
+    return owner === undefined ? undefined : { owner, name }
+  }
+  return (key) => {
+    const qualified = QUALIFIED.exec(key)
+    if (qualified === null) return named(key)
+    const ownerRef = parseClassRefKey(qualified[1]!)
+    const owner = ownerRef ? resolveClass(bundle, ownerRef) : undefined
+    return owner?.properties[qualified[2]!] === undefined
+      ? named(qualified[2]!)
+      : { owner, name: qualified[2]! }
+  }
+}
+
+/**
+ * Where a value a Node or an Edge of `ref` holds stands, by the key it is written under
+ * (`declaredProperty`); a key no Class declares stands with what one may hold.
  */
 export function valueStanding(
   bundle: StudioSchemaBundle,
   ref: IrClassRef,
 ): (key: string) => number {
-  const byName = new Map<string, number>()
-  const cls = resolveClass(bundle, ref)
-  for (const name of Object.keys(cls?.properties ?? {}))
-    byName.set(name, propertyStanding(cls!, name))
-  for (const group of inheritedGroupsOfClass(bundle, ref)) {
-    const owner = resolveClass(bundle, group.ref)
-    if (owner === undefined) continue
-    for (const [name] of group.props)
-      if (!byName.has(name)) byName.set(name, propertyStanding(owner, name))
-  }
+  const at = declaredProperty(bundle, ref)
   return (key) => {
-    const qualified = QUALIFIED.exec(key)
-    if (qualified === null) return byName.get(key) ?? OPTIONAL
-    const ownerRef = parseClassRefKey(qualified[1]!)
-    const owner = ownerRef ? resolveClass(bundle, ownerRef) : undefined
-    return owner?.properties[qualified[2]!] === undefined
-      ? (byName.get(qualified[2]!) ?? OPTIONAL)
-      : propertyStanding(owner, qualified[2]!)
+    const property = at(key)
+    return property === undefined ? OPTIONAL : propertyStanding(property.owner, property.name)
+  }
+}
+
+/**
+ * The value schema of the Property a value a Node or an Edge of `ref` holds is of, by the key it
+ * is written under (`declaredProperty`); none for a key no Class declares.
+ */
+export function valueSchema(
+  bundle: StudioSchemaBundle,
+  ref: IrClassRef,
+): (key: string) => JsonSchema | undefined {
+  const at = declaredProperty(bundle, ref)
+  return (key) => {
+    const property = at(key)
+    return property?.owner.properties[property.name]
   }
 }

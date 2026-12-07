@@ -6,7 +6,7 @@
  * a row opens its preview instead of being chosen.
  */
 
-import type { LiveReader } from '@shared/contracts/live'
+import type { LiveFiles, LiveReader } from '@shared/contracts/live'
 
 import {
   Finder,
@@ -40,6 +40,8 @@ import {
 } from '@astrale-os/ui/finder'
 import { formatFinderCount, formatFinderValue, initialsOf } from '@astrale-os/ui/finder'
 import { readerKey } from '@shared/contracts/live'
+import { fileRefOf } from '@shared/schema/file-value'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Box, ChevronRight, ListFilter, Waypoints, X } from 'lucide-react'
 import {
   createContext,
@@ -56,8 +58,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLiveReader } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
+import { FileValue } from '../file-value'
 import { StateChip } from '../state-chip'
 import { NO_ACCESS } from '../states'
+import { downloadLiveFile } from './file-download'
 import { type AroundNode, LiveGraphMode, showOnGraph } from './live-graph'
 import { type QueryMode, QueryModeProvider, QueryModeSlot, QueryModeSwitch } from './query-mode'
 import { isNoAccess, liveSourcesOf } from './sources'
@@ -117,6 +121,27 @@ export function LiveQuery({ domainId, origin }: { domainId: string; origin: stri
 /** Shows a Node of the Finder on the graph; absent where there is no graph to show it on. */
 const ShowContext = createContext<((node: AroundNode) => void) | undefined>(undefined)
 
+/** Whom the Finder reads as: a file's bytes are read as the same reader. */
+const ReaderContext = createContext<LiveReader | undefined>(undefined)
+
+/** What a Class holds where its Schema cannot be read: no file, its values shown as served. */
+const NO_FILES: LiveFiles = Object.freeze({})
+
+/**
+ * Which Properties of `cls` hold a file, from the Schema the instance runs: nothing while it is
+ * read; none where it cannot be.
+ */
+function useLiveFiles(reader: LiveReader | undefined, cls: string): LiveFiles | undefined {
+  const files = useQuery({
+    queryKey: ['live', 'files', reader ? readerKey(reader) : '', cls],
+    enabled: reader !== undefined,
+    staleTime: 5 * 60_000,
+    retry: (failures, error) => !isNoAccess(error) && failures < 2,
+    queryFn: ({ signal }) => liveSourcesOf(reader!).graph.files({ class: cls, signal }),
+  })
+  return files.isError ? NO_FILES : files.data
+}
+
 export function LiveFinder({
   reader,
   origin,
@@ -127,30 +152,32 @@ export function LiveFinder({
   onShow?: (node: AroundNode) => void
 }) {
   return (
-    <ShowContext.Provider value={onShow}>
-      <Finder
-        // another instance, or another identity on it, is another graph: the Finder starts over
-        key={readerKey(reader)}
-        source={liveSourcesOf(reader).finder}
-        maximum={1}
-        {...(origin ? { defaultPlace: { domain: origin } } : {})}
-        onConfirm={noop}
-        onCancel={noop}
-        data-testid="live-finder"
-        className="@container/finder flex h-full min-h-0 min-w-0 flex-col bg-background text-body text-foreground"
-      >
-        <Bar />
-        <div className="relative flex min-h-0 flex-1 border-t @max-2xl/finder:flex-col">
-          <DomainsColumn />
-          <ClassesColumn />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <RulesBar />
-            <NodesTable />
+    <ReaderContext.Provider value={reader}>
+      <ShowContext.Provider value={onShow}>
+        <Finder
+          // another instance, or another identity on it, is another graph: the Finder starts over
+          key={readerKey(reader)}
+          source={liveSourcesOf(reader).finder}
+          maximum={1}
+          {...(origin ? { defaultPlace: { domain: origin } } : {})}
+          onConfirm={noop}
+          onCancel={noop}
+          data-testid="live-finder"
+          className="@container/finder flex h-full min-h-0 min-w-0 flex-col bg-background text-body text-foreground"
+        >
+          <Bar />
+          <div className="relative flex min-h-0 flex-1 border-t @max-2xl/finder:flex-col">
+            <DomainsColumn />
+            <ClassesColumn />
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <RulesBar />
+              <NodesTable />
+            </div>
+            <PreviewPanel />
           </div>
-          <PreviewPanel />
-        </div>
-      </Finder>
-    </ShowContext.Provider>
+        </Finder>
+      </ShowContext.Provider>
+    </ReaderContext.Provider>
   )
 }
 
@@ -582,6 +609,45 @@ function Value({ row, column: item }: { row: FinderRow; column: FinderTableColum
   )
 }
 
+/**
+ * A value of the Node the preview shows: a file as a file, with its download, where its Class
+ * says the Property holds one; anything else as the Finder shows it. A value shaped as a file
+ * waits for the Schema to say what it is.
+ */
+function HeldValue({
+  detail,
+  property,
+  files,
+  reader,
+}: {
+  detail: FinderNodeDetail
+  property: FinderNodeDetail['properties'][number]
+  files: LiveFiles | undefined
+  reader: LiveReader | undefined
+}) {
+  const file = fileRefOf(property.value)
+  if (file !== undefined && files === undefined && reader !== undefined)
+    return <Skeleton className="h-4 w-24" />
+  if (file === undefined || files?.[property.key] === undefined)
+    return <PropertyValue value={property.value} kind={property.kind} />
+  const name = property.key.slice(property.key.lastIndexOf('.') + 1)
+  return (
+    <FileValue
+      file={file}
+      {...(reader
+        ? {
+            download: () =>
+              downloadLiveFile(
+                { ...reader, node: detail.id, property: property.key },
+                file,
+                detail.name === undefined ? name : `${detail.name} ${name}`,
+              ),
+          }
+        : {})}
+    />
+  )
+}
+
 /** A property in the preview: a drawing shows as itself, larger; the rest as text. */
 function PropertyValue({
   value,
@@ -653,6 +719,8 @@ function PreviewPanel() {
 function PreviewDetail({ detail }: { detail: FinderNodeDetail }) {
   const finder = useFinder()
   const show = useContext(ShowContext)
+  const reader = useContext(ReaderContext)
+  const files = useLiveFiles(reader, detail.class)
   const nodeClass = finder.classOf(detail.class)
   const properties = detail.properties.filter(
     (property) =>
@@ -713,7 +781,7 @@ function PreviewDetail({ detail }: { detail: FinderNodeDetail }) {
             <div key={property.key} className="grid gap-0.5">
               <dt className="text-muted-foreground">{property.label}</dt>
               <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                <PropertyValue value={property.value} kind={property.kind} />
+                <HeldValue detail={detail} property={property} files={files} reader={reader} />
               </dd>
             </div>
           ))}

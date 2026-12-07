@@ -58,6 +58,7 @@ test('Structure reads what a Class is, and leaves what it does to Behavior', asy
   await expect(panel.locator('[data-inspector-inherited]')).toContainText('Document.issuedOn')
   expect(await refsOf(properties)).toEqual([
     'class.Invoice.property.total',
+    'class.Invoice.property.attachment',
     'class.Invoice.property.paid',
     'class.Document.property.reference',
     'class.Document.property.issuedOn',
@@ -297,9 +298,9 @@ const ringAndClip = (target: Locator, clipped: boolean) =>
 test('the targeting ring draws whole on the first and last property rows', async ({ page }) => {
   await openSchema(page)
   await sceneBox(page, 'class.Invoice').click()
-  // its own two, then the two it inherits
+  // its own three, then the two it inherits
   const rows = inspector(page).locator('[data-inspector-property]')
-  await expect(rows).toHaveCount(4)
+  await expect(rows).toHaveCount(5)
 
   await page.keyboard.press('c')
   await expect(page.locator('body[data-target-mode]')).toHaveCount(1)

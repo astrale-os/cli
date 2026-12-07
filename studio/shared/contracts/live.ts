@@ -5,6 +5,7 @@
  * offered with, or an identity the root views the instance as.
  */
 
+import type { FileFacts } from '../schema/file-value'
 import type { StudioCoreEdge, StudioCoreNode } from './schema'
 
 /**
@@ -26,15 +27,30 @@ export const readerKey = (reader: LiveReader): string =>
 /**
  * Which source a read is of: the Finder's (Domains, Classes, Nodes), the identity finder's, or the
  * graph's own (`count`: Nodes of Classes, or Edges of relationships, as one Query count; `around`:
- * a Node and its neighbours, as a `LiveGraph`).
+ * a Node and its neighbours, as a `LiveGraph`; `files`: which Properties of a Class hold a file,
+ * as `LiveFiles`).
  */
 export type LiveSource = 'finder' | 'identities' | 'graph'
 
 export const LIVE_METHODS = {
   finder: ['domains', 'classes', 'describe', 'nodes', 'count', 'node'],
   identities: ['kinds', 'identities'],
-  graph: ['count', 'around'],
+  graph: ['count', 'around', 'files'],
 } as const satisfies Record<LiveSource, readonly string[]>
+
+/**
+ * The Properties of a Class that hold a file, its ancestors' included, by Property key
+ * (`origin:class.Name.property.name`), each with what it accepts: read from the Schema the instance
+ * runs.
+ */
+export type LiveFiles = Readonly<Record<string, FileFacts>>
+
+/** The file a Node holds in a blob Property, as the browser asks its bytes (`/api/live/file`). */
+export interface LiveFileRequest extends LiveReader {
+  readonly node: string
+  /** the Property's key, `origin:class.Name.property.name` */
+  readonly property: string
+}
 
 export interface LiveCall {
   source: LiveSource

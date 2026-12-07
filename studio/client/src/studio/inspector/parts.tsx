@@ -34,6 +34,7 @@ import type { LensSwitch } from './switches'
 import { GLYPHS } from '../canvas/glyphs'
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { DomainIcon } from '../domain-icon'
+import { FileTypeWords } from '../file-value'
 import {
   BUMP_MARKS,
   ClassGlyph,
@@ -394,9 +395,13 @@ export function ValueLine({ value, domainId }: { value: ValueType; domainId: str
   )
 }
 
-/** A type: a reference's Classes as chips (`list of` before them for a list), else its words. */
+/**
+ * A type: a reference's Classes as chips (`list of` before them for a list), a file's word with
+ * what it accepts on intent, else its words.
+ */
 function TypeOf({ value, domainId }: { value: ValueType; domainId: string }) {
   const refs = value.refs ?? []
+  if (value.file !== undefined) return <FileTypeWords type={value.type} facts={value.file} />
   if (refs.length === 0)
     return (
       <span className="truncate" title={value.type}>

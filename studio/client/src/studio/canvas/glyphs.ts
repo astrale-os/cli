@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Clock,
   Eye,
+  File,
   Fingerprint,
   Globe,
   KeyRound,
@@ -50,6 +51,7 @@ export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   // what another attempt of an Integration operation may do (`RETRY_MARKS`)
   keyed: KeyRound,
   repeats: Repeat2,
+  file: File,
 }
 
 /**

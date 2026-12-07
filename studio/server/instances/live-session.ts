@@ -10,8 +10,9 @@
  *   every read is that identity's own, and the Kernel decides what it may see, as for that identity
  *   anywhere. The Kernel journals each impersonation under the root.
  *
- * A session hands Live its Schema service and its graph narrowed to Queries (`readOnlyGraph`): no
- * mutation, call or credential leaves it. An impersonated credential lives in this process alone:
+ * A session hands Live its Schema service, its graph narrowed to Queries (`readOnlyGraph`) and its
+ * content service narrowed to downloads (`readOnlyContent`): no mutation, upload, call or
+ * credential leaves it. An impersonated credential lives in this process alone:
  * minted on demand, never written (the session's routes stay in memory), and dropped with the
  * session.
  */
@@ -49,8 +50,36 @@ export interface LiveSession {
   readonly schema: ConnectionContext['session']['schema']
   /** the session's graph, narrowed to Queries */
   readonly graph: GraphClient
+  /** the session's content service, narrowed to the file a Node holds */
+  readonly content: LiveContent
   /** a credential as `identity`, minted as this session's principal: the root's session alone */
   readonly impersonate?: (identity: string, signal: AbortSignal) => Promise<SessionCredential>
+}
+
+/** Where a file is held: a Node, and the key of its blob Property. */
+export interface FileLocation {
+  readonly node: string
+  readonly property: string
+}
+
+/** The bytes of one file, as the Kernel's content service serves them: whole, or as a stream. */
+export interface FileBytes {
+  readonly body: Uint8Array | AsyncIterable<Uint8Array>
+  /** its exact length, when the Kernel declared it */
+  readonly length?: number
+}
+
+/** A session's content service narrowed to reading what a Node holds: nothing is uploaded. */
+export interface LiveContent {
+  download(location: FileLocation, signal: AbortSignal): Promise<FileBytes>
+}
+
+/** `content` narrowed to downloads by location: no upload, nor a receipt read. */
+export function readOnlyContent(content: Pick<ClientSession['content'], 'download'>): LiveContent {
+  return Object.freeze({
+    download: ({ node, property }: FileLocation, signal: AbortSignal) =>
+      content.download({ node, property }, { signal }),
+  })
 }
 
 /**
@@ -80,6 +109,7 @@ export function rootSession(instance: string, identity: string): HeldSession {
           target: context.target,
           schema: context.session.schema,
           graph: readOnlyGraph(context.graph as unknown as GraphClient),
+          content: readOnlyContent(context.session.content),
           impersonate: (as, signal) => impersonation(context.auth, as, signal),
         })
         if (closed) resolve()
@@ -124,6 +154,7 @@ async function impersonation(
 /** A Kernel session authenticated by `auth` alone, to close once read. */
 export interface EphemeralSession {
   readonly schema: ConnectionContext['session']['schema']
+  readonly content: Pick<ClientSession['content'], 'download'>
   call: ClientSession['call']
   close(): void
 }
@@ -171,6 +202,7 @@ export function impersonatedSession(
       target,
       schema: session.schema,
       graph: readOnlyGraph(graph as unknown as GraphClient),
+      content: readOnlyContent(session.content),
     }),
     ended,
     close() {

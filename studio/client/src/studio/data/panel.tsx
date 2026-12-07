@@ -12,6 +12,7 @@
 
 import type { Data, FactId, Rule } from '@astrale-os/visual'
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
+import type { FileRef } from '@shared/schema/file-value'
 
 import { Reading } from '@astrale-os/visual/react'
 import { ArrowUpRight, Lightbulb, ShieldCheck } from 'lucide-react'
@@ -28,6 +29,7 @@ import type { DecidedCase } from './rule-scope'
 import type { DataTab } from './tabs'
 
 import { TONE_TEXT } from '../canvas/tones'
+import { FileValue } from '../file-value'
 import { ClassGlyph } from '../inspector/marks'
 import {
   CallableName,
@@ -118,6 +120,8 @@ export interface DataPanelProps {
   steps?: ReactNode
   /** a Node's path is not shown: an instance's Node ids say nothing to a reader */
   pathless?: boolean
+  /** save the file a Node holds, where its bytes can be read: an instance's, not a dataset's */
+  saveFile?: (node: DataNode, line: FileLine) => Promise<void>
   onSelect: (id: string | undefined) => void
   onLight: (verdict: string) => void
   onIdentity: (identity: string) => void
@@ -205,7 +209,37 @@ function drawingOf(value: string): string | undefined {
   return `data:image/svg+xml;utf8,${encodeURIComponent(rooted)}`
 }
 
-function PropertyTable({ lines }: { lines: readonly PropertyLine[] }) {
+/** A Node's value in its Class's table: a file as a file, anything else as written. */
+function ColumnValue({ line }: { line: PropertyLine | undefined }) {
+  if (line === undefined) return '—'
+  if (line.file) return <FileValue file={line.file} className="font-sans" />
+  return line.value
+}
+
+/** A value that is a file. */
+export type FileLine = PropertyLine & { readonly file: FileRef }
+
+function FileCell({
+  line,
+  file,
+  saveFile,
+}: {
+  line: PropertyLine
+  file: FileRef
+  saveFile: ((line: FileLine) => Promise<void>) | undefined
+}) {
+  return (
+    <FileValue file={file} {...(saveFile ? { download: () => saveFile({ ...line, file }) } : {})} />
+  )
+}
+
+function PropertyTable({
+  lines,
+  saveFile,
+}: {
+  lines: readonly PropertyLine[]
+  saveFile?: (line: FileLine) => Promise<void>
+}) {
   if (lines.length === 0) return <Empty>No property is set.</Empty>
   return (
     <table data-data-properties="" className="w-full table-fixed border-collapse text-body">
@@ -220,7 +254,11 @@ function PropertyTable({ lines }: { lines: readonly PropertyLine[] }) {
             >
               {line.label}
             </th>
-            {drawingOf(line.value) ? (
+            {line.file ? (
+              <td className="py-1.5">
+                <FileCell line={line} file={line.file} saveFile={saveFile} />
+              </td>
+            ) : drawingOf(line.value) ? (
               <td className="py-1.5">
                 <img src={drawingOf(line.value)} alt="" className="h-6 w-6 object-contain" />
               </td>
@@ -679,7 +717,10 @@ function NodePage(props: DataPanelProps & { node: DataNode }) {
         kind="properties"
         count={node.properties.filter((line) => line.depth === 0).length}
       >
-        <PropertyTable lines={node.properties} />
+        <PropertyTable
+          lines={node.properties}
+          {...(props.saveFile ? { saveFile: (line) => props.saveFile!(node, line) } : {})}
+        />
       </Section>
       <Section label="Edges" kind="relationships" count={outgoing.length}>
         {outgoing.length === 0 ? (
@@ -834,7 +875,7 @@ function ClassPage(props: DataPanelProps & { target: string; held?: readonly str
                       key={column.key}
                       className="truncate py-1.5 pr-2 font-mono text-label text-foreground/80"
                     >
-                      {node.properties.find((line) => line.key === column.key)?.value ?? '—'}
+                      <ColumnValue line={node.properties.find((line) => line.key === column.key)} />
                     </td>
                   ))}
                   {tab === 'access' && (
