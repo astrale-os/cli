@@ -4,7 +4,7 @@ import type { FocusView } from './framing'
 import type { Rect } from './geometry'
 
 import { type Camera, cameraFor } from './camera'
-import { fitViewport, type Viewport } from './viewport'
+import { fitViewport, revealRect, type Viewport } from './viewport'
 
 const PANE = { width: 1000, height: 600 }
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -131,4 +131,17 @@ describe('the camera follows one rule', () => {
     // a camera that never showed the whole lens has no rest to keep
     expect(cameraFor({ kind: 'relaid' }, camera({ rest: null })).move).toEqual({ kind: 'stay' })
   })
+})
+
+test('a card framed right to its margin shows whole there, however the sums round', () => {
+  // a floating panel leaves a strip 140 wide: the card fills it to its margins, and its right
+  // edge lands a hair past them (126.00000000000003), which is still in view
+  const pane = { width: 560, height: 552 }
+  const insets = { top: 0, right: 420, bottom: 0, left: 0 }
+  const card = { x: 198, y: 400, width: 192, height: 46 }
+  const framed = fitViewport(card, pane, { insets, padding: 56 })
+  expect(revealRect(framed, card, pane, insets)).toBe(framed)
+  // the panel widened over it, the card is brought out from under it
+  const narrower = { ...insets, right: 512 }
+  expect(revealRect(framed, card, pane, narrower).zoom).toBeLessThan(framed.zoom)
 })
