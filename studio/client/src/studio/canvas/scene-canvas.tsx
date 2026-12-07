@@ -28,17 +28,7 @@
  */
 
 import './scene-canvas.css'
-import {
-  ArrowRight,
-  CornerDownRight,
-  Focus,
-  LayoutGrid,
-  Maximize,
-  Minus,
-  Plus,
-  Spline,
-  X,
-} from 'lucide-react'
+import { CornerDownRight, Focus, LayoutGrid, Maximize, Minus, Plus, Spline, X } from 'lucide-react'
 import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
@@ -197,8 +187,6 @@ export interface SceneCanvasProps {
   /** opens or shuts a fold of a card's rules for good: the map makes room for it */
   onToggleFold?: (fold: string) => void
   onIsolate: (id: string | null) => void
-  /** switches to the lens a fold names, where what it folds is read */
-  onLens?: (lens: string) => void
   /**
    * Changes when what the reader looks at changes — the lens, the selection: the next frame
    * drawing the selection frames its neighbourhood.
@@ -421,7 +409,6 @@ export function SceneCanvas({
   onToggleGroup,
   onToggleFold,
   onIsolate,
-  onLens,
   frameToken,
   lens,
 }: SceneCanvasProps) {
@@ -1750,39 +1737,17 @@ export function SceneCanvas({
               ))}
             </CanvasToolbar>
           )}
-          {(frame?.arrangement.folded ?? []).map((fold) => {
-            // what it folds and how many, its reason on hover; one another lens draws leads there
-            const way = fold.lens !== undefined && onLens !== undefined
-            const content = (
-              <>
-                {fold.label}{' '}
-                <span className="tabular-nums text-muted-foreground">{fold.count}</span>
-                {way && <ArrowRight aria-hidden className="size-3 text-muted-foreground" />}
-              </>
-            )
-            return way ? (
-              <button
-                key={fold.label}
-                type="button"
-                data-testid="scene-folded"
-                data-lens={fold.lens}
-                className="scene-folded"
-                title={fold.reason}
-                onClick={() => onLens(fold.lens!)}
-              >
-                {content}
-              </button>
-            ) : (
-              <span
-                key={fold.label}
-                data-testid="scene-folded"
-                className="scene-folded"
-                title={fold.reason}
-              >
-                {content}
-              </span>
-            )
-          })}
+          {/* what it folds and how many, its reason on hover */}
+          {(frame?.arrangement.folded ?? []).map((fold) => (
+            <span
+              key={fold.label}
+              data-testid="scene-folded"
+              className="scene-folded"
+              title={fold.reason}
+            >
+              {fold.label} <span className="tabular-nums text-muted-foreground">{fold.count}</span>
+            </span>
+          ))}
         </div>
         <div className="flex flex-1 justify-center">
           {isolated && (

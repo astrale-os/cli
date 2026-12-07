@@ -55,7 +55,6 @@ import {
   wholeDomainIds,
 } from './lenses/composition'
 import { projectConstants } from './lenses/constants'
-import { isLensId } from './lenses/keys'
 import { inHomeArea, NO_COMPOSITION, type StructureComposition } from './lenses/structure'
 import { spotlit, standIns } from './lenses/thread'
 import { PanelShell } from './panel-shell'
@@ -133,7 +132,6 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const selectionDomainId = useUI((state) => state.selectionDomainId)
   const revealTarget = useUI((state) => state.revealTarget)
   const select = useUI((state) => state.selectClass)
-  const setLens = useUI((state) => state.setLens)
   const clearSelection = useUI((state) => state.clearSelection)
   const setFocus = useUI((state) => state.setFocus)
   const panelOverlay = useUI((state) => state.panelOverlay)
@@ -405,12 +403,6 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     })
   }, [isolatedKey, lens.label, place, reset])
   const onIsolate = useCallback((id: string | null) => setIsolated(scope, id), [scope, setIsolated])
-  const onLens = useCallback(
-    (id: string) => {
-      if (isLensId(id)) setLens(id)
-    },
-    [setLens],
-  )
   // Groups the Index lists but the canvas never draws (`Scene.index`) open and shut in the
   // Index alone: the lens's stored modules are the canvas's.
   const [turnedIndex, setTurnedIndex] = useState<ReadonlySet<string>>(NOTHING)
@@ -655,7 +647,6 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
               onToggleGroup={onToggleGroup}
               onToggleFold={onToggleFold}
               onIsolate={onIsolate}
-              onLens={onLens}
               frameToken={`${canvasLens}|${selected ?? ''}`}
               lens={canvasLens}
             />
