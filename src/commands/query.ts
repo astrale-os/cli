@@ -118,13 +118,17 @@ Behavior:
   Positional Paths and --class author a finite Query V6 read. --edge adds
   one exact Edge-Class expansion; --direction defaults to outgoing. --ast and
   --file accept a complete canonical astrale.graph.query/v6 document, including
-  Property ordering and Node or Edge reference/value projections. A v7 document
-  uses "query": "astrale.query/7". --search matches words across the standard name and description
-  Properties, with name matches first.
-  A v7 list with complete=false has list.cursor even when empty. Pass it back
-  with --cursor, or refine the search. --cursor resumes
-  one caller-bound query scope. Machine output adds page.next only when another
-  page exists; pass that opaque value back through --cursor.
+  Property ordering and Node or Edge reference/value projections, or a v7
+  document ("query": "astrale.query/7"). --cursor resumes one caller-bound
+  query scope. V6 machine output adds page.next only when another page exists;
+  pass that opaque value back through --cursor.
+
+  --search lists the Nodes whose standard name and description together hold,
+  for each word of the text, a word starting with it, ignoring case and
+  accents. Names starting with the text rank first, then names holding every
+  word, then every other match. --class restricts the search to one Class.
+  A v7 list with complete=false carries list.cursor, even when it is empty:
+  pass it back through --cursor, or refine the search.
 
   Legacy depth/children selector JSON and raw Cypher are not portable Kernel
   V2 query contracts and are not accepted.
