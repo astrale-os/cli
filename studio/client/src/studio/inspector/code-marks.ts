@@ -157,8 +157,7 @@ export function linePieces(
           (piece) =>
             piece.kind === 'authority' &&
             piece.as === glyph.as &&
-            glyph.mark.authority !== undefined &&
-            piece.mark.authority === glyph.mark.authority,
+            sameSpan(piece.mark.authority, glyph.mark.authority),
         )
         placed.add(glyph.mark)
         if (!twin) pieces.push({ kind: 'authority', as: glyph.as, mark: glyph.mark })
@@ -176,6 +175,19 @@ export function linePieces(
     else pieces.push({ kind: 'code', tokens: cut, ...(inner === undefined ? {} : { mark: inner }) })
   }
   return pieces
+}
+
+/** Whether two placed spans are the same stretch of code: each call's data carries its own. */
+function sameSpan(left: CodeSpan | undefined, right: CodeSpan | undefined): boolean {
+  return (
+    left !== undefined &&
+    right !== undefined &&
+    left.file === right.file &&
+    left.line === right.line &&
+    left.column === right.column &&
+    left.endLine === right.endLine &&
+    left.endColumn === right.endColumn
+  )
 }
 
 /** Pieces drawn as one: a call's code, with the authority glyph written inside it. */

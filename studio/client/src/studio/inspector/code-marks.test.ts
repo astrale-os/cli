@@ -165,6 +165,23 @@ describe('a line as the modal draws it', () => {
     ])
   })
 
+  test('one `as` several calls share wears one glyph', () => {
+    const start = line.indexOf('as:') + 1
+    // each call's data carries the span it shares as a value of its own
+    const shared = () => ({ file: FILE, line: 1, column: start, endLine: 1, endColumn: start + 12 })
+    const calls = [3, 4, 5].map((at) =>
+      mark('mutation', [at, 3, at, 30], { as: 'caller', authority: shared() }),
+    )
+    expect(text(linePieces(code, 1, calls))).toEqual([
+      'await context.mutate(settle, input, { as: "caller"',
+      '[caller]',
+      ' })',
+    ])
+    // another authority at the same place is not the same glyph
+    const other = mark('query', [6, 3, 6, 30], { as: 'executor', authority: shared() })
+    expect(text(linePieces(code, 1, [...calls, other]))).toContain('[executor]')
+  })
+
   test('a call whose authority is computed and not placed shows it after the call', () => {
     const write = mark('mutation', [1, 7, 1, 28], { as: 'unknown' })
     expect(text(linePieces(code, 1, [write]))).toEqual([
