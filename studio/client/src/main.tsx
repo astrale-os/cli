@@ -1,4 +1,4 @@
-import BRAND_ICON from '@astrale-os/ui/brand/icons/tile-blue/favicon-32.png'
+import BRAND_ICON from '@astrale-os/ui/brand/icons/symbol-gradient/favicon.svg'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { StrictMode, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -14,7 +14,8 @@ import { CANVAS_SIZES } from './studio/canvas/metrics'
 import { NoProjectHome } from './studio/project/home'
 import './styles.css'
 
-// The tab shows the Astrale icon, the UI library's own (index.html leaves it empty until now).
+// The tab shows the Astrale symbol in its gradient, the UI library's favicon of the Astrale apps
+// (index.html leaves it empty until now).
 document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', BRAND_ICON)
 
 // The sizes a card is measured at, on the root: the canvas and the pages that show a card's

@@ -18,7 +18,10 @@ import { FolderMenu } from './folder-menu'
 const TRIGGER =
   'inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-body transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
 
-/** Home: the Project overview. Lit when that is what is on screen. */
+/**
+ * Home: the Project overview, under the Astrale symbol in its brand gradient. Lit, its tile
+ * tinted, when that is what is on screen.
+ */
 export function HomeButton({ current, onOpen }: { current: boolean; onOpen: () => void }) {
   return (
     <button
@@ -30,9 +33,7 @@ export function HomeButton({ current, onOpen }: { current: boolean; onOpen: () =
       onClick={onOpen}
       className={cn(
         'grid h-7 w-7 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-        current
-          ? 'bg-primary/12 text-primary'
-          : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+        current ? 'bg-primary/12' : 'hover:bg-accent',
       )}
     >
       <AstraleMark aria-hidden className="size-[18px]" />
