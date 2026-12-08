@@ -171,7 +171,7 @@ export interface SceneBand {
  * what the link says, so it shows at rest; a rule's hue (`who`, `what`) says which question
  * a rule answers, everywhere it is read — on a link, as the mark before its name.
  */
-export type SceneTone = KindTone | VerbTone | StandingTone | RuleTone | ObserveTone | TriggerTone
+export type SceneTone = KindTone | VerbTone | StandingTone | RuleTone | ObserveTone | CallerTone
 
 type KindTone = 'node' | 'edge' | 'view' | 'core' | 'fn' | 'muted'
 
@@ -190,8 +190,12 @@ type RuleTone = 'who' | 'what'
 /** The operations that observe a Node or an Edge, each in its own hue; writes wear their verb's. */
 type ObserveTone = 'read' | 'traverse'
 
-/** What starts a function with no caller (a schedule), wherever it is read: on its line, its mark. */
-type TriggerTone = 'trigger'
+/**
+ * What starts or calls a function from the External band, in its box's token, wherever it is
+ * read — on its line, its mark: a trigger (a schedule) starts it, a View calls it. A View's call
+ * wears the Views' hue at rest, as the `view` kind's never does.
+ */
+type CallerTone = 'trigger' | 'view-call'
 
 /**
  * What a rule decides: an operation on a Class or relationship, or calling a callable. Each is
@@ -215,8 +219,11 @@ export interface SceneRuleMark {
   unwritten?: boolean
 }
 
-/** The hues a link's line and name wear at rest: the verbs, where something stands, a trigger. */
-export const HUED_TONES: ReadonlySet<SceneTone> = new Set<VerbTone | StandingTone | TriggerTone>([
+/**
+ * The hues a link's line and name wear at rest: the verbs, where something stands, what starts or
+ * calls a function from the External band.
+ */
+export const HUED_TONES: ReadonlySet<SceneTone> = new Set<VerbTone | StandingTone | CallerTone>([
   'create',
   'update',
   'delete',
@@ -228,6 +235,7 @@ export const HUED_TONES: ReadonlySet<SceneTone> = new Set<VerbTone | StandingTon
   'success',
   'danger',
   'trigger',
+  'view-call',
 ])
 
 /** A built-in pictogram, for nodes whose definition carries no icon of its own. */

@@ -8,8 +8,9 @@
  * the end it does create or delete carries the Edge in that write.
  *
  * - Each external kind wears its own hue and mark on its group's header: the Triggers, the
- *   Providers, each other Domain (its own icon, its box dashed), the Views. A Class of another
- *   Domain, the Kernel's included, stands in the graph in that Domain's frame, led by its icon.
+ *   Providers, each other Domain (its own icon, its box dashed), the Views. The lines from a
+ *   trigger or a View wear its box's hue too (`CallerBox`). A Class of another Domain, the
+ *   Kernel's included, stands in the graph in that Domain's frame, led by its icon.
  * - Every card carries its answer: a Class counts the functions behind each verb, an
  *   Integration leads with the Provider its runtime declares, marked by its icon or initials,
  *   its contract under it (its contract, then how many Providers it may run on, their marks
@@ -83,6 +84,7 @@ import type {
   SceneRow,
   SceneSign,
   SceneTally,
+  SceneTone,
   VerbTone,
 } from '../scene/types'
 
@@ -117,6 +119,7 @@ import { NO_BEHAVIOR_DATA_HINT, PROVIDER_CALLS_UNREAD } from '../states'
 import { consequencesOf } from './deletion'
 import { nameWords } from './pages'
 import { classIcon, classTarget, endpointRefs } from './structure'
+import { VIEW_HUE } from './views'
 
 export const BEHAVIOR_OPTIONS: LensOption[] = [
   {
@@ -826,15 +829,38 @@ function kindMarks({
   }
 }
 
-/** The box of the Domain's triggers, in the External band. */
-const TRIGGERS_GROUP = 'triggers'
+/**
+ * A box of the External band whose rows start or call the Domain's functions, in its own token:
+ * the box wears its hue, and every line from one of its rows its tone, at rest as lit, so which
+ * functions a trigger starts, or a View calls, reads at a glance. The Providers' lines, and
+ * another Domain's, say what they call, as a function's do.
+ */
+interface CallerBox {
+  /** its box, but for what it holds, counted */
+  group: Omit<SceneGroup, 'caption'>
+  /** the tone each line from one of its rows wears */
+  tone: SceneTone
+}
+
+/** The box of the Domain's triggers. */
+const TRIGGERS: CallerBox = {
+  group: {
+    id: 'triggers',
+    label: 'Triggers',
+    hue: TRIGGER_HUE,
+    glyph: TRIGGER_GLYPH.schedule,
+    members: 'rows',
+  },
+  tone: 'trigger',
+}
 const TRIGGER_KIND = 'trigger'
 
-/** The box of the Domain's Views that call functions, in the External band. */
-const VIEWS_GROUP = 'views'
+/** The box of the Domain's Views that call functions. */
+const VIEWS: CallerBox = {
+  group: { id: 'views', label: 'Views', hue: VIEW_HUE, glyph: 'view', members: 'rows' },
+  tone: 'view-call',
+}
 const VIEW_KIND = 'view'
-/** The hue of `--schema-view` on the colour wheel: the Views' box wears it. */
-const VIEW_HUE = 205
 
 /** The frame of the Integrations the functions reach, each card led by its Provider. */
 const PROVIDERS_GROUP = 'providers'
@@ -1240,7 +1266,12 @@ export function projectBehavior(
   // A call between two functions is a mark on the caller's row, drawn while lit. A call into
   // another Domain leaves this one: it is drawn at rest, as a call to an Integration is. A View's
   // call comes from the External band: drawn at rest, faint where the Views call many.
-  const callLink = (from: string, callee: string, rest: 'drawn' | 'faint' | 'lit'): SceneLink => ({
+  const callLink = (
+    from: string,
+    callee: string,
+    rest: 'drawn' | 'faint' | 'lit',
+    tone: SceneTone = 'call',
+  ): SceneLink => ({
     id: `calls:${from}:${callee}`,
     opens: callee,
     kind: 'call',
@@ -1248,7 +1279,7 @@ export function projectBehavior(
     from: { nodes: [from] },
     to: { nodes: [callee] },
     directed: true,
-    tone: 'call',
+    tone,
     ...(showCalls || model.foreign.has(callee) || rest === 'drawn'
       ? {}
       : rest === 'faint'
@@ -1400,7 +1431,7 @@ export function projectBehavior(
   const viewRest = viewCalls > VIEW_CALLS_AT_REST ? 'faint' : 'drawn'
   for (const view of views)
     for (const callee of view.callees.filter(drawable))
-      links.push(callLink(view.id, callee, viewRest))
+      links.push(callLink(view.id, callee, viewRest, VIEWS.tone))
 
   // A Class the release asks scopes on is drawn, whatever reaches it.
   for (const id of model.scopes.keys()) targets.add(id)
@@ -1465,7 +1496,7 @@ export function projectBehavior(
       column: COLUMN.external,
       label: triggerWords(trigger).sentence,
       sublabel: `→ ${fn.key}`,
-      group: TRIGGERS_GROUP,
+      group: TRIGGERS.group.id,
       icon: { glyph: TRIGGER_GLYPH[trigger.kind], title: TRIGGER_KIND_WORDS[trigger.kind] },
       hint: triggerHint(trigger),
       tone: 'trigger',
@@ -1479,7 +1510,7 @@ export function projectBehavior(
       from: { nodes: [id] },
       to: { nodes: [fn.id] },
       directed: true,
-      tone: 'trigger',
+      tone: TRIGGERS.tone,
     })
   }
 
@@ -1716,7 +1747,7 @@ export function projectBehavior(
       shape: 'card',
       column: COLUMN.external,
       label: nameWords(view.slug),
-      group: VIEWS_GROUP,
+      group: VIEWS.group.id,
       icon: { glyph: 'view' },
       tone: 'muted',
       counts: [],
@@ -1732,16 +1763,7 @@ export function projectBehavior(
   // own icon. The layout stands each beside the functions it reaches.
   const groups: SceneGroup[] = [
     ...(triggered.length > 0
-      ? [
-          {
-            id: TRIGGERS_GROUP,
-            label: 'Triggers',
-            hue: TRIGGER_HUE,
-            glyph: TRIGGER_GLYPH.schedule,
-            members: 'rows' as const,
-            caption: counted(triggered.length, 'schedule'),
-          },
-        ]
+      ? [{ ...TRIGGERS.group, caption: counted(triggered.length, 'schedule') }]
       : []),
   ]
   groups.push(
@@ -1771,15 +1793,7 @@ export function projectBehavior(
     })
   }
 
-  if (views.length > 0)
-    groups.push({
-      id: VIEWS_GROUP,
-      label: 'Views',
-      hue: VIEW_HUE,
-      glyph: 'view',
-      members: 'rows',
-      caption: counted(views.length, 'View'),
-    })
+  if (views.length > 0) groups.push({ ...VIEWS.group, caption: counted(views.length, 'View') })
 
   if (reachedWords.length > 0)
     groups.push({

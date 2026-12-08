@@ -39,6 +39,7 @@ export const TONE_COLOR: Record<SceneTone, string> = {
   read: 'var(--op-read)',
   traverse: 'var(--op-traverse)',
   trigger: 'var(--color-trigger)',
+  'view-call': 'var(--color-schema-view)',
 }
 
 /**
@@ -78,6 +79,7 @@ export const TONE_TEXT: Record<SceneTone, string> = {
   read: 'text-(--op-read)',
   traverse: 'text-(--op-traverse)',
   trigger: 'text-trigger',
+  'view-call': 'text-schema-view',
 }
 
 /** The tone as a chip: a faint wash of the hue behind text in it. */
@@ -103,4 +105,5 @@ export const TONE_CHIP: Record<SceneTone, string> = {
   read: 'bg-(--op-read)/10 text-(--op-read)',
   traverse: 'bg-(--op-traverse)/10 text-(--op-traverse)',
   trigger: 'bg-trigger/12 text-trigger',
+  'view-call': 'bg-schema-view/10 text-schema-view',
 }
