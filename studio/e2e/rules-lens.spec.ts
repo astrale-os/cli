@@ -209,9 +209,10 @@ test('a rule left to the Kernel says so in one mark, and its code opens where it
   const where = page.locator('[data-rule-page-where]')
   const code = page.locator('[data-code-dialog] [data-code-mark]')
 
-  // Team writes `read: true`, which is the Kernel's default: one mark, and what is written
+  // Team writes `read: true`: whom it admits, and what is written, which is no default
   await rule(page, 'class.Team', 'class.Team#read').click()
-  await expect(kernel).toContainText(/Everyone\s*· default/)
+  await expect(kernel).toContainText('Everyone')
+  await expect(kernel).not.toContainText('default')
   await expect(kernel.locator('[data-rule-written="true"]')).toHaveText('written true')
   // how to write a rule stays shut until asked
   await expect(where.locator('pre')).toHaveCount(0)
@@ -222,7 +223,7 @@ test('a rule left to the Kernel says so in one mark, and its code opens where it
   await page.keyboard.press('Escape')
   await expect(code).toHaveCount(0)
 
-  // Team writes no create: the same default, said not written
+  // Team writes no create: the Kernel's default, said not written
   await rule(page, 'class.Team', 'class.Team#create').click()
   await expect(kernel).toContainText(/Owning Domain only\s*· default/)
   await expect(kernel.locator('[data-rule-written="none"]')).toHaveText('not written')

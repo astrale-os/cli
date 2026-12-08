@@ -7,9 +7,10 @@ import {
   extractCanonicalSchemaFromSdk,
   type SchemaSdk,
 } from '../../../../../server/introspect/canonical-schema'
+import { phraseParts, phraseWords, plainPhrase, roleWord } from '../../scene/role-word'
 import { bundle } from '../../schema/__tests__/fixture'
 import { rulesOf } from '../model'
-import { roleTokenCss, roleTokensOf, withRoleNames } from '../role-tokens'
+import { roleAnaphorsOf, roleTokenCss, roleTokensOf, withRoleWords } from '../role-tokens'
 
 /** A Domain whose Policy checks the caller holds a Role, as Domains grant access by Role. */
 function shop() {
@@ -103,13 +104,37 @@ describe('a Role a Policy checks', () => {
     expect(roleTokenCss('rule-x', [])).toBe('')
   })
 
-  test('is said by its name in plain words, its Domain after it where it is foreign', () => {
-    const plain = (site: string) => {
+  test('is one word of a card row, its Domain after it where it is foreign', () => {
+    const row = (site: string) => {
       const rule = ruleOn(site)
       const text = textOf(rule, 'en')
-      return renderPlain(withRoleNames(text, roleTokensOf(text, rule.catalogue)))
+      const words = withRoleWords(
+        text,
+        roleTokensOf(text, rule.catalogue),
+        roleAnaphorsOf(text, rule.catalogue),
+      )
+      return renderPlain(words)
     }
-    expect(plain('class.Shelf#read')).toBe('You may read every shelf exactly when you are reader.')
-    expect(plain('class.Role#read')).toContain('you are authority.reader (Kernel)')
+    const shelf = row('class.Shelf#read')
+    expect(phraseParts(shelf)).toContainEqual({ name: 'reader' })
+    expect(plainPhrase(shelf)).toBe('You may read every shelf exactly when you are reader.')
+    const role = row('class.Role#read')
+    expect(phraseParts(role)).toContainEqual({ name: 'authority.reader', domain: 'Kernel' })
+    // the Role it decides, said again, is `this role`, its Domain not said twice
+    expect(plainPhrase(role)).toContain('when you are authority.reader · Kernel or this role.')
+    expect(phraseWords('you are authority.reader · Kernel').length).toBe(5)
+    expect(phraseWords(role)).toContain(roleWord({ name: 'authority.reader', domain: 'Kernel' }))
+  })
+
+  test('said again in the sentence, does not say its Domain twice', () => {
+    const rule = ruleOn('class.Role#read')
+    const text = textOf(rule, 'en')
+    const anaphors = roleAnaphorsOf(text, rule.catalogue)
+    expect(anaphors).toHaveLength(1)
+    const runs = runsOf(text)
+    expect(anaphors[0]!.folded.map((index) => runs[index]?.text).join('')).toBe(' (Shop)')
+    expect(runs[anaphors[0]!.determiner!]?.text).toBe('the')
+    expect(roleTokenCss('rule-x', [], anaphors)).toContain('{display:none}')
+    expect(roleAnaphorsOf(textOf(ruleOn('class.Shelf#read'), 'en'), rule.catalogue)).toEqual([])
   })
 })

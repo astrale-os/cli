@@ -2,6 +2,7 @@ import type { Block, Catalogue, Run, Text } from '@astrale-os/visual'
 
 import { runsOf } from '@astrale-os/visual'
 
+import { roleWord } from '../scene/role-word'
 import { extendsClass } from './simplify'
 
 /**
@@ -72,21 +73,78 @@ export function roleTokensOf(text: Text, catalogue: Catalogue): RoleToken[] {
 }
 
 /**
- * The Text with each Role said by its name alone, for a phrase drawn as plain words (a card row):
- * the runs its token stands for are left out, and a foreign Role's name is followed by its Domain,
- * as the reader names one (`authority.reader (Kernel)`).
+ * A later mention of the rule's own Role: in a rule a Role Class decides, `self` is said again
+ * by its Class (`… or the role (Shop)`). The sentence already named that Class with its Domain,
+ * so the Domain is not said again; a card row, which reads without the sentence's head, says
+ * `this role`.
  */
-export function withRoleNames(text: Text, tokens: readonly RoleToken[]): Text {
-  if (tokens.length === 0) return text
-  const folded = new Set(tokens.flatMap((token) => token.folded))
+export interface RoleAnaphor {
+  /** Its article, which a card row says as `this`. */
+  readonly determiner: number | undefined
+  /** The runs that say its Domain again, and the space before them. */
+  readonly folded: readonly number[]
+}
+
+/** The mentions a Text makes of the rule's own Role after naming it (`RoleAnaphor`). */
+export function roleAnaphorsOf(text: Text, catalogue: Catalogue): RoleAnaphor[] {
+  const schema = catalogue.words.schema
+  const runs = runsOf(text)
+  const groups = new Map<string, number[]>()
+  runs.forEach((run, index) => {
+    const parts = run.parts.filter((part) => part.unsaid !== true)
+    const [first] = parts
+    if (first === undefined || text.nodes[first.node]?.kind !== 'ref') return
+    const group = groups.get(first.node)
+    if (group === undefined) groups.set(first.node, [index])
+    else group.push(index)
+  })
+  const roleOf = (index: number) => runs[index]!.parts.find((part) => part.unsaid !== true)?.role
+  const anaphors: RoleAnaphor[] = []
+  for (const group of groups.values()) {
+    const cls = group
+      .map((index) => runs[index]!.parts.find((part) => part.role === 'class')?.ref?.key)
+      .find((key) => key !== undefined)
+    if (cls === undefined || !extendsClass(schema, cls, KERNEL_ROLE)) continue
+    const folded = group.flatMap((index, at) => {
+      if (roleOf(index) === 'keyword') return [index]
+      const next = group[at + 1]
+      return roleOf(index) === 'space' && next !== undefined && roleOf(next) === 'keyword'
+        ? [index]
+        : []
+    })
+    anaphors.push({
+      determiner: group.find((index) => roleOf(index) === 'determiner'),
+      folded,
+    })
+  }
+  return anaphors
+}
+
+/**
+ * The Text as a card row draws it (`scene/role-word`): each Role it names as one word, the runs
+ * its token stands for left out; a later mention of the rule's own Role as `this role`.
+ */
+export function withRoleWords(
+  text: Text,
+  tokens: readonly RoleToken[],
+  anaphors: readonly RoleAnaphor[] = [],
+): Text {
+  if (tokens.length === 0 && anaphors.length === 0) return text
+  const folded = new Set([...tokens, ...anaphors].flatMap((each) => each.folded))
   const named = new Map(tokens.map((token) => [token.run, token]))
+  const these = new Set(anaphors.flatMap((each) => each.determiner ?? []))
   let index = 0
   const runs = (list: readonly Run[]): Run[] =>
     list.flatMap((run) => {
       const at = index++
       if (folded.has(at)) return []
+      if (these.has(at)) return [{ ...run, text: 'this' }]
       const token = named.get(at)
-      return token?.foreign === true ? [{ ...run, text: `${run.text} (${token.domain})` }] : [run]
+      if (token === undefined) return [run]
+      const word = roleWord(
+        token.foreign ? { name: run.text, domain: token.domain } : { name: run.text },
+      )
+      return [{ ...run, text: word }]
     })
   const blocks = (list: readonly Block[]): Block[] =>
     list.map((block) =>
@@ -102,18 +160,23 @@ const quotedCss = (value: string) => `"${value.replace(/["\\]/g, '\\$&').replace
 /**
  * The stylesheet that draws a reading's Role tokens, scoped to the class of the rule's scope: the
  * runs a token stands for are hidden, its name run is framed after a key (`rules.css`), and a
- * foreign Role's name is followed by its Domain.
+ * foreign Role's name is followed by its Domain. A later mention of the rule's own Role does not
+ * say its Domain again.
  */
-export function roleTokenCss(scope: string, tokens: readonly RoleToken[]): string {
-  if (tokens.length === 0) return ''
+export function roleTokenCss(
+  scope: string,
+  tokens: readonly RoleToken[],
+  anaphors: readonly RoleAnaphor[] = [],
+): string {
   const at = (run: number, pseudo = '') =>
     `.${scope} .vr-reading .vr-run[data-run="${run}"]${pseudo}`
-  const folded = tokens.flatMap((token) => token.folded.map((run) => at(run)))
-  const rules = [
-    folded.length === 0 ? '' : `${folded.join(',')}{display:none}`,
-    `${tokens.map((token) => at(token.run)).join(',')}{${TOKEN_CHIP}}`,
-    `${tokens.map((token) => at(token.run, '::before')).join(',')}{${TOKEN_GLYPH}}`,
-  ]
+  const folded = [...tokens, ...anaphors].flatMap((each) => each.folded.map((run) => at(run)))
+  const rules = [folded.length === 0 ? '' : `${folded.join(',')}{display:none}`]
+  if (tokens.length > 0)
+    rules.push(
+      `${tokens.map((token) => at(token.run)).join(',')}{${TOKEN_CHIP}}`,
+      `${tokens.map((token) => at(token.run, '::before')).join(',')}{${TOKEN_GLYPH}}`,
+    )
   for (const token of tokens)
     if (token.foreign)
       rules.push(

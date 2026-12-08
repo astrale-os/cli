@@ -69,7 +69,7 @@ import {
   type Unread,
 } from '../rules/model'
 import { placesWord, policyIndex } from '../rules/policy-names'
-import { roleTokensOf, withRoleNames } from '../rules/role-tokens'
+import { roleAnaphorsOf, roleTokensOf, withRoleWords } from '../rules/role-tokens'
 import { isKernelClass, resolveClass } from '../schema/inheritance'
 import { ruleState } from '../states'
 import { phraseIn } from './rule-phrase'
@@ -231,8 +231,13 @@ function siteRow(
   if (site.reading.status === 'unread')
     return { ...ref, label, ...unreadWords(site.reading), unread: true }
   const full = textOf(site.reading.rule, 'en')
-  // the row says each Role by its name, as the rule's page draws it as one token
-  const reading = withRoleNames(full, roleTokensOf(full, site.reading.rule.catalogue))
+  // the row draws each Role as one token, as the rule's page does (`scene/role-word`)
+  const { catalogue } = site.reading.rule
+  const reading = withRoleWords(
+    full,
+    roleTokensOf(full, catalogue),
+    roleAnaphorsOf(full, catalogue),
+  )
   // A rule with no condition of its own reads whole.
   const text = (site.kind === 'who' && phraseIn(reading, 'f/condition')) || renderPlain(reading)
   return { ...ref, label, text, title: renderPlain(full) }

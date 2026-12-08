@@ -40,6 +40,7 @@ import { admissionLabel, markOf, opOf } from './rules/admission'
 import { classOfTarget, kernelDefaultOf, type RuleSite, rulesOf } from './rules/model'
 import { Admission, ConstraintMark, RuleMark, RuleMarks } from './rules/rule-mark'
 import { RuleHost, RuleNames, UnreadNote } from './rules/rule-view'
+import { plainPhrase } from './scene/role-word'
 import { Staged } from './stage/staged'
 import { RuleStage } from './stage/walk-stage'
 
@@ -331,10 +332,11 @@ const defaultConstant = (site: RuleSite) =>
   site.slot === 'read' || site.slot === 'traverse' ? 'true' : 'false'
 
 /**
- * A rule the Schema stores none of: the Kernel's default, as one mark that says so (the sentence
- * on hover), whom it admits beside it where the mark says less, and whether the code writes the
- * constant the Kernel reads as that default or nothing at all. How to write a rule instead is
- * one click away.
+ * A rule the Schema stores none of: whom it admits, as one mark (the sentence on hover), whom
+ * beside it where the mark says less, and whether the code writes a constant or nothing at all.
+ * Only where nothing is written does the mark say it is the Kernel's default: a constant the code
+ * writes is the rule, though it compiles to the same Schema. In Live, which reads no code, the
+ * mark says whom alone. How to write a rule instead is one click away.
  */
 function KernelDefault({
   site,
@@ -367,7 +369,7 @@ function KernelDefault({
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             {mark && (
               <Admission mark={mark} title={sentence}>
-                {site.written === 'false' ? undefined : '· default'}
+                {writes === null ? '· default' : undefined}
               </Admission>
             )}
             {writes === null ? (
@@ -384,7 +386,7 @@ function KernelDefault({
                 title={
                   site.written === 'false'
                     ? undefined
-                    : `${site.slot}: ${writes} is the Kernel’s default: the Schema stores no rule for it.`
+                    : `${site.slot}: ${writes} is written, and the Schema stores no rule for it.`
                 }
                 className="text-label text-muted-foreground"
               >
@@ -451,7 +453,7 @@ function OpenCallPage({ bundle, row }: { bundle: StudioSchemaBundle; row: SceneR
     <Page domainId={bundle.domainId} data-rule-page="open" data-rule-row={row.id}>
       <Title
         kicker="Rule · call"
-        name={`${ownerName} · ${row.text}`}
+        name={`${ownerName} · ${plainPhrase(row.text)}`}
         icon={row.marks?.[0] ? <RuleMark mark={row.marks[0]} /> : <ShieldCheck />}
         domainId={bundle.domainId}
         anchor={owner}
@@ -560,7 +562,7 @@ function FoldPage({
         domainId={bundle.domainId}
         anchor={functions ? DOMAIN_FUNCTIONS : owner}
       >
-        <Meta>{fold.text}</Meta>
+        <Meta>{plainPhrase(fold.text)}</Meta>
         {!functions && (
           <Fact label="Sits on">
             <Link target={owner} domainId={bundle.domainId}>
@@ -616,7 +618,7 @@ export function FoldRows({
                 <Names names={names} domainId={bundle.domainId} />
               ) : (
                 <Link target={row.id} domainId={bundle.domainId}>
-                  {row.text}
+                  {plainPhrase(row.text)}
                 </Link>
               )}
             </div>
