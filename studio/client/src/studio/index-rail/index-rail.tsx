@@ -266,6 +266,11 @@ export function IndexRail({
             onKeyDown={onListKey}
             onPointerLeave={() => setHovered(null)}
           >
+            {scene?.index?.empty && rows.length > 0 && (
+              <p className="px-4 pt-2 pb-1 text-label text-muted-foreground" data-index-empty="">
+                {scene.index.empty}
+              </p>
+            )}
             {rows.map((row) =>
               row.type === 'area' ? (
                 <AreaRowView

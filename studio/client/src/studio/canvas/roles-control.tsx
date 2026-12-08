@@ -4,7 +4,7 @@
  * many Roles, or `?` where they cannot be read.
  */
 
-import { IdCard } from 'lucide-react'
+import { KeyRound } from 'lucide-react'
 
 import { CanvasModeToggle } from './toolbar'
 
@@ -20,7 +20,7 @@ export function RolesControl({
 }) {
   return (
     <CanvasModeToggle
-      icon={<IdCard />}
+      icon={<KeyRound />}
       label="Roles"
       count={count ?? '?'}
       pressed={on}

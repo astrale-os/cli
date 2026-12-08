@@ -40,9 +40,10 @@ test('the constants stand in a module of their own, folded by Class, and read as
   await expect(sceneBox(page, `${MODULE}/class.Team`)).toContainText('Teams')
   await expect(sceneBox(page, `${MODULE}/class.Person`)).toContainText('People')
   await expect(sceneBox(page, `${MODULE}/class.Company`)).toContainText('Companies')
+  await expect(sceneBox(page, `${MODULE}/class.Role`)).toContainText('Roles')
   // every group's name reads at one size, on decks of one width, never shrunk to fit its own
   const decks = sceneCanvas(page).locator('.scene-box[data-datum]')
-  await expect(decks).toHaveCount(4)
+  await expect(decks).toHaveCount(5)
   const drawn = await decks.evaluateAll((all) =>
     all.map((deck) => {
       const header = deck.querySelector<HTMLElement>('.scene-box-header')!

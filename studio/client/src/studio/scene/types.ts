@@ -71,7 +71,10 @@ export interface Scene {
   index?: {
     groups: SceneGroup[]
     entries: SceneEntry[]
-    /** What the Index says while it lists none: what the lens found none of. */
+    /**
+     * What the Index says while it lists none of the lens's own: what the lens found none of. Read
+     * above what is listed beside it, a Domain's requirements under Rules (`withRequirements`).
+     */
     empty?: string
     /** The groups listed shut until the reader opens them: more than the canvas draws at rest. */
     shut?: string[]

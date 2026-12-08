@@ -238,7 +238,8 @@ describe('the Roles mode and the Index', () => {
       'requirements.roles',
       'requirements.scopes',
     ])
-    expect(shown.index?.empty).toBeUndefined()
+    // the rules' own word stays, read above them
+    expect(shown.index?.empty).toBe('No rule.')
     expect(withRequirements(rules, desk(declared([], [])))).toBe(rules)
   })
 })

@@ -3,7 +3,7 @@
  * per Role: the Domain's own in the Policies' hue, marked as a Role; another Domain's (the
  * Kernel's, a dependency's) quiet, marked by that Domain, its name read after it. A line from each
  * member to the Role it includes (`member includes guest`); the installed Domain is a card of its
- * own where it is a member. Who may grant a Role is a small key on its card, lighter than a line.
+ * own where it is a member. Who may grant a Role is a small stamp on its card, lighter than a line.
  * Each Role counts the rules that check it.
  *
  * The Index lists what the Domain requires (`requirementsIndex`), in this mode as under Rules: its
@@ -138,7 +138,7 @@ function roleCard(bundle: StudioSchemaBundle, graph: RoleGraph, role: RoleNode):
   }
 }
 
-/** A key on the Domain's card: the Roles it may grant, by name while there are few. */
+/** A stamp on the Domain's card: the Roles it may grant, by name while there are few. */
 function grantsBadge(graph: RoleGraph, grants: readonly string[]): { badges?: SceneBadge[] } {
   if (grants.length === 0) return {}
   const names = grants.map((id) => graph.byId.get(id)?.label ?? id)
@@ -154,7 +154,7 @@ function grantsBadge(graph: RoleGraph, grants: readonly string[]): { badges?: Sc
   }
 }
 
-/** A key on a card: who may grant it, by name while there are few. */
+/** A stamp on a card: who may grant it, by name while there are few. */
 function grantBadge(graph: RoleGraph, role: RoleNode): { badges?: SceneBadge[] } {
   if (role.grantedBy.length === 0) return {}
   const names = role.grantedBy.map((holder) =>
@@ -224,11 +224,14 @@ export function requirementsIndex(bundle: StudioSchemaBundle): {
   return { groups, entries: [...roles, ...scopes] }
 }
 
-/** The Rules Scene with what the Domain requires listed after its rules in the Index. */
+/**
+ * The Rules Scene with what the Domain requires listed after its rules in the Index. Where no rule
+ * is listed, the Index still says so above them.
+ */
 export function withRequirements(scene: Scene, bundle: StudioSchemaBundle): Scene {
   const listed = requirementsIndex(bundle)
-  if (listed.entries.length === 0 || !scene.index) return scene
-  const { empty: _none, ...index } = scene.index
+  const index = scene.index
+  if (listed.entries.length === 0 || !index) return scene
   return {
     ...scene,
     index: {

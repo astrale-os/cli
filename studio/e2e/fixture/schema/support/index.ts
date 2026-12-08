@@ -1,7 +1,8 @@
 import { edgeClass, nodeClass, policy, property } from '@astrale-os/sdk/schema'
 
 import { icons } from '../icons.js'
-import { Company, hasRole, Person, roles } from '../people/index.js'
+import { Company, Person } from '../people/index.js'
+import { hasRole, roles } from '../people/roles.js'
 import { string } from '../values.js'
 
 /** Only whoever raised a ticket reads it. */

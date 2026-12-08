@@ -8,7 +8,7 @@
  */
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
-import { CircleQuestionMark, IdCard } from 'lucide-react'
+import { CircleQuestionMark, KeyRound } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 
 import { useUI } from '@/lib/store'
@@ -128,7 +128,7 @@ function RoleCard({
         icon={
           role.own ? (
             role.kind === 'role' ? (
-              <IdCard className={TONE_TEXT.who} />
+              <KeyRound className={TONE_TEXT.who} />
             ) : (
               <IdentityMark />
             )
@@ -327,12 +327,21 @@ function Roles({
   )
 }
 
-/** A Role by its name, another Domain's with that Domain quietly after it. */
+/**
+ * A Role by its name after its key, as a rule's reading names it; another Domain's with that
+ * Domain quietly after it. An Identity, by its name alone.
+ */
 function RoleLink({ id, graph, domainId }: { id: string; graph: RoleGraph; domainId: string }) {
   const role = graph.byId.get(id)
   if (!role) return <span>{id}</span>
   return (
-    <span>
+    <span className="whitespace-nowrap" data-role-link={id}>
+      {role.kind === 'role' && (
+        <KeyRound
+          aria-hidden
+          className="mr-1 inline size-[0.85em] align-[-0.05em] text-muted-foreground"
+        />
+      )}
       <Link target={id} domainId={domainId}>
         {role.label}
       </Link>

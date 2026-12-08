@@ -270,6 +270,7 @@ describe('a call the release asks of another Domain that no function read makes'
     fixture.release = {
       implemented: [],
       views: [],
+      roles: [],
       scopes: [{ kind: 'call', callable: `${BILLING}:class.Invoice.settle` }],
     }
     const node = projectBehavior(fixture, {}).nodes.find(

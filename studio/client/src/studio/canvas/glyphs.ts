@@ -11,7 +11,6 @@ import {
   File,
   Fingerprint,
   Globe,
-  IdCard,
   Key,
   KeyRound,
   Layers,
@@ -26,6 +25,7 @@ import {
   Search,
   ShieldCheck,
   Spline,
+  Stamp,
   Workflow,
   Zap,
 } from 'lucide-react'
@@ -58,10 +58,10 @@ export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   constant: Diamond,
   // what a deployment binds for a Runtime: never `keyed`, the key of an operation's retry
   environment: Key,
-  // a badge its holders hold
-  role: IdCard,
-  // who may hand a Role over: a key, lighter than the line a member draws
-  grant: KeyRound,
+  // a Role: the key its holders hold, as a rule's reading names it (`scene/role-word`)
+  role: KeyRound,
+  // who may grant and revoke a Role: a stamp, lighter than the line a member draws
+  grant: Stamp,
 }
 
 /**

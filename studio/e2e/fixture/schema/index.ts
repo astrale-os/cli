@@ -24,19 +24,17 @@ import {
 import {
   BelongsToTeam,
   Company,
-  hasRole,
   house,
   opsBot,
   opsBotAtHouse,
   opsBotInPlatform,
   Person,
   platformTeam,
-  Role,
-  roles,
   supportTeam,
   Team,
   WorksAt,
 } from './people/index.js'
+import { hasRole, Role, roles } from './people/roles.js'
 import {
   mayReadOpportunity,
   Opportunity,
