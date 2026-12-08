@@ -13,6 +13,7 @@ import type { LiveReader, LiveSeen } from '@shared/contracts/live'
 import { IdentityAvatar } from '@astrale-os/ui/identity-finder'
 import { CHECKS_LIMIT, rootReader } from '@shared/contracts/live'
 import { liveSource } from '@shared/contracts/source'
+import { errorMessage } from '@shared/error-message'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
@@ -240,7 +241,7 @@ function Failed({ error }: { error: unknown }) {
   return (
     <p
       data-testid="access-failed"
-      title={error instanceof Error ? error.message : String(error)}
+      title={errorMessage(error)}
       className="flex items-center gap-1.5 px-3 py-2 text-label font-medium text-warning"
     >
       <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />

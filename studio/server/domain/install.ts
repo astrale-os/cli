@@ -20,6 +20,7 @@ import type {
   InstallRun,
 } from '../../shared/contracts/dependencies'
 
+import { errorMessage } from '../../shared/error-message'
 import { captureProcess } from '../process'
 
 /** How long one install may take; past it, its process group ends. */
@@ -254,7 +255,7 @@ export function createInstaller(hooks: InstallerHooks): Installer {
         failure = await (hooks.run ?? runInstall)(command, { onLine })
       } catch (error) {
         failure = {
-          message: `The install could not run: ${error instanceof Error ? error.message : String(error)}`,
+          message: `The install could not run: ${errorMessage(error)}`,
           output: output.join('\n'),
           exitCode: null,
           timedOut: false,
@@ -273,7 +274,7 @@ export function createInstaller(hooks: InstallerHooks): Installer {
         standing = await hooks.ended(ended, failure)
       } catch (error) {
         standing ??= {
-          message: `The install finished, but the Domains could not be read again: ${error instanceof Error ? error.message : String(error)}`,
+          message: `The install finished, but the Domains could not be read again: ${errorMessage(error)}`,
           output: output.join('\n'),
           exitCode: 0,
           timedOut: false,

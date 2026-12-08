@@ -13,6 +13,7 @@
 import type { HarnessModelCatalog } from '../../../shared/contracts/agent'
 import type { AgentHarness } from './adapter'
 
+import { errorMessage } from '../../../shared/error-message'
 import { inspectHarnessHealth } from './adapter'
 import { getHarnessById, listHarnesses } from './registry'
 import { getHarnessSelection, resolveHarnessConfiguration } from './selection'
@@ -85,7 +86,7 @@ export async function readModelCatalog(
           harness: harness.id,
           label: harness.label,
           available: false,
-          detail: error instanceof Error ? error.message : String(error),
+          detail: errorMessage(error),
           models: [],
         }
       }

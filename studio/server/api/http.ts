@@ -4,7 +4,8 @@ import type { DomainHandle } from '../domain/registry'
 import type { JsonRecord } from '../json'
 
 import { REQUEST_LIMITS } from '../../shared/contracts/project'
-import { asJsonRecord, errorMessage } from '../json'
+import { errorMessage } from '../../shared/error-message'
+import { asJsonRecord } from '../json'
 import { UnreadableState } from '../state/state-file'
 
 export type Notify = (event: StudioEvent) => void

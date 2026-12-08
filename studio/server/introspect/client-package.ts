@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 
+import { errorMessage } from '../../shared/error-message'
 import { asJsonRecord, asStringArray, parseJson } from '../json'
 
 type ClientPackageResolution =
@@ -250,8 +251,4 @@ function fileFingerprint(path: string): string {
 
 function unavailable(reason: string): ClientPackageResolution {
   return { status: 'unavailable', reason }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

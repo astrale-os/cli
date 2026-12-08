@@ -1,3 +1,4 @@
+import { errorMessage } from '../../shared/error-message'
 /**
  * Bun subprocess that imports ONE referenced Dataset module and the Domain's installed
  * `@astrale-os/sdk/testing` facade, then prints the portable encoded Dataset. It never
@@ -21,7 +22,7 @@ async function main(): Promise<void> {
     sdkPath = await installedSdkExport(projectRoot, './testing')
   } catch (cause) {
     throw new IslandError(
-      `${cause instanceof Error ? cause.message : String(cause)} — Datasets need an @astrale-os/sdk that exports ./testing; upgrade the domain’s SDK.`,
+      `${errorMessage(cause)} — Datasets need an @astrale-os/sdk that exports ./testing; upgrade the domain’s SDK.`,
       'sdk',
     )
   }

@@ -1,5 +1,6 @@
 import type { ViewInfo, ViewRuntime, ViewSessionResult } from '@shared/contracts/schema'
 
+import { errorMessage } from '@shared/error-message'
 import { AlertCircle, ExternalLink, Loader2, MonitorPlay, RefreshCw, Unplug, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -14,8 +15,6 @@ type SessionState =
   | { phase: 'idle' | 'launching' }
   | { phase: 'ready'; session: Extract<ViewSessionResult, { status: 'ready' }> }
   | { phase: 'error'; reason: string }
-
-const errorReason = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
  * A View workbench backed by the CLI-owned session. `astrale view` resolves the
@@ -69,7 +68,7 @@ export function ViewModal({
         }
       })
       .catch((error: unknown) => {
-        if (!disposed) setSession({ phase: 'error', reason: errorReason(error) })
+        if (!disposed) setSession({ phase: 'error', reason: errorMessage(error) })
       })
     return () => {
       disposed = true
@@ -103,7 +102,7 @@ export function ViewModal({
     try {
       await runtimeQuery.refetch()
     } catch (error) {
-      setSession({ phase: 'error', reason: errorReason(error) })
+      setSession({ phase: 'error', reason: errorMessage(error) })
     } finally {
       setRestarting(false)
     }

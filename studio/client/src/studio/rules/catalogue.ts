@@ -21,6 +21,7 @@ import {
   policyDocumentsOfBundle,
   schemaOfBundle,
 } from '@astrale-os/visual'
+import { errorMessage } from '@shared/error-message'
 
 import { withoutTautologies } from './simplify'
 
@@ -113,9 +114,6 @@ export function catalogueOf(source: RulesSource): DomainCatalogue | Unread {
   return found
 }
 
-export const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
-
 /** The Bundle a reply's admitted Schema forms: the root with the closure it was admitted with. */
 export function bundleOf(source: RulesSource): Bundle | undefined {
   if (source.schemaMode !== 'canonical-admitted' || source.schemaRoot === undefined)
@@ -134,7 +132,7 @@ function read(source: RulesSource): DomainCatalogue | Unread {
   if (bundle === undefined) return unread('not-admitted')
   const closure = source.schemaClosure !== undefined
   const failed = (error: unknown): Unread =>
-    unread(closure ? 'refused' : 'no-closure', { error: messageOf(error) })
+    unread(closure ? 'refused' : 'no-closure', { error: errorMessage(error) })
   let documents: PolicyDocument[]
   let schema: Catalogue['words']['schema']
   let icons: { readonly iconography: Iconography; readonly glyphs: GlyphSet }

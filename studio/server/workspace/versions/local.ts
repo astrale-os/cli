@@ -14,6 +14,7 @@ import type { DomainHandle } from '../../domain/registry'
 import type { VersionsContext } from './context'
 
 import { isSchemaRevision, triggerCountOf } from '../../../shared/contracts/schema'
+import { errorMessage } from '../../../shared/error-message'
 import { domainIconOf } from '../../../shared/schema/domain-icon'
 import { environmentSettings } from '../../domain/environment-settings'
 import { analyzeProjectConfig } from '../../domain/registry'
@@ -51,7 +52,7 @@ async function readSourcesWithBundle(
   try {
     bundle = await context.bundle(handle.id)
   } catch (error) {
-    readError = error instanceof Error ? error.message : String(error)
+    readError = errorMessage(error)
   }
   const revision = admittedRevision(bundle)
   const root = asJsonRecord(bundle?.schemaRoot)

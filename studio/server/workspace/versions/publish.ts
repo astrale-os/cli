@@ -25,6 +25,7 @@ import type { VersionsContext } from './context'
 import type { ProjectReader } from './project'
 import type { RegistryReader } from './registry/reader'
 
+import { errorMessage } from '../../../shared/error-message'
 import { analyzeProjectConfig } from '../../domain/registry'
 import { asBoolean, asJsonRecord, asString, parseJson } from '../../json'
 import { closingRefusal } from '../../launch/closing'
@@ -211,7 +212,7 @@ export function createPublisher(
         send({
           type: 'result',
           ok: false,
-          message: `astrale-domain publish could not run: ${error instanceof Error ? error.message : String(error)}`,
+          message: `astrale-domain publish could not run: ${errorMessage(error)}`,
           exitCode: -1,
           unrelayedLines: reader.unmarked,
         })

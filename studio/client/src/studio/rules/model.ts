@@ -8,12 +8,12 @@ import type {
 } from '@astrale-os/visual'
 
 import { canonical, classesOf, parseNotation, renderPlain, textOf } from '@astrale-os/visual'
+import { errorMessage } from '@shared/error-message'
 
 import { withArticle } from '../inspector/words'
 import {
   bundleOf,
   catalogueOf,
-  messageOf,
   policyRefsIn,
   refKey,
   unread,
@@ -188,7 +188,7 @@ function read(source: RulesSource): DomainRules {
   }
 
   const failed = (error: unknown): Unread =>
-    unread(domain.closure ? 'refused' : 'no-closure', { error: messageOf(error) })
+    unread(domain.closure ? 'refused' : 'no-closure', { error: errorMessage(error) })
   for (const constraint of constraintsOf(root)) {
     const name = constraint.owner
     const target = `class.${name}`

@@ -18,8 +18,8 @@ import { pathToFileURL } from 'node:url'
 import type { LiveGraph, LiveQueryResult } from '../../shared/contracts/live'
 import type { StudioCoreEdge, StudioCoreNode } from '../../shared/contracts/schema'
 
+import { errorMessage } from '../../shared/error-message'
 import { installedSdkExport } from '../introspect/island'
-import { errorMessage } from '../json'
 import { createFactCache } from '../reads/fact-cache'
 
 const QUERY = 'astrale.query/7'

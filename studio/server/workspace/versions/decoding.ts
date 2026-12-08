@@ -13,6 +13,7 @@ import type { ProjectSource } from './island'
 import { compareVersions } from '../../../../src/admin/registry/order'
 import { isSchemaRevision } from '../../../shared/contracts/schema'
 import { REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
+import { errorMessage } from '../../../shared/error-message'
 import { readableDependencies } from '../../domain/dependencies'
 import { introspectionScheduler } from '../../introspect/scheduler'
 import { asJsonArray, asJsonRecord } from '../../json'
@@ -99,7 +100,7 @@ export async function projectSchema(
   } catch (error) {
     answer = {
       ok: false,
-      error: { message: error instanceof Error ? error.message : String(error) },
+      error: { message: errorMessage(error) },
     }
   }
   const document = asJsonRecord(answer)

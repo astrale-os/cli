@@ -12,6 +12,7 @@ import type {
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
 
+import { errorMessage } from '@shared/error-message'
 import { AlertTriangle, ChevronRight, Database } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 
@@ -78,11 +79,7 @@ export function DatasetsPage({
   useOnScreen(datasets.data || datasets.isError ? { level: 'data', domainId } : undefined)
   if (datasets.isError)
     return (
-      <DatasetsView
-        origin={origin}
-        failure={datasets.error instanceof Error ? datasets.error.message : String(datasets.error)}
-        onOpen={openDataLevel}
-      />
+      <DatasetsView origin={origin} failure={errorMessage(datasets.error)} onOpen={openDataLevel} />
     )
   if (!datasets.data)
     return (

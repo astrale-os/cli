@@ -14,6 +14,7 @@ import type { Notify } from '../../api/http'
 import type { StoredChat } from '../chats'
 import type { AgentWorkspace } from '../workspace'
 
+import { errorMessage } from '../../../shared/error-message'
 import { closingRefusal } from '../../launch/closing'
 import { UnreadableState } from '../../state/state-file'
 import {
@@ -509,7 +510,7 @@ export async function startTask(
       ...(task.onEnded ? { onEnded: task.onEnded } : {}),
     })
   } catch (error) {
-    submitted = { error: error instanceof Error ? error.message : String(error) }
+    submitted = { error: errorMessage(error) }
   }
   if (submitted.run) return { chatId, run: submitted.run }
   closeChat(chatId)
@@ -561,7 +562,7 @@ async function drainQueue(chatId: string, notify: Notify, settled: AgentRunStatu
   try {
     result = await submitQueued(notify, chatId, next)
   } catch (error) {
-    result = { error: error instanceof Error ? error.message : String(error) }
+    result = { error: errorMessage(error) }
   }
   if (!result.error) return
   // Nothing started, so the message goes back at the head it left. Another

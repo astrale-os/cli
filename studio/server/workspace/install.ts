@@ -14,6 +14,7 @@
 import type { DependencyState, InstallStart } from '../../shared/contracts/dependencies'
 
 import { needsInstall } from '../../shared/contracts/dependencies'
+import { errorMessage } from '../../shared/error-message'
 import { broadcast } from '../api/sse'
 import {
   clearInstallFailure,
@@ -60,7 +61,7 @@ function readAgain(ids: Iterable<string>): void {
     void rebuildAndAnnounce(id, broadcast)
       .then(() => broadcast({ type: 'datasets', domainId: id }))
       .catch((error: unknown) => {
-        console.error(`  ✗ ${id}: ${error instanceof Error ? error.message : String(error)}`)
+        console.error(`  ✗ ${id}: ${errorMessage(error)}`)
       })
   }
   broadcast({ type: 'project-domains' })

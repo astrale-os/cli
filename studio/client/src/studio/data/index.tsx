@@ -20,6 +20,7 @@ import type {
 } from '@shared/contracts/schema'
 
 import { ANYONE } from '@shared/contracts/scenarios'
+import { errorMessage } from '@shared/error-message'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -725,7 +726,7 @@ function DatasetLevel({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [keeping, openScenario, scope, select])
 
-  const messages = bundleError ? [`Rules unavailable: ${errorText(bundleError)}`] : []
+  const messages = bundleError ? [`Rules unavailable: ${errorMessage(bundleError)}`] : []
 
   return (
     <div
@@ -910,8 +911,6 @@ function listVerdicts(decided: Decided) {
     ? [decided.read, ...decided.traverse, ...decided.calls]
     : [decided.traverse, decided.read]
 }
-
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 function Status({ title, detail }: { title: string; detail?: string }) {
   return (

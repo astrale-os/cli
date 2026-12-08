@@ -27,6 +27,7 @@ import {
   type ScopeBinding,
 } from '../../../src/admin/registry/deployment'
 import { RegistryError } from '../../../src/admin/registry/model'
+import { errorMessage } from '../../shared/error-message'
 
 /** What a release binds and asks, as a release document and an instance's record both hold it. */
 export interface ReleaseRecord {
@@ -133,7 +134,7 @@ export async function readRelease(
   try {
     return { release: await publishedRelease(reader, place) }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     const retryable = error instanceof RegistryError && error.details?.retryable === true
     return { failed: retryable ? 'retry' : 'none', message }
   }

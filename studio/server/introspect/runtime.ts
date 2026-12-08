@@ -20,6 +20,7 @@ import type {
 import type { ReadableDependencies } from '../domain/dependencies'
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
+import { errorMessage } from '../../shared/error-message'
 import { studioCliCommand, studioCliExtraction } from '../cli'
 import { asJsonRecord, parseJson } from '../json'
 import { captureProcess } from '../process'
@@ -141,7 +142,7 @@ export async function readIsland(
   } catch (error) {
     return {
       ok: false,
-      failure: studioFailure(error instanceof Error ? error.message : String(error)),
+      failure: studioFailure(errorMessage(error)),
     }
   }
   if (!output.stdout.trim()) {
