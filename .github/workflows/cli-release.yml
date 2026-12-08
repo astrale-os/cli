@@ -175,6 +175,7 @@ jobs:
       cancel-in-progress: false
     outputs:
       version: ${{ steps.meta.outputs.version }}
+      channel: ${{ steps.meta.outputs.channel }}
       immutable_tag: ${{ steps.meta.outputs.immutable_tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -302,7 +303,8 @@ jobs:
           EOF
 
   # `latest` moves only by promotion. This job fails the run while a qualified release has waited
-  # too long for one; its own job, so promotion still accepts the release and a rerun is cheap.
+  # too long for one, unless a promotion held latest on purpose; its own job, so promotion still
+  # accepts the release and a rerun is cheap.
   latest-lag:
     needs: publish
     if: needs.publish.outputs.immutable_tag != ''
@@ -323,5 +325,6 @@ jobs:
       - name: Check latest is not behind
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.publish.outputs.channel }}
           VERSION: ${{ needs.publish.outputs.version }}
-        run: node .release-tooling/scripts/latest-lag.mjs "$VERSION"
+        run: node .release-tooling/scripts/latest-lag.mjs "$CHANNEL" "$VERSION"

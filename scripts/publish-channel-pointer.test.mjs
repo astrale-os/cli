@@ -4,7 +4,9 @@ import { test } from 'node:test'
 import {
   CHANNEL_BRANCH,
   publishChannelPointer,
+  readChannelHold,
   readChannelPointer,
+  writeChannelHold,
 } from './publish-channel-pointer.mjs'
 
 const repository = 'astrale-os/cli'
@@ -18,7 +20,7 @@ const manifest = (version) => ({
 })
 
 /** An in-memory GitHub with one channel branch; `second` descends from `first`. */
-function github({ branch = true } = {}) {
+function github({ branch = true, dropWrites = false } = {}) {
   const files = new Map()
   const writes = []
   let exists = branch
@@ -37,11 +39,13 @@ function github({ branch = true } = {}) {
       const file = files.get(content[1])
       return file ? ok({ sha: file.sha, content: file.content }) : notFound
     }
-    if (method === 'PUT') {
+    if (method === 'PUT' || method === 'DELETE') {
       const name = path.split('/contents/')[1]
       assert.equal(body.branch, CHANNEL_BRANCH)
       assert.equal(body.sha, files.get(name)?.sha)
-      files.set(name, { sha: `blob-${writes.length}`, content: body.content })
+      if (dropWrites) return ok({})
+      if (method === 'DELETE') files.delete(name)
+      else files.set(name, { sha: `blob-${writes.length}`, content: body.content })
       return ok({})
     }
     if (method === 'POST' && path.endsWith('/git/trees')) {
@@ -138,4 +142,57 @@ test('channel names and commits are validated before any request', () => {
   }
   assert.throws(() => publish(state.gh, '1.0.0', 'main'), /invalid release commit/u)
   assert.equal(state.writes.length, 0)
+})
+
+const hold = (version, commit, reason = 'Studio v2 soaks on beta') => ({
+  version,
+  commit,
+  reason,
+  since: '2026-12-08T10:00:00.000Z',
+})
+
+test('a hold is a file beside the pointer, recorded, replaced and released with read-back', () => {
+  const state = github()
+  publish(state.gh, '1.0.0-beta.156', first)
+  const write = (value) =>
+    writeChannelHold({ repository, channel: 'beta', hold: value, gh: state.gh })
+  write(hold('1.0.0-beta.156', first))
+  assert.deepEqual(
+    readChannelHold({ repository, channel: 'beta', gh: state.gh }).hold,
+    hold('1.0.0-beta.156', first),
+  )
+  assert.ok(state.files.has('beta/hold.json'))
+  assert.deepEqual(readChannelPointer({ repository, channel: 'beta', gh: state.gh }).pointer, {
+    ...manifest('1.0.0-beta.156'),
+    commit: first,
+  })
+  const writes = state.writes.length
+  write(hold('1.0.0-beta.156', first))
+  assert.equal(state.writes.length, writes, 'a rerun writes nothing')
+  write(hold('1.0.0-beta.156', first, 'another reason'))
+  assert.equal(
+    readChannelHold({ repository, channel: 'beta', gh: state.gh }).hold.reason,
+    'another reason',
+  )
+  write(undefined)
+  assert.equal(readChannelHold({ repository, channel: 'beta', gh: state.gh }), undefined)
+  assert.equal(state.writes.at(-1).method, 'DELETE')
+  const released = state.writes.length
+  write(undefined)
+  assert.equal(state.writes.length, released, 'releasing no hold writes nothing')
+})
+
+test('a hold the channel does not retain fails after its write', () => {
+  const state = github({ dropWrites: true })
+  assert.throws(
+    () =>
+      writeChannelHold({
+        repository,
+        channel: 'beta',
+        hold: hold('1.0.0-beta.156', first),
+        gh: state.gh,
+      }),
+    /channel beta did not retain its hold/u,
+  )
+  assert.equal(state.writes.length, 1)
 })

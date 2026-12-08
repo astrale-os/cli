@@ -136,6 +136,64 @@ export function publishChannelPointer({
   }
 }
 
+/**
+ * A hold says a channel lags on purpose: `{ version, commit, reason, since }`. It is a file beside
+ * the pointer, never part of it, so the installers and updaters that read the pointer never see it.
+ * It applies only while the pointer names that exact release.
+ */
+export function channelHoldPath(channel) {
+  return channelPointerPath(channel).replace(/manifest\.json$/u, 'hold.json')
+}
+
+/** The hold `channel` records, or undefined when it records none. */
+export function readChannelHold({ repository, channel, gh = runGh }) {
+  const path = channelHoldPath(channel)
+  const result = gh(['api', `repos/${repository}/contents/${path}?ref=${CHANNEL_BRANCH}`])
+  if (missing(result)) return undefined
+  if (result.status !== 0) {
+    throw new Error(`could not read the hold on ${channel}: ${result.stderr.trim() || 'gh failed'}`)
+  }
+  const file = JSON.parse(result.stdout)
+  return { sha: file.sha, hold: JSON.parse(Buffer.from(file.content, 'base64').toString('utf8')) }
+}
+
+/** Record `hold` on `channel`, or remove its hold when `hold` is undefined; then read it back. */
+export function writeChannelHold({ repository, channel, hold, gh = runGh }) {
+  const path = channelHoldPath(channel)
+  const api = `repos/${repository}/contents/${path}`
+  const current = readChannelHold({ repository, channel, gh })
+  if (JSON.stringify(current?.hold) === JSON.stringify(hold)) return hold
+  if (hold === undefined) {
+    call(
+      gh,
+      ['api', '--method', 'DELETE', api, '--input', '-'],
+      `could not release the hold on ${channel}`,
+      JSON.stringify({
+        message: `chore: release the hold on ${channel}`,
+        branch: CHANNEL_BRANCH,
+        sha: current.sha,
+      }),
+    )
+  } else {
+    call(
+      gh,
+      ['api', '--method', 'PUT', api, '--input', '-'],
+      `could not hold ${channel}`,
+      JSON.stringify({
+        message: `chore: hold ${channel} at ${hold.version}`,
+        branch: CHANNEL_BRANCH,
+        content: Buffer.from(`${JSON.stringify(hold, null, 2)}\n`).toString('base64'),
+        ...(current ? { sha: current.sha } : {}),
+      }),
+    )
+  }
+  const retained = readChannelHold({ repository, channel, gh })?.hold
+  if (JSON.stringify(retained) !== JSON.stringify(hold)) {
+    throw new Error(`channel ${channel} did not retain its hold`)
+  }
+  return hold
+}
+
 async function main(argv) {
   const [channel, manifestPath] = argv
   const repository = process.env.GITHUB_REPOSITORY

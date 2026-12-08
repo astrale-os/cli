@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { publishChannelPointer, readChannelPointer } from './publish-channel-pointer.mjs'
+import {
+  publishChannelPointer,
+  readChannelHold,
+  readChannelPointer,
+  writeChannelHold,
+} from './publish-channel-pointer.mjs'
 import {
   CLI_RELEASE_ASSETS,
   localAssets,
@@ -25,13 +30,25 @@ export const LATEST_LAG_JOB = 'latest-lag'
 // A reusable workflow's job is named `<caller job> / <job>`.
 const isLatestLag = ({ name }) => name === LATEST_LAG_JOB || name?.endsWith(` / ${LATEST_LAG_JOB}`)
 
-export async function promote(release, { apply = false, gh = runGh } = {}) {
+/** A hold's reason: one line, shown in every CLI Release summary while the hold lasts. */
+const HOLD_REASON = /^[^\p{Cc}]{1,200}$/u
+
+/**
+ * Point `latest` at `release`. With `hold` (a reason), `latest` is held there on purpose: CLI
+ * Release passes while it lags. Without one, any hold is released, so every promotion states it.
+ * Promoting the release `latest` already names only records or releases the hold.
+ */
+export async function promote(release, { apply = false, hold, now = Date.now, gh = runGh } = {}) {
   if (
     !/^cli\/v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|rc)\.(?:0|[1-9]\d*))?$/u.test(
       release,
     )
   ) {
     throw new Error('Use an exact CLI release tag, e.g. cli/v1.0.0-beta.133')
+  }
+  const reason = hold?.trim() || undefined
+  if (reason !== undefined && !HOLD_REASON.test(reason)) {
+    throw new Error('A hold reason is one line of at most 200 characters')
   }
   const command = (args) => {
     const result = gh(args)
@@ -68,6 +85,7 @@ export async function promote(release, { apply = false, gh = runGh } = {}) {
   })
   if (!qualification) throw new Error(`No successful CLI Release qualification for ${commit}`)
   const previous = readChannelPointer({ repository, channel: 'latest', gh })?.pointer
+  const held = readChannelHold({ repository, channel: 'latest', gh })?.hold
   const directory = await mkdtemp(join(tmpdir(), 'astrale-promote-'))
   try {
     command(['release', 'download', release, '--repo', repository, '--dir', directory])
@@ -92,14 +110,30 @@ export async function promote(release, { apply = false, gh = runGh } = {}) {
     })
     const manifestPath = join(directory, 'manifest.json')
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+    const nextHold =
+      reason === undefined
+        ? undefined
+        : {
+            version,
+            commit,
+            reason,
+            // A rerun of the same hold keeps its start, so it writes nothing.
+            since:
+              held?.version === version && held.commit === commit && held.reason === reason
+                ? held.since
+                : new Date(now()).toISOString(),
+          }
+    const describeHold = (value) => (value ? `${value.reason} (since ${value.since})` : 'none')
     const report = {
       mode: apply ? 'apply' : 'dry-run',
       release,
       commit,
       qualification: qualification.html_url,
       previous: previous?.version ?? null,
+      previousHold: held ? { version: held.version, reason: held.reason, since: held.since } : null,
       version,
       channel: 'latest',
+      hold: nextHold ? { reason: nextHold.reason, since: nextHold.since } : null,
       assets: assets.map(({ name, digest }) => ({ name, digest })),
     }
     console.log(JSON.stringify(report, null, 2))
@@ -107,7 +141,8 @@ export async function promote(release, { apply = false, gh = runGh } = {}) {
       appendFileSync(
         process.env.GITHUB_STEP_SUMMARY,
         `## CLI promotion (${report.mode})\n\nSource: ${release} (${commit})\n\n` +
-          `Qualification: ${report.qualification}\n\nPrevious: ${report.previous ?? 'absent'}\n\nSelected: ${version}\n`,
+          `Qualification: ${report.qualification}\n\nPrevious: ${report.previous ?? 'absent'}` +
+          ` (hold: ${describeHold(held)})\n\nSelected: ${version} (hold: ${describeHold(nextHold)})\n`,
       )
     }
     if (!apply) return report
@@ -120,21 +155,40 @@ export async function promote(release, { apply = false, gh = runGh } = {}) {
       allowBackward: true,
       gh,
     })
+    // After the pointer: a hold names the release the pointer already holds, never one ahead of it.
+    writeChannelHold({ repository, channel: 'latest', hold: nextHold, gh })
     if (process.env.GITHUB_STEP_SUMMARY)
-      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\nlatest now points at ${release}.\n`)
+      appendFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `\nlatest now points at ${release}${nextHold ? `, held: ${nextHold.reason}` : ''}.\n`,
+      )
     return report
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
 }
 
+/** `<cli-release-tag> [--apply] [--hold <reason>]`, or undefined; an empty reason holds nothing. */
+export function parseArguments(argv) {
+  const [release, ...rest] = argv
+  const options = { apply: false, hold: undefined }
+  for (let index = 0; index < rest.length; index++) {
+    if (rest[index] === '--apply' && !options.apply) options.apply = true
+    else if (rest[index] === '--hold' && options.hold === undefined && index + 1 < rest.length)
+      options.hold = rest[++index]
+    else return undefined
+  }
+  return release === undefined ? undefined : { release, ...options }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [release, flag, ...extra] = process.argv.slice(2)
-  if (extra.length || (flag !== undefined && flag !== '--apply')) {
-    console.error('Usage: node scripts/promote.mjs <cli-release-tag> [--apply]')
+  const parsed = parseArguments(process.argv.slice(2))
+  if (!parsed) {
+    console.error('Usage: node scripts/promote.mjs <cli-release-tag> [--apply] [--hold <reason>]')
     process.exitCode = 1
   } else {
-    promote(release, { apply: flag === '--apply' }).catch((error) => {
+    const { release, ...options } = parsed
+    promote(release, options).catch((error) => {
       console.error(error.message)
       process.exitCode = 1
     })
