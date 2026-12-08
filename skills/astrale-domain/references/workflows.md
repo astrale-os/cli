@@ -505,16 +505,20 @@ A Function consents to Schedules created at runtime with `schedulable: { minInte
 at least 300; a Host may require more). Whoever its Policy admits then calls `Function.schedule`
 with `{ cron, timezone?, name?, input?, overlap?, maxDelay? }` and receives `{ id }`. Each tick is
 the creator's call through the app it used, admitted again every time; three refusals in a row
-pause it. `Schedule.update` and `Schedule.delete` act on a runtime Schedule only (a declared one
-answers `SCHEDULE_DECLARED`). A refused creation answers `SCHEDULE_REFUSED` with its `cause`:
-`NOT_DURABLE`, `NOT_SCHEDULABLE`, `INTERVAL` (more often than `minInterval`) or `LIMIT` (the
-creator's quota). Its creator cannot list Schedules by Query yet: keep each Schedule's id on your
-own node.
+pause it, and `resume` keeps the count. `Schedule.update` and `Schedule.delete` act on a runtime
+Schedule only (a declared one answers `SCHEDULE_DECLARED`). A refused creation answers
+`SCHEDULE_REFUSED` with its `cause`: `NOT_DURABLE`, `NOT_SCHEDULABLE`, `INTERVAL` (more often than
+`minInterval`) or `LIMIT` (the creator's quota). An app acting for a user cannot read that user's
+Schedules: keep each Schedule's id on your own node.
 
 ```sh
 astrale call '/:alerts.example:function.check::kernel.astrale.ai:class.Function.method.schedule' \
   --data '{"cron":"0 8 * * 1","timezone":"Europe/Paris","input":{"alert":"@<alert>"}}'
 ```
+
+Spacing is measured between scheduled instants, so ticks exactly `minInterval` apart all start. If
+the last start's Execution was deleted, a `cron` or `timezone` update, or a `resume`, less than
+`minInterval` before the next instant gets that tick refused with `PRIOR_START_UNKNOWN`.
 
 ### Operate
 
@@ -522,11 +526,11 @@ astrale call '/:alerts.example:function.check::kernel.astrale.ai:class.Function.
 | --- | --- | --- |
 | See before install | `astrale domain install` lists each root's schedules (`+` new, `~` changed, `-` removed) and asks at a terminal when one is new or changed; `--yes` skips the question | The installer |
 | List | `astrale query --class /:kernel.astrale.ai:class.Schedule --edge /:kernel.astrale.ai:class.schedule_of`; Studio: the installed version beside a Domain | Root, `schedule.reader` |
-| Status | `astrale call '@<schedule>::kernel.astrale.ai:class.Schedule.method.status'`: cron, zone, `state` (`active`, `paused`, `blocked`), `next`, `cursor` (last instant decided), `lastExecution`, `missed`, `skipped`, `refused` | Root, the owning Domain, the creator; `schedule.reader` |
+| Status | `astrale query --class /:kernel.astrale.ai:class.Schedule`: its Properties `calendar`, `timezone`, `pausedAt` (absent while active), `missed`, `skipped`, `refused` (absent is 0) | Root, `schedule.reader`, the creator acting for itself; each also needs a Role that may run a Query |
 | Pause | `…class.Schedule.method.pause`: a tick in flight continues | Root, the owning Domain, the creator |
 | Resume | `…class.Schedule.method.resume`: from now; no instant of the pause fires | Root, the owning Domain, the creator |
 | Run now | `astrale call /:<origin>:function.<name> --data '<input>' --wait`: an ordinary call | The callable's Policy |
-| Follow a tick | `astrale execution status <lastExecution>` | As any Execution |
+| Follow a tick | `astrale execution status <execution>`; a tick's `K.Execution` names its `schedule` and `scheduledAt` | As any Execution |
 
 A Method of a Schedule refused to its caller answers `SCHEDULE_DENIED`.
 
