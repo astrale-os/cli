@@ -8,9 +8,7 @@
  * with the render fingerprint for reference. Persisted via the allow-listed store (layout.json).
  *
  * The file is read whole or not at all (state-file.ts), within `LAYOUT_LIMITS`. A key this
- * Studio does not know is kept through every rewrite and every reset — among them `positions`,
- * the arrangement an earlier Studio made on one canvas for every Class, which that Studio
- * still reads.
+ * Studio does not know is kept through every rewrite and every reset.
  */
 import type { DomainShare, LayoutState, NodePosition } from '../../shared/contracts/project'
 
@@ -271,8 +269,8 @@ export function resetLensLayout(root: string, lens: string): LayoutState {
 }
 
 /**
- * Forgets every arrangement this Studio made of the canvas, every lens's included; what it does
- * not know — an earlier Studio's `positions` — stays for that Studio.
+ * Forgets every arrangement this Studio made of the canvas, every lens's included; a key it does
+ * not know stays.
  */
 export function resetLayout(root: string): void {
   forgetStateFile(root, LAYOUT)
