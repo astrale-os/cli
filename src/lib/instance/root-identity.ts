@@ -1,5 +1,6 @@
 import type { JWK } from 'jose'
 
+import { ResponseError } from '@astrale-os/sdk/client'
 import { calculateJwkThumbprint } from 'jose'
 
 import type { InstanceInfo, RootIdentityRecipient } from '../../admin/instance'
@@ -9,6 +10,7 @@ import type {
   IdentityExport,
   IdentityImportOptions,
   RootIdentityRecipientContext,
+  RootIdentityTransferFormat,
 } from '../../identity'
 
 import { AstraleError, IssuerUnreachableError } from '../../errors'
@@ -17,11 +19,13 @@ import {
   decodeRootIdentityTransfer,
   findIdentity,
   importIdentity,
+  isHybridRecipient,
   readIdentities,
 } from '../../identity'
 import { ExchangeCredentialCache, SESSION_ROUTE_STORE } from '../../state'
 import { retrieveOwnedInstanceRootIdentity } from '../admin/instances'
 import { checkIssuerReachability } from '../meta'
+import { log } from '../terminal/log'
 import { upsertManagedBookmark } from './bookmarks'
 
 type RootIdentityVerification = 'live-jwks' | 'host-sealed'
@@ -47,7 +51,9 @@ interface Retrieval {
 }
 
 interface Dependencies {
-  readonly createRecipient: () => Promise<RootIdentityRecipientContext>
+  readonly createRecipient: (
+    format?: RootIdentityTransferFormat,
+  ) => Promise<RootIdentityRecipientContext>
   readonly retrieve: (
     options: AdminConnectionOptions,
     identifier: string,
@@ -60,6 +66,7 @@ interface Dependencies {
   readonly thumbprint: (key: JWK) => Promise<string>
   readonly bookmark: typeof upsertManagedBookmark
   readonly clearCaches: () => Promise<void>
+  readonly warn: (message: string) => void
 }
 
 const defaults: Dependencies = {
@@ -75,6 +82,7 @@ const defaults: Dependencies = {
     await new ExchangeCredentialCache().clear()
     SESSION_ROUTE_STORE.clear()
   },
+  warn: log.warn,
 }
 
 /** Retrieve, authenticate, and install the canonical local root identity. */
@@ -85,8 +93,20 @@ export async function importInstanceRootIdentity(
   dependencies: Partial<Dependencies> = {},
 ): Promise<ImportedInstanceRootIdentity> {
   const deps = { ...defaults, ...dependencies }
-  const recipient = await deps.createRecipient()
-  const retrieved = await deps.retrieve(connection, identifier, recipient.recipient)
+  let recipient = await deps.createRecipient()
+  let retrieved: Retrieval
+  try {
+    retrieved = await deps.retrieve(connection, identifier, recipient.recipient)
+  } catch (error) {
+    // Admin and Host releases that predate the hybrid recipient refuse it as invalid input.
+    // Only then, ask again with the version 1 P-256 recipient they understand.
+    if (!isHybridRecipient(recipient) || !refusesRecipient(error)) throw error
+    deps.warn(
+      'Admin does not accept the post-quantum root transfer yet; retrieving with the classic P-256 transfer.',
+    )
+    recipient = await deps.createRecipient('classic')
+    retrieved = await deps.retrieve(connection, identifier, recipient.recipient)
+  }
   const issuer = retrieved.instance.issuer
   if (issuer === undefined) {
     throw new AstraleError(
@@ -166,4 +186,11 @@ async function verifyPublishedIdentity(
     )
   }
   return 'live-jwks'
+}
+
+/** Protocol refusals of a request shape: INVALID_REQUEST, VALIDATION_ERROR, UNSUPPORTED. */
+const RECIPIENT_REFUSALS = new Set([1002, 1003, 4002])
+
+function refusesRecipient(error: unknown): boolean {
+  return error instanceof ResponseError && RECIPIENT_REFUSALS.has(error.code)
 }

@@ -22,7 +22,8 @@ export interface InstanceInfo {
   readonly organizationId?: string
 }
 
-export interface RootIdentityRecipient {
+/** Version 1 recipient: one ephemeral P-256 key (ECDH-ES+A256KW). Read for compatibility. */
+export interface RootIdentityClassicRecipient {
   readonly kty: 'EC'
   readonly crv: 'P-256'
   readonly x: string
@@ -30,9 +31,20 @@ export interface RootIdentityRecipient {
   readonly kid: string
 }
 
+/** Version 2 recipient: ephemeral X25519 + ML-KEM-1024 keys (see `keys/hybrid-kem.ts`). */
+export interface RootIdentityHybridRecipient {
+  readonly alg: 'X25519+ML-KEM-1024'
+  readonly x25519: { readonly kty: 'OKP'; readonly crv: 'X25519'; readonly x: string }
+  readonly mlkem: { readonly kty: 'AKP'; readonly alg: 'ML-KEM-1024'; readonly pub: string }
+  readonly kid: string
+}
+
+export type RootIdentityRecipient = RootIdentityClassicRecipient | RootIdentityHybridRecipient
+
+/** Transfer version 1 answers a classic recipient; version 2 answers a hybrid one. */
 export interface RootIdentityTransfer {
   readonly format: 'astrale.instance-root-transfer'
-  readonly version: 1
+  readonly version: 1 | 2
   readonly requestId: string
   readonly instance: string
   readonly issuer: string

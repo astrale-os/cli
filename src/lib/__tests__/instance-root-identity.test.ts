@@ -1,3 +1,4 @@
+import { ResponseError } from '@astrale-os/sdk/client'
 import { describe, expect, mock, test } from 'bun:test'
 
 import type { IdentityExport, RootIdentityRecipientContext } from '../../identity'
@@ -121,5 +122,40 @@ describe('Instance root identity import', () => {
     }
     const result = await importing({ checkIssuer: offline }, { bookmark: false })
     expect(result.verification).toBe('host-sealed')
+  })
+
+  test('asks for the hybrid transfer first and falls back to P-256 only when Admin refuses the recipient', async () => {
+    const hybrid = {
+      recipient: {
+        alg: 'X25519+ML-KEM-1024',
+        x25519: { kty: 'OKP', crv: 'X25519', x: 'x'.repeat(43) },
+        mlkem: { kty: 'AKP', alg: 'ML-KEM-1024', pub: 'p'.repeat(2091) },
+        kid: 'h'.repeat(43),
+      },
+      privateKey: { x25519: {} as CryptoKey, mlkem: {} as CryptoKey },
+    } satisfies RootIdentityRecipientContext
+    const createRecipient = mock(async (format?: 'hybrid' | 'classic') =>
+      format === 'classic' ? recipient : hybrid,
+    )
+    const refusal = new ResponseError(1003 as never, 'VALIDATION_ERROR', 'inv-test' as never)
+    const retrieve = mock(async (_options: unknown, _identifier: string, sent: { kid: string }) => {
+      if (sent.kid === hybrid.recipient.kid) throw refusal
+      return { instance, transfer }
+    })
+    const warn = mock(() => {})
+    await importing({ createRecipient, retrieve, warn })
+    expect(createRecipient.mock.calls).toEqual([[], ['classic']])
+    expect(retrieve).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    const denied = new ResponseError(2004 as never, 'ACCESS_DENIED', 'inv-test' as never)
+    await expect(
+      importing({
+        createRecipient: async () => hybrid,
+        retrieve: async () => {
+          throw denied
+        },
+      }),
+    ).rejects.toBe(denied)
   })
 })

@@ -9,6 +9,8 @@ export {
   type InstanceRootToken,
   type InstanceState,
   type RetrievedRootIdentity,
+  type RootIdentityClassicRecipient,
+  type RootIdentityHybridRecipient,
   type RootIdentityRecipient,
   type RootIdentityTransfer,
 } from './model'
