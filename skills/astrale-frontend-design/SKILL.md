@@ -60,12 +60,18 @@ unauthorized and disabled states are modeled.
 
 ## Tables
 
-- Columns filter, sort, resize and hide (`…` menu) by default, reorder when useful; keep each user's
-  arrangement.
+- Each header has a `…` menu (filter, sort, hide), shown on hover and focus; columns resize and
+  reorder by drag. Active filters show as removable chips above the table. Keep each user's arrangement.
 - The whole header sorts: two faint arrows on hover and focus, only the active direction once sorted.
-- Search, filters, sort and pages belong to the Query, never to loaded rows; text matches cannot be counted.
-- Column edges: invisible at rest, a faint hairline on header hover; a dragged column follows the pointer.
-- Recommended: one row height per table; truncate rather than wrap.
+- Search, filters, sort and paging belong to the Query, never to loaded rows; no total count. Load
+  more on scroll, virtualized.
+- Default widths fit the View and every header label; a wider table scrolls horizontally with a
+  sticky header and first column.
+- No box around the table. Column edges invisible at rest, a faint hairline on header hover; a
+  dragged column follows the pointer.
+- One row height. A cell is fixed space: truncate, full value on hover and focus. Numbers and dates
+  align right, header included, in tabular figures. Status is an icon plus neutral text;
+  an empty value is a faint dash.
 
 ## Latency (`@astrale-os/shell-react`)
 
