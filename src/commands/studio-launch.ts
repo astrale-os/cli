@@ -18,6 +18,7 @@ import {
   stdinLink,
   type ParentLink,
 } from '../../studio/server/launch/parent'
+import { studioLinkPath } from '../../studio/shared/contracts/address'
 import {
   launchProofText,
   SESSION_ROUTES,
@@ -46,6 +47,8 @@ export interface StudioLaunchOpts extends RawOutputOpts {
   embedded?: boolean
   background?: boolean
   open?: boolean
+  /** the place to link to, in words (`--at`) */
+  at?: string
   dev?: boolean
   install?: boolean
 }
@@ -64,6 +67,24 @@ export interface StudioLaunchPlan {
   readonly machine: boolean
   /** the app holds a pipe on stdin: the server inherits it and watches it too */
   readonly stdinPiped: boolean
+  /** the path and query of the place `--at` names, after the Studio's URL; '' for none */
+  readonly link: string
+}
+
+/**
+ * The path and query `--at` names in the Studio (`studio/shared/contracts/address.ts`), '' with
+ * none. Whether the Project holds what it names is the Studio's to say, once the page opens.
+ */
+export function studioLinkOf(at: string | undefined): string {
+  if (at === undefined) return ''
+  const link = studioLinkPath(at)
+  if ('error' in link)
+    throw new AstraleError(
+      'INVALID_FLAG',
+      `Invalid --at: ${link.error}.`,
+      'Name project, <domain>, <domain>/<lens>, <domain>/<kind>/<name> (class, action, policy, view), or a Studio path.',
+    )
+  return link.path
 }
 
 /**
@@ -181,13 +202,15 @@ export async function planStudioLaunch(
   if (embedded) {
     const clash = opts.open
       ? ['--open', 'the app that starts the Studio shows it']
-      : opts.background
-        ? ['--background', 'the Studio ends with the app that starts it']
-        : opts.dev
-          ? ['--dev', 'an app shows the built Studio']
-          : opts.install
-            ? ['--install', 'the Studio installs dependencies when asked']
-            : undefined
+      : opts.at !== undefined
+        ? ['--at', 'the app that starts the Studio loads the page it shows']
+        : opts.background
+          ? ['--background', 'the Studio ends with the app that starts it']
+          : opts.dev
+            ? ['--dev', 'an app shows the built Studio']
+            : opts.install
+              ? ['--install', 'the Studio installs dependencies when asked']
+              : undefined
     if (clash)
       throw new AstraleError(
         'INVALID_FLAG',
@@ -195,6 +218,7 @@ export async function planStudioLaunch(
       )
     token = await options.readToken()
   }
+  const link = studioLinkOf(opts.at)
 
   const target =
     pathArg !== undefined
@@ -209,6 +233,7 @@ export async function planStudioLaunch(
     launch: options.launch,
     machine: embedded || isMachine(opts),
     stdinPiped: embedded && options.stdinPiped,
+    link,
   }
 }
 

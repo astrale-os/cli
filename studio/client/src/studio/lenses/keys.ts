@@ -5,10 +5,12 @@
  * loading one.
  */
 
-export const LENS_KEYS = ['structure', 'behavior', 'rules', 'views'] as const
+import { isStudioLens, STUDIO_LENSES, type StudioLens } from '@shared/contracts/address'
+
+export const LENS_KEYS = STUDIO_LENSES
 
 /** A lens the switch names. */
-export type LensId = (typeof LENS_KEYS)[number]
+export type LensId = StudioLens
 
 /** A lens that reads a Class, a function or a rule: the ones a selection is carried between. */
 export type LensKey = Exclude<LensId, 'views'>
@@ -36,5 +38,4 @@ export const LENS_NAMES: readonly LensName[] = [
 
 export const lensName = (id: LensId): LensName => LENS_NAMES.find((lens) => lens.id === id)!
 
-export const isLensId = (value: string | null | undefined): value is LensId =>
-  value !== null && value !== undefined && (LENS_KEYS as readonly string[]).includes(value)
+export const isLensId = isStudioLens
