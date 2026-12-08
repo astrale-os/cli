@@ -81,6 +81,55 @@ export const ledgerEnvironment = {
   })
 })
 
+test('a default the code computes the same on every run is read as the text it is', () => {
+  const environment = read({
+    'runtime.ts': runtimeWith(
+      `environment: {
+    TIMEOUT_MS: variable({ provider: 'ledger', default: String(DEFAULT_TIMEOUT_MS) }),
+    REGION: variable({ default: \`\${ZONE}-\${1_0}\` }),
+    LEDGER_URL: variable({ default: LEDGER_URL }),
+  },`,
+      `import { LEDGER_URL } from './providers/ledger.js'
+const DEFAULT_TIMEOUT_MS = 300_000
+const ZONE = 'eu' as const`,
+    ),
+    'providers/ledger.ts': "export const LEDGER_URL = 'https://ledger.example'\n",
+  })
+  expect(environment).toEqual({
+    status: 'declared',
+    names: [
+      {
+        name: 'LEDGER_URL',
+        kind: 'variable',
+        required: false,
+        default: 'https://ledger.example',
+      },
+      { name: 'REGION', kind: 'variable', required: false, default: 'eu-10' },
+      {
+        name: 'TIMEOUT_MS',
+        kind: 'variable',
+        required: false,
+        default: '300000',
+        integration: 'ledger',
+      },
+    ],
+  })
+  // what may differ from one run to the next, or is not text, is not read
+  const unknownOf = (options: string, head: string) =>
+    read({ 'runtime.ts': runtimeWith(options, head) }).status
+  expect(unknownOf('environment: { T: variable({ default: String(T) }) },', 'let T = 1')).toBe(
+    'unknown',
+  )
+  expect(
+    unknownOf(
+      'environment: { T: variable({ default: String(1) }) },',
+      'const String = (n: number) => `${n}s`',
+    ),
+  ).toBe('unknown')
+  expect(unknownOf('environment: { T: variable({ default: String(now()) }) },', '')).toBe('unknown')
+  expect(unknownOf('environment: { T: variable({ default: 300 }) },', '')).toBe('unknown')
+})
+
 test('a Runtime that types its environment with an interface only declares none', () => {
   expect(read({ 'runtime.ts': runtimeWith('functions: [],') })).toEqual({ status: 'undeclared' })
   // a method beside it hides nothing: only the environment must be read
