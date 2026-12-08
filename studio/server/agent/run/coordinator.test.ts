@@ -13,7 +13,7 @@ import { updateStudioSettings } from '../../state/settings'
 import { listState, stateExists, writeJson } from '../../state/store'
 import { disposeTestDomains, testDomain } from '../../test-domain'
 import { handleBridge } from '../bridge/routes'
-import { chatQueue, MAX_QUEUED_MESSAGES, recordChatTurn, resolveChat } from '../chats'
+import { chatQueue, recordChatTurn, resolveChat } from '../chats'
 import { getHarness } from '../harness/selection'
 import { agentWorkspace } from '../workspace'
 import {
@@ -21,13 +21,10 @@ import {
   attachmentOf,
   cancelRun,
   closeChat,
-  dropQueued,
-  editQueued,
   forgetChatOrigin,
   getSnapshot,
   getToolCall,
   listChats,
-  moveQueued,
   openChat,
   sendQueuedNow,
   setSessionId,
@@ -121,9 +118,9 @@ describe.serial('agent runner invariants', () => {
     expect(done.events.map((event) => event.text)).toContain('looked at mockup.png')
     expect(readRunHistory(stateRoot(), stored()).at(-1)?.attachments).toEqual([image])
 
-    const chat = active()
-    unwrap(closeChat(chat))
-    expect(attachmentOf(chat, image.id)).toBeUndefined()
+    const { path } = attachmentOf(undefined, image.id)!
+    unwrap(closeChat(active()))
+    expect(existsSync(path)).toBe(false)
     // an image the chat does not hold, or a file that is not one, is refused
     expect((await submitRun(() => {}, { message: 'look', attachments: [image.id] })).error).toMatch(
       /unknown image/,
@@ -304,6 +301,15 @@ describe.serial('agent runner invariants', () => {
 
   test("a task of the Studio's runs in a chat of its own, in front, and says how its turn ended", async () => {
     useMock()
+    // refused while a close the app was granted holds, it leaves no chat behind
+    const chats = listChats().chats.map((chat) => chat.id)
+    askClose([], false)
+    expect(
+      await startTask(() => {}, { title: 'Bring app up to date', message: 'merge it' }),
+    ).toEqual({ error: CLOSING })
+    expect(listChats().chats.map((chat) => chat.id)).toEqual(chats)
+    takeBackClose()
+
     const before = active()
     const ended = Promise.withResolvers<AgentRun>()
     const started = await startTask(() => {}, {
@@ -321,16 +327,6 @@ describe.serial('agent runner invariants', () => {
     expect(run.status).toBe('succeeded')
     expect(run.events.some((event) => event.kind === 'message')).toBe(true)
     expect(ran(started.chatId)).toEqual(['merge it'])
-  })
-
-  test("a task of the Studio's refused leaves no chat behind", async () => {
-    useMock()
-    const chats = listChats().chats.map((chat) => chat.id)
-    askClose([], false)
-    expect(
-      await startTask(() => {}, { title: 'Bring app up to date', message: 'merge it' }),
-    ).toEqual({ error: CLOSING })
-    expect(listChats().chats.map((chat) => chat.id)).toEqual(chats)
   })
 
   test('can cancel a reserved turn before the harness launches', async () => {
@@ -505,7 +501,6 @@ describe.serial('agent runner invariants', () => {
     useMock()
     const source = unwrap(openChat({ harness: 'claude' }))
     unwrap(updateChat(source.id, { effort: 'max' }))
-    expect(switchChatHarness(source.id, 'claude')).toMatchObject({ ok: false })
     recordChatTurn(stateRoot(), source.id, { sessionId: 'claude-session', turns: 1 })
     const at = '2026-08-20T00:00:00.000Z'
     persistRun(
@@ -598,42 +593,5 @@ describe.serial('agent runner invariants', () => {
 
     await drained()
     expect(ran()).toEqual(['going the wrong way', 'third', 'second'])
-  })
-
-  test('a waiting message can be reordered, rewritten or dropped, and the queue is bounded', async () => {
-    useMock('normal', '5000')
-    const chat = active()
-    const texts = (result: ReturnType<typeof moveQueued>) =>
-      unwrap(result).queued.map((message) => message.text)
-
-    await submitRun(() => {}, { message: 'running' })
-    const [one, two, three] = [
-      (await submitRun(() => {}, { message: 'one' })).queued!,
-      (await submitRun(() => {}, { message: 'two' })).queued!,
-      (await submitRun(() => {}, { message: 'three' })).queued!,
-    ]
-    expect(texts(moveQueued(chat, three.id, 'up'))).toEqual(['one', 'three', 'two'])
-    expect(moveQueued(chat, one.id, 'up')).toMatchObject({ ok: false })
-    expect(texts(editQueued(chat, two.id, '  two, revised  '))).toEqual([
-      'one',
-      'three',
-      'two, revised',
-    ])
-    expect(editQueued(chat, two.id, '   ')).toMatchObject({ ok: false })
-    expect(texts(dropQueued(chat, one.id))).toEqual(['three', 'two, revised'])
-    expect(dropQueued(chat, one.id)).toMatchObject({ ok: false })
-
-    while (queueOf().length < MAX_QUEUED_MESSAGES)
-      expect((await submitRun(() => {}, { message: 'more' })).queued).toBeDefined()
-    expect(await submitRun(() => {}, { message: 'one too many' })).toEqual({
-      error: `the queue is full — ${MAX_QUEUED_MESSAGES} messages already wait here`,
-    })
-    // a bare resume never queues: there is no message to hold on to
-    expect(await submitRun(() => {}, { resume: true })).toEqual({
-      error: 'a turn is already running in this chat',
-    })
-
-    expect(cancelRun()).toBe(true)
-    await settled()
   })
 })

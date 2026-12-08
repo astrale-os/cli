@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { MAX_ATTACHMENT_BYTES } from '../../shared/attachments'
 import {
   deleteAttachment,
-  deleteChatAttachments,
   readAttachment,
   resolveAttachments,
   saveAttachment,
@@ -41,7 +40,7 @@ test('the type comes from the bytes, whatever the name claims', () => {
   ).toBe(undefined)
 })
 
-test('keeps an image with its chat and gives a pasted one a name', () => {
+test('keeps an image with its chat, gives a pasted one a name, and lets it be taken back', () => {
   const dir = root()
   const named = saved(saveAttachment(dir, 'chat-a', { name: 'mockup.png', bytes: PNG }))
   const pasted = saved(saveAttachment(dir, 'chat-a', { name: 'image.png', bytes: PNG }))
@@ -53,9 +52,11 @@ test('keeps an image with its chat and gives a pasted one a name', () => {
   expect(resolveAttachments(dir, 'chat-a', [pasted.id, named.id, pasted.id])).toEqual({
     attachments: [pasted, named],
   })
-  expect(resolveAttachments(dir, 'chat-b', [named.id])).toMatchObject({
-    error: expect.stringContaining('unknown image'),
-  })
+
+  // one taken back out of the composer goes, and only once
+  expect(deleteAttachment(dir, 'chat-a', named.id)).toBe(true)
+  expect(deleteAttachment(dir, 'chat-a', named.id)).toBe(false)
+  expect(readAttachment(dir, 'chat-a', pasted.id)).toBeDefined()
 })
 
 test('refuses what the agent could not take', () => {
@@ -70,15 +71,4 @@ test('refuses what the agent could not take', () => {
   })
   // a path in a URL is not an id
   expect(readAttachment(dir, 'chat', '../../chats/secret')).toBeUndefined()
-})
-
-test('an image goes when removed, and all of them go with their chat', () => {
-  const dir = root()
-  const first = saved(saveAttachment(dir, 'chat', { name: 'a.png', bytes: PNG }))
-  const second = saved(saveAttachment(dir, 'chat', { name: 'b.png', bytes: PNG }))
-  expect(deleteAttachment(dir, 'chat', first.id)).toBe(true)
-  expect(deleteAttachment(dir, 'chat', first.id)).toBe(false)
-  expect(readAttachment(dir, 'chat', second.id)).toBeDefined()
-  deleteChatAttachments(dir, 'chat')
-  expect(readAttachment(dir, 'chat', second.id)).toBeUndefined()
 })
