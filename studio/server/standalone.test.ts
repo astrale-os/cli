@@ -104,7 +104,10 @@ if (mode === 'digest') {
   const compiled = Bun.spawnSync([
     process.execPath,
     'build',
+    // as a release compiles the CLI (`cli-release.yml`)
     '--compile',
+    '--bytecode',
+    '--format=esm',
     join(build, 'probe.ts'),
     '--outfile',
     executable,
