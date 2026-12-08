@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.0-beta.188](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.187...cli/v1.0.0-beta.188) (2026-12-08)
+
+
+### Features
+
+* **commands:** read one Invocation's journal records and failure with astrale logs --invocation ([#1036](https://github.com/astrale-os/cli/issues/1036)) ([260f416](https://github.com/astrale-os/cli/commit/260f416a778d44c7a0af69a87fb1a0f5614bdd5c))
+
+
+### Bug Fixes
+
+* **commands:** name a Bundle newer than the CLI instead of an internal error ([#1031](https://github.com/astrale-os/cli/issues/1031)) ([0ff6b0e](https://github.com/astrale-os/cli/commit/0ff6b0e0a543a22109bf6395a6f9e00b8b13f92b))
+* **studio:** answer only the Studio's own page ([#838](https://github.com/astrale-os/cli/issues/838)) ([47e57b2](https://github.com/astrale-os/cli/commit/47e57b21e156876e3ecbe23d39b1d7acbe48b41f))
+
 ## [1.0.0-beta.187](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.186...cli/v1.0.0-beta.187) (2026-12-08)
 
 
