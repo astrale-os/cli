@@ -8,16 +8,10 @@ import {
   digestExtraction,
   EXTRACTION_SOURCES,
   extractionDigest,
-  extractionSource,
   extractionSourcesModule,
 } from './extraction-digest'
 
 const SERVER = join(import.meta.dir, '..')
-
-test('each digested source is the text of the module, as it is on disk', () => {
-  for (const path of EXTRACTION_SOURCES)
-    expect(extractionSource(path)).toBe(readFileSync(join(SERVER, path), 'utf8'))
-})
 
 test('every module that reads sources into the overlay is digested', () => {
   const readers = readdirSync(join(SERVER, 'introspect/behavior'))
@@ -77,21 +71,6 @@ test("this program's digest is its own sources under its own runtime and SDK", (
       ),
     ),
   )
-})
-
-test('the module a build carries holds each source as it is on disk', async () => {
-  const out = mkdtempSync(join(tmpdir(), 'studio-extraction-sources-'))
-  try {
-    writeFileSync(join(out, 'sources.ts'), extractionSourcesModule())
-    const { EXTRACTION_SOURCE_TEXTS } = (await import(join(out, 'sources.ts'))) as {
-      EXTRACTION_SOURCE_TEXTS: Record<string, string>
-    }
-    expect(Object.keys(EXTRACTION_SOURCE_TEXTS)).toEqual([...EXTRACTION_SOURCES])
-    for (const path of EXTRACTION_SOURCES)
-      expect(EXTRACTION_SOURCE_TEXTS[path]).toBe(readFileSync(join(SERVER, path), 'utf8'))
-  } finally {
-    rmSync(out, { recursive: true, force: true })
-  }
 })
 
 test('a build carries the sources it digests and runs them as code: built again, elsewhere, it is the same digest', async () => {

@@ -70,61 +70,48 @@ test('a persisted bundle is admitted by its known structure, and refused when co
   expect(decoded && 'futureEntryField' in decoded).toBe(false)
   expect(decoded && 'futureBundleField' in decoded.bundle).toBe(false)
 
-  for (const corrupt of [
-    (bundle: Record<string, any>) => delete bundle.schemaRoot,
-    (bundle: Record<string, any>) => (bundle.schemaRoot = { canonical: true }),
-    (bundle: Record<string, any>) => (bundle.schemaClosure = [{ canonical: true }]),
-    (bundle: Record<string, any>) => (bundle.schemaClosure = bundle.schemaRoot),
-    (bundle: Record<string, any>) => {
+  const corruptions: ((bundle: Record<string, any>) => unknown)[] = [
+    (bundle) => delete bundle.schemaRoot,
+    (bundle) => (bundle.schemaRoot = { canonical: true }),
+    (bundle) => (bundle.schemaClosure = [{ canonical: true }]),
+    (bundle) => (bundle.schemaClosure = bundle.schemaRoot),
+    (bundle) => {
       bundle.schemaMode = 'canonical-preview'
       delete bundle.schemaRevision
       bundle.schemaClosure = []
     },
-    (bundle: Record<string, any>) => delete bundle.schemaRevision,
-    (bundle: Record<string, any>) => (bundle.error = { message: 'no kind' }),
-    (bundle: Record<string, any>) => (bundle.error = { kind: 'compiler', message: 'unknown' }),
-    (bundle: Record<string, any>) => (bundle.schemaRevision = 'sha256:not-a-revision'),
-    (bundle: Record<string, any>) => (bundle.ir.classes = { Broken: null }),
-    (bundle: Record<string, any>) => (bundle.overlay.handlerLinks = [{ owner: 'Thing' }]),
-    (bundle: Record<string, any>) => (bundle.overlay.definitions = [{ ...definition, line: '4' }]),
-    (bundle: Record<string, any>) =>
+    (bundle) => delete bundle.schemaRevision,
+    (bundle) => (bundle.error = { message: 'no kind' }),
+    (bundle) => (bundle.error = { kind: 'compiler', message: 'unknown' }),
+    (bundle) => (bundle.schemaRevision = 'sha256:not-a-revision'),
+    (bundle) => (bundle.ir.classes = { Broken: null }),
+    (bundle) => (bundle.overlay.handlerLinks = [{ owner: 'Thing' }]),
+    (bundle) => (bundle.overlay.definitions = [{ ...definition, line: '4' }]),
+    (bundle) =>
       (bundle.overlay.definitions = [{ ...definition, effects: [{ ...effect, class: 1 }] }]),
-    (bundle: Record<string, any>) =>
+    (bundle) =>
       (bundle.overlay.definitions = [{ ...definition, effects: [{ ...effect, kind: 'move' }] }]),
-    (bundle: Record<string, any>) =>
+    (bundle) =>
       (bundle.overlay.definitions = [{ ...definition, gaps: [{ file: 'a.ts', line: 3 }] }]),
-    (bundle: Record<string, any>) =>
+    (bundle) =>
       (bundle.overlay.definitions = [
         { ...definition, preconditions: [{ ...precondition, kind: 'maybe' }] },
       ]),
-    (bundle: Record<string, any>) =>
+    (bundle) =>
       (bundle.overlay.definitions = [
         {
           ...definition,
           preconditions: [{ ...precondition, terms: [{ term: 'range', text: 3 }] }],
         },
       ]),
-  ])
-    expect(decodeBundleCacheEntry(entry(corrupt))).toBeUndefined()
+  ]
+  for (const corrupt of corruptions) expect(decodeBundleCacheEntry(entry(corrupt))).toBeUndefined()
 
-  const read = decodeBundleCacheEntry(
-    entry(
-      (bundle) =>
-        (bundle.overlay.definitions = [
-          { ...definition, effects: [effect], preconditions: [precondition] },
-        ]),
-    ),
-  )
-  expect(read?.bundle.overlay.definitions[0]?.effects).toEqual([effect])
-  expect(read?.bundle.overlay.definitions[0]?.preconditions).toEqual([precondition])
-  // a part the sources do not quote has no text
+  // what a definition does and states travels whole; a part the sources do not quote has no text
   const unquoted = { ...precondition, terms: [{ term: 'range' as const }] }
-  const bare = decodeBundleCacheEntry(
-    entry(
-      (bundle) => (bundle.overlay.definitions = [{ ...definition, preconditions: [unquoted] }]),
-    ),
-  )
-  expect(bare?.bundle.overlay.definitions[0]?.preconditions).toEqual([unquoted])
+  const stated = { ...definition, effects: [effect], preconditions: [precondition, unquoted] }
+  const read = decodeBundleCacheEntry(entry((bundle) => (bundle.overlay.definitions = [stated])))
+  expect(read?.bundle.overlay.definitions).toEqual([stated])
 
   // the admitted root's closure travels with it, and a bundle without one still decodes
   const dependency = { format: 'astrale.dsl', version: 'v1', origin: 'directory.example.dev' }
@@ -211,59 +198,38 @@ test('a bundle is keyed to the program that extracts it, the lockfile that pins 
   })
   changesKey(() => writeFileSync(join(sdk, 'package.json'), '{"version":"1.0.1"}'))
 
-  // the program that runs the extractor, which need not be this server's Bun, as a CLI that
-  // names no extraction of its own gives it: its files as they are on disk
+  // the program that runs the extractor, which need not be this server's Bun
   const previous = process.env[STUDIO_CLI_DESCRIPTOR_ENV]
-  try {
-    for (const name of ['bun-a', 'bun-b']) {
-      const executable = join(workspace, name)
-      writeFileSync(executable, name)
-      changesKey(() => {
-        process.env[STUDIO_CLI_DESCRIPTOR_ENV] = JSON.stringify({
-          version: 1,
-          executable,
-          args: [],
-        })
-      })
-    }
-    changesKey(() => writeFileSync(join(workspace, 'bun-b'), 'bun-b, upgraded in place'))
-  } finally {
-    if (previous === undefined) delete process.env[STUDIO_CLI_DESCRIPTOR_ENV]
-    else process.env[STUDIO_CLI_DESCRIPTOR_ENV] = previous
-  }
-})
-
-test('a bundle outlives a new build of the same extraction, and no other extraction', () => {
-  const workspace = mkdtempSync(join(tmpdir(), 'studio-bundle-extraction-'))
-  roots.push(workspace)
-  const root = join(workspace, 'notes')
-  mkdirSync(join(root, 'schema'), { recursive: true })
-  writeFileSync(join(root, 'schema/index.ts'), 'export const schema = {}\n')
-  const key = () => bundleCacheKey(root, 'schema', join(root, 'domain.ts'))
-  const program = join(workspace, 'astrale')
-  const launchedBy = (executable: string, extraction: string) => {
+  const launchedBy = (executable: string, extraction?: string) => {
     process.env[STUDIO_CLI_DESCRIPTOR_ENV] = JSON.stringify({
       version: 1,
       executable,
       args: [],
-      extraction,
+      ...(extraction ? { extraction } : {}),
     })
   }
-  const previous = process.env[STUDIO_CLI_DESCRIPTOR_ENV]
   try {
+    // a CLI that names no extraction of its own gives it as its files are on disk
+    for (const name of ['bun-a', 'bun-b']) {
+      const executable = join(workspace, name)
+      writeFileSync(executable, name)
+      changesKey(() => launchedBy(executable))
+    }
+    changesKey(() => writeFileSync(join(workspace, 'bun-b'), 'bun-b, upgraded in place'))
+
+    // one that names its extraction: another build of it, elsewhere, keeps the key
+    const program = join(workspace, 'astrale')
     writeFileSync(program, 'build 1')
-    launchedBy(program, 'a'.repeat(64))
-    const first = key()
-    // the sidecar rebuilt from the same sources: other bytes, another time, another place
+    changesKey(() => launchedBy(program, 'a'.repeat(64)))
+    const named = key()
     writeFileSync(program, 'build 2, a little longer')
-    expect(key()).toBe(first)
+    expect(key()).toBe(named)
     const moved = join(workspace, 'astrale-moved')
     writeFileSync(moved, 'build 3')
     launchedBy(moved, 'a'.repeat(64))
-    expect(key()).toBe(first)
+    expect(key()).toBe(named)
     // what it extracts with changed
-    launchedBy(moved, 'b'.repeat(64))
-    expect(key()).not.toBe(first)
+    changesKey(() => launchedBy(moved, 'b'.repeat(64)))
   } finally {
     if (previous === undefined) delete process.env[STUDIO_CLI_DESCRIPTOR_ENV]
     else process.env[STUDIO_CLI_DESCRIPTOR_ENV] = previous
