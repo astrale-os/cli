@@ -598,6 +598,13 @@ export interface IntegrationProviderLink {
   id?: string
   /** its name, e.g. `GitHub`; absent when the reading cannot tell it */
   name?: string
+  /**
+   * the icon it declares (`defineProvider(integration, { id, name, icon })`): one admitted SVG of
+   * at most 8192 UTF-8 bytes, drawn for 16 to 24 px. From the behavior data a deployment serves
+   * (1.3.0); in Build, from the SVG string its sources write. Absent when it declares none, when
+   * the data is older, or when Build cannot read it as a string.
+   */
+  icon?: string
   file?: string
   line?: number
   /** what it is: the doc above its declaration, where the sources are at hand */

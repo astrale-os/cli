@@ -5,7 +5,8 @@
  * - the extension set a deployment or an installed Domain serves it in (`extension`);
  * - the secrets and variables a Runtime declares, served in the same set, and the check of one
  *   Environment against them (`environment`), names only;
- * - the Schema the behavior data is keyed by (`schema`).
+ * - the Schema the behavior data is keyed by (`schema`), and the rule a small icon is admitted by
+ *   (`domainIcon`), which a Provider's `icon` shares.
  * Domain Studio reads the CLI's dependencies through the CLI (`studio-server-deps.test.ts`).
  */
 import sdk from '@astrale-os/sdk/package.json' with { type: 'json' }
@@ -41,7 +42,7 @@ export type {
   EnvironmentReading,
   EnvironmentRefusalCode,
 } from '@astrale-os/sdk/environment'
-export { bundle, schema } from '@astrale-os/sdk/schema'
+export { bundle, domainIcon, schema } from '@astrale-os/sdk/schema'
 
 /** The SDK release whose analysis reads a Domain's code. */
 export const SDK_VERSION: string = sdk.version

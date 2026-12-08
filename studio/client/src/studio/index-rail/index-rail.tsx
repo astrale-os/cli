@@ -606,6 +606,7 @@ function ItemRowView({
       ) : icon?.provider ? (
         <ProviderMark
           {...(icon.provider.name === undefined ? {} : { name: icon.provider.name })}
+          {...(icon.provider.icon === undefined ? {} : { icon: icon.provider.icon })}
           size={16}
           className={cn('-mx-px', wrapped && 'mt-px')}
         />

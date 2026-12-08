@@ -240,6 +240,7 @@ export const BoxView = memo(function BoxView({
         ) : icon?.provider ? (
           <ProviderMark
             {...(icon.provider.name === undefined ? {} : { name: icon.provider.name })}
+            {...(icon.provider.icon === undefined ? {} : { icon: icon.provider.icon })}
             size={model.subtitle ? CARD.subtitleIcon : CARD.icon}
           />
         ) : icon?.svg ? (

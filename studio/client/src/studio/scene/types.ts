@@ -284,10 +284,10 @@ export interface SceneIcon {
   domain?: { origin: string; svg?: string }
   /**
    * The node is an Integration, marked by the Provider that backs it: drawn as a Provider is
-   * wherever it is named (`ProviderMark`), a tile of its initials; a quiet filler where no `name`
-   * is known. Wins over `svg` and `glyph`.
+   * wherever it is named (`ProviderMark`), by the `icon` it declares, else a tile of its initials;
+   * a quiet filler where no `name` is known. Wins over `svg` and `glyph`.
    */
-  provider?: { name?: string }
+  provider?: { name?: string; icon?: string }
 }
 
 export interface SceneNode {

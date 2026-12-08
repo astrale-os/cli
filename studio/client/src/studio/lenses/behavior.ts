@@ -1452,7 +1452,14 @@ export function projectBehavior(
       column: COLUMN.integrations,
       label: words.title,
       subtitle: words.subtitle,
-      icon: { provider: words.provider.known ? { name: words.provider.name } : {} },
+      icon: {
+        provider: words.provider.known
+          ? {
+              name: words.provider.name,
+              ...(words.provider.icon === undefined ? {} : { icon: words.provider.icon }),
+            }
+          : {},
+      },
       // on hover over its Index row: what declares its Provider, or why none is known
       hint: words.provider.title,
       tone: 'muted',

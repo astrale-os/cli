@@ -25,5 +25,6 @@ export const settle = defineAction()('Invoice.settle', refusals, async (context)
 /** Reconcile: the Invoice is paid when its Payments cover its total, with the Domain's rights. */
 export const reconcile = defineAction()('reconcileInvoice', async (context) => {
   const paid = { invoice: context.input.invoice, paid: true }
+  await context.integrations.mail.send({ invoice: context.input.invoice })
   return context.mutate(reconcileInvoice, paid, { as: 'executor' })
 })
