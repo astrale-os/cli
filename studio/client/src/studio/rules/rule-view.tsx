@@ -16,6 +16,7 @@ import { TONE_TEXT } from '../canvas/tones'
 import { ConstantGlyph } from '../inspector/marks'
 import { Disclosure, Empty, Joined, Link, Meta, Section } from '../inspector/parts'
 import { extendersWords } from '../inspector/words'
+import { originShort } from '../project/words'
 import { constantOfPath } from '../schema/constant-ids'
 import { Staged } from '../stage/staged'
 import { RuleStage } from '../stage/walk-stage'
@@ -104,11 +105,7 @@ function PolicyLinks({ policies, domainId }: { policies: RuleSite['policies']; d
 
 /** A Domain's short name (`admin.astrale.ai` → `admin`), as the Inspector says Domains. */
 const domainWord = (origin: string | undefined) =>
-  origin === undefined
-    ? 'this Domain'
-    : origin === 'kernel.astrale.ai'
-      ? 'kernel'
-      : origin.split('.')[0]!
+  origin === undefined ? 'this Domain' : originShort(origin)
 
 /**
  * What a rule names, as a sentence of links: its Classes with those that extend them folded

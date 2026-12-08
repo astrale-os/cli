@@ -1,3 +1,5 @@
+import { originShort } from '../project/words'
+
 type Card = { min: number; max: number | null }
 
 export function cardLabel(card?: Card): string {
@@ -7,7 +9,5 @@ export function cardLabel(card?: Card): string {
 }
 
 export function originLabel(origin?: string): string {
-  if (!origin) return 'this domain'
-  if (origin === 'kernel.astrale.ai') return 'kernel'
-  return origin.split('.')[0]
+  return origin ? originShort(origin) : 'this domain'
 }
