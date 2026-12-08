@@ -16,9 +16,9 @@ const STORIES = originNodeId('stories.example.dev')
 
 /** What the instance runs: Issues of the Project, Shell it depends on, Stories alone; not Admin. */
 const INSTALLED: InstalledDomain[] = [
-  { origin: 'issues.astrale.ai', version: '0.8.8', revision: REVISION.issues, past: false },
-  { origin: 'shell.astrale.ai', version: '0.3.0', past: false },
-  { origin: 'stories.example.dev', version: '1.0.0', past: false },
+  { origin: 'issues.astrale.ai', version: '0.8.8', revision: REVISION.issues },
+  { origin: 'shell.astrale.ai', version: '0.3.0' },
+  { origin: 'stories.example.dev', version: '1.0.0' },
 ]
 
 const live = () => liveScene(projectMap([issuesFacts(), adminFacts()]), INSTALLED)
@@ -152,7 +152,7 @@ describe('the lines of the map in Live', () => {
   })
 
   test('two Domains of the same name each say their origin', () => {
-    const twin: InstalledDomain = { origin: 'issues.example.dev', version: '2.0.0', past: false }
+    const twin: InstalledDomain = { origin: 'issues.example.dev', version: '2.0.0' }
     const drawn = liveScene(projectMap([issuesFacts()]), [...INSTALLED, twin], { partial: true })
     expect(node(drawn, ISSUES).sublabel).toBe('issues.astrale.ai · 0.8.8')
     expect(node(drawn, originNodeId('issues.example.dev')).sublabel).toBe(
@@ -169,18 +169,21 @@ describe('what the instance runs', () => {
     ...input,
   })
 
-  test('is named by its version, never its environment or commit', () => {
-    const [exact, staged, draft, local] = [
+  test('is named by the version its listing gives it, never by its deployment name', () => {
+    const [exact, staged, draft, tagged, local] = [
       listed({ origin: 'a', name: '1.5.0', version: '1.5.0' }),
       listed({ origin: 'b', name: '1.5.0 · staging', version: '1.5.0 · staging' }),
       listed({ origin: 'c', name: '1.4.2 + 7 commits · a1b2c3d · staging' }),
-      listed({ origin: 'd', name: 'local', revision: REVISION.shell030 }),
+      // a preview built on a release tag no Publication names
+      listed({ origin: 'd', name: '0.0.0 · a1b2c3d · staging' }),
+      listed({ origin: 'e', name: 'local', revision: REVISION.shell030 }),
     ]
-    expect(installedDomains([local, draft, staged, exact])).toEqual([
-      { origin: 'a', version: '1.5.0', past: false },
-      { origin: 'b', version: '1.5.0', past: false },
-      { origin: 'c', version: '1.4.2', past: true },
-      { origin: 'd', revision: REVISION.shell030, past: true },
+    expect(installedDomains([local, tagged, draft, staged, exact])).toEqual([
+      { origin: 'a', version: '1.5.0' },
+      { origin: 'b', version: '1.5.0' },
+      { origin: 'c' },
+      { origin: 'd' },
+      { origin: 'e', revision: REVISION.shell030 },
     ])
   })
 
@@ -190,10 +193,7 @@ describe('what the instance runs', () => {
         [listed({ origin: 'a', name: '1.5.0', version: '1.5.0' })],
         [{ origin: 'a' }, { origin: 'b', dependencies: [] }],
       ),
-    ).toEqual([
-      { origin: 'a', version: '1.5.0', past: false },
-      { origin: 'b', past: true },
-    ])
+    ).toEqual([{ origin: 'a', version: '1.5.0' }, { origin: 'b' }])
   })
 
   test('differs from the Draft by Schema revision where both are known, else by version', () => {
@@ -202,7 +202,6 @@ describe('what the instance runs', () => {
       origin: 'issues.astrale.ai',
       ...(version ? { version } : {}),
       ...(revision ? { revision } : {}),
-      past: false,
     })
     expect(differs(issues, at(REVISION.issues, '0.1.0'))).toBe(false)
     expect(differs(issues, at(REVISION.issues091, '0.8.8'))).toBe(true)

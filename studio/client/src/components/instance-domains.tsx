@@ -2,29 +2,19 @@ import type { InstanceDomain } from '@shared/contracts/project'
 
 import { ArrowUp, ExternalLink, Server } from 'lucide-react'
 
-import { useInstanceDomains, useInstances } from '@/lib/hooks'
+import { useDomainSource, useInstanceDomains, useInstances } from '@/lib/hooks'
 
 import { instancePageUrl } from './instance-switcher'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Skeleton } from './ui/skeleton'
 
 /**
- * What the bar prints for an installation: its registry version, else the head of its deployment
- * name (`1.4.2 + 7 commits` of `1.4.2 + 7 commits · a1b2c3d · staging`).
+ * What the bar prints for an installation: the registry version its listing names it by, else
+ * `draft` for a deployment of a Draft or a local install, else `unknown`. Never the head of its
+ * deployment's name: a preview's (`0.0.0 · a1b2c3d · staging`) reads as a version none names it.
  */
 export function installedLabel(domain: InstanceDomain): string {
-  return domain.version ?? domain.name.split(' · ')[0]!
-}
-
-/**
- * What a canvas names an installed Domain's version by: its registry version, else the head of its
- * deployment's name (`1.4.2 + 7 commits`); nothing for one no version or commit names (`local`,
- * `unknown`).
- */
-export function deployedLabel(domain: InstanceDomain): string | undefined {
-  if (domain.version) return domain.version
-  const head = domain.name.split(' · ')[0]!
-  return head === 'local' || head === 'unknown' || head === '' ? undefined : head
+  return domain.version ?? (domain.name === 'unknown' ? 'unknown' : 'draft')
 }
 
 function hostOf(url: string): string {
@@ -46,14 +36,18 @@ function OpenLink({ url, label }: { url: string; label: string }) {
 }
 
 /**
- * Beside the Domain the bar reads: the version installed on the active instance, with a dot
- * when a newer one is available. A click opens what runs there: version, update, deployment. The
- * listing is read once per instance (one CLI call reaching its Kernel) and shared by every reader;
- * nothing shows for a Domain the instance does not run, or when the listing cannot be read.
+ * Beside the Domain the bar reads: the version installed on the instance Live reads, else on the
+ * active one, with a dot when a newer one is available. A click opens what runs there: version,
+ * update, deployment. The listing is read once per instance (one CLI call reaching its Kernel) and
+ * shared by every reader; nothing shows for a Domain the instance does not run, or when the
+ * listing cannot be read.
  */
 export function DomainInstalledChip({ origin }: { origin: string }) {
   const { data: instances } = useInstances()
-  const active = instances?.instances.find((instance) => instance.active && instance.owned)
+  const source = useDomainSource()
+  const active = instances?.instances.find((instance) =>
+    source.kind === 'live' ? instance.name === source.instance : instance.active && instance.owned,
+  )
   const { data, isPending } = useInstanceDomains(active?.name)
   if (!active) return null
   if (isPending) return <Skeleton className="h-3 w-8 shrink-0 rounded" />

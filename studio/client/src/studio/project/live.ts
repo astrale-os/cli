@@ -34,15 +34,14 @@ import { domainName } from './words'
 
 export interface InstalledDomain {
   origin: string
-  /** its version, where the deployment names one; a deployment of a Draft names none */
+  /**
+   * the registry version its listing names it by, where a Publication names what it runs; none
+   * for a deployment of a Draft, a local install, or a release the caller cannot read
+   */
   version?: string
   /** the Schema revision it runs, where the instance names it */
   revision?: string
-  /** no Publication names what it runs: it was deployed from a Draft, past `version` if any */
-  past: boolean
 }
-
-const VERSION = /^(\d+\.\d+\.\d+(?:-[\w.]+)?)/
 
 /**
  * The instance's Domains, with no commit, environment, preview name or hash: those its listing
@@ -53,20 +52,21 @@ export function installedDomains(
   map: readonly InstanceMapDomain[] = [],
 ): InstalledDomain[] {
   const listed = domains.map((domain): InstalledDomain => {
-    const version = VERSION.exec(domain.version ?? domain.name)?.[1]
+    // the version alone, without the environment of a build published elsewhere (`1.5.0 ·
+    // staging`); never read from the deployment's name, whose head is the release a preview was
+    // built after (`1.4.2 + 7 commits · a1b2c3d · staging`), not what it runs
+    const version = domain.version?.split(' · ')[0]
     return {
       origin: domain.origin,
       ...(version ? { version } : {}),
       ...(domain.revision ? { revision: domain.revision } : {}),
-      // the registry names what it runs, or only the Draft it was deployed from
-      past: domain.version === undefined,
     }
   })
   const named = new Set(listed.map((one) => one.origin))
   // the instance runs what it gives the Schema of; no version of it is known
   const given = map
     .filter((one) => !named.has(one.origin))
-    .map((one): InstalledDomain => ({ origin: one.origin, past: true }))
+    .map((one): InstalledDomain => ({ origin: one.origin }))
   return [...listed, ...given].sort((left, right) => left.origin.localeCompare(right.origin))
 }
 

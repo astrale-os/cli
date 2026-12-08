@@ -23,10 +23,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { ErrorBanner } from '@/components/error-banner'
-import { deployedLabel } from '@/components/instance-domains'
 import { api, qk } from '@/lib/api'
 import { bundleQueryOptions, projectQueryOptions } from '@/lib/domain-queries'
-import { useDomainSource, useInstanceDomains, useSchemaDomains } from '@/lib/hooks'
+import { useDomainSource, useSchemaDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { toggled } from '@/lib/set'
 import { useUI } from '@/lib/store'
@@ -214,15 +213,9 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     select: versionsOf,
     enabled: composes,
   })
-  // in Live, a Domain's version is what the instance runs, never its local package's
-  const { data: listed } = useInstanceDomains(source.kind === 'live' ? source.instance : undefined)
-  const deployed = useMemo(
-    () =>
-      source.kind === 'live'
-        ? new Map((listed?.ok ? listed.domains : []).map((one) => [one.origin, deployedLabel(one)]))
-        : undefined,
-    [listed, source.kind],
-  )
+  // in Live, an area names no version: its package's is not what the instance runs, and what it
+  // runs is named on its card and in the bar
+  const live = source.kind === 'live'
   const readOrigins = useMemo(
     () => new Set(whole.bundles.map((each) => each.ir!.domain)),
     [whole.bundles],
@@ -248,10 +241,11 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const composition = useMemo<StructureComposition>(() => {
     if (!bundle?.ir) return NO_COMPOSITION
     const named = (origin: string, id: string) => {
-      const version = deployed ? deployed.get(origin) : versions?.[id]
+      const version = live ? undefined : versions?.[id]
       return { label: domainName(origin), ...(version ? { version } : {}) }
     }
-    // every lens frames the open Domain by its name and version; only one that composes draws others
+    // every lens frames the open Domain by its name, and its version in Build; only one that
+    // composes draws others
     const home = named(bundle.ir.domain, domainId)
     if (!composes) return { ...NO_COMPOSITION, home }
     return {
@@ -262,7 +256,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
       })),
       home,
     }
-  }, [bundle, composes, deployed, domainId, drawnShares, versions, whole.bundles])
+  }, [bundle, composes, domainId, drawnShares, live, versions, whole.bundles])
 
   // The folds the reader opened are laid out open, at rest and under a focus alike.
   const drawn = useCallback(
