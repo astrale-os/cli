@@ -30,6 +30,7 @@ import { broadcast } from '../api/sse'
 import { bootDomain } from '../domain/boot'
 import { allDomains, arrangeDomains, unregisterDomain } from '../domain/registry'
 import { invalidate, rebuildAndAnnounce } from '../introspect/cache'
+import { INTROSPECTION_CONCURRENCY } from '../introspect/scheduler'
 import { closingRefusal } from '../launch/closing'
 import { rememberFolder } from './folders'
 import { installer } from './install'
@@ -42,12 +43,13 @@ import { publishing } from './versions/service'
 import { watchWorkspace, type WorkspaceWatch } from './watch'
 
 /**
- * TWO at a time, not more. Extraction is CPU-bound, so widening the fan-out does not finish the
- * workspace sooner — it only makes every individual domain later, including the one the reader is
- * looking at. On a cold workspace of twelve, four abreast put the first canvas on screen after
- * 24 s; two put it there after 2 s, and the last domain landed at the same minute either way.
+ * TWO at a time, not more (`INTROSPECTION_CONCURRENCY`). Extraction is CPU-bound, so widening the
+ * fan-out does not finish the workspace sooner — it only makes every individual domain later,
+ * including the one the reader is looking at. On a cold workspace of twelve, four abreast put the
+ * first canvas on screen after 24 s; two put it there after 2 s, and the last domain landed at the
+ * same minute either way.
  */
-const BOOT_CONCURRENCY = 2
+const BOOT_CONCURRENCY = INTROSPECTION_CONCURRENCY
 
 type Boot = typeof bootDomain
 
