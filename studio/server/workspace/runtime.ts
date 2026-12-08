@@ -3,12 +3,10 @@ import { dirname, join } from 'node:path'
 
 import type { StudioRuntime } from '../../shared/contracts/runtime'
 
-import pkg from '../../../package.json'
 import { runStudioCliText, studioCliCommand } from '../cli'
+import { studioHost } from '../host'
 import { createFactCache } from '../reads/fact-cache'
 
-// Captured in this process, never read from the mutable installation on disk.
-const runningVersion = pkg.version
 let launch: { target: string | null; port: number } | undefined
 
 /**
@@ -31,7 +29,8 @@ export async function getStudioRuntime(): Promise<StudioRuntime> {
     await installationStamp(studioCliCommand([])),
   )
   return {
-    runningVersion,
+    // the CLI this process runs, as it was built: never read from the mutable installation on disk
+    runningVersion: studioHost().cliVersion,
     installedVersion,
     restartCommand: studioCliCommand([
       'studio',
