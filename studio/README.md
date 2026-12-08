@@ -80,15 +80,22 @@ command starts a Studio. The Studio writes its output to
 `astrale studio status` lists the Studios running on the machine, one line each and nothing else:
 
 ```text
-<project>  <url | desktop app>  <state>  <mode>
+<project>  <url | desktop app>  <state>  <mode>[ <instance>[ as <identity>]][ · behind: <origins>]
 ```
 
 `<project>` is the open Project's folder name, `-` while none is open. `<state>` is `starting`,
 `indexing`, `ready` or `error: <reason>`. `<mode>` is what the page shows: `build`, `live`, or
-`unknown` until a page says. `--json` prints `{ "studios": [ … ] }`, each Studio with `project`
-(the full path), `url` (null for the desktop app's), `owner` (`terminal`, `agent` for
-`--background`, or `desktop`), `state`, `error` (in the error state only), `mode`, `pid` and
-`startedAt`.
+`unknown` until a page says. In Live it is followed by the instance, the identity the page views it
+as when it is not the signed-in one, and the origins of the Project's Domains the instance runs
+behind their code, to install or redeploy (`behind: unknown` while the page cannot tell; nothing
+when none is). `--json` prints `{ "studios": [ … ] }`, each Studio with `project` (the full path),
+`url` (null for the desktop app's), `owner` (`terminal`, `agent` for `--background`, or
+`desktop`), `state`, `error` (in the error state only), `mode`, `pid` and `startedAt`; in Live also
+`instance` (null when none is chosen), `viewAs` (when set) and `behind` (null when unknown).
+
+The page says what it shows on `POST /api/launch/shown` when it changes and each time it comes to
+the front, and the Studio shows what the page last in front said, of those with the events stream
+open (`server/launch/pages.ts`).
 
 `astrale studio stop [path]` stops the Studios of a Project that a terminal or `--background`
 started. The desktop app's Studio ends with the app, and is never stopped. A Studio with an agent

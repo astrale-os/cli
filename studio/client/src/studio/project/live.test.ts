@@ -4,7 +4,15 @@ import { describe, expect, test } from 'bun:test'
 
 import type { SceneNode } from '../scene/types'
 
-import { differs, drifts, type InstalledDomain, installedDomains, liveScene } from './live'
+import {
+  behindOf,
+  differs,
+  driftOf,
+  drifts,
+  type InstalledDomain,
+  installedDomains,
+  liveScene,
+} from './live'
 import { dependencyLinkId, domainNodeId, originNodeId, OUTSIDE_GROUP, projectMap } from './map'
 import { adminFacts, issuesFacts, REVISION } from './test-fixtures'
 
@@ -203,5 +211,27 @@ describe('what the instance runs', () => {
     expect(differs(issues, at(undefined))).toBe(false)
     expect(drifts([issues, adminFacts()], [at(REVISION.issues091)])).toBe(true)
     expect(drifts([issues, adminFacts()], [at(REVISION.issues)])).toBe(false)
+    // neither a revision nor a version to compare by: not known, which `differs` reads as level
+    expect(driftOf(issues, at(undefined))).toBeUndefined()
+    expect(driftOf(issues, at(REVISION.issues091))).toBe(true)
+  })
+
+  test('behind: the Domains an install brings level, by origin; unknown once one is not known', () => {
+    const issues = issuesFacts()
+    const admin = adminFacts()
+    const level: InstalledDomain = { origin: 'issues.astrale.ai', revision: REVISION.issues }
+    const older: InstalledDomain = { origin: 'issues.astrale.ai', revision: REVISION.issues091 }
+    // Admin is not installed, Issues runs an older Schema: both are behind, sorted
+    expect(behindOf([issues, admin], [older], false)).toEqual([
+      'admin.astrale.ai',
+      'issues.astrale.ai',
+    ])
+    expect(behindOf([issues], [level], false)).toEqual([])
+    // a listing that may leave Domains out does not say Admin is not installed
+    expect(behindOf([issues, admin], [level], true)).toBeUndefined()
+    expect(behindOf([issues], [{ origin: 'issues.astrale.ai' }], false)).toBeUndefined()
+    // a Domain whose origin Studio cannot read may run there under the one it declares
+    const unread = { ...issues, summary: { ...issues.summary, originUnknown: true as const } }
+    expect(behindOf([{ ...unread, local: { status: 'loading' } }], [level], false)).toBeUndefined()
   })
 })

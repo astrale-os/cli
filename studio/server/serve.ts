@@ -1,7 +1,7 @@
 /**
  * The Studio server's request handler: the guard first, then for the API the launch token's gate,
- * this launch's state, readiness, the close disposition, the page's first-paint marker, the
- * events stream and the JSON API; for everything else the page, proxied to Vite under `--dev`,
+ * this launch's state, readiness, the close disposition, the page's first-paint marker, what the
+ * page shows, the events stream and the JSON API; for everything else the page, proxied to Vite under `--dev`,
  * else the built files, with the session a bootstrap hands it (launch/session.ts).
  *
  * While no Project is open, the API answers only what opens one; every other route is refused
@@ -9,12 +9,15 @@
  */
 import type { Notify } from './api/http'
 import type { StaticFiles } from './api/static'
+import type { PageReports } from './launch/pages'
 import type { SessionGate } from './launch/session'
 
 import {
   SESSION_ROUTES,
   STUDIO_CHALLENGE_HEADER,
+  STUDIO_PAGE_PATTERN,
   STUDIO_SESSION_META,
+  studioShownOf,
   type LaunchProof,
   type LaunchState,
   type StudioClose,
@@ -42,6 +45,8 @@ interface StudioRoutes {
   readonly committed?: () => void
   /** a page of this launch has painted its first screen */
   readonly rendered: () => void
+  /** what the pages show: each says it (`SESSION_ROUTES.shown`) and holds its events stream */
+  readonly pages?: PageReports
   /** the Domain ids the events stream greets with */
   readonly domains: () => string[]
   readonly notify: Notify
@@ -80,7 +85,14 @@ export function studioFetch(routes: StudioRoutes): (req: Request) => Promise<Res
       else routes.rendered()
       return new Response(null, { status: 204, headers: NO_STORE })
     }
-    if (url.pathname === '/api/events') return sseResponse(routes.domains())
+    if (url.pathname === SESSION_ROUTES.shown) return shown(routes, req)
+    if (url.pathname === '/api/events') {
+      const page = url.searchParams.get('page')
+      return sseResponse(
+        routes.domains(),
+        page !== null && STUDIO_PAGE_PATTERN.test(page) ? routes.pages?.opened(page) : undefined,
+      )
+    }
     if (launch.project === null && !WITHOUT_PROJECT.has(url.pathname))
       return Response.json(
         { error: 'No Project is open: open a folder first.', project: null },
@@ -103,6 +115,35 @@ function proven(routes: StudioRoutes, req: Request): Response {
       { status: 400, headers: NO_STORE },
     )
   return Response.json(answer, { headers: NO_STORE })
+}
+
+/** What a page shows now, `{ "page", "shown" }`: 204 once heard, 400 for anything else. */
+async function shown(routes: StudioRoutes, req: Request): Promise<Response> {
+  if (req.method !== 'POST') return new Response(null, { status: 405, headers: NO_STORE })
+  let body: unknown
+  try {
+    body = await req.json()
+  } catch {
+    body = undefined
+  }
+  const said =
+    isJsonRecord(body) &&
+    Object.keys(body).length === 2 &&
+    typeof body.page === 'string' &&
+    STUDIO_PAGE_PATTERN.test(body.page)
+      ? body.shown === null
+        ? null
+        : studioShownOf(body.shown)
+      : undefined
+  if (said === undefined)
+    return Response.json(
+      {
+        error: 'A page says what it shows as `{ "page", "shown" }`, `shown` a StudioShown or null.',
+      },
+      { status: 400, headers: NO_STORE },
+    )
+  routes.pages?.shown((body as { page: string }).page, said)
+  return new Response(null, { status: 204, headers: NO_STORE })
 }
 
 /**

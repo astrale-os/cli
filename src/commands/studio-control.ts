@@ -33,36 +33,65 @@ export interface StudioStatus {
   readonly state: StudioState
   /** why, in a few words, when `state` is `error` */
   readonly error?: string
-  /** what its page shows: `build` or `live`; `unknown` until a page says */
+  /** what its page last active shows: `build` or `live`; `unknown` while no page says */
   readonly mode: 'build' | 'live' | 'unknown'
+  /** in Live: the instance it reads; null when not known */
+  readonly instance?: string | null
+  /** in Live: whom it views the instance as, by name; absent while it views it as its root */
+  readonly viewAs?: string
+  /**
+   * in Live: the origins of the Project's Domains the instance runs behind their code, which an
+   * install brings level; empty when it runs them all as they are, null when that is not known
+   */
+  readonly behind?: readonly string[] | null
   /** the supervising process, which `astrale studio stop` ends */
   readonly pid: number
   readonly startedAt: string
 }
 
 export function statusOf(record: StudioRecord): StudioStatus {
+  const shown = record.shown
   return {
     project: record.project,
     url: urlOf(record),
     owner: record.owner,
     state: record.state,
     ...(record.state === 'error' ? { error: record.error ?? 'unknown' } : {}),
-    mode: 'unknown',
+    mode: shown?.mode ?? 'unknown',
+    ...(shown?.mode === 'live'
+      ? {
+          instance: shown.instance ?? null,
+          ...(shown.viewAs === undefined ? {} : { viewAs: shown.viewAs }),
+          behind: shown.behind ?? null,
+        }
+      : {}),
     pid: record.pid,
     startedAt: record.startedAt,
   }
 }
 
+/** What Live reads, after its mode: ` <instance>[ as <identity>]`, and what is behind there. */
+function liveWords(studio: StudioStatus): string {
+  if (studio.mode !== 'live') return ''
+  const { instance, viewAs, behind } = studio
+  const reads =
+    instance === undefined || instance === null
+      ? ''
+      : ` ${instance}${viewAs === undefined ? '' : ` as ${viewAs}`}`
+  if (behind === undefined || behind === null) return `${reads} · behind: unknown`
+  return behind.length > 0 ? `${reads} · behind: ${behind.join(', ')}` : reads
+}
+
 /**
  * One line per Studio, its columns in a fixed order and the first two aligned:
- * `<project>  <url | desktop app>  <state>  <mode>`.
+ * `<project>  <url | desktop app>  <state>  <mode>[ <instance>[ as <identity>]][ · behind: …]`.
  */
 export function statusLines(studios: readonly StudioStatus[]): string[] {
   const rows = studios.map((studio) => [
     studio.project === null ? '-' : basename(studio.project),
     studio.owner === 'desktop' ? 'desktop app' : (studio.url ?? '-'),
     studio.state === 'error' ? `error: ${studio.error}` : studio.state,
-    studio.mode,
+    studio.mode + liveWords(studio),
   ])
   const width = (column: number) => Math.max(...rows.map((row) => row[column]!.length))
   const widths = [width(0), width(1)]
@@ -114,16 +143,23 @@ const statusCommand = {
   afterHelpText: `
 Output:
   One line per Studio, nothing else; none prints nothing.
-    <project>  <url | desktop app>  <state>  <mode>
-  project  the folder name of the Project open ("-" while none is)
-  url      where a browser opens it; the desktop app's opens in the app alone
-  state    starting | indexing | ready | error: <reason>
-  mode     build | live | unknown (what its page shows; unknown until a page says)
+    <project>  <url | desktop app>  <state>  <mode>[ <instance>[ as <identity>]][ · behind: …]
+  project   the folder name of the Project open ("-" while none is)
+  url       where a browser opens it; the desktop app's opens in the app alone
+  state     starting | indexing | ready | error: <reason>
+  mode      build | live | unknown (what its page shows; unknown while no page says)
+  instance  in Live, the instance it reads, "as" whom it is viewed as when not
+            as its root
+  behind    in Live, the Project's Domains (origins) the instance runs behind
+            their code: install them to bring it level. "unknown" when that is
+            not known; nothing when it runs them all as they are.
 
-  --json prints { "studios": [ { project, url, owner, state, error?, mode, pid,
-  startedAt } ] }: project is the folder's full path; url is null for the
-  desktop app's; owner is terminal (astrale studio), agent (--background) or
-  desktop; error is there only in the error state.
+  --json prints { "studios": [ { project, url, owner, state, error?, mode,
+  instance?, viewAs?, behind?, pid, startedAt } ] }: project is the folder's
+  full path; url is null for the desktop app's; owner is terminal (astrale
+  studio), agent (--background) or desktop; error is there only in the error
+  state; instance, viewAs and behind only in Live, instance and behind null
+  when not known, behind [] when nothing is behind.
 
 Examples:
   $ astrale studio status

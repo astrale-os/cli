@@ -14,11 +14,13 @@ import {
   STUDIO_SESSION_META,
   type LaunchState,
   type StudioBootstrap,
+  type StudioShown,
   type StudioWork,
 } from '../shared/contracts/launch'
 import { studioAudience } from './api/guard'
 import { broadcast } from './api/sse'
 import { askClose, CLOSING, closingRefusal, takeBackClose } from './launch/closing'
+import { pageReports } from './launch/pages'
 import { sessionGate } from './launch/session'
 import { studioFetch } from './serve'
 import { disposeTestDomains, testDomain } from './test-domain'
@@ -43,7 +45,12 @@ afterEach(() => {
 
 function server(
   dev?: string,
-  options: { token?: string; project?: string | null; indexed?: boolean } = {},
+  options: {
+    token?: string
+    project?: string | null
+    indexed?: boolean
+    shown?: (shown: StudioShown | null) => void
+  } = {},
 ) {
   const gate = sessionGate({ token: options.token })
   const launch = (): LaunchState => ({
@@ -67,6 +74,7 @@ function server(
     launch,
     close: { ask: (interrupt) => askClose(work, interrupt), takeBack: takeBackClose },
     rendered: () => rendered++,
+    ...(options.shown === undefined ? {} : { pages: pageReports(options.shown) }),
     domains: () => [],
     notify: () => {},
     // the built page: its shell, with what the server puts in its head, under its policy
@@ -418,6 +426,39 @@ test('the page says it has drawn, by POST and with its session', async () => {
       .status,
   ).toBe(204)
   expect(rendered).toBe(1)
+})
+
+test('a page says what it shows while its events stream is open, and nothing that is not one', async () => {
+  const told: Array<StudioShown | null> = []
+  const fetch = server(undefined, { project: null, shown: (shown) => told.push(shown) })
+  const page = 'a-page-of-this-studio'
+  const say = (body: unknown) => fetch(request(STUDIO, SESSION_ROUTES.shown, write(body)))
+  expect((await fetch(request(STUDIO, SESSION_ROUTES.shown))).status).toBe(405)
+  for (const wrong of [
+    { page, shown: { mode: 'build', instance: 'staging' } },
+    { page, shown: { mode: 'maybe' } },
+    { page, shown: { mode: 'live', behind: [''] } },
+    { page, shown: { mode: 'live', viewAs: 'Ada\n' } },
+    { page: 'no', shown: null },
+    { page, shown: null, more: true },
+  ])
+    expect((await say(wrong)).status).toBe(400)
+  const live: StudioShown = {
+    mode: 'live',
+    instance: 'staging',
+    viewAs: 'Ada',
+    behind: ['crm.example'],
+  }
+  // said before any Project is open, and before the page's stream: heard once it opens
+  expect((await say({ page, shown: live })).status).toBe(204)
+  expect(told).toEqual([])
+  const stream = await fetch(request(STUDIO, `/api/events?page=${page}`))
+  expect(told).toEqual([live])
+  await stream.body!.cancel()
+  expect(told).toEqual([live, null])
+  // a stream that names no page, or names one wrong, is no page's
+  await (await fetch(request(STUDIO, '/api/events?page=x'))).body!.cancel()
+  expect(told).toEqual([live, null])
 })
 
 test('the app asks for its close: granted at once with nothing under way, and taken back', async () => {

@@ -50,6 +50,7 @@ import { resolveTarget } from '../workspace/scan'
 import { publishSwitchOf } from '../workspace/versions/context'
 import { launchChannel, type LaunchChannel } from './channel'
 import { askClose, takeBackClose } from './closing'
+import { pageReports } from './pages'
 import { parentLinkOf, type ParentLink, type ParentWatch } from './parent'
 import { channelReport, noReport, type LaunchReport } from './report'
 import { sessionGate, type SessionGate } from './session'
@@ -262,6 +263,7 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
         },
         committed: () => ports.report.send({ committed: true }),
         rendered: () => ports.report.send({ rendered: true }),
+        pages: pageReports((shown) => ports.report.send({ shown })),
         domains: () => allDomains().map((d) => d.id),
         notify: broadcast,
         ...(options.vite ? { vite: options.vite } : {}),

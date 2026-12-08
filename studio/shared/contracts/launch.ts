@@ -309,6 +309,8 @@ export const SESSION_ROUTES = {
   committed: '/api/launch/committed',
   /** `POST`, with the session: the page has painted its first screen */
   rendered: '/api/launch/rendered',
+  /** `POST` (`{ "page", "shown" }`), with the session: what the page shows now (`StudioShown`) */
+  shown: '/api/launch/shown',
   /**
    * `POST` (`{ "interrupt"?: boolean }`), with the launch token as a bearer: a `StudioClose`.
    * `DELETE`, with the bearer: the app takes back a close it asked for.
@@ -374,12 +376,71 @@ export interface ServerGrant {
 }
 
 /**
+ * What a Studio's page shows, as `astrale studio status` says it: Build or Live, and in Live the
+ * instance, whom it is viewed as (a name, never an id; none for its root), and the origins of the
+ * Project's Domains the instance runs behind their code, which an install would bring level: none
+ * when it runs them all as they are, null when that is not known.
+ */
+export interface StudioShown {
+  readonly mode: 'build' | 'live'
+  readonly instance?: string
+  readonly viewAs?: string
+  readonly behind?: readonly string[] | null
+}
+
+/** A page's own id, which its events stream and its `shown` reports carry. */
+export const STUDIO_PAGE_PATTERN = /^[A-Za-z0-9_-]{8,64}$/
+
+/** The longest name `StudioShown` carries: an instance, an Identity, an origin. */
+const SHOWN_NAME_MAX_LENGTH = 253
+
+const shownName = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length > 0 &&
+  value.length <= SHOWN_NAME_MAX_LENGTH &&
+  // oxlint-disable-next-line no-control-regex
+  !/[\u0000-\u001f\u007f]/.test(value)
+
+/**
+ * What a page shows, checked: the `StudioShown`, or undefined when it is not one, or when its
+ * report would run past `STUDIO_EVENT_MAX_BYTES`. Build says nothing more than its mode.
+ */
+export function studioShownOf(value: unknown): StudioShown | undefined {
+  if (!isJsonRecord(value)) return undefined
+  const { mode, instance, viewAs, behind, ...rest } = value
+  if (Object.keys(rest).length > 0) return undefined
+  if (mode === 'build')
+    return instance === undefined && viewAs === undefined && behind === undefined
+      ? { mode }
+      : undefined
+  if (mode !== 'live') return undefined
+  if (instance !== undefined && !shownName(instance)) return undefined
+  if (viewAs !== undefined && !shownName(viewAs)) return undefined
+  if (
+    behind !== undefined &&
+    behind !== null &&
+    !(Array.isArray(behind) && behind.every(shownName))
+  )
+    return undefined
+  const shown: StudioShown = {
+    mode,
+    ...(instance === undefined ? {} : { instance }),
+    ...(viewAs === undefined ? {} : { viewAs }),
+    ...(behind === undefined ? {} : { behind: behind === null ? null : [...behind] }),
+  }
+  return new TextEncoder().encode(JSON.stringify({ shown })).length < STUDIO_EVENT_MAX_BYTES
+    ? shown
+    : undefined
+}
+
+/**
  * What the server tells `astrale studio` on the private channel (fd 3) it is started with, one
  * JSON object per line of at most `STUDIO_EVENT_MAX_BYTES`. Not part of the app's contract: the
  * CLI turns them into events. `bound` comes first; `indexed` once, carrying the page's first
  * bootstrap under a token, which never goes over HTTP to the CLI. `workspace` names each folder the
- * Studio opens once bound. `group` names each process group the server holds (`held`) and lets go
- * (`released`): a server that dies with groups held has them put down by the CLI.
+ * Studio opens once bound. `shown` says what the page last active shows, once bound, each time it
+ * changes; null once no page says. `group` names each process group the server holds (`held`) and
+ * lets go (`released`): a server that dies with groups held has them put down by the CLI.
  */
 export type ServerReport =
   | { bound: { port: number; pid: number } }
@@ -388,6 +449,7 @@ export type ServerReport =
   | { committed: true }
   | { rendered: true }
   | { workspace: { root: string } }
+  | { shown: StudioShown | null }
   | { group: { held: number } | { released: number } }
 
 /**
@@ -446,6 +508,11 @@ export function serverReportOf(value: unknown): ServerReport | undefined {
       return isJsonRecord(body) && Object.keys(body).length === 1 && reportableFolder(body.root)
         ? { workspace: { root: body.root } }
         : undefined
+    case 'shown': {
+      if (body === null) return { shown: null }
+      const shown = studioShownOf(body)
+      return shown === undefined ? undefined : { shown }
+    }
     case 'group':
       if (!isJsonRecord(body) || Object.keys(body).length !== 1) return undefined
       if (count(body.held) && body.held > 1) return { group: { held: body.held } }

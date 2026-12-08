@@ -17,7 +17,7 @@ import type {
 } from '@shared/contracts/agent'
 import type { InstallRun, InstallStart } from '@shared/contracts/dependencies'
 import type { FolderPick, ProjectFolder, ProjectOpen } from '@shared/contracts/folder'
-import type { LaunchState } from '@shared/contracts/launch'
+import type { LaunchState, StudioShown } from '@shared/contracts/launch'
 import type { LiveReader } from '@shared/contracts/live'
 import type {
   AnchorRef,
@@ -69,6 +69,7 @@ import type {
   Remote,
 } from '@shared/contracts/versions'
 
+import { SESSION_ROUTES } from '@shared/contracts/launch'
 import { PROJECT_MAP_ID } from '@shared/contracts/project'
 import { sourceKey, sourceQuery } from '@shared/contracts/source'
 import { errorMessage } from '@shared/error-message'
@@ -141,7 +142,11 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     const text = await res.text().catch(() => res.statusText)
     throw new ApiError(res.status, path, text)
   }
-  if (res.status === 204) return undefined as T
+  if (res.status === 204) {
+    // read to its end, or the browser counts the request it never finished as aborted
+    await res.arrayBuffer().catch(() => {})
+    return undefined as T
+  }
   return (await res.json()) as T
 }
 
@@ -224,6 +229,9 @@ export const api = {
   folder: () => get<ProjectFolder>('/api/project/folder'),
   /** This launch: its contract, and the Project open now, if any. */
   launch: () => get<LaunchState>('/api/launch'),
+  /** what page `page` shows now; null while it shows no Project */
+  shown: (page: string, shown: StudioShown | null) =>
+    post<void>(SESSION_ROUTES.shown, { page, shown }),
   /** The folders the Studio read lately on this machine, without the one being read. */
   recentFolders: () => get<ProjectFolder[]>('/api/project/recent'),
   /** Opens the system's folder dialog on the Studio's machine; answers once the reader chose. */

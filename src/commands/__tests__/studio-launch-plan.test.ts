@@ -423,6 +423,13 @@ test('every event is one line, names its kind and launch first, and fits the bou
   // the longest folder the Studio opens, in characters that take the most bytes, fits its line
   const deepest = `/${'中'.repeat(STUDIO_FOLDER_MAX_LENGTH - 1)}`
   expect(serverReportOf({ workspace: { root: deepest } })).toBeDefined()
+  // what a page shows is told only when its report fits its line
+  const origins = (count: number) =>
+    Array.from({ length: count }, (_, i) => `${'中'.repeat(60)}-${i}.example`)
+  expect(serverReportOf({ shown: { mode: 'live', behind: origins(30) } })).toBeUndefined()
+  expect(serverReportOf({ shown: { mode: 'live', behind: origins(2) } })).toBeDefined()
+  expect(serverReportOf({ shown: null })).toEqual({ shown: null })
+  expect(serverReportOf({ shown: { mode: 'build', viewAs: 'Ada' } })).toBeUndefined()
   expect(Buffer.byteLength(JSON.stringify({ workspace: { root: deepest } }))).toBeLessThanOrEqual(
     STUDIO_EVENT_MAX_BYTES,
   )

@@ -2,6 +2,8 @@ import type { StudioEvent } from '@shared/contracts/runtime'
 
 import { useEffect, useRef } from 'react'
 
+import { PAGE_ID } from './page'
+
 /** One `text/event-stream` frame's data lines, joined; comments (keepalives) and other fields skipped. */
 function frameData(frame: string): string | undefined {
   const data = frame
@@ -14,14 +16,14 @@ function frameData(frame: string): string | undefined {
 /**
  * Read the events stream once, handing each event to `heard`, until it ends, fails or `abort`
  * fires. Read with `fetch`, not `EventSource`, so the request carries the page's session like any
- * other (lib/session.ts).
+ * other (lib/session.ts). It names the page: the Studio hears the page is gone when it ends.
  */
 async function readStream(
   heard: (event: StudioEvent) => void,
   abort: AbortSignal,
   connected: () => void,
 ): Promise<void> {
-  const response = await fetch('/api/events', {
+  const response = await fetch(`/api/events?page=${PAGE_ID}`, {
     headers: { accept: 'text/event-stream' },
     cache: 'no-store',
     mode: 'same-origin',

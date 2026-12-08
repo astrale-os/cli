@@ -9,8 +9,12 @@ import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import type { LaunchState, ServerReport } from '../../studio/shared/contracts/launch'
-
+import {
+  studioShownOf,
+  type LaunchState,
+  type ServerReport,
+  type StudioShown,
+} from '../../studio/shared/contracts/launch'
 import { atomicWriteSync } from '../state/files'
 import { paths } from '../state/paths'
 
@@ -37,6 +41,8 @@ export interface StudioRecord {
   readonly port?: number
   /** its server's process, once bound */
   readonly server?: number
+  /** what its page last active shows, while a page says */
+  readonly shown?: StudioShown
 }
 
 /** Why a Studio that stays up is not ready: its index went quiet past the launch budget. */
@@ -67,7 +73,7 @@ export interface StudioRecordHandle {
   readonly current: StudioRecord
   /** the port picked before the server starts */
   port(port: number): void
-  /** a report from the server's channel: its bind, and each Project it opens */
+  /** a report from the server's channel: its bind, each Project it opens, and what its page shows */
   heard(report: ServerReport): void
   ready(): void
   /** up, but not ready: `why` in a few words */
@@ -127,6 +133,10 @@ export function recordStudio(
         })
       else if ('workspace' in report)
         write({ ...record, project: projectOf(report.workspace.root) })
+      else if ('shown' in report) {
+        const { shown: _, ...rest } = record
+        write(report.shown === null ? rest : { ...rest, shown: report.shown })
+      }
     },
     ready() {
       const { error: _, ...rest } = record
@@ -163,7 +173,8 @@ export function studioRecordOf(value: unknown): StudioRecord | undefined {
     (r.project === null || typeof r.project === 'string') &&
     (r.port === undefined || positive(r.port)) &&
     (r.server === undefined || positive(r.server)) &&
-    (r.error === undefined || typeof r.error === 'string')
+    (r.error === undefined || typeof r.error === 'string') &&
+    (r.shown === undefined || studioShownOf(r.shown) !== undefined)
   return valid ? (value as StudioRecord) : undefined
 }
 
