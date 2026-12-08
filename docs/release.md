@@ -40,8 +40,7 @@ stable ingress lifecycle. Neither requires a CLI-bundled tunnel executable.
 6. The read-only `latest-lag` job compares `latest` with the release. While
    `latest` is behind it, the job posts both versions and the exact promotion
    commands, and fails the run once the oldest release `latest` lacks has waited
-   72 hours, unless a promotion [held `latest`](#hold-latest) on purpose
-   ([Lag check](#lag-check)).
+   72 hours ([Lag check](#lag-check)).
 
 ## Immutable releases
 
@@ -58,9 +57,8 @@ Each channel is one file, `<channel>/manifest.json`, on the orphan
 `release-channels` branch. It holds the version's manifest with its `channel`
 and source `commit`. **CLI Release** writes the `beta` pointer after
 qualifying the immutable release, and only to a descendant of the commit it
-holds; promotion writes `latest`, and `latest/hold.json` while `latest` is
-[held](#hold-latest). The pointer only selects a version: clients download bytes
-from that `cli/v<version>` release, and never read a hold.
+holds; promotion writes `latest`. The pointer only selects a version: clients
+download bytes from that `cli/v<version>` release.
 
 Never edit, upload to, or retag the historical `beta` and `latest` releases.
 Editing `beta` on 2026-11-02 sealed it on the 1.0.0-beta.155 archives, so
@@ -187,10 +185,6 @@ gh workflow run promote.yml --repo astrale-os/cli --ref main \
 gh workflow run promote.yml --repo astrale-os/cli --ref main \
   -f release=cli/v1.0.0-beta.133 -f apply=true
 
-# The same, holding latest there on purpose (see Hold latest).
-gh workflow run promote.yml --repo astrale-os/cli --ref main \
-  -f release=cli/v1.0.0-beta.133 -f apply=true -f hold='<one-line reason>'
-
 gh run list --repo astrale-os/cli --workflow promote.yml --limit 10 \
   --json databaseId,displayTitle,status,conclusion,url
 gh run watch <matching-run-id> --repo astrale-os/cli --exit-status
@@ -220,23 +214,11 @@ with the release it qualified:
 
 72 hours lets a release published before a weekend wait for its review without failing, while a
 stalled channel fails on the next release. The wait runs from the oldest missing release, so a burst
-of releases in one day does not trip it early. A lag without a [hold](#hold-latest) fails every
-release after it until `latest` is promoted. That failure is intended.
+of releases in one day does not trip it early. A deliberate hold fails every release after it until
+`latest` is promoted. That failure is intended.
 
 The failed job fails the run, not the release: promotion accepts a release whose run failed only in
 `latest-lag`. After promoting, rerun that job alone to clear the run.
-
-### Hold latest
-
-To keep `latest` behind on purpose, promote with a `hold` reason (one line). The promotion records
-`latest/hold.json` beside the pointer: the release, the reason and when the hold began. While
-`latest` names that release, the lag check passes with a notice: `latest` is held at that release
-since the date, for the reason, while the channel of the new release is at its version. To hold the
-release `latest` already names, promote it again with the reason; only the hold is written.
-
-Every promotion states its hold. One without `hold` ends any hold; one with a reason holds the
-release it selects. The same reason on the same release changes nothing; a new reason or release
-restarts the date. A hold on a release `latest` no longer names does not apply.
 
 ### First activation
 
@@ -259,9 +241,8 @@ No implicit fallback to beta is used when latest is absent or unavailable.
 
 Rerunning the same promotion writes nothing. To roll back, select a previous qualified, immutable
 `cli/v...` release with the same command; `astrale update --channel latest` permits moving to it
-even if older than the installed version. After a rollback without a [hold](#hold-latest), the
-[lag check](#lag-check) counts from the oldest release `latest` lacks, so the next release can fail
-it at once. SDK and CLI
+even if older than the installed version. After a rollback, the [lag check](#lag-check) counts
+from the oldest release `latest` lacks, so the next release can fail it at once. SDK and CLI
 releases are promoted separately: verify the intended pair against the deployed Kernel.
 
 A pointer is one file, so a promotion replaces it atomically. Local `--apply` is for authorized

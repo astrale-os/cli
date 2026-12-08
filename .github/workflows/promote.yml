@@ -1,5 +1,5 @@
 name: Promote to latest
-run-name: Promote ${{ inputs.release }} (apply=${{ inputs.apply }}${{ inputs.hold != '' && ', held' || '' }})
+run-name: Promote ${{ inputs.release }} (apply=${{ inputs.apply }})
 
 on:
   workflow_dispatch:
@@ -12,10 +12,6 @@ on:
         description: Move latest to these existing binaries. Leave disabled to verify without writing.
         type: boolean
         default: false
-      hold:
-        description: Hold latest at this release on purpose, for this reason (one line). CLI Release then passes while latest lags. Leave empty to end any hold.
-        type: string
-        default: ''
 
 permissions:
   contents: read
@@ -37,8 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
-          HOLD: ${{ inputs.hold }}
-        run: node scripts/promote.mjs "$RELEASE" --hold "$HOLD"
+        run: node scripts/promote.mjs "$RELEASE"
   promote:
     needs: preview
     if: inputs.apply
@@ -62,5 +57,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
-          HOLD: ${{ inputs.hold }}
-        run: node scripts/promote.mjs "$RELEASE" --apply --hold "$HOLD"
+        run: node scripts/promote.mjs "$RELEASE" --apply

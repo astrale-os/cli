@@ -2,11 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-import {
-  channelPointerPath,
-  readChannelHold,
-  readChannelPointer,
-} from './publish-channel-pointer.mjs'
+import { readChannelPointer } from './publish-channel-pointer.mjs'
 
 /**
  * `latest` moves only by promotion. A qualified release may wait this long for one; past it, CLI
@@ -74,21 +70,14 @@ function releasesAfter({ repository, version, gh }) {
 /**
  * Where `latest` stands against `release`, the version this run just qualified. `latest` is behind
  * when it names an older version or none; it is overdue once the oldest release it lacks has waited
- * `LAG_LIMIT_HOURS`, or at once when it names none. A hold on the exact release `latest` names
- * marks the lag as deliberate; a hold on any other release no longer applies.
+ * `LAG_LIMIT_HOURS`, or at once when it names none.
  */
 export function latestLag({ repository, release, now = Date.now(), gh = runGh }) {
   if (!repository) throw new TypeError('repository is required')
   parse(release)
-  const pointer = readChannelPointer({ repository, channel: 'latest', gh })?.pointer
-  const latest = pointer?.version
+  const latest = readChannelPointer({ repository, channel: 'latest', gh })?.pointer?.version
   if (latest === undefined) return { behind: true, overdue: true, release }
-  const hold = readChannelHold({ repository, channel: 'latest', gh })?.hold
-  const held =
-    hold?.version === latest && hold.commit === pointer.commit
-      ? { reason: hold.reason, since: hold.since }
-      : undefined
-  if (compareVersions(latest, release) >= 0) return { behind: false, latest, release, held }
+  if (compareVersions(latest, release) >= 0) return { behind: false, latest, release }
   const listed = releasesAfter({ repository, version: latest, gh }).filter(
     ({ version }) => compareVersions(version, release) <= 0,
   )
@@ -100,13 +89,12 @@ export function latestLag({ repository, release, now = Date.now(), gh = runGh })
   const hours = Math.max(0, Math.floor((now - Date.parse(oldest.publishedAt)) / HOUR))
   return {
     behind: true,
-    overdue: !held && hours >= LAG_LIMIT_HOURS,
+    overdue: hours >= LAG_LIMIT_HOURS,
     latest,
     release,
     waiting: waiting.length,
     oldest: oldest.version,
     hours,
-    held,
   }
 }
 
@@ -116,35 +104,20 @@ export function promoteCommands(repository, release) {
   return { preview, apply: `${preview} -f apply=true` }
 }
 
-// A workflow command ends at a line break, and `%` starts an escape.
-const commandData = (text) =>
-  text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
-
-/**
- * One annotation and its summary for a lag; `undefined` when `latest` is current. `channel` is the
- * channel `lag.release` was published to.
- */
-export function describeLag(repository, channel, lag) {
+/** One annotation and its summary for a lag; `undefined` when `latest` is current. */
+export function describeLag(repository, lag) {
   if (!lag.behind) return undefined
   const { preview, apply } = promoteCommands(repository, lag.release)
-  const behind = `${lag.waiting} release${lag.waiting === 1 ? '' : 's'} behind`
-  let text
-  if (lag.latest === undefined) {
-    text = `latest names no release, so installation fails; ${lag.release} is qualified.`
-  } else if (lag.held) {
-    text =
-      `latest is held at ${lag.latest} since ${lag.held.since.slice(0, 10)} for ${lag.held.reason}, ` +
-      `while ${channel} is at ${lag.release} (${behind}). Promoting ends the hold.`
-  } else {
-    text =
-      `latest is ${lag.latest}, ${behind} ${lag.release}; ${lag.oldest} has waited ${lag.hours} h ` +
-      `for promotion (limit ${LAG_LIMIT_HOURS} h).`
-  }
+  const text =
+    lag.latest === undefined
+      ? `latest names no release, so installation fails; ${lag.release} is qualified.`
+      : `latest is ${lag.latest}, ${lag.waiting} release${lag.waiting === 1 ? '' : 's'} behind ` +
+        `${lag.release}; ${lag.oldest} has waited ${lag.hours} h for promotion ` +
+        `(limit ${LAG_LIMIT_HOURS} h).`
   const level = lag.overdue ? 'error' : 'notice'
-  const title = lag.held ? 'latest is held' : 'latest is behind'
   return {
     level,
-    annotation: `::${level} title=${title}::${commandData(`${text} Preview: ${preview} Apply: ${apply}`)}`,
+    annotation: `::${level} title=latest is behind::${text} Preview: ${preview} Apply: ${apply}`,
     summary: ['## latest channel', '', text, '', '```bash', preview, apply, '```', ''].join('\n'),
   }
 }
@@ -154,20 +127,15 @@ export function main(
   { env = process.env, gh = runGh, now = Date.now(), log = console.log } = {},
 ) {
   const repository = env.GITHUB_REPOSITORY
-  if (argv.length !== 2 || !repository) {
+  if (argv.length !== 1 || !repository) {
     throw new TypeError(
-      'usage: GITHUB_REPOSITORY=<owner/repo> node scripts/latest-lag.mjs <channel> <qualified-version>',
+      'usage: GITHUB_REPOSITORY=<owner/repo> node scripts/latest-lag.mjs <qualified-version>',
     )
   }
-  const [channel, release] = argv
-  channelPointerPath(channel)
-  const lag = latestLag({ repository, release, now, gh })
-  const report = describeLag(repository, channel, lag)
+  const lag = latestLag({ repository, release: argv[0], now, gh })
+  const report = describeLag(repository, lag)
   if (!report) {
-    log(
-      `latest is ${lag.latest}, not behind ${lag.release}` +
-        (lag.held ? `; held since ${lag.held.since.slice(0, 10)} for ${lag.held.reason}` : ''),
-    )
+    log(`latest is ${lag.latest}, not behind ${lag.release}`)
     return 0
   }
   log(report.annotation)

@@ -12,32 +12,18 @@ const now = Date.parse('2026-12-08T01:30:00Z')
 const preview = (version) =>
   `gh workflow run promote.yml --repo astrale-os/cli --ref main -f release=cli/v${version}`
 
-const commit = 'a'.repeat(40)
-
-/**
- * A GitHub holding `latest` (a version, or none) built from `commit`, an optional `hold` on it,
- * and `releases`, newest first, `size` per page.
- */
-function github({ latest, hold, releases, size = 100 }) {
+/** A GitHub holding `latest` (a version, or none) and `releases`, newest first, `size` per page. */
+function github({ latest, releases, size = 100 }) {
   const requests = []
   const json = (value) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' })
   const gh = (args) => {
     const [command, path] = args
     requests.push(path)
     assert.equal(command, 'api')
-    const file =
-      /^repos\/astrale-os\/cli\/contents\/latest\/(manifest|hold)\.json\?ref=release-channels$/u.exec(
-        path,
-      )
-    if (file) {
-      const value =
-        file[1] === 'hold'
-          ? hold
-          : latest === undefined
-            ? undefined
-            : { version: latest, channel: 'latest', commit }
-      if (value === undefined) return { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' }
-      return json({ sha: 'blob', content: Buffer.from(JSON.stringify(value)).toString('base64') })
+    if (path === `repos/${repository}/contents/latest/manifest.json?ref=release-channels`) {
+      if (latest === undefined) return { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' }
+      const pointer = { version: latest, channel: 'latest', commit: 'a'.repeat(40) }
+      return json({ sha: 'blob', content: Buffer.from(JSON.stringify(pointer)).toString('base64') })
     }
     const page = /^repos\/astrale-os\/cli\/releases\?per_page=100&page=(\d+)$/u.exec(path)
     if (page) {
@@ -77,7 +63,7 @@ function run(t, state, version) {
   const summary = join(directory, 'summary.md')
   const logs = []
   const env = { GITHUB_REPOSITORY: repository, GITHUB_STEP_SUMMARY: summary }
-  const code = main(['beta', version], { env, gh: state.gh, now, log: (line) => logs.push(line) })
+  const code = main([version], { env, gh: state.gh, now, log: (line) => logs.push(line) })
   let written = ''
   try {
     written = readFileSync(summary, 'utf8')
@@ -128,7 +114,6 @@ test('the limit runs from the oldest release latest lacks, whatever came after i
       waiting: 3,
       oldest: '1.0.0-beta.10',
       hours: waited,
-      held: undefined,
     })
   }
 })
@@ -142,53 +127,6 @@ test('a current latest, or one ahead of a recovered release, passes without list
     assert.equal(result.summary, '')
     assert.ok(state.requests.every((path) => !path.includes('/releases?')))
   }
-})
-
-const held = (version, extra = {}) => ({
-  version,
-  commit,
-  reason: 'Studio v2 soaks on beta; 100% of installs stay',
-  since: '2026-11-26T09:00:00.000Z',
-  ...extra,
-})
-
-test('a held latest passes past the limit and says why, since when, and where beta is', (t) => {
-  const state = github({ latest: '1.0.0-beta.180', hold: held('1.0.0-beta.180'), releases: stuck })
-  const result = run(t, state, '1.0.0-beta.187')
-  assert.equal(result.code, 0)
-  const text =
-    'latest is held at 1.0.0-beta.180 since 2026-11-26 for Studio v2 soaks on beta; 100% of ' +
-    'installs stay, while beta is at 1.0.0-beta.187 (6 releases behind). Promoting ends the hold.'
-  assert.deepEqual(result.logs, [
-    `::notice title=latest is held::${text.replaceAll('%', '%25')} ` +
-      `Preview: ${preview('1.0.0-beta.187')} Apply: ${preview('1.0.0-beta.187')} -f apply=true`,
-  ])
-  assert.ok(result.summary.includes(`\n${text}\n`))
-})
-
-test('a hold on any other release than latest names no longer applies', (t) => {
-  for (const hold of [held('1.0.0-beta.179'), held('1.0.0-beta.180', { commit: 'b'.repeat(40) })]) {
-    const result = run(
-      t,
-      github({ latest: '1.0.0-beta.180', hold, releases: stuck }),
-      '1.0.0-beta.187',
-    )
-    assert.equal(result.code, 1)
-    assert.match(
-      result.logs[0],
-      /^::error title=latest is behind::latest is 1\.0\.0-beta\.180, 6 releases/u,
-    )
-  }
-})
-
-test('a current latest that is held says so and passes', (t) => {
-  const state = github({ latest: '1.0.0-beta.187', hold: held('1.0.0-beta.187'), releases: stuck })
-  const result = run(t, state, '1.0.0-beta.187')
-  assert.equal(result.code, 0)
-  assert.deepEqual(result.logs, [
-    'latest is 1.0.0-beta.187, not behind 1.0.0-beta.187; held since 2026-11-26 for ' +
-      'Studio v2 soaks on beta; 100% of installs stay',
-  ])
 })
 
 test('a latest naming no release fails at once', (t) => {
@@ -233,12 +171,10 @@ test('versions compare by release precedence, not as text', () => {
   assert.throws(() => compareVersions('1.0.0-beta.01', '1.0.0'), /unsupported CLI release version/)
 })
 
-test('the check needs the repository, a channel and exactly one version', () => {
+test('the check needs the repository and exactly one version', () => {
   const { gh } = github({ latest: '1.0.0-beta.180', releases: stuck })
-  const env = { GITHUB_REPOSITORY: repository }
-  for (const argv of [[], ['1.0.0-beta.187'], ['beta', '1.0.0-beta.187', 'extra']]) {
-    assert.throws(() => main(argv, { env, gh }), /usage:/u)
+  for (const argv of [[], ['1.0.0-beta.187', 'extra']]) {
+    assert.throws(() => main(argv, { env: { GITHUB_REPOSITORY: repository }, gh }), /usage:/u)
   }
-  assert.throws(() => main(['beta', '1.0.0-beta.187'], { env: {}, gh }), /usage:/u)
-  assert.throws(() => main(['../beta', '1.0.0-beta.187'], { env, gh }), /invalid release channel/u)
+  assert.throws(() => main(['1.0.0-beta.187'], { env: {}, gh }), /usage:/u)
 })

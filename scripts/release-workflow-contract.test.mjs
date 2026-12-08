@@ -115,15 +115,13 @@ describe('release workflow contract', () => {
     assert.deepEqual(lag.permissions, { contents: 'read' })
     assert.deepEqual(binary.jobs.publish.outputs, {
       version: '${{ steps.meta.outputs.version }}',
-      channel: '${{ steps.meta.outputs.channel }}',
       immutable_tag: '${{ steps.meta.outputs.immutable_tag }}',
     })
     const checkout = lag.steps.find((step) => step.uses?.startsWith('actions/checkout@'))
     assert.equal(checkout.with.path, '.release-tooling')
     const check = lag.steps.at(-1)
-    assert.equal(check.env.CHANNEL, '${{ needs.publish.outputs.channel }}')
     assert.equal(check.env.VERSION, '${{ needs.publish.outputs.version }}')
-    assert.equal(check.run, 'node .release-tooling/scripts/latest-lag.mjs "$CHANNEL" "$VERSION"')
+    assert.equal(check.run, 'node .release-tooling/scripts/latest-lag.mjs "$VERSION"')
     // Only promotion moves latest.
     const channel = binary.jobs.publish.steps.find(
       (step) => step.name === 'Publish channel pointer',
