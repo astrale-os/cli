@@ -20,7 +20,7 @@ import {
 } from './test'
 
 /**
- * A Policy judged on a dataset, in Live. Selected on the Schema's Rules lens, it is carried into the Data
+ * A Policy judged on a dataset, in Build. Selected on the Schema's Rules lens, it is carried into the Data
  * level's Access tab, on a dataset of its Domain: the panel says how many pairs — an identity of
  * the dataset, or anyone, and a Node or Edge the Policy is decided over — it admits, each pair a
  * sentence; the map lights who it admits to what, and a pair lit, that pair alone; the Kernel's
@@ -41,8 +41,8 @@ const pair = (page: Page, id: string) => panel(page).locator(`[data-policy-pair=
 const policyRow = (page: Page, name: string) =>
   indexRail(page).locator(`[data-index-row^="policy."][data-index-row$=":policy.${name}"]`)
 
-/** Opens the Schema's Rules lens, in Live unless said, and selects a Policy from its Index row. */
-async function selectPolicy(page: Page, name: string, { live = true } = {}) {
+/** Opens the Schema's Rules lens, in Build unless said, and selects a Policy from its Index row. */
+async function selectPolicy(page: Page, name: string, { live = false } = {}) {
   if (live) await liveOn(page)
   await openSchema(page)
   await page.keyboard.press('3')
@@ -50,11 +50,10 @@ async function selectPolicy(page: Page, name: string, { live = true } = {}) {
   await policyRow(page, name).click()
 }
 
-test('in Build the way to a dataset stays in sight, closed, and says why', async ({ page }) => {
-  await selectPolicy(page, 'mayReadTicket', { live: false })
-  const carry = inspector(page).locator(`[data-policy-on-dataset="${POLICY}"]`)
-  await expect(carry).toBeDisabled()
-  await expect(carry.locator('..')).toHaveAttribute('title', 'Turn Live on to read data')
+test('in Live, which reads no dataset, there is no way to one', async ({ page }) => {
+  await selectPolicy(page, 'mayReadTicket', { live: true })
+  await expect(inspector(page).getByText('Policy', { exact: false }).first()).toBeVisible()
+  await expect(inspector(page).locator(`[data-policy-on-dataset="${POLICY}"]`)).toHaveCount(0)
 })
 
 test.describe('a Policy carried to a dataset', () => {
@@ -188,9 +187,8 @@ test('several datasets are cards on their page; the one open says what it holds'
   await page.route('**/api/domain/*/datasets', (route) =>
     route.fulfill({ json: { domainId: FIXTURE_ID, datasets, extractedAt: '' } }),
   )
-  await liveOn(page)
   await openSchema(page)
-  // two it can read, none read before: a Live tab opens their page, where one is picked
+  // two it can read, none read before: a data tab opens their page, where one is picked
   await dataTabButton(page, 'access').click()
   await expect(page.getByTestId('datasets-page')).toHaveAttribute('data-state', 'some')
   await expect(page.locator('[data-dataset-card] [data-action="open-dataset"]')).toHaveText([
@@ -226,7 +224,6 @@ test('a Domain that references no dataset opens a Datasets page with none to ope
   await page.route('**/api/domain/*/datasets', (route) =>
     route.fulfill({ json: { domainId: FIXTURE_ID, datasets: [], extractedAt: '' } }),
   )
-  await liveOn(page)
   await openSchema(page)
   await dataTabButton(page, 'access').click()
   // nothing to open: the Datasets page says what a Dataset is and how to write one

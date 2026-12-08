@@ -10,7 +10,16 @@ import {
 } from '@shared/contracts/versions'
 import { useMutation, usePrefetchQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessagesSquare, Plus, RefreshCw, Search, Settings } from 'lucide-react'
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { toast } from 'sonner'
 
 import type { ProjectLevelProps } from '@/studio/project'
@@ -46,16 +55,17 @@ import { shownDomainId, useUI } from '@/lib/store'
 import { useStudioEventSync } from '@/lib/studio-events'
 import { useAddress } from '@/lib/use-address'
 import { cn } from '@/lib/utils'
-import { BUILD_TABS, DomainTabs, LIVE_TABS } from '@/studio/bar/domain-tabs'
+import { BUILD_TABS, DATA_TAB_SPECS, DomainTabs } from '@/studio/bar/domain-tabs'
 import { ACTIONS_RULE, crowding } from '@/studio/bar/fold'
 import { LevelBreadcrumb } from '@/studio/bar/level-breadcrumb'
-import { openChosenDataset, switchToData } from '@/studio/data/entry'
+import { chooseDatasetOf, openChosenDataset, switchToData } from '@/studio/data/entry'
 import { loadDataLevel } from '@/studio/data/load'
 import { datasetName } from '@/studio/data/model'
-import { type DatasetTab, isDataTab } from '@/studio/data/tabs'
+import { dataTabIn, type DatasetTab, isDataTab } from '@/studio/data/tabs'
 import { DataWait } from '@/studio/data/wait'
 import { DependencyBar } from '@/studio/dependencies/bar'
 import { isLensId } from '@/studio/lenses/keys'
+import { LiveAccess } from '@/studio/live/access'
 import { LiveQuery } from '@/studio/live/finder-panel'
 import { useViewerRelease } from '@/studio/live/viewer'
 import { ProjectsHome } from '@/studio/project/home'
@@ -290,16 +300,22 @@ function PublicationRouter({
   return <SchemaRouter domainId={domainId} />
 }
 
-/** The Data level, asked of a Publication: a published bundle carries no dataset. */
+const PUBLICATION_NO_DATA = 'A published version carries no data'
+
+/**
+ * The Data level, asked of a Publication: a published bundle carries no dataset (Build), and is no
+ * instance's data (Live).
+ */
 function PublicationWithoutData({ domainId }: { domainId: string }) {
   const openSchema = useUI((s) => s.openSchema)
+  const live = useProjectView((s) => s.mode === 'live')
   useOnScreen({ level: 'data', domainId })
   return (
     <div
       data-publication-status="no-datasets"
       className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-name text-muted-foreground"
     >
-      <p>No datasets</p>
+      <p>{live ? PUBLICATION_NO_DATA : 'No datasets'}</p>
       <button
         type="button"
         onClick={openSchema}
@@ -425,10 +441,19 @@ export function App() {
     clearSelection()
   }
 
-  // data is Live's: turning Live off reads the Schema again
+  // Build reads the Domain's datasets, Live the instance: a tab the mode does not read gives way
+  // to Access, and the Data level holds a dataset in Build alone
+  const wasLive = useRef(live)
   useEffect(() => {
-    if (!live && level === 'data') useUI.getState().openSchema()
-  }, [live, level])
+    const flipped = wasLive.current !== live
+    wasLive.current = live
+    if (level !== 'data') return
+    const ui = useUI.getState()
+    if (dataTabIn(dataTab, live) !== 'open') ui.setDataTab('access')
+    if (!flipped || !scopedDomainId) return
+    if (live) ui.openDataLevel(null)
+    else chooseDatasetOf(scopedDomainId)
+  }, [live, level, dataTab, scopedDomainId])
 
   // the Projects home is left by reading anything of a Project
   useEffect(() => {
@@ -452,7 +477,7 @@ export function App() {
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
-      const tab = [...BUILD_TABS, ...LIVE_TABS].find((one) => one.shortcut === e.key)
+      const tab = [...BUILD_TABS, ...DATA_TAB_SPECS].find((one) => one.shortcut === e.key)
       const key = e.key.toUpperCase()
       const ui = useUI.getState()
       if (key === 'C') {
@@ -466,10 +491,14 @@ export function App() {
         e.preventDefault()
         toggleLive()
       } else if (tab && ui.level !== 'project') {
-        // a digit reads one tab of the Domain shown: a Live one only in Live, never on a Publication
+        // a digit reads one tab of the Domain shown: a data one only where the mode reads it, never
+        // on a Publication
         e.preventDefault()
         if (isLensId(tab.id)) setLens(tab.id)
-        else if (isDataTab(tab.id) && useProjectView.getState().mode === 'live') {
+        else if (
+          isDataTab(tab.id) &&
+          dataTabIn(tab.id, useProjectView.getState().mode === 'live') === 'open'
+        ) {
           const shown = shownDomainId(ui, domains ?? [])
           if (!shown || publicationOf(shown)) return
           ui.setDataTab(tab.id)
@@ -521,7 +550,7 @@ export function App() {
             <DomainTabs
               active={level === 'data' ? dataTab : lens}
               live={live}
-              liveUnavailable={publication ? 'A published version carries no data' : undefined}
+              liveUnavailable={publication ? PUBLICATION_NO_DATA : undefined}
               crowding={crowd}
               onPick={(id) => {
                 if (isLensId(id)) setLens(id)
@@ -608,9 +637,14 @@ export function App() {
               ) : (
                 <PublicationRouter domainId={scopedDomainId} publication={publication} />
               )
-            ) : level === 'data' && scopedDomainId && live && dataTab === 'query' ? (
-              // in Live, Query explores the instance's own data, from the open Domain
-              <LiveQuery domainId={scopedDomainId} origin={originOf(domains, scopedDomainId)} />
+            ) : level === 'data' && scopedDomainId && live ? (
+              // in Live, Query explores the instance's own data, and Access what an identity may
+              // do on it, from the open Domain
+              dataTab === 'query' ? (
+                <LiveQuery domainId={scopedDomainId} origin={originOf(domains, scopedDomainId)} />
+              ) : (
+                <LiveAccess domainId={scopedDomainId} origin={originOf(domains, scopedDomainId)} />
+              )
             ) : level === 'data' && scopedDomainId && dataTab !== 'query' ? (
               <div className="flex h-full flex-col">
                 {/* the Data level lists a Domain's datasets from its sources; reading them

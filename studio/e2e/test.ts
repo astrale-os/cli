@@ -214,8 +214,9 @@ export const clippedText = (locator: Locator): Promise<string[]> =>
   })
 
 /**
- * Live on, as a Project remembers it from one visit to the next: the Data level's tabs read only
- * in Live. Set once per tab, before its first page: turning Live off afterwards stays off.
+ * Live on, as a Project remembers it from one visit to the next: the Data level then reads the
+ * instance, not a dataset. Set once per tab, before its first page: turning Live off afterwards
+ * stays off.
  */
 export async function liveOn(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -248,15 +249,14 @@ export async function openSchema(page: Page): Promise<void> {
 }
 
 /**
- * Open the fixture's Data level from its Schema, in Live, and wait for the dataset to be read.
+ * Open the fixture's Data level from its Schema, in Build, and wait for the dataset to be read.
  * Support desk is the one dataset the fixture can read: Access or Scenarios opens it, on that tab
- * (Query, in Live, reads the instance itself).
+ * (in Live, the Data level reads the instance instead).
  */
 export async function openSupportDesk(
   page: Page,
   tab: 'access' | 'scenarios' = 'access',
 ): Promise<void> {
-  await liveOn(page)
   await openSchema(page)
   await dataTabButton(page, tab).click()
   const level = page.getByTestId('data-level')

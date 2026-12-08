@@ -1,7 +1,8 @@
 /**
  * A Domain's tabs, in two groups. Structure, Behavior, Rules and Views read the code: they are
- * always there. Query, Access and Scenarios read data, which Live gives: greyed and glyph-only while
- * Live is off, named once it is on, behind a divider and Live's own dot.
+ * always there. Query, Access and Scenarios read data, behind a divider and Live's own dot: in
+ * Build the Domain's datasets (Access and Scenarios; Query greyed and glyph-only), in Live the
+ * instance's own (Query and Access; Scenarios, a dataset's, not shown).
  *
  * Each tab wears one sober hue (`--tab-*`, the colour of what it draws where there is one): a
  * tinted chip around its glyph, filled when the tab is read. The label carries no colour.
@@ -27,7 +28,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-import { DATA_TAB_NAMES, type DataTab } from '../data/tabs'
+import { DATA_TAB_NAMES, type DataTab, dataTabIn } from '../data/tabs'
 import { LENS_NAMES, type LensId } from '../lenses/keys'
 import {
   type Crowding,
@@ -41,8 +42,8 @@ import {
 
 export type DomainTab = LensId | DataTab
 
-/** Why what reads data cannot, while Live is off. */
-export const LIVE_CLOSED = 'Turn Live on to read data'
+/** Why what reads the instance cannot, while Live is off. */
+export const LIVE_CLOSED = 'Turn Live on to read the instance'
 
 export interface DomainTabSpec {
   id: DomainTab
@@ -50,7 +51,7 @@ export interface DomainTabSpec {
   question: string
   shortcut: string
   icon: LucideIcon
-  /** it reads data, which only Live gives */
+  /** it reads data: a dataset's in Build, the instance's in Live */
   live: boolean
 }
 
@@ -76,7 +77,7 @@ export const BUILD_TABS: readonly DomainTabSpec[] = LENS_NAMES.filter((lens) => 
 )
 
 /** Numbered after the Build tabs: one row of digits for one row of tabs. */
-export const LIVE_TABS: readonly DomainTabSpec[] = DATA_TAB_NAMES.map(
+export const DATA_TAB_SPECS: readonly DomainTabSpec[] = DATA_TAB_NAMES.map(
   ({ id, label, question }, index) => ({
     id,
     label,
@@ -106,11 +107,11 @@ export function DomainTabs({
   live: boolean
   /** what else the bar holds: the fuller, the sooner the tabs fold (`fold.ts`) */
   crowding?: Crowding
-  /** why the Live tabs cannot be read even in Live */
+  /** why the data tabs cannot be read at all */
   liveUnavailable?: string | undefined
   onPick: (id: DomainTab) => void
 }) {
-  const closed = !live ? LIVE_CLOSED : liveUnavailable
+  const tabs = dataTabsIn(live, liveUnavailable)
   return (
     <nav
       aria-label="Domain tabs"
@@ -139,11 +140,11 @@ export function DomainTabs({
           className="flex items-center gap-0.5"
         >
           <LiveDot live={live} />
-          {LIVE_TABS.map((spec) => (
+          {tabs.map(({ spec, closed }) => (
             <Tab
               key={spec.id}
               spec={spec}
-              current={live && spec.id === active}
+              current={closed === undefined && spec.id === active}
               crowding={crowding}
               onPick={onPick}
               {...(closed === undefined ? {} : { closed })}
@@ -154,12 +155,25 @@ export function DomainTabs({
       <TabMenu
         active={active}
         live={live}
+        tabs={tabs}
         onPick={onPick}
         className={TAB_MENU[crowding]}
-        {...(closed === undefined ? {} : { closed })}
       />
     </nav>
   )
+}
+
+/** The data tabs shown in Build or Live, each with why it cannot be read, if it cannot. */
+function dataTabsIn(
+  live: boolean,
+  unavailable: string | undefined,
+): { spec: DomainTabSpec; closed?: string }[] {
+  return DATA_TAB_SPECS.flatMap((spec) => {
+    const state = dataTabIn(spec.id as DataTab, live)
+    if (state === 'hidden') return []
+    const closed = unavailable ?? (state === 'closed' ? LIVE_CLOSED : undefined)
+    return [closed === undefined ? { spec } : { spec, closed }]
+  })
 }
 
 /** Live's own dot before its tabs: green while on, a ring while off. */
@@ -205,27 +219,28 @@ export function LensChip({ lens }: { lens: LensId }) {
 }
 
 /**
- * At the narrowest, the tabs folded into the one in use: its chip opens them all, Build then Live,
- * each with its digit. What Live closes stays listed, greyed, with why.
+ * At the narrowest, the tabs folded into the one in use: its chip opens them all, the code's then
+ * the data's, each with its digit. A data tab that cannot be read stays listed, greyed, with why.
  */
 function TabMenu({
   active,
   live,
-  closed,
+  tabs,
   onPick,
   className,
 }: {
   active: DomainTab
   live: boolean
-  closed?: string
+  tabs: readonly { spec: DomainTabSpec; closed?: string }[]
   onPick: (id: DomainTab) => void
   className: string
 }) {
   const [open, setOpen] = useState(false)
   const current =
-    (live ? LIVE_TABS.find((spec) => spec.id === active) : undefined) ??
+    tabs.find(({ spec, closed }) => closed === undefined && spec.id === active)?.spec ??
     BUILD_TABS.find((spec) => spec.id === active) ??
     BUILD_TABS[0]!
+  const closed = tabs.find((tab) => tab.closed !== undefined)?.closed
   const pick = (id: DomainTab) => {
     setOpen(false)
     if (id !== current.id) onPick(id)
@@ -262,13 +277,13 @@ function TabMenu({
             {closed}
           </p>
         )}
-        {LIVE_TABS.map((spec) => (
+        {tabs.map(({ spec, closed: why }) => (
           <MenuTab
             key={spec.id}
             spec={spec}
-            current={live && spec.id === current.id}
+            current={why === undefined && spec.id === current.id}
             onPick={pick}
-            {...(closed === undefined ? {} : { closed })}
+            {...(why === undefined ? {} : { closed: why })}
           />
         ))}
       </PopoverContent>

@@ -486,9 +486,9 @@ read through **lenses**, a dataset through the Data level's **tabs**; a digit pi
 
 | Data tab | Question it answers |
 | --- | --- |
-| **Query** `1` | What the instance holds, through the Domain’s Queries |
-| **Access** `2` | Who may read and do what, and by which rule |
-| **Scenarios** `3` | What is expected to stay allowed or refused |
+| **Query** `1` | What the instance holds, through the Domain’s Queries (Live only) |
+| **Access** `2` | Who may read and do what: on a dataset in Build, on the instance in Live |
+| **Scenarios** `3` | What is expected to stay allowed or refused (Build only) |
 
 Wherever a Domain is named — the header, the frame around its Schema, the Index — its name stands
 beside its icon: the one its Schema declares (`defineSchema`'s `icon`), else a filler of the same
@@ -662,6 +662,16 @@ every one holds, what one may hold, what the Kernel writes), on its card and in 
 
 > The Data level runs nothing: there is no Kernel behind it. What a function would do to a dataset
 > is not a tab until one can be run on it; whether an identity may call it is Access's to say.
+
+**In Live** the Data level reads the instance, read-only, and never a dataset: no dataset picker,
+no Datasets page, no Scenarios. Query asks the instance's own Nodes. Access reads it **as the
+identity View as chose**, through a session impersonating it: of each Class, how many Nodes it reads
+beside how many there are; of each Node, its values (a withheld one marked), how many Nodes it
+reaches along each relationship beside the root, and whether it may call each Method. Read and
+traverse are the instance's answers; a call is the Method's Policy from the installed Schema, each
+check decided by the Kernel as that identity. What the Schema alone says (anyone may call it, no
+Policy) is marked **Schema**, not confirmed, and a check on what the call is given is **Can't tell**.
+Every read is a bounded page, and dropped when the view moves on.
 
 **Asking a Query.** Each parameter of the Query is a chip on the bar. A chip holds a Node, several,
 or a value; opened, it lists what it can take with what asking with each gives, and a value's chip

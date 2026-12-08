@@ -110,24 +110,16 @@ test.describe('at 800 × 600', () => {
     page,
   }) => {
     await openSchema(page)
-    // Live off, its tabs are glyphs that say why they are closed
+    // the data tabs are glyphs; Query, which reads the instance, is closed while Live is off
     for (const tab of ['query', 'access', 'scenarios'] as const) {
       await readable(page, dataTabButton(page, tab), GLYPH)
-      await expect(dataTabButton(page, tab)).toBeDisabled()
       await expect(dataTabButton(page, tab)).toHaveAccessibleName(new RegExp(tab, 'i'))
     }
+    await expect(dataTabButton(page, 'query')).toBeDisabled()
     await readable(page, page.getByTestId('level-domain'))
     await noSidewaysScroll(page)
 
-    // in Live the Data level's tabs read alike: the one in use by name, the others by their glyph.
-    // No instance holds this suite's root: Live is turned on as a Project remembers it.
-    await page.evaluate(() =>
-      localStorage.setItem(
-        'studio.project',
-        JSON.stringify({ state: { mode: 'live', instances: {} }, version: 0 }),
-      ),
-    )
-    await page.reload()
+    // the Data level's tabs read alike: the one in use by name, the others by their glyph
     await dataTabButton(page, 'access').click()
     // the spec's first dataset read extracts it cold
     await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready', {
@@ -139,6 +131,21 @@ test.describe('at 800 × 600', () => {
       await expect(dataTabButton(page, tab)).toHaveAccessibleName(new RegExp(tab, 'i'))
     }
     await readable(page, lensButton(page, 'structure'), GLYPH)
+    await readable(page, page.getByTestId('level-domain'))
+    await noSidewaysScroll(page)
+
+    // in Live, which reads no dataset, Scenarios are gone, and Query stands beside Access. No
+    // instance holds this suite's root: Live is turned on as a Project remembers it.
+    await page.evaluate(() =>
+      localStorage.setItem(
+        'studio.project',
+        JSON.stringify({ state: { mode: 'live', instances: {} }, version: 0 }),
+      ),
+    )
+    await page.reload()
+    await expect(dataTabButton(page, 'scenarios')).toHaveCount(0)
+    await expect(dataTabButton(page, 'query')).toBeEnabled()
+    await readable(page, dataTabButton(page, 'query'), GLYPH)
     await readable(page, page.getByTestId('level-domain'))
     await noSidewaysScroll(page)
   })

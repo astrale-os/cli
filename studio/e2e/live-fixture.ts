@@ -4,6 +4,10 @@
  * Project's code), and answers each read by whom it is made as: its root sees every Ticket and
  * Invoice; Ada, one Ticket and no Invoice; Max, nothing. A release reaches the Studio's server.
  * `INV-001` holds a file, a PDF its Class says is one; its bytes are the fixture's (`FILE`).
+ *
+ * For Access, it answers which Nodes a reader reads (its Ticket's status withheld from Ada), how far
+ * it reaches from one, and the Policy checks it satisfies: the root all of them, Ada those on its
+ * Ticket, Max none.
  */
 import type { LiveAnswer, LiveCall } from '@shared/contracts/live'
 import type { InstancesState } from '@shared/contracts/project'
@@ -47,25 +51,28 @@ const CLASSES = [
   { key: TICKET, name: 'Ticket', properties: [title], nameProperty: 'title' },
   { key: INVOICE, name: 'Invoice', properties: [title], nameProperty: 'title' },
 ]
-const node = (id: string, cls: string, name: string) => ({
+const node = (id: string, cls: string, name: string, more: Record<string, unknown> = {}) => ({
   id,
   class: cls,
   name,
-  values: { title: name },
+  values: { title: name, ...more },
 })
 /** The Nodes of each Class, as each reader may read them: absent is denied. */
 const NODES: Record<string, Partial<Record<string, ReturnType<typeof node>[]>>> = {
   root: {
     [TICKET]: [
-      node('t1', TICKET, 'Printer jam'),
-      node('t2', TICKET, 'Refund request'),
-      node('t3', TICKET, 'Password reset'),
+      node('t1', TICKET, 'Printer jam', { status: 'open' }),
+      node('t2', TICKET, 'Refund request', { status: 'waiting' }),
+      node('t3', TICKET, 'Password reset', { status: 'closed' }),
     ],
     [INVOICE]: [node('i1', INVOICE, 'INV-001'), node('i2', INVOICE, 'INV-002')],
   },
-  ada: { [TICKET]: [node('t2', TICKET, 'Refund request')] },
+  ada: { [TICKET]: [node('t2', TICKET, 'Refund request', { status: 'waiting' })] },
   max: {},
 }
+/** The values of a Node each reader reads, but is not shown. */
+const WITHHELD: Record<string, Record<string, readonly string[]>> = { ada: { t2: ['status'] } }
+const LABELS: Record<string, string> = { title: 'Title', status: 'Status' }
 
 const ok = (value: unknown): LiveAnswer => ({ ok: true, value })
 const DENIED: LiveAnswer = { ok: false, error: 'Access denied.', denied: true }
@@ -84,6 +91,10 @@ function answer(as: string | undefined, call: LiveCall, options: FixtureOptions)
     const readable = classes.map((cls) => NODES[reader]?.[cls])
     return readable.some((one) => one === undefined) ? undefined : readable.flat()
   }
+  const read = (id: unknown) =>
+    Object.values(NODES[reader] ?? {})
+      .flat()
+      .find((one) => one?.id === id)
   switch (`${call.source}.${call.method}`) {
     case 'identities.kinds':
       return ok([
@@ -123,17 +134,57 @@ function answer(as: string | undefined, call: LiveCall, options: FixtureOptions)
       return found ? ok({ value: found.length, more: false }) : DENIED
     }
     case 'finder.node': {
-      const found = Object.values(NODES[reader] ?? {})
-        .flat()
-        .find((one) => one?.id === input.id)
+      const found = read(input.id)
       const held =
         found?.id === 'i1'
           ? [{ key: ATTACHMENT, label: 'Attachment', kind: 'text', value: FILE }]
           : []
+      const values = Object.entries(found?.values ?? {}).map(([key, value]) => ({
+        key,
+        label: LABELS[key] ?? key,
+        kind: 'text',
+        value,
+      }))
       return found
-        ? ok({ id: found.id, class: found.class, name: found.name, properties: held })
+        ? ok({
+            id: found.id,
+            class: found.class,
+            name: found.name,
+            properties: [...values, ...held],
+          })
         : DENIED
     }
+    case 'graph.seen': {
+      const nodes: Record<string, unknown> = {}
+      for (const id of input.ids as string[]) {
+        const found = read(id)
+        if (!found) continue
+        const withheld = WITHHELD[reader]?.[id] ?? []
+        const values = Object.fromEntries(
+          Object.entries(found.values).filter(([key]) => !withheld.includes(key)),
+        )
+        nodes[id] = { class: found.class, withheld, ...(input.values ? { values } : {}) }
+      }
+      return ok({ nodes, complete: true })
+    }
+    case 'graph.reach': {
+      // from a Node it may not read, nothing is reached
+      if (!read(input.id)) return ok(null)
+      // the root reaches 2 Nodes along the first relationship, 3 along the second, none further;
+      // the others reach those along the first alone
+      return ok(
+        (input.steps as unknown[]).map((_, step) => {
+          const all = [2, 3][step] ?? 0
+          return { value: reader === 'root' || step === 0 ? all : 0, more: false }
+        }),
+      )
+    }
+    case 'graph.can':
+      return ok(
+        (input.checks as { object?: unknown }[]).map(
+          (check) => reader === 'root' || (reader === 'ada' && check.object === 't2'),
+        ),
+      )
     case 'graph.files':
       if (options.filesRefused) return { ok: false, error: 'The Schema could not be read.' }
       return ok(

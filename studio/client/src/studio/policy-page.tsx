@@ -8,7 +8,6 @@ import { Database, ShieldCheck } from 'lucide-react'
 import { EmptyState } from '@/components/studio-kit'
 import { useBundle, useSchemaDomains } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
-import { LIVE_CLOSED } from '@/studio/bar/domain-tabs'
 import { carryToDataset } from '@/studio/data/carry'
 import { CodeButton, codePlaceOf, useCodeOpener } from '@/studio/inspector/code'
 import { DomainCode } from '@/studio/inspector/domain-code'
@@ -113,23 +112,21 @@ function PolicyDetail({ bundle, policyKey }: { bundle: StudioSchemaBundle; polic
       ) : (
         <UnreadNote unread={rules.unread!} />
       )}
-      {/* The Data level reads the Domain shown, in Live; the Kernel and a Publication carry no
-          dataset. Live off, the way stays in sight, closed, and says why. */}
+      {/* A dataset is Build's: the Data level reads it for the Domain shown. The Kernel and a
+          Publication carry none, and Live reads the instance instead. */}
       {lens === 'rules' &&
+        !live &&
         policy !== undefined &&
         readerDomainId !== undefined &&
         !isReadOnlyDomainId(readerDomainId) && (
-          <span className="inline-flex" title={live ? undefined : LIVE_CLOSED}>
-            <button
-              type="button"
-              data-policy-on-dataset={policy.target}
-              disabled={!live}
-              onClick={() => void carryToDataset(readerDomainId, policy.target, policy.name)}
-              className="inline-flex items-center gap-1.5 rounded-sm text-label font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-default disabled:text-muted-foreground/60"
-            >
-              <Database className="h-3.5 w-3.5" /> What it admits on a dataset
-            </button>
-          </span>
+          <button
+            type="button"
+            data-policy-on-dataset={policy.target}
+            onClick={() => void carryToDataset(readerDomainId, policy.target, policy.name)}
+            className="inline-flex items-center gap-1.5 self-start rounded-sm text-label font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            <Database className="h-3.5 w-3.5" /> What it admits on a dataset
+          </button>
         )}
       <LensSwitches switches={switches} />
     </Page>

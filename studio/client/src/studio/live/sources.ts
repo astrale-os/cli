@@ -14,10 +14,15 @@ import type { IdentityFinderSource } from '@astrale-os/ui/identity-finder'
 import {
   type LiveAnswer,
   type LiveCall,
+  type LiveCount,
   type LiveFiles,
   type LiveGraph,
+  type LivePolicyCheck,
+  type LiveReach,
   type LiveReader,
+  type LiveSeen,
   type LiveSource,
+  type LiveStep,
   readerKey,
 } from '@shared/contracts/live'
 
@@ -100,11 +105,7 @@ function createReader({ instance, as }: LiveReader) {
   }
 }
 
-/** A bounded count: `more` means there are more than `value`. */
-export interface LiveCount {
-  readonly value: number
-  readonly more: boolean
-}
+export type { LiveCount }
 
 interface LiveSources {
   finder: FinderSource
@@ -125,6 +126,23 @@ interface LiveSources {
     }): Promise<LiveGraph>
     /** which Properties of a Class hold a file, its ancestors' included, by Property key */
     files(input: { class: string; signal: AbortSignal }): Promise<LiveFiles>
+    /** which of some Nodes the reader reads, and the values withheld from it */
+    seen(input: {
+      ids: readonly string[]
+      values?: boolean
+      signal: AbortSignal
+    }): Promise<LiveSeen>
+    /** how many Nodes the reader reaches from one, along each step */
+    reach(input: {
+      id: string
+      steps: readonly LiveStep[]
+      signal: AbortSignal
+    }): Promise<LiveReach>
+    /** whether the reader satisfies each Policy check, as the Kernel decides */
+    can(input: {
+      checks: readonly LivePolicyCheck[]
+      signal: AbortSignal
+    }): Promise<readonly boolean[]>
   }
 }
 
@@ -154,6 +172,9 @@ export function liveSourcesOf(reader: LiveReader): LiveSources {
       count: (input) => read('graph', 'count', input),
       around: (input) => read('graph', 'around', input),
       files: (input) => read('graph', 'files', input),
+      seen: (input) => read('graph', 'seen', input),
+      reach: (input) => read('graph', 'reach', input),
+      can: (input) => read('graph', 'can', input),
     },
   }
   sources.set(key, made)

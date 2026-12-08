@@ -27,6 +27,8 @@ let answer: () => unknown = () => ({ count: 2, more: false })
 /** Each file asked of a session's content service, and by whom; and what was uploaded. */
 let downloaded: { by: string; node: string; property: string }[] = []
 let uploaded = 0
+/** Each batch of Policy checks the Kernel decided, and for whom. */
+let decisions: { by: string; checks: unknown[] }[] = []
 /** The Schema each installed Domain runs, as the instance's Schema service answers it. */
 let bundles: Record<string, { root: unknown; closure: unknown[] }> = {}
 const BYTES = new Uint8Array([1, 2, 3])
@@ -94,6 +96,10 @@ mock.module('../../../src/connection', () => ({
       },
       auth: {
         token: 'not for Live',
+        can: async (checks: unknown[]) => {
+          decisions.push({ by: options.as, checks })
+          return checks.map(() => true)
+        },
         impersonate: async (input: { identity: string; ttlSeconds: number }) => {
           minted.push(input)
           return mint(input.identity)
@@ -110,6 +116,12 @@ const open = (target: { url: string }, auth: SessionAuth): EphemeralSession => {
   viewers.push(viewer)
   return {
     schema: {} as EphemeralSession['schema'],
+    auth: {
+      can: (async (checks: unknown[]) => {
+        decisions.push({ by: 'viewer', checks })
+        return checks.map(() => false)
+      }) as unknown as EphemeralSession['auth']['can'],
+    },
     content: {
       download: (async (location: { node: string; property: string }) => {
         const signal = new AbortController().signal
@@ -158,6 +170,7 @@ afterEach(() => {
   answer = () => ({ count: 2, more: false })
   downloaded = []
   uploaded = 0
+  decisions = []
   bundles = {}
 })
 
@@ -289,6 +302,25 @@ test('a viewer’s session is narrowed to reads, as the root’s is', async () =
   ).toEqual([{ ok: false, error: 'No read mutate.' }])
   // nothing was minted for a read that is no read
   expect(minted).toEqual([])
+})
+
+test('Policy checks are decided by the Kernel as the reader, each in its own session', async () => {
+  root = { status: 'proven', identity: 'test-root' }
+  const check = { policy: { origin: 'desk', kind: 'policy', name: 'Staff' }, object: 'n1' }
+  const can = { source: 'graph', method: 'can', input: { checks: [check] } } as const
+  expect(await liveRead({ instance: 'theta' }, [can], signal)).toEqual([
+    { ok: true, value: [true] },
+  ])
+  expect(await liveRead({ instance: 'theta', as: 'ada' }, [can], signal)).toEqual([
+    { ok: true, value: [false] },
+  ])
+  expect(decisions).toEqual([
+    { by: 'test-root', checks: [check] },
+    { by: 'viewer', checks: [check] },
+  ])
+  // a decision executes nothing, and is no Query
+  expect(queried).toEqual([])
+  expect(mutated).toBe(0)
 })
 
 test('what the instance denies the viewer is answered as no access', async () => {
