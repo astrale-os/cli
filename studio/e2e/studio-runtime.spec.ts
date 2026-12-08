@@ -5,8 +5,11 @@ test('CLI replacement remains visible when the old parser loses every domain', a
   let unavailable = false
   let emptyCatalog = false
   let mutated = 0
+  // what the page keeps of its own layout, and what it says it shows, change nothing
+  const reports = ['/api/project/state', '/api/launch/shown']
   page.on('request', (request) => {
-    if (request.method() === 'POST' && !request.url().endsWith('/api/project/state')) mutated++
+    if (request.method() === 'POST' && !reports.some((path) => request.url().endsWith(path)))
+      mutated++
   })
   await page.route('**/api/project/runtime', (route) =>
     unavailable

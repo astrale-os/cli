@@ -142,7 +142,11 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     const text = await res.text().catch(() => res.statusText)
     throw new ApiError(res.status, path, text)
   }
-  if (res.status === 204) return undefined as T
+  if (res.status === 204) {
+    // read to its end, or the browser counts the request it never finished as aborted
+    await res.arrayBuffer().catch(() => {})
+    return undefined as T
+  }
   return (await res.json()) as T
 }
 
