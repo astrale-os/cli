@@ -27,7 +27,7 @@ import {
   ShieldCheck,
   TriangleAlert,
 } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -292,10 +292,14 @@ function AccessAs({
   })
   const refused = useRefusal(reader)
   const [chosen, setChosen] = useState<string>()
-  const [node, setNode] = useState<string>()
   const cls = chosen ?? classes.data?.[0]?.key
-  // another identity, Class or Domain reads another Node
-  useEffect(() => setNode(undefined), [as, cls, origin])
+  // a Node picked stands only under the identity, Class and Domain it was picked in: another one
+  // reads another Node, from the render that switches, never the last one under the new Class
+  const [picked, setPicked] = useState<{ id: string; as?: string; cls: string; origin: string }>()
+  const node =
+    picked && picked.as === as && picked.cls === cls && picked.origin === origin
+      ? picked.id
+      : undefined
   return (
     <div
       className="flex h-full min-h-0 flex-col"
@@ -346,7 +350,7 @@ function AccessAs({
                 root={root}
                 reader={reader}
                 current={node}
-                onPick={setNode}
+                onPick={(id) => setPicked({ id, as, cls, origin })}
               />
             )}
           </section>
