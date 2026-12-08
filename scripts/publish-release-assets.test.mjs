@@ -70,6 +70,7 @@ function fakeGh({
   const uploads = []
   const command = (args) => {
     if (args[0] === 'release' && args[1] === 'view') {
+      assert.ok(args.includes('--jq'), `gh release view reads only asset fields: ${args.join(' ')}`)
       if (viewFailures > 0) {
         viewFailures -= 1
         return { status: 1, stdout: '', stderr: 'temporary inspection failure' }
@@ -363,6 +364,7 @@ describe('release asset publication', () => {
     const calls = []
     const gh = (args) => {
       calls.push(args)
+      assert.ok(args.includes('--jq'), `gh api reads only what it uses: ${args.join(' ')}`)
       const path = args[1]
       if (path.includes('/git/ref/tags/')) {
         return { status: 0, stdout: JSON.stringify({ object: { type: 'tag', sha: 'tag-1' } }) }
@@ -391,6 +393,7 @@ describe('release asset publication', () => {
     const gh = (args) => {
       calls.push(args)
       if (args[0] === 'api') {
+        assert.ok(args.includes('--jq'), `gh api reads only what it uses: ${args.join(' ')}`)
         return {
           status: 0,
           stdout: JSON.stringify({ object: { type: 'commit', sha: 'wrong-commit' } }),

@@ -1,6 +1,7 @@
-import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
+
+import { ghFailure, ghJson, ghNotFound, ghSucceeded, runGh } from './gh.mjs'
 
 /**
  * Channels (`beta`, `latest`, ...) are movable pointers, so they cannot be GitHub releases: an
@@ -21,21 +22,6 @@ const READ_BACK_WAITS_MS = [1_000, 2_000, 4_000, 8_000]
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
-function runGh(args, input) {
-  const result = spawnSync('gh', args, { encoding: 'utf8', input })
-  return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
-}
-
-const missing = (result) => result.status !== 0 && result.stderr.includes('(HTTP 404)')
-
-function call(gh, args, description, input) {
-  const result = gh(args, input)
-  if (result.status !== 0) {
-    throw new Error(`${description}: ${result.stderr.trim() || 'gh failed'}`)
-  }
-  return result.stdout.trim() === '' ? {} : JSON.parse(result.stdout)
-}
-
 export function channelPointerPath(channel) {
   if (!CHANNEL.test(channel)) throw new Error(`invalid release channel: ${channel}`)
   return `${channel}/manifest.json`
@@ -47,10 +33,15 @@ export function channelPointerPath(channel) {
  */
 export function readChannelPointer({ repository, channel, ref = CHANNEL_BRANCH, gh = runGh }) {
   const path = channelPointerPath(channel)
-  const result = gh(['api', `repos/${repository}/contents/${path}?ref=${ref}`])
-  if (missing(result)) return undefined
-  if (result.status !== 0) {
-    throw new Error(`could not read channel ${channel}: ${result.stderr.trim() || 'gh failed'}`)
+  const result = gh([
+    'api',
+    `repos/${repository}/contents/${path}?ref=${ref}`,
+    '--jq',
+    '{sha, content}',
+  ])
+  if (ghNotFound(result)) return undefined
+  if (!ghSucceeded(result)) {
+    throw new Error(`could not read channel ${channel}: ${ghFailure(result)}`)
   }
   const file = JSON.parse(result.stdout)
   return {
@@ -80,31 +71,33 @@ export function publishChannelPointer({
   const message = `chore: point ${channel} at ${manifest.version}`
   const api = `repos/${repository}`
 
-  const branch = gh(['api', `${api}/git/ref/heads/${CHANNEL_BRANCH}`])
-  if (missing(branch)) {
+  const write = (method, endpoint, fields, description, body) =>
+    ghJson(
+      gh,
+      ['api', '--method', method, `${api}/${endpoint}`, '--input', '-', '--jq', fields],
+      description,
+      JSON.stringify(body),
+    )
+
+  const branch = gh(['api', `${api}/git/ref/heads/${CHANNEL_BRANCH}`, '--jq', '{sha: .object.sha}'])
+  if (ghNotFound(branch)) {
     // First publication: an orphan branch holding only channel pointers.
-    const tree = call(
-      gh,
-      ['api', '--method', 'POST', `${api}/git/trees`, '--input', '-'],
-      'could not create the channel tree',
-      JSON.stringify({ tree: [{ path, mode: '100644', type: 'blob', content }] }),
-    )
-    const created = call(
-      gh,
-      ['api', '--method', 'POST', `${api}/git/commits`, '--input', '-'],
-      'could not create the channel commit',
-      JSON.stringify({ message, tree: tree.sha, parents: [] }),
-    )
-    call(
-      gh,
-      ['api', '--method', 'POST', `${api}/git/refs`, '--input', '-'],
-      `could not create ${CHANNEL_BRANCH}`,
-      JSON.stringify({ ref: `refs/heads/${CHANNEL_BRANCH}`, sha: created.sha }),
-    )
+    const tree = write('POST', 'git/trees', '{sha}', 'could not create the channel tree', {
+      tree: [{ path, mode: '100644', type: 'blob', content }],
+    })
+    const created = write('POST', 'git/commits', '{sha}', 'could not create the channel commit', {
+      message,
+      tree: tree.sha,
+      parents: [],
+    })
+    write('POST', 'git/refs', '{ref}', `could not create ${CHANNEL_BRANCH}`, {
+      ref: `refs/heads/${CHANNEL_BRANCH}`,
+      sha: created.sha,
+    })
     return verify(created.sha)
   }
-  if (branch.status !== 0) {
-    throw new Error(`could not inspect ${CHANNEL_BRANCH}: ${branch.stderr.trim() || 'gh failed'}`)
+  if (!ghSucceeded(branch)) {
+    throw new Error(`could not inspect ${CHANNEL_BRANCH}: ${ghFailure(branch)}`)
   }
 
   const current = readChannelPointer({ repository, channel, gh })
@@ -115,9 +108,10 @@ export function publishChannelPointer({
       if (!COMMIT.test(previous.commit ?? '')) {
         throw new Error(`channel ${channel} records no commit; refusing an automatic move`)
       }
-      const relation = call(
+      // Only the relation: the whole comparison carries the diff, megabytes for a large release.
+      const relation = ghJson(
         gh,
-        ['api', `${api}/compare/${previous.commit}...${commit}`],
+        ['api', `${api}/compare/${previous.commit}...${commit}`, '--jq', '{status}'],
         `could not compare ${channel} with ${commit}`,
       ).status
       if (relation !== 'ahead' && relation !== 'identical') {
@@ -127,16 +121,17 @@ export function publishChannelPointer({
       }
     }
   }
-  const written = call(
-    gh,
-    ['api', '--method', 'PUT', `${api}/contents/${path}`, '--input', '-'],
+  const written = write(
+    'PUT',
+    `contents/${path}`,
+    '{commit: {sha: .commit.sha}}',
     `could not publish channel ${channel}`,
-    JSON.stringify({
+    {
       message,
       branch: CHANNEL_BRANCH,
       content: Buffer.from(content).toString('base64'),
       ...(current ? { sha: current.sha } : {}),
-    }),
+    },
   )
   return verify(written.commit?.sha)
 

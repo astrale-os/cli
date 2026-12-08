@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
+import { GH_OUTPUT_LIMIT, ghJson, ghRunner } from './gh.mjs'
 import {
   CHANNEL_BRANCH,
   publishChannelPointer,
@@ -47,6 +51,7 @@ function github({ branch = true } = {}) {
   const ok = (value) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' })
   const notFound = { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' }
   const gh = (args, input) => {
+    assert.ok(args.includes('--jq'), `gh api reads only what it uses: ${args.join(' ')}`)
     const method = args[1] === '--method' ? args[2] : 'GET'
     const path = args[method === 'GET' ? 1 : 3]
     const body = input === undefined ? undefined : JSON.parse(input)
@@ -218,4 +223,64 @@ test('a write the channel does not retain fails, and so does a commit that never
     /channel beta did not retain the published pointer: [0-9a-f]{40} was not readable after 15 s/u,
   )
   assert.deepEqual(waits, [1_000, 2_000, 4_000, 8_000])
+})
+
+/**
+ * `gh` as a child process, so its output passes through the same buffer as in CI. It answers as
+ * GitHub did for beta.189: beta holds `first`, and the whole comparison with `second` is larger than
+ * gh output may be, as Studio v2 made it.
+ */
+function ghProcess(t) {
+  const directory = mkdtempSync(join(tmpdir(), 'channel-gh-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const held = Buffer.from(
+    JSON.stringify({ ...manifest('1.0.0-beta.188'), commit: first }, null, 2),
+  ).toString('base64')
+  const script = join(directory, 'gh.mjs')
+  writeFileSync(
+    script,
+    `import { readFileSync, writeFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+const written = new URL('./written', import.meta.url)
+const print = (value) => process.stdout.write(JSON.stringify(value) + '\\n')
+const method = args[1] === '--method' ? args[2] : 'GET'
+const path = args[method === 'GET' ? 1 : 3]
+if (path.endsWith('/git/ref/heads/${CHANNEL_BRANCH}')) print({ sha: '${'d'.repeat(40)}' })
+else if (path.endsWith('/compare/${first}...${second}'))
+  print(
+    args.includes('--jq')
+      ? { status: 'ahead' }
+      : { status: 'ahead', files: [{ patch: 'x'.repeat(${2 * GH_OUTPUT_LIMIT}) }] },
+  )
+else if (method === 'PUT') {
+  writeFileSync(written, JSON.parse(readFileSync(0, 'utf8')).content)
+  print({ commit: { sha: '${'e'.repeat(40)}' } })
+} else if (path.endsWith('?ref=${CHANNEL_BRANCH}')) print({ sha: 'blob-188', content: '${held}' })
+else if (path.endsWith('?ref=${'e'.repeat(40)}'))
+  print({ sha: 'blob-189', content: readFileSync(written, 'utf8') })
+else {
+  console.error('unexpected gh ' + args.join(' '))
+  process.exit(2)
+}
+`,
+  )
+  const run = ghRunner(process.execPath)
+  return (args, input) => run([script, ...args], input)
+}
+
+test('a channel moves to a release whose whole comparison outgrows gh output', (t) => {
+  const gh = ghProcess(t)
+  // The request beta.189 made: its output overflows, and the failure says so.
+  assert.throws(
+    () => ghJson(gh, ['api', `repos/${repository}/compare/${first}...${second}`], 'compare'),
+    /^Error: compare: spawnSync \S+ ENOBUFS: output over 1048576 bytes, /u,
+  )
+  assert.equal(publish(gh, '1.0.0-beta.189', second).version, '1.0.0-beta.189')
+  assert.deepEqual(
+    readChannelPointer({ repository, channel: 'beta', ref: 'e'.repeat(40), gh }).pointer,
+    {
+      ...manifest('1.0.0-beta.189'),
+      commit: second,
+    },
+  )
 })

@@ -79,6 +79,36 @@ Never edit release versions or push release tags manually. `CLI Release` may be
 dispatched directly only to recover an existing version or create an explicit
 canary; it has no push or tag trigger.
 
+### Recover a channel pointer
+
+When a run published and qualified its release but failed at **Publish channel
+pointer**, the release is complete; only the `beta` pointer did not move. A
+rerun of that run uses the release tooling of its own commit
+(`github.workflow_sha`), so it repeats a tooling failure. Dispatching
+`CLI Release` for the version uses `main`'s tooling but rebuilds and re-attests
+the four archives, and stops before the pointer unless every rebuilt archive is
+byte-identical to the sealed one.
+
+Instead, once the fix is on `main`, an authorized operator moves the pointer
+with `main`'s tooling, then reruns the failed jobs:
+
+```bash
+# From an up-to-date main checkout, with authenticated gh. Not concurrently with a publication.
+manifest_dir="$(mktemp -d)"
+gh release download "cli/v<version>" --repo astrale-os/cli --pattern manifest.json --dir "$manifest_dir"
+GITHUB_REPOSITORY=astrale-os/cli \
+  EXPECTED_COMMIT="$(gh api "repos/astrale-os/cli/commits/cli/v<version>" --jq .sha)" \
+  node scripts/publish-channel-pointer.mjs beta "$manifest_dir/manifest.json"
+
+# The rerun re-attests the same archives, uploads nothing to the sealed release and finds beta
+# already there. Its success is what qualifies the release for promotion to latest.
+gh run rerun <failed-run-id> --repo astrale-os/cli --failed
+```
+
+The script writes one commit to `release-channels`, replacing
+`beta/manifest.json`, and only when the release commit descends from the one
+`beta` holds. It writes no release, tag or asset.
+
 ## Verification
 
 ```bash

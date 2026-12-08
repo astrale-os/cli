@@ -1,10 +1,10 @@
-import { spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { ghJson, ghOutput, runGh } from './gh.mjs'
 import { publishChannelPointer, readChannelPointer } from './publish-channel-pointer.mjs'
 import {
   CLI_RELEASE_ASSETS,
@@ -15,7 +15,6 @@ import {
 
 const repository = 'astrale-os/cli'
 const api = `repos/${repository}`
-const runGh = (args, input) => spawnSync('gh', args, { encoding: 'utf8', input })
 
 /**
  * CLI Release's job that fails while `latest` lags. Its failure fails the run, not the release:
@@ -33,19 +32,23 @@ export async function promote(release, { apply = false, gh = runGh } = {}) {
   ) {
     throw new Error('Use an exact CLI release tag, e.g. cli/v1.0.0-beta.133')
   }
-  const command = (args) => {
-    const result = gh(args)
-    if (result.status !== 0) throw new Error(result.stderr?.trim() || 'gh failed')
-    return result.stdout
-  }
-  const json = (path) => JSON.parse(command(['api', path]))
-  const metadata = json(`${api}/releases/tags/${release}`)
+  // Each read names the fields it uses: a page of whole runs alone can outgrow gh's output.
+  const json = (path, fields, description) => ghJson(gh, ['api', path, '--jq', fields], description)
+  const metadata = json(
+    `${api}/releases/tags/${release}`,
+    '{tag_name, draft, immutable, assets: [.assets[] | {name, size, digest}]}',
+    `could not read release ${release}`,
+  )
   if (metadata.draft || metadata.tag_name !== release) throw new Error('Release must be published')
   // Installers refuse a release whose assets can still change.
   if (metadata.immutable !== true) throw new Error('Release must be immutable')
   const commit = resolveReleaseTagCommit({ tag: release, repository, gh })
   // Filtered here, never by the run search: its status filter can omit a successful run.
-  const runs = json(`${api}/actions/runs?head_sha=${commit}&per_page=100`)
+  const runs = json(
+    `${api}/actions/runs?head_sha=${commit}&per_page=100`,
+    '{workflow_runs: [.workflow_runs[] | {id, path, head_sha, conclusion, html_url}]}',
+    `could not list the workflow runs of ${commit}`,
+  )
   const qualification = runs.workflow_runs.find((entry) => {
     if (
       entry.head_sha !== commit ||
@@ -53,7 +56,11 @@ export async function promote(release, { apply = false, gh = runGh } = {}) {
       !['.github/workflows/release.yml', '.github/workflows/cli-release.yml'].includes(entry.path)
     )
       return false
-    const jobs = json(`${api}/actions/runs/${entry.id}/jobs?per_page=100`).jobs
+    const jobs = json(
+      `${api}/actions/runs/${entry.id}/jobs?per_page=100`,
+      '{jobs: [.jobs[] | {name, conclusion, steps: [.steps[]? | {name, conclusion}]}]}',
+      `could not list the jobs of run ${entry.id}`,
+    ).jobs
     return (
       jobs.every((job) => ['success', 'skipped'].includes(job.conclusion) || isLatestLag(job)) &&
       jobs.some(
@@ -70,7 +77,11 @@ export async function promote(release, { apply = false, gh = runGh } = {}) {
   const previous = readChannelPointer({ repository, channel: 'latest', gh })?.pointer
   const directory = await mkdtemp(join(tmpdir(), 'astrale-promote-'))
   try {
-    command(['release', 'download', release, '--repo', repository, '--dir', directory])
+    ghOutput(
+      gh,
+      ['release', 'download', release, '--repo', repository, '--dir', directory],
+      `could not download ${release}`,
+    )
     const assets = await localAssets(directory)
     if (
       JSON.stringify(assets.map(({ name }) => name).sort()) !==

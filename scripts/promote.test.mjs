@@ -78,6 +78,7 @@ function fixture(
   const missing = () => ({ status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' })
   const gh = (args, input) => {
     if (args[0] === 'api') {
+      assert.ok(args.includes('--jq'), `gh api reads only what it uses: ${args.join(' ')}`)
       const path = args[1]
       if (path === '--method') {
         writes.push(args)
