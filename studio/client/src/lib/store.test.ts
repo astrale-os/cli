@@ -5,10 +5,8 @@ import { agentDraftOf, shownDomainId, uiProjectSnapshot, useUI } from './store'
 
 test('clearing the selection closes the detail it opened, and leaves an overlay panel alone', () => {
   useUI.getState().selectClass('class.Monitor', 'ops')
-  expect(useUI.getState().focusId).toBe('class.Monitor')
   useUI.getState().clearSelection()
   expect(useUI.getState().selectedClass).toBeUndefined()
-  expect(useUI.getState().focusId).toBeNull()
 
   useUI.getState().setPanelOverlay('domains')
   useUI.getState().clearSelection()
@@ -53,22 +51,22 @@ test('a tab of the Data level is asked in place, and kept in this browser', () =
   }
 })
 
-test('revealing a relationship asks the canvas for the LINE, and pins no focus on it', () => {
-  // focus fades what a NODE is not wired to: pinned on a relationship it would fade everything
+test('revealing a relationship asks the canvas for the LINE, a Class or Function for itself', () => {
   for (const ref of ['edge.SubscribedTo', 'edge.SubscribedTo.endpoint.customer']) {
     useUI.getState().revealAnchor(ref, 'crm')
     expect(useUI.getState()).toMatchObject({
       selectedClass: 'class.SubscribedTo',
-      focusId: null,
       revealTarget: 'edge.SubscribedTo',
       revealedRef: ref,
     })
   }
   useUI.getState().revealAnchor('class.Company', 'crm')
-  expect(useUI.getState()).toMatchObject({
-    focusId: 'class.Company',
-    revealTarget: 'class.Company',
-  })
+  expect(useUI.getState()).toMatchObject({ revealTarget: 'class.Company' })
+  useUI.getState().revealAnchor('function.notify', 'crm')
+  expect(useUI.getState()).toMatchObject({ revealTarget: 'function.notify' })
+  // a module selects, but the canvas has no one card to bring into view for it
+  useUI.getState().revealAnchor('module.billing', 'crm')
+  expect(useUI.getState()).toMatchObject({ selectedClass: 'module.billing', revealTarget: null })
 })
 
 test('what was typed before the chat list landed goes to the first chat, once', () => {
@@ -180,7 +178,6 @@ test('opening a Domain from the Project level keeps its selection, and drops ano
     readerDomainId: 'admin',
     selectedClass: undefined,
     selectionDomainId: undefined,
-    focusId: null,
     dataset: null,
   })
 })

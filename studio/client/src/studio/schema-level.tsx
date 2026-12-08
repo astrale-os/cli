@@ -141,7 +141,6 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const revealTarget = useUI((state) => state.revealTarget)
   const select = useUI((state) => state.selectClass)
   const clearSelection = useUI((state) => state.clearSelection)
-  const setFocus = useUI((state) => state.setFocus)
   const panelOverlay = useUI((state) => state.panelOverlay)
   const setPanelOverlay = useUI((state) => state.setPanelOverlay)
   const revealOnCanvas = useUI((state) => state.revealOnCanvas)
@@ -509,13 +508,12 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
-      setFocus(null)
       select(undefined)
       setPanelOverlay(null)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [select, setFocus, setPanelOverlay])
+  }, [select, setPanelOverlay])
 
   // Leaving Structure lets go of a selection only a Domain drawn whole declares: every other
   // lens reads the open Domain alone, which names nothing for it.
@@ -656,9 +654,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
         )}
 
         <div className="relative min-w-0 flex-1">
-          {!lens.project && !viewsPage ? (
-            <LensComing label={lens.label} question={lens.question} />
-          ) : !input || !bundle ? (
+          {!input || !bundle ? (
             errors.length > 0 ? null : (
               <CanvasStatus
                 title="Introspecting schema…"
@@ -771,19 +767,6 @@ function CanvasStatus({ title, detail }: { title: string; detail?: string }) {
     >
       <span>{title}</span>
       {detail && <span className="text-label">{detail}</span>}
-    </div>
-  )
-}
-
-/** A lens named in the switch whose projector is not written yet. */
-function LensComing({ label, question }: { label: string; question: string }) {
-  return (
-    <div
-      data-testid="lens-coming"
-      className="flex h-full flex-col items-center justify-center gap-1 bg-canvas px-6 text-center"
-    >
-      <p className="text-name font-medium">{label}</p>
-      <p className="text-body text-muted-foreground">{question} — this lens is coming.</p>
     </div>
   )
 }

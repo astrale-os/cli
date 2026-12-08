@@ -747,7 +747,7 @@ function bringIn(
   for (const { id, ref, member } of foreign) {
     if (member.type !== 'edge' || drawn.has(id)) continue
     const end = (endpoint: IrEndpoint | undefined): SceneEnd => {
-      const refs = endpointRefs(endpoint, ref.origin)
+      const refs = endpointRefs(endpoint)
       const shown = refs.filter((each) => drawn.has(classTarget(each, domain)))
       return {
         ...(endpoint?.name ? { role: endpoint.name } : {}),

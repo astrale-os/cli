@@ -5,8 +5,6 @@ type MemberKind = 'class' | 'edge' | 'policy' | 'function' | 'view'
 
 interface FolderModule {
   path: string
-  label: string
-  hue: number
   classes: string[]
   edges: string[]
 }
@@ -18,18 +16,16 @@ function moduleHue(index: number): number {
 }
 
 interface SchemaLocation {
-  sourcePath: string
   modulePath: string
 }
 
 interface RawMember extends SchemaLocation {
   name: string
   kind: MemberKind
-  icon?: string
 }
 
 function schemaLocation(file: string | undefined, schemaDir: string): SchemaLocation {
-  if (!file) return { sourcePath: 'root', modulePath: 'root' }
+  if (!file) return { modulePath: 'root' }
   const parts = file.split('/').filter(Boolean)
   const schemaParts = schemaDir.split('/').filter(Boolean)
   let start = -1
@@ -39,10 +35,8 @@ function schemaLocation(file: string | undefined, schemaDir: string): SchemaLoca
     }
   }
   const rest = start >= 0 ? parts.slice(start) : parts
-  if (rest.length === 0) return { sourcePath: 'root', modulePath: 'root' }
-  rest[rest.length - 1] = rest[rest.length - 1].replace(/\.tsx?$/u, '')
+  if (rest.length === 0) return { modulePath: 'root' }
   return {
-    sourcePath: rest.join('/'),
     modulePath:
       rest[0] === 'modules' && rest.length > 2
         ? rest.slice(0, 2).join('/')
@@ -67,7 +61,6 @@ function collectClasses(bundle: StudioSchemaBundle, schemaDir: string): RawMembe
       name,
       kind,
       ...locate(bundle, `${kind}.${name}`, schemaDir),
-      icon: value.icon,
     }
   })
 }
@@ -113,14 +106,10 @@ export function moduleLabel(modulePath: string, schemaDir: string): string {
 }
 
 export function folderModules(bundle: StudioSchemaBundle, schemaDir = 'schema'): FolderModule[] {
-  const members = collectClasses(bundle, schemaDir)
-  const hues = topHueMap(members)
   const modules = new Map<string, FolderModule>()
-  for (const value of members) {
+  for (const value of collectClasses(bundle, schemaDir)) {
     const selected = modules.get(value.modulePath) ?? {
       path: value.modulePath,
-      label: moduleLabel(value.modulePath, schemaDir),
-      hue: hues.get(value.modulePath) ?? 264,
       classes: [],
       edges: [],
     }

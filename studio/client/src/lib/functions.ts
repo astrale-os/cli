@@ -18,31 +18,14 @@ import { handlerLinkFor } from './callable'
 interface FunctionModel {
   name: string
   fn: IrFunction
-  /** Every Definition its input or output accepts, deduplicated, in declaration order. */
-  refs: IrClassRef[]
-  /** Those of `refs` declared by THIS domain — the ones the canvas can draw a line to. */
+  /**
+   * The Definitions its input or output accepts that THIS domain declares, deduplicated, in
+   * declaration order.
+   */
   boundClasses: string[]
-  /** Names no Class at all: it reads or writes nothing the schema points at. */
-  standalone: boolean
   /** The Action or Workflow the source overlay resolved for it. */
   link?: HandlerLink
-  /** A declared callable whose handler is still a stub. */
-  contractOnly: boolean
-  /** Where it is declared, for the comment anchor and the source jump. */
-  file?: string
-  /** The source comment when there is one, else the declared description. */
-  doc?: string
 }
-
-interface FunctionsModel {
-  all: FunctionModel[]
-  /** local class name → the Functions that name it */
-  byClass: Map<string, FunctionModel[]>
-  /** Functions bound to no local Class */
-  standalone: FunctionModel[]
-}
-
-const EMPTY: FunctionsModel = { all: [], byClass: new Map(), standalone: [] }
 
 /** Every Definition a callable names, in its input, then in its output. */
 function acceptedRefs(fn: IrFunction): IrClassRef[] {
@@ -50,41 +33,19 @@ function acceptedRefs(fn: IrFunction): IrClassRef[] {
   return [...new Map(refs.map((ref) => [classRefKey(ref), ref])).values()]
 }
 
-export function buildFunctionsModel(bundle?: StudioSchemaBundle): FunctionsModel {
+export function buildFunctionsModel(bundle?: StudioSchemaBundle): FunctionModel[] {
   const ir = bundle?.ir
-  if (!ir || !bundle) return EMPTY
+  if (!ir || !bundle) return []
 
-  const all: FunctionModel[] = Object.entries(ir.functions).map(([name, fn]) => {
-    const refs = acceptedRefs(fn)
+  return Object.entries(ir.functions).map(([name, fn]) => {
     const boundClasses = [
       ...new Set(
-        refs.filter((ref) => ref.origin === ir.domain && ir.classes[ref.name]).map((r) => r.name),
+        acceptedRefs(fn)
+          .filter((ref) => ref.origin === ir.domain && ir.classes[ref.name])
+          .map((r) => r.name),
       ),
     ]
     const link = handlerLinkFor(bundle.overlay.handlerLinks, ir.domain, name, 'function')
-    const span = bundle.overlay.sourceSpans[`function.${name}`]
-    const doc = span?.doc ?? fn.description
-    return {
-      name,
-      fn,
-      refs,
-      boundClasses,
-      standalone: boundClasses.length === 0,
-      ...(link ? { link } : {}),
-      contractOnly: link !== undefined && !link.implemented,
-      ...(span?.file ? { file: span.file } : {}),
-      ...(doc === undefined ? {} : { doc }),
-    }
+    return { name, fn, boundClasses, ...(link ? { link } : {}) }
   })
-
-  const byClass = new Map<string, FunctionModel[]>()
-  for (const model of all) {
-    for (const className of model.boundClasses) {
-      const models = byClass.get(className)
-      if (models) models.push(model)
-      else byClass.set(className, [model])
-    }
-  }
-
-  return { all, byClass, standalone: all.filter((model) => model.standalone) }
 }

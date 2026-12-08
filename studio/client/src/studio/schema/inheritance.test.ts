@@ -3,7 +3,6 @@ import { expect, test } from 'bun:test'
 import { bundle, classRef, importClass, nodeClass } from './__tests__/fixture'
 import {
   ancestryOfClass,
-  classTier,
   inheritedGroupsOfClass,
   kernelRolesOfClass,
   resolveClass,
@@ -46,14 +45,9 @@ test('resolves exact local, dependency, and Kernel base Classes', () => {
   )
 
   expect(resolveClass(fixture, external)?.properties.title).toEqual({ type: 'string' })
-  expect(classTier(fixture, external)).toBe('external')
-  expect(classTier(fixture, kernel)).toBe('kernel')
   const groups = inheritedGroupsOfClass(fixture, 'Document')
   expect(groups.flatMap((group) => group.methods)).toEqual([])
-  expect(groups.map((group) => [group.owner, group.tier])).toEqual([
-    ['Named', 'external'],
-    ['Identity', 'kernel'],
-  ])
+  expect(groups.map((group) => group.ref)).toEqual([external, kernel])
 })
 
 test('retains abstract obligations and excludes concrete parent Methods', () => {
@@ -69,8 +63,8 @@ test('retains abstract obligations and excludes concrete parent Methods', () => 
     }),
   })
   expect(inheritedGroupsOfClass(fixture, 'Document')[0]).toMatchObject({
-    owner: 'Base',
-    props: [['title', { type: 'string' }, true]],
+    ref: base,
+    props: [['title', { type: 'string' }]],
     methods: [{ name: 'rename' }],
   })
 })
@@ -89,7 +83,7 @@ test('preserves distinct contract origins through concrete intermediates and dia
   })
   expect(
     inheritedGroupsOfClass(fixture, 'Child')
-      .flatMap((group) => group.methods.map(({ name }) => `${group.owner}.${name}`))
+      .flatMap((group) => group.methods.map(({ name }) => `${group.ref.name}.${name}`))
       .sort(),
   ).toEqual(['Left.run', 'Right.run'])
 })
@@ -163,18 +157,11 @@ test('keeps the complete ancestry, including empty and universal Kernel bases', 
     }),
   }
 
-  expect(
-    inheritedGroupsOfClass(fixture, 'SalaryLine').map((group) => ({
-      owner: group.owner,
-      depth: group.depth,
-      tier: group.tier,
-      resolved: group.resolved,
-    })),
-  ).toEqual([
-    { owner: 'Line', depth: 1, tier: 'local', resolved: true },
-    { owner: 'Named', depth: 2, tier: 'kernel', resolved: true },
-    { owner: 'Timestamped', depth: 2, tier: 'kernel', resolved: true },
-    { owner: 'Node', depth: 3, tier: 'kernel', resolved: true },
+  expect(inheritedGroupsOfClass(fixture, 'SalaryLine').map((group) => group.ref)).toEqual([
+    line,
+    named,
+    timestamped,
+    node,
   ])
 })
 

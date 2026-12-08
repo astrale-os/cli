@@ -34,7 +34,7 @@ describe('the Index of a canvas of one Domain', () => {
       `area.${PEER}`,
       `area.${SHELL}`,
     ])
-    expect(rows[0]).toMatchObject({ type: 'area', home: true, origin: HOME })
+    expect(rows[0]).toMatchObject({ type: 'area', origin: HOME })
     // a Class reached is listed under its own Domain
     const listed = new Map(byArea(rows))
     expect(listed.get(`area.${SHELL}`)).toEqual([shellClass('Identity')])
@@ -49,8 +49,8 @@ describe('the Index of a canvas of several Domains', () => {
     // the Domains drawn whole, then the one they reach
     expect(areas.map((row) => row.id)).toEqual([`area.${HOME}`, `area.${PEER}`, `area.${SHELL}`])
     expect(areas.slice(0, 2)).toMatchObject([
-      { label: 'Home', version: '0.4.0', home: true, domainId: 'home-id', collapsed: false },
-      { label: 'peer-id', version: '1.0.0', home: false, domainId: 'peer-id', collapsed: false },
+      { label: 'Home', version: '0.4.0', domainId: 'home-id', collapsed: false },
+      { label: 'peer-id', version: '1.0.0', domainId: 'peer-id', collapsed: false },
     ])
     expect(rows[0]?.type).toBe('area')
   })

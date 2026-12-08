@@ -289,12 +289,8 @@ export const api = {
   ) => post<Comment>(`${d(id)}/comments`, { action: 'create', ...body }),
   replyComment: (id: string, commentId: string, entry: Omit<ThreadEntry, 'id'>) =>
     post<Comment>(`${d(id)}/comments`, { action: 'reply', id: commentId, entry }),
-  setCommentStatus: (
-    id: string,
-    commentId: string,
-    status: 'open' | 'closed',
-    closeNote?: string,
-  ) => post<Comment>(`${d(id)}/comments`, { action: 'status', id: commentId, status, closeNote }),
+  setCommentStatus: (id: string, commentId: string, status: 'open' | 'closed') =>
+    post<Comment>(`${d(id)}/comments`, { action: 'status', id: commentId, status }),
   deleteComment: (id: string, commentId: string) =>
     post<{ ok: true }>(`${d(id)}/comments`, { action: 'delete', id: commentId }),
 

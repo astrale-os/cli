@@ -2,18 +2,6 @@ import type { JsonSchema, TypeDescriptor } from '@shared/contracts/schema'
 
 import { isNodePathSchema } from '@shared/contracts/schema'
 import { isFileSchema } from '@shared/schema/file-value'
-import {
-  Braces,
-  Circle,
-  File,
-  Hash,
-  Link2,
-  List,
-  ListChecks,
-  type LucideIcon,
-  ToggleLeft,
-  Type,
-} from 'lucide-react'
 
 /** JSON Schema → render-friendly descriptor (never reads zod). */
 export function describe(s?: JsonSchema): TypeDescriptor {
@@ -41,55 +29,6 @@ export function describe(s?: JsonSchema): TypeDescriptor {
     return { kind: base, optional }
   }
   return { kind: 'unknown', optional }
-}
-
-/** A human-friendly name + icon for a property's type (hides zod/JSON-Schema jargon). */
-export function friendlyType(
-  schema?: JsonSchema,
-  optionalOverride?: boolean,
-): {
-  label: string
-  icon: LucideIcon
-  optional: boolean
-} {
-  const d = describe(schema)
-  const optional = optionalOverride ?? d.optional
-  // a file is one value, whatever shape the Kernel stores it in
-  if (isFileSchema(schema)) return { label: 'File', icon: File, optional }
-  switch (d.kind) {
-    case 'string':
-      return { label: 'Text', icon: Type, optional }
-    case 'number':
-    case 'integer':
-      return { label: 'Number', icon: Hash, optional }
-    case 'boolean':
-      return { label: 'Yes / no', icon: ToggleLeft, optional }
-    case 'enum': {
-      const vals = d.values.map(String)
-      const head = vals.slice(0, 3).join(', ')
-      return { label: `One of: ${head}${vals.length > 3 ? '…' : ''}`, icon: ListChecks, optional }
-    }
-    case 'array':
-      return { label: 'List', icon: List, optional }
-    case 'object':
-      return { label: 'Object', icon: Braces, optional }
-    case 'ref':
-      return { label: 'Reference', icon: Link2, optional }
-    default:
-      return { label: 'Value', icon: Circle, optional }
-  }
-}
-
-/** `friendlyType`, with a List naming what it holds: "List of Text" says more than "List". */
-export function friendlyFieldType(
-  schema?: JsonSchema,
-  optionalOverride?: boolean,
-): ReturnType<typeof friendlyType> {
-  const ft = friendlyType(schema, optionalOverride)
-  if (schema?.items && describe(schema).kind === 'array') {
-    return { ...ft, label: `List of ${friendlyType(schema.items).label}` }
-  }
-  return ft
 }
 
 /**

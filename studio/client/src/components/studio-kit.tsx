@@ -25,37 +25,15 @@ export function DescriptionText({ className, ...props }: React.ComponentPropsWit
 
 // ── IconTile: a rounded square holding an icon, tinted by schema role ──
 const TONES: Record<string, string> = {
-  primary: 'bg-primary/10 text-primary',
-  node: 'bg-schema-node/10 text-schema-node',
   edge: 'bg-schema-edge/12 text-schema-edge',
-  view: 'bg-schema-view/10 text-schema-view',
-  core: 'bg-schema-core/10 text-schema-core',
-  fn: 'bg-schema-function/10 text-schema-function',
-  muted: 'bg-muted text-muted-foreground',
 }
-const TILE_SIZES = {
-  sm: 'h-6 w-6 [&_svg]:h-3.5 [&_svg]:w-3.5',
-  md: 'h-8 w-8 [&_svg]:h-4 [&_svg]:w-4',
-  lg: 'h-9 w-9 [&_svg]:h-[18px] [&_svg]:w-[18px]',
-}
-export function IconTile({
-  children,
-  tone = 'muted',
-  size = 'md',
-  className,
-}: {
-  children: React.ReactNode
-  tone?: keyof typeof TONES | string
-  size?: keyof typeof TILE_SIZES
-  className?: string
-}) {
+export function IconTile({ children, tone }: { children: React.ReactNode; tone: string }) {
   return (
     <div
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-md',
         TONES[tone] ?? tone,
-        TILE_SIZES[size],
-        className,
+        'h-6 w-6 [&_svg]:h-3.5 [&_svg]:w-3.5',
       )}
     >
       {children}

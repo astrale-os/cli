@@ -2,6 +2,8 @@ import type { Catalogue, Terminology } from '@astrale-os/visual'
 
 import { describe, expect, test } from 'bun:test'
 
+import { nodePath } from '../schema/__tests__/fixture'
+import { typeWords } from './structure'
 import {
   extendersWords,
   indefiniteArticle,
@@ -11,6 +13,18 @@ import {
   termsOf,
   withArticle,
 } from './words'
+
+test('a plain value reads in words, never as its JSON Schema type', () => {
+  const plain = [{ type: 'number' }, { type: 'integer' }, { type: 'boolean' }, { type: 'array' }]
+  expect([...plain, nodePath(), {}].map(typeWords)).toEqual([
+    'Number',
+    'Number',
+    'Yes / no',
+    'List',
+    'Reference',
+    'Value',
+  ])
+})
 
 test('the Classes that extend another agree with their count', () => {
   expect(extendersWords(1)).toBe('the Class that extends it')

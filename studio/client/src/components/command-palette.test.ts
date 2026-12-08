@@ -4,7 +4,8 @@ import type { StudioSchemaBundle } from '@shared/contracts/schema'
 import { publishedDomainId } from '@shared/contracts/versions'
 import { expect, test } from 'bun:test'
 
-import { PaletteSearchIndexCache, paletteDomains } from './command-palette'
+import { useUI } from '../lib/store'
+import { focusOnCanvas, PaletteSearchIndexCache, paletteDomains } from './command-palette'
 
 test('schema search reuses its index until a Domain render fingerprint changes', () => {
   const cache = new PaletteSearchIndexCache()
@@ -26,4 +27,13 @@ test('the Publication in view is searched first, named with its version', () => 
   ])
   expect(paletteDomains(workspace, 'alpha')).toEqual([{ id: 'alpha', label: 'Alpha' }])
   expect(paletteDomains(workspace, undefined)).toEqual([{ id: 'alpha', label: 'Alpha' }])
+})
+
+test('a Class opened from the palette is selected, and brought into view', () => {
+  focusOnCanvas('class.Company', 'crm')
+  expect(useUI.getState()).toMatchObject({
+    selectedClass: 'class.Company',
+    selectionDomainId: 'crm',
+    revealTarget: 'class.Company',
+  })
 })

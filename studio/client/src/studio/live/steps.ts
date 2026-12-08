@@ -18,11 +18,7 @@ export function stepsAround(bundle: StudioSchemaBundle, classKey: string): LiveS
   for (const member of Object.values(bundle.ir?.classes ?? {})) {
     if (member.type !== 'edge') continue
     member.endpoints?.slice(0, 2).forEach((end, index) => {
-      const declared = (end.refs ?? []).filter((one): one is IrClassRef => one.kind === 'class')
-      const accepted =
-        declared.length > 0
-          ? declared
-          : end.types.map((name) => ({ origin: member.origin, kind: 'class' as const, name }))
+      const accepted = end.refs.filter((one): one is IrClassRef => one.kind === 'class')
       if (accepted.some((one) => isA(bundle, ref, one)))
         steps.push({
           via: `${member.origin}:class.${member.name}`,

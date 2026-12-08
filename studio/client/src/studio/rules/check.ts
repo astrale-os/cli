@@ -10,7 +10,6 @@ import type {
   Rule,
   Situation,
   Trace,
-  VerdictTone,
 } from '@astrale-os/visual'
 
 import {
@@ -24,14 +23,13 @@ import {
   textOf,
   undecidableWords,
   verdictWords,
-  whyWords,
 } from '@astrale-os/visual'
 
 import type { PolicyRule, RuleSite, Unread } from './model'
 
 /**
  * A rule decided on data, as `@astrale-os/visual` decides it: the verdict and its words, the case
- * it explains and why, the Nodes and Edges that explanation stands on, and the first condition
+ * it explains, the Nodes and Edges that explanation stands on, and the first condition
  * that fails in it. `checkRule` explains the case the reader picks; `checkCase` the one asked.
  * Nothing here decides or words anything itself.
  */
@@ -41,13 +39,10 @@ export interface RuleVerdict {
   readonly result: Check
   /** The caller and target it was decided for: those asked, else the first the data offers (`situationFor`). */
   readonly situation: Situation
-  readonly tone: VerdictTone
   /** The verdict in one sentence (`verdictWords`), or why the data cannot decide it (`undecidableWords`). */
   readonly words: string
   /** The case explained: the one asked (`checkCase`), else the first that fails, else the first (`caseOf`). */
   readonly fact?: FactId
-  /** Why the rule decides the explained case as it does (`whyWords`); none when the data cannot decide it. */
-  readonly why?: string
   /**
    * The facts the explanation stands on: each fact its entities are bound to (none a quantifier only
    * tried), the caller, the target and the case, and each Edge that makes one of its links hold
@@ -150,11 +145,10 @@ function verdictOf(
       status: 'checked',
       result,
       situation,
-      tone: 'neutral',
       words: undecidableWords(result),
       proof: { nodes: [], edges: [] },
     }
-  const [tone, words] = verdictWords(rule, data, situation, result) ?? ['neutral', '']
+  const words = verdictWords(rule, data, situation, result)?.[1] ?? ''
   const explained = explainCase(rule, data, situation, fact)
   const trace = isTrace(explained) ? explained : undefined
   const holds =
@@ -169,10 +163,8 @@ function verdictOf(
     status: 'checked',
     result,
     situation,
-    tone,
     words,
     ...(fact === undefined ? {} : { fact }),
-    why: whyWords(rule, data, situation, result, fact),
     proof: proofOf(rule, data, situation, fact, trace),
     ...(failing === undefined ? {} : { failing }),
   }

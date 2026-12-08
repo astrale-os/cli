@@ -154,7 +154,6 @@ function Entries({ domainId, comment }: { domainId: string; comment: Comment }) 
           entry.type === 'choice' &&
           !!entry.options &&
           entry.role === 'author' &&
-          comment.status === 'open' &&
           index === comment.thread.length - 1
         const name = speaker(entry.role)
         return (
@@ -202,7 +201,6 @@ export function ThreadView({ domainId, comment }: { domainId: string; comment: C
   const { reply, setStatus, remove } = useCommentMutations(domainId)
   const [text, setText, clearText] = useDraft(replyDraftKey(domainId, comment.id))
   const [replying, setReplying] = useState(() => !!text)
-  const closed = comment.status === 'closed'
 
   const send = () => {
     const value = text.trim()
@@ -220,11 +218,9 @@ export function ThreadView({ domainId, comment }: { domainId: string; comment: C
 
   return (
     <div className="group/thread space-y-2">
-      <div className={cn(closed && 'opacity-70')}>
-        <Entries domainId={domainId} comment={comment} />
-      </div>
+      <Entries domainId={domainId} comment={comment} />
 
-      {replying && !closed ? (
+      {replying ? (
         <div className="flex gap-2">
           <Avatar role="user" name="You" />
           <div className="min-w-0 flex-1 space-y-1.5">
@@ -258,33 +254,21 @@ export function ThreadView({ domainId, comment }: { domainId: string; comment: C
         </div>
       ) : (
         <div className="flex items-center gap-1 pl-7">
-          {closed ? (
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() => setStatus.mutate({ commentId: comment.id, status: 'open' })}
-            >
-              Reopen
-            </Button>
-          ) : (
-            <>
-              <Button size="xs" variant="secondary" onClick={() => setReplying(true)}>
-                Reply
-              </Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() =>
-                  setStatus.mutate(
-                    { commentId: comment.id, status: 'closed' },
-                    { onSuccess: () => toast.success('Resolved') },
-                  )
-                }
-              >
-                <Check className="h-3.5 w-3.5" /> Resolve
-              </Button>
-            </>
-          )}
+          <Button size="xs" variant="secondary" onClick={() => setReplying(true)}>
+            Reply
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() =>
+              setStatus.mutate(
+                { commentId: comment.id, status: 'closed' },
+                { onSuccess: () => toast.success('Resolved') },
+              )
+            }
+          >
+            <Check className="h-3.5 w-3.5" /> Resolve
+          </Button>
           <button
             type="button"
             title="Delete this thread"

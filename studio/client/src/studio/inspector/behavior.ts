@@ -40,6 +40,7 @@ import type { Lifetime } from '../lenses/lifetimes'
 import { edgeEndsOf, edgeVerb } from '../lenses/behavior'
 import { type Consequence, consequencesOf, type DeletionOutcome } from '../lenses/deletion'
 import { nameWords } from '../lenses/pages'
+import { endpointRefs } from '../lenses/structure'
 import { domainName } from '../project/words'
 import {
   callableKeyOf,
@@ -63,7 +64,6 @@ import {
 import { triggerTargetOf, triggerWords } from '../schema/triggers'
 import { authoritiesOf } from './authority'
 import {
-  acceptsOf,
   type ClassLink,
   classLink,
   type Phrase,
@@ -1362,7 +1362,7 @@ function effectLine(
   const relationship = edge ? classLink(bundle, ref) : undefined
   /** An Edge's end: its Class when it accepts one, else its role (`a requester`). */
   const endOf = (endpoint: IrEndpoint): Phrase[] => {
-    const accepted = acceptsOf(bundle, endpoint)
+    const accepted = endpointRefs(endpoint)
     if (accepted.length === 1) return some(bundle, terms, accepted[0]!)
     const role = endpoint.name.replaceAll('_', ' ')
     return [`${articleOf(role, undefined).toLowerCase()} ${role}`]
@@ -1399,7 +1399,7 @@ function effectLine(
   const verb = changeOf(effect.kind, edge)
   // a self relationship: both ends accept the one same Class, and only their roles tell them apart
   const endpoints = edge ? cls.endpoints!.slice(0, 2) : []
-  const ends = endpoints.map((end) => acceptsOf(bundle, end))
+  const ends = endpoints.map((end) => endpointRefs(end))
   const self =
     ends.length === 2 &&
     ends.every((accepted) => accepted.length === 1) &&

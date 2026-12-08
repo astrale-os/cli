@@ -7,16 +7,7 @@ import type {
   Rule,
 } from '@astrale-os/visual'
 
-import {
-  canonical,
-  classesOf,
-  idle,
-  notationOf,
-  parseNotation,
-  readsCaller,
-  renderPlain,
-  textOf,
-} from '@astrale-os/visual'
+import { canonical, classesOf, parseNotation, renderPlain, textOf } from '@astrale-os/visual'
 
 import { withArticle } from '../inspector/words'
 import {
@@ -562,22 +553,16 @@ export type RuleName =
       readonly classes: readonly { readonly key: Key; readonly target: string }[]
     }
 
-/** What a reading shows of a rule: its sentence, its notation, what it walks, whether it reads its caller. */
+/** What a reading shows of a rule: its sentence, what it names, whom “you” stands for. */
 interface RuleView {
   readonly sentence: string
-  readonly notation: string
-  /** The selection ids of the Classes and relationships it walks: its entities' Classes, then the relations it follows. */
-  readonly walks: readonly string[]
   /** What it names, in the order it names them: its Classes (descendants folded), relationships, Core Nodes. */
   readonly names: readonly RuleName[]
-  readonly readsCaller: boolean
   /**
    * The note the reader ends its words with, whom “you” stands for where that departs from the
    * convention: a list of readings states each different note once, not under each reading.
    */
   readonly you?: string
-  /** It changes nothing: a right or a ban for no one or nothing, a guard that never fails, a constraint that always holds. */
-  readonly idle: boolean
 }
 
 const views = new WeakMap<Rule, RuleView>()
@@ -598,18 +583,12 @@ function noteIn(text: ReturnType<typeof textOf>): string | undefined {
 export function ruleView(rule: Rule): RuleView {
   let view = views.get(rule)
   if (view === undefined) {
-    const origin = rule.catalogue.origin
-    const keys = [...classesOf(rule), ...relationsIn(rule.meaning)]
     const text = textOf(rule, 'en')
     const you = noteIn(text)
     view = {
       sentence: renderPlain(text),
-      notation: renderPlain(notationOf(rule)),
-      walks: [...new Set(keys.map((key) => selectionIdOf(key, origin)))],
       names: namesOf(rule),
-      readsCaller: readsCaller(rule),
       ...(you === undefined ? {} : { you }),
-      idle: idle(rule.meaning.frame),
     }
     views.set(rule, view)
   }
@@ -713,20 +692,4 @@ function namesOf(rule: Rule): RuleName[] {
     })),
     ...nodes.values(),
   ]
-}
-
-/** Every relation a Meaning follows: the Edge Classes of its `related` nodes and of its path steps. */
-function relationsIn(meaning: Meaning): Key[] {
-  const out: Key[] = []
-  const walk = (value: unknown) => {
-    if (Array.isArray(value)) for (const each of value) walk(each)
-    else if (value !== null && typeof value === 'object') {
-      const node = value as { kind?: unknown; relation?: unknown }
-      if ((node.kind === 'related' || node.kind === 'step') && typeof node.relation === 'string')
-        out.push(node.relation)
-      for (const each of Object.values(value)) walk(each)
-    }
-  }
-  walk(meaning.frame)
-  return out
 }

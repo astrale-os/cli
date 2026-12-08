@@ -381,7 +381,7 @@ export function edgeEndsOf(
       : []
   const carried = new Set<DefinitionEffect>()
   return (member.endpoints ?? []).flatMap((endpoint): EdgeEnd[] => {
-    const accepts = endpointRefs(endpoint, member.origin)
+    const accepts = endpointRefs(endpoint)
     if (accepts.length === 0) return []
     const carrier = writes.find(
       (write) =>

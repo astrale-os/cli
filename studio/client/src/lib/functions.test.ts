@@ -14,7 +14,7 @@ function model(input: Record<string, JsonSchema>, output: JsonSchema = { type: '
     input: { type: 'object', properties: input },
     output: { mode: 'value', schema: output },
   }
-  const value = bundle({ Issue: nodeClass('Issue') })
+  const value = bundle({ Issue: nodeClass('Issue'), Project: nodeClass('Project') })
   value.ir!.functions = { triage }
   value.overlay.handlerLinks = [
     {
@@ -26,41 +26,26 @@ function model(input: Record<string, JsonSchema>, output: JsonSchema = { type: '
       implemented: true,
     },
   ]
-  value.overlay.sourceSpans['function.triage'] = {
-    file: 'schema/functions/triage.ts',
-    startLine: 1,
-    endLine: 4,
-    doc: 'Route a new issue.',
-  }
   return buildFunctionsModel(value)
 }
 
 test('a function is bound to the local classes its node paths accept, input or output', () => {
   const bound = model({ ids: { type: 'array', items: nodePath(ISSUE) } }, nodePath(ISSUE))
-  expect(bound.all[0]).toMatchObject({
-    boundClasses: ['Issue'],
-    standalone: false,
-    file: 'schema/functions/triage.ts',
-    doc: 'Route a new issue.',
-    contractOnly: false,
-  })
   // one Class named twice is still one binding
-  expect(bound.all[0]?.refs).toHaveLength(1)
-  expect(bound.byClass.get('Issue')?.map((entry) => entry.name)).toEqual(['triage'])
+  expect(bound[0]).toMatchObject({ boundClasses: ['Issue'], link: { kind: 'workflow' } })
 })
 
 test('an output binds the classes it is or lists, and those its fields are or list', () => {
   const PROJECT = classRef('local.example.dev', 'Project')
   const lists = model({}, { type: 'array', items: nodePath(ISSUE) })
-  expect(lists.all[0]?.refs).toEqual([ISSUE])
+  expect(lists[0]?.boundClasses).toEqual(['Issue'])
   const fields = model({}, { type: 'object', properties: { project: nodePath(PROJECT) } })
-  expect(fields.all[0]?.refs).toEqual([PROJECT])
+  expect(fields[0]?.boundClasses).toEqual(['Project'])
 })
 
-test('a class from another domain is remembered, but leaves the function standalone', () => {
+test('a class from another domain binds the function to nothing', () => {
   const foreign = model({ payment: nodePath(classRef('payments.test', 'Payment')) })
-  expect(foreign.all[0]?.refs.map((ref) => ref.origin)).toEqual(['payments.test'])
-  expect(foreign.standalone.map((entry) => entry.name)).toEqual(['triage'])
-  expect(model({ query: { type: 'string' } }).byClass.size).toBe(0)
-  expect(buildFunctionsModel(undefined).all).toEqual([])
+  expect(foreign[0]?.boundClasses).toEqual([])
+  expect(model({ query: { type: 'string' } })[0]?.boundClasses).toEqual([])
+  expect(buildFunctionsModel(undefined)).toEqual([])
 })

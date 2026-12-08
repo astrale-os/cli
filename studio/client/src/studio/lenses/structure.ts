@@ -110,10 +110,8 @@ function countLabel(cardinality: IrEndpoint['cardinality']): string | undefined 
 }
 
 /** The Classes an end accepts, as exact references. */
-export function endpointRefs(endpoint: IrEndpoint | undefined, domain: string): IrClassRef[] {
-  if (!endpoint) return []
-  if (endpoint.refs !== undefined) return endpoint.refs.filter(isIrClassRef)
-  return endpoint.types.map((name) => ({ origin: domain, kind: 'class' as const, name }))
+export function endpointRefs(endpoint: IrEndpoint | undefined): IrClassRef[] {
+  return endpoint?.refs.filter(isIrClassRef) ?? []
 }
 
 /** A Class and every Class it extends, however far up, by reference key. */
@@ -327,7 +325,7 @@ function projectPart(
   }
   const end = (endpoint: IrEndpoint | undefined, lifetime: Lifetime | undefined): SceneEnd => {
     const nodes: string[] = []
-    for (const ref of endpointRefs(endpoint, domain)) {
+    for (const ref of endpointRefs(endpoint)) {
       const node = nodeFor(ref)
       if (node && !nodes.includes(node)) nodes.push(node)
     }
@@ -345,8 +343,7 @@ function projectPart(
     const [source, target] = member.endpoints ?? []
     const ends = lifetimes?.get(classRefKey(own(name)))?.ends
     const marks = [
-      ...(member.constraints?.noSelf &&
-      endsMeet(bundle, endpointRefs(source, domain), endpointRefs(target, domain))
+      ...(member.constraints?.noSelf && endsMeet(bundle, endpointRefs(source), endpointRefs(target))
         ? ['no self']
         : []),
       ...(member.constraints?.acyclic ? ['acyclic'] : []),

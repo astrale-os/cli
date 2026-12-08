@@ -372,11 +372,6 @@ export interface SceneNode {
    * Project's Domains), the mark would say nothing.
    */
   unmarked?: true
-  /**
-   * What the node says of itself, in its author's words: read under its header and badges from
-   * the middle zoom on, wrapped on a few lines and never cut in a word's middle.
-   */
-  note?: string
   /** Read when near: the node's members. */
   rows?: SceneRow[]
   /**
@@ -467,8 +462,6 @@ export interface SceneRow {
   hint?: string
   /** Read after the label, e.g. the value a Node's Property holds. */
   detail?: string
-  /** Short flags, e.g. `unsafe`. */
-  marks?: string[]
   signs?: SceneSign[]
   /** The member is data, not structure (`SceneNode.datum`): its row is a solid pill of its hue. */
   datum?: true

@@ -25,8 +25,6 @@ test('groups Node and Edge Classes by authored schema folder', () => {
     { path: 'space', classes: ['Space'], edges: ['owns'] },
   ])
   expect(moduleOfClass(fixture, 'Space')).toBe('space')
-  // a folder at the schema's root is named as one under `modules/` is: a heading, not a path
-  expect(folderModules(fixture).map(({ label }) => label)).toEqual(['Identity', 'Space'])
 })
 
 test('shows the title-cased module name for the conventional module layout', () => {
@@ -40,9 +38,11 @@ test('shows the title-cased module name for the conventional module layout', () 
   }))
     conventional.overlay.sourceSpans[ref] = { file, startLine: 1, endLine: 4 }
 
-  expect(folderModules(conventional).map(({ path, label }) => ({ path, label }))).toEqual([
-    { path: 'modules/bill', label: 'Bill' },
-    { path: 'modules/payment-schedule', label: 'Payment Schedule' },
+  expect(
+    folderModules(conventional).map(({ path }) => [path, moduleLabel(path, 'schema')]),
+  ).toEqual([
+    ['modules/bill', 'Bill'],
+    ['modules/payment-schedule', 'Payment Schedule'],
   ])
 })
 

@@ -289,7 +289,7 @@ function buildDomainIndex(domain: PaletteDomain, bundle?: StudioSchemaBundle): S
 
   // A standalone Function is a schema member like any other: findable by its own name,
   // not only through the domain's Functions overview.
-  const functions = buildFunctionsModel(bundle).all.map((fn) => {
+  const functions = buildFunctionsModel(bundle).map((fn) => {
     const worksOn = fn.boundClasses.join(' ')
     const kind = fn.link?.kind ?? 'contract'
     const runsAs = functionKindOf(fn.fn, fn.link)
@@ -333,6 +333,13 @@ function buildDomainIndex(domain: PaletteDomain, bundle?: StudioSchemaBundle): S
   return { classes, edges, functions, properties, modules }
 }
 
+/** A Class or Function opened from the palette: selected, and brought into view on the canvas. */
+export function focusOnCanvas(ref: string, domainId: string) {
+  const ui = useUI.getState()
+  ui.selectClass(ref, domainId)
+  ui.revealOnCanvas(ref)
+}
+
 export function CommandPalette() {
   const open = useUI((s) => s.paletteOpen)
   const setPaletteOpen = useUI((s) => s.setPaletteOpen)
@@ -341,8 +348,6 @@ export function CommandPalette() {
   const setDataTab = useUI((s) => s.setDataTab)
   const setTourOpen = useUI((s) => s.setTourOpen)
   const selectClass = useUI((s) => s.selectClass)
-  const focusClass = useUI((s) => s.focusClass)
-  const setFocus = useUI((s) => s.setFocus)
   const revealOnCanvas = useUI((s) => s.revealOnCanvas)
   const setPanelOverlay = useUI((s) => s.setPanelOverlay)
   const openDomain = useUI((s) => s.openDomain)
@@ -422,10 +427,6 @@ export function CommandPalette() {
     openDomain(domainId)
     then?.()
     close()
-  }
-  const focusOnCanvas = (ref: string, domainId: string) => {
-    focusClass(ref, domainId)
-    revealOnCanvas(ref)
   }
 
   return (
@@ -532,7 +533,6 @@ export function CommandPalette() {
                     // but it is a LINE: what the canvas brings into view is the pair of cards it
                     // runs between, which only the `edge.` ref asks for.
                     selectClass(`class.${e.name}`, e.domainId)
-                    setFocus(null)
                     revealOnCanvas(`edge.${e.name}`)
                   })
                 }
