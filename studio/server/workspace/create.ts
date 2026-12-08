@@ -16,10 +16,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { SCAFFOLDER } from '../../../src/lib/scaffolder'
 import { bootDomain } from '../domain/boot'
 import { runInstall } from '../domain/install'
 import { registerDomain } from '../domain/registry'
+import { studioHost } from '../host'
 import { findSchemaDefinition } from '../introspect/anatomy/schema-definition'
 import { getBundle } from '../introspect/cache'
 import { captureProcess } from '../process'
@@ -45,7 +45,7 @@ const SCAFFOLD_TIMEOUT_MS = 5 * 60_000
  * `BUN_BE_BUN` is set, and a plain Bun ignores it.
  */
 function scaffoldCommand(name: string, runtime = process.execPath): readonly string[] {
-  return [runtime, 'x', SCAFFOLDER, name, '--yes']
+  return [runtime, 'x', studioHost().scaffolder, name, '--yes']
 }
 
 /** One step of the flow, through the Studio's runner: its exit code and both streams. */

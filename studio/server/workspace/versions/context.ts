@@ -10,7 +10,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { DeploymentReader } from '../../../../src/admin/registry/deployment'
+import type { DeploymentReader } from '../../../host'
 import type { StudioSchemaBundle } from '../../../shared/contracts/schema'
 import type { DomainHandle } from '../../domain/registry'
 import type { DiskStore } from '../../reads/disk-store'

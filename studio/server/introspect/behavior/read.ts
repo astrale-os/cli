@@ -21,7 +21,7 @@ import { bundle, schema } from '@astrale-os/sdk/schema'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { DeploymentReader } from '../../../../src/admin/registry/deployment'
+import type { DeploymentReader } from '../../../host'
 import type { DomainEnvironment, SchemaIR, SchemaOverlay } from '../../../shared/contracts/schema'
 import type { FrontendDeclaration } from '../anatomy/views/routes'
 

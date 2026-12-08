@@ -15,6 +15,7 @@ import type {
   ClientSessionOptions,
   SessionAuth,
 } from '@astrale-os/sdk/client/session'
+import type { DomainRelease } from '@astrale-os/sdk/release'
 import type { JWK } from 'jose'
 
 /**
@@ -31,6 +32,10 @@ export interface StudioHost {
   readonly instances: HostInstances
   readonly sessions: HostSessions
   readonly registry: HostRegistry
+  readonly releases: HostReleases
+  readonly views: HostViews
+  /** The `create-astrale-domain` spec a new Domain is scaffolded with, as by `astrale setup`. */
+  readonly scaffolder: string
 }
 
 /** The CLI's local state, read again on each call: another terminal may have changed it. */
@@ -105,6 +110,71 @@ export interface HostAdminSession {
   }>
 }
 
+/** A published Domain's release, as Admin reads it when it publishes. */
+export interface HostReleases {
+  /**
+   * The release a Publication's deployment serves, admitted only when its digest is the one the
+   * Publication names.
+   */
+  published(
+    reader: DeploymentReader,
+    publication: { readonly url: string; readonly releaseDigest: string },
+  ): Promise<DomainRelease>
+  /** Whether a failure of `published` is the deployment not answering now: read again later. */
+  retryable(error: unknown): boolean
+}
+
+/** How what a published deployment serves is read. */
+export interface DeploymentReader {
+  /** one GET, as the global `fetch` answers it */
+  readonly fetch: (input: string, init: RequestInit) => Promise<Response>
+  /** the bound of each GET, its body included */
+  readonly timeoutMs: number
+}
+
+/** View sessions as `astrale view` opens them, in this process. */
+export interface HostViews {
+  /**
+   * Whether the caller owns `instance` in Admin, decided by Admin's own Policy on the Admin
+   * Instance serving it. A failure to decide rejects: it is never read as ownership.
+   */
+  ownership(instance: string, timeoutMs: number): Promise<HostOwnership>
+  /** Why a View does not open on an instance that is not the caller's, in the CLI's words. */
+  refusal(ownership: Exclude<HostOwnership, { readonly status: 'owned' }>): string
+  /** Resolve and start one View session, as `astrale view --json` does. */
+  open(input: HostViewOpen): Promise<HostViewSession>
+  /**
+   * Hand a session back on behalf of `page`, never close it: a page the operator opened on it in
+   * a tab of their own keeps it.
+   */
+  release(sessionId: string, page?: string): Promise<void>
+  /** The ViewPath of `origin`'s View `name`, by the Kernel's Path grammar; throws if invalid. */
+  path(origin: string, name: string): string
+}
+
+export interface HostViewOpen {
+  readonly viewPath: string
+  readonly instance: string
+  readonly timeoutMs: number
+  readonly allowIdentity?: readonly string[]
+  /**
+   * Open in owner mode, as the owner of this exact Admin Instance (`@<id>`) serving `instance`:
+   * the View is resolved as root and runs as root until the page picks another Identity.
+   */
+  readonly owner?: string
+  /** How long the session may go without a page before it ends. */
+  readonly idleMs?: number
+  /** The command a session's server runs as. */
+  readonly serveRuntime: { file: string; args: string[] }
+}
+
+export interface HostViewSession {
+  readonly id: string
+  /** the session's page, nonce-scoped */
+  readonly pageUrl: string
+  readonly view?: { readonly route?: { readonly href?: string } }
+}
+
 export interface HostDomain {
   readonly origin: string
   readonly name?: string
@@ -155,5 +225,9 @@ export interface HostAdminRecord {
 }
 
 export type HostOwnership =
-  | { readonly status: 'owned' | 'not-owner'; readonly instance: string }
-  | { readonly status: 'not-managed' | 'ambiguous' }
+  | { readonly status: 'owned'; readonly instance: string }
+  | { readonly status: 'not-owner'; readonly instance: string }
+  /** no Admin Instance the caller sees serves this Kernel: a local or foreign Kernel */
+  | { readonly status: 'not-managed' }
+  /** several Admin Instances the caller sees claim this Kernel; none is chosen */
+  | { readonly status: 'ambiguous' }

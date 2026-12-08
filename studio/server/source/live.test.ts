@@ -9,6 +9,7 @@ import type { IslandRequest } from '../workspace/versions/island'
 import type { BehaviorReads, LiveReads } from './live'
 
 import { KERNEL_ORIGIN } from '../../shared/contracts/project'
+import { installTestHost } from '../test-host'
 import { sealedRelease } from '../test-release'
 import {
   admittedBundle,
@@ -20,6 +21,8 @@ import {
 import { createLiveSource, NO_BEHAVIOR_READS } from './live'
 import { readRelease } from './release'
 
+// a deployment's release is read by the host's rule
+installTestHost()
 afterEach(disposeProjects)
 
 const ORIGIN = 'tasks.example'

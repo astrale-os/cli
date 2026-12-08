@@ -1,6 +1,7 @@
 /**
  * Studio View sessions: prepare a View on the instance shown to the user, launch it
- * through the CLI-owned `astrale view` session, and hand it back when its page closes.
+ * through the CLI-owned `astrale view` session (the host's `views`), and hand it back when its
+ * page closes.
  *
  * Studio opens Views only on an instance its user owns in Admin, and opens them as
  * that owner: the session resolves the View as the instance root and runs it as
@@ -10,15 +11,8 @@ import { randomBytes } from 'node:crypto'
 
 import type { ViewInfo, ViewRuntime, ViewSessionResult } from '../../shared/contracts/schema'
 
-import {
-  openStudioViewSession,
-  releaseStudioViewSession,
-  studioActiveInstanceName,
-  studioInstanceOwnership,
-} from '../../../src/commands/studio-views'
-import { notOwnerError } from '../../../src/lib/admin/ownership'
-import { viewPathOf } from '../../../src/lib/view/resolve'
 import { studioCliCommand } from '../cli'
+import { studioHost } from '../host'
 
 const PREPARATION_TTL_MS = 10 * 60_000
 const MAX_PREPARATIONS = 128
@@ -31,19 +25,6 @@ const MAX_PREPARATIONS = 128
  * has to survive an afternoon behind other windows.
  */
 const STUDIO_VIEW_IDLE_MS = 8 * 60 * 60_000
-
-/** The CLI owners a View session delegates to; tests stand in for Admin, the instance and the server. */
-export interface ViewSessionDependencies {
-  activeInstance: typeof studioActiveInstanceName
-  ownership: typeof studioInstanceOwnership
-  open: typeof openStudioViewSession
-}
-
-const defaults: ViewSessionDependencies = {
-  activeInstance: studioActiveInstanceName,
-  ownership: studioInstanceOwnership,
-  open: openStudioViewSession,
-}
 
 interface ViewPreparation {
   id: string
@@ -77,9 +58,8 @@ export async function getViewRuntime(
   root: string,
   origin: string,
   view: ViewInfo,
-  dependencies: Partial<ViewSessionDependencies> = {},
 ): Promise<ViewRuntime> {
-  const instance = await (dependencies.activeInstance ?? defaults.activeInstance)()
+  const instance = await studioHost().instances.active()
   const now = Date.now()
   prunePreparations(now)
   const id = randomBytes(12).toString('hex')
@@ -120,8 +100,8 @@ export async function launchViewSession(
   view: ViewInfo,
   request: { preparationId?: unknown; page?: unknown },
   timeoutMs: number,
-  dependencies: Partial<ViewSessionDependencies> = {},
 ): Promise<ViewSessionResult> {
+  const { instances, views } = studioHost()
   const preparationId =
     typeof request.preparationId === 'string' ? request.preparationId.trim() : ''
   const preparation = preparationId
@@ -136,7 +116,7 @@ export async function launchViewSession(
 
   const instance = preparation.instance
   if (!instance) return { status: 'unavailable', reason: 'No active Astrale instance.' }
-  if ((await (dependencies.activeInstance ?? defaults.activeInstance)()) !== instance) {
+  if ((await instances.active()) !== instance) {
     return {
       status: 'unavailable',
       reason: 'The active instance changed. Refresh the view and try again.',
@@ -149,12 +129,9 @@ export async function launchViewSession(
   // decides again on every root renewal, so this is the explanation, not the gate.
   let owner: string
   try {
-    const ownership = await (dependencies.ownership ?? defaults.ownership)(
-      instance,
-      sessionTimeoutMs,
-    )
+    const ownership = await views.ownership(instance, sessionTimeoutMs)
     if (ownership.status !== 'owned') {
-      return { status: 'unavailable', reason: notOwnerError(ownership).message }
+      return { status: 'unavailable', reason: views.refusal(ownership) }
     }
     owner = ownership.instance
   } catch (error) {
@@ -171,8 +148,8 @@ export async function launchViewSession(
     // Root, whatever identity this instance is bound to. The page lists the
     // instance's Identities, read as root, and switches between them; the root
     // and impersonation tokens behind that list never leave the session server.
-    const session = await (dependencies.open ?? defaults.open)({
-      viewPath: viewPathOf(origin, view.slug),
+    const session = await views.open({
+      viewPath: views.path(origin, view.slug),
       instance,
       owner,
       idleMs: STUDIO_VIEW_IDLE_MS,
@@ -209,7 +186,7 @@ export async function releaseViewSession(
   // CLI-owned session it reaches. Releasing without one still hands the session
   // back; only its own page stays attached until it goes quiet.
   opened.delete(sessionId)
-  await releaseStudioViewSession(sessionId, pageOf(page))
+  await studioHost().views.release(sessionId, pageOf(page))
   return { ok: true }
 }
 
@@ -222,7 +199,7 @@ export async function releaseViewSession(
 export async function releaseOpenedViews(): Promise<void> {
   const held = [...opened]
   opened.clear()
-  await Promise.allSettled(held.map(([id, page]) => releaseStudioViewSession(id, page)))
+  await Promise.allSettled(held.map(([id, page]) => studioHost().views.release(id, page)))
 }
 
 function studioViewServeRuntime(): { file: string; args: string[] } {
