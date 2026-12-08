@@ -26,7 +26,7 @@ import type {
 } from '../../shared/contracts/dependencies'
 
 import { canRead } from '../../shared/contracts/dependencies'
-import { asJsonRecord } from '../json'
+import { asJsonRecord } from '../../shared/json'
 
 export const LOCKFILE = 'pnpm-lock.yaml'
 /** The lockfile pnpm writes of what it installed, below the install root. */

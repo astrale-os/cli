@@ -11,7 +11,7 @@
  * than that API keeps its own answer.
  */
 
-import { asJsonRecord } from '../json'
+import { asJsonRecord } from '../../shared/json'
 
 /** A canonical V1 Schema, read field by field: its SDK admitted it. */
 interface FootprintSource {

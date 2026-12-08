@@ -13,7 +13,7 @@ import { extname } from 'node:path'
 
 import type { DocMeta } from '../../shared/contracts/project'
 
-import { asJsonRecord, refused, type Decoded } from '../json'
+import { asJsonRecord, refused, type Decoded } from '../../shared/json'
 import { changeStateFile, stateOf, UnreadableState, type StateFile } from './state-file'
 import { removeState, statePath, writeStateBuffer } from './store'
 

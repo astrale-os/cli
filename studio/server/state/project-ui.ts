@@ -11,7 +11,14 @@ import type {
 } from '../../shared/contracts/project'
 
 import { PROJECT_UI_LIMITS } from '../../shared/contracts/project'
-import { asBoolean, asFiniteNumber, asJsonRecord, asString, refused, type Decoded } from '../json'
+import {
+  asBoolean,
+  asFiniteNumber,
+  asJsonRecord,
+  asString,
+  refused,
+  type Decoded,
+} from '../../shared/json'
 import { changeStateFile, stateOf, type StateFile } from './state-file'
 const EDGE_STYLES = new Set<ProjectUiState['edgeStyle']>(['curved', 'orthogonal'])
 const PANEL_TABS = new Set<ProjectPanelUiState['tab']>(['agent', 'comments'])

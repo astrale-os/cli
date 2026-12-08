@@ -30,7 +30,7 @@ import type { VersionsContext } from './context'
 import type { RegistryReader } from './registry/reader'
 
 import { REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
-import { asBoolean, asJsonArray, asJsonRecord, asString, parseJson } from '../../json'
+import { asBoolean, asJsonArray, asJsonRecord, asString, parseJson } from '../../../shared/json'
 import { createShelf } from '../../reads/disk-store'
 import { remember } from '../../reads/limits'
 import { statusOfRefusal } from './failure'

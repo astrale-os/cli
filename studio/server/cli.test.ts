@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { asJsonRecord } from '../shared/json'
 import {
   runStudioCliJson,
   runStudioCliText,
@@ -10,7 +11,6 @@ import {
   studioCliCommand,
   studioCliExtraction,
 } from './cli'
-import { asJsonRecord } from './json'
 
 const priorDescriptor = process.env[STUDIO_CLI_DESCRIPTOR_ENV]
 const roots: string[] = []

@@ -1,8 +1,8 @@
 /** CLI-resolved Domain View preparation and Shell session routes. */
 import type { ViewInfo } from '../../shared/contracts/schema'
 
+import { asString } from '../../shared/json'
 import { getAnatomy, getBundle } from '../introspect/cache'
-import { asString } from '../json'
 import { studioSettings } from '../state/settings'
 import { getViewRuntime, launchViewSession, releaseViewSession } from '../views/session'
 import { badRequest, json, notFound, pathSegment, type DomainRouteContext } from './http'

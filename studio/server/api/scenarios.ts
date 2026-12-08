@@ -7,7 +7,7 @@
  * them again; a delete of one already gone changes nothing and is told to none.
  */
 import type { ScenarioStore } from '../../shared/contracts/scenarios'
-import type { JsonRecord } from '../json'
+import type { JsonRecord } from '../../shared/json'
 
 import {
   decodeScenario,

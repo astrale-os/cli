@@ -20,6 +20,7 @@ import type {
 } from '../../shared/contracts/schema'
 import type { DomainHandle } from '../domain/registry'
 
+import { asJsonArray, asJsonRecord, asString, asStringArray } from '../../shared/json'
 import { parseClassRefKey, parseSchemaRefKey, schemaRefKey } from '../../shared/schema/identity'
 import {
   dependencyState,
@@ -27,7 +28,6 @@ import {
   type ReadableDependencies,
 } from '../domain/dependencies'
 import { analyzeProjectConfig } from '../domain/registry'
-import { asJsonArray, asJsonRecord, asString, asStringArray } from '../json'
 import { dependencyFailure, studioFailure } from './read-failure'
 import { readIsland } from './runtime'
 

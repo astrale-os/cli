@@ -15,7 +15,7 @@
 import type { DomainShare, LayoutState, NodePosition } from '../../shared/contracts/project'
 
 import { DOMAIN_SHARES, LAYOUT_LIMITS } from '../../shared/contracts/project'
-import { asJsonRecord, refused, type Decoded } from '../json'
+import { asJsonRecord, refused, type Decoded } from '../../shared/json'
 import { changeStateFile, forgetStateFile, stateOf, type Shape, type StateFile } from './state-file'
 
 /** A layout refused: what it carries does not hold, or holds more than `LAYOUT_LIMITS`. */

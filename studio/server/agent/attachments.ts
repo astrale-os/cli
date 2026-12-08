@@ -20,7 +20,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_MESSAGE,
 } from '../../shared/attachments'
-import { asFiniteNumber, asJsonRecord, asString } from '../json'
+import { asFiniteNumber, asJsonRecord, asString } from '../../shared/json'
 import {
   readJson,
   removeState,

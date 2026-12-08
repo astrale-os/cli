@@ -14,10 +14,10 @@
  * derived (a bundle cache) are read with `readJson` in store.ts, where an unreadable file is the
  * same as none.
  */
-import type { StrictDecoder } from '../json'
+import type { StrictDecoder } from '../../shared/json'
 
 import { errorMessage } from '../../shared/error-message'
-import { asJsonRecord, parseJson } from '../json'
+import { asJsonRecord, parseJson } from '../../shared/json'
 import { readStateBytes, removeState, statePath, writeJson } from './store'
 
 /**

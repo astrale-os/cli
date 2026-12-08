@@ -15,7 +15,7 @@ import type { DependencyState } from '../../shared/contracts/dependencies'
 import type { ReadFailure } from '../../shared/contracts/schema'
 import type { BuildLog, IslandStage } from './island'
 
-import { asJsonArray, asJsonRecord, asString } from '../json'
+import { asJsonArray, asJsonRecord, asString } from '../../shared/json'
 
 /** An island's failure report, as it wrote it on stdout. */
 interface IslandFailure {

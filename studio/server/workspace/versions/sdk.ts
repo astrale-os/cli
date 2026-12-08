@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { asJsonRecord, asString, parseJson } from '../../json'
+import { asJsonRecord, asString, parseJson } from '../../../shared/json'
 
 function nearest(root: string, relativePath: string): string | null {
   let directory = root

@@ -1,7 +1,7 @@
 import type { InstanceDomain, InstanceDomains } from '../../shared/contracts/project'
 
+import { asJsonRecord, decodeEach } from '../../shared/json'
 import { runStudioCliJson } from '../cli'
-import { asJsonRecord, decodeEach } from '../json'
 import { operandProblem } from '../process'
 
 /** How long one listing of an instance's Domains may take. */

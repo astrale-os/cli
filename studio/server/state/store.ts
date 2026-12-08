@@ -18,7 +18,7 @@ import {
 import { join, relative, resolve, sep } from 'node:path'
 
 import { atomicWriteSync } from '../../../src/state/files'
-import { parseJson, type JsonDecoder } from '../json'
+import { parseJson, type JsonDecoder } from '../../shared/json'
 import { isMachineStateRoot } from './home'
 
 const DOT = '.domain-studio'

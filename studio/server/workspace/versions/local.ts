@@ -15,11 +15,11 @@ import type { VersionsContext } from './context'
 
 import { isSchemaRevision, triggerCountOf } from '../../../shared/contracts/schema'
 import { errorMessage } from '../../../shared/error-message'
+import { asJsonRecord, asString, parseJson } from '../../../shared/json'
 import { domainIconOf } from '../../../shared/schema/domain-icon'
 import { environmentSettings } from '../../domain/environment-settings'
 import { analyzeProjectConfig } from '../../domain/registry'
 import { unreadSchemaReason } from '../../introspect/bundle'
-import { asJsonRecord, asString, parseJson } from '../../json'
 import { commitOf, type GitTree } from '../git'
 
 /** What the sources are now: the version Publish would give them and their Schema revision. */

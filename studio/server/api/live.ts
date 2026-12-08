@@ -17,15 +17,15 @@ import type {
   LiveSource,
 } from '../../shared/contracts/live'
 import type { StudioSchemaBundle } from '../../shared/contracts/schema'
+import type { JsonRecord } from '../../shared/json'
 import type { FileBytes } from '../instances/live-session'
-import type { JsonRecord } from '../json'
 
 import { LIVE_METHODS } from '../../shared/contracts/live'
 import { liveSource } from '../../shared/contracts/source'
+import { asJsonArray, asJsonRecord, asString } from '../../shared/json'
 import { liveFile, liveQuery } from '../instances/live'
 import { isNodeId, liveReaderOf } from '../instances/name'
 import { getBundle } from '../introspect/cache'
-import { asJsonArray, asJsonRecord, asString } from '../json'
 import { sourceOf } from '../source'
 import { badRequest, type DomainRouteContext, json } from './http'
 

@@ -12,7 +12,13 @@ import type {
 
 import { AdminContract } from '../../../../../src/admin/contract'
 import { isSchemaRevision } from '../../../../shared/contracts/schema'
-import { asBoolean, asJsonArray, asJsonRecord, asString, type JsonRecord } from '../../../json'
+import {
+  asBoolean,
+  asJsonArray,
+  asJsonRecord,
+  asString,
+  type JsonRecord,
+} from '../../../../shared/json'
 
 /** `RegistryIndexV1`, whole or not at all. */
 export function decodeRegistryIndex(value: unknown): RegistryIndex | undefined {

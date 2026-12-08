@@ -4,7 +4,7 @@
  * never in a repository. The file is read whole or not at all (state-file.ts); one this Studio
  * cannot read keeps the Project up to date, and no save goes over it.
  */
-import { asJsonRecord, refused, type Decoded } from '../../json'
+import { asJsonRecord, refused, type Decoded } from '../../../shared/json'
 import { workspaceStateRoot } from '../../state/home'
 import { changeStateFile, readStateFile, type StateFile } from '../../state/state-file'
 

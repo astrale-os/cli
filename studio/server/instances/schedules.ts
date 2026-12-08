@@ -14,8 +14,8 @@ import {
   schedulesQuery,
 } from '../../../src/commands/studio-schedules'
 import { mapBounded } from '../../../src/lib/concurrency'
+import { asFiniteNumber, asJsonRecord, asString, decodeEach } from '../../shared/json'
 import { runStudioCliJson } from '../cli'
-import { asFiniteNumber, asJsonRecord, asString, decodeEach } from '../json'
 
 /**
  * The Schedules of one installed Domain (ADR-10), read through the CLI as the active identity: a

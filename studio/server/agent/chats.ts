@@ -48,7 +48,7 @@ import {
   type JsonRecord,
   refused,
   type StrictDecoder,
-} from '../json'
+} from '../../shared/json'
 import {
   changeStateFile,
   readStateFile,

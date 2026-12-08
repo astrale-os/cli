@@ -10,7 +10,7 @@ import type {
 } from '../../shared/contracts/schema'
 import type { IrClassRef, IrSchemaRef } from '../../shared/schema/identity'
 
-import { asJsonRecord, asStringArray } from '../json'
+import { asJsonRecord, asStringArray } from '../../shared/json'
 
 function recordOf(value: unknown, guard: (candidate: unknown) => boolean): boolean {
   const record = asJsonRecord(value)

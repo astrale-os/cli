@@ -15,8 +15,8 @@ import {
   type SourceFile,
 } from 'ts-morph'
 
+import { asJsonRecord } from '../../../../shared/json'
 import { isPackageImportSpecifier, resolvePackageImport } from '../../../domain/package-imports'
-import { asJsonRecord } from '../../../json'
 import { definitionKind, firstExisting, unwrapExpression } from '../../syntax'
 import { aliased, type FrontendBuild } from './entries'
 

@@ -10,7 +10,7 @@
 import type { AgentRun, AgentToolCall, AgentToolContent } from '../../../shared/contracts/agent'
 
 import { AGENT_TOOL_STATUSES } from '../../../shared/contracts/agent'
-import { asBoolean, asJsonRecord, asString, asStringArray, decodeEach } from '../../json'
+import { asBoolean, asJsonRecord, asString, asStringArray, decodeEach } from '../../../shared/json'
 import { readJson, removeState, writeJson } from '../../state/store'
 
 const DIR = 'tool-calls'

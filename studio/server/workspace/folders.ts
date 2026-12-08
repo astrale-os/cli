@@ -12,7 +12,7 @@ import { basename, dirname, join } from 'node:path'
 
 import type { FolderPick, ProjectFolder } from '../../shared/contracts/folder'
 
-import { asJsonArray, asJsonRecord, asString, parseJson } from '../json'
+import { asJsonArray, asJsonRecord, asString, parseJson } from '../../shared/json'
 import { captureProcess } from '../process'
 import { studioHome } from '../state/home'
 

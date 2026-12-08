@@ -30,7 +30,7 @@ import {
   parseJson,
   refused,
   type Decoded,
-} from '../json'
+} from '../../shared/json'
 import {
   changeStateFile,
   readStateFile,
