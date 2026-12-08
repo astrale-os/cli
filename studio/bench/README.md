@@ -34,8 +34,21 @@ clamped to the efficiency cores at background priority (`taskpolicy -c backgroun
 pin a core count). The browser is not constrained. Report a change with a normal and a
 constrained run.
 
+`--cli <astrale>` runs a built CLI instead of this checkout's `bin/astrale.ts`: a release
+binary, or `dist/astrale.js` from `pnpm build`. Users run a build, and a build starts each
+process from its whole program, including the islands that read each Domain. A source checkout loads
+its modules one by one instead, and checks its embedded assets in every process. Time a
+change to process starts or islands with the CLI as a release builds it:
+
+```sh
+bun scripts/build-embedded-assets.ts
+bun build --compile --define '__ASTRALE_BUNDLED__=true' bin/astrale.ts --outfile /tmp/astrale
+bun studio/bench/launch.ts /tmp/bench-24 --cold --cli /tmp/astrale
+```
+
 | Field | What it is |
 | --- | --- |
+| `cli` | `source`, or the built CLI's path |
 | `server.listeningMs` | the port answers |
 | `server.landedMs` | each Domain indexed, in order |
 | `server.readyMs` | every Domain indexed |
