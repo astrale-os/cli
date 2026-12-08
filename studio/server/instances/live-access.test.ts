@@ -62,12 +62,14 @@ test('seen: one Query of the Nodes asked, each once, and what of each is withhel
 })
 
 test('seen asks a bounded few, and nothing when given none', async () => {
-  const { graph, sent } = recording(() => ({ list: { items: [], complete: false } }))
+  const { graph, sent } = recording(() => ({ list: { items: [], complete: true } }))
   expect(await seenOf(graph, { ids: 'n1' }, signal)).toEqual({ nodes: {}, complete: true })
   expect(sent).toEqual([])
+  // those past the bound are not asked: the answer is not whole, so they are not called refused
   const ids = Array.from({ length: SEEN_LIMIT + 5 }, (_, index) => `n${index}`)
   expect((await seenOf(graph, { ids }, signal)).complete).toBe(false)
   expect(sent[0]!.document.list.nodes).toHaveLength(SEEN_LIMIT)
+  expect((await seenOf(graph, { ids: ids.slice(0, SEEN_LIMIT) }, signal)).complete).toBe(true)
 })
 
 test('reach: one Query counting along each step, up to a bound', async () => {
@@ -154,7 +156,15 @@ test('reach leaves out a relationship the instance does not declare, and is null
   const failing = recording(() => {
     throw new Error('unavailable')
   })
-  expect(reachOf(failing.graph, { id: 'n1', steps }, signal)).rejects.toThrow('unavailable')
+  await expect(reachOf(failing.graph, { id: 'n1', steps }, signal)).rejects.toThrow('unavailable')
+  // a refusal naming a step it was not asked is said at once, never asked again
+  const astray = recording(() => {
+    throw new Error(
+      'Unknown Class at /list/with/7/via/0 (QUERY_CLASS): Use a Class the schema declares.',
+    )
+  })
+  await expect(reachOf(astray.graph, { id: 'n1', steps }, signal)).rejects.toThrow('QUERY_CLASS')
+  expect(astray.sent).toHaveLength(1)
 })
 
 test('can: one batch of well-formed checks, decided as the reader, and nothing more', async () => {
@@ -195,10 +205,10 @@ test('can: one batch of well-formed checks, decided as the reader, and nothing m
     { object: 'n1' },
     'Staff',
   ])
-    expect(canOf(can, { checks: [malformed] }, signal)).rejects.toThrow(
+    await expect(canOf(can, { checks: [malformed] }, signal)).rejects.toThrow(
       'A Policy check names a Policy, and a Node or Definition to check it on.',
     )
-  expect(
+  await expect(
     canOf(
       can,
       { checks: Array.from({ length: CHECKS_LIMIT + 1 }, () => ({ policy, object: 'n1' })) },

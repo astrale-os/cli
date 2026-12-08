@@ -11,7 +11,8 @@
 import type { LiveReader, LiveSeen } from '@shared/contracts/live'
 
 import { IdentityAvatar } from '@astrale-os/ui/identity-finder'
-import { rootReader } from '@shared/contracts/live'
+import { CHECKS_LIMIT, rootReader } from '@shared/contracts/live'
+import { liveSource } from '@shared/contracts/source'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
@@ -29,7 +30,8 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useBundle, useLiveInstanceName } from '@/lib/hooks'
+import { bundleQueryOptions } from '@/lib/domain-queries'
+import { useLiveInstanceName } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
 import { DataMark, OUTCOME_MARKS } from '../data/marks'
@@ -56,6 +58,15 @@ import { ViewAs } from './view-as'
 const PAGE = 25
 /** How far a Class's Nodes are counted. */
 const UP_TO = 1_000
+
+/**
+ * The installed Schema of the open Domain, as the instance's root reads it: which Classes, Methods
+ * and relationships exist is the Domain's, not the identity's, and one that cannot read the Schema
+ * is still asked what it may do.
+ */
+function useInstalledSchema(domainId: string, instance: string) {
+  return useQuery(bundleQueryOptions(domainId, liveSource(instance)))
+}
 
 const MARKS: Record<LiveOutcome, Parameters<typeof DataMark>[0]['mark']> = {
   ...OUTCOME_MARKS,
@@ -102,7 +113,16 @@ export function LiveAccess({ domainId, origin }: { domainId: string; origin: str
         </div>
       </Centered>
     )
-  return <AccessAs domainId={domainId} origin={origin} instance={instance} viewer={viewer} />
+  // another Domain or instance is read afresh, from its first Class
+  return (
+    <AccessAs
+      key={`${instance}\u0000${domainId}`}
+      domainId={domainId}
+      origin={origin}
+      instance={instance}
+      viewer={viewer}
+    />
+  )
 }
 
 function Centered({ children }: { children: ReactNode }) {
@@ -373,7 +393,7 @@ function ClassRow({
   current: boolean
   onPick: () => void
 }) {
-  const bundle = useBundle(domainId).data
+  const bundle = useInstalledSchema(domainId, reader.instance).data
   const all = useCount(root, classKey)
   const seen = useCount(reader, classKey)
   const icon = classOf(bundle, classKey)?.icon
@@ -530,7 +550,8 @@ function NodePanel({
   root: LiveReader
   reader: LiveReader
 }) {
-  const bundle = useBundle(domainId).data
+  const schema = useInstalledSchema(domainId, reader.instance)
+  const bundle = schema.data
   const key = [reader.instance, reader.as ?? '', id]
   const detail = useQuery({
     queryKey: ['live', 'access', 'node', reader.instance, id],
@@ -575,10 +596,16 @@ function NodePanel({
     queryKey: ['live', 'access', 'can', ...key, checks],
     enabled: bundle !== undefined,
     staleTime: 60_000,
-    queryFn: ({ signal }) =>
-      checks.length === 0
-        ? Promise.resolve([] as readonly boolean[])
-        : liveSourcesOf(reader).graph.can({ checks, signal }),
+    queryFn: async ({ signal }) => {
+      // a batch the instance takes at most so many of: a large Class's Methods ask in several
+      const batches = []
+      for (let at = 0; at < checks.length; at += CHECKS_LIMIT)
+        batches.push(checks.slice(at, at + CHECKS_LIMIT))
+      const answers = await Promise.all(
+        batches.map((batch) => liveSourcesOf(reader).graph.can({ checks: batch, signal })),
+      )
+      return answers.flat()
+    },
   })
   const read = seen.data ? readVerdict(seen.data, id) : undefined
   const held = seen.data?.nodes[id]
@@ -624,7 +651,9 @@ function NodePanel({
       )}
 
       <Heading>Traverse</Heading>
-      {reach.isPending ? (
+      {schema.isError ? (
+        <Failed error={schema.error} />
+      ) : reach.isPending ? (
         <Rows count={2} />
       ) : reach.isError ? (
         <Failed error={reach.error} />
@@ -654,7 +683,11 @@ function NodePanel({
       )}
 
       <Heading>Call</Heading>
-      {plans.length === 0 ? (
+      {schema.isError ? (
+        <Failed error={schema.error} />
+      ) : schema.isPending ? (
+        <Rows count={2} />
+      ) : plans.length === 0 ? (
         <p className="px-3 text-label text-muted-foreground">No Methods</p>
       ) : decided.isPending ? (
         <Rows count={Math.min(plans.length, 3)} />

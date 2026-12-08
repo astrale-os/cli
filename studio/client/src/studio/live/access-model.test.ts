@@ -67,10 +67,17 @@ test('a Class’s share: all, some or none of its Nodes, and nothing to say of a
     basis: 'kernel',
     why: 'Reads 5 of 12',
   })
-  // past where counting stopped, both read as many: no more is known
+  // both counts stopped before the end: whether it reads them all is not known
   const many = { value: 1000, more: true }
-  expect(shareVerdict(many, many)?.outcome).toBe('allowed')
-  expect(shareVerdict(many, { value: 1000, more: false })?.why).toBe('Reads 1,000 of 1,000+')
+  expect(shareVerdict(many, many)).toEqual({
+    outcome: 'unknown',
+    basis: 'kernel',
+    why: 'Reads 1,000+ of 1,000+',
+  })
+  expect(shareVerdict(many, { value: 1000, more: false })).toMatchObject({
+    outcome: 'partly',
+    why: 'Reads 1,000 of 1,000+',
+  })
 })
 
 test('a Node read whole, in part, not at all, or not answered', () => {
@@ -117,6 +124,13 @@ test('reach, per relationship the root reaches by: an empty or undeclared one is
   expect(
     reachVerdicts([{ value: 3, more: false }], [{ value: 1, more: false }])[0]!.verdict.why,
   ).toBe('Reaches 1 of 3')
+  // both counts stopped before the end: not known
+  const many = { value: 1000, more: true }
+  expect(reachVerdicts([many], [many])[0]!.verdict).toEqual({
+    outcome: 'unknown',
+    basis: 'kernel',
+    why: 'Reaches 1,000+ of 1,000+',
+  })
 })
 
 test('what the Schema alone settles is read from it, not confirmed by the instance', () => {

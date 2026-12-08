@@ -41,13 +41,10 @@ interface SeenAnswer {
   }[]
 }
 
-/** The ids asked, each once, strings only, a bounded few. */
+/** The ids asked, each once, strings only. */
 const idsOf = (value: unknown): string[] =>
   Array.isArray(value)
-    ? [...new Set(value.filter((id): id is string => typeof id === 'string' && id !== ''))].slice(
-        0,
-        SEEN_LIMIT,
-      )
+    ? [...new Set(value.filter((id): id is string => typeof id === 'string' && id !== ''))]
     : []
 
 /** Which of the Nodes `ids` names the reader reads, and what of each is withheld from it. */
@@ -56,8 +53,10 @@ export async function seenOf(
   input: { readonly ids: unknown; readonly values?: unknown },
   signal: AbortSignal,
 ): Promise<LiveSeen> {
-  const ids = idsOf(input.ids)
-  if (ids.length === 0) return { nodes: {}, complete: true }
+  const named = idsOf(input.ids)
+  if (named.length === 0) return { nodes: {}, complete: true }
+  // a bounded few: those past it are not asked, so the answer is not whole
+  const ids = named.slice(0, SEEN_LIMIT)
   const document = {
     query: QUERY,
     list: { nodes: ids.map((id) => ({ id })), select: 'value' },
@@ -77,7 +76,7 @@ export async function seenOf(
       ...(input.values === true ? { values: fact?.values ?? {} } : {}),
     }
   }
-  return { nodes, complete: answer.list?.complete !== false }
+  return { nodes, complete: answer.list?.complete !== false && named.length === ids.length }
 }
 
 /** The steps asked, well formed, a bounded few. */
@@ -111,7 +110,8 @@ export async function reachOf(
 ): Promise<LiveReach> {
   // the index of each step still asked
   let asked = input.steps.map((_, index) => index)
-  for (;;) {
+  // each retry leaves one step out: at most one ask per step, and one without any
+  for (let tries = 0; tries <= input.steps.length; tries += 1) {
     const withs = asked.map((index) => ({
       name: `s${index}`,
       via: [input.steps[index]!.via],
@@ -138,8 +138,9 @@ export async function reachOf(
       const step = /\/with\/(\d+)\/.*QUERY_CLASS/.exec(
         error instanceof Error ? error.message : String(error),
       )
-      if (!step || signal.aborted) throw error
-      asked = asked.filter((_, at) => at !== Number(step[1]))
+      const at = step ? Number(step[1]) : -1
+      if (at < 0 || at >= asked.length || signal.aborted) throw error
+      asked = asked.filter((_, index) => index !== at)
       continue
     }
     const item = answer.list?.items?.[0]
@@ -151,6 +152,7 @@ export async function reachOf(
         : null
     })
   }
+  throw new Error('The instance refused every relationship asked of it.')
 }
 
 const isRef = (value: unknown): value is LiveRef => {

@@ -42,17 +42,31 @@ export interface LiveVerdict {
 export const countWords = ({ value, more }: LiveCount): string =>
   `${value.toLocaleString('en')}${more ? '+' : ''}`
 
+/**
+ * Of `all` there are, how many the identity gets to (`got`): all of them, some, none, or, both
+ * counts stopped before the end, not known.
+ */
+function shareOf(all: LiveCount, got: LiveCount, verb: 'Reads' | 'Reaches'): LiveVerdict {
+  if (got.value === 0)
+    return {
+      outcome: 'refused',
+      basis: 'kernel',
+      why: verb === 'Reads' ? 'Reads none of them' : `Reaches none of ${countWords(all)}`,
+    }
+  const words = `${verb} ${countWords(got)} of ${countWords(all)}`
+  if (all.more && got.more) return { outcome: 'unknown', basis: 'kernel', why: words }
+  if (!all.more && got.value >= all.value)
+    return {
+      outcome: 'allowed',
+      basis: 'kernel',
+      why: verb === 'Reads' ? 'Reads all of them' : `Reaches all ${countWords(all)}`,
+    }
+  return { outcome: 'partly', basis: 'kernel', why: words }
+}
+
 /** Of the Nodes of a Class, how many the identity reads beside how many there are. */
 export function shareVerdict(all: LiveCount, seen: LiveCount): LiveVerdict | undefined {
-  if (all.value === 0) return undefined
-  if (seen.value === 0) return { outcome: 'refused', basis: 'kernel', why: 'Reads none of them' }
-  if (seen.value >= all.value && seen.more === all.more)
-    return { outcome: 'allowed', basis: 'kernel', why: 'Reads all of them' }
-  return {
-    outcome: 'partly',
-    basis: 'kernel',
-    why: `Reads ${countWords(seen)} of ${countWords(all)}`,
-  }
+  return all.value === 0 ? undefined : shareOf(all, seen, 'Reads')
 }
 
 /** Whether the identity reads the Node `id`, and whole, as the instance answered it. */
@@ -88,21 +102,12 @@ export function reachVerdicts(all: LiveReach, seen: LiveReach): Reach[] {
   if (all === null) return []
   return all.flatMap((count, step): Reach[] => {
     if (count === null || count.value === 0) return []
+    // a Node the identity cannot read reaches nothing from it
     const reached = seen === null ? { value: 0, more: false } : seen[step]
     const verdict: LiveVerdict =
-      seen === null
-        ? { outcome: 'refused', basis: 'kernel', why: `Reaches none of ${countWords(count)}` }
-        : reached === null || reached === undefined
-          ? { outcome: 'unknown', basis: 'kernel', why: 'Not answered' }
-          : reached.value === 0
-            ? { outcome: 'refused', basis: 'kernel', why: `Reaches none of ${countWords(count)}` }
-            : reached.value >= count.value && reached.more === count.more
-              ? { outcome: 'allowed', basis: 'kernel', why: `Reaches all ${countWords(count)}` }
-              : {
-                  outcome: 'partly',
-                  basis: 'kernel',
-                  why: `Reaches ${countWords(reached)} of ${countWords(count)}`,
-                }
+      reached === null || reached === undefined
+        ? { outcome: 'unknown', basis: 'kernel', why: 'Not answered' }
+        : shareOf(count, reached, 'Reaches')
     return [{ step, all: count, verdict }]
   })
 }
