@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 
 // The Domain Studio SPA. Built into client/dist and served by the Bun server.
 // In dev, `vite` runs HMR and the Bun server proxies non-/api requests to it
-// (see DOMAIN_STUDIO_DEV in server/index.ts).
+// (see DOMAIN_STUDIO_DEV in server/launch/studio.ts).
 //
 // The studio server ALWAYS fronts Vite on a different port, whether that port was
 // picked by `astrale studio --dev` (which passes it as STUDIO_VITE_PORT) or left at

@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 
 import type { CommandDefinition } from '../program/index'
 
+import { STUDIO_CLI_DESCRIPTOR_ENV } from '../../studio/server/cli'
 import { putDownGroups } from '../../studio/server/groups'
 import { extractionDigest } from '../../studio/server/introspect/extraction-digest'
 import {
@@ -64,7 +65,6 @@ type StudioOpts = StudioLaunchOpts & {
 const STUDIO_PORT_BASE = 4319
 const VITE_PORT_BASE = 5273
 const PORT_SPAN = 20
-const STUDIO_CLI_DESCRIPTOR_ENV = 'DOMAIN_STUDIO_CLI_DESCRIPTOR'
 
 /**
  * Describe this exact CLI invocation for the Studio server. A source/published
@@ -498,7 +498,7 @@ async function launchStudio(
       await new Promise((r) => setTimeout(r, 500)) // let SIGTERM land before we exit
       throw new AstraleError(
         'STUDIO_START_FAILED',
-        'Vite dev server did not start — run `pnpm install` at the workspace root, or use --prod.',
+        'Vite dev server did not start — run `pnpm install` at the workspace root, or run without --dev.',
       )
     }
     serverChild = supervise(
@@ -809,13 +809,14 @@ Behavior:
   pointed at <path> (the current directory by default), so you can run it from
   any Project. It opens on the Project: its Domains on a map, what asks for
   action beside it. Without a path, in a folder that holds no Project, it opens
-  with none, and a Project is opened from the Studio. The production Studio and its Bun 1.4 runtime are embedded
-  in the standalone Astrale executable; no separate Bun or Node install is needed.
+  with none, and a Project is opened from the Studio. The production Studio and
+  its Bun 1.4 runtime are embedded in the standalone Astrale executable; no
+  separate Bun or Node install is needed.
 
   Port: binds the first free loopback port in 4319-4338, so a studio (or any
   other server) already answering on localhost simply pushes it to the next port
-  (4320, 4321, …). An
-  explicit --port is used as-is, or errors if busy (never silently relocated).
+  (4320, 4321, …). An explicit --port is used as-is, or errors if busy (never
+  silently relocated).
 
   By DEFAULT it serves the prebuilt client (fast, always works — this is what a
   standalone executable runs). --dev is the live-edit loop for hacking on the studio
@@ -833,7 +834,8 @@ Behavior:
   --install installs them without asking. --json and non-TTY runs never ask,
   and report each Domain's state under "dependencies".
 
-  Agent harness: choose Claude Code or Codex per domain in Studio Settings. Pass
+  Agent harness: choose Claude Code or Codex in Studio Settings, once for every
+  Project on this machine (agentModel in the Studio's settings.json). Pass
   --harness claude|codex to lock this process to one harness. Each harness uses
   its existing local authentication and keeps an independent resumable session.
 

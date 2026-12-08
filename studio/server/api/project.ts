@@ -56,7 +56,7 @@ export async function handleProjectRoute(
     // and awaiting a bundle per domain to read one string held the whole UI behind
     // an extraction of the entire workspace. A domain not indexed yet answers under
     // its directory name and is announced again, under its origin, the moment its
-    // bundle lands (see index.ts / watch.ts).
+    // bundle lands (see workspace/open.ts and workspace/watch.ts).
     const domains = allDomains().map((handle) => ({
       id: handle.id,
       origin: handle.origin || handle.id,

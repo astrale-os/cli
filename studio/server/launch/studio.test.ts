@@ -318,7 +318,7 @@ test('the launch reads its target, port, channel and parent from its arguments',
     open: false,
     embedded: false,
   })
-  expect(launchOptionsOf(['--workspace', '/w', '--open'], {})).toMatchObject({
+  expect(launchOptionsOf(['/w', '--open'], {})).toMatchObject({
     target: '/w',
     open: true,
     launch: null,
