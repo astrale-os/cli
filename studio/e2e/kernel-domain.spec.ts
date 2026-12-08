@@ -4,12 +4,14 @@ import { expect, indexRow, inspector, openSchema, sceneBox, sceneCanvas, test } 
  * The Kernel is no Domain of the Project: its Classes come onto a Schema's canvas where that
  * Schema builds on them, quiet, and read in the Inspector like any other — read-only, with what
  * they can do in Behavior. The fixture's Person extends the Kernel's Identity; no relationship's
- * end accepts Identity, and it is drawn all the same: a named parent always is.
+ * end accepts Identity, and it is drawn all the same: a named parent always is. Like every Class of
+ * another Domain, it stands in that Domain's own area, outside the open Domain's: named and marked
+ * as the Domain, the Kernel by the Kernel's mark, at every zoom.
  */
 
 const IDENTITY = 'class.kernel.astrale.ai:class.Identity'
 
-test('a Kernel Class the Schema builds on is drawn quiet, linked by "is a", and read in the Inspector', async ({
+test('a Kernel Class the Schema builds on is drawn quiet in the Kernel’s area, linked by "is a", and read in the Inspector', async ({
   page,
 }) => {
   await openSchema(page)
@@ -25,15 +27,25 @@ test('a Kernel Class the Schema builds on is drawn quiet, linked by "is a", and 
       `g.scene-link[data-link-mark="trunk:extends:class.Person|${IDENTITY}"]`,
     ),
   ).toHaveCount(1)
-  // laid out, not stacked on the Class that extends it
-  const [own, parent] = [
-    (await sceneBox(page, 'class.Person').boundingBox())!,
-    (await identity.boundingBox())!,
-  ]
-  expect([Math.round(own.x), Math.round(own.y)]).not.toEqual([
-    Math.round(parent.x),
-    Math.round(parent.y),
-  ])
+  // it stands in the Kernel's own area, named and marked, outside the open Domain's
+  const kernel = sceneCanvas(page).locator('.scene-area[data-area-id="area.kernel.astrale.ai"]')
+  await expect(kernel).toHaveAttribute('data-reached', 'true')
+  await expect(kernel.locator('.scene-area-label')).toHaveText('Kernel')
+  await expect(kernel.locator('[data-domain-icon="kernel"]')).toHaveCount(1)
+  const inside = async (area: string) => {
+    const [card, frame] = await Promise.all([
+      identity.boundingBox(),
+      sceneCanvas(page).locator(`.scene-area[data-area-id="${area}"]`).boundingBox(),
+    ])
+    return (
+      card!.x >= frame!.x &&
+      card!.y >= frame!.y &&
+      card!.x + card!.width <= frame!.x + frame!.width &&
+      card!.y + card!.height <= frame!.y + frame!.height
+    )
+  }
+  expect(await inside('area.kernel.astrale.ai')).toBe(true)
+  expect(await inside('area.crm.studio-demo.astrale.ai')).toBe(false)
   // the Index lists it under the Kernel, a Domain of its own
   await expect(indexRow(page, 'area.kernel.astrale.ai')).toBeVisible()
 
@@ -49,37 +61,7 @@ test('a Kernel Class the Schema builds on is drawn quiet, linked by "is a", and 
 
   await page.keyboard.press('1')
   await expect(identity).toBeVisible()
-})
 
-/*
- * Every Class of another Domain stands in that Domain's own area, outside the open Domain's:
- * named and marked as the Domain, the Kernel by the Kernel's mark, at every zoom.
- */
-test('a Class of another Domain stands in that Domain’s own area, named and marked', async ({
-  page,
-}) => {
-  await openSchema(page)
-  const identity = sceneBox(page, IDENTITY)
-  await expect(identity).toBeVisible()
-  const kernel = sceneCanvas(page).locator('.scene-area[data-area-id="area.kernel.astrale.ai"]')
-  await expect(kernel).toHaveAttribute('data-reached', 'true')
-  await expect(kernel.locator('.scene-area-label')).toHaveText('Kernel')
-  await expect(kernel.locator('[data-domain-icon="kernel"]')).toHaveCount(1)
-  // the card stands inside it, and outside the open Domain's area
-  const inside = async (area: string) => {
-    const [card, frame] = await Promise.all([
-      identity.boundingBox(),
-      sceneCanvas(page).locator(`.scene-area[data-area-id="${area}"]`).boundingBox(),
-    ])
-    return (
-      card!.x >= frame!.x &&
-      card!.y >= frame!.y &&
-      card!.x + card!.width <= frame!.x + frame!.width &&
-      card!.y + card!.height <= frame!.y + frame!.height
-    )
-  }
-  expect(await inside('area.kernel.astrale.ai')).toBe(true)
-  expect(await inside('area.crm.studio-demo.astrale.ai')).toBe(false)
   // from afar, the frame still names the Domain
   const zoomOut = sceneCanvas(page).locator('[data-canvas-chrome] button[aria-label="Zoom out"]')
   await expect(async () => {

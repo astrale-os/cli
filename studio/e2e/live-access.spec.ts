@@ -1,10 +1,7 @@
 import type { LiveCall } from '@shared/contracts/live'
 
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-
 import { liveOnFixture, type Seen } from './live-fixture'
-import { dataTabButton, expect, openSchema, type Page, test } from './test'
+import { dataTabButton, expect, openSchema, test } from './test'
 
 /**
  * Access in Live, against a fixture instance (`./live-fixture.ts`): it reads the instance as the
@@ -12,33 +9,17 @@ import { dataTabButton, expect, openSchema, type Page, test } from './test'
  * identity; a call is its Method's Policy, each check decided by the instance as that identity, and
  * what only the Schema says is marked so. How the server reads as an identity is
  * `server/instances/live.test.ts`'s.
- *
- * With `STUDIO_E2E_SHOTS` set to a folder, each state is saved there, in the light and the dark.
  */
-
-const SHOTS = process.env.STUDIO_E2E_SHOTS
-const THEMES = ['light', 'dark'] as const
-
-async function shot(page: Page, name: string): Promise<void> {
-  if (!SHOTS) return
-  mkdirSync(SHOTS, { recursive: true })
-  for (const theme of THEMES) {
-    await page.emulateMedia({ colorScheme: theme })
-    await page.waitForTimeout(150)
-    await page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
-}
 
 /** Who each read of `method` was made as, `root` for none. */
 const asOf = (seen: Seen, method: LiveCall['method']) =>
   seen.reads.filter((read) => read.call.method === method).map((read) => read.as ?? 'root')
 
-test('in Live, the Data level reads the instance: Query and Access, no Scenarios, no dataset', async ({
+test('in Live, Access reads the instance as an identity: it reads, traverses and calls as the instance answers it', async ({
   page,
   request,
 }) => {
-  await liveOnFixture(page, request, 'finder')
+  const seen = await liveOnFixture(page, request, 'finder')
   await openSchema(page)
   await expect(dataTabButton(page, 'query')).toBeEnabled()
   await expect(dataTabButton(page, 'scenarios')).toHaveCount(0)
@@ -49,21 +30,7 @@ test('in Live, the Data level reads the instance: Query and Access, no Scenarios
   await expect(page.getByTestId('dataset-label')).toHaveCount(0)
   await expect(page.getByTestId('datasets-page')).toHaveCount(0)
   await expect(page.getByText('No Dataset referenced')).toHaveCount(0)
-  await shot(page, 'live-access-nobody')
 
-  // in Build, the Data level is the datasets' again: Query reads only in Live
-  await page.getByTestId('live-button').click()
-  await expect(dataTabButton(page, 'scenarios')).toBeEnabled()
-  await expect(dataTabButton(page, 'query')).toBeDisabled()
-})
-
-test('as an identity, Access reads, traverses and calls as the instance answers it', async ({
-  page,
-  request,
-}) => {
-  const seen = await liveOnFixture(page, request, 'finder')
-  await openSchema(page)
-  await dataTabButton(page, 'access').click()
   await page.getByTestId('access-identity').click()
   await page.getByTestId('view-as-search').fill('Ada')
   await page.locator('[data-identity="ada"]').click()
@@ -98,7 +65,6 @@ test('as an identity, Access reads, traverses and calls as the instance answers 
   await expect(reach.nth(0)).toHaveAttribute('data-outcome', 'allowed')
   await expect(reach.nth(1)).toHaveAttribute('data-outcome', 'refused')
   await expect(node).toContainText('No Methods')
-  await shot(page, 'live-access-ticket')
 
   // an Invoice it cannot read: refused, and its Methods as their Policies decide
   await invoice.click()
@@ -116,7 +82,6 @@ test('as an identity, Access reads, traverses and calls as the instance answers 
     'data-outcome',
     'refused',
   )
-  await shot(page, 'live-access-invoice')
 
   // every read of Ada's verdicts was made as Ada; the root only lists and counts beside it
   expect(new Set(asOf(seen, 'seen'))).toEqual(new Set(['ada']))
@@ -131,4 +96,9 @@ test('as an identity, Access reads, traverses and calls as the instance answers 
       },
     ],
   })
+
+  // in Build, the Data level is the datasets' again: Query reads only in Live
+  await page.getByTestId('live-button').click()
+  await expect(dataTabButton(page, 'scenarios')).toBeEnabled()
+  await expect(dataTabButton(page, 'query')).toBeDisabled()
 })

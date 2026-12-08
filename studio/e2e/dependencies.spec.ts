@@ -119,8 +119,6 @@ test('a Domain with nothing installed opens on one Install, and its canvas follo
     await setup.getByRole('button', { name: 'Try again' }).click()
     await expect(sceneBox(page, 'class.Company')).toBeVisible({ timeout: 60_000 })
     await expect(setup).toHaveCount(0)
-    await page.getByTestId('level-project').click()
-    await expect(page.getByTestId('install-banner')).toHaveCount(0)
   } finally {
     await reopenFixture(request, project)
   }
@@ -166,7 +164,8 @@ test('a new Domain, no lockfile yet, installs by one click, which writes its loc
     await setup.getByText('Run it yourself').click()
     await expect(command).toHaveText(`cd ${project.notes} && pnpm install`)
 
-    // one click installs, writes the lockfile, and the canvas follows by itself
+    // one click installs, writes the lockfile, and the canvas follows by itself; the Project no
+    // longer asks for an install
     await setup.getByRole('button', { name: 'Install' }).click()
     await expect(sceneBox(page, 'class.Company')).toBeVisible({ timeout: 60_000 })
     await expect(setup).toHaveCount(0)

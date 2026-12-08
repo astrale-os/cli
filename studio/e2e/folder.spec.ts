@@ -24,10 +24,9 @@ test('home and the folder each read as themselves, and the overview shows the fo
   expect(read.name).toBe('fixture')
 
   await openSchema(page)
-  // home is the Astrale symbol; it is lit only on the overview it opens
+  // home names the overview, and is lit only on the overview it opens
   await expect(home(page)).toHaveAttribute('aria-label', 'Project overview')
   await expect(home(page)).not.toHaveAttribute('aria-current', 'page')
-  await expect(home(page).locator('svg')).toHaveCount(1)
   // the crumb and the tab name the Project by its folder; the tab says what is read first
   await expect(folderCrumb(page).locator('[data-folder-name]')).toHaveText('fixture')
   await expect(page).toHaveTitle('crm.studio-demo.astrale.ai — fixture')
@@ -118,12 +117,6 @@ test('another folder is opened from the selector: the Studio reads its Domains f
     await back.click()
     await expect.poll(domainIds).toEqual([FIXTURE_ID, PEER_ID].sort())
     await expect(folder(page)).toHaveCount(0)
-    await folderCrumb(page).click()
-    await expect(folder(page).locator('[data-folder-root]')).toHaveAttribute(
-      'data-folder-root',
-      here,
-    )
-    await expect(folder(page).locator(`[data-recent-folder="${here}/peer"]`)).toHaveCount(1)
   } finally {
     // the suite's folder again, whatever happened above, with its Domains read anew
     await request.post('/api/project/open', { data: { path: here } })

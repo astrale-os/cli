@@ -1,6 +1,7 @@
 import type { StudioDatasets } from '../shared/contracts/schema'
 
 import {
+  clearScenarios,
   datasetCard,
   datasetLabel,
   expect,
@@ -17,7 +18,8 @@ import {
 
 /**
  * Under Access and Scenarios the Data level reads a dataset whole on the canvas: its Nodes grouped
- * by Class, its Edges as links, the selection read in sentences in the panel. Under Access it
+ * by Class, its Edges as links, the selection read in sentences in the panel, under one bar that
+ * says the dataset, its size and the question. Under Access it
  * reads the dataset as one of its identities: what that identity cannot read dims, and a selected
  * Node says its verdict, by which rule, and lights the Edges that prove it. Query, in Live,
  * reads the instance itself, not a dataset.
@@ -43,9 +45,11 @@ async function inside(page: Page, inner: string, outer: string): Promise<boolean
   )
 }
 
-test('a dataset read whole draws its Nodes grouped by Class, and a selected Edge reads as a sentence', async ({
+test('a dataset read whole draws its Nodes by Class, an Edge reads as a sentence, a Node its verdict as an identity, and Access and Scenarios read it at one size', async ({
   page,
+  request,
 }) => {
+  await clearScenarios(request)
   await openSupportDesk(page)
   await page.keyboard.press('6')
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access')
@@ -111,19 +115,15 @@ test('a dataset read whole draws its Nodes grouped by Class, and a selected Edge
   for (const end of ['ann', 'acme'])
     await expect(sceneBox(page, `core.node.${end}`)).toHaveAttribute('data-emphasis', 'lit')
   await expect(sceneBox(page, 'core.node.bob')).toHaveAttribute('data-emphasis', 'dim')
-})
 
-test('read as an identity, what it cannot read dims, and a Node says its verdict with its proof', async ({
-  page,
-}) => {
-  await openSupportDesk(page)
-  await page.keyboard.press('6')
-  await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access')
-
+  // read as an identity, what it cannot read dims, and a Node says its verdict with its proof
   const identity = page.getByTestId('data-identity')
   const trigger = page.getByTestId('data-identity-trigger')
+  const bar = page.getByTestId('question-bar')
   await expect(trigger).toHaveText('anyone')
   await expect(identity).toContainText('reads 4 of 6 Nodes')
+  await expect(bar.locator('[data-ask-title]')).toHaveText('What anyone may read')
+  await expect(bar).toContainText('4 of 6 Nodes')
   await expect(sceneBox(page, 'core.node.login')).toHaveAttribute('data-muted', 'true')
   await expect(sceneBox(page, 'core.node.printer')).toHaveAttribute('data-muted', 'true')
 
@@ -181,11 +181,23 @@ test('read as an identity, what it cannot read dims, and a Node says its verdict
   await expect(mapStep(1)).toHaveAttribute('data-step', 'core.node.printer')
   await expect(mapStep(2)).toHaveAttribute('data-step', 'core.edge.5')
 
-  // the same dataset under Scenarios keeps the drawing and says the Scenarios kept on it
+  // the same dataset under Scenarios keeps the drawing, and the bar says the Scenarios kept on it
   await page.keyboard.press('7')
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'scenarios')
+  await expect(datasetLabel(page)).toHaveText('Support desk')
   await expect(page.getByTestId('data-scenarios')).toBeVisible()
   await expect(sceneBox(page, 'core.node.printer')).toBeVisible()
+  await expect(bar.locator('[data-ask-title]')).toHaveText('Scenarios')
+  await expect(bar).toContainText('none kept on this dataset yet')
+
+  // the size the dataset is read at is the reader's, on every tab
+  const times20 = page.locator('[data-ask-factor="20"]')
+  await times20.click()
+  await expect(bar).toContainText('82 Nodes · 120 Edges')
+  await page.keyboard.press('6')
+  await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access')
+  await expect(times20).toHaveAttribute('aria-pressed', 'true')
+  await expect(bar).toContainText('of 82 Nodes')
 })
 
 test('a dataset its Schema refuses is listed, and opening it says where and why', async ({

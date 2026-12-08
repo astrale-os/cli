@@ -84,6 +84,16 @@ test('an Ask stays on the surface it was made on through a lens switch', async (
     await question.press('ControlOrMeta+Enter')
     await expect(page.getByRole('button', { name: 'Ask another' })).toBeVisible()
     await expect.poll(onCornerOf(surface)).toBe(surface.name)
+    if (surface === card) {
+      // and stays on the card's corner through a zoom
+      const before = (await card.element(page).boundingBox())!
+      await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
+      await page.mouse.wheel(0, -180)
+      await expect
+        .poll(async () => Math.abs((await card.element(page).boundingBox())!.width - before.width))
+        .toBeGreaterThan(3)
+      await expect.poll(onCornerOf(surface)).toBe(surface.name)
+    }
 
     // the redraw replaces the element; the Ask is found on the one that took its place on its
     // own surface, never on the same element drawn on another
@@ -151,36 +161,5 @@ test('a comment made on each surface is filed where it was made and shown there 
       })
       expect(cleanup.ok()).toBe(true)
     }
-  }
-})
-
-test('a comment made on a Domain card of the Project map is filed under that Domain and pinned on its card', async ({
-  page,
-  request,
-}) => {
-  await page.goto('/project')
-  const crm = sceneBox(page, `domain:${FIXTURE_ID}`)
-  await expect(crm).toBeVisible({ timeout: 60_000 })
-  await page.keyboard.press('c')
-  await crm.locator('.scene-box-header').click()
-  const composer = page.getByPlaceholder('Note for the agent…')
-  await expect(composer).toBeVisible()
-  await composer.fill('Made on the Project map')
-  const posted = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === `/api/domain/${FIXTURE_ID}/comments`,
-  )
-  await page.getByRole('button', { name: 'Comment', exact: true }).click()
-  const comment = (await (await posted).json()) as { id: string }
-  try {
-    await expect(crm.locator('button[title="View comments"]')).toHaveText('1')
-    await page.reload()
-    await expect(crm.locator('button[title="View comments"]')).toHaveText('1', { timeout: 60_000 })
-  } finally {
-    const cleanup = await request.post(`/api/domain/${FIXTURE_ID}/comments`, {
-      data: { action: 'delete', id: comment.id },
-    })
-    expect(cleanup.ok()).toBe(true)
   }
 })

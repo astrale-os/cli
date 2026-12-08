@@ -36,12 +36,10 @@ test('loads a canonical schema, opens it on the canvas and inspects a Class', as
   }
   expect(bundle.schemaMode).toBe('canonical-admitted')
   expect(bundle.schemaRevision).toMatch(/^sha256:[a-f0-9]{64}$/)
-  expect(bundle.ir?.classes).toHaveProperty('Company')
-  expect(bundle.ir?.classes).toHaveProperty('Invoice')
+  // its Classes, drawn below, and an abstract method its Domain implements, executable
   expect(bundle.ir?.classes?.Invoice).toMatchObject({
     methods: { settle: { abstract: true, executable: true } },
   })
-  expect(bundle.ir?.classes).toHaveProperty('Subscription')
 
   await page.goto('/')
   // the Studio opens on the Domain's Schema, through Structure

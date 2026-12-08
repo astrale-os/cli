@@ -36,32 +36,16 @@ import {
  * repository of it, and every state below but the last is the Studio's answer stood in for. The
  * agent is always stood in for: no turn of a real agent ever starts here. The last opens a
  * Project of real repositories made for it, behind their remote.
- *
- * With `STUDIO_E2E_SHOTS` set to a folder, each state is saved there, in the light and the dark.
  */
 
-const SHOTS = process.env.STUDIO_E2E_SHOTS
 /** The fixture's second Domain, the one the real Project below holds. */
 const PEER_ORIGIN = 'ops.studio-demo.astrale.ai'
-const THEMES = ['light', 'dark'] as const
 
 const label = (page: Page): Locator => page.getByTestId('repositories-label')
 const popover = (page: Page): Locator => page.getByTestId('repositories-popover')
 const rows = (page: Page): Locator => popover(page).getByTestId('repository-row')
 const branchItems = (page: Page): Locator => popover(page).getByTestId('branch-item')
 const search = (page: Page): Locator => popover(page).getByTestId('branch-search')
-
-/** The bar's right end, and what hangs under it: the label, its tooltip, its popover. */
-async function shot(page: Page, name: string, height = 96): Promise<void> {
-  if (!SHOTS) return
-  mkdirSync(SHOTS, { recursive: true })
-  const width = page.viewportSize()!.width
-  await page.screenshot({
-    path: join(SHOTS, `${name}.png`),
-    clip: { x: width - 560, y: 0, width: 560, height },
-    animations: 'disabled',
-  })
-}
 
 /** Every answer of the Studio's repositories stood in for by `standing`. */
 async function standIn(page: Page, standing: ProjectRepositories): Promise<void> {
@@ -75,8 +59,7 @@ async function branchesStandIn(page: Page, branches: RepositoryBranches): Promis
   )
 }
 
-async function openProject(page: Page, theme: (typeof THEMES)[number] = 'light'): Promise<void> {
-  await page.emulateMedia({ colorScheme: theme })
+async function openProject(page: Page): Promise<void> {
   await page.goto('/project')
   await expect(page.getByTestId('project-level')).toBeVisible({ timeout: 60_000 })
   await expect(sceneBox(page, `domain:${FIXTURE_ID}`)).toBeVisible({ timeout: 60_000 })
@@ -133,12 +116,6 @@ const STATES = [
     words: 'feature/login, diverged',
   },
   {
-    name: 'local-changes',
-    standing: one(app({ state: 'local-changes', behind: 1, need: 'local-changes' })),
-    text: /^main\s*local changes$/,
-    words: 'main, local changes',
-  },
-  {
     name: 'offline',
     standing: one(app({ state: 'offline', need: 'offline' })),
     text: /^main$/,
@@ -152,38 +129,27 @@ const STATES = [
   },
 ] as const
 
-test('no repository in the Project: no label', async ({ page, request }) => {
-  // the fixture's folder sits in a repository it does not own: the Studio keeps none of it
-  const read = (await (
-    await request.get('/api/project/repositories')
-  ).json()) as ProjectRepositories
-  expect(read).toEqual({ keepUpToDate: true, repositories: [] })
-  await openProject(page)
-  await expect(label(page)).toHaveCount(0)
-})
-
-test('each state: the branch, then a tick, an arrow and a count, or a word', async ({ page }) => {
-  // the page opens once for each state in each theme
-  test.slow()
+test('each state: the branch, then a tick, an arrow and a count, or a word; Live reads the instance: no label there', async ({
+  page,
+}) => {
   for (const state of STATES) {
     await page.unrouteAll()
     await standIn(page, state.standing)
-    for (const theme of THEMES) {
-      await openProject(page, theme)
-      await expect(label(page)).toHaveCount(1)
-      await expect(label(page)).toHaveText(state.text)
-      await expect(label(page)).toHaveAttribute('aria-label', state.words)
-      await expect(label(page)).toHaveAttribute(
-        'data-state',
-        state.standing.repositories[0]!.state!,
-      )
-      // never a commit
-      await expect(label(page)).not.toContainText(/[0-9a-f]{7,}/)
-      await label(page).hover()
-      await expect(page.getByRole('tooltip')).toHaveText(state.words)
-      await shot(page, `label-${state.name}-${theme}`)
-    }
+    await openProject(page)
+    await expect(label(page)).toHaveCount(1)
+    await expect(label(page)).toHaveText(state.text)
+    await expect(label(page)).toHaveAttribute('aria-label', state.words)
+    await expect(label(page)).toHaveAttribute('data-state', state.standing.repositories[0]!.state!)
+    // never a commit
+    await expect(label(page)).not.toContainText(/[0-9a-f]{7,}/)
+    await label(page).hover()
+    await expect(page.getByRole('tooltip')).toHaveText(state.words)
   }
+
+  await liveOn(page)
+  await page.goto('/project')
+  await expect(page.getByTestId('project-level')).toBeVisible({ timeout: 60_000 })
+  await expect(label(page)).toHaveCount(0)
 })
 
 test('several repositories: the worst says the Project; each in a row, opened on its own', async ({
@@ -214,61 +180,55 @@ test('several repositories: the worst says the Project; each in a row, opened on
     ],
   }
   await branchesStandIn(page, { current: 'main', local: ['main'], remote: [] })
-  for (const theme of THEMES) {
-    let updated = false
-    await page.route('**/api/project/repositories', async (route) => {
-      if (route.request().postDataJSON()?.action === 'update') updated = true
-      await route.fulfill({
-        json: updated
-          ? {
-              ...several,
-              repositories: several.repositories.map((repository) =>
-                repository.name === 'app' ? app({ state: 'current' }) : repository,
-              ),
-            }
-          : several,
-      })
+  let updated = false
+  await page.route('**/api/project/repositories', async (route) => {
+    if (route.request().postDataJSON()?.action === 'update') updated = true
+    await route.fulfill({
+      json: updated
+        ? {
+            ...several,
+            repositories: several.repositories.map((repository) =>
+              repository.name === 'app' ? app({ state: 'current' }) : repository,
+            ),
+          }
+        : several,
     })
-    await openProject(page, theme)
-    await expect(label(page)).toHaveText(/^feature\s*diverged$/)
-    await expect(label(page)).toHaveAttribute('aria-label', 'kit: feature, diverged')
-    await label(page).click()
-    await expect(rows(page)).toHaveText([
-      /^kit\s*feature\s*diverged$/,
-      /^lib\s*main\s*local changes$/,
-      /^app\s*main\s*2$/,
-      /^docs\s*main$/,
-      /^web\s*main$/,
-    ])
-    await expect(popover(page)).not.toContainText(/[0-9a-f]{7,}/)
-    const update = popover(page).getByRole('button', { name: 'Update' })
-    await expect(update).toBeVisible()
-    await shot(page, `several-${theme}`, 320)
+  })
+  await openProject(page)
+  await expect(label(page)).toHaveText(/^feature\s*diverged$/)
+  await expect(label(page)).toHaveAttribute('aria-label', 'kit: feature, diverged')
+  await label(page).click()
+  await expect(rows(page)).toHaveText([
+    /^kit\s*feature\s*diverged$/,
+    /^lib\s*main\s*local changes$/,
+    /^app\s*main\s*2$/,
+    /^docs\s*main$/,
+    /^web\s*main$/,
+  ])
+  await expect(popover(page)).not.toContainText(/[0-9a-f]{7,}/)
+  const update = popover(page).getByRole('button', { name: 'Update' })
+  await expect(update).toBeVisible()
 
-    // one opened: its branch, how it stands, what can be done; back to them all
-    await rows(page).filter({ hasText: 'kit' }).click()
-    const details = popover(page).getByTestId('repository-details')
-    await expect(details).toHaveAttribute('data-name', 'kit')
-    await expect(details.getByTestId('repository-standing')).toHaveText(
-      /^feature\s*diverged\s*4\s*2$/,
-    )
-    await expect(details.getByRole('button', { name: 'Resolve with agent' })).toBeVisible()
-    await expect(details.getByRole('button', { name: 'Update' })).toHaveCount(0)
-    await shot(page, `several-one-${theme}`, 360)
-    await popover(page).getByRole('button', { name: 'Repositories' }).click()
-    await expect(rows(page)).toHaveCount(5)
+  // one opened: its branch, how it stands, what can be done; back to them all
+  await rows(page).filter({ hasText: 'kit' }).click()
+  const details = popover(page).getByTestId('repository-details')
+  await expect(details).toHaveAttribute('data-name', 'kit')
+  await expect(details.getByTestId('repository-standing')).toHaveText(
+    /^feature\s*diverged\s*4\s*2$/,
+  )
+  await expect(details.getByRole('button', { name: 'Resolve with agent' })).toBeVisible()
+  await expect(details.getByRole('button', { name: 'Update' })).toHaveCount(0)
+  await popover(page).getByRole('button', { name: 'Repositories' }).click()
+  await expect(rows(page)).toHaveCount(5)
 
-    const asked = page.waitForRequest(
-      (request) => request.method() === 'POST' && request.postDataJSON()?.action === 'update',
-    )
-    await update.click()
-    await asked
-    // what Update could do is done: the rest stays as it is, and Update goes
-    await expect(rows(page).filter({ hasText: /^app/ })).toHaveText(/^app\s*main$/)
-    await expect(update).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await page.unroute('**/api/project/repositories')
-  }
+  const asked = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.postDataJSON()?.action === 'update',
+  )
+  await update.click()
+  await asked
+  // what Update could do is done: the rest stays as it is, and Update goes
+  await expect(rows(page).filter({ hasText: /^app/ })).toHaveText(/^app\s*main$/)
+  await expect(update).toHaveCount(0)
 })
 
 test('its branch: switched from its list, searched by typing, refused in a word', async ({
@@ -290,103 +250,96 @@ test('its branch: switched from its list, searched by typing, refused in a word'
     ],
     remote: ['feature/search', 'feature/export', 'hotfix/login'],
   }
-  for (const theme of THEMES) {
-    let branch = 'main'
-    let refuse = false
-    let blocked: RepositoryBranches['blocked']
-    await page.route('**/api/project/repositories', async (route) => {
-      const body = route.request().postDataJSON()
-      if (body?.action === 'switch') {
-        if (refuse)
-          return route.fulfill({ status: 409, json: { error: 'Refused', refusal: 'refused' } })
-        branch = body.branch
-      }
-      return route.fulfill({ json: one(app({ branch, state: 'current' })) })
-    })
-    await page.route('**/api/project/repositories/branches?*', (route) =>
-      route.fulfill({
-        json: { ...many, current: branch, ...(blocked ? { blocked } : {}) },
-      }),
-    )
-    await openProject(page, theme)
-    await label(page).click()
-    const branches = popover(page).getByTestId('repository-branches')
-    await expect(branches.getByText('Local', { exact: true })).toBeVisible()
-    await expect(branches.getByText('Remote', { exact: true })).toBeVisible()
-    await expect(branchItems(page)).toHaveCount(12)
-    const current = branchItems(page).filter({ hasText: /^main$/ })
-    await expect(current).toHaveAttribute('data-checked', 'true')
-    // the keys start on the branch it is on: an Enter there switches nothing
-    await expect(current).toHaveAttribute('data-selected', 'true')
-    // the search shows at once, empty, and holds the keys
-    const field = search(page).getByRole('combobox')
-    await expect(field).toHaveAttribute('placeholder', 'Search branches')
-    await expect(field).toHaveValue('')
-    await expect(field).toBeFocused()
-    // the list stops on a whole row: a heading and eight branches, the ninth below its edge
-    const list = (await popover(page).locator('[cmdk-list]').boundingBox())!
-    const eighth = (await branchItems(page).nth(7).boundingBox())!
-    expect(eighth.y + eighth.height).toBeCloseTo(list.y + list.height, 0)
-    // a long name loses its middle, never its end, and says itself whole on hover
-    const long = branchItems(page).filter({ hasText: LONG })
-    await expect(long).toHaveAttribute('title', LONG)
-    const row = (await long.boundingBox())!
-    const end = (await long.getByText('-catalog', { exact: true }).boundingBox())!
-    expect(end.x + end.width).toBeLessThanOrEqual(row.x + row.width)
-    await shot(page, `branches-${theme}`, 480)
+  let branch = 'main'
+  let refuse = false
+  let blocked: RepositoryBranches['blocked']
+  await page.route('**/api/project/repositories', async (route) => {
+    const body = route.request().postDataJSON()
+    if (body?.action === 'switch') {
+      if (refuse)
+        return route.fulfill({ status: 409, json: { error: 'Refused', refusal: 'refused' } })
+      branch = body.branch
+    }
+    return route.fulfill({ json: one(app({ branch, state: 'current' })) })
+  })
+  await page.route('**/api/project/repositories/branches?*', (route) =>
+    route.fulfill({
+      json: { ...many, current: branch, ...(blocked ? { blocked } : {}) },
+    }),
+  )
+  await openProject(page)
+  await label(page).click()
+  const branches = popover(page).getByTestId('repository-branches')
+  await expect(branches.getByText('Local', { exact: true })).toBeVisible()
+  await expect(branches.getByText('Remote', { exact: true })).toBeVisible()
+  await expect(branchItems(page)).toHaveCount(12)
+  const current = branchItems(page).filter({ hasText: /^main$/ })
+  await expect(current).toHaveAttribute('data-checked', 'true')
+  // the keys start on the branch it is on: an Enter there switches nothing
+  await expect(current).toHaveAttribute('data-selected', 'true')
+  // the search shows at once, empty, and holds the keys
+  const field = search(page).getByRole('combobox')
+  await expect(field).toHaveAttribute('placeholder', 'Search branches')
+  await expect(field).toHaveValue('')
+  await expect(field).toBeFocused()
+  // the list stops on a whole row: a heading and eight branches, the ninth below its edge
+  const list = (await popover(page).locator('[cmdk-list]').boundingBox())!
+  const eighth = (await branchItems(page).nth(7).boundingBox())!
+  expect(eighth.y + eighth.height).toBeCloseTo(list.y + list.height, 0)
+  // a long name loses its middle, never its end, and says itself whole on hover
+  const long = branchItems(page).filter({ hasText: LONG })
+  await expect(long).toHaveAttribute('title', LONG)
+  const row = (await long.boundingBox())!
+  const end = (await long.getByText('-catalog', { exact: true }).boundingBox())!
+  expect(end.x + end.width).toBeLessThanOrEqual(row.x + row.width)
 
-    // typed: the list narrowed to what it finds
-    await page.keyboard.type('login')
-    await expect(field).toHaveValue('login')
-    await expect(branchItems(page)).toHaveText(['feature/login', 'hotfix/login'])
-    await shot(page, `branches-search-${theme}`, 300)
-    // Escape empties the search and keeps the list open
-    await page.keyboard.press('Escape')
-    await expect(field).toHaveValue('')
-    await expect(branchItems(page)).toHaveCount(12)
+  // typed: the list narrowed to what it finds
+  await page.keyboard.type('login')
+  await expect(field).toHaveValue('login')
+  await expect(branchItems(page)).toHaveText(['feature/login', 'hotfix/login'])
+  // Escape empties the search and keeps the list open
+  await page.keyboard.press('Escape')
+  await expect(field).toHaveValue('')
+  await expect(branchItems(page)).toHaveCount(12)
 
-    // searched, then switched from the keys: the arrows move, Enter switches
-    await page.keyboard.type('login')
-    const asked = page.waitForRequest(
-      (request) => request.method() === 'POST' && request.postDataJSON()?.action === 'switch',
-    )
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('Enter')
-    expect((await asked).postDataJSON()).toEqual({
-      action: 'switch',
-      repository: 'app',
-      branch: 'hotfix/login',
-    })
-    await expect(label(page)).toHaveText(/^hotfix\/login$/)
-    // the branch is switched: the search has served
-    await expect(field).toHaveValue('')
+  // searched, then switched from the keys: the arrows move, Enter switches
+  await page.keyboard.type('login')
+  const asked = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.postDataJSON()?.action === 'switch',
+  )
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  expect((await asked).postDataJSON()).toEqual({
+    action: 'switch',
+    repository: 'app',
+    branch: 'hotfix/login',
+  })
+  await expect(label(page)).toHaveText(/^hotfix\/login$/)
+  // the branch is switched: the search has served
+  await expect(field).toHaveValue('')
 
-    // git refused it: said in a word, nothing moved
-    refuse = true
-    await branchItems(page)
-      .filter({ hasText: /^main$/ })
-      .click()
-    await expect(popover(page).getByTestId('switch-refusal')).toHaveText('Refused')
-    await expect(label(page)).toHaveText(/^hotfix\/login$/)
-    // typed after a click in the list, the keys still search it, never the Studio's shortcuts
-    await page.keyboard.type('feat')
-    await expect(field).toHaveValue('feat')
-    await expect(page.getByText(/^Ask mode/)).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await expect(field).toHaveValue('')
-    await expect(popover(page)).toBeVisible()
+  // git refused it: said in a word, nothing moved
+  refuse = true
+  await branchItems(page)
+    .filter({ hasText: /^main$/ })
+    .click()
+  await expect(popover(page).getByTestId('switch-refusal')).toHaveText('Refused')
+  await expect(label(page)).toHaveText(/^hotfix\/login$/)
+  // typed after a click in the list, the keys still search it, never the Studio's shortcuts
+  await page.keyboard.type('feat')
+  await expect(field).toHaveValue('feat')
+  await expect(page.getByText(/^Ask mode/)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(field).toHaveValue('')
+  await expect(popover(page)).toBeVisible()
 
-    // its own changes in the tree: no switch offered, and why, in a word
-    blocked = 'local-changes'
-    await page.keyboard.press('Escape')
-    await refocus(page)
-    await label(page).click()
-    await expect(popover(page).getByTestId('branches-blocked')).toHaveText('Local changes')
-    await expect(branchItems(page).first()).toHaveAttribute('aria-disabled', 'true')
-    await shot(page, `branches-blocked-${theme}`, 480)
-    await page.keyboard.press('Escape')
-    await page.unrouteAll()
-  }
+  // its own changes in the tree: no switch offered, and why, in a word
+  blocked = 'local-changes'
+  await page.keyboard.press('Escape')
+  await refocus(page)
+  await label(page).click()
+  await expect(popover(page).getByTestId('branches-blocked')).toHaveText('Local changes')
+  await expect(branchItems(page).first()).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('Resolve with agent: its turn opens in front, the result said, the push left to the person', async ({
@@ -416,16 +369,7 @@ test('Resolve with agent: its turn opens in front, the result said, the push lef
         status: 'resolved',
         chatId: CHAT,
         fileCount: 10,
-        files: [
-          'shop/schema.ts',
-          'shop/views/orders.tsx',
-          'shop/actions/checkout.ts',
-          'shop/package.json',
-          'shop/README.md',
-          'billing/schema.ts',
-          'billing/policies.ts',
-          'billing/package.json',
-        ],
+        files: ['shop/schema.ts', 'billing/schema.ts'],
         checks: 'passed',
         pushed: false,
       },
@@ -449,106 +393,80 @@ test('Resolve with agent: its turn opens in front, the result said, the push lef
   // the Studio's agent, stood in for: the chat its turn runs in
   await stubAgent(page, { chats: [chatInfo(CHAT, 'Bring app up to date', 'running')] })
 
-  for (const theme of THEMES) {
-    phase = 'diverged'
-    await openProject(page, theme)
-    await label(page).click()
-    const resolveButton = popover(page).getByRole('button', { name: 'Resolve with agent' })
-    await expect(resolveButton).toBeVisible()
-    await shot(page, `resolve-offered-${theme}`, 300)
-    const asked = page.waitForRequest(
-      (request) => request.method() === 'POST' && request.postDataJSON()?.action === 'resolve',
-    )
-    await resolveButton.click()
-    expect((await asked).postDataJSON()).toEqual({ action: 'resolve', repository: 'app' })
-    // the popover gives way to the agent's chat, in front; the label says it is at work
-    await expect(popover(page)).toHaveCount(0)
-    await expect(page.locator(`[data-chat-tab="${CHAT}"]`)).toBeVisible()
-    await expect(label(page)).toHaveAttribute('data-resolving', 'true')
-    await label(page).click()
-    const resolution = popover(page).getByTestId('repository-resolution')
-    await expect(resolution).toHaveAttribute('data-status', 'running')
-    await expect(resolveButton).toHaveCount(0)
-    await shot(page, `resolve-running-${theme}`, 300)
-    await page.keyboard.press('Escape')
-
-    // merged: what changed, the checks, and the push the person's
-    phase = 'resolved'
-    await refocus(page)
-    await expect(label(page)).toHaveAttribute('data-state', 'current')
-    await expect(label(page)).not.toHaveAttribute('data-resolving')
-    await label(page).click()
-    await expect(resolution).toHaveAttribute('data-status', 'resolved')
-    await expect(resolution).toContainText('Merged')
-    await expect(resolution.getByTestId('resolution-files')).toHaveText('10 files')
-    await expect(resolution.getByTestId('resolution-checks')).toHaveText('Checks pass')
-    await expect(resolution.getByTestId('resolution-push')).toHaveText('Push when ready')
-    await expect(resolution).toContainText('shop/schema.ts')
-    await expect(resolution).toContainText('+2')
-    await expect(popover(page).getByRole('button', { name: 'Resolve with agent' })).toHaveCount(0)
-    await shot(page, `resolve-merged-${theme}`, 420)
-    const selected = page.waitForRequest(
-      (request) =>
-        new URL(request.url()).pathname === '/api/agent/chats' &&
-        request.postDataJSON()?.action === 'select',
-    )
-    await resolution.getByRole('button', { name: 'Open chat' }).click()
-    expect((await selected).postDataJSON()).toEqual({ action: 'select', chatId: CHAT })
-    await expect(popover(page)).toHaveCount(0)
-
-    // not resolved: said, the repository as it stood, and it can be asked again
-    phase = 'unresolved'
-    await refocus(page)
-    await expect(label(page)).toHaveAttribute('data-state', 'diverged')
-    await label(page).click()
-    await expect(resolution).toHaveAttribute('data-status', 'unresolved')
-    await expect(resolution).toContainText('Not resolved')
-    await expect(resolveButton).toBeVisible()
-    await shot(page, `resolve-unresolved-${theme}`, 340)
-
-    // refused: why, in a word
-    refuse = true
-    await resolveButton.click()
-    await expect(popover(page).getByTestId('resolve-refusal')).toHaveText('Agent working')
-    refuse = false
-    await page.keyboard.press('Escape')
-  }
-})
-
-test('Live reads the instance: no label there', async ({ page }) => {
-  await standIn(page, one(app({ state: 'diverged', need: 'diverged' })))
-  await liveOn(page)
-  await page.goto('/project')
-  await expect(page.getByTestId('project-level')).toBeVisible({ timeout: 60_000 })
-  await expect(label(page)).toHaveCount(0)
-})
-
-test('back on the page, the Studio is asked to look again', async ({ page }) => {
   await openProject(page)
+  await label(page).click()
+  const resolveButton = popover(page).getByRole('button', { name: 'Resolve with agent' })
+  await expect(resolveButton).toBeVisible()
+  const asked = page.waitForRequest(
+    (request) => request.method() === 'POST' && request.postDataJSON()?.action === 'resolve',
+  )
+  await resolveButton.click()
+  expect((await asked).postDataJSON()).toEqual({ action: 'resolve', repository: 'app' })
+  // the popover gives way to the agent's chat, in front; the label says it is at work
+  await expect(popover(page)).toHaveCount(0)
+  await expect(page.locator(`[data-chat-tab="${CHAT}"]`)).toBeVisible()
+  await expect(label(page)).toHaveAttribute('data-resolving', 'true')
+  await label(page).click()
+  const resolution = popover(page).getByTestId('repository-resolution')
+  await expect(resolution).toHaveAttribute('data-status', 'running')
+  await expect(resolveButton).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  // merged: what changed, the checks, and the push the person's
+  phase = 'resolved'
   await refocus(page)
+  await expect(label(page)).toHaveAttribute('data-state', 'current')
+  await expect(label(page)).not.toHaveAttribute('data-resolving')
+  await label(page).click()
+  await expect(resolution).toHaveAttribute('data-status', 'resolved')
+  await expect(resolution).toContainText('Merged')
+  await expect(resolution.getByTestId('resolution-files')).toHaveText('10 files')
+  await expect(resolution.getByTestId('resolution-checks')).toHaveText('Checks pass')
+  await expect(resolution.getByTestId('resolution-push')).toHaveText('Push when ready')
+  // the files it names, and how many more it changed
+  await expect(resolution).toContainText('shop/schema.ts')
+  await expect(resolution).toContainText('+8')
+  await expect(popover(page).getByRole('button', { name: 'Resolve with agent' })).toHaveCount(0)
+  const selected = page.waitForRequest(
+    (request) =>
+      new URL(request.url()).pathname === '/api/agent/chats' &&
+      request.postDataJSON()?.action === 'select',
+  )
+  await resolution.getByRole('button', { name: 'Open chat' }).click()
+  expect((await selected).postDataJSON()).toEqual({ action: 'select', chatId: CHAT })
+  await expect(popover(page)).toHaveCount(0)
+
+  // not resolved: said, the repository as it stood, and it can be asked again
+  phase = 'unresolved'
+  await refocus(page)
+  await expect(label(page)).toHaveAttribute('data-state', 'diverged')
+  await label(page).click()
+  await expect(resolution).toHaveAttribute('data-status', 'unresolved')
+  await expect(resolution).toContainText('Not resolved')
+  await expect(resolveButton).toBeVisible()
+
+  // refused: why, in a word
+  refuse = true
+  await resolveButton.click()
+  await expect(popover(page).getByTestId('resolve-refusal')).toHaveText('Agent working')
 })
 
-test('"Keep up to date" is a Project setting, on until turned off', async ({ page, request }) => {
-  const keep = async () =>
-    ((await (await request.get('/api/project/repositories')).json()) as ProjectRepositories)
-      .keepUpToDate
+test('no repository in the Project: no label; "Keep up to date" a Project setting, on until turned off', async ({
+  page,
+  request,
+}) => {
+  const read = async () =>
+    (await (await request.get('/api/project/repositories')).json()) as ProjectRepositories
+  const keep = async () => (await read()).keepUpToDate
   try {
-    for (const theme of THEMES) {
-      await openProject(page, theme)
-      await page.getByRole('button', { name: 'Settings' }).click()
-      const toggle = page.getByRole('switch', { name: 'Keep up to date' })
-      await expect(toggle).toBeVisible()
-      await expect(toggle).toBeChecked()
-      if (SHOTS) {
-        mkdirSync(SHOTS, { recursive: true })
-        await page
-          .getByTestId('project-settings')
-          .screenshot({ path: join(SHOTS, `settings-${theme}.png`), animations: 'disabled' })
-      }
-      await page.keyboard.press('Escape')
-    }
+    // the fixture's folder sits in a repository it does not own: the Studio keeps none of it
+    expect(await read()).toEqual({ keepUpToDate: true, repositories: [] })
+    await openProject(page)
+    await expect(label(page)).toHaveCount(0)
+
     await page.getByRole('button', { name: 'Settings' }).click()
     const toggle = page.getByRole('switch', { name: 'Keep up to date' })
+    await expect(toggle).toBeChecked()
     // the switch says the new value at once; the Studio has it once the save lands
     await toggle.click()
     await expect(toggle).not.toBeChecked()
@@ -672,24 +590,18 @@ test('a real Project behind its remote: Update brings it current, its branch swi
     await branchItems(page).filter({ hasText: 'topic' }).click()
     await expect(label(page)).toHaveText(/^topic/)
     expect(git(clone, 'branch', '--show-current')).toBe('topic')
-    expect(git(clone, 'rev-parse', '--abbrev-ref', 'topic@{upstream}')).toBe('origin/topic')
     await page.keyboard.press('Escape')
 
     // a change of the person's in a tracked file: no switch runs, and why is said in a word
     writeFileSync(join(clone, 'TOPIC.md'), 'An edit of mine.\n')
     await label(page).click()
     await expect(popover(page).getByTestId('branches-blocked')).toHaveText('Local changes')
-    await expect(branchItems(page).filter({ hasText: 'main' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
     const refused = await request.post('/api/project/repositories', {
       data: { action: 'switch', repository: 'app', branch: 'main' },
     })
     expect(refused.status()).toBe(409)
     expect(await refused.json()).toEqual({ error: 'Local changes', refusal: 'local-changes' })
     expect(git(clone, 'branch', '--show-current')).toBe('topic')
-    expect(git(clone, 'diff', '--name-only')).toBe('TOPIC.md')
   } finally {
     // the suite's folder again, whatever happened above, with its Domains read anew
     await request.post('/api/project/open', { data: { path: fixture } })

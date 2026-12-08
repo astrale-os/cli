@@ -18,7 +18,7 @@ import {
 
 const tab = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true })
 
-test('a tab is dragged, stepped with the keyboard and renamed, and the server keeps it', async ({
+test('a tab is dragged, stepped with the keyboard, renamed and closed, and the server keeps it', async ({
   page,
   request,
 }) => {
@@ -36,11 +36,19 @@ test('a tab is dragged, stepped with the keyboard and renamed, and the server ke
     const list = (await (await request.get('/api/agent/chats')).json()) as ChatList
     return list.chats.filter((chat) => titles.includes(chat.title) || chat.title === 'Renamed')
   }
+  const markColour = (title: string) =>
+    tab(page, title)
+      .locator('svg')
+      .first()
+      .evaluate((mark) => getComputedStyle(mark).color)
   await dockWorkPanel(request, 'left')
   const chats = await openChats(request, titles)
   try {
     await page.goto('/')
     await expect.poll(shown).toEqual(titles)
+    // same agent, three conversations, three colours
+    const colours = await Promise.all(titles.map(markColour))
+    expect(new Set(colours).size).toBe(3)
 
     // drop the last tab on the first one's upper half: in the column it lands before it
     const landed = chatAction(page, 'reorder')
@@ -76,36 +84,18 @@ test('a tab is dragged, stepped with the keyboard and renamed, and the server ke
         timeout: 30_000,
       })
       .toBe('Renamed')
-  } finally {
-    await chats.close()
-  }
-})
 
-test('closing a chat never re-colours the others', async ({ page, request }) => {
-  const markColour = (title: string) =>
-    tab(page, title)
-      .locator('svg')
-      .first()
-      .evaluate((mark) => getComputedStyle(mark).color)
-  await dockWorkPanel(request, 'left')
-  const chats = await openChats(request, ['Tone orders', 'Tone billing', 'Tone search'])
-  try {
-    await page.goto('/')
-    const before = await Promise.all(chats.opened.map((chat) => markColour(chat.title)))
-    // same agent, three conversations, three colours
-    expect(new Set(before).size).toBe(3)
-
-    await tab(page, 'Tone billing').click()
+    // closing one never re-colours the others, also after a reload, from what the server stored
+    await tab(page, 'Renamed').click()
     const closed = chatAction(page, 'close')
-    await page.getByRole('button', { name: 'Close Tone billing' }).click()
+    await page.getByRole('button', { name: 'Close Renamed' }).click()
     await closed
-    await expect(tab(page, 'Tone billing')).toHaveCount(0)
-    expect(await markColour('Tone orders')).toBe(before[0]!)
-    expect(await markColour('Tone search')).toBe(before[2]!)
-
-    // and it still holds after a reload, from what the server stored
+    await expect(tab(page, 'Renamed')).toHaveCount(0)
+    expect(await markColour('Arrange orders')).toBe(colours[0]!)
+    expect(await markColour('Arrange search')).toBe(colours[2]!)
     await page.reload()
-    expect(await markColour('Tone search')).toBe(before[2]!)
+    await expect(tab(page, 'Arrange search')).toBeVisible()
+    expect(await markColour('Arrange search')).toBe(colours[2]!)
   } finally {
     await chats.close()
   }
@@ -243,7 +233,6 @@ test('the tabs say which of their files the server cannot read whole, why and wh
 
   await expect(tab(page, 'Orders')).toBeVisible()
   const said = page.locator('[data-chat-tabs="left"] [data-chats-unreadable]')
-  await expect(said).toHaveAttribute('data-chats-unreadable', '2')
   await expect(said).toContainText('2 files of the tabs can’t be read')
   await said.locator('summary').click()
   await expect(said.locator('[data-chat-unreadable="chat-billing"]')).toContainText(

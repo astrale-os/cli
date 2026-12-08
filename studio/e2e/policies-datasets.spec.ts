@@ -60,7 +60,7 @@ test.describe('a Policy carried to a dataset', () => {
   test.beforeEach(async ({ request }) => clearScenarios(request))
   test.afterEach(async ({ request }) => clearScenarios(request))
 
-  test('says what it admits pair by pair, lights it on the map, and pins a pair as a step', async ({
+  test('says what it admits pair by pair, lights it on the map, pins a pair as a step, and once let go the identity marks the map again', async ({
     page,
     request,
   }) => {
@@ -126,24 +126,16 @@ test.describe('a Policy carried to a dataset', () => {
     await expect(sceneBox(page, 'core.node.login')).not.toContainText('can’t read')
     await expect(readAs).toHaveAttribute('data-set-aside', '')
 
-    // and back to the Schema, on the same Policy
+    // and back to the Schema, on the same Policy, which carries it again
     await panel(page).locator(`[data-policy-schema="${POLICY}"]`).click()
     await expect(page.getByTestId('schema-level')).toBeVisible()
-    await expect(inspector(page).locator(`[data-policy-on-dataset="${POLICY}"]`)).toBeVisible()
-  })
-
-  test('the identity read as marks the map again once the Policy is no longer selected', async ({
-    page,
-  }) => {
-    await selectPolicy(page, 'mayReadTicket')
     await inspector(page).locator(`[data-policy-on-dataset="${POLICY}"]`).click()
-    await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready')
-    const readAs = page.getByTestId('data-identity')
+    await expect(level).toHaveAttribute('data-state', 'ready')
     await expect(readAs).toHaveAttribute('data-set-aside', '')
-    await expect(sceneBox(page, 'core.node.login')).not.toHaveAttribute('data-muted', 'true')
 
+    // once the Policy is let go, the identity read as marks the map again
     await page.keyboard.press('Escape')
-    await expect(panel(page).locator('[data-policy-admits]')).toHaveCount(0)
+    await expect(admits).toHaveCount(0)
     await expect(readAs).not.toHaveAttribute('data-set-aside', '')
     await expect(readAs).toContainText('reads 4 of 6 Nodes')
     await expect(readAs.getByTestId('data-read-summary')).toBeVisible()
@@ -151,7 +143,7 @@ test.describe('a Policy carried to a dataset', () => {
     await expect(sceneBox(page, 'core.node.login')).toContainText('can’t read')
   })
 
-  test('a Domain with no ready dataset keeps the reader on the Schema, and says why', async ({
+  test('a Domain with no ready dataset keeps the reader on the Schema, and says why; its Datasets page has none to open', async ({
     page,
   }) => {
     await page.route('**/api/domain/*/datasets', (route) =>
@@ -164,10 +156,17 @@ test.describe('a Policy carried to a dataset', () => {
     ).toContainText('This Domain has no dataset that could be read.')
     await expect(page.getByTestId('schema-level')).toBeVisible()
     await expect(page.getByTestId('data-level')).toHaveCount(0)
+
+    // a data tab opens the Datasets page, which says what a Dataset is and how to write one
+    await dataTabButton(page, 'access').click()
+    const datasets = page.getByTestId('datasets-page')
+    await expect(datasets).toHaveAttribute('data-state', 'none')
+    await expect(datasets.getByText('No Dataset referenced', { exact: true })).toBeVisible()
+    await expect(datasets.locator('[data-dataset-card]')).toHaveCount(0)
   })
 })
 
-test('several datasets are cards on their page; the one open says what it holds', async ({
+test('several datasets are cards on their page; the one open says what it holds, and another replaces it', async ({
   page,
 }) => {
   const datasets: StudioDataset[] = ['First scenario', 'Second scenario'].map((title, i) => ({
@@ -202,7 +201,8 @@ test('several datasets are cards on their page; the one open says what it holds'
   const about = page.locator('[data-data-panel]')
   await expect(about).toContainText('Description of scenario 0')
 
-  // the label leads back to the page: a button, no menu of datasets
+  // the label leads back to the page, a button and no menu of datasets, where another is picked:
+  // the dataset is drawn anew
   await expect(datasetLabel(page)).not.toHaveAttribute('aria-haspopup')
   await datasetLabel(page).click()
   await expect(page.getByRole('menu')).toHaveCount(0)
@@ -216,19 +216,4 @@ test('several datasets are cards on their page; the one open says what it holds'
   await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access')
   await expect(policyRow(page, 'mayReadTicket').locator('[data-index-name]')).toHaveText('Ticket')
   await expect(policyRow(page, 'mayManageInvoice')).toContainText('may manage Invoice')
-})
-
-test('a Domain that references no dataset opens a Datasets page with none to open', async ({
-  page,
-}) => {
-  await page.route('**/api/domain/*/datasets', (route) =>
-    route.fulfill({ json: { domainId: FIXTURE_ID, datasets: [], extractedAt: '' } }),
-  )
-  await openSchema(page)
-  await dataTabButton(page, 'access').click()
-  // nothing to open: the Datasets page says what a Dataset is and how to write one
-  const datasets = page.getByTestId('datasets-page')
-  await expect(datasets).toHaveAttribute('data-state', 'none')
-  await expect(datasets.getByText('No Dataset referenced', { exact: true })).toBeVisible()
-  await expect(datasets.locator('[data-dataset-card]')).toHaveCount(0)
 })

@@ -1,6 +1,3 @@
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-
 import { ATTACHMENT, FILE, INSTANCE, liveOnFixture } from './live-fixture'
 import {
   dataTabButton,
@@ -21,33 +18,7 @@ import {
  * accepts opened on intent; a Node's file reads as its kind and size, never as the Ref the Kernel
  * stores. The fixture's `Invoice.attachment` holds a PDF or a PNG of up to 10 MB; the support desk's
  * invoice holds a 47 KB PDF. In Live, the fixture instance's `INV-001` holds a PDF of 1.2 KB.
- *
- * With `STUDIO_E2E_SHOTS` set to a folder, each state is saved there, in the light and the dark.
  */
-
-const SHOTS = process.env.STUDIO_E2E_SHOTS
-
-/**
- * The page as it stands, or only `target`, in the light and the dark; what `hide` selects is left
- * out of the picture alone.
- */
-async function shot(
-  page: Page,
-  name: string,
-  { target, hide }: { target?: Locator; hide?: string } = {},
-): Promise<void> {
-  if (!SHOTS) return
-  mkdirSync(SHOTS, { recursive: true })
-  for (const theme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: theme })
-    await page.waitForTimeout(150)
-    await (target ?? page).screenshot({
-      path: join(SHOTS, `${name}-${theme}.png`),
-      ...(hide === undefined ? {} : { style: `${hide} { visibility: hidden !important; }` }),
-    })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
-}
 
 test('a file Property reads `File`, and what it accepts only on intent', async ({ page }) => {
   await openSchema(page)
@@ -64,7 +35,6 @@ test('a file Property reads `File`, and what it accepts only on intent', async (
   await expect(accepts).toContainText('Up to 10 MB')
   await expect(accepts).toContainText('PDF')
   await expect(accepts).toContainText('PNG')
-  await shot(page, 'schema-file')
 })
 
 /** Zoom in until the cards draw their property rows. */
@@ -86,7 +56,6 @@ test('a Node’s file reads as its kind and size, on its card and in its panel',
   const card = sceneBox(page, 'core.node.invoice-1')
   await expect(card).toContainText('PDF · 47 KB')
   await expect(card).not.toContainText('sha256')
-  await shot(page, 'data-file-card', { target: card, hide: '[data-testid="data-identity"]' })
 
   const properties = page.locator('[data-data-panel] [data-data-properties]')
   const file = properties.locator('[data-file-value="application/pdf"]')
@@ -95,8 +64,6 @@ test('a Node’s file reads as its kind and size, on its card and in its panel',
   await expect(properties).not.toContainText('sha256')
   // a dataset holds the Ref alone: no bytes to save
   await expect(file.locator('[data-file-download]')).toHaveCount(0)
-  await properties.scrollIntoViewIfNeeded()
-  await shot(page, 'data-file-panel', { target: page.locator('[data-data-panel]') })
 })
 
 /** The fixture instance's `INV-001`, opened in Live's Finder. */
@@ -119,7 +86,6 @@ test('in Live, a Node’s file reads as itself, and its download saves it as the
   await expect(file).toContainText('PDF')
   await expect(file).toContainText('1.2 KB')
   await expect(preview).not.toContainText('sha256')
-  await shot(page, 'live-file')
 
   const saved = page.waitForEvent('download')
   await file.locator('[data-file-download]').click()

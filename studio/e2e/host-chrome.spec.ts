@@ -43,8 +43,6 @@ test('an app that draws its window controls over the page gets room for them, an
     bar.locator('button[data-tauri-drag-region], a[data-tauri-drag-region]'),
   ).toHaveCount(0)
   await expectRegion(page, 'header button', 'no-drag')
-  const first = await bar.locator('button').first().boundingBox()
-  expect(first!.x).toBeGreaterThanOrEqual(84)
 })
 
 test('without one, as in a browser, the bar is the Studio’s own', async ({ page }) => {

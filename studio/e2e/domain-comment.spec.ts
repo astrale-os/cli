@@ -1,3 +1,5 @@
+import type { APIRequestContext } from '@playwright/test'
+
 import {
   dockWorkPanel,
   expect,
@@ -36,7 +38,7 @@ async function pointAt(page: Page, x: number, y: number): Promise<string | null>
 }
 
 /** Finish the comment the pointer opened, and report what the server stored and where. */
-async function submit(page: Page, text: string, made: Array<{ domainId: string; id: string }>) {
+async function submit(page: Page, text: string, made: Made) {
   const composer = page.getByPlaceholder('Note for the agent…')
   await expect(composer).toBeVisible()
   await composer.fill(text)
@@ -55,6 +57,14 @@ async function submit(page: Page, text: string, made: Array<{ domainId: string; 
   return { domainId, anchorRefs: comment.anchorRefs }
 }
 
+type Made = Array<{ domainId: string; id: string }>
+
+/** Delete the comments a test made, each from the Domain it was filed under. */
+async function forget(request: APIRequestContext, made: Made) {
+  for (const { domainId, id } of made)
+    await request.post(`/api/domain/${domainId}/comments`, { data: { action: 'delete', id } })
+}
+
 /** The middle of an element, for the pointer. */
 async function middle(page: Page, selector: string, at: 'start' | 'centre' = 'centre') {
   const box = (await page.locator(selector).first().boundingBox())!
@@ -63,7 +73,7 @@ async function middle(page: Page, selector: string, at: 'start' | 'centre' = 'ce
 
 /** Comments on a Class of each Domain, made through the API; the returned list is what to delete. */
 async function threads(page: Page) {
-  const made: Array<{ domainId: string; id: string }> = []
+  const made: Made = []
   const create = async (domainId: string, name: string, text: string) => {
     const response = await page.request.post(`/api/domain/${domainId}/comments`, {
       data: {
@@ -85,7 +95,7 @@ test('a Domain takes a comment from its crumb, and another Domain’s frame from
   page,
   request,
 }) => {
-  const made: Array<{ domainId: string; id: string }> = []
+  const made: Made = []
   try {
     await openSchema(page)
 
@@ -128,9 +138,16 @@ test('a Domain takes a comment from its crumb, and another Domain’s frame from
       domainId: PEER.id,
       anchorRefs: [{ ref: `domain.${PEER.origin}`, kind: 'section' }],
     })
+
+    // its Company, homonymous with the first Domain's, is filed under it, anchored on its Class
+    await page.keyboard.press('c')
+    await sceneBox(page, 'class.Company').click()
+    expect(await submit(page, 'a note on its Company', made)).toEqual({
+      domainId: PEER.id,
+      anchorRefs: [expect.objectContaining({ ref: 'class.Company' })],
+    })
   } finally {
-    for (const { domainId, id } of made)
-      await request.post(`/api/domain/${domainId}/comments`, { data: { action: 'delete', id } })
+    await forget(request, made)
   }
 })
 
@@ -158,7 +175,9 @@ test('a thread in the Comments panel takes the reader to its target, in its own 
     ).toBeVisible()
     await restsInCanvas(page, sceneBox(page, 'class.Company'))
 
-    // from the Project level, a thread opens the Schema again, back in the first Domain
+    // from the Project level, a thread opens the Schema again, back in the first Domain. The
+    // reveal is asked for before the new canvas is measured, and is honoured once it has its
+    // size: the Class lands where its card reads, as a selection made in place does
     await page.getByTestId('level-project').click()
     await expect(page.getByTestId('schema-level')).toHaveCount(0)
     await page.getByText('who triages these?').click()
@@ -168,60 +187,43 @@ test('a thread in the Comments panel takes the reader to its target, in its own 
     await expect(
       inspector(page).getByRole('heading', { name: 'Ticket', exact: true }),
     ).toBeVisible()
-  } finally {
-    for (const { domainId, id } of made)
-      await request.post(`/api/domain/${domainId}/comments`, { data: { action: 'delete', id } })
-  }
-})
-
-/*
- * A reveal asked for before the canvas is measured — a thread clicked at the Project level
- * opens the Schema and its canvas in the same step — is honoured once the canvas has its size,
- * and lands as a selection made in place does: where its card reads.
- */
-test('from the Project level, a thread brings its Class into view', async ({ page, request }) => {
-  const made = await threads(page)
-  try {
-    await dockWorkPanel(request, 'left')
-    await openSchema(page)
-    await page.getByRole('button', { name: 'Comments', exact: true }).click()
-    await page.getByTestId('level-project').click()
-    await expect(page.getByTestId('schema-level')).toHaveCount(0)
-    await page.getByText('who triages these?').click()
-    await expect(sceneBox(page, 'class.Ticket')).toHaveAttribute('data-selected', 'true')
     await restsInCanvas(page, sceneBox(page, 'class.Ticket'))
     const zoom = await sceneCanvas(page)
       .getByText(/^\d+%$/)
       .textContent()
     expect(Number.parseInt(zoom ?? '0', 10)).toBeGreaterThanOrEqual(64)
   } finally {
-    for (const { domainId, id } of made)
-      await request.post(`/api/domain/${domainId}/comments`, { data: { action: 'delete', id } })
+    await forget(request, made)
   }
 })
 
 /*
  * The Project level draws each Domain whole, so a Domain's card takes a comment on the Domain:
- * anchored `domain.<origin>`, filed under that Domain, not under the Project map.
+ * anchored `domain.<origin>`, filed under that Domain, not under the Project map, and pinned on
+ * the card.
  */
-test('a Domain takes a comment from its card at the Project level', async ({ page, request }) => {
-  await openSchema(page)
-  await page.getByTestId('level-project').click()
-  const card = page.locator(`.scene-box[data-box-id="domain:${ACTIVE.id}"]`)
-  await expect(card).toBeVisible()
+test('a Domain takes a comment from its card at the Project level, pinned there after a reload', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/project')
+  const card = sceneBox(page, `domain:${ACTIVE.id}`)
+  await expect(card).toBeVisible({ timeout: 60_000 })
   const box = (await card.boundingBox())!
   expect(await pointAt(page, box.x + box.width / 2, box.y + box.height / 2)).toBe(
     `domain.${ACTIVE.origin}`,
   )
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-  const made: Array<{ domainId: string; id: string }> = []
+  const made: Made = []
   try {
     expect(await submit(page, 'from the workspace map', made)).toEqual({
       domainId: ACTIVE.id,
       anchorRefs: [{ ref: `domain.${ACTIVE.origin}`, kind: 'section' }],
     })
+    await expect(card.locator('button[title="View comments"]')).toHaveText('1')
+    await page.reload()
+    await expect(card.locator('button[title="View comments"]')).toHaveText('1', { timeout: 60_000 })
   } finally {
-    for (const { domainId, id } of made)
-      await request.post(`/api/domain/${domainId}/comments`, { data: { action: 'delete', id } })
+    await forget(request, made)
   }
 })
