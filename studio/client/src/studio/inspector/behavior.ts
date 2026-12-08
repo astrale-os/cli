@@ -37,7 +37,7 @@ import { viewAnchor } from '@/lib/views'
 
 import type { Lifetime } from '../lenses/lifetimes'
 
-import { edgeEndsOf, edgeVerb } from '../lenses/behavior'
+import { type ChangeVerb, edgeEndsOf, edgeVerb, VERB_ORDER } from '../lenses/behavior'
 import { type Consequence, consequencesOf, type DeletionOutcome } from '../lenses/deletion'
 import { nameWords } from '../lenses/pages'
 import { endpointRefs } from '../lenses/structure'
@@ -132,9 +132,6 @@ export interface DefinitionRef {
   /** where it is declared, relative to the Domain */
   readonly source: { readonly file: string; readonly line: number }
 }
-
-/** The change a write makes to a Class. */
-export type ChangeVerb = 'create' | 'update' | 'delete' | 'transition' | 'link' | 'unlink'
 
 /** A function that makes one kind of change, with the definitions that make it. */
 export interface ChangeBy {
@@ -689,15 +686,6 @@ const WRITES: Partial<Record<DefinitionEffect['kind'], ChangeVerb>> = {
   delete: 'delete',
   transition: 'transition',
 }
-
-const VERB_ORDER: readonly ChangeVerb[] = [
-  'create',
-  'update',
-  'transition',
-  'link',
-  'unlink',
-  'delete',
-]
 
 function changeLabel(
   verb: ChangeVerb,

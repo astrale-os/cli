@@ -26,7 +26,6 @@ import type { Lifetime } from '../lenses/lifetimes'
 import type {
   CallableLink,
   ChangeBy,
-  ChangeVerb,
   ClassWrites,
   ChangeGroup,
   ClassBehavior,
@@ -46,7 +45,7 @@ import type {
 import type { ClassLink } from './structure'
 
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
-import { routeWords } from '../lenses/behavior'
+import { type ChangeVerb, routeWords, VERB_WORDS } from '../lenses/behavior'
 import { counted } from '../project/words'
 import { ProviderMark } from '../provider-mark'
 import { StateChip } from '../state-chip'
@@ -1017,16 +1016,6 @@ function Writes({
 function Gaps({ steps }: { steps: readonly DefinitionStep[] }) {
   const gaps = [...new Set(steps.flatMap((step) => reasons(step.gaps)))]
   return gaps.length === 0 ? null : <StateChip state={cantTell(gaps)} />
-}
-
-/** A verb's word at rest, said of the Class the line opens with. */
-const VERB_WORDS: Record<ChangeVerb, string> = {
-  create: 'creates',
-  update: 'updates',
-  delete: 'deletes',
-  transition: 'transitions',
-  link: 'links',
-  unlink: 'unlinks',
 }
 
 /** What a deletion leaves to the Kernel, at rest: its mark, its word, how many relationships. */

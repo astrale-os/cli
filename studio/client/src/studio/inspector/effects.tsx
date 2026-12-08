@@ -10,18 +10,14 @@ import { Fragment, type ReactNode, useState } from 'react'
 
 import { cn } from '@/lib/utils'
 
+import type { ChangeVerb } from '../lenses/behavior'
 import type { ClassLink, Phrase } from './structure'
 
 import { TONE_TEXT } from '../canvas/tones'
 import { counted, joined } from '../project/words'
 import { StateChip } from '../state-chip'
 import { cantTell } from '../states'
-import {
-  type ChangeVerb,
-  conditionWords,
-  type DeletionMeets,
-  type PreconditionLine,
-} from './behavior'
+import { conditionWords, type DeletionMeets, type PreconditionLine } from './behavior'
 import { CodeButton } from './code'
 import { DeletionMark, PreconditionMark } from './marks'
 import { ClassName, DefinitionName, Joined, Meta, OpenRow, Phrases } from './parts'
