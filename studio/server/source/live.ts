@@ -96,8 +96,8 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
   const kept = new Map<string, StudioSchemaBundle>()
   let installed: { at: number; answer: Promise<InstanceAnswer<InstalledRevision[]>> } | undefined
 
-  const installedNow = (fresh: boolean) => {
-    if (!installed || fresh || reads.now() - installed.at > INSTALLED_MS)
+  const installedNow = () => {
+    if (!installed || reads.now() - installed.at > INSTALLED_MS)
       installed = { at: reads.now(), answer: reads.installed(reader) }
     return installed.answer
   }
@@ -108,7 +108,6 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
    */
   async function placeOf(
     target: SourceTarget,
-    fresh: boolean,
   ): Promise<
     | { origin: string; listed?: InstalledRevision }
     | { failure: InstanceReadReason; message: string; origin?: string }
@@ -118,7 +117,7 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
     const origin = originOf(target)
     if (origin === undefined)
       return { failure: 'no-origin', message: 'Studio can’t read the origin this Domain declares.' }
-    const answer = await installedNow(fresh)
+    const answer = await installedNow()
     if (!answer.ok) return { failure: answer.reason, message: answer.message, origin }
     // the Kernel lists only what a deployment pins: one it does not list is asked for by origin,
     // and only that answer says whether it is installed
@@ -156,11 +155,11 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
   /** The reads running, by Domain: a reader who asks again joins one. */
   const running = new Map<string, Promise<StudioSchemaBundle>>()
 
-  function bundle(target: SourceTarget, fresh: boolean): Promise<StudioSchemaBundle> {
+  function bundle(target: SourceTarget): Promise<StudioSchemaBundle> {
     const id = domainIdOf(target)
-    const joined = fresh ? undefined : running.get(id)
+    const joined = running.get(id)
     if (joined) return joined
-    const answer = read(target, fresh)
+    const answer = read(target)
     running.set(id, answer)
     const settle = () => {
       if (running.get(id) === answer) running.delete(id)
@@ -169,13 +168,13 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
     return answer
   }
 
-  async function read(target: SourceTarget, fresh: boolean): Promise<StudioSchemaBundle> {
-    const place = await placeOf(target, fresh)
+  async function read(target: SourceTarget): Promise<StudioSchemaBundle> {
+    const place = await placeOf(target)
     if ('failure' in place) return failed(target, place.failure, place.message, place.origin)
     const { origin, listed } = place
     const key = (revision: string) =>
       JSON.stringify([domainIdOf(target), origin, revision, listed?.pin ?? null])
-    const held = listed === undefined || fresh ? undefined : kept.get(key(listed.revision))
+    const held = listed === undefined ? undefined : kept.get(key(listed.revision))
     if (held) return held
 
     const served = await reads.schema(reader, origin)
@@ -188,7 +187,7 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
     const { revision, document } = served.value
     if (!isSchemaRevision(revision))
       return failed(target, 'unreadable', 'The instance names no Schema revision.', origin)
-    const projectedBefore = fresh ? undefined : kept.get(key(revision))
+    const projectedBefore = kept.get(key(revision))
     if (projectedBefore) return projectedBefore
     const project = await decodingProject(reads.versions(), origin)
     if (project === null)
@@ -258,11 +257,7 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
   const anatomy = async (target: SourceTarget): Promise<DomainAnatomy | null> =>
     schemaOnlyAnatomy(originOf(target) ?? '')
 
-  return {
-    ref,
-    bundle: (target, read = {}) => bundle(target, read.fresh === true),
-    anatomy: (target) => anatomy(target),
-  }
+  return { ref, bundle, anatomy }
 }
 
 /** The instance's own reads, as the reader's lease makes them. */

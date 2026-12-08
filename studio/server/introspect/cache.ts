@@ -504,7 +504,7 @@ export function introspectionStatus(): IntrospectionStatus {
   }
 }
 
-export async function getAnatomy(id: string, rebuild = false): Promise<DomainAnatomy | null> {
+export async function getAnatomy(id: string): Promise<DomainAnatomy | null> {
   const h = getDomain(id)
   if (!h) return null
 
@@ -513,18 +513,15 @@ export async function getAnatomy(id: string, rebuild = false): Promise<DomainAna
   // failure may expire and heal without any file-watcher invalidation.
   const heldBundle = bundles.get(id)
   const heldAnatomy = anatomies.get(id)
-  if (!rebuild && heldBundle && stillStands(heldBundle) && heldAnatomy?.bundle === heldBundle) {
+  if (heldBundle && stillStands(heldBundle) && heldAnatomy?.bundle === heldBundle) {
     return heldAnatomy.value
   }
 
-  const [client, bundle] = await Promise.all([
-    resolveClientPackage(h.root, rebuild),
-    getBundle(id, rebuild),
-  ])
+  const [client, bundle] = await Promise.all([resolveClientPackage(h.root), getBundle(id)])
   // Concurrent anatomy readers can both have joined the same bundle build. Let
   // the first projection win instead of repeating the synchronous source walk.
   const current = anatomies.get(id)
-  if (!rebuild && current?.bundle === bundle) return current.value
+  if (current?.bundle === bundle) return current.value
 
   const anatomy = Promise.resolve().then(() => {
     const started = performance.now()
@@ -553,12 +550,12 @@ export async function getAnatomy(id: string, rebuild = false): Promise<DomainAna
   return anatomy
 }
 
-export async function getDatasets(id: string, rebuild = false): Promise<StudioDatasets | null> {
+export async function getDatasets(id: string): Promise<StudioDatasets | null> {
   const h = getDomain(id)
   if (!h) return null
   const held = datasets.get(id)
-  if (!rebuild && held) return held
-  const run = getBundle(id, rebuild).then((bundle) =>
+  if (held) return held
+  const run = getBundle(id).then((bundle) =>
     buildDatasets(h, bundle, studioSettings().introspectTimeoutMs),
   )
   datasets.set(id, run)
