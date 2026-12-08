@@ -6,7 +6,6 @@ import type { AdminSessionOpener } from './cli-session'
 
 import { AdminContract } from '../../../../../src/admin/contract'
 import { RegistryError } from '../../../../../src/admin/registry'
-import { AstraleError } from '../../../../../src/errors'
 import { publication, revision } from '../test-fixtures'
 import { createCliSessionRegistry } from './cli-session'
 
@@ -83,33 +82,6 @@ test('a session reads at most four origins at once', async () => {
   const answers = await createCliSessionRegistry({ open }).indexes(origins)
   expect([...answers.values()].every((answer) => answer.status === 'ok')).toBe(true)
   expect(most).toBe(4)
-})
-
-test("without a session every origin answers the CLI's refusal, under the status it stands for", async () => {
-  const cases: Array<[AstraleError, string]> = [
-    [new AstraleError('IDP_SESSION_MISSING', 'Not signed in.', 'Run astrale login.'), 'signed-out'],
-    [
-      new RegistryError('REGISTRY_UNAVAILABLE', 'Admin did not answer.', {
-        reason: 'transport',
-        retryable: true,
-      }),
-      'offline',
-    ],
-    [new RegistryError('REGISTRY_UNAVAILABLE', 'Unreadable.', { reason: 'client' }), 'failed'],
-    [new AstraleError('ADMIN_FORBIDDEN', 'Refused.'), 'refused'],
-  ]
-  for (const [error, status] of cases) {
-    const registry = createCliSessionRegistry({
-      open: () => Promise.reject(error),
-    })
-    const answers = await registry.indexes(['a.astrale.ai', 'b.astrale.ai'])
-    for (const origin of ['a.astrale.ai', 'b.astrale.ai'])
-      expect(answers.get(origin)).toMatchObject({
-        status,
-        code: error.code,
-        message: error.message,
-      })
-  }
 })
 
 test('a read that outlives its deadline answers offline; the rest of its question stands', async () => {

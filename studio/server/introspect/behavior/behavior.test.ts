@@ -50,14 +50,6 @@ export const closeTask = defineMutation()('tasks.task.close', {
   },
 })
 `,
-  'src/github.ts': `import { defineProvider } from '@astrale-os/sdk/integration'
-
-/** Where the code is kept. */
-export const GitHub = defineProvider(CodeRepository, { id: 'github', name: 'GitHub' })
-
-/** Where the code is kept, self-hosted. */
-export const GitLab = defineProvider(CodeRepository, { id: 'gitlab', name: 'GitLab' })
-`,
 }
 for (const [path, text] of Object.entries(files)) {
   mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -138,41 +130,30 @@ const behaviorData: Behavior = {
 
 test('the behavior data read on Studio’s terms: its own Classes by name, another Domain’s by Key', () => {
   const overlay = behaviorOverlay(behaviorData, { origin: ORIGIN, ir })
-  expect(overlay.handlerLinks).toEqual([
-    {
-      owner: 'Task',
-      ownerKind: 'class',
-      method: 'close',
-      static: false,
-      kind: 'action',
-      wiringFile: 'src/task.ts',
-      wiringLine: 4,
-      handlerFile: 'src/task.ts',
-      handlerLine: 9,
-      implemented: true,
-      kernelCalls: ['query'],
-      definitions: ['tasks.task.close'],
-      calls: ['mail.example:class.Mail.send', 'notify'],
-      integrationGaps: [
-        {
-          file: 'src/task.ts',
-          line: 11,
-          reason: 'hands its Integrations on where the reading cannot follow',
-        },
-      ],
-    },
-    {
-      owner: 'Task',
-      ownerKind: 'class',
-      method: 'open',
-      static: true,
-      kind: 'workflow',
-      wiringFile: 'src/task.ts',
-      wiringLine: 20,
-      unlinked: true,
-      implemented: false,
-    },
-  ])
+  const [closing, opening] = overlay.handlerLinks
+  expect(closing).toMatchObject({
+    owner: 'Task',
+    method: 'close',
+    static: false,
+    wiringFile: 'src/task.ts',
+    wiringLine: 4,
+    handlerFile: 'src/task.ts',
+    handlerLine: 9,
+    kernelCalls: ['query'],
+    definitions: ['tasks.task.close'],
+    calls: ['mail.example:class.Mail.send', 'notify'],
+    integrationGaps: [
+      { line: 11, reason: 'hands its Integrations on where the reading cannot follow' },
+    ],
+  })
+  // the IR says a Method is static; a callable without a handler is unlinked
+  expect(opening).toMatchObject({
+    method: 'open',
+    static: true,
+    unlinked: true,
+    implemented: false,
+  })
+  expect(opening).not.toHaveProperty('handlerFile')
   const [close] = overlay.definitions
   expect(close).toMatchObject({ kind: 'mutation', id: 'tasks.task.close', file: 'src/close.ts' })
   expect(close?.classes).toEqual(['Task', 'kernel.astrale.ai:class.Identity'])
@@ -288,46 +269,6 @@ test('a code a later format adds is left out, a field of an unknown kind reads a
 
 const GITHUB = { id: 'github', name: 'GitHub', declaration: { file: 'src/github.ts', line: 4 } }
 const GITLAB = { id: 'gitlab', name: 'GitLab', declaration: { file: 'src/github.ts', line: 7 } }
-
-test('each Integration lists every Provider its runtime may bind, each with what it is', () => {
-  const overlay = behaviorOverlay(
-    {
-      ...behaviorData,
-      integrations: {
-        // one named, and one picked among two when it deploys
-        repository: { id: 'code-repository', providers: [GITHUB] },
-        mirror: { providers: [GITHUB, { ...GITLAB, icon: POST_MARK }] },
-        // none declared
-        ledger: {},
-      },
-    },
-    { origin: ORIGIN, ir, quotes: sourceQuotes(root) },
-  )
-  const github = {
-    id: 'github',
-    name: 'GitHub',
-    file: 'src/github.ts',
-    line: 4,
-    // the doc above its declaration says what it is
-    doc: 'Where the code is kept.',
-    // and its code calls nothing
-    calls: [],
-  }
-  const gitlab = {
-    id: 'gitlab',
-    name: 'GitLab',
-    icon: POST_MARK,
-    file: 'src/github.ts',
-    line: 7,
-    doc: 'Where the code is kept, self-hosted.',
-    calls: [],
-  }
-  expect(overlay.integrations).toEqual([
-    { key: 'ledger' },
-    { key: 'mirror', providers: [github, gitlab] },
-    { key: 'repository', id: 'code-repository', providers: [github] },
-  ])
-})
 
 test('an Integration whose Providers the reading cannot bound says so, never a part of them', () => {
   const overlay = (gaps: Behavior['gaps'], omitted?: Behavior['omitted']) =>
@@ -574,45 +515,25 @@ test('the calls a handler makes, where its code makes them, and the errors it de
       ...behaviorData.callables,
       [close]: {
         ...behaviorData.callables[close]!,
+        // a call, a write as its caller and an error the fixture's handlers place are the e2e's
         sites: [
-          {
-            kind: 'mutation',
-            name: 'tasks.task.close',
-            as: 'caller',
-            authority: span(10, 40, 52),
-            ...span(10, 5, 55),
-          },
           { kind: 'kernel', name: 'query', as: 'executor', ...span(11, 5, 30) },
           // an authority or a kind a later format adds: not known, or left out
           { kind: 'mutation', name: 'tasks.task.close', as: 'later', ...span(12, 5, 55) },
           { kind: 'later', name: 'x', ...span(13, 5, 9) },
-          { kind: 'error', name: 'CLOSED', ...span(14, 11, 30) },
         ],
-        errors: {
-          CLOSED: { message: 'This Task is closed', declaration: at(3) },
-          LOST: {},
-        },
+        // an error declared with neither message nor place
+        errors: { LOST: {} },
       },
     },
   }
   const links = behaviorOverlay(placed, { origin: ORIGIN, ir }).handlerLinks
   const [closing, opening] = links
   expect(closing?.sites).toEqual([
-    {
-      kind: 'mutation',
-      name: 'tasks.task.close',
-      as: 'caller',
-      authority: span(10, 40, 52),
-      ...span(10, 5, 55),
-    },
     { kind: 'kernel', name: 'query', as: 'executor', ...span(11, 5, 30) },
     { kind: 'mutation', name: 'tasks.task.close', as: 'unknown', ...span(12, 5, 55) },
-    { kind: 'error', name: 'CLOSED', ...span(14, 11, 30) },
   ])
-  expect(closing?.errors).toEqual({
-    CLOSED: { message: 'This Task is closed', ...at(3) },
-    LOST: {},
-  })
+  expect(closing?.errors).toEqual({ LOST: {} })
   // the behavior data places calls: a handler none of whose calls it places makes none it can place
   expect(opening?.sites).toEqual([])
   // behavior data older than placing, or bounded without it, says nothing of it

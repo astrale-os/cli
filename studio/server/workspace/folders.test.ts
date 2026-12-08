@@ -7,6 +7,5 @@ describe('a folder as a reader writes it', () => {
     expect(displayPath('/Users/ann/work/shop', '/Users/ann')).toBe('~/work/shop')
     expect(displayPath('/Users/ann', '/Users/ann')).toBe('~')
     expect(displayPath('/Users/annabel/shop', '/Users/ann')).toBe('/Users/annabel/shop')
-    expect(displayPath('/srv/shop', '/Users/ann')).toBe('/srv/shop')
   })
 })

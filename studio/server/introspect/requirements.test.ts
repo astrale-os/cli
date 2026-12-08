@@ -78,54 +78,41 @@ export const domain = defineDomain({
 export default domain
 `
 
+// a Kernel Role by bracket access, the Domain as member or granter, a Role of the Domain's own with
+// its members and granters, and scopes on a Kernel Class, a dependency's Class and the Kernel's
+// query: the fixture's, on its pages (roles.spec.ts). Here, what it does not write.
 test('reads each Role it binds, its members and its granters, by the Core Node each names', () => {
   expect(
     read(
       domainWith(`requirements: requirements({
     roles: [
-      { role: K.core.nodes.reader, members: [viewer], granters: [manager] },
-      { role: K.core.nodes['writer'].ref, members: [requirements.domain] },
-      { role: viewer, members: [C.core.nodes.agent], granters: [C.dependencies.shell.core.nodes['profile.admin']] },
-      { role: manager, granters: [manager] },
+      { role: K.core.nodes['writer'].ref, members: [viewer], granters: [manager] },
+      { role: viewer, granters: [C.dependencies.shell.core.nodes['profile.admin']] },
     ],
     scopes: [
-      { on: K.classes.Domain, operations: ['read'] },
       { on: C.classes.Ticket.ref, operations: ['update', 'read'] },
       { on: C.classes.Ticket.static.methods.escalate, operations: ['call'] },
       { on: C.functions.sync, operations: ['call'] },
-      { on: K.functions.query, operations: ['call'] },
     ],
   }),`),
     ),
   ).toEqual({
     status: 'declared',
     scopes: [
-      { kind: 'class', class: { origin: KERNEL, name: 'Domain' }, operations: ['read'] },
       { kind: 'class', class: { origin: CRM, name: 'Ticket' }, operations: ['read', 'update'] },
       { kind: 'call', callable: 'Ticket.escalate' },
       { kind: 'call', callable: 'sync' },
-      { kind: 'call', callable: `${KERNEL}:function.query` },
     ],
     roles: [
       {
-        role: { origin: KERNEL, name: 'reader' },
+        role: { origin: KERNEL, name: 'writer' },
         members: [{ kind: 'node', origin: CRM, name: 'viewer' }],
         granters: [{ kind: 'node', origin: CRM, name: 'manager' }],
       },
       {
-        role: { origin: KERNEL, name: 'writer' },
-        members: [{ kind: 'domain' }],
-        granters: [],
-      },
-      {
         role: { origin: CRM, name: 'viewer' },
-        members: [{ kind: 'node', origin: CRM, name: 'agent' }],
-        granters: [{ kind: 'node', origin: SHELL, name: 'profile.admin' }],
-      },
-      {
-        role: { origin: CRM, name: 'manager' },
         members: [],
-        granters: [{ kind: 'node', origin: CRM, name: 'manager' }],
+        granters: [{ kind: 'node', origin: SHELL, name: 'profile.admin' }],
       },
     ],
   })

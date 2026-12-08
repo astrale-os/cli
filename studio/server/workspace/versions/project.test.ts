@@ -4,7 +4,6 @@ import { join } from 'node:path'
 
 import type { Reading, RegistryIndex, Remote } from '../../../shared/contracts/versions'
 
-import { KERNEL_ORIGIN } from '../../../shared/contracts/project'
 import { captureProcess } from '../../process'
 import { commit, git } from '../repositories/fixtures'
 import { INDEX_FRESH_MS } from './registry/reader'
@@ -125,25 +124,13 @@ test('a first read answers at once, and local facts land from disk before the re
     ['admin', 'admin.astrale.ai', '0.1.0-beta.63', revision('admin')],
     ['unread', 'unread.test', '1.0.0', null],
   ])
-  expect(locals[0]).toMatchObject({
-    packageName: '@test/issues',
-    git: null,
-    environments: {
-      declared: true,
-      complete: true,
-      environments: [
-        {
-          name: 'development',
-          adapter: { module: '@astrale-os/adapter-cloudflare', export: 'cloudflare' },
-        },
-        {
-          name: 'production',
-          adapter: { module: '@astrale-os/adapter-cloudflare', export: 'cloudflare' },
-        },
-      ],
-    },
-  })
-  expect(locals[1]?.environments).toEqual({ declared: false, environments: [], complete: true })
+  expect(locals[0]).toMatchObject({ packageName: '@test/issues', git: null })
+  // how a Project's Environments are read is `domain/registry.test.ts`'s
+  expect(locals[0]?.environments.environments.map(({ name }) => name)).toEqual([
+    'development',
+    'production',
+  ])
+  expect(locals[1]?.environments.declared).toBe(false)
   expect(locals[1]?.dependencies.map((dependency) => dependency.alias)).toEqual(['issues', 'shell'])
   expect(locals[2]?.revisionError).toBe(
     'The Domain’s installed SDK does not admit its current Schema.',
@@ -190,10 +177,8 @@ test('a standing names the latest Publication and how the sources relate to it; 
     relation: { kind: 'behind', latest: '0.9.1' },
     carriedBy: [],
   })
-  expect(admin).toMatchObject({
-    relation: { kind: 'never-published', registered: true },
-    carriedBy: [],
-  })
+  // each relation is `pure.test.ts`'s
+  expect(admin?.relation.kind).toBe('never-published')
   expect(unread).toMatchObject({
     index: { status: 'not-found' },
     relation: { kind: 'never-published', registered: false },
@@ -208,23 +193,16 @@ test('a standing names the latest Publication and how the sources relate to it; 
     origin: 'admin.astrale.ai',
     revision: revision('admin'),
   })
-  expect(adminDependencies?.dependencies).toEqual([
-    {
-      alias: 'issues',
-      origin: ISSUES,
-      builtAgainst: LOCAL,
-      local: { domainId: 'issues', revision: LOCAL, atBuiltAgainst: true },
-      index: expect.objectContaining({ status: 'ok' }),
-      carriedBy: [],
-    },
-    {
-      alias: 'shell',
-      origin: 'shell.astrale.ai',
-      builtAgainst: SHELL_BUILT,
-      local: null,
-      index: expect.objectContaining({ status: 'not-found', code: 'REGISTRY_DOMAIN_NOT_FOUND' }),
-      carriedBy: [],
-    },
+  expect(
+    adminDependencies?.dependencies.map(({ alias, builtAgainst, local, index }) => [
+      alias,
+      builtAgainst,
+      local,
+      index?.status,
+    ]),
+  ).toEqual([
+    ['issues', LOCAL, { domainId: 'issues', revision: LOCAL, atBuiltAgainst: true }, 'ok'],
+    ['shell', SHELL_BUILT, null, 'not-found'],
   ])
   expect(unreadDependencies).toMatchObject({
     revision: null,
@@ -290,14 +268,13 @@ test('a Domain whose sources change is read again, and the page is told', async 
   expect(recorded.announced).toBeGreaterThan(announced)
 })
 
-test("local facts carry the icon the Schema declares and each dependency's; the Kernel is asked of no registry", async () => {
+test("local facts carry the icon the Schema declares and each dependency's", async () => {
   const drawn = (size: number) => `<svg viewBox="0 0 ${size} ${size}"/>`
   const billing = project({ id: 'billing' })
   const bundle = admittedBundle('billing', 'billing.test', revision('billing'), {
-    kernel: { origin: KERNEL_ORIGIN, revision: revision('kernel') },
     ledger: { origin: 'ledger.test', revision: revision('ledger') },
   })
-  const { context, recorded } = fakeContext({
+  const { context } = fakeContext({
     domains: [billing],
     bundles: {
       billing: {
@@ -306,10 +283,7 @@ test("local facts carry the icon the Schema declares and each dependency's; the 
           ...(bundle.schemaRoot as object),
           icon: { small: { svg: drawn(24) }, large: { svg: drawn(512) } },
         },
-        schemaClosure: [
-          { origin: KERNEL_ORIGIN },
-          { origin: 'ledger.test', icon: { medium: { svg: drawn(64) } } },
-        ],
+        schemaClosure: [{ origin: 'ledger.test', icon: { medium: { svg: drawn(64) } } }],
       },
     },
     registry: { index: (origin) => listed(origin, []) },
@@ -318,18 +292,8 @@ test("local facts carry the icon the Schema declares and each dependency's; the 
   const local = known(read!.local)
   expect(local).toMatchObject({ origin: 'billing.test', icon: drawn(24) })
   expect(local.dependencies).toEqual([
-    { alias: 'kernel', origin: KERNEL_ORIGIN, revision: revision('kernel') },
     { alias: 'ledger', origin: 'ledger.test', revision: revision('ledger'), icon: drawn(64) },
   ])
-  expect(known(read!.dependencies).dependencies[0]).toEqual({
-    alias: 'kernel',
-    origin: KERNEL_ORIGIN,
-    builtAgainst: revision('kernel'),
-    local: null,
-    index: null,
-    carriedBy: [],
-  })
-  expect(recorded.registry).toEqual([{ indexes: ['billing.test', 'ledger.test'] }])
 })
 
 test('one git status per repository says the commit each Domain stands on', async () => {

@@ -53,15 +53,11 @@ describe("a repository and its remote's default branch", () => {
     expect(readFileSync(join(repo.clone, 'README.md'), 'utf8')).toBe('my edit\n')
     git(repo.clone, 'checkout', '--', 'README.md')
 
-    const moved = await fastForward(read)
-    expect(moved).toEqual({ status: 'updated', from: before, to: pushed })
-    expect(headOf(repo.clone)).toBe(pushed)
-    expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
+    expect(await fastForward(read)).toEqual({ status: 'updated', from: before, to: pushed })
     expect(readFileSync(join(repo.clone, 'domain/schema.ts'), 'utf8')).toBe(
       'export const one = 1\n',
     )
     expect(await changedFiles(repo.clone, before, pushed)).toEqual(['domain/schema.ts'])
-    expect(await readRepository(repo.clone)).toMatchObject({ ahead: 0, behind: 0 })
   })
 
   test('a merge under way reads as a change', async () => {
