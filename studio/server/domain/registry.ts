@@ -1,9 +1,8 @@
 /** SDK V1 project discovery and the in-process Studio registry. */
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import {
   Node,
-  Project,
   SyntaxKind,
   type CallExpression,
   type ObjectLiteralExpression,
@@ -12,6 +11,7 @@ import {
 
 import type { DeclaredEnvironment, DeclaredEnvironments } from '../../shared/contracts/versions'
 
+import { isFile, localValue, newProject, tryAddFile, unwrapExpression } from '../introspect/syntax'
 import { workspaceKey } from '../state/home'
 import { isPackageImportSpecifier, resolvePackageImport } from './package-imports'
 
@@ -95,10 +95,10 @@ export function analyzeProjectConfig(root: string): ProjectConfigAnalysis {
   const source = addSourceFile(config)
   if (source === null) return NO_PROJECT
   const exported = source.getExportAssignments().find((entry) => !entry.isExportEquals())
-  const call = resolveLocalValue(exported?.getExpression(), source)
+  const call = localValue(exported?.getExpression(), source)
   if (!call || !Node.isCallExpression(call)) return NO_PROJECT
   if (!isSdkCall(call, source, 'defineProject', PROJECT_MODULES)) return NO_PROJECT
-  const input = resolveLocalValue(call.getArguments()[0], source)
+  const input = localValue(call.getArguments()[0], source)
   if (!input || !Node.isObjectLiteralExpression(input)) return NO_PROJECT
   const { sets, ...environments } = environmentsOf(
     objectPropertyValue(input, 'environments'),
@@ -115,14 +115,14 @@ export function analyzeProjectConfig(root: string): ProjectConfigAnalysis {
 
 function runtimeOf(node: Node | undefined, source: SourceFile): string | null {
   if (node === undefined) return DEFAULT_RUNTIME
-  const entrypoints = resolveLocalValue(node, source)
+  const entrypoints = localValue(node, source)
   if (!entrypoints || !Node.isObjectLiteralExpression(entrypoints)) return null
   const declared = objectPropertyValue(entrypoints, 'runtime')
   if (declared === undefined)
     return entrypoints.getProperties().some((property) => !Node.isPropertyAssignment(property))
       ? null
       : DEFAULT_RUNTIME
-  const runtime = resolveLocalValue(declared, source)
+  const runtime = localValue(declared, source)
   return runtime && (Node.isStringLiteral(runtime) || Node.isNoSubstitutionTemplateLiteral(runtime))
     ? runtime.getLiteralValue()
     : null
@@ -139,7 +139,7 @@ function environmentsOf(
 ): DeclaredEnvironments & { sets: Record<string, EnvironmentSets | null> } {
   const sets: Record<string, EnvironmentSets | null> = {}
   if (node === undefined) return { declared: false, environments: [], complete: true, sets }
-  const value = resolveLocalValue(node, source)
+  const value = localValue(node, source)
   if (!value || !Node.isObjectLiteralExpression(value)) {
     return { declared: true, environments: [], complete: false, sets }
   }
@@ -157,13 +157,13 @@ function environmentsOf(
       complete = false
       continue
     }
-    const environment = resolveLocalValue(
+    const environment = localValue(
       Node.isPropertyAssignment(property) ? property.getInitializer() : property.getNameNode(),
       source,
     )
     const deployment =
       environment && Node.isObjectLiteralExpression(environment)
-        ? resolveLocalValue(objectPropertyValue(environment, 'deployment'), source)
+        ? localValue(objectPropertyValue(environment, 'deployment'), source)
         : null
     const adapter =
       deployment && Node.isCallExpression(deployment)
@@ -183,22 +183,22 @@ function environmentsOf(
 function setsOf(deployment: CallExpression, source: SourceFile): EnvironmentSets | null {
   const argument = deployment.getArguments()[0]
   if (argument === undefined) return { vars: [], bindings: [] }
-  const parameters = literalEntries(resolveLocalValue(argument, source), source)
+  const parameters = literalEntries(localValue(argument, source), source)
   if (parameters === null) return null
-  const secrets = resolveLocalValue(parameters.get('secrets'), source)
+  const secrets = localValue(parameters.get('secrets'), source)
   if (secrets && !(Node.isStringLiteral(secrets) || Node.isNoSubstitutionTemplateLiteral(secrets)))
     return null
   const written = parameters.get('vars')
   const vars =
-    written === undefined ? new Map() : literalEntries(resolveLocalValue(written, source), source)
+    written === undefined ? new Map() : literalEntries(localValue(written, source), source)
   if (vars === null) return null
-  const wrangler = literalEntries(resolveLocalValue(parameters.get('wrangler'), source), source)
+  const wrangler = literalEntries(localValue(parameters.get('wrangler'), source), source)
   const bindings = ['services', 'dispatch_namespaces'].flatMap((key) => {
-    const list = resolveLocalValue(wrangler?.get(key), source)
+    const list = localValue(wrangler?.get(key), source)
     if (!list || !Node.isArrayLiteralExpression(list)) return []
     return list.getElements().flatMap((element) => {
-      const binding = resolveLocalValue(
-        literalEntries(resolveLocalValue(element, source), source)?.get('binding'),
+      const binding = localValue(
+        literalEntries(localValue(element, source), source)?.get('binding'),
         source,
       )
       return binding && Node.isStringLiteral(binding) ? [binding.getLiteralValue()] : []
@@ -224,11 +224,7 @@ function literalEntries(
   const entries = new Map<string, Node>()
   for (const property of node.getProperties()) {
     if (Node.isSpreadAssignment(property)) {
-      const spread = literalEntries(
-        resolveLocalValue(property.getExpression(), source),
-        source,
-        depth + 1,
-      )
+      const spread = literalEntries(localValue(property.getExpression(), source), source, depth + 1)
       if (spread === null) return null
       for (const [key, value] of spread) entries.set(key, value)
       continue
@@ -257,7 +253,7 @@ function importedBindingOf(
   node: Node,
   source: SourceFile,
 ): { module: string; export: string } | null {
-  const value = unwrap(node)
+  const value = unwrapExpression(node)
   for (const declaration of source.getImportDeclarations()) {
     const module = declaration.getModuleSpecifierValue()
     if (Node.isIdentifier(value)) {
@@ -278,25 +274,25 @@ function importedBindingOf(
 }
 
 function domainOf(node: Node | undefined, source: SourceFile, root: string): string | null {
-  const domain = resolveLocalValue(node, source)
+  const domain = localValue(node, source)
   return domain ? importedModuleOf(domain, source, root) : null
 }
 
 function datasetsOf(node: Node | undefined, source: SourceFile): string[] {
-  const tests = resolveLocalValue(node, source)
+  const tests = localValue(node, source)
   if (!tests || !Node.isCallExpression(tests)) return []
   if (!isSdkCall(tests, source, 'tests', TESTING_MODULES)) return []
-  const input = resolveLocalValue(tests.getArguments()[0], source)
+  const input = localValue(tests.getArguments()[0], source)
   if (!input || !Node.isObjectLiteralExpression(input)) return []
-  const list = resolveLocalValue(objectPropertyValue(input, 'datasets'), source)
+  const list = localValue(objectPropertyValue(input, 'datasets'), source)
   if (!list || !Node.isArrayLiteralExpression(list)) return []
   const paths: string[] = []
   for (const element of list.getElements()) {
-    const reference = resolveLocalValue(element, source)
+    const reference = localValue(element, source)
     if (!reference || !Node.isCallExpression(reference)) continue
     if (!isSdkCall(reference, source, 'dataset', TESTING_MODULES)) continue
     const argument = reference.getArguments()[0]
-    const literal = argument ? unwrap(argument) : undefined
+    const literal = argument ? unwrapExpression(argument) : undefined
     if (!literal) continue
     if (!Node.isStringLiteral(literal) && !Node.isNoSubstitutionTemplateLiteral(literal)) continue
     const path = literal.getLiteralValue()
@@ -307,7 +303,7 @@ function datasetsOf(node: Node | undefined, source: SourceFile): string[] {
 
 /** The module an identifier is imported from (named, aliased or default), resolved inside the root. */
 function importedModuleOf(node: Node, source: SourceFile, root: string): string | null {
-  const value = unwrap(node)
+  const value = unwrapExpression(node)
   return Node.isIdentifier(value) ? moduleImportingName(value.getText(), source, root) : null
 }
 
@@ -346,7 +342,7 @@ export function resolveSchemaEntry(root: string, domainFile: string): string | n
     if (!isSdkCall(call, source, 'defineDomain', DOMAIN_MODULES)) {
       continue
     }
-    const input = resolveLocalValue(call.getArguments()[0], source)
+    const input = localValue(call.getArguments()[0], source)
     if (!input || !Node.isObjectLiteralExpression(input)) continue
     const schema = objectPropertyValue(input, 'schema')
     if (!schema) continue
@@ -403,7 +399,7 @@ function resolveAuthoredValue(
   source: SourceFile,
   hops = AUTHORED_HOPS,
 ): Node | null {
-  const value = resolveLocalValue(node, source)
+  const value = localValue(node, source)
   if (value === null || !Node.isIdentifier(value) || hops === 0) return value
   const local = value.getText()
   for (const declaration of source.getImportDeclarations()) {
@@ -503,56 +499,12 @@ function addSourceFile(file: string): SourceFile | null {
   }
   const cached = parsedSources.get(file)
   if (cached?.text === text) return cached.source
-  const source = parseSourceFile(file)
+  const source = tryAddFile(newProject(), file) ?? null
   // Cache only when the parse provably saw `text` (a write between the read and the
   // parse, or any normalization, simply leaves the entry out).
   if (source !== null && source.getFullText() === text) parsedSources.set(file, { text, source })
   else parsedSources.delete(file)
   return source
-}
-
-function parseSourceFile(file: string): SourceFile | null {
-  try {
-    const project = new Project({
-      useInMemoryFileSystem: false,
-      skipAddingFilesFromTsConfig: true,
-      skipFileDependencyResolution: true,
-      skipLoadingLibFiles: true,
-      compilerOptions: { allowJs: true, allowImportingTsExtensions: true },
-    })
-    return project.addSourceFileAtPath(file)
-  } catch {
-    return null
-  }
-}
-
-function unwrap(node: Node): Node {
-  let current = node
-  while (
-    Node.isAsExpression(current) ||
-    Node.isSatisfiesExpression(current) ||
-    Node.isParenthesizedExpression(current) ||
-    Node.isTypeAssertion(current) ||
-    Node.isNonNullExpression(current)
-  ) {
-    current = current.getExpression()
-  }
-  return current
-}
-
-function resolveLocalValue(
-  node: Node | undefined,
-  source: SourceFile,
-  seen = new Set<string>(),
-): Node | null {
-  if (!node) return null
-  const value = unwrap(node)
-  if (!Node.isIdentifier(value)) return value
-  const key = `${source.getFilePath()}:${value.getText()}`
-  if (seen.has(key)) return value
-  seen.add(key)
-  const initializer = source.getVariableDeclaration(value.getText())?.getInitializer()
-  return initializer ? resolveLocalValue(initializer, source, seen) : value
 }
 
 /** True when `call` invokes `name` imported (named, aliased or namespaced) from one of `modules`. */
@@ -599,7 +551,7 @@ function objectPropertyValue(object: ObjectLiteralExpression, name: string) {
 }
 
 function schemaModuleOf(node: Node, source: SourceFile, root: string): string | null {
-  const value = unwrap(node)
+  const value = unwrapExpression(node)
   if (Node.isIdentifier(value)) {
     const initializer = source.getVariableDeclaration(value.getText())?.getInitializer()
     if (initializer) return schemaModuleOf(initializer, source, root)
@@ -652,12 +604,4 @@ function sourceCandidates(file: string): string[] {
     join(file, 'index.ts'),
     join(file, 'index.tsx'),
   ]
-}
-
-function isFile(file: string): boolean {
-  try {
-    return statSync(file).isFile()
-  } catch {
-    return false
-  }
 }

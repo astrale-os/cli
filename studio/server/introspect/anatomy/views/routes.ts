@@ -4,14 +4,11 @@ import { Node, type SourceFile, SyntaxKind } from 'ts-morph'
 import type { ViewInfo } from '../../../../shared/contracts/schema'
 
 import { resolveDomainEntry } from '../../../domain/registry'
-import { resolveImportedValue } from '../../syntax'
+import { calleeName, newProject, resolveImportedValue, tryAddFile } from '../../syntax'
 import { defineSchemaCalls } from '../schema-definition'
 import {
-  addSource,
-  callName,
   listSourceFiles,
   literalString,
-  makeProject,
   objectProperty,
   objectValue,
   propertySlug,
@@ -39,7 +36,7 @@ export function buildSchemaViewSources(
           slug &&
           declaration &&
           Node.isCallExpression(declaration) &&
-          callName(declaration) === 'view'
+          calleeName(declaration) === 'view'
         ) {
           sources.set(slug, relativePosix(root, source.getFilePath()))
         }
@@ -102,7 +99,7 @@ function routePart(input: Node, name: string, source: SourceFile): string | null
 function frontendSource(input: Node, source: SourceFile): FrontendSource {
   const value = objectProperty(input, 'source', source)
   if (!value || !Node.isCallExpression(value)) return { kind: 'unknown' }
-  const name = callName(value)
+  const name = calleeName(value)
   const argument = value.getArguments()[0]
   if (name === 'external') {
     const origin = stringValue(argument, source)
@@ -143,16 +140,16 @@ function frontendRoutes(input: Node, source: SourceFile): Map<string, FrontendRo
 
 /** Every `defineFrontend` call in `views/**` and the Domain module, statically parsed. */
 export function readFrontends(root: string): FrontendDeclaration[] {
-  const project = makeProject()
+  const project = newProject()
   const domainFile = resolveDomainEntry(root)
   const domainFiles = domainFile === null ? [] : [domainFile]
   const sources = [...new Set([...listSourceFiles(join(root, 'views')), ...domainFiles])]
-    .map((file) => addSource(project, file))
-    .filter((source): source is SourceFile => source !== null)
+    .map((file) => tryAddFile(project, file))
+    .filter((source) => source !== undefined)
   const frontends: FrontendDeclaration[] = []
   for (const source of sources) {
     for (const call of source.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-      if (callName(call) !== 'defineFrontend') continue
+      if (calleeName(call) !== 'defineFrontend') continue
       const input = objectValue(call.getArguments()[0], source)
       if (!input) continue
       frontends.push({

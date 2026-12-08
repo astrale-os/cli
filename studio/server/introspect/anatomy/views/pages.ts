@@ -32,7 +32,7 @@ import type {
 } from '../../../../shared/contracts/schema'
 import type { ModuleGraph } from './modules'
 
-import { unwrapExpression } from '../../syntax'
+import { calleeName, unwrapExpression } from '../../syntax'
 
 /** How many pages one View's reading carries. */
 const MAX_PAGES = 400
@@ -99,13 +99,6 @@ const OBJECT_ROUTERS = new Set([
 ])
 /** What a React Router route renders, as an attribute or a property. */
 const RENDERS = ['element', 'Component', 'lazy', 'errorElement', 'loader', 'action'] as const
-
-const calleeName = (call: Node): string | undefined => {
-  if (!Node.isCallExpression(call)) return undefined
-  const callee = call.getExpression()
-  if (Node.isIdentifier(callee)) return callee.getText()
-  return Node.isPropertyAccessExpression(callee) ? callee.getName() : undefined
-}
 
 /** How many names the reading follows to the value a constant holds. */
 const MAX_NAMES = 4
