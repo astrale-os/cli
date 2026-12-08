@@ -765,6 +765,9 @@ astrale whoami
   exits 1; `--json` keeps `code: 4001` and `reason: { code: "INSTANCE_UNCERTIFIED", details: {} }`.
   Rerunning is refused the same way until an operator (root) validates the Instance, for example by
   installing its active release, which revalidates it and lifts the mark.
+- `CLI_OUTDATED`: the CLI cannot decode data a newer SDK or Kernel produced, such as an installed
+  Bundle with a field it does not know; `details.refusals` name each pointer. Run `astrale update`
+  and retry; the CLI never reads past an unknown field.
 
 ## Storage
 

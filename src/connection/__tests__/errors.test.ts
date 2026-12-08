@@ -7,7 +7,7 @@ import { AstraleError } from '../../errors'
 import { formatKernelError } from '../errors'
 import { failureExitCode } from '../installation-result'
 import { functionInputIssues, queryInputRepair } from '../reasons'
-import { transportFailure } from './failure-fixtures'
+import { NEWER_DOMAIN, refusedBundle, transportFailure } from './failure-fixtures'
 
 const INVOCATION = { source: 'https://kernel.test', id: 'errors' } as ConstructorParameters<
   typeof ResponseError
@@ -282,6 +282,17 @@ describe('client and unknown failures', () => {
       message: 'agent-browser is missing.',
       hint: 'Install it.',
       details: { repo: 'vercel-labs/agent-browser' },
+    })
+  })
+
+  /** @evidence TEST-CLI-CONNECTION-UNREADABLE-BUNDLE-IS-OUTDATED */
+  test('a Bundle the SDK decoder refuses is CLI_OUTDATED wherever it was decoded', async () => {
+    const { json } = await machine(await refusedBundle())
+    expect(json).toMatchObject({
+      error: 'CLI_OUTDATED',
+      message: expect.stringContaining(`a Domain Bundle: ${NEWER_DOMAIN.pointer}: `),
+      hint: expect.stringMatching(/astrale update$/u),
+      details: { refusals: [{ code: 'STRUCTURE_UNKNOWN_FIELD', pointer: NEWER_DOMAIN.pointer }] },
     })
   })
 
