@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { LAYOUT_LIMITS, REQUEST_LIMITS } from '../shared/contracts/project'
 import { agentWorkspace } from './agent/workspace'
 import { handleApi } from './api'
-import { upsertComment } from './state/comments'
+import { readComments, upsertComment } from './state/comments'
 import { disposeTestDomains, testDomain } from './test-domain'
 
 afterEach(disposeTestDomains)
@@ -97,7 +97,8 @@ test('domain routes validate their bodies', async () => {
     text: 'Keep this wording',
   })
   const edit = await route(`${base}/comments`, post({ action: 'edit', id: comment.id, text: 'x' }))
-  expect(await edit?.json()).toEqual({ error: 'comment entries cannot be edited' })
+  expect(edit?.status).toBe(400)
+  expect(readComments(handle.root).comments[0]?.thread[0]?.text).toBe('Keep this wording')
   expect(
     (await route(`${base}/comments`, post({ action: 'create', anchorRefs: [] })))?.status,
   ).toBe(400)

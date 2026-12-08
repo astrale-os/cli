@@ -8,7 +8,8 @@ import {
   briefedComments,
   deleteComment,
   markOrphans,
-  mergeReply,
+  mergeParsedReply,
+  parseReplyBlock,
   readComments,
   setStatus,
   upsertComment,
@@ -68,7 +69,7 @@ test('a comment this Studio does not decode makes the file unreadable, and no wr
     expect(() => setStatus(root, 'kept', 'closed')).toThrow(UnreadableState)
     expect(() => deleteComment(root, 'kept')).toThrow(UnreadableState)
     expect(() => markOrphans(root, [])).toThrow(UnreadableState)
-    expect(() => mergeReply(root, '', '```json\n{"comments": []}\n```')).toThrow(UnreadableState)
+    expect(() => mergeParsedReply(root, '', { comments: [] })).toThrow(UnreadableState)
     // the agent is still briefed, with none and why
     expect(briefedComments(root)).toEqual({
       schemaVersion: '',
@@ -138,12 +139,7 @@ test('a key this Studio does not know is kept through every rewrite', () => {
 })
 
 test('rejects a syntactically valid machine-state block with the wrong root shape', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-comments-paste-'))
-  roots.push(root)
-
-  expect(() => mergeReply(root, 'render-fingerprint', '```json\n[]\n```')).toThrow(
-    'invalid machine-state json block',
-  )
+  expect(() => parseReplyBlock('```json\n[]\n```')).toThrow('invalid machine-state json block')
 })
 
 test('marking orphans persists only what changed: a read writes nothing into the Domain folder', () => {

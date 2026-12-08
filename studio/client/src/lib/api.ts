@@ -31,7 +31,6 @@ import type {
   InstanceMap,
   InstancesState,
   LayoutState,
-  MergeResult,
   NodePosition,
   ThreadEntry,
   ProjectUiState,
@@ -299,7 +298,6 @@ export const api = {
   ) => post<Comment>(`${d(id)}/comments`, { action: 'status', id: commentId, status, closeNote }),
   deleteComment: (id: string, commentId: string) =>
     post<{ ok: true }>(`${d(id)}/comments`, { action: 'delete', id: commentId }),
-  mergeReply: (id: string, text: string) => post<MergeResult>(`${d(id)}/comments/merge`, { text }),
 
   /** Machine-wide, not per domain or workspace. */
   settings: () => get<StudioSettings>('/api/settings'),
