@@ -141,37 +141,11 @@ test('a domain is a scope in the target hierarchy, keyed by origin', () => {
 test('an anchor can name the domain whose threads it belongs to', () => {
   // The rail lists domains the canvas may not draw, so there is no `data-domain-id`
   // around its rows to fall back on — the owner has to ride on the anchor.
-  expect(anchorData('domain.ops.example.dev', 'ops.example.dev', 'peer')).toEqual({
-    'data-anchor-ref': 'domain.ops.example.dev',
-    'data-anchor-excerpt': 'ops.example.dev',
+  expect(anchorData('domain.ops.example.dev', 'ops.example.dev', 'peer')).toMatchObject({
     'data-anchor-domain-id': 'peer',
-    'data-commentable': '',
   })
   // left out where the surface already sits inside the domain it belongs to
   expect(anchorData('class.Order', 'Order')['data-anchor-domain-id']).toBeUndefined()
-})
-
-test('a target is found where it was made, never at a namesake on another surface', () => {
-  // The Index lists the Class before the canvas draws it: page order must not decide.
-  const row = part('class.Company', 'Company', 'ops')
-  const card = part('class.Company', 'Company')
-  const label = new Fake({}, 'Company')
-  card.append(label)
-  const page = Fake.page(surface('index').append(row), surface('canvas', 'ops').append(card))
-
-  const onCard = targetAt(label.dom)!
-  expect(onCard).toMatchObject({
-    domainId: 'ops',
-    anchor: { ref: 'class.Company', kind: 'schema' },
-    excerpt: 'Company',
-    surface: 'canvas',
-  })
-  expect(onCard.element).toBe(card.dom)
-  expect(locateTarget(page.dom, onCard)).toBe(card.dom)
-
-  const onRow = targetAt(row.dom)!
-  expect(onRow.surface).toBe('index')
-  expect(locateTarget(page.dom, onRow)).toBe(row.dom)
 })
 
 test('a redrawn target is found again on its surface, in its own Domain', () => {

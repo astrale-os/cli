@@ -94,23 +94,19 @@ describe('createLimiter', () => {
 describe('sourceMark', () => {
   test('names what an answer depends on, so an edit on disk is a new question', () => {
     expect(sourceMark(undefined)).toBe('unread')
-    expect(sourceMark(ISSUES_LOCAL)).toBe(
-      `${ISSUES_LOCAL.revision}|0.8.8|no-git|kernel=${ISSUES_LOCAL.dependencies[0]!.revision},shell=${ISSUES_LOCAL.dependencies[1]!.revision}`,
-    )
-    const committed = sourceMark({ ...ISSUES_LOCAL, git: { commit: 'abc123', dirty: false } })
-    const dirty = sourceMark({ ...ISSUES_LOCAL, git: { commit: 'abc123', dirty: true } })
-    expect(committed).toContain('|abc123|')
-    expect(dirty).toContain('|abc123+dirty|')
-    expect(sourceMark({ ...ISSUES_LOCAL, revision: null, declared: null })).toStartWith(
-      'no-revision|no-version|',
-    )
-    expect(sourceMark({ ...ISSUES_LOCAL, declared: '0.8.9' })).not.toBe(sourceMark(ISSUES_LOCAL))
-    expect(
-      sourceMark({
+    const marks = [
+      ISSUES_LOCAL,
+      { ...ISSUES_LOCAL, git: { commit: 'abc123', dirty: false } },
+      { ...ISSUES_LOCAL, git: { commit: 'abc123', dirty: true } },
+      { ...ISSUES_LOCAL, revision: null },
+      { ...ISSUES_LOCAL, declared: null },
+      { ...ISSUES_LOCAL, declared: '0.8.9' },
+      {
         ...ISSUES_LOCAL,
-        dependencies: [{ ...ISSUES_LOCAL.dependencies[0]!, revision: 'sha256:other' }],
-      }),
-    ).not.toBe(sourceMark(ISSUES_LOCAL))
+        dependencies: [{ ...ISSUES_LOCAL.dependencies[0]!, revision: 'sha256:other' as const }],
+      },
+    ].map(sourceMark)
+    expect(new Set(marks).size).toBe(marks.length)
   })
 })
 

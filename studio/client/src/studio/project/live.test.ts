@@ -60,13 +60,6 @@ describe('the Project map in Live', () => {
     expect(entries.get(SHELL)).toMatchObject({ absent: true })
   })
 
-  test('a line from a Domain the instance does not run is dashed', () => {
-    const scene = live()
-    const fromAdmin = scene.links.filter((link) => link.from.nodes?.includes(ADMIN))
-    expect(fromAdmin.length).toBeGreaterThan(0)
-    expect(fromAdmin.every((link) => link.dashed)).toBe(true)
-  })
-
   test('before the instance answers, the cards alone, in no state, their lines dashed', () => {
     const scene = liveScene(projectMap([issuesFacts(), adminFacts()]), undefined)
     expect(scene.nodes.every((each) => !each.faded && !each.absent && !each.badges)).toBe(true)

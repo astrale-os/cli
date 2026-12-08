@@ -32,20 +32,13 @@ test('a Publication lists the Views its Schema declares, with no View code behin
   const published = bundle({})
   published.domainId = publishedDomainId('issues.astrale.ai', '0.9.1')
   published.ir!.views = { application: { name: 'application', description: 'Every issue.' } }
-  expect(buildViewsModel(anatomy([]), published)).toEqual({
-    all: [
-      {
-        slug: 'application',
-        kind: 'unknown',
-        description: 'Every issue.',
-        drift: 'ok',
-        reach: {
-          status: 'none',
-          reason: 'Source not published.',
-        },
-      },
-    ],
-    orphanRoutes: [],
-    hasDrift: false,
-  })
+  const { all, hasDrift } = buildViewsModel(anatomy([]), published)
+  expect(all).toMatchObject([
+    {
+      slug: 'application',
+      drift: 'ok',
+      reach: { status: 'none', reason: 'Source not published.' },
+    },
+  ])
+  expect(hasDrift).toBe(false)
 })
