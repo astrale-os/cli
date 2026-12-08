@@ -158,11 +158,30 @@ async function collectViewerModuleGraph(root: string, files: Set<string>): Promi
 }
 
 function repositoryPath(root: string, path: string): string {
-  const value = relative(root, path)
+  const value = within(root, path)
+  if (value === undefined) throw new Error(`embedded asset input escapes the repository: ${path}`)
+  return value
+}
+
+/** `path` from `folder`, with `/` separators, when it lies inside it */
+function within(folder: string, path: string): string | undefined {
+  const value = relative(folder, path)
   if (value === '..' || value.startsWith('../') || value.startsWith('..\\') || isAbsolute(value)) {
-    throw new Error(`embedded asset input escapes the repository: ${path}`)
+    return undefined
   }
   return value.split('\\').join('/')
+}
+
+/**
+ * An input's name in the digest: its path in the repository, or, for a Studio package outside it (a
+ * Studio checkout linked in as `@astrale-os/studio`), its path in that package.
+ */
+export function embeddedAssetInputName(root: string, studio: string, path: string): string {
+  const inRepository = within(root, path)
+  if (inRepository !== undefined) return inRepository
+  const inStudio = within(studio, path)
+  if (inStudio !== undefined) return `@astrale-os/studio/${inStudio}`
+  return repositoryPath(root, path)
 }
 
 async function fileDigest(path: string): Promise<string> {
@@ -197,13 +216,14 @@ export async function embeddedAssetInputDigest(root: string): Promise<string> {
 
   const hash = createHash('sha256')
   hash.update(`astrale-embedded-assets-cache-v${CACHE_FORMAT}\0bun-${Bun.version}\0`)
+  const named = (path: string) => embeddedAssetInputName(root, STUDIO_PACKAGE, path)
   for (const path of [...files].sort((left, right) => {
-    const leftPath = repositoryPath(root, left)
-    const rightPath = repositoryPath(root, right)
+    const leftPath = named(left)
+    const rightPath = named(right)
     return leftPath < rightPath ? -1 : leftPath > rightPath ? 1 : 0
   })) {
     const metadata = await lstat(path)
-    hash.update(repositoryPath(root, path))
+    hash.update(named(path))
     hash.update('\0')
     hash.update(metadata.isSymbolicLink() ? 'link' : `file-${metadata.mode & 0o111}`)
     hash.update('\0')
