@@ -17,6 +17,8 @@ import { createHmac } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
+import type { StudioHost } from '../../host'
+
 import {
   launchProofText,
   STUDIO_CHALLENGE_PATTERN,
@@ -34,6 +36,7 @@ import { studioAudience, type Audience } from '../api/guard'
 import { broadcast, observe } from '../api/sse'
 import { staticFiles } from '../api/static'
 import { allDomains } from '../domain/registry'
+import { hostProblem, installStudioHost } from '../host'
 import { admitChildren, captureProcess, stopChildren, watchGroups } from '../process'
 import { studioFetch } from '../serve'
 import { releaseOpenedViews } from '../views/session'
@@ -366,15 +369,28 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
 }
 
 /**
- * The server process: launch from its arguments and environment, and under `--embedded` the grant
- * on its channel; stop on SIGINT, SIGTERM or the parent's end, and exit with the contract's status
- * when the launch cannot go on.
+ * The server process, in the CLI that hands it `host`: launch from its arguments and environment,
+ * and under `--embedded` the grant on its channel; stop on SIGINT, SIGTERM or the parent's end, and
+ * exit with the contract's status when the launch cannot go on.
+ *
+ *   astrale __studio-server [path | --no-project] [--port n] [--open] [--parent stdin]
+ *
+ * `path` may be an astrale.config.ts, a domain dir, or a workspace to scan; without one, the
+ * current directory.
  */
 export async function runStudioServer(
   argv: readonly string[],
   env: NodeJS.ProcessEnv,
+  host: StudioHost,
 ): Promise<void> {
-  // before anything else: a Publish switch that is neither on nor off starts nothing
+  // before anything else: a host of another version, or a Publish switch that is neither on nor
+  // off, starts nothing
+  const problem = hostProblem(host)
+  if (problem) {
+    console.error(`\n  ✗ ${problem}\n`)
+    process.exit(STUDIO_EXIT.failed)
+  }
+  installStudioHost(host)
   const publishSwitch = publishSwitchOf(env.ASTRALE_STUDIO_PUBLISH)
   if ('problem' in publishSwitch) {
     console.error(`\n  ✗ ${publishSwitch.problem}\n`)

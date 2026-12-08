@@ -164,7 +164,7 @@ test('the Publish switch is on or off, unset is on, and nothing else starts a St
 
   // and the server refuses to start on one, saying so, before it reads any workspace
   const start = Bun.spawn(
-    [process.execPath, join(import.meta.dir, '..', '..', 'index.ts'), '--port', '0'],
+    [process.execPath, join(import.meta.dir, '..', '..', 'test-server.ts'), '--port', '0'],
     {
       env: { ...process.env, ASTRALE_STUDIO_PUBLISH: 'OFF' },
       stdout: 'pipe',

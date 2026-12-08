@@ -21,7 +21,7 @@ function overrideExits(command: Command): void {
 
 /** The CLI's own child processes, which run outside the command program and its failure report. */
 const INTERNAL_MODES = new Map<string, () => Promise<unknown>>([
-  ['__studio-server', () => import('../studio/server/index')],
+  ['__studio-server', () => import('../src/studio-host/server')],
   ['__studio-extractor', () => import('../studio/server/introspect/extractor')],
   ['__studio-datasets', () => import('../studio/server/introspect/dataset-extractor')],
   ['__studio-bridge', () => import('../studio/server/agent/bridge/stdio')],

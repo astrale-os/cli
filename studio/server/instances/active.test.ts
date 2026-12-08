@@ -2,7 +2,12 @@ import { describe, expect, test } from 'bun:test'
 
 import type { InstanceInfo, RootAccess } from '../../shared/contracts/project'
 
+import { installTestHost } from '../test-host'
 import { type InstanceListing, instancesState, listInstances } from './active'
+
+// Which Admin Instance serves a Kernel is the CLI's rule (src/lib/admin/ownership.ts, tested
+// there): the host's stand-in matches a Kernel's issuer, else its URL, exactly.
+installTestHost()
 
 /** `instance list --admin-only --json` for one caller: an owned Instance, and one it only uses. */
 const managed = {
@@ -45,7 +50,7 @@ describe('Studio instance ownership', () => {
       bookmarks: [
         // `instance use` records the region-routed root as its `/api` Kernel.
         { name: 'work', url: 'https://mine.eu.astrale.ai/api', issuer: null, active: true },
-        { name: 'team', url: 'https://team.eu.astrale.ai/api/', issuer: null },
+        { name: 'team', url: 'https://team.eu.astrale.ai/api', issuer: null },
         { name: 'dev', url: 'http://127.0.0.1:7200', issuer: null },
       ],
     }
@@ -53,7 +58,7 @@ describe('Studio instance ownership', () => {
     expect(state.active).toBe('work')
     expect(rows(state.instances)).toEqual([
       ['work', 'https://mine.eu.astrale.ai/api', true, 'bookmark', true, undefined],
-      ['team', 'https://team.eu.astrale.ai/api/', false, 'bookmark', false, 'Not owner'],
+      ['team', 'https://team.eu.astrale.ai/api', false, 'bookmark', false, 'Not owner'],
       // A local dev Kernel stays listed, not selectable.
       ['dev', 'http://127.0.0.1:7200', false, 'bookmark', false, 'Not an Admin instance'],
     ])
@@ -97,7 +102,7 @@ describe('Studio instance ownership', () => {
     })
   })
 
-  test('two Admin Instances claiming one Kernel own nothing, and a retired one claims none', () => {
+  test('two Admin Instances claiming one Kernel own nothing', () => {
     const local = { bookmarks: [{ name: 'work', url: 'https://mine.eu.astrale.ai/api' }] }
     const twice = {
       instances: [managed.instances[0], { ...managed.instances[0], id: '@again', slug: 'again' }],
@@ -106,10 +111,6 @@ describe('Studio instance ownership', () => {
       owned: false,
       reason: 'Ambiguous Admin instance',
     })
-    const retired = {
-      instances: [managed.instances[0], { ...managed.instances[0], slug: 'old', state: 'deleted' }],
-    }
-    expect(instancesState(local, retired, null).instances[0]).toMatchObject({ owned: true })
   })
 
   test('an active instance set from a terminal and unknown to both lists is shown, not owned', () => {

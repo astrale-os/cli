@@ -28,11 +28,9 @@ import type { LiveAnswer, LiveCall, LiveQueryResult, LiveReader } from '../../sh
 import type { RootAccess } from '../../shared/contracts/project'
 import type { ReleaseRecord } from '../source/release'
 
-import { lookupManagedInstance } from '../../../src/connection/session'
-import { resolveConnectionTarget } from '../../../src/connection/target'
-import { readConfig } from '../../../src/lib/config'
 import { LIVE_METHODS } from '../../shared/contracts/live'
 import { errorMessage } from '../../shared/error-message'
+import { studioHost } from '../host'
 import {
   type ExtensionReads,
   servedBehaviorData,
@@ -103,9 +101,7 @@ const leases = new Map<string, { readonly key: LeaseKey; readonly lease: Promise
 const targets = createFactCache<{ url: string; issuer: string }>(
   { freshMs: TARGET_MS, keeps: () => true, bound: 64 },
   async (instance) => {
-    const target = await resolveConnectionTarget({ instance }, await readConfig(), {
-      managed: (slug) => lookupManagedInstance(slug, { instance }),
-    })
+    const target = await studioHost().instances.target(instance)
     return { url: target.url, issuer: target.kernelIssuer }
   },
 )

@@ -13,8 +13,7 @@ import { calculateJwkThumbprint } from 'jose'
 
 import type { RootAccess } from '../../shared/contracts/project'
 
-import { readIdentities } from '../../../src/identity'
-import { checkIssuerReachability } from '../../../src/lib/meta'
+import { studioHost } from '../host'
 import { createFactCache } from '../reads/fact-cache'
 import { withDeadline } from '../reads/limits'
 
@@ -52,14 +51,11 @@ const proofs = createFactCache<Proof>(
 
 /** The local identities that hold `issuer`'s signing key, by the identity store. */
 async function rootKeysOf(): Promise<Map<string, RootKey[]>> {
-  const store = await readIdentities().catch(() => undefined)
+  const identities = await studioHost()
+    .instances.identities()
+    .catch(() => [])
   const byIssuer = new Map<string, RootKey[]>()
-  for (const [name, identity] of Object.entries(store?.identities ?? {})) {
-    const { source, issuer, subject } = identity as {
-      source?: string
-      issuer?: string
-      subject?: string
-    }
+  for (const { name, source, issuer, subject } of identities) {
     if (source !== 'key' || !issuer || !subject) continue
     byIssuer.set(issuer, [...(byIssuer.get(issuer) ?? []), { name, subject }])
   }
@@ -68,7 +64,7 @@ async function rootKeysOf(): Promise<Map<string, RootKey[]>> {
 
 async function prove(url: string, issuer: string, keys: readonly RootKey[]): Promise<RootAccess> {
   try {
-    const published = await checkIssuerReachability(url, issuer)
+    const published = await studioHost().instances.issuerKeys(url, issuer)
     const subjects = new Set(
       await Promise.all(
         published.keys.map((key) => calculateJwkThumbprint(key, 'sha256').catch(() => '')),

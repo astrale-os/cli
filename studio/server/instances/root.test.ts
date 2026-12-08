@@ -2,28 +2,29 @@
  * Root is proven, never guessed: a local key-backed identity of the instance's issuer is root only
  * while the instance still publishes its key.
  */
-import { afterEach, expect, mock, setSystemTime, test } from 'bun:test'
+import { afterEach, expect, setSystemTime, test } from 'bun:test'
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, type JWK } from 'jose'
 
+import { installTestHost } from '../test-host'
+import { currentRootOf, rootAccessOf } from './root'
+
 /** The local identity store, as the tests set it. */
-let identities: Record<string, Record<string, unknown>> = {}
+let identities: Record<string, { source?: string; issuer?: string; subject?: string }> = {}
 /** What each issuer publishes; a function answers late or throws. */
 let published: Record<string, JWK[] | (() => Promise<JWK[]>)> = {}
 let asked = 0
 
-mock.module('../../../src/identity', () => ({
-  readIdentities: async () => ({ identities }),
-}))
-mock.module('../../../src/lib/meta', () => ({
-  checkIssuerReachability: async (_url: string, issuer: string) => {
-    asked += 1
-    const keys = published[issuer]
-    if (keys === undefined) throw new Error('unreachable')
-    return { issuer, keys: typeof keys === 'function' ? await keys() : keys }
+installTestHost({
+  instances: {
+    identities: async () => Object.entries(identities).map(([name, held]) => ({ name, ...held })),
+    issuerKeys: async (_url, issuer = '') => {
+      asked += 1
+      const keys = published[issuer]
+      if (keys === undefined) throw new Error('unreachable')
+      return { issuer, keys: typeof keys === 'function' ? await keys() : keys }
+    },
   },
-}))
-
-const { currentRootOf, rootAccessOf } = await import('./root')
+})
 
 afterEach(() => {
   identities = {}

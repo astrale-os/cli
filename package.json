@@ -20,6 +20,7 @@
     "dist",
     "src",
     "tsconfig.json",
+    "studio/host",
     "studio/server",
     "studio/shared",
     "studio/client/dist",

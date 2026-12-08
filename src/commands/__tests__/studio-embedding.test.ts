@@ -43,7 +43,7 @@ const studioModule = fileURLToPath(new URL('../studio.ts', import.meta.url))
 const assetsModule = fileURLToPath(new URL('../../lib/embedded-assets.ts', import.meta.url))
 const invocationModule = fileURLToPath(new URL('../../lib/self-invocation.ts', import.meta.url))
 const dependenciesModule = fileURLToPath(new URL('../studio-dependencies.ts', import.meta.url))
-const serverEntry = fileURLToPath(new URL('../../../studio/server/index.ts', import.meta.url))
+const serverEntry = fileURLToPath(new URL('../../studio-host/server.ts', import.meta.url))
 const astraleEntry = fileURLToPath(new URL('../../../bin/astrale.ts', import.meta.url))
 const sdk = fileURLToPath(new URL('../../../node_modules/@astrale-os/sdk', import.meta.url))
 

@@ -1,4 +1,5 @@
-import { afterAll, afterEach, expect, test } from 'bun:test'
+import { issuer } from '@astrale-os/sdk/auth'
+import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,25 +7,29 @@ import { join } from 'node:path'
 import type { StaleReport } from '../shared/contracts/runtime'
 
 import { STUDIO_CLI_DESCRIPTOR_ENV } from './cli'
+import { listInstances, setActiveInstance } from './instances/active'
+import { installTestHost } from './test-host'
 import { getUpdates } from './workspace/updates'
 
-// The bookmarks are read in this process, under the home it starts with: here, one of the test's own.
-const priorHome = process.env.ASTRALE_HOME
-const home = mkdtempSync(join(tmpdir(), 'studio-cli-consumer-home-'))
-process.env.ASTRALE_HOME = home
-writeFileSync(
-  join(home, 'instances.json'),
-  JSON.stringify({
-    version: 1,
-    active: 'staging',
-    instances: { staging: { url: 'https://staging.example' } },
-  }),
-)
-const { listInstances, setActiveInstance } = await import('./instances/active')
-afterAll(() => {
-  if (priorHome === undefined) delete process.env.ASTRALE_HOME
-  else process.env.ASTRALE_HOME = priorHome
-  rmSync(home, { recursive: true, force: true })
+// What the listing reads in this process is the host's: the bookmarks, the instance the CLI uses,
+// where a bookmark is reached (an instance with none is not), and the identities the user holds
+// (none).
+installTestHost({
+  instances: {
+    bookmarks: async () => ({
+      active: 'staging',
+      instances: { staging: { url: 'https://staging.example' } },
+    }),
+    active: async () => 'staging',
+    target: async (instance) => {
+      if (instance !== 'staging') throw new Error(`no bookmark named ${instance}`)
+      return {
+        url: 'https://staging.example',
+        kernelIssuer: issuer.accept('https://staging.example'),
+      }
+    },
+    identities: async () => [],
+  },
 })
 
 interface FakeResponse {

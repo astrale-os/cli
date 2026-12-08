@@ -53,6 +53,7 @@ describe('studio server runtime deps', () => {
 
   const project = new Project({ skipAddingFilesFromTsConfig: true })
   project.addSourceFilesAtPaths([
+    join(CLI_ROOT, 'studio/host/**/*.ts'),
     join(CLI_ROOT, 'studio/server/**/*.ts'),
     join(CLI_ROOT, 'studio/server/**/*.tsx'),
     join(CLI_ROOT, 'studio/shared/**/*.ts'),
@@ -82,8 +83,9 @@ describe('studio server runtime deps', () => {
     ).toEqual({})
   })
 
-  test('parses every shipped Studio server and shared runtime source', () => {
+  test('parses every shipped Studio host, server and shared runtime source', () => {
     const expected = [
+      ...runtimeFiles(join(CLI_ROOT, 'studio/host')),
       ...runtimeFiles(join(CLI_ROOT, 'studio/server')),
       ...runtimeFiles(join(CLI_ROOT, 'studio/shared')),
     ]

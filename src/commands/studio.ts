@@ -101,7 +101,7 @@ function resolveStudioDir(): string {
     /* argv[1] unreadable — fall through to the error below */
   }
   for (const c of candidates) {
-    if (existsSync(join(c, 'server', 'index.ts'))) return resolve(c)
+    if (existsSync(join(c, 'server', 'launch', 'studio.ts'))) return resolve(c)
   }
   throw new AstraleError(
     'STUDIO_START_FAILED',
@@ -568,12 +568,21 @@ async function launchStudio(
     supervise(vite.child, 'vite')
     const vitePort = vite.port
     serverChild = supervise(
-      spawnHandle('bun', ['--watch', 'server/index.ts', ...serverArgs(plan, askedPort)], {
-        cwd: studioDir,
-        detached: true,
-        env: { ...serverEnv, DOMAIN_STUDIO_DEV: '1', VITE_URL: `http://127.0.0.1:${vitePort}` },
-        stdio: serverStdio,
-      }),
+      // the checkout's CLI hands its server the host
+      spawnHandle(
+        'bun',
+        [
+          '--watch',
+          join(studioDir, '..', 'src', 'studio-host', 'server.ts'),
+          ...serverArgs(plan, askedPort),
+        ],
+        {
+          cwd: studioDir,
+          detached: true,
+          env: { ...serverEnv, DOMAIN_STUDIO_DEV: '1', VITE_URL: `http://127.0.0.1:${vitePort}` },
+          stdio: serverStdio,
+        },
+      ),
       'server',
     )
   } else {
