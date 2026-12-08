@@ -29,6 +29,15 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
+/**
+ * A pause between a turn's steps, paced like an agent's: `DOMAIN_STUDIO_MOCK_STEP_MS` replaces
+ * each, so a test that only needs turns to finish can run them without the wait.
+ */
+function step(ms: number, signal: AbortSignal): Promise<void> {
+  const paced = process.env.DOMAIN_STUDIO_MOCK_STEP_MS
+  return sleep(paced === undefined ? ms : Number(paced), signal)
+}
+
 /** `DOMAIN_STUDIO_MOCK_EXPECT_MODEL` pins the model a test expects Studio to send. */
 function unexpectedModel(model: string | undefined): string | undefined {
   const expected = process.env.DOMAIN_STUDIO_MOCK_EXPECT_MODEL
@@ -96,14 +105,14 @@ export class MockHarness implements AgentHarness {
         kind: 'status',
         text: `looked at ${images.map((image) => image.name).join(', ')}`,
       })
-    await sleep(250, input.signal)
+    await step(250, input.signal)
     if (extraDelay > 0) await sleep(extraDelay, input.signal)
     if (mode === 'error') throw new Error('mock harness failure (test)')
     input.onEvent({
       kind: 'thinking',
       text: `Reviewing ${open.length} open thread(s) and the current schema.`,
     })
-    await sleep(300, input.signal)
+    await step(300, input.signal)
     // Reported the way an ACP agent reports a call: announced with its input,
     // then again once it ran, with what it gave back - one step either way.
     const readCall = (detail: Partial<AgentToolCall>) =>
@@ -125,7 +134,7 @@ export class MockHarness implements AgentHarness {
         },
       })
     readCall({ status: 'in_progress' })
-    await sleep(250, input.signal)
+    await step(250, input.signal)
     readCall({
       status: 'completed',
       content: [
@@ -163,7 +172,7 @@ export class MockHarness implements AgentHarness {
           },
         },
       })
-      await sleep(300, input.signal)
+      await step(300, input.signal)
     }
     const message = edit
       ? `Added a \`${edit.prop}\` property to \`${edit.file}\` and answered the open threads.`

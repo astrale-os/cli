@@ -226,6 +226,9 @@ describe.serial('agent runner invariants', () => {
 
   test('open threads ride a turn only when attached, by id or all at once', async () => {
     const handle = useMock()
+    // what is sent is the point here, not how a turn paces itself: four turns, unpaced
+    process.env.DOMAIN_STUDIO_MOCK_STEP_MS = '0'
+    process.env.DOMAIN_STUDIO_MOCK_STREAM_MS = '0'
     const first = comment(handle, 'first question')
     const second = comment(handle, 'second question')
 
