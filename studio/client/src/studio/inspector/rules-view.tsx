@@ -12,7 +12,7 @@ import { methodAuth } from '@/lib/callable'
 import type { CallableLink } from './behavior'
 
 import { cardRowsOf } from '../lenses/rules'
-import { originShort } from '../lenses/structure'
+import { originShort } from '../project/words'
 import { FoldRows } from '../rule-page'
 import { markOf } from '../rules/admission'
 import { callRuleOf, type DomainRules } from '../rules/model'

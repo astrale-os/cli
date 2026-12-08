@@ -3,7 +3,7 @@ import type { StudioSchemaBundle } from '@shared/contracts/schema'
 import { noCodeOf } from '@shared/contracts/source'
 import { type ReactNode, useCallback, useContext, useMemo } from 'react'
 
-import { originShort } from '../lenses/structure'
+import { originShort } from '../project/words'
 import { CodeProvider } from './code'
 import { codeMarksOf } from './code-marks'
 import { InspectorPlaceContext, openTarget } from './parts'

@@ -21,7 +21,7 @@ import { valueOf } from './facts'
 
 // ─── Names ───────────────────────────────────────────────────────────────────
 
-/** `shell` for `shell.astrale.ai`. */
+/** `shell` for `shell.astrale.ai`, `kernel` for the Kernel's `kernel.astrale.ai`. */
 export function originShort(origin: string): string {
   return origin.split('.')[0] || origin
 }

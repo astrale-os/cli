@@ -19,7 +19,7 @@ import { parseClassRefKey } from '@shared/schema/identity'
 
 import { fileWords } from '@/lib/file-words'
 
-import { originShort } from '../lenses/structure'
+import { originShort } from '../project/words'
 import { constantOfPath } from '../schema/constant-ids'
 import { resolveClass } from '../schema/inheritance'
 import { moduleHues, moduleOfMember } from '../schema/modules'

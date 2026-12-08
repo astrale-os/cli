@@ -38,8 +38,7 @@ import {
   rowSiteOf,
   writtenSites,
 } from './lenses/rules'
-import { originShort } from './lenses/structure'
-import { joined } from './project/words'
+import { joined, originShort } from './project/words'
 import { admissionLabel, markOf, opOf } from './rules/admission'
 import {
   classOfTarget,

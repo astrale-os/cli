@@ -32,8 +32,7 @@ import {
 import type { Unread } from './rules/catalogue'
 
 import { type LensId, lensName } from './lenses/keys'
-import { originShort } from './lenses/structure'
-import { counted } from './project/words'
+import { counted, originShort } from './project/words'
 
 export interface State {
   /** What is seen: a few plain words. */
