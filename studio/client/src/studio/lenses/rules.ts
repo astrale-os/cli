@@ -54,7 +54,7 @@ import type {
   SceneWalkStep,
 } from '../scene/types'
 
-import { domainName } from '../project/words'
+import { counted, domainName } from '../project/words'
 import { admissionLabel, contractWords, distinctMarks, markOf, opOf } from '../rules/admission'
 import {
   callRuleOf,
@@ -408,9 +408,6 @@ function callRow(callable: Callable, label: string, domain: string): SceneRule {
   }
 }
 
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`
-
 /** How the `unwritten` option weighs a row: lit where the Kernel's default applies. */
 const weigh = (row: SceneRule, on: boolean, unwritten: boolean): SceneRule =>
   on ? { ...row, emphasis: unwritten ? 'lit' : 'dim' } : row
@@ -518,7 +515,7 @@ export function projectRules(
       kind: 'functions',
       shape: 'card',
       label: 'Domain functions',
-      sublabel: plural(functions.length, 'function'),
+      sublabel: counted(functions.length, 'function'),
       // functions of every kind: no one mark says what they are
       icon: {},
       tone: 'fn',
@@ -615,7 +612,7 @@ function holdsRows(
     return weigh({ ...refOf(site), label, text: said, title: sentence }, unwrittenOnly, false)
   }
   if (sites.length <= 1) return sites.map((site, index) => row(site, index, 'constraint'))
-  const text = plural(sites.length, 'constraint')
+  const text = counted(sites.length, 'constraint')
   return [
     weigh(
       {
@@ -661,8 +658,8 @@ function callRows(
   // Those whose contract admits their callers: no call rule decides them.
   const byContract = callables.filter(({ site }) => !site).length
   const text = [
-    plural(callables.length, 'function'),
-    plural(written.size, 'rule'),
+    counted(callables.length, 'function'),
+    counted(written.size, 'rule'),
     ...(unwritten > 0 ? [`${unwritten} unwritten`] : []),
     ...(byContract > 0 ? [`${byContract} by contract`] : []),
   ].join(' · ')

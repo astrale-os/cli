@@ -39,6 +39,7 @@ import {
   writtenSites,
 } from './lenses/rules'
 import { originShort } from './lenses/structure'
+import { joined } from './project/words'
 import { admissionLabel, markOf, opOf } from './rules/admission'
 import {
   classOfTarget,
@@ -101,10 +102,6 @@ function RulePageBody({ bundle, selected }: { bundle: StudioSchemaBundle; select
   )
 }
 
-/** Slots in a list: `read`, `read or traverse`, `create, update or delete`. */
-const listed = (words: readonly string[]) =>
-  words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`
-
 /** What a site sits on, as its page names it: `Host`, `Host.restart`, `createIssue`. */
 function onName(site: RuleSite): string {
   const { on } = site
@@ -164,7 +161,7 @@ function SitePage({
       data-anchor-excerpt={name}
     >
       <Title
-        kicker={who ? `Rule · ${listed(slots)}` : 'Constraint'}
+        kicker={who ? `Rule · ${joined(slots, 'or')}` : 'Constraint'}
         name={name}
         icon={who && mark ? <RuleMark mark={mark} /> : who ? <ShieldCheck /> : <ConstraintMark />}
         domainId={bundle.domainId}

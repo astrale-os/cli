@@ -47,6 +47,7 @@ import type { ClassLink } from './structure'
 
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { routeWords } from '../lenses/behavior'
+import { counted } from '../project/words'
 import { ProviderMark } from '../provider-mark'
 import { StateChip } from '../state-chip'
 import {
@@ -101,9 +102,6 @@ import {
 } from './parts'
 import { TriggerName } from './trigger-view'
 import { leadSentence, opening, withArticle } from './words'
-
-const plural = (count: number, one: string, other = `${one}s`) =>
-  `${count} ${count === 1 ? one : other}`
 
 /** Callables named in a sentence, joined as a sentence lists them. */
 function Callables({
@@ -350,7 +348,9 @@ export function ClassBehaviorView({
               </p>
             )}
             {behavior.untold.length > 0 && (
-              <Disclosure label={`${plural(behavior.untold.length, 'mutation')} may also write it`}>
+              <Disclosure
+                label={`${counted(behavior.untold.length, 'mutation')} may also write it`}
+              >
                 <p className="text-body leading-relaxed">
                   <Definitions items={behavior.untold} domainId={domainId} />
                 </p>
@@ -387,7 +387,7 @@ function Group({ group, domainId }: { group: ChangeGroup; domainId: string }) {
       )}
       {group.may.length > 0 && (
         <Disclosure
-          label={`${group.by.length > 0 ? `${group.may.length} more` : plural(group.may.length, 'function')} may: ${group.may.length === 1 ? 'its' : 'their'} mutations name it through a base or a shared end`}
+          label={`${group.by.length > 0 ? `${group.may.length} more` : counted(group.may.length, 'function')} may: ${group.may.length === 1 ? 'its' : 'their'} mutations name it through a base or a shared end`}
         >
           <div className="space-y-2">
             {group.may.map((by) => (
@@ -487,8 +487,8 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
             {' and'}
           </>
         )}{' '}
-        transitions through {plural(lifecycle.states.length, 'state')}
-        {lifecycle.steps.length > 0 && <> by {plural(lifecycle.steps.length, 'declared step')}</>}.
+        transitions through {counted(lifecycle.states.length, 'state')}
+        {lifecycle.steps.length > 0 && <> by {counted(lifecycle.steps.length, 'declared step')}</>}.
       </p>
       {lifecycle.steps.length === 0 ? (
         <Empty>The Schema declares no step between its states.</Empty>
@@ -572,7 +572,7 @@ function LifecycleView({ lifecycle, domainId }: { lifecycle: Lifecycle; domainId
             <Meta>
               {silent === lifecycle.steps.length
                 ? 'No function makes these steps.'
-                : `No function makes the ${plural(silent, 'greyed step')}.`}
+                : `No function makes the ${counted(silent, 'greyed step')}.`}
             </Meta>
           )}
         </div>
@@ -1052,13 +1052,13 @@ function ClassWritesRow({
   const authority = authoritiesOf(sites, 'mutation', [
     ...new Set(writes.rows.map(({ by }) => by.id)),
   ])
-  const counted = (verb: ChangeVerb, relationships: readonly ClassLink[]) =>
+  const linkCount = (verb: ChangeVerb, relationships: readonly ClassLink[]) =>
     verb === 'link' || verb === 'unlink' ? relationships.length : undefined
   const label = [
     subject.name,
     [
       ...verbs.map(({ verb, relationships }) =>
-        [VERB_WORDS[verb], counted(verb, relationships)]
+        [VERB_WORDS[verb], linkCount(verb, relationships)]
           .filter((part) => part !== undefined)
           .join(' '),
       ),
@@ -1075,7 +1075,7 @@ function ClassWritesRow({
       <ClassChip link={subject} domainId={domainId} />
       {[
         ...verbs.map(({ verb, relationships }) => {
-          const count = counted(verb, relationships)
+          const count = linkCount(verb, relationships)
           return (
             <span key={verb} data-write-verb={verb} className="inline-flex items-baseline gap-1">
               <span className={cn('font-medium', TONE_TEXT[verb])}>{VERB_WORDS[verb]}</span>
@@ -1426,7 +1426,7 @@ export function IntegrationBehaviorView({
         label="Operations"
         kind="integrations"
         count={behavior.operations.length || undefined}
-        {...(callers === 0 ? {} : { hint: plural(callers, 'caller') })}
+        {...(callers === 0 ? {} : { hint: counted(callers, 'caller') })}
         data-integration-operations=""
       >
         {behavior.operations.length === 0 ? (

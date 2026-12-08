@@ -82,7 +82,7 @@ import type {
   VerbTone,
 } from '../scene/types'
 
-import { domainName } from '../project/words'
+import { counted, domainName, joined } from '../project/words'
 import { listed } from '../scene/types'
 import { callableKeyOf, effectClass, foreignCallableOf } from '../schema/definitions'
 import { type EnvironmentNeeds, needsLabel, needsOf, needsTitle } from '../schema/environment'
@@ -491,7 +491,7 @@ function preconditionSigns(mutation: MutationModel): SceneSign[] {
       glyph: 'precondition',
       text: String(stated),
       tone: 'what',
-      title: `${stated} ${stated === 1 ? 'precondition' : 'preconditions'}, read from source, not checked`,
+      title: `${counted(stated, 'precondition')}, read from source, not checked`,
     },
   ]
 }
@@ -784,8 +784,6 @@ const className = (model: BehaviorModel, id: string) => {
   return ref ? relationshipName(ref, model.domain) : id
 }
 
-const functionsWord = (count: number) => `${count} ${count === 1 ? 'function' : 'functions'}`
-
 /** A callable's kind, and what starts it with no caller. */
 function kindOf(
   declared: IrCallable | undefined,
@@ -814,8 +812,6 @@ function kindMarks({
 const TRIGGERS_GROUP = 'triggers'
 const TRIGGER_KIND = 'trigger'
 
-const schedulesWord = (count: number) => `${count} ${count === 1 ? 'schedule' : 'schedules'}`
-
 /** The box of the Domain's Views that call functions, in the Integrations band. */
 const VIEWS_GROUP = 'views'
 const VIEW_KIND = 'view'
@@ -830,11 +826,11 @@ interface Callers {
 /** Who of the Domain calls a function, in words: `2 functions and 1 Provider`. */
 function callersWords({ functions, providers, views }: Callers): string {
   const parts = [
-    ...(functions > 0 ? [functionsWord(functions)] : []),
-    ...(providers > 0 ? [`${providers} ${providers === 1 ? 'Provider' : 'Providers'}`] : []),
-    ...(views > 0 ? [`${views} ${views === 1 ? 'View' : 'Views'}`] : []),
+    ...(functions > 0 ? [counted(functions, 'function')] : []),
+    ...(providers > 0 ? [counted(providers, 'Provider')] : []),
+    ...(views > 0 ? [counted(views, 'View')] : []),
   ]
-  return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+  return joined(parts)
 }
 
 /** A function its Domain's release binds no code to. */
@@ -1699,7 +1695,7 @@ export function projectBehavior(
             label: 'Triggers',
             hue: TRIGGER_HUE,
             members: 'rows' as const,
-            caption: schedulesWord(triggered.length),
+            caption: counted(triggered.length, 'schedule'),
           },
         ]
       : []),
@@ -1712,7 +1708,7 @@ export function projectBehavior(
         label: moduleLabel(module, SCHEMA_DIR),
         ...(hues.has(module) ? { hue: hues.get(module)! } : {}),
         members: 'rows',
-        caption: functionsWord(count),
+        caption: counted(count, 'function'),
       }
     }),
   )
@@ -1727,7 +1723,7 @@ export function projectBehavior(
       domain: { origin, ...(svg ? { svg } : {}) },
       members: 'rows',
       // a module of this Domain may bear the same name: the box says it is a Domain
-      caption: `Domain · ${functionsWord(rows.length)}${allCalled ? ' called' : ''}`,
+      caption: `Domain · ${counted(rows.length, 'function')}${allCalled ? ' called' : ''}`,
     })
   }
 
@@ -1736,7 +1732,7 @@ export function projectBehavior(
       id: VIEWS_GROUP,
       label: 'Views',
       members: 'rows',
-      caption: `${views.length} ${views.length === 1 ? 'View' : 'Views'}`,
+      caption: counted(views.length, 'View'),
     })
 
   const folded: SceneFold[] = []

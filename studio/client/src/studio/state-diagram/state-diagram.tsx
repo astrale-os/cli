@@ -23,6 +23,7 @@ import {
 
 import type { DiagramEdge, Machine } from './layout'
 
+import { counted } from '../project/words'
 import {
   type DiagramSize,
   type EdgeEmphasis,
@@ -45,8 +46,6 @@ const FONT: Record<DiagramSize, { state: number; label: number; stroke: number; 
 
 const EDGE_OPACITY: Record<EdgeEmphasis, number> = { rest: 0.6, leaves: 1, enters: 0.75, dim: 0.12 }
 const STATE_OPACITY: Record<StateEmphasis, number> = { rest: 1, active: 1, near: 1, dim: 0.35 }
-
-const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 
 interface StateDiagramProps {
   machine: Machine
@@ -222,7 +221,7 @@ export function StateDiagram({
       <div className="mt-1.5 flex min-h-[18px] items-start gap-2 text-label leading-[18px] text-muted-foreground">
         <p data-state-diagram-caption="" className="min-w-0 flex-1">
           {active === undefined ? (
-            `${plural(layout.states.length, 'state')} · ${plural(machine.transitions.length, 'transition')}`
+            `${counted(layout.states.length, 'state')} · ${counted(machine.transitions.length, 'transition')}`
           ) : diagram.leaving.length === 0 ? (
             <>
               <span className="font-medium text-foreground">{active}</span> is final: nothing leaves
@@ -268,8 +267,8 @@ export function StateDiagram({
             <DialogHeader>
               <DialogTitle className="text-title">{title ?? 'State machine'}</DialogTitle>
               <DialogDescription className="text-label">
-                {plural(layout.states.length, 'state')} ·{' '}
-                {plural(machine.transitions.length, 'transition')}
+                {counted(layout.states.length, 'state')} ·{' '}
+                {counted(machine.transitions.length, 'transition')}
                 {machine.initial ? (
                   <>
                     {' · starts '}

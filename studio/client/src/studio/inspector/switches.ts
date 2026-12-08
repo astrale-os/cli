@@ -9,6 +9,7 @@ import { classRefKey } from '@shared/schema/identity'
 import type { LensId, LensKey } from '../lenses/keys'
 import type { InspectorTarget } from './target'
 
+import { counted, joined } from '../project/words'
 import { contractAdmits } from '../rules/admission'
 import { callRuleOf, type DomainRules, sitesOn } from '../rules/model'
 import { behaviorOf, changersOf, mayChangersOf } from './behavior'
@@ -20,9 +21,6 @@ export interface LensSwitch {
   /** `7 functions write a Host` */
   readonly text: string
 }
-
-const plural = (count: number, one: string, other = `${one}s`) =>
-  `${count} ${count === 1 ? one : other}`
 
 /** What each lens other than `lens` would answer about the target, in lens order. */
 export function switchesOf(
@@ -55,14 +53,14 @@ function structureWords(bundle: StudioSchemaBundle, target: InspectorTarget, ter
   const structure = structureOf(bundle, target.ref, terms)
   if (structure === undefined) return undefined
   const count = structure.properties.length
-  const properties = count === 0 ? 'no properties' : plural(count, 'property', 'properties')
+  const properties = count === 0 ? 'no properties' : counted(count, 'property', 'properties')
   if (structure.kind === 'relationship') {
     const [from, to] = structure.ends
     const names = (end: typeof from) => end.accepts.map((each) => each.name).join(' or ')
     return `It links ${names(from)} to ${names(to)}${count === 0 ? '' : `, with ${properties}`}`
   }
   const relationships = structure.relationships.length
-  return `${opening(some(target, terms))} has ${properties} and ${relationships === 0 ? 'no relationships' : plural(relationships, 'relationship')}`
+  return `${opening(some(target, terms))} has ${properties} and ${relationships === 0 ? 'no relationships' : counted(relationships, 'relationship')}`
 }
 
 function behaviorWords(bundle: StudioSchemaBundle, target: InspectorTarget, terms: Terms) {
@@ -75,41 +73,40 @@ function behaviorWords(bundle: StudioSchemaBundle, target: InspectorTarget, term
         ? `${target.kind === 'class' ? target.ref.name : behavior.name} links`
         : some(target as Extract<InspectorTarget, { kind: 'class' }>, terms)
       if (changers > 0)
-        return `${plural(changers, 'function')} ${changers === 1 ? 'writes' : 'write'} ${what}`
+        return `${counted(changers, 'function')} ${changers === 1 ? 'writes' : 'write'} ${what}`
       const may = mayChangersOf(behavior)
       if (may > 0)
-        return `${plural(may, 'function')} may write ${what} through a base or a shared end`
+        return `${counted(may, 'function')} may write ${what} through a base or a shared end`
       if (behavior.readers.length > 0)
-        return `${plural(behavior.readers.length, 'function')} ${behavior.readers.length === 1 ? 'reads' : 'read'} ${what}; none writes it`
+        return `${counted(behavior.readers.length, 'function')} ${behavior.readers.length === 1 ? 'reads' : 'read'} ${what}; none writes it`
       return undefined
     }
     case 'function': {
       const parts = [
         ...(behavior.changes.length > 0
-          ? [`uses ${plural(behavior.changes.length, 'mutation')}`]
+          ? [`uses ${counted(behavior.changes.length, 'mutation')}`]
           : []),
         ...(behavior.reaches.length > 0
-          ? [`calls ${plural(behavior.reaches.length, 'Integration operation')}`]
+          ? [`calls ${counted(behavior.reaches.length, 'Integration operation')}`]
           : []),
         ...(behavior.calls.length > 0
-          ? [`calls ${plural(behavior.calls.length, 'function')}`]
+          ? [`calls ${counted(behavior.calls.length, 'function')}`]
           : []),
       ]
       if (parts.length === 0) return behavior.input.length > 0 ? `Its input and output` : undefined
-      const sentence =
-        parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+      const sentence = joined(parts)
       return `It ${sentence}`
     }
     case 'definition': {
       const stated = behavior.preconditions.length
       return [
-        plural(behavior.effects.length, 'effect'),
-        ...(stated > 0 ? [plural(stated, 'precondition')] : []),
-        `used by ${plural(behavior.usedBy.length, 'function')}`,
+        counted(behavior.effects.length, 'effect'),
+        ...(stated > 0 ? [counted(stated, 'precondition')] : []),
+        `used by ${counted(behavior.usedBy.length, 'function')}`,
       ].join(', ')
     }
     case 'integration':
-      return `${plural(behavior.operations.length, 'operation')}, called by ${plural(new Set(behavior.operations.flatMap((each) => each.users.map((user) => user.key))).size, 'function')}`
+      return `${counted(behavior.operations.length, 'operation')}, called by ${counted(new Set(behavior.operations.flatMap((each) => each.users.map((user) => user.key))).size, 'function')}`
   }
 }
 
@@ -132,9 +129,11 @@ function rulesWords(
     // one written rule per slot: read and traverse may be written with the same Policies
     const parts = [
       ...(who > 0
-        ? [`${plural(who, 'written rule')} decide${who === 1 ? 's' : ''} who may act on ${subject}`]
+        ? [
+            `${counted(who, 'written rule')} decide${who === 1 ? 's' : ''} who may act on ${subject}`,
+          ]
         : []),
-      ...(what > 0 ? [plural(what, 'constraint')] : []),
+      ...(what > 0 ? [counted(what, 'constraint')] : []),
     ]
     return parts.join('; ')
   }

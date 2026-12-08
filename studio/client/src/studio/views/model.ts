@@ -28,7 +28,7 @@ import { callableTargetOf } from '../inspector/target'
 import { behaviorModel, type ChangeVerb } from '../lenses/behavior'
 import { clicksFrom, nameWords, pageTitle } from '../lenses/pages'
 import { classOfRead, type ViewFacts, viewsOf } from '../lenses/views'
-import { domainName, originShort } from '../project/words'
+import { domainName, joined, originShort } from '../project/words'
 import { definitionTarget, foreignCallableOf } from '../schema/definitions'
 import { resolveClass } from '../schema/inheritance'
 
@@ -584,7 +584,7 @@ function screensOf(bundle: StudioSchemaBundle, view: ViewFacts): ViewScreens {
   if (reach.scope === 'frontend' && reach.sharedWith.length > 0)
     untold.push({
       label: 'Own code · unknown',
-      hint: `${listWords(reach.sharedWith.map(nameWords))} ${reach.sharedWith.length === 1 ? 'starts' : 'start'} from the same code, so which part is this View’s isn’t known.`,
+      hint: `${joined(reach.sharedWith.map(nameWords))} ${reach.sharedWith.length === 1 ? 'starts' : 'start'} from the same code, so which part is this View’s isn’t known.`,
     })
   if (reach.pages.router !== 'none')
     return {
@@ -774,11 +774,6 @@ function unknownOf(reason: string): { label: string; hint: string } {
   if (reason.startsWith('the reading cannot read this code'))
     return { label: 'Code · unknown', hint: 'Studio couldn’t read this file.' }
   return { label: 'Code · unknown', hint: sentence(reason) }
-}
-
-function listWords(names: readonly string[]): string {
-  if (names.length <= 1) return names.join('')
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
 /** The Views lens's model of a Domain: the entrypoint's View first, then the Schema's order. */

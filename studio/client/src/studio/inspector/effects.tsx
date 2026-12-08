@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 import type { ClassLink, Phrase } from './structure'
 
 import { TONE_TEXT } from '../canvas/tones'
+import { joined } from '../project/words'
 import { StateChip } from '../state-chip'
 import { cantTell } from '../states'
 import {
@@ -281,12 +282,7 @@ function Requires({ stated, domainId }: { stated: PreconditionLine; domainId: st
 
 const requiresText = (stated: PreconditionLine) => {
   const names = stated.classes.map((link) => link.name)
-  const classes =
-    names.length === 0
-      ? undefined
-      : names.length === 1
-        ? names[0]
-        : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
+  const classes = names.length === 0 ? undefined : joined(names, 'or')
   return requiresSaid(stated.kind, classes).join('')
 }
 
