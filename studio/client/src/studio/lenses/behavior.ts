@@ -180,6 +180,7 @@ const HUB_LEAST = 16
 
 const SCHEMA_DIR = 'schema'
 
+/** The change a write makes to a Class. */
 export type ChangeVerb = 'create' | 'update' | 'delete' | 'transition' | 'link' | 'unlink'
 
 /** What a link says, as its label reads. */
@@ -202,7 +203,8 @@ const VERB_PASSIVE: Record<ChangeVerb, string> = {
   unlink: 'unlinked',
 }
 
-const VERB_ORDER: readonly ChangeVerb[] = [
+/** The order changes are listed in: deletion last. */
+export const VERB_ORDER: readonly ChangeVerb[] = [
   'create',
   'update',
   'transition',
