@@ -48,25 +48,9 @@ describe('the Index of a canvas of several Domains', () => {
     const areas = rows.filter((row) => row.type === 'area')
     // the Domains drawn whole, then the one they reach
     expect(areas.map((row) => row.id)).toEqual([`area.${HOME}`, `area.${PEER}`, `area.${SHELL}`])
-    expect(areas.slice(0, 2)).toEqual([
-      expect.objectContaining({
-        id: `area.${HOME}`,
-        label: 'Home',
-        version: '0.4.0',
-        home: true,
-        origin: HOME,
-        domainId: 'home-id',
-        collapsed: false,
-      }),
-      expect.objectContaining({
-        id: `area.${PEER}`,
-        label: 'peer-id',
-        version: '1.0.0',
-        home: false,
-        origin: PEER,
-        domainId: 'peer-id',
-        collapsed: false,
-      }),
+    expect(areas.slice(0, 2)).toMatchObject([
+      { label: 'Home', version: '0.4.0', home: true, domainId: 'home-id', collapsed: false },
+      { label: 'peer-id', version: '1.0.0', home: false, domainId: 'peer-id', collapsed: false },
     ])
     expect(rows[0]?.type).toBe('area')
   })

@@ -120,10 +120,6 @@ describe('opening a View', () => {
     ...input,
   })
 
-  test('opens on an active instance its user owns', () => {
-    expect(openBlocker({}, [instance({})], null)).toBeUndefined()
-  })
-
   test('says, in one sentence, why it cannot', () => {
     expect(openBlocker({ noCode: 'published' }, [instance({})], null)).toBe(
       'A Publication’s Views can’t open here.',

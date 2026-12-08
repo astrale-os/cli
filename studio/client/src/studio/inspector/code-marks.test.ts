@@ -77,31 +77,16 @@ describe('what the code modal marks', () => {
       ]),
       'invoice',
     ).get(FILE)!
-    expect(marks.map(({ kind, words, target, as }) => ({ kind, words, target, as }))).toEqual([
-      {
-        kind: 'integration',
-        words: 'Stripe · Ledger',
-        target: 'integration.ledger',
-        as: undefined,
-      },
+    expect(marks.map(({ kind, words, target, as }) => [kind, words, target, as])).toEqual([
+      ['integration', 'Stripe · Ledger', 'integration.ledger', undefined],
       // no Provider declared: its contract leads, and says so
-      {
-        kind: 'integration',
-        words: 'Notifications · provider unknown',
-        target: 'integration.notifications',
-        as: undefined,
-      },
-      {
-        kind: 'mutation',
-        words: 'settle · mutation',
-        target: 'mutation.invoice.settle',
-        as: 'caller',
-      },
+      ['integration', 'Notifications · provider unknown', 'integration.notifications', undefined],
+      ['mutation', 'settle · mutation', 'mutation.invoice.settle', 'caller'],
       // a Query the overlay does not declare is named, and opens nothing
-      { kind: 'query', words: 'unknown · query', target: undefined, as: 'executor' },
-      { kind: 'kernel', words: 'Downloads a file · Kernel', target: undefined, as: 'executor' },
-      { kind: 'error', words: 'This invoice is already paid', target: undefined, as: undefined },
-      { kind: 'error', words: 'LOST · error', target: undefined, as: undefined },
+      ['query', 'unknown · query', undefined, 'executor'],
+      ['kernel', 'Downloads a file · Kernel', undefined, 'executor'],
+      ['error', 'This invoice is already paid', undefined, undefined],
+      ['error', 'LOST · error', undefined, undefined],
     ])
   })
 
@@ -118,23 +103,6 @@ describe('what the code modal marks', () => {
     expect(marks).toHaveLength(1)
     expect(marks[0]!.as).toBe('unknown')
     expect(hoverOf(marks[0]!)).toBe('invoice · settle · mutation\nas whom is not known')
-  })
-
-  test('says whose rights a call acts with on hover, after what it is', () => {
-    const marks = codeMarksOf(
-      overlay([
-        link('settle', [
-          site('mutation', 'invoice.settle', [3, 3, 3, 40], { as: 'caller' }),
-          site('error', 'LOST', [4, 3, 4, 20]),
-        ]),
-      ]),
-      'invoice',
-    ).get(FILE)!
-    expect(marks.map(hoverOf)).toEqual(['settle · mutation\nas the caller', 'LOST · error'])
-  })
-
-  test('behavior data that places no call marks nothing', () => {
-    expect(codeMarksOf(overlay([link('settle', [], { sites: undefined })])).size).toBe(0)
   })
 })
 

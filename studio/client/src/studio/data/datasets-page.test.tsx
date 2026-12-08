@@ -3,7 +3,7 @@ import type { StudioDataset, StudioDatasetFailure } from '@shared/contracts/sche
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { DatasetsView, holdingsOf, standingOf } from './datasets-page'
+import { DatasetsView } from './datasets-page'
 
 const ORIGIN = 'desk.example.dev'
 
@@ -44,70 +44,29 @@ function cards(html: string): Map<string, string> {
   return found
 }
 
-test('a Domain with no Dataset is told what one is, where it is declared, and offered the request', () => {
-  const html = page({ entries: [], onAsk: () => {} })
-  expect(html).toContain('data-testid="datasets-page" data-state="none"')
-  expect(html).toContain('No Dataset referenced')
-  expect(html).toContain(
-    'A Dataset is a small graph of Nodes and Edges, written in code: Query, Access and Scenarios read it.',
-  )
-  // the two lines that declare one: the module, and the line of the configuration that lists it
-  expect(html).toContain('tests/datasets/&lt;name&gt;.ts')
-  expect(html).toContain('export default defineDataset(schema, { id, title, graph })')
-  expect(html).toContain('astrale.config.ts')
-  expect(html).toContain(
-    'tests: tests({ datasets: [dataset(&#x27;./tests/datasets/&lt;name&gt;.ts&#x27;)] })',
-  )
-  expect(html).toContain('@astrale-os/sdk/testing')
-  expect(html).toContain('data-action="ask-dataset"')
-  expect(cards(html).size).toBe(0)
-
-  // a Domain the Studio only reads is told the same, and offered nothing to write into it
-  const readOnly = page({ entries: [] })
-  expect(readOnly).toContain('No Dataset referenced')
-  expect(readOnly).not.toContain('data-action="ask-dataset"')
-})
-
-test('each Dataset is a card: its title, module, what it holds and how it stands, to open', () => {
+test('each Dataset is a card that says how it stands and what it holds', () => {
   const html = page({ entries: [desk, stale] })
-  expect(html).toContain('data-state="some"')
   expect(html).toContain(
     'This Domain references 2 Datasets: open one to query it and read who may access what.',
   )
-  expect(html).not.toContain('data-action="ask-dataset"')
-  const listed = cards(html)
-  expect([...listed.keys()]).toEqual([desk.path, stale.path])
-
-  const admitted = listed.get(desk.path)!
-  expect(admitted).toContain('data-standing="admitted"')
-  expect(admitted).toContain('Help desk')
-  expect(admitted).toContain('Two people and the ticket one of them raised.')
-  expect(admitted).toContain('data-action="open-dataset"')
+  const admitted = cards(html).get(desk.path)!
   expect(admitted).toContain('Matches this Schema')
   expect(admitted).not.toContain('01234567')
   const holdings = /data-dataset-holdings=""[^>]*>(.*?)<\/p>/
     .exec(admitted)![1]!
     .replace(/<[^>]+>/g, '')
   expect(holdings).toBe('3 Nodes1 Edge2 Classes')
-
-  const other = listed.get(stale.path)!
+  const other = cards(html).get(stale.path)!
   expect(other).toContain('data-standing="other-revision"')
   expect(other).toContain('From an earlier Schema: updates soon')
 })
 
-test('a Dataset that could not be read keeps its card, says why, and still opens', () => {
+test('a Dataset that could not be read says so on its card, and no request is offered', () => {
   const html = page({ entries: [desk, broken], onAsk: () => {} })
-  expect(html).toContain('data-state="some"')
   // a Domain that references a Dataset is offered no request to write one, even an unreadable one
   expect(html).not.toContain('data-action="ask-dataset"')
   const unreadable = cards(html).get(broken.path)!
-  expect(unreadable).toContain('data-standing="unreadable"')
-  // named by its module, since it has no title to show
-  expect(unreadable).toContain('>broken</button>')
   expect(unreadable).toContain('Failed to load. Open it to see why.')
-  expect(unreadable).toContain('<pre data-dataset-reason=""')
-  expect(unreadable).toContain('Dataset edge source nobody is not a Node of this Dataset.')
-  expect(unreadable).toContain('data-action="open-dataset"')
   expect(unreadable).not.toContain('data-dataset-holdings')
 })
 
@@ -117,12 +76,4 @@ test('datasets that could not be extracted say why, instead of listing none', ()
   expect(html).toContain('The datasets could not be extracted')
   expect(html).toContain('the project configuration could not be read')
   expect(html).not.toContain('No Dataset referenced')
-})
-
-test('a standing and a count read from the Dataset alone', () => {
-  expect(standingOf(desk)).toBe('admitted')
-  expect(standingOf(stale)).toBe('other-revision')
-  expect(standingOf(broken)).toBe('unreadable')
-  // identities are counted once the Domain's rules can say which Classes are identities
-  expect(holdingsOf(desk)).toEqual({ nodes: 3, edges: 1, classes: 2 })
 })

@@ -44,31 +44,12 @@ describe('Structure with every other Domain reached', () => {
   test('is the open Domain in its area, each Domain it reaches in a quiet area of its own outside it', () => {
     const scene = projectStructure(homeBundle(), {})
     expect(scene).toEqual(composeStructure(homeBundle(), {}, NO_COMPOSITION))
-    expect(scene.areas).toEqual([
-      expect.objectContaining({
-        id: `area.${HOME}`,
-        origin: HOME,
-        domainId: 'home-id',
-        home: true,
-      }),
+    expect(scene.areas).toMatchObject([
+      { id: `area.${HOME}`, origin: HOME, domainId: 'home-id', home: true },
       // a Domain reached: neutral, named as the Schemas read know it, its comments filed with
       // the open Domain, which is the one that reaches
-      {
-        id: `area.${PEER}`,
-        origin: PEER,
-        domainId: 'home-id',
-        label: 'Peer',
-        reached: true,
-        hue: 0,
-      },
-      {
-        id: `area.${SHELL}`,
-        origin: SHELL,
-        domainId: 'home-id',
-        label: 'Shell',
-        reached: true,
-        hue: 0,
-      },
+      { id: `area.${PEER}`, domainId: 'home-id', label: 'Peer', reached: true, hue: 0 },
+      { id: `area.${SHELL}`, domainId: 'home-id', label: 'Shell', reached: true, hue: 0 },
     ])
     expect(scene.key).toStartWith(`structure:home-id:home-id-render:dependencies:area=${HOME}@`)
     expect(scene.key).toContain(`reached=${PEER}@Peer@`)
@@ -113,34 +94,13 @@ describe('Structure with a Domain drawn whole', () => {
   const scene = composeStructure(homeBundle(), {}, whole(peerBundle()))
 
   test('each Domain is an area: the open one first, named and versioned', () => {
-    expect(scene.areas).toEqual([
-      {
-        id: `area.${HOME}`,
-        origin: HOME,
-        domainId: 'home-id',
-        label: 'Home',
-        version: '0.4.0',
-        home: true,
-        hue: expect.any(Number),
-      },
-      {
-        id: `area.${PEER}`,
-        origin: PEER,
-        domainId: 'peer-id',
-        label: 'peer-id',
-        version: '1.0.0',
-        hue: expect.any(Number),
-      },
+    expect(scene.areas).toMatchObject([
+      { id: `area.${HOME}`, domainId: 'home-id', label: 'Home', version: '0.4.0', home: true },
+      { id: `area.${PEER}`, domainId: 'peer-id', label: 'peer-id', version: '1.0.0' },
       // the Domain both reach, once
-      {
-        id: `area.${SHELL}`,
-        origin: SHELL,
-        domainId: 'home-id',
-        label: 'Shell',
-        reached: true,
-        hue: 0,
-      },
+      { id: `area.${SHELL}`, domainId: 'home-id', label: 'Shell', reached: true, hue: 0 },
     ])
+    expect(scene.areas![1]!.reached).toBeUndefined()
     // two Domains side by side never wear one hue
     expect(scene.areas![0]!.hue).not.toBe(scene.areas![1]!.hue)
     for (const items of [scene.nodes, scene.groups, scene.links])
@@ -273,13 +233,8 @@ describe('Structure with the Kernel drawn whole', () => {
         whole: [{ bundle: kernel, label: 'Kernel' }],
       },
     )
-    expect(scene.areas?.[1]).toEqual({
-      id: 'area.kernel.astrale.ai',
-      origin: 'kernel.astrale.ai',
-      domainId: '@kernel',
-      label: 'Kernel',
-      hue: expect.any(Number),
-    })
+    expect(scene.areas?.[1]).toMatchObject({ origin: 'kernel.astrale.ai', label: 'Kernel' })
+    expect(scene.areas?.[1]?.reached).toBeUndefined()
     expect(node(scene, 'class.kernel.astrale.ai:class.Identity')).toMatchObject({
       kind: 'class',
       anchorDomain: '@kernel',

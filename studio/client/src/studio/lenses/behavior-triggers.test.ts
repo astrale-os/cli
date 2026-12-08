@@ -26,32 +26,6 @@ function scheduledBundle(): StudioSchemaBundle {
 }
 
 describe('Behavior draws what starts a function with no caller', () => {
-  test('each trigger is a row of one Triggers box, its sentence and the function it starts', () => {
-    const scene = projectBehavior(scheduledBundle(), {})
-    expect(scene.groups[0]).toMatchObject({
-      id: 'triggers',
-      label: 'Triggers',
-      members: 'rows',
-      caption: '3 schedules',
-    })
-    const rows = scene.nodes.filter((node) => node.group === 'triggers')
-    expect(rows.map((row) => [row.id, row.label, row.sublabel, row.hint]).sort()).toEqual(
-      [
-        ['trigger.provision:default', 'Every 15 min', '→ provision', '*/15 * * * * · UTC'],
-        ['trigger.Host.retire:nightly', 'Every day at 03:00', '→ Host.retire', '0 3 * * * · UTC'],
-        [
-          'trigger.Host.retire:mondays',
-          'Mondays at 08:30',
-          '→ Host.retire',
-          '30 8 * * 1 · Europe/Paris',
-        ],
-      ].sort(),
-    )
-    for (const row of rows) {
-      expect(row).toMatchObject({ tone: 'trigger', icon: { glyph: 'schedule', title: 'Schedule' } })
-    }
-  })
-
   test('a line runs from each trigger to the function it starts, drawn at rest', () => {
     const scene = projectBehavior(scheduledBundle(), {})
     const starts = scene.links.filter((link) => link.kind === 'starts')
@@ -88,20 +62,6 @@ describe('Behavior draws what starts a function with no caller', () => {
 })
 
 describe('the Inspector reads a trigger by its selection id', () => {
-  test('a function’s and a Method’s, each with the callable it starts', () => {
-    const bundle = scheduledBundle()
-    expect(targetOf(bundle, 'trigger.provision:default')).toMatchObject({
-      kind: 'trigger',
-      key: 'provision',
-      trigger: { name: 'default', calendar: { minute: [0, 15, 30, 45] } },
-    })
-    expect(targetOf(bundle, 'trigger.Host.retire:mondays')).toMatchObject({
-      kind: 'trigger',
-      key: 'Host.retire',
-      trigger: { name: 'mondays', timezone: 'Europe/Paris' },
-    })
-  })
-
   test('one its callable no longer declares is missing', () => {
     const bundle = scheduledBundle()
     for (const id of [

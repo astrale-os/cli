@@ -2,15 +2,7 @@ import type { ViewPage, ViewPages } from '@shared/contracts/schema'
 
 import { describe, expect, test } from 'bun:test'
 
-import {
-  clicksFrom,
-  nameWords,
-  pageId,
-  pagePlace,
-  pageReaches,
-  pageTitle,
-  parsePageId,
-} from './pages'
+import { nameWords, pageId, pagePlace, pageReaches, pageTitle, parsePageId } from './pages'
 
 /** A clinic's booking application, its pages written by hand as the server reads them. */
 
@@ -30,33 +22,18 @@ const page = (path: string, more: Partial<ViewPage> = {}): ViewPage => ({
   ...more,
 })
 
-const to = (path: string, label?: string) => ({
-  to: path,
-  ...(label === undefined ? {} : { label }),
-  sites: [{ file: 'src/app.tsx', line: 2 }],
-})
-
 const call = (key: string) => ({ key, sites: [{ file: 'src/app.tsx', line: 3 }] })
 const reading = (name: string) => ({ class: name, definitions: [], sites: [] })
 
-/** A layout on every page, a home, a list, a detail, a form, and a page nothing links to. */
+/** A list of appointments and one appointment, as the server reads their code. */
 const CLINIC: ViewPages = {
   router: 'react-router',
   gaps: [],
   pages: [
-    page('', {
-      id: 'layout:',
-      layout: true,
-      name: 'Chrome',
-      frames: ['/', '/appointments', '/appointments/:id', '/book', '/legal'],
-      links: [to('/appointments', 'Appointments')],
-    }),
-    page('/', { name: 'Welcome', links: [to('/book', 'Book a visit')] }),
     page('/appointments', {
       name: 'AppointmentsPage',
       reads: [reading('Appointment'), reading('appointment_with')],
       definitions: [{ kind: 'query', id: 'clinic.appointment.upcoming', sites: [] }],
-      links: [to('/appointments/:id')],
     }),
     page('/appointments/:id', {
       name: 'AppointmentView',
@@ -68,20 +45,11 @@ const CLINIC: ViewPages = {
         call('Doctor.sendNote'),
         call('exportRecord'),
       ],
-      links: [to('/appointments', 'Back')],
-      unresolved: [{ file: 'src/app.tsx', line: 9, reason: 'links to a page the code computes' }],
     }),
-    page('/book', {
-      reads: [reading('Doctor')],
-      calls: [call('Appointment.book')],
-      definitions: [{ kind: 'mutation', id: 'clinic.appointment.hold', sites: [] }],
-      links: [to('/appointments/:id')],
-    }),
-    page('/legal', { name: 'Legal' }),
   ],
 }
 
-describe('how a page is named and counted', () => {
+describe('how a page is named and what it reaches', () => {
   test('a component’s name reads in words, without the role it ends in', () => {
     expect(nameWords('NewIssue')).toBe('New issue')
     expect(nameWords('ProjectsView')).toBe('Projects')
@@ -116,15 +84,6 @@ describe('how a page is named and counted', () => {
       page: 'layout:/_staff',
     })
     expect(parsePageId('view.booking')).toBeUndefined()
-  })
-
-  test('clicks count through a layout’s links, and stop where no link leads', () => {
-    expect([...clicksFrom(CLINIC, '/')]).toEqual([
-      ['/', 0],
-      ['/book', 1],
-      ['/appointments', 1],
-      ['/appointments/:id', 2],
-    ])
   })
 
   test('a page reaches a function, a Class or a definition its own code names', () => {

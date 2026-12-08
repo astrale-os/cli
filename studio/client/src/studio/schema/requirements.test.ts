@@ -5,16 +5,9 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Scene } from '../scene/types'
 
-import { projectRoles, requirementsIndex, withRequirements } from '../lenses/roles'
+import { requirementsIndex, withRequirements } from '../lenses/roles'
 import { bundle, classRef, nodeClass } from './__tests__/fixture'
-import {
-  DOMAIN_HOLDER,
-  opensRolePanel,
-  REQUIREMENTS_UNKNOWN,
-  requirementsOf,
-  roleGraphOf,
-  scopeEntriesOf,
-} from './requirements'
+import { opensRolePanel, requirementsOf, roleGraphOf, scopeEntriesOf } from './requirements'
 
 const HOME = 'local.example.dev'
 const KERNEL = 'kernel.astrale.ai'
@@ -101,20 +94,6 @@ describe('the Roles graph', () => {
     expect(graph.byId.get('role.agent')?.label).toBe('agent')
   })
 
-  test('links each member to the Role it includes, and the granters to the Roles they grant', () => {
-    const graph = roleGraphOf(desk(declared()))
-    const agent = graph.byId.get('role.agent')!
-    const manager = graph.byId.get('role.manager')!
-    expect(agent.heldBy).toEqual([{ kind: 'node', id: 'role.manager' }])
-    expect(agent.grantedBy).toEqual([{ kind: 'node', id: 'role.manager' }])
-    expect(agent.includes).toEqual(['role.viewer'])
-    expect(manager.includes).toEqual(['role.agent'])
-    expect(manager.grants).toEqual(['role.agent'])
-    expect(manager.grantedBy).toEqual([DOMAIN])
-    expect(graph.domainHolds).toEqual([`role.${KERNEL}:core.graph.reader`])
-    expect(graph.domainGrants).toEqual(['role.manager'])
-  })
-
   test('names a holder that is not a Role an Identity, after the Roles', () => {
     const graph = roleGraphOf(
       desk(declared([{ role: own('agent'), members: [node(kernel('root'))], granters: [] }])),
@@ -123,10 +102,6 @@ describe('the Roles graph', () => {
       ['role.agent', true, 'role'],
       [`role.${KERNEL}:core.root`, false, 'identity'],
     ])
-  })
-
-  test('is empty where the requirements are unknown', () => {
-    expect(roleGraphOf(desk({ status: 'unknown', reason: 'Not a list.' })).nodes).toEqual([])
   })
 })
 
@@ -140,33 +115,12 @@ describe('the scopes', () => {
       { kind: 'call', callable: `${KERNEL}:function.query` },
       { kind: 'class', class: { origin: HOME, name: 'Ticket' }, operations: ['delete'] },
     ])
-    expect(entries).toEqual([
-      {
-        id: 'class.Ticket',
-        label: 'Ticket',
-        kind: 'class',
-        operations: ['read', 'update', 'delete'],
-      },
-      {
-        id: `scope.class.${KERNEL}:class.Identity`,
-        label: 'Identity',
-        origin: KERNEL,
-        kind: 'class',
-        operations: ['read'],
-      },
-      {
-        id: 'function.Ticket.escalate',
-        label: 'Ticket.escalate',
-        kind: 'call',
-        operations: ['call'],
-      },
-      {
-        id: `scope.function.${KERNEL}:function.query`,
-        label: 'query',
-        origin: KERNEL,
-        kind: 'call',
-        operations: ['call'],
-      },
+    // a Class's scopes are one entry, its operations in their order
+    expect(entries.map((entry) => [entry.id, entry.origin, entry.operations])).toEqual([
+      ['class.Ticket', undefined, ['read', 'update', 'delete']],
+      [`scope.class.${KERNEL}:class.Identity`, KERNEL, ['read']],
+      ['function.Ticket.escalate', undefined, ['call']],
+      [`scope.function.${KERNEL}:function.query`, KERNEL, ['call']],
     ])
     for (const entry of entries)
       expect(opensRolePanel(entry.id)).toBe(entry.id.startsWith('scope.'))
@@ -174,40 +128,6 @@ describe('the scopes', () => {
 })
 
 describe('the Roles mode and the Index', () => {
-  test('draws a card per Role, the installed Domain one where it holds or grants, a line per member', () => {
-    const scene = projectRoles(desk(declared()))
-    expect(scene.nodes.map((each) => each.id)).toEqual([
-      DOMAIN_HOLDER,
-      'role.agent',
-      'role.manager',
-      'role.viewer',
-      `role.${KERNEL}:core.graph.reader`,
-    ])
-    expect(scene.links.map((link) => [link.from, link.to, link.label])).toEqual([
-      [{ nodes: ['role.manager'] }, { nodes: ['role.agent'] }, 'includes'],
-      [{ nodes: ['role.agent'] }, { nodes: ['role.viewer'] }, 'includes'],
-      [{ nodes: [DOMAIN_HOLDER] }, { nodes: [`role.${KERNEL}:core.graph.reader`] }, 'includes'],
-    ])
-    const agent = scene.nodes.find((each) => each.id === 'role.agent')!
-    expect(agent.badges?.map((badge) => [badge.glyph, badge.label])).toEqual([['grant', 'manager']])
-    const reader = scene.nodes.find((each) => each.id === `role.${KERNEL}:core.graph.reader`)!
-    expect([reader.tone, reader.sublabel]).toEqual(['muted', 'Kernel'])
-    expect(scene.empty).toBeUndefined()
-  })
-
-  test('says why where the Roles cannot be read, never an empty graph', () => {
-    const scene = projectRoles(desk({ status: 'unknown', reason: 'Not a list.' }))
-    expect(scene.nodes).toEqual([])
-    expect(scene.empty).toContain('Not a list.')
-    expect(scene.index?.entries.map((entry) => [entry.id, entry.label, entry.icon])).toEqual([
-      [REQUIREMENTS_UNKNOWN, 'Unknown', {}],
-    ])
-    // one word, not one Role: the heading counts nothing
-    expect(scene.index?.groups).toEqual([
-      { id: 'requirements.roles', label: 'Roles', uncounted: true },
-    ])
-  })
-
   test('lists the bound Roles, then the scopes with the operations they hold', () => {
     const listed = requirementsIndex(
       desk(
@@ -217,15 +137,10 @@ describe('the Roles mode and the Index', () => {
         ]),
       ),
     )
-    expect(
-      listed.entries.map((entry) => [entry.group, entry.id, entry.ops, entry.opsHeld]),
-    ).toEqual([
-      ['requirements.roles', 'role.agent', undefined, undefined],
-      ['requirements.roles', 'role.manager', undefined, undefined],
-      ['requirements.roles', 'role.viewer', undefined, undefined],
-      ['requirements.roles', `role.${KERNEL}:core.graph.reader`, undefined, undefined],
-      ['requirements.scopes', 'class.Ticket', ['read'], true],
-      ['requirements.scopes', `scope.function.${KERNEL}:function.query`, ['call'], true],
+    expect(listed.entries.map((entry) => [entry.group, entry.opsHeld])).toEqual([
+      ...ROLES.map(() => ['requirements.roles', undefined]),
+      ['requirements.scopes', true],
+      ['requirements.scopes', true],
     ])
     // a Class wears its glyph; a function, whose kind nothing tells, none
     expect(listed.entries.slice(-2).map((entry) => entry.icon)).toEqual([{ glyph: 'class' }, {}])

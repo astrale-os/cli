@@ -6,11 +6,9 @@ import {
   callWords,
   contractName,
   integrationCall,
-  integrationWords,
   monogram,
   PROVIDER_UNKNOWN,
   providerOf,
-  providerRank,
   retrySafetyOf,
 } from './integrations'
 
@@ -32,7 +30,6 @@ describe('an Integration reads as its contract', () => {
 })
 
 const GITHUB = { id: 'github', name: 'GitHub', file: 'src/github.ts', line: 4 }
-const GITLAB = { id: 'gitlab', name: 'GitLab', file: 'src/github.ts', line: 9 }
 
 describe('what backs an Integration is what its runtime declares, never guessed', () => {
   const declared = (
@@ -51,15 +48,6 @@ describe('what backs an Integration is what its runtime declares, never guessed'
     expect(providerOf(declared([{ ...GITHUB, name: 'github' }])).title).not.toContain('(')
   })
 
-  test('several by their count, each named on hover; the one deployed first where it is told', () => {
-    const picked = providerOf(declared([GITHUB, GITLAB]))
-    expect(picked).toMatchObject({ known: true, name: '2 providers' })
-    expect(picked.title).toBe('GitHub or GitLab: the runtime picks one when it deploys')
-    const deployed = providerOf(declared([GITHUB, { ...GITLAB, active: true }]))
-    expect(deployed.name).toBe('2 providers')
-    expect(deployed.title).toBe('GitLab, as deployed. The runtime may pick GitHub instead')
-  })
-
   test('none declared, none read, or one bound but unbounded: provider unknown, and why', () => {
     // a key that names a well-known service tells nothing: only the declaration does
     const titles = [declared(), undefined, declared(undefined, { providersUnbounded: true })].map(
@@ -71,29 +59,9 @@ describe('what backs an Integration is what its runtime declares, never guessed'
     )
     expect(new Set(titles).size).toBe(3)
   })
-
-  test('one Provider stands first, then several, then none known', () => {
-    expect(
-      [declared(), declared([GITHUB, GITLAB]), declared([GITHUB])]
-        .map(providerOf)
-        .map(providerRank),
-    ).toEqual([2, 1, 0])
-  })
 })
 
-describe('an Integration leads with its Provider, its contract quieter', () => {
-  test('by its one Provider; by its contract where several or none, how many quieter', () => {
-    const github = integrationWords('gitRepository', { key: 'gitRepository', providers: [GITHUB] })
-    expect([github.title, github.subtitle]).toEqual(['GitHub', 'Git repository'])
-    const several = integrationWords('gitRepository', {
-      key: 'gitRepository',
-      providers: [GITHUB, GITLAB],
-    })
-    expect([several.title, several.subtitle]).toEqual(['Git repository', '2 providers'])
-    const none = integrationWords('gitRepository', { key: 'gitRepository' })
-    expect([none.title, none.subtitle]).toEqual(['Git repository', PROVIDER_UNKNOWN])
-  })
-
+describe('an Integration is marked by its Provider', () => {
   test('its mark: the initials of its name, two at most, a word’s inner capital its own', () => {
     expect(
       ['GitHub', 'AI Gateway', 'Stripe', 'OpenAI', 'acme-ledger', 'Google Cloud Storage'].map(

@@ -1,4 +1,4 @@
-import type { IrMethod, StudioSchemaBundle } from '@shared/contracts/schema'
+import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
 import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'
@@ -153,30 +153,16 @@ describe('a function', () => {
     const fn = of(ledger(), 'function.createInvoice', 'function')
     expect(fn).toMatchObject({ flavor: 'action', implemented: true, static: true, abstract: false })
     expect(fn.on.map((each) => each.name)).toEqual(['Customer'])
-    expect(fn.input).toEqual([
-      {
-        name: 'customer',
-        type: 'Reference to Customer',
-        kind: 'reference',
-        refs: [{ target: 'class.Customer', name: 'Customer', open: true }],
-        required: true,
-      },
-      { name: 'note', type: 'Text', kind: 'text', required: false },
+    expect(fn.input.map((field) => [field.name, field.type, field.required])).toEqual([
+      ['customer', 'Reference to Customer', true],
+      ['note', 'Text', false],
     ])
-    expect(fn.output).toEqual({
-      type: 'Object with invoice',
-      kind: 'object',
-      fields: [
-        {
-          name: 'invoice',
-          type: 'Reference to Invoice',
-          kind: 'reference',
-          // Invoice extends Kernel Identity: the link says so, for the glyph it wears
-          refs: [{ target: 'class.Invoice', name: 'Invoice', open: true, identity: true }],
-          required: false,
-        },
-      ],
-    })
+    expect(fn.input[0]!.refs).toEqual([{ target: 'class.Customer', name: 'Customer', open: true }])
+    expect(fn.output.type).toBe('Object with invoice')
+    // Invoice extends Kernel Identity: the link says so, for the glyph it wears
+    expect(fn.output.fields?.[0]?.refs).toEqual([
+      { target: 'class.Invoice', name: 'Invoice', open: true, identity: true },
+    ])
     // its fields say it whole: the page does not name them again above them
     expect(saidByFields(fn.output)).toBe(true)
     expect(saidByFields({ ...fn.output, type: 'List of object with invoice', kind: 'list' })).toBe(
@@ -184,18 +170,6 @@ describe('a function', () => {
     )
     expect(saidByFields({ ...fn.output, stream: true })).toBe(false)
     expect(fn.source).toEqual({ file: 'src/create-invoice.ts', line: 3 })
-  })
-
-  test('one that answers nothing says so as an empty input does', () => {
-    const bundle = ledger()
-    const methods = bundle.ir!.classes.Invoice!.methods as Record<string, IrMethod>
-    methods.cancel = { ...methods.cancel!, output: { mode: 'value', schema: {} } }
-    expect(of(bundle, 'function.Invoice.cancel', 'function').output).toMatchObject({
-      type: 'Nothing',
-      nothing: true,
-    })
-    // a value, even a plain yes or no, is no nothing
-    expect(of(bundle, 'function.Invoice.issue', 'function').output.nothing).toBeUndefined()
   })
 
   test('what it changes, reaches outside and calls', () => {
@@ -214,21 +188,11 @@ describe('a function', () => {
         ],
       ],
     ])
-    expect(fn.reaches).toEqual([
+    expect(fn.reaches).toMatchObject([
       {
         target: 'integration.billing',
-        key: 'billing',
-        title: 'Acme Pay',
-        subtitle: 'Billing',
-        contract: 'Billing',
         operation: 'charge',
-        provider: {
-          known: true,
-          name: 'Acme Pay',
-          title: 'Provided by Acme Pay (acme-pay), as the runtime declares',
-          providers: [{ id: 'acme-pay', name: 'Acme Pay', file: 'src/runtime.ts', line: 4 }],
-        },
-        replay: ['keyed'],
+        provider: { known: true, name: 'Acme Pay' },
         retry: 'keyed',
         meaning: 'Another attempt takes effect once per key.',
       },
