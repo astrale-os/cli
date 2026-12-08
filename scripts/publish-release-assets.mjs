@@ -1,9 +1,10 @@
-import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+
+import { ghFailure, ghJson, ghSucceeded, runGh } from './gh.mjs'
 
 const DEFAULT_ATTEMPTS = 3
 export const CLI_RELEASE_ASSETS = [
@@ -16,15 +17,6 @@ export const CLI_RELEASE_ASSETS = [
 ]
 
 const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
-
-function runGh(args) {
-  const result = spawnSync('gh', args, { encoding: 'utf8' })
-  return {
-    status: result.status ?? 1,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
-  }
-}
 
 export async function localAssets(directory) {
   const entries = await readdir(directory, { withFileTypes: true })
@@ -50,21 +42,15 @@ export async function localAssets(directory) {
   return assets
 }
 
-function jsonResult(result, description) {
-  if (result.status !== 0) {
-    throw new Error(`${description}: ${result.stderr.trim() || 'gh failed'}`)
-  }
-  try {
-    return JSON.parse(result.stdout)
-  } catch (cause) {
-    throw new Error(`${description}: invalid JSON`, { cause })
-  }
-}
+// Only what is read: an asset is compared by these fields, and a tag is followed by its object.
+const ASSET_FIELDS = '{assets: [.assets[] | {name, size, digest}]}'
+const OBJECT_FIELDS = '{object: .object | {type, sha}}'
 
 export function resolveReleaseTagCommit({ tag, repository, gh = runGh }) {
   if (!tag || !repository) throw new TypeError('release tag and repository are required')
-  let object = jsonResult(
-    gh(['api', `repos/${repository}/git/ref/tags/${tag}`]),
+  let object = ghJson(
+    gh,
+    ['api', `repos/${repository}/git/ref/tags/${tag}`, '--jq', OBJECT_FIELDS],
     `could not inspect release tag ${tag}`,
   ).object
   for (let depth = 0; depth < 8; depth += 1) {
@@ -72,8 +58,9 @@ export function resolveReleaseTagCommit({ tag, repository, gh = runGh }) {
     if (object?.type !== 'tag' || typeof object.sha !== 'string') {
       throw new Error(`release tag ${tag} does not resolve to a commit`)
     }
-    object = jsonResult(
-      gh(['api', `repos/${repository}/git/tags/${object.sha}`]),
+    object = ghJson(
+      gh,
+      ['api', `repos/${repository}/git/tags/${object.sha}`, '--jq', OBJECT_FIELDS],
       `could not dereference release tag ${tag}`,
     ).object
   }
@@ -90,17 +77,22 @@ export function verifyReleaseTagCommit({ tag, expectedCommit, repository, gh = r
 }
 
 async function remoteAssets(tag, gh, attempts, delay) {
-  let lastFailure = 'gh failed'
+  let lastFailure
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const result = gh(['release', 'view', tag, '--json', 'assets'])
-    if (result.status === 0) {
-      const document = jsonResult(result, `release ${tag} returned invalid asset metadata`)
+    const result = gh(['release', 'view', tag, '--json', 'assets', '--jq', ASSET_FIELDS])
+    if (ghSucceeded(result)) {
+      let document
+      try {
+        document = JSON.parse(result.stdout)
+      } catch (cause) {
+        throw new Error(`release ${tag} returned invalid asset metadata`, { cause })
+      }
       if (!Array.isArray(document.assets)) {
         throw new Error(`release ${tag} did not return an asset array`)
       }
       return new Map(document.assets.map((asset) => [asset.name, asset]))
     }
-    lastFailure = result.stderr.trim() || 'gh failed'
+    lastFailure = ghFailure(result)
     if (attempt < attempts) await delay(attempt * 2_000)
   }
   throw new Error(`could not inspect release ${tag} after ${attempts} attempts: ${lastFailure}`)
@@ -203,7 +195,7 @@ async function uploadOne({ tag, asset, mutable, attempts, gh, delay }) {
     const after = await observedAsset({ tag, asset, gh, attempts, delay })
     if (exactAsset(asset, after)) return
 
-    if (uploaded.status === 0) {
+    if (ghSucceeded(uploaded)) {
       throw new Error(`release ${tag} did not retain the exact uploaded asset ${asset.name}`)
     }
     if (after && !mutable) {
@@ -212,7 +204,7 @@ async function uploadOne({ tag, asset, mutable, attempts, gh, delay }) {
     if (attempt === attempts) {
       throw new Error(
         `could not upload ${asset.name} to ${tag} after ${attempts} attempts: ` +
-          (uploaded.stderr.trim() || 'gh failed'),
+          ghFailure(uploaded),
       )
     }
     await delay(attempt * 5_000)

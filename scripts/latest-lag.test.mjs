@@ -20,6 +20,7 @@ function github({ latest, releases, size = 100 }) {
     const [command, path] = args
     requests.push(path)
     assert.equal(command, 'api')
+    assert.ok(args.includes('--jq'), `gh api reads only what it uses: ${args.join(' ')}`)
     if (path === `repos/${repository}/contents/latest/manifest.json?ref=release-channels`) {
       if (latest === undefined) return { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' }
       const pointer = { version: latest, channel: 'latest', commit: 'a'.repeat(40) }

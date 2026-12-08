@@ -1,7 +1,7 @@
-import { spawnSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
+import { ghJson, runGh } from './gh.mjs'
 import { readChannelPointer } from './publish-channel-pointer.mjs'
 
 /**
@@ -14,12 +14,6 @@ export const LAG_LIMIT_HOURS = 72
 const VERSION =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)(?:\.(0|[1-9]\d*))?)?$/u
 const HOUR = 3_600_000
-
-function runGh(args) {
-  const result = spawnSync('gh', args, { encoding: 'utf8' })
-  const stderr = result.stderr || result.error?.message || ''
-  return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr }
-}
 
 // Only what the check reads: a page of whole releases outgrows a child process's output buffer.
 const RELEASE_FIELDS = '[.[] | {tag_name, draft, published_at}]'
@@ -48,11 +42,7 @@ function releasesAfter({ repository, version, gh }) {
   const newer = []
   for (let page = 1; ; page++) {
     const path = `repos/${repository}/releases?per_page=100&page=${page}`
-    const result = gh(['api', path, '--jq', RELEASE_FIELDS])
-    if (result.status !== 0) {
-      throw new Error(`could not list releases: ${result.stderr.trim() || 'gh failed'}`)
-    }
-    const releases = JSON.parse(result.stdout)
+    const releases = ghJson(gh, ['api', path, '--jq', RELEASE_FIELDS], 'could not list releases')
     for (const release of releases) {
       const candidate = release.tag_name?.startsWith('cli/v') ? release.tag_name.slice(5) : ''
       if (release.draft || !VERSION.test(candidate)) continue
