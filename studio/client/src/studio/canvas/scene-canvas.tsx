@@ -163,6 +163,9 @@ interface SceneCanvasProps {
   revealTarget?: string | null
   /** the id `F` isolated, when the scene is an isolated one */
   isolated?: string
+  /** words of the level's own, in the middle of the top band; an isolated scene's notice takes
+   *  their place */
+  notice?: ReactNode
   /** room kept clear of floating chrome when fitting */
   insets: Insets
   options?: readonly CanvasOption[]
@@ -398,6 +401,7 @@ export function SceneCanvas({
   walk: panelWalk,
   revealTarget,
   isolated,
+  notice,
   insets: given,
   options = [],
   onOption,
@@ -1768,7 +1772,7 @@ export function SceneCanvas({
           ))}
         </div>
         <div className="flex flex-1 justify-center">
-          {isolated && (
+          {isolated ? (
             <div data-testid="scene-isolated" className="scene-isolated pointer-events-auto">
               <Focus className="h-3.5 w-3.5 text-primary" />
               <span>
@@ -1785,6 +1789,8 @@ export function SceneCanvas({
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
+          ) : (
+            notice
           )}
         </div>
         <div className="pointer-events-auto">

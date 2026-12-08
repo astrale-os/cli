@@ -141,6 +141,7 @@ test('a Studio launched with no Project answers only what opens one, then opens 
     pid: process.pid,
     project: null,
     indexed: expect.any(Boolean),
+    index: null,
     auth: 'none',
     work: [],
   })

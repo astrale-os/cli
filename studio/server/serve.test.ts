@@ -59,6 +59,7 @@ function server(
     pid: process.pid,
     project: options.project === undefined ? '/a/project' : options.project,
     indexed: options.indexed ?? true,
+    index: null,
     auth: gate.guarded ? 'token' : 'none',
     work,
   })
@@ -309,6 +310,7 @@ test('the app is answered on its bearer, the events stream included', async () =
     pid: process.pid,
     project: '/a/project',
     indexed: true,
+    index: null,
     auth: 'token',
     work: [],
   })

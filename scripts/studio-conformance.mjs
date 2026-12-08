@@ -43,7 +43,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /** The contract this script checks. */
-export const CONTRACT = 4
+export const CONTRACT = 5
 const LAUNCH_ENV = 'ASTRALE_STUDIO_LAUNCH'
 const BOOTSTRAP_HEADER = 'x-astrale-studio-bootstrap'
 const SESSION_HEADER = 'x-astrale-studio-session'
@@ -65,6 +65,7 @@ const EXIT = { stopped: 0, failed: 1, usage: 2, tokenMissing: 5, terminated: 143
 
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isInt = (value) => Number.isInteger(value)
+const isCount = (value) => isInt(value) && value >= 0
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Why `event` is not an event of the contract, or nothing when it is one. */
@@ -96,10 +97,13 @@ function eventProblem(event) {
         : 'listening: url, port, server'
     case 'progress':
       return PHASES.has(event.phase) &&
-        (event.done === undefined || isInt(event.done)) &&
-        (event.total === undefined || isInt(event.total))
-        ? only('phase', 'done', 'total')
-        : 'progress: phase, done, total'
+        (event.done === undefined || isCount(event.done)) &&
+        (event.total === undefined || isCount(event.total)) &&
+        (event.done === undefined || event.total === undefined || event.done <= event.total) &&
+        (event.remainingMs === undefined ||
+          (isCount(event.remainingMs) && event.phase === 'index' && event.done !== undefined))
+        ? only('phase', 'done', 'total', 'remainingMs')
+        : 'progress: phase, done, total, remainingMs'
     case 'ready':
       return isInt(event.contract) &&
         isInt(event.port) &&
@@ -569,13 +573,14 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
     const own = await ask(port, '/api/launch', { headers: bearer })
     const state = jsonOf(own.body) ?? {}
     check(
-      'the API answers the token with this launch, and no work under way',
+      'the API answers the token with this launch, no index and no work under way',
       own.status === 200 &&
         state.contract === CONTRACT &&
         state.launch === launchId &&
         state.pid === ready.server &&
         state.auth === 'token' &&
         state.project === null &&
+        state.index === null &&
         Array.isArray(state.work) &&
         state.work.length === 0,
       { status: own.status, state },

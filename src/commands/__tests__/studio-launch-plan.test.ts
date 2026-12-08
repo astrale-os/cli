@@ -441,6 +441,20 @@ test('every event is one line, names its kind and launch first, and fits the bou
   expect(serverReportOf({ shown: { mode: 'live', behind: origins(2) } })).toBeDefined()
   expect(serverReportOf({ shown: null })).toEqual({ shown: null })
   expect(serverReportOf({ shown: { mode: 'build', viewAs: 'Ada' } })).toBeUndefined()
+  // how far the index is: counts, and the time left only once the server can tell it
+  expect(serverReportOf({ indexing: { done: 2, total: 24 } })).toEqual({
+    indexing: { done: 2, total: 24 },
+  })
+  expect(serverReportOf({ indexing: { done: 9, total: 24, remainingMs: 4_200 } })).toEqual({
+    indexing: { done: 9, total: 24, remainingMs: 4_200 },
+  })
+  for (const wrong of [
+    { done: 25, total: 24 },
+    { done: 9, total: 24, remainingMs: -1 },
+    { done: 9, total: 24, remainingMs: 4.5 },
+    { done: 9, total: 24, remainingMs: null },
+  ])
+    expect(serverReportOf({ indexing: wrong })).toBeUndefined()
   expect(Buffer.byteLength(JSON.stringify({ workspace: { root: deepest } }))).toBeLessThanOrEqual(
     STUDIO_EVENT_MAX_BYTES,
   )
@@ -486,6 +500,19 @@ test('readiness is the bind in time, then each Domain within the quiet budget, t
   await Bun.sleep(30)
   quiet.heard({ indexing: { done: 2, total: 3 } })
   expect(await quieted).toBe(false)
+
+  // an estimate taken back indexes nothing: the budget still runs from the last Domain indexed
+  const lapsed = channelReadiness({ bindMs: 1_000, quietMs: 100 })
+  const stalled = lapsed.probe(new AbortController().signal)
+  lapsed.heard({ bound: { port: 1, pid: 1 } })
+  await Bun.sleep(60)
+  lapsed.heard({ indexing: { done: 1, total: 3, remainingMs: 2_000 } })
+  await Bun.sleep(60)
+  lapsed.heard({ indexing: { done: 1, total: 3 } })
+  await Bun.sleep(60)
+  lapsed.heard({ indexing: { done: 2, total: 3 } })
+  lapsed.heard({ indexed: { failed: 0 } })
+  expect(await stalled).toBe(false)
 
   // the wait aborted
   const abort = new AbortController()

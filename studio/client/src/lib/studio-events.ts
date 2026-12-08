@@ -1,5 +1,6 @@
 import type { AgentContextUsage, AgentEvent, AgentRun } from '@shared/contracts/agent'
 import type { InstallRun } from '@shared/contracts/dependencies'
+import type { IndexProgress } from '@shared/contracts/launch'
 import type { StudioEvent } from '@shared/contracts/runtime'
 
 import { useQueryClient } from '@tanstack/react-query'
@@ -10,6 +11,7 @@ import { useProjectView } from '@/studio/project/store'
 import { useAgentLive } from './agent'
 import { qk, versionsKeys } from './api'
 import { useInvalidateDomain } from './hooks'
+import { putIndexProgress } from './index-progress'
 import { putInstallOutput, putInstallRun } from './installs'
 import { startAgainAtProject } from './reopen'
 import { useRefreshed } from './repositories'
@@ -27,6 +29,10 @@ export type StudioEventEffect =
   | { type: 'mark-refreshed'; domainIds: readonly string[] }
   | { type: 'put-install-run'; run: InstallRun }
   | { type: 'put-install-output'; root: string; lines: readonly string[] }
+  /** how far the Domains being read are, or null once none is */
+  | { type: 'put-index'; index: IndexProgress | null }
+  /** a reconnect: the index may have moved, or ended, unheard */
+  | { type: 'invalidate-index' }
   /** the Studio reads another folder: the page starts again from its Project level */
   | { type: 'reopen' }
   | { type: 'invalidate-agent'; chatId?: string }
@@ -61,7 +67,10 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
         { type: 'invalidate-chats' },
         { type: 'invalidate-installs' },
         { type: 'invalidate-repositories' },
+        { type: 'invalidate-index' },
       ]
+    case 'index':
+      return [{ type: 'put-index', index: event.index }]
     case 'project-domains':
       return [{ type: 'invalidate-project-domains' }]
     case 'project':
@@ -183,6 +192,12 @@ export function useStudioEventSync(): void {
             break
           case 'put-install-output':
             putInstallOutput(queryClient, effect.root, effect.lines)
+            break
+          case 'put-index':
+            putIndexProgress(queryClient, effect.index)
+            break
+          case 'invalidate-index':
+            void queryClient.invalidateQueries({ queryKey: qk.index })
             break
           case 'invalidate-agent':
             void queryClient.invalidateQueries({

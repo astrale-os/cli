@@ -43,7 +43,7 @@ import { studioFetch } from '../serve'
 import { releaseOpenedViews } from '../views/session'
 import { rememberFolder } from '../workspace/folders'
 import { watchDependencies } from '../workspace/install'
-import { indexDomains, watchRoot, workUnderWay } from '../workspace/open'
+import { indexDomains, indexProgress, watchRoot, workUnderWay } from '../workspace/open'
 import { stopKeeping } from '../workspace/repositories/keeper'
 import { initWorkspaceRoot, projectRoot, stoppers } from '../workspace/root'
 import { initStudioRuntime } from '../workspace/runtime'
@@ -227,6 +227,7 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
     pid: process.pid,
     project: projectRoot(),
     indexed,
+    index: indexProgress(),
     auth: gate.guarded ? 'token' : 'none',
     work: workUnderWay(),
   })
@@ -346,8 +347,8 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
     if (root !== null) console.log(`  indexing ${domains.length} domain(s)\n`)
     // Indexing a domain bundles its schema in a subprocess — seconds each — so the server
     // listens first and indexes behind it, announcing each domain as it lands.
-    const { failed } = await indexDomains(domains, undefined, (done, total) =>
-      ports.report.send({ indexing: { done, total } }),
+    const { failed } = await indexDomains(domains, undefined, (indexing) =>
+      ports.report.send({ indexing }),
     )
     // The watcher starts only once the initial set is live; an opening of another folder
     // meanwhile has started its own.

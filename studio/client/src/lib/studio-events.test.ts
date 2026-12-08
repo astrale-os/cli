@@ -12,6 +12,7 @@ const RECONNECT: StudioEventEffect[] = [
   { type: 'invalidate-chats' },
   { type: 'invalidate-installs' },
   { type: 'invalidate-repositories' },
+  { type: 'invalidate-index' },
 ]
 
 test('each event invalidates its own scope: a domain, the Project, chats, or all on reconnect', () => {
@@ -36,6 +37,13 @@ test('each event invalidates its own scope: a domain, the Project, chats, or all
     { type: 'invalidate-domain', domainId: 'billing' },
   ])
   expect(studioEventEffects({ type: 'chats' })).toEqual([{ type: 'invalidate-chats' }])
+  // how far the Domains being read are, put as it is, then taken back once the last has landed
+  expect(studioEventEffects({ type: 'index', index: { done: 3, total: 24 } })).toEqual([
+    { type: 'put-index', index: { done: 3, total: 24 } },
+  ])
+  expect(studioEventEffects({ type: 'index', index: null })).toEqual([
+    { type: 'put-index', index: null },
+  ])
   // the repositories said something new: read again; a fast-forward moved code under the person
   expect(studioEventEffects({ type: 'repositories' })).toEqual([
     { type: 'invalidate-repositories' },

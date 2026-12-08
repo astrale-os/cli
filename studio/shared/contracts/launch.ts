@@ -10,7 +10,7 @@
 import { isJsonRecord } from '../json'
 
 /** The version of this contract, the first thing an embedded launch says (`hello`). */
-export const STUDIO_CONTRACT = 4
+export const STUDIO_CONTRACT = 5
 
 /** The shortest token accepted: 32 characters, e.g. 16 random bytes in hex. */
 export const STUDIO_TOKEN_MIN_LENGTH = 32
@@ -130,14 +130,38 @@ export interface StudioListening extends LaunchEventBase {
 }
 
 /**
- * Where the launch is. `index` counts the Project's Domains as they are read: `done` of `total`,
- * one event as each lands or fails.
+ * How far the Studio is in reading the open Project's Domains: `done` of `total` have landed, each
+ * read, from its cache or not, or failed. `remainingMs` is how long the rest should take, at the
+ * pace they have landed so far: absent until that pace is steady (the first Domains land as the
+ * Studio's readers warm up, and a Domain read from its cache lands at once), and absent once the
+ * time it gave has run out. Never a guess: shown, it is a measure.
  */
-export interface StudioProgress extends LaunchEventBase {
+export interface IndexProgress {
+  done: number
+  total: number
+  remainingMs?: number
+}
+
+const count = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0
+
+/** An index progress as a channel carried it, checked: the progress, or undefined. */
+export function indexProgressOf(value: unknown): IndexProgress | undefined {
+  if (!isJsonRecord(value) || !count(value.done) || !count(value.total)) return undefined
+  if (value.done > value.total) return undefined
+  if (value.remainingMs === undefined) return { done: value.done, total: value.total }
+  return count(value.remainingMs)
+    ? { done: value.done, total: value.total, remainingMs: value.remainingMs }
+    : undefined
+}
+
+/**
+ * Where the launch is. `index` says how far the Project's Domains are read (`IndexProgress`), one
+ * event as each lands or fails.
+ */
+export interface StudioProgress extends LaunchEventBase, Partial<IndexProgress> {
   event: 'progress'
   phase: 'assets' | 'server' | 'index'
-  done?: number
-  total?: number
 }
 
 /**
@@ -213,6 +237,11 @@ export interface LaunchState {
   project: string | null
   /** whether the Project's Domains are indexed (true while none is open) */
   indexed: boolean
+  /**
+   * how far the Domains being read now are, at launch or in a folder opened since; null while none
+   * is
+   */
+  index: IndexProgress | null
   auth: 'token' | 'none'
   /** what is under way that stopping the Studio would cut short; empty when nothing is */
   work: StudioWork[]
@@ -444,7 +473,7 @@ export function studioShownOf(value: unknown): StudioShown | undefined {
  */
 export type ServerReport =
   | { bound: { port: number; pid: number } }
-  | { indexing: { done: number; total: number } }
+  | { indexing: IndexProgress }
   | { indexed: { failed: number; bootstrap?: string } }
   | { committed: true }
   | { rendered: true }
@@ -470,9 +499,6 @@ export const reportableFolder = (value: unknown): value is string =>
   // oxlint-disable-next-line no-control-regex
   !/[\u0000-\u001f\u007f]/.test(value)
 
-const count = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 0
-
 /** One report as the channel carried it, checked: the report, or undefined when it is not one. */
 export function serverReportOf(value: unknown): ServerReport | undefined {
   if (!isJsonRecord(value)) return undefined
@@ -490,10 +516,10 @@ export function serverReportOf(value: unknown): ServerReport | undefined {
         body.pid > 0
         ? { bound: { port: body.port, pid: body.pid } }
         : undefined
-    case 'indexing':
-      return isJsonRecord(body) && count(body.done) && count(body.total)
-        ? { indexing: { done: body.done, total: body.total } }
-        : undefined
+    case 'indexing': {
+      const indexing = indexProgressOf(body)
+      return indexing === undefined ? undefined : { indexing }
+    }
     case 'indexed':
       if (!isJsonRecord(body) || !count(body.failed)) return undefined
       if (body.bootstrap === undefined) return { indexed: { failed: body.failed } }
