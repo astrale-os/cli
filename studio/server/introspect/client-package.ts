@@ -39,17 +39,14 @@ interface DiscoveryInputs {
 
 const cache = new Map<string, CacheEntry>()
 
-export async function resolveClientPackage(
-  root: string,
-  force = false,
-): Promise<ClientPackageResolution> {
+export async function resolveClientPackage(root: string): Promise<ClientPackageResolution> {
   const projectDir = resolve(root)
   const inputs = discoverInputs(projectDir)
   if (inputs.error) return unavailable(inputs.error)
 
   const fingerprint = inputFingerprint(projectDir, inputs.packageFiles)
   const previous = cache.get(projectDir)
-  if (!force && previous?.fingerprint === fingerprint) return previous.value
+  if (previous?.fingerprint === fingerprint) return previous.value
 
   const value = resolveDiscovery(projectDir, inputs.rootPackage, inputs.packageFiles)
   cache.set(projectDir, { fingerprint, value })

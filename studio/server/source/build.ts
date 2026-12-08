@@ -15,9 +15,7 @@ export const buildSource: DomainSource = {
   bundle: (target, read = {}) =>
     target.kind === 'kernel'
       ? getKernelBundle()
-      : getBundle(target.handle.id, read.fresh === true, read.priority ?? 'reader'),
-  anatomy: async (target, read = {}) =>
-    target.kind === 'kernel'
-      ? schemaOnlyAnatomy(KERNEL_ORIGIN)
-      : getAnatomy(target.handle.id, read.fresh === true),
+      : getBundle(target.handle.id, false, read.priority ?? 'reader'),
+  anatomy: async (target) =>
+    target.kind === 'kernel' ? schemaOnlyAnatomy(KERNEL_ORIGIN) : getAnatomy(target.handle.id),
 }

@@ -8,15 +8,14 @@ import { badRequest, json, type DomainRouteContext } from './http'
 
 export async function handleSchemaRoute(context: DomainRouteContext): Promise<Response | null> {
   const { rest, url, handle } = context
-  const fresh = url.searchParams.has('fresh')
   if (rest === '/bundle' || rest === '/anatomy') {
     const source = requestedSource(url)
     if ('problem' in source) return badRequest(source.problem)
     const target = { kind: 'workspace', handle } as const
-    if (rest === '/anatomy') return json(await source.anatomy(target, { fresh }))
+    if (rest === '/anatomy') return json(await source.anatomy(target))
     const priority = url.searchParams.get('priority') === 'background' ? 'background' : 'reader'
-    return json(await source.bundle(target, { fresh, priority }))
+    return json(await source.bundle(target, { priority }))
   }
-  if (rest === '/datasets') return json(await getDatasets(handle.id, fresh))
+  if (rest === '/datasets') return json(await getDatasets(handle.id))
   return null
 }

@@ -11,8 +11,6 @@ import type { DomainHandle } from '../domain/registry'
 export type SourceTarget = { kind: 'workspace'; handle: DomainHandle } | { kind: 'kernel' }
 
 export interface SourceRead {
-  /** read again, past what the source keeps */
-  fresh?: boolean
   priority?: IntrospectionPriority
 }
 
@@ -24,5 +22,5 @@ export interface DomainSource {
    */
   bundle(target: SourceTarget, read?: SourceRead): Promise<StudioSchemaBundle | null>
   /** What the Domain's project holds beside its Schema: its Views, client and env. */
-  anatomy(target: SourceTarget, read?: SourceRead): Promise<DomainAnatomy | null>
+  anatomy(target: SourceTarget): Promise<DomainAnatomy | null>
 }

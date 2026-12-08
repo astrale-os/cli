@@ -31,8 +31,6 @@ export interface AskRequest {
   question: string
   /** the domain the element belongs to — its schema is what the target is described from */
   domainId?: string
-  /** the tab whose conversation to fork; absent ⇒ the one the user is looking at */
-  chatId?: string
 }
 
 export async function runAsk(
@@ -43,11 +41,12 @@ export async function runAsk(
 ): Promise<AskResult> {
   const question = String(body?.question ?? '').trim()
   if (!question) return { text: '', isError: true, errorMessage: 'question is required' }
-  // The fork belongs to ONE chat: its harness, its model, its session id.
+  // The fork belongs to ONE chat, the tab the user is looking at: its harness, its model, its
+  // session id.
   const chat = resolveChat(
     workspace.stateRoot,
     getHarness().id,
-    body.chatId,
+    undefined,
     { workspace: workspace.root, origins: workspace.domains.map(domainOrigin) },
     workspace.uiRoot,
   )

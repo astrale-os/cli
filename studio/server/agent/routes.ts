@@ -366,7 +366,6 @@ export async function handleAgentRoute(input: AgentRouteContext): Promise<Respon
       ...(excerpt === undefined ? {} : { excerpt }),
       ...(anchor === undefined ? {} : { anchor }),
       ...(domainId === undefined ? {} : { domainId }),
-      ...(chatBody === undefined ? {} : { chatId: chatBody }),
     }
     const controller = new AbortController()
     req.signal?.addEventListener('abort', () => controller.abort(), { once: true })
