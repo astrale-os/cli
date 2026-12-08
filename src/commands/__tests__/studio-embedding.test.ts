@@ -210,6 +210,8 @@ function launch(args: LaunchArgs) {
     child,
     exited,
     marker,
+    /** the CLI home the launch runs under */
+    home: env.ASTRALE_HOME!,
     stdout: () => stdout,
     stderr: () => stderr,
     /** what a failure prints: stdout and stderr, the secrets out */
@@ -372,6 +374,16 @@ test('an embedded Studio takes its token on stdin, speaks its events in order, a
     failed: 0,
     bootstrap: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
   })
+  // the CLI records the Studio as the desktop app's, as `astrale studio status` lists it
+  const record = join(studio.home, 'studio', 'running', `${studio.child.pid}.json`)
+  expect(JSON.parse(readFileSync(record, 'utf8'))).toMatchObject({
+    owner: 'desktop',
+    launch: 'desktop-7',
+    project: null,
+    state: 'ready',
+    port: ready.port,
+    server: ready.server,
+  })
   const sequence = studio.events()
   // hello first, from this CLI, then the start, then the bound port, then ready
   expect(sequence[0]).toMatchObject({
@@ -461,6 +473,7 @@ test('an embedded Studio takes its token on stdin, speaks its events in order, a
   expect(await studio.exited).toBe(STUDIO_EXIT.stopped)
   expect(await gone(ready.server)).toBe(true)
   expect(await nothingLeft(studio.marker)).toEqual([])
+  expect(existsSync(record)).toBe(false)
   // and stdout held the events alone, from first to last, no secret but the bootstrap in ready
   expect(studio.stdout().endsWith('\n')).toBe(true)
   expect(studio.events().length).toBe(studio.stdout().split('\n').length - 1)

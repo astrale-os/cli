@@ -51,6 +51,11 @@ export interface CommandDefinition {
    * examples. Pre-wrap lines to ~78 cols — Commander prints it verbatim.
    */
   readonly afterHelpText?: string
+  /**
+   * Subcommands, run when the first argument names one (`astrale studio status`); any other first
+   * argument is the command's own.
+   */
+  readonly commands?: CommandDefinition[]
   /** Opaque Commander callback; each command module owns its concrete argument tuple. */
   readonly action: (...args: never[]) => Promise<void>
 }
