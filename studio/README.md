@@ -563,11 +563,11 @@ more only where the reader asks:
   dependency outside the Project is a quieter card in its own area. No revision or commit hash is
   drawn: they are read on a Domain's or a dependency's page.
 - **The panel** reads the Project, a Domain, a dependency link or an outside Domain, and starts a
-  Publish. On the Project it lists what asks for action, one row per cause: its Domains' icons,
-  a Domain's name or a count, and the state in a word or two (`7 Domains · registry unreachable`).
-  Opened, a row says its sentence, what ends it, the command to copy, the reason and code the
-  registry or the platform gave, **Read again**, and each Domain it concerns, selected on the map
-  at a click. The registry is folded until opened.
+  Publish. On the Project it lists what asks for action, one row per session cause (signed out,
+  registry unreachable): its Domains' icons, a Domain's name or a count, and the state in a word or
+  two (`7 Domains · registry unreachable`). Opened, a row says its sentence, what ends it, the
+  command to copy, **Read again**, and each Domain it concerns, selected on the map at a click. A
+  Domain's own state is said on its card, never as an ask. The registry is folded until opened.
 
 Every fact read from the registry keeps its own state: one that cannot be read is marked, and
 nothing else is blanked.
@@ -587,19 +587,17 @@ Project Domain's own, a Domain outside the Project by what a dependent's Schema 
 filler for one that declares none, the Kernel by its own mark.
 
 A dependency's verdict counts the versions above the one the Domain is built against: `holds on all
-3 newer`, `breaks on 1 of 3 newer` (in the warning hue, and listed among what asks for action),
-`the newest` when nothing is above it. A Domain is past every version below it: one that no longer
-holds is read on the link's page, marked `past`, and warns nowhere. When no Publication carries the
-revision built against, nothing places the Domain among the versions, and the newest one, which a
-new binding would choose, is judged alone (`holds on the newest`).
+3 newer`, `breaks on 1 of 3 newer` (in the warning hue), `the newest` when nothing is above it. A
+Domain is past every version below it: one that no longer holds warns nowhere. When no Publication
+carries the revision built against, nothing places the Domain among the versions, and the newest
+one, which a new binding would choose, is judged alone (`holds on the newest`).
 
 The Kernel has no Publications: its Schema ships with the SDK a Domain is built with. The registry
 is never asked about it; its links carry no words (the Kernel Schema revision each Domain is built
 against is read on the link's page), and no version of it is judged.
 
 A Project that declares no Environment has nothing to publish, and the platform judges no changes
-of it: its card reads `publishes to: no Environment`, its Changes section says so, and it is not
-listed among what asks for action.
+of it: its card reads `publishes to: no Environment`, and its Changes section says so.
 
 The Project page opens on its **Folder**: its path, to copy or show in the file manager, and
 another folder to open.

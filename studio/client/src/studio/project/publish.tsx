@@ -70,7 +70,7 @@ import {
 import { useProjectView } from './store'
 import { sourceMark } from './use-facts'
 import { useProjectFacts } from './use-project'
-import { counted, domainName, gitSentence, joined, relationSentence } from './words'
+import { behindSentence, counted, domainName, gitSentence, joined } from './words'
 
 /** Fresh looks taken at once when the dialog opens: each asks the registry and the platform. */
 const LOOKS_AT_ONCE = 2
@@ -717,7 +717,7 @@ function Row({
                 <LookFailed state={state} origin={origin} onLookAgain={onLookAgain} />
               )}
               {row?.relation?.kind === 'behind' && domain && valueOf(domain.standing) && (
-                <Callout>{relationSentence(row.relation, valueOf(domain.standing)!.local)}</Callout>
+                <Callout>{behindSentence(row.relation, valueOf(domain.standing)!.local)}</Callout>
               )}
               {row &&
                 row.local !== undefined &&

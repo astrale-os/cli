@@ -39,7 +39,6 @@ export function ConstantPage({
       data-inspector-constant={constant.id}
       data-anchor-ref={constant.id}
       data-anchor-excerpt={constant.label}
-      data-commentable=""
     >
       <Title
         kicker="Constant"

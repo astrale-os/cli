@@ -19,11 +19,11 @@ import {
 } from './test-fixtures'
 import {
   asksOf,
+  behindSentence,
   domainName,
   gitSentence,
   keyWords,
   nextVersion,
-  relationSentence,
   tally,
   tallyLabel,
 } from './words'
@@ -47,10 +47,10 @@ describe('names and sentences', () => {
 
   test('a Domain behind the latest Publication is named, its version read or not', () => {
     const behind = { kind: 'behind', latest: '0.9.1' } as const
-    expect(relationSentence(behind, { origin: 'issues.astrale.ai', declared: '0.8.8' })).toBe(
+    expect(behindSentence(behind, { declared: '0.8.8' })).toBe(
       'Behind: 0.8.8 is below the latest Publication, 0.9.1, whose Schema revision differs from these sources.',
     )
-    expect(relationSentence(behind, { origin: null, declared: null })).toBe(
+    expect(behindSentence(behind, { declared: null })).toBe(
       'Behind: its version is below the latest Publication, 0.9.1, whose Schema revision differs from these sources.',
     )
   })
@@ -78,18 +78,18 @@ describe('a dependency’s compatibility, counted', () => {
   const cases: Array<
     [string, typeof ADMIN_ON_SHELL, Partial<NonNullable<ReturnType<typeof tally>>>, string]
   > = [
-    // built against 0.3.0: 0.4.0 alone is newer, and holds; 0.1.1 and 0.1.0 break, and are past
+    // built against 0.3.0: 0.4.0 alone is newer, and holds; 0.1.1 and 0.1.0 break, and are not counted
     [
       'the versions above the one built against; the Domain is past the rest',
       ADMIN_ON_SHELL,
-      { scope: 'newer', holds: 1, breaks: 0, total: 1, past: ['0.1.1', '0.1.0'], listed: 6 },
+      { scope: 'newer', holds: 1, breaks: 0, total: 1, listed: 6 },
       'holds on the newer one',
     ],
     // built against 0.1.1: 0.4.0, 0.3.0 and 0.2.1 are newer, and 0.4.0 breaks
     [
       'a newer version that breaks',
       ADMIN_BEHIND_SHELL,
-      { scope: 'newer', holds: 2, breaks: 1, total: 3, breaking: ['0.4.0'], past: ['0.1.0'] },
+      { scope: 'newer', holds: 2, breaks: 1, total: 3 },
       'breaks on 1 of 3 newer',
     ],
     [
@@ -102,14 +102,14 @@ describe('a dependency’s compatibility, counted', () => {
     [
       'built against a revision no Publication carries, the newest alone',
       ADMIN_ON_ISSUES,
-      { scope: 'newest', holds: 1, total: 1, newest: '0.9.1' },
+      { scope: 'newest', holds: 1, total: 1 },
       'holds on the newest',
     ],
     ['the newest, breaking', unplaced, { scope: 'newest', breaks: 1 }, 'breaks on the newest'],
     [
       'a yanked version is never the one a new binding takes',
       { ...unplaced, publications: ok([{ ...newest!, yanked: true }, ...rest]) },
-      { newest: '0.3.0', breaks: 0 },
+      { scope: 'newest', breaks: 0 },
       'holds on the newest',
     ],
     [
@@ -154,7 +154,7 @@ test('a session cause is one quiet ask, signed out before offline, for every Dom
       standing: unread,
       changes: LOADING,
     }),
-  ]).filter((ask) => ask.key.startsWith('session:'))
+  ])
   expect(
     asks.map((ask) => [ask.key, ask.tone, ask.domains.map((domain) => domain.domainId)]),
   ).toEqual([

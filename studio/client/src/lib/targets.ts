@@ -177,6 +177,5 @@ export function anchorData(ref: string, excerpt?: string, domainId?: string) {
     'data-anchor-ref': ref,
     'data-anchor-excerpt': excerpt,
     'data-anchor-domain-id': domainId,
-    'data-commentable': '',
   } as const
 }

@@ -120,7 +120,6 @@ function InspectorPage({ bundle, selected, beside }: InspectorProps) {
       data-inspector-lens={lens}
       data-anchor-ref={anchorOf(target)}
       data-anchor-excerpt={heading.name}
-      data-commentable=""
     >
       {beside}
       <Title

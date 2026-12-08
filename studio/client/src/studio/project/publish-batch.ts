@@ -22,7 +22,7 @@ import { create } from 'zustand'
 
 import type { Candidate } from './draft'
 
-import { confirmGate, type PublishState, requestOf } from './publish-machine'
+import { needsAllowDirty, ownProblems, type PublishState } from './publish-machine'
 import { domainName } from './words'
 
 /**
@@ -104,9 +104,6 @@ function confirmWord(rows: readonly Pick<BatchRow, 'report'>[]): string {
   return `publish ${rows.length}`
 }
 
-/** Stands for the chosen Environment while only the Domain's own guards are asked. */
-const ANY_ENVIRONMENT = '\u0000'
-
 /** Whether the reader may confirm the chosen Domains, and what each still lacks. */
 export function batchGate(rows: readonly BatchRow[], choice: BatchChoice): BatchGate {
   const problems: Record<string, string[]> = {}
@@ -119,14 +116,10 @@ export function batchGate(rows: readonly BatchRow[], choice: BatchChoice): Batch
       else looking = true
       continue
     }
-    // the Domain's own guards: the shared choices stand answered here, and are asked once below
-    const own = confirmGate(row.report, row.local, row.relation, {
-      environment: ANY_ENVIRONMENT,
-      typed: row.report.declared,
-      allowDirty: true,
-    })
-    if (own.missing.length > 0) problems[row.id] = own.missing
-    if (own.needsAllowDirty) dirty.push(row.id)
+    // the Domain's own guards; the shared choices are asked once below
+    const own = ownProblems(row.report, row.local, row.relation)
+    if (own.length > 0) problems[row.id] = own
+    if (needsAllowDirty(row.local)) dirty.push(row.id)
   }
 
   const declared = rows.map((row) => row.local?.environments)
@@ -168,9 +161,11 @@ export function batchRequest(
   row: BatchRow & { report: ChangeReport },
   choice: BatchChoice,
 ): PublishRequest {
-  const own = { environment: choice.environment, typed: row.report.declared, allowDirty: true }
-  const gate = confirmGate(row.report, row.local, row.relation, own)
-  return requestOf(row.report, { ...own, allowDirty: choice.allowDirty }, gate)
+  return {
+    environment: choice.environment ?? '',
+    look: row.report.look,
+    ...(needsAllowDirty(row.local) && choice.allowDirty ? { allowDirty: true } : {}),
+  }
 }
 
 // ─── The run ─────────────────────────────────────────────────────────────────
