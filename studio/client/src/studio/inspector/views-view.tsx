@@ -64,8 +64,6 @@ import {
 import { classLink } from './structure'
 import { callableTargetOf, type SchemaTarget } from './target'
 
-const SCHEMA_DIR = 'schema'
-
 export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: string }) {
   const noCode = noCodeOf(bundle)
   const { data: anatomy } = useAnatomy(bundle.domainId)
@@ -77,7 +75,7 @@ export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: s
   const kicker = [
     'View',
     view?.entrypoint ? 'entrypoint' : undefined,
-    view && view.module !== 'root' ? moduleLabel(view.module, SCHEMA_DIR) : undefined,
+    view && view.module !== 'root' ? moduleLabel(view.module, bundle.schemaDir) : undefined,
   ]
     .filter((each) => each !== undefined)
     .join(' · ')

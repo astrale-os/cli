@@ -61,7 +61,6 @@ export const STRUCTURE_OPTIONS: LensOption[] = []
 /** The most Classes one Structure scene states; past it the rest is counted, not drawn. */
 const STRUCTURE_NODE_BUDGET = 600
 
-const SCHEMA_DIR = 'schema'
 /** The module of what the schema declares at its root, outside any module folder. */
 const ROOT_MODULE = 'root'
 
@@ -214,7 +213,7 @@ function classesOf(bundle: StudioSchemaBundle) {
       .map(([name, member]) => ({
         name,
         member,
-        module: moduleOfMember(bundle, type === 'node' ? 'class' : 'edge', name, SCHEMA_DIR),
+        module: moduleOfMember(bundle, type === 'node' ? 'class' : 'edge', name),
       }))
       .sort(
         (left, right) =>
@@ -260,7 +259,7 @@ function projectPart(
   const ir = bundle.ir!
   const domain = ir.domain
   const { home, shareOf, taken, beside } = context
-  const hues = moduleHues(bundle, SCHEMA_DIR)
+  const hues = moduleHues(bundle)
   // A Domain drawn beside the open one names its groups apart; the open Domain's keep theirs.
   const inPart = (id: string) => (beside ? `${id}@${domain}` : id)
   const groupOf = (module: string): { group?: string } =>
@@ -408,7 +407,7 @@ function projectPart(
   const groups: SceneGroup[] = modules.map((module) => ({
     id: inPart(`module.${module}`),
     ...(beside ? { anchor: `module.${module}`, ...filed } : {}),
-    label: moduleLabel(module, SCHEMA_DIR),
+    label: moduleLabel(module, bundle.schemaDir),
     ...(hues.has(module) ? { hue: hues.get(module)! } : {}),
   }))
 

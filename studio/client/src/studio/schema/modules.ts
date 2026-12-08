@@ -49,35 +49,33 @@ function schemaLocation(file: string | undefined, schemaDir: string): SchemaLoca
   }
 }
 
-function locate(bundle: StudioSchemaBundle, key: string, schemaDir: string): SchemaLocation {
-  return schemaLocation(bundle.overlay.sourceSpans[key]?.file, schemaDir)
+/** The folder of a bundle's Schema, as its source spans name their files; `schema` where it says none. */
+const schemaDirOf = (bundle: StudioSchemaBundle) => bundle.schemaDir ?? 'schema'
+
+function locate(bundle: StudioSchemaBundle, key: string): SchemaLocation {
+  return schemaLocation(bundle.overlay.sourceSpans[key]?.file, schemaDirOf(bundle))
 }
 
-function collectClasses(bundle: StudioSchemaBundle, schemaDir: string): RawMember[] {
+function collectClasses(bundle: StudioSchemaBundle): RawMember[] {
   if (!bundle.ir) return []
   return Object.entries(bundle.ir.classes).map(([name, value]) => {
     const kind: MemberKind = value.type === 'edge' ? 'edge' : 'class'
     return {
       name,
       kind,
-      ...locate(bundle, `${kind}.${name}`, schemaDir),
+      ...locate(bundle, `${kind}.${name}`),
     }
   })
 }
 
 /** The module a declaration lives in, from its source location; `'root'` outside any. */
-export function moduleOfMember(
-  bundle: StudioSchemaBundle,
-  kind: MemberKind,
-  name: string,
-  schemaDir = 'schema',
-): string {
-  return locate(bundle, `${kind}.${name}`, schemaDir).modulePath
+export function moduleOfMember(bundle: StudioSchemaBundle, kind: MemberKind, name: string): string {
+  return locate(bundle, `${kind}.${name}`).modulePath
 }
 
 /** Each Class module's hue, as the tree and the canvas paint it. */
-export function moduleHues(bundle: StudioSchemaBundle, schemaDir = 'schema'): Map<string, number> {
-  return topHueMap(collectClasses(bundle, schemaDir))
+export function moduleHues(bundle: StudioSchemaBundle): Map<string, number> {
+  return topHueMap(collectClasses(bundle))
 }
 
 function topHueMap(members: readonly RawMember[]): Map<string, number> {
@@ -91,9 +89,11 @@ function topHueMap(members: readonly RawMember[]): Map<string, number> {
  * (`billing`) `Billing`, and what the schema's folder holds itself is named by it (`Schema`). A
  * deeper path reads as written.
  */
-export function moduleLabel(modulePath: string, schemaDir: string): string {
+export function moduleLabel(modulePath: string, schemaDir = 'schema'): string {
   const moduleName =
-    modulePath === 'root' ? schemaDir : /^(?:modules\/)?([^/]+)$/u.exec(modulePath)?.[1]
+    modulePath === 'root'
+      ? (schemaDir.split('/').findLast((part) => part !== '' && part !== '.') ?? 'schema')
+      : /^(?:modules\/)?([^/]+)$/u.exec(modulePath)?.[1]
   if (!moduleName) return modulePath
 
   const words = moduleName
@@ -105,9 +105,9 @@ export function moduleLabel(modulePath: string, schemaDir: string): string {
   return words.map((word) => word[0]?.toLocaleUpperCase() + word.slice(1)).join(' ')
 }
 
-export function folderModules(bundle: StudioSchemaBundle, schemaDir = 'schema'): FolderModule[] {
+export function folderModules(bundle: StudioSchemaBundle): FolderModule[] {
   const modules = new Map<string, FolderModule>()
-  for (const value of collectClasses(bundle, schemaDir)) {
+  for (const value of collectClasses(bundle)) {
     const selected = modules.get(value.modulePath) ?? {
       path: value.modulePath,
       classes: [],
@@ -123,10 +123,6 @@ export function folderModules(bundle: StudioSchemaBundle, schemaDir = 'schema'):
   return [...modules.values()].sort((left, right) => left.path.localeCompare(right.path))
 }
 
-export function moduleOfClass(
-  bundle: StudioSchemaBundle,
-  className: string,
-  schemaDir = 'schema',
-): string {
-  return moduleOfMember(bundle, 'class', className, schemaDir)
+export function moduleOfClass(bundle: StudioSchemaBundle, className: string): string {
+  return moduleOfMember(bundle, 'class', className)
 }

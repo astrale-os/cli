@@ -81,6 +81,8 @@ test('the authored SDK admits the Schema; the bundle carries its revision, Core 
   expect(built.schemaRevision).toBe(extracted.revision!)
   expect(built.renderFingerprint).toBe(renderFingerprintOf(extracted.root))
   expect(built.renderFingerprint).not.toBe(renderFingerprintOf(extracted.ir))
+  // the folder its source spans name their files from travels with them
+  expect(built.schemaDir).toBe('schema')
 })
 
 test('an installed SDK that lacks what the Domain imports is a dependency failure, never raw text', async () => {

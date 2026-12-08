@@ -18,8 +18,6 @@ import { type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 import { buildViewsModel, type ViewModel, viewAnchor } from '../../lib/views'
 import { moduleOfMember } from '../schema/modules'
 
-const SCHEMA_DIR = 'schema'
-
 /** How a View is built, in words; nothing for a View whose code the reading did not find. */
 export const VIEW_KIND: Record<ViewModel['kind'], string | undefined> = {
   spa: 'single-page app',
@@ -100,7 +98,7 @@ export function viewsOf(bundle: StudioSchemaBundle, anatomy?: DomainAnatomy): Vi
       id: viewAnchor(view.slug),
       entrypoint: view.slug === entrypoint,
       ...(span ? { declared: { file: span.file, line: span.startLine } } : {}),
-      module: moduleOfMember(bundle, 'view', view.slug, SCHEMA_DIR),
+      module: moduleOfMember(bundle, 'view', view.slug),
       ...(noCode ? { noCode } : {}),
       ...(released ? { served: released.get(view.slug) ?? false } : {}),
     }

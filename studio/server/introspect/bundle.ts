@@ -74,6 +74,7 @@ export async function buildBundle(
     ...(schemaRoot === undefined ? {} : { schemaRoot }),
     ...(read.ok && read.closure !== null ? { schemaClosure: read.closure } : {}),
     overlay,
+    schemaDir: handle.schemaDirName,
     error: read.ok ? null : read.failure,
     extractedAt: new Date().toISOString(),
   }

@@ -28,7 +28,6 @@ import { coreEdgeId, dataEntries, displayName, lastSeg, nodeAnchor } from './nam
 
 /** The module of what a Schema declares at its root: its Classes belong to no module, and wear no hue. */
 const ROOT_MODULE = 'root'
-const SCHEMA_DIR = 'schema'
 
 export interface DataClass {
   /** The Class's selection id, as the Schema level names it: `class.X` at home, `class.<key>` elsewhere. */
@@ -269,7 +268,7 @@ export function datasetModel(dataset: StudioDataset, bundle?: StudioSchemaBundle
 
 function build(dataset: StudioDataset, bundle: StudioSchemaBundle | undefined): DatasetModel {
   const origin = dataset.origin
-  const hues = bundle?.ir ? moduleHues(bundle, SCHEMA_DIR) : new Map<string, number>()
+  const hues = bundle?.ir ? moduleHues(bundle) : new Map<string, number>()
   const variablesOf = new Map<string, string[]>()
   for (const [name, paths] of Object.entries(dataset.variables).sort(([a], [b]) =>
     a.localeCompare(b),
@@ -305,8 +304,7 @@ function build(dataset: StudioDataset, bundle: StudioSchemaBundle | undefined): 
     let cls = classes.get(ref.key)
     if (!cls) {
       const local = ref.origin === origin
-      const module =
-        local && bundle?.ir ? moduleOfMember(bundle, 'class', ref.name, SCHEMA_DIR) : undefined
+      const module = local && bundle?.ir ? moduleOfMember(bundle, 'class', ref.name) : undefined
       const hue = module !== undefined && module !== ROOT_MODULE ? hues.get(module) : undefined
       const icon = bundle?.ir
         ? resolveClass(bundle, { origin: ref.origin, kind: 'class', name: ref.name })?.icon

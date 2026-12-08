@@ -756,6 +756,12 @@ export interface StudioSchemaBundle {
    */
   schemaClosure?: unknown[]
   overlay: SchemaOverlay
+  /**
+   * The folder of the Domain's Schema, from the Domain's root, as the overlay's `sourceSpans` name
+   * their files: `schema`, `src/schema`, or `.` for a Schema at the root. Absent for a bundle
+   * without code.
+   */
+  schemaDir?: string
   /** Why the Schema could not be read: a render state, not a crash. */
   error?: ReadFailure | null
   extractedAt: string
