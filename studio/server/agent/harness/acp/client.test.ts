@@ -883,3 +883,9 @@ test('a JSON-RPC failure keeps its code and data under a clean first line', () =
   expect(errorText(same)).toBe('Internal error: boom (JSON-RPC -32603)')
   expect(errorText(new Error('plain'))).toBe('plain')
 })
+
+test('a failure that is not an Error is never sent whole', () => {
+  expect(errorText('agent exited')).toBe('agent exited')
+  expect(errorText({ stack: 'at agent (/private/agent.ts:1:1)' })).toBe('Unknown error')
+  expect(errorText(new TypeError())).toBe('TypeError')
+})

@@ -14,7 +14,7 @@ import { liveReaderOf } from '../instances/name'
 import { actOnSchedule, listInstanceSchedules, runScheduleNow } from '../instances/schedules'
 import { introspectionStatus, invalidate, rebuildAndAnnounce } from '../introspect/cache'
 import { invalidateKernel } from '../introspect/kernel'
-import { asString } from '../json'
+import { asString, errorMessage } from '../json'
 import { operandProblem } from '../process'
 import { forgetSource, liveInstanceMap } from '../source'
 import { readProjectUiState, updateProjectUiState } from '../state/project-ui'
@@ -45,7 +45,7 @@ export async function handleProjectRoute(
     try {
       return json(await getStudioRuntime())
     } catch (error) {
-      return json({ error: error instanceof Error ? error.message : String(error) }, 502)
+      return json({ error: errorMessage(error) }, 502)
     }
   }
 
