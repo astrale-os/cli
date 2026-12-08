@@ -19,7 +19,7 @@ import type { ConnectionContext } from '../../src/connection'
 import type { RegistryPort } from '../server/workspace/versions/registry/port'
 
 import { RegistryError } from '../../src/admin/registry'
-import { sealedRelease } from '../../src/admin/registry/__tests__/fake-admin'
+import { sealedRelease } from '../server/test-release'
 import { createCliSessionRegistry } from '../server/workspace/versions/registry/cli-session'
 import {
   PAYMENTS,

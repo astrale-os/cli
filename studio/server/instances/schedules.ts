@@ -7,16 +7,16 @@ import type {
   ScheduleStatus,
 } from '../../shared/contracts/project'
 
+import { KERNEL_ORIGIN } from '../../shared/contracts/project'
+import { asFiniteNumber, asJsonRecord, asString, decodeEach } from '../../shared/json'
+import { runStudioCliJson } from '../cli'
+import { mapLimit } from '../reads/limits'
 import {
   memberCallable,
   membersQuery,
   scheduleMethodPath,
   schedulesQuery,
-} from '../../../src/commands/studio-schedules'
-import { mapBounded } from '../../../src/lib/concurrency'
-import { KERNEL_ORIGIN } from '../../shared/contracts/project'
-import { asFiniteNumber, asJsonRecord, asString, decodeEach } from '../../shared/json'
-import { runStudioCliJson } from '../cli'
+} from './schedule-queries'
 
 /**
  * The Schedules of one installed Domain (ADR-10), read through the CLI as the active identity: a
@@ -148,7 +148,7 @@ export async function listInstanceSchedules(
       decodeMembers,
       BOUNDED,
     ),
-    mapBounded(nodes, STATUS_READS_AT_ONCE, (node) =>
+    mapLimit(nodes, STATUS_READS_AT_ONCE, (node) =>
       runStudioCliJson(
         ['call', scheduleMethodPath(node.id, 'status'), '--instance', name],
         decodeScheduleStatus,

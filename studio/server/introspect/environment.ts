@@ -8,6 +8,10 @@
  * name, or spread into it; anything else leaves it `unknown`, never guessed. Elsewhere it is the
  * environment data the Domain's deployment serves (`servedEnvironment`), read by the SDK.
  */
+
+import type { ExtensionSet } from '@astrale-os/sdk/extension'
+
+import { readEnvironment } from '@astrale-os/sdk/environment'
 import { join } from 'node:path'
 import {
   Node,
@@ -20,7 +24,6 @@ import {
 
 import type { DomainEnvironment, EnvironmentNameLink } from '../../shared/contracts/schema'
 
-import { readEnvironment, type ExtensionSet } from '../../../src/lib/behavior'
 import {
   declarationOf,
   propertyKey,

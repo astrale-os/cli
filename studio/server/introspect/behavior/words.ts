@@ -3,7 +3,8 @@
  * leaves the words to its reader: these are Studio's. A code this Studio does not know yet (a
  * later minor version of the behavior data) still reads as a place the reading cannot follow.
  */
-import type { Gap } from '../../../../src/lib/behavior'
+import type { Gap } from '@astrale-os/sdk/behavior'
+
 import type { SourceGap } from '../../../shared/contracts/schema'
 
 /** What the reading followed where it lost track, as the subject of a sentence's verb. */

@@ -9,6 +9,16 @@
  * are what the instance recorded of its release; its routes are only in the `release.json` its
  * deployment serves, which an instance names for a release pin alone.
  */
+
+import {
+  type DeclaredCapabilities,
+  type DomainRelease,
+  type HttpRoute,
+  isLegacyCapabilities,
+  type RoleBinding as DeclaredRole,
+  type ScopeBinding,
+} from '@astrale-os/sdk/release'
+
 import type {
   ReleaseFacts,
   ReleaseScope,
@@ -16,16 +26,7 @@ import type {
   RoleHolder,
 } from '../../shared/contracts/release'
 
-import {
-  type DeclaredCapabilities,
-  type DeploymentReader,
-  type DomainRelease,
-  type HttpRoute,
-  isLegacyCapabilities,
-  publishedRelease,
-  type RoleBinding as DeclaredRole,
-  type ScopeBinding,
-} from '../../../src/admin/registry/deployment'
+import { type DeploymentReader, publishedRelease } from '../../../src/admin/registry/deployment'
 import { RegistryError } from '../../../src/admin/registry/model'
 import { errorMessage } from '../../shared/error-message'
 

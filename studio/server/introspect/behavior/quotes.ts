@@ -8,6 +8,9 @@
  * It follows no value and decides nothing: what the code does is the behavior data's. A place it
  * cannot find quotes nothing, and the behavior data reads without that text.
  */
+
+import type { Condition, Location, PreconditionKind } from '@astrale-os/sdk/behavior'
+
 import { join } from 'node:path'
 import {
   Node,
@@ -19,8 +22,6 @@ import {
   type SourceFile,
   type TypeNode,
 } from 'ts-morph'
-
-import type { Condition, Location, PreconditionKind } from '../../../../src/lib/behavior'
 
 import {
   bindingName,

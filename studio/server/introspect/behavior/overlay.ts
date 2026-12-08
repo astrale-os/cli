@@ -10,7 +10,7 @@
  */
 import type {
   Behavior,
-  BehaviorCallSite,
+  CallSite as BehaviorCallSite,
   CallableBehavior,
   DefinitionBehavior,
   Effect,
@@ -21,7 +21,8 @@ import type {
   Precondition,
   Span,
   ViewBehavior,
-} from '../../../../src/lib/behavior'
+} from '@astrale-os/sdk/behavior'
+
 import type {
   CallAuthority,
   CallSite,

@@ -4,7 +4,7 @@ import { Query } from '@astrale-os/sdk/query'
 
 /**
  * The Paths and Queries Domain Studio uses to read and act on an installed Domain's Schedules
- * (ADR-10) through this CLI: `astrale query --ast` over the Domain's members and their
+ * (ADR-10) through the CLI: `astrale query --ast` over the Domain's members and their
  * `schedule_of` Edges, `astrale call` of a Schedule's Kernel Methods, and run now as an ordinary
  * call of the callable a Schedule starts.
  */
