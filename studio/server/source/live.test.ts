@@ -121,6 +121,9 @@ test('an installed Domain reads as the Schema the instance serves, never the cod
     revision: INSTALLED,
   })
   expect(await source.anatomy(target)).toMatchObject({ views: [] })
+  // installed from a local build, it names no deployment: its release holds no routes, none is read
+  expect(bundle?.release).toEqual({ implemented: [], views: [], roles: [], scopes: [] })
+  expect(recorded.deployments).toEqual([])
 })
 
 test('a Domain the instance does not list is asked for by origin: only its answer says not installed', async () => {
@@ -170,17 +173,22 @@ test('an instance that refuses the Studio is said to, by its own words', async (
   })
 })
 
-test('the Kernel is read from the instance, though it is not listed as installed', async () => {
+test('the Kernel is read from the instance, though it is not listed as installed, and its callables are bound by no release', async () => {
   const { source, asked } = setup()
-  expect(await source.bundle({ kind: 'kernel' })).toMatchObject({
+  const kernel = await source.bundle({ kind: 'kernel' })
+  expect(kernel).toMatchObject({
     schemaMode: 'canonical-admitted',
     installed: { origin: KERNEL_ORIGIN },
   })
+  expect(kernel).not.toHaveProperty('release')
   expect(asked).toEqual({ installed: 0, schema: [KERNEL_ORIGIN] })
 })
 
-test('a revision is projected once; what is installed is asked again after a few seconds', async () => {
-  const { source, target, asked, recorded, later } = setup()
+test('a revision is projected once; what is installed is asked again after a few seconds, and the same revision installed from another build is read again', async () => {
+  let pin = ARTIFACT
+  const { source, target, asked, recorded, later } = setup({
+    installed: () => ({ ok: true, value: [{ origin: ORIGIN, revision: INSTALLED, pin }] }),
+  })
   const first = await source.bundle(target)
   expect(await source.bundle(target)).toBe(first!)
   expect(asked.installed).toBe(1)
@@ -188,6 +196,10 @@ test('a revision is projected once; what is installed is asked again after a few
   expect(await source.bundle(target)).toBe(first!)
   expect(asked.installed).toBe(2)
   expect(recorded.island).toHaveLength(1)
+  pin = `sha256:${'e'.repeat(64)}`
+  later(6_000)
+  expect(await source.bundle(target)).not.toBe(first!)
+  expect(recorded.island).toHaveLength(2)
 })
 
 test('what the Schema lacks comes only from the behavior data its deployment serves', async () => {
@@ -355,32 +367,4 @@ test('what its release binds, serves and asks is what the instance recorded, wit
     scopes: [{ kind: 'call', callable: 'archive' }],
   })
   expect(recorded.deployments).toEqual([`${DEPLOYMENT}/.well-known/astrale/release.json`])
-})
-
-test('a Domain installed from a local build names no deployment: its release holds no routes, and none is read', async () => {
-  const { source, target, recorded } = setup()
-  expect((await source.bundle(target))?.release).toEqual({
-    implemented: [],
-    views: [],
-    roles: [],
-    scopes: [],
-  })
-  expect(recorded.deployments).toEqual([])
-})
-
-test('the Kernel’s callables are bound by no release', async () => {
-  const { source } = setup()
-  expect('release' in ((await source.bundle({ kind: 'kernel' })) ?? {})).toBe(false)
-})
-
-test('the same revision installed again from another build is read again', async () => {
-  let pin = ARTIFACT
-  const { source, target, recorded, later } = setup({
-    installed: () => ({ ok: true, value: [{ origin: ORIGIN, revision: INSTALLED, pin }] }),
-  })
-  const first = await source.bundle(target)
-  pin = `sha256:${'e'.repeat(64)}`
-  later(6_000)
-  expect(await source.bundle(target)).not.toBe(first!)
-  expect(recorded.island).toHaveLength(2)
 })

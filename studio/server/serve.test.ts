@@ -245,7 +245,14 @@ async function load(fetch: ReturnType<typeof server>, bootstrap?: string) {
 test('with a launch token, the API answers neither a bare page nor anyone without a credential', async () => {
   const fetch = server(undefined, { token: TOKEN })
   const own = { 'sec-fetch-site': 'same-origin', origin: `http://${STUDIO}` }
-  for (const path of ['/api/project/domains', '/api/events', '/api/launch', '/api/ready']) {
+  // the agent's routes included: only its bridge is left to a grant of its own
+  for (const path of [
+    '/api/project/domains',
+    '/api/events',
+    '/api/launch',
+    '/api/ready',
+    '/api/agent/sessions',
+  ]) {
     const refused = await fetch(request(STUDIO, path, { headers: own }))
     expect(refused.status).toBe(401)
     expect(refused.headers.get('cache-control')).toBe('no-store')
@@ -333,10 +340,13 @@ test('a replayed bootstrap is refused and hands nothing', async () => {
   expect(asset.status).toBe(200)
 })
 
-test("another launch's session, on another port, opens nothing here", async () => {
+test("a launch hands every load the same session; another launch's, on another port, opens nothing here", async () => {
   const here = server(undefined, { token: TOKEN })
   const other = server(undefined, { token: TOKEN })
   const { session } = await load(other)
+  // a reload, a second window
+  expect((await load(other)).session).toBe(session)
+  expect((await load(here)).session).not.toBe(session)
   const refused = await here(
     request(STUDIO, '/api/project/domains', { headers: { [STUDIO_SESSION_HEADER]: session! } }),
   )

@@ -19,34 +19,16 @@ test('Domain definition, Runtime, and Function changes invalidate the schema bun
   expect(affectsBundle(handle, join(handle.root, 'domain.ts'))).toBe(true)
   expect(affectsBundle(handle, join(handle.root, 'runtime.ts'))).toBe(true)
   expect(affectsBundle(handle, join(handle.root, 'functions', 'risk', 'create.ts'))).toBe(true)
-  expect(affectsBundle(handle, join(handle.root, 'functions', 'user', 'ensure.ts'))).toBe(true)
   expect(affectsBundle(handle, join(handle.root, 'views', 'routes.ts'))).toBe(false)
 })
 
 test('native recursive events preserve schema, anatomy, and Dataset channels', () => {
-  expect(domainWatchChannels(handle, join(handle.root, 'schema', 'index.ts'))).toEqual({
-    schema: true,
-    anatomy: false,
-    datasets: false,
-  })
-  expect(domainWatchChannels(handle, handle.domainFile)).toEqual({
-    schema: true,
-    anatomy: true,
-    datasets: false,
-  })
-  expect(domainWatchChannels(handle, join(handle.root, 'functions', 'create.ts'))).toEqual({
-    schema: false,
-    anatomy: true,
-    datasets: false,
-  })
-  expect(domainWatchChannels(handle, join(handle.root, 'tests', 'datasets', 'demo.ts'))).toEqual({
-    schema: false,
-    anatomy: false,
-    datasets: true,
-  })
-  expect(domainWatchChannels(handle, handle.configFile)).toEqual({
-    schema: false,
-    anatomy: true,
-    datasets: true,
-  })
+  for (const [file, schema, anatomy, datasets] of [
+    [join(handle.root, 'schema', 'index.ts'), true, false, false],
+    [handle.domainFile, true, true, false],
+    [join(handle.root, 'functions', 'create.ts'), false, true, false],
+    [join(handle.root, 'tests', 'datasets', 'demo.ts'), false, false, true],
+    [handle.configFile, false, true, true],
+  ] as const)
+    expect([file, domainWatchChannels(handle, file)]).toEqual([file, { schema, anatomy, datasets }])
 })

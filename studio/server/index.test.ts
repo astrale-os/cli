@@ -198,7 +198,8 @@ test('an embedded server with no grant on the channel binds nothing and exits 5'
 }, 60_000)
 
 test('a server reports its port and its index on the channel, and stops, 0, when the channel closes', async () => {
-  const { child, channel, reports, exited } = serveOnChannel(['--no-project', '--port', '0'])
+  const served = serveOnChannel(['--no-project', '--port', '0'])
+  const { child, channel, reports } = served
   const deadline = Date.now() + 30_000
   while (!reports.some((report) => 'indexed' in report) && Date.now() < deadline)
     await Bun.sleep(20)
@@ -212,13 +213,6 @@ test('a server reports its port and its index on the channel, and stops, 0, when
 
   // `astrale studio` is gone: the system closes its end
   channel.destroy()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const status = await Promise.race([
-    exited,
-    new Promise<'late'>((resolve) => (timer = setTimeout(() => resolve('late'), 10_000))),
-  ])
-  clearTimeout(timer)
-  if (status === 'late') child.kill('SIGKILL')
-  expect(status).toBe(STUDIO_EXIT.stopped)
+  expect(await settled(served, 10_000)).toBe(STUDIO_EXIT.stopped)
   await expect(fetch(`http://127.0.0.1:${port}/api/launch`)).rejects.toThrow()
 })

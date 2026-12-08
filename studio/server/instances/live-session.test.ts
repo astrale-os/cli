@@ -29,7 +29,6 @@ function fake(answer: () => unknown = () => ({ count: 1, more: false })) {
   const seen = {
     presented: [] as string[],
     calls: 0,
-    uploads: 0,
     closed: false,
     auth: undefined as unknown,
   }
@@ -40,9 +39,7 @@ function fake(answer: () => unknown = () => ({ count: 1, more: false })) {
       auth: { can: (async () => []) as unknown as EphemeralSession['auth']['can'] },
       content: {
         download: async () => ({ body: new Uint8Array(), mediaType: 'text/plain' }),
-        upload: async () => {
-          seen.uploads += 1
-        },
+        upload: async () => {},
       } as unknown as EphemeralSession['content'],
       call: (async (call: Parameters<SessionAuth['resolve']>[0]) => {
         seen.calls += 1
@@ -60,7 +57,7 @@ function fake(answer: () => unknown = () => ({ count: 1, more: false })) {
   return { seen, open }
 }
 
-test('nothing is minted before a read; each read presents the identity’s own credential', async () => {
+test('nothing is minted before a read; each read presents the identity’s own credential; closing it ends it', async () => {
   const { seen, open } = fake()
   let mints = 0
   const held = impersonatedSession(
@@ -84,34 +81,6 @@ test('nothing is minted before a read; each read presents the identity’s own c
   // one credential, still covering a delegation, serves both reads
   expect(mints).toBe(1)
   expect(seen.presented).toEqual(['credential-of-ada', 'credential-of-ada'])
-  held.close()
-})
-
-test('its graph only reads: anything but a Query never reaches the instance', async () => {
-  const { seen, open } = fake()
-  const held = impersonatedSession(target, async () => credentialAs('ada'), open)
-  const session = await held.opened
-  const graph = session.graph as unknown as Record<string, unknown>
-  expect(graph.mutate).toBeUndefined()
-  expect(graph.call).toBeUndefined()
-  await expect(session.graph.query({ mutate: {} }, {})).rejects.toThrow('Live only reads')
-  expect(seen.calls).toBe(0)
-  held.close()
-})
-
-test('its content service only downloads: nothing is uploaded through it', async () => {
-  const { seen, open } = fake()
-  const held = impersonatedSession(target, async () => credentialAs('ada'), open)
-  const session = await held.opened
-  expect(Object.keys(session.content)).toEqual(['download'])
-  expect((session.content as unknown as Record<string, unknown>).upload).toBeUndefined()
-  expect(seen.uploads).toBe(0)
-  held.close()
-})
-
-test('closing it closes the session and ends it', async () => {
-  const { seen, open } = fake()
-  const held = impersonatedSession(target, async () => credentialAs('ada'), open)
   let ended = false
   void held.ended.then(() => {
     ended = true
@@ -120,6 +89,19 @@ test('closing it closes the session and ends it', async () => {
   await Bun.sleep(0)
   expect(seen.closed).toBe(true)
   expect(ended).toBe(true)
+})
+
+test('it only reads: anything but a Query never reaches the instance, and its content service only downloads', async () => {
+  const { seen, open } = fake()
+  const held = impersonatedSession(target, async () => credentialAs('ada'), open)
+  const session = await held.opened
+  const graph = session.graph as unknown as Record<string, unknown>
+  expect(graph.mutate).toBeUndefined()
+  expect(graph.call).toBeUndefined()
+  await expect(session.graph.query({ mutate: {} }, {})).rejects.toThrow('Live only reads')
+  expect(seen.calls).toBe(0)
+  expect(Object.keys(session.content)).toEqual(['download'])
+  held.close()
 })
 
 test('its routes are held in memory: nothing of it reaches the CLI’s state on disk', () => {

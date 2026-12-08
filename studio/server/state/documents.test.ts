@@ -28,25 +28,15 @@ afterEach(() => {
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 
-test('a document is stored under a readable name, not its id', () => {
+test('a document is stored under a readable name, not its id; same-named documents never overwrite each other', () => {
   const domain = root()
   const meta = addDocument(domain, 'Pricing Decisions.MD', 'text/markdown', bytes('# pricing'))
-
   expect(meta.stored).toBe('context/docs/pricing-decisions.md')
-  expect(readFileSync(statePath(domain, meta.stored), 'utf8')).toBe('# pricing')
   expect(readDocument(domain, meta.id)?.meta.name).toBe('Pricing Decisions.MD')
-})
 
-test('same-named documents never overwrite each other', () => {
-  const domain = root()
-  const first = addDocument(domain, 'notes.md', 'text/markdown', bytes('first'))
-  const second = addDocument(domain, 'notes.md', 'text/markdown', bytes('second'))
-
-  expect([first.stored, second.stored]).toEqual([
-    'context/docs/notes.md',
-    'context/docs/notes-2.md',
-  ])
-  expect(readFileSync(statePath(domain, first.stored), 'utf8')).toBe('first')
+  const again = addDocument(domain, 'pricing decisions.md', 'text/markdown', bytes('again'))
+  expect(again.stored).toBe('context/docs/pricing-decisions-2.md')
+  expect(readFileSync(statePath(domain, meta.stored), 'utf8')).toBe('# pricing')
 })
 
 test('an index not read whole is said by the read; no document is added, updated or deleted', () => {

@@ -82,79 +82,48 @@ function install(domain: string, name: string, version: string): void {
   write(join(domain, 'node_modules', name, 'package.json'), JSON.stringify({ name, version }))
 }
 
-test('a Domain installed as its own lockfile pins it is ok', () => {
+test('a Domain’s install is read against the lockfile it pins: missing, stale with what differs, else ok', () => {
   const domain = folder()
+  const installed = join(domain, 'node_modules/.pnpm/lock.yaml')
   write(join(domain, 'pnpm-lock.yaml'), lockfile('.', '0.6.0-beta.76'))
-  install(domain, '@astrale-os/sdk', '0.6.0-beta.76')
-  install(domain, 'typescript', '6.0.3')
-  write(join(domain, 'node_modules/.pnpm/lock.yaml'), lockfile('.', '0.6.0-beta.76', false))
+  // nothing installed: missing, and cannot be read
+  const missing = dependencyState(domain)
+  expect(missing.status).toBe('missing')
+  expect(readableDependencies(domain, missing)).toBeNull()
 
-  const state = dependencyState(domain)
-  expect(state).toEqual({
+  // a package missing from an otherwise installed Domain makes it stale, not missing
+  install(domain, '@astrale-os/sdk', '0.6.0-beta.76')
+  expect(dependencyState(domain)).toMatchObject({
+    status: 'stale',
+    differences: [{ name: 'typescript', locked: '6.0.3', installed: null }],
+  })
+
+  install(domain, 'typescript', '6.0.3')
+  write(installed, lockfile('.', '0.6.0-beta.76', false))
+  const ok = dependencyState(domain)
+  expect(ok).toEqual({
     status: 'ok',
     installRoot: domain,
     lockfile: join(domain, 'pnpm-lock.yaml'),
     command: { cwd: domain, argv: ['pnpm', 'install', '--frozen-lockfile'] },
   })
-  expect(readableDependencies(domain, state)?.domainRoot).toBe(domain)
-})
+  expect(readableDependencies(domain, ok)?.domainRoot).toBe(domain)
 
-test('a Domain with nothing installed is missing, and cannot be read', () => {
-  const domain = folder()
-  write(join(domain, 'pnpm-lock.yaml'), lockfile('.', '0.6.0-beta.76'))
+  // below matching direct dependencies, a package pnpm did not install makes it stale
+  write(installed, lockfile('.', '0.6.0-beta.76', false).replace('\n  zod@4.0.0: {}\n', '\n'))
+  expect(dependencyState(domain)).toMatchObject({ status: 'stale', differences: [], transitive: 1 })
 
-  const state = dependencyState(domain)
-  expect(state.status).toBe('missing')
-  expect(readableDependencies(domain, state)).toBeNull()
-})
-
-test('an install older than the lockfile is stale, naming each direct dependency that differs', () => {
-  const domain = folder()
-  write(join(domain, 'pnpm-lock.yaml'), lockfile('.', '0.6.0-beta.76'))
+  // an install older than the lockfile names each direct dependency that differs; the SDK's own
+  // snapshot is the one package below the importer pnpm did not install as pinned
   install(domain, '@astrale-os/sdk', '0.6.0-beta.18')
-  install(domain, 'typescript', '6.0.3')
-  write(join(domain, 'node_modules/.pnpm/lock.yaml'), lockfile('.', '0.6.0-beta.18', false))
-
-  const state = dependencyState(domain)
-  expect(state.status).toBe('stale')
-  if (state.status !== 'stale') return
-  expect(state.differences).toEqual([
-    { name: '@astrale-os/sdk', locked: '0.6.0-beta.76', installed: '0.6.0-beta.18' },
-  ])
-  // the SDK's own snapshot is the one package below the importer pnpm did not install as pinned
-  expect(state.transitive).toBe(1)
-  expect(readableDependencies(domain, state)).toBeNull()
-})
-
-test('a package missing from an otherwise installed Domain makes it stale, not missing', () => {
-  const domain = folder()
-  write(join(domain, 'pnpm-lock.yaml'), lockfile('.', '0.6.0-beta.76'))
-  install(domain, '@astrale-os/sdk', '0.6.0-beta.76')
-
-  const state = dependencyState(domain)
-  expect(state.status).toBe('stale')
-  if (state.status === 'stale') {
-    expect(state.differences).toEqual([{ name: 'typescript', locked: '6.0.3', installed: null }])
-  }
-})
-
-test('below matching direct dependencies, a package pnpm did not install makes the Domain stale', () => {
-  const domain = folder()
-  write(join(domain, 'pnpm-lock.yaml'), lockfile('.', '0.6.0-beta.76'))
-  install(domain, '@astrale-os/sdk', '0.6.0-beta.76')
-  install(domain, 'typescript', '6.0.3')
-  // what pnpm last installed lacks zod
-  write(
-    join(domain, 'node_modules/.pnpm/lock.yaml'),
-    lockfile('.', '0.6.0-beta.76', false).replace('\n  zod@4.0.0: {}\n', '\n'),
-  )
-
-  const state = dependencyState(domain)
-  expect(state.status).toBe('stale')
-  if (state.status === 'stale') {
-    expect(state.differences).toEqual([])
-    expect(state.transitive).toBe(1)
-  }
+  write(installed, lockfile('.', '0.6.0-beta.18', false))
+  const stale = dependencyState(domain)
+  expect(stale).toMatchObject({
+    status: 'stale',
+    differences: [{ name: '@astrale-os/sdk', locked: '0.6.0-beta.76', installed: '0.6.0-beta.18' }],
+    transitive: 1,
+  })
+  expect(readableDependencies(domain, stale)).toBeNull()
 })
 
 test('a workspace member is installed from the workspace lockfile that lists it', () => {

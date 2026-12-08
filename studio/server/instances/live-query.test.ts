@@ -32,7 +32,9 @@ test('only a Query of astrale.query/7 passes the read-only graph', async () => {
     null,
     'astrale.query/7',
   ])
-    expect(reading.query(refused)).rejects.toThrow('Live only reads: a Query of astrale.query/7.')
+    await expect(reading.query(refused)).rejects.toThrow(
+      'Live only reads: a Query of astrale.query/7.',
+    )
   expect(sent).toEqual([list])
   // the narrowed client carries nothing but its query
   expect(Object.keys(reading)).toEqual(['query'])
