@@ -79,36 +79,28 @@ test('a record this Studio does not decode whole is said as such, and no write g
   unreadable({ opened: { structure: {} } }, 'the opened folds of the lens structure are not a list')
 })
 
-/** What main's Studio wrote: one arrangement, every Class's, under `positions`. */
-const earlierStudio = {
-  renderFingerprint: 'fp-main',
-  positions: {
-    'grp-billing': { x: 0, y: 0, w: 220, h: 140 },
-    'class.Invoice': { x: 18, y: 56 },
-  },
-}
-
-test("an earlier Studio's positions stay untouched through every write and every reset", () => {
+test('a key this Studio does not know stays through every write and every reset', () => {
   const root = domainRoot()
   const path = statePath(root, 'layout.json')
   const onDisk = () => JSON.parse(readFileSync(path, 'utf8'))
-  writeJson(root, 'layout.json', earlierStudio)
-  // read without them: they are not an arrangement any lens of this Studio reads
-  expect(readLayout(root)).toEqual({ renderFingerprint: 'fp-main' })
+  const camera = { zoom: 2, x: 18 }
+  writeJson(root, 'layout.json', { renderFingerprint: 'fp-1', camera })
+  // read without it: it is not an arrangement any lens reads
+  expect(readLayout(root)).toEqual({ renderFingerprint: 'fp-1' })
 
   setLensPositions(root, 'structure', { 'class.Invoice': { x: 300, y: 40 } }, 'fp-2')
   changeLensIds(root, 'collapsed', 'structure', { add: ['module.billing'], remove: [] })
   changeLensIds(root, 'opened', 'rules', { add: ['class.Invoice#call'], remove: [] })
-  expect(onDisk().positions).toEqual(earlierStudio.positions)
+  expect(onDisk().camera).toEqual(camera)
 
   resetLensLayout(root, 'structure')
-  expect(onDisk().positions).toEqual(earlierStudio.positions)
+  expect(onDisk().camera).toEqual(camera)
 
-  // forgetting every arrangement of this Studio leaves the earlier one for that Studio
+  // forgetting every arrangement leaves what this Studio does not know
   resetLayout(root)
-  expect(onDisk()).toEqual({ positions: earlierStudio.positions })
+  expect(onDisk()).toEqual({ camera })
   expect(readLayout(root)).toEqual({})
-  // and with nothing of another Studio's in it, the file goes
+  // and with nothing else in it, the file goes
   writeJson(root, 'layout.json', { lenses: { structure: {} } })
   resetLayout(root)
   expect(existsSync(path)).toBe(false)

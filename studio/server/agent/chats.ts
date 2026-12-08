@@ -112,9 +112,6 @@ interface ChatStore {
 /** What a new chat records about where it was opened. */
 export type ChatSeed = Pick<StoredChat, 'workspace' | 'origins'>
 
-/** A key a chat may leave out: absent, or `null` as an older Studio may have written it. */
-const absent = (value: unknown): value is undefined | null => value === undefined || value === null
-
 /** Each optional string key of `record`, or the one that is not a string. */
 function optionalStrings<K extends string>(
   record: JsonRecord,
@@ -124,7 +121,7 @@ function optionalStrings<K extends string>(
   const found: Partial<Record<K, string>> = {}
   for (const key of keys) {
     const value = record[key]
-    if (absent(value)) continue
+    if (value === undefined) continue
     if (typeof value !== 'string') return refused(`${at}${key} is not text`)
     found[key] = value
   }
@@ -149,18 +146,20 @@ function decodeChat(id: string): StrictDecoder<StoredChat> {
     if ('problem' in strings) return strings
     const { title, createdAt: created, updatedAt, model, sessionId, workspace } = strings.value
     const { turns, tone, effort, fastMode, origins } = record
-    if (!absent(turns) && !(Number.isInteger(turns) && (turns as number) >= 0))
+    if (turns !== undefined && !(Number.isInteger(turns) && (turns as number) >= 0))
       return refused('turns is not a count')
-    if (!absent(tone) && !isChatTone(tone)) return refused('tone is not a hue')
-    if (!absent(effort) && !isAgentEffort(effort)) return refused('effort is not a reasoning level')
-    if (!absent(fastMode) && typeof fastMode !== 'boolean')
+    if (tone !== undefined && !isChatTone(tone)) return refused('tone is not a hue')
+    if (effort !== undefined && !isAgentEffort(effort))
+      return refused('effort is not a reasoning level')
+    if (fastMode !== undefined && typeof fastMode !== 'boolean')
       return refused('fastMode is not yes or no')
-    if (!absent(origins) && !asStringArray(origins)) return refused('origins is not a list of text')
-    const handoff = absent(record.handoff) ? undefined : decodeHandoff(record.handoff)
+    if (origins !== undefined && !asStringArray(origins))
+      return refused('origins is not a list of text')
+    const handoff = record.handoff === undefined ? undefined : decodeHandoff(record.handoff)
     if (handoff && 'problem' in handoff) return handoff
-    const newDomain = absent(record.newDomain) ? undefined : decodeNewDomain(record.newDomain)
+    const newDomain = record.newDomain === undefined ? undefined : decodeNewDomain(record.newDomain)
     if (newDomain && 'problem' in newDomain) return newDomain
-    const queue = absent(record.queue) ? { value: [] } : decodeQueue(record.queue)
+    const queue = record.queue === undefined ? { value: [] } : decodeQueue(record.queue)
     if ('problem' in queue) return queue
     const createdAt = created ?? new Date().toISOString()
     return {
@@ -212,10 +211,10 @@ function decodeQueue(value: unknown): Decoded<QueuedMessage[]> {
     if (typeof record.id !== 'string' || !record.id) return refused(`${at} has no id`)
     const strings = optionalStrings(record, ['text', 'createdAt'] as const, `${at}'s `)
     if ('problem' in strings) return strings
-    const comments = absent(record.comments) ? [] : asStringArray(record.comments)
+    const comments = record.comments === undefined ? [] : asStringArray(record.comments)
     if (!comments) return refused(`${at}'s comments are not a list of text`)
     let attachments: ChatAttachment[] = []
-    if (!absent(record.attachments)) {
+    if (record.attachments !== undefined) {
       if (!Array.isArray(record.attachments)) return refused(`${at}'s attachments are not a list`)
       attachments = []
       for (const item of record.attachments) {
@@ -250,7 +249,7 @@ function decodeHandoff(value: unknown): Decoded<ChatHandoff> {
   const { fromChatId, fromHarness, summary, createdAt } = strings.value
   if (!fromChatId || !fromHarness || !summary)
     return refused('handoff names no chat, harness or summary')
-  if (!absent(record.delivered) && typeof record.delivered !== 'boolean')
+  if (record.delivered !== undefined && typeof record.delivered !== 'boolean')
     return refused('handoff delivered is not yes or no')
   return {
     value: {
@@ -321,7 +320,7 @@ const ACTIVE_STATE: StateFile<{ activeId: string }> = {
   decode: (value) => {
     const record = asJsonRecord(value)
     if (!record) return refused('it does not point at a tab')
-    if (absent(record.activeId)) return { value: { activeId: '' } }
+    if (record.activeId === undefined) return { value: { activeId: '' } }
     const activeId = asString(record.activeId)
     return activeId === undefined ? refused('activeId is not a chat id') : { value: { activeId } }
   },
@@ -335,7 +334,7 @@ const ORDER_STATE: StateFile<{ order: string[] }> = {
   decode: (value) => {
     const record = asJsonRecord(value)
     if (!record) return refused('it is not an order of tabs')
-    if (absent(record.order)) return { value: { order: [] } }
+    if (record.order === undefined) return { value: { order: [] } }
     const order = asStringArray(record.order)
     return order ? { value: { order: [...order] } } : refused('order is not a list of chat ids')
   },

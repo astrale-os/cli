@@ -186,6 +186,11 @@ test('a chat file not read whole is left out of the tabs, refused by name, and n
       /^turns is not a count$/,
     ],
     [
+      'null for a known key: a key is left out, never null',
+      JSON.stringify({ ...JSON.parse(readState(dir, file)!), model: null }),
+      /^model is not text$/,
+    ],
+    [
       'a briefing with nothing to brief',
       JSON.stringify({
         ...JSON.parse(readState(dir, file)!),
@@ -276,8 +281,6 @@ test('a key this Studio does not know is kept through every write, and one it kn
   writeJson(dir, file, {
     ...stored,
     sessionId: 'session-1',
-    // what an older Studio may have written for a key it left empty
-    model: null,
     pinnedBy: { window: 'newer' },
     handoff: {
       fromChatId: 'source',
@@ -302,7 +305,6 @@ test('a key this Studio does not know is kept through every write, and one it kn
   expect(after.queue).toEqual([{ ...stored.queue[0], priority: 'high' }])
   // a key it knows is gone when this Studio clears it, never put back
   expect('sessionId' in after).toBe(false)
-  expect('model' in after).toBe(false)
   expect(
     chatInfo(resolveChat(dir, 'claude', chat.id)!, 'idle').queued.map(({ text }) => text),
   ).toEqual(['first'])
