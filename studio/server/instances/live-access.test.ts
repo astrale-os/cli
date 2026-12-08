@@ -28,6 +28,8 @@ test('seen: one Query of the Nodes asked, each once, and what of each is withhel
       items: [
         { fact: 'n1', class: 'desk:class.Ticket' },
         { fact: 'n2', class: 'desk:class.Ticket' },
+        // an item without its Class is no Node read
+        { fact: 'n3' },
       ],
       complete: true,
     },
@@ -49,16 +51,13 @@ test('seen: one Query of the Nodes asked, each once, and what of each is withhel
   // the Node it may not read is absent: refused, not an error
   expect(seen).toEqual({
     nodes: {
-      n1: { class: 'desk:class.Ticket', withheld: [], values: { title: 'Printer' } },
-      n2: { class: 'desk:class.Ticket', withheld: ['email'], values: { title: 'Badge' } },
+      n1: { withheld: [], values: { title: 'Printer' } },
+      n2: { withheld: ['email'], values: { title: 'Badge' } },
     },
     complete: true,
   })
   // values only when asked
-  expect((await seenOf(graph, { ids: ['n1'] }, signal)).nodes.n1).toEqual({
-    class: 'desk:class.Ticket',
-    withheld: [],
-  })
+  expect((await seenOf(graph, { ids: ['n1'] }, signal)).nodes.n1).toEqual({ withheld: [] })
 })
 
 test('seen asks a bounded few, and nothing when given none', async () => {

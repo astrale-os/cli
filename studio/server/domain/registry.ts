@@ -165,11 +165,7 @@ function environmentsOf(
       environment && Node.isObjectLiteralExpression(environment)
         ? localValue(objectPropertyValue(environment, 'deployment'), source)
         : null
-    const adapter =
-      deployment && Node.isCallExpression(deployment)
-        ? importedBindingOf(deployment.getExpression(), source)
-        : null
-    environments.push({ name, ...(adapter ? { adapter } : {}) })
+    environments.push({ name })
     sets[name] = deployment && Node.isCallExpression(deployment) ? setsOf(deployment, source) : null
   }
   return { declared: true, environments, complete, sets }
@@ -244,31 +240,6 @@ function literalPropertyName(node: Node): string | null {
   if (Node.isIdentifier(node)) return node.getText()
   if (Node.isStringLiteral(node) || Node.isNoSubstitutionTemplateLiteral(node)) {
     return node.getLiteralValue()
-  }
-  return null
-}
-
-/** The module and export an identifier (or `namespace.member`) is imported as, verbatim. */
-function importedBindingOf(
-  node: Node,
-  source: SourceFile,
-): { module: string; export: string } | null {
-  const value = unwrapExpression(node)
-  for (const declaration of source.getImportDeclarations()) {
-    const module = declaration.getModuleSpecifierValue()
-    if (Node.isIdentifier(value)) {
-      const local = value.getText()
-      if (declaration.getDefaultImport()?.getText() === local) return { module, export: 'default' }
-      const named = declaration
-        .getNamedImports()
-        .find((entry) => (entry.getAliasNode()?.getText() ?? entry.getName()) === local)
-      if (named) return { module, export: named.getName() }
-    } else if (
-      Node.isPropertyAccessExpression(value) &&
-      declaration.getNamespaceImport()?.getText() === value.getExpression().getText()
-    ) {
-      return { module, export: value.getName() }
-    }
   }
   return null
 }

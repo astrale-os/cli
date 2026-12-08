@@ -53,7 +53,6 @@ export function readEnvModel(root: string, env: EnvName): EnvFileModel {
   const requiredMissing = rows.filter((r) => r.declared && !r.optional && r.value === '').length
   const config = readConfigPreview(root)
   return {
-    env,
     file,
     configured: config.configuredSecretFiles.includes(file),
     exists,

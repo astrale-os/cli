@@ -98,15 +98,11 @@ describe('what Live’s Overview draws of the Domains an instance runs', () => {
     })
   })
 
-  test('an instance that does not answer says why', async () => {
+  test('an instance that does not answer maps no Domain', async () => {
     const { value } = reads({
       installed: { ok: false, reason: 'unreachable', message: 'fetch failed' },
       schemas: {},
     })
-    expect(await instanceMap(READER, value)).toEqual({
-      ok: false,
-      domains: [],
-      error: 'fetch failed',
-    })
+    expect(await instanceMap(READER, value)).toEqual({ ok: false, domains: [] })
   })
 })

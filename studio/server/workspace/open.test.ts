@@ -252,10 +252,7 @@ describe('the system’s folder dialog', () => {
     const before = process.env.ASTRALE_STUDIO_FOLDER_PICKER
     process.env.ASTRALE_STUDIO_FOLDER_PICKER = 'off'
     try {
-      expect(await pickFolder('/')).toEqual({
-        status: 'unavailable',
-        reason: 'The folder dialog is switched off.',
-      })
+      expect(await pickFolder('/')).toEqual({ status: 'unavailable' })
     } finally {
       if (before === undefined) delete process.env.ASTRALE_STUDIO_FOLDER_PICKER
       else process.env.ASTRALE_STUDIO_FOLDER_PICKER = before

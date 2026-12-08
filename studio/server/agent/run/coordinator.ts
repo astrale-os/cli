@@ -8,7 +8,6 @@ import type {
   ChatInfo,
   ChatList,
   ChatStatus,
-  ConversationInfo,
   QueuedMessage,
 } from '../../../shared/contracts/agent'
 import type { Notify } from '../../api/http'
@@ -367,17 +366,10 @@ export async function getSnapshot(chatId?: string): Promise<AgentRunSnapshot> {
   if (available === undefined) available = (await inspectHarnessHealth(harness)).ok
   else if (!available) void inspectHarnessHealth(harness).catch(() => undefined)
   hydrateRun(workspace.stateRoot, chat)
-  const conversation: ConversationInfo = {
-    active: !!chat.sessionId,
-    turns: chat.turns,
-    ...(chat.sessionId ? { harness: chat.harness } : {}),
-  }
   return {
-    chatId: chat.id,
     harness: chat.harness,
     available,
     run: currentRun(chat.id) ?? null,
-    conversation,
   }
 }
 
@@ -401,7 +393,6 @@ export function getSessionId(chatId?: string): AgentSessionInfo {
   const resolved = withChat(chatId, (_workspace, chat): AgentSessionInfo => ({
     sessionId: chat.sessionId ?? null,
     turns: chat.turns,
-    ...(chat.sessionId ? { harness: chat.harness } : {}),
   }))
   return resolved.ok ? resolved.value : { sessionId: null, turns: 0 }
 }

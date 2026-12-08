@@ -68,17 +68,8 @@ function decodeStaleReport(value: unknown): StaleReport | undefined {
   const skillStatus = skills.status as StaleReport['skills']['status']
   return {
     stale: report.stale,
-    cli: {
-      stale: cli.stale,
-      managed: cli.managed,
-      ...(typeof cli.current === 'string' ? { current: cli.current } : {}),
-      ...(typeof cli.latest === 'string' ? { latest: cli.latest } : {}),
-      ...(typeof cli.channel === 'string' ? { channel: cli.channel } : {}),
-    },
-    skills: {
-      status: skillStatus,
-      ...(typeof skills.error === 'string' ? { error: skills.error } : {}),
-    },
+    cli: { stale: cli.stale, managed: cli.managed },
+    skills: { status: skillStatus },
     sdk: { stale: sdk.stale, inProject: sdk.inProject, outdated },
   }
 }

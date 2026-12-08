@@ -57,7 +57,6 @@ const CHANGED = report({
       facet: 'class.reference',
       state: 'added',
       bump: 'minor',
-      reason: 'addition',
     },
   ],
 })
@@ -276,7 +275,7 @@ describe('a card says one state at most', () => {
       'a registry that fails to answer: two words, its sentence on hover',
       issuesFacts({
         changes: ready(offline),
-        standing: ready(standing(ISSUES_LOCAL, { kind: 'undetermined', reason: 'u' }, offline)),
+        standing: ready(standing(ISSUES_LOCAL, { kind: 'undetermined' }, offline)),
       }),
       [
         {

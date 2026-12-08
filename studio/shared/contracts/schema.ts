@@ -151,29 +151,13 @@ export interface IrScheduleTrigger {
 /** What starts a callable without a caller. The Kernel reserves an event kind for later. */
 export type IrTrigger = IrScheduleTrigger
 
-/** A trigger with the callable it starts: a function's name, or `Class.method`. */
-interface IrCallableTrigger {
-  key: string
-  trigger: IrTrigger
-}
-
-/**
- * Every trigger a Schema declares, with the callable each starts: by callable key, each
- * callable's in its contract's order.
- */
-export function triggersOf(ir: Pick<SchemaIR, 'classes' | 'functions'>): IrCallableTrigger[] {
-  const callables: [string, IrCallable][] = [
-    ...Object.entries(ir.classes).flatMap(([owner, member]) =>
-      Object.entries(member.methods).map(([name, method]): [string, IrCallable] => [
-        `${owner}.${name}`,
-        method,
-      ]),
-    ),
-    ...Object.entries(ir.functions),
+/** How many triggers a Schema declares, over its functions and its Classes' Methods. */
+export function triggerCountOf(ir: Pick<SchemaIR, 'classes' | 'functions'>): number {
+  const callables: IrCallable[] = [
+    ...Object.values(ir.classes).flatMap((member) => Object.values(member.methods)),
+    ...Object.values(ir.functions),
   ]
-  return callables
-    .sort(([left], [right]) => left.localeCompare(right))
-    .flatMap(([key, callable]) => (callable.triggers ?? []).map((trigger) => ({ key, trigger })))
+  return callables.reduce((count, callable) => count + (callable.triggers?.length ?? 0), 0)
 }
 
 export interface IrMethod extends IrCallable {
@@ -401,11 +385,6 @@ export interface DefinitionInput {
    */
   form: 'fields' | 'value' | 'none' | 'unread'
   fields: DefinitionInputField[]
-  /**
-   * where the reading cannot resolve the type, or a use of a part of the input leaves what it
-   * follows; absent when it follows every use. The definition's own `gaps` leave these out.
-   */
-  gaps?: SourceGap[]
 }
 
 /**
@@ -426,13 +405,6 @@ export interface DefinitionInputField {
   /** the literals a `value` or `values` field takes, when its type is a union of literals */
   literals?: Array<string | number | boolean>
   doc?: string
-  file: string
-  line: number
-  /**
-   * whether `build` reads it; absent when the reading cannot tell, as when the whole input leaves
-   * what it follows
-   */
-  read?: boolean
   /**
    * what `build` compares it with, where the reading is certain, in the order it meets them; empty
    * when it compares it with nothing, short of what a gap of the input names
@@ -452,15 +424,6 @@ export interface DefinitionInputUse {
   /** the local Class name or the exact imported key, as the IR keys them */
   class: string
   property?: string
-  /** what the source calls: `get`, `is`, `eq`, `in`, `Query.from`, a builder verb (`updateNode`) */
-  verb: string
-  /**
-   * the members below the field it takes, as `['id']` for `input.items[n].id`; absent for the
-   * field itself or its items
-   */
-  path?: string[]
-  file: string
-  line: number
 }
 
 /**
@@ -595,7 +558,6 @@ export interface IntegrationOperationLink {
   name: string
   /** the decisions the declaration can take; empty when the reading cannot tell */
   replay: IntegrationReplay[]
-  line?: number
 }
 
 /**
@@ -742,7 +704,7 @@ export interface SchemaOverlay {
  */
 export type ReadFailure =
   | { kind: 'dependencies'; message: string; details?: string; dependencies?: DependencyState }
-  | { kind: 'source'; message: string; details?: string; file?: string }
+  | { kind: 'source'; message: string; details?: string }
   | { kind: 'studio'; message: string; details?: string }
   | { kind: 'instance'; reason: InstanceReadReason; message: string; details?: string }
 
@@ -768,7 +730,6 @@ export type InstanceReadReason =
 /** Where a Live bundle comes from: the Domain installed on one instance, at the Schema revision it runs. */
 export interface InstalledSchema {
   instance: string
-  origin: string
   /** absent when the Domain is not installed there */
   revision?: SchemaRevision
 }
@@ -976,7 +937,6 @@ export interface ViewReachRead {
 
 /** Full launch context shown before Studio asks `astrale view` to resolve and open the View. */
 export interface ViewRuntime {
-  slug: string
   /** Opaque, short-lived handle for the exact instance shown below. */
   preparationId: string
   instance: string | null
@@ -987,7 +947,6 @@ export type ViewSessionResult =
       status: 'ready'
       sessionId: string
       pageUrl: string
-      viewUrl: string
     }
   | { status: 'unavailable'; reason: string }
 
@@ -1012,7 +971,6 @@ export interface EnvVarRow {
  *  against env.ts. The GUI is the read-only studio's one sanctioned writer of a
  *  domain file (the explicit exception). */
 export interface EnvFileModel {
-  env: EnvName
   /** the secrets file, relative to the domain root (e.g. '.env.dev') */
   file: string
   /** wired via `astrale.config.ts` (`secrets: '.env.<env>'`)? false ⇒ the file is used
@@ -1088,33 +1046,17 @@ export interface StudioDatasetFailure {
 
 /** Every Dataset the project references, extracted on demand and never deployed. */
 export interface StudioDatasets {
-  domainId: string
+  /**
+   * every referenced Dataset; a module that declares a Draw instead (`defineDraw` of the
+   * workbench's `dataset` module) is left out, and never run
+   */
   datasets: (StudioDataset | StudioDatasetFailure)[]
-  /** the referenced modules that declare a Draw instead: a Dataset generated at a size */
-  draws?: StudioDraw[]
-  extractedAt: string
-}
-
-/**
- * A Dataset declared as a Draw (`defineDraw` of the workbench's `dataset` module): Nodes generated
- * from Shapes at a size, drawn when an instance is prepared. Read from its source, never run.
- */
-export interface StudioDraw {
-  path: string
-  id: string
-  /** the sizes it is declared at, in Nodes; empty when its source does not state them plainly */
-  sizes: number[]
 }
 
 /** Client-side rendering description derived from a JSON value schema. */
 export type TypeDescriptor =
   | { kind: 'string' | 'number' | 'integer' | 'boolean' | 'null' | 'unknown'; optional: boolean }
   | { kind: 'enum'; values: (string | number | boolean | null)[]; optional: boolean }
-  | { kind: 'array'; items: TypeDescriptor; optional: boolean }
-  | {
-      kind: 'object'
-      fields: Record<string, TypeDescriptor>
-      required: string[]
-      optional: boolean
-    }
-  | { kind: 'ref'; target: 'node'; optional: boolean }
+  | { kind: 'array'; optional: boolean }
+  | { kind: 'object'; fields: Record<string, TypeDescriptor>; optional: boolean }
+  | { kind: 'ref'; optional: boolean }

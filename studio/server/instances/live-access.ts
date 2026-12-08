@@ -71,7 +71,6 @@ export async function seenOf(
     if (typeof item.fact !== 'string' || typeof item.class !== 'string') continue
     const fact = facts.get(item.fact)
     nodes[item.fact] = {
-      class: item.class,
       withheld: (fact?.withheld ?? []).filter((key): key is string => typeof key === 'string'),
       ...(input.values === true ? { values: fact?.values ?? {} } : {}),
     }

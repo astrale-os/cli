@@ -143,8 +143,6 @@ export interface AskResult {
 export interface HarnessHealth {
   ok: boolean
   version?: string
-  /** the binary / command probed (so the user can fix PATH) */
-  bin?: string
   /** human-readable reason when not ok */
   detail?: string
   /** the agent CLI the ACP server drives */

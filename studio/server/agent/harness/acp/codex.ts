@@ -8,8 +8,6 @@ export class AcpCodexHarness extends AcpHarness {
   capabilities = {
     effortLevels: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
     accessLevels: ['workspace', 'full'],
-    ask: true,
-    loadout: true,
     gateway: 'none',
   } as const
 

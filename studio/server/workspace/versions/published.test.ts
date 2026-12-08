@@ -12,7 +12,7 @@ import { afterEach, expect, test } from 'bun:test'
 import type { IslandRequest } from './island'
 
 import { sealedRelease } from '../../../../src/admin/registry/__tests__/fake-admin'
-import { DIFFERENCES_LIMIT, judgementOf, OBSERVED_VALUE_LIMIT } from './island'
+import { judgementOf } from './island'
 import { createPublishedViewer } from './published'
 import { createRegistryReader } from './registry/reader'
 import {
@@ -97,8 +97,6 @@ test('a published version opens as a read-only Schema bundle, decoded by its own
     schemaMode: 'canonical-admitted',
     schemaRevision: PUBLISHED,
     publication: {
-      origin: SHELL,
-      version: '0.1.0',
       schemaRevision: PUBLISHED,
       bundleDigest: BUNDLE_DIGEST,
       yanked: false,
@@ -282,63 +280,15 @@ test('a bundle the island does not admit, or of another revision, is not opened'
   expect((await other.viewer.open(SHELL, '0.1.0')).status).toBe('failed')
 })
 
-test('an unsatisfied assessment carries required against provided, bounded, with its usages', () => {
-  const large = 'x'.repeat(OBSERVED_VALUE_LIMIT + 1)
-  const judgement = judgementOf({
-    entries: [
-      {
-        subject: { key: 'class.Member', kind: 'class' },
-        usages: [
-          {
-            source: { origin: 'admin.astrale.ai', revision: 'r' },
-            relation: 'extends',
-            key: 'class.Admin',
-          },
-        ],
-      },
-    ],
-    structure: {
-      compatible: false,
-      assessments: [
-        {
-          subject: { key: 'class.Other', kind: 'class' },
-          observation: { state: 'equal' },
-          satisfied: true,
-        },
-        {
-          subject: { key: 'class.Member', kind: 'class' },
-          observation: {
-            facet: 'structure',
-            state: 'changed',
-            before: { properties: ['email'] },
-            after: large,
-            differences: Array.from({ length: DIFFERENCES_LIMIT + 2 }, (_, index) => ({
-              path: `/properties/${index}`,
-              before: index,
-            })),
-          },
-          requirement: { kind: 'class.properties' },
-          satisfied: false,
-        },
-      ],
-    },
-    meaning: { equivalent: false },
-    evidence: { structure: { fingerprint: 'sha256:s' }, meaning: { fingerprint: 'sha256:m' } },
+test('a judgement is compatible exactly when the structural comparison says so', () => {
+  expect(
+    judgementOf({
+      structure: { compatible: false, assessments: [{ satisfied: false }] },
+      meaning: { equivalent: true },
+    }),
+  ).toEqual({ compatible: false })
+  expect(judgementOf({ structure: { compatible: true }, meaning: { equivalent: false } })).toEqual({
+    compatible: true,
   })
-  expect(judgement.compatible).toBe(false)
-  expect(judgement.evidence).toEqual({ structure: 'sha256:s', meaning: 'sha256:m' })
-  expect(judgement.unsatisfied).toHaveLength(1)
-  const [assessment] = judgement.unsatisfied
-  expect(assessment).toMatchObject({
-    subject: { key: 'class.Member', kind: 'class' },
-    facet: 'structure',
-    requirement: 'class.properties',
-    state: 'changed',
-    required: { value: { properties: ['email'] } },
-    provided: { elided: true, bytes: OBSERVED_VALUE_LIMIT + 3 },
-    differencesOmitted: 2,
-    usages: [{ origin: 'admin.astrale.ai', key: 'class.Admin', relation: 'extends' }],
-  })
-  expect(assessment?.differences).toHaveLength(DIFFERENCES_LIMIT)
-  expect(assessment?.differences[1]).toEqual({ path: '/properties/1', required: { value: 1 } })
+  expect(judgementOf({})).toEqual({ compatible: false })
 })

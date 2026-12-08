@@ -31,7 +31,6 @@ export default cloudflare({ dev: { secrets: '.env.dev' } })`,
   writeFileSync(join(root, '.env.dev'), `BASE=token\nAPI_TOKEN="${'${BASE}'}-value"\nORPHAN=kept\n`)
 
   expect(readEnvModel(root, 'dev')).toEqual({
-    env: 'dev',
     file: '.env.dev',
     configured: true,
     exists: true,

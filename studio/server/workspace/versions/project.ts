@@ -124,55 +124,26 @@ export function createProjectReader(
       index,
       ...(latest === undefined ? {} : { latest }),
       relation: relationOf(local, index),
-      carriedBy: index.status === 'ok' ? carriersOf(index.value, local.revision) : [],
     }
   }
 
   function dependenciesOf(
     local: DomainLocal,
     indexOf: (origin: string) => Promise<Remote<RegistryIndex>>,
-    locals: readonly DomainLocal[],
   ): Promise<DomainDependencies> | DomainDependencies {
-    if (local.revision === null) {
-      return {
-        domainId: local.domainId,
-        origin: local.origin,
-        revision: null,
-        error: local.revisionError ?? 'The local Schema revision is unknown.',
-        dependencies: [],
-      }
-    }
-    const revision = local.revision
+    if (local.revision === null) return { dependencies: [] }
     return Promise.all(
       local.dependencies.map(async ({ alias, origin, revision: builtAgainst }) => {
         const index = isRegistryOrigin(origin) ? await indexOf(origin) : null
-        const copy = locals.find((other) => other.origin === origin)
         const standing: DependencyStanding = {
           alias,
           origin,
-          builtAgainst,
-          local:
-            copy === undefined
-              ? null
-              : {
-                  domainId: copy.domainId,
-                  revision: copy.revision,
-                  atBuiltAgainst: copy.revision === null ? null : copy.revision === builtAgainst,
-                  ...(copy.revisionError === undefined
-                    ? {}
-                    : { revisionError: copy.revisionError }),
-                },
           index,
           carriedBy: index?.status === 'ok' ? carriersOf(index.value, builtAgainst) : [],
         }
         return standing
       }),
-    ).then((dependencies) => ({
-      domainId: local.domainId,
-      origin: local.origin,
-      revision,
-      dependencies,
-    }))
+    ).then((dependencies) => ({ dependencies }))
   }
 
   /** The origins a Domain's remote facts are read from. */
@@ -252,7 +223,6 @@ export function createProjectReader(
     for (const origin of new Set(known.flatMap(({ local }) => originsOf(local))))
       asked.set(origin, registry.index(origin, { fresh: freshOrigins.has(origin) }))
     const indexOf = (origin: string) => asked.get(origin) ?? registry.index(origin)
-    const all = known.map(({ local }) => local)
     const remote = await Promise.all(
       known.flatMap(({ handle, local }) => {
         const entry = entryOf(handle.id)
@@ -270,7 +240,7 @@ export function createProjectReader(
                 : await indexOf(local.origin),
             ),
           ),
-          settle(entry.dependencies, async () => dependenciesOf(local, indexOf, all)),
+          settle(entry.dependencies, async () => dependenciesOf(local, indexOf)),
         ]
       }),
     )

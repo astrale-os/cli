@@ -129,7 +129,7 @@ describe('an installed Domain whose deployment says nothing of what its function
   const installed = (behaviorData?: 'read' | 'none') => {
     const bundle = publishedBehaviorBundle()
     bundle.domainId = 'local'
-    bundle.installed = { instance: 'demo', origin: 'local.example.dev' }
+    bundle.installed = { instance: 'demo' }
     if (behaviorData) bundle.behaviorData = behaviorData
     return bundle
   }

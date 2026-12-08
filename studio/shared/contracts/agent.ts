@@ -234,17 +234,6 @@ export interface AgentSubmitResult {
   error?: string
 }
 
-/** The ongoing, resumable conversation of a chat and its harness.
- *  Survives studio restarts (persisted in the studio's home on this machine). */
-export interface ConversationInfo {
-  /** a resumable session exists → the next submit continues it (vs. starting fresh) */
-  active: boolean
-  /** successful turns recorded in the current conversation */
-  turns: number
-  /** which harness the conversation belongs to (resume only applies within it) */
-  harness?: string
-}
-
 /** What an unnamed chat is called until its first instruction titles it. */
 export const DEFAULT_CHAT_TITLE = 'New chat'
 
@@ -339,15 +328,12 @@ export interface UnreadableChatFile {
 export interface AgentSessionInfo {
   sessionId: string | null
   turns: number
-  harness?: string
 }
 
 export interface HarnessCapabilities {
   /** the ladder to assume until ACP reports this model's own — see AGENT_EFFORT_LEVELS */
   effortLevels: readonly AgentEffort[]
   accessLevels: readonly AgentAccess[]
-  ask: boolean
-  loadout: boolean
   /** Custom model-gateway wire contract this harness can consume in Studio. */
   gateway: 'anthropic' | 'responses' | 'none'
 }
@@ -373,8 +359,6 @@ export interface HarnessCli {
 export interface HarnessPresence {
   id: string
   label: string
-  /** the binary/command probed (e.g. 'claude') */
-  bin: string
   ok: boolean
   /** the ACP agent server's version — not the CLI's own */
   version?: string
@@ -441,22 +425,16 @@ export interface HarnessLoadout {
   modelSource?: 'studio' | 'agent'
   /** Models exposed by the ACP session's model configuration option. */
   models?: HarnessModelOption[]
-  /** Reasoning level the session runs at before Studio applies its override. */
-  nativeEffort?: AgentEffort
   /** Effective reasoning level after applying Studio's optional override. */
   effort?: AgentEffort
   /** The reasoning ladder THIS model exposes — empty/absent ⇒ it has none. */
   efforts?: HarnessEffortOption[]
   /** Fast mode exposed by this model's ACP session configuration. */
   fastMode?: { enabled: boolean; description?: string }
-  /** Workspace root passed to `session/new`. */
-  cwd?: string
   /** ACP protocol version negotiated during initialization. */
   protocolVersion?: number
   agentName?: string
   agentVersion?: string
-  probedAt: number
-  source: 'acp'
 }
 
 export interface HarnessModelOption {
@@ -464,9 +442,6 @@ export interface HarnessModelOption {
   id: string
   /** Human-friendly catalog label. */
   label: string
-  description?: string
-  /** The harness catalog's built-in default when no config layer overrides it. */
-  isDefault?: boolean
 }
 
 /** One rung of a model's ACP reasoning ladder, named as the agent names it. */
@@ -492,14 +467,10 @@ export interface AgentUsage {
 
 /** Snapshot returned by GET /agent — drives the activity drawer. */
 export interface AgentRunSnapshot {
-  /** the chat this snapshot describes */
-  chatId: string
   harness: string
   available: boolean
   /** the active or most-recent run of this chat (null if none yet) */
   run: AgentRun | null
-  /** the resumable conversation behind the runs (turns, whether one is live) */
-  conversation: ConversationInfo
 }
 
 /** How the harness gets its bearer token for a custom model gateway. */

@@ -32,7 +32,7 @@ export async function instanceMap(
   reads: InstanceMapReads,
 ): Promise<InstanceMap> {
   const listed = await reads.installed(reader)
-  if (!listed.ok) return { ok: false, domains: [], error: listed.message }
+  if (!listed.ok) return { ok: false, domains: [] }
   const domains = await mapLimit(listed.value, READS, (one) => domainOf(reader, one, reads))
   return {
     ok: true,

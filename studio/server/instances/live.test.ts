@@ -188,7 +188,6 @@ test('no root, or a root not proven: every read is refused, and no session is op
   ])
   root = {
     status: 'unproven',
-    identity: 'test-root',
     reason: 'The instance no longer publishes this root key.',
   }
   expect(await liveRead({ instance: 'alpha' }, [count], signal)).toEqual([
@@ -349,7 +348,6 @@ test('a root that stops being proven closes its session and its viewers’, and 
   expect(closed).toBe(0)
   root = {
     status: 'unproven',
-    identity: 'test-root',
     reason: 'The instance no longer publishes this root key.',
   }
   for (const reader of [{ instance: 'lambda' }, { instance: 'lambda', as: 'ada' }])

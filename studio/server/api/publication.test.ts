@@ -35,8 +35,6 @@ function publishedBundle(version: string): PublishedSchemaBundle {
     ...admittedBundle(publishedDomainId(ORIGIN, version), ORIGIN, schemaRevision),
     renderFingerprint: `render-${version}`,
     publication: {
-      origin: ORIGIN,
-      version,
       schemaRevision,
       releaseDigest: `sha256:${'c'.repeat(64)}`,
       bundleDigest: `sha256:${'d'.repeat(64)}`,
@@ -116,7 +114,7 @@ test('an opened Publication answers its bundle; a fresh read asks the registry a
   expect(response.status).toBe(200)
   const bundle = (await response.json()) as PublishedSchemaBundle
   expect(bundle.domainId).toBe(publishedDomainId(ORIGIN, '0.9.0'))
-  expect(bundle.publication).toMatchObject({ origin: ORIGIN, version: '0.9.0' })
+  expect(bundle.publication.schemaRevision).toBe(revision('issues-0.9.0'))
   await call(versionsOf, '/bundle?fresh=1')
   expect(opened).toEqual([
     [ORIGIN, '0.9.0', { fresh: false }],

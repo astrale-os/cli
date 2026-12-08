@@ -84,7 +84,7 @@ const row = (overrides: Partial<BatchRow> = {}): BatchRow => ({
   origin: 'issues.astrale.ai',
   report: ISSUES_REPORT,
   local: { ...ISSUES_LOCAL, git: { dirty: false, commit: 'c'.repeat(40) } },
-  relation: { kind: 'ahead', latest: '0.8.7' },
+  relation: { kind: 'ahead' },
   ...overrides,
 })
 
@@ -187,7 +187,7 @@ describe('the confirmation of a Publish', () => {
     const behind = row({
       report: report({ accepted: false, published: false, level: 'minor', next: '0.9.0' }),
     })
-    const taken = row({ id: 'services', relation: { kind: 'version-taken', latest: '0.8.8' } })
+    const taken = row({ id: 'services', relation: { kind: 'version-taken' } })
     const published = row({ id: 'kept', report: report({ accepted: false, published: true }) })
     const gate = batchGate([behind, taken, published], {
       environment: 'production',

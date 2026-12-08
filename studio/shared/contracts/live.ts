@@ -50,7 +50,7 @@ export const SEEN_LIMIT = 100
 
 /**
  * Which of the Nodes asked the reader reads (`seen`), as the Kernel answers a Query of them as
- * that reader: each it reads, by id, with its Class and the keys of the values withheld from it.
+ * that reader: each it reads, by id, with the keys of the values withheld from it.
  * A Node absent is one it cannot read; `complete: false`, the Kernel stopped before answering
  * them all, and those absent are not known.
  */
@@ -59,7 +59,6 @@ export interface LiveSeen {
     Record<
       string,
       {
-        readonly class: string
         readonly withheld: readonly string[]
         /** the values it reads, when asked: by Property key */
         readonly values?: Readonly<Record<string, unknown>>

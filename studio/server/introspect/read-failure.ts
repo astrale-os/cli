@@ -187,7 +187,7 @@ export function classifyIslandFailure(
   const message = first
     ? `${where ? `${where}${first.line ? `:${first.line}` : ''}: ` : ''}${first.message}`
     : failure.message
-  return { kind: 'source', message, details, ...(file ? { file } : {}) }
+  return { kind: 'source', message, details }
 }
 
 /** The kinds a stored bundle holds: an instance's failure is Live's, and never stored. */
@@ -205,11 +205,7 @@ export function decodeReadFailure(value: unknown): ReadFailure | undefined {
   if (!record || !kind || message === undefined) return undefined
   const details = asString(record.details)
   const base = { message, ...(details === undefined ? {} : { details }) }
-  if (kind === 'source') {
-    const file = asString(record.file)
-    return { kind, ...base, ...(file === undefined ? {} : { file }) }
-  }
-  if (kind === 'studio') return { kind, ...base }
+  if (kind === 'source' || kind === 'studio') return { kind, ...base }
   const dependencies = asJsonRecord(record.dependencies)
   return {
     kind,

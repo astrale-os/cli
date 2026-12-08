@@ -16,13 +16,10 @@ const harness = {
 const probed: HarnessLoadout = {
   ok: true,
   effort: 'high',
-  nativeEffort: 'high',
   efforts: (['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const).map((id) => ({
     id,
     label: id[0]!.toUpperCase() + id.slice(1),
   })),
-  probedAt: 0,
-  source: 'acp',
 }
 
 function render(loadout: HarnessLoadout | undefined, current = chat): string {

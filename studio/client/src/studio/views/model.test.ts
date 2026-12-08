@@ -442,7 +442,7 @@ describe('a Schema without code', () => {
 
   test('a Live Domain’s Views say its deployment does not publish their code', () => {
     const value = domain({ desk: undefined })
-    value.bundle.installed = { instance: 'demo', origin: DOMAIN }
+    value.bundle.installed = { instance: 'demo' }
     expect(model(value).views[0]!.untold).toEqual([
       { label: 'Uses · unknown', hint: 'This deployment doesn’t publish its Views’ code.' },
     ])

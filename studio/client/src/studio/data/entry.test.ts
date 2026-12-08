@@ -48,11 +48,7 @@ test('else the one dataset it can read, else its Datasets page', () => {
 })
 
 const datasetsOf = (domainId: string, datasets: StudioDatasets['datasets']) =>
-  queryClient.setQueryData<StudioDatasets>(qk.datasets(domainId), {
-    domainId,
-    datasets,
-    extractedAt: '',
-  })
+  queryClient.setQueryData<StudioDatasets>(qk.datasets(domainId), { datasets })
 
 test('switching to Data opens the chosen dataset at once when the datasets are read', () => {
   datasetsOf('desk', [TRIAGE, OWNERS])

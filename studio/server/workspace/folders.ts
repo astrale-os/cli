@@ -130,26 +130,19 @@ function pickCommand(
  * folder chosen, that the dialog was dismissed, or that this machine offers none.
  */
 export async function pickFolder(start: string, signal?: AbortSignal): Promise<FolderPick> {
-  const away = notThisMachine()
-  if (away !== undefined) return { status: 'unavailable', reason: away }
+  if (notThisMachine() !== undefined) return { status: 'unavailable' }
   // with no Project open, the dialog opens on the reader's home
   const dialog = pickCommand(start === '' ? homedir() : isFolder(start) ? start : dirname(start))
-  if (dialog === undefined)
-    return { status: 'unavailable', reason: 'This system has no folder dialog the Studio knows.' }
+  if (dialog === undefined) return { status: 'unavailable' }
   const run = await captureProcess(dialog.command, {
     timeoutMs: PICK_TIMEOUT_MS,
     ...(signal ? { signal } : {}),
   })
-  if (run.spawnError)
-    return { status: 'unavailable', reason: 'This system’s folder dialog could not be started.' }
+  if (run.spawnError) return { status: 'unavailable' }
   if (run.timedOut || run.aborted || dialog.cancelled(run.exitCode, run.stderr))
     return { status: 'cancelled' }
   const chosen = run.stdout.trim().replace(/(?<=.)\/$/, '')
-  if (run.exitCode !== 0 || chosen === '')
-    return {
-      status: 'unavailable',
-      reason: run.stderr.trim() || 'The folder dialog gave no folder.',
-    }
+  if (run.exitCode !== 0 || chosen === '') return { status: 'unavailable' }
   return { status: 'picked', path: chosen }
 }
 

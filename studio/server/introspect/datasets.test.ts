@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import type { DomainHandle } from '../domain/registry'
 
 import { buildBundle } from './bundle'
-import { buildDatasets, decodeDatasetJson, drawOf, projectDataset } from './datasets'
+import { buildDatasets, decodeDatasetJson, declaresDraw, projectDataset } from './datasets'
 
 const roots: string[] = []
 afterEach(() => {
@@ -42,6 +42,8 @@ function fixture(): DomainHandle {
       })
     `,
     'tests/datasets/broken.ts': `export default { id: 'broken' }\n`,
+    // a Draw is listed with the Datasets but is no Dataset: it is never run, so never failed
+    'tests/datasets/large.ts': `export default defineDraw({ id: 'large' })\n`,
     'domain.ts': `throw new Error('Domain definition entry was imported')\n`,
     'astrale.config.ts': `import { defineProject } from '@astrale-os/sdk/project'
       import { dataset, tests } from '@astrale-os/sdk/testing'
@@ -49,6 +51,7 @@ function fixture(): DomainHandle {
         dataset('./tests/datasets/demo.ts'),
         dataset('./tests/datasets/broken.ts'),
         dataset('./tests/datasets/missing.ts'),
+        dataset('./tests/datasets/large.ts'),
       ] }) })\n`,
   })) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -139,7 +142,6 @@ describe('Dataset extraction', () => {
     expect(bundle.schemaMode).toBe('canonical-admitted')
 
     const result = await buildDatasets(handle, bundle)
-    expect(result.domainId).toBe(handle.id)
     expect(result.datasets.map((entry) => entry.status)).toEqual(['ready', 'failed', 'failed'])
 
     // what a ready one holds is drawn from the fixture's (data-level.spec.ts)
@@ -155,34 +157,19 @@ describe('Dataset extraction', () => {
 })
 
 test('a Draw is told by how it is declared, read from its source and never run', () => {
-  // the Release and the Shapes state sizes of their own, which are not the Draw's
   const draw = `
-    import { defineDraw, defineRelease, defineShape } from '@astrale-os/workbench/dataset'
-    const release = defineRelease({ id: 'r1', shapes: [defineShape({ size: 3 })] })
-    export default defineDraw({
-      id: 'support-desk-large',
-      release,
-      sizes: [{ size: 10_000 }, { size: 200 }, { size: 10_000 }],
-    })
+    import { defineDraw } from '@astrale-os/workbench/dataset'
+    export default defineDraw({ id: 'support-desk-large', release, sizes: [{ size: 200 }] })
   `
-  expect(drawOf('./tests/datasets/large.ts', draw)).toEqual({
-    path: './tests/datasets/large.ts',
-    id: 'support-desk-large',
-    sizes: [200, 10_000],
-  })
-  // without an id it is named by its file; without plain sizes it states none
-  expect(drawOf('./tests/datasets/many-tasks.ts', 'export default defineDraw(shapes)')).toEqual({
-    path: './tests/datasets/many-tasks.ts',
-    id: 'many-tasks',
-    sizes: [],
-  })
+  expect(declaresDraw(draw)).toBe(true)
+  expect(declaresDraw('export default defineDraw(shapes)')).toBe(true)
   // a Dataset, or a Draw named only in a comment or a string, is not a Draw
   const dataset = "export default defineDataset({ id: 'b', nodes: [] })"
-  expect(drawOf('./a.ts', dataset)).toBeUndefined()
+  expect(declaresDraw(dataset)).toBe(false)
   const mentions = [
     '// once a defineDraw(...) of its own',
     '/* defineDraw({ id: "old", size: 5 }) */',
     "const note = 'defineDraw(later)'",
   ]
-  expect(drawOf('./b.ts', [...mentions, dataset].join('\n'))).toBeUndefined()
+  expect(declaresDraw([...mentions, dataset].join('\n'))).toBe(false)
 })

@@ -61,7 +61,6 @@ test('a key the instance no longer publishes is not root, whatever its name', as
   published[issuer] = [(await key()).jwk]
   expect((await rootAccessOf([instance(issuer)])).get(issuer)).toEqual({
     status: 'unproven',
-    identity: 'root-of-rotated',
     reason: 'The instance no longer publishes this root key.',
   })
 })
@@ -97,7 +96,10 @@ test('a listing waits on a slow proof only so long; it lands for the next reader
   let answer!: (keys: JWK[]) => void
   published[issuer] = () => new Promise<JWK[]>((resolve) => (answer = resolve))
   const listed = await rootAccessOf([instance(issuer)], 10)
-  expect(listed.get(issuer)).toMatchObject({ status: 'unproven', identity: 'test-root' })
+  expect(listed.get(issuer)).toEqual({
+    status: 'unproven',
+    reason: 'The instance did not answer in time: its root key is not checked yet.',
+  })
   answer([root.jwk])
   expect((await rootAccessOf([instance(issuer)])).get(issuer)).toEqual({
     status: 'proven',

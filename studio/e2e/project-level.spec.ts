@@ -317,8 +317,6 @@ async function stubChanges(page: Page, report: Partial<ChangeReport>) {
         accepted: true,
         changes: [],
         revision: 'sha256:never' as ChangeReport['revision'],
-        judgedAt: new Date().toISOString(),
-        notes: [],
         ...report,
       },
     }
@@ -338,7 +336,6 @@ test('a changed Domain heads its changes in the words of its card, the count bef
         facet: 'class.reference',
         state: 'added',
         bump: 'minor',
-        reason: 'addition',
       },
     ],
   })
@@ -380,31 +377,14 @@ test('a newer version that breaks a dependency is said on its line, in the warni
   // is the tally's rule (`project/words.test.ts`, 'the versions above the one built against; the
   // Domain is past the rest')
   const sha = (seed: string) => `sha256:${seed.repeat(64).slice(0, 64)}` as SchemaRevision
-  const verdict = (version: string, compatible: boolean): Remote<CompatibilityVerdict> => ({
+  const verdict = (compatible: boolean): Remote<CompatibilityVerdict> => ({
     status: 'ok',
     readAt: new Date().toISOString(),
     value: {
-      dependent: { domainId: FIXTURE_ID, origin: 'crm.studio-demo.astrale.ai', revision: sha('c') },
-      target: {
-        kind: 'publication',
-        origin: 'payments.studio-demo.astrale.ai',
-        version,
-        revision: sha(version.slice(-1)),
-      },
-      sameRevisionAs: [],
       compatible,
-      equivalent: version === '0.1.0',
-      unsatisfied: [],
-      evidence: { structure: 'sha256:structure', meaning: 'sha256:meaning' },
-      scope: { capabilities: 'not-judged', held: false },
-      judgedBy: { sdk: '0.0.0' },
-      judgedAt: new Date().toISOString(),
     },
   })
   const matrix: CompatibilityMatrix = {
-    domainId: FIXTURE_ID,
-    origin: 'crm.studio-demo.astrale.ai',
-    revision: sha('c'),
     dependencies: [
       {
         origin: 'payments.studio-demo.astrale.ai',
@@ -417,13 +397,13 @@ test('a newer version that breaks a dependency is said on its line, in the warni
               version: '0.2.0',
               yanked: false,
               revision: sha('2'),
-              verdict: verdict('0.2.0', false),
+              verdict: verdict(false),
             },
             {
               version: '0.1.0',
               yanked: false,
               revision: sha('0'),
-              verdict: verdict('0.1.0', true),
+              verdict: verdict(true),
             },
           ],
         },
@@ -499,8 +479,6 @@ async function stubLook(page: Page, revision: string) {
         accepted: true,
         changes: [],
         revision: revision as ChangeReport['revision'],
-        judgedAt: new Date().toISOString(),
-        notes: [],
       },
     }
     return route.fulfill({ json: remote })

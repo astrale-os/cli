@@ -9,7 +9,6 @@ import type { SchemaRevision } from '@shared/contracts/schema'
 import type {
   ChangeReport,
   CompatibilityMatrix,
-  CompatibilityVerdict,
   DependencyCompatibility,
   DependencyStanding,
   DomainDependencies,
@@ -20,7 +19,6 @@ import type {
   Remote,
   RemoteFailure,
   RegistryIndex,
-  UnsatisfiedAssessment,
 } from '@shared/contracts/versions'
 
 import { type DomainFacts, type Fact, IDLE, ready } from './facts'
@@ -111,7 +109,6 @@ export function index(origin: string, publications: PublicationSummary[]): Remot
 export const ISSUES_LOCAL: DomainLocal = {
   domainId: 'issues',
   origin: 'issues.astrale.ai',
-  packageName: '@astrale-domains/issues',
   declared: '0.8.8',
   revision: REVISION.issues,
   git: null,
@@ -129,7 +126,6 @@ export const ISSUES_LOCAL: DomainLocal = {
 export const ADMIN_LOCAL: DomainLocal = {
   domainId: 'admin',
   origin: 'admin.astrale.ai',
-  packageName: '@astrale-os/admin',
   declared: '0.1.0-beta.63',
   revision: REVISION.admin,
   git: null,
@@ -167,12 +163,6 @@ export function standing(
     index: idx,
     ...(latest ? { latest } : {}),
     relation,
-    carriedBy:
-      idx.status === 'ok'
-        ? idx.value.publications
-            .filter((entry) => entry.schemaRevision === local.revision)
-            .map((entry) => entry.version)
-        : [],
   }
 }
 
@@ -182,13 +172,10 @@ function dependencyStanding(
   builtAgainst: SchemaRevision,
   /** null for the Kernel, which the registry carries nothing of */
   idx: Remote<RegistryIndex> | null,
-  local: DependencyStanding['local'] = null,
 ): DependencyStanding {
   return {
     alias,
     origin,
-    builtAgainst,
-    local,
     index: idx,
     carriedBy:
       idx?.status === 'ok'
@@ -199,16 +186,8 @@ function dependencyStanding(
   }
 }
 
-export function dependencies(
-  local: DomainLocal,
-  entries: DependencyStanding[],
-): DomainDependencies {
-  return {
-    domainId: local.domainId,
-    origin: local.origin,
-    revision: local.revision,
-    dependencies: entries,
-  }
+export function dependencies(entries: DependencyStanding[]): DomainDependencies {
+  return { dependencies: entries }
 }
 
 export function report(overrides: Partial<ChangeReport> = {}): ChangeReport {
@@ -221,76 +200,6 @@ export function report(overrides: Partial<ChangeReport> = {}): ChangeReport {
     accepted: true,
     changes: [],
     revision: REVISION.issues,
-    judgedAt: READ_AT,
-    notes: ['nothing to compare'],
-    ...overrides,
-  }
-}
-
-/** One unsatisfied requirement, as Admin's against Shell 0.1.1 reads. */
-const GROUP_PROPERTIES: UnsatisfiedAssessment = {
-  subject: { key: 'shell.astrale.ai:class.Group', kind: 'class' },
-  facet: 'class.properties',
-  requirement: 'class.properties',
-  state: 'changed',
-  differences: [
-    {
-      path: '/properties/kernel.astrale.ai:class.Iconable.property.icon',
-      required: { value: true },
-    },
-    {
-      path: '/properties/shell.astrale.ai:class.Group.property.directory',
-      required: { value: true },
-    },
-  ],
-  differencesOmitted: 0,
-  usages: [
-    {
-      origin: 'admin.astrale.ai',
-      key: 'admin.astrale.ai:class.Domain.method.grantAccess',
-      relation: 'value',
-    },
-    {
-      origin: 'admin.astrale.ai',
-      key: 'admin.astrale.ai:class.Domain.method.revokeAccess',
-      relation: 'value',
-    },
-    { origin: 'admin.astrale.ai', key: 'admin.astrale.ai:class.Fleet', relation: 'endpoint' },
-  ],
-}
-
-const ROLE_MISSING: UnsatisfiedAssessment = {
-  subject: { key: 'shell.astrale.ai:class.Role', kind: 'class' },
-  facet: 'class.reference',
-  requirement: 'class.reference',
-  state: 'missing',
-  differences: [],
-  differencesOmitted: 0,
-  usages: [
-    {
-      origin: 'admin.astrale.ai',
-      key: 'admin.astrale.ai:class.Domain.method.grantAccess',
-      relation: 'value',
-    },
-  ],
-}
-
-export function verdict(
-  version: string,
-  revision: SchemaRevision,
-  overrides: Partial<CompatibilityVerdict> = {},
-): CompatibilityVerdict {
-  return {
-    dependent: { domainId: 'admin', origin: 'admin.astrale.ai', revision: REVISION.admin },
-    target: { kind: 'publication', origin: 'shell.astrale.ai', version, revision },
-    sameRevisionAs: [],
-    compatible: true,
-    equivalent: false,
-    unsatisfied: [],
-    evidence: { structure: 'sha256:structure', meaning: 'sha256:meaning' },
-    scope: { capabilities: 'not-judged', held: false },
-    judgedBy: { sdk: '0.6.0-beta.62' },
-    judgedAt: READ_AT,
     ...overrides,
   }
 }
@@ -299,12 +208,13 @@ export function verdict(
 export function judged(
   version: string,
   yanked: boolean,
-  verdict: CompatibilityVerdict,
+  revision: SchemaRevision,
+  compatible = true,
 ): Extract<
   NonNullable<DependencyCompatibility['publications']>,
   { status: 'ok' }
 >['value'][number] {
-  return { version, yanked, revision: verdict.target.revision, verdict: ok(verdict) }
+  return { version, yanked, revision, verdict: ok({ compatible }) }
 }
 
 /**
@@ -315,23 +225,12 @@ export const ADMIN_ON_SHELL: DependencyCompatibility = {
   origin: 'shell.astrale.ai',
   builtAgainst: REVISION.shell030,
   publications: ok([
-    judged('0.4.0', false, verdict('0.4.0', REVISION.shell040)),
-    judged('0.3.0', false, verdict('0.3.0', REVISION.shell030, { equivalent: true })),
-    judged('0.2.1', false, verdict('0.2.1', REVISION.shell020, { sameRevisionAs: ['0.2.0'] })),
-    judged('0.2.0', true, verdict('0.2.0', REVISION.shell020, { sameRevisionAs: ['0.2.1'] })),
-    judged(
-      '0.1.1',
-      false,
-      verdict('0.1.1', REVISION.shell011, {
-        compatible: false,
-        unsatisfied: [GROUP_PROPERTIES, ROLE_MISSING],
-      }),
-    ),
-    judged(
-      '0.1.0',
-      false,
-      verdict('0.1.0', REVISION.shell010, { compatible: false, unsatisfied: [GROUP_PROPERTIES] }),
-    ),
+    judged('0.4.0', false, REVISION.shell040),
+    judged('0.3.0', false, REVISION.shell030),
+    judged('0.2.1', false, REVISION.shell020),
+    judged('0.2.0', true, REVISION.shell020),
+    judged('0.1.1', false, REVISION.shell011, false),
+    judged('0.1.0', false, REVISION.shell010, false),
   ]),
   local: null,
 }
@@ -347,24 +246,11 @@ export const ADMIN_ON_ISSUES: DependencyCompatibility = {
   origin: 'issues.astrale.ai',
   builtAgainst: REVISION.issues,
   publications: ok([
-    judged('0.9.1', false, verdict('0.9.1', REVISION.issues091)),
-    judged('0.9.0', false, verdict('0.9.0', REVISION.issues091)),
-    judged('0.8.9', false, verdict('0.8.9', REVISION.issues091)),
+    judged('0.9.1', false, REVISION.issues091),
+    judged('0.9.0', false, REVISION.issues091),
+    judged('0.8.9', false, REVISION.issues091),
   ]),
-  local: {
-    domainId: 'issues',
-    verdict: ok(
-      verdict('local', REVISION.issues, {
-        target: {
-          kind: 'local',
-          origin: 'issues.astrale.ai',
-          domainId: 'issues',
-          revision: REVISION.issues,
-        },
-        equivalent: true,
-      }),
-    ),
-  },
+  local: { verdict: ok({ compatible: true }) },
 }
 
 /** Issues against Shell, built against 0.3.0: every Publication holds. */
@@ -381,7 +267,7 @@ const ISSUES_ON_SHELL: DependencyCompatibility = {
         ['0.1.1', REVISION.shell011],
         ['0.1.0', REVISION.shell010],
       ] as const
-    ).map(([version, revision]) => judged(version, false, verdict(version, revision))),
+    ).map(([version, revision]) => judged(version, false, revision)),
   ),
   local: null,
 }
@@ -394,33 +280,17 @@ export const ADMIN_BEHIND_SHELL: DependencyCompatibility = {
   origin: 'shell.astrale.ai',
   builtAgainst: REVISION.shell011,
   publications: ok([
-    judged(
-      '0.4.0',
-      false,
-      verdict('0.4.0', REVISION.shell040, { compatible: false, unsatisfied: [ROLE_MISSING] }),
-    ),
-    judged('0.3.0', false, verdict('0.3.0', REVISION.shell030)),
-    judged('0.2.1', false, verdict('0.2.1', REVISION.shell020)),
-    judged('0.1.1', false, verdict('0.1.1', REVISION.shell011, { equivalent: true })),
-    judged(
-      '0.1.0',
-      false,
-      verdict('0.1.0', REVISION.shell010, { compatible: false, unsatisfied: [GROUP_PROPERTIES] }),
-    ),
+    judged('0.4.0', false, REVISION.shell040, false),
+    judged('0.3.0', false, REVISION.shell030),
+    judged('0.2.1', false, REVISION.shell020),
+    judged('0.1.1', false, REVISION.shell011),
+    judged('0.1.0', false, REVISION.shell010, false),
   ]),
   local: null,
 }
 
-export function matrix(
-  local: DomainLocal,
-  entries: DependencyCompatibility[],
-): CompatibilityMatrix {
-  return {
-    domainId: local.domainId,
-    origin: local.origin,
-    revision: local.revision,
-    dependencies: entries,
-  }
+export function matrix(entries: DependencyCompatibility[]): CompatibilityMatrix {
+  return { dependencies: entries }
 }
 
 const ADMIN_FAILED_REPORT = failure(
@@ -435,13 +305,13 @@ export function issuesFacts(overrides: Partial<DomainFacts> = {}): DomainFacts {
     local: ready(ISSUES_LOCAL),
     standing: ready(standing(ISSUES_LOCAL, { kind: 'behind', latest: '0.9.1' }, ISSUES_INDEX)),
     dependencies: ready(
-      dependencies(ISSUES_LOCAL, [
+      dependencies([
         dependencyStanding('kernel', 'kernel.astrale.ai', REVISION.kernel, null),
         dependencyStanding('shell', 'shell.astrale.ai', REVISION.shell030, SHELL_INDEX),
       ]),
     ),
     changes: ready(ok(report())),
-    compatibility: ready(matrix(ISSUES_LOCAL, [ADMIN_ON_KERNEL, ISSUES_ON_SHELL])),
+    compatibility: ready(matrix([ADMIN_ON_KERNEL, ISSUES_ON_SHELL])),
     ...overrides,
   }
 }
@@ -452,25 +322,17 @@ export function adminFacts(overrides: Partial<DomainFacts> = {}): DomainFacts {
     summary: summary('admin', 'admin.astrale.ai'),
     local: ready(ADMIN_LOCAL),
     standing: ready(
-      standing(
-        ADMIN_LOCAL,
-        { kind: 'never-published', registered: true },
-        index('admin.astrale.ai', []),
-      ),
+      standing(ADMIN_LOCAL, { kind: 'never-published' }, index('admin.astrale.ai', [])),
     ),
     dependencies: ready(
-      dependencies(ADMIN_LOCAL, [
-        dependencyStanding('issues', 'issues.astrale.ai', REVISION.issues, ISSUES_INDEX, {
-          domainId: 'issues',
-          revision: REVISION.issues,
-          atBuiltAgainst: true,
-        }),
+      dependencies([
+        dependencyStanding('issues', 'issues.astrale.ai', REVISION.issues, ISSUES_INDEX),
         dependencyStanding('kernel', 'kernel.astrale.ai', REVISION.kernel, null),
         dependencyStanding('shell', 'shell.astrale.ai', REVISION.shell030, SHELL_INDEX),
       ]),
     ),
     changes: ready(ADMIN_FAILED_REPORT),
-    compatibility: ready(matrix(ADMIN_LOCAL, [ADMIN_ON_ISSUES, ADMIN_ON_KERNEL, ADMIN_ON_SHELL])),
+    compatibility: ready(matrix([ADMIN_ON_ISSUES, ADMIN_ON_KERNEL, ADMIN_ON_SHELL])),
     ...overrides,
   }
 }

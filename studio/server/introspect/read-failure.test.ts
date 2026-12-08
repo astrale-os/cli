@@ -35,16 +35,16 @@ test('an @astrale-os package not installed, the SDK not found, or a break inside
   // a package the Domain's own file imports and nobody installed is the Domain's to fix
   expect(read('Could not resolve: "left-pad"', `${ROOT}/schema/index.ts`)).toMatchObject({
     kind: 'source',
-    file: 'schema/index.ts',
+    message: 'schema/index.ts: Could not resolve: "left-pad"',
   })
 })
 
-test('a stored failure decodes to its kind, the install it offers kept', () => {
+test('a stored failure decodes to its kind, the install it offers kept, a field it no longer carries ignored', () => {
   const stored = JSON.parse(JSON.stringify(dependencyFailure(STALE)))
   expect(decodeReadFailure(stored)).toEqual(dependencyFailure(STALE))
-  expect(decodeReadFailure({ kind: 'source', message: 'x', file: 'schema/index.ts' })).toEqual({
-    kind: 'source',
-    message: 'x',
-    file: 'schema/index.ts',
-  })
+  // only a dependencies failure offers an install; a field no longer carried is ignored
+  for (const kind of ['source', 'studio'] as const) {
+    const stored = { kind, message: 'x', file: 'schema/index.ts', dependencies: STALE }
+    expect(decodeReadFailure(stored)).toEqual({ kind, message: 'x' })
+  }
 })

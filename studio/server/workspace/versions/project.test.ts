@@ -74,7 +74,10 @@ function setup(options: { index?: (origin: string) => Promise<Remote<RegistryInd
         shell: { origin: 'shell.astrale.ai', revision: SHELL_BUILT },
       }),
       unread: {
-        ...admittedBundle('unread', 'unread.test', revision('x')),
+        // it declares a dependency, but a Schema not admitted states none
+        ...admittedBundle('unread', 'unread.test', revision('x'), {
+          issues: { origin: ISSUES, revision: LOCAL },
+        }),
         schemaMode: 'canonical-preview',
       },
     },
@@ -124,7 +127,7 @@ test('a first read answers at once, and local facts land from disk before the re
     ['admin', 'admin.astrale.ai', '0.1.0-beta.63', revision('admin')],
     ['unread', 'unread.test', '1.0.0', null],
   ])
-  expect(locals[0]).toMatchObject({ packageName: '@test/issues', git: null })
+  expect(locals[0]?.git).toBeNull()
   // how a Project's Environments are read is `domain/registry.test.ts`'s
   expect(locals[0]?.environments.environments.map(({ name }) => name)).toEqual([
     'development',
@@ -166,7 +169,7 @@ test('a Project read cold is one registry question for every Domain and starts n
   expect(recorded.announced).toBe(announced)
 })
 
-test('a standing names the latest Publication and how the sources relate to it; each dependency its built-against revision, its workspace copy and its carriers', async () => {
+test('a standing names the latest Publication and how the sources relate to it; each dependency its registry index', async () => {
   const { reader } = setup()
   const read = await reader.refresh()
   const [issues, admin, unread] = read.domains.map((domain) => known(domain.standing))
@@ -175,40 +178,25 @@ test('a standing names the latest Publication and how the sources relate to it; 
     index: { status: 'ok' },
     latest: { version: '0.9.1' },
     relation: { kind: 'behind', latest: '0.9.1' },
-    carriedBy: [],
   })
   // each relation is `pure.test.ts`'s
   expect(admin?.relation.kind).toBe('never-published')
   expect(unread).toMatchObject({
     index: { status: 'not-found' },
-    relation: { kind: 'never-published', registered: false },
+    relation: { kind: 'never-published' },
   })
   expect(unread?.latest).toBeUndefined()
 
   const [, adminDependencies, unreadDependencies] = read.domains.map((domain) =>
     known(domain.dependencies),
   )
-  expect(adminDependencies).toMatchObject({
-    domainId: 'admin',
-    origin: 'admin.astrale.ai',
-    revision: revision('admin'),
-  })
-  expect(
-    adminDependencies?.dependencies.map(({ alias, builtAgainst, local, index }) => [
-      alias,
-      builtAgainst,
-      local,
-      index?.status,
-    ]),
-  ).toEqual([
-    ['issues', LOCAL, { domainId: 'issues', revision: LOCAL, atBuiltAgainst: true }, 'ok'],
-    ['shell', SHELL_BUILT, null, 'not-found'],
-  ])
-  expect(unreadDependencies).toMatchObject({
-    revision: null,
-    dependencies: [],
-    error: 'The Domain’s installed SDK does not admit its current Schema.',
-  })
+  expect(adminDependencies?.dependencies.map(({ alias, index }) => [alias, index?.status])).toEqual(
+    [
+      ['issues', 'ok'],
+      ['shell', 'not-found'],
+    ],
+  )
+  expect(unreadDependencies).toEqual({ dependencies: [] })
 })
 
 test('past its freshness an index is shown stale while it is asked again, and the page is told when the read ends, even when nothing changed', async () => {

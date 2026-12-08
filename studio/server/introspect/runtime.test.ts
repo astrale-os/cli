@@ -107,6 +107,6 @@ test('a mistake in the Domain’s own sources is a source failure, placed in its
   writeFileSync(handle.schemaIndex, `export const schema = {\n  name: 'Test',,\n}\n`)
   const extracted = await runtimeExtract(handle.schemaIndex, readableDependencies(handle.root)!)
   if (extracted.ok) throw new Error('the read should have failed')
-  expect(extracted.failure).toMatchObject({ kind: 'source', file: 'schema/index.ts' })
+  expect(extracted.failure.kind).toBe('source')
   expect(extracted.failure.message).toStartWith('schema/index.ts:2: ')
 })

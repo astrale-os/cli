@@ -56,13 +56,7 @@ const PUBLISHED: PublishReport = {
   commit: null,
 }
 
-const STARTED: PublishEvent = {
-  type: 'started',
-  domainId: 'issues',
-  environment: 'development',
-  look: 'look-7',
-  command: ['astrale-domain', 'publish', '--env', 'development', '--json', '--allow-dirty'],
-}
+const STARTED: PublishEvent = { type: 'started' }
 
 /** A Publish stream that plays `events`, then answers `outcome`. */
 function fakeStream(

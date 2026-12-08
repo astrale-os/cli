@@ -13,14 +13,12 @@
 import type { SchemaRevision } from '../../../shared/contracts/schema'
 import type {
   CompatibilityMatrix,
-  CompatibilityTarget,
   CompatibilityVerdict,
   DependencyCompatibility,
   PublicationSummary,
   RegistryIndex,
   Remote,
   RemoteFailure,
-  UnsatisfiedAssessment,
 } from '../../../shared/contracts/versions'
 import type { DomainHandle } from '../../domain/registry'
 import type { VersionsContext } from './context'
@@ -36,7 +34,6 @@ import { createShelf } from '../../reads/disk-store'
 import { mapLimit } from '../../reads/limits'
 import { JUDGEMENT_FORMAT } from './island'
 import { dependenciesOf, findWorkspaceDomain } from './local'
-import { carriersOf } from './relation'
 import { installedSdkVersion } from './sdk'
 
 const ISLAND_TIMEOUT_MS = REGISTRY_STEP_LIMITS_MS.judgement
@@ -197,19 +194,16 @@ export function createCompatibilityJudge(
     const results = new Map<string, Remote<Judged>>()
     let answer: unknown
     try {
-      answer = await introspectionScheduler.schedule(
-        `versions:${dependent.domainId}`,
-        'reader',
-        () =>
-          context.island(
-            {
-              op: 'compare',
-              projectRoot: dependent.projectRoot,
-              dependent: dependent.document,
-              targets,
-            },
-            ISLAND_TIMEOUT_MS,
-          ),
+      answer = await introspectionScheduler.schedule('reader', () =>
+        context.island(
+          {
+            op: 'compare',
+            projectRoot: dependent.projectRoot,
+            dependent: dependent.document,
+            targets,
+          },
+          ISLAND_TIMEOUT_MS,
+        ),
       ).promise
     } catch (error) {
       answer = {
@@ -260,32 +254,9 @@ export function createCompatibilityJudge(
     return results
   }
 
-  function verdictOf(
-    dependent: Admitted,
-    sdk: string,
-    target: CompatibilityTarget,
-    sameRevisionAs: string[],
-    judged: Remote<Judged>,
-  ): Remote<CompatibilityVerdict> {
+  function verdictOf(judged: Remote<Judged>): Remote<CompatibilityVerdict> {
     if (judged.status !== 'ok') return judged
-    const { judgedAt, ...judgement } = judged.value
-    return {
-      status: 'ok',
-      value: {
-        dependent: {
-          domainId: dependent.domainId,
-          origin: dependent.origin,
-          revision: dependent.revision,
-        },
-        target,
-        sameRevisionAs,
-        ...judgement,
-        scope: { capabilities: 'not-judged', held: false },
-        judgedBy: { sdk },
-        judgedAt,
-      },
-      readAt: judged.readAt,
-    }
+    return { status: 'ok', value: { compatible: judged.value.compatible }, readAt: judged.readAt }
   }
 
   const publicationSource =
@@ -331,15 +302,7 @@ export function createCompatibilityJudge(
   return {
     async matrix(handle, options = {}) {
       const prepared = await prepare(handle)
-      if (typeof prepared === 'string') {
-        return {
-          domainId: handle.id,
-          origin: handle.origin ?? null,
-          revision: null,
-          error: prepared,
-          dependencies: [],
-        }
-      }
+      if (typeof prepared === 'string') return { dependencies: [] }
       const { dependent, sdk } = prepared
       const dependencies = dependent.dependencies
       const reads = await Promise.all(
@@ -391,20 +354,7 @@ export function createCompatibilityJudge(
                       version: publication.version,
                       yanked: publication.yanked,
                       revision: publication.schemaRevision,
-                      verdict: verdictOf(
-                        dependent,
-                        sdk,
-                        {
-                          kind: 'publication',
-                          origin: dependency.origin,
-                          version: publication.version,
-                          revision: publication.schemaRevision,
-                        },
-                        carriersOf(index.value, publication.schemaRevision).filter(
-                          (version) => version !== publication.version,
-                        ),
-                        judgedOf(dependency.origin, publication.schemaRevision),
-                      ),
+                      verdict: verdictOf(judgedOf(dependency.origin, publication.schemaRevision)),
                     })),
                     readAt: index.readAt,
                   }
@@ -413,31 +363,14 @@ export function createCompatibilityJudge(
             local === null
               ? null
               : {
-                  domainId: local.domainId,
                   verdict:
                     local.target.status === 'ok'
-                      ? verdictOf(
-                          dependent,
-                          sdk,
-                          {
-                            kind: 'local',
-                            origin: local.target.value.origin,
-                            domainId: local.domainId,
-                            revision: local.target.value.revision,
-                          },
-                          [],
-                          judgedOf(local.target.value.origin, local.target.value.revision),
-                        )
+                      ? verdictOf(judgedOf(local.target.value.origin, local.target.value.revision))
                       : local.target,
                 },
         }),
       )
-      return {
-        domainId: handle.id,
-        origin: dependent.origin,
-        revision: dependent.revision,
-        dependencies: compatibility,
-      }
+      return { dependencies: compatibility }
     },
   }
 }
@@ -453,24 +386,8 @@ function carrierOf(index: RegistryIndex, publication: PublicationSummary): Publi
   )
 }
 
-/** A verdict as the island answers it (`IslandJudgement`), whole or not at all. */
+/** A verdict as the island answers it (`IslandJudgement`); other fields are ignored. */
 function judgedFrom(answer: Record<string, unknown>, judgedAt: string): Judged | undefined {
-  const evidence = asJsonRecord(answer.evidence)
-  const { compatible, equivalent, unsatisfied } = answer
-  if (
-    typeof compatible !== 'boolean' ||
-    typeof equivalent !== 'boolean' ||
-    !Array.isArray(unsatisfied) ||
-    typeof evidence?.structure !== 'string' ||
-    typeof evidence.meaning !== 'string'
-  ) {
-    return undefined
-  }
-  return {
-    compatible,
-    equivalent,
-    unsatisfied: unsatisfied as UnsatisfiedAssessment[],
-    evidence: { structure: evidence.structure, meaning: evidence.meaning },
-    judgedAt,
-  }
+  const { compatible } = answer
+  return typeof compatible === 'boolean' ? { compatible, judgedAt } : undefined
 }

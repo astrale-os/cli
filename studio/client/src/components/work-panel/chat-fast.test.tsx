@@ -27,8 +27,6 @@ test('the fast toggle exists only where ACP advertises it, and follows the chat 
   const loadout: HarnessLoadout = {
     ok: true,
     fastMode: { enabled: false, description: '1.5x speed, increased usage' },
-    probedAt: 0,
-    source: 'acp',
   }
   expect(render({ ...loadout, fastMode: undefined })).toBe('')
   expect(render(loadout)).toContain('aria-label="Enable fast mode"')

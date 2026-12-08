@@ -13,7 +13,7 @@ import type { DomainLocal, PublishedDependency } from '../../../shared/contracts
 import type { DomainHandle } from '../../domain/registry'
 import type { VersionsContext } from './context'
 
-import { isSchemaRevision, triggersOf } from '../../../shared/contracts/schema'
+import { isSchemaRevision, triggerCountOf } from '../../../shared/contracts/schema'
 import { domainIconOf } from '../../../shared/schema/domain-icon'
 import { environmentSettings } from '../../domain/environment-settings'
 import { analyzeProjectConfig } from '../../domain/registry'
@@ -26,7 +26,6 @@ type DomainSources = Pick<
   DomainLocal,
   | 'origin'
   | 'icon'
-  | 'packageName'
   | 'declared'
   | 'revision'
   | 'revisionError'
@@ -56,16 +55,15 @@ async function readSourcesWithBundle(
   }
   const revision = admittedRevision(bundle)
   const root = asJsonRecord(bundle?.schemaRoot)
-  const { name, version } = await manifest
+  const { version } = await manifest
   const origin = asString(root?.origin) ?? bundle?.ir?.domain ?? null
   const icon = origin === null ? undefined : domainIconOf(bundle, origin)
-  const triggers = bundle?.ir ? triggersOf(bundle.ir).length : 0
+  const triggers = bundle?.ir ? triggerCountOf(bundle.ir) : 0
   const environment = bundle?.overlay.environment
   const sources: DomainSources = {
     origin,
     ...(icon === undefined ? {} : { icon }),
     ...(triggers > 0 ? { triggers } : {}),
-    packageName: name,
     declared: version,
     revision,
     ...(revision === null ? { revisionError: readError ?? revisionErrorOf(bundle) } : {}),
@@ -110,12 +108,10 @@ export async function readLocal(
   }
 }
 
-async function readManifest(
-  root: string,
-): Promise<{ name: string | null; version: string | null }> {
+async function readManifest(root: string): Promise<{ version: string | null }> {
   const text = await readFile(join(root, 'package.json'), 'utf8').catch(() => undefined)
   const manifest = text === undefined ? undefined : asJsonRecord(parseJson(text))
-  return { name: asString(manifest?.name) ?? null, version: asString(manifest?.version) ?? null }
+  return { version: asString(manifest?.version) ?? null }
 }
 
 function admittedRevision(bundle: StudioSchemaBundle | null): SchemaRevision | null {

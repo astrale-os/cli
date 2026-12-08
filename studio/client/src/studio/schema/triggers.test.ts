@@ -1,6 +1,6 @@
 import type { IrTrigger } from '@shared/contracts/schema'
 
-import { triggersOf } from '@shared/contracts/schema'
+import { triggerCountOf } from '@shared/contracts/schema'
 import { describe, expect, test } from 'bun:test'
 
 import { parseTriggerTarget, triggersMark } from './triggers'
@@ -38,23 +38,20 @@ describe('a trigger said', () => {
 })
 
 describe('the triggers of a Schema', () => {
-  test('lists each callable’s, its Methods as `Class.method`, in key order', () => {
+  test('counts each callable’s, its Classes’ Methods included', () => {
     const callable = (triggers?: IrTrigger[]) => ({
       name: 'x',
       input: { type: 'object' },
       output: { mode: 'value' as const, schema: { type: 'null' } },
       ...(triggers ? { triggers } : {}),
     })
-    const listed = triggersOf({
-      functions: { sweep: callable([daily]), quiet: callable() },
-      classes: {
-        Invoice: { methods: { remind: callable([daily, odd]), settle: callable() } },
-      } as never,
-    })
-    expect(listed.map(({ key, trigger }) => `${key}:${trigger.name}`)).toEqual([
-      'Invoice.remind:default',
-      'Invoice.remind:odd',
-      'sweep:default',
-    ])
+    expect(
+      triggerCountOf({
+        functions: { sweep: callable([daily]), quiet: callable() },
+        classes: {
+          Invoice: { methods: { remind: callable([daily, odd]), settle: callable() } },
+        } as never,
+      }),
+    ).toBe(3)
   })
 })

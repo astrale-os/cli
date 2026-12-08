@@ -19,7 +19,6 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { SchemaRevision } from '../../../shared/contracts/schema'
 import type {
   Bump,
-  ChangeReason,
   ChangeReport,
   PublicationChange,
   RegistryIndex,
@@ -122,8 +121,8 @@ export function createChangeJudge(context: VersionsContext, registry: RegistryRe
     const key = judgementKey(installedSdkVersion(handle.root), declared, revision, index)
     const kept = key === undefined ? undefined : await judgements.get(key)
     const held = kept === undefined ? undefined : judgementOf(kept, revision)
-    if (held !== undefined)
-      return { status: 'ok', value: take(handle.id, held), readAt: held.judgedAt }
+    if (kept !== undefined && held !== undefined)
+      return { status: 'ok', value: take(handle.id, held), readAt: kept.judgedAt }
 
     const run = await context.run([command, 'diff', '--json'], {
       cwd: handle.root,
@@ -143,7 +142,7 @@ export function createChangeJudge(context: VersionsContext, registry: RegistryRe
       return failed('The Domain’s sources changed while the platform judged them: look again.')
     }
     if (key !== undefined) await judgements.put(key, answer)
-    return { status: 'ok', value: take(handle.id, judgement), readAt: judgement.judgedAt }
+    return { status: 'ok', value: take(handle.id, judgement), readAt: answer.judgedAt }
   }
 
   return {
@@ -169,9 +168,7 @@ export function createChangeJudge(context: VersionsContext, registry: RegistryRe
 /** The judgement the platform answered at `revision`, or nothing when it answered no report. */
 function judgementOf(answer: DiffAnswer, revision: SchemaRevision): Judgement | undefined {
   const report = decodeDiffReport(parseJson(answer.stdout.trim()))
-  if (report === undefined) return undefined
-  const notes = markedMessages(answer.stderr).map((message) => message.message)
-  return { ...report, revision, judgedAt: answer.judgedAt, notes }
+  return report === undefined ? undefined : { ...report, revision }
 }
 
 function decodeDiffAnswer(document: unknown): DiffAnswer | undefined {
@@ -257,16 +254,7 @@ function asBump(value: unknown): Bump | undefined {
   return BUMPS.has(value as Bump) ? (value as Bump) : undefined
 }
 
-/** The platform's reason for a change's level (`requiredBump`). */
-function reasonOf(change: Pick<PublicationChange, 'facet' | 'bump'>): ChangeReason {
-  if (change.facet === 'build') return 'code-only'
-  if (change.facet === 'schema') return 'equivalent-schema'
-  if (change.bump === 'major') return 'unsatisfied-requirement'
-  if (change.bump === 'minor') return 'addition'
-  return 'other-change'
-}
-
-type DiffReport = Omit<ChangeReport, 'look' | 'revision' | 'judgedAt' | 'notes'>
+type DiffReport = Omit<ChangeReport, 'look' | 'revision'>
 
 /** `DiffReportV1`, whole or not at all. */
 export function decodeDiffReport(value: unknown): DiffReport | undefined {
@@ -325,7 +313,6 @@ export function decodeDiffReport(value: unknown): DiffReport | undefined {
       facet,
       state,
       bump,
-      reason: reasonOf({ facet, bump }),
       ...(detail === undefined ? {} : { detail }),
     })
   }

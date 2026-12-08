@@ -114,16 +114,10 @@ export function decodeDomainNodes(projections: readonly unknown[]): RegistryDoma
     if (entry?.kind !== 'value' || origin === undefined) return undefined
     const name = asString(props?.[DOMAIN_PROPERTIES.name])
     const description = asString(props?.[DOMAIN_PROPERTIES.description])
-    const discoveryUrl = asString(props?.[DOMAIN_PROPERTIES.discoveryUrl])
-    const createdAt = asString(props?.[DOMAIN_PROPERTIES.createdAt])
-    const updatedAt = asString(props?.[DOMAIN_PROPERTIES.updatedAt])
     domains.push({
       origin,
       ...(name === undefined ? {} : { name }),
       ...(description === undefined ? {} : { description }),
-      ...(discoveryUrl === undefined ? {} : { discoveryUrl }),
-      ...(createdAt === undefined ? {} : { createdAt }),
-      ...(updatedAt === undefined ? {} : { updatedAt }),
     })
   }
   return domains

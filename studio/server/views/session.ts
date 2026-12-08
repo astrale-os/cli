@@ -96,7 +96,7 @@ export async function getViewRuntime(
     if (typeof oldest !== 'string') break
     preparations.delete(oldest)
   }
-  return { slug: view.slug, preparationId: id, instance }
+  return { preparationId: id, instance }
 }
 
 /** A preparation made for this exact workspace, Domain and View, while it still stands. */
@@ -179,12 +179,11 @@ export async function launchViewSession(
       timeoutMs: sessionTimeoutMs,
       serveRuntime: studioViewServeRuntime(),
     })
-    const viewUrl = session.view?.route?.href
-    if (!session.id || !session.pageUrl || !viewUrl) {
+    if (!session.id || !session.pageUrl || !session.view?.route?.href) {
       return { status: 'unavailable', reason: '`astrale view` returned an invalid session.' }
     }
     opened.set(session.id, pageOf(request.page))
-    return { status: 'ready', sessionId: session.id, pageUrl: session.pageUrl, viewUrl }
+    return { status: 'ready', sessionId: session.id, pageUrl: session.pageUrl }
   } catch (error) {
     return {
       status: 'unavailable',

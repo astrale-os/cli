@@ -1,8 +1,4 @@
-import type {
-  DomainIntrospectionTiming,
-  IntrospectionPhase,
-  IntrospectionPriority,
-} from '../../shared/contracts/runtime'
+import type { DomainIntrospectionTiming, IntrospectionPhase } from '../../shared/contracts/runtime'
 
 const latest = new Map<string, IntrospectionTimer>()
 
@@ -11,31 +7,20 @@ const rounded = (duration: number) => Math.round(duration * 10) / 10
 /** One queued bundle read, from admission through cache or extraction. */
 export class IntrospectionTimer {
   readonly domainId: string
-  private priority: IntrospectionPriority
-  private status: DomainIntrospectionTiming['status'] = 'queued'
   private phase: IntrospectionPhase = 'queued'
-  private readonly queuedAt = new Date()
+  readonly queuedAt = new Date()
   private readonly queuedClock = performance.now()
-  private startedAt?: Date
   private completedAt?: Date
   private phasesMs: Partial<Record<IntrospectionPhase, number>> = {}
   private result?: DomainIntrospectionTiming['result']
-  private error?: string
 
-  constructor(domainId: string, priority: IntrospectionPriority) {
+  constructor(domainId: string) {
     this.domainId = domainId
-    this.priority = priority
     latest.set(domainId, this)
   }
 
-  promote(): void {
-    this.priority = 'reader'
-  }
-
   start(waitMs: number): void {
-    this.status = 'running'
     this.phase = 'cache-key'
-    this.startedAt = new Date()
     this.phasesMs.queued = rounded(waitMs)
   }
 
@@ -63,18 +48,15 @@ export class IntrospectionTimer {
   }
 
   finish(result: Exclude<DomainIntrospectionTiming['result'], undefined | 'failed'>): void {
-    this.status = 'complete'
     this.phase = 'complete'
     this.result = result
     this.completedAt = new Date()
     this.report()
   }
 
-  fail(cause: unknown): void {
-    this.status = 'failed'
+  fail(): void {
     this.phase = 'complete'
     this.result = 'failed'
-    this.error = cause instanceof Error ? cause.message : String(cause)
     this.completedAt = new Date()
     this.report()
   }
@@ -85,16 +67,10 @@ export class IntrospectionTimer {
       : now - this.queuedClock
     return {
       domainId: this.domainId,
-      priority: this.priority,
-      status: this.status,
       phase: this.phase,
-      queuedAt: this.queuedAt.toISOString(),
-      ...(this.startedAt ? { startedAt: this.startedAt.toISOString() } : {}),
-      ...(this.completedAt ? { completedAt: this.completedAt.toISOString() } : {}),
       elapsedMs: rounded(elapsedMs),
       phasesMs: { ...this.phasesMs },
       ...(this.result ? { result: this.result } : {}),
-      ...(this.error ? { error: this.error } : {}),
     }
   }
 
@@ -120,8 +96,8 @@ export class IntrospectionTimer {
 
 export function introspectionTimings(): DomainIntrospectionTiming[] {
   return [...latest.values()]
+    .sort((a, b) => a.queuedAt.getTime() - b.queuedAt.getTime())
     .map((timer) => timer.snapshot())
-    .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt))
 }
 
 export function recordIntrospectionPhase(

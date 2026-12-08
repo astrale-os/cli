@@ -20,7 +20,7 @@ export type FolderPick =
   /** the reader dismissed the dialog */
   | { status: 'cancelled' }
   /** this machine offers no dialog: the reader types the folder's path instead */
-  | { status: 'unavailable'; reason: string }
+  | { status: 'unavailable' }
 
 /** What opening another folder answers: the folder now read, or why nothing changed. */
 export type ProjectOpen =
