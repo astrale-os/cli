@@ -57,18 +57,31 @@ import { IntrospectionTimer, introspectionTimings, recordIntrospectionPhase } fr
 const bundles = new Map<string, StudioSchemaBundle>()
 
 /**
- * The keys a Domain's inputs read as for every bundle and Datasets answer since the watcher last
- * announced a change (`invalidateIfMoved`): held or handed out, finished or still being read. A
- * read that straddles a change leaves the key from before it and the key from after. The set starts
- * from the key the inputs read as when that announcement went out, since every client then reads
- * again.
+ * The keys a Domain's inputs read as for every bundle and Datasets answer since a change was last
+ * announced (`invalidateIfMoved`, `rebuildAndAnnounce`): held or handed out, finished or still
+ * being read. A read that straddles a change leaves the key from before it and the key from after.
+ * The set starts from the key the inputs read as when that announcement went out, since every
+ * client then reads again.
  */
 const answeredKeys = new Map<string, Set<string>>()
+/** No inputs read as it: a set holding it drops what stands at the next change heard. */
+const UNANNOUNCED = ''
 
 function answered(id: string, ...keys: string[]): void {
   let held = answeredKeys.get(id)
   if (!held) answeredKeys.set(id, (held = new Set()))
   for (const key of keys) held.add(key)
+}
+
+/** A change is announced: the answered keys start again from what the inputs read as now. */
+function announcing(id: string, key: string | undefined): void {
+  if (key === undefined) answeredKeys.delete(id)
+  else answeredKeys.set(id, new Set([key]))
+}
+
+const keyNow = (id: string): string | undefined => {
+  const h = getDomain(id)
+  return h ? inputsOf(h).key : undefined
 }
 /**
  * The build a caller can JOIN instead of starting a second one.
@@ -563,8 +576,18 @@ export async function rebuildAndAnnounce(
   id: string,
   notify: (event: StudioEvent) => void,
 ): Promise<void> {
+  // Every client reads again on this announcement. The watcher, hearing the change this rebuild
+  // answers, then finds nothing more to drop, and the files are not read a second time.
+  announcing(id, keyNow(id))
   notify({ type: 'resolving', domainId: id })
-  const bundle = await getBundle(id, true)
+  let bundle: StudioSchemaBundle | null
+  try {
+    bundle = await getBundle(id, true)
+  } catch (error) {
+    // nothing was announced: the next change heard drops what stands, whatever it reads as
+    answered(id, UNANNOUNCED)
+    throw error
+  }
   if (bundle?.error) notify({ type: 'compile-error', domainId: id })
   notify({ type: 'schema-diff', domainId: id })
   notify({ type: 'anatomy-diff', domainId: id })
@@ -652,13 +675,11 @@ export function invalidateDatasets(id: string): void {
  * were dropped.
  */
 export function invalidateIfMoved(id: string): boolean {
-  const h = getDomain(id)
-  const key = h ? inputsOf(h).key : undefined
+  const key = keyNow(id)
   const keys = answeredKeys.get(id)
   if (key !== undefined && keys?.size === 1 && keys.has(key)) return false
   invalidate(id, 'all')
-  if (key === undefined) answeredKeys.delete(id)
-  else answeredKeys.set(id, new Set([key]))
+  announcing(id, key)
   return true
 }
 
