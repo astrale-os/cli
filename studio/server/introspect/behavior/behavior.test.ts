@@ -171,33 +171,10 @@ test('the behavior data read on Studio’s terms: its own Classes by name, anoth
   expect(close?.input).toEqual({
     form: 'fields',
     fields: [
-      {
-        name: 'task',
-        optional: false,
-        kind: 'node',
-        ...at(5),
-        read: true,
-        uses: [{ kind: 'node', class: 'Task', verb: 'expect.node', ...at(13) }],
-      },
-      { name: 'outcome', optional: false, kind: 'unknown', ...at(6), read: true, uses: [] },
+      { name: 'task', optional: false, kind: 'node', uses: [{ kind: 'node', class: 'Task' }] },
+      { name: 'outcome', optional: false, kind: 'unknown', uses: [] },
     ],
   })
-})
-
-test('a field build does not list is unread, unless the input escapes the reading', () => {
-  const reading = (input: { read?: string[]; escapes?: true }) =>
-    behaviorOverlay(
-      {
-        ...behaviorData,
-        mutations: {
-          'tasks.task.close': { ...at(10), input: { form: 'fields', shape: 'Close', ...input } },
-        },
-      },
-      { origin: ORIGIN, ir },
-    ).definitions[0]?.input?.fields.map((field) => field.read)
-  expect(reading({ read: ['task'] })).toEqual([true, false])
-  expect(reading({ read: ['task'], escapes: true })).toEqual([true, undefined])
-  expect(reading({})).toEqual([false, false])
 })
 
 test('a code a later format adds is left out, a field of an unknown kind reads as unknown, a gap still as a place lost', () => {
@@ -259,11 +236,11 @@ test('a code a later format adds is left out, a field of an unknown kind reads a
     { kind: 'node', classes: ['Task'], terms: [{ term: 'node' }], ...at(13) },
   ])
   expect(close?.input?.fields).toEqual([
-    { name: 'task', optional: true, kind: 'unknown', ...at(5), read: false, uses: [] },
+    { name: 'task', optional: true, kind: 'unknown', uses: [] },
   ])
   expect(other).not.toHaveProperty('input')
   expect(overlay.integrations).toEqual([
-    { key: 'mail', operations: [{ name: 'send', replay: ['safe'], line: 3 }] },
+    { key: 'mail', operations: [{ name: 'send', replay: ['safe'] }] },
   ])
 })
 

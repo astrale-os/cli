@@ -12,12 +12,12 @@ export function describe(s?: JsonSchema): TypeDescriptor {
     ? (t.find((x) => x !== 'null') as string | undefined)
     : (t as string | undefined)
   if (s.enum) return { kind: 'enum', values: s.enum, optional }
-  if (isNodePathSchema(s)) return { kind: 'ref', target: 'node', optional }
-  if (base === 'array') return { kind: 'array', items: describe(s.items), optional }
+  if (isNodePathSchema(s)) return { kind: 'ref', optional }
+  if (base === 'array') return { kind: 'array', optional }
   if (base === 'object') {
     const fields: Record<string, TypeDescriptor> = {}
     for (const [k, v] of Object.entries(s.properties ?? {})) fields[k] = describe(v as JsonSchema)
-    return { kind: 'object', fields, required: s.required ?? [], optional }
+    return { kind: 'object', fields, optional }
   }
   if (
     base === 'string' ||

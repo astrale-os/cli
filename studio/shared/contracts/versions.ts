@@ -100,9 +100,6 @@ export interface RegistryDomain {
   origin: string
   name?: string
   description?: string
-  discoveryUrl?: string
-  createdAt?: string
-  updatedAt?: string
 }
 
 /**
@@ -113,7 +110,6 @@ export interface RegistryDomain {
  */
 export interface RegistryDomains {
   domains: RegistryDomain[]
-  source: 'admin-graph-query'
   /** The Admin target the Query ran on, by its CLI name. */
   admin: string
   /** False when the page bound stopped the read: `domains` is then a prefix of the listing. */
@@ -125,8 +121,6 @@ export interface RegistryDomains {
 /** An Environment `astrale.config.ts` declares, read statically, never executed. */
 export interface DeclaredEnvironment {
   name: string
-  /** The deployment adapter factory and the module it is imported from, when visible. */
-  adapter?: { module: string; export: string }
   /**
    * What it sets of the environment the Domain's Runtime declares, by name; absent when the
    * Runtime declares none, or what it declares is not known.
@@ -184,8 +178,6 @@ export interface DomainLocal {
   origin: string | null
   /** The icon the Schema declares, as SVG markup (`domainIconOf`); none when it declares none. */
   icon?: string
-  /** `package.json` `name`. */
-  packageName: string | null
   /** `package.json` `version`: the version Publish gives the release. */
   declared: string | null
   /** The Schema revision of the current sources, as the Domain's installed SDK admits them. */
@@ -208,21 +200,18 @@ export interface DomainLocal {
 
 /** How the local Domain relates to its Publications. */
 export type PublicationRelation =
-  /**
-   * No Publication is readable. `registered` is false when the caller can read no Domain of the
-   * origin at all: absent, or not readable by this caller.
-   */
-  | { kind: 'never-published'; registered: boolean }
+  /** No Publication is readable. */
+  | { kind: 'never-published' }
   /** The latest Publication carries the local Schema revision. */
-  | { kind: 'same-revision'; latest: string }
+  | { kind: 'same-revision' }
   /** The declared version is above the latest Publication, whose revision differs. */
-  | { kind: 'ahead'; latest: string }
+  | { kind: 'ahead' }
   /** The declared version is already published, under another Schema revision. */
-  | { kind: 'version-taken'; latest: string }
+  | { kind: 'version-taken' }
   /** The declared version is below the latest Publication, whose revision differs. */
   | { kind: 'behind'; latest: string }
   /** Not determined: the local revision or version is unknown, or the index could not be read. */
-  | { kind: 'undetermined'; reason: string }
+  | { kind: 'undetermined' }
 
 /** Where a workspace Domain stands against the registry. */
 export interface DomainStanding {
@@ -231,8 +220,6 @@ export interface DomainStanding {
   /** The highest-precedence Publication, yanked ones included, when the index lists one. */
   latest?: PublicationSummary
   relation: PublicationRelation
-  /** The published versions whose Schema revision is the local one. */
-  carriedBy: string[]
 }
 
 // ─── The Project read ────────────────────────────────────────────────────────
@@ -266,19 +253,6 @@ export interface ProjectRead {
 
 export type Bump = 'patch' | 'minor' | 'major'
 
-/**
- * Why a change requires its level, by the platform's rule (`requiredBump`): an unsatisfied
- * requirement is major, an addition minor, any other change patch. `equivalent-schema` is a new
- * Schema revision of equivalent meaning (facet `schema`); `code-only` is new code under the same
- * Schema revision (facet `build`).
- */
-export type ChangeReason =
-  | 'unsatisfied-requirement'
-  | 'addition'
-  | 'other-change'
-  | 'equivalent-schema'
-  | 'code-only'
-
 /** One change since the baseline Publication, with the level it alone requires. */
 export interface PublicationChange {
   /** The member's Key, or the Domain's origin for a change of the whole build or Schema. */
@@ -287,7 +261,6 @@ export interface PublicationChange {
   facet: string
   state: 'missing' | 'changed' | 'added'
   bump: Bump
-  reason: ChangeReason
   /** What differs, such as `optional → required`, when the platform says. */
   detail?: string
 }
@@ -324,31 +297,14 @@ export interface ChangeReport {
   changes: PublicationChange[]
   /** The local Schema revision, unchanged from before the platform judged to after it. */
   revision: SchemaRevision
-  /** When the platform judged it; a cached judgement keeps its time. */
-  judgedAt: string
-  /** The platform's own progress notes and warnings, such as `nothing to compare`. */
-  notes: string[]
 }
 
 // ─── Dependencies ────────────────────────────────────────────────────────────
-
-/** The workspace Domain of a dependency's origin. */
-export interface LocalCopy {
-  domainId: string
-  revision: SchemaRevision | null
-  /** Whether the local copy is at the built-against revision; null when its revision is unknown. */
-  atBuiltAgainst: boolean | null
-  revisionError?: string
-}
 
 export interface DependencyStanding {
   /** The alias the Schema declares the dependency under. */
   alias: string
   origin: string
-  /** The revision this Domain's Schema is built against. */
-  builtAgainst: SchemaRevision
-  /** The workspace Domain of this origin, when the workspace holds one. */
-  local: LocalCopy | null
   /**
    * Every Publication of the dependency the caller may read; null for a dependency the registry
    * carries none of (`isRegistryOrigin`).
@@ -359,68 +315,20 @@ export interface DependencyStanding {
 }
 
 export interface DomainDependencies {
-  domainId: string
-  origin: string | null
-  revision: SchemaRevision | null
-  /** Why the dependencies are unknown: the Schema could not be admitted. */
-  error?: string
+  /** Empty when the Schema could not be admitted. */
   dependencies: DependencyStanding[]
 }
 
 // ─── Compatibility ───────────────────────────────────────────────────────────
 
-/** A value the comparison observed, or what stands in for one too large to carry. */
-export type ObservedValue = { value: unknown } | { elided: true; bytes: number }
-
-/** One requirement of this Domain that the compared version does not satisfy. */
-export interface UnsatisfiedAssessment {
-  subject: { key: string; kind: string }
-  /** The engine facet the requirement is about (`class.properties`, `method.signature`, …). */
-  facet: string
-  /** The requirement this Domain establishes. */
-  requirement: string
-  state: 'equal' | 'changed' | 'missing' | 'added'
-  /** What this Domain requires: the subject as the built-against revision defines it. */
-  required?: ObservedValue
-  /** What the compared version provides; absent when it lacks the subject. */
-  provided?: ObservedValue
-  /** What differs, leaf by leaf in JSON Pointer order, at most a bounded number of them. */
-  differences: Array<{ path: string; required?: ObservedValue; provided?: ObservedValue }>
-  /** How many differences were not carried. */
-  differencesOmitted: number
-  /** Why this Domain requires the subject: the members that use it, and how. */
-  usages: Array<{ origin: string; key?: string; relation: string }>
-}
-
-/** Which version of a dependency was compared. */
-export type CompatibilityTarget =
-  | { kind: 'publication'; origin: string; version: string; revision: SchemaRevision }
-  | { kind: 'local'; origin: string; domainId: string; revision: SchemaRevision }
-
 /**
  * The DSL's dependency-scoped `compare` of this Domain's Schema against one version of a
- * dependency: whether binding this Domain to it would satisfy every structural requirement.
+ * dependency, judged by the dependent's installed SDK: whether binding this Domain to it, as a new
+ * binding, would satisfy every structural requirement. Capability requirements a Domain declares
+ * outside its Schema (`requirements.capabilities`) are not judged.
  */
 export interface CompatibilityVerdict {
-  dependent: { domainId: string; origin: string; revision: SchemaRevision }
-  target: CompatibilityTarget
-  /** Same origin and revision: the same verdict stands for every version that carries it. */
-  sameRevisionAs: string[]
   compatible: boolean
-  /** The target means exactly what the built-against revision means to this Domain. */
-  equivalent: boolean
-  unsatisfied: UnsatisfiedAssessment[]
-  /** The comparison's evidence fingerprints. */
-  evidence: { structure: string; meaning: string }
-  /**
-   * What the verdict judges. Capability requirements a Domain declares outside its Schema
-   * (`requirements.capabilities`) are not judged, and the binding is judged as a new one, never
-   * as one an installation already holds.
-   */
-  scope: { capabilities: 'not-judged'; held: false }
-  /** The engine that judged: the dependent's installed SDK. The Kernel judges installs itself. */
-  judgedBy: { sdk: string }
-  judgedAt: string
 }
 
 /** One dependency's verdicts across every readable version and the workspace copy. */
@@ -441,14 +349,11 @@ export interface DependencyCompatibility {
     }>
   > | null
   /** The workspace copy's verdict, when the workspace holds one. */
-  local: { domainId: string; verdict: Remote<CompatibilityVerdict> } | null
+  local: { verdict: Remote<CompatibilityVerdict> } | null
 }
 
 export interface CompatibilityMatrix {
-  domainId: string
-  origin: string | null
-  revision: SchemaRevision | null
-  error?: string
+  /** Empty when the Domain cannot be judged. */
   dependencies: DependencyCompatibility[]
 }
 
@@ -499,8 +404,6 @@ export function publicationOf(domainId: string): PublicationAddress | undefined 
  */
 export interface PublishedSchemaBundle extends StudioSchemaBundle {
   publication: {
-    origin: string
-    version: string
     schemaRevision: SchemaRevision
     releaseDigest: string
     /** The verified digest of the bundle the deployment served. */
@@ -552,7 +455,7 @@ export interface PublishReport {
 
 /** One line of the Publish stream (NDJSON), in order; the last one is always a `result`. */
 export type PublishEvent =
-  | { type: 'started'; domainId: string; environment: string; look: string; command: string[] }
+  | { type: 'started' }
   /** One line the platform marked as progress (`›`), warning (`!`) or refusal (`✗`). */
   | { type: 'progress'; tone: 'step' | 'warning' | 'refusal'; line: string }
   | {

@@ -46,7 +46,7 @@ export function getKernelBundle(): Promise<StudioSchemaBundle> {
   const cached = bundles.get(key)
   if (cached) return cached
   const built = introspectionScheduler
-    .schedule('kernel', 'reader', () => buildKernelBundle(source))
+    .schedule('reader', () => buildKernelBundle(source))
     .promise.catch((error: unknown) => {
       bundles.delete(key)
       throw error

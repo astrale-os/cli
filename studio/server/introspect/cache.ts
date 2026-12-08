@@ -423,16 +423,12 @@ export async function getBundle(
   // for fresh sources, so it starts its own — later readers then join THAT one.
   const running = building.get(id)
   if (!rebuild && running) {
-    if (priority === 'reader') {
-      running.work.promote()
-      running.timing.promote()
-    }
+    if (priority === 'reader') running.work.promote()
     return await running.work.promise
   }
 
-  const timing = new IntrospectionTimer(id, priority)
+  const timing = new IntrospectionTimer(id)
   const work = introspectionScheduler.schedule(
-    id,
     priority,
     async (): Promise<StudioSchemaBundle> => {
       try {
@@ -459,7 +455,7 @@ export async function getBundle(
         timing.finish('built')
         return bundle
       } catch (error) {
-        timing.fail(error)
+        timing.fail()
         throw error
       }
     },
@@ -492,16 +488,7 @@ export async function rebuildAndAnnounce(
 }
 
 export function introspectionStatus(): IntrospectionStatus {
-  const queue = introspectionScheduler.snapshot()
-  return {
-    concurrency: queue.concurrency,
-    active: [...queue.active],
-    queued: {
-      reader: [...queue.queued.reader],
-      background: [...queue.queued.background],
-    },
-    domains: introspectionTimings(),
-  }
+  return { domains: introspectionTimings() }
 }
 
 export async function getAnatomy(id: string): Promise<DomainAnatomy | null> {

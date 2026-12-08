@@ -65,8 +65,6 @@ test('the picker names the model the chat will actually run, never a placeholder
     ok: true,
     model: 'gpt-5.6-luna',
     models: [{ id: 'gpt-5.6-luna', label: 'GPT-5.6-Luna' }],
-    probedAt: 0,
-    source: 'acp',
   }
   expect(render({ loadout })).toContain('GPT-5.6-Luna')
   // before any probe, or for an agent this machine lacks, nothing rather than "default"

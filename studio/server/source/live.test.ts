@@ -110,7 +110,7 @@ test('an installed Domain reads as the Schema the instance serves, never the cod
     ir: { domain: ORIGIN },
     error: null,
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
-    installed: { instance: 'demo', origin: ORIGIN, revision: INSTALLED },
+    installed: { instance: 'demo', revision: INSTALLED },
     behaviorData: 'none',
   })
   expect(recorded.island).toHaveLength(1)
@@ -139,7 +139,7 @@ test('a Domain the instance does not list is asked for by origin: only its answe
       reason: 'not-installed',
       message: `${ORIGIN} is not installed on demo.`,
     },
-    installed: { instance: 'demo', origin: ORIGIN },
+    installed: { instance: 'demo' },
     behaviorData: 'none',
   })
   expect(notFound.asked.schema).toEqual([ORIGIN])
@@ -147,7 +147,7 @@ test('a Domain the instance does not list is asked for by origin: only its answe
   const unlisted = setup({ installed: { ok: true, value: [] } })
   expect(await unlisted.source.bundle(unlisted.target)).toMatchObject({
     schemaMode: 'canonical-admitted',
-    installed: { instance: 'demo', origin: ORIGIN, revision: INSTALLED },
+    installed: { instance: 'demo', revision: INSTALLED },
   })
 })
 
@@ -178,7 +178,7 @@ test('the Kernel is read from the instance, though it is not listed as installed
   const kernel = await source.bundle({ kind: 'kernel' })
   expect(kernel).toMatchObject({
     schemaMode: 'canonical-admitted',
-    installed: { origin: KERNEL_ORIGIN },
+    installed: { instance: 'demo' },
   })
   expect(kernel).not.toHaveProperty('release')
   expect(asked).toEqual({ installed: 0, schema: [KERNEL_ORIGIN] })

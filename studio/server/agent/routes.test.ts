@@ -130,7 +130,7 @@ test('a session id is refused on a chat of another agent, and so is an invalid g
   expect(await wrong?.json()).toEqual({ error: 'this chat runs codex, not claude' })
   expect(
     await answer('/agent/session', { chatId: chat.id, harness: 'codex', sessionId: 'thread' }),
-  ).toMatchObject({ sessionId: 'thread', harness: 'codex' })
+  ).toMatchObject({ sessionId: 'thread' })
   // a blank id clears the conversation rather than storing an empty one
   expect(
     await answer('/agent/session', { chatId: chat.id, harness: 'codex', sessionId: '  ' }),
@@ -192,8 +192,8 @@ test('closing an Ask stream aborts the harness and nothing is enqueued after', a
 test('the model catalog offers every harness, ticks Studio’s default, and falls back', async () => {
   testDomain()
   process.env.DOMAIN_STUDIO_HARNESS = 'mock'
-  replace('claude', 'health', async () => ({ ok: true, bin: 'claude', version: '1.0' }))
-  replace('codex', 'health', async () => ({ ok: false, bin: 'codex', detail: 'not on PATH' }))
+  replace('claude', 'health', async () => ({ ok: true, version: '1.0' }))
+  replace('codex', 'health', async () => ({ ok: false, detail: 'not on PATH' }))
   let models = [
     { id: 'fable', label: 'Fable' },
     { id: 'opus[1m]', label: 'Opus (1M context)' },
@@ -202,8 +202,6 @@ test('the model catalog offers every harness, ticks Studio’s default, and fall
     ok: true,
     nativeModel: 'fable',
     models,
-    probedAt: Date.now(),
-    source: 'acp',
   }))
   interface Entry {
     harness: string

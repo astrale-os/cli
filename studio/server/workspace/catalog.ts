@@ -21,7 +21,6 @@ const KERNEL: DomainCatalogEntry = {
   kind: 'kernel',
   description: 'The typed graph every domain is built on.',
   icon: HEXAGON,
-  required: true,
 }
 
 function humanize(slug: string): string {

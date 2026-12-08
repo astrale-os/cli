@@ -24,7 +24,6 @@ interface CachedToken {
 
 interface HarnessTokenBrokerOptions {
   run?: ChildRunner
-  now?: () => number
 }
 
 export class HarnessTokenError extends Error {
@@ -63,11 +62,9 @@ export class HarnessTokenBroker {
   private readonly mintCache = new Map<string, CachedToken>()
   private readonly inFlightMints = new Map<string, Promise<string>>()
   private readonly run: ChildRunner
-  private readonly now: () => number
 
   constructor(options: HarnessTokenBrokerOptions = {}) {
     this.run = options.run ?? captureProcess
-    this.now = options.now ?? Date.now
   }
 
   /** Acquire the configured gateway bearer for one child-process invocation. */
@@ -86,7 +83,7 @@ export class HarnessTokenBroker {
   private mintToken(audience: string, instance?: string): Promise<string> {
     const key = `${audience}\u0000${instance ?? ''}`
     const cached = this.mintCache.get(key)
-    if (cached && cached.expiresAtMs - this.now() > REFRESH_SKEW_MS)
+    if (cached && cached.expiresAtMs - Date.now() > REFRESH_SKEW_MS)
       return Promise.resolve(cached.token)
 
     const pending = this.inFlightMints.get(key)
@@ -110,7 +107,7 @@ export class HarnessTokenBroker {
     if (
       !claims ||
       !audienceMatches(claims.audience, audience) ||
-      (claims.expiresAtMs !== undefined && claims.expiresAtMs <= this.now())
+      (claims.expiresAtMs !== undefined && claims.expiresAtMs <= Date.now())
     )
       throw new HarnessTokenError(
         'could not mint a delegation token — is the instance reachable and are you signed in? (try `astrale auth login` / `astrale instance use <instance>`)',
@@ -118,7 +115,7 @@ export class HarnessTokenBroker {
       )
     this.mintCache.set(key, {
       token,
-      expiresAtMs: claims.expiresAtMs ?? this.now() + MINT_TTL_MS,
+      expiresAtMs: claims.expiresAtMs ?? Date.now() + MINT_TTL_MS,
     })
     return token
   }

@@ -65,21 +65,16 @@ test('the baseline is the highest stable version up to the declared one, yanked 
   expect(carriersOf(index, null)).toEqual([])
 })
 
-test('the relation to the last Publication names what is known and why the rest is not', () => {
+test('the relation to the last Publication is told by its kind, with the latest version when behind', () => {
   const ok = (publications: ReturnType<typeof publication>[]) =>
     ({ status: 'ok', value: { origin: 'x.test', publications }, readAt: at }) as const
   const published = ok([publication('1.1.0', B), publication('1.0.0', A)])
   expect(relationOf({ declared: '1.2.0', revision: B }, published)).toEqual({
     kind: 'same-revision',
-    latest: '1.1.0',
   })
-  expect(relationOf({ declared: '1.2.0', revision: C }, published)).toEqual({
-    kind: 'ahead',
-    latest: '1.1.0',
-  })
+  expect(relationOf({ declared: '1.2.0', revision: C }, published)).toEqual({ kind: 'ahead' })
   expect(relationOf({ declared: '1.0.0', revision: C }, published)).toEqual({
     kind: 'version-taken',
-    latest: '1.1.0',
   })
   expect(relationOf({ declared: '0.9.0', revision: C }, published)).toEqual({
     kind: 'behind',
@@ -88,18 +83,17 @@ test('the relation to the last Publication names what is known and why the rest 
   expect(relationOf({ declared: '1.2.0', revision: null }, published).kind).toBe('undetermined')
   expect(relationOf({ declared: '1.2.0', revision: C }, ok([]))).toEqual({
     kind: 'never-published',
-    registered: true,
   })
   expect(
     relationOf(
       { declared: '1.2.0', revision: C },
       { status: 'not-found', message: 'Absent.', readAt: at },
     ),
-  ).toEqual({ kind: 'never-published', registered: false })
+  ).toEqual({ kind: 'never-published' })
   expect(
     relationOf(
       { declared: '1.2.0', revision: C },
       { status: 'offline', message: 'Down.', readAt: at },
     ),
-  ).toEqual({ kind: 'undetermined', reason: 'The registry index could not be read: Down.' })
+  ).toEqual({ kind: 'undetermined' })
 })

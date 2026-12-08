@@ -159,7 +159,7 @@ test('instances merge what Admin lists through the CLI with the bookmarks read i
 test('updates are checked in the domain root; stale exit 10 counts, anything malformed hides the badge', async () => {
   const report: StaleReport = {
     stale: true,
-    cli: { stale: true, managed: true, current: '0.7.0', latest: '0.8.0', channel: 'latest' },
+    cli: { stale: true, managed: true },
     skills: { status: 'update-available' },
     sdk: {
       stale: true,

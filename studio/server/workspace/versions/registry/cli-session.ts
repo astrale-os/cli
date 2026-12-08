@@ -50,13 +50,12 @@ const openAdminSession: AdminSessionOpener = (work) =>
 export function createCliSessionRegistry(
   options: {
     open?: AdminSessionOpener
-    now?: () => number
     /** How long each read may take before it answers offline. */
     limits?: { index: number; bundle: number }
   } = {},
 ): RegistryPort {
-  const { open = openAdminSession, now = Date.now, limits = REGISTRY_STEP_LIMITS_MS } = options
-  const readAt = () => new Date(now()).toISOString()
+  const { open = openAdminSession, limits = REGISTRY_STEP_LIMITS_MS } = options
+  const readAt = () => new Date().toISOString()
   // a refusal is the document `astrale domain versions --json` would print for it
   const failureOf = (cause: unknown): RemoteFailure => {
     const { error } = registryErrorDocument(registryFailure(cause, 'read'))
@@ -142,5 +141,5 @@ export function createCliSessionRegistry(
 
 function listing(domains: RegistryDomain[], admin: string, complete: boolean): RegistryDomains {
   const sorted = [...domains].sort((left, right) => left.origin.localeCompare(right.origin))
-  return { domains: sorted, source: 'admin-graph-query', admin, complete }
+  return { domains: sorted, admin, complete }
 }

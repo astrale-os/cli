@@ -7,7 +7,7 @@
  * the Node and Edge shape the Data level reads. Never throws: every failure is data.
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { basename, dirname, extname, resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 
 import type {
   ReadFailure,
@@ -16,7 +16,6 @@ import type {
   StudioDataset,
   StudioDatasetFailure,
   StudioDatasets,
-  StudioDraw,
   StudioSchemaBundle,
 } from '../../shared/contracts/schema'
 import type { DomainHandle } from '../domain/registry'
@@ -190,34 +189,19 @@ export function projectDataset(
 }
 
 /**
- * A referenced module that declares a Draw, not a Dataset: how it is declared says which kind it
- * is. Its id and sizes are read from the source as written; a Draw is never run to be listed.
+ * Whether a referenced module declares a Draw, not a Dataset: how it is declared says which kind
+ * it is. A Draw is never run to be listed.
  */
-export function drawOf(path: string, written: string): StudioDraw | undefined {
-  const { code, text } = scanned(written)
-  const at = /\bdefineDraw\s*\(/u.exec(code)?.index
-  if (at === undefined) return undefined
-  // what the Draw's own call states, not the Releases and Shapes declared around it
-  const open = code.indexOf('(', at)
-  const length = callAt(code, open).length
-  const id = /\bid\s*:\s*['"`]([^'"`]+)['"`]/u.exec(text.slice(open, open + length))?.[1]
-  const sizes = [...code.slice(open, open + length).matchAll(/\bsize\s*:\s*([\d_]+)/gu)]
-    .map((match) => Number(match[1]!.replaceAll('_', '')))
-    .filter((size) => Number.isSafeInteger(size) && size > 0)
-  return {
-    path,
-    id: id ?? basename(path, extname(path)),
-    sizes: [...new Set(sizes)].sort((left, right) => left - right),
-  }
+export function declaresDraw(written: string): boolean {
+  return /\bdefineDraw\s*\(/u.test(codeOf(written))
 }
 
 /**
- * The source as written, position for position: `text` with its comments blanked, `code` with its
- * strings blanked as well. A Draw named in a comment or a string declares nothing.
+ * The source as written, position for position, with its comments and strings blanked: a Draw
+ * named in a comment or a string declares nothing.
  */
-function scanned(source: string): { code: string; text: string } {
+function codeOf(source: string): string {
   let code = ''
-  let text = ''
   const blank = (char: string) => (char === '\n' ? char : ' ')
   let quote: string | undefined
   for (let index = 0; index < source.length; index += 1) {
@@ -228,22 +212,18 @@ function scanned(source: string): { code: string; text: string } {
       index += escaped.length
       if (char === quote) quote = undefined
       code += quote ? [...written].map(blank).join('') : char
-      text += written
       continue
     }
     const end = commentEnd(source, index)
     if (end !== undefined) {
-      const comment = [...source.slice(index, end)].map(blank).join('')
-      code += comment
-      text += comment
+      code += [...source.slice(index, end)].map(blank).join('')
       index = end - 1
       continue
     }
     if (char === '"' || char === "'" || char === '`') quote = char
     code += char
-    text += char
   }
-  return { code, text }
+  return code
 }
 
 /** Where the comment opening at `index` ends, if one opens there; a line comment keeps its newline. */
@@ -261,17 +241,6 @@ function commentEnd(source: string, index: number): number | undefined {
   return undefined
 }
 
-/** The text of the call whose parenthesis opens at `open`, to its closing one. */
-function callAt(source: string, open: number): string {
-  let depth = 0
-  for (let index = open; index < source.length; index += 1) {
-    const char = source[index]
-    if (char === '(') depth += 1
-    else if (char === ')' && --depth === 0) return source.slice(open, index + 1)
-  }
-  return source.slice(open)
-}
-
 function readSource(path: string): string {
   try {
     return readFileSync(path, 'utf8')
@@ -287,7 +256,6 @@ export async function buildDatasets(
   timeoutMs = 60_000,
 ): Promise<StudioDatasets> {
   const datasets: (StudioDataset | StudioDatasetFailure)[] = []
-  const draws: StudioDraw[] = []
   const seen = new Map<string, string>()
   const state = dependencyState(handle.root)
   const dependencies = readableDependencies(handle.root, state)
@@ -301,11 +269,7 @@ export async function buildDatasets(
       })
       continue
     }
-    const draw = drawOf(path, readSource(absolute))
-    if (draw) {
-      draws.push(draw)
-      continue
-    }
+    if (declaresDraw(readSource(absolute))) continue
     if (!dependencies) {
       datasets.push({ status: 'failed', path, error: dependencyFailure(state) })
       continue
@@ -330,10 +294,5 @@ export async function buildDatasets(
     seen.set(extracted.dataset.id, path)
     datasets.push(projectDataset(path, extracted.dataset, bundle))
   }
-  return {
-    domainId: handle.id,
-    datasets,
-    ...(draws.length > 0 ? { draws } : {}),
-    extractedAt: new Date().toISOString(),
-  }
+  return { datasets }
 }

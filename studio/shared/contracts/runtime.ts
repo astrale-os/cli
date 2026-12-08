@@ -24,23 +24,14 @@ export type IntrospectionPhase =
 /** Live and most-recent timings for one Domain's schema preparation. */
 export interface DomainIntrospectionTiming {
   domainId: string
-  priority: IntrospectionPriority
-  status: 'queued' | 'running' | 'complete' | 'failed'
   phase: IntrospectionPhase
-  queuedAt: string
-  startedAt?: string
-  completedAt?: string
   elapsedMs: number
   phasesMs: Partial<Record<IntrospectionPhase, number>>
   result?: 'disk-cache' | 'built' | 'failed'
-  error?: string
 }
 
-/** Process-wide introspection queue and the latest run observed for each Domain. */
+/** The latest introspection run observed for each Domain. */
 export interface IntrospectionStatus {
-  concurrency: number
-  active: string[]
-  queued: { reader: string[]; background: string[] }
   domains: DomainIntrospectionTiming[]
 }
 
@@ -119,10 +110,9 @@ export interface StudioSettings {
 /** The Astrale CLI's `astrale update --check --json` report. */
 export interface StaleReport {
   stale: boolean
-  cli: { stale: boolean; managed: boolean; current?: string; latest?: string; channel?: string }
+  cli: { stale: boolean; managed: boolean }
   skills: {
     status: 'current' | 'update-available' | 'repair-needed' | 'unavailable' | 'skipped'
-    error?: string
   }
   sdk: {
     stale: boolean

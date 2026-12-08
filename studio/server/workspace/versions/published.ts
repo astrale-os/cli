@@ -111,7 +111,6 @@ export function createPublishedViewer(
 
     const projected = await projectSchema(
       context,
-      `publication:${origin}@${version}`,
       project,
       { bundleFile: bundle.value.file },
       origin,
@@ -152,8 +151,6 @@ export function createPublishedViewer(
       extractedAt,
       ...(release ? { release } : {}),
       publication: {
-        origin,
-        version,
         schemaRevision: publication.schemaRevision,
         releaseDigest: publication.releaseDigest,
         bundleDigest: bundle.value.digest,

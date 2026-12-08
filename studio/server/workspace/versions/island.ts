@@ -15,7 +15,6 @@
 import { readFile } from 'node:fs/promises'
 
 import type { SchemaIR } from '../../../shared/contracts/schema'
-import type { ObservedValue, UnsatisfiedAssessment } from '../../../shared/contracts/versions'
 import type { CanonicalDomainSchemaV1, SchemaSdk } from '../../introspect/canonical-schema'
 
 import { extractCanonicalSchemaFromSdk } from '../../introspect/canonical-schema'
@@ -52,9 +51,6 @@ export type IslandRequest =
 
 export interface IslandJudgement {
   compatible: boolean
-  equivalent: boolean
-  unsatisfied: UnsatisfiedAssessment[]
-  evidence: { structure: string; meaning: string }
 }
 
 type IslandAnswer =
@@ -67,11 +63,6 @@ type IslandAnswer =
     }
   | { ok: true; op: 'project'; ir: SchemaIR; root: unknown; closure: unknown[]; revision: string }
   | { ok: false; error: { message: string } }
-
-/** A value larger than this, as JSON, is carried only by its size. */
-export const OBSERVED_VALUE_LIMIT = 2_000
-/** At most this many differences are carried per assessment. */
-export const DIFFERENCES_LIMIT = 50
 
 type AnyRecord = Record<string, any>
 
@@ -170,69 +161,11 @@ async function compareAll(
  * The format of what `judgementOf` answers. Verdicts are kept on disk under it, so a change that
  * judges one `Comparison` differently, or carries it differently, is a new format.
  */
-export const JUDGEMENT_FORMAT = 1
+export const JUDGEMENT_FORMAT = 2
 
-/** The verdict of one `Comparison`: before is what the dependent requires, after what is provided. */
+/** The verdict of one `Comparison`: whether what is provided satisfies what the dependent requires. */
 export function judgementOf(comparison: AnyRecord): IslandJudgement {
-  const entries: AnyRecord[] = Array.isArray(comparison.entries) ? comparison.entries : []
-  const assessments: AnyRecord[] = comparison.structure?.assessments ?? []
-  return {
-    compatible: comparison.structure?.compatible === true,
-    equivalent: comparison.meaning?.equivalent === true,
-    unsatisfied: assessments
-      .filter((assessment) => assessment.satisfied !== true)
-      .map((assessment) => unsatisfiedOf(assessment, entries)),
-    evidence: {
-      structure: String(comparison.evidence?.structure?.fingerprint ?? ''),
-      meaning: String(comparison.evidence?.meaning?.fingerprint ?? ''),
-    },
-  }
-}
-
-function unsatisfiedOf(assessment: AnyRecord, entries: AnyRecord[]): UnsatisfiedAssessment {
-  const observation: AnyRecord = assessment.observation ?? {}
-  const subject = { key: String(assessment.subject?.key), kind: String(assessment.subject?.kind) }
-  const entry = entries.find(
-    (candidate) =>
-      candidate.subject?.key === subject.key && candidate.subject?.kind === subject.kind,
-  )
-  const differences: AnyRecord[] = Array.isArray(observation.differences)
-    ? observation.differences
-    : []
-  return {
-    subject,
-    facet: String(observation.facet),
-    requirement: String(assessment.requirement?.kind),
-    state: observation.state,
-    ...observed('required', observation, 'before'),
-    ...observed('provided', observation, 'after'),
-    differences: differences.slice(0, DIFFERENCES_LIMIT).map((difference) => ({
-      path: String(difference.path),
-      ...observed('required', difference, 'before'),
-      ...observed('provided', difference, 'after'),
-    })),
-    differencesOmitted: Math.max(0, differences.length - DIFFERENCES_LIMIT),
-    usages: (Array.isArray(entry?.usages) ? entry.usages : []).map((usage: AnyRecord) => ({
-      origin: String(usage.source?.origin),
-      ...(typeof usage.key === 'string' ? { key: usage.key } : {}),
-      relation: String(usage.relation),
-    })),
-  }
-}
-
-/** `{ [as]: value }` when `from[field]` is present; a large value is carried by its size only. */
-function observed<K extends 'required' | 'provided'>(
-  as: K,
-  from: AnyRecord,
-  field: 'before' | 'after',
-): Partial<Record<K, ObservedValue>> {
-  if (!(field in from) || from[field] === undefined) return {}
-  const text = JSON.stringify(from[field])
-  const value: ObservedValue =
-    text.length > OBSERVED_VALUE_LIMIT
-      ? { elided: true, bytes: Buffer.byteLength(text) }
-      : { value: from[field] }
-  return { [as]: value } as Partial<Record<K, ObservedValue>>
+  return { compatible: comparison.structure?.compatible === true }
 }
 
 async function project(

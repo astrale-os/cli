@@ -118,7 +118,6 @@ test('a matrix judges every revision once, in one island run, and every carrier 
     recorded.registry.flatMap((asked) => ('bundle' in asked ? [asked.bundle] : [])).sort(),
   ).toEqual([`${SHELL}@0.1.1`, `${SHELL}@0.2.0`])
 
-  expect(matrix).toMatchObject({ domainId: 'admin', origin: 'admin.astrale.ai', revision: ADMIN })
   const [dependency] = matrix.dependencies
   expect(dependency).toMatchObject({ origin: SHELL, builtAgainst: BUILT })
   if (dependency?.publications?.status !== 'ok') throw new Error('publications unread')
@@ -130,32 +129,15 @@ test('a matrix judges every revision once, in one island run, and every carrier 
   ])
   const verdicts = dependency.publications.value.map(({ version, yanked, verdict }) => {
     if (verdict.status !== 'ok') throw new Error(verdict.message)
-    return [
-      version,
-      yanked,
-      verdict.value.compatible,
-      verdict.value.sameRevisionAs,
-      verdict.value.unsatisfied.length,
-    ]
+    return [version, yanked, verdict.value]
   })
+  // the island's other fields are not kept
   expect(verdicts).toEqual([
-    ['0.2.0', false, false, [], 1],
-    ['0.1.1', false, true, ['0.1.0'], 0],
-    ['0.1.0', true, true, ['0.1.1'], 0],
+    ['0.2.0', false, { compatible: false }],
+    ['0.1.1', false, { compatible: true }],
+    ['0.1.0', true, { compatible: true }],
   ])
-  expect(dependency.local).toMatchObject({
-    domainId: 'shell',
-    verdict: {
-      status: 'ok',
-      value: {
-        target: { kind: 'local', origin: SHELL, domainId: 'shell', revision: EDITED },
-        dependent: { domainId: 'admin', origin: 'admin.astrale.ai', revision: ADMIN },
-        compatible: true,
-        scope: { capabilities: 'not-judged', held: false },
-        judgedBy: { sdk: '0.6.0-beta.62' },
-      },
-    },
-  })
+  expect(dependency.local).toMatchObject({ verdict: { status: 'ok', value: { compatible: true } } })
 })
 
 test('nothing is judged against the Kernel: no index is read and no island runs for it', async () => {
@@ -254,6 +236,23 @@ test('an island that fails answers every waiting verdict, and nothing of it is k
   expect(recorded.island).toHaveLength(2)
 })
 
+test('a verdict the island answers without whether it is compatible is not read', async () => {
+  const { admin, judge } = setup({
+    island: (request) => {
+      const answer = island(request)
+      return {
+        ...answer,
+        results: answer.results.map((result) => ({ ...result, compatible: 'yes' })),
+      }
+    },
+  })
+  const matrix = await judge.matrix(admin)
+  expect(matrix.dependencies[0]?.local?.verdict).toMatchObject({
+    status: 'failed',
+    message: 'The compatibility island answered a verdict this Studio cannot read.',
+  })
+})
+
 test('a Domain without an admitted Schema is not judged', async () => {
   const admin = project({ id: 'admin' })
   const { context, recorded } = fakeContext({
@@ -266,10 +265,6 @@ test('a Domain without an admitted Schema is not judged', async () => {
     },
   })
   const judge = createCompatibilityJudge(context, createRegistryReader(context.registry, context))
-  expect(await judge.matrix(admin)).toMatchObject({
-    revision: null,
-    dependencies: [],
-    error: expect.any(String),
-  })
+  expect(await judge.matrix(admin)).toEqual({ dependencies: [] })
   expect([...recorded.registry, ...recorded.island]).toEqual([])
 })

@@ -2,15 +2,6 @@
 
 import type { IntrospectionPriority } from '../../shared/contracts/runtime'
 
-interface SchedulerSnapshot {
-  readonly concurrency: number
-  readonly active: readonly string[]
-  readonly queued: {
-    readonly reader: readonly string[]
-    readonly background: readonly string[]
-  }
-}
-
 export interface ScheduledWork<T> {
   readonly promise: Promise<T>
   /** Move work that has not started yet ahead of background indexing. */
@@ -18,7 +9,6 @@ export interface ScheduledWork<T> {
 }
 
 interface Job<T = unknown> {
-  readonly label: string
   readonly run: () => Promise<T> | T
   readonly resolve: (value: T | PromiseLike<T>) => void
   readonly reject: (reason?: unknown) => void
@@ -43,7 +33,6 @@ export class IntrospectionScheduler {
   }
 
   schedule<T>(
-    label: string,
     priority: IntrospectionPriority,
     run: () => Promise<T> | T,
     onStart?: (waitMs: number) => void,
@@ -55,7 +44,6 @@ export class IntrospectionScheduler {
       reject = rej
     })
     const job: Job<T> = {
-      label,
       priority,
       run,
       resolve,
@@ -77,17 +65,6 @@ export class IntrospectionScheduler {
         job.priority = 'reader'
         this.readers.push(job as Job)
         this.requestDrain()
-      },
-    }
-  }
-
-  snapshot(): SchedulerSnapshot {
-    return {
-      concurrency: this.concurrency,
-      active: [...this.active].map(({ label }) => label),
-      queued: {
-        reader: this.readers.map(({ label }) => label),
-        background: this.background.map(({ label }) => label),
       },
     }
   }

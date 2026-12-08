@@ -18,12 +18,10 @@ function harness(ok: boolean, message: string, noAgent = false): HarnessStatus {
   const capabilities = {
     effortLevels: [],
     accessLevels: [],
-    ask: true,
-    loadout: true,
     gateway: 'anthropic',
   } as const
-  const claude = { id: 'claude', label: 'Claude Code', bin: 'claude', ok, message, capabilities }
-  const codex = { ...claude, id: 'codex', label: 'Codex', bin: 'codex', ok: !noAgent }
+  const claude = { id: 'claude', label: 'Claude Code', ok, message, capabilities }
+  const codex = { ...claude, id: 'codex', label: 'Codex', ok: !noAgent }
   return { ...claude, harnesses: [claude, codex], locked: false, source: 'default' }
 }
 
@@ -36,11 +34,9 @@ function render(
   client.setQueryData<ChatList>(qk.chats, { chats: [chat], activeId: CHAT })
   if (available !== undefined)
     client.setQueryData<AgentRunSnapshot>(qk.agent(CHAT), {
-      chatId: CHAT,
       harness: 'claude',
       available,
       run: null,
-      conversation: { active: false, turns: 0 },
     })
   client.setQueryData(qk.harness, status)
   return renderToStaticMarkup(

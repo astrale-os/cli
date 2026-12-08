@@ -95,6 +95,7 @@ test("a report relays the platform's judgement, gives each level its reason and 
   const { handle, recorded, judge } = setup({})
   const answer = await judge.report(handle)
   if (answer.status !== 'ok') throw new Error(answer.message)
+  expect(answer.readAt).toBe('2026-11-26T12:00:00.000Z')
   const report = answer.value
   expect(recorded.run.map(({ command, options }) => [command, options.cwd])).toEqual([
     [[join(handle.root, 'node_modules', '.bin', 'astrale-domain'), 'diff', '--json'], handle.root],
@@ -106,14 +107,7 @@ test("a report relays the platform's judgement, gives each level its reason and 
     level: 'minor',
     accepted: true,
     revision: LOCAL,
-    notes: ['icon is 30 KiB'],
   })
-  expect(report.changes.map((change) => change.reason)).toEqual([
-    'addition',
-    'unsatisfied-requirement',
-    'equivalent-schema',
-    'code-only',
-  ])
   expect(report.changes[3]?.detail).toBe('code only')
   expect(judge.look(report.look)).toMatchObject({
     domainId: 'issues',
@@ -140,9 +134,12 @@ test('a judgement is kept on this machine by its inputs: asking again, in any St
   expect(judge.look(again.value.look)).toBeUndefined()
 
   const another = setup({ store, run: () => answered('') })
+  another.advance(60_000)
   const kept = await another.judge.report(another.handle)
   expect(another.recorded.run).toEqual([])
   if (kept.status !== 'ok') throw new Error(kept.message)
+  // read as of when it was judged, not when it was found again
+  expect(kept.readAt).toBe(first.readAt)
   expect(another.judge.look(kept.value.look)).toMatchObject({ domainId: 'issues', revision: LOCAL })
   expect({ ...kept.value, look: '' }).toEqual({ ...first.value, look: '' })
 })

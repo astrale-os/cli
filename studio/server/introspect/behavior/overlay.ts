@@ -409,9 +409,8 @@ function definitionPrecondition(
 }
 
 /**
- * A definition's input on Studio's terms: the fields of the shape it names, each with whether
- * `build` reads it and what it compares it with. A field `build` does not list is unread, unless
- * the input escapes the reading: then the reading cannot tell.
+ * A definition's input on Studio's terms: the fields of the shape it names, each with what `build`
+ * compares it with.
  */
 function definitionInput(
   input: NonNullable<DefinitionBehavior['input']>,
@@ -420,25 +419,17 @@ function definitionInput(
   const form = input.form
   if (!known(FORMS, form)) return undefined
   const fields = (input.shape !== undefined && behaviorData.inputs?.[input.shape]?.fields) || []
-  const gaps = sourceGaps(input.gaps)
   return {
     form,
     fields: fields.map((field) =>
-      inputField(field, {
-        read: input.read?.includes(field.name) ? true : input.escapes ? undefined : false,
-        uses: input.uses?.[field.name] ?? [],
-        classOf,
-        quotes,
-      }),
+      inputField(field, { uses: input.uses?.[field.name] ?? [], classOf, quotes }),
     ),
-    ...(gaps.length > 0 ? { gaps } : {}),
   }
 }
 
 function inputField(
   field: InputField,
   args: {
-    read: boolean | undefined
     uses: readonly InputUse[]
     classOf: (key: string) => string
     quotes: Quotes | undefined
@@ -453,9 +444,6 @@ function inputField(
     kind: known(INPUT_KINDS, kind) ? kind : 'unknown',
     ...(field.literals ? { literals: [...field.literals] } : {}),
     ...(declared.doc ? { doc: declared.doc } : {}),
-    file: field.file,
-    line: field.line,
-    ...(args.read !== undefined ? { read: args.read } : {}),
     uses: args.uses.flatMap((use) => {
       const mapped = inputUse(use, args.classOf)
       return mapped ? [mapped] : []
@@ -470,10 +458,6 @@ function inputUse(use: InputUse, classOf: (key: string) => string): DefinitionIn
     kind,
     class: classOf(use.class),
     ...(use.property !== undefined ? { property: use.property } : {}),
-    verb: use.verb,
-    ...(use.path ? { path: [...use.path] } : {}),
-    file: use.file,
-    line: use.line,
   }
 }
 
@@ -497,7 +481,6 @@ function integrationLink(
           operations: Object.entries(integration.operations).map(([name, operation]) => ({
             name,
             replay: (operation.replay ?? []).filter((replay) => known(REPLAYS, replay)),
-            line: operation.line,
           })),
         }
       : {}),

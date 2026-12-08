@@ -79,11 +79,10 @@ interface ProjectedSchema {
 
 /**
  * `source`, decoded by `project`'s SDK as `origin` at `revision` and projected; why not, said in a
- * few words, when it cannot be. `label` names the work to the scheduler.
+ * few words, when it cannot be.
  */
 export async function projectSchema(
   context: VersionsContext,
-  label: string,
   project: DecodingProject,
   source: ProjectSource,
   origin: string,
@@ -91,7 +90,7 @@ export async function projectSchema(
 ): Promise<ProjectedSchema | { failed: string }> {
   let answer: unknown
   try {
-    answer = await introspectionScheduler.schedule(label, 'reader', () =>
+    answer = await introspectionScheduler.schedule('reader', () =>
       context.island(
         { op: 'project', projectRoot: project.root, source, origin, revision },
         ISLAND_TIMEOUT_MS,

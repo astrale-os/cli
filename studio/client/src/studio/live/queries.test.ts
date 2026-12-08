@@ -36,7 +36,6 @@ const installed = (revision: SchemaRevision | undefined, behaviorData: 'none' | 
   bundle({
     installed: {
       instance: 'demo',
-      origin: 'tasks.example',
       ...(revision === undefined ? {} : { revision }),
     },
     behaviorData,

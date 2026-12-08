@@ -141,7 +141,7 @@ export default project({
   })
 })
 
-test('reads the declared Environments and their deployment adapters, never executing them', () => {
+test('reads the names of the declared Environments, never executing them', () => {
   const root = domainDir({
     'astrale.config.ts': `import * as adapters from '@astrale-os/adapter-astrale'
 import { cloudflare as worker } from '@astrale-os/adapter-cloudflare'
@@ -162,17 +162,7 @@ export default defineProject({
   })
   expect(analyzeProjectConfig(root).environments).toEqual({
     declared: true,
-    environments: [
-      {
-        name: 'development',
-        adapter: { module: '@astrale-os/adapter-astrale', export: 'services' },
-      },
-      {
-        name: 'production',
-        adapter: { module: '@astrale-os/adapter-cloudflare', export: 'cloudflare' },
-      },
-      { name: 'pre-release' },
-    ],
+    environments: [{ name: 'development' }, { name: 'production' }, { name: 'pre-release' }],
     complete: false,
   })
   const spread = domainDir({

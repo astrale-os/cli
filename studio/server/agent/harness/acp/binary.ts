@@ -293,14 +293,14 @@ function formatBytes(bytes: number): string {
 export async function installAgentArtifact(
   artifact: PinnedArtifact,
   directory: string,
-  options: { label: string; onProgress?: (text: string) => void; fetchImpl?: typeof fetch },
+  options: { label: string; onProgress?: (text: string) => void },
 ): Promise<void> {
   const progress = options.onProgress ?? (() => {})
   const staging = `${directory}.staging-${process.pid}-${randomUUID()}`
   await mkdir(staging, { recursive: true })
   try {
     const archive = join(staging, 'package.tgz')
-    const response = await (options.fetchImpl ?? fetch)(artifact.tarball)
+    const response = await fetch(artifact.tarball)
     if (!response.ok || !response.body)
       throw new Error(`${artifact.tarball} answered HTTP ${response.status}`)
     const total = Number(response.headers.get('content-length')) || 0

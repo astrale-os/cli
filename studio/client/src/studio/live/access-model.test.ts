@@ -83,8 +83,8 @@ test('a Class’s share: all, some or none of its Nodes, and nothing to say of a
 test('a Node read whole, in part, not at all, or not answered', () => {
   const seen = {
     nodes: {
-      n1: { class: 'desk:class.Ticket', withheld: [] },
-      n2: { class: 'desk:class.Ticket', withheld: ['email', 'phone'] },
+      n1: { withheld: [] },
+      n2: { withheld: ['email', 'phone'] },
     },
     complete: true,
   }

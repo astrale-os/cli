@@ -88,7 +88,6 @@ export abstract class AcpHarness implements AgentHarness {
     if (!cli.installed)
       return {
         ok: true,
-        bin: binary.path,
         cli,
         detail: `${binary.label} ${binary.pinnedVersion} is installed by Studio on first use.`,
       }
@@ -167,7 +166,7 @@ export abstract class AcpHarness implements AgentHarness {
     try {
       await this.ensure(binary, options?.signal)
     } catch (error) {
-      return { ok: false, detail: errorText(error), cwd: root, probedAt: now, source: 'acp' }
+      return { ok: false, detail: errorText(error) }
     }
     const data = await probeAcpLoadout(this.acpOptions(binary), root, options)
     if (!options?.signal?.aborted) this.loadoutCache = { at: now, key, data }

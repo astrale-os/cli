@@ -89,7 +89,6 @@ async function harnessPresence(id: string): Promise<HarnessPresence> {
   return {
     id: harness.id,
     label: harness.label,
-    bin: health.bin ?? harness.id,
     ok: health.ok,
     version: health.version,
     ...(health.cli ? { cli: health.cli } : {}),
@@ -319,8 +318,6 @@ export async function handleAgentRoute(input: AgentRouteContext): Promise<Respon
       return json({
         ok: false,
         detail: `${harness.label} does not expose ACP diagnostics`,
-        probedAt: Date.now(),
-        source: 'acp',
       })
     const configuration = await resolveHarnessConfiguration(harness, {
       ...(override ? { model: override } : {}),
@@ -329,8 +326,6 @@ export async function handleAgentRoute(input: AgentRouteContext): Promise<Respon
       return json({
         ok: false,
         detail: `model gateway auth failed — ${configuration.error}`,
-        probedAt: Date.now(),
-        source: 'acp',
       })
     const { env, model } = configuration.configuration
     return json(

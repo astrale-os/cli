@@ -67,8 +67,6 @@ async function rootKeysOf(): Promise<Map<string, RootKey[]>> {
 }
 
 async function prove(url: string, issuer: string, keys: readonly RootKey[]): Promise<RootAccess> {
-  const [first] = keys
-  if (!first) return { status: 'none' }
   try {
     const published = await checkIssuerReachability(url, issuer)
     const subjects = new Set(
@@ -78,15 +76,10 @@ async function prove(url: string, issuer: string, keys: readonly RootKey[]): Pro
     )
     const held = keys.find((key) => subjects.has(key.subject))
     if (held) return { status: 'proven', identity: held.name }
-    return {
-      status: 'unproven',
-      identity: first.name,
-      reason: 'The instance no longer publishes this root key.',
-    }
+    return { status: 'unproven', reason: 'The instance no longer publishes this root key.' }
   } catch {
     return {
       status: 'unproven',
-      identity: first.name,
       reason: 'The instance did not answer: its root key cannot be checked.',
     }
   }
@@ -112,7 +105,6 @@ export async function rootAccessOf(
       if (deadlineMs === undefined) return [issuer, await proof]
       const late = (): RootAccess => ({
         status: 'unproven',
-        identity: held[0]!.name,
         reason: 'The instance did not answer in time: its root key is not checked yet.',
       })
       return [issuer, await withDeadline(proof, deadlineMs, late)]

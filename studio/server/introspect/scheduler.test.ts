@@ -1,6 +1,7 @@
-import { expect, test } from 'bun:test'
+import { expect, setSystemTime, test } from 'bun:test'
 
 import { IntrospectionScheduler } from './scheduler'
+import { IntrospectionTimer, introspectionTimings } from './timing'
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void
@@ -18,8 +19,10 @@ test('never runs more than two introspections at once', async () => {
   const releases = [deferred(), deferred(), deferred(), deferred()]
   let active = 0
   let peak = 0
+  const started: number[] = []
   const jobs = releases.map((release, index) =>
-    scheduler.schedule(`domain-${index}`, 'background', async () => {
+    scheduler.schedule('background', async () => {
+      started.push(index)
       active++
       peak = Math.max(peak, active)
       await release.promise
@@ -28,11 +31,7 @@ test('never runs more than two introspections at once', async () => {
   )
 
   await turn()
-  expect(scheduler.snapshot()).toMatchObject({
-    concurrency: 2,
-    active: ['domain-0', 'domain-1'],
-    queued: { background: ['domain-2', 'domain-3'] },
-  })
+  expect(started).toEqual([0, 1])
   releases[0]!.resolve()
   releases[1]!.resolve()
   await turn()
@@ -48,14 +47,14 @@ test('a visible Domain overtakes queued background indexing', async () => {
   const scheduler = new IntrospectionScheduler(1)
   const first = deferred()
   const order: string[] = []
-  const running = scheduler.schedule('running', 'background', async () => {
+  const running = scheduler.schedule('background', async () => {
     await first.promise
     order.push('running')
   })
-  const waiting = scheduler.schedule('waiting', 'background', () => {
+  const waiting = scheduler.schedule('background', () => {
     order.push('waiting')
   })
-  const visible = scheduler.schedule('visible', 'background', () => {
+  const visible = scheduler.schedule('background', () => {
     order.push('visible')
   })
 
@@ -65,4 +64,16 @@ test('a visible Domain overtakes queued background indexing', async () => {
   await Promise.all([running.promise, waiting.promise, visible.promise])
 
   expect(order).toEqual(['running', 'visible', 'waiting'])
+})
+
+test('the latest timing of each Domain is listed in the order it was queued', () => {
+  setSystemTime(new Date('2026-12-01T00:00:00.000Z'))
+  const timers = [new IntrospectionTimer('timed-b')]
+  setSystemTime(new Date('2026-12-01T00:00:01.000Z'))
+  timers.push(new IntrospectionTimer('timed-a'))
+  // queued again: its latest run comes last
+  setSystemTime(new Date('2026-12-01T00:00:02.000Z'))
+  timers.push(new IntrospectionTimer('timed-b'))
+  setSystemTime()
+  expect(introspectionTimings().map(({ domainId }) => domainId)).toEqual(['timed-a', 'timed-b'])
 })

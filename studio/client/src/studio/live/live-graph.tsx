@@ -209,8 +209,6 @@ function fieldsOf(definition: DefinitionLink): readonly DefinitionInputField[] {
         optional: true,
         type: 'unknown',
         kind: 'unknown',
-        file: definition.file,
-        line: definition.line,
         uses: [],
       },
     ]

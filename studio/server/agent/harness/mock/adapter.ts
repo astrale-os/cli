@@ -47,13 +47,11 @@ export class MockHarness implements AgentHarness {
   capabilities = {
     effortLevels: ['low', 'medium', 'high'],
     accessLevels: ['workspace', 'full'],
-    ask: true,
-    loadout: false,
     gateway: 'none',
   } as const
 
   async health(): Promise<HarnessHealth> {
-    return { ok: true, bin: this.id }
+    return { ok: true }
   }
 
   async run(input: AgentTurnInput): Promise<AgentTurnResult> {

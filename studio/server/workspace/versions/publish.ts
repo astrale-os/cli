@@ -167,7 +167,7 @@ export function createPublisher(
       }
     }
 
-    send({ type: 'started', domainId: handle.id, environment, look: look.id, command: argv })
+    send({ type: 'started' })
     const refusals: string[] = []
     const reader = new MarkedLineReader(({ tone, line, continues }) => {
       send({ type: 'progress', tone, line })

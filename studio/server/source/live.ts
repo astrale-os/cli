@@ -147,7 +147,7 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
       overlay: EMPTY_OVERLAY,
       error: { kind: 'instance', reason, message },
       extractedAt: new Date(reads.now()).toISOString(),
-      installed: { instance, origin: origin ?? '' },
+      installed: { instance },
       behaviorData: 'none',
     }
   }
@@ -192,14 +192,7 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
     const project = await decodingProject(reads.versions(), origin)
     if (project === null)
       return failed(target, 'unreadable', 'No installed @astrale-os/sdk can decode it.', origin)
-    const projected = await projectSchema(
-      reads.versions(),
-      `live:${instance}:${origin}`,
-      project,
-      { document },
-      origin,
-      revision,
-    )
+    const projected = await projectSchema(reads.versions(), project, { document }, origin, revision)
     if ('failed' in projected) return failed(target, 'unreadable', projected.failed, origin)
 
     // the Kernel's own callables are bound by no release, and no deployment serves its behavior
@@ -224,7 +217,7 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
       overlay,
       error: null,
       extractedAt: new Date(reads.now()).toISOString(),
-      installed: { instance, origin, revision },
+      installed: { instance, revision },
       behaviorData: behavior.behaviorData ? 'read' : 'none',
       ...(release ? { release } : {}),
     }

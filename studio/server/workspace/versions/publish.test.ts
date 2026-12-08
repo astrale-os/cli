@@ -275,13 +275,7 @@ test('Publish streams the platform marks as they come and ends with its report',
   const events = await eventsOf(started.events)
   const bin = join(fixture.issues.root, 'node_modules', '.bin', 'astrale-domain')
   expect(events).toEqual([
-    {
-      type: 'started',
-      domainId: 'issues',
-      environment: 'production',
-      look,
-      command: [bin, 'publish', 'production', '--json', '--allow-dirty'],
-    },
+    { type: 'started' },
     { type: 'progress', tone: 'step', line: 'building issues.astrale.ai' },
     { type: 'progress', tone: 'warning', line: 'icon is large' },
     { type: 'progress', tone: 'step', line: 'verified' },
@@ -292,7 +286,9 @@ test('Publish streams the platform marks as they come and ends with its report',
       unrelayedLines: 1,
     },
   ])
-  expect(fixture.publishes().map(({ options }) => options.cwd)).toEqual([fixture.issues.root])
+  expect(fixture.publishes().map(({ command, options }) => [command, options.cwd])).toEqual([
+    [[bin, 'publish', 'production', '--json', '--allow-dirty'], fixture.issues.root],
+  ])
   // The look is spent, and what Publish changed is read again.
   expect(fixture.changes.look(look)).toBeUndefined()
   const reads = fixture.recorded.registry.length
@@ -323,7 +319,7 @@ test("a failed Publish ends with the platform's refusal, continuation lines incl
     exitCode: 1,
     unrelayedLines: 0,
   })
-  expect(events[0]?.type === 'started' && events[0].command.includes('--allow-dirty')).toBe(false)
+  expect(fixture.publishes()[0]?.command.includes('--allow-dirty')).toBe(false)
 })
 
 test('one Publish per Domain at a time, never cancelled by a closed stream', async () => {

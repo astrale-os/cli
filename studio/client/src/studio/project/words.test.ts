@@ -142,7 +142,7 @@ describe('a dependency’s compatibility, counted', () => {
 test('a session cause is one quiet ask, signed out before offline, for every Domain it leaves unjudged', () => {
   const signedOut = failure('signed-out', 'No default identity.', 'NO_IDENTITY')
   const unread = ready(
-    standing(readyValue(issuesFacts().local), { kind: 'undetermined', reason: 'u' }, signedOut),
+    standing(readyValue(issuesFacts().local), { kind: 'undetermined' }, signedOut),
   )
   const asks = asksOf([
     issuesFacts({ changes: ready(failure('offline', 'fetch failed', 'NETWORK')) }),

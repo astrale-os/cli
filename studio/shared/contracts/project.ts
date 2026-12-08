@@ -38,7 +38,7 @@ export interface InstanceInfo {
 export type RootAccess =
   | { status: 'proven'; identity: string }
   /** a local root key the instance could not be checked against, or no longer publishes */
-  | { status: 'unproven'; identity: string; reason: string }
+  | { status: 'unproven'; reason: string }
   | { status: 'none' }
 
 /** Global (NOT per-domain) — the CLI's instances + which is active. Source of truth: `astrale instance list`. */
@@ -92,9 +92,7 @@ export interface InstanceMapDomain {
 }
 
 /** The Domains an instance runs and what each depends on, or why they could not be read. */
-export type InstanceMap =
-  | { ok: true; domains: InstanceMapDomain[] }
-  | { ok: false; domains: []; error: string }
+export type InstanceMap = { ok: true; domains: InstanceMapDomain[] } | { ok: false; domains: [] }
 
 export type ThreadRole = 'user' | 'author'
 export type ThreadEntryType = 'text' | 'choice'
@@ -186,8 +184,6 @@ export interface DomainCatalogEntry {
   description: string
   /** raw lucide-style SVG icon (stroke="currentColor") */
   icon: string
-  /** kernel is always present + required */
-  required?: boolean
 }
 
 export interface DomainSummary {

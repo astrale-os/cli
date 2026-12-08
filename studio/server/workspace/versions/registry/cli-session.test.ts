@@ -154,7 +154,6 @@ test("the registry Domains are the caller's own Query of Admin Domain Nodes, pag
   expect(listing).toMatchObject({
     status: 'ok',
     value: {
-      source: 'admin-graph-query',
       admin: 'admin',
       complete: true,
       domains: [

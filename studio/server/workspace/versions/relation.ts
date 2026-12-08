@@ -43,35 +43,21 @@ export function relationOf(
   local: Pick<DomainLocal, 'declared' | 'revision'>,
   index: Remote<RegistryIndex>,
 ): PublicationRelation {
-  if (index.status === 'not-found') return { kind: 'never-published', registered: false }
-  if (index.status !== 'ok') {
-    return {
-      kind: 'undetermined',
-      reason: `The registry index could not be read: ${index.message}`,
-    }
-  }
+  if (index.status === 'not-found') return { kind: 'never-published' }
+  if (index.status !== 'ok') return { kind: 'undetermined' }
   const latest = index.value.publications[0]
-  if (latest === undefined) return { kind: 'never-published', registered: true }
-  if (local.revision === null) {
-    return { kind: 'undetermined', reason: 'The local Schema revision is unknown.' }
-  }
-  if (latest.schemaRevision === local.revision) {
-    return { kind: 'same-revision', latest: latest.version }
-  }
-  if (local.declared === null) {
-    return { kind: 'undetermined', reason: 'package.json declares no version.' }
-  }
+  if (latest === undefined) return { kind: 'never-published' }
+  if (local.revision === null) return { kind: 'undetermined' }
+  if (latest.schemaRevision === local.revision) return { kind: 'same-revision' }
+  if (local.declared === null) return { kind: 'undetermined' }
   if (index.value.publications.some((publication) => publication.version === local.declared)) {
-    return { kind: 'version-taken', latest: latest.version }
+    return { kind: 'version-taken' }
   }
   try {
     return compareVersions(local.declared, latest.version) > 0
-      ? { kind: 'ahead', latest: latest.version }
+      ? { kind: 'ahead' }
       : { kind: 'behind', latest: latest.version }
   } catch {
-    return {
-      kind: 'undetermined',
-      reason: `package.json version ${JSON.stringify(local.declared)} is not a canonical version.`,
-    }
+    return { kind: 'undetermined' }
   }
 }

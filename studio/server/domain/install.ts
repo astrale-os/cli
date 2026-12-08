@@ -20,7 +20,7 @@ import type {
   InstallRun,
 } from '../../shared/contracts/dependencies'
 
-import { captureProcess, type ChildRunner } from '../process'
+import { captureProcess } from '../process'
 
 /** How long one install may take; past it, its process group ends. */
 export const INSTALL_TIMEOUT_MS = 10 * 60_000
@@ -64,7 +64,6 @@ export async function runInstall(
   options: {
     onLine?: (line: string) => void
     timeoutMs?: number
-    runner?: ChildRunner
     signal?: AbortSignal
   } = {},
 ): Promise<InstallFailure | null> {
@@ -80,7 +79,7 @@ export async function runInstall(
   const [program, ...rest] = command.argv
   const { argv, env } =
     program === 'pnpm' ? pnpmCommand(rest) : { argv: [...command.argv], env: {} }
-  const ran = await (options.runner ?? captureProcess)(argv, {
+  const ran = await captureProcess(argv, {
     cwd: command.cwd,
     timeoutMs,
     env: {

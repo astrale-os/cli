@@ -40,7 +40,6 @@ function cli(active: string, opened: unknown[] = []): Partial<ViewSessionDepende
 test('launches the canonical ViewPath on the instance the preparation pinned', async () => {
   const runtime = await getViewRuntime('/workspace', origin, view, cli('staging'))
   expect(runtime).toEqual({
-    slug: 'issues',
     preparationId: expect.stringMatching(/^[0-9a-f]{24}$/),
     instance: 'staging',
   })
@@ -53,7 +52,6 @@ test('launches the canonical ViewPath on the instance the preparation pinned', a
     status: 'ready',
     sessionId: 'v-a1b2',
     pageUrl: 'http://127.0.0.1:4419/s/nonce/',
-    viewUrl: 'https://issues.example/ui/issues',
   })
   expect(opened).toEqual([
     {
@@ -110,12 +108,13 @@ test('refuses a launch the preparation does not cover', async () => {
     }),
   ).toEqual({ status: 'unavailable', reason: 'Permission denied.' })
   // nor is a session the CLI returned without its page or its route
-  expect(
-    await launchViewSession('/workspace', origin, view, { preparationId }, 2000, {
-      ...cli('staging'),
-      open: async () => ({ id: 'v-a1b2' }) as never,
-    }),
-  ).toEqual({ status: 'unavailable', reason: '`astrale view` returned an invalid session.' })
+  for (const session of [{ id: 'v-a1b2' }, { id: 'v-a1b2', pageUrl: 'http://127.0.0.1:4419/s/' }])
+    expect(
+      await launchViewSession('/workspace', origin, view, { preparationId }, 2000, {
+        ...cli('staging'),
+        open: async () => session as never,
+      }),
+    ).toEqual({ status: 'unavailable', reason: '`astrale view` returned an invalid session.' })
 
   // ten minutes on, the preparation is gone rather than reused for a stale instance
   setSystemTime(new Date(Date.now() + 10 * 60_000))

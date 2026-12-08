@@ -392,7 +392,6 @@ describe('ACP harness adapter', () => {
     try {
       const health = await new AcpCodexHarness(undefined, fakeAcpAgent(root, log)).health()
       expect(health).toMatchObject({ ok: true, cli: { source: 'managed', installed: false } })
-      expect(health.bin?.startsWith(join(root, 'cache', 'agents', 'codex'))).toBe(true)
       expect(existsSync(log)).toBe(false)
       expect(existsSync(join(root, 'cache'))).toBe(false)
     } finally {
@@ -412,7 +411,6 @@ describe('ACP harness adapter', () => {
 
     expect(await harness.health()).toMatchObject({
       ok: true,
-      bin: '/opt/codex-test',
       version: '0.test',
     })
     const loadout = await harness.loadout(root, {
@@ -436,7 +434,6 @@ describe('ACP harness adapter', () => {
       // the reasoning ladder comes back with the model, so the composer can offer
       // exactly the rungs this agent named — and say which one it is on
       effort: 'medium',
-      nativeEffort: 'medium',
       efforts: ['low', 'medium', 'high', 'xhigh', 'max'].map((id) => ({ id, label: id })),
     })
     // a disposable session: never prompted, and deleted once read
