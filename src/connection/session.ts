@@ -43,6 +43,7 @@ import { credentialRefused } from './reasons'
 import { resendingClients } from './resend'
 import { resolveAdminConnectionTarget, resolveConnectionTarget } from './target'
 import { DEFAULT_TIMEOUT_MS, DEFAULT_WAIT_MS } from './timeouts'
+import { decodingKernelAnswers } from './unreadable'
 
 const MAXIMUM_ROUTE_AGE_MS = 5 * 60_000
 
@@ -424,7 +425,9 @@ function openConnection(
       principal = selected
     },
   )
-  const session = new ClientSession(createClientSessionOptions(target, fetch, auth, timeoutMs))
+  const session = decodingKernelAnswers(
+    new ClientSession(createClientSessionOptions(target, fetch, auth, timeoutMs)),
+  )
   const graph = createGraph((call, request) => session.call(call, request))
   return {
     context: Object.freeze({

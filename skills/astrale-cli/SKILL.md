@@ -689,6 +689,7 @@ astrale call "@${SERVICE_NODE_ID}::services.astrale.ai:class.CloudflareService.m
 astrale logs -i staging --limit 50
 astrale logs --topic function.invoke
 astrale logs --topic-prefix function. --follow
+astrale logs -i staging --invocation <id>
 ```
 
 - Filters match exact values; `--topic-prefix` matches prefixes. Function invocation records use
@@ -715,6 +716,12 @@ astrale logs --topic-prefix function. --follow
   where the Kernel recorded it.
 - `--follow` keeps one Client session and advances only with returned cursors; with `--json`, NDJSON
   of one complete admitted record per line; `--format yaml` with `--follow` is refused.
+- `--invocation <id>` reads every record of one root Invocation (the call a client made, with the
+  calls nested in it) on the selected Instance, and prints each failure: code, message, where it was
+  raised, then its causes indented. `--json`: `{ invocation, records }`. It takes no filter,
+  `--limit`, `--cursor` or `--follow`. `INVOCATION_NOT_FOUND`: nothing recorded on this Instance,
+  evicted by retention, or a nested call's id. `JOURNAL_ACCESS_DENIED`: no `journal.reader` Role.
+  `JOURNAL_INVOCATION_UNSUPPORTED`: the Kernel cannot select by Invocation.
 - Structured output keeps the admitted `correlation` object (invocation root and parent ids) and
   adds `correlationId`, a projection of `invocationId`.
 
@@ -801,6 +808,9 @@ astrale whoami
   exits 1; `--json` keeps `code: 4001` and `reason: { code: "INSTANCE_UNCERTIFIED", details: {} }`.
   Rerunning is refused the same way until an operator (root) validates the Instance, for example by
   installing its active release, which revalidates it and lifts the mark.
+- `CLI_OUTDATED`: the CLI cannot decode data a newer SDK or Kernel produced, such as an installed
+  Bundle with a field it does not know; `details.refusals` name each pointer. Run `astrale update`
+  and retry; the CLI never reads past an unknown field.
 
 ## Storage
 

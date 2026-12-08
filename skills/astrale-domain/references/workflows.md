@@ -256,8 +256,8 @@ runs keep the old values. A Step declaring `maxAttempts` or `maxDurationMs` repl
 - Spent nothing, waited out for as long as the outage lasts (each wait = max(prescribed delay,
   backoff)): an unavailable Kernel, a refusal prescribing a delay (capacity, draining, maintenance),
   a Query or keyed call that gets no answer. Only `maxDurationMs` or a cancel bounds that wait:
-  declare `maxDurationMs` when the business has a deadline. An attempt that ran an unkeyed `invoke`
-  spends an attempt even on an outage.
+  declare `maxDurationMs` when the business has a deadline. An attempt that ran an unkeyed
+  `step.call`, `call` or `invoke` spends an attempt even on an outage.
 - Fails the Step at once: a request the Kernel never accepts (malformed, invalid, method not allowed
   or unsupported, a stale expectation or callable fingerprint).
 - A Step that spends its budget or fails at once throws into the Workflow; catch with

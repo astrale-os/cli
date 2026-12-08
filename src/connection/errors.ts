@@ -38,6 +38,7 @@ import {
   schemaUpgradeDetails,
   schemaUpgradeHint,
 } from './reasons'
+import { unreadableData } from './unreadable'
 
 /**
  * Report a failure no command rendered, then exit 1: the binary's one report of whatever reached it.
@@ -156,9 +157,9 @@ type FailureDiagnostic =
     }
 
 export function classifyFailure(error: unknown): FailureDiagnostic {
-  if (error instanceof AstraleError) {
-    return simple(error.code, error.message, error.hint, error.details)
-  }
+  // Received data this CLI's decoder refused, wherever it was decoded: typed, never internal.
+  const typed = error instanceof AstraleError ? error : unreadableData(error)
+  if (typed !== undefined) return simple(typed.code, typed.message, typed.hint, typed.details)
   if (error instanceof TransportError) {
     return {
       kind: 'transport',

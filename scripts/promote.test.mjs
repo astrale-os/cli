@@ -28,6 +28,7 @@ function fixture(
     existing = false,
     retired = false,
     mutable = false,
+    runConclusion = 'success',
   } = {},
 ) {
   t.mock.method(console, 'log', () => {})
@@ -95,15 +96,18 @@ function fixture(
         return json({ object: { type: 'commit', sha: commit } })
       if (path.includes('/actions/runs?'))
         return json({
-          workflow_runs: [
-            {
-              id: 1,
-              path: '.github/workflows/release.yml',
-              head_sha: commit,
-              conclusion: 'success',
-              html_url: 'https://github.com/astrale-os/cli/actions/runs/1',
-            },
-          ],
+          // GitHub's status-filtered run search can omit a completed, successful run.
+          workflow_runs: /[?&]status=/u.test(path)
+            ? []
+            : [
+                {
+                  id: 1,
+                  path: '.github/workflows/release.yml',
+                  head_sha: commit,
+                  conclusion: runConclusion,
+                  html_url: 'https://github.com/astrale-os/cli/actions/runs/1',
+                },
+              ],
         })
       if (path.includes('/actions/runs/1/jobs?'))
         return json({
@@ -171,6 +175,7 @@ for (const [name, options, error] of [
   ['retired two-binary release', { retired: true }, /schemaVersion is invalid/],
   ['corrupt archive', { corrupt: true }, /differs from immutable/],
   ['skipped qualification', { qualified: false }, /No successful/],
+  ['failed release run', { runConclusion: 'failure' }, /No successful/],
   ['mutable release', { mutable: true }, /must be immutable/],
   ['GitHub API failure', { apiFailure: true }, /403/],
 ]) {

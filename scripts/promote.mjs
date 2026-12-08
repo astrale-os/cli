@@ -36,7 +36,8 @@ export async function promote(release, { apply = false, gh = runGh } = {}) {
   // Installers refuse a release whose assets can still change.
   if (metadata.immutable !== true) throw new Error('Release must be immutable')
   const commit = resolveReleaseTagCommit({ tag: release, repository, gh })
-  const runs = json(`${api}/actions/runs?head_sha=${commit}&status=success&per_page=100`)
+  // Filtered here, never by the run search: its status filter can omit a successful run.
+  const runs = json(`${api}/actions/runs?head_sha=${commit}&per_page=100`)
   const qualification = runs.workflow_runs.find((entry) => {
     if (
       entry.head_sha !== commit ||
