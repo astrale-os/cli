@@ -100,4 +100,15 @@ export class IntrospectionScheduler {
   }
 }
 
-export const introspectionScheduler = new IntrospectionScheduler(2)
+/**
+ * How many reads of Domains run at once: two, unless `DOMAIN_STUDIO_CONCURRENCY` names another
+ * positive number (the bench's constrained run sets one, as a machine with few cores would want).
+ */
+export const INTROSPECTION_CONCURRENCY = concurrencyFrom(process.env.DOMAIN_STUDIO_CONCURRENCY)
+
+function concurrencyFrom(value: string | undefined): number {
+  const count = Number(value)
+  return value !== undefined && Number.isInteger(count) && count >= 1 ? count : 2
+}
+
+export const introspectionScheduler = new IntrospectionScheduler(INTROSPECTION_CONCURRENCY)
