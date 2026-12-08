@@ -8,8 +8,6 @@ export class AcpClaudeHarness extends AcpHarness {
   capabilities = {
     effortLevels: ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'],
     accessLevels: ['workspace', 'full'],
-    ask: true,
-    loadout: true,
     gateway: 'anthropic',
   } as const
 

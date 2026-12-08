@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 /** A block of verbatim text: wrapped to the panel, and scrolled past a few screens' worth. */
 function Verbatim({ text }: { text: string }) {
   return (
-    <pre className="max-h-60 overflow-auto whitespace-pre-wrap rounded bg-background/70 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-foreground/85 [overflow-wrap:anywhere]">
+    <pre className="max-h-60 overflow-auto whitespace-pre-wrap rounded bg-background/70 px-2 py-1.5 font-mono text-meta leading-relaxed text-foreground/85 [overflow-wrap:anywhere]">
       {text}
     </pre>
   )
@@ -80,12 +80,12 @@ function DiffView({ diff }: { diff: Extract<AgentToolContent, { type: 'diff' }> 
     <div className="overflow-hidden rounded border border-border">
       <p
         title={diff.path}
-        className="flex min-w-0 border-b border-border bg-background/70 px-2 py-1 font-mono text-[11px]"
+        className="flex min-w-0 border-b border-border bg-background/70 px-2 py-1 font-mono text-meta"
       >
         <span className="truncate text-muted-foreground">{diff.path.slice(0, cut)}</span>
         <span className="shrink-0 text-foreground/85">{diff.path.slice(cut)}</span>
       </p>
-      <div className="max-h-60 overflow-auto bg-background/40 py-1 font-mono text-[11px] leading-relaxed">
+      <div className="max-h-60 overflow-auto bg-background/40 py-1 font-mono text-meta leading-relaxed">
         {lineDiff(diff.oldText, diff.newText).map((line, index) => (
           <div
             key={index}
@@ -116,9 +116,7 @@ function DiffView({ diff }: { diff: Extract<AgentToolContent, { type: 'diff' }> 
 }
 
 function Cut() {
-  return (
-    <p className="text-[11px] italic text-muted-foreground">Too long to show whole: cut here.</p>
-  )
+  return <p className="text-meta italic text-muted-foreground">Too long to show whole: cut here.</p>
 }
 
 function ContentView({ content }: { content: AgentToolContent }) {
@@ -127,7 +125,7 @@ function ContentView({ content }: { content: AgentToolContent }) {
       return (
         <div className="space-y-1">
           <div className="max-h-72 overflow-auto">
-            <Markdown text={content.text} className="text-[12px]" />
+            <Markdown text={content.text} className="text-label" />
           </div>
           {content.truncated && <Cut />}
         </div>
@@ -142,7 +140,7 @@ function ContentView({ content }: { content: AgentToolContent }) {
     case 'resource':
       return (
         <div className="space-y-1">
-          <p className="font-mono text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
+          <p className="font-mono text-meta text-muted-foreground [overflow-wrap:anywhere]">
             {content.label}
           </p>
           {content.text !== undefined && <Verbatim text={content.text} />}
@@ -155,9 +153,7 @@ function ContentView({ content }: { content: AgentToolContent }) {
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section className="space-y-1">
-      <h4 className="text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </h4>
+      <h4 className="section-label">{label}</h4>
       {children}
     </section>
   )
@@ -189,7 +185,7 @@ export function ToolCallView({ call, running }: { call: AgentToolCall; running: 
     <div className="space-y-2.5">
       {/* the input names what was called; without one, the call's own words do */}
       {call.input === undefined && (
-        <p className="font-mono text-[11px] text-foreground/85 [overflow-wrap:anywhere]">
+        <p className="font-mono text-meta text-foreground/85 [overflow-wrap:anywhere]">
           {call.title}
         </p>
       )}
@@ -214,7 +210,7 @@ export function ToolCallView({ call, running }: { call: AgentToolCall; running: 
       </Section>
       {locations.length > 0 && (
         <Section label={locations.length === 1 ? 'File' : 'Files'}>
-          <ul className="space-y-0.5 font-mono text-[11px] text-foreground/85">
+          <ul className="space-y-0.5 font-mono text-meta text-foreground/85">
             {locations.map((location) => (
               <li key={location} className="[overflow-wrap:anywhere]">
                 {location}
@@ -258,7 +254,7 @@ export function ToolCallDetails({
   return (
     <div
       data-testid="tool-call-details"
-      className="mb-1.5 ml-[18px] mt-1 rounded-md border border-border bg-muted/40 p-2 text-[11.5px]"
+      className="mb-1.5 ml-[18px] mt-1 rounded-md border border-border bg-muted/40 p-2 text-label"
     >
       {details.data ? (
         <ToolCallView call={details.data} running={running} />

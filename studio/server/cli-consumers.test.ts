@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterAll, afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,8 +6,26 @@ import { join } from 'node:path'
 import type { StaleReport } from '../shared/contracts/runtime'
 
 import { STUDIO_CLI_DESCRIPTOR_ENV } from './cli'
-import { listInstances, setActiveInstance } from './instances/active'
 import { getUpdates } from './workspace/updates'
+
+// The bookmarks are read in this process, under the home it starts with: here, one of the test's own.
+const priorHome = process.env.ASTRALE_HOME
+const home = mkdtempSync(join(tmpdir(), 'studio-cli-consumer-home-'))
+process.env.ASTRALE_HOME = home
+writeFileSync(
+  join(home, 'instances.json'),
+  JSON.stringify({
+    version: 1,
+    active: 'staging',
+    instances: { staging: { url: 'https://staging.example' } },
+  }),
+)
+const { listInstances, setActiveInstance } = await import('./instances/active')
+afterAll(() => {
+  if (priorHome === undefined) delete process.env.ASTRALE_HOME
+  else process.env.ASTRALE_HOME = priorHome
+  rmSync(home, { recursive: true, force: true })
+})
 
 interface FakeResponse {
   stdout?: unknown
@@ -88,34 +106,18 @@ process.exit(response.exitCode ?? 0)
   }
 }
 
-const bookmarkedArgs = ['instance', 'list', '--bookmarked', '--json']
 const managedArgs = ['instance', 'list', '--admin-only', '--json']
 const checkArgs = ['update', '--check', '--json']
 
-test('instances merge bookmarked and managed lists, and a switch is non-interactive', async () => {
-  const useArgs = ['instance', 'use', 'staging', '--adopt-default', '--skip-jwks-check']
+test('instances merge what Admin lists through the CLI with the bookmarks read in this process, and a switch is non-interactive', async () => {
+  const useArgs = ['instance', 'use', 'production', '--adopt-default', '--skip-jwks-check']
   const fake = installFakeCli([
-    {
-      args: bookmarkedArgs,
-      responses: [
-        {
-          stdout: {
-            active: 'staging',
-            bookmarks: [
-              { name: 'local', url: 'http://127.0.0.1:7200' },
-              { name: 'staging', url: 'https://staging.example', active: true },
-            ],
-          },
-        },
-      ],
-    },
     {
       args: managedArgs,
       responses: [
         {
           stdout: {
             instances: [
-              { slug: 'staging', url: 'https://duplicate.example', state: 'ready', owned: true },
               {
                 slug: 'production',
                 url: 'https://production.example',
@@ -127,54 +129,37 @@ test('instances merge bookmarked and managed lists, and a switch is non-interact
         },
       ],
     },
-    { args: useArgs, responses: [{ stdout: 'Now using staging.\n' }] },
+    { args: useArgs, responses: [{ stdout: 'Now using production.\n' }] },
   ])
-
-  expect(await listInstances()).toEqual({
-    active: 'staging',
-    instances: [
-      {
-        name: 'local',
-        url: 'http://127.0.0.1:7200',
-        active: false,
-        kind: 'bookmark',
-        owned: false,
-        reason: 'Not an Admin instance',
-      },
-      // Same name, another Kernel: the managed one is not behind this bookmark.
-      {
-        name: 'staging',
-        url: 'https://staging.example',
-        active: true,
-        kind: 'bookmark',
-        owned: false,
-        reason: 'Not an Admin instance',
-      },
-      {
-        name: 'production',
-        url: 'https://production.example',
-        active: false,
-        kind: 'managed',
-        owned: true,
-      },
-    ],
-  })
-  expect(await setActiveInstance('staging')).toMatchObject({
+  expect((await listInstances()).instances).toEqual([
+    {
+      name: 'staging',
+      url: 'https://staging.example',
+      active: true,
+      kind: 'bookmark',
+      owned: false,
+      reason: 'Not an Admin instance',
+      root: { status: 'none' },
+    },
+    {
+      name: 'production',
+      url: 'https://production.example',
+      active: false,
+      kind: 'managed',
+      owned: true,
+    },
+  ])
+  expect(await setActiveInstance('production')).toMatchObject({
     ok: true,
-    output: 'Now using staging.',
+    output: 'Now using production.',
   })
-  // the two list reads are issued together: only the SET of the first two calls is fixed
-  const calls = fake.calls().map((call) => call.args.join(' '))
-  expect(calls.slice(0, 2).sort()).toEqual(
-    [bookmarkedArgs, managedArgs].map((a) => a.join(' ')).sort(),
-  )
-  expect(calls[2]).toBe(useArgs.join(' '))
+  expect(fake.calls().map((call) => call.args)).toEqual([managedArgs, useArgs])
 })
 
 test('updates are checked in the domain root; stale exit 10 counts, anything malformed hides the badge', async () => {
   const report: StaleReport = {
     stale: true,
-    cli: { stale: true, managed: true, current: '0.7.0', latest: '0.8.0', channel: 'latest' },
+    cli: { stale: true, managed: true },
     skills: { status: 'update-available' },
     sdk: {
       stale: true,

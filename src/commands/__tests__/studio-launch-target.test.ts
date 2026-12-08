@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { extractionDigest } from '../../../studio/server/introspect/extraction-digest'
+import { STUDIO_CONTRACT } from '../../../studio/shared/contracts/launch'
+
 const cliRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const studioModule = fileURLToPath(new URL('../studio.ts', import.meta.url))
 const assetsModule = fileURLToPath(new URL('../../lib/embedded-assets.ts', import.meta.url))
@@ -25,6 +28,7 @@ async function stop(child: ChildProcess): Promise<void> {
 
 type Descriptor = { url: string; mode: string; workspace: string }
 
+/** The descriptor `--json` prints once the Studio answers: one JSON object, alone on stdout. */
 function waitForDescriptor(child: ChildProcess): Promise<Descriptor> {
   return new Promise((resolve, reject) => {
     let output = ''
@@ -35,11 +39,9 @@ function waitForDescriptor(child: ChildProcess): Promise<Descriptor> {
     )
     child.stdout!.setEncoding('utf8').on('data', (chunk: string) => {
       output += chunk
-      const match = output.match(/\{\s*"url":[\s\S]*?\n\}/)
-      if (match) {
-        clearTimeout(deadline)
-        resolve(JSON.parse(match[0]))
-      }
+      if (!output.endsWith('}\n')) return
+      clearTimeout(deadline)
+      resolve(JSON.parse(output) as Descriptor)
     })
     child.stderr!.setEncoding('utf8').on('data', (chunk: string) => {
       failure += chunk
@@ -85,12 +87,18 @@ describe('Studio launch targets', () => {
         await writeFile(
           server,
           `
-        const args = process.argv.slice(2)
-        const target = args[0] === '__studio-server' ? args[1] : args[0]
-        Bun.serve({ hostname: '127.0.0.1', port: Number(process.env.PORT), fetch(request) {
-          if (new URL(request.url).pathname === '/api/ready') return new Response(null, { status: 204 })
+        import { writeSync } from 'node:fs'
+        const all = process.argv.slice(2)
+        const args = all[0] === '__studio-server' ? all.slice(1) : all
+        const target = args[0]
+        const server = Bun.serve({ hostname: '127.0.0.1', port: Number(args[args.indexOf('--port') + 1]), fetch(request) {
+          if (new URL(request.url).pathname === '/api/launch') return Response.json({ contract: ${STUDIO_CONTRACT}, launch: process.env.ASTRALE_STUDIO_LAUNCH, pid: process.pid, project: target, indexed: true, auth: 'none' })
           return Response.json({ cwd: process.cwd(), target, descriptor: JSON.parse(process.env.DOMAIN_STUDIO_CLI_DESCRIPTOR!) })
         } })
+        // the private channel: the port bound, then the index done
+        const channel = Number(args[args.indexOf('--report') + 1])
+        writeSync(channel, JSON.stringify({ bound: { port: server.port, pid: process.pid } }) + '\\n')
+        writeSync(channel, JSON.stringify({ indexed: { failed: 0 } }) + '\\n')
       `,
         )
         const vite = join(studio, 'node_modules', '.bin', 'vite')
@@ -129,12 +137,17 @@ describe('Studio launch targets', () => {
         const expectedTarget = target === 'directory' ? project : config
         expect(descriptor.workspace).toBe(expectedTarget)
         expect(descriptor.mode).toBe(dev ? 'dev' : 'prod')
-        const response = await fetch(`${descriptor.url.replace('localhost', '127.0.0.1')}/proof`)
+        const response = await fetch(`${descriptor.url}/proof`)
         expect(response.status).toBe(200)
         expect(await response.json()).toEqual({
           cwd: realpathSync(dev ? studio : project),
           target: expectedTarget,
-          descriptor: { version: 1, executable: process.execPath, args: [realpathSync(launcher)] },
+          descriptor: {
+            version: 1,
+            executable: process.execPath,
+            args: [realpathSync(launcher)],
+            extraction: extractionDigest(),
+          },
         })
       } finally {
         if (child) await stop(child)

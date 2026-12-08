@@ -1,8 +1,16 @@
 import type { ChatInfo, HarnessPresence, HarnessStatus } from '../../shared/contracts/agent'
 import type { ChatResult } from './run/coordinator'
 
-import { badRequest, json, notFound, type AgentRouteContext } from '../api/http'
-import { asBoolean, asJsonRecord, asString } from '../json'
+import { errorMessage } from '../../shared/error-message'
+import { asBoolean, asJsonRecord, asString } from '../../shared/json'
+import {
+  badRequest,
+  json,
+  notFound,
+  pathSegment,
+  readUpload,
+  type AgentRouteContext,
+} from '../api/http'
 import { decodeAnchorRef } from '../state/comments'
 import { type AskRequest, runAsk } from './ask'
 import { handleBridge } from './bridge/routes'
@@ -47,10 +55,6 @@ import { readUsage } from './run/usage'
 import { NdjsonChannel } from './stream'
 import { agentWorkspace } from './workspace'
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** The non-empty string entries of a request array, in order; nothing when there are none. */
 function idList(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined
@@ -82,7 +86,6 @@ async function harnessPresence(id: string): Promise<HarnessPresence> {
   return {
     id: harness.id,
     label: harness.label,
-    bin: health.bin ?? harness.id,
     ok: health.ok,
     version: health.version,
     ...(health.cli ? { cli: health.cli } : {}),
@@ -223,8 +226,8 @@ export async function handleAgentRoute(input: AgentRouteContext): Promise<Respon
   // One image per upload, sent the moment it is pasted: each chip in the composer
   // then fills in on its own, and one refused image does not take the others down.
   if (rest === '/agent/attachments' && req.method === 'POST') {
-    const form = await req.formData().catch(() => undefined)
-    const file = form?.get('file')
+    const form = await readUpload(req)
+    const file = form.get('file')
     if (!(file instanceof File)) return badRequest('expected one image in the `file` field')
     return chatJson(
       addAttachment(chatParam, {
@@ -235,7 +238,7 @@ export async function handleAgentRoute(input: AgentRouteContext): Promise<Respon
   }
   const attachment = rest.match(/^\/agent\/attachments\/([^/]+)$/)
   if (attachment) {
-    const id = decodeURIComponent(attachment[1]!)
+    const id = pathSegment(attachment[1]!, 'the attachment id')
     if (req.method === 'DELETE') return json({ ok: removeAttachment(chatParam, id) })
     if (req.method !== 'GET') return badRequest('GET or DELETE')
     const found = attachmentOf(chatParam, id)
@@ -273,8 +276,7 @@ export async function handleAgentRoute(input: AgentRouteContext): Promise<Respon
         return badRequest(`unknown queue action: ${asString(body.action) ?? ''}`)
     }
   }
-  if (rest === '/agent/history' && req.method === 'GET')
-    return chatJson(getHistory(chatParam, Number(url.searchParams.get('limit')) || undefined))
+  if (rest === '/agent/history' && req.method === 'GET') return chatJson(getHistory(chatParam))
   // A step's details are read when someone opens it, never with the transcript.
   if (rest === '/agent/tool-call' && req.method === 'GET') {
     const call = getToolCall(
@@ -313,8 +315,6 @@ export async function handleAgentRoute(input: AgentRouteContext): Promise<Respon
       return json({
         ok: false,
         detail: `${harness.label} does not expose ACP diagnostics`,
-        probedAt: Date.now(),
-        source: 'acp',
       })
     const configuration = await resolveHarnessConfiguration(harness, {
       ...(override ? { model: override } : {}),
@@ -323,8 +323,6 @@ export async function handleAgentRoute(input: AgentRouteContext): Promise<Respon
       return json({
         ok: false,
         detail: `model gateway auth failed — ${configuration.error}`,
-        probedAt: Date.now(),
-        source: 'acp',
       })
     const { env, model } = configuration.configuration
     return json(
@@ -360,7 +358,6 @@ export async function handleAgentRoute(input: AgentRouteContext): Promise<Respon
       ...(excerpt === undefined ? {} : { excerpt }),
       ...(anchor === undefined ? {} : { anchor }),
       ...(domainId === undefined ? {} : { domainId }),
-      ...(chatBody === undefined ? {} : { chatId: chatBody }),
     }
     const controller = new AbortController()
     req.signal?.addEventListener('abort', () => controller.abort(), { once: true })

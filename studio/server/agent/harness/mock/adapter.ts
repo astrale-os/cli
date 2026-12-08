@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 
 import type { AgentToolCall } from '../../../../shared/contracts/agent'
-import type { Comment } from '../../../../shared/contracts/workspace'
+import type { Comment } from '../../../../shared/contracts/project'
 import type {
   AgentHarness,
   AgentTurnInput,
@@ -11,7 +11,7 @@ import type {
   HarnessHealth,
 } from '../adapter'
 
-import { readComments } from '../../../state/comments'
+import { briefedComments } from '../../../state/comments'
 import { applyMockDomainEdit } from './domain-edit'
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -47,13 +47,11 @@ export class MockHarness implements AgentHarness {
   capabilities = {
     effortLevels: ['low', 'medium', 'high'],
     accessLevels: ['workspace', 'full'],
-    ask: true,
-    loadout: false,
     gateway: 'none',
   } as const
 
   async health(): Promise<HarnessHealth> {
-    return { ok: true, bin: this.id }
+    return { ok: true }
   }
 
   async run(input: AgentTurnInput): Promise<AgentTurnResult> {
@@ -78,7 +76,7 @@ export class MockHarness implements AgentHarness {
         resumeRejected: true,
       }
     }
-    const store = readComments(input.root)
+    const store = briefedComments(input.root)
     // like a real agent, answer only the threads this turn attached — the ones it names
     const open = store.comments.filter(
       (comment) =>
@@ -223,7 +221,6 @@ export class MockHarness implements AgentHarness {
       sessionId: input.sessionId ?? 'mock-session',
       finalText,
       costUsd: 0,
-      numTurns: 1,
       isError: false,
     }
   }

@@ -116,6 +116,10 @@ export interface AdminRegistryApi {
   index(origin: string): Promise<RegistryIndexV1>
   claim(origin: string): Promise<ClaimResultV1>
   bundle(origin: string, version: string, output: string): Promise<RegistryBundleV1>
+  domains(page: {
+    readonly size: number
+    readonly after?: string
+  }): ReturnType<AdminGraphQueryApi['query']>
   publish(request: PublishRequestV1): Promise<PublishResultV1>
   yank(
     origin: string,

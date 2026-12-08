@@ -3,12 +3,12 @@
  * dropped and keeps the name and colour it was given, a new tab carries on with the
  * current one's settings, and what was written for one agent stays with it.
  */
-import type { ChatInfo, ChatList } from '../shared/contracts/agent'
+import type { ChatInfo, ChatList, UnreadableChatFile } from '../shared/contracts/agent'
 
 import {
   chatAction,
   chatInfo,
-  dockWorkspacePanel,
+  dockWorkPanel,
   expect,
   openChats,
   stubAgent,
@@ -18,7 +18,7 @@ import {
 
 const tab = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true })
 
-test('a tab is dragged, stepped with the keyboard and renamed, and the server keeps it', async ({
+test('a tab is dragged, stepped with the keyboard, renamed and closed, and the server keeps it', async ({
   page,
   request,
 }) => {
@@ -36,11 +36,19 @@ test('a tab is dragged, stepped with the keyboard and renamed, and the server ke
     const list = (await (await request.get('/api/agent/chats')).json()) as ChatList
     return list.chats.filter((chat) => titles.includes(chat.title) || chat.title === 'Renamed')
   }
-  await dockWorkspacePanel(request, 'left')
+  const markColour = (title: string) =>
+    tab(page, title)
+      .locator('svg')
+      .first()
+      .evaluate((mark) => getComputedStyle(mark).color)
+  await dockWorkPanel(request, 'left')
   const chats = await openChats(request, titles)
   try {
     await page.goto('/')
     await expect.poll(shown).toEqual(titles)
+    // same agent, three conversations, three colours
+    const colours = await Promise.all(titles.map(markColour))
+    expect(new Set(colours).size).toBe(3)
 
     // drop the last tab on the first one's upper half: in the column it lands before it
     const landed = chatAction(page, 'reorder')
@@ -76,36 +84,18 @@ test('a tab is dragged, stepped with the keyboard and renamed, and the server ke
         timeout: 30_000,
       })
       .toBe('Renamed')
-  } finally {
-    await chats.close()
-  }
-})
 
-test('closing a chat never re-colours the others', async ({ page, request }) => {
-  const markColour = (title: string) =>
-    tab(page, title)
-      .locator('svg')
-      .first()
-      .evaluate((mark) => getComputedStyle(mark).color)
-  await dockWorkspacePanel(request, 'left')
-  const chats = await openChats(request, ['Tone orders', 'Tone billing', 'Tone search'])
-  try {
-    await page.goto('/')
-    const before = await Promise.all(chats.opened.map((chat) => markColour(chat.title)))
-    // same agent, three conversations, three colours
-    expect(new Set(before).size).toBe(3)
-
-    await tab(page, 'Tone billing').click()
+    // closing one never re-colours the others, also after a reload, from what the server stored
+    await tab(page, 'Renamed').click()
     const closed = chatAction(page, 'close')
-    await page.getByRole('button', { name: 'Close Tone billing' }).click()
+    await page.getByRole('button', { name: 'Close Renamed' }).click()
     await closed
-    await expect(tab(page, 'Tone billing')).toHaveCount(0)
-    expect(await markColour('Tone orders')).toBe(before[0]!)
-    expect(await markColour('Tone search')).toBe(before[2]!)
-
-    // and it still holds after a reload, from what the server stored
+    await expect(tab(page, 'Renamed')).toHaveCount(0)
+    expect(await markColour('Arrange orders')).toBe(colours[0]!)
+    expect(await markColour('Arrange search')).toBe(colours[2]!)
     await page.reload()
-    expect(await markColour('Tone search')).toBe(before[2]!)
+    await expect(tab(page, 'Arrange search')).toBeVisible()
+    expect(await markColour('Arrange search')).toBe(colours[2]!)
   } finally {
     await chats.close()
   }
@@ -115,7 +105,7 @@ test('the tab column runs the panel height and resizes; along the top, titles on
   page,
   request,
 }) => {
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   const chats = await openChats(request, ['Layout orders', 'Layout billing'])
   try {
     await page.goto('/')
@@ -161,7 +151,7 @@ test('the tab column runs the panel height and resizes; along the top, titles on
 })
 
 test('a new tab keeps the current tab model, effort and speed', async ({ page, request }) => {
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   const chats = await openChats(request, ['Tuned tab'])
   const source = chats.opened[0]!
   await request.post('/api/agent/chats', {
@@ -199,7 +189,7 @@ test('the composer carries a draft per chat, not one draft across them', async (
   await stubAgent(page, {
     chats: [chatInfo('chat-orders', 'Orders'), chatInfo('chat-billing', 'Billing')],
   })
-  await dockWorkspacePanel(request, 'left')
+  await dockWorkPanel(request, 'left')
   await page.goto('/')
 
   const field = page.locator('[data-agent-composer]')
@@ -216,4 +206,43 @@ test('the composer carries a draft per chat, not one draft across them', async (
   await expect(field).toHaveValue('rename the Order class')
   await tab(page, 'Billing').click()
   await expect(field).toHaveValue('write the billing tests')
+})
+
+test('the tabs say which of their files the server cannot read whole, why and where', async ({
+  page,
+  request,
+}) => {
+  const chats = [chatInfo('chat-orders', 'Orders')]
+  const unreadable: UnreadableChatFile[] = [
+    {
+      path: '/state/agent/chats/chat-billing.json',
+      reason: 'it holds an unresolved merge conflict',
+      chatId: 'chat-billing',
+    },
+    { path: '/state/agent/chat-order.json', reason: 'it is not JSON' },
+  ]
+  await stubAgent(page, { chats })
+  // the server's list names them; every chat it can read still opens
+  await page.route('**/api/agent/chats', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { chats, activeId: 'chat-orders', unreadable } satisfies ChatList })
+      : route.fallback(),
+  )
+  await dockWorkPanel(request, 'left')
+  await page.goto('/')
+
+  await expect(tab(page, 'Orders')).toBeVisible()
+  const said = page.locator('[data-chat-tabs="left"] [data-chats-unreadable]')
+  await expect(said).toContainText('2 files of the tabs can’t be read')
+  await said.locator('summary').click()
+  await expect(said.locator('[data-chat-unreadable="chat-billing"]')).toContainText(
+    'A chat: it holds an unresolved merge conflict.',
+  )
+  await expect(said.locator('[data-chat-unreadable="chat-billing"]')).toContainText(
+    '/state/agent/chats/chat-billing.json',
+  )
+  await expect(said.locator('[data-chat-unreadable=""]')).toContainText(
+    'The tabs’ order: it is not JSON.',
+  )
+  await expect(said).toContainText('saves nothing to it until it is fixed')
 })

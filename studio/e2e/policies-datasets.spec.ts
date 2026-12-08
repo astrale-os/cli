@@ -1,145 +1,172 @@
-import type { StudioDataset, StudioSchemaBundle } from '../shared/contracts/schema'
+import type { StudioDataset } from '../shared/contracts/schema'
 
-import { dockWorkspacePanel, expect, type Page, test } from './test'
+import {
+  clearScenarios,
+  dataTabButton,
+  datasetCard,
+  datasetLabel,
+  FIXTURE_ID,
+  expect,
+  indexRail,
+  inspector,
+  lensButton,
+  liveOn,
+  openDatasetCard,
+  openSchema,
+  sceneBox,
+  storedScenarios,
+  test,
+  type Page,
+} from './test'
+
+/**
+ * A Policy judged on a dataset, in Build. Selected on the Schema's Rules lens, it is carried into the Data
+ * level's Access tab, on a dataset of its Domain: the panel says how many pairs — an identity of
+ * the dataset, or anyone, and a Node or Edge the Policy is decided over — it admits, each pair a
+ * sentence; the map lights who it admits to what, and a pair lit, that pair alone; the Kernel's
+ * verdicts where the Policy sits pin as Scenario steps. The datasets themselves are cards on the
+ * Domain's Datasets page, and the Index under Access lists the Domain's Policies.
+ *
+ * The fixture's `support-desk` dataset holds Acme, Ann and Bob who work there, the ticket each
+ * raised (`printer` by Ann, `login` by Bob) and an invoice; `mayReadTicket` admits a ticket's
+ * reporter.
+ */
 
 const origin = 'crm.studio-demo.astrale.ai'
-const policyRef = (name: string) => ({ origin, kind: 'policy' as const, name })
+const POLICY = `policy.${origin}:policy.mayReadTicket`
+const panel = (page: Page) => page.locator('[data-data-panel]')
+const pair = (page: Page, id: string) => panel(page).locator(`[data-policy-pair="${id}"]`)
 
-test('authored policies share their module folder and root views remain below the folders', async ({
-  page,
-}) => {
-  await page.goto('/')
-  await page.getByRole('button', { name: `Expand ${origin}`, exact: true }).click()
-  const tree = page.getByTestId('workspace-domain-tree')
-  const billing = tree.locator('[data-module-path="billing"]')
-  await billing.getByRole('button', { name: 'mayManageInvoice', exact: true }).click()
-  const panel = page.getByRole('button', { name: 'Close panel' }).locator('..')
-  await expect(panel.getByRole('heading', { name: 'mayManageInvoice', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Close panel' }).click()
-  const overview = tree.getByRole('button', { name: 'overview', exact: true })
-  const rootView = overview.locator('..')
-  await expect(rootView.locator('xpath=ancestor::*[@data-module-path]')).toHaveCount(0)
-  await overview.click()
-  await expect(panel.getByRole('heading', { name: 'overview', exact: true })).toBeVisible()
-})
+/** A Policy's Index row, by its name: its id is `policy.<its Domain's key>:policy.<name>`. */
+const policyRow = (page: Page, name: string) =>
+  indexRail(page).locator(`[data-index-row^="policy."][data-index-row$=":policy.${name}"]`)
 
-async function policyScenario(page: Page) {
-  await page.route('**/api/domain/*/bundle', async (route) => {
-    const response = await route.fetch()
-    const bundle = (await response.json()) as StudioSchemaBundle
-    if (bundle.ir?.domain === origin) {
-      for (const [ref, path] of Object.entries({
-        'class.Invoice': 'classes/invoice.ts',
-        'policy.mayManageInvoice': 'policies/may-manage-invoice.ts',
-        'function.closeBilling': 'functions/close-billing.ts',
-      }))
-        bundle.overlay.sourceSpans[ref] = {
-          file: 'schema/modules/billing/' + path,
-          startLine: 1,
-          endLine: 2,
-        }
-      bundle.ir.policies.manageBilling = { expression: { allOf: [policyRef('mayManageInvoice')] } }
-      bundle.ir.policies.administerBilling = { expression: { anyOf: [policyRef('manageBilling')] } }
-      bundle.ir.classes.Invoice!.policies = { read: policyRef('administerBilling') }
-      bundle.ir.functions.closeBilling = {
-        name: 'closeBilling',
-        auth: 'authorized',
-        input: { type: 'object' },
-        output: { mode: 'value', schema: { type: 'boolean' } },
-        policy: {
-          check: policyRef('administerBilling'),
-          object: { kind: 'input', field: 'invoice' },
-        },
-      }
-    }
-    await route.fulfill({ response, json: bundle })
-  })
+/** Opens the Schema's Rules lens, in Build unless said, and selects a Policy from its Index row. */
+async function selectPolicy(page: Page, name: string, { live = false } = {}) {
+  if (live) await liveOn(page)
+  await openSchema(page)
+  await page.keyboard.press('3')
+  await expect(lensButton(page, 'rules')).toHaveAttribute('aria-pressed', 'true')
+  await policyRow(page, name).click()
 }
 
-test('a policy lists its direct and indirect consumers, and each link opens both ways', async ({
-  page,
-  request,
-}) => {
-  await policyScenario(page)
-  await dockWorkspacePanel(request, 'left')
-  await page.goto('/')
-  await page.getByRole('button', { name: `Expand ${origin}`, exact: true }).click()
-  const tree = page.getByTestId('workspace-domain-tree')
-  const folder = tree.locator('[data-module-path="modules/billing"]')
-  await expect(tree.getByRole('button', { name: 'modules', exact: true })).toHaveCount(0)
-  await expect(folder.getByRole('button', { name: 'Invoice', exact: true })).toBeVisible()
-  const panel = page.getByRole('button', { name: 'Close panel' }).locator('..')
-  const heading = (name: string) => panel.getByRole('heading', { name, exact: true })
-  const link = (name: string) => panel.getByRole('button', { name, exact: true }).first()
-  const usages = panel
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: 'Used by', exact: true }) })
-  const method = panel.locator('[data-anchor-ref="class.Invoice.method.settle"]')
-  const openPolicy = () =>
-    folder.getByRole('button', { name: 'mayManageInvoice', exact: true }).click()
-  const closePanel = () => page.getByRole('button', { name: 'Close panel' }).click()
-
-  await openPolicy()
-  await expect(heading('mayManageInvoice')).toBeVisible()
-  for (const consumer of [
-    'manageBilling',
-    'administerBilling',
-    'Invoice · read',
-    'Invoice.settle',
-    'closeBilling',
-  ])
-    await expect(usages).toContainText(consumer)
-
-  // each consumer opens: a Class, a Method expanded inside it, a Function, a composing Policy
-  await usages.getByRole('button', { name: 'Invoice', exact: true }).first().click()
-  await expect(heading('Invoice')).toBeVisible()
-  await expect(method.locator('[data-method-detail]')).toHaveCount(0)
-  await openPolicy()
-  await usages.getByRole('button', { name: 'settle', exact: true }).click()
-  await expect(method.getByRole('button').first()).toHaveAttribute('aria-expanded', 'true')
-  await expect(method.locator('[data-method-detail]')).toBeInViewport()
-  await openPolicy()
-  await usages.getByRole('button', { name: 'closeBilling', exact: true }).click()
-  await expect(heading('closeBilling')).toBeVisible()
-  await openPolicy()
-  await usages.getByRole('button', { name: 'administerBilling', exact: true }).first().click()
-  await expect(heading('administerBilling')).toBeVisible()
-  await link('manageBilling').click()
-  await expect(heading('manageBilling')).toBeVisible()
-
-  // and back: a Class, a Method and a Function name the Policy that guards them
-  await closePanel()
-  await page.getByText('Invoice', { exact: true }).first().click()
-  await link('administerBilling').click()
-  await expect(heading('administerBilling')).toBeVisible()
-  await closePanel()
-  await page.getByText('Invoice', { exact: true }).first().click()
-  await method.getByRole('button').first().click()
-  await method.getByRole('button', { name: 'mayManageInvoice', exact: true }).click()
-  await expect(heading('mayManageInvoice')).toBeVisible()
-  await closePanel()
-  await folder.getByRole('button', { name: 'closeBilling', exact: true }).click()
-  await link('administerBilling').click()
-  await expect(heading('administerBilling')).toBeVisible()
-
-  // the Process section and a Dataset's policy details carry the same links
-  await page.getByRole('button', { name: 'Process', exact: true }).click()
-  await page.getByRole('button', { name: 'administerBilling', exact: true }).click()
-  await link('manageBilling').click()
-  await link('mayManageInvoice').click()
-  await link('Test on a Dataset').click()
-  await expect(heading('mayManageInvoice')).toBeVisible()
-  // a consuming Policy opens in place, still on the Dataset
-  await usages.getByRole('button', { name: 'administerBilling', exact: true }).first().click()
-  await expect(heading('administerBilling')).toBeVisible()
-  await link('manageBilling').click()
-  await link('mayManageInvoice').click()
-  await usages.getByRole('button', { name: 'settle', exact: true }).click()
-  await expect(heading('Invoice')).toBeVisible()
-  await expect(method.locator('[data-method-detail]')).toBeInViewport()
+test('in Live, which reads no dataset, there is no way to one', async ({ page }) => {
+  await selectPolicy(page, 'mayReadTicket', { live: true })
+  await expect(inspector(page).getByText('Policy', { exact: false }).first()).toBeVisible()
+  await expect(inspector(page).locator(`[data-policy-on-dataset="${POLICY}"]`)).toHaveCount(0)
 })
 
-test('datasets show only choices in the rail and the selected scenario on the canvas', async ({
+test.describe('a Policy carried to a dataset', () => {
+  test.beforeEach(async ({ request }) => clearScenarios(request))
+  test.afterEach(async ({ request }) => clearScenarios(request))
+
+  test('says what it admits pair by pair, lights it on the map, pins a pair as a step, and once let go the identity marks the map again', async ({
+    page,
+    request,
+  }) => {
+    await selectPolicy(page, 'mayReadTicket')
+    await inspector(page).locator(`[data-policy-on-dataset="${POLICY}"]`).click()
+
+    // the selection carries: the dataset opens under Access on the Policy
+    const level = page.getByTestId('data-level')
+    await expect(level).toHaveAttribute('data-state', 'ready')
+    await expect(level).toHaveAttribute('data-tab', 'access')
+    await expect(datasetLabel(page)).toHaveText('Support desk')
+    const admits = panel(page).locator('[data-policy-admits]')
+    await expect(admits).toHaveAttribute('data-policy-admits', '2/6')
+    await expect(admits).toContainText('mayReadTicket admits 2 of 6 pairs.')
+    await expect(pair(page, 'ann|printer')).toHaveAttribute('data-outcome', 'allowed')
+    await expect(pair(page, 'ann|printer')).toContainText('mayReadTicket admits ann on printer.')
+    await expect(pair(page, 'bob|login')).toHaveAttribute('data-outcome', 'allowed')
+    await expect(pair(page, 'ann|login')).toContainText(
+      'mayReadTicket does not admit ann on login.',
+    )
+    await expect(pair(page, '@anyone|login')).toHaveAttribute('data-outcome', 'refused')
+    // the Index lists the Domain's Policies, the one carried selected
+    await expect(indexRail(page).locator(`[data-index-row="${POLICY}"]`)).toBeVisible()
+
+    // the map lights who it admits to what
+    for (const node of ['ann', 'printer', 'bob', 'login'])
+      await expect(sceneBox(page, `core.node.${node}`)).toHaveAttribute('data-emphasis', 'lit')
+    await expect(sceneBox(page, 'core.node.invoice-1')).toHaveAttribute('data-emphasis', 'dim')
+    // one layer marks a card at a time: what anyone reads stands aside while the Policy is lit
+    const readAs = page.getByTestId('data-identity')
+    await expect(readAs).toHaveAttribute('data-set-aside', '')
+    await expect(readAs).toContainText('Set aside while mayReadTicket is selected')
+    await expect(readAs.getByTestId('data-read-summary')).toHaveCount(0)
+    await expect(sceneBox(page, 'core.node.login')).not.toContainText('can’t read')
+    await expect(sceneBox(page, 'core.node.login')).not.toHaveAttribute('data-muted', 'true')
+
+    // a pair lit lights that pair alone, and says what the Kernel decides where the Policy sits
+    await pair(page, 'ann|login').locator('[data-pair-light]').click()
+    await expect(pair(page, 'ann|login')).toHaveAttribute('data-lit', '')
+    await expect(sceneBox(page, 'core.node.ann')).toHaveAttribute('data-emphasis', 'lit')
+    await expect(sceneBox(page, 'core.node.login')).toHaveAttribute('data-emphasis', 'lit')
+    await expect(sceneBox(page, 'core.node.printer')).toHaveAttribute('data-emphasis', 'dim')
+    const verdicts = pair(page, 'ann|login').locator('[data-pair-verdicts]')
+    await expect(verdicts).toContainText('ann may not read login.')
+
+    // the verdict pins as a step asked by the pair's identity
+    await verdicts.locator('[data-verdict-pin="read:login"]').click()
+    await page.locator('[data-pin-menu="read:login"] [data-pin-new]').click()
+    await expect
+      .poll(async () =>
+        (await storedScenarios(request)).flatMap((scenario) =>
+          scenario.steps.map(({ does, on, as, expect }) => ({ does, on, as, expect })),
+        ),
+      )
+      .toEqual([{ does: 'read', on: { node: 'login' }, as: 'ann', expect: 'refused' }])
+
+    // the address carries the Policy and the pair lit: a reload lands on both
+    await page.reload()
+    await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
+    await expect(pair(page, 'ann|login')).toHaveAttribute('data-lit', '')
+    await expect(admits).toHaveAttribute('data-policy-admits', '2/6')
+    // a pair lit sets them aside as well
+    await expect(sceneBox(page, 'core.node.login')).not.toContainText('can’t read')
+    await expect(readAs).toHaveAttribute('data-set-aside', '')
+
+    // and back to the Schema, on the same Policy, which carries it again
+    await panel(page).locator(`[data-policy-schema="${POLICY}"]`).click()
+    await expect(page.getByTestId('schema-level')).toBeVisible()
+    await inspector(page).locator(`[data-policy-on-dataset="${POLICY}"]`).click()
+    await expect(level).toHaveAttribute('data-state', 'ready')
+    await expect(readAs).toHaveAttribute('data-set-aside', '')
+
+    // once the Policy is let go, the identity read as marks the map again
+    await page.keyboard.press('Escape')
+    await expect(admits).toHaveCount(0)
+    await expect(readAs).not.toHaveAttribute('data-set-aside', '')
+    await expect(readAs).toContainText('reads 4 of 6 Nodes')
+    await expect(readAs.getByTestId('data-read-summary')).toBeVisible()
+    await expect(sceneBox(page, 'core.node.login')).toHaveAttribute('data-muted', 'true')
+    await expect(sceneBox(page, 'core.node.login')).toContainText('can’t read')
+  })
+
+  test('a Domain with no ready dataset keeps the reader on the Schema, and says why; its Datasets page has none to open', async ({
+    page,
+  }) => {
+    await page.route('**/api/domain/*/datasets', (route) =>
+      route.fulfill({ json: { domainId: FIXTURE_ID, datasets: [], extractedAt: '' } }),
+    )
+    await selectPolicy(page, 'mayReadTicket')
+    await inspector(page).locator(`[data-policy-on-dataset="${POLICY}"]`).click()
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: 'mayReadTicket cannot be read' }),
+    ).toContainText('This Domain has no dataset that could be read.')
+    await expect(page.getByTestId('schema-level')).toBeVisible()
+    await expect(page.getByTestId('data-level')).toHaveCount(0)
+
+    // a data tab opens the Datasets page, which says what a Dataset is and how to write one
+    await dataTabButton(page, 'access').click()
+    const datasets = page.getByTestId('datasets-page')
+    await expect(datasets).toHaveAttribute('data-state', 'none')
+    await expect(datasets.getByText('No Dataset referenced', { exact: true })).toBeVisible()
+    await expect(datasets.locator('[data-dataset-card]')).toHaveCount(0)
+  })
+})
+
+test('several datasets are cards on their page; the one open says what it holds, and another replaces it', async ({
   page,
 }) => {
   const datasets: StudioDataset[] = ['First scenario', 'Second scenario'].map((title, i) => ({
@@ -153,37 +180,40 @@ test('datasets show only choices in the rail and the selected scenario on the ca
     schemaMatch: true,
     references: {},
     variables: {},
-    nodes: [{ path: `company-${i}`, className: 'Company', data: { name: 'Example' } }],
+    nodes: [{ path: `company-${i}`, className: 'Company', data: { displayName: 'Example' } }],
     edges: [],
   }))
   await page.route('**/api/domain/*/datasets', (route) =>
-    route.fulfill({ json: { domainId: 'crm', datasets, extractedAt: '' } }),
+    route.fulfill({ json: { domainId: FIXTURE_ID, datasets, extractedAt: '' } }),
   )
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Tests', exact: true }).click()
-  const choices = page.getByRole('radiogroup', { name: 'Dataset drawn on the canvas' })
-  await expect(choices.getByRole('radio').first()).toHaveText('First scenario')
-  await expect(choices.getByRole('radio').last()).toHaveText('Second scenario')
-  await expect(choices).not.toContainText('Description')
-  const note = page.getByRole('complementary', { name: 'Scenario' })
-  await expect(note).toContainText('Description of scenario 0')
-  await choices.getByRole('radio', { name: 'Second scenario' }).click()
-  await expect(note).toContainText('Description of scenario 1')
-  await expect(note).not.toContainText('Description of scenario 0')
-  const policies = page
-    .locator('details')
-    .filter({ has: page.locator('summary', { hasText: 'Policies' }) })
-  await expect(policies).not.toHaveAttribute('open', '')
-  await policies.locator('summary').click()
-  await expect(policies.getByRole('button', { name: 'mayManageInvoice' })).toBeVisible()
-})
+  await openSchema(page)
+  // two it can read, none read before: a data tab opens their page, where one is picked
+  await dataTabButton(page, 'access').click()
+  await expect(page.getByTestId('datasets-page')).toHaveAttribute('data-state', 'some')
+  await expect(page.locator('[data-dataset-card] [data-action="open-dataset"]')).toHaveText([
+    'First scenario',
+    'Second scenario',
+  ])
+  await expect(datasetCard(page, 'tests/scenario-0.ts')).toContainText('Description of scenario 0')
+  await openDatasetCard(page, 'tests/scenario-0.ts')
+  await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready')
+  // the dataset opens read whole, its panel saying what it is
+  const about = page.locator('[data-data-panel]')
+  await expect(about).toContainText('Description of scenario 0')
 
-test('the empty dataset state stays concise', async ({ page }) => {
-  await page.route('**/api/domain/*/datasets', (route) =>
-    route.fulfill({ json: { domainId: 'crm', datasets: [], extractedAt: '' } }),
-  )
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Tests', exact: true }).click()
-  await expect(page.getByText('No Dataset referenced', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('complementary', { name: 'Scenario' })).toHaveCount(0)
+  // the label leads back to the page, a button and no menu of datasets, where another is picked:
+  // the dataset is drawn anew
+  await expect(datasetLabel(page)).not.toHaveAttribute('aria-haspopup')
+  await datasetLabel(page).click()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await openDatasetCard(page, 'tests/scenario-1.ts')
+  await expect(about).toContainText('Description of scenario 1')
+  await expect(about).not.toContainText('Description of scenario 0')
+  await expect(sceneBox(page, 'core.node.company-1')).toBeVisible()
+  await expect(sceneBox(page, 'core.node.company-0')).toHaveCount(0)
+
+  // under Access, the Index lists the Domain's Policies in words, as Rules does
+  await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access')
+  await expect(policyRow(page, 'mayReadTicket').locator('[data-index-name]')).toHaveText('Ticket')
+  await expect(policyRow(page, 'mayManageInvoice')).toContainText('may manage Invoice')
 })

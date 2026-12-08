@@ -1,4 +1,5 @@
 import type {
+  AgentRun,
   AgentRunSnapshot,
   ChatAttachment,
   AgentRunStatus,
@@ -7,13 +8,15 @@ import type {
   ChatInfo,
   ChatList,
   ChatStatus,
-  ConversationInfo,
   QueuedMessage,
 } from '../../../shared/contracts/agent'
 import type { Notify } from '../../api/http'
 import type { StoredChat } from '../chats'
 import type { AgentWorkspace } from '../workspace'
 
+import { errorMessage } from '../../../shared/error-message'
+import { closingRefusal } from '../../launch/closing'
+import { UnreadableState } from '../../state/state-file'
 import {
   deleteAttachment,
   deleteChatAttachments,
@@ -50,6 +53,7 @@ import {
   takeQueuedMessage,
   titleChatFromMessage,
   type ChatSeed,
+  unreadableChatFiles,
 } from '../chats'
 import { inspectHarnessHealth, lastKnownPresence } from '../harness/adapter'
 import { getHarnessById, hasHarness } from '../harness/registry'
@@ -157,9 +161,11 @@ export function listChats(): ChatList {
     seedOf(workspace),
     workspace.uiRoot,
   )
+  const unreadable = unreadableChatFiles(workspace.stateRoot, workspace.uiRoot)
   return {
     chats: store.chats.map((chat) => describe(workspace, chat)),
     activeId: store.activeId,
+    ...(unreadable.length > 0 ? { unreadable } : {}),
   }
 }
 
@@ -361,22 +367,15 @@ export async function getSnapshot(chatId?: string): Promise<AgentRunSnapshot> {
   if (available === undefined) available = (await inspectHarnessHealth(harness)).ok
   else if (!available) void inspectHarnessHealth(harness).catch(() => undefined)
   hydrateRun(workspace.stateRoot, chat)
-  const conversation: ConversationInfo = {
-    active: !!chat.sessionId,
-    turns: chat.turns,
-    ...(chat.sessionId ? { harness: chat.harness } : {}),
-  }
   return {
-    chatId: chat.id,
     harness: chat.harness,
     available,
     run: currentRun(chat.id) ?? null,
-    conversation,
   }
 }
 
-export function getHistory(chatId?: string, limit?: number) {
-  return withChat(chatId, (workspace, chat) => readRunHistory(workspace.stateRoot, chat, limit))
+export function getHistory(chatId?: string) {
+  return withChat(chatId, (workspace, chat) => readRunHistory(workspace.stateRoot, chat))
 }
 
 /** What one tool call of a chat's turn was given and gave back - see `run/tool-calls`. */
@@ -395,7 +394,6 @@ export function getSessionId(chatId?: string): AgentSessionInfo {
   const resolved = withChat(chatId, (_workspace, chat): AgentSessionInfo => ({
     sessionId: chat.sessionId ?? null,
     turns: chat.turns,
-    ...(chat.sessionId ? { harness: chat.harness } : {}),
   }))
   return resolved.ok ? resolved.value : { sessionId: null, turns: 0 }
 }
@@ -425,7 +423,12 @@ export function setSessionId(
  */
 export async function submitRun(
   notify: Notify,
-  options?: SubmitOpts & { chatId?: string; queue?: boolean },
+  options?: SubmitOpts & {
+    chatId?: string
+    queue?: boolean
+    /** told once the turn this submit started ended, however it ended */
+    onEnded?: (run: AgentRun) => void
+  },
 ): Promise<AgentSubmitResult> {
   const workspace = agentWorkspace()
   const chat = chatOf(workspace, options?.chatId)
@@ -434,6 +437,9 @@ export async function submitRun(
   // send, rather than letting the message leave without it.
   const images = resolveAttachments(workspace.stateRoot, chat.id, options?.attachments ?? [])
   if ('error' in images) return images
+  // a close the app was granted holds every new turn off, a queued one too: it waits in its queue
+  const closing = closingRefusal()
+  if (closing !== undefined) return { error: closing }
   const controller = reserveRun(chat.id)
   if (!controller) {
     // Reserving and parking are ONE synchronous decision: nothing can settle the
@@ -474,25 +480,67 @@ export async function submitRun(
     setCurrentRun(prepared.run)
     persistRun(workspace.stateRoot, prepared.run)
     emitStudioEvent(notify, { type: 'agent-run', chatId: chat.id, run: prepared.run })
-    void runThenDrain(prepared, controller, notify)
+    void runThenDrain(prepared, controller, notify, options?.onEnded)
     return { run: prepared.run }
   } finally {
     releasePreparation(chat.id, controller)
   }
 }
 
-/** Run one turn to its end, then let the queue move. */
+/**
+ * Start a turn the Studio itself asks of the agent (Resolve with agent), in a chat of its own,
+ * opened for it on the agent the next chat opens on and made the one on screen. It runs as any
+ * turn does: the same preparation, the same refusals (a close granted, no agent), the same
+ * transcript. Refused, the chat opened for it is closed again. `onEnded` is told once it ended.
+ */
+export async function startTask(
+  notify: Notify,
+  task: { title: string; message: string; onEnded?: (run: AgentRun) => void },
+): Promise<{ chatId: string; run: AgentRun } | { error: string }> {
+  const opened = openChat({ title: task.title })
+  if (!opened.ok) return { error: opened.error }
+  const chatId = opened.value.id
+  emitStudioEvent(notify, { type: 'chats' })
+  let submitted: AgentSubmitResult
+  try {
+    submitted = await submitRun(notify, {
+      message: task.message,
+      chatId,
+      queue: false,
+      ...(task.onEnded ? { onEnded: task.onEnded } : {}),
+    })
+  } catch (error) {
+    submitted = { error: errorMessage(error) }
+  }
+  if (submitted.run) return { chatId, run: submitted.run }
+  closeChat(chatId)
+  emitStudioEvent(notify, { type: 'chats' })
+  return { error: submitted.error ?? 'the agent did not start' }
+}
+
+/** Run one turn to its end, tell who asked, then let the queue move. */
 async function runThenDrain(
   prepared: PreparedRun,
   controller: AbortController,
   notify: Notify,
+  onEnded?: (run: AgentRun) => void,
 ): Promise<void> {
   try {
     await completeRun(prepared, controller, notify)
   } catch {
     /* completeRun records its own failure on the run it settles */
   }
-  await drainQueue(prepared.chat.id, notify, prepared.run.status)
+  try {
+    onEnded?.(prepared.run)
+  } catch (error) {
+    console.error('  Domain Studio — a turn’s end was not taken:', error)
+  }
+  try {
+    await drainQueue(prepared.chat.id, notify, prepared.run.status)
+  } catch (error) {
+    // a chat file not read whole keeps its queue as it is: nothing moves until it is fixed
+    if (!(error instanceof UnreadableState)) throw error
+  }
 }
 
 /**
@@ -514,7 +562,7 @@ async function drainQueue(chatId: string, notify: Notify, settled: AgentRunStatu
   try {
     result = await submitQueued(notify, chatId, next)
   } catch (error) {
-    result = { error: error instanceof Error ? error.message : String(error) }
+    result = { error: errorMessage(error) }
   }
   if (!result.error) return
   // Nothing started, so the message goes back at the head it left. Another

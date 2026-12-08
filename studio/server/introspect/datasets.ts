@@ -1,14 +1,16 @@
 /**
- * datasets.ts — the demo Datasets a project references from `astrale.config.ts`.
+ * datasets.ts — the demo Datasets a project references from `astrale.config.ts`. A module that
+ * declares a Draw (a Dataset generated at a size) is listed apart, read from its source.
  *
  * References are read STATICALLY from `defineProject` in the configuration (never executed), then each
  * module is extracted in its own Bun island (see dataset-extractor.ts) and projected into
- * the same node/edge shape the Core canvas renders. Never throws: every failure is data.
+ * the Node and Edge shape the Data level reads. Never throws: every failure is data.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
 import type {
+  ReadFailure,
   StudioCoreEdge,
   StudioCoreNode,
   StudioDataset,
@@ -18,10 +20,16 @@ import type {
 } from '../../shared/contracts/schema'
 import type { DomainHandle } from '../domain/registry'
 
+import { asJsonArray, asJsonRecord, asString, asStringArray } from '../../shared/json'
 import { parseClassRefKey, parseSchemaRefKey, schemaRefKey } from '../../shared/schema/identity'
-import { analyzeProjectConfig, depsInstalled } from '../domain/registry'
-import { asJsonArray, asJsonRecord, asString, asStringArray, parseJson } from '../json'
-import { runExtractorIsland } from './runtime'
+import {
+  dependencyState,
+  readableDependencies,
+  type ReadableDependencies,
+} from '../domain/dependencies'
+import { analyzeProjectConfig } from '../domain/registry'
+import { dependencyFailure, studioFailure } from './read-failure'
+import { readIsland } from './runtime'
 
 const EXTRACTOR = new URL('./dataset-extractor.ts', import.meta.url).pathname
 
@@ -45,9 +53,7 @@ interface DatasetJson {
   references: Record<string, string>
 }
 
-type DatasetExtractResult =
-  | { ok: true; dataset: DatasetJson }
-  | { ok: false; error: { message: string } }
+type DatasetExtractResult = { ok: true; dataset: DatasetJson } | { ok: false; error: ReadFailure }
 
 /** The Dataset module coordinates `astrale.config.ts` declares through `defineProject`, in order. */
 function datasetReferences(handle: DomainHandle): readonly string[] {
@@ -121,39 +127,25 @@ export function decodeDatasetJson(value: unknown): DatasetJson | undefined {
 /** Spawn the Dataset extractor island for one module, from a neutral directory. */
 async function runtimeExtractDataset(
   modulePath: string,
-  domainDir: string,
+  dependencies: ReadableDependencies,
   timeoutMs = 60_000,
 ): Promise<DatasetExtractResult> {
-  try {
-    const { stdout: out, stderr } = await runExtractorIsland(
-      '__studio-datasets',
-      EXTRACTOR,
-      [modulePath, domainDir],
-      timeoutMs,
-    )
-    if (!out.trim()) {
-      return {
-        ok: false,
-        error: { message: stderr.trim() || 'dataset extractor produced no output' },
-      }
+  const read = await readIsland(
+    '__studio-datasets',
+    EXTRACTOR,
+    [modulePath, dependencies.domainRoot],
+    dependencies,
+    timeoutMs,
+  )
+  if (!read.ok) return { ok: false, error: read.failure }
+  const dataset = decodeDatasetJson(read.answer.dataset)
+  if (!dataset) {
+    return {
+      ok: false,
+      error: studioFailure('its Dataset reader answered an invalid Dataset envelope.'),
     }
-    const parsed = asJsonRecord(parseJson(out))
-    if (!parsed) return { ok: false, error: { message: 'dataset extractor produced invalid JSON' } }
-    if (parsed.ok !== true) {
-      const message = asString(asJsonRecord(parsed.error)?.message) ?? 'dataset extraction failed'
-      return { ok: false, error: { message } }
-    }
-    const dataset = decodeDatasetJson(parsed.dataset)
-    if (!dataset) {
-      return {
-        ok: false,
-        error: { message: 'dataset extractor produced an invalid Dataset envelope' },
-      }
-    }
-    return { ok: true, dataset }
-  } catch (e: unknown) {
-    return { ok: false, error: { message: String((e as Error)?.message ?? e) } }
   }
+  return { ok: true, dataset }
 }
 
 /** Local Class name for the Dataset's own Schema; the exact key for imported Classes. */
@@ -162,7 +154,7 @@ function localClassName(key: string, origin: string): string {
   return ref && ref.origin === origin ? ref.name : key
 }
 
-/** Project portable Dataset bytes into the Core canvas shape. */
+/** Project portable Dataset bytes into the Node and Edge shape the Data level reads. */
 export function projectDataset(
   path: string,
   dataset: DatasetJson,
@@ -196,6 +188,67 @@ export function projectDataset(
   }
 }
 
+/**
+ * Whether a referenced module declares a Draw, not a Dataset: how it is declared says which kind
+ * it is. A Draw is never run to be listed.
+ */
+export function declaresDraw(written: string): boolean {
+  return /\bdefineDraw\s*\(/u.test(codeOf(written))
+}
+
+/**
+ * The source as written, position for position, with its comments and strings blanked: a Draw
+ * named in a comment or a string declares nothing.
+ */
+function codeOf(source: string): string {
+  let code = ''
+  const blank = (char: string) => (char === '\n' ? char : ' ')
+  let quote: string | undefined
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index]!
+    if (quote) {
+      const escaped = char === '\\' ? (source[index + 1] ?? '') : ''
+      const written = char + escaped
+      index += escaped.length
+      if (char === quote) quote = undefined
+      code += quote ? [...written].map(blank).join('') : char
+      continue
+    }
+    const end = commentEnd(source, index)
+    if (end !== undefined) {
+      code += [...source.slice(index, end)].map(blank).join('')
+      index = end - 1
+      continue
+    }
+    if (char === '"' || char === "'" || char === '`') quote = char
+    code += char
+  }
+  return code
+}
+
+/** Where the comment opening at `index` ends, if one opens there; a line comment keeps its newline. */
+function commentEnd(source: string, index: number): number | undefined {
+  if (source[index] !== '/') return undefined
+  const next = source[index + 1]
+  if (next === '/') {
+    const end = source.indexOf('\n', index)
+    return end < 0 ? source.length : end
+  }
+  if (next === '*') {
+    const end = source.indexOf('*/', index + 2)
+    return end < 0 ? source.length : end + 2
+  }
+  return undefined
+}
+
+function readSource(path: string): string {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
 /** Extract every referenced Dataset of one domain. Missing or broken modules become failures. */
 export async function buildDatasets(
   handle: DomainHandle,
@@ -204,26 +257,24 @@ export async function buildDatasets(
 ): Promise<StudioDatasets> {
   const datasets: (StudioDataset | StudioDatasetFailure)[] = []
   const seen = new Map<string, string>()
-  const installed = depsInstalled(handle.root)
+  const state = dependencyState(handle.root)
+  const dependencies = readableDependencies(handle.root, state)
   for (const path of datasetReferences(handle)) {
     const absolute = resolve(dirname(handle.configFile), path)
     if (!existsSync(absolute)) {
       datasets.push({
         status: 'failed',
         path,
-        error: { message: `Dataset module not found at ${absolute}` },
+        error: { kind: 'source', message: `Dataset module not found at ${absolute}` },
       })
       continue
     }
-    if (!installed) {
-      datasets.push({
-        status: 'failed',
-        path,
-        error: { message: 'dependencies not installed — run `pnpm install` in the domain' },
-      })
+    if (declaresDraw(readSource(absolute))) continue
+    if (!dependencies) {
+      datasets.push({ status: 'failed', path, error: dependencyFailure(state) })
       continue
     }
-    const extracted = await runtimeExtractDataset(absolute, handle.root, timeoutMs)
+    const extracted = await runtimeExtractDataset(absolute, dependencies, timeoutMs)
     if (!extracted.ok) {
       datasets.push({ status: 'failed', path, error: extracted.error })
       continue
@@ -233,12 +284,15 @@ export async function buildDatasets(
       datasets.push({
         status: 'failed',
         path,
-        error: { message: `Dataset id ${extracted.dataset.id} is already defined by ${previous}` },
+        error: {
+          kind: 'source',
+          message: `Dataset id ${extracted.dataset.id} is already defined by ${previous}`,
+        },
       })
       continue
     }
     seen.set(extracted.dataset.id, path)
     datasets.push(projectDataset(path, extracted.dataset, bundle))
   }
-  return { domainId: handle.id, datasets, extractedAt: new Date().toISOString() }
+  return { datasets }
 }

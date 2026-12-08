@@ -1,15 +1,17 @@
 /** SDK V1 project discovery and the in-process Studio registry. */
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import {
   Node,
-  Project,
   SyntaxKind,
   type CallExpression,
   type ObjectLiteralExpression,
   type SourceFile,
 } from 'ts-morph'
 
+import type { DeclaredEnvironment, DeclaredEnvironments } from '../../shared/contracts/versions'
+
+import { isFile, localValue, newProject, tryAddFile, unwrapExpression } from '../introspect/syntax'
 import { workspaceKey } from '../state/home'
 import { isPackageImportSpecifier, resolvePackageImport } from './package-imports'
 
@@ -29,6 +31,7 @@ const registry = new Map<string, DomainHandle>()
 const DOMAIN_MODULES = new Set(['@astrale-os/sdk/domain', '@astrale-os/sdk'])
 const PROJECT_MODULES = new Set(['@astrale-os/sdk/project', '@astrale-os/sdk'])
 const TESTING_MODULES = new Set(['@astrale-os/sdk/testing'])
+const SCHEMA_MODULES = new Set(['@astrale-os/sdk/schema', '@astrale-os/sdk'])
 
 /** What `astrale.config.ts` declares through `defineProject`, read statically. */
 interface ProjectConfigAnalysis {
@@ -36,9 +39,48 @@ interface ProjectConfigAnalysis {
   readonly domainFile: string | null
   /** Dataset module coordinates of `tests: tests({ datasets: [dataset('…')] })`, in order. */
   readonly datasets: readonly string[]
+  /** The Environments of `environments: { … }`, by name, with their deployment adapter. */
+  readonly environments: Readonly<DeclaredEnvironments>
+  /**
+   * What each Environment's deployment sets, by Environment name: null when its adapter's
+   * parameters are not written literally.
+   */
+  readonly sets: Readonly<Record<string, EnvironmentSets | null>>
+  /**
+   * The runtime module of `entrypoints: { runtime }`, from the Project's folder; the SDK's
+   * `./runtime.ts` when none is declared, null when one is declared but cannot be read statically.
+   */
+  readonly runtime: string | null
 }
 
-const NO_PROJECT: ProjectConfigAnalysis = Object.freeze({ domainFile: null, datasets: [] })
+/**
+ * What one Environment's deployment sets for the Runtime's environment, by name only, as its
+ * adapter's parameters write them: the secrets file `secrets` names, the plain variables `vars`
+ * freezes and the names `wrangler` binds as services or namespaces. Never a value.
+ */
+export interface EnvironmentSets {
+  /** as the Project writes it, from the Project's folder */
+  readonly secretsFile?: string
+  readonly vars: readonly string[]
+  readonly bindings: readonly string[]
+}
+
+/** The runtime module the SDK builds when a Project's `entrypoints` names none. */
+const DEFAULT_RUNTIME = './runtime.ts'
+
+const NO_ENVIRONMENTS: Readonly<DeclaredEnvironments> = Object.freeze({
+  declared: false,
+  environments: [],
+  complete: true,
+})
+
+const NO_PROJECT: ProjectConfigAnalysis = Object.freeze({
+  domainFile: null,
+  datasets: [],
+  environments: NO_ENVIRONMENTS,
+  sets: {},
+  runtime: DEFAULT_RUNTIME,
+})
 
 /**
  * Read the Project declared by `astrale.config.ts` without executing it: the configuration is
@@ -53,37 +95,175 @@ export function analyzeProjectConfig(root: string): ProjectConfigAnalysis {
   const source = addSourceFile(config)
   if (source === null) return NO_PROJECT
   const exported = source.getExportAssignments().find((entry) => !entry.isExportEquals())
-  const call = resolveLocalValue(exported?.getExpression(), source)
+  const call = localValue(exported?.getExpression(), source)
   if (!call || !Node.isCallExpression(call)) return NO_PROJECT
   if (!isSdkCall(call, source, 'defineProject', PROJECT_MODULES)) return NO_PROJECT
-  const input = resolveLocalValue(call.getArguments()[0], source)
+  const input = localValue(call.getArguments()[0], source)
   if (!input || !Node.isObjectLiteralExpression(input)) return NO_PROJECT
+  const { sets, ...environments } = environmentsOf(
+    objectPropertyValue(input, 'environments'),
+    source,
+  )
   return Object.freeze({
     domainFile: domainOf(objectPropertyValue(input, 'domain'), source, project),
     datasets: Object.freeze(datasetsOf(objectPropertyValue(input, 'tests'), source)),
+    environments: Object.freeze(environments),
+    sets: Object.freeze(sets),
+    runtime: runtimeOf(objectPropertyValue(input, 'entrypoints'), source),
   })
 }
 
+function runtimeOf(node: Node | undefined, source: SourceFile): string | null {
+  if (node === undefined) return DEFAULT_RUNTIME
+  const entrypoints = localValue(node, source)
+  if (!entrypoints || !Node.isObjectLiteralExpression(entrypoints)) return null
+  const declared = objectPropertyValue(entrypoints, 'runtime')
+  if (declared === undefined)
+    return entrypoints.getProperties().some((property) => !Node.isPropertyAssignment(property))
+      ? null
+      : DEFAULT_RUNTIME
+  const runtime = localValue(declared, source)
+  return runtime && (Node.isStringLiteral(runtime) || Node.isNoSubstitutionTemplateLiteral(runtime))
+    ? runtime.getLiteralValue()
+    : null
+}
+
+/**
+ * The Environment names of `environments: { … }` and the adapter factory each `deployment`
+ * calls, when visible. A spread, a computed name or a non-literal `environments` is not read and
+ * leaves `complete` false: the names are then not all known.
+ */
+function environmentsOf(
+  node: Node | undefined,
+  source: SourceFile,
+): DeclaredEnvironments & { sets: Record<string, EnvironmentSets | null> } {
+  const sets: Record<string, EnvironmentSets | null> = {}
+  if (node === undefined) return { declared: false, environments: [], complete: true, sets }
+  const value = localValue(node, source)
+  if (!value || !Node.isObjectLiteralExpression(value)) {
+    return { declared: true, environments: [], complete: false, sets }
+  }
+  const environments: DeclaredEnvironment[] = []
+  let complete = true
+  for (const property of value.getProperties()) {
+    if (!Node.isPropertyAssignment(property) && !Node.isShorthandPropertyAssignment(property)) {
+      complete = false
+      continue
+    }
+    const name = Node.isPropertyAssignment(property)
+      ? literalPropertyName(property.getNameNode())
+      : property.getName()
+    if (name === null) {
+      complete = false
+      continue
+    }
+    const environment = localValue(
+      Node.isPropertyAssignment(property) ? property.getInitializer() : property.getNameNode(),
+      source,
+    )
+    const deployment =
+      environment && Node.isObjectLiteralExpression(environment)
+        ? localValue(objectPropertyValue(environment, 'deployment'), source)
+        : null
+    environments.push({ name })
+    sets[name] = deployment && Node.isCallExpression(deployment) ? setsOf(deployment, source) : null
+  }
+  return { declared: true, environments, complete, sets }
+}
+
+/**
+ * What a deployment call's parameters set, by name: `secrets`, the keys of `vars`, and the
+ * `binding` of each of `wrangler`'s `services` and `dispatch_namespaces`. Null when `secrets` or
+ * `vars` is not written literally; bindings Studio cannot read are left out.
+ */
+function setsOf(deployment: CallExpression, source: SourceFile): EnvironmentSets | null {
+  const argument = deployment.getArguments()[0]
+  if (argument === undefined) return { vars: [], bindings: [] }
+  const parameters = literalEntries(localValue(argument, source), source)
+  if (parameters === null) return null
+  const secrets = localValue(parameters.get('secrets'), source)
+  if (secrets && !(Node.isStringLiteral(secrets) || Node.isNoSubstitutionTemplateLiteral(secrets)))
+    return null
+  const written = parameters.get('vars')
+  const vars =
+    written === undefined ? new Map() : literalEntries(localValue(written, source), source)
+  if (vars === null) return null
+  const wrangler = literalEntries(localValue(parameters.get('wrangler'), source), source)
+  const bindings = ['services', 'dispatch_namespaces'].flatMap((key) => {
+    const list = localValue(wrangler?.get(key), source)
+    if (!list || !Node.isArrayLiteralExpression(list)) return []
+    return list.getElements().flatMap((element) => {
+      const binding = localValue(
+        literalEntries(localValue(element, source), source)?.get('binding'),
+        source,
+      )
+      return binding && Node.isStringLiteral(binding) ? [binding.getLiteralValue()] : []
+    })
+  })
+  return {
+    ...(secrets ? { secretsFile: secrets.getLiteralValue() } : {}),
+    vars: [...vars.keys()].sort(),
+    bindings: bindings.sort(),
+  }
+}
+
+/**
+ * An object literal's values by key, with the entries of a local object literal it spreads, the
+ * last one written winning; null when it is no object literal or Studio cannot name a key.
+ */
+function literalEntries(
+  node: Node | null,
+  source: SourceFile,
+  depth = 0,
+): Map<string, Node> | null {
+  if (!node || !Node.isObjectLiteralExpression(node) || depth > 3) return null
+  const entries = new Map<string, Node>()
+  for (const property of node.getProperties()) {
+    if (Node.isSpreadAssignment(property)) {
+      const spread = literalEntries(localValue(property.getExpression(), source), source, depth + 1)
+      if (spread === null) return null
+      for (const [key, value] of spread) entries.set(key, value)
+      continue
+    }
+    if (Node.isPropertyAssignment(property)) {
+      const key = literalPropertyName(property.getNameNode())
+      if (key === null) return null
+      entries.set(key, property.getInitializer() ?? property)
+    } else if (Node.isShorthandPropertyAssignment(property)) {
+      entries.set(property.getName(), property.getNameNode())
+    } else return null
+  }
+  return entries
+}
+
+function literalPropertyName(node: Node): string | null {
+  if (Node.isIdentifier(node)) return node.getText()
+  if (Node.isStringLiteral(node) || Node.isNoSubstitutionTemplateLiteral(node)) {
+    return node.getLiteralValue()
+  }
+  return null
+}
+
 function domainOf(node: Node | undefined, source: SourceFile, root: string): string | null {
-  const domain = resolveLocalValue(node, source)
+  const domain = localValue(node, source)
   return domain ? importedModuleOf(domain, source, root) : null
 }
 
 function datasetsOf(node: Node | undefined, source: SourceFile): string[] {
-  const tests = resolveLocalValue(node, source)
+  const tests = localValue(node, source)
   if (!tests || !Node.isCallExpression(tests)) return []
   if (!isSdkCall(tests, source, 'tests', TESTING_MODULES)) return []
-  const input = resolveLocalValue(tests.getArguments()[0], source)
+  const input = localValue(tests.getArguments()[0], source)
   if (!input || !Node.isObjectLiteralExpression(input)) return []
-  const list = resolveLocalValue(objectPropertyValue(input, 'datasets'), source)
+  const list = localValue(objectPropertyValue(input, 'datasets'), source)
   if (!list || !Node.isArrayLiteralExpression(list)) return []
   const paths: string[] = []
   for (const element of list.getElements()) {
-    const reference = resolveLocalValue(element, source)
+    const reference = localValue(element, source)
     if (!reference || !Node.isCallExpression(reference)) continue
     if (!isSdkCall(reference, source, 'dataset', TESTING_MODULES)) continue
     const argument = reference.getArguments()[0]
-    const literal = argument ? unwrap(argument) : undefined
+    const literal = argument ? unwrapExpression(argument) : undefined
     if (!literal) continue
     if (!Node.isStringLiteral(literal) && !Node.isNoSubstitutionTemplateLiteral(literal)) continue
     const path = literal.getLiteralValue()
@@ -94,7 +274,7 @@ function datasetsOf(node: Node | undefined, source: SourceFile): string[] {
 
 /** The module an identifier is imported from (named, aliased or default), resolved inside the root. */
 function importedModuleOf(node: Node, source: SourceFile, root: string): string | null {
-  const value = unwrap(node)
+  const value = unwrapExpression(node)
   return Node.isIdentifier(value) ? moduleImportingName(value.getText(), source, root) : null
 }
 
@@ -133,7 +313,7 @@ export function resolveSchemaEntry(root: string, domainFile: string): string | n
     if (!isSdkCall(call, source, 'defineDomain', DOMAIN_MODULES)) {
       continue
     }
-    const input = resolveLocalValue(call.getArguments()[0], source)
+    const input = localValue(call.getArguments()[0], source)
     if (!input || !Node.isObjectLiteralExpression(input)) continue
     const schema = objectPropertyValue(input, 'schema')
     if (!schema) continue
@@ -141,6 +321,70 @@ export function resolveSchemaEntry(root: string, domainFile: string): string | n
     if (selected !== null) return selected
   }
   return null
+}
+
+/**
+ * The origin a Domain's Schema declares (`defineSchema('<origin>', …)`), read without importing
+ * it, so without the SDK its dependencies hold: in the Schema module, else in the modules it
+ * re-exports, one level down. Only a literal, directly, through a local `const`, or through a
+ * `const` the Domain's own module exports (`import { ORIGIN } from './origin.js'`), and only one:
+ * anything else is no answer. It names a Domain its dependencies keep from being read, which has
+ * no other name than its id.
+ */
+export function declaredOrigin(handle: Pick<DomainHandle, 'root' | 'schemaIndex'>): string | null {
+  const root = resolve(handle.root)
+  const entry = addSourceFile(handle.schemaIndex)
+  if (entry === null) return null
+  const origins = new Set(originsIn(root, entry))
+  if (origins.size === 0)
+    for (const declaration of entry.getExportDeclarations()) {
+      const specifier = declaration.getModuleSpecifierValue()
+      const file = specifier ? resolveAuthoredModule(root, entry, specifier) : null
+      const source = file ? addSourceFile(file) : null
+      if (source) for (const origin of originsIn(root, source)) origins.add(origin)
+    }
+  const [only, ...rest] = origins
+  return only !== undefined && rest.length === 0 ? only : null
+}
+
+function originsIn(root: string, source: SourceFile): string[] {
+  return source.getDescendantsOfKind(SyntaxKind.CallExpression).flatMap((call) => {
+    if (!isSdkCall(call, source, 'defineSchema', SCHEMA_MODULES)) return []
+    const origin = resolveAuthoredValue(root, call.getArguments()[0], source)
+    return origin && (Node.isStringLiteral(origin) || Node.isNoSubstitutionTemplateLiteral(origin))
+      ? [origin.getLiteralValue()]
+      : []
+  })
+}
+
+/** How many imports a value is followed through, across the Domain's own modules. */
+const AUTHORED_HOPS = 3
+
+/**
+ * A value as `resolveLocalValue` reads it, followed through a named import of the Domain's own
+ * modules (relative, or its `#` imports) to the `const` exported there: never into a package.
+ */
+function resolveAuthoredValue(
+  root: string,
+  node: Node | undefined,
+  source: SourceFile,
+  hops = AUTHORED_HOPS,
+): Node | null {
+  const value = localValue(node, source)
+  if (value === null || !Node.isIdentifier(value) || hops === 0) return value
+  const local = value.getText()
+  for (const declaration of source.getImportDeclarations()) {
+    const named = declaration
+      .getNamedImports()
+      .find((each) => (each.getAliasNode()?.getText() ?? each.getName()) === local)
+    if (named === undefined) continue
+    const file = resolveAuthoredModule(root, source, declaration.getModuleSpecifierValue())
+    const module = file ? addSourceFile(file) : null
+    const exported = module?.getVariableDeclaration(named.getName())
+    if (!module || !exported?.isExported()) return value
+    return resolveAuthoredValue(root, exported.getNameNode(), module, hops - 1)
+  }
+  return value
 }
 
 export function isDomainDir(root: string): boolean {
@@ -184,23 +428,27 @@ export function unregisterDomain(id: string): void {
   registry.delete(id)
 }
 
+/**
+ * List the Domains in `order` from now on, any other after them. The first Domain listed is the
+ * one a page opens on when nothing says otherwise, so the order is a folder's own, as its scan
+ * finds it, never the history of what was registered when.
+ */
+export function arrangeDomains(order: readonly string[]): void {
+  const listed = new Set(order)
+  const arranged = [
+    ...order.flatMap((id) => (registry.has(id) ? [[id, registry.get(id)!] as const] : [])),
+    ...[...registry].filter(([id]) => !listed.has(id)),
+  ]
+  registry.clear()
+  for (const [id, handle] of arranged) registry.set(id, handle)
+}
+
 export function getDomain(id: string): DomainHandle | undefined {
   return registry.get(id)
 }
 
 export function allDomains(): DomainHandle[] {
   return [...registry.values()]
-}
-
-/** Studio's current project model always requires the semantic SDK Schema facade. */
-export function depsInstalled(root: string): boolean {
-  if (existsSync(join(root, 'node_modules', '@astrale-os', 'sdk'))) return true
-  try {
-    Bun.resolveSync('@astrale-os/sdk/schema', root)
-    return true
-  } catch {
-    return false
-  }
 }
 
 /**
@@ -222,56 +470,12 @@ function addSourceFile(file: string): SourceFile | null {
   }
   const cached = parsedSources.get(file)
   if (cached?.text === text) return cached.source
-  const source = parseSourceFile(file)
+  const source = tryAddFile(newProject(), file) ?? null
   // Cache only when the parse provably saw `text` (a write between the read and the
   // parse, or any normalization, simply leaves the entry out).
   if (source !== null && source.getFullText() === text) parsedSources.set(file, { text, source })
   else parsedSources.delete(file)
   return source
-}
-
-function parseSourceFile(file: string): SourceFile | null {
-  try {
-    const project = new Project({
-      useInMemoryFileSystem: false,
-      skipAddingFilesFromTsConfig: true,
-      skipFileDependencyResolution: true,
-      skipLoadingLibFiles: true,
-      compilerOptions: { allowJs: true, allowImportingTsExtensions: true },
-    })
-    return project.addSourceFileAtPath(file)
-  } catch {
-    return null
-  }
-}
-
-function unwrap(node: Node): Node {
-  let current = node
-  while (
-    Node.isAsExpression(current) ||
-    Node.isSatisfiesExpression(current) ||
-    Node.isParenthesizedExpression(current) ||
-    Node.isTypeAssertion(current) ||
-    Node.isNonNullExpression(current)
-  ) {
-    current = current.getExpression()
-  }
-  return current
-}
-
-function resolveLocalValue(
-  node: Node | undefined,
-  source: SourceFile,
-  seen = new Set<string>(),
-): Node | null {
-  if (!node) return null
-  const value = unwrap(node)
-  if (!Node.isIdentifier(value)) return value
-  const key = `${source.getFilePath()}:${value.getText()}`
-  if (seen.has(key)) return value
-  seen.add(key)
-  const initializer = source.getVariableDeclaration(value.getText())?.getInitializer()
-  return initializer ? resolveLocalValue(initializer, source, seen) : value
 }
 
 /** True when `call` invokes `name` imported (named, aliased or namespaced) from one of `modules`. */
@@ -318,7 +522,7 @@ function objectPropertyValue(object: ObjectLiteralExpression, name: string) {
 }
 
 function schemaModuleOf(node: Node, source: SourceFile, root: string): string | null {
-  const value = unwrap(node)
+  const value = unwrapExpression(node)
   if (Node.isIdentifier(value)) {
     const initializer = source.getVariableDeclaration(value.getText())?.getInitializer()
     if (initializer) return schemaModuleOf(initializer, source, root)
@@ -371,12 +575,4 @@ function sourceCandidates(file: string): string[] {
     join(file, 'index.ts'),
     join(file, 'index.tsx'),
   ]
-}
-
-function isFile(file: string): boolean {
-  try {
-    return statSync(file).isFile()
-  } catch {
-    return false
-  }
 }

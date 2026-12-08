@@ -1,0 +1,294 @@
+import { BEHAVIOR_KEY } from '@astrale-os/sdk/behavior'
+import {
+  encodeExtensionSet,
+  extensionSet,
+  EXTENSIONS_MEDIA_TYPE,
+  EXTENSIONS_PATH,
+  EXTENSIONS_RELEASE_HEADER,
+} from '@astrale-os/sdk/extension'
+import { url as releaseUrl } from '@astrale-os/sdk/release'
+import { afterEach, expect, test } from 'bun:test'
+
+import type { IslandRequest } from './island'
+
+import { sealedRelease } from '../../../../src/admin/registry/__tests__/fake-admin'
+import { judgementOf } from './island'
+import { createPublishedViewer } from './published'
+import { createRegistryReader } from './registry/reader'
+import {
+  admittedBundle,
+  disposeProjects,
+  fakeContext,
+  listed,
+  project,
+  publication,
+  revision,
+} from './test-fixtures'
+
+afterEach(disposeProjects)
+
+const SHELL = 'shell.astrale.ai'
+const PUBLISHED = revision('shell-0.1.0')
+const BUNDLE_DIGEST = `sha256:${'d'.repeat(64)}`
+
+/** The island's projection of the Publication asked, as it answers one. */
+const projected = (request: IslandRequest) =>
+  request.op === 'project'
+    ? {
+        ok: true,
+        op: 'project',
+        ir: { domain: SHELL, classes: [] },
+        root: { format: 'astrale.dsl', version: 'v1', origin: SHELL, dependencies: {} },
+        closure: [],
+        revision: request.revision,
+      }
+    : { ok: false, error: { message: 'project expected' } }
+
+function setup(
+  options: {
+    yanked?: () => boolean
+    island?: (request: IslandRequest) => unknown
+    ownCopy?: boolean
+    /** the release the Publication names, and what its deployment serves */
+    releaseDigest?: string
+    deployments?: Record<string, unknown>
+  } = {},
+) {
+  const issues = project({ id: 'issues', sdk: '0.6.0-beta.62' })
+  const newer = project({ id: 'kernel-qa', sdk: '0.6.0-beta.71' })
+  const shell = project({ id: 'shell', sdk: '0.6.0-beta.60' })
+  const files: string[] = []
+  const fake = fakeContext({
+    domains: options.ownCopy === false ? [issues, newer] : [issues, newer, shell],
+    bundles: {
+      issues: admittedBundle('issues', 'issues.astrale.ai', revision('issues')),
+      'kernel-qa': admittedBundle('kernel-qa', 'kernel-qa.astrale.test', revision('qa')),
+      shell: admittedBundle('shell', SHELL, revision('shell-edited')),
+    },
+    registry: {
+      index: () =>
+        listed(SHELL, [
+          publication('0.1.0', PUBLISHED, {
+            yanked: options.yanked?.() ?? false,
+            ...(options.releaseDigest ? { releaseDigest: options.releaseDigest } : {}),
+          }),
+        ]),
+      bundle: (_origin, _version, file) => {
+        files.push(file)
+        return { status: 'ok', value: { digest: BUNDLE_DIGEST, size: 3 }, readAt: '' }
+      },
+    },
+    island: options.island ?? projected,
+    ...(options.deployments ? { deployments: options.deployments } : {}),
+  })
+  const viewer = createPublishedViewer(
+    fake.context,
+    createRegistryReader(fake.context.registry, fake.context),
+  )
+  return { viewer, shell, files, recorded: fake.recorded }
+}
+
+test('a published version opens as a read-only Schema bundle, decoded by its own Domain, else by the newest workspace SDK', async () => {
+  const { viewer, shell, files, recorded } = setup()
+  const answer = await viewer.open(SHELL, '0.1.0')
+  if (answer.status !== 'ok') throw new Error(answer.message)
+  expect(answer.value).toMatchObject({
+    domainId: '@registry:shell.astrale.ai@0.1.0',
+    schemaMode: 'canonical-admitted',
+    schemaRevision: PUBLISHED,
+    publication: {
+      schemaRevision: PUBLISHED,
+      bundleDigest: BUNDLE_DIGEST,
+      yanked: false,
+      decodedBy: { sdk: '0.6.0-beta.60', domainId: 'shell' },
+    },
+  })
+  const [request] = recorded.island
+  expect(request).toMatchObject({
+    op: 'project',
+    projectRoot: shell.root,
+    origin: SHELL,
+    revision: PUBLISHED,
+  })
+  expect(request?.op === 'project' && request.source).toEqual({ bundleFile: files[0]! })
+
+  expect(await setup({ ownCopy: false }).viewer.open(SHELL, '0.1.0')).toMatchObject({
+    status: 'ok',
+    value: { publication: { decodedBy: { sdk: '0.6.0-beta.71', domainId: 'kernel-qa' } } },
+  })
+})
+
+test('an opened version is kept by its release; only its yank is read again', async () => {
+  let yanked = false
+  const { viewer, recorded } = setup({ yanked: () => yanked })
+  await viewer.open(SHELL, '0.1.0')
+  yanked = true
+  const again = await viewer.open(SHELL, '0.1.0', { fresh: true })
+  expect(again.status === 'ok' && again.value.publication.yanked).toBe(true)
+  expect(recorded.island).toHaveLength(1)
+  expect(recorded.registry.filter((asked) => 'bundle' in asked)).toHaveLength(1)
+})
+
+test('a reader who asks again while a version is opened joins that opening', async () => {
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const { viewer, recorded } = setup({
+    island: async (request) => {
+      await held
+      return projected(request)
+    },
+  })
+  const first = viewer.open(SHELL, '0.1.0')
+  // past its limit, a page asks again: the projection still running answers both
+  while (recorded.island.length === 0) await Bun.sleep(1)
+  const second = viewer.open(SHELL, '0.1.0', { fresh: true })
+  release()
+  expect((await first).status).toBe('ok')
+  expect((await second).status).toBe('ok')
+  expect(recorded.island).toHaveLength(1)
+})
+
+const DEPLOYMENT = publication('0.1.0', PUBLISHED).url
+const EXTENSIONS = new URL(EXTENSIONS_PATH, DEPLOYMENT).href
+
+test('a published version reads its release from its deployment once; one that could not answer is read again', async () => {
+  // what a release reads as is `source/release.test.ts`'s; `published.spec.ts` draws it on the page
+  const release = sealedRelease({
+    origin: SHELL,
+    url: DEPLOYMENT,
+    views: [`${SHELL}:view.desktop`],
+  })
+  const { viewer, recorded } = setup({
+    releaseDigest: release.digest,
+    deployments: { [releaseUrl(DEPLOYMENT)]: release },
+  })
+  const answer = await viewer.open(SHELL, '0.1.0')
+  expect(answer.status === 'ok' && answer.value.release?.views).toEqual([
+    { name: 'desktop', href: `${DEPLOYMENT}/ui/desktop` },
+  ])
+  await viewer.open(SHELL, '0.1.0', { fresh: true })
+  expect(recorded.deployments).toEqual([releaseUrl(DEPLOYMENT), EXTENSIONS])
+
+  const away = setup({ deployments: { [releaseUrl(DEPLOYMENT)]: 'unreachable' } })
+  const opened = await away.viewer.open(SHELL, '0.1.0')
+  expect(opened.status === 'ok' && 'release' in opened.value).toBe(false)
+  await away.viewer.open(SHELL, '0.1.0')
+  expect(away.recorded.deployments.filter((url) => url === releaseUrl(DEPLOYMENT))).toHaveLength(2)
+})
+
+/** The extension set a deployment serves, of `release`, holding `extensions`. */
+function servedSet(
+  release: string,
+  extensions: { key: string; version: string; payload: unknown }[],
+  subject = { origin: SHELL, revision: PUBLISHED },
+) {
+  const set = extensionSet(subject as Parameters<typeof extensionSet>[0], extensions)
+  return new Response(new TextDecoder().decode(encodeExtensionSet(set)), {
+    headers: { 'content-type': EXTENSIONS_MEDIA_TYPE, [EXTENSIONS_RELEASE_HEADER]: release },
+  })
+}
+
+const BEHAVIOR_DATA = {
+  callables: {
+    [`${SHELL}:class.Window.method.open`]: {
+      kind: 'action',
+      implemented: true,
+      declaration: { file: 'src/window.ts', line: 3 },
+      handler: { file: 'src/window.ts', line: 8 },
+      mutations: [],
+    },
+  },
+  queries: {},
+  mutations: {},
+  integrations: {},
+}
+
+test('a published version shows the behavior data its deployment serves beside its release', async () => {
+  const digest = publication('0.1.0', PUBLISHED).releaseDigest
+  const { viewer } = setup({
+    deployments: {
+      [EXTENSIONS]: servedSet(digest, [
+        { key: BEHAVIOR_KEY, version: '1.2.0', payload: BEHAVIOR_DATA },
+      ]),
+    },
+  })
+  const answer = await viewer.open(SHELL, '0.1.0')
+  expect(answer.status === 'ok' && answer.value.behaviorData).toBe('read')
+  // how behavior data reads as an overlay is `introspect/behavior/behavior.test.ts`'s
+  expect(answer.status === 'ok' && answer.value.overlay.handlerLinks).toMatchObject([
+    { owner: 'Window', method: 'open' },
+  ])
+})
+
+test('behavior data of a version this Studio does not read, of another Schema, or none, leaves the overlay empty', async () => {
+  const digest = publication('0.1.0', PUBLISHED).releaseDigest
+  const empty = { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} }
+  // the environment its deployment declares stands apart: none in a set read, unknown without one
+  for (const [served, environment] of [
+    [
+      servedSet(digest, [{ key: BEHAVIOR_KEY, version: '2.0.0', payload: BEHAVIOR_DATA }]),
+      'undeclared',
+    ],
+    [
+      servedSet(digest, [{ key: BEHAVIOR_KEY, version: '1.0.0', payload: BEHAVIOR_DATA }], {
+        origin: SHELL,
+        revision: revision('another'),
+      }),
+      'unknown',
+    ],
+    [servedSet(digest, []), 'undeclared'],
+    [undefined, 'unknown'],
+  ] as const) {
+    const { viewer, recorded } = setup(served ? { deployments: { [EXTENSIONS]: served } } : {})
+    const answer = await viewer.open(SHELL, '0.1.0')
+    const { environment: read, ...overlay } = answer.status === 'ok' ? answer.value.overlay : {}
+    expect(overlay).toEqual(empty)
+    expect(read?.status).toBe(environment)
+    expect(answer.status === 'ok' && answer.value.behaviorData).toBe('none')
+    // none of them is served otherwise later: the version is kept
+    await viewer.open(SHELL, '0.1.0')
+    expect(recorded.deployments.filter((url) => url === EXTENSIONS)).toHaveLength(1)
+  }
+
+  const away = setup({ deployments: { [EXTENSIONS]: 'unreachable' } })
+  await away.viewer.open(SHELL, '0.1.0')
+  await away.viewer.open(SHELL, '0.1.0')
+  expect(away.recorded.deployments.filter((url) => url === EXTENSIONS)).toHaveLength(2)
+})
+
+test('a bundle the island does not admit, or of another revision, is not opened', async () => {
+  const wrong = setup({
+    island: () => ({
+      ok: false,
+      error: { message: 'The bundle holds kernel.astrale.ai, not shell.astrale.ai.' },
+    }),
+  })
+  expect(await wrong.viewer.open(SHELL, '0.1.0')).toMatchObject({
+    status: 'failed',
+    message: `${SHELL} 0.1.0 could not be opened: The bundle holds kernel.astrale.ai, not shell.astrale.ai.`,
+  })
+  const other = setup({
+    island: () => ({
+      ok: true,
+      op: 'project',
+      ir: {},
+      root: {},
+      closure: [],
+      revision: revision('other'),
+    }),
+  })
+  expect((await other.viewer.open(SHELL, '0.1.0')).status).toBe('failed')
+})
+
+test('a judgement is compatible exactly when the structural comparison says so', () => {
+  expect(
+    judgementOf({
+      structure: { compatible: false, assessments: [{ satisfied: false }] },
+      meaning: { equivalent: true },
+    }),
+  ).toEqual({ compatible: false })
+  expect(judgementOf({ structure: { compatible: true }, meaning: { equivalent: false } })).toEqual({
+    compatible: true,
+  })
+  expect(judgementOf({})).toEqual({ compatible: false })
+})

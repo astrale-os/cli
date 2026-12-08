@@ -1,21 +1,20 @@
-/** Schema-anchored review comment routes and agent reply merge. */
-import type { ThreadEntry, ThreadRole } from '../../shared/contracts/workspace'
+/** Schema-anchored review comment routes. */
+import type { ThreadEntry, ThreadRole } from '../../shared/contracts/project'
 
 import { isConcreteAnchorRef } from '../../shared/comment-anchors'
+import { asJsonRecord, asString, asStringArray } from '../../shared/json'
 import { getBundle } from '../introspect/cache'
 import { schemaRefs } from '../introspect/schema-refs'
-import { asJsonRecord, asString, asStringArray } from '../json'
 import {
   addThreadEntry,
   decodeAnchorRefs,
   deleteComment,
   markOrphans,
-  mergeReply,
   readComments,
   setStatus,
   upsertComment,
 } from '../state/comments'
-import { badRequest, badRequestFromError, json, notFound, type DomainRouteContext } from './http'
+import { badRequest, json, notFound, type DomainRouteContext } from './http'
 
 function threadRole(value: unknown): ThreadRole | undefined {
   return value === 'author' || value === 'user' ? value : undefined
@@ -81,7 +80,6 @@ export async function handleCommentRoute(context: DomainRouteContext): Promise<R
       notify({ type: 'comments', domainId: id })
       return comment ? json(comment) : notFound()
     }
-    if (body.action === 'edit') return badRequest('comment entries cannot be edited')
     if (body.action === 'status') {
       const status =
         body.status === 'closed' ? 'closed' : body.status === 'open' ? 'open' : undefined
@@ -96,19 +94,6 @@ export async function handleCommentRoute(context: DomainRouteContext): Promise<R
       return json({ ok })
     }
     return badRequest('unknown comments action')
-  }
-
-  if (rest === '/comments/merge' && req.method === 'POST') {
-    const bundle = await getBundle(id)
-    try {
-      const result = mergeReply(root, bundle?.renderFingerprint ?? '', asString(body.text) ?? '', {
-        dedupeAuthorText: true,
-      })
-      notify({ type: 'comments', domainId: id })
-      return json(result)
-    } catch (error) {
-      return badRequestFromError(error)
-    }
   }
 
   return null

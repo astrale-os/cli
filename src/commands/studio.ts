@@ -1,24 +1,62 @@
-import type { ChildProcess } from 'node:child_process'
+import type { ChildProcess, StdioOptions } from 'node:child_process'
 
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 import type { CommandDefinition } from '../program/index'
 
+import { STUDIO_CLI_DESCRIPTOR_ENV } from '../../studio/server/cli'
+import { putDownGroups } from '../../studio/server/groups'
+import { extractionDigest } from '../../studio/server/introspect/extraction-digest'
+import {
+  STUDIO_CONTRACT,
+  STUDIO_EXIT,
+  STUDIO_LAUNCH_BUDGET,
+  STUDIO_LAUNCH_ENV,
+  STUDIO_STOP_MS,
+  type ServerReport,
+} from '../../studio/shared/contracts/launch'
 import { AstraleError } from '../errors'
 import { materializeEmbeddedAssets } from '../lib/embedded-assets'
 import { findFreePort, portFree } from '../lib/port'
 import { openUrl, run, spawnHandle } from '../lib/proc'
 import { selfInvocation } from '../lib/self-invocation'
 import { fatal, log } from '../lib/terminal/log'
-import { isMachine, output, RAW_OUTPUT_OPTIONS, type RawOutputOpts } from '../lib/terminal/output'
+import { output, RAW_OUTPUT_OPTIONS } from '../lib/terminal/output'
+import { type DomainDependencies, prepareDependencies } from './studio-dependencies'
+import {
+  checkServer,
+  embeddedParentLink,
+  grantLine,
+  hello,
+  holdsProject,
+  launchEvents,
+  launchGenerationOf,
+  newProofKey,
+  planStudioLaunch,
+  proveServer,
+  readLaunchToken,
+  readReports,
+  reportOrder,
+  SERVER_CHANNEL_FD,
+  serverArgs,
+  serverRefusal,
+  stdinIsPipe,
+  stopLatch,
+  studioExitOf,
+  type LaunchEvents,
+  type StopLatch,
+  type StudioLaunchOpts,
+  type StudioLaunchPlan,
+} from './studio-launch'
 
-type StudioOpts = RawOutputOpts & {
+type StudioOpts = StudioLaunchOpts & {
   port?: string
   open?: boolean // `--open` → true. Default (undefined) prints the URL without launching a browser.
   dev?: boolean
-  prod?: boolean
   harness?: string
+  install?: boolean
 }
 
 // Uncommon, safe bands in the IANA Registered range (well below the OS
@@ -27,7 +65,6 @@ type StudioOpts = RawOutputOpts & {
 const STUDIO_PORT_BASE = 4319
 const VITE_PORT_BASE = 5273
 const PORT_SPAN = 20
-const STUDIO_CLI_DESCRIPTOR_ENV = 'DOMAIN_STUDIO_CLI_DESCRIPTOR'
 
 /**
  * Describe this exact CLI invocation for the Studio server. A source/published
@@ -42,7 +79,8 @@ export function encodeStudioCliDescriptor(
     entry && entry !== executable && !entry.startsWith('/$bunfs') && existsSync(entry)
       ? [realpathSync(entry)]
       : []
-  return JSON.stringify({ version: 1, executable, args })
+  // what this program extracts a Schema with: a new build of the same keeps every cached bundle
+  return JSON.stringify({ version: 1, executable, args, extraction: extractionDigest() })
 }
 
 /**
@@ -109,7 +147,7 @@ async function ensureBun(): Promise<void> {
 }
 
 /**
- * Poll a URL until it answers successfully, the deadline passes, or `abort`
+ * Poll a URL until it answers successfully (as `accept` asks), the deadline passes, or `abort`
  * fires. Aborting must also clear the pending retry timer: a live timer keeps
  * the event loop — and therefore the whole CLI — alive long after we stopped
  * caring about the answer.
@@ -118,12 +156,14 @@ export async function waitForHttp(
   url: string,
   timeoutMs = 20_000,
   abort?: AbortSignal,
+  headers: Record<string, string> = {},
+  accept: (response: Response) => boolean | Promise<boolean> = (response) => response.ok,
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline && abort?.aborted !== true) {
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(1000) })
-      if (response.ok) return true
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(1000) })
+      if (await accept(response)) return true
     } catch {
       // Connection failures are retried on the same cadence as non-ready HTTP
       // responses below.
@@ -145,6 +185,63 @@ function delay(ms: number, abort?: AbortSignal): Promise<void> {
     const timer = setTimeout(done, ms)
     abort?.addEventListener('abort', done, { once: true })
   })
+}
+
+/**
+ * How a dev Vite proves it is the one this launch started (`studio/vite.config.ts`): it answers
+ * `VITE_LAUNCH_PATH` with the value it was handed in `VITE_LAUNCH_ENV`. Another Studio's Vite may
+ * hold the port this launch picked, and it answers too.
+ */
+export const VITE_LAUNCH_ENV = 'STUDIO_VITE_LAUNCH'
+export const VITE_LAUNCH_PATH = '/__studio-launch'
+/** How many ports a dev launch tries for its Vite before it gives up. */
+const VITE_ATTEMPTS = 3
+
+/**
+ * Start this launch's Vite and wait until it answers as itself, however long it takes while it
+ * runs: a slow start under load is not a failure. A Vite that exits first (the port it was handed
+ * taken meanwhile, `--strictPort`) is put down and started again on the next free port, up to
+ * `VITE_ATTEMPTS`. Stopped while it starts, the Vite is put down. The Vite returned is running
+ * and has answered; nothing watches it yet.
+ *
+ * `proves: false` is a Studio checkout (`ASTRALE_STUDIO_DIR`) whose Vite config predates the
+ * proof: any answer on its port is taken for it, as before.
+ */
+export async function startOwnVite(options: {
+  pickPort: () => Promise<number>
+  start: (port: number, launch: string) => ChildProcess
+  stop: AbortSignal
+  attempts?: number
+  proves?: boolean
+}): Promise<{ child: ChildProcess; port: number } | 'stopped' | 'failed'> {
+  const proves = options.proves ?? true
+  for (let attempt = 0; attempt < (options.attempts ?? VITE_ATTEMPTS); attempt++) {
+    if (options.stop.aborted) return 'stopped'
+    const port = await options.pickPort()
+    const launch = randomUUID()
+    const child = options.start(port, launch)
+    const exited = new Promise<'exited'>((resolve) => {
+      child.once('exit', () => resolve('exited'))
+      child.once('error', () => resolve('exited'))
+    })
+    const done = new AbortController()
+    const outcome = await Promise.race([
+      waitForHttp(
+        `http://127.0.0.1:${port}${proves ? VITE_LAUNCH_PATH : '/'}`,
+        Number.POSITIVE_INFINITY,
+        AbortSignal.any([options.stop, done.signal]),
+        {},
+        async (response) => response.ok && (!proves || (await response.text()) === launch),
+      ).then((answered) => (answered ? ('answered' as const) : ('stopped' as const))),
+      exited,
+    ])
+    done.abort()
+    if (outcome === 'answered' && child.exitCode === null && child.signalCode === null)
+      return { child, port }
+    if (child.pid !== undefined) await putDownGroups([child.pid], STUDIO_STOP_MS.childGraceMs)
+    if (outcome === 'stopped' || options.stop.aborted) return 'stopped'
+  }
+  return 'failed'
 }
 
 type StudioReadiness = 'ready' | 'exited' | 'timeout'
@@ -173,21 +270,22 @@ export async function awaitStudioReadiness(
   }
 }
 
+/** A `--port` as given: strict decimal, 1-65535 — '4e3', '0x10D7' or padded text are refused. */
+function portOf(explicit: string): number {
+  const p = /^\d+$/.test(explicit) ? Number(explicit) : NaN
+  if (!Number.isInteger(p) || p < 1 || p > 65535) {
+    throw new AstraleError('INVALID_FLAG', `Invalid --port: ${explicit}`, 'Use a port in 1-65535.')
+  }
+  return p
+}
+
 async function pickPort(
   explicit: string | undefined,
   base: number,
   label: string,
 ): Promise<number> {
   if (explicit !== undefined) {
-    // Strict decimal — reject '4e3', '0x10D7', whitespace-padded, etc.
-    const p = /^\d+$/.test(explicit) ? Number(explicit) : NaN
-    if (!Number.isInteger(p) || p < 1 || p > 65535) {
-      throw new AstraleError(
-        'INVALID_FLAG',
-        `Invalid --port: ${explicit}`,
-        'Use a port in 1-65535.',
-      )
-    }
+    const p = portOf(explicit)
     // Explicit intent must NOT be silently relocated — probe once, error if busy.
     if (!(await portFree(p))) {
       throw new AstraleError(
@@ -209,13 +307,537 @@ async function pickPort(
   return p
 }
 
+/**
+ * The Domains' dependencies, checked (and installed, when asked) before the Studio opens. A check
+ * that cannot run is said and skipped: the Studio still shows each Domain's state.
+ */
+async function checkDependencies(
+  target: string,
+  project: string,
+  opts: StudioOpts,
+  machine: boolean,
+): Promise<DomainDependencies[] | undefined> {
+  try {
+    return await prepareDependencies(target, project, { install: opts.install === true, machine })
+  } catch (error) {
+    if (!machine) {
+      log.warn(
+        `Could not check the Domains' dependencies: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    return undefined
+  }
+}
+
+/** Wait for `work`, or for the stop asked meanwhile: undefined then, whatever `work` does after. */
+function unlessStopped<T>(work: Promise<T>, stop: StopLatch): Promise<T | undefined> {
+  if (stop.signal.aborted) return Promise.resolve(undefined)
+  return Promise.race([
+    work,
+    new Promise<undefined>((resolve) =>
+      stop.signal.addEventListener('abort', () => resolve(undefined), { once: true }),
+    ),
+  ])
+}
+
+/**
+ * Readiness as the server reports it on its channel: the bind within `bindMs` of the start, then
+ * each Domain indexed within `quietMs` of the report before, until the last. A deadline passed,
+ * or the wait aborted, is not ready.
+ */
+export function channelReadiness(options: { bindMs: number; quietMs: number }): {
+  heard: (report: ServerReport) => void
+  probe: (abort: AbortSignal) => Promise<boolean>
+} {
+  let settle: (ready: boolean) => void = () => {}
+  const settled = new Promise<boolean>((resolve) => (settle = resolve))
+  let timer = setTimeout(() => settle(false), options.bindMs)
+  const end = (ready: boolean) => {
+    clearTimeout(timer)
+    settle(ready)
+  }
+  return {
+    heard(report) {
+      if ('indexed' in report) return end(true)
+      if ('bound' in report || 'indexing' in report) {
+        clearTimeout(timer)
+        timer = setTimeout(() => settle(false), options.quietMs)
+      }
+    },
+    probe(abort) {
+      abort.addEventListener('abort', () => end(false), { once: true })
+      return settled
+    },
+  }
+}
+
+/**
+ * Launch the Studio a plan describes and stay attached until it ends. Under machine output
+ * (`--embedded`, `--json`, a non-TTY), stdout carries one thing alone: under `--embedded` this
+ * launch's events (`events`), else the descriptor once ready; every other line, the server's and
+ * Vite's included, goes to stderr. `stop` is why the launch stops, when one is asked: whatever it
+ * waits on gives up, and nothing is started past it.
+ */
+async function launchStudio(
+  plan: StudioLaunchPlan,
+  opts: StudioOpts,
+  events: LaunchEvents | undefined,
+  stop: StopLatch,
+): Promise<void> {
+  const { machine, target } = plan
+  /** A progress line: stderr under machine output, else the terminal's dim line. */
+  const note = (line: string) => (machine ? process.stderr.write(`${line}\n`) : log.dim(line))
+
+  if (target !== null && !existsSync(target)) {
+    throw new AstraleError('FILE_NOT_FOUND', `Path not found: ${target}`)
+  }
+  // Keep a config-file target exact in server arguments and the descriptor;
+  // the OS working directory must be its containing directory instead.
+  const workspaceDirectory =
+    target === null ? process.cwd() : statSync(target).isFile() ? dirname(target) : target
+
+  const cliDescriptor = encodeStudioCliDescriptor()
+  // A terminal is offered the install of what is missing, and `--json` reads each Domain's state
+  // in its descriptor; an app reads them from the Studio (`/api/project/domains`).
+  const dependencies =
+    target !== null && !plan.embedded
+      ? await checkDependencies(target, workspaceDirectory, opts, machine)
+      : undefined
+
+  // Default to PROD — serve the prebuilt client. It always renders, is what a
+  // published/global install runs, and avoids dev's heavy source-module graph.
+  // --dev opts into the live-edit loop, which needs the studio SOURCE
+  // (cli/studio) with Vite installed.
+  const dev = opts.dev === true
+  const studioDir = dev ? resolveStudioDir() : ''
+  let viteBin: string | null = null
+  if (dev) {
+    await ensureBun()
+    if (process.env.ASTRALE_STUDIO_DIR && studioDir === resolve(process.env.ASTRALE_STUDIO_DIR)) {
+      note(`  using ASTRALE_STUDIO_DIR=${studioDir}`)
+    }
+    if (!isDevSource(studioDir)) {
+      throw new AstraleError(
+        'STUDIO_START_FAILED',
+        '--dev needs the studio source checkout (cli/studio); the standalone executable runs prod only.',
+      )
+    }
+    viteBin = resolveViteBin(studioDir)
+    if (!viteBin)
+      throw new AstraleError(
+        'STUDIO_START_FAILED',
+        'Vite is not installed — run `pnpm install` at the workspace root.',
+      )
+  }
+
+  // An embedded server binds its own port, any free one unless one is named, and reports it: a
+  // port checked here and released would be anyone's by the time the server binds it.
+  const askedPort = plan.embedded
+    ? opts.port === undefined
+      ? 0
+      : portOf(opts.port)
+    : await pickPort(opts.port, STUDIO_PORT_BASE, 'studio')
+  if (!plan.embedded && opts.port === undefined && askedPort !== STUDIO_PORT_BASE) {
+    note(`  port ${STUDIO_PORT_BASE} busy (another studio?) — using ${askedPort}`)
+  }
+
+  // Supervise the child processes. Each runs in its OWN process group
+  // (detached) so one group signal tears down the whole tree — Vite, the
+  // watched server, and their grandchildren (extractor / MCP islands). We
+  // track liveness (so we never group-signal an exited child — PID-reuse
+  // safe), escalate SIGTERM→SIGKILL on a timeout (an unresponsive child — long
+  // SSE / in-flight agent turn — can't wedge the CLI), and a second Ctrl-C
+  // force-kills immediately. Handlers attach synchronously at spawn, so a
+  // fast-failing child is never missed and a dead child downs the rest.
+  const children: ChildProcess[] = []
+  const alive = new Set<ChildProcess>()
+  let shuttingDown = false
+  let failed = false
+  let killTimer: ReturnType<typeof setTimeout> | undefined
+  const signalGroup = (c: ChildProcess, sig: NodeJS.Signals) => {
+    if (c.pid === undefined || !alive.has(c)) return
+    try {
+      process.kill(-c.pid, sig) // negative pid → the process group (POSIX)
+    } catch {
+      try {
+        c.kill(sig)
+      } catch {
+        /* gone, or win32 group semantics unsupported */
+      }
+    }
+  }
+  const killAll = () => {
+    if (shuttingDown) {
+      for (const c of children) signalGroup(c, 'SIGKILL') // second signal → escalate now
+      return
+    }
+    shuttingDown = true
+    for (const c of children) signalGroup(c, 'SIGTERM')
+    killTimer = setTimeout(() => {
+      for (const c of children) signalGroup(c, 'SIGKILL')
+    }, STUDIO_STOP_MS.supervisorMs)
+  }
+  const supervise = (c: ChildProcess, role: string): ChildProcess => {
+    children.push(c)
+    alive.add(c)
+    c.once('error', (err) => {
+      failed = true
+      log.error(`studio ${role} failed: ${err instanceof Error ? err.message : String(err)}`)
+      killAll()
+    })
+    c.once('exit', () => {
+      alive.delete(c)
+      if (alive.size === 0 && killTimer) clearTimeout(killTimer)
+      if (!shuttingDown) {
+        failed = true // a child died on its own → tear the rest down
+        killAll()
+      }
+    })
+    return c
+  }
+  // a stop asked (Ctrl-C, SIGTERM, the app gone) puts down what runs; a second forces it
+  stop.each(killAll)
+  // An embedded Studio ends with the app that started it, however that app ends.
+  const unwatchParent = plan.embedded
+    ? embeddedParentLink(plan.stdinPiped).watch((why) => {
+        note(`  Domain Studio stops: ${why}`)
+        stop.ask(STUDIO_EXIT.stopped)
+      })
+    : () => {}
+  /** Nothing starts once a stop is asked: the launch ends with the status it asked for. */
+  const stoppedBeforeStart = () => {
+    if (stop.status === undefined) return false
+    unwatchParent()
+    process.exitCode = stop.status
+    return true
+  }
+  // No secret is in the server's environment: under --embedded the token and the proof key go
+  // on the channel, the first line written there.
+  const serverEnv = {
+    ...process.env,
+    DOMAIN_STUDIO_HOST: '127.0.0.1',
+    [STUDIO_CLI_DESCRIPTOR_ENV]: cliDescriptor,
+    [STUDIO_LAUNCH_ENV]: plan.launch,
+    ...(opts.harness ? { DOMAIN_STUDIO_HARNESS: opts.harness } : {}),
+  }
+  const proofKey = plan.token === undefined ? undefined : newProofKey()
+  // stdin: the app's pipe under --embedded, which the server watches too; fd 3: the private
+  // channel, the server's reports out and this process's end in. Under machine output the
+  // server's stdout joins stderr.
+  const serverStdio: StdioOptions = [
+    plan.stdinPiped ? 'inherit' : 'ignore',
+    machine ? 2 : 'inherit',
+    'inherit',
+    'pipe',
+  ]
+
+  let serverChild: ChildProcess
+  if (dev && viteBin) {
+    const bin = viteBin
+    const started = Date.now()
+    const slow = setInterval(
+      () => note(`  Vite is still starting (${Math.round((Date.now() - started) / 1000)}s)…`),
+      20_000,
+    )
+    const vite = await startOwnVite({
+      pickPort: () => pickPort(undefined, VITE_PORT_BASE, 'vite'),
+      // Bind Vite to IPv4 loopback explicitly — its default `localhost` binds
+      // ONLY ::1 here, which the 127.0.0.1 server-side proxy and our probe
+      // can't reach. --strictPort: the server must know Vite's exact port.
+      start: (port, launch) =>
+        spawnHandle(bin, ['--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+          cwd: studioDir,
+          detached: true,
+          // STUDIO_VITE_PORT → vite.config points the HMR WebSocket at Vite
+          // directly (the page is served via the studio proxy on another port).
+          env: { ...process.env, STUDIO_VITE_PORT: String(port), [VITE_LAUNCH_ENV]: launch },
+          stdio: ['ignore', machine ? 2 : 'inherit', 'inherit'],
+        }),
+      stop: stop.signal,
+      proves: readFileSync(join(studioDir, 'vite.config.ts'), 'utf8').includes(VITE_LAUNCH_ENV),
+    }).finally(() => clearInterval(slow))
+    // a stop asked as it answered: it is put down here, since nothing supervises it yet
+    if (stop.signal.aborted && typeof vite === 'object' && vite.child.pid !== undefined)
+      await putDownGroups([vite.child.pid], STUDIO_STOP_MS.childGraceMs)
+    if (stoppedBeforeStart() || vite === 'stopped') return
+    if (vite === 'failed')
+      throw new AstraleError(
+        'STUDIO_START_FAILED',
+        'Vite dev server did not start — run `pnpm install` at the workspace root, or run without --dev.',
+      )
+    supervise(vite.child, 'vite')
+    const vitePort = vite.port
+    serverChild = supervise(
+      spawnHandle('bun', ['--watch', 'server/index.ts', ...serverArgs(plan, askedPort)], {
+        cwd: studioDir,
+        detached: true,
+        env: { ...serverEnv, DOMAIN_STUDIO_DEV: '1', VITE_URL: `http://127.0.0.1:${vitePort}` },
+        stdio: serverStdio,
+      }),
+      'server',
+    )
+  } else {
+    events?.emit({ event: 'progress', phase: 'assets' })
+    const dist = await unlessStopped(materializeEmbeddedAssets('studio'), stop)
+    // a stop during the copy: the launch ends with the status the stop asked for
+    if (stoppedBeforeStart() || dist === undefined) return
+    const invocation = selfInvocation([
+      '__studio-server',
+      ...serverArgs(plan, askedPort),
+      '--no-open',
+    ])
+    serverChild = supervise(
+      spawnHandle(invocation.file, invocation.args, {
+        cwd: workspaceDirectory,
+        detached: true,
+        env: { ...serverEnv, DOMAIN_STUDIO_DIST: dist },
+        stdio: serverStdio,
+      }),
+      'server',
+    )
+  }
+  events?.emit({ event: 'progress', phase: 'server' })
+
+  const channel = serverChild.stdio[SERVER_CHANNEL_FD] as unknown as NodeJS.ReadWriteStream
+  // Under --embedded the grant goes first on the channel: the app's token and the key the server
+  // proves itself with. A server already gone breaks the pipe: its exit says the rest.
+  if (plan.token !== undefined && proofKey !== undefined) {
+    channel.on('error', () => {})
+    channel.write(grantLine(plan.token, proofKey))
+  }
+
+  // Resolve once, when the studio server ends: its exit, or a start that never happened. Attached
+  // synchronously right after spawn — never lost to a race with a fast exit.
+  // NOTE: in dev the server runs under `bun --watch`, which survives an
+  // uncaught crash to hot-restart on the next edit (the intended edit loop), so
+  // the CLI stays attached until you Ctrl-C — which always tears it down.
+  const serverExit = new Promise<number>((res) => {
+    serverChild.once('exit', (code, signal) =>
+      res(code ?? (signal === 'SIGKILL' ? 137 : STUDIO_EXIT.terminated)),
+    )
+    serverChild.once('error', () => {
+      if (serverChild.pid === undefined) res(STUDIO_EXIT.failed)
+    })
+  })
+  // The process groups the server holds, as it reports them. A server that ends holding some (a
+  // SIGKILL, a crash) leaves them to this process: the server is not over until they are down.
+  const groups = new Set<number>()
+  const channelEnded = new Promise<void>((res) => {
+    channel.once('end', res)
+    channel.once('close', res)
+  })
+  const serverDone = serverExit.then(async (code) => {
+    // the reports written before the exit are read first: a group let go is not put down
+    await Promise.race([channelEnded, new Promise((res) => setTimeout(res, 300))])
+    if (groups.size > 0) {
+      note(`  putting down ${groups.size} process group(s) the server left`)
+      await putDownGroups([...groups], STUDIO_STOP_MS.childGraceMs)
+      groups.clear()
+    }
+    return code
+  })
+
+  // What the server reports on its channel: the bind, each Domain indexed, the end of indexing
+  // with the page's bootstrap, the process groups it holds, and once ready each page that showed
+  // its first screen and each Project the Studio opened. A report that is not one, or out of
+  // order, breaks the launch. The server binds, then indexes each Domain after the one before,
+  // within the budget `hello` gave the app.
+  const readiness = channelReadiness(STUDIO_LAUNCH_BUDGET)
+  const order = reportOrder({
+    // under `bun --watch` the server is a process of the watcher's
+    pid: dev ? undefined : serverChild.pid,
+    guarded: plan.token !== undefined,
+  })
+  let bound: { port: number; pid: number } | undefined
+  let failedDomains = 0
+  let bootstrap: string | undefined
+  let readied = false
+  /**
+   * pages that showed their first screen, and Projects opened, before `ready` was written: said
+   * right after it, in the order heard, so the last `workspace` is the Project open
+   */
+  const early: Array<
+    { event: 'committed' } | { event: 'rendered' } | { event: 'workspace'; workspace: string }
+  > = []
+  let broken: AstraleError | undefined
+  const breakChannel = (why: string) => {
+    if (broken) return
+    broken = new AstraleError('STUDIO_PROTOCOL', `The Studio server broke its channel: ${why}.`)
+    note(`  ✗ ${broken.message}`)
+    killAll()
+  }
+  readReports(
+    channel,
+    (report) => {
+      const wrong = order(report)
+      if (wrong !== undefined) return breakChannel(wrong)
+      if ('group' in report) {
+        if ('held' in report.group) groups.add(report.group.held)
+        else groups.delete(report.group.released)
+        return
+      }
+      if ('bound' in report) {
+        bound = report.bound
+        events?.emit({
+          event: 'listening',
+          url: `http://127.0.0.1:${bound.port}`,
+          port: bound.port,
+          server: bound.pid,
+        })
+      } else if ('indexing' in report)
+        events?.emit({ event: 'progress', phase: 'index', ...report.indexing })
+      else if ('indexed' in report) {
+        failedDomains = report.indexed.failed
+        bootstrap = report.indexed.bootstrap
+      } else if ('committed' in report || 'rendered' in report || 'workspace' in report) {
+        const said =
+          'workspace' in report
+            ? { event: 'workspace' as const, workspace: report.workspace.root }
+            : { event: 'committed' in report ? ('committed' as const) : ('rendered' as const) }
+        if (readied) events?.emit(said)
+        else early.push(said)
+      }
+      readiness.heard(report)
+    },
+    breakChannel,
+  )
+
+  if (!machine) {
+    log.step(
+      `Starting Domain Studio${dev ? ' (dev)' : ''} — http://localhost:${askedPort}` +
+        `${target === null ? '' : '  (indexing the Project…)'}`,
+    )
+    if (target === null) log.dim('  No Project here: open one from the Studio.')
+  }
+  /**
+   * The launch ends before it was ready: what runs is put down, and it exits with the stop asked
+   * for, if any (a stop is never a failure), else it fails with `error`.
+   */
+  const endBeforeReady = async (error: AstraleError | undefined): Promise<void> => {
+    killAll()
+    const code = await serverDone
+    unwatchParent()
+    if (stop.status !== undefined) {
+      process.exitCode = stop.status
+      return
+    }
+    throw (
+      broken ??
+      error ??
+      serverRefusal(code) ??
+      new AstraleError(
+        'STUDIO_START_FAILED',
+        `The Domain Studio server stopped before it was ready (exit ${code}).`,
+      )
+    )
+  }
+  // Ready is the index done, heard on the channel. A server that gives up first ends the wait at
+  // once instead of holding the terminal for the whole budget.
+  const ready = await awaitStudioReadiness(readiness.probe, serverExit)
+  if (ready === 'exited' || broken) return endBeforeReady(undefined)
+  if (ready === 'timeout' && (plan.embedded || bound === undefined))
+    // No ready on a deadline passed: the launch fails, and leaves nothing behind.
+    return endBeforeReady(
+      new AstraleError(
+        'STUDIO_TIMEOUT',
+        bound === undefined
+          ? 'The Domain Studio server did not bind its port in time.'
+          : 'The Domain Studio stopped indexing the Project before it was done.',
+      ),
+    )
+  const port = bound!.port
+  const base = `http://127.0.0.1:${port}`
+  if (machine) {
+    // Before anything says ready, the server proves it is the one started here: under a token by
+    // the key it was handed, else by its launch and process.
+    try {
+      if (proofKey !== undefined)
+        await proveServer({
+          base,
+          launch: plan.launch,
+          bound: bound!,
+          proofKey,
+          signal: stop.signal,
+        })
+      else await checkServer({ base, launch: plan.launch, server: bound!.pid, signal: stop.signal })
+    } catch (error) {
+      return endBeforeReady(error instanceof AstraleError ? error : undefined)
+    }
+    if (broken || stop.status !== undefined) return endBeforeReady(undefined)
+  }
+  if (events) {
+    try {
+      events.emit({
+        event: 'ready',
+        contract: STUDIO_CONTRACT,
+        url: base,
+        port,
+        pid: process.pid,
+        server: bound!.pid,
+        mode: dev ? 'dev' : 'prod',
+        workspace: target,
+        failed: failedDomains,
+        ...(bootstrap !== undefined ? { bootstrap } : {}),
+      })
+    } catch (error) {
+      return endBeforeReady(error instanceof AstraleError ? error : undefined)
+    }
+    readied = true
+    for (const said of early.splice(0)) events.emit(said)
+  } else if (machine) {
+    // `--json` without --embedded: the descriptor it has always printed
+    output(
+      {
+        url: `http://localhost:${port}`,
+        port,
+        mode: dev ? 'dev' : 'prod',
+        workspace: target,
+        ...(dependencies
+          ? {
+              dependencies: dependencies.map(({ domain, root, state }) => ({
+                domain,
+                root,
+                ...state,
+              })),
+            }
+          : {}),
+      },
+      opts,
+    )
+  } else {
+    const displayUrl = `http://localhost:${port}`
+    if (ready === 'ready') log.success(`Domain Studio ready${dev ? ' (dev — live reload)' : ''}`)
+    else log.warn('Domain Studio is still indexing — the URL will become ready when it finishes.')
+    log.dim(`  ${target ?? 'no Project open'}`)
+    log.dim(`  → ${displayUrl}`)
+    if (ready === 'ready' && opts.open === true) openUrl(displayUrl)
+  }
+
+  // Stay attached until the studio server ends; surface a non-zero code when a
+  // child FAILURE (not a stop asked for) drove the teardown.
+  const code = await serverDone
+  unwatchParent()
+  if (stop.status !== undefined) {
+    process.exitCode = stop.status
+    return
+  }
+  if (broken) throw broken
+  if (failed)
+    throw new AstraleError(
+      'STUDIO_SERVER_EXITED',
+      `The Domain Studio server stopped on its own (exit ${code}).`,
+    )
+  process.exitCode = code
+}
+
 export default {
   name: 'studio',
-  description: 'Launch the local Domain Studio GUI for a workspace',
+  description: 'Launch the local Domain Studio GUI for a Project',
   arguments: [
     {
       name: 'path',
-      description: 'Workspace, domain dir, or astrale.config.ts to open (default: current dir)',
+      description:
+        'Project folder, Domain dir, or astrale.config.ts to open (default: current dir)',
       required: false,
     },
   ],
@@ -228,13 +850,21 @@ export default {
     {
       flags: '--dev',
       description:
-        'Live-edit mode for hacking on the studio itself (Vite HMR + server reload; needs the source checkout)',
+        'Live-edit mode for hacking on the studio itself (Vite HMR + server reload; needs the source checkout). Opens slower than the default: Vite compiles the client module by module on first load, and each server reload drops what the Studio held in memory',
     },
-    { flags: '--prod', description: 'Serve the prebuilt client (the default)' },
     {
       flags: '--harness <name>',
       description: 'Lock the agent harness for this Studio process',
       choices: ['claude', 'codex'],
+    },
+    {
+      flags: '--install',
+      description: 'Install Domain dependencies that are missing or out of date, without asking',
+    },
+    {
+      flags: '--embedded',
+      description:
+        "Run under an app that shows the Studio: the app writes a launch token as the first line on stdin, stdout carries the launch's events alone, and the Studio ends with the app",
     },
     ...RAW_OUTPUT_OPTIONS,
   ],
@@ -242,13 +872,16 @@ export default {
 Behavior:
   Launches the Domain Studio — a local web GUI to author and inspect a domain —
   pointed at <path> (the current directory by default), so you can run it from
-  any workspace. The production Studio and its Bun 1.4 runtime are embedded in
-  the standalone Astrale executable; no separate Bun or Node install is needed.
+  any Project. It opens on the Project: its Domains on a map, what asks for
+  action beside it. Without a path, in a folder that holds no Project, it opens
+  with none, and a Project is opened from the Studio. The production Studio and
+  its Bun 1.4 runtime are embedded in the standalone Astrale executable; no
+  separate Bun or Node install is needed.
 
   Port: binds the first free loopback port in 4319-4338, so a studio (or any
   other server) already answering on localhost simply pushes it to the next port
-  (4320, 4321, …). An
-  explicit --port is used as-is, or errors if busy (never silently relocated).
+  (4320, 4321, …). An explicit --port is used as-is, or errors if busy (never
+  silently relocated).
 
   By DEFAULT it serves the prebuilt client (fast, always works — this is what a
   standalone executable runs). --dev is the live-edit loop for hacking on the studio
@@ -259,260 +892,94 @@ Behavior:
   By default the command just PRINTS the URL — it does not pop a browser (that's
   invasive when you already have a tab open). Pass --open to launch one.
 
-  Agent harness: choose Claude Code or Codex per domain in Studio Settings. Pass
+  Dependencies: before opening, each Domain's installed dependencies are
+  checked against its pnpm-lock.yaml. On a terminal, Domains whose
+  dependencies are missing or out of date are listed with an offer to install
+  them (pnpm install --frozen-lockfile, which never changes a lockfile);
+  --install installs them without asking. --json and non-TTY runs never ask,
+  and report each Domain's state under "dependencies".
+
+  Agent harness: choose Claude Code or Codex in Studio Settings, once for every
+  Project on this machine (agentModel in the Studio's settings.json). Pass
   --harness claude|codex to lock this process to one harness. Each harness uses
   its existing local authentication and keeps an independent resumable session.
 
   The command stays attached and supervises its child processes; Ctrl-C tears
   them all down (a second Ctrl-C force-kills). With --json it prints a
-  { url, port, mode, workspace } descriptor.
+  { url, port, mode, workspace, dependencies } descriptor once the Studio is
+  ready; progress text goes to stderr.
+
+  Embedded: --embedded is for an app that starts the Studio and shows it (a
+  desktop shell). The app writes a launch token of 32-512 printable characters
+  and a newline as the first line on the command's stdin, and holds the pipe
+  open (never argv, never the environment). The Studio opens no Project unless
+  <path> is given, binds any free loopback port and answers that origin alone.
+  stdout carries one JSON event per line and nothing else: hello, listening,
+  progress, then ready once the Project is indexed and the server proved it is
+  this launch's (ready carries a one-use bootstrap for the page), or one
+  error; then committed when a page has its first screen (show the window
+  then) and rendered once it painted. It ends when the app does: when the pipe
+  the app holds on its stdin closes, or the app's process ends. The contract is
+  in studio/README.md, "Embedding".
+
+Exit status:
+  0    stopped with its app (--embedded)
+  1    failed, timed out, or the server stopped on its own; an option the
+       command does not take also exits 1, as with every command (2 under
+       --embedded)
+  2    flags that do not go together, or an argument that is not one
+  3    the port asked for is busy, or none of 4319-4338 is free
+  4    <path> does not exist or holds no Project
+  5    --embedded without a launch token on stdin
+  130  stopped by SIGINT (Ctrl-C)
+  143  stopped by SIGTERM
 
 Examples:
   $ astrale studio                 # start the studio + print its URL (no browser)
   $ astrale studio --open          # …and open it in a browser
   $ astrale studio ./my-domain
+  $ astrale studio --install       # install missing dependencies first
   $ astrale studio --harness codex
   $ astrale studio --port 4400
   $ astrale studio --dev           # live-edit the studio itself (from source)
+  $ { printf '%s\\n' "$TOKEN"; cat; } | astrale studio --embedded   # as an app starts it
 `,
   action: async (pathArg: string | undefined, opts: StudioOpts) => {
+    // Under --embedded stdout is this launch's events from the first line, its failures included:
+    // `hello` before anything is tried, an `error` for whatever fails.
+    const generation = launchGenerationOf(process.env)
+    const embedded = opts.embedded === true
+    const events = embedded ? launchEvents(generation.launch) : undefined
+    if (events) hello(events)
+    // One reason to stop, from the first line on: whatever the launch waits on then gives up.
+    const stop = stopLatch()
+    process.on('SIGINT', () => stop.ask(STUDIO_EXIT.interrupted))
+    process.on('SIGTERM', () => stop.ask(STUDIO_EXIT.terminated))
     try {
-      const workspace = resolve(pathArg ?? process.cwd())
-      if (!existsSync(workspace)) {
-        throw new AstraleError('FILE_NOT_FOUND', `Path not found: ${workspace}`)
-      }
-      // Keep a config-file target exact in server arguments and the descriptor;
-      // the OS working directory must be its containing directory instead.
-      const workspaceDirectory = statSync(workspace).isFile() ? dirname(workspace) : workspace
-
-      const cliDescriptor = encodeStudioCliDescriptor()
-
-      // Default to PROD — serve the prebuilt client. It always renders, is what a
-      // published/global install runs, and avoids dev's heavy source-module graph.
-      // --dev opts into the live-edit loop, which needs the studio SOURCE
-      // (cli/studio) with Vite installed.
-      const dev = opts.dev === true
-      const studioDir = dev ? resolveStudioDir() : ''
-      let viteBin: string | null = null
-      if (dev) {
-        await ensureBun()
-        if (
-          process.env.ASTRALE_STUDIO_DIR &&
-          studioDir === resolve(process.env.ASTRALE_STUDIO_DIR)
-        ) {
-          log.dim(`  using ASTRALE_STUDIO_DIR=${studioDir}`)
-        }
-        if (!isDevSource(studioDir)) {
-          throw new AstraleError(
-            'STUDIO_START_FAILED',
-            '--dev needs the studio source checkout (cli/studio); the standalone executable runs prod only.',
-          )
-        }
-        viteBin = resolveViteBin(studioDir)
-        if (!viteBin)
-          throw new AstraleError(
-            'STUDIO_START_FAILED',
-            'Vite is not installed — run `pnpm install` at the workspace root.',
-          )
-      }
-
-      const studioPort = await pickPort(opts.port, STUDIO_PORT_BASE, 'studio')
-      if (opts.port === undefined && studioPort !== STUDIO_PORT_BASE) {
-        log.dim(`  port ${STUDIO_PORT_BASE} busy (another studio?) — using ${studioPort}`)
-      }
-      const displayUrl = `http://localhost:${studioPort}`
-      // The studio server binds 127.0.0.1, so we PROBE IPv4 explicitly —
-      // `localhost` can resolve to ::1 first, which a 127.0.0.1-only listener
-      // won't answer. This endpoint stays unavailable until initial indexing is
-      // complete, even though the UI's port is deliberately bound earlier.
-      const probeUrl = `http://127.0.0.1:${studioPort}/api/ready`
-
-      // Supervise the child processes. Each runs in its OWN process group
-      // (detached) so one group signal tears down the whole tree — Vite, the
-      // watched server, and their grandchildren (extractor / MCP islands). We
-      // track liveness (so we never group-signal an exited child — PID-reuse
-      // safe), escalate SIGTERM→SIGKILL on a timeout (an unresponsive child — long
-      // SSE / in-flight agent turn — can't wedge the CLI), and a second Ctrl-C
-      // force-kills immediately. Handlers attach synchronously at spawn, so a
-      // fast-failing child is never missed and a dead child downs the rest.
-      const children: ChildProcess[] = []
-      const alive = new Set<ChildProcess>()
-      let shuttingDown = false
-      let failed = false
-      let killTimer: ReturnType<typeof setTimeout> | undefined
-      const signalGroup = (c: ChildProcess, sig: NodeJS.Signals) => {
-        if (c.pid === undefined || !alive.has(c)) return
-        try {
-          process.kill(-c.pid, sig) // negative pid → the process group (POSIX)
-        } catch {
-          try {
-            c.kill(sig)
-          } catch {
-            /* gone, or win32 group semantics unsupported */
-          }
-        }
-      }
-      const killAll = () => {
-        if (shuttingDown) {
-          for (const c of children) signalGroup(c, 'SIGKILL') // second signal → escalate now
-          return
-        }
-        shuttingDown = true
-        for (const c of children) signalGroup(c, 'SIGTERM')
-        killTimer = setTimeout(() => {
-          for (const c of children) signalGroup(c, 'SIGKILL')
-        }, 5_000)
-        killTimer.unref?.()
-      }
-      const supervise = (c: ChildProcess, role: string): ChildProcess => {
-        children.push(c)
-        alive.add(c)
-        c.once('error', (err) => {
-          failed = true
-          log.error(`studio ${role} failed: ${err instanceof Error ? err.message : String(err)}`)
-          killAll()
-        })
-        c.once('exit', () => {
-          alive.delete(c)
-          if (alive.size === 0 && killTimer) clearTimeout(killTimer)
-          if (!shuttingDown) {
-            failed = true // a child died on its own → tear the rest down
-            killAll()
-          }
-        })
-        return c
-      }
-      process.on('SIGINT', killAll)
-      process.on('SIGTERM', killAll)
-      const serverEnv = {
-        ...process.env,
-        PORT: String(studioPort),
-        DOMAIN_STUDIO_HOST: '127.0.0.1',
-        [STUDIO_CLI_DESCRIPTOR_ENV]: cliDescriptor,
-        ...(opts.harness ? { DOMAIN_STUDIO_HARNESS: opts.harness } : {}),
-      }
-
-      let serverChild: ChildProcess
-      if (dev && viteBin) {
-        const vitePort = await pickPort(undefined, VITE_PORT_BASE, 'vite')
-        // Bind Vite to IPv4 loopback explicitly — its default `localhost` binds
-        // ONLY ::1 here, which the 127.0.0.1 server-side proxy and our probe
-        // can't reach. --strictPort: the server must know Vite's exact port.
-        supervise(
-          spawnHandle(
-            viteBin,
-            ['--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'],
-            {
-              cwd: studioDir,
-              detached: true,
-              // STUDIO_VITE_PORT → vite.config points the HMR WebSocket at Vite
-              // directly (the page is served via the studio proxy on another port).
-              env: { ...process.env, STUDIO_VITE_PORT: String(vitePort) },
-            },
-          ),
-          'vite',
-        )
-        if (!(await waitForHttp(`http://127.0.0.1:${vitePort}/`))) {
-          killAll()
-          await new Promise((r) => setTimeout(r, 500)) // let SIGTERM land before we exit
-          throw new AstraleError(
-            'STUDIO_START_FAILED',
-            'Vite dev server did not start — run `pnpm install` at the workspace root, or use --prod.',
-          )
-        }
-        serverChild = supervise(
-          spawnHandle(
-            'bun',
-            ['--watch', 'server/index.ts', workspace, '--port', String(studioPort), '--no-open'],
-            {
-              cwd: studioDir,
-              detached: true,
-              env: {
-                ...serverEnv,
-                DOMAIN_STUDIO_DEV: '1',
-                VITE_URL: `http://127.0.0.1:${vitePort}`,
-              },
-            },
-          ),
-          'server',
-        )
-      } else {
-        const dist = await materializeEmbeddedAssets('studio')
-        const invocation = selfInvocation([
-          '__studio-server',
-          workspace,
-          '--port',
-          String(studioPort),
-          '--no-open',
-        ])
-        serverChild = supervise(
-          spawnHandle(invocation.file, invocation.args, {
-            cwd: workspaceDirectory,
-            detached: true,
-            env: { ...serverEnv, DOMAIN_STUDIO_DIST: dist },
-          }),
-          'server',
-        )
-      }
-
-      // Resolve when the studio server ends (Ctrl-C, crash, or kill). Attached
-      // synchronously right after spawn — never lost to a race with a fast exit.
-      // NOTE: in dev the server runs under `bun --watch`, which survives an
-      // uncaught crash to hot-restart on the next edit (the intended edit loop), so
-      // the CLI stays attached until you Ctrl-C — which always tears it down.
-      const serverDone = new Promise<number>((res) =>
-        serverChild.once('exit', (code) => res(code ?? 0)),
-      )
-
-      if (!isMachine(opts))
-        log.step(
-          `Starting Domain Studio${dev ? ' (dev)' : ''} — ${displayUrl}  (indexing the workspace…)`,
-        )
-      // The server binds before indexing so the UI can still serve early, but the
-      // readiness endpoint only succeeds after every initial domain has settled.
-      // This keeps the progress block and the final ready message in chronological
-      // order. A server that gives up first ends the wait immediately instead of
-      // holding the terminal for the full indexing budget.
-      const readiness = await awaitStudioReadiness(
-        (abort) => waitForHttp(probeUrl, 180_000, abort),
-        serverDone,
-      )
-      if (readiness === 'exited') {
-        const code = await serverDone
-        // A user Ctrl-C mid-indexing is not a failure — carry the server's own
-        // signal code out. Anything else stopped on its own and must be fatal.
-        if (!failed) {
-          process.exitCode = code
-          return
-        }
-        throw new AstraleError(
-          'STUDIO_START_FAILED',
-          `The Domain Studio server stopped before it was ready (exit ${code}) — see its output above.`,
-        )
-      }
-      const ready = readiness === 'ready'
-      if (isMachine(opts)) {
-        output({ url: displayUrl, port: studioPort, mode: dev ? 'dev' : 'prod', workspace }, opts)
-      } else {
-        if (ready) log.success(`Domain Studio ready${dev ? ' (dev — live reload)' : ''}`)
-        else
-          log.warn('Domain Studio is still indexing — the URL will become ready when it finishes.')
-        log.dim(`  ${workspace}`)
-        log.dim(`  → ${displayUrl}`)
-      }
-      if (ready && opts.open === true) openUrl(displayUrl)
-
-      // Stay attached until the studio server ends; surface a non-zero code when a
-      // child FAILURE (not a user Ctrl-C) drove the teardown.
-      const code = await serverDone
-      process.exitCode = failed && code === 0 ? 1 : code
+      if (generation.refused) throw new AstraleError('INVALID_FLAG', generation.refused)
+      const plan = await planStudioLaunch(pathArg, opts, {
+        cwd: process.cwd(),
+        launch: generation.launch,
+        stdinPiped: stdinIsPipe(),
+        readToken: () => readLaunchToken(process.stdin, { signal: stop.signal }),
+        holdsProject,
+      })
+      await launchStudio(plan, opts, events, stop)
+      // an app's launch ends here, whatever a stop left pending (an asset copy, a read)
+      if (stop.status !== undefined) process.exit(stop.status)
+      if (embedded) process.exit(Number(process.exitCode ?? 0))
     } catch (e) {
-      fatal(
+      // a stop asked for is never a failure: it exits with the status it asked for
+      if (stop.status !== undefined) process.exit(stop.status)
+      const error =
         e instanceof AstraleError
           ? e
-          : new AstraleError('STUDIO_START_FAILED', e instanceof Error ? e.message : String(e)),
-        opts,
-      )
+          : new AstraleError('STUDIO_START_FAILED', e instanceof Error ? e.message : String(e))
+      const exit = studioExitOf(error)
+      if (!events) fatal(error, { ...opts, exitCode: exit })
+      process.stderr.write(`  ✗ ${error.code}: ${error.message}\n`)
+      events.emit({ event: 'error', code: error.code, message: error.message, exit })
+      process.exit(exit)
     }
   },
 } satisfies CommandDefinition

@@ -24,7 +24,8 @@ const TOOL_ROUTES: Record<string, string> = Object.fromEntries(
   BRIDGE_TOOLS.map((tool) => [tool.name, tool.route]),
 )
 
-let studioPort = Number(process.env.PORT) || 4319
+/** The port the Studio bound, set at launch before the first request can start a run. */
+let studioPort = 4319
 
 export function setBridgePort(port: number): void {
   studioPort = port

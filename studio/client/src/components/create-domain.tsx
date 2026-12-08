@@ -1,8 +1,8 @@
 /**
  * create-domain.tsx — how a domain begins.
  *
- * It begins as a conversation. The rail's plus opens one composer in the middle
- * of the screen: a name written like a title — from the left edge, where the
+ * It begins as a conversation. The Project page's New domain opens one composer
+ * in the middle of the screen: a name written like a title — from the left edge, where the
  * message under it starts — and under it the same field, the same clip and the
  * same send button the agent has everywhere else in the studio, because that is
  * what this is. Pressing send scaffolds the domain under the name that was
@@ -29,7 +29,6 @@ import { useActiveChatId } from '@/lib/chats'
 import { createDomainWithBrief, type NewDomainPhase, readName } from '@/lib/new-domain'
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { useCanvasDomains } from '@/schema-studio/workspace/canvas-selection'
 
 import { ComposerField, ComposerFrame, DropZone, FilePickButton, SendButton } from './composer'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
@@ -37,7 +36,7 @@ import { CHIP, fmtSize, kindOf } from './work-panel/documents'
 
 const PROMPT = 'Describe the domain — what it models, what it is for…'
 
-/** The centred composer, opened from the rail's plus (and from an empty workspace). */
+/** The centred composer, opened from the Project page and from an empty workspace. */
 export function NewDomainDialog() {
   const open = useUI((state) => state.newDomainOpen)
   const setOpen = useUI((state) => state.setNewDomainOpen)
@@ -87,11 +86,10 @@ function NewDomainCard({
 
   const queryClient = useQueryClient()
   const setRun = useAgentLive((state) => state.setRun)
-  const setSection = useUI((state) => state.setSection)
+  const openDomain = useUI((state) => state.openDomain)
   const setPanelTab = useUI((state) => state.setPanelTab)
   const setAgentDraft = useUI((state) => state.setAgentDraft)
   const activeChatId = useActiveChatId()
-  const canvas = useCanvasDomains()
 
   const reading = readName(name)
   const busy = phase !== 'idle'
@@ -110,8 +108,7 @@ function NewDomainCard({
     if (run) setRun(run)
     void queryClient.invalidateQueries({ queryKey: qk.chats })
     void queryClient.invalidateQueries({ queryKey: qk.agent() })
-    if (!canvas.visible.has(id)) canvas.toggleOnCanvas(id)
-    setSection('schema')
+    openDomain(id)
     // the turn is already running — open on it rather than on a canvas that is
     // still being drawn, which is what makes this read as one gesture
     setPanelTab('agent')
@@ -142,7 +139,7 @@ function NewDomainCard({
 
     // From here the domain is real, so the studio goes there whatever else
     // happened — a domain that exists and is not shown is the worst of both.
-    await queryClient.invalidateQueries({ queryKey: qk.workspace })
+    await queryClient.invalidateQueries({ queryKey: qk.projectDomains })
     land(outcome.id, outcome.run)
     if (outcome.error) {
       // the message never left; put it where pressing Enter sends it again — the
@@ -187,9 +184,9 @@ function NewDomainCard({
             event.preventDefault()
             if (reading.valid) field.current?.focus()
           }}
-          className="w-full bg-transparent font-mono text-[26px] font-semibold tracking-tight outline-none placeholder:text-muted-foreground/40 focus:placeholder:text-muted-foreground/70 disabled:opacity-60"
+          className="w-full bg-transparent font-mono text-display font-semibold tracking-tight outline-none placeholder:text-muted-foreground/40 focus:placeholder:text-muted-foreground/70 disabled:opacity-60"
         />
-        <p className="h-4 text-[11.5px] text-destructive">{reading.error}</p>
+        <p className="h-4 text-label text-destructive">{reading.error}</p>
       </div>
 
       {/* The composer, exactly as it is in the dock — the domain it will talk to
@@ -246,7 +243,7 @@ function NewDomainCard({
       </DropZone>
 
       {error ? (
-        <div className="w-full rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12px] leading-relaxed text-destructive">
+        <div className="w-full rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-label leading-relaxed text-destructive">
           {error}
         </div>
       ) : (
@@ -254,7 +251,7 @@ function NewDomainCard({
         // line only says WHICH of the three steps that spinner is on — and says
         // nothing at rest, where the composer explains itself. Its height is held
         // either way, so the card does not move when the send begins.
-        <p aria-live="polite" className="min-h-4 px-[13px] text-[12px] text-muted-foreground">
+        <p aria-live="polite" className="min-h-4 px-[13px] text-label text-muted-foreground">
           {progress(phase, reading.slug, files.length)}
         </p>
       )}

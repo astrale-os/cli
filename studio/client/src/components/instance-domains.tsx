@@ -1,9 +1,10 @@
-import type { InstanceDomain, InstanceSchedule } from '@shared/contracts/workspace'
+import type { InstanceDomain, InstanceSchedule } from '@shared/contracts/project'
 
 import { ArrowUp, CalendarClock, ExternalLink, Pause, Play, Server, Zap } from 'lucide-react'
 import { useState } from 'react'
 
 import {
+  useDomainSource,
   useInstanceDomains,
   useInstances,
   useInstanceSchedules,
@@ -18,11 +19,12 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Skeleton } from './ui/skeleton'
 
 /**
- * What the rail prints for an installation: its registry version, else the head of its deployment
- * name (`1.4.2 + 7 commits` of `1.4.2 + 7 commits · a1b2c3d · staging`).
+ * What the bar prints for an installation: the registry version its listing names it by, else
+ * `draft` for a deployment of a Draft or a local install, else `unknown`. Never the head of its
+ * deployment's name: a preview's (`0.0.0 · a1b2c3d · staging`) reads as a version none names it.
  */
-export function installedLabel(domain: InstanceDomain): string {
-  return domain.version ?? domain.name.split(' · ')[0]!
+function installedLabel(domain: InstanceDomain): string {
+  return domain.version ?? (domain.name === 'unknown' ? 'unknown' : 'draft')
 }
 
 function hostOf(url: string): string {
@@ -44,15 +46,19 @@ function OpenLink({ url, label }: { url: string; label: string }) {
 }
 
 /**
- * Beside a workspace Domain in the rail: the version installed on the active instance, with a dot
- * when a newer one is available. A click opens what runs there: version, update, deployment. The
- * listing is read once per instance (one CLI call reaching its Kernel) and shared by every row;
- * nothing shows for a Domain the instance does not run, or when the listing cannot be read.
+ * Beside the Domain the bar reads: the version installed on the instance Live reads, else on the
+ * active one, with a dot when a newer one is available. A click opens what runs there: version,
+ * update, deployment. The listing is read once per instance (one CLI call reaching its Kernel) and
+ * shared by every reader; nothing shows for a Domain the instance does not run, or when the
+ * listing cannot be read.
  */
 export function DomainInstalledChip({ origin }: { origin: string }) {
   const [open, setOpen] = useState(false)
   const { data: instances } = useInstances()
-  const active = instances?.instances.find((instance) => instance.active && instance.owned)
+  const source = useDomainSource()
+  const active = instances?.instances.find((instance) =>
+    source.kind === 'live' ? instance.name === source.instance : instance.active && instance.owned,
+  )
   const { data, isPending } = useInstanceDomains(active?.name)
   if (!active) return null
   if (isPending) return <Skeleton className="h-3 w-8 shrink-0 rounded" />
@@ -67,7 +73,7 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
         <button
           type="button"
           title={`${label} installed on ${active.name}${domain.available ? ` (${domain.available} available)` : ''}`}
-          className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 font-mono text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 font-mono text-meta text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <span className="max-w-16 truncate">{label}</span>
           {domain.available && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
@@ -79,18 +85,16 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
             <Server className="h-4 w-4" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Installed on
-            </span>
-            <span className="block truncate text-sm font-semibold">{active.name}</span>
+            <span className="block section-label">Installed on</span>
+            <span className="block truncate text-name font-semibold">{active.name}</span>
           </span>
           {instanceUrl && <OpenLink url={instanceUrl} label={active.name} />}
         </div>
-        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 p-3 text-[12px]">
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 p-3 text-label">
           <dt className="text-muted-foreground">Version</dt>
           <dd className="flex min-w-0 items-center gap-1.5">
             {domain.version ? (
-              <span className="truncate rounded border bg-muted/40 px-1.5 py-px font-mono text-[11px]">
+              <span className="truncate rounded border bg-muted/40 px-1.5 py-px font-mono text-meta">
                 {domain.version}
               </span>
             ) : (
@@ -99,7 +103,7 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
             {domain.available && (
               <span
                 title={`${domain.available} is available`}
-                className="inline-flex shrink-0 items-center gap-0.5 rounded border border-warning/40 bg-warning/10 px-1 py-px font-mono text-[11px] text-warning"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded border border-warning/40 bg-warning/10 px-1 py-px font-mono text-meta text-warning"
               >
                 <ArrowUp className="h-2.5 w-2.5" />
                 {domain.available}
@@ -109,7 +113,7 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
           {domain.name !== domain.version && (
             <>
               <dt className="text-muted-foreground">Build</dt>
-              <dd className="truncate font-mono text-[11px]" title={domain.name}>
+              <dd className="truncate font-mono text-meta" title={domain.name}>
                 {domain.name}
               </dd>
             </>
@@ -118,7 +122,7 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
           <dd className="flex min-w-0 items-center gap-1">
             {domain.url ? (
               <>
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={domain.url}>
+                <span className="min-w-0 flex-1 truncate font-mono text-meta" title={domain.url}>
                   {hostOf(domain.url)}
                 </span>
                 <OpenLink url={domain.url} label={origin} />
@@ -155,19 +159,19 @@ function DomainSchedules({
     error instanceof Error ? error.message : data?.ok === false ? data.error : undefined
   return (
     <section aria-label="Schedules" className="border-t px-3 pb-3 pt-2.5">
-      <h3 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <h3 className="mb-2 flex items-center gap-1.5 section-label">
         <CalendarClock className="h-3 w-3" />
         Schedules
       </h3>
       {isPending ? (
         <Skeleton className="h-14 w-full rounded-md" />
       ) : reason !== undefined || !data ? (
-        <p className="text-[11px] text-muted-foreground" title={reason}>
+        <p className="text-meta text-muted-foreground" title={reason}>
           Schedules are not readable here.
         </p>
       ) : data.schedules.length === 0 ? (
         <p
-          className="text-[11px] text-muted-foreground"
+          className="text-meta text-muted-foreground"
           title="Root and holders of schedule.reader read Schedules."
         >
           No schedules.
@@ -211,14 +215,14 @@ function ScheduleRow({
   return (
     <li data-schedule={schedule.id} className="rounded-md border bg-muted/30 px-2 py-1.5">
       <div className="flex min-w-0 items-center gap-1.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-[11px] font-medium" title={label}>
+        <span className="min-w-0 flex-1 truncate font-mono text-meta font-medium" title={label}>
           {label}
         </span>
         {status && (
           <span
             title={status.blocked}
             className={cn(
-              'shrink-0 rounded border px-1 py-px text-[10px] font-medium',
+              'shrink-0 rounded border px-1 py-px text-meta font-medium',
               STATE_TONE[status.state],
             )}
           >
@@ -228,11 +232,11 @@ function ScheduleRow({
       </div>
       {status ? (
         <>
-          <div className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground">
+          <div className="mt-0.5 truncate font-mono text-meta text-muted-foreground">
             {status.cron} · {status.timezone}
             {!status.declared && ' · runtime'}
           </div>
-          <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 text-[11px]">
+          <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 text-meta">
             <dt className="text-muted-foreground">Next</dt>
             <dd title={status.next}>
               {status.state === 'paused'
@@ -249,7 +253,7 @@ function ScheduleRow({
           </dl>
         </>
       ) : (
-        <p className="mt-0.5 truncate text-[11px] text-muted-foreground" title={schedule.error}>
+        <p className="mt-0.5 truncate text-meta text-muted-foreground" title={schedule.error}>
           Status not readable.
         </p>
       )}

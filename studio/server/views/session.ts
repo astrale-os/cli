@@ -56,6 +56,16 @@ interface ViewPreparation {
 
 const preparations = new Map<string, ViewPreparation>()
 
+/** Page id a session's page reports, as the browser gave it, bounded here. */
+const pageOf = (page: unknown): string | undefined =>
+  typeof page === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(page) ? page : undefined
+
+/**
+ * The sessions this Studio opened and has not handed back, with the page of the dialog that
+ * holds each. The Studio's end hands them all back (`releaseOpenedViews`).
+ */
+const opened = new Map<string, string | undefined>()
+
 function prunePreparations(now: number): void {
   for (const [id, preparation] of preparations) {
     if (preparation.expiresAt <= now) preparations.delete(id)
@@ -86,7 +96,7 @@ export async function getViewRuntime(
     if (typeof oldest !== 'string') break
     preparations.delete(oldest)
   }
-  return { slug: view.slug, preparationId: id, instance }
+  return { preparationId: id, instance }
 }
 
 /** A preparation made for this exact workspace, Domain and View, while it still stands. */
@@ -108,7 +118,7 @@ export async function launchViewSession(
   root: string,
   origin: string,
   view: ViewInfo,
-  request: { preparationId?: unknown },
+  request: { preparationId?: unknown; page?: unknown },
   timeoutMs: number,
   dependencies: Partial<ViewSessionDependencies> = {},
 ): Promise<ViewSessionResult> {
@@ -169,11 +179,11 @@ export async function launchViewSession(
       timeoutMs: sessionTimeoutMs,
       serveRuntime: studioViewServeRuntime(),
     })
-    const viewUrl = session.view?.route?.href
-    if (!session.id || !session.pageUrl || !viewUrl) {
+    if (!session.id || !session.pageUrl || !session.view?.route?.href) {
       return { status: 'unavailable', reason: '`astrale view` returned an invalid session.' }
     }
-    return { status: 'ready', sessionId: session.id, pageUrl: session.pageUrl, viewUrl }
+    opened.set(session.id, pageOf(request.page))
+    return { status: 'ready', sessionId: session.id, pageUrl: session.pageUrl }
   } catch (error) {
     return {
       status: 'unavailable',
@@ -198,9 +208,21 @@ export async function releaseViewSession(
   // The page id is the browser's, so it is bounded here rather than in the
   // CLI-owned session it reaches. Releasing without one still hands the session
   // back; only its own page stays attached until it goes quiet.
-  const named = page !== undefined && /^[A-Za-z0-9-]{1,64}$/.test(page) ? page : undefined
-  await releaseStudioViewSession(sessionId, named)
+  opened.delete(sessionId)
+  await releaseStudioViewSession(sessionId, pageOf(page))
   return { ok: true }
+}
+
+/**
+ * Hand back every session this Studio opened, as its end. Each one's dialog page leaves with it;
+ * a View the operator popped out into a tab of their own is held by that tab and outlives the
+ * Studio, until the tab leaves or the session's idle budget runs out. A session nobody else holds
+ * shuts down once its release grace has passed.
+ */
+export async function releaseOpenedViews(): Promise<void> {
+  const held = [...opened]
+  opened.clear()
+  await Promise.allSettled(held.map(([id, page]) => releaseStudioViewSession(id, page)))
 }
 
 function studioViewServeRuntime(): { file: string; args: string[] } {

@@ -17,7 +17,7 @@ import {
 import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 
-import { dependencyFootprints, type DependencyFootprintSchema } from './dependency-footprint'
+import { dependencyFootprints } from './dependency-footprint'
 
 const icon = classIcon.neutral
 const string = valueSchema<string>()({ type: 'string' })
@@ -146,7 +146,7 @@ describe('dependencyFootprints: what a Domain reaches of each dependency', () =>
   test('the walk returns what the deprecated compareMeaning returns, in its order', () => {
     for (const source of [Mid, Top]) {
       const { domain, closure } = admitted(source)
-      const walked = dependencyFootprints(sdk.schema, domain, closure)
+      const walked = dependencyFootprints(domain, closure)
       for (const dependency of closure) {
         const legacy = sdk.schema.compatibility
           .compareMeaning({
@@ -161,7 +161,7 @@ describe('dependencyFootprints: what a Domain reaches of each dependency', () =>
 
   test('inherited members are reached through a dependency the Domain does not import', () => {
     const { domain, closure } = admitted(Top)
-    const base = dependencyFootprints(sdk.schema, domain, closure).get(Base.origin)
+    const base = dependencyFootprints(domain, closure).get(Base.origin)
 
     expect(base).toEqual(
       expect.arrayContaining([
@@ -175,30 +175,8 @@ describe('dependencyFootprints: what a Domain reaches of each dependency', () =>
       ]),
     )
     expect(base).not.toContain('base.example.test:class.Unused')
-    expect(dependencyFootprints(sdk.schema, domain, closure).get(Mid.origin)).not.toContain(
+    expect(dependencyFootprints(domain, closure).get(Mid.origin)).not.toContain(
       'mid.example.test:class.Spare',
     )
-  })
-
-  test('an SDK older than whole-state compatibility keeps its own answer', () => {
-    const { domain, closure } = admitted(Top)
-    const asked: string[] = []
-    const older: DependencyFootprintSchema = {
-      compatibility: {
-        compareMeaning: ({ target }) => {
-          asked.push(target.origin)
-          return {
-            entries: [
-              { subject: { key: `${target.origin}:class.Kept` }, observations: [{ before: true }] },
-              { subject: { key: `${target.origin}:class.Added` }, observations: [{}] },
-            ],
-          }
-        },
-      },
-    }
-
-    const footprints = dependencyFootprints(older, domain, closure)
-    expect(asked).toEqual(closure.map(({ origin }) => origin))
-    expect(footprints.get(Mid.origin)).toEqual(['mid.example.test:class.Kept'])
   })
 })

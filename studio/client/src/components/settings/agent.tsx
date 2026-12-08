@@ -15,7 +15,7 @@ import { toast } from 'sonner'
 import { HarnessLogo } from '@/components/harness-logo'
 import { Button } from '@/components/ui/button'
 import { brandTone } from '@/components/work-panel/chat-tone'
-import { api, qk } from '@/lib/api'
+import { api, qk, unreadableOf } from '@/lib/api'
 import { useActiveChat, useActiveChatId } from '@/lib/chats'
 import { labelOf, noAgentNotice } from '@/lib/harnesses'
 import { useAgentSession, useLoadout, useUsage } from '@/lib/hooks'
@@ -47,8 +47,13 @@ function HarnessPresenceRow({ presence }: { presence: HarnessPresence }) {
   // the agent CLI's own version: the build Studio pins, or what a local one reported
   const version = presence.cli?.version ?? presence.version
   const warned = presence.ok && !!presence.cli?.warning
+  // what answered is said only when it is news: a missing or warned agent; else on hover
+  const news = !presence.ok || warned
   return (
-    <div className="flex items-start gap-2.5 px-3 py-2.5">
+    <div
+      className="flex items-start gap-2.5 px-3 py-2.5"
+      title={news ? undefined : presence.message}
+    >
       <HarnessLogo
         harness={presence.id}
         className={cn(
@@ -58,10 +63,10 @@ function HarnessPresenceRow({ presence }: { presence: HarnessPresence }) {
       />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="truncate text-[13px]">{presence.label}</span>
+          <span className="truncate text-body">{presence.label}</span>
           <span
             className={cn(
-              'ml-auto shrink-0 font-mono text-[11px]',
+              'ml-auto shrink-0 text-meta tabular-nums',
               !presence.ok ? 'text-destructive' : warned ? 'text-warning' : 'text-muted-foreground',
             )}
           >
@@ -75,12 +80,14 @@ function HarnessPresenceRow({ presence }: { presence: HarnessPresence }) {
             )}
           />
         </div>
-        <p
-          className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground"
-          title={presence.message}
-        >
-          {presence.message}
-        </p>
+        {news && (
+          <p
+            className="mt-0.5 line-clamp-2 text-meta leading-snug text-muted-foreground"
+            title={presence.message}
+          >
+            {presence.message}
+          </p>
+        )}
       </div>
     </div>
   )
@@ -107,33 +114,33 @@ export function AgentSettings({ harness }: { harness?: HarnessStatus }) {
       <SettingsHeading>Agent</SettingsHeading>
       <div className="divide-y divide-border rounded-lg border bg-card">
         {detected.length === 0 ? (
-          <p className="px-3 py-2.5 text-[12px] text-muted-foreground">Looking for local agents…</p>
+          <p className="px-3 py-2.5 text-label text-muted-foreground">Looking for local agents…</p>
         ) : (
           detected.map((presence) => <HarnessPresenceRow key={presence.id} presence={presence} />)
         )}
       </div>
-      <p
-        className={cn(
-          'mt-1.5 px-1 text-[11px] leading-snug',
-          missing ? 'text-destructive' : 'text-muted-foreground',
-        )}
-      >
-        {missing ? (
-          missing
-        ) : harness?.locked ? (
-          <span className="inline-flex items-center gap-1">
-            <Lock className="h-3 w-3 shrink-0" />
-            Locked to {harness.label} by --harness. New chats open on it.
-          </span>
-        ) : stranded ? (
-          <>
-            Your starred model is {stranded}&apos;s, and {stranded} is not installed here — new
-            chats open on {harness?.label} until it is back. The star is kept, not replaced.
-          </>
-        ) : (
-          <>New chats open on the model you starred in the composer — star another to move it.</>
-        )}
-      </p>
+      {(missing || harness?.locked || stranded) && (
+        <p
+          className={cn(
+            'mt-1.5 px-1 text-meta leading-snug',
+            missing ? 'text-destructive' : 'text-muted-foreground',
+          )}
+        >
+          {missing ? (
+            missing
+          ) : harness?.locked ? (
+            <span className="inline-flex items-center gap-1">
+              <Lock className="h-3 w-3 shrink-0" />
+              Locked to {harness.label} by --harness. New chats open on it.
+            </span>
+          ) : (
+            <>
+              Your starred model is {stranded}&apos;s, and {stranded} is not installed here — new
+              chats open on {harness?.label} until it is back. The star is kept, not replaced.
+            </>
+          )}
+        </p>
+      )}
     </div>
   )
 }
@@ -169,11 +176,11 @@ function AgentSession({ harness }: { harness?: HarnessStatus }) {
 
   return (
     <div className="space-y-1.5 px-3 py-2.5">
-      <span className="flex items-center gap-1.5 text-[13px]">
+      <span className="flex items-center gap-1.5 text-body">
         <span>Session ID</span>
-        <SettingsHint text="This chat's resumable conversation id. Paste another to resume that conversation; clear it to start fresh on the next turn. Cannot be changed while its turn is running." />
+        <SettingsHint text="This chat’s resumable conversation id. Paste another to resume that conversation; clear it to start fresh on the next turn. Cannot be changed while its turn is running." />
         {session && (
-          <span className="ml-auto text-[11px] text-muted-foreground">
+          <span className="ml-auto text-meta text-muted-foreground">
             {session.sessionId
               ? `${session.turns} turn${session.turns === 1 ? '' : 's'}${chatHarness ? ` · ${chatHarness}` : ''}`
               : 'no active conversation'}
@@ -185,7 +192,7 @@ function AgentSession({ harness }: { harness?: HarnessStatus }) {
         onChange={(event) => setSessionId(event.target.value)}
         placeholder="none — a fresh conversation starts next turn"
         spellCheck={false}
-        className="w-full rounded-md border bg-card px-2 py-1 font-mono text-[12px] outline-none focus:border-primary"
+        className="w-full rounded-md border bg-card px-2 py-1 font-mono text-label outline-none focus:border-primary"
       />
       <div className="flex justify-end">
         <Button
@@ -227,7 +234,8 @@ export function AgentDetails({
   // Diagnostics describe the conversation the user is in, not the domain default.
   const chatId = useActiveChatId()
   const { data: loadout, isFetching: loadoutFetching, error: loadoutError } = useLoadout(chatId)
-  const { data: usage } = useUsage()
+  const { data: usage, error: usageError } = useUsage()
+  const usageUnreadable = unreadableOf(usageError)
   const queryClient = useQueryClient()
   const accessLevels = harness?.capabilities.accessLevels ?? [...AGENT_ACCESS_LEVELS]
   const access = resolveAgentAccess(values.agentAccess ?? settings?.agentAccess, accessLevels)
@@ -263,6 +271,7 @@ export function AgentDetails({
             loadoutError ? String((loadoutError as Error)?.message ?? loadoutError) : undefined
           }
           usage={usage}
+          {...(usageUnreadable ? { usageUnreadable } : {})}
           onRefresh={() => refreshLoadout.mutate()}
         />
       </div>

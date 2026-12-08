@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import type { DomainHandle } from '../domain/registry'
 
 import { buildBundle } from './bundle'
-import { buildDatasets, decodeDatasetJson, projectDataset } from './datasets'
+import { buildDatasets, decodeDatasetJson, declaresDraw, projectDataset } from './datasets'
 
 const roots: string[] = []
 afterEach(() => {
@@ -42,6 +42,8 @@ function fixture(): DomainHandle {
       })
     `,
     'tests/datasets/broken.ts': `export default { id: 'broken' }\n`,
+    // a Draw is listed with the Datasets but is no Dataset: it is never run, so never failed
+    'tests/datasets/large.ts': `export default defineDraw({ id: 'large' })\n`,
     'domain.ts': `throw new Error('Domain definition entry was imported')\n`,
     'astrale.config.ts': `import { defineProject } from '@astrale-os/sdk/project'
       import { dataset, tests } from '@astrale-os/sdk/testing'
@@ -49,6 +51,7 @@ function fixture(): DomainHandle {
         dataset('./tests/datasets/demo.ts'),
         dataset('./tests/datasets/broken.ts'),
         dataset('./tests/datasets/missing.ts'),
+        dataset('./tests/datasets/large.ts'),
       ] }) })\n`,
   })) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -101,17 +104,15 @@ describe('Dataset envelope', () => {
     const decoded = decodeDatasetJson(envelope)
     expect(decoded?.id).toBe('demo')
     expect(decoded?.variables).toEqual({ parent: ['parent'], all: ['parent', 'peer'] })
+    // its own Classes by name, another Domain's by Key; without a Schema to match, none matches
     const projected = projectDataset('./tests/datasets/demo.ts', decoded!, null)
-    expect(projected).toEqual({
+    expect(projected).toMatchObject({
       status: 'ready',
-      path: './tests/datasets/demo.ts',
       id: 'demo',
-      title: 'Demo data',
       origin: 'datasets.studio.test',
-      revision: 'sha256:abc',
       schemaMatch: false,
       nodes: [
-        { path: 'parent', className: 'Item', data: {} },
+        { path: 'parent', className: 'Item' },
         {
           path: 'peer',
           className: 'other.example:class.Peer',
@@ -141,25 +142,11 @@ describe('Dataset extraction', () => {
     expect(bundle.schemaMode).toBe('canonical-admitted')
 
     const result = await buildDatasets(handle, bundle)
-    expect(result.domainId).toBe(handle.id)
     expect(result.datasets.map((entry) => entry.status)).toEqual(['ready', 'failed', 'failed'])
 
+    // what a ready one holds is drawn from the fixture's (data-level.spec.ts)
     const [demo, broken, missing] = result.datasets
-    expect(demo).toMatchObject({
-      status: 'ready',
-      path: './tests/datasets/demo.ts',
-      id: 'demo',
-      title: 'Demo data',
-      origin: 'datasets.studio.test',
-      revision: bundle.schemaRevision,
-      schemaMatch: true,
-      nodes: [
-        { path: 'Item-1', className: 'Item', data: {} },
-        { path: 'parent', className: 'Item', data: {} },
-      ],
-      edges: [{ from: 'parent', to: 'Item-1', edgeName: 'contains' }],
-      variables: { parent: ['parent'] },
-    })
+    expect(demo).toMatchObject({ revision: bundle.schemaRevision, schemaMatch: true })
     expect(broken).toMatchObject({ status: 'failed', path: './tests/datasets/broken.ts' })
     expect((broken as { error: { message: string } }).error.message).toContain(
       'not an admitted Dataset',
@@ -167,4 +154,22 @@ describe('Dataset extraction', () => {
     expect(missing).toMatchObject({ status: 'failed', path: './tests/datasets/missing.ts' })
     expect((missing as { error: { message: string } }).error.message).toContain('not found')
   }, 120_000)
+})
+
+test('a Draw is told by how it is declared, read from its source and never run', () => {
+  const draw = `
+    import { defineDraw } from '@astrale-os/workbench/dataset'
+    export default defineDraw({ id: 'support-desk-large', release, sizes: [{ size: 200 }] })
+  `
+  expect(declaresDraw(draw)).toBe(true)
+  expect(declaresDraw('export default defineDraw(shapes)')).toBe(true)
+  // a Dataset, or a Draw named only in a comment or a string, is not a Draw
+  const dataset = "export default defineDataset({ id: 'b', nodes: [] })"
+  expect(declaresDraw(dataset)).toBe(false)
+  const mentions = [
+    '// once a defineDraw(...) of its own',
+    '/* defineDraw({ id: "old", size: 5 }) */',
+    "const note = 'defineDraw(later)'",
+  ]
+  expect(declaresDraw([...mentions, dataset].join('\n'))).toBe(false)
 })

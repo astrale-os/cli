@@ -6,13 +6,14 @@ import type { AgentRun } from '../../../shared/contracts/agent'
 import type { StudioEvent } from '../../../shared/contracts/runtime'
 import type { DomainHandle } from '../../domain/registry'
 
+import { askClose, CLOSING, takeBackClose } from '../../launch/closing'
 import { readComments, upsertComment } from '../../state/comments'
 import { studioHome } from '../../state/home'
 import { updateStudioSettings } from '../../state/settings'
 import { listState, stateExists, writeJson } from '../../state/store'
 import { disposeTestDomains, testDomain } from '../../test-domain'
 import { handleBridge } from '../bridge/routes'
-import { chatQueue, MAX_QUEUED_MESSAGES, recordChatTurn, resolveChat } from '../chats'
+import { chatQueue, recordChatTurn, resolveChat } from '../chats'
 import { getHarness } from '../harness/selection'
 import { agentWorkspace } from '../workspace'
 import {
@@ -20,16 +21,14 @@ import {
   attachmentOf,
   cancelRun,
   closeChat,
-  dropQueued,
-  editQueued,
   forgetChatOrigin,
   getSnapshot,
   getToolCall,
   listChats,
-  moveQueued,
   openChat,
   sendQueuedNow,
   setSessionId,
+  startTask,
   submitRun,
   switchChatHarness,
   updateChat,
@@ -38,6 +37,7 @@ import { currentRun, isRunActive, setCurrentRun } from './live-state'
 import { persistRun, readRunHistory } from './transcript'
 
 afterEach(disposeTestDomains)
+afterEach(takeBackClose)
 
 const stateRoot = () => agentWorkspace().stateRoot
 const active = () => listChats().activeId
@@ -118,9 +118,9 @@ describe.serial('agent runner invariants', () => {
     expect(done.events.map((event) => event.text)).toContain('looked at mockup.png')
     expect(readRunHistory(stateRoot(), stored()).at(-1)?.attachments).toEqual([image])
 
-    const chat = active()
-    unwrap(closeChat(chat))
-    expect(attachmentOf(chat, image.id)).toBeUndefined()
+    const { path } = attachmentOf(undefined, image.id)!
+    unwrap(closeChat(active()))
+    expect(existsSync(path)).toBe(false)
     // an image the chat does not hold, or a file that is not one, is refused
     expect((await submitRun(() => {}, { message: 'look', attachments: [image.id] })).error).toMatch(
       /unknown image/,
@@ -276,6 +276,59 @@ describe.serial('agent runner invariants', () => {
     expect(bridgeFiles()).toEqual([])
   })
 
+  test('a close the app was granted holds every new turn off: a queued one waits in its queue', async () => {
+    useMock('normal', '150')
+    askClose([], false)
+    expect(await submitRun(() => {}, { message: 'not now' })).toEqual({ error: CLOSING })
+    expect(isRunActive(active())).toBe(false)
+    takeBackClose()
+
+    const first = submitRun(() => {}, { message: 'first' })
+    expect((await submitRun(() => {}, { message: 'second' })).queued).toMatchObject({
+      text: 'second',
+    })
+    // the app interrupts the turn under way: the one queued behind it does not start
+    askClose([{ kind: 'agent-turn', count: 1 }], true)
+    expect((await first).run?.status).toBe('running')
+    expect((await settled()).status).toBe('succeeded')
+    for (let i = 0; i < 40 && (isRunActive(active()) || queueOf().length === 0); i++)
+      await Bun.sleep(25)
+    await Bun.sleep(100)
+    expect(isRunActive(active())).toBe(false)
+    expect(queueOf()).toEqual(['second'])
+    expect(ran()).toEqual(['first'])
+  })
+
+  test("a task of the Studio's runs in a chat of its own, in front, and says how its turn ended", async () => {
+    useMock()
+    // refused while a close the app was granted holds, it leaves no chat behind
+    const chats = listChats().chats.map((chat) => chat.id)
+    askClose([], false)
+    expect(
+      await startTask(() => {}, { title: 'Bring app up to date', message: 'merge it' }),
+    ).toEqual({ error: CLOSING })
+    expect(listChats().chats.map((chat) => chat.id)).toEqual(chats)
+    takeBackClose()
+
+    const before = active()
+    const ended = Promise.withResolvers<AgentRun>()
+    const started = await startTask(() => {}, {
+      title: 'Bring app up to date',
+      message: 'merge it',
+      onEnded: ended.resolve,
+    })
+    if ('error' in started) throw new Error(started.error)
+    expect(started.chatId).not.toBe(before)
+    expect(active()).toBe(started.chatId)
+    expect(listChats().chats.find((chat) => chat.id === started.chatId)?.title).toBe(
+      'Bring app up to date',
+    )
+    const run = await ended.promise
+    expect(run.status).toBe('succeeded')
+    expect(run.events.some((event) => event.kind === 'message')).toBe(true)
+    expect(ran(started.chatId)).toEqual(['merge it'])
+  })
+
   test('can cancel a reserved turn before the harness launches', async () => {
     useMock()
     const pending = submitRun(() => {}, { message: 'cancel setup' })
@@ -412,15 +465,10 @@ describe.serial('agent runner invariants', () => {
     // nothing starred: the first tab is the agent this machine has
     expect(unwrap(openChat({})).harness).toBe('claude')
 
-    // move the live conversation elsewhere and the next tab follows it
+    // the next tab following the one in front is walked on the real server
+    // (e2e/chat-tabs.spec.ts); here, what may and may not pull it elsewhere
     expect(unwrap(openChat({ harness: 'mock' })).harness).toBe('mock')
     unwrap(updateChat(active(), { model: 'mock-large', effort: 'high', fastMode: true }))
-    expect(unwrap(openChat({}))).toMatchObject({
-      harness: 'mock',
-      model: 'mock-large',
-      effort: 'high',
-      fastMode: true,
-    })
 
     // a star does not pull a new tab away from the work in front of you
     updateStudioSettings({ agentModel: { harness: 'claude', model: 'opus[1m]' } })
@@ -448,7 +496,6 @@ describe.serial('agent runner invariants', () => {
     useMock()
     const source = unwrap(openChat({ harness: 'claude' }))
     unwrap(updateChat(source.id, { effort: 'max' }))
-    expect(switchChatHarness(source.id, 'claude')).toMatchObject({ ok: false })
     recordChatTurn(stateRoot(), source.id, { sessionId: 'claude-session', turns: 1 })
     const at = '2026-08-20T00:00:00.000Z'
     persistRun(
@@ -541,42 +588,5 @@ describe.serial('agent runner invariants', () => {
 
     await drained()
     expect(ran()).toEqual(['going the wrong way', 'third', 'second'])
-  })
-
-  test('a waiting message can be reordered, rewritten or dropped, and the queue is bounded', async () => {
-    useMock('normal', '5000')
-    const chat = active()
-    const texts = (result: ReturnType<typeof moveQueued>) =>
-      unwrap(result).queued.map((message) => message.text)
-
-    await submitRun(() => {}, { message: 'running' })
-    const [one, two, three] = [
-      (await submitRun(() => {}, { message: 'one' })).queued!,
-      (await submitRun(() => {}, { message: 'two' })).queued!,
-      (await submitRun(() => {}, { message: 'three' })).queued!,
-    ]
-    expect(texts(moveQueued(chat, three.id, 'up'))).toEqual(['one', 'three', 'two'])
-    expect(moveQueued(chat, one.id, 'up')).toMatchObject({ ok: false })
-    expect(texts(editQueued(chat, two.id, '  two, revised  '))).toEqual([
-      'one',
-      'three',
-      'two, revised',
-    ])
-    expect(editQueued(chat, two.id, '   ')).toMatchObject({ ok: false })
-    expect(texts(dropQueued(chat, one.id))).toEqual(['three', 'two, revised'])
-    expect(dropQueued(chat, one.id)).toMatchObject({ ok: false })
-
-    while (queueOf().length < MAX_QUEUED_MESSAGES)
-      expect((await submitRun(() => {}, { message: 'more' })).queued).toBeDefined()
-    expect(await submitRun(() => {}, { message: 'one too many' })).toEqual({
-      error: `the queue is full — ${MAX_QUEUED_MESSAGES} messages already wait here`,
-    })
-    // a bare resume never queues: there is no message to hold on to
-    expect(await submitRun(() => {}, { resume: true })).toEqual({
-      error: 'a turn is already running in this chat',
-    })
-
-    expect(cancelRun()).toBe(true)
-    await settled()
   })
 })

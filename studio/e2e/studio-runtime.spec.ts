@@ -6,9 +6,9 @@ test('CLI replacement remains visible when the old parser loses every domain', a
   let emptyCatalog = false
   let mutated = 0
   page.on('request', (request) => {
-    if (request.method() === 'POST' && !request.url().endsWith('/api/workspace/state')) mutated++
+    if (request.method() === 'POST' && !request.url().endsWith('/api/project/state')) mutated++
   })
-  await page.route('**/api/workspace/runtime', (route) =>
+  await page.route('**/api/project/runtime', (route) =>
     unavailable
       ? route.fulfill({ status: 502, json: { error: 'Installation unavailable' } })
       : route.fulfill({
@@ -25,11 +25,11 @@ test('CLI replacement remains visible when the old parser loses every domain', a
           },
         }),
   )
-  await page.route('**/api/workspace', (route) =>
+  await page.route('**/api/project/domains', (route) =>
     emptyCatalog ? route.fulfill({ json: [] }) : route.continue(),
   )
   await page.clock.install()
-  const firstProbe = page.waitForResponse('**/api/workspace/runtime')
+  const firstProbe = page.waitForResponse('**/api/project/runtime')
   await page.goto('/')
   await firstProbe
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()

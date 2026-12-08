@@ -1,41 +1,72 @@
-import { expect, test } from './test'
+import { expect, indexRow, inspector, openSchema, sceneBox, sceneCanvas, test } from './test'
 
 /**
- * The Kernel heads the workspace's Domains and drawn like one of them: its Classes,
- * relationships and Functions on the canvas, its members in the detail panel. Nothing in it can
- * be changed, so it starts no thread.
+ * The Kernel is no Domain of the Project: its Classes come onto a Schema's canvas where that
+ * Schema builds on them, quiet, and read in the Inspector like any other — read-only, with what
+ * they can do in Behavior. The fixture's Person extends the Kernel's Identity; no relationship's
+ * end accepts Identity, and it is drawn all the same: a named parent always is. Like every Class of
+ * another Domain, it stands in that Domain's own area, outside the open Domain's: named and marked
+ * as the Domain, the Kernel by the Kernel's mark, at every zoom.
  */
-test('the read-only Kernel draws on the canvas and opens in the detail panel', async ({ page }) => {
-  const origin = 'kernel.astrale.ai'
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Schema', exact: true }).click()
 
-  const rail = page.getByTestId('workspace-domain-tree')
-  // first in the rail, marked by a lock alone
-  await expect(rail.locator('section').first()).toContainText(origin)
-  await expect(rail.getByRole('img', { name: 'Read-only' })).toBeVisible()
-  await rail.getByRole('button', { name: `Show ${origin} on the canvas` }).click()
-  await expect(page.getByTestId('workspace-domain-@kernel')).toBeVisible({ timeout: 60_000 })
+const IDENTITY = 'class.kernel.astrale.ai:class.Identity'
 
-  const identity = page.locator('.react-flow__node-classNode').filter({ hasText: /^Identity/ })
-  const domain = page.locator('.react-flow__node-classNode').filter({ hasText: /^Domain/ })
+test('a Kernel Class the Schema builds on is drawn quiet in the Kernel’s area, linked by "is a", and read in the Inspector', async ({
+  page,
+}) => {
+  await openSchema(page)
+  const identity = sceneBox(page, IDENTITY)
+  // a parent no end accepts is on the canvas without being asked for: no control draws or hides it
+  await expect(
+    sceneCanvas(page).locator('[data-canvas-chrome] button[aria-label="Inheritance"]'),
+  ).toHaveCount(0)
   await expect(identity).toBeVisible()
-  // laid out, not stacked: a relationship to a Class the canvas leaves off used to make the
-  // layout engine reject the whole Kernel
-  const identityBox = (await identity.boundingBox())!
-  const domainBox = (await domain.boundingBox())!
-  expect([identityBox.x, identityBox.y]).not.toEqual([domainBox.x, domainBox.y])
+  await expect(identity).toHaveAttribute('data-muted', 'true')
+  await expect(
+    sceneCanvas(page).locator(
+      `g.scene-link[data-link-mark="trunk:extends:class.Person|${IDENTITY}"]`,
+    ),
+  ).toHaveCount(1)
+  // it stands in the Kernel's own area, named and marked, outside the open Domain's
+  const kernel = sceneCanvas(page).locator('.scene-area[data-area-id="area.kernel.astrale.ai"]')
+  await expect(kernel).toHaveAttribute('data-reached', 'true')
+  await expect(kernel.locator('.scene-area-label')).toHaveText('Kernel')
+  await expect(kernel.locator('[data-domain-icon="kernel"]')).toHaveCount(1)
+  const inside = async (area: string) => {
+    const [card, frame] = await Promise.all([
+      identity.boundingBox(),
+      sceneCanvas(page).locator(`.scene-area[data-area-id="${area}"]`).boundingBox(),
+    ])
+    return (
+      card!.x >= frame!.x &&
+      card!.y >= frame!.y &&
+      card!.x + card!.width <= frame!.x + frame!.width &&
+      card!.y + card!.height <= frame!.y + frame!.height
+    )
+  }
+  expect(await inside('area.kernel.astrale.ai')).toBe(true)
+  expect(await inside('area.crm.studio-demo.astrale.ai')).toBe(false)
+  // the Index lists it under the Kernel, a Domain of its own
+  await expect(indexRow(page, 'area.kernel.astrale.ai')).toBeVisible()
 
-  await identity.click()
-  const panel = page.getByRole('button', { name: 'Close panel' }).locator('..')
-  await expect(panel.getByText('whoami', { exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
+  await indexRow(page, IDENTITY).click()
+  const read = inspector(page)
+  await expect(read.getByRole('heading', { name: 'Identity', exact: true })).toBeVisible()
+  // under its name, only what the name does not say: the Domain it is another's
+  await expect(read.locator('[data-title-kicker]')).toHaveText(/^kernel$/i)
+  for (const property of ['sub', 'iss']) await expect(read).toContainText(property)
+  // what it can do is Behavior's to say, even off that lens's canvas
+  await page.keyboard.press('2')
+  await expect(read.locator('[data-inspector-methods]')).toContainText('whoami')
 
-  // a comment would have nowhere to go: targeting the Kernel says so instead
-  await page.keyboard.press('c')
-  await domain.click()
-  await expect(page.getByText('The Kernel is read-only', { exact: false })).toBeVisible()
+  await page.keyboard.press('1')
+  await expect(identity).toBeVisible()
 
-  await rail.getByRole('button', { name: `Hide ${origin} on the canvas` }).click()
-  await expect(page.getByTestId('workspace-domain-@kernel')).toHaveCount(0)
+  // from afar, the frame still names the Domain
+  const zoomOut = sceneCanvas(page).locator('[data-canvas-chrome] button[aria-label="Zoom out"]')
+  await expect(async () => {
+    await zoomOut.click()
+    await expect(sceneCanvas(page)).toHaveAttribute('data-tier', 'far', { timeout: 500 })
+  }).toPass()
+  await expect(kernel.locator('.scene-area-label')).toHaveText('Kernel')
 })

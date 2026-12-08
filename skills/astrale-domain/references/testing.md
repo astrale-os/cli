@@ -46,7 +46,7 @@ Read for Domain tests, fixtures, demos and live acceptance.
 - Demo data: Datasets under `tests/`, referenced from `astrale.config.ts` as
   `tests: tests({ datasets: [dataset('./tests/datasets/demo.ts')] })`. `dataset(path)` is lazy:
   build and deploy never load the module, and a Dataset never reaches a Build, a Release or an
-  installation. Studio extracts referenced Datasets on demand (Tests tab); several per project need
+  installation. Studio extracts referenced Datasets on demand (Data level); several per project need
   distinct ids. Production code never imports `tests/`. Authoring: `datasets.md`.
 
 ## Live acceptance

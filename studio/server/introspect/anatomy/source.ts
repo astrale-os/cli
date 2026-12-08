@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, readdirSync, statSync, type Stats } from 'node:fs'
 import { join, relative } from 'node:path'
-import { Node, Project, type SourceFile } from 'ts-morph'
+import { Node, type SourceFile } from 'ts-morph'
+
+import { localValue } from '../syntax'
 
 export function readTextSafe(file: string): string {
   try {
@@ -11,7 +13,7 @@ export function readTextSafe(file: string): string {
 }
 
 /** Entry names of `dir` whose stat passes `keep`, in readdir order; [] when unreadable. */
-export function listEntries(dir: string, keep: (stat: Stats) => boolean): string[] {
+function listEntries(dir: string, keep: (stat: Stats) => boolean): string[] {
   try {
     return readdirSync(dir).filter((entry) => {
       try {
@@ -27,10 +29,6 @@ export function listEntries(dir: string, keep: (stat: Stats) => boolean): string
 
 export function listFiles(dir: string): string[] {
   return listEntries(dir, (stat) => stat.isFile()).sort()
-}
-
-export function listDirs(dir: string): string[] {
-  return listEntries(dir, (stat) => stat.isDirectory()).sort()
 }
 
 /** `file` relative to `root`, with POSIX separators. */
@@ -74,54 +72,6 @@ export function listSourceFiles(dir: string): string[] {
   return files
 }
 
-/** A throwaway in-memory ts-morph project (no tsconfig, no type-checking IO). */
-export function makeProject(): Project {
-  return new Project({
-    useInMemoryFileSystem: false,
-    skipAddingFilesFromTsConfig: true,
-    skipFileDependencyResolution: true,
-    skipLoadingLibFiles: true,
-    compilerOptions: { allowJs: true },
-  })
-}
-
-export function addSource(project: Project, file: string): SourceFile | null {
-  try {
-    return project.getSourceFile(file) ?? project.addSourceFileAtPath(file)
-  } catch {
-    return null
-  }
-}
-
-function unwrap(node: Node): Node {
-  let current = node
-  while (
-    Node.isAsExpression(current) ||
-    Node.isSatisfiesExpression(current) ||
-    Node.isParenthesizedExpression(current) ||
-    Node.isTypeAssertion(current) ||
-    Node.isNonNullExpression(current)
-  ) {
-    current = current.getExpression()
-  }
-  return current
-}
-
-function localValue(
-  node: Node | undefined,
-  source: SourceFile,
-  seen = new Set<string>(),
-): Node | null {
-  if (!node) return null
-  const value = unwrap(node)
-  if (!Node.isIdentifier(value)) return value
-  const key = `${source.getFilePath()}:${value.getText()}`
-  if (seen.has(key)) return value
-  seen.add(key)
-  const init = source.getVariableDeclaration(value.getText())?.getInitializer()
-  return init ? localValue(init, source, seen) : value
-}
-
 export function objectValue(node: Node | undefined, source: SourceFile): Node | null {
   const value = localValue(node, source)
   return value && Node.isObjectLiteralExpression(value) ? value : null
@@ -146,14 +96,6 @@ export function literalString(node: Node | undefined, source: SourceFile): strin
   if (Node.isStringLiteral(value) || Node.isNoSubstitutionTemplateLiteral(value)) {
     return value.getLiteralValue()
   }
-  return undefined
-}
-
-export function callName(node: Node | null): string | undefined {
-  if (!node || !Node.isCallExpression(node)) return undefined
-  const expression = node.getExpression()
-  if (Node.isIdentifier(expression)) return expression.getText()
-  if (Node.isPropertyAccessExpression(expression)) return expression.getName()
   return undefined
 }
 

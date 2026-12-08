@@ -87,7 +87,7 @@ export function ChatModelPicker({ chat, harness }: { chat?: ChatInfo; harness?: 
         <button
           type="button"
           title={`${labelOf(harness, chat.harness)} — ${label}. Click to change model or agent.`}
-          className="max-w-[170px] truncate rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="max-w-[170px] truncate rounded px-1.5 py-0.5 text-meta text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           {label}
         </button>
@@ -96,7 +96,7 @@ export function ChatModelPicker({ chat, harness }: { chat?: ChatInfo; harness?: 
           bottom-right, and a start-aligned menu would hang outside it */}
       <PopoverContent align="end" side="top" className="max-h-[340px] w-64 overflow-auto p-1">
         {isFetching && !catalog && (
-          <p className="flex items-center gap-1.5 px-2 py-2 text-[11px] text-muted-foreground">
+          <p className="flex items-center gap-1.5 px-2 py-2 text-meta text-muted-foreground">
             <Loader2 className="h-3 w-3 animate-spin" /> Asking each agent for its models…
           </p>
         )}
@@ -206,7 +206,7 @@ function HarnessGroup({
   const selected = isCurrent ? (current.model ?? entry.defaultModel ?? entry.nativeModel) : null
   return (
     <div className="pb-1">
-      <p className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <p className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 section-label">
         <HarnessLogo
           harness={entry.harness}
           className={cn('h-3 w-3', brandTone(entry.harness).mark)}
@@ -214,7 +214,7 @@ function HarnessGroup({
         {entry.label}
       </p>
       {!entry.available && (
-        <p className="px-2 pb-1 text-[11px] leading-snug text-muted-foreground">
+        <p className="px-2 pb-1 text-meta leading-snug text-muted-foreground">
           {entry.detail ?? 'not available on this machine'}
         </p>
       )}
@@ -222,7 +222,7 @@ function HarnessGroup({
           line yours would look thrown away the day you opened the workspace on a
           machine without this agent. It is kept, and it comes back on its own. */}
       {remembered && (
-        <p className="flex items-start gap-1.5 px-2 pb-1 text-[11px] leading-snug text-muted-foreground">
+        <p className="flex items-start gap-1.5 px-2 pb-1 text-meta leading-snug text-muted-foreground">
           <Star className="mt-[3px] h-3 w-3 shrink-0 fill-current text-warning" />
           <span>
             <span className="text-foreground">{remembered}</span> stays starred — new chats come
@@ -243,7 +243,7 @@ function HarnessGroup({
             />
           ))}
           {entry.models.length === 0 && (
-            <p className="px-2 pb-1 text-[11px] text-muted-foreground">
+            <p className="px-2 pb-1 text-meta text-muted-foreground">
               {entry.detail ?? 'reports no selectable model'}
             </p>
           )}
@@ -280,7 +280,7 @@ function ModelOption({
         type="button"
         onClick={onSelect}
         aria-current={selected ? 'true' : undefined}
-        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-[13px]"
+        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-body"
       >
         <Check className={cn('h-3 w-3 shrink-0', selected ? 'opacity-100' : 'opacity-0')} />
         <span className="min-w-0 truncate">{label}</span>

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { IrClass, IrFunction, SchemaIR } from '../../shared/contracts/schema'
 
-import { diffSchemas, structuralStatusOf } from './diff'
+import { diffSchemas } from './diff'
 
 const callable = (returnsType = 'string'): IrFunction => ({
   name: 'inspect',
@@ -22,7 +22,7 @@ const schema = (functions: SchemaIR['functions']): SchemaIR => ({
   views: {},
   policies: {},
   dependencies: [],
-  core: {},
+  core: { nodes: {}, edges: [] },
 })
 
 const withClass = (member: IrClass): SchemaIR => ({
@@ -37,7 +37,6 @@ describe('canonical standalone Function diffs', () => {
     expect(diffSchemas(empty, populated)).toEqual([{ kind: 'function-added', target: 'inspect' }])
     const removed = diffSchemas(populated, empty)
     expect(removed).toEqual([{ kind: 'function-removed', target: 'inspect' }])
-    expect(structuralStatusOf(removed)).toBe('changed')
   })
 
   test('a changed return type, auth or output mode changes the signature', () => {
@@ -104,7 +103,16 @@ describe('canonical standalone Function diffs', () => {
       },
       policies: { canRead: { anyOf: [{ name: 'owner' }] } },
       dependencies: [{ origin: 'kernel.astrale.ai', revision: 'sha256:two' }],
-      core: { nodes: { root: {} }, edges: [] },
+      core: {
+        nodes: {
+          root: {
+            ref: { origin: 'kernel.astrale.ai', kind: 'core', name: 'root' },
+            class: { origin: 'kernel.astrale.ai', kind: 'class', name: 'Root' },
+            properties: {},
+          },
+        },
+        edges: [],
+      },
     }
 
     expect(diffSchemas(before, after).map((change) => change.kind)).toEqual([

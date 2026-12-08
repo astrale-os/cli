@@ -2,7 +2,6 @@ import { expect, test } from './test'
 
 const detailLabels = [
   'Performance',
-  'Detection',
   'Environment',
   'Model gateway',
   'Usage',
@@ -19,6 +18,8 @@ test('keeps advanced settings behind the bottom-left Details control', async ({ 
   const dialog = page.getByRole('dialog')
   const details = dialog.getByRole('button', { name: 'Details', exact: true })
   await expect(details).toHaveAttribute('aria-expanded', 'false')
+  // the rows at first glance save as they change: nothing waits for a Save
+  await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
 
   for (const label of detailLabels)
     await expect(dialog.getByText(label, { exact: true }).first()).toBeHidden()
@@ -28,6 +29,7 @@ test('keeps advanced settings behind the bottom-left Details control', async ({ 
   for (const label of detailLabels)
     await expect(dialog.getByText(label, { exact: true }).first()).toBeVisible()
   await expect(dialog.getByText('Performance', { exact: true })).toBeInViewport()
+  await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
 
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Settings' }).click()

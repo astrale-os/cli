@@ -52,17 +52,19 @@ export function createOpenMeteo(configuration: Configuration) {
 
 - Declare each Provider once: `defineProvider(integration, { id, name, icon? })`, with a literal,
   stable `id` and the `name` a person reads. The Runtime names it in `providers`; `initialize`
-  returns `defineProvider(declared, implementation)` under the same key. A Provider without
-  environment may declare and implement at once (`defineProvider(integration, identity,
-  implementation)`). `defineProvider(integration, implementation)`, without identity, is deprecated.
+  returns `defineProvider(declared, implementation)` under the same key. Studio and the behavior
+  data read that pairing without running the Domain; an Integration whose Runtime names no
+  Provider reads `provider unknown`. A Provider without environment may declare and implement at
+  once (`defineProvider(integration, identity, implementation)`).
+  `defineProvider(integration, implementation)`, without identity, is deprecated.
 - `icon` is one small inline SVG string kept in the Domain's sources (the service's mark, or
   `classIcon.lucide(...)`), drawn at 16 to 24 px on a `0 0 24 24` artboard. It is admitted exactly
   as the Domain icon's `small` size: trimmed, at most 8192 UTF-8 bytes, same accepted SVG
   (`icons.md`, Accepted SVG). A refused icon throws at `defineProvider`
   (`Provider open-meteo icon exceeds 8192 bytes of UTF-8.`).
 - The build records the icon inline, beside the Provider's `id` and `name`, in its behavior data
-  (`sdk.astrale.ai/behavior`), from which Studio draws the Provider in Live. Without an icon,
-  Studio shows the name.
+  (`sdk.astrale.ai/behavior`), from which Studio draws the Provider's mark beside its name.
+  Without an icon, Studio marks it with its initials.
 - Construct Provider implementations only inside Runtime `initialize(environment)`. Admit the configuration once,
   keep only the values needed, and expose Integration clients, never the raw environment or
   secrets. No I/O at module import.

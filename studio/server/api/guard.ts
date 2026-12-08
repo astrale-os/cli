@@ -7,9 +7,10 @@
  *
  * - `Host` names this server: `localhost`, `127.0.0.1` or `[::1]` at any port, the host it was
  *   bound to when that is not a wildcard, and under `--dev` the Vite dev server's. The loopback
- *   names pass at any port so that a forwarded port keeps working. A page at another name
- *   rebound to this address (DNS rebinding) is same-origin with itself, not with the Studio,
- *   and names its own host; it cannot carry a loopback name.
+ *   names pass at any port so that a forwarded port keeps working. Under `--embedded`, the
+ *   reported origin alone: `127.0.0.1` at its port. A page at another name rebound to this
+ *   address (DNS rebinding) is same-origin with itself, not with the Studio, and names its own
+ *   host; it cannot carry a loopback name.
  * - `Origin`, when present, is exactly `http://` one of those hosts; at a forwarded port, the
  *   request's own host.
  * - `Sec-Fetch-Site`, when present, is `same-origin` or `none` (an address typed or opened by
@@ -19,6 +20,11 @@
  *
  * A client with neither `Origin` nor `Sec-Fetch-Site` — the CLI, curl, the agent's bridge, the
  * browser suite's request fixture — is not a browser page and passes on `Host` alone.
+ *
+ * `Origin: null` is never this Studio's. The page's document is therefore served with
+ * `Referrer-Policy: same-origin`, never `no-referrer`: under `no-referrer` WebKit (the desktop
+ * app's webview) sends a same-origin `POST`'s `Origin` as `null`, as the Fetch standard says,
+ * where Chromium sends the real one.
  */
 
 const LOOPBACK_NAMES = ['localhost', '127.0.0.1', '[::1]'] as const
@@ -32,6 +38,8 @@ export interface Audience {
   readonly origins: ReadonlySet<string>
   /** the Vite dev origin under `--dev`, whose same-site requests pass */
   readonly devOrigin?: string
+  /** the loopback names pass at any port, as a forwarded port reaches them */
+  readonly forwarded: boolean
 }
 
 /** A host name as a `Host` header writes it: an IPv6 literal in brackets, lower-case. */
@@ -40,11 +48,15 @@ function hostName(name: string): string {
   return lower.includes(':') && !lower.startsWith('[') ? `[${lower}]` : lower
 }
 
-/** The audience of a server bound to `boundHost` at `port`, with a Vite dev origin under `--dev`. */
+/**
+ * The audience of a server bound to `boundHost` at `port`, with a Vite dev origin under `--dev`.
+ * `only`: the bound host alone, as an embedded Studio answers the one origin it reported.
+ */
 export function studioAudience(input: {
   port: number
   boundHost?: string
   devOrigin?: string
+  only?: boolean
 }): Audience {
   const hosts = new Set<string>()
   const origins = new Set<string>()
@@ -56,8 +68,10 @@ export function studioAudience(input: {
       origins.add(`http://${name}`)
     }
   }
-  for (const name of LOOPBACK_NAMES) admit(name, input.port)
   const bound = hostName(input.boundHost ?? '')
+  if (!input.only || WILDCARD_HOSTS.has(bound))
+    for (const name of LOOPBACK_NAMES) admit(name, input.port)
+  const forwarded = !input.only
   if (!WILDCARD_HOSTS.has(bound)) admit(bound, input.port)
   let devOrigin: string | undefined
   if (input.devOrigin) {
@@ -66,7 +80,7 @@ export function studioAudience(input: {
     hosts.add(dev.host)
     origins.add(dev.origin)
   }
-  return { hosts, origins, ...(devOrigin ? { devOrigin } : {}) }
+  return { hosts, origins, forwarded, ...(devOrigin ? { devOrigin } : {}) }
 }
 
 const refuse = (reason: string): Response =>
@@ -79,10 +93,11 @@ const refuse = (reason: string): Response =>
 export function refusal(req: Request, audience: Audience): Response | undefined {
   const host = (req.headers.get('host') ?? new URL(req.url).host).toLowerCase()
   const forwarded =
+    audience.forwarded &&
     !audience.hosts.has(host) &&
     (LOOPBACK_NAMES as readonly string[]).includes(host.replace(/:\d+$/, ''))
   if (!audience.hosts.has(host) && !forwarded)
-    return refuse(`the host ${host || '(none)'} is not this Studio's`)
+    return refuse(`the host ${host || '(none)'} is not this Studio’s`)
 
   const origin = req.headers.get('origin')
   if (
@@ -90,7 +105,7 @@ export function refusal(req: Request, audience: Audience): Response | undefined 
     !audience.origins.has(origin) &&
     !(forwarded && origin === `http://${host}`)
   )
-    return refuse(`the origin ${origin} is not this Studio's`)
+    return refuse(`the origin ${origin} is not this Studio’s`)
 
   const site = req.headers.get('sec-fetch-site')
   if (site === null || site === 'same-origin' || site === 'none') return undefined

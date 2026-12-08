@@ -9,8 +9,14 @@ import {
   type AgentPromptSnapshot,
   type AgentRun,
 } from '../../../shared/contracts/agent'
-import { type MergeResult } from '../../../shared/contracts/workspace'
-import { asBoolean, asFiniteNumber, asJsonRecord, asString, asStringArray } from '../../json'
+import { type MergeResult } from '../../../shared/contracts/project'
+import {
+  asBoolean,
+  asFiniteNumber,
+  asJsonRecord,
+  asString,
+  asStringArray,
+} from '../../../shared/json'
 import { listState, readJson, removeState, writeJson } from '../../state/store'
 import { decodeAttachments } from '../attachments'
 import { deleteToolCalls } from './tool-calls'
@@ -168,7 +174,6 @@ function decodeAgentRun(value: unknown): AgentRun | undefined {
   const sessionId = asString(record.sessionId)
   const resumed = asBoolean(record.resumed)
   const costUsd = asFiniteNumber(record.costUsd)
-  const numTurns = asFiniteNumber(record.numTurns)
   const tokens = asFiniteNumber(record.tokens)
   const context = decodeContext(record.context)
   const error = asString(record.error)
@@ -190,7 +195,6 @@ function decodeAgentRun(value: unknown): AgentRun | undefined {
     ...(sessionId === undefined ? {} : { sessionId }),
     ...(resumed === undefined ? {} : { resumed }),
     ...(costUsd === undefined ? {} : { costUsd }),
-    ...(numTurns === undefined ? {} : { numTurns }),
     ...(tokens === undefined ? {} : { tokens }),
     ...(context === undefined ? {} : { context }),
     ...(error === undefined ? {} : { error }),
@@ -250,9 +254,8 @@ function chatRuns(root: string, chat: StoredChat): AgentRun[] {
  * the CURRENT run, which still carries it.
  */
 export function readRunHistory(root: string, chat: StoredChat, limit = 40): AgentRun[] {
-  const boundedLimit = Number.isSafeInteger(limit) ? Math.min(Math.max(limit, 1), 100) : 40
   return chatRuns(root, chat)
-    .slice(-boundedLimit)
+    .slice(-limit)
     .map(({ prompt: _prompt, ...turn }) => turn)
 }
 

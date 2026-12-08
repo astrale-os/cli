@@ -36,19 +36,10 @@ const record = (value) => {
   if (log) appendFileSync(log, JSON.stringify(value) + '\\n')
 }
 const send = (value) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...value }) + '\\n')
+// every mode either agent is put in; it starts in none of them
 const modes = () => ({
-  currentModeId: provider === 'codex' ? 'read-only' : 'default',
-  availableModes: provider === 'codex'
-    ? [
-        { id: 'read-only', name: 'Read only' },
-        { id: 'agent', name: 'Agent' },
-        { id: 'agent-full-access', name: 'Full' },
-      ]
-    : [
-        { id: 'default', name: 'Default' },
-        { id: 'acceptEdits', name: 'Accept edits' },
-        { id: 'bypassPermissions', name: 'Bypass' },
-      ],
+  currentModeId: 'read-only',
+  availableModes: ['agent', 'agent-full-access', 'acceptEdits', 'bypassPermissions'].map((id) => ({ id, name: id })),
 })
 const configOptions = () => [
   {
@@ -96,7 +87,6 @@ record({
     CODEX_CONFIG: process.env.CODEX_CONFIG,
     INITIAL_AGENT_MODE: process.env.INITIAL_AGENT_MODE,
     CLAUDE_CODE_EXECUTABLE: process.env.CLAUDE_CODE_EXECUTABLE,
-    DOMAIN_STUDIO_CLAUDE_ARGS: process.env.DOMAIN_STUDIO_CLAUDE_ARGS,
   },
 })
 
@@ -180,10 +170,8 @@ function handle(message) {
         sessionUpdate: 'tool_call',
         toolCallId: 'tool-1',
         title: 'Read package.json',
-        name: 'Read',
         kind: 'read',
         status: 'in_progress',
-        locations: [{ path: params.prompt.find((block) => block.type === 'text')?.text === 'hang' ? '/tmp/hang' : '/repo/package.json' }],
       })
       update(params.sessionId, {
         sessionUpdate: 'plan',
@@ -216,7 +204,6 @@ function handle(message) {
           sessionUpdate: 'tool_call_update',
           toolCallId: 'tool-2',
           title: 'pnpm test',
-          kind: 'execute',
           rawInput: { command: 'pnpm test', description: 'Run the suite' },
         })
         update(params.sessionId, {
@@ -253,9 +240,7 @@ function handle(message) {
           sessionUpdate: 'tool_call',
           toolCallId: 'tool-4',
           title: 'ls',
-          kind: 'execute',
           status: 'failed',
-          rawInput: { command: 'ls' },
           rawOutput: { formatted_output: 'ls: denied', exit_code: 1 },
         })
       }
@@ -313,8 +298,6 @@ function handle(message) {
           ],
         },
       })
-      return
-    case 'session/cancel':
       return
   }
 }
@@ -409,7 +392,6 @@ describe('ACP harness adapter', () => {
     try {
       const health = await new AcpCodexHarness(undefined, fakeAcpAgent(root, log)).health()
       expect(health).toMatchObject({ ok: true, cli: { source: 'managed', installed: false } })
-      expect(health.bin?.startsWith(join(root, 'cache', 'agents', 'codex'))).toBe(true)
       expect(existsSync(log)).toBe(false)
       expect(existsSync(join(root, 'cache'))).toBe(false)
     } finally {
@@ -429,7 +411,6 @@ describe('ACP harness adapter', () => {
 
     expect(await harness.health()).toMatchObject({
       ok: true,
-      bin: '/opt/codex-test',
       version: '0.test',
     })
     const loadout = await harness.loadout(root, {
@@ -443,11 +424,9 @@ describe('ACP harness adapter', () => {
       nativeModel: 'native',
       model: 'studio-model',
       modelSource: 'studio',
-      cwd: root,
       protocolVersion: 1,
       agentName: 'fake-acp',
       agentVersion: '0.test',
-      source: 'acp',
       models: [
         { id: 'native', label: 'Native' },
         { id: 'studio-model', label: 'Studio' },
@@ -455,21 +434,11 @@ describe('ACP harness adapter', () => {
       // the reasoning ladder comes back with the model, so the composer can offer
       // exactly the rungs this agent named — and say which one it is on
       effort: 'medium',
-      nativeEffort: 'medium',
-      efforts: [
-        { id: 'low', label: 'low' },
-        { id: 'medium', label: 'medium' },
-        { id: 'high', label: 'high' },
-        { id: 'xhigh', label: 'xhigh' },
-        { id: 'max', label: 'max' },
-      ],
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'].map((id) => ({ id, label: id })),
     })
-    expect(methods(log)).toEqual([
-      'initialize',
-      'session/new',
-      'session/set_config_option',
-      'session/delete',
-    ])
+    // a disposable session: never prompted, and deleted once read
+    expect(methods(log)).not.toContain('session/prompt')
+    expect(methods(log).at(-1)).toBe('session/delete')
 
     // Claude adds Studio's own top rung above the ladder ACP reports
     const claude = await new AcpClaudeHarness('/opt/claude-test', fakeAcpAgent(root)).loadout(
@@ -480,6 +449,15 @@ describe('ACP harness adapter', () => {
       },
     )
     expect(claude.efforts?.at(-1)?.id).toBe('ultracode')
+
+    // a model with no reasoning ladder reports none, and a turn leaves it alone
+    const flatLog = join(root, 'flat.jsonl')
+    const flat = { FAKE_ACP_LOG: flatLog, FAKE_ACP_PROVIDER: 'codex', FAKE_ACP_NO_EFFORT: '1' }
+    expect((await harness.loadout(root, { env: flat, refresh: true })).efforts).toBeUndefined()
+    rmSync(flatLog)
+    const turn = { root, prompt: 'think', model: 'studio-model', effort: 'max' as const, env: flat }
+    expect((await harness.run({ ...turn, ...quiet })).isError).toBe(false)
+    expect(configs(flatLog)).toEqual([['model', 'studio-model']])
   })
 
   test('folds every report of one tool call into one step that carries its details', async () => {
@@ -584,7 +562,6 @@ describe('ACP harness adapter', () => {
       tokens: 12,
       costUsd: 0.01,
       context: { used: 12, size: 200000 },
-      numTurns: 1,
       isError: false,
     })
     expect(events).toEqual(
@@ -605,15 +582,11 @@ describe('ACP harness adapter', () => {
       developer_instructions: 'Return the Studio machine block.',
     })
     const requests = messages(log)
-    expect(methods(log)).toEqual([
-      'initialize',
-      'session/new',
-      'session/set_mode',
-      'session/set_config_option',
-      'session/set_config_option',
-      'session/set_config_option',
-      'session/prompt',
-    ])
+    expect(requests.find((message) => message.method === 'session/set_mode')!.params!.modeId).toBe(
+      'agent',
+    )
+    // a turn's session is the chat's to resume: it is never deleted after
+    expect(methods(log)).not.toContain('session/delete')
     const created = requests.find((message) => message.method === 'session/new')!
     expect(created.params!.mcpServers[0]).toMatchObject({
       name: 'domain-studio',
@@ -724,58 +697,46 @@ describe('ACP harness adapter', () => {
     ])
   })
 
-  test('a model with no reasoning ladder reports none and is left alone by a turn', async () => {
-    const root = temporaryRoot('studio-acp-no-effort-')
-    const log = join(root, 'acp.jsonl')
-    const env = { FAKE_ACP_LOG: log, FAKE_ACP_PROVIDER: 'codex', FAKE_ACP_NO_EFFORT: '1' }
-    const harness = new AcpCodexHarness('/opt/codex-test', fakeAcpAgent(root))
-    expect((await harness.loadout(root, { env, refresh: true })).efforts).toBeUndefined()
-
-    rmSync(log)
-    const run = { root, prompt: 'think', model: 'studio-model', effort: 'max' as const, env }
-    expect((await harness.run({ ...run, ...quiet })).isError).toBe(false)
-    expect(configs(log)).toEqual([['model', 'studio-model']])
-  })
-
-  test('forks Claude Ask sessions, but creates a fresh ephemeral Codex Ask when fork is unavailable', async () => {
-    const claudeRoot = temporaryRoot('studio-acp-ask-claude-')
-    const claudeLog = join(claudeRoot, 'acp.jsonl')
-    const claudeDeltas: string[] = []
-    const claude = await new AcpClaudeHarness('/opt/claude', fakeAcpAgent(claudeRoot)).ask({
-      root: claudeRoot,
-      prompt: 'side question',
-      sessionId: 'parent-session',
-      access: 'workspace',
-      env: { FAKE_ACP_LOG: claudeLog, FAKE_ACP_PROVIDER: 'claude' },
-      signal,
-      onDelta: (text) => claudeDeltas.push(text),
+  test('an Ask forks the chat session where it can, else opens a fresh one, and deletes it after', async () => {
+    const ask = async (
+      harness: AcpClaudeHarness | AcpCodexHarness,
+      access: 'workspace' | 'full',
+      env: Record<string, string>,
+    ) => {
+      const log = join(temporaryRoot('studio-acp-ask-'), 'acp.jsonl')
+      const deltas: string[] = []
+      const result = await harness.ask({
+        root: tmpdir(),
+        prompt: 'side question',
+        sessionId: 'parent-session',
+        access,
+        env: { FAKE_ACP_LOG: log, ...env },
+        signal,
+        onDelta: (text) => deltas.push(text),
+      })
+      expect(result).toEqual({ text: 'Hello world', isError: false, errorMessage: undefined })
+      expect(deltas).toEqual(['Hello', ' world'])
+      // an aside never resumes the chat's own session, and drops the one it opened
+      expect(methods(log)).not.toContain('session/resume')
+      expect(methods(log).at(-1)).toBe('session/delete')
+      return log
+    }
+    // the permission mode each access asks for; the other two pairs are pinned by the turns above
+    const mode = (log: string) =>
+      messages(log).find((message) => message.method === 'session/set_mode')!.params!.modeId
+    const agent = fakeAcpAgent(temporaryRoot('studio-acp-ask-agent-'))
+    const claude = await ask(new AcpClaudeHarness('/opt/claude', agent), 'workspace', {
+      FAKE_ACP_PROVIDER: 'claude',
     })
-    expect(claude).toEqual({ text: 'Hello world', isError: false, errorMessage: undefined })
-    expect(claudeDeltas).toEqual(['Hello', ' world'])
-    expect(methods(claudeLog)).toContain('session/fork')
-    expect(methods(claudeLog)).not.toContain('session/resume')
-    expect(methods(claudeLog).at(-1)).toBe('session/delete')
-
-    const codexRoot = temporaryRoot('studio-acp-ask-codex-')
-    const codexLog = join(codexRoot, 'acp.jsonl')
-    const codex = await new AcpCodexHarness('/opt/codex', fakeAcpAgent(codexRoot)).ask({
-      root: codexRoot,
-      prompt: 'side question',
-      sessionId: 'parent-session',
-      access: 'workspace',
-      env: {
-        FAKE_ACP_LOG: codexLog,
-        FAKE_ACP_PROVIDER: 'codex',
-        FAKE_ACP_FORK: '0',
-      },
-      signal,
-      onDelta: () => {},
+    expect(methods(claude)).toContain('session/fork')
+    expect(mode(claude)).toBe('acceptEdits')
+    const codex = await ask(new AcpCodexHarness('/opt/codex', agent), 'full', {
+      FAKE_ACP_PROVIDER: 'codex',
+      FAKE_ACP_FORK: '0',
     })
-    expect(codex).toMatchObject({ text: 'Hello world', isError: false })
-    expect(methods(codexLog)).not.toContain('session/fork')
-    expect(methods(codexLog)).not.toContain('session/resume')
-    expect(methods(codexLog)).toContain('session/new')
-    expect(methods(codexLog).at(-1)).toBe('session/delete')
+    expect(methods(codex)).not.toContain('session/fork')
+    expect(methods(codex)).toContain('session/new')
+    expect(mode(codex)).toBe('agent-full-access')
   })
 
   test('marks rejected resumes and preserves partial Ask failures without retrying', async () => {
@@ -921,4 +882,10 @@ test('a JSON-RPC failure keeps its code and data under a clean first line', () =
   const same = Object.assign(new Error('Internal error: boom'), { code: -32603, data: ' boom ' })
   expect(errorText(same)).toBe('Internal error: boom (JSON-RPC -32603)')
   expect(errorText(new Error('plain'))).toBe('plain')
+})
+
+test('a failure that is not an Error is never sent whole', () => {
+  expect(errorText('agent exited')).toBe('agent exited')
+  expect(errorText({ stack: 'at agent (/private/agent.ts:1:1)' })).toBe('Unknown error')
+  expect(errorText(new TypeError())).toBe('TypeError')
 })

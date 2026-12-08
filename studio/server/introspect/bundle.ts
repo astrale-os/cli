@@ -1,17 +1,29 @@
 /**
- * bundle.ts — assembles the StudioSchemaBundle: runtime IR (PRIMARY) + ts-morph
- * overlay + render fingerprint + deps-installed precondition. Never throws; a failed
- * runtime import becomes a render-state error (with the overlay still computed
- * statically, so anchors/handler-links survive a mid-edit compile break).
+ * bundle.ts — assembles the StudioSchemaBundle: runtime IR (PRIMARY) + ts-morph overlay + render
+ * fingerprint. Never throws. The Schema is read only with dependencies the state check found
+ * readable; otherwise, or when the read fails, the bundle carries the classified failure, and the
+ * overlay keeps only what the sources say without a Schema.
  */
 import type { SchemaIR, StudioSchemaBundle } from '../../shared/contracts/schema'
+import type { DomainHandle } from '../domain/registry'
 import type { IntrospectionTimer } from './timing'
 
-import { type DomainHandle, depsInstalled } from '../domain/registry'
+import { dependencyState, readableDependencies } from '../domain/dependencies'
 import { studioSettings } from '../state/settings'
+import { withBehaviorClasses } from './behavior/classes'
 import { renderFingerprintOf } from './hash'
 import { buildOverlay } from './overlay'
+import { dependencyFailure } from './read-failure'
 import { runtimeExtract } from './runtime'
+
+/**
+ * Why a bundle holds no Schema, in one sentence: the read's own failure (its dependencies, its
+ * sources, or Studio), or that the Domain left the workspace.
+ */
+export function unreadSchemaReason(bundle: StudioSchemaBundle | null): string {
+  if (bundle === null) return 'The Domain is no longer in the workspace.'
+  return bundle.error?.message ?? 'The Schema could not be read.'
+}
 
 export async function buildBundle(
   handle: DomainHandle,
@@ -22,38 +34,28 @@ export async function buildBundle(
   const measuredAsync = <T>(phase: 'runtime-extract', run: () => Promise<T>) =>
     timing ? timing.measure(phase, run) : run()
 
-  const installed = measured('dependencies', () => depsInstalled(handle.root))
-  let ir: SchemaIR | null = null
-  let schemaRoot: unknown | undefined
-  let schemaMode: StudioSchemaBundle['schemaMode'] = 'unavailable'
-  let schemaRevision: StudioSchemaBundle['schemaRevision']
-  let error: StudioSchemaBundle['error'] = null
-  let extractedBy: StudioSchemaBundle['extractedBy'] = 'runtime-bun'
+  const state = measured('dependencies', () => dependencyState(handle.root))
+  const dependencies = readableDependencies(handle.root, state)
+  const read = dependencies
+    ? await measuredAsync('runtime-extract', () =>
+        runtimeExtract(handle.schemaIndex, dependencies, studioSettings().introspectTimeoutMs),
+      )
+    : ({ ok: false, failure: dependencyFailure(state) } as const)
 
-  if (installed) {
-    const r = await measuredAsync('runtime-extract', () =>
-      runtimeExtract(handle.schemaIndex, handle.root, studioSettings().introspectTimeoutMs),
-    )
-    if (r.ok) {
-      ir = r.ir
-      if (r.root !== null) schemaRoot = r.root
-      schemaMode = r.schemaMode
-      if (r.revision !== null) schemaRevision = r.revision
-    } else {
-      error = { message: r.error?.message ?? 'schema failed to compile' }
-      extractedBy = 'static-tsmorph-fallback'
-    }
-  } else {
-    extractedBy = 'static-tsmorph-fallback'
-    error = {
-      message:
-        'dependencies not installed — run `pnpm install` in the domain for full-fidelity schema rendering',
-    }
-  }
-
+  const readIr: SchemaIR | null = read.ok ? read.ir : null
+  const schemaRoot = read.ok ? read.root : undefined
+  const closure = read.ok ? read.closure : null
   const overlay = measured('static-overlay', () =>
-    buildOverlay({ ir, domainRoot: handle.root, schemaDir: handle.schemaDir }),
+    buildOverlay({
+      ir: readIr,
+      domainRoot: handle.root,
+      schemaDir: handle.schemaDir,
+      schemaRoot,
+      closure,
+    }),
   )
+  // the Classes of other Domains the code alone reaches are read as Classes too
+  const ir = readIr && withBehaviorClasses(readIr, { overlay, closure })
   if (ir) handle.origin = ir.domain
   const renderFingerprint = measured('fingerprint', () =>
     schemaRoot !== undefined
@@ -66,14 +68,14 @@ export async function buildBundle(
   return {
     domainId: handle.id,
     renderFingerprint,
-    schemaMode,
-    ...(schemaRevision === undefined ? {} : { schemaRevision }),
-    extractedBy,
-    depsInstalled: installed,
+    schemaMode: read.ok ? read.schemaMode : 'unavailable',
+    ...(read.ok && read.revision !== null ? { schemaRevision: read.revision } : {}),
     ir,
     ...(schemaRoot === undefined ? {} : { schemaRoot }),
+    ...(read.ok && read.closure !== null ? { schemaClosure: read.closure } : {}),
     overlay,
-    error,
+    schemaDir: handle.schemaDirName,
+    error: read.ok ? null : read.failure,
     extractedAt: new Date().toISOString(),
   }
 }

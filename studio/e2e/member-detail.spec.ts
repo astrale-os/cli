@@ -1,145 +1,32 @@
-import { expect, type Locator, type Page, test } from './test'
+import {
+  expect,
+  indexRow,
+  inspector,
+  lensButton,
+  openSchema,
+  sceneBox,
+  test,
+  type Locator,
+} from './test'
 
 /**
- * A Class's detail panel reads as two flat lists and one line of ancestry.
+ * The Inspector reads the selection through the lens on screen. Structure tells what a Class
+ * is: its ancestry, its relationships as sentences, its properties — its own first, then what
+ * it inherits, named by the base — and no methods, which are what it does. Behavior tells
+ * what changes it, and what it does: its methods, each one a way into its function. A Property
+ * a state machine holds draws that machine.
  *
- * Properties and methods each come as ONE list: the Class's own members first, then
- * what it inherits, every inherited entry named `Base.member` — no "Inherited" section
- * below the fold. A method is one line closed (its signature) and opens on click into
- * its contract: the Policy, the input as field rows, the return. The header says
- * `extends` once and then the whole chain, each ancestor a chip that opens it.
- *
- * And a row's targeting ring draws whole: the list card clips, and the ring used to
- * lose its top on the first row and its bottom on the last.
+ * The fixture's `Subscription.status` is a machine: a `trial` converts to `active` or lapses to
+ * `cancelled`; an `active` one pauses or is cancelled; a `paused` one resumes or is cancelled;
+ * nothing leaves `cancelled`.
  */
-
-async function openInvoice(page: Page): Promise<Locator> {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Schema', exact: true }).click()
-  await expect(page.getByTestId('workspace-schema-canvas')).toBeVisible()
-  const node = page.getByText('Invoice', { exact: true }).first()
-  await expect(node).toBeVisible()
-  await node.click()
-  await expect(page.getByRole('heading', { name: 'Invoice', exact: true })).toBeVisible()
-  return page.getByRole('button', { name: 'Close panel' }).locator('..')
-}
 
 const refsOf = (rows: Locator) =>
   rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-anchor-ref')))
 
-test('keeps inherited properties while excluding concrete parent methods', async ({ page }) => {
-  const panel = await openInvoice(page)
-
-  // the canonical schema orders each Class's members by name; the panel keeps that
-  // within a Class and puts the Class's own before its base's
-  const properties = panel
-    .locator('[data-member-list]')
-    .first()
-    .locator(':scope > [data-anchor-ref]')
-  expect(await refsOf(properties)).toEqual([
-    'class.Invoice.property.paid',
-    'class.Invoice.property.total',
-    'class.Document.property.issuedOn',
-    'class.Document.property.reference',
-  ])
-  await expect(properties.nth(2)).toContainText('Document.issuedOn')
-
-  const methods = panel.locator('[data-method-row]')
-  expect(await refsOf(methods)).toEqual([
-    'class.Invoice.method.remind',
-    'class.Invoice.method.search',
-    'class.Invoice.method.settle',
-  ])
-  await expect(panel.locator('[data-anchor-ref="class.Document.method.archive"]')).toHaveCount(0)
-  // the base's members no longer live in a section of their own
-  await expect(panel.getByText('Inherited', { exact: true })).toHaveCount(0)
-})
-
-test('a method is one line closed and its whole contract open, returns as rows', async ({
-  page,
-}) => {
-  const panel = await openInvoice(page)
-  const settle = panel.locator('[data-anchor-ref="class.Invoice.method.settle"]')
-
-  // closed: the name, at the height of a property row, and nothing more — not the
-  // inputs, not the return, not the Policy
-  await expect(settle.getByRole('button', { name: /settle/ })).toHaveText('settlecontract')
-  await expect(settle).not.toContainText('amount')
-  await expect(settle).not.toContainText('Yes / no')
-  await expect(panel.locator('[data-method-detail]')).toHaveCount(0)
-
-  await settle.getByRole('button', { name: /settle/ }).click()
-  const detail = settle.locator('[data-method-detail]')
-  await expect(detail).toBeVisible()
-
-  // what it does, first
-  await expect(detail.locator('[data-method-doc]')).toHaveText(
-    'Record a payment against this invoice.',
-  )
-
-  // the Policy: who may call, and the check the Kernel evaluates
-  await expect(detail).toContainText('Authorized')
-  const check = detail.locator('[data-policy-check]')
-  await expect(check).toContainText('mayManageInvoice')
-  await expect(check).toContainText('on this Invoice')
-
-  // the input, as field lines: name at the left, the friendly type at the right
-  const input = detail.locator('[data-method-input]')
-  await expect(input).toContainText('amount')
-  await expect(input).toContainText('Number')
-  await expect(input).toContainText('note?')
-  await expect(input).toContainText('Text')
-
-  // the return; the receiver no longer costs a row in the expanded detail
-  await expect(detail.locator('[data-method-returns]')).toContainText('Yes / no')
-  await expect(detail).not.toContainText('Runs on')
-  await expect(detail).not.toContainText('a Invoice')
-
-  // and it folds back to the one line
-  await settle.getByRole('button', { name: /settle/ }).click()
-  await expect(panel.locator('[data-method-detail]')).toHaveCount(0)
-
-  // a structured return and a stream open into rows too
-  const remind = panel.locator('[data-anchor-ref="class.Invoice.method.remind"]')
-  await expect(remind).not.toContainText('Object')
-  await remind.getByRole('button', { name: /remind/ }).click()
-  const returns = remind.locator('[data-method-returns]')
-  await expect(returns).toContainText('Object')
-  await expect(returns).toContainText('sentAt')
-  await expect(returns).toContainText('channel')
-  // authorized without a pinned Policy says so, instead of showing nothing
-  await expect(remind).toContainText('no Policy pinned')
-
-  const search = panel.locator('[data-anchor-ref="class.Invoice.method.search"]')
-  await expect(search).not.toContainText('Stream')
-  await expect(search.getByRole('button', { name: /search/ })).toContainText('static')
-  await search.getByRole('button', { name: /search/ }).click()
-  await expect(search.locator('[data-method-returns]')).toContainText('Stream of Object')
-  await expect(search).toContainText('Anonymous')
-  await expect(search.locator('[data-method-detail]')).not.toContainText('Runs on')
-  await expect(search).not.toContainText('the Invoice type')
-})
-
-test('the header shows the bases as chips, no word in front, and each opens its Class', async ({
-  page,
-}) => {
-  const panel = await openInvoice(page)
-  const ancestry = panel.locator('[data-class-ancestry]')
-  await expect(ancestry).toHaveText(/^Document$/)
-  await expect(panel.getByText('extends', { exact: true })).toHaveCount(0)
-  // the relation is spelled out on hover instead
-  const chip = ancestry.getByRole('button', { name: 'Document', exact: true })
-  await expect(chip).toHaveAttribute('title', 'Invoice extends Document')
-
-  await chip.click()
-  await expect(page.getByRole('heading', { name: 'Document', exact: true })).toBeVisible()
-  // an abstract root extends nothing: the line is simply absent
-  await expect(panel.locator('[data-class-ancestry]')).toHaveCount(0)
-})
-
-/** Where an element's targeting ring lands, and the inner box of what clips it (itself, by default). */
-const ringAndClip = (target: Locator, clipped: boolean) =>
-  target.evaluate((el, clipped) => {
+/** Where an element's targeting ring lands, and the inner box of what clips it. */
+const ringAndClip = (target: Locator) =>
+  target.evaluate((el) => {
     const style = getComputedStyle(el)
     const offset = parseFloat(style.outlineOffset)
     const width = parseFloat(style.outlineWidth)
@@ -150,16 +37,12 @@ const ringAndClip = (target: Locator, clipped: boolean) =>
       left: box.left - offset - width,
       right: box.right + offset + width,
     }
-    let clip: Element | null = el
-    if (clipped) {
-      clip = el.parentElement
-      while (clip && !/hidden|clip|auto|scroll/.test(getComputedStyle(clip).overflow))
-        clip = clip.parentElement
-    }
+    let clip = el.parentElement
+    while (clip && !/hidden|clip|auto|scroll/.test(getComputedStyle(clip).overflow))
+      clip = clip.parentElement
     const c = clip!.getBoundingClientRect()
     const cs = getComputedStyle(clip!)
-    const border = (side: string) =>
-      clipped ? parseFloat(cs.getPropertyValue(`border-${side}-width`)) : 0
+    const border = (side: string) => parseFloat(cs.getPropertyValue(`border-${side}-width`))
     const inner = {
       top: c.top + border('top'),
       bottom: c.bottom - border('bottom'),
@@ -167,32 +50,75 @@ const ringAndClip = (target: Locator, clipped: boolean) =>
       right: c.right - border('right'),
     }
     return { style: style.outlineStyle, width, ring, inner }
-  }, clipped)
+  })
 
-test('the targeting ring draws whole: on the first and last list rows, and around the panel', async ({
-  page,
-}) => {
-  const panel = await openInvoice(page)
-  const rows = panel.locator('[data-member-list]').first().locator(':scope > [data-anchor-ref]')
-  const detail = panel.locator(':scope > [data-anchor-ref="class.Invoice"]')
-  const panelBox = (await detail.boundingBox())!
+test('Structure reads what a Class is, and leaves what it does to Behavior', async ({ page }) => {
+  await openSchema(page)
+  await sceneBox(page, 'class.Invoice').click()
+  const panel = inspector(page)
+  await expect(panel).toHaveAttribute('data-inspector-lens', 'structure')
+  await expect(panel.getByRole('heading', { name: 'Invoice', exact: true })).toBeVisible()
+  await expect(panel).toContainText('A demand for payment issued to a customer.')
 
+  // its relationships, a row each drawn in marks — the verb, the count, the other Class — whose
+  // sentence is its name; a row opens the relationship's name under it
+  const relationships = panel.locator('[data-inspector-relationships]')
+  const row = (sentence: string) =>
+    relationships.locator('[data-inspector-relationship]').filter({
+      has: page.getByRole('button', { name: sentence, exact: true }),
+    })
+  const customer = row('An Invoice has exactly one customer Company')
+  await expect(customer.locator('[data-count-mark="1"]')).toBeVisible()
+  await expect(customer.locator('[data-class-chip="class.Company"]')).toBeVisible()
+  const payments = row('An Invoice has any number of Payments')
+  await expect(payments).toBeVisible()
+  await expect(relationships.locator('[data-inspector-link="class.SettledBy"]')).toHaveCount(0)
+  await payments.getByRole('button', { name: 'An Invoice has any number of Payments' }).click()
+  await expect(payments.locator('[data-inspector-link="class.SettledBy"]')).toBeVisible()
+  // a row that opens never leaves its chevron, hidden at rest, on a line of its own: the widths
+  // at which it would sit below every word and chip
+  const chevronAlone = await relationships
+    .locator('[data-inspector-relationship]')
+    .first()
+    .evaluate((element: HTMLElement) => {
+      const line = element.firstElementChild!
+      const chevron = line.lastElementChild!
+      const content = [...line.children].filter(
+        (child) => child !== chevron && child.tagName !== 'BUTTON',
+      )
+      const widths: number[] = []
+      for (let width = 120; width <= 420; width += 2) {
+        element.style.width = `${width}px`
+        const bottom = Math.max(...content.map((child) => child.getBoundingClientRect().bottom))
+        if (chevron.getBoundingClientRect().top >= bottom) widths.push(width)
+      }
+      element.style.width = ''
+      return widths
+    })
+  expect(chevronAlone).toEqual([])
+
+  // its own properties first, then the inherited ones, each named by the Class it comes from;
+  // within a Class, what every one holds before what one may hold
+  const properties = panel.locator('[data-inspector-property]')
+  await expect(
+    panel.locator('[data-inspector-inherited] [data-value-from="Document"]'),
+  ).toHaveCount(2)
+  await expect(panel.locator('[data-inspector-inherited]')).toContainText('Document.issuedOn')
+  expect(await refsOf(properties)).toEqual([
+    'class.Invoice.property.total',
+    'class.Invoice.property.attachment',
+    'class.Invoice.property.paid',
+    'class.Document.property.reference',
+    'class.Document.property.issuedOn',
+  ])
+  // the targeting ring draws whole on the first and last of them
   await page.keyboard.press('c')
-  await expect(page.getByText('Comment mode — choose a domain element')).toBeVisible()
-
-  // list rows sit in a card that clips; the panel itself is the box its ring must stay in.
-  // The panel is hovered in its left padding, clear of the property and method targets.
-  const targets: [Locator, { x: number; y: number }, boolean][] = []
-  for (const row of [rows.first(), rows.last()]) {
-    const box = (await row.boundingBox())!
-    targets.push([row, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, true])
-  }
-  targets.push([detail, { x: panelBox.x + 4, y: panelBox.y + panelBox.height / 2 }, false])
-
-  for (const [target, at, clipped] of targets) {
-    await page.mouse.move(at.x, at.y)
-    await expect(target).toHaveAttribute('data-comment-target', '')
-    const { style, width, ring, inner } = await ringAndClip(target, clipped)
+  await expect(page.locator('body[data-target-mode]')).toHaveCount(1)
+  for (const property of [properties.first(), properties.last()]) {
+    const box = (await property.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await expect(property).toHaveAttribute('data-comment-target', '')
+    const { style, width, ring, inner } = await ringAndClip(property)
     expect(style).toBe('solid')
     expect(width).toBeGreaterThan(0)
     expect(ring.top).toBeGreaterThanOrEqual(inner.top - 0.01)
@@ -200,6 +126,148 @@ test('the targeting ring draws whole: on the first and last list rows, and aroun
     expect(ring.left).toBeGreaterThanOrEqual(inner.left - 0.01)
     expect(ring.right).toBeLessThanOrEqual(inner.right + 0.01)
   }
-
   await page.keyboard.press('Escape')
+  await expect(page.locator('body[data-target-mode]')).toHaveCount(0)
+
+  // no methods here: the Inspector points at the lens that reads them, by its icon
+  await expect(panel.locator('[data-inspector-methods]')).toHaveCount(0)
+  await expect(panel.locator('[data-method-row]')).toHaveCount(0)
+  const toBehavior = panel.locator('[data-lens-switch="behavior"]')
+  await expect(toBehavior).toContainText('2 functions write an Invoice')
+  await expect(toBehavior.locator('[data-lens-chip="behavior"] svg')).toBeVisible()
+  await expect(panel.locator('[data-lens-switch]:not(:has([data-lens-chip]))')).toHaveCount(0)
+
+  // the Class it extends is drawn over it, joined by an "is a" line, and opens its Class; an
+  // abstract root extends nothing: no Class stands over it, those that extend it under it
+  const lineage = panel.locator('[data-class-lineage]')
+  await expect(lineage.locator('[data-lineage-parent="Document"]')).toHaveCount(1)
+  await expect(lineage.locator('[data-lineage-self]')).toHaveText('Invoice')
+  await lineage.locator('[data-inspector-link="class.Document"]').click()
+  await expect(panel.getByRole('heading', { name: 'Document', exact: true })).toBeVisible()
+  await expect(sceneBox(page, 'class.Document')).toHaveAttribute('data-selected', 'true')
+  await expect(lineage.locator('[data-lineage-parent]')).toHaveCount(0)
+  await expect(
+    lineage.locator('[data-lineage-children] [data-class-chip="class.Invoice"]'),
+  ).toBeVisible()
+
+  // a relationship's ends say a role only where it says more than its Class: `member` says what
+  // a Person is to BelongsToTeam; `team` would only name Team again
+  await indexRow(page, 'class.BelongsToTeam').click()
+  await expect(panel.getByRole('heading', { name: 'BelongsToTeam', exact: true })).toBeVisible()
+  await expect(panel.locator('[data-inspector-end="source"]')).toContainText('member')
+  const team = panel.locator('[data-inspector-end="target"]')
+  await expect(team).toContainText('Each has')
+  await expect(team).not.toContainText(/\bteam\b/)
+
+  // a state Property draws its machine: its states, the one every subscription starts in marked,
+  // the one nothing leaves marked final
+  await indexRow(page, 'class.Subscription').click()
+  await expect(panel.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible()
+  const states = panel.locator('[data-property-states]')
+  const diagram = states.locator('[data-state-diagram="sm"]')
+  const state = (id: string) => diagram.locator(`g[data-state="${id}"]`)
+  const caption = states.locator('[data-state-diagram-caption]')
+  expect(
+    (
+      await diagram
+        .locator('g[data-state]')
+        .evaluateAll((all) => all.map((one) => one.getAttribute('data-state')))
+    ).sort(),
+  ).toEqual(['active', 'cancelled', 'paused', 'trial'])
+  await expect(diagram.locator('g[data-state][data-initial]')).toHaveCount(1)
+  await expect(state('trial')).toHaveAttribute('aria-label', 'trial, initial')
+  await expect(state('cancelled')).toHaveAttribute('aria-label', 'cancelled, final')
+  await expect(caption).toHaveText('4 states · 6 transitions')
+  // a state pointed at, or focused, names where it goes
+  await state('trial').hover()
+  await expect(caption).toHaveText(/^trial · /)
+  await expect(caption).toContainText('convert → active')
+  await expect(caption).toContainText('lapse → cancelled')
+  await state('cancelled').hover()
+  await expect(caption).toHaveText('cancelled is final: nothing leaves it')
+  await page.mouse.move(0, 0)
+  await expect(caption).toHaveText('4 states · 6 transitions')
+  await state('paused').focus()
+  await expect(caption).toHaveText(/^paused · /)
+  await expect(caption).toContainText('resume → active')
+  await expect(caption).toContainText('cancel → cancelled')
+  // opened large, every arrow says its event
+  await states.getByRole('button', { name: 'Open the diagram large' }).click()
+  const dialog = page.locator('[data-state-diagram-dialog]')
+  await expect(dialog.getByRole('heading', { name: 'Subscription · status' })).toBeVisible()
+  const events = dialog.locator('[data-state-diagram="lg"] text[data-edge-label]')
+  await expect(events).toHaveCount(6)
+  expect((await events.allTextContents()).sort()).toEqual([
+    'cancel',
+    'cancel',
+    'convert',
+    'lapse',
+    'pause',
+    'resume',
+  ])
+})
+
+test('Behavior reads what changes a Class and what it does', async ({ page }) => {
+  await openSchema(page)
+  await sceneBox(page, 'class.Invoice').click()
+  const panel = inspector(page)
+  await panel.locator('[data-lens-switch="behavior"]').click()
+  await expect(lensButton(page, 'behavior')).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel).toHaveAttribute('data-inspector-lens', 'behavior')
+  await expect(panel.getByRole('heading', { name: 'Invoice', exact: true })).toBeVisible()
+
+  // what changes it: each verb and the functions that do it; a function's line opens the
+  // mutations it runs, by plain name, each opening its code
+  const changes = panel.locator('[data-inspector-changes]')
+  const update = changes.locator('[data-inspector-change="update"]')
+  await expect(update.locator('[data-inspector-link="function.Invoice.settle"]')).toBeVisible()
+  await expect(update.locator('[data-inspector-link="function.reconcileInvoice"]')).toBeVisible()
+  await expect(changes).not.toContainText('crm.invoice')
+  // at rest, a function's name and icon alone: what it writes with and through opens on demand
+  await expect(changes.locator('[data-row-details]')).toHaveCount(0)
+  await expect(changes).not.toContainText('With ')
+  await expect(changes).not.toContainText('Writes ')
+  // whose rights each writer writes with is behind its line
+  const settle = update.locator('[data-changer="Invoice.settle"]')
+  await expect(settle.locator('[data-authority]')).toHaveCount(0)
+  await settle.getByRole('button', { name: 'Invoice.settle: how it makes the change' }).click()
+  await expect(settle.locator('[data-changer-with] [data-authority="caller"]')).toBeVisible()
+  const reconcile = update.locator('[data-changer="reconcileInvoice"]')
+  await reconcile.getByRole('button', { name: 'reconcileInvoice: how it makes the change' }).click()
+  const mutation = reconcile.locator('[data-definition-name="crm.invoice.reconcile"]')
+  await expect(mutation).toHaveText('invoice · reconcile')
+  await mutation.getByRole('button').click()
+  const code = page.locator('[data-code-dialog]')
+  await expect(code.locator('[data-code-mark]').first()).toBeInViewport()
+  await expect(code.locator('[data-code-path]')).toContainText('mutations/')
+  await page.keyboard.press('Escape')
+  await expect(code).toHaveCount(0)
+  const link = changes.locator('[data-inspector-change="link"]')
+  await link.locator('[data-changer]').first().getByRole('button').first().click()
+  await expect(link.locator('[data-inspector-link="class.SettledBy"]')).toBeVisible()
+  // the Structure facts are one switch away, not repeated
+  await expect(panel.locator('[data-inspector-relationships]')).toHaveCount(0)
+  await expect(panel.locator('[data-inspector-property]')).toHaveCount(0)
+
+  // its methods, by name: a concrete method of its base is not one of them
+  const methods = panel.locator('[data-method-row]')
+  expect(await refsOf(methods)).toEqual([
+    'class.Invoice.method.remind',
+    'class.Invoice.method.remindOverdue',
+    'class.Invoice.method.search',
+    'class.Invoice.method.settle',
+  ])
+  await expect(panel.locator('[data-anchor-ref="class.Document.method.archive"]')).toHaveCount(0)
+  await expect(methods.nth(1)).toContainText('static')
+  await expect(methods.nth(2)).toContainText('static')
+  // its kind is its icon's to say
+  await expect(methods.nth(3).getByRole('img', { name: 'Action', exact: true })).toBeVisible()
+  await expect(methods.nth(3)).toContainText('contract')
+
+  // a method opens its function: what it does, takes and returns
+  await methods.nth(3).locator('[data-inspector-link="function.Invoice.settle"]').click()
+  await expect(panel.getByRole('heading', { name: 'Invoice.settle', exact: true })).toBeVisible()
+  await expect(panel).toContainText('Record a payment against this invoice.')
+  await expect(panel).toContainText('amount')
+  await expect(panel).toContainText('Yes / no')
 })

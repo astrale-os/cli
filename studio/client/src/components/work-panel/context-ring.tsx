@@ -127,14 +127,14 @@ export function ContextRing({ context }: { context?: AgentContextUsage }) {
           </svg>
           {/* with room to spare the ring says enough; filling up, it says how much */}
           {(level === 'filling' || level === 'full') && (
-            <span className="text-[11px] font-medium tabular-nums">{percent}</span>
+            <span className="text-meta font-medium tabular-nums">{percent}</span>
           )}
         </span>
       </HoverCardTrigger>
       <HoverCardContent side="top" align="end" className="w-64 p-3">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-[12px] font-medium">Context window</span>
-          <span className={cn('text-[12px] font-semibold tabular-nums', TONE[level])}>
+          <span className="text-label font-medium">Context window</span>
+          <span className={cn('text-label font-semibold tabular-nums', TONE[level])}>
             {percent ?? '-'}
           </span>
         </div>
@@ -145,7 +145,7 @@ export function ContextRing({ context }: { context?: AgentContextUsage }) {
           />
         </div>
         {context && (
-          <dl className="mt-2.5 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-[11px]">
+          <dl className="mt-2.5 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-meta">
             <dt className="text-muted-foreground">Used</dt>
             <dd className="text-right tabular-nums">{formatTokens(context.used)} tokens</dd>
             <dt className="text-muted-foreground">Free</dt>
@@ -156,7 +156,7 @@ export function ContextRing({ context }: { context?: AgentContextUsage }) {
             <dd className="text-right tabular-nums">{formatTokens(context.size)} tokens</dd>
           </dl>
         )}
-        <p className="mt-2.5 text-[11px] leading-snug text-muted-foreground">{NOTE[level]}</p>
+        <p className="mt-2.5 text-meta leading-snug text-muted-foreground">{NOTE[level]}</p>
       </HoverCardContent>
     </HoverCard>
   )

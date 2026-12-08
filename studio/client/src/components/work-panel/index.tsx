@@ -7,7 +7,7 @@ import { isRunActive, useDisplayRun } from '@/lib/agent'
 import { useUnreadAgentReplies } from '@/lib/agent-unread'
 import { useActiveChatId, useChatMutations, useChats, useModelCatalog } from '@/lib/chats'
 import { openCommentThreads } from '@/lib/comments'
-import { useHarness, useLoadout, useWorkspaceComments } from '@/lib/hooks'
+import { useHarness, useLoadout, useProjectComments } from '@/lib/hooks'
 import { DOCK_HEIGHT, DOCK_WIDTH, type PanelSide, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
@@ -63,7 +63,7 @@ function useWarmAgentSetup(): void {
 
 /** Threads whose last word came from the agent — the ones waiting on you. */
 function useWaitingCount(): number {
-  const { data } = useWorkspaceComments()
+  const { data } = useProjectComments()
   return data.reduce(
     (total, entry) =>
       total +
@@ -214,6 +214,8 @@ function FloatingDock() {
   const run = useDisplayRun()
   const dockWidth = useUI((s) => s.dockWidth)
   const dockHeight = useUI((s) => s.dockHeight)
+  // the rail and an open Inspector keep their full height: the dock floats over the canvas
+  const asides = useUI((s) => s.asides)
   const tabsLeft = useUI((s) => s.chatTabsSide === 'left')
   const tabsWidth = useUI((s) => s.chatTabsWidth)
   const { data: chats } = useChats()
@@ -254,7 +256,10 @@ function FloatingDock() {
     // the close button — the top of the dock — climbed off the screen as soon as a
     // long message, a queue or a short window made the whole thing taller than the
     // window, and the dock went on to cover the app header.
-    <div className="pointer-events-none absolute inset-0 z-30 flex items-end justify-center p-4">
+    <div
+      style={{ left: asides.left, right: asides.right }}
+      className="pointer-events-none absolute inset-0 z-30 flex items-end justify-center p-4"
+    >
       <AgentDropZone
         ref={box}
         data-testid="agent-dock"
@@ -721,7 +726,7 @@ function DockPicker() {
               )}
             >
               <DockPreview side={candidate} />
-              <span className="text-[11px] text-muted-foreground">{label}</span>
+              <span className="text-meta text-muted-foreground">{label}</span>
             </button>
           ))}
         </div>
@@ -776,7 +781,7 @@ function TabButton({
       title={compact ? label : undefined}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'inline-flex h-7 items-center gap-1.5 rounded px-2 text-[13px] font-medium transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5',
+        'inline-flex h-7 items-center gap-1.5 rounded px-2 text-body font-medium transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5',
         active
           ? 'bg-card text-foreground shadow-sm'
           : 'text-muted-foreground hover:text-foreground',
@@ -785,7 +790,7 @@ function TabButton({
       {icon}
       {!compact && label}
       {badge !== undefined && badge > 0 && (
-        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">
+        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-meta font-semibold leading-none text-primary-foreground">
           {badge > 99 ? '99+' : badge}
         </span>
       )}

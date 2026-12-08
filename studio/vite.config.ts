@@ -1,20 +1,34 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 
 // The Domain Studio SPA. Built into client/dist and served by the Bun server.
 // In dev, `vite` runs HMR and the Bun server proxies non-/api requests to it
-// (see DOMAIN_STUDIO_DEV in server/index.ts).
+// (see DOMAIN_STUDIO_DEV in server/launch/studio.ts).
 //
 // The studio server ALWAYS fronts Vite on a different port, whether that port was
 // picked by `astrale studio --dev` (which passes it as STUDIO_VITE_PORT) or left at
 // the default below — so the two rules under `server` apply to both cases.
 const vitePort = process.env.STUDIO_VITE_PORT ? Number(process.env.STUDIO_VITE_PORT) : 5173
 
+// `astrale studio --dev` hands each Vite it starts a value of its own, and waits until the port
+// answers it back: another Studio's Vite may answer on the same port (VITE_LAUNCH_ENV and
+// VITE_LAUNCH_PATH in src/commands/studio.ts).
+const launch = process.env.STUDIO_VITE_LAUNCH
+const launchProof: Plugin = {
+  name: 'studio-launch-proof',
+  configureServer(server) {
+    server.middlewares.use('/__studio-launch', (_request, response) => {
+      response.setHeader('content-type', 'text/plain')
+      response.end(launch)
+    })
+  },
+}
+
 export default defineConfig({
   root: 'client',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), ...(launch ? [launchProof] : [])],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./client/src', import.meta.url)),

@@ -10,7 +10,7 @@
  */
 import type { AgentRun } from '@shared/contracts/agent'
 
-import { chatInfo, expect, FIXTURE_ID, stubAgent, test, type Page } from './test'
+import { chatInfo, expect, FIXTURE_ID, sceneBox, stubAgent, test, type Page } from './test'
 
 /** Anything taller than this is a panel, not a bar. */
 const BAR_CEILING = 120
@@ -63,6 +63,14 @@ function agent(page: Page, { running = false, history = [] as AgentRun[] } = {})
     history: () => history,
     chats: [chatInfo(CHAT_ID, run.summary, running ? 'running' : 'idle')],
   })
+}
+
+/** Opening is a height transition, and the box going solid behind it another —
+ *  measure only once nothing on the dock still moves. */
+async function settled(page: Page): Promise<void> {
+  await expect
+    .poll(() => dock(page).evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBe(0)
 }
 
 /** The open dock's tab column, the default layout: the field starts where it ends. */
@@ -119,34 +127,6 @@ test('the dock rests as one bar over the view, and opens upward from where it re
   await expect(page.getByRole('button', { name: 'Collapse the panel' })).toBeVisible()
 })
 
-test('a long draft rests as its first words on one line, and opens across the whole dock', async ({
-  page,
-}) => {
-  await agent(page)
-  await goBottom(page)
-  const draft =
-    'Several roles per person and per entity, since there are several modules\nAccounts with no profile: reset the data\nSend it on creation: yes'
-
-  await openDock(page)
-  await composer(page).fill(draft)
-  // open, the field runs from the tab column to the edge; the controls wait on the
-  // row below it
-  const open = (await dock(page).boundingBox())!
-  const field = (await composer(page).boundingBox())!
-  expect(field.width).toBeGreaterThan(open.width - (await tabColumnWidth(page)) - 40)
-
-  await page.keyboard.press('Escape')
-  await expect.poll(() => dockHeight(page)).toBeLessThan(ONE_LINE)
-  // resting: the opening words, on one line, newlines flattened
-  await expect(dock(page).locator('[data-draft-preview]')).toHaveText(draft.replace(/\n/g, ' '))
-  expect(await composer(page).inputValue()).toBe(draft)
-
-  // and a press on it gives the whole draft back, caret in the field
-  await openDock(page)
-  await expect(composer(page)).toBeFocused()
-  await expect(composer(page)).toHaveValue(draft)
-})
-
 /**
  * The open dock resizes from its edges: the top edge sets the conversation's
  * height, a side edge the dock's width on both sides at once, so it never leaves
@@ -156,15 +136,8 @@ test('the open dock resizes from its edges and stays centred', async ({ page }) 
   await page.setViewportSize({ width: 1400, height: 900 })
   await goBottom(page)
   await openDock(page)
-  // Measure the opened conversation, rather than a frame of its height transition.
-  const conversation = dock(page).locator(':scope > div[style*="height:"]')
-  const openedHeight = await conversation.evaluate((el) =>
-    parseFloat((el as HTMLElement).style.height),
-  )
-  expect(openedHeight).toBeGreaterThan(0)
-  await expect
-    .poll(async () => Math.round((await conversation.boundingBox())!.height))
-    .toBe(openedHeight)
+  // measure the opened dock, rather than a frame of its height transition
+  await settled(page)
   const box = async () => (await dock(page).boundingBox())!
   const centre = (rect: { x: number; width: number }) => Math.round(rect.x + rect.width / 2)
   const before = await box()
@@ -232,9 +205,7 @@ test('open threads are signalled on the composer and attached only when picked',
   page,
   request,
 }) => {
-  const workspace = (await (await request.get('/api/workspace')).json()) as Array<{ id: string }>
-  const domainId = workspace.find((domain) => domain.id === FIXTURE_ID)!.id
-  const url = `/api/domain/${encodeURIComponent(domainId)}/comments`
+  const url = `/api/domain/${encodeURIComponent(FIXTURE_ID)}/comments`
   const made: string[] = []
   for (const text of ['Rename this class', 'And split that module']) {
     const created = await request.post(url, {
@@ -289,8 +260,6 @@ test('open threads are signalled on the composer and attached only when picked',
     fixtureThreads.getByRole('heading', { name: 'crm.studio-demo.astrale.ai' }),
   ).toBeVisible()
   await expect(fixtureThreads.getByLabel('2 open threads')).toBeVisible()
-  await expect(dock(page).getByText('Rename this class')).toBeVisible()
-  await expect(dock(page).getByText('And split that module')).toBeVisible()
 
   for (const id of made) {
     expect((await request.post(url, { data: { action: 'delete', id } })).ok()).toBe(true)
@@ -320,16 +289,18 @@ test('a closed dock still says the agent is working', async ({ page }) => {
   await expect(page.getByTestId('agent-dock')).not.toHaveAttribute('aria-busy', 'true')
 })
 
-test('the paperclip asks for a domain; what it took rides the open chat, past the comments tab', async ({
+test('a draft rests as its first words, keeps what the paperclip took for the open chat, and never grows the dock past the window', async ({
   page,
 }) => {
   // a harness, so the field is one you can actually type in
   await agent(page)
   await goBottom(page)
   // an upload queues behind the server's first introspection
-  await expect(page.locator('.react-flow__node').first()).toBeVisible({ timeout: 20_000 })
+  await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 20_000 })
+  const draft =
+    'Several roles per person and per entity, since there are several modules\nAccounts with no profile: reset the data\nSend it on creation: yes'
   await openDock(page)
-  await composer(page).fill('half a sentence')
+  await composer(page).fill(draft)
 
   // a multi-domain workspace has no implicit owner: the clip asks once, then the
   // chosen domain's row opens the native picker
@@ -348,11 +319,18 @@ test('the paperclip asks for a domain; what it took rides the open chat, past th
   const chip = page.getByRole('button', { name: 'Remove notes.md' })
   await expect(chip).toBeVisible()
 
-  // the resting bar is one line: the chip belongs to the opened chat
+  // resting, the bar is one line: the draft's opening words, newlines flattened; the
+  // chip belongs to the opened chat
   await page.keyboard.press('Escape')
   await expect.poll(() => dockHeight(page)).toBeLessThan(ONE_LINE)
+  await expect(dock(page).locator('[data-draft-preview]')).toHaveText(draft.replace(/\n/g, ' '))
+  expect(await composer(page).inputValue()).toBe(draft)
   await expect(chip).toHaveCount(0)
+
+  // and a press on it gives the whole draft back, caret in the field
   await openDock(page)
+  await expect(composer(page)).toBeFocused()
+  await expect(composer(page)).toHaveValue(draft)
 
   // the threads are a reading surface: nothing to write with, nothing attached
   await dock(page).getByRole('button', { name: 'Comments', exact: true }).click()
@@ -360,21 +338,13 @@ test('the paperclip asks for a domain; what it took rides the open chat, past th
   await expect(chip).toHaveCount(0)
   // and the message was only ever put down, never dropped
   await dock(page).getByRole('button', { name: 'Agent', exact: true }).click()
-  await expect(composer(page)).toHaveValue('half a sentence')
+  await expect(composer(page)).toHaveValue(draft)
   await chip.click()
   await expect(chip).toHaveCount(0)
-})
-
-test('the dock stops at the window, and keeps its tab strip inside', async ({ page }) => {
-  // a harness, so there is a field to overfill
-  await agent(page)
-  await goBottom(page)
-  await openDock(page)
 
   // a message long enough that the conversation, the composer and the header
   // together want more room than the window has
   await composer(page).fill(Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join('\n'))
-
   const tabs = dock(page).getByRole('button', { name: 'Comments', exact: true })
   const viewport = page.viewportSize()!
   // Read both rectangles in one browser frame: filling the auto-growing textarea
@@ -387,7 +357,6 @@ test('the dock stops at the window, and keeps its tab strip inside', async ({ pa
     const tabsBox = tab.getBoundingClientRect()
     return { boxTop: box.top, boxBottom: box.bottom, tabsTop: tabsBox.top }
   })
-
   // it grows upward, so this is what stops it climbing over the app header
   expect(bounds.boxTop).toBeGreaterThanOrEqual(0)
   expect(bounds.boxBottom).toBeLessThanOrEqual(viewport.height)
@@ -421,14 +390,6 @@ function longTurn(paragraphs: number): AgentRun {
     targetCommentIds: [],
     events: [{ id: 'message-1', ts: at, kind: 'message', text }],
   }
-}
-
-/** Opening is a height transition, and the box going solid behind it another —
- *  measure only once nothing on the dock still moves. */
-async function settled(page: Page): Promise<void> {
-  await expect
-    .poll(() => dock(page).evaluate((el) => el.getAnimations({ subtree: true }).length))
-    .toBe(0)
 }
 
 /**

@@ -10,7 +10,7 @@ import type {
 } from '../../shared/contracts/schema'
 import type { IrClassRef, IrSchemaRef } from '../../shared/schema/identity'
 
-import { asJsonRecord, asStringArray } from '../json'
+import { asJsonRecord, asStringArray } from '../../shared/json'
 
 function recordOf(value: unknown, guard: (candidate: unknown) => boolean): boolean {
   const record = asJsonRecord(value)
@@ -120,6 +120,17 @@ function isView(value: unknown): value is IrView {
   )
 }
 
+/** A core as `projectCore` writes it: constants by slug, and a list of Edges. */
+function isCore(value: unknown): boolean {
+  const record = asJsonRecord(value)
+  return (
+    recordOf(record?.nodes, (node) => {
+      const item = asJsonRecord(node)
+      return isSchemaRef(item?.ref) && item.ref.kind === 'core' && isClassRef(item.class)
+    }) && Array.isArray(record?.edges)
+  )
+}
+
 export function decodeSchemaIR(value: unknown): SchemaIR | undefined {
   const record = asJsonRecord(value)
   if (
@@ -138,7 +149,7 @@ export function decodeSchemaIR(value: unknown): SchemaIR | undefined {
       const item = asJsonRecord(dependency)
       return typeof item?.origin === 'string' && typeof item.revision === 'string'
     }) ||
-    !('core' in record)
+    !isCore(record.core)
   ) {
     return undefined
   }

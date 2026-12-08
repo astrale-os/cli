@@ -73,7 +73,7 @@ test('nothing is created without a message, a valid name and a creation that suc
     [
       {
         createDomain: async () => {
-          throw new Error('502 /api/workspace/create')
+          throw new Error('502 /api/project/create')
         },
       },
       { name: 'crm', message: 'go', files: [] },

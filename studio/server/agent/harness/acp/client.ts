@@ -18,9 +18,9 @@ import type {
   HarnessMcpServer,
 } from '../adapter'
 import type { AcpAgentProcess } from './agent-process'
-import type { AcpProvider } from './command'
 
 import { effectiveAgentEffort } from '../../../../shared/agent-effort'
+import { errorMessage } from '../../../../shared/error-message'
 import { terminateProcessTree } from '../process'
 import { initializeAgent, spawnAcpAgent } from './agent-process'
 import { effortConfig, effortValues, fastConfig, fastValue, modelConfig } from './options'
@@ -93,7 +93,9 @@ function acpMcpServers(servers: HarnessMcpServer[] | undefined): acp.McpServer[]
  * the headline the chat shows, the rest is what the details view is for.
  */
 export function errorText(error: unknown): string {
-  if (!(error instanceof Error) || !error.message) return String(error)
+  if (!(error instanceof Error)) return errorMessage(error)
+  // a message-less Error says its name, as `String(error)` does
+  if (!error.message) return error.toString()
   const { code, data } = error as Error & { code?: unknown; data?: unknown }
   if (typeof code !== 'number') return error.message
   const detail =
@@ -723,7 +725,6 @@ export async function runAcpTurn(
     sessionId: result.sessionId,
     finalText: result.text,
     costUsd: result.costUsd,
-    numTurns: result.isError && !result.text ? undefined : 1,
     tokens: result.tokens,
     context: result.context,
     isError: result.isError,
@@ -742,5 +743,3 @@ export async function runAcpAsk(options: AcpProviderOptions, input: AskInput): P
     errorMessage: result.errorMessage,
   }
 }
-
-export type { AcpProvider }

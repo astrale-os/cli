@@ -1,8 +1,9 @@
-import { Loader2, Minus, Send, Sparkles, X } from 'lucide-react'
+import { Lock, Loader2, Minus, Send, Sparkles, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { type AskEntry, type AskStatus, useAsks } from '@/lib/ask'
-import { locateTargetElement } from '@/lib/targets'
+import { readOnlyNotice } from '@/lib/read-only'
+import { locateTarget } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
 import { Button } from './ui/button'
@@ -18,12 +19,12 @@ function domainIsRendered(domainId: string): boolean {
   return false
 }
 
-/** Top-right corner of the ask's target element on screen, or the click point for a
- *  rendered section/canvas anchor. Hidden domains return null instead of leaking a dot
+/** Top-right corner of the ask's target where it was asked (`locateTarget`), or the click
+ *  point while no element stands for it. Hidden domains return null instead of leaking a dot
  *  at stale coordinates into the next canvas. */
 function locate(entry: AskEntry): Point | null {
-  if (!domainIsRendered(entry.domainId)) return null
-  const el = locateTargetElement(document, entry.domainId, entry.ref)
+  if (!domainIsRendered(entry.target.domainId)) return null
+  const el = locateTarget(document, entry.target)
   if (el) {
     const r = el.getBoundingClientRect()
     if ((r.width || r.height) && r.bottom > 0 && r.top < window.innerHeight)
@@ -41,6 +42,7 @@ function AskBody({ entry }: { entry: AskEntry }) {
   const [text, setText] = useState('')
   const composing = entry.status === 'composing'
   const replied = entry.status === 'done' || entry.status === 'error'
+  const readOnly = readOnlyNotice(entry.target.domainId, 'ask')
 
   const ask = () => {
     const q = text.trim()
@@ -48,12 +50,14 @@ function AskBody({ entry }: { entry: AskEntry }) {
   }
 
   return (
-    <div className="flex flex-col gap-2 text-sm">
-      <div className="flex items-center gap-1.5 text-xs font-medium">
+    <div className="flex flex-col gap-2 text-name">
+      <div className="flex items-center gap-1.5 text-label font-medium">
         <Sparkles className="h-3.5 w-3.5 text-primary" />
         <span className="text-muted-foreground">Ask</span>
-        <span className="truncate font-mono text-[11px] text-muted-foreground">{entry.ref}</span>
-        <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">ephemeral</span>
+        <span className="truncate font-mono text-meta text-muted-foreground">
+          {entry.target.anchor.ref}
+        </span>
+        <span className="ml-auto shrink-0 text-meta text-muted-foreground">ephemeral</span>
         {/* once replied: minimize + close together. while composing: close (cancel an
             unsent draft). while STREAMING: neither — nothing to do but wait / click away. */}
         {replied && (
@@ -80,14 +84,12 @@ function AskBody({ entry }: { entry: AskEntry }) {
 
       {!composing && (
         <div className="space-y-1.5 rounded-md border bg-muted/40 p-2">
-          <div className="text-[13px] leading-snug">
-            <span className="mr-1.5 text-[10px] font-medium uppercase text-muted-foreground">
-              you
-            </span>
+          <div className="text-body leading-snug">
+            <span className="mr-1.5 section-label">You</span>
             {entry.question}
           </div>
-          <div className="text-[13px] leading-snug">
-            <span className="mr-1.5 text-[10px] font-medium uppercase text-primary">agent</span>
+          <div className="text-body leading-snug">
+            <span className="mr-1.5 text-label font-semibold text-primary">Agent</span>
             {entry.status === 'streaming' && !entry.answer ? (
               <span className="inline-flex items-center gap-1 text-muted-foreground">
                 <Loader2 className="h-3 w-3 animate-spin" /> thinking…
@@ -106,12 +108,22 @@ function AskBody({ entry }: { entry: AskEntry }) {
         </div>
       )}
 
+      {readOnly && (
+        <p
+          data-read-only-notice=""
+          className="flex items-start gap-1.5 text-label leading-snug text-muted-foreground"
+        >
+          <Lock className="mt-0.5 h-3 w-3 shrink-0" />
+          {readOnly}
+        </p>
+      )}
+
       {composing ? (
         <div className="space-y-2">
           <Textarea
             autoFocus
-            className="min-h-16 text-[13px]"
-            placeholder={`Ask about ${entry.excerpt}…`}
+            className="min-h-16 text-body"
+            placeholder={`Ask about ${entry.target.excerpt}…`}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {

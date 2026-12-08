@@ -3,6 +3,9 @@ import type { AgentUsage, HarnessLoadout } from '@shared/contracts/agent'
 import { RefreshCw } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 
+import type { UnreadableFile } from '@/lib/api'
+
+import { UnreadableState } from '@/components/unreadable-state'
 import { formatTokens } from '@/components/work-panel/context-ring'
 import { useAgentSystemPrompt } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
@@ -13,7 +16,7 @@ function MetaRow({ label, value, title }: { label: string; value: ReactNode; tit
   return (
     <div className="flex items-center gap-3" title={title}>
       <span className="text-muted-foreground">{label}</span>
-      <span className="ml-auto truncate font-mono text-[11px]">{value}</span>
+      <span className="ml-auto truncate font-mono text-meta">{value}</span>
     </div>
   )
 }
@@ -22,16 +25,16 @@ function SystemPrompt() {
   const [open, setOpen] = useState(false)
   const { data, isLoading, error } = useAgentSystemPrompt(open)
   return (
-    <div className="space-y-2 px-3 py-2.5 text-[12px]">
+    <div className="space-y-2 px-3 py-2.5 text-label">
       <div className="flex items-center gap-2">
-        <span className="flex items-center gap-1.5 text-[13px]">
+        <span className="flex items-center gap-1.5 text-body">
           <span>Injected system prompt</span>
           <SettingsHint text="The exact developer/system appendix passed to the selected local harness. It is hidden by default because it is long and mostly protocol." />
         </span>
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          className="ml-auto rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="ml-auto rounded-md px-1.5 py-0.5 text-meta text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           {open ? 'Hide' : 'Show'}
         </button>
@@ -39,17 +42,17 @@ function SystemPrompt() {
       {open && (
         <div>
           {isLoading ? (
-            <p className="text-[11px] text-muted-foreground">Loading…</p>
+            <p className="text-meta text-muted-foreground">Loading…</p>
           ) : error ? (
-            <p className="text-[11px] text-destructive">
+            <p className="text-meta text-destructive">
               {String((error as Error)?.message ?? error)}
             </p>
           ) : (
             <>
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-muted/40 p-2 font-mono text-[11px] leading-relaxed">
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-muted/40 p-2 font-mono text-meta leading-relaxed">
                 {data?.systemPrompt ?? ''}
               </pre>
-              <p className="mt-1 text-[10px] text-muted-foreground">
+              <p className="mt-1 text-meta text-muted-foreground">
                 bridge tools: {data?.bridge ? 'enabled' : 'disabled'}
               </p>
             </>
@@ -66,12 +69,15 @@ export function AgentLoadout({
   loading,
   errorMessage,
   usage,
+  usageUnreadable,
   onRefresh,
 }: {
   loadout?: HarnessLoadout
   loading: boolean
   errorMessage?: string
   usage?: AgentUsage
+  /** the usage file, when it is not read whole: said instead of totals that would read as none */
+  usageUnreadable?: UnreadableFile
   onRefresh: () => void
 }) {
   const sourceHint =
@@ -80,26 +86,26 @@ export function AgentLoadout({
   return (
     <>
       <SystemPrompt />
-      <div className="space-y-2 px-3 py-2.5 text-[12px]">
-        <div className="flex items-center gap-1.5 text-[13px]">
+      <div className="space-y-2 px-3 py-2.5 text-label">
+        <div className="flex items-center gap-1.5 text-body">
           <span>Loaded by the harness</span>
           <SettingsHint text={sourceHint} />
           <button
             type="button"
             disabled={loading}
             onClick={onRefresh}
-            className="ml-auto inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+            className="ml-auto inline-flex items-center gap-1 text-meta text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
             title="Re-probe via ACP"
           >
             <RefreshCw className={cn('h-3 w-3', loading && 'animate-spin')} /> re-probe
           </button>
         </div>
         {errorMessage ? (
-          <p className="text-[11px] leading-relaxed text-destructive">{errorMessage}</p>
+          <p className="text-meta leading-relaxed text-destructive">{errorMessage}</p>
         ) : loading && !loadout ? (
-          <p className="text-[11px] text-muted-foreground">Probing the ACP agent…</p>
+          <p className="text-meta text-muted-foreground">Probing the ACP agent…</p>
         ) : !loadout?.ok ? (
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             {loadout?.detail ?? 'ACP diagnostics unavailable.'}
           </p>
         ) : (
@@ -122,16 +128,22 @@ export function AgentLoadout({
           </div>
         )}
       </div>
-      <div className="space-y-1.5 px-3 py-2.5 text-[12px]">
-        <span className="flex items-center gap-1.5 text-[13px]">
+      <div className="space-y-1.5 px-3 py-2.5 text-label">
+        <span className="flex items-center gap-1.5 text-body">
           <span>Usage</span>
           <SettingsHint text="Agent turns recorded in this machine-wide Studio history, succeeded or not." />
-          <span className="ml-auto text-[11px] text-muted-foreground">this machine</span>
+          <span className="ml-auto text-meta text-muted-foreground">this machine</span>
         </span>
-        <MetaRow label="Turns" value={usage?.runs ?? 0} />
-        <MetaRow label="Tokens" value={formatTokens(usage?.tokens ?? 0)} />
-        <MetaRow label="Cost" value={`$${(usage?.costUsd ?? 0).toFixed(4)}`} />
-        {usage?.lastTokens != null && (
+        {usageUnreadable ? (
+          <UnreadableState file={usageUnreadable} what="The usage" />
+        ) : (
+          <>
+            <MetaRow label="Turns" value={usage?.runs ?? 0} />
+            <MetaRow label="Tokens" value={formatTokens(usage?.tokens ?? 0)} />
+            <MetaRow label="Cost" value={`$${(usage?.costUsd ?? 0).toFixed(4)}`} />
+          </>
+        )}
+        {!usageUnreadable && usage?.lastTokens != null && (
           <MetaRow
             label="Last turn"
             value={`${formatTokens(usage.lastTokens)} tok · $${(usage.lastCostUsd ?? 0).toFixed(4)}`}

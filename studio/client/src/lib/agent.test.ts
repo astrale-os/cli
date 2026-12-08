@@ -76,10 +76,8 @@ test('a submit that never landed takes its turn back, but never the server’s o
   expect(useAgentLive.getState().runs.c?.id).toBe('server-run')
 })
 
-test('an agent not reached yet is connecting; one whose read gave up is unreachable', () => {
-  expect(harnessLink(undefined)).toBe('connecting')
-  expect(harnessLink(true)).toBe('ready')
-  expect(harnessLink(false)).toBe('unreachable')
+// connecting, ready and unreachable from an answer are read off the composer (agent-tab.test.tsx)
+test('an agent whose read gave up is unreachable, unless it had answered', () => {
   expect(harnessLink(undefined, true)).toBe('unreachable')
   // an answer beats the failure of a later read
   expect(harnessLink(true, true)).toBe('ready')

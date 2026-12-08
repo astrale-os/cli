@@ -1,53 +1,48 @@
+import type { DomainSummary } from '@shared/contracts/project'
 import type { DomainIntrospectionTiming } from '@shared/contracts/runtime'
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
-import type { DomainSummary } from '@shared/contracts/workspace'
+import type { DomainSourceRef } from '@shared/contracts/source'
 
+import { publicationOf } from '@shared/contracts/versions'
+import { isFileSchema } from '@shared/schema/file-value'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Command } from 'cmdk'
 import {
   AppWindow,
-  ArrowRight,
   Box,
-  Braces,
+  Database,
   Folder,
   Globe,
   Loader2,
   Map as MapIcon,
-  Plug,
   Spline,
   Tag,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { TOUR_STEPS } from '@/components/tour'
 import { api, qk } from '@/lib/api'
+import { type FunctionKind, functionKindOf } from '@/lib/callable'
+import { bundleQueryOptions, readSourceOf } from '@/lib/domain-queries'
 import { buildFunctionsModel } from '@/lib/functions'
-import { useWorkspace } from '@/lib/hooks'
+import { useDomainSource, useProjectDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
-import { type SectionKey, useUI } from '@/lib/store'
+import { shownDomainId, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { folderModules, moduleOfClass } from '@/schema-studio/modules'
-import { useCanvasDomains } from '@/schema-studio/workspace/canvas-selection'
+import { BUILD_TABS, DATA_TAB_SPECS } from '@/studio/bar/domain-tabs'
+import { GLYPHS } from '@/studio/canvas/glyphs'
+import { switchToData } from '@/studio/data/entry'
+import { dataTabIn, isDataTab } from '@/studio/data/tabs'
+import { isLensId } from '@/studio/lenses/keys'
+import { useProjectView } from '@/studio/project/store'
+import { domainName } from '@/studio/project/words'
+import { folderModules, moduleOfClass } from '@/studio/schema/modules'
 
-/** The nav sections, mirroring app.tsx's NAV order/labels. */
-const SECTIONS: { key: SectionKey; label: string }[] = [
-  { key: 'schema', label: 'Schema' },
-  { key: 'core', label: 'Core' },
-  { key: 'tests', label: 'Tests' },
-  { key: 'process', label: 'Process' },
-]
-
-/** The domain-level overviews. They open in the schema section's right panel —
- *  reachable from here rather than from a permanent row of canvas buttons. */
-const OVERVIEWS: {
-  key: 'domains' | 'views' | 'functions' | 'integrations'
-  label: string
-  icon: typeof Box
-}[] = [
+/** Each Domain's overviews: the Domains it imports, in the Schema level's right panel, and its
+ *  Views, in the Views lens. */
+const OVERVIEWS: { key: 'domains' | 'views'; label: string; icon: typeof Box }[] = [
   { key: 'domains', label: 'Imported domains', icon: Globe },
   { key: 'views', label: 'Views', icon: AppWindow },
-  { key: 'functions', label: 'Functions', icon: Braces },
-  { key: 'integrations', label: 'Integrations', icon: Plug },
 ]
 
 /** Summarise a JSON Schema property type for the muted meta column. */
@@ -58,6 +53,7 @@ function propTypeLabel(
   optionalOverride?: boolean,
 ): string {
   if (!schema) return 'unknown'
+  if (isFileSchema(schema)) return optionalOverride ? 'file?' : 'file'
   if (Array.isArray(schema.enum) && schema.enum.length) return optionalOverride ? 'enum?' : 'enum'
   const t = schema.type
   if (Array.isArray(t)) {
@@ -77,23 +73,51 @@ function Row({
   label,
   meta,
 }: {
-  icon: typeof Box
+  /** none for a function whose kind nothing tells: its place stays, so the names line up */
+  icon: typeof Box | undefined
   label: React.ReactNode
   meta?: string
 }) {
   return (
     <>
-      <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+      {Icon ? (
+        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+      ) : (
+        <span aria-hidden className="h-4 w-4 shrink-0" />
+      )}
       <span className="flex-1 truncate">{label}</span>
       {meta ? (
-        <span className="ml-2 shrink-0 truncate text-xs text-muted-foreground">{meta}</span>
+        <span className="ml-2 shrink-0 truncate text-label text-muted-foreground">{meta}</span>
       ) : null}
     </>
   )
 }
 
 const ITEM_CLS =
-  'flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-foreground outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground'
+  'flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-name text-foreground outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground'
+
+/** A Domain ⌘K searches, by what names it: its name, and a Publication's version with it. */
+interface PaletteDomain {
+  id: string
+  label: string
+}
+
+/**
+ * The Domains ⌘K searches: the Project's, and first the Publication in view when one is. A
+ * Publication is no Domain of the Project, but it is the one the page reads.
+ */
+export function paletteDomains(
+  workspace: readonly DomainSummary[],
+  shownId: string | undefined,
+): PaletteDomain[] {
+  const publication = shownId === undefined ? undefined : publicationOf(shownId)
+  return [
+    ...(publication && shownId
+      ? [{ id: shownId, label: `${domainName(publication.origin)} ${publication.version}` }]
+      : []),
+    ...workspace.map((domain) => ({ id: domain.id, label: domainName(domain.origin) })),
+  ]
+}
 
 /** What every searchable item carries: its domain, the text cmdk matches, and the meta column. */
 interface IndexEntry {
@@ -105,6 +129,8 @@ interface IndexEntry {
 
 interface NamedEntry extends IndexEntry {
   name: string
+  /** a function's kind, where told: it wears that kind's mark */
+  kind?: FunctionKind
 }
 
 interface SearchIndex {
@@ -144,11 +170,11 @@ export class PaletteSearchIndexCache {
   private revision?: string
   private value = emptySearchIndex()
 
-  build(domains: DomainSummary[], bundles: Array<StudioSchemaBundle | undefined>): SearchIndex {
+  build(domains: PaletteDomain[], bundles: Array<StudioSchemaBundle | undefined>): SearchIndex {
     const revision = JSON.stringify(
       domains.map((domain, index) => [
         domain.id,
-        domain.origin,
+        domain.label,
         bundles[index]?.renderFingerprint ?? null,
       ]),
     )
@@ -164,7 +190,7 @@ export class PaletteSearchIndexCache {
     const indexes = domains.map((domain, index) => {
       const bundle = bundles[index]
       if (!bundle) return emptySearchIndex()
-      const domainRevision = `${domain.origin}\0${bundle.renderFingerprint}`
+      const domainRevision = `${domain.label}\0${bundle.renderFingerprint}`
       const cached = this.domains.get(domain.id)
       if (cached?.revision === domainRevision) return cached.value
       const value = buildDomainIndex(domain, bundle)
@@ -185,16 +211,20 @@ export class PaletteSearchIndexCache {
 
 type BundleQueryState = { data?: StudioSchemaBundle; isError: boolean }
 
-const paletteBundleQuery = (domainId: string, open: boolean) => ({
-  queryKey: qk.bundle(domainId),
-  queryFn: () => api.bundle(domainId, 'background'),
-  enabled: open,
-})
+/** A Domain's bundle as every reader holds it, read at background priority for the index. */
+const paletteBundleQuery = (domainId: string, source: DomainSourceRef, open: boolean) => {
+  const options = bundleQueryOptions(domainId, source)
+  return {
+    ...options,
+    queryFn: () => api.bundle(domainId, readSourceOf(domainId, source), 'background'),
+    enabled: open,
+  }
+}
 
-function paletteLoadState(domains: DomainSummary[], results: BundleQueryState[]) {
-  const loaded: DomainSummary[] = []
-  const pending: DomainSummary[] = []
-  const failed: DomainSummary[] = []
+function paletteLoadState(domains: PaletteDomain[], results: BundleQueryState[]) {
+  const loaded: PaletteDomain[] = []
+  const pending: PaletteDomain[] = []
+  const failed: PaletteDomain[] = []
   domains.forEach((domain, index) => {
     const result = results[index]
     if (result?.data !== undefined) loaded.push(domain)
@@ -205,22 +235,22 @@ function paletteLoadState(domains: DomainSummary[], results: BundleQueryState[])
 }
 
 function loadingDetail(
-  domains: DomainSummary[],
+  domains: PaletteDomain[],
   timings: DomainIntrospectionTiming[] | undefined,
 ): string {
   const byDomain = new Map(timings?.map((timing) => [timing.domainId, timing]))
   const shown = domains.slice(0, 3).map((domain) => {
     const timing = byDomain.get(domain.id)
-    return `${domain.origin} — ${introspectionPhaseLabel(timing)}`
+    return `${domain.label} — ${introspectionPhaseLabel(timing)}`
   })
   const remaining = domains.length - shown.length
   return `${shown.join(' · ')}${remaining > 0 ? ` · +${remaining} more` : ''}`
 }
 
-function buildDomainIndex(domain: DomainSummary, bundle?: StudioSchemaBundle): SearchIndex {
+function buildDomainIndex(domain: PaletteDomain, bundle?: StudioSchemaBundle): SearchIndex {
   const ir = bundle?.ir
   if (!ir || !bundle) return emptySearchIndex()
-  const base = { domainId: domain.id, domainLabel: domain.origin }
+  const base = { domainId: domain.id, domainLabel: domain.label }
 
   const classes = Object.values(ir.classes)
     .filter((candidate) => candidate.type === 'node')
@@ -237,8 +267,9 @@ function buildDomainIndex(domain: DomainSummary, bundle?: StudioSchemaBundle): S
       return {
         ...base,
         name: candidate.name,
-        value: `${domain.origin} class ${candidate.name} ${module} ${counts}`,
-        meta: [domain.origin, module === 'root' ? '' : module, counts].filter(Boolean).join(' · '),
+        value: `${domain.label} class ${candidate.name} ${module} ${counts}`,
+        // the module stays searchable; at a glance, the Domain and the counts are enough
+        meta: [domain.label, counts].filter(Boolean).join(' · '),
       }
     })
 
@@ -251,21 +282,23 @@ function buildDomainIndex(domain: DomainSummary, bundle?: StudioSchemaBundle): S
       return {
         ...base,
         name: edge.name,
-        value: `${domain.origin} edge ${edge.name} ${sourceType} ${targetType} relationship`,
-        meta: `${domain.origin} · ${sourceType} → ${targetType}`,
+        value: `${domain.label} edge ${edge.name} ${sourceType} ${targetType} relationship`,
+        meta: `${domain.label} · ${sourceType} → ${targetType}`,
       }
     })
 
   // A standalone Function is a schema member like any other: findable by its own name,
   // not only through the domain's Functions overview.
-  const functions = buildFunctionsModel(bundle).all.map((fn) => {
+  const functions = buildFunctionsModel(bundle).map((fn) => {
     const worksOn = fn.boundClasses.join(' ')
     const kind = fn.link?.kind ?? 'contract'
+    const runsAs = functionKindOf(fn.fn, fn.link)
     return {
       ...base,
       name: fn.name,
-      value: `${domain.origin} function ${fn.name} ${kind} ${worksOn}`,
-      meta: [domain.origin, kind, worksOn].filter(Boolean).join(' · '),
+      ...(runsAs === undefined ? {} : { kind: runsAs }),
+      value: `${domain.label} function ${fn.name} ${kind} ${worksOn}`,
+      meta: [domain.label, kind, worksOn].filter(Boolean).join(' · '),
     }
   })
 
@@ -280,8 +313,8 @@ function buildDomainIndex(domain: DomainSummary, bundle?: StudioSchemaBundle): S
         id: `class.${candidate.name}.property.${property}`,
         owner: candidate.name,
         prop: property,
-        value: `${domain.origin} ${candidate.name}.${property} property ${type}`,
-        meta: `${domain.origin} · ${type}`,
+        value: `${domain.label} ${candidate.name}.${property} property ${type}`,
+        meta: `${domain.label} · ${type}`,
       })
     }
   }
@@ -292,26 +325,47 @@ function buildDomainIndex(domain: DomainSummary, bundle?: StudioSchemaBundle): S
       ...base,
       path: module.path,
       firstClass: module.classes[0],
-      value: `${domain.origin} module ${module.path} ${module.classes.join(' ')} ${module.edges.join(' ')}`,
-      meta: `${domain.origin} · ${count} member${count === 1 ? '' : 's'}`,
+      value: `${domain.label} module ${module.path} ${module.classes.join(' ')} ${module.edges.join(' ')}`,
+      meta: `${domain.label} · ${count} member${count === 1 ? '' : 's'}`,
     }
   })
 
   return { classes, edges, functions, properties, modules }
 }
 
+/** A Class or Function opened from the palette: selected, and brought into view on the canvas. */
+export function focusOnCanvas(ref: string, domainId: string) {
+  const ui = useUI.getState()
+  ui.selectClass(ref, domainId)
+  ui.revealOnCanvas(ref)
+}
+
 export function CommandPalette() {
   const open = useUI((s) => s.paletteOpen)
   const setPaletteOpen = useUI((s) => s.setPaletteOpen)
-  const setSection = useUI((s) => s.setSection)
+  const openDataLevel = useUI((s) => s.openDataLevel)
+  const setLens = useUI((s) => s.setLens)
+  const setDataTab = useUI((s) => s.setDataTab)
   const setTourOpen = useUI((s) => s.setTourOpen)
   const selectClass = useUI((s) => s.selectClass)
-  const focusClass = useUI((s) => s.focusClass)
-  const setFocus = useUI((s) => s.setFocus)
   const revealOnCanvas = useUI((s) => s.revealOnCanvas)
   const setPanelOverlay = useUI((s) => s.setPanelOverlay)
-  const canvas = useCanvasDomains()
-  const { data: domains = [] } = useWorkspace()
+  const openDomain = useUI((s) => s.openDomain)
+  const level = useUI((s) => s.level)
+  const readerDomainId = useUI((s) => s.readerDomainId)
+  const selectionDomainId = useUI((s) => s.selectionDomainId)
+  const { data: workspace = [] } = useProjectDomains()
+  const shownId =
+    level === 'project'
+      ? undefined
+      : shownDomainId({ readerDomainId, selectionDomainId }, workspace)
+  const domains = useMemo(() => paletteDomains(workspace, shownId), [workspace, shownId])
+  // the tabs that read data are offered where the mode reads them (datasets in Build, the instance
+  // in Live), on a Domain that carries data
+  const live = useProjectView((s) => s.mode === 'live')
+  const source = useDomainSource()
+  const dataDomainId =
+    shownId !== undefined && publicationOf(shownId) === undefined ? shownId : undefined
   const indexCache = useRef<PaletteSearchIndexCache | null>(null)
   const [search, setSearch] = useState('')
   useEffect(() => {
@@ -319,7 +373,7 @@ export function CommandPalette() {
   }, [open])
   if (!indexCache.current) indexCache.current = new PaletteSearchIndexCache()
   const bundleQueries = useQueries({
-    queries: domains.map((domain) => paletteBundleQuery(domain.id, open)),
+    queries: domains.map((domain) => paletteBundleQuery(domain.id, source, open)),
   })
   const load = paletteLoadState(domains, bundleQueries)
   const bundles = bundleQueries.map((result) => result.data)
@@ -368,16 +422,11 @@ export function CommandPalette() {
   const pendingDetail =
     load.pending.length > 0 ? loadingDetail(load.pending, introspection?.domains) : ''
 
-  /** Every schema result lands the same way: on the schema canvas, with its domain drawn. */
+  /** Every schema result lands the same way: on the Schema of its own Domain. */
   const openInSchema = (domainId: string, then?: () => void) => {
-    setSection('schema')
-    if (!canvas.visible.has(domainId)) canvas.toggleOnCanvas(domainId)
+    openDomain(domainId)
     then?.()
     close()
-  }
-  const focusOnCanvas = (ref: string, domainId: string) => {
-    focusClass(ref, domainId)
-    revealOnCanvas(ref)
   }
 
   return (
@@ -392,7 +441,7 @@ export function CommandPalette() {
         'fixed left-1/2 top-[15%] z-50 w-full max-w-[640px] -translate-x-1/2',
         'overflow-hidden rounded-xl border bg-card text-card-foreground shadow-2xl',
         '[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5',
-        '[&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium',
+        '[&_[cmdk-group-heading]]:text-label [&_[cmdk-group-heading]]:font-medium',
         '[&_[cmdk-group-heading]]:text-muted-foreground',
       )}
     >
@@ -402,7 +451,7 @@ export function CommandPalette() {
           value={search}
           onValueChange={setSearch}
           placeholder="Search the schema…"
-          className="h-12 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          className="h-12 w-full bg-transparent text-name text-foreground outline-none placeholder:text-muted-foreground"
         />
       </div>
 
@@ -410,7 +459,7 @@ export function CommandPalette() {
         <div
           role="status"
           aria-live="polite"
-          className="flex items-start gap-2 border-b bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+          className="flex items-start gap-2 border-b bg-muted/30 px-3 py-2 text-label text-muted-foreground"
         >
           <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
           <div className="min-w-0">
@@ -425,15 +474,15 @@ export function CommandPalette() {
       )}
 
       {load.pending.length === 0 && load.failed.length > 0 && (
-        <div role="status" className="border-b bg-warning/10 px-3 py-2 text-xs text-warning">
-          Search index incomplete · {load.failed.map((domain) => domain.origin).join(', ')} failed
+        <div role="status" className="border-b bg-warning/10 px-3 py-2 text-label text-warning">
+          Search index incomplete · {load.failed.map((domain) => domain.label).join(', ')} failed
         </div>
       )}
 
       <Command.List className="max-h-[60vh] overflow-y-auto overflow-x-hidden p-2">
         {wantsHelp && helpGroup}
 
-        <Command.Empty className="py-8 text-center text-sm text-muted-foreground">
+        <Command.Empty className="py-8 text-center text-name text-muted-foreground">
           {load.pending.length > 0 ? 'No matches in the domains loaded so far' : 'No results'}
         </Command.Empty>
 
@@ -465,7 +514,7 @@ export function CommandPalette() {
                   openInSchema(f.domainId, () => focusOnCanvas(`function.${f.name}`, f.domainId))
                 }
               >
-                <Row icon={Braces} label={f.name} meta={f.meta} />
+                <Row icon={f.kind && GLYPHS[f.kind]} label={f.name} meta={f.meta} />
               </Command.Item>
             ))}
           </Command.Group>
@@ -484,7 +533,6 @@ export function CommandPalette() {
                     // but it is a LINE: what the canvas brings into view is the pair of cards it
                     // runs between, which only the `edge.` ref asks for.
                     selectClass(`class.${e.name}`, e.domainId)
-                    setFocus(null)
                     revealOnCanvas(`edge.${e.name}`)
                   })
                 }
@@ -493,7 +541,7 @@ export function CommandPalette() {
                   icon={Spline}
                   label={
                     <>
-                      {e.name} <span className="text-xs text-muted-foreground">({e.meta})</span>
+                      {e.name} <span className="text-label text-muted-foreground">({e.meta})</span>
                     </>
                   }
                 />
@@ -552,36 +600,77 @@ export function CommandPalette() {
             OVERVIEWS.map((o) => (
               <Command.Item
                 key={`${domain.id}:overview.${o.key}`}
-                value={`open ${domain.origin} ${o.label} ${o.key} overview`}
+                value={`open ${domain.label} ${o.label} ${o.key} overview`}
                 className={ITEM_CLS}
-                onSelect={() => openInSchema(domain.id, () => setPanelOverlay(o.key, domain.id))}
+                onSelect={() =>
+                  openInSchema(domain.id, () =>
+                    o.key === 'views' ? setLens('views') : setPanelOverlay(o.key, domain.id),
+                  )
+                }
               >
-                <Row icon={o.icon} label={o.label} meta={domain.origin} />
+                <Row icon={o.icon} label={o.label} meta={domain.label} />
               </Command.Item>
             )),
           )}
         </Command.Group>
 
         <Command.Group heading="Go to">
-          {SECTIONS.map((s) => (
+          {/* the Domain's tabs: those that read the code always, those that read data where the
+              mode reads them */}
+          {BUILD_TABS.map((tab) => (
             <Command.Item
-              key={`section.${s.key}`}
-              value={`go to ${s.label} ${s.key} section`}
+              key={`tab.${tab.id}`}
+              value={`go to ${tab.label} tab ${tab.question}`}
               className={ITEM_CLS}
               onSelect={() => {
-                setSection(s.key)
+                if (isLensId(tab.id)) setLens(tab.id)
                 close()
               }}
             >
-              <Row icon={ArrowRight} label={s.label} meta="section" />
+              <Row icon={tab.icon} label={tab.label} meta={`tab · ${tab.shortcut}`} />
             </Command.Item>
           ))}
+          {dataDomainId !== undefined &&
+            DATA_TAB_SPECS.filter(
+              (tab) => isDataTab(tab.id) && dataTabIn(tab.id, live) === 'open',
+            ).map((tab) => (
+              <Command.Item
+                key={`tab.${tab.id}`}
+                value={`go to ${tab.label} tab ${live ? 'live' : 'dataset'} ${tab.question}`}
+                className={ITEM_CLS}
+                onSelect={() => {
+                  if (isDataTab(tab.id)) setDataTab(tab.id)
+                  switchToData(dataDomainId)
+                  close()
+                }}
+              >
+                <Row
+                  icon={tab.icon}
+                  label={tab.label}
+                  meta={`${live ? 'live' : 'data'} · ${tab.shortcut}`}
+                />
+              </Command.Item>
+            ))}
+          {dataDomainId !== undefined && !live && (
+            <Command.Item
+              value="go to datasets dataset"
+              className={ITEM_CLS}
+              onSelect={() => {
+                // Query reads the instance: the datasets are Access's and Scenarios'
+                if (useUI.getState().dataTab === 'query') setDataTab('access')
+                openDataLevel(null)
+                close()
+              }}
+            >
+              <Row icon={Database} label="Datasets" meta="the Domain’s datasets, each to open" />
+            </Command.Item>
+          )}
         </Command.Group>
 
         {!wantsHelp && helpGroup}
       </Command.List>
 
-      <div className="flex items-center justify-end gap-3 border-t px-3 py-2 text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-end gap-3 border-t px-3 py-2 text-meta text-muted-foreground">
         <span>↑↓ navigate</span>
         <span>·</span>
         <span>↵ select</span>

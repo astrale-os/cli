@@ -1,0 +1,98 @@
+import {
+  drawnBoxes,
+  drawnLinks,
+  expect,
+  indexRail,
+  indexRow,
+  inspector,
+  lensButton,
+  listedRows,
+  openSchema,
+  sceneBox,
+  sceneCanvas,
+  sceneLink,
+  test,
+} from './test'
+
+/**
+ * The Index is the list form of the scene on the canvas: the same cards and links, grouped
+ * the same way, and nothing the canvas does not draw. It shares the canvas's selection and
+ * its open or closed modules.
+ */
+
+test('the Index lists exactly what the canvas draws, in each lens', async ({ page }) => {
+  await openSchema(page)
+  const listed = new Set(await listedRows(page))
+  const boxes = await drawnBoxes(page)
+  const links = (await drawnLinks(page)).filter((id) => {
+    // an "is a" line selects its subclass, which the Index already lists
+    return !boxes.includes(id)
+  })
+  for (const id of [...boxes, ...links]) expect(listed, `${id} is listed`).toContain(id)
+  // modules head their groups, and the other Domain its own area, as the canvas frames them
+  for (const id of ['module.billing', 'module.support', 'area.payments.studio-demo.astrale.ai'])
+    expect(listed).toContain(id)
+  // and nothing listed is missing from the canvas: the open Domain's own area heads the list,
+  // the area of the Domain it reaches follows, then the Kernel's, whose Identity a Class extends
+  const regions = await sceneCanvas(page)
+    .locator('[data-region-id]')
+    .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.regionId!))
+  const areas = await sceneCanvas(page)
+    .locator('.scene-area')
+    .evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.areaId!))
+  expect(areas).toEqual([
+    'area.crm.studio-demo.astrale.ai',
+    'area.payments.studio-demo.astrale.ai',
+    'area.kernel.astrale.ai',
+  ])
+  for (const id of listed)
+    expect([...boxes, ...links, ...regions, ...areas], `${id} is drawn`).toContain(id)
+
+  // Behavior draws another scene; the Index follows it
+  await lensButton(page, 'behavior').click()
+  await expect(indexRow(page, 'function.Invoice.settle')).toBeVisible()
+  await expect(indexRow(page, 'integration.ledger')).toBeVisible()
+  await expect(indexRow(page, 'class.Team')).toHaveCount(0)
+  await expect(indexRow(page, 'class.WorksAt')).toHaveCount(0)
+
+  // its mutations wait in a group of their own, shut; one selected there is drawn on the canvas
+  const rail = indexRail(page)
+  const mutations = rail.locator('[data-index-row^="mutation."]')
+  await expect(mutations).toHaveCount(0)
+  await rail.getByRole('button', { name: 'Open Mutations' }).click()
+  const id = await mutations.first().getAttribute('data-index-row')
+  await mutations.first().click()
+  await expect(sceneBox(page, id!)).toHaveAttribute('data-selected', 'true')
+})
+
+test('the Index and the canvas share the selection, both ways, and the modules open or closed', async ({
+  page,
+}) => {
+  await openSchema(page)
+  await indexRow(page, 'class.Ticket').click()
+  await expect(sceneBox(page, 'class.Ticket')).toHaveAttribute('data-selected', 'true')
+  await expect(inspector(page).getByRole('heading', { name: 'Ticket', exact: true })).toBeVisible()
+
+  await indexRow(page, 'class.WorksAt').click()
+  await expect(sceneLink(page, 'class.WorksAt')).toHaveAttribute('data-selected', 'true')
+  await expect(sceneBox(page, 'class.Ticket')).not.toHaveAttribute('data-selected', 'true')
+  await expect(indexRow(page, 'class.Ticket')).toHaveAttribute('aria-selected', 'false')
+
+  // the canvas brought WorksAt into view; one of its ends is right there to click
+  await sceneBox(page, 'class.Company').click()
+  await expect(indexRow(page, 'class.Company')).toHaveAttribute('aria-selected', 'true')
+  await expect(indexRow(page, 'class.WorksAt')).toHaveAttribute('aria-selected', 'false')
+  await expect(indexRail(page).locator('[data-index-row][aria-selected="true"]')).toHaveCount(1)
+
+  // a module closed in the Index closes on the canvas
+  const rail = indexRail(page)
+  await rail.getByRole('button', { name: 'Close billing' }).click()
+  await expect(indexRow(page, 'class.Invoice')).toHaveCount(0)
+  await expect(sceneBox(page, 'class.Invoice')).toHaveCount(0)
+  const module = sceneBox(page, 'module.billing')
+  await expect(module).toHaveAttribute('data-box-kind', 'group')
+
+  await rail.getByRole('button', { name: 'Open billing' }).click()
+  await expect(indexRow(page, 'class.Invoice')).toBeVisible()
+  await expect(sceneBox(page, 'class.Invoice')).toBeVisible()
+})

@@ -1,15 +1,21 @@
+import type { LiveReader } from '@shared/contracts/live'
+import type { DomainSummary, InstanceSchedules, ScheduleAction } from '@shared/contracts/project'
 import type { EnvName } from '@shared/contracts/schema'
-import type { DomainSummary, InstanceSchedules, ScheduleAction } from '@shared/contracts/workspace'
+import type { DomainSourceRef } from '@shared/contracts/source'
 
-import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN } from '@shared/contracts/workspace'
+import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN, PROJECT_MAP_ID } from '@shared/contracts/project'
+import { BUILD_SOURCE, liveSource } from '@shared/contracts/source'
+import { publicationOf } from '@shared/contracts/versions'
+import { errorMessage } from '@shared/error-message'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
-import { api, qk } from './api'
-import { anatomyQueryOptions, bundleQueryOptions } from './domain-queries'
+import { useProjectView } from '@/studio/project/store'
+
+import { api, qk, refusalOf, unreadableOf } from './api'
+import { anatomyQueryOptions, bundleQueryOptions, invalidateDomainReads } from './domain-queries'
 import { useUI } from './store'
-import { type ViewsModel, buildViewsModel } from './views'
 
 /** However slow the schema is, nothing waits on it longer than this. */
 const DEFER_CEILING_MS = 5_000
@@ -29,14 +35,15 @@ const DEFER_CEILING_MS = 5_000
  */
 export function useSchemaSettled(enabled = true): boolean {
   const selectedDomainId = useUI((state) => state.selectionDomainId)
-  const workspace = useWorkspace()
+  const workspace = useProjectDomains()
   const domainId = selectedDomainId ?? workspace.data?.[0]?.id
+  const source = useDomainSource()
   const bundle = useQuery({
-    ...bundleQueryOptions(domainId ?? ''),
+    ...bundleQueryOptions(domainId ?? '', source),
     enabled: enabled && !!domainId,
   })
   const anatomy = useQuery({
-    ...anatomyQueryOptions(domainId ?? ''),
+    ...anatomyQueryOptions(domainId ?? '', source),
     enabled: enabled && !!domainId,
   })
   const [expiredDomainId, setExpiredDomainId] = useState<string>()
@@ -53,34 +60,95 @@ export function useSchemaSettled(enabled = true): boolean {
 /** A query has answered, one way or the other. */
 const settled = (q: { data?: unknown; isError: boolean }) => q.data !== undefined || q.isError
 
-export function useWorkspace() {
-  return useQuery({ queryKey: qk.workspace, queryFn: api.workspace })
+export function useProjectDomains() {
+  return useQuery({ queryKey: qk.projectDomains, queryFn: api.projectDomains })
+}
+
+/**
+ * The Project's folder. Opening another folder starts the page again (the `folder` event), so it
+ * is read once per page, and again on a reconnect, since the Studio may have been started anew.
+ */
+export function useFolder() {
+  return useQuery({ queryKey: qk.folder, queryFn: api.folder, staleTime: Infinity })
+}
+
+/** The instance this Project reads in Live, by name, once one was chosen. */
+export function useLiveInstanceName(): string | undefined {
+  const { data: folder } = useFolder()
+  const root = folder?.root
+  return useProjectView((state) => (root ? state.instances[root] : undefined))
+}
+
+/**
+ * Whom Live reads the Project's instance as: the identity View as chose on it, else its root.
+ * Undefined until an instance is chosen. Every Live read takes it.
+ */
+export function useLiveReader(): LiveReader | undefined {
+  const instance = useLiveInstanceName()
+  const as = useProjectView((state) =>
+    state.viewer && state.viewer.instance === instance ? state.viewer.id : undefined,
+  )
+  return useMemo(
+    () => (instance === undefined ? undefined : as === undefined ? { instance } : { instance, as }),
+    [instance, as],
+  )
+}
+
+/**
+ * Where the Domains on screen are read from: the Live instance, as its reader, while Live is on
+ * and one is chosen, else the Project's code. Every read of a Domain's Schema and anatomy takes it.
+ */
+export function useDomainSource(): DomainSourceRef {
+  const reader = useLiveReader()
+  const live = useProjectView((state) => state.mode === 'live')
+  return useMemo(
+    () => (live && reader ? liveSource(reader.instance, reader.as) : BUILD_SOURCE),
+    [reader, live],
+  )
 }
 
 /** The read-only Kernel, as the schema canvas lists it beside the workspace's Domains. */
-export const KERNEL_DOMAIN: DomainSummary = {
+const KERNEL_DOMAIN: DomainSummary = {
   id: KERNEL_DOMAIN_ID,
   origin: KERNEL_ORIGIN,
   path: '',
   schemaDir: '',
-  depsInstalled: true,
-  hasGit: false,
+  dependencies: null,
   configFile: '',
-  readOnly: true,
+}
+
+/** A Publication read in Studio, by its Domain id: read-only, and nothing of it on disk. */
+function publicationSummary(domainId: string): DomainSummary | undefined {
+  const publication = publicationOf(domainId)
+  if (!publication) return undefined
+  return {
+    id: domainId,
+    origin: publication.origin,
+    path: '',
+    schemaDir: '',
+    dependencies: null,
+    configFile: '',
+  }
 }
 
 /**
- * The Domains the schema canvas can draw: the Kernel, then the workspace's. Only the schema
- * canvas reads the Kernel; the agent, comments, Core, Tests and Process keep to the workspace.
- * A workspace that holds the Kernel's own sources already draws it from there.
+ * The Domains the schema canvas can draw: the Publication being read, if one is, then the
+ * Kernel, then the workspace's. The Publication comes first: it is the Domain of its own origin
+ * the reader asked for, ahead of a Project copy of it. Only the schema canvas reads the Kernel
+ * and Publications; the agent, comments, Core, Tests and Process keep to the workspace. A
+ * workspace that holds the Kernel's own sources already draws it from there.
  */
 export function useSchemaDomains(): { data: DomainSummary[] | undefined } {
-  const { data: workspace } = useWorkspace()
+  const { data: workspace } = useProjectDomains()
+  const readerDomainId = useUI((state) => state.readerDomainId)
   const data = useMemo(() => {
     if (!workspace) return undefined
-    if (workspace.some((domain) => domain.origin === KERNEL_ORIGIN)) return workspace
-    return [KERNEL_DOMAIN, ...workspace]
-  }, [workspace])
+    const publication = readerDomainId ? publicationSummary(readerDomainId) : undefined
+    const kernel = workspace.some((domain) => domain.origin === KERNEL_ORIGIN)
+      ? []
+      : [KERNEL_DOMAIN]
+    return [...(publication ? [publication] : []), ...kernel, ...workspace]
+  }, [readerDomainId, workspace])
   return { data }
 }
 export function useStudioRuntime() {
@@ -106,14 +174,27 @@ export function useInstances() {
   })
 }
 /** What runs on one instance. Each read spawns the CLI and reaches its Kernel: fetched on demand. */
-export function useInstanceDomains(name: string | null | undefined, enabled = true) {
+export function useInstanceDomains(name: string | null | undefined) {
   return useQuery({
     queryKey: qk.instanceDomains(name ?? ''),
     queryFn: () => api.instanceDomains(name!),
-    enabled: !!name && enabled,
+    enabled: !!name,
     staleTime: 60_000,
   })
 }
+/**
+ * What each Domain the Live reader sees on its instance depends on, and its icon, read from what
+ * runs there: what Live's Overview draws its links from.
+ */
+export function useInstanceMap(reader: LiveReader | undefined) {
+  return useQuery({
+    queryKey: qk.instanceMap(reader ?? { instance: '' }),
+    queryFn: () => api.instanceMap(reader!),
+    enabled: reader !== undefined,
+    staleTime: 60_000,
+  })
+}
+
 /**
  * The Schedules of one Domain on one instance. A read spawns the CLI once per Schedule and twice
  * more: fetched only while the popover that shows them is open.
@@ -132,7 +213,7 @@ export function useScheduleActions(name: string, origin: string) {
   const client = useQueryClient()
   const key = qk.instanceSchedules(name, origin)
   const failed = (what: string) => (error: unknown) =>
-    toast.error(`Couldn't ${what}: ${error instanceof Error ? error.message : String(error)}`)
+    toast.error(`Couldn't ${what}: ${errorMessage(error)}`)
   return {
     act: useMutation({
       mutationFn: (v: { schedule: string; action: ScheduleAction }) =>
@@ -171,12 +252,15 @@ export function useScheduleActions(name: string, origin: string) {
     }),
   }
 }
-
+/** A Domain's Schema bundle, from the source on screen. */
 export function useBundle(id?: string) {
-  return useQuery({ ...bundleQueryOptions(id ?? ''), enabled: !!id })
+  const source = useDomainSource()
+  return useQuery({ ...bundleQueryOptions(id ?? '', source), enabled: !!id })
 }
+/** A Domain's anatomy, from the source on screen. */
 export function useAnatomy(id?: string) {
-  return useQuery({ ...anatomyQueryOptions(id ?? ''), enabled: !!id })
+  const source = useDomainSource()
+  return useQuery({ ...anatomyQueryOptions(id ?? '', source), enabled: !!id })
 }
 /** Lazily start the domain frontend and resolve target candidates for one view. */
 export function useViewRuntime(id?: string, slug?: string, enabled = true) {
@@ -187,12 +271,6 @@ export function useViewRuntime(id?: string, slug?: string, enabled = true) {
     staleTime: 60_000,
     refetchInterval: false,
   })
-}
-/** Declared views cross-referenced with the schema + client routes (binding + drift). */
-export function useViewsModel(id?: string): ViewsModel {
-  const { data: anatomy } = useAnatomy(id)
-  const { data: bundle } = useBundle(id)
-  return useMemo(() => buildViewsModel(anatomy, bundle), [anatomy, bundle])
 }
 /** Staleness for the header Update badge — checked on load, then occasionally
  *  (the check shells out to the CLI + registry, so keep the cadence relaxed). */
@@ -255,11 +333,15 @@ export function useEnv(id: string, env: EnvName) {
   // refetches on any domain SSE (env.ts edits invalidate 'env') — see useInvalidateDomain
   return useQuery({ queryKey: qk.env(id, env), queryFn: () => api.env(id, env) })
 }
+/**
+ * A Domain's comments. The Project map names no Domain and keeps no comments file: each
+ * of its cards files its threads under the Domain it stands for, so the map's id reads none.
+ */
 export function useComments(id?: string) {
   return useQuery({
     queryKey: qk.comments(id ?? ''),
     queryFn: () => api.comments(id!),
-    enabled: !!id,
+    enabled: !!id && id !== PROJECT_MAP_ID,
   })
 }
 
@@ -268,12 +350,12 @@ export function useComments(id?: string) {
  * beside the domain that owns it. A background read waits behind the selected schema;
  * a `foreground` one is on screen now and does not.
  */
-function useWorkspaceResource<T>(
+function useProjectResource<T>(
   foreground: boolean,
   queryKey: (id: string) => readonly unknown[],
   queryFn: (id: string) => Promise<T>,
 ) {
-  const workspace = useWorkspace()
+  const workspace = useProjectDomains()
   const domains = workspace.data ?? []
   const schemaSettled = useSchemaSettled(!foreground)
   const enabled = foreground || schemaSettled
@@ -286,7 +368,13 @@ function useWorkspaceResource<T>(
   })
   const entries = domains.map((domain, index) => {
     const result = results[index]
-    return { domain, data: result?.data, loading: enabled && !(result && settled(result)) }
+    return {
+      domain,
+      data: result?.data,
+      error: result?.error ?? undefined,
+      refetch: result?.refetch,
+      loading: enabled && !(result && settled(result)),
+    }
   })
   return {
     entries,
@@ -299,14 +387,19 @@ function useWorkspaceResource<T>(
 }
 
 /** Every domain's comments, retaining the owner needed for mutations and navigation. */
-export function useWorkspaceComments({ foreground = false } = {}) {
-  const { entries, isLoading, pending } = useWorkspaceResource(
-    foreground,
-    qk.comments,
-    api.comments,
-  )
+export function useProjectComments({ foreground = false } = {}) {
+  const { entries, isLoading, pending } = useProjectResource(foreground, qk.comments, api.comments)
   return {
-    data: entries.map(({ domain, data, loading }) => ({ domain, store: data, loading })),
+    data: entries.map(({ domain, data, error, refetch, loading }) => {
+      const unreadable = unreadableOf(error)
+      return {
+        domain,
+        store: data,
+        loading,
+        // the Domain's comments file, when it is not read whole: nothing is saved over it
+        ...(unreadable ? { unreadable, retry: () => void refetch?.() } : {}),
+      }
+    }),
     isLoading,
     pending,
   }
@@ -314,40 +407,35 @@ export function useWorkspaceComments({ foreground = false } = {}) {
 export function useSettings() {
   return useQuery({ queryKey: qk.settings, queryFn: api.settings })
 }
-export function useCore(id?: string) {
-  return useQuery({ queryKey: qk.core(id ?? ''), queryFn: () => api.core(id!), enabled: !!id })
-}
-export function useDatasets(id?: string) {
-  return useQuery({
-    queryKey: qk.datasets(id ?? ''),
-    queryFn: () => api.datasets(id!),
-    enabled: !!id,
-  })
+/** A Domain's Datasets, as one query: the hook below and a fetch outside React share it. */
+export const datasetsQueryOptions = (id: string) => ({
+  queryKey: qk.datasets(id),
+  queryFn: () => api.datasets(id),
+})
+
+/** A Domain's Datasets. They are extracted on demand: `enabled: false` waits to be asked. */
+export function useDatasets(id?: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ ...datasetsQueryOptions(id ?? ''), enabled: !!id && enabled })
 }
 
 /** Every domain's attached context, retaining where each document is stored. */
-export function useWorkspaceDocuments() {
-  const { entries, isLoading, pending } = useWorkspaceResource(false, qk.documents, api.documents)
+export function useProjectDocuments() {
+  const { entries } = useProjectResource(false, qk.documents, api.documents)
   return {
-    data: entries.map(({ domain, data, loading }) => ({ domain, documents: data, loading })),
-    isLoading,
-    pending,
+    data: entries.map(({ domain, data, error }) => {
+      const unreadable = unreadableOf(error)
+      // the Domain's document index, when it is not read whole: nothing is saved over it
+      return { domain, documents: data, ...(unreadable ? { unreadable } : {}) }
+    }),
   }
 }
 
-/** Invalidate every query for a domain (used by the SSE bridge). Memoized so its
+/** Invalidate a domain's derived reads (used by the SSE bridge). Memoized so its
  *  identity is stable — otherwise it churns the SSE onEvent callback, which would
- *  tear down and reopen the EventSource on every render and drop live frames. */
+ *  tear down and reopen the events stream on every render and drop live frames. */
 export function useInvalidateDomain() {
   const qc = useQueryClient()
-  return useCallback(
-    (id: string) => {
-      for (const key of ['bundle', 'anatomy', 'comments', 'core', 'datasets', 'env']) {
-        qc.invalidateQueries({ queryKey: [key, id] })
-      }
-    },
-    [qc],
-  )
+  return useCallback((id: string) => invalidateDomainReads(qc, id), [qc])
 }
 
 export function useCommentMutations(id: string) {
@@ -355,7 +443,11 @@ export function useCommentMutations(id: string) {
   const inval = () => qc.invalidateQueries({ queryKey: qk.comments(id) })
   // A dropped write must never look like it worked: every comment mutation
   // surfaces its failure, so the UI never silently discards what was typed.
-  const onError = (error: unknown) => toast.error(String((error as Error)?.message ?? error))
+  const onError = (error: unknown) => {
+    toast.error(refusalOf(error))
+    // a store not read whole is shown as such where its threads would be
+    if (unreadableOf(error)) void inval()
+  }
   return {
     create: useMutation({
       onError,
@@ -370,18 +462,13 @@ export function useCommentMutations(id: string) {
     }),
     setStatus: useMutation({
       onError,
-      mutationFn: (v: { commentId: string; status: 'open' | 'closed'; closeNote?: string }) =>
-        api.setCommentStatus(id, v.commentId, v.status, v.closeNote),
+      mutationFn: (v: { commentId: string; status: 'open' | 'closed' }) =>
+        api.setCommentStatus(id, v.commentId, v.status),
       onSuccess: inval,
     }),
     remove: useMutation({
       onError,
       mutationFn: (commentId: string) => api.deleteComment(id, commentId),
-      onSuccess: inval,
-    }),
-    merge: useMutation({
-      onError,
-      mutationFn: (text: string) => api.mergeReply(id, text),
       onSuccess: inval,
     }),
   }

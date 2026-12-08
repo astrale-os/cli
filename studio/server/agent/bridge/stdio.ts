@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs'
 
-import { asJsonRecord, asString, parseJson } from '../../json'
+import { asJsonRecord, asString, parseJson } from '../../../shared/json'
 import { forwardBridgeTool } from './client'
 import { BRIDGE_TOOLS } from './tools'
 

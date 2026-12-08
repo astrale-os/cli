@@ -22,7 +22,7 @@ test('a page rebound to this address names its own host, and is refused though i
   expect(refused?.status).toBe(403)
   expect(refused?.headers.get('cache-control')).toBe('no-store')
   expect(await refused?.json()).toEqual({
-    error: `This Studio answers only its own page: the host ${rebound} is not this Studio's.`,
+    error: `This Studio answers only its own page: the host ${rebound} is not this Studio’s.`,
   })
   // a read too, and a client that sends no browser header at all
   expect(status(request(rebound))).toBe(403)
@@ -58,7 +58,7 @@ test('a request from another site is refused on every method, reads included', a
     const refused = refusal(request(STUDIO, { origin }), audience)
     expect(refused?.status).toBe(403)
     expect((await refused?.json()).error).toBe(
-      `This Studio answers only its own page: the origin ${origin} is not this Studio's.`,
+      `This Studio answers only its own page: the origin ${origin} is not this Studio’s.`,
     )
   }
 })

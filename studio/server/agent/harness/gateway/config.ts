@@ -20,7 +20,7 @@ import type {
   HarnessGatewayState,
 } from '../../../../shared/contracts/agent'
 
-import { asJsonRecord, asString } from '../../../json'
+import { asJsonRecord, asString } from '../../../../shared/json'
 import { studioHome } from '../../../state/home'
 import { readJson, removeState, statePath, writeJson } from '../../../state/store'
 import { acquireGatewayToken } from './token'

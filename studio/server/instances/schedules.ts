@@ -5,7 +5,7 @@ import type {
   ScheduleActionResult,
   ScheduleRunResult,
   ScheduleStatus,
-} from '../../shared/contracts/workspace'
+} from '../../shared/contracts/project'
 
 import {
   memberCallable,
@@ -14,8 +14,9 @@ import {
   schedulesQuery,
 } from '../../../src/commands/studio-schedules'
 import { mapBounded } from '../../../src/lib/concurrency'
+import { KERNEL_ORIGIN } from '../../shared/contracts/project'
+import { asFiniteNumber, asJsonRecord, asString, decodeEach } from '../../shared/json'
 import { runStudioCliJson } from '../cli'
-import { asFiniteNumber, asJsonRecord, asString, decodeEach } from '../json'
 
 /**
  * The Schedules of one installed Domain (ADR-10), read through the CLI as the active identity: a
@@ -24,14 +25,16 @@ import { asFiniteNumber, asJsonRecord, asString, decodeEach } from '../json'
  * anyone else gets an empty or refused listing. Pause, resume and run now are ordinary calls.
  */
 
-const KERNEL = 'kernel.astrale.ai'
-const SCHEDULE_INPUT = `${KERNEL}:class.Schedule.property.input`
-const SCHEDULE_NAME = `${KERNEL}:class.Schedule.property.name`
-const MEMBER = `${KERNEL}:class.of_domain.property.member`
+const SCHEDULE_INPUT = `${KERNEL_ORIGIN}:class.Schedule.property.input`
+const SCHEDULE_NAME = `${KERNEL_ORIGIN}:class.Schedule.property.name`
+const MEMBER = `${KERNEL_ORIGIN}:class.of_domain.property.member`
 /** A Domain declares at most 32 triggers on a Host; runtime Schedules add to them. */
 const MAXIMUM_PAGES = 4
 /** Each status read spawns the CLI: a few at a time. */
 const STATUS_READS_AT_ONCE = 4
+/** How long one CLI read or call may take. */
+const CALL_TIMEOUT_MS = 30_000
+const BOUNDED = { timeoutMs: CALL_TIMEOUT_MS }
 
 interface ScheduleNode {
   readonly id: string
@@ -127,6 +130,7 @@ export async function listInstanceSchedules(
         ...(cursor === undefined ? [] : ['--cursor', cursor]),
       ],
       decodeSchedulePage,
+      BOUNDED,
     )
     if (!result.ok || !result.data) {
       return { ok: false, schedules: [], error: result.detail || 'Could not read the Schedules' }
@@ -142,11 +146,13 @@ export async function listInstanceSchedules(
     runStudioCliJson(
       ['query', '--ast', JSON.stringify(membersQuery(functions)), '--instance', name],
       decodeMembers,
+      BOUNDED,
     ),
     mapBounded(nodes, STATUS_READS_AT_ONCE, (node) =>
       runStudioCliJson(
         ['call', scheduleMethodPath(node.id, 'status'), '--instance', name],
         decodeScheduleStatus,
+        BOUNDED,
       ),
     ),
   ])
@@ -181,6 +187,7 @@ export async function actOnSchedule(
   const result = await runStudioCliJson(
     ['call', scheduleMethodPath(schedule, action), '--instance', name],
     decodeScheduleStatus,
+    BOUNDED,
   )
   if (result.ok && result.data) return { ok: true, status: result.data }
   return { ok: false, error: result.detail || `Could not ${action} the Schedule` }
@@ -201,6 +208,7 @@ export async function runScheduleNow(
       const receipt = asJsonRecord(value)
       return receipt?.kind === 'astrale.execution' ? asString(receipt.id) : undefined
     },
+    BOUNDED,
   )
   if (result.ok && result.data) return { ok: true, execution: result.data }
   return { ok: false, error: result.detail || 'Could not start the run' }

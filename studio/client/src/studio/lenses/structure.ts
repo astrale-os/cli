@@ -1,0 +1,691 @@
+/**
+ * Structure lens: what exists. Node Classes are cards, relationships are links.
+ *
+ * The projector states the schema as it is declared — every relationship once, every end
+ * with everything it accepts, every accepted Class drawn — and leaves the drawing grammar
+ * to the canvas: a union end meets a junction there without this file knowing.
+ *
+ * - A Class of another Domain or of the Kernel that an end accepts is a node, quiet, in a
+ *   frame named for its Domain.
+ * - A module is a group; what the schema declares at its root belongs to none.
+ * - A parent on the canvas is an "is a" link; a parent off it is a badge.
+ *
+ * Each other Domain is drawn as the composition says (`DomainShare`):
+ * - reached (the default): the Classes the open Domain's ends accept, in its frame;
+ * - hidden: none of its Classes; each end that accepts one lands on one node for the Domain;
+ * - whole: an area of its own, holding its whole Structure as its own lens draws it. The open
+ *   Domain is then an area too, and the relationships between areas are drawn between them.
+ * A Class keeps one id whichever way its Domain is drawn (`classTarget` from the open Domain),
+ * and is drawn once: by its own Domain's area, else by the first area that reaches it, the
+ * open Domain's first.
+ *
+ * Inheritance is always drawn: a named parent no end accepts stands on the canvas too, with its
+ * "is a" link.
+ */
+
+import type { DomainShare } from '@shared/contracts/project'
+import type { IrClass, IrEndpoint, StudioSchemaBundle } from '@shared/contracts/schema'
+
+import { classRefKey, type IrClassRef, isIrClassRef } from '@shared/schema/identity'
+
+import type {
+  LensOption,
+  LensOptions,
+  Scene,
+  SceneArea,
+  SceneBadge,
+  SceneEnd,
+  SceneFold,
+  SceneEmblem,
+  SceneGroup,
+  SceneIcon,
+  SceneLink,
+  SceneNode,
+} from '../scene/types'
+
+import { domainIconOf } from '../domain-icon'
+import { domainName, originShort } from '../project/words'
+import {
+  isKernelClass,
+  isKernelImplementationClass,
+  KERNEL_ORIGIN,
+  kernelRolesOfClass,
+  lineage,
+  resolveClass,
+} from '../schema/inheritance'
+import { moduleHues, moduleLabel, moduleOfMember } from '../schema/modules'
+import { type Lifetime, lifetimesOf } from './lifetimes'
+
+export const STRUCTURE_OPTIONS: LensOption[] = []
+
+/** The most Classes one Structure scene states; past it the rest is counted, not drawn. */
+const STRUCTURE_NODE_BUDGET = 600
+
+/** The module of what the schema declares at its root, outside any module folder. */
+const ROOT_MODULE = 'root'
+
+/** Whether a Class is Kernel `Identity` or extends it, however far up: one of its Nodes may act. */
+export function isIdentityClass(bundle: StudioSchemaBundle, ref: IrClassRef): boolean {
+  return kernelRolesOfClass(bundle, [ref]).includes('identity')
+}
+
+/** What an identity's emblem says on hover. */
+const IDENTITY_EMBLEM: SceneEmblem = {
+  glyph: 'identity',
+  title: 'An identity: its Nodes can act.',
+}
+
+/**
+ * A Class's icon — its authored one, else a Class's glyph — and, for one that is or extends
+ * Kernel Identity, the identity's emblem beside it: being an identity never replaces what the
+ * Class is drawn as.
+ */
+export function classIcon(
+  bundle: StudioSchemaBundle,
+  ref: IrClassRef,
+  member: Pick<IrClass, 'icon'> | undefined = resolveClass(bundle, ref),
+): { icon: SceneIcon; emblem?: SceneEmblem } {
+  return {
+    icon: { ...(member?.icon ? { svg: member.icon } : {}), glyph: 'class' },
+    ...(isIdentityClass(bundle, ref) ? { emblem: IDENTITY_EMBLEM } : {}),
+  }
+}
+
+/** The selection target that opens a Class: its bare name at home, its exact key elsewhere. */
+export function classTarget(ref: IrClassRef, domain: string | undefined): string {
+  return ref.origin === domain ? `class.${ref.name}` : `class.${classRefKey(ref)}`
+}
+
+function countLabel(cardinality: IrEndpoint['cardinality']): string | undefined {
+  if (!cardinality) return undefined
+  const { min, max } = cardinality
+  if (max === null) return `${min}..*`
+  return min === max ? `${min}` : `${min}..${max}`
+}
+
+/** The Classes an end accepts, as exact references. */
+export function endpointRefs(endpoint: IrEndpoint | undefined): IrClassRef[] {
+  return endpoint?.refs.filter(isIrClassRef) ?? []
+}
+
+/**
+ * Whether one Node could stand at both ends: some Class one end accepts is, extends, or is
+ * extended by one the other end accepts. Otherwise `no self` cannot be broken and says nothing.
+ */
+function endsMeet(
+  bundle: StudioSchemaBundle,
+  from: readonly IrClassRef[],
+  to: readonly IrClassRef[],
+): boolean {
+  const lineages = (refs: readonly IrClassRef[]) =>
+    refs.map((ref) => ({ key: classRefKey(ref), lineage: lineage(bundle, ref) }))
+  const left = lineages(from)
+  const right = lineages(to)
+  return left.some((a) => right.some((b) => a.lineage.has(b.key) || b.lineage.has(a.key)))
+}
+
+/**
+ * What a card says of its parents: the named ones not drawn as "is a" links, the Kernel
+ * scaffolding when near, and the Kernel role it carries however far up it was picked up.
+ */
+function inheritanceBadges(
+  bundle: StudioSchemaBundle,
+  parents: readonly IrClassRef[],
+  drawn: (ref: IrClassRef) => boolean,
+  roleRefs: readonly IrClassRef[] = parents,
+): SceneBadge[] {
+  const domain = bundle.ir!.domain
+  const named = parents.filter((ref) => !isKernelImplementationClass(ref) && !drawn(ref))
+  const scaffolding = parents.filter((ref) => isKernelImplementationClass(ref) && !drawn(ref))
+  const label = (ref: IrClassRef) =>
+    ref.origin === domain ? ref.name : `${originShort(ref.origin)}.${ref.name}`
+  const badges: SceneBadge[] = []
+  if (named.length > 0) {
+    badges.push({
+      label: `extends ${named.map(label).join(', ')}`,
+      title: named.map((ref) => classRefKey(ref)).join('\n'),
+    })
+  }
+  if (scaffolding.length > 0) {
+    badges.push({
+      label: scaffolding.map((ref) => ref.name).join(' · '),
+      title: 'Kernel bases every such Class carries',
+      near: true,
+    })
+  }
+  // being an identity is the card's emblem (`classIcon`), not a word under its name
+  for (const role of kernelRolesOfClass(bundle, roleRefs)) {
+    if (role !== 'identity') badges.push({ label: role, tone: 'core', title: `A Kernel ${role}` })
+  }
+  return badges
+}
+
+/** How the open Domain's Structure draws the other Domains. */
+export interface StructureComposition {
+  /** How each other Domain is drawn, by origin; one absent is drawn as reached. */
+  readonly shares: Readonly<Record<string, DomainShare>>
+  /**
+   * The Domains drawn whole, as read. A Domain whose share is whole but that is not here — still
+   * being read, or unreadable — is drawn as reached meanwhile.
+   */
+  readonly whole: readonly ComposedDomain[]
+  /** What the open Domain's area says of it, once there are areas. */
+  readonly home?: AreaName
+}
+
+/** What an area says of its Domain: its name, and its version when it declares one. */
+interface AreaName {
+  readonly label: string
+  readonly version?: string
+}
+
+interface ComposedDomain extends AreaName {
+  readonly bundle: StudioSchemaBundle
+}
+
+/** Every other Domain drawn as reached: the open Domain's Structure alone. */
+export const NO_COMPOSITION: StructureComposition = { shares: {}, whole: [] }
+
+/** The id of the area a Domain is drawn in, beside others. */
+export const areaId = (origin: string) => `area.${origin}`
+
+/** The name a Domain's Schema gives it (`Issues`), when its canonical form is read. */
+function schemaNameOf(bundle: StudioSchemaBundle): string | undefined {
+  const name = (bundle.schemaRoot as { name?: unknown } | undefined)?.name
+  return typeof name === 'string' && name.length > 0 ? name : undefined
+}
+
+/** The node an end lands on for a Domain drawn hidden. */
+const standInId = (origin: string) => `domain.${origin}`
+
+export function projectStructure(bundle: StudioSchemaBundle, options: LensOptions): Scene {
+  return composeStructure(bundle, options, NO_COMPOSITION)
+}
+
+type Share = DomainShare | 'reached'
+
+/** A Domain's node Classes and relationships, by module then name; its Classes within budget. */
+function classesOf(bundle: StudioSchemaBundle) {
+  const ir = bundle.ir!
+  const sorted = (type: 'node' | 'edge') =>
+    Object.entries(ir.classes)
+      .filter(([, member]) => member.type === type)
+      .map(([name, member]) => ({
+        name,
+        member,
+        module: moduleOfMember(bundle, type === 'node' ? 'class' : 'edge', name),
+      }))
+      .sort(
+        (left, right) =>
+          left.module.localeCompare(right.module) || left.name.localeCompare(right.name),
+      )
+  const local = sorted('node')
+  return {
+    local,
+    drawn: local.slice(0, STRUCTURE_NODE_BUDGET),
+    relationships: sorted('edge'),
+  }
+}
+
+interface PartContext {
+  /** the open Domain's origin: every Class id is named from it (`classTarget`) */
+  home: string
+  shareOf: (origin: string) => Share
+  /** every Class an area draws as its own, by id */
+  drawn: ReadonlySet<string>
+  /** every Class a Domain drawn whole declares, drawn or over its budget */
+  declared: ReadonlySet<string>
+  /** the reached Classes and Domain nodes a part drew: none is drawn twice */
+  taken: Set<string>
+  /** a Domain drawn whole beside the open one: its id, which its comments are filed under */
+  beside?: { domainId: string; label: string }
+}
+
+interface Part {
+  nodes: SceneNode[]
+  links: SceneLink[]
+  groups: SceneGroup[]
+  folded: SceneFold[]
+  /** the Classes of other Domains it drew as reached: each one's id, and its Domain's origin */
+  reached: Map<string, string>
+}
+
+/** One Domain's Structure as one part of the canvas: the open Domain's, or one drawn whole. */
+function projectPart(
+  bundle: StudioSchemaBundle,
+  classes: ReturnType<typeof classesOf>,
+  context: PartContext,
+): Part {
+  const ir = bundle.ir!
+  const domain = ir.domain
+  const { home, shareOf, taken, beside } = context
+  const hues = moduleHues(bundle)
+  // A Domain drawn beside the open one names its groups apart; the open Domain's keep theirs.
+  const inPart = (id: string) => (beside ? `${id}@${domain}` : id)
+  const groupOf = (module: string): { group?: string } =>
+    module === ROOT_MODULE ? {} : { group: inPart(`module.${module}`) }
+  const own = (name: string): IrClassRef => ({ origin: domain, kind: 'class', name })
+  const filed = beside ? { anchorDomain: beside.domainId } : {}
+
+  const { local, drawn: drawnLocal, relationships } = classes
+  const folded: SceneFold[] = []
+  if (local.length > drawnLocal.length) {
+    folded.push({
+      label: beside ? `Classes of ${beside.label}` : 'Classes',
+      count: local.length - drawnLocal.length,
+      reason: 'Too many to draw. Search the Index, or isolate one (F).',
+    })
+  }
+  const localIds = new Set(drawnLocal.map(({ name }) => classTarget(own(name), home)))
+
+  // Every Class an end accepts is drawn: in its own Domain's area, else as a reached Class in
+  // its Domain's own quiet area, outside this one, else — its Domain hidden — as that Domain's
+  // one node. Never a whole imported Domain.
+  const foreign = new Map<string, { ref: IrClassRef; member?: IrClass }>()
+  const standIns = new Set<string>()
+  const nodeFor = (ref: IrClassRef): string | undefined => {
+    const target = classTarget(ref, home)
+    if (ref.origin === domain) return localIds.has(target) ? target : undefined
+    const share = shareOf(ref.origin)
+    if (share === 'whole' && context.declared.has(target))
+      return context.drawn.has(target) ? target : undefined
+    if (share === 'hidden') {
+      const id = standInId(ref.origin)
+      if (!taken.has(id)) {
+        taken.add(id)
+        standIns.add(ref.origin)
+      }
+      return id
+    }
+    if (!taken.has(target)) {
+      taken.add(target)
+      foreign.set(target, { ref, member: resolveClass(bundle, ref) })
+    }
+    return target
+  }
+  const end = (endpoint: IrEndpoint | undefined, lifetime: Lifetime | undefined): SceneEnd => {
+    const nodes: string[] = []
+    for (const ref of endpointRefs(endpoint)) {
+      const node = nodeFor(ref)
+      if (node && !nodes.includes(node)) nodes.push(node)
+    }
+    const count = countLabel(endpoint?.cardinality)
+    return {
+      ...(endpoint?.name ? { role: endpoint.name } : {}),
+      nodes,
+      ...(count ? { count } : {}),
+      ...(lifetime === 'restrict' ? { restricts: true as const } : {}),
+    }
+  }
+
+  const lifetimes = lifetimesOf(bundle)
+  const links: SceneLink[] = relationships.map(({ name, member, module }) => {
+    const [source, target] = member.endpoints ?? []
+    const ends = lifetimes?.get(classRefKey(own(name)))?.ends
+    const marks = [
+      ...(member.constraints?.noSelf && endsMeet(bundle, endpointRefs(source), endpointRefs(target))
+        ? ['no self']
+        : []),
+      ...(member.constraints?.acyclic ? ['acyclic'] : []),
+    ]
+    return {
+      id: classTarget(own(name), home),
+      anchor: `edge.${name}`,
+      ...filed,
+      kind: 'relationship',
+      label: name,
+      ...groupOf(module),
+      from: end(source, ends?.[0]),
+      to: end(target, ends?.[1]),
+      directed: member.orientation !== 'undirected',
+      tone: 'edge' as const,
+      ...(marks.length > 0 ? { marks } : {}),
+    }
+  })
+
+  // The named parents no end accepts are drawn too, and theirs in turn: the chain up to the
+  // Kernel scaffolding, which stays a badge. A parent of a hidden Domain stays a badge; one its
+  // own area draws is drawn there.
+  const parents = [
+    ...drawnLocal.flatMap(({ member }) => member.extendsRefs ?? []),
+    ...[...foreign.values()].flatMap(({ member }) => member?.extendsRefs ?? []),
+  ]
+  while (parents.length > 0) {
+    const parent = parents.shift()!
+    if (parent.origin === domain || isKernelImplementationClass(parent)) continue
+    const share = shareOf(parent.origin)
+    const target = classTarget(parent, home)
+    if (share === 'hidden' || (share === 'whole' && context.declared.has(target))) continue
+    if (taken.has(target)) continue
+    nodeFor(parent)
+    parents.push(...(foreign.get(target)?.member?.extendsRefs ?? []))
+  }
+
+  /** The node a parent is drawn as, when it is on the canvas as a Class of its own. */
+  const drawnParent = (ref: IrClassRef): string | undefined => {
+    const target = classTarget(ref, home)
+    if (ref.origin === domain) return localIds.has(target) ? target : undefined
+    if (shareOf(ref.origin) === 'whole' && context.declared.has(target))
+      return context.drawn.has(target) ? target : undefined
+    return taken.has(target) ? target : undefined
+  }
+  const children = [
+    ...drawnLocal.map(({ name, member, module }) => ({
+      id: classTarget(own(name), home),
+      parents: member.extendsRefs ?? [],
+      group: groupOf(module).group,
+    })),
+    ...[...foreign].map(([id, { member }]) => ({
+      id,
+      parents: member?.extendsRefs ?? [],
+      group: undefined,
+    })),
+  ]
+  for (const child of children) {
+    for (const parent of child.parents) {
+      const node = drawnParent(parent)
+      if (!node) continue
+      links.push({
+        id: `extends:${child.id}:${classRefKey(parent)}`,
+        opens: child.id,
+        kind: 'extends',
+        label: 'is a',
+        ...(child.group ? { group: child.group } : {}),
+        from: { nodes: [child.id] },
+        to: { nodes: [node] },
+        directed: true,
+        tone: 'fn',
+        dashed: true,
+      })
+    }
+  }
+
+  // A module that declares only relationships is still a group: the Index lists them there.
+  const modules = [...new Set([...drawnLocal, ...relationships].map(({ module }) => module))]
+    .filter((module) => module !== ROOT_MODULE)
+    .sort((left, right) => left.localeCompare(right))
+  const groups: SceneGroup[] = modules.map((module) => ({
+    id: inPart(`module.${module}`),
+    ...(beside ? { anchor: `module.${module}`, ...filed } : {}),
+    label: moduleLabel(module, bundle.schemaDir),
+    ...(hues.has(module) ? { hue: hues.get(module)! } : {}),
+  }))
+
+  const nodes: SceneNode[] = drawnLocal.map(({ name, member, module }) => {
+    const id = classTarget(own(name), home)
+    return {
+      id,
+      ...(beside ? { anchor: `class.${name}`, ...filed } : {}),
+      kind: 'class',
+      shape: 'card',
+      label: name,
+      ...groupOf(module),
+      ...classIcon(bundle, own(name), member),
+      tone: 'node',
+      badges: inheritanceBadges(bundle, member.extendsRefs ?? [], (ref) =>
+        Boolean(drawnParent(ref)),
+      ),
+    }
+  })
+
+  const reached = new Map<string, string>()
+  for (const [id, { ref, member }] of foreign) {
+    reached.set(id, ref.origin)
+    const parents = member?.extendsRefs ?? []
+    nodes.push({
+      id,
+      kind: isKernelClass(ref) ? 'kernel class' : 'imported class',
+      shape: 'card',
+      label: ref.name,
+      ...classIcon(bundle, ref, member),
+      tone: 'muted',
+      // A Kernel base says what it is itself: `Identity` is an identity.
+      badges: inheritanceBadges(bundle, parents, (parent) => Boolean(drawnParent(parent)), [
+        ref,
+        ...parents,
+      ]),
+    })
+  }
+  for (const origin of standIns) {
+    nodes.push({
+      id: standInId(origin),
+      kind: 'domain',
+      shape: 'card',
+      label: originShort(origin),
+      sublabel: 'Domain',
+      icon: { glyph: 'module' },
+      tone: 'muted',
+      counts: [{ label: 'relationships', value: 0 }],
+    })
+  }
+
+  return { nodes, links, groups, folded, reached }
+}
+
+/** The hues Domains' areas wear: far apart, so two frames side by side never read as one. */
+const AREA_HUES = [252, 150, 320, 30, 190, 280, 100, 0]
+
+/**
+ * A hue per Domain, in the order given: a Domain starts from the hue its origin names, so it
+ * wears the same one on most canvases, and takes the next free one when a Domain before it
+ * holds that hue, so no two areas of a canvas share one (while the palette lasts).
+ */
+export function areaHues(origins: readonly string[]): number[] {
+  const taken = new Set<number>()
+  return origins.map((origin) => {
+    let at = 0
+    for (const char of origin) at = (at * 31 + char.charCodeAt(0)) % AREA_HUES.length
+    for (let tries = 0; tries < AREA_HUES.length && taken.has(at); tries++)
+      at = (at + 1) % AREA_HUES.length
+    taken.add(at)
+    return AREA_HUES[at]!
+  })
+}
+
+/** The open Domain's own area: its name, version and icon, in `hue`. */
+function homeArea(bundle: StudioSchemaBundle, name: AreaName | undefined, hue: number): SceneArea {
+  const origin = bundle.ir!.domain
+  const icon = domainIconOf(bundle)
+  return {
+    id: areaId(origin),
+    origin,
+    domainId: bundle.domainId,
+    label: name?.label ?? schemaNameOf(bundle) ?? originShort(origin),
+    ...(name?.version ? { version: name.version } : {}),
+    ...(icon ? { icon } : {}),
+    home: true,
+    hue,
+  }
+}
+
+/**
+ * A Scene of the open Domain alone, framed as that Domain: everything it draws stands in the
+ * Domain's area, named and marked as on the Structure canvas, so every lens says whose Schema
+ * it reads. A Scene that already has areas, or draws nothing, is left as it is.
+ */
+export function inHomeArea(scene: Scene, bundle: StudioSchemaBundle, name?: AreaName): Scene {
+  if (!bundle.ir || scene.areas?.length || scene.nodes.length === 0) return scene
+  const area = homeArea(bundle, name, areaHues([bundle.ir.domain])[0]!)
+  const inside = <T extends object>(items: readonly T[]): T[] =>
+    items.map((item) => ({ ...item, area: area.id }))
+  return {
+    ...scene,
+    key: `${scene.key}:area=${area.label}@${area.version ?? ''}@${area.icon ? 'icon' : ''}`,
+    nodes: inside(scene.nodes),
+    links: inside(scene.links),
+    groups: inside(scene.groups),
+    areas: [area],
+  }
+}
+
+/**
+ * The quiet area of a Domain the Domains drawn reach into: named as every Domain's area is, marked
+ * with the icon the Schemas read know of it, holding the Classes reached. Its comments are filed with the open
+ * Domain, which is the one that reaches.
+ */
+function reachedArea(sources: readonly StudioSchemaBundle[], origin: string): SceneArea {
+  const known = <T>(read: (bundle: StudioSchemaBundle, origin: string) => T | undefined) => {
+    for (const source of sources) {
+      const value = read(source, origin)
+      if (value !== undefined) return value
+    }
+    return undefined
+  }
+  const icon = known(domainIconOf)
+  return {
+    id: areaId(origin),
+    origin,
+    domainId: sources[0]!.domainId,
+    label: domainName(origin),
+    ...(icon ? { icon } : {}),
+    reached: true,
+    // its frame is neutral: a hue is a Domain drawn whole's
+    hue: 0,
+  }
+}
+
+/**
+ * The open Domain's Structure, in its own area, with each other Domain drawn as `composition`
+ * says: one drawn whole in an area of its own beside it; one reached as the Classes the Domains
+ * drawn accept at their relationships' ends, in a quiet area of its own, outside every other and
+ * shared by all of them.
+ */
+export function composeStructure(
+  bundle: StudioSchemaBundle,
+  _options: LensOptions,
+  composition: StructureComposition,
+): Scene {
+  const ir = bundle.ir
+  if (!ir) {
+    return {
+      key: `structure:${bundle.domainId}:empty`,
+      nodes: [],
+      links: [],
+      groups: [],
+      folded: [],
+    }
+  }
+  const home = ir.domain
+  const whole: ComposedDomain[] = []
+  for (const domain of composition.whole) {
+    const origin = domain.bundle.ir?.domain
+    if (origin === undefined || origin === home || composition.shares[origin] !== 'whole') continue
+    if (whole.some((each) => each.bundle.ir!.domain === origin)) continue
+    whole.push(domain)
+  }
+  const wholeOrigins = new Set(whole.map((domain) => domain.bundle.ir!.domain))
+  const shareOf = (origin: string): Share =>
+    origin === home || wholeOrigins.has(origin)
+      ? 'whole'
+      : composition.shares[origin] === 'hidden'
+        ? 'hidden'
+        : 'reached'
+
+  const sources = [bundle, ...whole.map((domain) => domain.bundle)]
+  const classes = sources.map(classesOf)
+  const drawn = new Set<string>()
+  const declared = new Set<string>()
+  sources.forEach((source, index) => {
+    const origin = source.ir!.domain
+    for (const { name } of classes[index]!.local)
+      declared.add(classTarget({ origin, kind: 'class', name }, home))
+    for (const { name } of classes[index]!.drawn)
+      drawn.add(classTarget({ origin, kind: 'class', name }, home))
+  })
+  const taken = new Set<string>()
+  const parts = sources.map((source, index) =>
+    projectPart(source, classes[index]!, {
+      home,
+      shareOf,
+      drawn,
+      declared,
+      taken,
+      ...(index === 0
+        ? {}
+        : { beside: { domainId: source.domainId, label: whole[index - 1]!.label } }),
+    }),
+  )
+
+  // A Domain's stand-in counts the relationships that land on it, wherever they are declared: a
+  // Class's card counts and lists nothing, at any zoom; its relationships are its links, and its
+  // Properties are read in the panel.
+  const links = parts.flatMap((part) => part.links)
+  const relationshipCount = new Map<string, number>()
+  for (const link of links) {
+    if (link.kind !== 'relationship') continue
+    for (const node of new Set([...link.from.nodes, ...link.to.nodes])) {
+      relationshipCount.set(node, (relationshipCount.get(node) ?? 0) + 1)
+    }
+  }
+  for (const node of parts.flatMap((part) => part.nodes)) {
+    const count = node.counts?.find((each) => each.label === 'relationships')
+    if (count) count.value = relationshipCount.get(node.id) ?? 0
+  }
+
+  const hidden = Object.entries(composition.shares)
+    .filter(([origin, share]) => share === 'hidden' && origin !== home)
+    .map(([origin]) => origin)
+    .sort()
+  const hues = areaHues([home, ...whole.map((domain) => domain.bundle.ir!.domain)])
+  // The open Domain is always an area: its frame says whose Schema the canvas reads.
+  const areas: SceneArea[] = [
+    homeArea(bundle, composition.home, hues[0]!),
+    ...whole.map((domain, index): SceneArea => {
+      const icon = domainIconOf(domain.bundle)
+      return {
+        id: areaId(domain.bundle.ir!.domain),
+        origin: domain.bundle.ir!.domain,
+        domainId: domain.bundle.domainId,
+        label: domain.label,
+        ...(domain.version ? { version: domain.version } : {}),
+        ...(icon ? { icon } : {}),
+        hue: hues[index + 1]!,
+      }
+    }),
+  ]
+  // A Domain reached is an area of its own, after those drawn whole: the Kernel, which every
+  // Domain builds on, last. Each Class reached stands there once, whichever Domain reaches it.
+  const reached = new Map(parts.flatMap((part) => [...part.reached]))
+  const reachedOrigins = [...new Set(reached.values())].sort(
+    (left, right) =>
+      Number(left === KERNEL_ORIGIN) - Number(right === KERNEL_ORIGIN) || left.localeCompare(right),
+  )
+  const drawnAreas = areas.length
+  areas.push(...reachedOrigins.map((origin) => reachedArea(sources, origin)))
+  const inArea = <T extends object>(items: T[], index: number): T[] =>
+    items.map((item) => ({ ...item, area: areas[index]!.id }))
+  const nodes = parts.flatMap((part, index) =>
+    part.nodes.map((node) => ({
+      ...node,
+      area: reached.has(node.id) ? areaId(reached.get(node.id)!) : areas[index]!.id,
+    })),
+  )
+
+  return {
+    key: [
+      'structure',
+      bundle.domainId,
+      bundle.renderFingerprint,
+      // every other Domain is drawn as reached unless the composition says otherwise
+      'dependencies',
+      ...hidden.map((origin) => `hidden=${origin}`),
+      ...areas
+        .slice(0, drawnAreas)
+        .map(
+          (area, index) =>
+            `area=${area.origin}@${sources[index]!.renderFingerprint}@${area.label}@${area.version ?? ''}@${area.icon ? 'icon' : ''}`,
+        ),
+      ...areas
+        .slice(drawnAreas)
+        .map((area) => `reached=${area.origin}@${area.label}@${area.icon ? 'icon' : ''}`),
+    ].join(':'),
+    nodes,
+    links: parts.flatMap((part, index) => inArea(part.links, index)),
+    groups: parts.flatMap((part, index) => inArea(part.groups, index)),
+    folded: parts.flatMap((part) => part.folded),
+    areas,
+    // a Schema's relationships are a network, not a flow: laid out by what is linked to what
+    flow: 'none',
+    ...(nodes.length === 0 ? { empty: 'The Schema declares no Class.' } : {}),
+  }
+}

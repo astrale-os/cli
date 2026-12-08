@@ -1,3 +1,4 @@
+import type { AnchorRef } from '../../shared/contracts/project'
 /**
  * agent/ask.ts — the "side question" channel. A quick, EPHEMERAL aside about one
  * element: it FORKS the workspace's live conversation (so it inherits the full context
@@ -8,13 +9,15 @@
  * It deliberately bypasses the one-run-per-chat lock (the fork is isolated from the
  * parent conversation) so you can ask while a main agent turn is running.
  */
-import type { AnchorRef } from '../../shared/contracts/workspace'
+import type { StudioSchemaBundle } from '../../shared/contracts/schema'
 import type { AskResult } from './harness/adapter'
+import type { AskDomain } from './prompts/ask'
 import type { AgentWorkspace } from './workspace'
 
-import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN } from '../../shared/contracts/workspace'
+import { domainAddressOf, isReadOnlyDomainId, KERNEL_ORIGIN } from '../../shared/contracts/project'
 import { getBundle } from '../introspect/cache'
 import { getKernelBundle } from '../introspect/kernel'
+import { versions } from '../workspace/versions/service'
 import { resolveChat } from './chats'
 import { getHarnessById } from './harness/registry'
 import { getHarness, resolveHarnessConfiguration } from './harness/selection'
@@ -28,8 +31,6 @@ export interface AskRequest {
   question: string
   /** the domain the element belongs to — its schema is what the target is described from */
   domainId?: string
-  /** the tab whose conversation to fork; absent ⇒ the one the user is looking at */
-  chatId?: string
 }
 
 export async function runAsk(
@@ -40,11 +41,12 @@ export async function runAsk(
 ): Promise<AskResult> {
   const question = String(body?.question ?? '').trim()
   if (!question) return { text: '', isError: true, errorMessage: 'question is required' }
-  // The fork belongs to ONE chat: its harness, its model, its session id.
+  // The fork belongs to ONE chat, the tab the user is looking at: its harness, its model, its
+  // session id.
   const chat = resolveChat(
     workspace.stateRoot,
     getHarness().id,
-    body.chatId,
+    undefined,
     { workspace: workspace.root, origins: workspace.domains.map(domainOrigin) },
     workspace.uiRoot,
   )
@@ -70,22 +72,15 @@ export async function runAsk(
     }
 
   const ref = body.anchor?.ref ?? '(no target)'
-  const handle = body.domainId
-    ? workspace.domains.find((candidate) => candidate.id === body.domainId)
-    : undefined
-  const kernel = body.domainId === KERNEL_DOMAIN_ID
-  const bundle = kernel ? await getKernelBundle() : handle ? await getBundle(handle.id) : null
+  const { domain, bundle } = await askedDomain(workspace, body.domainId)
   const prompt = buildAskPrompt({
     anchorRef: ref,
     excerpt: body.excerpt || ref,
     question,
     ir: bundle?.ir ?? null,
     overlay: bundle?.overlay,
-    ...(kernel
-      ? { domain: { origin: KERNEL_ORIGIN } }
-      : handle
-        ? { domain: { origin: domainOrigin(handle), path: domainRelativePath(workspace, handle) } }
-        : {}),
+    ...(domain ? { domain } : {}),
+    readOnly: body.domainId !== undefined && isReadOnlyDomainId(body.domainId),
   })
   return harness.ask({
     root: workspace.root,
@@ -100,4 +95,34 @@ export async function runAsk(
     signal,
     onDelta,
   })
+}
+
+/** The Domain an aside is about and the Schema it is described from, whichever Domain it is. */
+async function askedDomain(
+  workspace: AgentWorkspace,
+  domainId: string | undefined,
+): Promise<{ domain?: AskDomain; bundle: StudioSchemaBundle | null }> {
+  if (!domainId) return { bundle: null }
+  const address = domainAddressOf(domainId)
+  if (address.kind === 'invalid') return { bundle: null }
+  if (address.kind === 'kernel')
+    return { domain: { source: 'kernel', origin: KERNEL_ORIGIN }, bundle: await getKernelBundle() }
+  if (address.kind === 'publication') {
+    const { origin, version } = address
+    const opened = await versions().published.open(origin, version)
+    return {
+      domain: { source: 'publication', origin, version },
+      bundle: opened.status === 'ok' ? opened.value : null,
+    }
+  }
+  const handle = workspace.domains.find((candidate) => candidate.id === address.id)
+  if (!handle) return { bundle: null }
+  return {
+    domain: {
+      source: 'project',
+      origin: domainOrigin(handle),
+      path: domainRelativePath(workspace, handle),
+    },
+    bundle: await getBundle(handle.id),
+  }
 }

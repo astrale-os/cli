@@ -8,12 +8,12 @@ import {
 
 import { SettingsHeading, SettingsHint } from './controls'
 
+/** A Details setting: every one is a number of milliseconds within its accepted range. */
 interface FieldDef {
-  key: keyof StudioSettings
+  key: NumericStudioSetting
   label: string
   hint: string
-  type: 'text' | 'number'
-  placeholder?: string
+  placeholder: string
 }
 
 const SECTIONS: { title: string; fields: FieldDef[] }[] = [
@@ -24,70 +24,42 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
         key: 'introspectTimeoutMs',
         label: 'Schema extraction timeout',
         hint: 'How long the Bun introspector may run before it is killed (ms). Raise for very large domains.',
-        type: 'number',
         placeholder: '60000',
       },
       {
         key: 'instancePollMs',
         label: 'Instance status poll',
         hint: 'How often the deploy / instance status refreshes (ms). Raise to make fewer CLI calls.',
-        type: 'number',
         placeholder: '30000',
       },
       {
         key: 'updatesPollMs',
         label: 'Updates check interval',
         hint: 'How often the studio re-checks for stale schema / available updates (ms).',
-        type: 'number',
         placeholder: '600000',
       },
       {
         key: 'viewProbeTimeoutMs',
         label: 'View URL probe timeout',
         hint: 'How long to wait when resolving a live view URL from the instance (ms).',
-        type: 'number',
         placeholder: '8000',
-      },
-    ],
-  },
-  {
-    title: 'Detection',
-    fields: [
-      {
-        key: 'integrationsDir',
-        label: 'Integrations folder',
-        hint: 'Folder under the domain root scanned for integrations.',
-        type: 'text',
-        placeholder: 'integrations',
       },
     ],
   },
 ]
 
-/** The accepted range of a numeric field; text fields have none. */
-const limitsOf = (field: FieldDef) =>
-  field.type === 'number' ? STUDIO_NUMERIC_LIMITS[field.key as NumericStudioSetting] : undefined
-
-export function generalSettingsPatch(
-  values: Record<string, string>,
-  current: StudioSettings,
-): Partial<StudioSettings> {
-  const patch: Record<string, unknown> = {}
+export function generalSettingsPatch(values: Record<string, string>): Partial<StudioSettings> {
+  const patch: Partial<StudioSettings> = {}
   for (const section of SECTIONS)
     for (const field of section.fields) {
-      const raw = values[field.key] ?? ''
-      if (field.type === 'number') {
-        const value = parseStudioNumericSetting(field.key as NumericStudioSetting, raw)
-        if (value === null) {
-          const { min, max } = limitsOf(field)!
-          throw new Error(`${field.label} must be a whole number from ${min} to ${max} ms`)
-        }
-        patch[field.key] = value
-      } else {
-        patch[field.key] = raw.trim() || (current[field.key] as string)
+      const value = parseStudioNumericSetting(field.key, values[field.key] ?? '')
+      if (value === null) {
+        const { min, max } = STUDIO_NUMERIC_LIMITS[field.key]
+        throw new Error(`${field.label} must be a whole number from ${min} to ${max} ms`)
       }
+      patch[field.key] = value
     }
-  return patch as Partial<StudioSettings>
+  return patch
 }
 
 export function SettingsFields({
@@ -102,22 +74,22 @@ export function SettingsFields({
       <SettingsHeading>{section.title}</SettingsHeading>
       <div className="divide-y divide-border rounded-lg border bg-card">
         {section.fields.map((field) => {
-          const limits = limitsOf(field)
+          const { min, max } = STUDIO_NUMERIC_LIMITS[field.key]
           return (
             <div key={field.key} className="flex items-center gap-3 px-3 py-2">
-              <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 text-body">
                 <span className="truncate">{field.label}</span>
                 <SettingsHint text={field.hint} />
               </span>
               <input
-                type={field.type}
-                min={limits?.min}
-                max={limits?.max}
-                step={limits ? 1 : undefined}
+                type="number"
+                min={min}
+                max={max}
+                step={1}
                 value={values[field.key] ?? ''}
                 onChange={(event) => onChange(field.key, event.target.value)}
                 placeholder={field.placeholder}
-                className="w-32 shrink-0 rounded-md border bg-card px-2 py-1 text-right font-mono text-[13px] outline-none focus:border-primary"
+                className="w-32 shrink-0 rounded-md border bg-card px-2 py-1 text-right font-mono text-body outline-none focus:border-primary"
               />
             </div>
           )

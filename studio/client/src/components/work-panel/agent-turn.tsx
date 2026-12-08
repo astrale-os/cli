@@ -12,8 +12,6 @@ import { echoesError, isStopped, StoppedTurnNotice } from './agent-error'
 import { AgentSteps, splitTurn, visibleDraft } from './agent-steps'
 import { MessageImages } from './images'
 
-export { activityLabel, compactTarget } from './agent-steps'
-
 interface AgentAuthFailure {
   title: string
   command: string
@@ -81,13 +79,13 @@ export function AgentTurn({
       {images.length > 0 && <MessageImages chatId={run.chatId} attachments={images} />}
       {run.instruction ? (
         <div className="flex justify-end">
-          <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-muted px-3 py-2 text-[13px] leading-relaxed">
+          <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-muted px-3 py-2 text-body leading-relaxed">
             {run.instruction}
           </div>
         </div>
       ) : images.length ? null : (
         <div className="flex justify-end">
-          <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">
+          <span className="rounded-full bg-muted px-2.5 py-1 text-meta text-muted-foreground">
             {run.summary}
           </span>
         </div>
@@ -95,7 +93,7 @@ export function AgentTurn({
 
       {(messages.length > 0 || steps.length > 0 || active || !!run.error || stopped) && (
         <div className="flex">
-          <div className="min-w-0 flex-1 space-y-2 text-[13px]">
+          <div className="min-w-0 flex-1 space-y-2 text-body">
             <AgentSteps run={run} steps={steps} />
             {messages.map((message) => (
               <Markdown key={message.id} text={message.text} />
@@ -118,14 +116,14 @@ export function AgentTurn({
               <button
                 type="button"
                 onClick={() => setPanelTab('comments')}
-                className="inline-flex items-center gap-1.5 text-left text-[12px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+                className="inline-flex items-center gap-1.5 text-left text-label text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
               >
                 <MessageSquare className="h-3 w-3 shrink-0" />
                 Answered {answered} comment {answered === 1 ? 'thread' : 'threads'}
               </button>
             )}
             {run.status === 'succeeded' && messages.length === 0 && answered === 0 && (
-              <p className="text-[12px] text-muted-foreground">Done — no message.</p>
+              <p className="text-label text-muted-foreground">Done — no message.</p>
             )}
           </div>
         </div>
@@ -151,13 +149,13 @@ function AuthFailureNotice({
         <LogIn className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
         <div className="min-w-0 space-y-1">
           <p className="font-medium text-foreground">{failure.title}</p>
-          <p className="text-[12px] leading-relaxed text-muted-foreground">
+          <p className="text-label leading-relaxed text-muted-foreground">
             Sign in again from a terminal. Your conversation is saved, so you can continue this turn
             without losing your work.
           </p>
         </div>
       </div>
-      <code className="block rounded-md bg-muted px-2.5 py-2 font-mono text-[11px] text-foreground">
+      <code className="block rounded-md bg-muted px-2.5 py-2 font-mono text-meta text-foreground">
         {failure.command}
       </code>
       <div className="flex flex-wrap gap-2">
@@ -182,7 +180,5 @@ function AuthFailureNotice({
 
 /** A turn separator that also dates the exchange, shown between distant turns. */
 export function TurnDivider({ at }: { at: string }) {
-  return (
-    <div className="py-1 text-center text-[11px] text-muted-foreground">{relativeTime(at)}</div>
-  )
+  return <div className="py-1 text-center text-meta text-muted-foreground">{relativeTime(at)}</div>
 }

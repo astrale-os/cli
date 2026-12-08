@@ -1,5 +1,5 @@
 /**
- * Workspace update bridge for the header Update badge.
+ * Update bridge for the header Update badge.
  *
  * We don't reimplement staleness: the `astrale` CLI owns it. `astrale update
  * --check --json`, run in the DOMAIN ROOT (so its @astrale-os/* SDK-dep axis sees
@@ -11,8 +11,8 @@
  */
 import type { StaleReport } from '../../shared/contracts/runtime'
 
+import { asJsonRecord } from '../../shared/json'
 import { runStudioCliJson } from '../cli'
-import { asJsonRecord } from '../json'
 
 const NOT_STALE: StaleReport = {
   stale: false,
@@ -21,10 +21,14 @@ const NOT_STALE: StaleReport = {
   sdk: { stale: false, inProject: false, outdated: [] },
 }
 
+/** How long `update --check` may take; past it nothing is said to be stale. */
+const UPDATE_CHECK_TIMEOUT_MS = 30_000
+
 export async function getUpdates(root: string): Promise<StaleReport> {
   const result = await runStudioCliJson(['update', '--check', '--json'], decodeStaleReport, {
     cwd: root,
     acceptedExitCodes: [0, 10],
+    timeoutMs: UPDATE_CHECK_TIMEOUT_MS,
   })
   return result.ok && result.data ? result.data : NOT_STALE
 }
@@ -64,17 +68,8 @@ function decodeStaleReport(value: unknown): StaleReport | undefined {
   const skillStatus = skills.status as StaleReport['skills']['status']
   return {
     stale: report.stale,
-    cli: {
-      stale: cli.stale,
-      managed: cli.managed,
-      ...(typeof cli.current === 'string' ? { current: cli.current } : {}),
-      ...(typeof cli.latest === 'string' ? { latest: cli.latest } : {}),
-      ...(typeof cli.channel === 'string' ? { channel: cli.channel } : {}),
-    },
-    skills: {
-      status: skillStatus,
-      ...(typeof skills.error === 'string' ? { error: skills.error } : {}),
-    },
+    cli: { stale: cli.stale, managed: cli.managed },
+    skills: { status: skillStatus },
     sdk: { stale: sdk.stale, inProject: sdk.inProject, outdated },
   }
 }

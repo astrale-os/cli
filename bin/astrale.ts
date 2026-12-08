@@ -11,6 +11,13 @@ export {}
 if (typeof __ASTRALE_BUNDLED__ === 'undefined') {
   const { buildEmbeddedAssets } = await import('../scripts/build-embedded-assets')
   await buildEmbeddedAssets({ quiet: true })
+} else {
+  // A build has no Studio sources on disk: it reads the ones it carries into its extraction digest.
+  const [{ carryExtractionSources }, { EXTRACTION_SOURCE_TEXTS }] = await Promise.all([
+    import('../studio/server/introspect/extraction-digest'),
+    import('../src/generated/extraction-sources'),
+  ])
+  carryExtractionSources(EXTRACTION_SOURCE_TEXTS)
 }
 
 await import('./run')

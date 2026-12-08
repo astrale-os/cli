@@ -9,12 +9,45 @@
 import type { ChatAttachment } from '@shared/contracts/agent'
 
 import { Loader2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState, type ImgHTMLAttributes } from 'react'
 
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { api } from '@/lib/api'
 import { type DraftImage } from '@/lib/attachments'
 import { cn } from '@/lib/utils'
+
+/**
+ * An image's source as the browser can show it. A sent image is read from the Studio's API, and
+ * an `<img>` request carries no session (lib/session.ts): it is fetched like any other request
+ * and shown from memory. Anything else (a draft's local copy) is shown as it is.
+ */
+function useImageSource(src: string): string | undefined {
+  const fromApi = src.startsWith('/api/')
+  const [read, setRead] = useState<{ src: string; url: string } | undefined>()
+  useEffect(() => {
+    if (!fromApi) return
+    let url: string | undefined
+    let gone = false
+    void fetch(src)
+      .then((answer) => (answer.ok ? answer.blob() : Promise.reject(new Error(answer.statusText))))
+      .then((blob) => {
+        if (gone) return
+        url = URL.createObjectURL(blob)
+        setRead({ src, url })
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [src, fromApi])
+  if (!fromApi) return src
+  return read?.src === src ? read.url : undefined
+}
+
+function StudioImage({ src, alt, ...rest }: ImgHTMLAttributes<HTMLImageElement> & { src: string }) {
+  return <img src={useImageSource(src)} alt={alt} {...rest} />
+}
 
 /** What the full-size preview needs: a draft image or a sent one. */
 interface PreviewImage {
@@ -27,9 +60,9 @@ function ImagePreview({ image, onClose }: { image: PreviewImage | null; onClose:
   return (
     <Dialog open={!!image} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="w-auto max-w-[min(92vw,1400px)] gap-2 p-3">
-        <DialogTitle className="truncate pr-8 text-[13px] font-medium">{image?.name}</DialogTitle>
+        <DialogTitle className="truncate pr-8 text-body font-medium">{image?.name}</DialogTitle>
         {image && (
-          <img
+          <StudioImage
             src={image.src}
             alt={image.name}
             className="max-h-[80vh] max-w-full rounded-md object-contain"
@@ -62,7 +95,7 @@ export function ComposerImages({
             aria-label={`Preview ${image.name}`}
             className="h-full w-full overflow-hidden rounded-lg border bg-muted"
           >
-            <img
+            <StudioImage
               src={image.src}
               alt={image.name}
               className={cn(
@@ -123,7 +156,7 @@ export function MessageImages({
               single ? 'max-w-[85%]' : 'h-24 w-24',
             )}
           >
-            <img
+            <StudioImage
               src={src}
               alt={attachment.name}
               loading="lazy"

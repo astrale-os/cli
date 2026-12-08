@@ -32,6 +32,7 @@ astrale execution ...
 astrale token
 astrale logs
 astrale view [domain-or-view]
+astrale studio [path]
 astrale ui ...
 astrale instance ...
 astrale domain ...
@@ -51,6 +52,7 @@ astrale issue "Title" --body "Context and details"
   it excludes `--as` and `--creds`; an `authenticated` or `authorized` callable refuses it.
 - `astrale ui` is local project tooling without Kernel, instance, identity or credential options,
   except `astrale ui request`, an authenticated Kernel command with the shared options.
+  `astrale studio` is local too, and takes none of them.
 
 ## Report an issue
 
@@ -740,6 +742,40 @@ astrale view --close <session-id>
 
 `astrale browser` prepares a persistent authenticated GUI browser profile; `astrale browser --check`
 verifies it; drive the printed profile with `agent-browser`.
+
+## Domain Studio
+
+`astrale studio [path]` serves the Domain Studio, a local web GUI that reads a Project's Domains:
+their map, each Schema through its lenses, Datasets, an installed Domain Live, Publications. It
+serves on loopback and stays attached until stopped. `path` is a Project, a Domain directory or an
+`astrale.config.ts` (default: the current directory); in a folder that holds no Project, it opens
+with none.
+
+```bash
+astrale studio                      # print the URL; never opens a browser by itself
+astrale studio ./my-project --open  # and open it
+astrale studio --json               # a descriptor on stdout once ready; progress on stderr
+astrale studio --install            # install missing or stale Domain dependencies, without asking
+astrale studio --port 4400          # this port exactly: exit 3 if it is busy
+astrale studio --harness codex      # lock the agent panel to one harness
+```
+
+- Port: without `--port`, the first free loopback port in 4319-4338.
+- `--json` prints `{ url, port, mode, workspace }`, plus `dependencies` (each Domain's state) when
+  a Project is open. From an agent, run it in the background, read the URL from that descriptor,
+  and stop it with SIGINT or SIGTERM.
+- Dependencies: each Domain's installed packages are checked against its `pnpm-lock.yaml`. A
+  terminal offers to install what is missing or out of date (`pnpm install --frozen-lockfile`,
+  which never changes a lockfile); `--json` and non-TTY runs never ask.
+- `ASTRALE_STUDIO_PUBLISH=off` refuses every Publish from the Studio's own Publish route. It does
+  not cover its agent panel, whose turns run commands with your own CLI session.
+- `--embedded` is for an app that shows the Studio (the desktop app); `--dev` is for working on the
+  Studio from its source checkout.
+- Exit status: 0 stopped with its app (`--embedded`); 1 failed, timed out, or its server stopped on
+  its own (an option it does not take also exits 1, as for every command, and 2 under
+  `--embedded`); 2 flags that do not go together or an argument that is not one; 3 the port is
+  busy, or none of 4319-4338 is free; 4 `path` does not exist or holds no Project; 5 `--embedded`
+  without a launch token on stdin; 130 SIGINT; 143 SIGTERM.
 
 ## Output And Automation
 

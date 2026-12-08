@@ -229,7 +229,7 @@ export function StoppedTurnNotice({
         data-testid="stopped-turn"
         data-status={run.status}
         className={cn(
-          'flex w-fit min-w-0 max-w-full items-center gap-2 rounded-lg border py-1 pl-2.5 pr-1 text-[12px]',
+          'flex w-fit min-w-0 max-w-full items-center gap-2 rounded-lg border py-1 pl-2.5 pr-1 text-label',
           look.frame,
           !onContinue && 'pr-2.5',
         )}
@@ -270,22 +270,22 @@ export function StoppedTurnNotice({
               <CircleAlert className="h-4 w-4 shrink-0 text-destructive" />
               The turn failed
             </DialogTitle>
-            <p className="break-words text-[13px] text-muted-foreground">{headline}</p>
+            <p className="break-words text-body text-muted-foreground">{headline}</p>
           </DialogHeader>
 
           <div className="max-h-[65vh] space-y-5 overflow-y-auto">
             <DetailSection title="Error">
-              <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/50 p-3 font-mono text-[11.5px] leading-relaxed text-foreground">
+              <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/50 p-3 font-mono text-label leading-relaxed text-foreground">
                 {error || '(no message)'}
               </pre>
             </DetailSection>
 
             <DetailSection title="Context">
-              <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-[12px]">
+              <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-label">
                 {context.map(([label, value]) => (
                   <div key={label} className="contents">
                     <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="truncate font-mono text-[11.5px]" title={value}>
+                    <dd className="truncate font-mono text-label" title={value}>
                       {value}
                     </dd>
                   </div>
@@ -295,7 +295,7 @@ export function StoppedTurnNotice({
 
             {activity.length > 0 && (
               <DetailSection title="Last activity">
-                <ol className="space-y-1 font-mono text-[11.5px]">
+                <ol className="space-y-1 font-mono text-label">
                   {activity.map((event) => {
                     const line = eventLine(event)
                     return (
@@ -348,13 +348,11 @@ export function StoppedTurnNotice({
   )
 }
 
-/** One block of the details view, under its small uppercase heading. */
+/** One block of the details view, under its section label. */
 function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-1.5">
-      <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
+      <h3 className="section-label">{title}</h3>
       {children}
     </section>
   )

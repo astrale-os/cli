@@ -5,29 +5,29 @@
  * references of the Schema it admitted (`dependency-footprint.ts`).
  */
 import type {
+  IrCalendar,
   IrCallableAuth,
   IrCallableOutput,
   IrClass,
+  IrCore,
+  IrCoreEdge,
+  IrCoreEndpoint,
+  IrCoreNode,
   IrEndpoint,
   IrFunction,
   IrImportDescriptor,
   IrMethod,
+  IrTrigger,
   IrView,
   JsonSchema,
   SchemaIR,
   SchemaRevision,
-  StudioCore,
 } from '../../shared/contracts/schema'
 import type { IrClassKey, IrClassRef, IrSchemaRef } from '../../shared/schema/identity'
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
-import {
-  dependencyFootprints,
-  type DependencyFootprintSchema,
-  type FootprintDomain,
-} from './dependency-footprint'
-
-type AnyRecord = Record<string, unknown>
+import { asJsonRecord, type JsonRecord } from '../../shared/json'
+import { dependencyFootprints, type FootprintDomain } from './dependency-footprint'
 
 /** The portable V1 value transported across the extractor process boundary. */
 export interface CanonicalDomainSchemaV1 {
@@ -59,7 +59,7 @@ export interface SchemaSdk {
       readonly closure: readonly CanonicalDomainSchemaV1[]
     }
   }
-  readonly schema: DependencyFootprintSchema & {
+  readonly schema: {
     resolve(input: any): ResolvedSchemaDomain
   }
   readonly ClassKey: {
@@ -71,6 +71,8 @@ export interface SchemaSdk {
 interface CanonicalSchemaExtraction {
   readonly status: 'admitted' | 'preview'
   readonly root: CanonicalDomainSchemaV1
+  /** The admitted root's dependency Schemas, as the DSL Bundle carries them; null for a preview. */
+  readonly closure: readonly CanonicalDomainSchemaV1[] | null
   readonly revision: SchemaRevision | null
   readonly ir: SchemaIR
 }
@@ -81,7 +83,7 @@ interface ImportProjection {
 }
 
 export function isCanonicalDomainSchemaV1(value: unknown): value is CanonicalDomainSchemaV1 {
-  const candidate = asRecord(value)
+  const candidate = asJsonRecord(value)
   return (
     candidate?.format === 'astrale.dsl' &&
     candidate.version === 'v1' &&
@@ -126,37 +128,19 @@ export function extractCanonicalSchemaFromSdk(
     return {
       status: 'admitted',
       root: admitted.root,
+      closure: admitted.closure,
       revision: domain.revision,
       ir: projectSchema(admitted.root, projectImports(sdk, domain, admitted.closure)),
     }
   } catch {
-    return { status: 'preview', root: candidate, revision: null, ir: projectSchema(candidate) }
+    return {
+      status: 'preview',
+      root: candidate,
+      closure: null,
+      revision: null,
+      ir: projectSchema(candidate),
+    }
   }
-}
-
-/** Project canonical Core data without importing Domain definition or Runtime modules. */
-export function projectCanonicalCore(
-  root: CanonicalDomainSchemaV1,
-): Pick<StudioCore, 'domain' | 'nodes' | 'edges'> {
-  const core = asRecord(root.core) ?? {}
-  const nodes = entriesOf(core.nodes).map(([slug, raw]) => {
-    const node = asRecord(raw) ?? {}
-    return {
-      path: corePath({ origin: root.origin, name: slug }),
-      className: classRef(node.class)?.name ?? '?',
-      data: recordCopy(node.properties),
-    }
-  })
-  const edges = arrayOf(core.edges).map((raw) => {
-    const edge = asRecord(raw) ?? {}
-    return {
-      from: coreEndpoint(edge.source, root.origin),
-      to: coreEndpoint(edge.target, root.origin),
-      edgeName: classRef(edge.class)?.name ?? '?',
-      ...(edge.properties === undefined ? {} : { data: recordCopy(edge.properties) }),
-    }
-  })
-  return { domain: root.origin, nodes, edges }
 }
 
 function projectSchema(root: CanonicalDomainSchemaV1, imports?: ImportProjection): SchemaIR {
@@ -183,8 +167,46 @@ function projectSchema(root: CanonicalDomainSchemaV1, imports?: ImportProjection
       origin,
       revision,
     })),
-    core: jsonCopy(root.core),
+    core: projectCore(root.core),
   }
+}
+
+/**
+ * What the Domain ships with its Schema, as Studio reads it: each constant whose coordinates are
+ * well formed, and each Edge whose Class and ends are. A preview's partial edit drops what it
+ * cannot read rather than failing the whole Schema.
+ */
+export function projectCore(value: unknown): IrCore {
+  const core = asJsonRecord(value)
+  const nodes: Record<string, IrCoreNode> = {}
+  for (const [slug, raw] of entriesOf(core?.nodes)) {
+    const node = asJsonRecord(raw)
+    const ref = definitionRefOf(node?.ref)
+    const owner = classRef(node?.class)
+    if (!node || ref?.kind !== 'core' || owner === null) continue
+    nodes[slug] = { ref, class: owner, properties: recordCopy(node.properties) }
+  }
+  const edges = arrayOf(core?.edges).flatMap((raw): IrCoreEdge[] => {
+    const edge = asJsonRecord(raw)
+    const owner = classRef(edge?.class)
+    const source = coreEndpoint(edge?.source)
+    const target = coreEndpoint(edge?.target)
+    if (!edge || owner === null || source === null || target === null) return []
+    return [{ class: owner, source, target, properties: recordCopy(edge.properties) }]
+  })
+  return { nodes, edges }
+}
+
+function coreEndpoint(value: unknown): IrCoreEndpoint | null {
+  const endpoint = asJsonRecord(value)
+  if (endpoint?.kind === 'domain') return { kind: 'domain' }
+  if (endpoint?.kind === 'method') {
+    const owner = classRef(endpoint.owner)
+    return owner && typeof endpoint.name === 'string'
+      ? { kind: 'method', owner, name: endpoint.name }
+      : null
+  }
+  return definitionRefOf(endpoint)
 }
 
 function projectImports(
@@ -197,7 +219,7 @@ function projectImports(
 
   // What the Domain reaches of each dependency, inherited members included: only those Classes
   // are imported.
-  const footprints = dependencyFootprints(sdk.schema, domain, closure)
+  const footprints = dependencyFootprints(domain, closure)
   for (const dependency of closure) {
     for (const candidate of footprints.get(dependency.origin) ?? []) {
       if (!sdk.ClassKey.is(candidate)) continue
@@ -212,12 +234,44 @@ function projectImports(
   return { importsByKey, importedClassesByKey }
 }
 
+/**
+ * The IR with the Classes of other Domains that `keys` name (`<origin>:class.<Class>`) and it does
+ * not hold yet, each projected from the dependency Schema in `closure` that declares it. The DSL's
+ * footprint holds what the Schema reaches; a Domain's code may also read or call a Class of a
+ * dependency that no part of its Schema names, such as a Query over another Domain's Class. Such a
+ * Class joins the Classes Studio resolves (`importedClassesByKey`), not the footprint
+ * (`importsByKey`): Structure still draws only what the Schema reaches. A key no Schema of the
+ * closure declares is left out; the IR is returned as it is when nothing is added.
+ */
+export function withDependencyClasses(
+  ir: SchemaIR,
+  closure: readonly unknown[] | null | undefined,
+  keys: Iterable<string>,
+): SchemaIR {
+  const declaring = new Map(
+    (closure ?? []).filter(isCanonicalDomainSchemaV1).map((schema) => [schema.origin, schema]),
+  )
+  const added: Record<IrClassKey, IrClass> = {}
+  for (const key of new Set(keys)) {
+    const match = /^([^:]+):class\.([^.]+)$/.exec(key)
+    if (!match) continue
+    const [, origin, name] = match as unknown as [string, string, string]
+    const declared = declaring.get(origin)?.classes
+    if (origin === ir.domain || declared === undefined || !Object.hasOwn(declared, name)) continue
+    if (ir.importedClassesByKey[key as IrClassKey] !== undefined) continue
+    added[key as IrClassKey] = projectClass(origin, name, declared[name])
+  }
+  return Object.keys(added).length === 0
+    ? ir
+    : { ...ir, importedClassesByKey: { ...ir.importedClassesByKey, ...added } }
+}
+
 function projectClass(origin: string, name: string, value: unknown): IrClass {
-  const declaration = asRecord(value) ?? {}
+  const declaration = asJsonRecord(value) ?? {}
   const kind = declaration.kind === 'edge' ? 'edge' : 'node'
   const extendsRefs = refsOf(declaration.extends)
   const propertyEntries = entriesOf(declaration.properties).map(
-    ([propertyName, raw]) => [propertyName, asRecord(raw)] as const,
+    ([propertyName, raw]) => [propertyName, asJsonRecord(raw)] as const,
   )
   const propertyMetadata = Object.fromEntries(
     propertyEntries.map(([propertyName, property]) => {
@@ -269,7 +323,7 @@ function projectClass(origin: string, name: string, value: unknown): IrClass {
 }
 
 function projectMethod(name: string, value: unknown, ownerAbstract: boolean): IrMethod {
-  const declaration = asRecord(value) ?? {}
+  const declaration = asJsonRecord(value) ?? {}
   return {
     ...projectFunction(name, declaration),
     static: declaration.static === true,
@@ -279,8 +333,9 @@ function projectMethod(name: string, value: unknown, ownerAbstract: boolean): Ir
 }
 
 function projectFunction(name: string, value: unknown): IrFunction {
-  const declaration = asRecord(value) ?? {}
+  const declaration = asJsonRecord(value) ?? {}
   const auth = callableAuth(declaration.auth)
+  const triggers = callableTriggers(declaration.trigger)
   return {
     name,
     input: studioSchema(declaration.input),
@@ -290,11 +345,49 @@ function projectFunction(name: string, value: unknown): IrFunction {
       : {}),
     ...(auth === undefined ? {} : { auth }),
     ...(declaration.policy === undefined ? {} : { policy: jsonCopy(declaration.policy) }),
+    ...(asJsonRecord(declaration.execution)?.durable === true ? { durable: true as const } : {}),
+    ...(triggers.length > 0 ? { triggers } : {}),
   }
 }
 
+/** The triggers a callable's contract declares, as Studio reads them: kinds it knows, well formed. */
+function callableTriggers(value: unknown): IrTrigger[] {
+  return arrayOf(value).flatMap((each): IrTrigger[] => {
+    const trigger = asJsonRecord(each)
+    const calendar = asJsonRecord(trigger?.calendar)
+    if (
+      trigger?.kind !== 'schedule' ||
+      typeof trigger.name !== 'string' ||
+      typeof trigger.timezone !== 'string' ||
+      calendar === undefined
+    ) {
+      return []
+    }
+    const fields: IrCalendar = {}
+    for (const field of CALENDAR_FIELDS) {
+      const values = calendar[field]
+      if (values === undefined) continue
+      if (!Array.isArray(values) || !values.every(Number.isInteger)) return []
+      fields[field] = [...(values as number[])]
+    }
+    return [
+      {
+        kind: 'schedule',
+        name: trigger.name,
+        calendar: fields,
+        timezone: trigger.timezone,
+        ...(trigger.input === undefined ? {} : { input: jsonCopy(trigger.input) }),
+        ...(trigger.overlap === 'allow' ? { overlap: 'allow' as const } : {}),
+        ...(typeof trigger.maxDelay === 'number' ? { maxDelay: trigger.maxDelay } : {}),
+      },
+    ]
+  })
+}
+
+const CALENDAR_FIELDS = ['minute', 'hour', 'day', 'month', 'weekday'] as const
+
 function projectView(name: string, value: unknown): IrView {
-  const declaration = asRecord(value) ?? {}
+  const declaration = asJsonRecord(value) ?? {}
   return {
     name,
     ...(typeof declaration.description === 'string'
@@ -304,10 +397,10 @@ function projectView(name: string, value: unknown): IrView {
 }
 
 function edgeFields(
-  declaration: AnyRecord,
+  declaration: JsonRecord,
 ): Pick<IrClass, 'endpoints' | 'orientation' | 'constraints'> {
   const orientation = declaration.orientation === 'undirected' ? 'undirected' : 'directed'
-  const endpoints = asRecord(declaration.endpoints)
+  const endpoints = asJsonRecord(declaration.endpoints)
   const projected =
     orientation === 'undirected'
       ? arrayOf(declaration.endpoints).map((endpoint) => projectEndpoint(endpoint, 'incident'))
@@ -315,7 +408,7 @@ function edgeFields(
           projectEndpoint(endpoints?.source, 'outgoing'),
           projectEndpoint(endpoints?.target, 'incoming'),
         ]
-  const constraints = asRecord(declaration.constraints)
+  const constraints = asJsonRecord(declaration.constraints)
   return {
     endpoints: projected,
     orientation,
@@ -330,7 +423,7 @@ function projectEndpoint(
   value: unknown,
   cardinality: 'outgoing' | 'incoming' | 'incident',
 ): IrEndpoint {
-  const endpoint = asRecord(value) ?? {}
+  const endpoint = asJsonRecord(value) ?? {}
   const refs = refsOf(endpoint.accepts)
   const count = endpoint[cardinality]
   return {
@@ -351,7 +444,7 @@ function edgeCount(value: '0..*' | '1..*' | '0..1' | '1'): IrEndpoint['cardinali
 }
 
 function callableOutput(value: unknown): IrCallableOutput {
-  const output = asRecord(value)
+  const output = asJsonRecord(value)
   if (output?.mode === 'stream') return { mode: 'stream', item: studioSchema(output.item) }
   if (output?.mode === 'binary') return { mode: 'binary' }
   return { mode: 'value', schema: studioSchema(output?.schema) }
@@ -375,7 +468,7 @@ function classRef(value: unknown): IrClassRef | null {
 }
 
 function definitionRefOf(value: unknown): IrSchemaRef | null {
-  const ref = asRecord(value)
+  const ref = asJsonRecord(value)
   if (typeof ref?.origin !== 'string' || typeof ref.name !== 'string') return null
   if (
     ref.kind !== 'class' &&
@@ -392,54 +485,35 @@ function definitionRefOf(value: unknown): IrSchemaRef | null {
 function dataDeclaration(
   value: unknown,
 ): { mediaType: string; [key: string]: unknown } | undefined {
-  const data = asRecord(value)
+  const data = asJsonRecord(value)
   return typeof data?.mediaType === 'string'
     ? (jsonCopy(data) as { mediaType: string; [key: string]: unknown })
     : undefined
 }
 
-function coreEndpoint(value: unknown, rootOrigin: string): string {
-  const endpoint = asRecord(value)
-  if (endpoint?.kind === 'domain') {
-    return `/:${typeof endpoint.origin === 'string' ? endpoint.origin : rootOrigin}`
-  }
-  const ref = definitionRefOf(value)
-  return ref?.kind === 'core' ? corePath(ref) : `/:${rootOrigin}`
-}
-
-function corePath(ref: Pick<IrSchemaRef, 'origin' | 'name'>): string {
-  return `/:${ref.origin}:core.${ref.name}`
-}
-
 function studioSchema(value: unknown): JsonSchema {
   if (value === true) return {}
   if (value === false) return { not: {} }
-  return (jsonCopy(asRecord(value) ?? {}) ?? {}) as JsonSchema
+  return (jsonCopy(asJsonRecord(value) ?? {}) ?? {}) as JsonSchema
 }
 
 function recordCopy(value: unknown): Record<string, unknown> {
-  const record = asRecord(value)
-  return record === null ? {} : (jsonCopy(record) as Record<string, unknown>)
+  const record = asJsonRecord(value)
+  return record === undefined ? {} : (jsonCopy(record) as Record<string, unknown>)
 }
 
 function jsonCopy(value: unknown): any {
   if (Array.isArray(value)) return value.map(jsonCopy)
-  const record = asRecord(value)
-  return record === null
+  const record = asJsonRecord(value)
+  return record === undefined
     ? value
     : Object.fromEntries(Object.entries(record).map(([key, item]) => [key, jsonCopy(item)]))
 }
 
 function entriesOf(value: unknown): [string, unknown][] {
-  return Object.entries(asRecord(value) ?? {})
+  return Object.entries(asJsonRecord(value) ?? {})
 }
 
 function arrayOf(value: unknown): unknown[] {
   return Array.isArray(value) ? value : []
-}
-
-function asRecord(value: unknown): AnyRecord | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as AnyRecord)
-    : null
 }

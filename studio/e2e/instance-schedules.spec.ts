@@ -3,7 +3,7 @@ import type {
   InstanceSchedules,
   InstancesState,
   ScheduleStatus,
-} from '@shared/contracts/workspace'
+} from '@shared/contracts/project'
 
 import { expect, test } from './test'
 

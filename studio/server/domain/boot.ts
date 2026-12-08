@@ -1,3 +1,4 @@
+import type { DependencyState } from '../../shared/contracts/dependencies'
 import type { DomainHandle } from './registry'
 
 /**
@@ -8,15 +9,15 @@ import type { DomainHandle } from './registry'
  * one present at launch.
  */
 import { getBundle } from '../introspect/cache'
-import { captureBaseline, hashAnatomyFiles, loadBaseline } from '../state/baseline'
+import { seedBaseline } from '../state/baseline'
 import { initDotDir } from '../state/store'
+import { dependencyState } from './dependencies'
+import { declaredOrigin } from './registry'
 import { watchDomain } from './watch'
 
 interface BootedDomain {
   origin: string
-  depsInstalled: boolean
-  /** identifies the render this boot produced, so clients can be told it landed */
-  renderFingerprint: string
+  dependencies: DependencyState
   /** stops the domain's file watcher */
   stop: () => void
 }
@@ -33,21 +34,14 @@ export async function bootDomain(
     false,
     options.background === true ? 'background' : 'reader',
   )
-  if (!loadBaseline(handle.root))
-    captureBaseline(
-      handle.root,
-      {
-        ir: bundle?.ir ?? null,
-        root: bundle?.schemaMode === 'canonical-admitted' ? (bundle.schemaRoot ?? null) : null,
-        revision: bundle?.schemaRevision ?? null,
-      },
-      hashAnatomyFiles(handle.root, handle.schemaDirName, handle.domainFile),
-    )
+  seedBaseline(handle, bundle)
+  // unread, it is named by the origin its sources declare; its first read replaces it
+  if (!bundle?.ir && handle.origin === undefined)
+    handle.origin = declaredOrigin(handle) ?? undefined
   const stop = watchDomain(handle)
   return {
     origin: bundle?.ir?.domain ?? handle.origin ?? handle.id,
-    depsInstalled: !!bundle?.depsInstalled,
-    renderFingerprint: bundle?.renderFingerprint ?? 'sha-none',
+    dependencies: dependencyState(handle.root),
     stop,
   }
 }

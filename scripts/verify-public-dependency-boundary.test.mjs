@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { describe, it } from 'node:test'
@@ -10,9 +18,14 @@ import { parseAllDocuments } from 'yaml'
 const repository = fileURLToPath(new URL('..', import.meta.url))
 const checker = resolve(repository, 'scripts/verify-public-dependency-boundary.mjs')
 const peerPath = 'studio/e2e/fixture/peer/package.json'
+const studioPath = 'studio/package.json'
+/** The archives vendored in the repository, which the real lock pins. */
+const vendored = readdirSync(resolve(repository, 'studio/vendor'))
+  .filter((name) => name.endsWith('.tgz'))
+  .map((name) => `studio/vendor/${name}`)
 
 /** Real repository policy and lock inputs; no dependency installation or linked packages. */
-function fixture() {
+function fixture({ track = true } = {}) {
   const directory = mkdtempSync(resolve(tmpdir(), 'cli-public-dependency-boundary-'))
   try {
     for (const path of [
@@ -28,16 +41,18 @@ function fixture() {
       'scripts/build.ts',
       // Preserve the actual compiler-API owner that justifies Studio's TypeScript profile.
       'studio/shared/layout.test.ts',
+      ...vendored,
     ]) {
       const target = resolve(directory, path)
       mkdirSync(dirname(target), { recursive: true })
       copyFileSync(resolve(repository, path), target)
     }
     execFileSync('git', ['init', '--quiet', directory], { stdio: 'pipe' })
-    execFileSync('git', ['add', 'scripts/build.ts', 'studio/shared/layout.test.ts'], {
-      cwd: directory,
-      stdio: 'pipe',
-    })
+    execFileSync(
+      'git',
+      ['add', 'scripts/build.ts', 'studio/shared/layout.test.ts', ...(track ? vendored : [])],
+      { cwd: directory, stdio: 'pipe' },
+    )
     return directory
   } catch (cause) {
     rmSync(directory, { recursive: true, force: true })
@@ -54,8 +69,8 @@ function verify(directory) {
   })
 }
 
-function withFixture(run) {
-  const directory = fixture()
+function withFixture(run, options) {
+  const directory = fixture(options)
   try {
     run(directory)
   } finally {
@@ -63,11 +78,15 @@ function withFixture(run) {
   }
 }
 
-function changePeer(directory, update) {
-  const path = resolve(directory, peerPath)
+function changeManifest(directory, manifestPath, update) {
+  const path = resolve(directory, manifestPath)
   const manifest = JSON.parse(readFileSync(path, 'utf8'))
   update(manifest)
   writeFileSync(path, JSON.stringify(manifest, null, 2))
+}
+
+function changePeer(directory, update) {
+  changeManifest(directory, peerPath, update)
 }
 
 function refusal(directory, reason) {
@@ -105,6 +124,18 @@ describe('CLI public dependency qualification', () => {
     })
   })
 
+  it('refuses a Studio that qualifies another Shell publication than the CLI runs', () => {
+    withFixture((directory) => {
+      changeManifest(directory, 'studio/package.json', (manifest) => {
+        manifest.dependencies['@astrale-os/shell'] = '0.0.0'
+      })
+      refusal(
+        directory,
+        /CLI and Studio must qualify the same exact @astrale-os\/shell publication/u,
+      )
+    })
+  })
+
   it('refuses a peer fixture that resolves an SDK through a local archive', () => {
     withFixture((directory) => {
       changePeer(directory, (manifest) => {
@@ -113,6 +144,40 @@ describe('CLI public dependency qualification', () => {
       refusal(
         directory,
         /peer\/package\.json dependencies\.@astrale-os\/sdk must resolve through a registry package version/u,
+      )
+    })
+  })
+
+  it('admits a vendored package only from its archive in studio/vendor, as the lock pins it', () => {
+    assert.ok(vendored.length > 0, 'the real repository vendors an archive')
+    withFixture((directory) => {
+      writeFileSync(resolve(directory, vendored[0]), 'other bytes')
+      refusal(directory, /@astrale-os\/visual@file:studio\/vendor\/.+ must pin the bytes of/u)
+    })
+    withFixture(
+      (directory) =>
+        refusal(directory, /studio\/vendor\/.+\.tgz must be tracked in this repository/u),
+      { track: false },
+    )
+    withFixture((directory) => {
+      changeManifest(directory, studioPath, (manifest) => {
+        manifest.dependencies['@astrale-os/visual'] = 'file:../visual/astrale-os-visual-0.1.0.tgz'
+      })
+      refusal(
+        directory,
+        /studio\/package\.json dependencies\.@astrale-os\/visual must resolve through a registry package version/u,
+      )
+    })
+  })
+
+  it('refuses a package vendored without being named as one', () => {
+    withFixture((directory) => {
+      changeManifest(directory, studioPath, (manifest) => {
+        manifest.dependencies['@astrale-os/sdk'] = 'file:vendor/astrale-os-sdk-0.6.0.tgz'
+      })
+      refusal(
+        directory,
+        /studio\/package\.json dependencies\.@astrale-os\/sdk must resolve through a registry package version/u,
       )
     })
   })

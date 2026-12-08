@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { buildClientTree } from './anatomy/client-tree'
+import { clientRoutes } from './anatomy/client-routes'
 import { findSchemaDefinition } from './anatomy/schema-definition'
 import { buildViews } from './anatomy/views'
 
@@ -22,20 +22,14 @@ function project(files: Record<string, string>): string {
   return root
 }
 
-test('reads the client tree: route registries of a client package, or the ui modules', () => {
+test('reads the client routes: the registries of the ui modules, and of no other folder', () => {
   const root = project({
-    'frontend/src/views.tsx': `const VIEW_REGISTRY = { '/ui/issue': TargetIssueView }`,
-    'frontend/src/app.tsx': `const ROUTES = { '/ui/settings': SettingsView }`,
-    'ui/application/index.ts': 'export {}\n',
+    'ui/routes.ts': `export const ROUTES = { '/ui/board': BoardView }`,
+    'ui/views.tsx': `const VIEW_REGISTRY = { '/ui/issue': TargetIssueView }`,
+    'client/src/app.tsx': `const ROUTES = { '/ui/settings': SettingsView }`,
   })
-  expect(buildClientTree(root, join(root, 'frontend')).routes).toEqual({
-    '/ui/issue': 'TargetIssueView',
-    '/ui/settings': 'SettingsView',
-  })
-  expect(buildClientTree(root, null)).toMatchObject({
-    present: true,
-    features: [{ name: 'application', files: ['index.ts'] }],
-  })
+  expect(clientRoutes(root)).toEqual({ '/ui/board': 'BoardView', '/ui/issue': 'TargetIssueView' })
+  expect(clientRoutes(project({}))).toEqual({})
 })
 
 test('joins canonical Bundle Views with defineFrontend routes, or their default mount', () => {
@@ -79,7 +73,7 @@ export const frontend = defineFrontend({ schema, source: vite(), routes: { issue
   ])
 })
 
-test('only admitted Views are listed: not static schema guesses, not route-only names', () => {
+test('only admitted Views are listed, with a route’s handshake when it hands no Kernel', () => {
   const root = project({
     // the frontend is found through the Project's Domain module
     'astrale.config.ts': `import { defineProject } from '@astrale-os/sdk/project'
@@ -92,7 +86,11 @@ export default defineProject({ domain })
     'domain.ts': `export const frontend = defineFrontend({
   schema,
   source: external('https://shell.example.dev'),
-  routes: { account: '/account', routeOnly: '/route-only' },
+  routes: {
+    account: '/account',
+    routeOnly: '/route-only',
+    sourceOnly: { path: '/source-only', handshake: 'none' },
+  },
 })`,
   })
   expect(
@@ -113,6 +111,7 @@ export default defineProject({ domain })
       kind: 'spa',
       url: 'https://shell.example.dev/source-only',
       file: 'domain.ts',
+      handshake: 'none',
     },
   ])
   expect(buildViews(root, 'schema', {})).toEqual([])

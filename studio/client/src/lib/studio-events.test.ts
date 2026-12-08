@@ -4,28 +4,52 @@ import { expect, test } from 'bun:test'
 
 import { type StudioEventEffect, studioEventEffects } from './studio-events'
 
-const AGENT: StudioEventEffect[] = [
+const RECONNECT: StudioEventEffect[] = [
+  { type: 'invalidate-project' },
+  { type: 'invalidate-folder' },
   { type: 'invalidate-agent' },
   { type: 'invalidate-agent-history' },
   { type: 'invalidate-chats' },
+  { type: 'invalidate-installs' },
+  { type: 'invalidate-repositories' },
 ]
 
-test('each event invalidates its own scope: domain, workspace, chats, or all on reconnect', () => {
-  expect(studioEventEffects({ type: 'hello', domains: ['billing'] })).toEqual([
+test('each event invalidates its own scope: a domain, the Project, chats, or all on reconnect', () => {
+  expect(studioEventEffects({ type: 'hello', domains: ['billing', 'support'] })).toEqual([
     { type: 'invalidate-domain', domainId: 'billing' },
-    ...AGENT,
+    { type: 'invalidate-domain', domainId: 'support' },
+    ...RECONNECT,
   ])
-  expect(studioEventEffects({ type: 'hello', domains: [] })).toEqual(AGENT)
-  expect(
-    studioEventEffects({ type: 'schema-diff', domainId: 'billing', renderFingerprint: 'r2' }),
-  ).toEqual([{ type: 'invalidate-domain', domainId: 'billing' }, { type: 'invalidate-workspace' }])
-  expect(studioEventEffects({ type: 'workspace', domains: ['billing'] })).toEqual([
-    { type: 'invalidate-workspace' },
+  expect(studioEventEffects({ type: 'hello', domains: [] })).toEqual(RECONNECT)
+  expect(studioEventEffects({ type: 'schema-diff', domainId: 'billing' })).toEqual([
+    { type: 'invalidate-domain', domainId: 'billing' },
+    { type: 'invalidate-project-domains' },
   ])
+  expect(studioEventEffects({ type: 'project-domains' })).toEqual([
+    { type: 'invalidate-project-domains' },
+  ])
+  // the server says when the Project read holds a new answer; nothing else asks it again
+  expect(studioEventEffects({ type: 'project' })).toEqual([{ type: 'invalidate-project' }])
+  // another folder is read: nothing on the page belongs to it, so the page starts again
+  expect(studioEventEffects({ type: 'folder', root: '/work/desk' })).toEqual([{ type: 'reopen' }])
   expect(studioEventEffects({ type: 'comments', domainId: 'billing' })).toEqual([
     { type: 'invalidate-domain', domainId: 'billing' },
   ])
   expect(studioEventEffects({ type: 'chats' })).toEqual([{ type: 'invalidate-chats' }])
+  expect(
+    studioEventEffects({ type: 'scenarios', domainId: 'billing', revisions: { 'who-runs': 2 } }),
+  ).toEqual([{ type: 'read-scenarios', domainId: 'billing', revisions: { 'who-runs': 2 } }])
+  // the repositories said something new: read again; a fast-forward moved code under the person
+  expect(studioEventEffects({ type: 'repositories' })).toEqual([
+    { type: 'invalidate-repositories' },
+  ])
+  expect(studioEventEffects({ type: 'repositories', updated: [] })).toEqual([
+    { type: 'invalidate-repositories' },
+  ])
+  expect(studioEventEffects({ type: 'repositories', updated: ['billing'] })).toEqual([
+    { type: 'invalidate-repositories' },
+    { type: 'mark-refreshed', domainIds: ['billing'] },
+  ])
 })
 
 test('live agent events merge directly and only terminal runs refresh history', () => {

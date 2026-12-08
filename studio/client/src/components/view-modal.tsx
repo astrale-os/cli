@@ -1,5 +1,6 @@
 import type { ViewInfo, ViewRuntime, ViewSessionResult } from '@shared/contracts/schema'
 
+import { errorMessage } from '@shared/error-message'
 import { AlertCircle, ExternalLink, Loader2, MonitorPlay, RefreshCw, Unplug, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -14,8 +15,6 @@ type SessionState =
   | { phase: 'idle' | 'launching' }
   | { phase: 'ready'; session: Extract<ViewSessionResult, { status: 'ready' }> }
   | { phase: 'error'; reason: string }
-
-const errorReason = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
  * A View workbench backed by the CLI-owned session. `astrale view` resolves the
@@ -58,7 +57,7 @@ export function ViewModal({
     let openedSessionId: string | null = null
     setSession({ phase: 'launching' })
     void api
-      .launchView(domainId, view.slug, { preparationId: runtime.preparationId })
+      .launchView(domainId, view.slug, { preparationId: runtime.preparationId, page: pageId })
       .then((result) => {
         if (result.status === 'ready') {
           openedSessionId = result.sessionId
@@ -69,7 +68,7 @@ export function ViewModal({
         }
       })
       .catch((error: unknown) => {
-        if (!disposed) setSession({ phase: 'error', reason: errorReason(error) })
+        if (!disposed) setSession({ phase: 'error', reason: errorMessage(error) })
       })
     return () => {
       disposed = true
@@ -84,12 +83,13 @@ export function ViewModal({
     if (session.phase !== 'ready') return
     const releaseOnPageExit = () => {
       const url = `/api/domain/${encodeURIComponent(domainId)}/views/sessions/release`
-      navigator.sendBeacon(
-        url,
-        new Blob([JSON.stringify({ sessionId: session.session.sessionId, page: pageId })], {
-          type: 'application/json',
-        }),
-      )
+      // A keepalive fetch outlives the page like a beacon, and carries the page's session.
+      void fetch(url, {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId: session.session.sessionId, page: pageId }),
+      }).catch(() => {})
     }
     window.addEventListener('pagehide', releaseOnPageExit)
     return () => window.removeEventListener('pagehide', releaseOnPageExit)
@@ -102,7 +102,7 @@ export function ViewModal({
     try {
       await runtimeQuery.refetch()
     } catch (error) {
-      setSession({ phase: 'error', reason: errorReason(error) })
+      setSession({ phase: 'error', reason: errorMessage(error) })
     } finally {
       setRestarting(false)
     }
@@ -119,9 +119,9 @@ export function ViewModal({
             <MonitorPlay className="h-[18px] w-[18px]" />
           </span>
           <div className="min-w-0">
-            <DialogTitle className="truncate text-sm font-semibold">{view.slug}</DialogTitle>
+            <DialogTitle className="truncate text-name font-semibold">{view.slug}</DialogTitle>
             {view.description && (
-              <DescriptionText className="truncate text-xs text-muted-foreground">
+              <DescriptionText className="truncate text-label text-muted-foreground">
                 {view.description}
               </DescriptionText>
             )}
@@ -165,6 +165,10 @@ export function ViewModal({
               title={`${view.slug} preview`}
               className="h-full w-full border-0 bg-white"
               allow="clipboard-read; clipboard-write"
+              // A View runs as it would in a tab of its own, except that it cannot navigate the
+              // Studio's page away: what it opens goes to a window of its own.
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
+              referrerPolicy="no-referrer"
             />
           ) : (
             <PreviewState
@@ -211,7 +215,7 @@ function PreviewState({
   if (!runtime?.instance) {
     return (
       <StateFrame icon={<Unplug />} title="Choose an Astrale instance">
-        The installed View reads data from the active instance in the Studio header.
+        The installed View reads data from the active instance, chosen beside Open on its page.
       </StateFrame>
     )
   }
@@ -245,15 +249,15 @@ function StateFrame({
       <div className="mb-3 grid h-11 w-11 place-items-center rounded-xl border bg-card text-muted-foreground [&_svg]:h-5 [&_svg]:w-5">
         {icon}
       </div>
-      <h2 className="text-sm font-semibold">{title}</h2>
-      <div className="mt-1.5 max-w-md text-[12px] leading-relaxed text-muted-foreground">
+      <h2 className="text-name font-semibold">{title}</h2>
+      <div className="mt-1.5 max-w-md text-label leading-relaxed text-muted-foreground">
         {children}
       </div>
       {action && (
         <button
           type="button"
           onClick={action}
-          className="mt-4 rounded-md border bg-card px-3 py-1.5 text-[11px] transition-colors hover:bg-accent"
+          className="mt-4 rounded-md border bg-card px-3 py-1.5 text-meta transition-colors hover:bg-accent"
         >
           Restart preview
         </button>

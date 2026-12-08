@@ -4,12 +4,13 @@
  * module operates on an existing one).
  *
  * Flow: validate the slug → `create-astrale-domain <slug> --yes` in the
- * workspace root (the managed `astrale` adapter is its default; the scaffold
+ * workspace root, through the Studio's own Bun, so a Mac without Node or npx scaffolds
+ * too (the managed `astrale` adapter is its default; the scaffold
  * names no instance, the operator picks one when installing the URL a deploy
- * prints) → `pnpm install` in the new dir so the domain is fully
- * introspectable + deployable → register + (re)boot it (the live watcher may
- * have already booted a deps-less static fallback while we were installing; we
- * stop that and boot fresh) → warm its bundle. The caller broadcasts the
+ * prints) → its first `pnpm install`, through the Studio's install runner, which
+ * writes the lockfile every later install keeps → register + (re)boot it (the live
+ * watcher may have already booted it, with its dependencies missing, while we were
+ * installing; we stop that and boot fresh) → warm its bundle. The caller broadcasts the
  * `workspace` event so every client refetches the domain list.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -17,9 +18,11 @@ import { join } from 'node:path'
 
 import { SCAFFOLDER } from '../../../src/lib/scaffolder'
 import { bootDomain } from '../domain/boot'
+import { runInstall } from '../domain/install'
 import { registerDomain } from '../domain/registry'
 import { findSchemaDefinition } from '../introspect/anatomy/schema-definition'
 import { getBundle } from '../introspect/cache'
+import { captureProcess } from '../process'
 import { stoppers, workspaceRoot } from './root'
 
 /** Mirrors create-astrale-domain's `isValidSlug`: lowercase letters, digits, dots, dashes;
@@ -34,30 +37,39 @@ interface CreateDomainResult {
   output: string
 }
 
-async function run(
-  cmd: string,
-  args: string[],
-  cwd: string,
-): Promise<{ code: number; output: string }> {
-  try {
-    const proc = Bun.spawn([cmd, ...args], {
-      cwd,
-      stdout: 'pipe',
-      stderr: 'pipe',
-      env: process.env,
-    })
-    const [out, err] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-    ])
-    const code = await proc.exited
-    return { code, output: `${out}\n${err}`.trim() }
-  } catch (e) {
-    return { code: 1, output: `failed to spawn ${cmd}: ${(e as Error)?.message ?? e}` }
-  }
+/** How long the scaffold may take; past it, its process group ends. */
+const SCAFFOLD_TIMEOUT_MS = 5 * 60_000
+
+/**
+ * The scaffold, run by the Bun this server runs on (`bun x`): a compiled CLI is that Bun once
+ * `BUN_BE_BUN` is set, and a plain Bun ignores it.
+ */
+function scaffoldCommand(name: string, runtime = process.execPath): readonly string[] {
+  return [runtime, 'x', SCAFFOLDER, name, '--yes']
 }
 
-export async function createDomain(rawName: string): Promise<CreateDomainResult> {
+/** One step of the flow, through the Studio's runner: its exit code and both streams. */
+async function run(
+  command: readonly string[],
+  cwd: string,
+  timeoutMs: number,
+  env?: Record<string, string>,
+): Promise<{ code: number; output: string }> {
+  const ran = await captureProcess(command, { cwd, timeoutMs, ...(env ? { env } : {}) })
+  if (ran.spawnError) return { code: 1, output: `failed to run ${command[0]}: ${ran.spawnError}` }
+  const output = `${ran.stdout}\n${ran.stderr}`.trim()
+  if (ran.timedOut)
+    return {
+      code: 1,
+      output: `${output}\n${command[0]} did not finish within ${timeoutMs}ms`.trim(),
+    }
+  return { code: ran.exitCode, output }
+}
+
+export async function createDomain(
+  rawName: string,
+  runtime = process.execPath,
+): Promise<CreateDomainResult> {
   const name = rawName.trim().toLowerCase()
   if (!name || name.length > 64 || !SLUG.test(name)) {
     return {
@@ -78,7 +90,9 @@ export async function createDomain(rawName: string): Promise<CreateDomainResult>
   }
 
   // 1. Scaffold (non-interactive). `--yes` accepts defaults (astrale adapter, template).
-  const scaffold = await run('npx', ['--yes', SCAFFOLDER, name, '--yes'], root)
+  const scaffold = await run(scaffoldCommand(name, runtime), root, SCAFFOLD_TIMEOUT_MS, {
+    BUN_BE_BUN: '1',
+  })
   const scaffolded = registerDomain(dir)
   if (!scaffolded) {
     return {
@@ -93,10 +107,15 @@ export async function createDomain(rawName: string): Promise<CreateDomainResult>
   //     origin is `<name>.example.dev` until someone — or the agent — sets the real one).
   annotateOrigin(dir, scaffolded.schemaDirName)
 
-  // 2. Install deps so the domain is fully introspectable + deployable. Best-effort:
-  //    a scaffolded-but-uninstalled domain still loads (static fallback), so a failed
-  //    install is a soft warning, not a hard failure.
-  const install = await run('pnpm', ['install'], dir)
+  // 2. The Domain's first install, which writes its lockfile (every later one is frozen to it).
+  //    Best-effort: a Domain whose install failed still opens, and says what its dependencies
+  //    need, so a failed install is a soft warning, not a hard failure.
+  const lines: string[] = []
+  const failed = await runInstall(
+    { cwd: dir, argv: ['pnpm', 'install'] },
+    { onLine: (line) => lines.push(line) },
+  )
+  const install = { output: [...lines, ...(failed ? [failed.message] : [])].join('\n') }
 
   // 3. Register + boot with deps present. The live watcher may have already booted a
   //    deps-less fallback for this dir mid-install — stop it and boot fresh.

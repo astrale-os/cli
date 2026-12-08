@@ -68,6 +68,12 @@ async function main(): Promise<void> {
       if (error.exitCode === 0) process.exit(0)
       errorName = error.code ?? 'CommanderError'
       process.stderr.write(renderCommanderError(program, error) + '\n')
+      // an app reads an embedded launch's refusal on stdout, as every other one
+      if (argv.includes('--embedded')) {
+        const launch = await import('../src/commands/studio-launch')
+        if (launch.launchesEmbedded(argv))
+          process.exit(launch.refuseEmbeddedArguments(error.message, process.env))
+      }
       process.exit(error.exitCode ?? 1)
     }
     errorName = error instanceof Error ? error.name : 'UnknownError'

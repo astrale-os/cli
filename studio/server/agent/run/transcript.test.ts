@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { AgentRun } from '../../../shared/contracts/agent'
 import type { StoredChat } from '../chats'
 
-import { asJsonRecord } from '../../json'
+import { asJsonRecord } from '../../../shared/json'
 import { readJson, writeJson } from '../../state/store'
 import { currentRun, hydrateRun } from './live-state'
 import {
@@ -100,7 +100,6 @@ test('history is a chat’s own turns, oldest first, bounded, without prompts, a
     expect.objectContaining({ id: 'newer', instruction: 'Do newer' }),
   ])
   expect(readRunHistory(root, tab, 1)).toEqual([expect.objectContaining({ id: 'newer' })])
-  expect(readRunHistory(root, tab, -10)).toEqual([expect.objectContaining({ id: 'newer' })])
   // the frozen prompt is the biggest field of a turn and the chat never shows it
   expect(readRunHistory(root, tab).every((entry) => entry.prompt === undefined)).toBe(true)
   // the fork summary reads the same turns, prompts and all

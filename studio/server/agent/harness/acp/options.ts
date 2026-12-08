@@ -88,11 +88,7 @@ export function modelOptions(
   if (!config) return undefined
   return selectValues(config)
     .filter((value) => !META_MODEL_IDS.has(value.value))
-    .map((value) => ({
-      id: value.value,
-      label: value.name,
-      ...(value.description ? { description: value.description } : {}),
-    }))
+    .map((value) => ({ id: value.value, label: value.name }))
 }
 
 /** Studio's own top rung for Claude — implemented in `providerSessionMeta`. */

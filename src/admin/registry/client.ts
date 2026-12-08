@@ -48,6 +48,11 @@ export interface AdminRegistryApi {
   index(origin: string): Promise<RegistryIndexV1>
   /** Download one Publication's bundle from its deployment to `output`, digest and size verified. */
   bundle(origin: string, version: string, output: string): Promise<RegistryBundleV1>
+  /** One page of the Domains the caller may read, as Admin's graph answers it. */
+  domains(page: {
+    readonly size: number
+    readonly after?: string
+  }): ReturnType<AdminGraphQueryApi['query']>
   /**
    * Claim one origin (`Domain.create`): an origin no one has goes to its caller, who becomes the
    * first administrator of its Domain. Idempotent for a caller who administers the Domain.
@@ -136,6 +141,11 @@ export function connectAdminRegistry(context: AdminRegistryContext): AdminRegist
   }
 
   return Object.freeze({
+    domains: (page: { readonly size: number; readonly after?: string }) =>
+      context.graph.query(
+        Query.from({ nodes: [Domain] }).select({ kind: 'nodes', projection: { kind: 'value' } }),
+        { page: { size: page.size, ...(page.after === undefined ? {} : { after: page.after }) } },
+      ),
     async index(origin: string): Promise<RegistryIndexV1> {
       try {
         const nodes = await publicationsOf(origin)

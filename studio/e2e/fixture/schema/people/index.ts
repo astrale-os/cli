@@ -1,4 +1,4 @@
-import { core, edgeClass, nodeClass, property } from '@astrale-os/sdk/schema'
+import { core, edgeClass, K, nodeClass, property } from '@astrale-os/sdk/schema'
 
 import { icons } from '../icons.js'
 import { Party } from '../shared/index.js'
@@ -6,9 +6,9 @@ import { boolean, string } from '../values.js'
 
 export const Person = nodeClass({
   policies: { read: true },
-  description: 'A human being known to the company.',
+  description: 'A human being known to the company, who may sign in.',
   icon: icons.party,
-  extends: [Party],
+  extends: [Party, K.classes.Identity],
   properties: {
     fullName: string,
     phone: property(string, { required: false }),
@@ -50,3 +50,17 @@ export const BelongsToTeam = edgeClass.directed({
 })
 
 export const platformTeam = core.node(Team, { name: 'Platform', region: 'EU' })
+export const supportTeam = core.node(Team, { name: 'Support', region: 'US' })
+export const opsBot = core.node(Person, {
+  displayName: 'Ops bot',
+  fullName: 'Operations Bot',
+  email: 'ops-bot@studio-demo.astrale.ai',
+})
+export const house = core.node(Company, {
+  displayName: 'Studio Demo',
+  legalName: 'Studio Demo SAS',
+  country: 'FR',
+  active: true,
+})
+export const opsBotInPlatform = core.edge(opsBot, BelongsToTeam, platformTeam, {})
+export const opsBotAtHouse = core.edge(opsBot, WorksAt, house, { title: 'Automation' })

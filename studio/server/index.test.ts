@@ -1,209 +1,218 @@
 /**
- * The server entry, run as `astrale studio` runs it:
- * - with nothing to open it exits, non-zero, instead of idling on a port it never bound —
- *   `astrale studio` stops waiting the moment this server exits;
- * - it answers only the Studio's own page and clients that are not browsers, on every route.
+ * The server process as `astrale studio` runs it: it exits with the status the contract names
+ * when it cannot start, instead of idling on a port it never bound; it reports its port and its
+ * index on the private channel `astrale studio` holds; and it stops, children and all, when that
+ * channel or the pipe its app holds on stdin closes, or SIGTERM asks.
  */
+import type { Duplex } from 'node:stream'
+
 import { afterEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { forwardBridgeTool } from './agent/bridge/client'
-import { disposeTestDomains, testDomain } from './test-domain'
+import { STUDIO_EXIT, type ServerReport } from '../shared/contracts/launch'
 
-const workspaces: string[] = []
-const servers: Bun.Subprocess[] = []
+const made: string[] = []
 
-afterEach(async () => {
-  for (const server of servers.splice(0)) {
-    server.kill()
-    await server.exited
-  }
-  disposeTestDomains()
-  while (workspaces.length) rmSync(workspaces.pop()!, { recursive: true, force: true })
+afterEach(() => {
+  while (made.length) rmSync(made.pop()!, { recursive: true, force: true })
 })
 
-test('the server refuses a workspace with no domain and exits non-zero', async () => {
-  const workspace = mkdtempSync(join(tmpdir(), 'studio-empty-workspace-'))
-  workspaces.push(workspace)
+const folder = (prefix: string) => {
+  const path = mkdtempSync(join(tmpdir(), prefix))
+  made.push(path)
+  return path
+}
+
+/** The server, on a home of its own, its agents left to the PATH (nothing is downloaded). */
+function serve(args: string[], env: Record<string, string> = {}) {
+  return Bun.spawn([process.execPath, join(import.meta.dir, 'index.ts'), ...args, '--no-open'], {
+    env: {
+      ...process.env,
+      ASTRALE_HOME: folder('studio-server-home-'),
+      DOMAIN_STUDIO_CLAUDE_BIN: 'claude',
+      DOMAIN_STUDIO_CODEX_BIN: 'codex',
+      ...env,
+    },
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+}
+
+type Server = ReturnType<typeof serve>
+
+/** The port a server bound, read from the address it prints. */
+async function boundPort(server: Server): Promise<number> {
+  const reader = server.stdout.getReader()
+  let seen = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) throw new Error(`the server ended before binding:\n${seen}`)
+    seen += new TextDecoder().decode(value)
+    const bound = /▸ http:\/\/localhost:(\d+)/.exec(seen)
+    if (bound) {
+      reader.releaseLock()
+      void server.stdout.pipeTo(new WritableStream())
+      return Number(bound[1])
+    }
+  }
+}
+
+/** The status a server exits with, within `ms`, else null. */
+async function exitWithin(server: Server, ms: number): Promise<number | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ms)))
+  const status = await Promise.race([server.exited, late])
+  clearTimeout(timer)
+  if (status === null) server.kill('SIGKILL')
+  return status
+}
+
+test('the server refuses a folder with no domain, with the status that says so', async () => {
+  const workspace = folder('studio-empty-workspace-')
   // A port the server must never reach: it has to give up before binding.
   const port = 45_999
-
-  const server = Bun.spawn(
-    [
-      process.execPath,
-      join(import.meta.dir, 'index.ts'),
-      workspace,
-      '--port',
-      `${port}`,
-      '--no-open',
-    ],
-    { stdout: 'pipe', stderr: 'pipe' },
-  )
-  const timer = setTimeout(() => server.kill(), 30_000)
-  const [exitCode, stderr] = await Promise.all([
-    server.exited,
+  const server = serve([workspace, '--port', `${port}`])
+  const [status, stderr] = await Promise.all([
+    exitWithin(server, 30_000),
     new Response(server.stderr).text(),
-  ]).finally(() => clearTimeout(timer))
-
-  expect(exitCode).toBe(1)
+  ])
+  expect(status).toBe(STUDIO_EXIT.badFolder)
   expect(stderr).toContain('No Astrale domains found')
   expect(stderr).toContain(workspace)
   await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toThrow()
 })
 
-/** The variables a developer's shell may hold that would change how the server runs. */
-const LAUNCH = ['PORT', 'DOMAIN_STUDIO_HOST', 'DOMAIN_STUDIO_DEV', 'VITE_URL', 'DOMAIN_STUDIO_DIST']
+test('a server started with no Project stops, 0, when its parent closes stdin', async () => {
+  const server = serve(['--no-project', '--port', '0', '--parent', 'stdin'])
+  const port = await boundPort(server)
+  expect((await (await fetch(`http://127.0.0.1:${port}/api/launch`)).json()).project).toBeNull()
 
-/**
- * The server on a one-Domain workspace at a port the system picks, once indexed: the readiness
- * probe `astrale studio` waits on has answered.
- */
-async function studio(env: Record<string, string>) {
-  const domain = testDomain()
-  const page = mkdtempSync(join(tmpdir(), 'studio-page-'))
-  workspaces.push(page)
-  writeFileSync(join(page, 'index.html'), 'the page')
-  const inherited = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !LAUNCH.includes(name)),
-  )
-  const server = Bun.spawn(
-    [process.execPath, join(import.meta.dir, 'index.ts'), domain.root, '--port', '0', '--no-open'],
+  void server.stdin.end()
+  expect(await exitWithin(server, 10_000)).toBe(STUDIO_EXIT.stopped)
+  await expect(fetch(`http://127.0.0.1:${port}/api/launch`)).rejects.toThrow()
+})
+
+test('a server stops, 143, on SIGTERM', async () => {
+  const server = serve(['--no-project', '--port', '0'])
+  const port = await boundPort(server)
+  server.kill('SIGTERM')
+  expect(await exitWithin(server, 10_000)).toBe(STUDIO_EXIT.terminated)
+  await expect(fetch(`http://127.0.0.1:${port}/api/launch`)).rejects.toThrow()
+})
+
+/** A server on the private channel `astrale studio` holds (fd 3): its reports, then its end. */
+function serveOnChannel(args: string[], grant?: string) {
+  const child = spawn(
+    process.execPath,
+    [join(import.meta.dir, 'index.ts'), ...args, '--report', '3', '--no-open'],
     {
-      env: { ...inherited, DOMAIN_STUDIO_DIST: page, ...env },
-      stdout: 'pipe',
-      stderr: 'ignore',
+      env: {
+        ...process.env,
+        ASTRALE_HOME: folder('studio-server-home-'),
+        DOMAIN_STUDIO_CLAUDE_BIN: 'claude',
+        DOMAIN_STUDIO_CODEX_BIN: 'codex',
+      },
+      stdio: ['ignore', 'ignore', 'pipe', 'pipe'],
     },
   )
-  servers.push(server)
-
-  let printed = ''
-  let port: number | undefined
-  const decoder = new TextDecoder()
-  const reader = server.stdout.getReader()
-  while (port === undefined) {
-    const { done, value } = await reader.read()
-    if (done) throw new Error(`the server exited before it listened:\n${printed}`)
-    printed += decoder.decode(value, { stream: true })
-    const listening = printed.match(/▸ http:\/\/localhost:(\d+)/)?.[1]
-    if (listening) port = Number(listening)
-  }
-  // keep its output flowing: a full pipe would stall the server
-  void (async () => {
-    while (!(await reader.read()).done);
-  })()
-
-  const ready = `http://127.0.0.1:${port}/api/ready`
-  while ((await fetch(ready)).status !== 204) await Bun.sleep(100)
-
-  /** A request at this server's port, under the `Host` a client names it by. */
-  const call = (host: string, path: string, init: RequestInit = {}) =>
-    fetch(`http://127.0.0.1:${port}${path}`, {
-      ...init,
-      headers: { host, ...(init.headers as Record<string, string>) },
-    })
-  const [{ id }] = await (await call(`127.0.0.1:${port}`, '/api/workspace')).json()
-  return { port, call, visibility: `/api/domain/${encodeURIComponent(id)}/visibility` }
+  const channel = child.stdio[3] as Duplex
+  if (grant !== undefined) channel.write(grant)
+  const reports: ServerReport[] = []
+  let pending = ''
+  channel.setEncoding('utf8')
+  channel.on('data', (chunk: string) => {
+    pending += chunk
+    for (let at = pending.indexOf('\n'); at >= 0; at = pending.indexOf('\n')) {
+      reports.push(JSON.parse(pending.slice(0, at)) as ServerReport)
+      pending = pending.slice(at + 1)
+    }
+  })
+  const exited = new Promise<number | null>((resolve) => child.once('exit', resolve))
+  let stderr = ''
+  child.stderr!.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
+  return { child, channel, reports, exited, stderr: () => stderr }
 }
 
-const hide = (headers: Record<string, string> = {}): RequestInit => ({
-  method: 'POST',
-  headers: { 'content-type': 'application/json', ...headers },
-  body: JSON.stringify({ action: 'set', hidden: { 'class.Injected': true } }),
-})
-
-const refusedHost = (host: string) => ({
-  error: `This Studio answers only its own page: the host ${host} is not this Studio's.`,
-})
-
-test("only the Studio's own page and clients that are not browsers drive the server, on every route", async () => {
-  const { port, call, visibility } = await studio({})
-  const studioHost = `127.0.0.1:${port}`
-  const nothingHidden = { hidden: {}, showInheritedEdges: true }
-
-  // a page at another name rebound to this address: same-origin with itself, not with the Studio
-  const rebound = `attacker.example:${port}`
-  const asRebound = { origin: `http://${rebound}`, 'sec-fetch-site': 'same-origin' }
-  const written = await call(rebound, visibility, hide(asRebound))
-  expect(written.status).toBe(403)
-  expect(await written.json()).toEqual(refusedHost(rebound))
-  for (const path of ['/api/workspace', '/api/events', '/', '/api/ready', visibility])
-    expect((await call(rebound, path, { headers: asRebound })).status).toBe(403)
-  expect((await call(rebound, '/api/agent/bridge/domains', hide())).status).toBe(403)
-  // a name that only starts like a loopback one, read with no browser header at all
-  for (const path of ['/api/ready', '/api/events', '/api/workspace'])
-    expect((await call(`localhost.attacker.example:${port}`, path)).status).toBe(403)
-
-  // any other site: an `<img>` reads with no Origin, a form or fetch writes with one
-  for (const site of ['cross-site', 'same-site'])
-    expect(
-      (await call(studioHost, '/api/workspace', { headers: { 'sec-fetch-site': site } })).status,
-    ).toBe(403)
-  for (const origin of [
-    `https://${studioHost}`,
-    'http://127.0.0.1:3000',
-    'https://malicious.example',
+/** The status `exited` settles with within `ms`, else 'late' (and the child is killed). */
+async function settled(
+  served: ReturnType<typeof serveOnChannel>,
+  ms: number,
+): Promise<number | null | 'late'> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const status = await Promise.race([
+    served.exited,
+    new Promise<'late'>((resolve) => (timer = setTimeout(() => resolve('late'), ms))),
   ])
-    expect((await call(studioHost, visibility, hide({ origin }))).status).toBe(403)
-  expect(await (await call(studioHost, visibility)).json()).toEqual(nothingHidden)
+  clearTimeout(timer)
+  if (status === 'late') served.child.kill('SIGKILL')
+  return status
+}
 
-  // the agent's bridge, a client that is not a browser: the bridge itself judges its token
-  const bridged = await forwardBridgeTool(
-    `http://127.0.0.1:${port}/api/agent/bridge`,
-    'no-such-run',
-    'domains',
-    {},
-  )
-  expect(bridged.content[0].text).toBe(
-    'bridge error 401: {"error":"invalid or expired bridge token"}',
-  )
+const TOKEN = 'a-channel-token-of-at-least-32-characters'
+const PROOF_KEY = 'k'.repeat(43)
 
-  // the page, opened at a loopback name, at its port or a forwarded one: its files, its events,
-  // its writes
-  for (const host of [studioHost, `localhost:${port}`, `[::1]:${port}`, 'localhost:3001']) {
-    const own = { origin: `http://${host}`, 'sec-fetch-site': 'same-origin' }
-    expect(await (await call(host, '/', { headers: { 'sec-fetch-site': 'none' } })).text()).toBe(
-      'the page',
-    )
-    const events = await call(host, '/api/events', { headers: own })
-    expect(events.headers.get('content-type')).toStartWith('text/event-stream')
-    await events.body?.cancel()
-    expect((await call(host, visibility, hide(own))).status).toBe(200)
-  }
-  expect((await (await call(studioHost, visibility)).json()).hidden).toEqual({
-    'class.Injected': true,
+test('an embedded server binds only once the grant came on the channel, and hands the bootstrap there', async () => {
+  const served = serveOnChannel(
+    ['--no-project', '--port', '0', '--embedded'],
+    `${JSON.stringify({ grant: { token: TOKEN, proofKey: PROOF_KEY } })}\n`,
+  )
+  const deadline = Date.now() + 30_000
+  while (!served.reports.some((report) => 'indexed' in report) && Date.now() < deadline)
+    await Bun.sleep(20)
+  const { port } = (served.reports[0] as { bound: { port: number } }).bound
+  const indexed = served.reports.find((report) => 'indexed' in report)
+  expect(indexed).toEqual({
+    indexed: { failed: 0, bootstrap: expect.stringMatching(/^[\w-]{43}$/) },
   })
+  // guarded by the token handed on the channel, and by no other
+  expect((await fetch(`http://127.0.0.1:${port}/api/launch`)).status).toBe(401)
+  const app = await fetch(`http://127.0.0.1:${port}/api/launch`, {
+    headers: { authorization: `Bearer ${TOKEN}` },
+  })
+  expect(await app.json()).toMatchObject({ auth: 'token' })
+  served.channel.destroy()
+  expect(await settled(served, 10_000)).toBe(STUDIO_EXIT.stopped)
+})
+
+test('an embedded server with no grant on the channel binds nothing and exits 5', async () => {
+  const cases: [string | undefined, 'end' | 'wait'][] = [
+    // the CLI's end closes first
+    [undefined, 'end'],
+    // a first line that is not a grant, or a grant whose token is not one
+    ['not a grant\n', 'wait'],
+    [`${JSON.stringify({ grant: { token: 'short', proofKey: PROOF_KEY } })}\n`, 'wait'],
+    [`${JSON.stringify({ grant: { token: TOKEN, proofKey: 'short' } })}\n`, 'wait'],
+  ]
+  for (const [grant, then] of cases) {
+    const served = serveOnChannel(['--no-project', '--port', '0', '--embedded'], grant)
+    if (then === 'end') served.channel.end()
+    expect([grant, await settled(served, 15_000)]).toEqual([grant, STUDIO_EXIT.tokenMissing])
+    expect(served.reports).toEqual([])
+    expect(served.stderr()).not.toContain(TOKEN)
+  }
+  // four servers, one after another, each given 15 s to exit
 }, 60_000)
 
-test("under --dev, the page comes through the Vite proxy, and only the Studio's page reaches it", async () => {
-  const proxied: string[] = []
-  const vite = Bun.serve({
-    port: 0,
-    hostname: '127.0.0.1',
-    fetch: (req) => {
-      proxied.push(new URL(req.url).pathname)
-      return new Response('the dev page')
-    },
-  })
-  try {
-    const devOrigin = `http://127.0.0.1:${vite.port}`
-    const { port, call } = await studio({ DOMAIN_STUDIO_DEV: '1', VITE_URL: devOrigin })
-    const studioHost = `localhost:${port}`
+test('a server reports its port and its index on the channel, and stops, 0, when the channel closes', async () => {
+  const served = serveOnChannel(['--no-project', '--port', '0'])
+  const { child, channel, reports } = served
+  const deadline = Date.now() + 30_000
+  while (!reports.some((report) => 'indexed' in report) && Date.now() < deadline)
+    await Bun.sleep(20)
+  const bound = reports[0] as { bound: { port: number; pid: number } }
+  expect(bound.bound.pid).toBe(child.pid!)
+  // the groups the server holds and lets go are told as they come, in among the rest
+  const told = reports.filter((report) => !('group' in report))
+  expect(told.at(-1)).toEqual({ indexed: { failed: 0 } })
+  const port = bound.bound.port
+  expect((await fetch(`http://127.0.0.1:${port}/api/ready`)).status).toBe(204)
 
-    const page = await call(studioHost, '/src/main.tsx', { headers: { 'sec-fetch-site': 'none' } })
-    expect(await page.text()).toBe('the dev page')
-    const fromVite = { origin: devOrigin, 'sec-fetch-site': 'same-site' }
-    expect((await call(studioHost, '/api/workspace', { headers: fromVite })).status).toBe(200)
-    expect((await call(`127.0.0.1:${vite.port}`, '/api/workspace')).status).toBe(200)
-
-    // another loopback port is still another site, and a rebound page never reaches Vite
-    const other = { origin: 'http://127.0.0.1:3000', 'sec-fetch-site': 'same-site' }
-    expect((await call(studioHost, '/api/workspace', { headers: other })).status).toBe(403)
-    const rebound = `attacker.example:${port}`
-    expect(await (await call(rebound, '/src/main.tsx')).json()).toEqual(refusedHost(rebound))
-    expect(proxied).toEqual(['/src/main.tsx'])
-  } finally {
-    vite.stop(true)
-  }
-}, 60_000)
+  // `astrale studio` is gone: the system closes its end
+  channel.destroy()
+  expect(await settled(served, 10_000)).toBe(STUDIO_EXIT.stopped)
+  await expect(fetch(`http://127.0.0.1:${port}/api/launch`)).rejects.toThrow()
+})

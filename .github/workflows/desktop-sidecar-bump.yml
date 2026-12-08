@@ -1,0 +1,43 @@
+name: Desktop sidecar bump
+
+# Astrale desktop (astrale-os/desktop) bundles this repository's Studio at the commit its
+# sidecar.lock.json pins. Each push here sends desktop a repository_dispatch of type cli-updated,
+# and desktop's sidecar bump workflow then proposes the new head of the branch its lock follows.
+# Without it, desktop finds a push only on its schedule, which GitHub starts hours late or skips.
+#
+# The dispatch names no commit: desktop pins the head of its lock's branch, so a push to the other
+# branch only makes it recheck. main is here so that the bump keeps working once desktop follows it.
+#
+# DESKTOP_DISPATCH_TOKEN is a fine-grained token with Contents: Read and write on
+# astrale-os/desktop alone (desktop docs/handover.md). Without it, the run sends nothing and says
+# so in a notice.
+
+on:
+  push:
+    branches: [feat/studio-v2, main]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    name: Tell desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      HAS_TOKEN: ${{ secrets.DESKTOP_DISPATCH_TOKEN != '' }}
+    steps:
+      - name: No DESKTOP_DISPATCH_TOKEN
+        if: env.HAS_TOKEN != 'true'
+        run: >-
+          echo "::notice title=Desktop not told::DESKTOP_DISPATCH_TOKEN is not set in this
+          repository, so desktop's sidecar bump finds this push only on its late schedule (desktop
+          docs/handover.md says how to set it)."
+
+      - name: Send cli-updated to astrale-os/desktop
+        if: env.HAS_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.DESKTOP_DISPATCH_TOKEN }}
+        run: |
+          gh api repos/astrale-os/desktop/dispatches \
+            -f event_type=cli-updated -f "client_payload[branch]=$GITHUB_REF_NAME"
+          echo "Sent cli-updated for $GITHUB_REF_NAME at $GITHUB_SHA to astrale-os/desktop." >> "$GITHUB_STEP_SUMMARY"

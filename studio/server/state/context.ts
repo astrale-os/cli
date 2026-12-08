@@ -5,9 +5,9 @@
  * Auto items are also mirrored to readable .md files under context/auto/ so an
  * external agent can read them from disk. ALL writes go through store.ts.
  */
-import type { ContextItem, ContextStore } from '../../shared/contracts/workspace'
+import type { ContextItem, ContextStore } from '../../shared/contracts/project'
 
-import { asBoolean, asJsonRecord, asString, decodeEach } from '../json'
+import { asBoolean, asJsonRecord, asString, decodeEach } from '../../shared/json'
 import { readJson, writeJson, writeState } from './store'
 
 const USER_PATH = 'context/user/index.json'

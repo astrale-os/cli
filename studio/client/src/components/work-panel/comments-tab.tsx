@@ -1,15 +1,15 @@
-import type { Comment } from '@shared/contracts/workspace'
+import type { Comment } from '@shared/contracts/project'
 
 import { Loader2, MessageSquare } from 'lucide-react'
 import { useState } from 'react'
 
 import { Chip, EmptyState } from '@/components/studio-kit'
 import { ThreadView } from '@/components/thread'
+import { UnreadableState } from '@/components/unreadable-state'
 import { anchorLabel, openCommentThreads } from '@/lib/comments'
-import { useWorkspaceComments } from '@/lib/hooks'
+import { useProjectComments } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { useCanvasDomains } from '@/schema-studio/workspace/canvas-selection'
 
 import { threadText } from './comment-picker'
 
@@ -22,19 +22,21 @@ const threadKey = (domainId: string, commentId: string) => `${domainId}:${commen
  * to what it points at and highlights it.
  */
 export function CommentsTab() {
-  const { data: groups, isLoading, pending } = useWorkspaceComments({ foreground: true })
+  const { data: groups, isLoading, pending } = useProjectComments({ foreground: true })
   const [openId, setOpenId] = useState<string | null>(null)
   const revealAnchor = useUI((state) => state.revealAnchor)
-  const canvas = useCanvasDomains()
 
   if (isLoading) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+      <div className="flex h-full items-center justify-center text-name text-muted-foreground">
         Loading comments…
       </div>
     )
   }
 
+  const unreadable = groups.flatMap(({ domain, unreadable, retry }) =>
+    unreadable ? [{ domain, file: unreadable, retry }] : [],
+  )
   const commentGroups = groups
     .map(({ domain, store }) => ({ domain, comments: openCommentThreads(store?.comments) }))
     .filter((group) => group.comments.length > 0)
@@ -46,7 +48,6 @@ export function CommentsTab() {
     setOpenId(next)
     const ref = comment.anchorRefs[0]?.ref
     if (next && ref) {
-      if (!canvas.visible.has(domainId)) canvas.toggleOnCanvas(domainId)
       revealAnchor(ref, domainId)
     }
   }
@@ -54,14 +55,26 @@ export function CommentsTab() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {commentCount === 0 && pending > 0 ? (
+        {unreadable.length > 0 && (
+          <div className="space-y-2 border-b p-3">
+            {unreadable.map(({ domain, file, retry }) => (
+              <UnreadableState
+                key={domain.id}
+                file={file}
+                what={`The comments of ${domain.origin}`}
+                onRetry={retry}
+              />
+            ))}
+          </div>
+        )}
+        {commentCount === 0 && unreadable.length > 0 ? null : commentCount === 0 && pending > 0 ? (
           <div
             role="status"
-            className="flex h-full flex-col items-center justify-center gap-1.5 px-4 text-center text-sm text-muted-foreground"
+            className="flex h-full flex-col items-center justify-center gap-1.5 px-4 text-center text-name text-muted-foreground"
           >
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>Loading comments…</span>
-            <span className="max-w-full truncate text-[11px]" title={waitingFor.join(', ')}>
+            <span className="max-w-full truncate text-meta" title={waitingFor.join(', ')}>
               {waitingFor.slice(0, 3).join(', ')}
               {waitingFor.length > 3 ? ` and ${waitingFor.length - 3} more` : ''}
             </span>
@@ -81,12 +94,12 @@ export function CommentsTab() {
                 className="border-b last:border-b-0"
               >
                 <header className="sticky top-0 z-10 flex h-8 items-center gap-2 border-b bg-card/95 px-3 backdrop-blur-sm">
-                  <h3 className="min-w-0 flex-1 truncate text-[11px] font-semibold text-muted-foreground">
+                  <h3 className="min-w-0 flex-1 truncate text-meta font-semibold text-muted-foreground">
                     {domain.origin}
                   </h3>
                   <span
                     aria-label={`${comments.length} open thread${comments.length === 1 ? '' : 's'}`}
-                    className="grid h-5 min-w-5 place-items-center rounded-full bg-muted px-1.5 text-[10px] font-semibold tabular-nums text-muted-foreground"
+                    className="grid h-5 min-w-5 place-items-center rounded-full bg-muted px-1.5 text-meta font-semibold tabular-nums text-muted-foreground"
                   >
                     {comments.length}
                   </span>
@@ -107,11 +120,9 @@ export function CommentsTab() {
                         >
                           <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[13px]">
-                              {threadText(comment)}
-                            </span>
+                            <span className="block truncate text-body">{threadText(comment)}</span>
                             <span className="mt-0.5 flex items-center gap-1.5">
-                              <span className="truncate text-[11px] text-muted-foreground">
+                              <span className="truncate text-meta text-muted-foreground">
                                 {anchorLabel(comment.anchorRefs[0]?.ref ?? '')}
                               </span>
                               {comment.orphaned && <Chip tone="danger">orphaned</Chip>}
@@ -135,7 +146,7 @@ export function CommentsTab() {
             {pending > 0 && (
               <div
                 role="status"
-                className="flex items-center gap-1.5 border-t px-3 py-2 text-[11px] text-muted-foreground"
+                className="flex items-center gap-1.5 border-t px-3 py-2 text-meta text-muted-foreground"
               >
                 <Loader2 className="h-3 w-3 animate-spin" /> Checking {pending} more domain
                 {pending === 1 ? '' : 's'}…

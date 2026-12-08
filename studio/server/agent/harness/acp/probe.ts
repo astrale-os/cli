@@ -201,14 +201,12 @@ export async function probeAcpHealth(
     })
     return {
       ok: true,
-      bin: options.bin,
       version: initialized.agentInfo?.version ?? undefined,
       detail: `${initialized.agentInfo?.title ?? initialized.agentInfo?.name ?? options.provider} initialized over ACP v${initialized.protocolVersion}`,
     }
   } catch (error) {
     return {
       ok: false,
-      bin: options.bin,
       detail: errorText(error),
     }
   }
@@ -219,7 +217,6 @@ export async function probeAcpLoadout(
   root: string,
   probeOptions?: HarnessLoadoutOptions,
 ): Promise<HarnessLoadout> {
-  const probedAt = Date.now()
   try {
     const snapshot = await runAcpProbe(options, {
       root,
@@ -237,7 +234,6 @@ export async function probeAcpLoadout(
     const effort = effortConfig(snapshot.configOptions)
     const fast = fastConfig(snapshot.configOptions)
     const efforts = effortOptions(options.provider, effort)
-    const nativeEffort = effortConfig(snapshot.nativeConfigOptions)?.currentValue
     const implementation = snapshot.initialized.agentInfo
     const agentName = implementation?.title ?? implementation?.name
     return {
@@ -248,7 +244,6 @@ export async function probeAcpLoadout(
       modelSource: probeOptions?.model ? 'studio' : 'agent',
       models: modelOptions(nativeConfig),
       ...(isAgentEffort(effort?.currentValue) ? { effort: effort.currentValue } : {}),
-      ...(isAgentEffort(nativeEffort) ? { nativeEffort } : {}),
       ...(efforts === undefined ? {} : { efforts }),
       ...(fast
         ? {
@@ -258,20 +253,11 @@ export async function probeAcpLoadout(
             },
           }
         : {}),
-      cwd: root,
       protocolVersion: snapshot.initialized.protocolVersion,
       agentName,
       agentVersion: implementation?.version ?? undefined,
-      probedAt,
-      source: 'acp',
     }
   } catch (error) {
-    return {
-      ok: false,
-      detail: errorText(error),
-      cwd: root,
-      probedAt,
-      source: 'acp',
-    }
+    return { ok: false, detail: errorText(error) }
   }
 }

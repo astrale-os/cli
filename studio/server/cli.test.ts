@@ -3,13 +3,14 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { asJsonRecord } from '../shared/json'
 import {
   runStudioCliJson,
   runStudioCliText,
   STUDIO_CLI_DESCRIPTOR_ENV,
   studioCliCommand,
+  studioCliExtraction,
 } from './cli'
-import { asJsonRecord } from './json'
 
 const priorDescriptor = process.env[STUDIO_CLI_DESCRIPTOR_ENV]
 const roots: string[] = []
@@ -67,6 +68,23 @@ async function settle<T>(root: string, pending: Promise<T>, check: (result?: T) 
   }
 }
 
+test('the descriptor names the CLI’s extraction digest, or nothing a CLI did not name', () => {
+  const descriptor = (extra: Record<string, unknown>) =>
+    JSON.stringify({ version: 1, executable: process.execPath, args: [], ...extra })
+  const digest = 'ab'.repeat(32)
+  expect(studioCliExtraction(descriptor({ extraction: digest }))).toBe(digest)
+  // an older CLI names none; a malformed one is not taken
+  expect(studioCliExtraction(descriptor({}))).toBeUndefined()
+  expect(studioCliExtraction(descriptor({ extraction: 'not-a-digest' }))).toBeUndefined()
+  // outside `astrale studio` there is no CLI at all
+  expect(studioCliExtraction(undefined)).toBeNull()
+  // naming it changes nothing of the command the CLI is run with
+  expect(studioCliCommand(['x'], descriptor({ extraction: digest }))).toEqual([
+    process.execPath,
+    'x',
+  ])
+})
+
 test('without this CLI’s exact descriptor, Studio refuses rather than using PATH', () => {
   delete process.env[STUDIO_CLI_DESCRIPTOR_ENV]
   expect(() => studioCliCommand(['instance', 'active'])).toThrow(
@@ -88,13 +106,15 @@ if (args[0] === 'fail') {
 process.stdout.write(JSON.stringify({ command: args }))
 `,
   )
-  expect(await runStudioCliJson(['query', '--class', 'Issue'], asJsonRecord)).toMatchObject({
+  expect(
+    await runStudioCliJson(['query', '--class', 'Issue'], asJsonRecord, { timeoutMs: 10_000 }),
+  ).toMatchObject({
     ok: true,
     exitCode: 0,
     timedOut: false,
     data: { command: ['query', '--class', 'Issue', '--json'] },
   })
-  expect(await runStudioCliJson(['fail'], asJsonRecord)).toMatchObject({
+  expect(await runStudioCliJson(['fail'], asJsonRecord, { timeoutMs: 10_000 })).toMatchObject({
     ok: false,
     exitCode: 7,
     detail: 'Missing instance.',

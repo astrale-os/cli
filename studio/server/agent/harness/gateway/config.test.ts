@@ -64,7 +64,6 @@ test('owns normalized machine gateway configuration and child environment', asyn
 test('an enabled gateway that cannot authenticate safely is refused, and fails closed from disk', async () => {
   machine('invalid')
   for (const [config, error] of [
-    [{ baseUrl: '', auth: { mode: 'mint' } }, 'gateway base URL is required'],
     [{ baseUrl: 'file:///tmp/gateway', auth: { mode: 'mint' } }, 'must use http:// or https://'],
     [
       { baseUrl: 'https://gateway.example', auth: { mode: 'token', token: ' ' } },

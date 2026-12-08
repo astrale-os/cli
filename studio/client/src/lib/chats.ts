@@ -7,7 +7,7 @@
  * harness is fixed, so "switch to the other agent" is a fork that opens a NEW
  * tab and leaves the current conversation alone.
  */
-import type { ChatInfo, ChatList } from '@shared/contracts/agent'
+import type { ChatInfo, ChatList, UnreadableChatFile } from '@shared/contracts/agent'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -17,6 +17,7 @@ import { useSchemaSettled } from './hooks'
 import { useUI } from './store'
 
 const NO_CHATS: ChatInfo[] = []
+const NO_FILES: UnreadableChatFile[] = []
 
 export function useChats() {
   return useQuery({
@@ -27,6 +28,11 @@ export function useChats() {
 
 export function useChatList(): ChatInfo[] {
   return useChats().data?.chats ?? NO_CHATS
+}
+
+/** The files of the tabs the server cannot read whole, each left as it is: the strip names them. */
+export function useUnreadableChats(): UnreadableChatFile[] {
+  return useChats().data?.unreadable ?? NO_FILES
 }
 
 /** The tab the user is looking at — undefined only until the first load lands. */
@@ -132,6 +138,32 @@ export function useChatMutations() {
   })
 
   return { open, select, close, reorder, update, switchHarness, forgetOrigin }
+}
+
+/**
+ * Hand the agent a request without sending it: a new chat, the request in its composer, the
+ * agent tab open. The reader reviews it, edits it, and sends it; nothing here submits a turn.
+ * `prepare` answers whether the request is in place; a chat that could not open says why in
+ * `useChatMutations`' own toast.
+ */
+export function usePrepareAgentRequest(): {
+  prepare: (request: string, ready: string) => Promise<boolean>
+  preparing: boolean
+} {
+  const { open } = useChatMutations()
+  const prepare = async (request: string, ready: string) => {
+    try {
+      const chat = await open.mutateAsync(undefined)
+      const { setAgentDraft, setPanelTab } = useUI.getState()
+      setAgentDraft(chat.id, request)
+      setPanelTab('agent')
+      toast.success(ready)
+      return true
+    } catch {
+      return false
+    }
+  }
+  return { prepare, preparing: open.isPending }
 }
 
 /**

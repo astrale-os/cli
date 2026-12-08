@@ -1,4 +1,4 @@
-import type { InstanceInfo } from '@shared/contracts/workspace'
+import type { InstanceInfo } from '@shared/contracts/project'
 
 import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, ExternalLink, Loader2, Server, TriangleAlert } from 'lucide-react'
@@ -31,12 +31,15 @@ const NOT_OWNER = 'Not owner'
 export function activeInstanceWarning(instances: readonly InstanceInfo[]): string | null {
   const current = instances.find((instance) => instance.active)
   if (!current || current.owned) return null
-  return `You are not the owner of ${current.name} in Admin (${current.reason ?? NOT_OWNER}). Its Views cannot be opened in Studio.`
+  const reason = current.reason ?? NOT_OWNER
+  return reason === NOT_OWNER
+    ? `You do not own ${current.name} in Admin: Studio cannot open its Views.`
+    : `${current.name}: ${reason}. Studio opens Views only on instances you own in Admin.`
 }
 
 /**
- * Top-left: the GLOBAL active Astrale instance, with a switcher. Backed entirely
- * by the `astrale` CLI (`instance list` / `instance use`) — the studio keeps no
+ * The active Astrale instance, with a switcher: where a View opens, beside its Open action.
+ * Backed entirely by the `astrale` CLI (`instance list` / `instance use`) — the studio keeps no
  * instance state of its own. Independent of the selected domain.
  *
  * Studio works only with the instances its user owns in Admin. The others stay
@@ -65,7 +68,7 @@ export function InstanceSwitcher() {
         toast.success(`Switched to ${r.active ?? name}`)
         setOpen(false)
       } else {
-        toast.error(`Couldn't switch: ${r.output.split('\n').filter(Boolean).pop() ?? 'failed'}`)
+        toast.error(`Couldn’t switch: ${r.output.split('\n').filter(Boolean).pop() ?? 'failed'}`)
       }
     } finally {
       setSwitching(null)
@@ -74,7 +77,7 @@ export function InstanceSwitcher() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <div className="-ml-1 inline-flex items-center gap-0.5">
+      <div className="inline-flex min-w-0 items-center gap-0.5">
         <InstanceTrigger
           active={active}
           loading={isPending}
@@ -107,25 +110,29 @@ function InstanceTrigger({
       <button
         type="button"
         aria-busy={loading || undefined}
-        title={loading ? 'Loading instances' : (warning ?? 'Active instance — click to switch')}
-        className="inline-flex items-center gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-accent/50"
+        title={
+          loading
+            ? 'Loading instances'
+            : (warning ?? `Active instance: ${active ?? 'none'} — click to switch`)
+        }
+        className="inline-flex h-8 min-w-0 shrink items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-body transition-colors hover:bg-accent"
       >
-        <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/15 text-primary">
-          <Server className="h-4 w-4" />
-        </span>
+        <Server className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         {loading ? (
           <Skeleton className="h-4 w-24" />
         ) : (
-          <span className="font-semibold tracking-tight">{active ?? 'no instance'}</span>
+          <span className={cn('truncate', active ? 'font-medium' : 'text-muted-foreground')}>
+            {active ?? 'no instance'}
+          </span>
         )}
         {warning && (
           <TriangleAlert
-            className="h-3.5 w-3.5 text-warning"
+            className="h-3.5 w-3.5 shrink-0 text-warning"
             role="img"
-            aria-label="You are not the owner of the active instance"
+            aria-label="You do not own the active instance"
           />
         )}
-        <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
+        <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       </button>
     </PopoverTrigger>
   )
@@ -145,11 +152,11 @@ function UnavailableReason({ name, reason }: { name: string; reason: string }) {
         </button>
       </HoverCardTrigger>
       <HoverCardContent side="right" align="center" className="w-64 space-y-1 p-3">
-        <div className="flex items-center gap-1.5 text-[12px] font-semibold">
+        <div className="flex items-center gap-1.5 text-label font-semibold">
           <TriangleAlert className="h-3.5 w-3.5 text-warning" />
           {reason}
         </div>
-        <p className="text-[12px] leading-snug text-muted-foreground">
+        <p className="text-label leading-snug text-muted-foreground">
           Studio works only with the instances you own in Admin, so it cannot switch to {name}. You
           can still open it in a new tab.
         </p>
@@ -173,13 +180,11 @@ export function InstanceList({
   const warning = activeInstanceWarning(instances)
   return (
     <>
-      <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Active instance
-      </div>
+      <div className="px-2 py-1 section-label">Active instance</div>
       {warning && (
         <div
           role="alert"
-          className="mx-1 mb-1 flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-[11px] leading-snug"
+          className="mx-1 mb-1 flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-meta leading-snug"
         >
           <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0 text-warning" />
           <span>{warning}</span>
@@ -215,14 +220,14 @@ export function InstanceList({
                   ) : null}
                 </span>
                 <span className={cn('min-w-0 flex-1', reason && 'opacity-60')}>
-                  <span className="block truncate text-sm font-medium">{i.name}</span>
-                  <span className="block truncate text-[11px] text-muted-foreground">
+                  <span className="block truncate text-name font-medium">{i.name}</span>
+                  <span className="block truncate text-meta text-muted-foreground">
                     {openUrl ? openUrl.replace(/^https?:\/\//, '') : 'no URL'}
                   </span>
                 </span>
                 {!reason && i.kind === 'managed' && (
-                  <span className="max-w-24 shrink-0 truncate text-[9px] uppercase tracking-wide text-muted-foreground">
-                    managed
+                  <span className="max-w-24 shrink-0 truncate text-meta text-muted-foreground">
+                    Managed
                   </span>
                 )}
               </button>
@@ -255,7 +260,7 @@ export function InstanceList({
           </div>
         ) : (
           instances.length === 0 && (
-            <div className="px-2 py-3 text-center text-[12px] text-muted-foreground">
+            <div className="px-2 py-3 text-center text-label text-muted-foreground">
               No instances found
             </div>
           )

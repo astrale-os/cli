@@ -1,10 +1,13 @@
-import { defineSchema, view } from '@astrale-os/sdk/schema'
+import { defineSchema, KernelSchema, view } from '@astrale-os/sdk/schema'
 
 import {
   BilledTo,
   Invoice,
   IssuedFrom,
   mayManageInvoice,
+  mayReadSubscription,
+  maySettleWith,
+  PaidOutBy,
   Payment,
   ProcessedBy,
   SettledBy,
@@ -12,9 +15,30 @@ import {
   Subscription,
 } from './billing/index.js'
 import { PaymentsSchema } from './external.js'
-import { escalateTicket, exportLedger, reconcileInvoice } from './functions/index.js'
-import { BelongsToTeam, Company, Person, platformTeam, Team, WorksAt } from './people/index.js'
 import {
+  applyPayment,
+  checkDisputes,
+  escalateTicket,
+  exportLedger,
+  reconcileInvoice,
+  syncPayments,
+} from './functions/index.js'
+import {
+  BelongsToTeam,
+  Company,
+  house,
+  opsBot,
+  opsBotAtHouse,
+  opsBotInPlatform,
+  Person,
+  platformTeam,
+  supportTeam,
+  Team,
+  WorksAt,
+} from './people/index.js'
+import { hasRole, Role, roles } from './people/roles.js'
+import {
+  mayReadOpportunity,
   Opportunity,
   OpportunityFor,
   OwnedBy,
@@ -22,13 +46,32 @@ import {
   Quote,
   QuoteLine,
   QuoteOf,
+  analyticsPlan,
+  apiPlan,
+  auditPlan,
+  onboardingPlan,
+  sandboxPlan,
+  seatPlan,
+  ssoPlan,
+  storagePlan,
+  supportPlan,
+  workflowPlan,
 } from './sales/index.js'
 import { Document, Party } from './shared/index.js'
-import { AboutAccount, Message, MessageOn, RaisedBy, Ticket } from './support/index.js'
+import {
+  AboutAccount,
+  mayReadTicket,
+  Mentions,
+  Message,
+  MessageOn,
+  RaisedBy,
+  Ticket,
+} from './support/index.js'
 
 export const StudioE2ESchema = defineSchema('crm.studio-demo.astrale.ai', {
   name: 'Test Domain',
-  dependencies: { payments: PaymentsSchema },
+  entrypoint: 'overview',
+  dependencies: { kernel: KernelSchema, payments: PaymentsSchema },
   classes: {
     Party,
     Document,
@@ -52,20 +95,58 @@ export const StudioE2ESchema = defineSchema('crm.studio-demo.astrale.ai', {
     SettledBy,
     SubscribedTo,
     ProcessedBy,
+    PaidOutBy,
     Ticket,
     Message,
     RaisedBy,
     AboutAccount,
     MessageOn,
+    Mentions,
+    Role,
   },
-  functions: { reconcileInvoice, escalateTicket, exportLedger },
+  functions: {
+    reconcileInvoice,
+    escalateTicket,
+    exportLedger,
+    syncPayments,
+    checkDisputes,
+    applyPayment,
+  },
   views: {
     overview: view({
       description: 'CRM overview.',
     }),
   },
-  policies: { mayManageInvoice },
-  core: { nodes: { platform: platformTeam }, edges: [] },
+  policies: {
+    hasRole,
+    mayManageInvoice,
+    mayReadOpportunity,
+    mayReadSubscription,
+    mayReadTicket,
+    maySettleWith,
+  },
+  core: {
+    nodes: {
+      platform: platformTeam,
+      support: supportTeam,
+      'ops-bot': opsBot,
+      house,
+      'crm-seat': seatPlan,
+      'api-access': apiPlan,
+      analytics: analyticsPlan,
+      workflows: workflowPlan,
+      storage: storagePlan,
+      'priority-support': supportPlan,
+      sso: ssoPlan,
+      'audit-log': auditPlan,
+      sandbox: sandboxPlan,
+      onboarding: onboardingPlan,
+      viewer: roles.viewer,
+      agent: roles.agent,
+      manager: roles.manager,
+    },
+    edges: [opsBotInPlatform, opsBotAtHouse],
+  },
 })
 
 export type StudioE2ESchema = typeof StudioE2ESchema

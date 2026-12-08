@@ -1,7 +1,8 @@
-import type { DocMeta } from '@shared/contracts/workspace'
+import type { DocMeta } from '@shared/contracts/project'
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
+  AlertTriangle,
   File as FileIcon,
   FileCode2,
   FileImage,
@@ -21,12 +22,12 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
-import { api, qk } from '@/lib/api'
-import { useWorkspace, useWorkspaceDocuments } from '@/lib/hooks'
+import { api, qk, refusalOf } from '@/lib/api'
+import { useProjectDomains, useProjectDocuments } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
 /** The shape every chip on the composer wears, whatever it carries. */
-export const CHIP = 'group flex h-6 max-w-[220px] items-center rounded-full border pl-2 text-[11px]'
+export const CHIP = 'group flex h-6 max-w-[220px] items-center rounded-full border pl-2 text-meta'
 
 export function fmtSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -74,7 +75,7 @@ export function AttachButton({
    *  letters as the global hotkeys, so typing after attaching would toggle Ask mode. */
   onPicked?: () => void
 }) {
-  const { data: domains = [] } = useWorkspace()
+  const { data: domains = [] } = useProjectDomains()
   const [open, setOpen] = useState(false)
   if (domains.length === 1)
     return <DomainAttachButton domainId={domains[0]!.id} onPicked={onPicked} />
@@ -93,9 +94,7 @@ export function AttachButton({
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-64 p-1.5">
-        <p className="px-2 pb-1 pt-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Attach to domain
-        </p>
+        <p className="px-2 pb-1 pt-0.5 section-label">Attach to domain</p>
         {domains.map((domain) => (
           <DomainAttachRow
             key={domain.id}
@@ -134,7 +133,7 @@ function DomainAttachRow({
         onClick={pick}
         disabled={upload.isPending}
         aria-label={`Attach a document to ${origin}`}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-50"
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-label transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-50"
       >
         <span className="min-w-0 flex-1 truncate">{origin}</span>
         {upload.isPending && (
@@ -169,20 +168,34 @@ function DomainAttachButton({ domainId, onPicked }: { domainId: string; onPicked
  * next turn carries just the same.
  */
 export function DocumentChips() {
-  const { data: groups } = useWorkspaceDocuments()
+  const { data: groups } = useProjectDocuments()
   const [editing, setEditing] = useState<{ domainId: string; doc: DocMeta } | null>(null)
 
   return (
     <>
-      {groups.map((group) => (
-        <DomainDocumentChips
-          key={group.domain.id}
-          domainId={group.domain.id}
-          domainLabel={group.domain.origin}
-          docs={group.documents ?? []}
-          onEdit={(doc) => setEditing({ domainId: group.domain.id, doc })}
-        />
-      ))}
+      {groups.map((group) =>
+        group.unreadable ? (
+          // an index not read whole: said where its documents would be, never shown empty
+          <span
+            key={group.domain.id}
+            role="alert"
+            data-state-unreadable={group.unreadable.path}
+            title={group.unreadable.sentence}
+            className={cn(CHIP, 'gap-1.5 border-warning/40 bg-warning/10 pr-2 text-warning')}
+          >
+            <AlertTriangle className="h-3 w-3 shrink-0" />
+            <span className="truncate">{group.domain.origin} · documents can’t be read</span>
+          </span>
+        ) : (
+          <DomainDocumentChips
+            key={group.domain.id}
+            domainId={group.domain.id}
+            domainLabel={group.domain.origin}
+            docs={group.documents ?? []}
+            onEdit={(doc) => setEditing({ domainId: group.domain.id, doc })}
+          />
+        ),
+      )}
       {editing && (
         <EditDialog
           domainId={editing.domainId}
@@ -234,15 +247,14 @@ function DomainDocumentChips({
                 {face}
               </button>
             ) : (
-              <a
-                href={api.docUrl(domainId, doc.id)}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => api.openDoc(domainId, doc.id, doc.name)}
                 title={`${doc.name} in ${domainLabel} — ${fmtSize(doc.size)}`}
                 className="flex min-w-0 items-center gap-1.5 pr-1"
               >
                 {face}
-              </a>
+              </button>
             )}
             <button
               type="button"
@@ -268,7 +280,7 @@ function useDocumentMutations(domainId: string) {
   const upload = useMutation({
     mutationFn: (files: File[]) => api.uploadDocuments(domainId, files),
     onSuccess: invalidate,
-    onError: (error) => toast.error(String(error)),
+    onError: (error) => toast.error(refusalOf(error)),
   })
   // Removing a document is predictable, so drop it from the list immediately and
   // put it back (with a toast) if the server disagrees.
@@ -285,7 +297,7 @@ function useDocumentMutations(domainId: string) {
     },
     onError: (error, _docId, context) => {
       if (context?.previous) qc.setQueryData(queryKey, context.previous)
-      toast.error(`Could not remove the document — ${String((error as Error)?.message ?? error)}`)
+      toast.error(`Could not remove the document — ${refusalOf(error)}`)
     },
     onSettled: invalidate,
   })
@@ -331,7 +343,7 @@ function EditDialog({
       qc.invalidateQueries({ queryKey: qk.documents(domainId) })
       onClose()
     } catch (error) {
-      toast.error(String(error))
+      toast.error(refusalOf(error))
     } finally {
       setBusy(false)
     }
@@ -341,7 +353,7 @@ function EditDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="truncate text-sm">{doc.name}</DialogTitle>
+          <DialogTitle className="truncate text-name">{doc.name}</DialogTitle>
         </DialogHeader>
         <Textarea
           // biome-ignore lint/a11y/noAutofocus: jump straight to editing
@@ -358,7 +370,7 @@ function EditDialog({
           placeholder={
             loadFailed ? 'Could not load this document. Close and try again.' : 'Loading…'
           }
-          className="min-h-[50vh] resize-none font-mono text-[12px] leading-relaxed"
+          className="min-h-[50vh] resize-none font-mono text-label leading-relaxed"
         />
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onClose}>

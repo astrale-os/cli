@@ -1,1 +1,3 @@
 .domain-studio/
+# the fixture's secrets file is part of the fixture: it holds no real secret
+!.env.development

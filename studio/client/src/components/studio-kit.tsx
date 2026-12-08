@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import * as React from 'react'
 
 import { cn } from '@/lib/utils'
@@ -9,146 +10,43 @@ import { cn } from '@/lib/utils'
  * a raw colour, so a token change repaints the whole studio.
  */
 
-// ── SectionShell: one consistent frame per section ──
-export function SectionShell({
-  title,
-  subtitle,
-  icon,
-  children,
-}: {
-  title: string
-  subtitle?: string
-  icon?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl px-8 pt-7 pb-16">
-        <header className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-2">
-          {icon && <div className="text-muted-foreground [&_svg]:h-4 [&_svg]:w-4">{icon}</div>}
-          <div className="min-w-0 flex-1 basis-56">
-            <h1 className="text-[15px] font-semibold tracking-tight">{title}</h1>
-            {subtitle && <p className="mt-0.5 text-[13px] text-muted-foreground">{subtitle}</p>}
-          </div>
-        </header>
-        {children}
-      </div>
-    </div>
-  )
-}
-
-// ── Group: a labelled block within a section ──
-export function Group({
-  label,
-  hint,
-  children,
-}: {
-  label?: string
-  hint?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <section className="mb-7">
-      {label && (
-        <div className="mb-2 flex items-baseline justify-between px-0.5">
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            {label}
-          </h2>
-          {hint != null && <span className="text-xs text-muted-foreground">{hint}</span>}
-        </div>
-      )}
-      {children}
-    </section>
-  )
-}
-
 // ── Surface: the one card ──
 export function Surface({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('rounded-lg border bg-card', className)} {...props} />
 }
 
-/** Domain-authored prose, visually distinct from structural labels and values. */
+/**
+ * Domain-authored prose, set apart from structural labels and values by its colour and place,
+ * in the upright face: italics for body copy read as a placeholder.
+ */
 export function DescriptionText({ className, ...props }: React.ComponentPropsWithRef<'p'>) {
-  return <p data-description="" className={cn('italic', className)} {...props} />
+  return <p data-description="" className={className} {...props} />
 }
 
 // ── IconTile: a rounded square holding an icon, tinted by schema role ──
-const TONES: Record<string, string> = {
+const TONES = {
   primary: 'bg-primary/10 text-primary',
+  success: 'bg-success/12 text-success',
   node: 'bg-schema-node/10 text-schema-node',
   edge: 'bg-schema-edge/12 text-schema-edge',
-  view: 'bg-schema-view/10 text-schema-view',
-  core: 'bg-schema-core/10 text-schema-core',
-  fn: 'bg-schema-function/10 text-schema-function',
-  muted: 'bg-muted text-muted-foreground',
-}
-const TILE_SIZES = {
-  sm: 'h-6 w-6 [&_svg]:h-3.5 [&_svg]:w-3.5',
-  md: 'h-8 w-8 [&_svg]:h-4 [&_svg]:w-4',
-  lg: 'h-9 w-9 [&_svg]:h-[18px] [&_svg]:w-[18px]',
 }
 export function IconTile({
   children,
-  tone = 'muted',
-  size = 'md',
-  className,
+  tone,
 }: {
   children: React.ReactNode
-  tone?: keyof typeof TONES | string
-  size?: keyof typeof TILE_SIZES
-  className?: string
+  tone: keyof typeof TONES
 }) {
   return (
     <div
       className={cn(
         'inline-flex shrink-0 items-center justify-center rounded-md',
-        TONES[tone] ?? tone,
-        TILE_SIZES[size],
-        className,
+        TONES[tone],
+        'h-6 w-6 [&_svg]:h-3.5 [&_svg]:w-3.5',
       )}
     >
       {children}
     </div>
-  )
-}
-
-// ── Row: the one list item — leading icon + title/subtitle + trailing ──
-export function Row({
-  leading,
-  title,
-  subtitle,
-  trailing,
-  onClick,
-  className,
-}: {
-  leading?: React.ReactNode
-  title?: React.ReactNode
-  subtitle?: React.ReactNode
-  trailing?: React.ReactNode
-  onClick?: () => void
-  className?: string
-}) {
-  const Comp = onClick ? 'button' : 'div'
-  return (
-    <Comp
-      onClick={onClick}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors',
-        onClick && 'cursor-pointer hover:bg-accent',
-        className,
-      )}
-    >
-      {leading}
-      {(title || subtitle) && (
-        <div className="min-w-0 flex-1">
-          {title && <div className="truncate text-[13px] font-medium">{title}</div>}
-          {subtitle && (
-            <div className="truncate text-xs leading-snug text-muted-foreground">{subtitle}</div>
-          )}
-        </div>
-      )}
-      {trailing && <div className="flex shrink-0 items-center gap-1.5">{trailing}</div>}
-    </Comp>
   )
 }
 
@@ -173,7 +71,7 @@ export function Chip({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium',
+        'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-meta font-medium',
         CHIP[tone],
         className,
       )}
@@ -187,11 +85,11 @@ export function Chip({
 // ── MetaGrid: key/value technical detail ──
 export function MetaGrid({ items }: { items: { label: string; value: React.ReactNode }[] }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-label">
       {items.map((it, i) => (
         <React.Fragment key={i}>
           <dt className="whitespace-nowrap text-muted-foreground">{it.label}</dt>
-          <dd className="break-all font-mono text-foreground/80">{it.value}</dd>
+          <dd className="[overflow-wrap:anywhere] font-mono text-foreground/80">{it.value}</dd>
         </React.Fragment>
       ))}
     </dl>
@@ -211,8 +109,45 @@ export function EmptyState({
   return (
     <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
       {icon && <div className="mb-2.5 text-muted-foreground [&_svg]:h-6 [&_svg]:w-6">{icon}</div>}
-      <p className="text-[13px] font-medium text-muted-foreground">{title}</p>
-      {hint && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{hint}</p>}
+      <p className="text-body font-medium text-muted-foreground">{title}</p>
+      {hint && <p className="mt-1 max-w-xs text-label text-muted-foreground">{hint}</p>}
     </div>
+  )
+}
+
+// ── MenuChoice: one choice of a menu that holds one, its check at the end ──
+export function MenuChoice({
+  current,
+  onPick,
+  icon,
+  label,
+  trailing,
+  title,
+  ...data
+}: {
+  current: boolean
+  onPick: () => void
+  icon: React.ReactNode
+  label: string
+  trailing?: React.ReactNode
+  title?: string
+} & Record<`data-${string}`, string>) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={current}
+      title={title}
+      onClick={onPick}
+      {...data}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-body transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+    >
+      {icon}
+      <span className="min-w-0 truncate font-medium">{label}</span>
+      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-label text-muted-foreground">
+        {trailing}
+        <Check className={cn('h-3.5 w-3.5 text-success', !current && 'invisible')} aria-hidden />
+      </span>
+    </button>
   )
 }

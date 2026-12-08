@@ -11,7 +11,7 @@
  */
 import type { HarnessGatewayConfig } from '../../../../shared/contracts/agent'
 
-import { captureCommand, type CapturedCommand, type CaptureOptions } from '../process'
+import { captureProcess, type ChildRunner } from '../../../process'
 
 const MINT_TTL_SECONDS = 4 * 60
 const MINT_TTL_MS = MINT_TTL_SECONDS * 1000
@@ -22,16 +22,8 @@ interface CachedToken {
   expiresAtMs: number
 }
 
-type CaptureHarnessCommand = (
-  bin: string,
-  args: string[],
-  cwd: string,
-  options?: CaptureOptions,
-) => Promise<CapturedCommand>
-
 interface HarnessTokenBrokerOptions {
-  capture?: CaptureHarnessCommand
-  now?: () => number
+  run?: ChildRunner
 }
 
 export class HarnessTokenError extends Error {
@@ -69,12 +61,10 @@ function audienceMatches(actual: string | string[] | undefined, expected: string
 export class HarnessTokenBroker {
   private readonly mintCache = new Map<string, CachedToken>()
   private readonly inFlightMints = new Map<string, Promise<string>>()
-  private readonly capture: CaptureHarnessCommand
-  private readonly now: () => number
+  private readonly run: ChildRunner
 
   constructor(options: HarnessTokenBrokerOptions = {}) {
-    this.capture = options.capture ?? captureCommand
-    this.now = options.now ?? Date.now
+    this.run = options.run ?? captureProcess
   }
 
   /** Acquire the configured gateway bearer for one child-process invocation. */
@@ -93,7 +83,7 @@ export class HarnessTokenBroker {
   private mintToken(audience: string, instance?: string): Promise<string> {
     const key = `${audience}\u0000${instance ?? ''}`
     const cached = this.mintCache.get(key)
-    if (cached && cached.expiresAtMs - this.now() > REFRESH_SKEW_MS)
+    if (cached && cached.expiresAtMs - Date.now() > REFRESH_SKEW_MS)
       return Promise.resolve(cached.token)
 
     const pending = this.inFlightMints.get(key)
@@ -110,13 +100,14 @@ export class HarnessTokenBroker {
   private async mintAndCache(key: string, audience: string, instance?: string): Promise<string> {
     const args = ['token', '--audience', audience, '--ttl', String(MINT_TTL_SECONDS), '--raw']
     if (instance) args.push('-i', instance)
-    const result = await this.capture('astrale', args, process.cwd(), { timeoutMs: 12_000 })
-    const token = result.code === 0 ? result.stdout.trim() : ''
+    const result = await this.run(['astrale', ...args], { cwd: process.cwd(), timeoutMs: 12_000 })
+    const minted = result.exitCode === 0 && !result.timedOut && !result.spawnError
+    const token = minted ? result.stdout.trim() : ''
     const claims = token && token.split('.').length === 3 ? jwtClaims(token) : null
     if (
       !claims ||
       !audienceMatches(claims.audience, audience) ||
-      (claims.expiresAtMs !== undefined && claims.expiresAtMs <= this.now())
+      (claims.expiresAtMs !== undefined && claims.expiresAtMs <= Date.now())
     )
       throw new HarnessTokenError(
         'could not mint a delegation token — is the instance reachable and are you signed in? (try `astrale auth login` / `astrale instance use <instance>`)',
@@ -124,7 +115,7 @@ export class HarnessTokenBroker {
       )
     this.mintCache.set(key, {
       token,
-      expiresAtMs: claims.expiresAtMs ?? this.now() + MINT_TTL_MS,
+      expiresAtMs: claims.expiresAtMs ?? Date.now() + MINT_TTL_MS,
     })
     return token
   }

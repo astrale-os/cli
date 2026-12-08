@@ -1,6 +1,7 @@
-import type { InstanceDomains, InstancesState } from '@shared/contracts/workspace'
+import type { InstanceDomains, InstancesState } from '@shared/contracts/project'
 
-import { expect, test } from './test'
+import { INSTANCE, liveOnFixture } from './live-fixture'
+import { expect, FIXTURE_ID, openSchema, sceneBox, sceneCanvas, test } from './test'
 
 const instances: InstancesState = {
   active: 'mine',
@@ -59,4 +60,54 @@ test('the rail shows the version each Domain runs on the active instance, and it
   await expect(card.getByText('crm-1-4-0.services.eu.astrale.ai')).toBeVisible()
   await expect(card.getByTitle('1.5.0 is available')).toBeVisible()
   await expect(card.getByText('crm.studio-demo.astrale.ai')).toHaveCount(0)
+})
+
+test("in Live, only a version the instance names shows: never its package's, nor one read off a preview", async ({
+  page,
+  request,
+}) => {
+  await liveOnFixture(page, request, 'graph')
+  // the active instance runs a release of CRM; the one Live reads, a preview built on a tag
+  await page.route('**/api/instances', (route) =>
+    route.fulfill({
+      json: {
+        ...instances,
+        instances: [
+          ...instances.instances,
+          {
+            name: INSTANCE,
+            url: 'https://fixture.example.test',
+            active: false,
+            kind: 'bookmark',
+            owned: true,
+          },
+        ],
+      } satisfies InstancesState,
+    }),
+  )
+  const preview: InstanceDomains = {
+    ok: true,
+    domains: [{ origin: 'crm.studio-demo.astrale.ai', name: '0.0.0 · a1b2c3d · staging' }],
+  }
+  await page.route('**/api/instances/domains?*', (route) =>
+    route.fulfill({
+      json:
+        new URL(route.request().url()).searchParams.get('name') === 'mine' ? installed : preview,
+    }),
+  )
+
+  await openSchema(page)
+  // the bar names what the instance Live reads runs, and no version names a preview
+  await expect(page.getByTitle('draft installed on fixture')).toBeVisible()
+  await expect(page.getByTitle(/installed on mine/)).toHaveCount(0)
+  // the Domain's area names it, and no version: its package declares 0.0.0
+  const area = sceneCanvas(page).locator('[data-area-id="area.crm.studio-demo.astrale.ai"]')
+  await expect(area).toBeVisible()
+  await expect(area.locator('.scene-area-version')).toHaveCount(0)
+
+  // its card on the Overview says it is installed, with no version
+  await page.getByTestId('level-project').click()
+  const card = sceneBox(page, `domain:${FIXTURE_ID}`)
+  await expect(card.locator('[data-badge="installed"]')).toBeVisible({ timeout: 60_000 })
+  await expect(card.locator('.scene-box-sublabel')).toHaveCount(0)
 })

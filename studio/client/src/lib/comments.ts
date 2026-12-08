@@ -1,6 +1,6 @@
-import type { Comment } from '@shared/contracts/workspace'
+import type { Comment } from '@shared/contracts/project'
 
-import { anchorKey } from './targets'
+import { anchorKey, CONSTANTS_MODULE } from './targets'
 
 /** Comment indicators represent work that is still active, not resolved history. */
 export function openCommentThreads(comments: readonly Comment[] | undefined): Comment[] {
@@ -21,6 +21,11 @@ export function threadsAwaitingAgent(comments: readonly Comment[] | undefined): 
 export function anchorLabel(ref: string): string {
   if (ref === 'section.schema') return 'Schema canvas'
   if (ref.startsWith('view.')) return `View · ${ref.slice('view.'.length)}`
+  if (ref === CONSTANTS_MODULE) return 'Constants'
+  if (ref.startsWith(`${CONSTANTS_MODULE}/class.`)) {
+    const target = ref.slice(`${CONSTANTS_MODULE}/class.`.length)
+    return `Constants · ${target.slice(target.lastIndexOf(':') + 1)}`
+  }
   if (ref.startsWith('module.')) return `Module · ${ref.slice('module.'.length)}`
   if (ref.startsWith('class.')) return `Class · ${ref.slice('class.'.length)}`
   if (ref.startsWith('edge.')) return `Edge · ${ref.slice('edge.'.length)}`
@@ -50,11 +55,6 @@ export function readCommentDraft(key: string): string {
 export function writeCommentDraft(key: string, value: string): void {
   if (value) drafts.set(key, value)
   else drafts.delete(key)
-}
-
-export function hasAnyUnsentDraft(): boolean {
-  for (const value of drafts.values()) if (value.trim()) return true
-  return false
 }
 
 /** Is there unsent text in this domain-qualified composer or one of its replies? */

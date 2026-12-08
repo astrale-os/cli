@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import { scanWorkspace } from '../workspace/scan'
 import {
   analyzeProjectConfig,
-  depsInstalled,
+  declaredOrigin,
   getDomain,
   isDomainDir,
   registerDomain,
@@ -131,11 +131,110 @@ export default project({
   expect(analyzeProjectConfig(root)).toEqual({
     domainFile: join(root, 'domain/domain.ts'),
     datasets: ['./tests/demo.ts', './tests/big.ts'],
+    environments: { declared: false, environments: [], complete: true },
+    sets: {},
+    runtime: './runtime.ts',
   })
   expect(register(root)).toMatchObject({
     domainFile: join(root, 'domain/domain.ts'),
     schemaIndex: join(root, 'domain/schema/index.ts'),
   })
+})
+
+test('reads the names of the declared Environments, never executing them', () => {
+  const root = domainDir({
+    'astrale.config.ts': `import * as adapters from '@astrale-os/adapter-astrale'
+import { cloudflare as worker } from '@astrale-os/adapter-cloudflare'
+import { defineProject } from '@astrale-os/sdk/project'
+import domain from './domain.js'
+const platform = { name: 'astrale-platform' } as const
+const production = { deployment: worker({ namespace: platform }) }
+export default defineProject({
+  domain,
+  environments: {
+    development: { deployment: adapters.services({ name: 'issues' }) },
+    production,
+    'pre-release': { deployment: makeDeployment() },
+    [computed]: { deployment: worker({}) },
+  },
+})
+`,
+  })
+  expect(analyzeProjectConfig(root).environments).toEqual({
+    declared: true,
+    environments: [{ name: 'development' }, { name: 'production' }, { name: 'pre-release' }],
+    complete: false,
+  })
+  const spread = domainDir({
+    'astrale.config.ts': PROJECT.replace(
+      'defineProject({ domain })',
+      'defineProject({ domain, environments: { ...shared } })',
+    ),
+  })
+  expect(analyzeProjectConfig(spread).environments).toEqual({
+    declared: true,
+    environments: [],
+    complete: false,
+  })
+})
+
+test('reads what each Environment sets, by name only, as its adapter parameters write them', () => {
+  const root = domainDir({
+    'astrale.config.ts': `import { cloudflare } from '@astrale-os/adapter-cloudflare'
+import { defineProject } from '@astrale-os/sdk/project'
+import domain from './domain.js'
+const shared = { namespace: { name: 'astrale-platform' }, vars: { REGION: 'eu' } } as const
+const vars = { REGION: 'us', 'SUPPORT_EMAIL': 'help@example.com' }
+export default defineProject({
+  domain,
+  environments: {
+    development: { deployment: cloudflare() },
+    staging: { deployment: cloudflare({ ...shared, secrets: '.env.staging' }) },
+    production: {
+      deployment: cloudflare({
+        secrets: \`.env.production\`,
+        vars,
+        wrangler: { services: [{ binding: 'ROUTER', service: 'r' }] },
+      }),
+    },
+    preview: { deployment: cloudflare({ secrets: pick(), vars }) },
+    demo: { deployment: cloudflare({ vars: load() }) },
+  },
+})
+`,
+  })
+  expect(analyzeProjectConfig(root).sets).toEqual({
+    development: { vars: [], bindings: [] },
+    staging: { secretsFile: '.env.staging', vars: ['REGION'], bindings: [] },
+    production: {
+      secretsFile: '.env.production',
+      vars: ['REGION', 'SUPPORT_EMAIL'],
+      bindings: ['ROUTER'],
+    },
+    // a secrets file or vars Studio cannot read leave what the Environment sets unknown
+    preview: null,
+    demo: null,
+  })
+})
+
+test('reads the runtime module the Project names, the conventional one by default', () => {
+  const runtimeOf = (entrypoints: string) =>
+    analyzeProjectConfig(
+      domainDir({
+        'astrale.config.ts': PROJECT.replace(
+          'defineProject({ domain })',
+          `defineProject({ domain${entrypoints} })`,
+        ).replace('export default', "const runtime = './src/runtime.ts'\nexport default"),
+      }),
+    ).runtime
+  expect(runtimeOf('')).toBe('./runtime.ts')
+  expect(runtimeOf(', entrypoints: { client: "./client.ts" }')).toBe('./runtime.ts')
+  expect(runtimeOf(", entrypoints: { runtime: './app/runtime.ts' }")).toBe('./app/runtime.ts')
+  expect(runtimeOf(', entrypoints: { runtime }')).toBe('./src/runtime.ts')
+  // a value the reading cannot tell names no runtime module
+  expect(runtimeOf(', entrypoints: { runtime: pick() }')).toBeNull()
+  expect(runtimeOf(', entrypoints: { ...shared }')).toBeNull()
+  expect(runtimeOf(', entrypoints')).toBeNull()
 })
 
 test.each([
@@ -221,10 +320,57 @@ test('an edit is seen on the very next analysis, even at the same size and mtime
   expect(resolveDomainEntry(root)).toBeNull()
 })
 
-test('dependencies count as installed only with the semantic SDK', () => {
-  const root = domainDir()
-  mkdirSync(join(root, 'node_modules/@astrale-os/kernel-core'), { recursive: true })
-  expect(depsInstalled(root)).toBe(false)
-  mkdirSync(join(root, 'node_modules/@astrale-os/sdk'), { recursive: true })
-  expect(depsInstalled(root)).toBe(true)
+test('reads the origin the Schema declares, through a local const and one re-export, else none', () => {
+  const originOf = (files: Record<string, string>) => {
+    const root = domainDir(files)
+    return declaredOrigin({ root, schemaIndex: join(root, 'schema/index.ts') })
+  }
+  const SCHEMA = `import { defineSchema } from '@astrale-os/sdk/schema'
+const origin = 'notes.astrale.ai'
+export const schema = defineSchema(origin, {})
+`
+  expect(originOf({ 'schema/index.ts': SCHEMA })).toBe('notes.astrale.ai')
+  expect(
+    originOf({
+      'schema/index.ts':
+        "export { schema } from './schema.js'\nexport { limits } from './limits.js'\n",
+      'schema/schema.ts': SCHEMA,
+      'schema/limits.ts': 'export const limits = {}\n',
+    }),
+  ).toBe('notes.astrale.ai')
+  // a const the Domain's own module exports, as a Schema built from several modules names it
+  const IMPORTED = `import { defineSchema } from '@astrale-os/sdk/schema'
+import { ORIGIN as origin } from './origin.js'
+export const schema = defineSchema(origin, {})
+`
+  expect(
+    originOf({
+      'schema/index.ts': "export { schema, ORIGIN } from './schema.js'\n",
+      'schema/schema.ts': IMPORTED,
+      'schema/origin.ts': "export const ORIGIN = 'notes.astrale.ai' as const\n",
+    }),
+  ).toBe('notes.astrale.ai')
+  // a const left unexported, or a package's: no answer
+  expect(
+    originOf({
+      'schema/index.ts': IMPORTED,
+      'schema/origin.ts': "const ORIGIN = 'notes.astrale.ai'\n",
+    }),
+  ).toBeNull()
+  expect(
+    originOf({ 'schema/index.ts': IMPORTED.replace("'./origin.js'", "'@acme/origins'") }),
+  ).toBeNull()
+  // computed, or ambiguous: no answer rather than a wrong one
+  expect(
+    originOf({
+      'schema/index.ts': SCHEMA.replace("'notes.astrale.ai'", 'process.env.ORIGIN!'),
+    }),
+  ).toBeNull()
+  expect(
+    originOf({
+      'schema/index.ts': "export * from './a.js'\nexport * from './b.js'\n",
+      'schema/a.ts': SCHEMA,
+      'schema/b.ts': SCHEMA.replace('notes', 'issues'),
+    }),
+  ).toBeNull()
 })

@@ -248,7 +248,7 @@ Command groups:
   Management    admin, instance, domain, identity, auth, idp, update
   Application   ui                initialize, inspect, and install Astrale UI source
   Agent         browser, skills   drive the GUI; configure global agent skills
-  Studio        studio            launch the local Domain Studio GUI for a workspace
+  Studio        studio            launch the local Domain Studio GUI for a Project
 
 Path syntax:
   /:origin                       Domain root
