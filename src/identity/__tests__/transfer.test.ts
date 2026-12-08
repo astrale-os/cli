@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { CompactEncrypt, decodeProtectedHeader } from 'jose'
 import { access, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -144,6 +145,13 @@ describe('identity transfer', () => {
     expect(isEncryptedIdentityExport(encrypted)).toBe(true)
     expect(await decodeIdentityExport(encrypted, 'correct-horse-battery')).toEqual(current)
     await expect(decodeIdentityExport(encrypted, 'wrong')).rejects.toThrow(/Could not decrypt/)
+    expect(decodeProtectedHeader(encrypted)).toMatchObject({ alg: 'PBES2-HS512+A256KW' })
+
+    // Exports encrypted before PBES2-HS512+A256KW stay readable.
+    const legacy = await new CompactEncrypt(new TextEncoder().encode(JSON.stringify(current)))
+      .setProtectedHeader({ alg: 'PBES2-HS256+A128KW', enc: 'A256GCM' })
+      .encrypt(new TextEncoder().encode('correct-horse-battery'))
+    expect(await decodeIdentityExport(legacy, 'correct-horse-battery')).toEqual(current)
   })
 
   /** @evidence TEST-CLI-IDENTITY-IMPORT-ORDERED */

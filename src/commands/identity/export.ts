@@ -7,7 +7,7 @@ import { readPassphrase } from '../../lib/terminal/prompt'
 
 /**
  * Export the per-identity keypair and its Kernel registrations as a plaintext V2 envelope by
- * default. With `--encrypt`, wrap it in a JOSE JWE (PBES2-HS256+A128KW / A256GCM) using a
+ * default. With `--encrypt`, wrap it in a JOSE JWE (PBES2-HS512+A256KW / A256GCM) using a
  * passphrase prompted from the TTY.
  */
 export default {
