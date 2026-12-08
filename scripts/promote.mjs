@@ -17,6 +17,14 @@ const repository = 'astrale-os/cli'
 const api = `repos/${repository}`
 const runGh = (args, input) => spawnSync('gh', args, { encoding: 'utf8', input })
 
+/**
+ * CLI Release's job that fails while `latest` lags. Its failure fails the run, not the release:
+ * the release stays qualified, and promoting it is what clears the lag.
+ */
+export const LATEST_LAG_JOB = 'latest-lag'
+// A reusable workflow's job is named `<caller job> / <job>`.
+const isLatestLag = ({ name }) => name === LATEST_LAG_JOB || name?.endsWith(` / ${LATEST_LAG_JOB}`)
+
 export async function promote(release, { apply = false, gh = runGh } = {}) {
   if (
     !/^cli\/v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|rc)\.(?:0|[1-9]\d*))?$/u.test(
@@ -41,18 +49,21 @@ export async function promote(release, { apply = false, gh = runGh } = {}) {
   const qualification = runs.workflow_runs.find((entry) => {
     if (
       entry.head_sha !== commit ||
-      entry.conclusion !== 'success' ||
+      !['success', 'failure'].includes(entry.conclusion) ||
       !['.github/workflows/release.yml', '.github/workflows/cli-release.yml'].includes(entry.path)
     )
       return false
     const jobs = json(`${api}/actions/runs/${entry.id}/jobs?per_page=100`).jobs
-    return jobs.some(
-      (job) =>
-        job.conclusion === 'success' &&
-        job.steps.some(
-          (step) =>
-            step.name === 'Qualify the published version binary' && step.conclusion === 'success',
-        ),
+    return (
+      jobs.every((job) => ['success', 'skipped'].includes(job.conclusion) || isLatestLag(job)) &&
+      jobs.some(
+        (job) =>
+          job.conclusion === 'success' &&
+          job.steps.some(
+            (step) =>
+              step.name === 'Qualify the published version binary' && step.conclusion === 'success',
+          ),
+      )
     )
   })
   if (!qualification) throw new Error(`No successful CLI Release qualification for ${commit}`)

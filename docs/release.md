@@ -37,6 +37,10 @@ stable ingress lifecycle. Neither requires a CLI-bundled tunnel executable.
    change. It qualifies the published binary, then advances the requested
    channel pointer. Its environment restricts allowed branches; it currently
    requires no manual reviewer approval.
+6. The read-only `latest-lag` job compares `latest` with the release. While
+   `latest` is behind it, the job posts both versions and the exact promotion
+   commands, and fails the run once the oldest release `latest` lacks has waited
+   72 hours ([Lag check](#lag-check)).
 
 ## Immutable releases
 
@@ -81,6 +85,7 @@ canary; it has no push or tag trigger.
 gh run list --repo astrale-os/cli --workflow "Release Please" --limit 5
 gh release view --repo astrale-os/cli "cli/v<version>"
 curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/release-channels/beta/manifest.json
+curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/release-channels/latest/manifest.json
 curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
 astrale --version
 astrale update --check --json
@@ -195,6 +200,26 @@ hashes, checksums, and the manifest, and refuses a release that is not immutable
 `latest` pointer (that manifest with `channel: latest` and the release commit) and verifies it. It
 writes no release, asset or tag, and never executes tooling from the selected old release.
 
+### Lag check
+
+Promotion is the only thing that moves `latest`, so a forgotten promotion leaves every default
+installation behind. After each release, the `latest-lag` job of **CLI Release** compares `latest`
+with the release it qualified:
+
+- `latest` is current, or ahead of a recovered older release: the job passes.
+- `latest` is behind: a notice names both versions, the number of releases between them, and the
+  exact preview and apply commands for the new release.
+- The oldest published release `latest` lacks has waited 72 hours, or `latest` names no release: the
+  same message is an error and the job fails the run.
+
+72 hours lets a release published before a weekend wait for its review without failing, while a
+stalled channel fails on the next release. The wait runs from the oldest missing release, so a burst
+of releases in one day does not trip it early. A deliberate hold fails every release after it until
+`latest` is promoted. That failure is intended.
+
+The failed job fails the run, not the release: promotion accepts a release whose run failed only in
+`latest-lag`. After promoting, rerun that job alone to clear the run.
+
 ### First activation
 
 There is no public `latest` CLI channel until the first authorized promotion. **Seed it before
@@ -216,8 +241,9 @@ No implicit fallback to beta is used when latest is absent or unavailable.
 
 Rerunning the same promotion writes nothing. To roll back, select a previous qualified, immutable
 `cli/v...` release with the same command; `astrale update --channel latest` permits moving to it
-even if older than the installed version. SDK and CLI releases are promoted separately: verify the
-intended pair against the deployed Kernel.
+even if older than the installed version. After a rollback, the [lag check](#lag-check) counts
+from the oldest release `latest` lacks, so the next release can fail it at once. SDK and CLI
+releases are promoted separately: verify the intended pair against the deployed Kernel.
 
 A pointer is one file, so a promotion replaces it atomically. Local `--apply` is for authorized
 bootstrap/recovery using an existing `gh` login; do not run it concurrently with workflow publication.

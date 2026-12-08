@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { parse } from 'yaml'
 
+import { LATEST_LAG_JOB } from './promote.mjs'
+
 const read = (path) => readFileSync(path, 'utf8')
 const workflow = (path) => parse(read(path))
 
@@ -103,6 +105,29 @@ describe('release workflow contract', () => {
       read('scripts/promote.mjs'),
       /'release',\s*previous|'edit'|git\/refs\/tags/u,
     )
+  })
+
+  it('fails the run while latest lags, in a read-only job whose failure promotion ignores', () => {
+    const lag = binary.jobs[LATEST_LAG_JOB]
+    assert.equal(lag.needs, 'publish')
+    assert.equal(lag.if, "needs.publish.outputs.immutable_tag != ''")
+    assert.equal(lag.environment, undefined)
+    assert.deepEqual(lag.permissions, { contents: 'read' })
+    assert.deepEqual(binary.jobs.publish.outputs, {
+      version: '${{ steps.meta.outputs.version }}',
+      immutable_tag: '${{ steps.meta.outputs.immutable_tag }}',
+    })
+    const checkout = lag.steps.find((step) => step.uses?.startsWith('actions/checkout@'))
+    assert.equal(checkout.with.path, '.release-tooling')
+    const check = lag.steps.at(-1)
+    assert.equal(check.env.VERSION, '${{ needs.publish.outputs.version }}')
+    assert.equal(check.run, 'node .release-tooling/scripts/latest-lag.mjs "$VERSION"')
+    // Only promotion moves latest.
+    const channel = binary.jobs.publish.steps.find(
+      (step) => step.name === 'Publish channel pointer',
+    )
+    assert.equal(channel.env.CHANNEL, '${{ steps.meta.outputs.channel }}')
+    assert.doesNotMatch(read('.github/workflows/cli-release.yml'), /\blatest\/manifest\.json/u)
   })
 
   it('delegates immutable and channel asset publication to the qualified helper', () => {
