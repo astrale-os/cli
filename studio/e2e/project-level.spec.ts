@@ -295,7 +295,8 @@ test("a Domain reads as what changed since it was published, and the bar's refre
   await expect.poll(() => counts().every((count) => count >= 1)).toBe(true)
   const before = counts()
   await page.getByRole('button', { name: 'Refresh domains' }).click()
-  await expect(page.getByText('Domains refreshed')).toBeVisible()
+  // it answers once every Domain is read again, its code and its View's frontend too
+  await expect(page.getByText('Domains refreshed')).toBeVisible({ timeout: 15_000 })
   await expect
     .poll(() => counts().every((count, index) => count > before[index]!), { timeout: 30_000 })
     .toBe(true)

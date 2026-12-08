@@ -20,7 +20,13 @@
  * - A function links once to each Integration it calls, naming the operations it calls; the
  *   link warns when another attempt may repeat one of them.
  * - A target most functions reach is a hub: its links are ambient, and its card says so.
- * - A call between functions is a mark on the caller, drawn while lit.
+ * - A call between functions is a mark on the caller, drawn while lit; a call into another
+ *   Domain is drawn at rest, to that Domain's box in the Integrations band.
+ * - What an Integration's Providers call is drawn from its card as a function's calls are; one
+ *   whose Providers call another Domain is drawn whatever reaches it. Where the reading cannot
+ *   tell all they call, the card says `calls: can't tell`, why on hover.
+ * - Each View whose code calls a function is a row of the Views box, in the Integrations band,
+ *   never among the functions: its calls are drawn as a function's are.
  * - What starts a function with no caller — a schedule — is a row of the Triggers box, in the
  *   Integrations band, said in a few words and linked to the function it starts; the function
  *   wears a solid clock after its name. Its cron text and zone are read on hover.
@@ -54,9 +60,11 @@ import type {
 
 import { callableOutputSchema, nodePathsIn } from '@shared/contracts/schema'
 import { noBehaviorOf } from '@shared/contracts/source'
+import { domainIconOf } from '@shared/schema/domain-icon'
 import { classRefKey, type IrClassRef } from '@shared/schema/identity'
 
 import { FUNCTION_KIND_WORDS, type FunctionKind, functionKindOf } from '@/lib/callable'
+import { viewAnchor } from '@/lib/views'
 
 import type {
   LensOption,
@@ -102,6 +110,7 @@ import {
 } from '../schema/triggers'
 import { NO_BEHAVIOR_DATA_HINT, PROVIDER_CALLS_UNREAD } from '../states'
 import { consequencesOf } from './deletion'
+import { nameWords } from './pages'
 import { classIcon, classTarget, endpointRefs, lineage, originShort } from './structure'
 
 export const BEHAVIOR_OPTIONS: LensOption[] = [
@@ -279,13 +288,35 @@ export interface BehaviorModel {
   classes: ReadonlyMap<string, IrClassRef>
   /** every Integration declared or reached, by key; absent when only reached */
   integrations: ReadonlyMap<string, IntegrationLink | undefined>
-  /** every Method of another Domain a function calls or its release asks to call, by selection id */
+  /**
+   * every Method of another Domain a function, a Provider or a View calls, or its release asks to
+   * call, by selection id
+   */
   foreign: ReadonlyMap<string, ForeignFunction>
+  /**
+   * the functions each Integration's Providers call, by its key: by selection id, its Domain's and
+   * other Domains' (`foreign`), each once; none for an Integration whose Providers call none, or
+   * whose calls were not read
+   */
+  providerCalls: ReadonlyMap<string, readonly string[]>
+  /** the Views whose code the behavior data reads, in slug order */
+  views: readonly ViewCalls[]
   /** the Classes its release asks scopes on, by selection id: the operations asked */
   scopes: ReadonlyMap<string, readonly string[]>
 }
 
-/** A Method of another Domain's Class that a function of this one calls. */
+/** A View of the Domain, as the behavior data reads its code: what it calls. */
+export interface ViewCalls {
+  /** `view.<slug>` */
+  id: string
+  slug: string
+  /** the functions it calls, by selection id: its Domain's, and other Domains' (`foreign`) */
+  callees: string[]
+  /** where the reading cannot tell what it calls */
+  gaps: string[]
+}
+
+/** A Method of another Domain's Class that a function, a Provider or a View of this one calls. */
 export interface ForeignFunction {
   /** `function.<origin>:class.<Class>.<method>` */
   id: string
@@ -629,14 +660,33 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
         .map((mutation) => mutation.id)
     : []
 
+  const calleesOf = (keys: readonly string[]) =>
+    [...new Set(keys)].sort().map((callee) => `function.${callee}`)
+  const providerCalls = new Map<string, string[]>()
+  for (const integration of overlay.integrations) {
+    const callees = calleesOf(
+      (integration.providers ?? []).flatMap((provider) => provider.calls ?? []),
+    )
+    if (callees.length > 0) providerCalls.set(integration.key, callees)
+  }
+  const views = (overlay.views ?? []).map((view): ViewCalls => ({
+    id: viewAnchor(view.slug),
+    slug: view.slug,
+    callees: calleesOf(view.calls),
+    gaps: view.gaps.map((gap) => gap.reason),
+  }))
+
   const foreign = new Map<string, ForeignFunction>()
-  for (const fn of functions) {
-    for (const id of fn.callees) {
-      const called = foreignCallableOf(id.slice('function.'.length))
-      if (!called) continue
-      const declared = resolveClass(bundle, called.ref)?.methods[called.method]
-      foreign.set(id, { id, owner: called.ref, method: called.method, ...kindOf(declared) })
-    }
+  const callers = [
+    ...functions.map((fn) => fn.callees),
+    ...providerCalls.values(),
+    ...views.map((view) => view.callees),
+  ]
+  for (const id of callers.flat()) {
+    const called = foreignCallableOf(id.slice('function.'.length))
+    if (!called || foreign.has(id)) continue
+    const declared = resolveClass(bundle, called.ref)?.methods[called.method]
+    foreign.set(id, { id, owner: called.ref, method: called.method, ...kindOf(declared) })
   }
   // what its release asks to call of another Domain, called or not
   for (const callable of scopedCalls) {
@@ -670,6 +720,8 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
     classes,
     integrations,
     foreign,
+    providerCalls,
+    views,
     scopes,
   }
   models.set(bundle, model)
@@ -764,6 +816,27 @@ const TRIGGER_KIND = 'trigger'
 
 const schedulesWord = (count: number) => `${count} ${count === 1 ? 'schedule' : 'schedules'}`
 
+/** The box of the Domain's Views that call functions, in the Integrations band. */
+const VIEWS_GROUP = 'views'
+const VIEW_KIND = 'view'
+
+/** Who of the Domain calls a function, by kind. */
+interface Callers {
+  functions: number
+  providers: number
+  views: number
+}
+
+/** Who of the Domain calls a function, in words: `2 functions and 1 Provider`. */
+function callersWords({ functions, providers, views }: Callers): string {
+  const parts = [
+    ...(functions > 0 ? [functionsWord(functions)] : []),
+    ...(providers > 0 ? [`${providers} ${providers === 1 ? 'Provider' : 'Providers'}`] : []),
+    ...(views > 0 ? [`${views} ${views === 1 ? 'View' : 'Views'}`] : []),
+  ]
+  return parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+}
+
 /** A function its Domain's release binds no code to. */
 const DECLARED_ONLY: SceneSign = {
   shape: 'text',
@@ -813,10 +886,6 @@ function unsafeOf(model: BehaviorModel, calls: readonly string[]): string[] {
   })
 }
 
-/**
- * The marks a function's row wears: a dot per verb, a plug when it reaches an Integration,
- * the functions it calls, and "can't tell" where the reading cannot follow it.
- */
 /** A called function in words: `Class.method`, of its Domain when it is another one's. */
 function calleeWords(model: BehaviorModel, callee: string): string {
   const foreign = model.foreign.get(callee)
@@ -825,6 +894,20 @@ function calleeWords(model: BehaviorModel, callee: string): string {
     : callee.slice('function.'.length)
 }
 
+/** The functions a caller calls, as the sign on its row: how many, each named on hover. */
+function callsSign(model: BehaviorModel, callees: readonly string[]): SceneSign {
+  return {
+    shape: 'text',
+    text: `calls ${callees.length}`,
+    tone: 'call',
+    title: `calls ${listed(callees.map((callee) => calleeWords(model, callee)))}`,
+  }
+}
+
+/**
+ * The marks a function's row wears: a dot per verb, a plug when it reaches an Integration,
+ * the functions it calls, and "can't tell" where the reading cannot follow it.
+ */
 function functionSigns(
   model: BehaviorModel,
   fn: FunctionModel,
@@ -856,14 +939,7 @@ function functionSigns(
       ].join('; '),
     })
   }
-  if (callees.length > 0) {
-    signs.push({
-      shape: 'text',
-      text: `calls ${callees.length}`,
-      tone: 'call',
-      title: `calls ${listed(callees.map((callee) => calleeWords(model, callee)))}`,
-    })
-  }
+  if (callees.length > 0) signs.push(callsSign(model, callees))
   if (fn.bound === false) signs.push(DECLARED_ONLY)
   if (fn.routes && fn.routes.length > 0)
     signs.push({
@@ -873,26 +949,28 @@ function functionSigns(
       title: fn.routes.map(routeWords).join('\n'),
     })
   if (fn.scoped) signs.push(MAY_CALL)
-  if (fn.gaps.length > 0)
-    signs.push({
-      shape: 'text',
-      text: '?',
-      tone: 'warning',
-      title: `can’t tell: ${fn.gaps.join('; ')}`,
-    })
+  if (fn.gaps.length > 0) signs.push(cantTellSign(fn.gaps))
   return signs
 }
+
+/** Where the reading cannot follow a row's code: a `?`, the reasons on hover. */
+const cantTellSign = (gaps: readonly string[]): SceneSign => ({
+  shape: 'text',
+  text: '?',
+  tone: 'warning',
+  title: `can’t tell: ${gaps.join('; ')}`,
+})
 
 /** A callable its Domain's release asks to call. */
 const MAY_CALL: SceneSign = { shape: 'text', text: 'may call', tone: 'call', title: 'Scope: call' }
 
 /**
- * A callable its release asks to call that no function read calls: what calls it is code the
- * reading does not follow, an Integration's Provider or a View.
+ * A callable its release asks to call that nothing read calls, no function, Provider or View:
+ * what calls it is code the reading does not follow.
  */
 const MAY_CALL_UNREAD: SceneSign = {
   ...MAY_CALL,
-  title: 'Scope: call. No function read calls it: what does is not read, a Provider or a View may.',
+  title: 'Scope: call. Nothing read calls it: code Studio doesn’t follow may.',
 }
 
 /** Whether a read of `ref` leaves the Domain for another one: not its own Class, nor the Kernel's. */
@@ -900,11 +978,25 @@ function readsAbroad(ref: IrClassRef, domain: string): boolean {
   return ref.origin !== domain && !isKernelClass(ref)
 }
 
-/** On an Integration whose Provider is known: what the Provider's code calls is not read. */
-const PROVIDER_CALLS: SceneBadge = {
-  label: 'calls: can’t tell',
-  tone: 'muted',
-  title: PROVIDER_CALLS_UNREAD.hint,
+/**
+ * On an Integration whose Providers' calls are not all known: where the reading cannot tell, its
+ * reasons on hover; a Provider read from behavior data written before Provider calls were, said
+ * so. None where every call is read.
+ */
+function providerCallsBadge(integration: IntegrationLink | undefined): SceneBadge[] {
+  const providers = integration?.providers ?? []
+  const reasons = [
+    ...new Set(providers.flatMap((provider) => (provider.gaps ?? []).map((gap) => gap.reason))),
+  ]
+  const unread = providers.some((provider) => provider.calls === undefined)
+  if (reasons.length === 0 && !unread) return []
+  return [
+    {
+      label: 'calls: can’t tell',
+      tone: 'muted',
+      title: [...reasons, ...(unread ? [PROVIDER_CALLS_UNREAD.hint!] : [])].join('\n'),
+    },
+  ]
 }
 
 /** The scopes a Domain's release asks on a Class, as a badge on its card. */
@@ -1029,7 +1121,10 @@ function behaviorIndex(
       ...nodes
         .filter(
           (node) =>
-            node.kind === 'function' || node.kind === FOREIGN_KIND || node.kind === TRIGGER_KIND,
+            node.kind === 'function' ||
+            node.kind === FOREIGN_KIND ||
+            node.kind === TRIGGER_KIND ||
+            node.kind === VIEW_KIND,
         )
         .map((node) => entry(node, node.group)),
       // an Integration by its Provider, its contract after; listed by Provider, the unknown last
@@ -1116,8 +1211,23 @@ export function projectBehavior(
   const links: SceneLink[] = []
   const drawnMutations = new Set<string>()
   const targets = new Set<string>()
-  const integrationsReached = new Set<string>()
+  const integrationsDrawn = new Set<string>()
   const functionIds = new Set(functions.map((fn) => fn.id))
+  /** whether a callee is drawn: a function of this Domain, or one of another a call reaches */
+  const drawable = (callee: string) => functionIds.has(callee) || model.foreign.has(callee)
+  // A call between two functions is a mark on the caller's row, drawn while lit. A call into
+  // another Domain leaves this one: it is drawn at rest, as a call to an Integration is.
+  const callLink = (from: string, callee: string): SceneLink => ({
+    id: `calls:${from}:${callee}`,
+    opens: callee,
+    kind: 'call',
+    label: 'calls',
+    from: { nodes: [from] },
+    to: { nodes: [callee] },
+    directed: true,
+    tone: 'call',
+    ...(showCalls || model.foreign.has(callee) ? {} : { latent: true }),
+  })
 
   for (const fn of functions) {
     // What its folded mutations change, one link per verb and end.
@@ -1182,7 +1292,7 @@ export function projectBehavior(
     }
     for (const [key, names] of called) {
       const target = integrationTarget(key)
-      integrationsReached.add(key)
+      integrationsDrawn.add(key)
       const unsafe = unsafeOf(
         model,
         names.map((name) => `${key}.${name}`),
@@ -1203,23 +1313,7 @@ export function projectBehavior(
       })
     }
 
-    // A call between two functions is a mark on the caller's row, drawn while lit. A call into
-    // another Domain leaves this one: it is drawn at rest, as a call to an Integration is.
-    for (const callee of fn.callees) {
-      const abroad = model.foreign.has(callee)
-      if (!functionIds.has(callee) && !abroad) continue
-      links.push({
-        id: `calls:${fn.id}:${callee}`,
-        opens: callee,
-        kind: 'call',
-        label: 'calls',
-        from: { nodes: [fn.id] },
-        to: { nodes: [callee] },
-        directed: true,
-        tone: 'call',
-        ...(showCalls || abroad ? {} : { latent: true }),
-      })
-    }
+    for (const callee of fn.callees.filter(drawable)) links.push(callLink(fn.id, callee))
 
     // A bundle with no handler sources says what each declaration names, and nothing else.
     if (!model.handlers) {
@@ -1258,6 +1352,21 @@ export function projectBehavior(
       }
     }
   }
+
+  // An Integration whose Providers call another Domain is drawn, whatever reaches it: the call
+  // leaves the Domain. What its Providers call is drawn as a function's calls are.
+  for (const [key, callees] of model.providerCalls)
+    if (callees.some((callee) => model.foreign.has(callee))) integrationsDrawn.add(key)
+  for (const key of integrationsDrawn)
+    for (const callee of (model.providerCalls.get(key) ?? []).filter(drawable))
+      links.push(callLink(integrationTarget(key), callee))
+
+  // Each View that calls a function, or whose calls cannot all be told, is a row of the Views box
+  // in the Integrations band, its calls drawn as a function's are. What it runs itself, its
+  // Queries and Mutations, the Views page shows.
+  const views = model.views.filter((view) => view.callees.some(drawable) || view.gaps.length > 0)
+  for (const view of views)
+    for (const callee of view.callees.filter(drawable)) links.push(callLink(view.id, callee))
 
   // A Class the release asks scopes on is drawn, whatever reaches it.
   for (const id of model.scopes.keys()) targets.add(id)
@@ -1424,7 +1533,7 @@ export function projectBehavior(
   // Provider, those one Provider backs together; then those the runtime picks a Provider for among
   // several, then those whose Provider is not known: the Index keeps that order, the canvas's
   // layout places each card beside the functions that call it.
-  const reachedWords = [...integrationsReached]
+  const reachedWords = [...integrationsDrawn]
     .map((key) => ({ key, words: integrationWords(key, model.integrations.get(key)) }))
     .sort(
       (left, right) =>
@@ -1449,6 +1558,7 @@ export function projectBehavior(
       integration?.operations ?? called.map((name) => ({ name, replay: [] as const }))
     const uncalled = operations.filter((operation) => !called.includes(operation.name)).length
     const by = reach.get(target)?.size ?? 0
+    const calls = (model.providerCalls.get(key) ?? []).filter(drawable)
     nodes.push({
       id: target,
       kind: 'integration',
@@ -1461,7 +1571,12 @@ export function projectBehavior(
       hint: words.provider.title,
       tone: 'muted',
       tallies: [
-        { label: `called by ${by}`, value: by, tone: 'call' },
+        // drawn where its Providers call another Domain, though no function calls it
+        ...(by > 0 ? [{ label: `called by ${by}`, value: by, tone: 'call' as const }] : []),
+        // what its Providers' code calls: a card draws no sign, so it is counted beside its callers
+        ...(calls.length > 0
+          ? [{ label: `calls ${calls.length}`, value: calls.length, tone: 'call' as const }]
+          : []),
         // said only where some go uncalled: its rows list them all
         ...(uncalled > 0
           ? [
@@ -1475,7 +1590,7 @@ export function projectBehavior(
       ],
       badges: [
         ...keysBadge(needsOf(bundle.overlay.environment, key)),
-        ...(words.provider.known ? [PROVIDER_CALLS] : []),
+        ...providerCallsBadge(integration),
         ...(integration?.operations
           ? []
           : [
@@ -1514,11 +1629,20 @@ export function projectBehavior(
     (left, right) =>
       left.owner.origin.localeCompare(right.owner.origin) || left.id.localeCompare(right.id),
   )
-  const callers = new Map<string, number>()
-  for (const fn of functions)
-    for (const callee of fn.callees) callers.set(callee, (callers.get(callee) ?? 0) + 1)
+  const callers = new Map<string, Callers>()
+  const count = (kind: keyof Callers) => (callee: string) => {
+    const by = callers.get(callee) ?? { functions: 0, providers: 0, views: 0 }
+    callers.set(callee, { ...by, [kind]: by[kind] + 1 })
+  }
+  for (const fn of functions) fn.callees.forEach(count('functions'))
+  for (const key of integrationsDrawn) model.providerCalls.get(key)?.forEach(count('providers'))
+  for (const view of views) view.callees.forEach(count('views'))
+  const callersOf = (id: string) => {
+    const by = callers.get(id)
+    return by ? by.functions + by.providers + by.views : 0
+  }
   for (const called of abroad) {
-    const by = callers.get(called.id) ?? 0
+    const by = callersOf(called.id)
     nodes.push({
       id: called.id,
       kind: FOREIGN_KIND,
@@ -1537,7 +1661,7 @@ export function projectBehavior(
                 shape: 'text' as const,
                 text: `called by ${by}`,
                 tone: 'call' as const,
-                title: `${functionsWord(by)} of this Domain ${by === 1 ? 'calls' : 'call'} it`,
+                title: `${callersWords(callers.get(called.id)!)} of this Domain ${by === 1 ? 'calls' : 'call'} it`,
               },
             ]
           : []),
@@ -1546,8 +1670,27 @@ export function projectBehavior(
     })
   }
 
+  for (const view of views) {
+    const callees = view.callees.filter(drawable)
+    nodes.push({
+      id: view.id,
+      kind: VIEW_KIND,
+      shape: 'card',
+      column: COLUMN.integrations,
+      label: nameWords(view.slug),
+      group: VIEWS_GROUP,
+      icon: { glyph: 'view' },
+      tone: 'muted',
+      counts: [],
+      signs: [
+        ...(callees.length > 0 ? [callsSign(model, callees)] : []),
+        ...(view.gaps.length > 0 ? [cantTellSign(view.gaps)] : []),
+      ],
+    })
+  }
+
   // Every module is one box, its functions its rows; the box says how many. The triggers' box
-  // heads the Integrations column.
+  // heads the Integrations column, the Views' closes it.
   const groups: SceneGroup[] = [
     ...(triggered.length > 0
       ? [
@@ -1576,18 +1719,28 @@ export function projectBehavior(
 
   for (const origin of new Set(abroad.map((called) => called.owner.origin))) {
     const rows = abroad.filter((called) => called.owner.origin === origin)
-    const allCalled = rows.every((called) => (callers.get(called.id) ?? 0) > 0)
+    const allCalled = rows.every((called) => callersOf(called.id) > 0)
+    const svg = domainIconOf(bundle, origin)
     groups.push({
       id: foreignGroup(origin),
       label: domainName(origin),
+      domain: { origin, ...(svg ? { svg } : {}) },
       members: 'rows',
       // a module of this Domain may bear the same name: the box says it is a Domain
       caption: `Domain · ${functionsWord(rows.length)}${allCalled ? ' called' : ''}`,
     })
   }
 
+  if (views.length > 0)
+    groups.push({
+      id: VIEWS_GROUP,
+      label: 'Views',
+      members: 'rows',
+      caption: `${views.length} ${views.length === 1 ? 'View' : 'Views'}`,
+    })
+
   const folded: SceneFold[] = []
-  const unreached = [...model.integrations.keys()].filter((key) => !integrationsReached.has(key))
+  const unreached = [...model.integrations.keys()].filter((key) => !integrationsDrawn.has(key))
   if (unreached.length > 0) {
     folded.push({
       label: 'Unreached Integrations',

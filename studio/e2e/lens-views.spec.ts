@@ -10,8 +10,9 @@ import { dataTabButton, expect, indexRail, openSchema, test, type Page } from '.
  * action is disabled and says why beside it. The Data level does not read Views: its tabs, Query,
  * Access and Scenarios, stand beside the lenses, and read a dataset in Build and the instance in Live.
  *
- * The fixture declares one View, `overview` ("CRM overview."), its entrypoint, and no frontend
- * serves it.
+ * The fixture declares one View, `overview` ("CRM overview."), its entrypoint, served by a Vite
+ * frontend of one screen (`frontend/`) that lists the companies and releases a payout of Payments,
+ * the Domain the fixture depends on.
  */
 
 const lensTab = (page: Page, lens: string) =>
@@ -106,7 +107,7 @@ test('Views sits after Rules, the last of the four lenses, the data tabs past th
   await expect(schema).toHaveAttribute('data-lens', 'views')
 })
 
-test('a View is a page: what it is, why it shows no screen, and why it cannot open until an instance its user owns is active', async ({
+test('a View is a page: what it is, what it uses by Domain, and why it cannot open until an instance its user owns is active', async ({
   page,
 }) => {
   await instancesAre(page, { active: null, instances: [] })
@@ -120,9 +121,23 @@ test('a View is a page: what it is, why it shows no screen, and why it cannot op
   const header = viewPage(page).locator('[data-view-header="overview"]')
   await expect(header.getByRole('heading', { name: 'Overview' })).toBeVisible()
   await expect(header).toContainText('CRM overview.')
-  // no code serves it: it says so, in words, where its screens would be
-  await expect(header.locator('[data-view-facts]')).toContainText('No frontend')
-  await expect(viewPage(page).locator('[data-screens="none"]')).toContainText('No screen to show')
+  // what serves it, and where it is mounted
+  await expect(header.locator('[data-view-facts]')).toContainText('Vite app')
+  await expect(header.locator('[data-view-facts]')).toContainText('/overview')
+  // its one screen counts what it shows, runs and calls, and names the other Domain it calls
+  const screen = viewPage(page).locator('[data-screen-card="/"]')
+  await expect(viewPage(page).locator('[data-screen-card]')).toHaveCount(1)
+  for (const kind of ['read', 'query', 'call'])
+    await expect(screen.locator(`[data-screen-count="${kind}"]`)).toHaveText('1')
+  await expect(screen.locator('[data-domain-chip="Payments"]')).toBeVisible()
+  // opened, what it uses reads by Domain: this one's first, then Payments', apart
+  await screen.click()
+  const groups = viewPage(page).locator('[data-screen="/"] [data-use-group]')
+  await expect(groups).toHaveCount(2)
+  await expect(groups.first()).toContainText('company · all')
+  await expect(
+    viewPage(page).locator('[data-use-group="payments.studio-demo.astrale.ai"]'),
+  ).toContainText('Payout · release')
   // no active instance: its one action is disabled, and says why beside it
   await expect(openAction(page)).toBeDisabled()
   await expect(openBlocker(page)).toHaveText('Choose an instance you own to open it.')

@@ -14,7 +14,7 @@ import type {
 import { Badge } from '@astrale-os/ui/badge'
 import { domainAddressOf } from '@shared/contracts/project'
 import { ArrowUpRight, TextSearch } from 'lucide-react'
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, type ReactNode, useMemo, useState } from 'react'
 
 import { AnchorButton } from '@/components/anchor'
 import { useSchemaDomains } from '@/lib/hooks'
@@ -38,8 +38,10 @@ import type {
   FunctionBehavior,
   IntegrationBehavior,
   Lifecycle,
+  CallerLine,
   MethodLine,
   PreconditionLine,
+  ProviderCall,
 } from './behavior'
 import type { ClassLink } from './structure'
 
@@ -47,7 +49,13 @@ import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { routeWords } from '../lenses/behavior'
 import { ProviderMark } from '../provider-mark'
 import { StateChip } from '../state-chip'
-import { cantTell, ONLY_IN_USE, PROVIDER_CALLS_UNREAD, UNKNOWN_ON_INSTANCE } from '../states'
+import {
+  cantTell,
+  ONLY_IN_USE,
+  PROVIDER_CALLS_UNREAD,
+  someCallsUnknown,
+  UNKNOWN_ON_INSTANCE,
+} from '../states'
 import { authoritiesOf } from './authority'
 import { arrangeWrites, saidByFields, writesByClass } from './behavior'
 import { type CallRow, callRowsOf } from './calls'
@@ -98,21 +106,43 @@ const plural = (count: number, one: string, other = `${one}s`) =>
   `${count} ${count === 1 ? one : other}`
 
 /** Callables named in a sentence, joined as a sentence lists them. */
-function Callables({ items, domainId }: { items: readonly CallableLink[]; domainId: string }) {
+function Callables({
+  items,
+  from = [],
+  domainId,
+}: {
+  items: readonly CallableLink[]
+  /** the Providers and Views among them, after the functions */
+  from?: readonly CallerLine[]
+  domainId: string
+}) {
   return (
     <Joined
       limit={8}
-      items={items.map((each) => (
-        <span key={each.key} data-callable-domain={each.foreign?.origin}>
+      items={[
+        ...items.map((each) => (
+          <span key={each.key} data-callable-domain={each.foreign?.origin}>
+            <CallableName
+              target={each.target}
+              name={each.foreign?.name ?? each.key}
+              glyph={each.kind ?? 'function'}
+              domainId={domainId}
+            />
+            {each.foreign && (
+              <span className="text-muted-foreground"> of {each.foreign.domain}</span>
+            )}
+          </span>
+        )),
+        ...from.map((each) => (
           <CallableName
+            key={each.target}
             target={each.target}
-            name={each.foreign?.name ?? each.key}
-            glyph={each.kind ?? 'function'}
+            name={each.name}
+            glyph={each.glyph}
             domainId={domainId}
           />
-          {each.foreign && <span className="text-muted-foreground"> of {each.foreign.domain}</span>}
-        </span>
-      ))}
+        )),
+      ]}
     />
   )
 }
@@ -831,7 +861,8 @@ function CallsSection({ behavior, domainId }: { behavior: FunctionBehavior; doma
         <StateChip state={UNKNOWN_ON_INSTANCE} />
       </Section>
     )
-  if (rows.length === 0 && behavior.calledBy.length === 0) return null
+  const callers = behavior.calledBy.length + behavior.calledFrom.length
+  if (rows.length === 0 && callers === 0) return null
   return (
     <Section label="Calls" kind="calls" count={rows.length || undefined} data-inspector-calls="">
       <div className="space-y-2 text-body leading-relaxed">
@@ -846,10 +877,10 @@ function CallsSection({ behavior, domainId }: { behavior: FunctionBehavior; doma
         ) : (
           behavior.foreign === undefined && <Empty>It calls nothing.</Empty>
         )}
-        {behavior.calledBy.length > 0 && (
-          <p>
+        {callers > 0 && (
+          <p data-called-by="">
             <span className="text-muted-foreground">Called by </span>
-            <Callables items={behavior.calledBy} domainId={domainId} />
+            <Callables items={behavior.calledBy} from={behavior.calledFrom} domainId={domainId} />
           </p>
         )}
       </div>
@@ -1412,7 +1443,7 @@ export function IntegrationBehaviorView({
         )}
         {!behavior.declared && behavior.operations.length > 0 && <StateChip state={ONLY_IN_USE} />}
       </Section>
-      <ProviderBlock behavior={behavior} />
+      <ProviderBlock behavior={behavior} domainId={domainId} />
       {behavior.untold.length > 0 && (
         <Section label="Can’t tell" kind="untold" count={behavior.untold.length}>
           <Meta>These may use it too.</Meta>
@@ -1498,12 +1529,22 @@ function CallerChips({
  * What serves an Integration, as a block: its Provider by name, and what it is in the first
  * sentence of its doc; each one it may run on, by its mark and name, the one deployed marked
  * active where its deployment says which; or that none is known, and why. Each one's code a click
- * away. One Provider's mark stands on the page's title, which it leads: it is not drawn twice.
+ * away, and what its code calls under it. One Provider's mark stands on the page's title, which it
+ * leads: it is not drawn twice.
  */
-function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
+function ProviderBlock({
+  behavior,
+  domainId,
+}: {
+  behavior: IntegrationBehavior
+  domainId: string
+}) {
   const { provider } = behavior
   const [only] = provider.providers
   const several = provider.providers.length > 1
+  const callsOf = (each: IntegrationProviderLink) => (
+    <ProviderCalls provider={each} calls={behavior.providerCalls[each.id]} domainId={domainId} />
+  )
   return (
     <Section
       label={several ? 'Providers' : 'Provider'}
@@ -1514,11 +1555,13 @@ function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
       {several ? (
         <ul className="space-y-2.5" data-provider-candidates="">
           {provider.providers.map((each) => (
-            <ProviderLine key={each.id} provider={each} marked />
+            <ProviderLine key={each.id} provider={each} marked>
+              {callsOf(each)}
+            </ProviderLine>
           ))}
         </ul>
       ) : only !== undefined ? (
-        <ProviderLine provider={only} />
+        <ProviderLine provider={only}>{callsOf(only)}</ProviderLine>
       ) : (
         <div className="min-w-0">
           <p className="truncate text-name font-semibold leading-5 text-muted-foreground">
@@ -1530,12 +1573,77 @@ function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
         </div>
       )}
       {behavior.environment !== undefined && <Needs needs={behavior.environment} />}
-      {provider.known && (
-        <div data-provider-calls="unread">
-          <StateChip state={PROVIDER_CALLS_UNREAD} />
+    </Section>
+  )
+}
+
+/**
+ * What a Provider's code calls: a line per function, with the Domain that declares it when another
+ * one does, and where the code calls it a click away. Where the reading cannot tell all of it, a
+ * short state says so, why on hover; where its calls were not read, that they are not known.
+ */
+function ProviderCalls({
+  provider,
+  calls,
+  domainId,
+}: {
+  provider: IntegrationProviderLink
+  calls: readonly ProviderCall[] | undefined
+  domainId: string
+}) {
+  if (calls === undefined)
+    return (
+      <div data-provider-calls="unread">
+        <StateChip state={PROVIDER_CALLS_UNREAD} />
+      </div>
+    )
+  const gaps = provider.gaps ?? []
+  if (calls.length === 0 && gaps.length === 0) return null
+  return (
+    <div data-provider-calls="" className="space-y-1">
+      {calls.length > 0 && (
+        <ul className="space-y-1">
+          {calls.map(({ call, sites }) => (
+            <li
+              key={call.key}
+              data-provider-call={call.key}
+              className="flex items-center gap-1.5 text-body leading-relaxed"
+            >
+              <span className="min-w-0 flex-1 truncate">
+                <CallableName
+                  target={call.target}
+                  name={call.foreign?.name ?? call.key}
+                  glyph={call.kind ?? 'function'}
+                  domainId={domainId}
+                  place
+                />
+                {call.foreign !== undefined && (
+                  <span className="text-muted-foreground"> · {call.foreign.domain} Domain</span>
+                )}
+              </span>
+              {sites.map((site) => (
+                <CodeButton
+                  key={`${site.file}:${site.line}:${site.column}`}
+                  small
+                  label={`See where ${provider.name} calls it`}
+                  place={{
+                    file: site.file,
+                    line: site.line,
+                    endLine: site.endLine,
+                    title: provider.name,
+                  }}
+                />
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+      {gaps.length > 0 && (
+        <div data-provider-calls-untold="">
+          <StateChip state={someCallsUnknown(reasons(gaps))} />
         </div>
       )}
-    </Section>
+    </div>
   )
 }
 
@@ -1547,9 +1655,12 @@ function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
 function ProviderLine({
   provider,
   marked = false,
+  children,
 }: {
   provider: IntegrationProviderLink
   marked?: boolean
+  /** what stands under it: what its code calls */
+  children?: ReactNode
 }) {
   const code = useCodeOpener() !== undefined
   const Line = marked ? 'li' : 'div'
@@ -1557,37 +1668,40 @@ function ProviderLine({
     <Line
       {...(marked ? { 'data-provider-candidate': provider.id } : {})}
       {...(marked && provider.active ? { 'data-provider-active': '' } : {})}
-      className="flex items-center gap-3"
+      className="space-y-1.5"
     >
-      {marked && <ProviderMark name={provider.name} icon={provider.icon} size={24} />}
-      <div className="min-w-0 flex-1">
-        <p className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-name font-semibold leading-5">{provider.name}</span>
-          {marked && provider.active && (
-            <Badge variant="success" title="The Provider its deployment runs on">
-              active
-            </Badge>
-          )}
-        </p>
-        {provider.doc !== undefined && (
-          <p
-            title={provider.doc}
-            className={cn(
-              'text-label leading-relaxed text-muted-foreground',
-              marked ? 'line-clamp-1' : 'line-clamp-2',
+      <div className="flex items-center gap-3">
+        {marked && <ProviderMark name={provider.name} icon={provider.icon} size={24} />}
+        <div className="min-w-0 flex-1">
+          <p className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-name font-semibold leading-5">{provider.name}</span>
+            {marked && provider.active && (
+              <Badge variant="success" title="The Provider its deployment runs on">
+                active
+              </Badge>
             )}
-          >
-            {leadSentence(provider.doc)}
           </p>
+          {provider.doc !== undefined && (
+            <p
+              title={provider.doc}
+              className={cn(
+                'text-label leading-relaxed text-muted-foreground',
+                marked ? 'line-clamp-1' : 'line-clamp-2',
+              )}
+            >
+              {leadSentence(provider.doc)}
+            </p>
+          )}
+        </div>
+        {code && (
+          <CodeButton
+            small
+            label={marked ? `See ${provider.name}’s code` : 'See the Provider’s code'}
+            place={{ file: provider.file, line: provider.line, title: provider.name }}
+          />
         )}
       </div>
-      {code && (
-        <CodeButton
-          small
-          label={marked ? `See ${provider.name}’s code` : 'See the Provider’s code'}
-          place={{ file: provider.file, line: provider.line, title: provider.name }}
-        />
-      )}
+      {children}
     </Line>
   )
 }

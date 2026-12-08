@@ -33,11 +33,13 @@ import { classRefKey } from '@shared/schema/identity'
 
 import { type FunctionKind, functionKindOf } from '@/lib/callable'
 import { describe, fieldChildren } from '@/lib/value-type'
+import { viewAnchor } from '@/lib/views'
 
 import type { Lifetime } from '../lenses/lifetimes'
 
 import { edgeEndsOf, edgeVerb } from '../lenses/behavior'
 import { type Consequence, consequencesOf, type DeletionOutcome } from '../lenses/deletion'
+import { nameWords } from '../lenses/pages'
 import { domainName } from '../project/words'
 import {
   callableKeyOf,
@@ -51,6 +53,7 @@ import { ancestryOfClass, inheritedGroupsOfClass, resolveClass } from '../schema
 import {
   type IntegrationCall,
   integrationCall,
+  integrationTarget,
   integrationWords,
   type IntegrationWords,
   type RetrySafety,
@@ -474,6 +477,8 @@ export interface FunctionBehavior {
   readonly reaches: readonly OperationReach[]
   readonly calls: readonly CallableLink[]
   readonly calledBy: readonly CallableLink[]
+  /** the Providers, by their Integration, and the Views whose code calls it */
+  readonly calledFrom: readonly CallerLine[]
   readonly untold: readonly SourceGap[]
   /**
    * where its handler makes each call, with whose rights; absent where its behavior data places no
@@ -481,6 +486,14 @@ export interface FunctionBehavior {
    */
   readonly sites?: readonly CallSite[]
   readonly source?: { readonly file: string; readonly line?: number }
+}
+
+/** A Provider or a View calling a function, as a page names it: by name, a link to its page. */
+export interface CallerLine {
+  /** its selection id: its Integration's, or the View's */
+  readonly target: string
+  readonly name: string
+  readonly glyph: 'integration' | 'view'
 }
 
 /** A trigger as the page names it: in a few words, its cron text and zone on hover, a link. */
@@ -536,7 +549,18 @@ export interface IntegrationBehavior extends IntegrationWords {
   }[]
   /** functions whose reading cannot tell every operation they reach */
   readonly untold: readonly CallableLink[]
+  /**
+   * what each Provider's code calls, by its id; none for a Provider whose calls were not read
+   * (behavior data written before they were)
+   */
+  readonly providerCalls: Readonly<Record<string, readonly ProviderCall[]>>
   readonly source?: { readonly file: string; readonly line?: number }
+}
+
+/** A function a Provider's code calls, and where its code calls it: its `call` sites. */
+export interface ProviderCall {
+  readonly call: CallableLink
+  readonly sites: readonly CallSite[]
 }
 
 export type Behavior = ClassBehavior | FunctionBehavior | DefinitionBehavior | IntegrationBehavior
@@ -551,6 +575,8 @@ interface Index {
   /** definition id → callable keys whose handlers reach it */
   readonly users: ReadonlyMap<string, readonly string[]>
   readonly callers: ReadonlyMap<string, readonly string[]>
+  /** callable key → the Providers and the Views whose code calls it */
+  readonly calledFrom: ReadonlyMap<string, readonly CallerLine[]>
 }
 
 const indexes = new WeakMap<StudioSchemaBundle, Index>()
@@ -567,10 +593,29 @@ function indexOf(bundle: StudioSchemaBundle): Index {
       definitions: new Map(definitions.map((definition) => [definition.id, definition])),
       users: reachUsers(handlerLinks, (link) => link.definitions),
       callers: reachUsers(handlerLinks, (link) => link.calls),
+      calledFrom: callersFrom(bundle),
     }
     indexes.set(bundle, index)
   }
   return index
+}
+
+/** Each callable the Domain's Providers and Views call, with who calls it: Providers first. */
+function callersFrom(bundle: StudioSchemaBundle): Map<string, CallerLine[]> {
+  const found = new Map<string, CallerLine[]>()
+  const add = (keys: readonly string[] | undefined, caller: CallerLine) => {
+    for (const key of new Set(keys)) found.set(key, [...(found.get(key) ?? []), caller])
+  }
+  for (const integration of bundle.overlay.integrations)
+    for (const provider of integration.providers ?? [])
+      add(provider.calls, {
+        target: integrationTarget(integration.key),
+        name: provider.name,
+        glyph: 'integration',
+      })
+  for (const view of bundle.overlay.views ?? [])
+    add(view.calls, { target: viewAnchor(view.slug), name: nameWords(view.slug), glyph: 'view' })
+  return found
 }
 
 /** A callable as a page names it, by its key: its target, and what it runs as where that is read. */
@@ -1121,6 +1166,7 @@ function functionBehavior(
           byKey(left, right),
       ),
     calledBy: (index.callers.get(target.key) ?? []).map((key) => index.callable(key)),
+    calledFrom: index.calledFrom.get(target.key) ?? [],
     untold: [...(link?.integrationGaps ?? []), ...steps.flatMap((step) => step.gaps)],
     ...(link?.sites === undefined ? {} : { sites: link.sites }),
     ...(file === undefined ? {} : { source: { file, ...(line === undefined ? {} : { line }) } }),
@@ -1432,6 +1478,23 @@ function integrationBehavior(bundle: StudioSchemaBundle, key: string): Integrati
       .filter((link) => (link.integrationGaps?.length ?? 0) > 0)
       .map((link) => index.callable(callableKeyOf(link)))
       .sort(byKey),
+    providerCalls: Object.fromEntries(
+      (integration.providers ?? []).flatMap((provider) =>
+        provider.calls === undefined
+          ? []
+          : [
+              [
+                provider.id,
+                provider.calls.map((key) => ({
+                  call: index.callable(key),
+                  sites: (provider.sites ?? []).filter(
+                    (site) => site.kind === 'call' && site.name === key,
+                  ),
+                })),
+              ],
+            ],
+      ),
+    ),
     ...(integration.file === undefined
       ? {}
       : {

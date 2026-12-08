@@ -1,4 +1,4 @@
-import type { CallSite, HandlerLink, SchemaOverlay } from '@shared/contracts/schema'
+import type { CallSite, HandlerLink, SchemaIR, SchemaOverlay } from '@shared/contracts/schema'
 
 import { describe, expect, test } from 'bun:test'
 
@@ -90,6 +90,65 @@ describe('what the code modal marks', () => {
     ])
   })
 
+  test('a Provider’s and a View’s calls of a function, by its name and the Domain declaring it', () => {
+    const { overlay: base } = overlay([])
+    const ir = {
+      functions: { remind: {} },
+      classes: { Invoice: { methods: { settle: {} } } },
+    } as unknown as SchemaIR
+    const SCHEDULE = 'payments.example:class.Payout.schedule'
+    const marks = codeMarksOf(
+      {
+        ir,
+        overlay: {
+          ...base,
+          integrations: [
+            {
+              key: 'ledger',
+              operations: [],
+              providers: [
+                {
+                  id: 'stripe',
+                  name: 'Stripe',
+                  file: 'src/runtime.ts',
+                  line: 3,
+                  calls: [SCHEDULE, 'Invoice.settle'],
+                  sites: [
+                    site('call', SCHEDULE, [4, 7, 4, 50], { as: 'caller' }),
+                    site('call', 'Invoice.settle', [5, 7, 5, 40], { as: 'caller' }),
+                  ],
+                },
+              ],
+            },
+          ],
+          views: [
+            {
+              slug: 'desk',
+              queries: [],
+              mutations: ['invoice.settle'],
+              calls: ['remind', 'Invoice.lost'],
+              sites: [
+                site('mutation', 'invoice.settle', [6, 7, 6, 30]),
+                site('call', 'remind', [7, 7, 7, 30]),
+                site('call', 'Invoice.lost', [8, 7, 8, 30]),
+              ],
+              gaps: [],
+            },
+          ],
+        },
+      },
+      'invoice',
+    ).get(FILE)!
+    expect(marks.map(({ kind, words, target }) => [kind, words, target])).toEqual([
+      ['call', 'Payout.schedule · Payments Domain', `function.${SCHEDULE}`],
+      ['call', 'Invoice.settle', 'function.Invoice.settle'],
+      ['mutation', 'settle · mutation', 'mutation.invoice.settle'],
+      ['call', 'remind', 'function.remind'],
+      // one the Schema does not declare is named, and opens nothing
+      ['call', 'Invoice.lost', undefined],
+    ])
+  })
+
   test('a helper two handlers reach under different authorities is marked once, unknown', () => {
     const at: [number, number, number, number] = [3, 3, 3, 40]
     const authority = { file: FILE, line: 3, column: 30, endLine: 3, endColumn: 39 }
@@ -143,6 +202,7 @@ describe('the word a call is written with', () => {
     expect(call('integration', 'integrations?.ledger.record({})')).toBe('1:integrations')
     expect(call('kernel', 'kernel.self.content.download(file)')).toBe('1:kernel')
     expect(call('kernel', 'context.kernel!.get(id)')).toBe('1:kernel')
+    expect(call('call', 'execution.invoke?.(schedule, { amount })')).toBe('1:invoke')
   })
 
   test('is the name called where the code does not write that word there', () => {

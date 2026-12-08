@@ -40,7 +40,7 @@ import { api, ApiError, qk } from '@/lib/api'
 import { highlight, type Token } from '@/lib/highlight'
 import { cn } from '@/lib/utils'
 
-import { GLYPHS } from '../canvas/glyphs'
+import { CALL_GLYPH, GLYPHS } from '../canvas/glyphs'
 import { definitionName } from './calls'
 import {
   type CodeMark,
@@ -76,6 +76,7 @@ const SITE_GLYPHS: Readonly<Record<CodeMarkKind, LucideIcon>> = {
   integration: GLYPHS.integration,
   kernel: Cpu,
   error: CircleAlert,
+  call: CALL_GLYPH,
 }
 
 const NO_MARKS: ReadonlyMap<string, readonly CodeMark[]> = new Map()

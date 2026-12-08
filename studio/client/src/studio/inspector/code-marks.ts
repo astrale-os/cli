@@ -1,6 +1,7 @@
 /**
  * What the code modal marks on a file: each call the behavior data places there (a read, a write,
- * an Integration or a Kernel call, a declared error) by the one word that says it, coloured, with
+ * an Integration or a Kernel call, a declared error, a Provider's or a View's call of a function)
+ * by the one word that says it, coloured, with
  * its plain words and whose rights it acts with on hover, and what a click opens. Only what the
  * behavior data places is marked, never a name: a local function called `query` or `error` stays
  * plain. Pure.
@@ -15,10 +16,12 @@ import type {
 
 import type { Token } from '@/lib/highlight'
 
-import { definitionTarget } from '../schema/definitions'
+import { domainName } from '../project/words'
+import { definitionTarget, foreignCallableOf } from '../schema/definitions'
 import { integrationCall } from '../schema/integrations'
 import { AUTHORITY_WORDS } from './authority'
 import { definitionName, kernelWords } from './calls'
+import { callableTargetOf } from './target'
 import { opening } from './words'
 
 export type CodeMarkKind = CallSite['kind']
@@ -44,17 +47,21 @@ export interface CodeMark extends CodeSpan {
 }
 
 /**
- * The calls the Domain's handlers make, by the file each is written in, in source order. A helper
- * two handlers share is marked once; if they reach it under different authorities, it is unknown.
+ * The calls the Domain's handlers, its Providers and its Views make, by the file each is written
+ * in, in source order. A helper two of them share is marked once; if they reach it under
+ * different authorities, it is unknown.
  */
 export function codeMarksOf(
-  bundle: Pick<StudioSchemaBundle, 'overlay'>,
+  bundle: Pick<StudioSchemaBundle, 'overlay'> & Partial<Pick<StudioSchemaBundle, 'ir'>>,
   domain?: string,
 ): ReadonlyMap<string, readonly CodeMark[]> {
-  const { handlerLinks, definitions, integrations } = bundle.overlay
+  const { handlerLinks, definitions, integrations, views } = bundle.overlay
   const declared = new Set(definitions.map((each) => definitionTarget(each)))
   const marks = new Map<string, CodeMark>()
-  const wordsOf = (site: CallSite, link: HandlerLink): Pick<CodeMark, 'words' | 'target'> => {
+  const wordsOf = (
+    site: CallSite,
+    errors: HandlerLink['errors'],
+  ): Pick<CodeMark, 'words' | 'target'> => {
     switch (site.kind) {
       case 'query':
       case 'mutation': {
@@ -72,43 +79,70 @@ export function codeMarksOf(
       case 'kernel':
         return { words: `${opening(kernelWords(site.name))} · Kernel` }
       case 'error':
-        return { words: link.errors?.[site.name]?.message ?? `${site.name} · error` }
+        return { words: errors?.[site.name]?.message ?? `${site.name} · error` }
+      case 'call':
+        return callWords(bundle, site.name)
     }
   }
-  for (const link of handlerLinks) {
-    for (const site of link.sites ?? []) {
-      const key = [
-        site.file,
-        site.line,
-        site.column,
-        site.endLine,
-        site.endColumn,
-        site.kind,
-        site.name,
-      ].join('|')
-      const known = marks.get(key)
-      if (known !== undefined) {
-        if (known.as !== site.as) marks.set(key, { ...known, as: 'unknown' })
-        continue
-      }
-      const { file, line, column, endLine, endColumn, kind, as } = site
-      marks.set(key, {
-        file,
-        line,
-        column,
-        endLine,
-        endColumn,
-        kind,
-        ...wordsOf(site, link),
-        ...(as === undefined ? {} : { as }),
-      })
+  const mark = (site: CallSite, errors?: HandlerLink['errors']) => {
+    const key = [
+      site.file,
+      site.line,
+      site.column,
+      site.endLine,
+      site.endColumn,
+      site.kind,
+      site.name,
+    ].join('|')
+    const known = marks.get(key)
+    if (known !== undefined) {
+      if (known.as !== site.as) marks.set(key, { ...known, as: 'unknown' })
+      return
     }
+    const { file, line, column, endLine, endColumn, kind, as } = site
+    marks.set(key, {
+      file,
+      line,
+      column,
+      endLine,
+      endColumn,
+      kind,
+      ...wordsOf(site, errors),
+      ...(as === undefined ? {} : { as }),
+    })
   }
+  for (const link of handlerLinks) for (const site of link.sites ?? []) mark(site, link.errors)
+  for (const integration of integrations)
+    for (const provider of integration.providers ?? [])
+      for (const site of provider.sites ?? []) mark(site)
+  for (const view of views ?? []) for (const site of view.sites) mark(site)
   const byFile = new Map<string, CodeMark[]>()
   for (const mark of marks.values()) byFile.set(mark.file, [...(byFile.get(mark.file) ?? []), mark])
   for (const each of byFile.values())
     each.sort((left, right) => left.line - right.line || left.column - right.column)
   return byFile
+}
+
+/**
+ * A call of a function, as a mark says it: its name, and the Domain declaring it when another one
+ * does; what opens it, where a Schema read declares it.
+ */
+function callWords(
+  bundle: Partial<Pick<StudioSchemaBundle, 'ir'>>,
+  key: string,
+): Pick<CodeMark, 'words' | 'target'> {
+  const foreign = foreignCallableOf(key)
+  if (foreign !== undefined)
+    return {
+      words: `${foreign.ref.name}.${foreign.method} · ${domainName(foreign.ref.origin)} Domain`,
+      target: callableTargetOf(key),
+    }
+  const dot = key.lastIndexOf('.')
+  const own =
+    dot < 0
+      ? bundle.ir?.functions[key]
+      : bundle.ir?.classes[key.slice(0, dot)]?.methods[key.slice(dot + 1)]
+  return { words: key, ...(own === undefined ? {} : { target: callableTargetOf(key) }) }
 }
 
 /** What a mark says on hover: its words, and on a line of their own whose rights it acts with. */
@@ -123,12 +157,13 @@ const KEYWORDS: Readonly<Record<CodeMarkKind, string>> = {
   error: 'error',
   integration: 'integrations',
   kernel: 'kernel',
+  call: 'invoke',
 }
 
 /**
  * Each mark with the word its call is written with, found in the file's `lines`: in the name the
  * call is made by (`query(…)`, `context.mutate(…)`, `integrations.ledger.record(…)`,
- * `kernel.self.get(…)`), the context's own word for its kind; where the code does not write it
+ * `kernel.self.get(…)`, a Provider's `execution.invoke(…)`), the context's own word for its kind; where the code does not write it
  * there (a destructured operation, a renamed helper), the name called. A call made by no plain
  * name (`(pick ? a : b)(…)`) has no keyword, and keeps its margin icon alone.
  */

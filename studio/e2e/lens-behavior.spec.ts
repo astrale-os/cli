@@ -9,6 +9,7 @@ import {
   indexRow,
   inspector,
   lensButton,
+  listedRows,
   openSchema,
   sceneBox,
   sceneCanvas,
@@ -27,8 +28,10 @@ import {
  * acting with the caller's rights, the other with the Domain's, and an error one declares),
  * `mutations/invoice.ts` (their effects), `integrations/ledger.ts`, `integrations/mail.ts` and
  * `integrations/archive.ts` (one operation each) and the Providers its runtime binds to them, all
- * fictional: `providers/acme-ledger.ts`, which declares no icon, `providers/pigeon-post.ts`, which
- * does, and the two of `providers/archives.ts` its build picks the archive's among.
+ * fictional: `providers/acme-ledger.ts`, which declares no icon and schedules a payout of Payments,
+ * the Domain the fixture depends on, `providers/pigeon-post.ts`, which declares one, and the two of
+ * `providers/archives.ts` its build picks the archive's among. Its View, built from `frontend/`,
+ * releases a payout of Payments.
  *
  * With `STUDIO_E2E_SHOTS` set to a folder, the Integration states are saved there, in the light
  * and the dark.
@@ -36,6 +39,10 @@ import {
 
 const SHOTS = process.env.STUDIO_E2E_SHOTS
 const THEMES = ['light', 'dark'] as const
+
+// tall enough for every card to read its subtitle and badges at rest, and a page its foot: the
+// Integrations column also holds the other Domain the Provider and the View call, and the Views
+test.use({ viewport: { width: 1280, height: 960 } })
 
 /** The page as it stands, in the light and the dark. */
 async function shot(page: Page, name: string): Promise<void> {
@@ -212,8 +219,6 @@ test('Integrations lead with their Provider’s mark, the Index lists them by Pr
       if (more !== undefined) link.integrations = [...(link.integrations ?? []), ...more]
     }
   })
-  // tall enough for every card to read its subtitle, and a page its foot
-  await page.setViewportSize({ width: 1280, height: 960 })
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
@@ -242,12 +247,13 @@ test('Integrations lead with their Provider’s mark, the Index lists them by Pr
   }
 
   // Acme Ledger declares no icon: its initials, and no badge says its name again; what its
-  // Provider's code calls is not read: said so, never left as nothing
+  // Provider's code calls is counted beside who calls it, nothing it cannot tell
   const ledger = sceneBox(page, 'integration.ledger')
   await expect(ledger.locator('[data-provider-mark]')).toHaveAttribute('data-provider-mark', 'AL')
   await expect(ledger.locator('[data-provider-mark]')).toHaveText('AL')
   await expect(ledger.locator('[data-badge="Acme Ledger"]')).toHaveCount(0)
-  await expect(ledger.locator('[data-badge="calls: can’t tell"]')).toBeVisible()
+  await expect(ledger.locator('.scene-box-tally[title="calls 1"]')).toBeVisible()
+  await expect(ledger.locator('[data-badge="calls: can’t tell"]')).toHaveCount(0)
   await expect(indexRow(page, 'integration.ledger').locator('[data-provider-mark]')).toBeVisible()
   await expect(
     indexRow(page, 'integration.ledger').locator('[data-provider-mark="icon"]'),
@@ -276,7 +282,8 @@ test('Integrations lead with their Provider’s mark, the Index lists them by Pr
   expect(Math.abs((both?.width ?? 0) - (one?.width ?? 0))).toBeLessThan(1)
   expect(Math.abs((both?.height ?? 0) - (one?.height ?? 0))).toBeLessThan(1)
   await expect(archive.locator('[data-provider-active]')).toHaveCount(0)
-  await expect(archive.locator('[data-badge="calls: can’t tell"]')).toBeVisible()
+  // neither one's code calls a function: nothing to say of it
+  await expect(archive.locator('[data-badge="calls: can’t tell"]')).toHaveCount(0)
   await expect(
     indexRow(page, 'integration.archive').locator('[data-provider-marks="2"]'),
   ).toBeVisible()
@@ -319,7 +326,10 @@ test('Integrations lead with their Provider’s mark, the Index lists them by Pr
   const provider = read.locator('[data-integration-provider="Acme Ledger"]')
   await expect(provider).toContainText('Acme Ledger')
   await expect(provider).toContainText('the fictional accounting service')
-  await expect(provider.locator('[data-provider-calls="unread"]')).toContainText('Calls not read')
+  // what its code calls, under it
+  await expect(provider.locator('[data-provider-call]')).toHaveText([
+    'Payout.schedule · Payments Domain',
+  ])
   // no id and no path at first glance: they wait under Details, shut; the description on intent
   await expect(read).not.toContainText('studio-demo.ledger')
   await expect(read).not.toContainText('integrations/ledger.ts')
@@ -380,7 +390,7 @@ test('Integrations lead with their Provider’s mark, the Index lists them by Pr
     .poll(() => drawnBy(candidates.nth(1).locator('[data-provider-mark]')))
     .toMatchObject({ mark: 'icon', icon: 'own', painted: true, width: 24 })
   await expect(providers.locator('[data-provider-active]')).toHaveCount(0)
-  await expect(providers.locator('[data-provider-calls="unread"]')).toContainText('Calls not read')
+  await expect(providers.locator('[data-provider-calls]')).toHaveCount(0)
   await expect(read).not.toContainText('providers/archives.ts')
   await shot(page, 'integration-providers-several')
 
@@ -548,6 +558,124 @@ test('an Integration whose Provider cannot be told says provider unknown and why
     'data-integration-call',
     'Ledger · record · provider unknown',
   )
+})
+
+/** The Methods of Payments the fixture's Acme Ledger and its View call. */
+const SCHEDULE = 'payments.studio-demo.astrale.ai:class.Payout.schedule'
+const RELEASE = 'payments.studio-demo.astrale.ai:class.Payout.release'
+
+/*
+ * A Provider's code, or a View's, may call a function of a Domain this one depends on: the call is
+ * drawn at rest, from the Integration's card or from the View's row in the Views box, which closes
+ * the Integrations band and is never among the functions. The Method called counts who calls it.
+ * The Integration's page lists its Provider's calls, each a click from where its code makes it.
+ * The fixture's Acme Ledger schedules a payout of Payments; its Overview releases one.
+ */
+test('what a Provider and a View call in another Domain is drawn at rest, each call a click from its code', async ({
+  page,
+}) => {
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  // the Provider's call, from its Integration's card
+  await expect(linkMark(page, `calls:integration.ledger:function.${SCHEDULE}`)).toHaveAttribute(
+    'data-emphasis',
+    'rest',
+  )
+  const scheduled = sceneCanvas(page).locator(
+    `.scene-box-row[data-select-id="function.${SCHEDULE}"]`,
+  )
+  await expect(scheduled).toContainText('schedule')
+  await expect(
+    scheduled.locator('.scene-row-sign-text', { hasText: /^called by 1$/ }),
+  ).toHaveAttribute('title', '1 Provider of this Domain calls it')
+  // in the Index too, headed as the Domain it is: its icon, its name, a `Domain` tag
+  const payments = indexRow(page, 'domain.payments.studio-demo.astrale.ai')
+  await expect(payments).toContainText('Payments')
+  await expect(payments.locator('[data-index-domain-tag]')).toHaveText('Domain')
+  await expect(payments.locator('[data-domain-icon]')).toBeVisible()
+
+  // the View's, from its row in the Views box, after the functions, in the Index too
+  const view = sceneCanvas(page).locator('.scene-box-row[data-select-id="view.overview"]')
+  await expect(view).toContainText('Overview')
+  await expect(view.locator('.scene-row-sign-text')).toHaveText('calls 1')
+  const views = sceneBox(page, 'views')
+  await expect(views).toContainText('Views')
+  await expect(views.locator('.scene-box-row[data-select-id="view.overview"]')).toBeVisible()
+  await expect(
+    sceneCanvas(page).locator('.scene-box[data-box-id^="module."] [data-select-id^="view."]'),
+  ).toHaveCount(0)
+  await expect(linkMark(page, `calls:view.overview:function.${RELEASE}`)).toHaveAttribute(
+    'data-emphasis',
+    'rest',
+  )
+  const rows = await listedRows(page)
+  const lastFunction = Math.max(...rows.map((row, at) => (row.startsWith('function.') ? at : -1)))
+  expect(rows.slice(lastFunction + 1, lastFunction + 3)).toEqual(['views', 'view.overview'])
+  await shot(page, 'provider-view-calls')
+
+  // the Provider's calls on its Integration's page, each a click from its code
+  await indexRow(page, 'integration.ledger').click()
+  const read = inspector(page)
+  const call = read.locator(`[data-provider-call="${SCHEDULE}"]`)
+  await expect(call).toContainText('Payout.schedule · Payments Domain')
+  await call.getByRole('button', { name: 'See where Acme Ledger calls it' }).click()
+  const site = page
+    .locator('[data-code-dialog] [data-code-line="24"]')
+    .locator('.code-site[data-code-site="call"]')
+  await expect(site).toHaveText('invoke')
+  await expect(site).toHaveAttribute('title', /^Payout\.schedule · Payments Domain\n/)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-code-dialog]')).toHaveCount(0)
+
+  // each Method's page names who calls it
+  await indexRow(page, `function.${SCHEDULE}`).click()
+  await expect(read.getByRole('heading', { name: 'Payout.schedule', exact: true })).toBeVisible()
+  await expect(read.locator('[data-called-by]')).toContainText('Acme Ledger')
+  await indexRow(page, `function.${RELEASE}`).click()
+  await expect(read.getByRole('heading', { name: 'Payout.release', exact: true })).toBeVisible()
+  await expect(read.locator('[data-called-by]')).toContainText('Overview')
+})
+
+/*
+ * Where a Provider's calls were not read (its deployment was built before they were recorded), or
+ * where the reading cannot tell all of them, its card says `calls: can't tell` and its page a short
+ * state, why on hover: never prose, never nothing. Both are stood in for.
+ */
+test('a Provider whose calls are not read, or not all told, says so in a few words, why on hover', async ({
+  page,
+}) => {
+  const providerOf = (bundle: StudioSchemaBundle, key: string) =>
+    bundle.overlay.integrations.find((each) => each.key === key)!.providers![0]!
+  await standIn(page, (bundle) => {
+    const ledger = providerOf(bundle, 'ledger')
+    delete ledger.calls
+    delete ledger.sites
+    providerOf(bundle, 'mail').gaps = [
+      { file: 'providers/pigeon-post.ts', line: 3, reason: 'calls a function it is handed' },
+    ]
+  })
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  await expect(
+    sceneBox(page, 'integration.ledger').locator('[data-badge="calls: can’t tell"]'),
+  ).toHaveAttribute('title', /built before Provider calls were recorded/)
+  await expect(
+    sceneBox(page, 'integration.mail').locator('[data-badge="calls: can’t tell"]'),
+  ).toHaveAttribute('title', 'calls a function it is handed')
+
+  await indexRow(page, 'integration.ledger').click()
+  const read = inspector(page)
+  await expect(read.locator('[data-provider-calls="unread"]')).toHaveText('Calls not read')
+  await indexRow(page, 'integration.mail').click()
+  const untold = read.locator('[data-provider-calls-untold] [data-state-chip]')
+  await expect(untold).toHaveText('Some calls unknown')
+  await expect(untold).toHaveAttribute(
+    'aria-label',
+    'Some calls unknown. calls a function it is handed',
+  )
+  await shot(page, 'provider-calls-untold')
 })
 
 /** Where the fixture's handlers make each call, as the SDK's reading places them (behavior 1.2.0). */

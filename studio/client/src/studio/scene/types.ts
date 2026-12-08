@@ -639,6 +639,12 @@ export interface SceneGroup {
   joining?: string
   /** Listed quieter in the Index: what stands beside the Scene's own rather than in it. */
   quiet?: true
+  /**
+   * The group is another Domain, its members what this one uses of it: the Index heads it with
+   * the Domain's icon (`SceneIcon.domain`) and a `Domain` tag, so its name, which may be a word
+   * this Domain uses too (`Integrations`), never reads as one of its own.
+   */
+  domain?: { origin: string; svg?: string }
   /** The group's hue on the colour wheel. */
   hue?: number
   /**

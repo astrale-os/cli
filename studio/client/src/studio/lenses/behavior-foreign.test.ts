@@ -109,6 +109,8 @@ describe('a function that calls into another Domain', () => {
     expect(scene.groups.find((group) => group.id === `domain.${BILLING}`)).toEqual({
       id: `domain.${BILLING}`,
       label: 'Billing',
+      // the Index heads it with Billing's icon and a `Domain` tag: never one of this Domain's own
+      domain: { origin: BILLING },
       members: 'rows',
       caption: 'Domain · 3 functions called',
     })
@@ -264,7 +266,7 @@ describe('a function that reads another Domain’s Class', () => {
   })
 })
 
-describe('a call the release asks of another Domain that no function read makes', () => {
+describe('a call the release asks of another Domain that nothing read makes', () => {
   test('is drawn, said to be made by code the reading does not follow', () => {
     const fixture = shipping()
     fixture.release = {
@@ -279,8 +281,172 @@ describe('a call the release asks of another Domain that no function read makes'
     expect(node.signs).toEqual([
       expect.objectContaining({
         text: 'may call',
-        title: expect.stringContaining('No function read calls it'),
+        title: expect.stringContaining('Nothing read calls it'),
       }),
     ])
+  })
+})
+
+/**
+ * The same shipping Domain, its carrier Integration's Provider settling an Invoice of billing, and
+ * its desk View voiding one and weighing a Parcel. A Provider and a View call as functions do; they
+ * are none.
+ */
+const SETTLE = `${BILLING}:class.Invoice.settle`
+const span = (file: string, line: number) => ({
+  file,
+  line,
+  column: 3,
+  endLine: line,
+  endColumn: 30,
+})
+
+function calledFromCode() {
+  const fixture = shipping()
+  fixture.overlay.integrations = [
+    {
+      key: 'carrier',
+      operations: [{ name: 'ship', replay: [] }],
+      providers: [
+        {
+          id: 'post',
+          name: 'Post',
+          file: 'providers/post.ts',
+          line: 4,
+          calls: [SETTLE],
+          sites: [{ kind: 'call', name: SETTLE, as: 'caller', ...span('providers/post.ts', 9) }],
+        },
+      ],
+    },
+  ]
+  fixture.overlay.views = [
+    {
+      slug: 'desk',
+      queries: [],
+      mutations: [],
+      calls: ['Parcel.weigh', VOID],
+      sites: [],
+      gaps: [],
+    },
+  ]
+  return fixture
+}
+
+describe('a Provider or a View that calls a function', () => {
+  test('a Provider’s calls leave its Integration’s card, counted on it, drawn at rest abroad', () => {
+    const scene = projectBehavior(calledFromCode(), {})
+    const carrier = scene.nodes.find((node) => node.id === 'integration.carrier')!
+    // drawn though no function calls it: the call leaves the Domain
+    expect(carrier.tallies).toEqual([
+      { label: 'calls 1', value: 1, tone: 'call' },
+      { label: '0 of 1 operations called', value: 0, tone: 'call' },
+    ])
+    expect(carrier.badges ?? []).toEqual([])
+    const settle = scene.nodes.find((node) => node.id === `function.${SETTLE}`)!
+    expect(settle.signs).toEqual([
+      expect.objectContaining({ text: 'called by 1', title: '1 Provider of this Domain calls it' }),
+    ])
+    const from = (id: string) =>
+      scene.links
+        .filter((link) => link.from.nodes?.includes(id))
+        .map((link) => [link.id, link.latent === true])
+    expect(from('integration.carrier')).toEqual([
+      [`calls:integration.carrier:function.${SETTLE}`, false],
+    ])
+  })
+
+  test('a View is a row of the Views box, which closes the Integrations band, never a function', () => {
+    const scene = projectBehavior(calledFromCode(), {})
+    const desk = scene.nodes.find((node) => node.id === 'view.desk')!
+    expect([desk.kind, desk.label, desk.group, desk.column]).toEqual(['view', 'Desk', 'views', 0])
+    expect(desk.signs).toEqual([expect.objectContaining({ text: 'calls 2' })])
+    expect(scene.groups.at(-1)).toEqual({
+      id: 'views',
+      label: 'Views',
+      members: 'rows',
+      caption: '1 View',
+    })
+    expect(scene.index!.entries.filter((entry) => entry.group === 'views')).toHaveLength(1)
+    // its call within the Domain waits for it to be lit, as a function's does; one abroad is drawn
+    expect(
+      scene.links
+        .filter((link) => link.from.nodes?.includes('view.desk'))
+        .map((link) => [link.id, link.latent === true]),
+    ).toEqual([
+      ['calls:view.desk:function.Parcel.weigh', true],
+      [`calls:view.desk:function.${VOID}`, false],
+    ])
+    // who calls a function, counted together, said in plain words
+    const voided = scene.nodes.find((node) => node.id === `function.${VOID}`)!
+    expect(voided.signs).toEqual([
+      expect.objectContaining({
+        text: 'called by 2',
+        title: '1 function and 1 View of this Domain call it',
+      }),
+    ])
+    // where the reading cannot tell all it calls, its row says so as a function's does
+    const fixture = calledFromCode()
+    fixture.overlay.views![0]!.gaps = [{ file: 'src/desk.tsx', line: 3, reason: 'hands it on' }]
+    expect(
+      projectBehavior(fixture, {}).nodes.find((node) => node.id === 'view.desk')!.signs,
+    ).toEqual([
+      expect.objectContaining({ text: 'calls 2' }),
+      { shape: 'text', text: '?', tone: 'warning', title: 'can’t tell: hands it on' },
+    ])
+  })
+
+  test('a Provider whose calls are not read, or not all told, says so on its card, why on hover', () => {
+    const fixture = calledFromCode()
+    const [carrier] = fixture.overlay.integrations
+    const post = carrier!.providers![0]!
+    const badge = () =>
+      projectBehavior(fixture, {}).nodes.find((node) => node.id === 'integration.carrier')?.badges
+    carrier!.providers = [
+      { ...post, gaps: [{ file: 'providers/post.ts', line: 7, reason: 'hands it on' }] },
+    ]
+    expect(badge()).toEqual([{ label: 'calls: can’t tell', tone: 'muted', title: 'hands it on' }])
+    const { calls: _calls, sites: _sites, ...unread } = post
+    carrier!.providers = [unread]
+    expect(badge()).toEqual([
+      {
+        label: 'calls: can’t tell',
+        tone: 'muted',
+        title: expect.stringContaining('built before Provider calls were recorded'),
+      },
+    ])
+  })
+
+  test('the Integration’s page lists its Provider’s calls; the function’s, who calls it there', () => {
+    const fixture = calledFromCode()
+    const carrier = behaviorOf(fixture, targetOf(fixture, 'integration.carrier'))
+    if (carrier?.kind !== 'integration') throw new Error('not an Integration')
+    expect(
+      carrier.providerCalls.post?.map(({ call, sites }) => [call.key, call.foreign?.name, sites]),
+    ).toEqual([
+      [
+        SETTLE,
+        'Invoice.settle',
+        [{ kind: 'call', name: SETTLE, as: 'caller', ...span('providers/post.ts', 9) }],
+      ],
+    ])
+    const called = (key: string) => {
+      const behavior = behaviorOf(fixture, targetOf(fixture, `function.${key}`))
+      if (behavior?.kind !== 'function') throw new Error('not a function')
+      return [behavior.calledBy.map((caller) => caller.key), behavior.calledFrom]
+    }
+    expect(called(SETTLE)).toEqual([
+      [],
+      [{ target: 'integration.carrier', name: 'Post', glyph: 'integration' }],
+    ])
+    expect(called(VOID)).toEqual([
+      ['Parcel.cancel'],
+      [{ target: 'view.desk', name: 'Desk', glyph: 'view' }],
+    ])
+    // a Provider whose calls are not read lists none: not known, never none
+    const { calls: _calls, ...unread } = fixture.overlay.integrations[0]!.providers![0]!
+    fixture.overlay.integrations[0]!.providers = [unread]
+    const again = behaviorOf(fixture, targetOf(fixture, 'integration.carrier'))
+    if (again?.kind !== 'integration') throw new Error('not an Integration')
+    expect(again.providerCalls).toEqual({})
   })
 })

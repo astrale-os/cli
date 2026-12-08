@@ -67,15 +67,16 @@ interface Encoded {
 async function encoded(origin: string, stage: SchemaStage): Promise<Encoded> {
   // the fixture's SDK, the one instance its authored Schema is built with
   const sdk = await import(Bun.resolveSync('@astrale-os/sdk/schema', FIXTURE))
-  const { PaymentsSchema } = await import(join(FIXTURE, 'schema', 'external.ts'))
+  const { PaymentsSchema, payoutMethods } = await import(join(FIXTURE, 'schema', 'external.ts'))
   const { boolean, string } = await import(join(FIXTURE, 'schema', 'values.ts'))
   const { icons } = await import(join(FIXTURE, 'schema', 'icons.ts'))
-  const declared = (description: string, property: string) =>
+  const declared = (description: string, property: string, methods = {}) =>
     sdk.nodeClass({
       policies: { read: true },
       description,
       icon: icons.payment,
       properties: { [property]: string },
+      methods,
     })
   const nothing = sdk.valueSchema()({ type: 'object', properties: {} })
   const callable = (description: string) => ({
@@ -90,7 +91,11 @@ async function encoded(origin: string, stage: SchemaStage): Promise<Encoded> {
       'name',
     )
     if (stage === 'before-payouts') return { classes: { PaymentProcessor } }
-    const Payout = declared('A transfer of settled funds to the merchant.', 'reference')
+    const Payout = declared(
+      'A transfer of settled funds to the merchant.',
+      'reference',
+      payoutMethods(),
+    )
     if (stage === 'as-built') return { classes: { PaymentProcessor, Payout } }
     const Refund = sdk.nodeClass({
       policies: { read: true },

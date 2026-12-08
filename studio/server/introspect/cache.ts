@@ -539,6 +539,7 @@ export async function getAnatomy(id: string): Promise<DomainAnatomy | null> {
               definitions: bundle.overlay.definitions,
               schemaRoot: bundle.schemaRoot,
               closure: bundle.schemaClosure,
+              ...(bundle.overlay.views ? { views: bundle.overlay.views } : {}),
             },
           }
         : {}),

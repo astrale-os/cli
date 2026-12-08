@@ -4,6 +4,14 @@
  * the Classes their reads name. The reading follows value references from the entry modules
  * through authored modules, one module-scope declaration at a time, and returns every place it
  * cannot follow as a gap instead of guessing. It never throws: a failure is the View's data.
+ *
+ * Where the behavior data reads a View's code (a Vite frontend in the Project, SDK behavior
+ * 1.5.0), it says what the View calls and runs: it knows which Domain each `useDomain(schema)`
+ * binds, where this reading guesses it from a Class's name. This reading then says which page's
+ * code makes each call the behavior data places, and what the behavior data does not record: the
+ * pages and their links, the Classes read by handle, the definitions the View's code declares, a
+ * callable no Schema declares. It says all of it for a frontend the behavior data does not read,
+ * such as one served from a workspace package.
  */
 import { join } from 'node:path'
 import {
@@ -21,6 +29,7 @@ import type {
   SchemaIR,
   SourceGap,
   SourceSite,
+  ViewBehaviorLink,
   ViewReach,
   ViewReachRead,
 } from '../../../../shared/contracts/schema'
@@ -60,6 +69,8 @@ export interface ReachContext {
   definitions: readonly DefinitionLink[]
   schemaRoot?: unknown
   closure?: readonly unknown[] | null
+  /** what the behavior data reads each View's code to call, where it reads it */
+  views?: readonly ViewBehaviorLink[]
 }
 
 /** The origin of each dependency, by the name the root Schema gives it. */
@@ -134,12 +145,23 @@ interface PassThrough {
   property?: string
 }
 
+/**
+ * A place the reading cannot follow. `calls`: what the code calls or runs there, which the
+ * behavior data says instead where it reads the View.
+ */
+interface ReadingGap {
+  node: Node
+  reason: string
+  undeclared?: string
+  calls?: true
+}
+
 /** What one unit (a module-scope declaration, or a module's loose statements) names itself. */
 interface Scan {
   targets: Array<{ target: Target; site: Node }>
   calls: Array<{ key: string; site: Node }>
   classReads: Array<{ class: string; site: Node }>
-  gaps: Array<{ node: Node; reason: string; undeclared?: string }>
+  gaps: ReadingGap[]
   passThroughs: PassThrough[]
   /** calls and elements whose callee is a unit, keyed by the unit */
   invocations: Array<{ unit: string; site: Node }>
@@ -709,6 +731,7 @@ class FrontendReading {
         scan.gaps.push({
           node: call,
           reason: `calls \`${hook}\` with a target the reading cannot tell: ${quotedSource(argument!)}`,
+          calls: true,
         })
       }
       for (const parameter of result.parameters) {
@@ -734,6 +757,7 @@ class FrontendReading {
       scan.gaps.push({
         node: call,
         reason: `uses \`${hook}\`, whose calls the reading does not interpret`,
+        calls: true,
       })
     }
     return undefined
@@ -780,16 +804,19 @@ class FrontendReading {
       scan.gaps.push({
         node,
         reason: `names \`${found.ambiguous}\`, which more than one Domain it depends on declares (${found.origins.join(', ')}): ${quotedSource(node)}`,
+        calls: true,
       })
     } else if ('dependency' in found) {
       scan.gaps.push({
         node,
         reason: `names a callable of the dependency \`${found.dependency}\`, which the reading does not attribute: ${quotedSource(node)}`,
+        calls: true,
       })
     } else {
       scan.gaps.push({
         node,
         reason: `names a callable through a key the reading cannot tell: ${quotedSource(node)}`,
+        calls: true,
       })
     }
   }
@@ -802,8 +829,8 @@ class FrontendReading {
   settle(
     passThrough: PassThrough,
     invocations: ReadonlyMap<string, readonly Node[]>,
-  ): Array<{ node: Node; reason: string }> {
-    const gaps: Array<{ node: Node; reason: string }> = []
+  ): ReadingGap[] {
+    const gaps: ReadingGap[] = []
     const seen = new Set<string>()
     const queue = [passThrough as Omit<PassThrough, 'hook' | 'kind' | 'site'>]
     while (queue.length > 0) {
@@ -817,6 +844,7 @@ class FrontendReading {
         gaps.push({
           node: passThrough.site,
           reason: `calls \`${passThrough.hook}\` with a parameter whose callers the reading cannot find: ${quotedSource(passThrough.site.getChildAtIndex(2) ?? passThrough.site)}`,
+          calls: true,
         })
         continue
       }
@@ -826,6 +854,7 @@ class FrontendReading {
           gaps.push({
             node: caller,
             reason: `hands \`${passThrough.hook}\` a target the reading cannot tell: ${quotedSource(caller)}`,
+            calls: true,
           })
           continue
         }
@@ -834,6 +863,7 @@ class FrontendReading {
           gaps.push({
             node: caller,
             reason: `hands \`${passThrough.hook}\` a target the reading cannot tell: ${quotedSource(argument!)}`,
+            calls: true,
           })
         }
         queue.push(...result.parameters)
@@ -929,7 +959,7 @@ interface Collected {
   calls: Array<{ key: string; site: Node }>
   definitions: Array<{ call: CallExpression; site: Node }>
   classReads: Array<{ class: string; site: Node }>
-  gaps: Array<{ node: Node; reason: string; undeclared?: string }>
+  gaps: ReadingGap[]
 }
 
 /** Every unit the entries reach, and what they name: module bodies run on load, the rest on use. */
@@ -1029,6 +1059,65 @@ function bySite(left: SourceSite, right: SourceSite): number {
   return left.file.localeCompare(right.file) || left.line - right.line
 }
 
+/** Where some code is: a file relative to the Domain root, and the lines it spans. */
+interface Place {
+  file: string
+  start: number
+  end: number
+}
+
+/** The places of the code `units` run: each declaration's value, each module's loose statements. */
+function placesOf(root: string, units: readonly Node[]): Place[] {
+  return units.flatMap(scanRoots).map((node) => ({
+    file: relToRoot(root, node.getSourceFile().getFilePath()),
+    start: node.getStartLineNumber(),
+    end: node.getEndLineNumber(),
+  }))
+}
+
+/**
+ * What the behavior data says a View's code calls and runs, as the reading says it: all of it, or,
+ * within `places`, what the code there makes a call of, where the behavior data places it.
+ */
+export function behaviorFacts(
+  view: ViewBehaviorLink,
+  places?: readonly Place[],
+): Pick<ViewReachRead, 'calls' | 'definitions'> {
+  const placed = view.sites.filter(
+    (at) =>
+      places === undefined ||
+      places.some(
+        (place) => place.file === at.file && place.start <= at.line && at.line <= place.end,
+      ),
+  )
+  const sitesOf = (kind: string, name: string) =>
+    uniqueSites(
+      placed
+        .filter((at) => at.kind === kind && at.name === name)
+        .map(({ file, line }) => ({ file, line })),
+    )
+  const named = (kind: string, names: readonly string[]) =>
+    names.flatMap((name) => {
+      const sites = sitesOf(kind, name)
+      return places === undefined || sites.length > 0 ? [{ name, sites }] : []
+    })
+  return {
+    calls: named('call', view.calls).map(({ name, sites }) => ({ key: name, sites })),
+    definitions: [
+      ...named('query', view.queries).map(({ name, sites }) => ({
+        kind: 'query' as const,
+        id: name,
+        sites,
+      })),
+      ...named('mutation', view.mutations).map(({ name, sites }) => ({
+        kind: 'mutation' as const,
+        id: name,
+        sites,
+      })),
+    ].sort((left, right) => left.id.localeCompare(right.id) || left.kind.localeCompare(right.kind)),
+  }
+}
+
 function uniqueSites(sites: readonly SourceSite[]): SourceSite[] {
   const held = new Map(sites.map((site) => [`${site.file}:${site.line}`, site]))
   return [...held.values()].sort(bySite)
@@ -1086,6 +1175,10 @@ export function readViewReach(
       return { link: { kind, id, ...(name ? { name } : {}), ...at, classes: [] }, own: true }
     }
 
+    const behaviors = new Map((context.views ?? []).map((view) => [view.slug, view]))
+    const overlayDefinitions = new Map(
+      context.definitions.map((link) => [`${link.kind}:${link.id}`, link]),
+    )
     const readings = new Map<string, { graph: ModuleGraph; reading: FrontendReading }>()
     const ir = context.ir && withClosureClasses(context.ir, context.closure)
     const dependencies = dependencyOrigins(context.schemaRoot)
@@ -1108,13 +1201,29 @@ export function readViewReach(
 
     for (const { slugs, entry } of groups.values()) {
       const { graph, reading } = readings.get(entry.build.key)!
+      // what the behavior data reads these Views to call: the same for each, read from one document
+      const known = slugs.every((slug) => behaviors.has(slug))
+        ? behaviors.get(slugs[0]!)
+        : undefined
       const collected = collect(reading, graph, entry.modules)
       const gaps = new Map<string, SourceGap>()
       const gap = (value: SourceGap) =>
         gaps.set(`${value.file}:${value.line}:${value.reason}`, value)
       for (const each of entry.build.gaps) gap(each)
-      for (const { node, reason, undeclared } of collected.gaps)
+      for (const { node, reason, undeclared, calls } of collected.gaps) {
+        // what the code calls there, the behavior data says, but no Schema declaring it is this
+        if (known && calls) continue
         gap({ ...site(node), reason, ...(undeclared === undefined ? {} : { undeclared }) })
+      }
+      if (known) {
+        const undeclared = new Set(
+          [...gaps.values()].flatMap((each) =>
+            each.undeclared === undefined ? [] : [`${each.file}:${each.line}`],
+          ),
+        )
+        for (const each of known.gaps)
+          if (!undeclared.has(`${each.file}:${each.line}`)) gap({ ...each })
+      }
       for (const module of entry.modules) {
         if (!graph.modules.has(module)) {
           gap({
@@ -1125,8 +1234,12 @@ export function readViewReach(
         }
       }
 
-      /** What a collection names, as the reading reports it; an id it cannot tell goes to `lost`. */
-      const factsOf = (from: Collected, lost: (value: SourceGap) => void) => {
+      /**
+       * What a collection names, as the reading reports it, or, where the behavior data reads the
+       * View, what that says the collection's code calls and runs; an id the reading cannot tell
+       * goes to `lost`.
+       */
+      const factsOf = (from: Collected, lost: (value: SourceGap) => void, whole: boolean) => {
         const calls = new Map<string, SourceSite[]>()
         for (const { key, site: at } of from.calls)
           calls.set(key, [...(calls.get(key) ?? []), site(at)])
@@ -1135,10 +1248,11 @@ export function readViewReach(
         for (const { call, site: at } of from.definitions) {
           const found = identify(call)
           if (!found) {
-            lost({
-              ...site(call),
-              reason: `declares a definition whose id the reading cannot tell: ${quotedSource(call)}`,
-            })
+            if (!known)
+              lost({
+                ...site(call),
+                reason: `declares a definition whose id the reading cannot tell: ${quotedSource(call)}`,
+              })
             continue
           }
           const key = `${found.link.kind}:${found.link.id}`
@@ -1146,6 +1260,23 @@ export function readViewReach(
           definitions.set(key, { link: found.link, sites: [...(held?.sites ?? []), site(at)] })
           if (found.own) ownDefinitions.set(key, found.link)
         }
+        const named: Pick<ViewReachRead, 'calls' | 'definitions'> = known
+          ? behaviorFacts(known, whole ? undefined : placesOf(context.root, from.units))
+          : {
+              calls: [...calls]
+                .map(([key, sites]) => ({ key, sites: uniqueSites(sites) }))
+                .sort((left, right) => left.key.localeCompare(right.key)),
+              definitions: [...definitions.values()]
+                .map(({ link, sites }) => ({
+                  kind: link.kind,
+                  id: link.id,
+                  sites: uniqueSites(sites),
+                }))
+                .sort(
+                  (left, right) =>
+                    left.id.localeCompare(right.id) || left.kind.localeCompare(right.kind),
+                ),
+            }
         const reads = new Map<string, { definitions: Set<string>; sites: SourceSite[] }>()
         const readOf = (name: string) => {
           let held = reads.get(name)
@@ -1155,22 +1286,16 @@ export function readViewReach(
           }
           return held
         }
-        for (const { link } of definitions.values()) {
-          for (const effect of link.effects ?? []) {
-            if (effect.kind === 'read') readOf(effect.class).definitions.add(link.id)
+        for (const use of named.definitions) {
+          const key = `${use.kind}:${use.id}`
+          const link = definitions.get(key)?.link ?? overlayDefinitions.get(key)
+          for (const effect of link?.effects ?? []) {
+            if (effect.kind === 'read') readOf(effect.class).definitions.add(use.id)
           }
         }
         for (const { class: name, site: at } of from.classReads) readOf(name).sites.push(site(at))
         return {
-          calls: [...calls]
-            .map(([key, sites]) => ({ key, sites: uniqueSites(sites) }))
-            .sort((left, right) => left.key.localeCompare(right.key)),
-          definitions: [...definitions.values()]
-            .map(({ link, sites }) => ({ kind: link.kind, id: link.id, sites: uniqueSites(sites) }))
-            .sort(
-              (left, right) =>
-                left.id.localeCompare(right.id) || left.kind.localeCompare(right.kind),
-            ),
+          ...named,
           reads: [...reads]
             .map(([name, held]) => ({
               class: name,
@@ -1183,15 +1308,15 @@ export function readViewReach(
           ),
         }
       }
-      const { ownDefinitions, ...facts } = factsOf(collected, gap)
+      const { ownDefinitions, ...facts } = factsOf(collected, gap, true)
       // Its pages: the same code, followed from each route its router declares.
-      const pageReach = (from: Collected): PageReach => {
-        const { ownDefinitions: _own, ...named } = factsOf(from, () => {})
+      const pageReach = (from: Collected, whole = false): PageReach => {
+        const { ownDefinitions: _own, ...named } = factsOf(from, () => {}, whole)
         return { facts: named, units: from.units.flatMap(scanRoots) }
       }
       const pages = readViewPages(graph, {
         entries: entry.modules.map((module) => relToRoot(context.root, module)),
-        whole: pageReach(collected),
+        whole: pageReach(collected, true),
         reach: (roots, bounds) =>
           pageReach(collect(reading, graph, [], roots, new Set(bounds.map(unitKey)))),
         site,
