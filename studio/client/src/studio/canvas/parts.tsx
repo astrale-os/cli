@@ -79,7 +79,7 @@ function Pin({ domainId, anchor, excerpt }: { domainId: string; anchor: string; 
 
 type CardBox = Exclude<Box, JunctionBox>
 
-export interface BoxViewProps {
+interface BoxViewProps {
   box: CardBox
   model: BoxModel
   rect: Rect
@@ -891,7 +891,7 @@ export function EmblemMark({ emblem, className }: { emblem: SceneEmblem; classNa
  * A card's badge: its label in its tone's chip colours, outlined where it is declared only; a
  * state, as a dot in its tone before its word.
  */
-export function BadgeView({ badge }: { badge: SceneBadge }) {
+function BadgeView({ badge }: { badge: SceneBadge }) {
   const tone = badge.tone ?? 'muted'
   const Glyph = badge.glyph ? GLYPHS[badge.glyph] : undefined
   return (

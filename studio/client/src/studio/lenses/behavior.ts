@@ -148,8 +148,8 @@ const FOREIGN_KIND = 'foreign function'
 const foreignGroup = (origin: string) => `domain.${origin}`
 
 /** A target reached by this share of the functions, and by at least `HUB_LEAST`, is a hub. */
-export const HUB_SHARE = 0.5
-export const HUB_LEAST = 16
+const HUB_SHARE = 0.5
+const HUB_LEAST = 16
 
 const SCHEMA_DIR = 'schema'
 
@@ -185,7 +185,7 @@ const VERB_ORDER: readonly ChangeVerb[] = [
 ]
 
 /** What one mutation does to one end: a Class, or every Class a union end accepts. */
-export interface Change {
+interface Change {
   verb: ChangeVerb
   /**
    * The Kernel does it, not the mutation: a link that goes with a Node the mutation deletes
@@ -316,7 +316,7 @@ function moveOf(effect: DefinitionEffect): string | undefined {
 }
 
 /** One end of an Edge a mutation writes. */
-export interface EdgeEnd {
+interface EdgeEnd {
   /** the Classes the end accepts */
   readonly accepts: readonly IrClassRef[]
   /** the Node write of the same mutation that creates (deletes) the Node at this end with the Edge */
@@ -469,7 +469,7 @@ function preconditionSigns(mutation: MutationModel): SceneSign[] {
  * Whether a bundle holds what its functions read, write and call: read from its handler sources, or
  * the behavior data its deployment serves. One with neither (`noBehaviorOf`) holds its Schema only.
  */
-export function readsHandlers(bundle: StudioSchemaBundle): boolean {
+function readsHandlers(bundle: StudioSchemaBundle): boolean {
   return noBehaviorOf(bundle) === undefined
 }
 
@@ -677,7 +677,7 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
 }
 
 /** Every Class node a function's declaration names, by selection id, each once. */
-export function namedBy({ names }: FunctionModel): string[] {
+function namedBy({ names }: FunctionModel): string[] {
   if (names === undefined) return []
   const { on, input, output } = names
   return [...new Set([...(on === undefined ? [] : [on]), ...input, ...output])]
@@ -694,7 +694,7 @@ function signatureWords({ names }: FunctionModel, node: string): string {
 }
 
 /** Every Class node a function changes, through any of its mutations, by selection id. */
-export function changedBy(model: BehaviorModel, fn: FunctionModel): string[] {
+function changedBy(model: BehaviorModel, fn: FunctionModel): string[] {
   return [
     ...new Set(
       fn.mutations.flatMap(

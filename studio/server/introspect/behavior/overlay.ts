@@ -49,7 +49,7 @@ import { callableKeyOf } from '../../source/release'
 import { gapWords, sourceGaps } from './words'
 
 /** What a Domain's behavior adds to its overlay; its source spans are read apart. */
-export type BehaviorOverlay = Pick<SchemaOverlay, 'handlerLinks' | 'definitions' | 'integrations'>
+type BehaviorOverlay = Pick<SchemaOverlay, 'handlerLinks' | 'definitions' | 'integrations'>
 
 export const NO_BEHAVIOR: BehaviorOverlay = { handlerLinks: [], definitions: [], integrations: [] }
 

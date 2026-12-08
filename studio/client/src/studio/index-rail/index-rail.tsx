@@ -38,7 +38,7 @@ import { linesApart, measureIn, sublabelRoom } from './label-lines'
 import { type IndexAreaRow, type IndexItemRow, type IndexRow, indexRows } from './model'
 import { ModulesSidebar, useRailCollapse } from './sidebar'
 
-export interface IndexRailProps {
+interface IndexRailProps {
   scene: Scene | undefined
   domainId: string
   selected?: string

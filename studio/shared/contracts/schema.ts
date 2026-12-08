@@ -152,7 +152,7 @@ export interface IrScheduleTrigger {
 export type IrTrigger = IrScheduleTrigger
 
 /** A trigger with the callable it starts: a function's name, or `Class.method`. */
-export interface IrCallableTrigger {
+interface IrCallableTrigger {
   key: string
   trigger: IrTrigger
 }
