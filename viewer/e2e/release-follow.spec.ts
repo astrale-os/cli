@@ -128,7 +128,11 @@ test('a redeploy moves the open View to the release the Kernel serves, with its 
 
   // From then on, it renews for the release it runs.
   const renewed = issuers.length
+  // The route callback records an issuer before it reads the page's clock: wait for its answer,
+  // so the test never ends while that callback still needs the page.
+  const renewal = page.waitForResponse((response) => new URL(response.url()).pathname === '/token')
   await page.clock.fastForward(191_000)
+  await renewal
   await expect.poll(() => issuers.length).toBeGreaterThan(renewed)
   expect(issuers.slice(renewed)).toEqual(issuers.slice(renewed).map(() => NEXT.route.issuer))
   expect(documents).toEqual(['/a/', '/b/'])
