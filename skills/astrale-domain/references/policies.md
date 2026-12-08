@@ -27,7 +27,7 @@ An `authorized` call is decided twice:
    admits Root and the owner only; `true` admits every caller. A Role or scope the caller holds
    bypasses nothing: a Role admits only where a Policy checks it.
 2. **Executor ceiling**, only when a non-Root executor acts for another caller: the executor holds
-   `scope_call` toward the Function (Requirements; Deprecated `can_use` still counts), owns it
+   `scope_call` toward the Function (Requirements; a Deprecated `can_use` also counts), owns it
    exactly, or itself satisfies its `policy` with the same bound inputs. A `true` policy needs no
    ceiling. A group the executor extends may supply the scope.
 

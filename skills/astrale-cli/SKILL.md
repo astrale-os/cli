@@ -249,31 +249,33 @@ astrale get @self -i development --as development-root --json
 
 Invitations:
 
-- `instance invite <instance> <email> [--profile member|admin] [--name <name>] [--expires-in-days <1-30>]` invites through
-  the Instance's own Shell, as the selected identity: `User.create` finds or creates the account
-  of the email, the account receives `workspace.member` (or `workspace.admin`), then
-  `Invitation.send` records the invitation and has Admin email it. The caller needs an account in
-  the Instance holding `workspace.admin` (`user.writer`); the creator has it from owner
-  activation, anyone else asks the creator or an administrator (`INVITATION_NOT_ALLOWED`). It
-  returns once the run started: the invitation stays `pending` until the first sign-in, and expires
-  after 7 days, or after `--expires-in-days` days (sent to `Invitation.send` as `expiresInDays`
-  only when given). Inviting the same email again resends it; with the flag the invitation takes
-  that lifetime, without it keeps its own. A Shell older than the field refuses the flag
-  (`EXPIRES_IN_DAYS_UNSUPPORTED`): retry without it. If `Invitation.send` could not start
-  (`INVITATION_SEND_UNAVAILABLE`), the account is already in place and running the same command
-  again finishes the invitation. Before any write, the command probes the installed Shell: its
-  Schema Bundle must declare `User.create` (`{ email, name }`) and `Invitation.send` (`{ user }`,
-  and `expiresInDays` when the flag is given, else `EXPIRES_IN_DAYS_UNSUPPORTED` with nothing
-  written); a Kernel that does not serve the Bundle read is asked for the `workspace.*` profile Role
-  instead. A probe failing for another reason (network, sign-in) fails the command. Admin Fleet
-  authority is not involved, except on an Instance whose Shell is too old for this path: there the
-  command warns on stderr and invites through Admin's deprecated `Instance.inviteUser` instead (the
-  bookmark's recorded Admin slug, `--expires-in-days` as `expiresInDays`, `--name` ignored with a
-  warning). That fallback grants member access only (`--profile admin` fails with
-  `SHELL_UPGRADE_REQUIRED`) and needs the caller to manage the Instance in Admin. JSON output
-  carries `path`: `"shell"`, or `"admin"` with `{ reason, email, profile, nameIgnored, invitation }`.
+- `instance invite <instance> <email> [--profile member|admin] [--name <name>] [--expires-in-days <1-30>]`
+  invites through the Instance's own Shell, as the selected identity: `User.create` finds or
+  creates the email's account, the account receives `workspace.member` (or `workspace.admin`), then
+  `Invitation.send` records the invitation and has Admin email it.
+- The caller needs an account in the Instance holding `workspace.admin` (`user.writer`): the
+  creator holds it from owner activation; anyone else asks the creator or an administrator
+  (`INVITATION_NOT_ALLOWED`).
+- It returns once the run started. The invitation stays `pending` until the first sign-in and
+  expires after 7 days, or `--expires-in-days` (sent as `expiresInDays` only when given).
+  Inviting the same email again resends it: with the flag it takes that lifetime, without it keeps
+  its own.
+- `INVITATION_SEND_UNAVAILABLE`: the account is in place; run the same command again to finish.
+- Before any write it probes the installed Shell's Schema Bundle for `User.create`
+  (`{ email, name }`) and `Invitation.send` (`{ user }`, plus `expiresInDays` with the flag); a
+  Kernel that does not serve the Bundle read is asked for the `workspace.*` profile Role instead. A
+  probe failing for another reason (network, sign-in) fails the command.
+- A Shell whose `Invitation.send` takes no `expiresInDays` refuses the flag
+  (`EXPIRES_IN_DAYS_UNSUPPORTED`, nothing written): retry without it.
+- A Shell without that `User.create` or `Invitation.send`: the command warns on stderr and invites
+  through Admin's `Instance.inviteUser` (the bookmark's recorded Admin slug, `--expires-in-days` as
+  `expiresInDays`, `--name` ignored with a warning). That path grants member access only
+  (`--profile admin`: `SHELL_UPGRADE_REQUIRED`) and needs the caller to manage the Instance in
+  Admin. Otherwise Admin Fleet authority is not involved.
+- `--json` carries `path`: `"shell"`, or `"admin"` with
+  `{ reason, email, profile, nameIgnored, invitation }`.
 - `instance invitation status|reconcile` read only invitations sent through Admin's
-  `Instance.inviteUser` (the fallback above), not those sent through the Shell.
+  `Instance.inviteUser`, not those sent through the Shell.
 - `instance invitation status <id>`: one read-only observation of the exact Invitation. `user` is
   the Shell account reserved on the Instance, to which an Instance administrator can grant the Shell
   `workspace.admin` profile (astrale-domain `references/users.md`). Only `completed` means access is
@@ -385,8 +387,8 @@ that instance's Kernel pins to a deployment you can read.
   version above it.
 - `KERNEL`: the Kernel's last judgment of the Domain, from its Domain Node's `compatibility.kernel`:
   `compatible with Kernel <version> since <since>`, `incompatible with Kernel <version> since
-  <since>: <rule>: <reason>`, or `not recorded` (a Kernel Host before 1.0.0-beta.66, or a Node
-  you cannot read). `<version>` is the Kernel Runtime package version, not the Host release.
+  <since>: <rule>: <reason>`, or `not recorded` (the Kernel recorded none, or you cannot read the
+  Node). `<version>` is the Kernel Runtime package version, not the Host release.
   `--json` carries the recorded `compatibility` object unchanged, and omits it when none is.
 - Partial by nature: built-in, local and unreadable Domains never appear; an absent origin is
   unknown, not "not installed".
@@ -458,7 +460,7 @@ Executor and caller:
   Download `blob.reader`, Journal `journal.reader`, Register `identity.registrar`, Install
   `domain.installer`. Membership = extending the Role (`extends_with`), directly or through an
   extended Identity such as a Group; Root holds every Role. Deprecated: a `can_use` Edge on the
-  syscall, posed by a release in the legacy requirements shape, still admits its holder.
+  syscall, posed by a release in the legacy requirements shape, also admits its holder.
 
 | Selection                                                    | Executor                        | Effect                                                                                                       |
 | ------------------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -504,9 +506,8 @@ astrale download @doc content > report.pdf
 
 ### Files: `upload` and `call --file`
 
-A file goes to the Kernel first, then travels as a receipt. `upload` streams it
-from disk (never held in memory; at most 100 MiB) as the selected identity and
-prints the receipt:
+A file goes to the Kernel first, then travels as a receipt. `upload` streams it from disk (at most
+100 MiB, never held in memory) as the selected identity and prints the receipt:
 
 ```bash
 astrale upload ./report.pdf                       # receipt, digest, media type, size, expiry
@@ -514,32 +515,24 @@ astrale upload ./scan.bin --media-type image/png --json
 RECEIPT=$(astrale upload ./report.pdf --raw)      # the receipt alone
 ```
 
-The media type follows the extension (`text/csv`, `application/pdf`, ...; no
-parameters; `application/octet-stream` when unknown); `--media-type` declares
-another, exactly as a blob property's `mediaTypes` lists it. `--json` prints
-`{ receipt, digest, mediaType, size, expiresAt, file }`. Nothing is attached by
-an upload. The receipt is:
+- Media type from the extension (`text/csv`, `application/pdf`, …; no parameters;
+  `application/octet-stream` when unknown); `--media-type` declares another, exactly as a blob
+  property's `mediaTypes` lists it.
+- `--json`: `{ receipt, digest, mediaType, size, expiresAt, file }`.
+- An upload attaches nothing. The receipt is the value of a blob property in `mutate` (`props` key
+  set to the receipt string; the Kernel then checks the property's `maxBytes` and `mediaTypes`), or
+  of a Domain callable's `file()` field, which `introspect` shows as `{ "type": "string",
+  "x-astrale-value-kind": "file", "x-astrale-file": { "maxBytes"?, "mediaTypes"? } }` (the Kernel
+  checks the receipt and those bounds when it admits the call; the Domain attaches the file).
+- A receipt names its uploader and serves whoever presents it on this instance, like a short-lived
+  share link: keep it private. Reusable until it expires, one hour after the upload (`expiresAt`):
+  upload just before use. Refused or expired (`MUTATION_BLOB_RECEIPT_INVALID`,
+  `BLOB_RECEIPT_INVALID`): upload again.
 
-- the value a blob property accepts in `mutate` (`props` key set to the receipt
-  string): the Kernel checks the property's `maxBytes` and `mediaTypes` then;
-- the value of a Domain callable's `file()` field, which `introspect` shows as
-  `{ "type": "string", "x-astrale-value-kind": "file", "x-astrale-file":
-  { "maxBytes"?, "mediaTypes"? } }`; the Kernel checks the receipt and those
-  bounds when it admits the call, and the Domain attaches the file to its records.
-
-A receipt names the identity that uploaded it and serves whoever presents it on
-this instance, like a short-lived share link: your `mutate`, the Domain you pass
-it to, or another user you hand it to. Keep it private. It expires one hour
-after the upload (`expiresAt`) and can be reused until then, so upload just
-before use. A refused or expired receipt (`MUTATION_BLOB_RECEIPT_INVALID`,
-`BLOB_RECEIPT_INVALID`) means upload again; the hint says so.
-
-`call --file <field>=<file>` uploads and calls in one step: each file is
-uploaded right before the call and its receipt is put at `<field>` of the input.
-`<field>` is a top-level key or a JSON Pointer (`/attachments/0`,
-`/attachments/-` appends, `/ast/operations/0/props/<key>`); it combines with
-`key=value`, `--data` and stdin input, must not already hold a value, and is
-repeatable:
+`call --file <field>=<file>` uploads each file right before the call and puts its receipt at
+`<field>`: a top-level key or a JSON Pointer (`/attachments/0`, `/attachments/-` appends,
+`/ast/operations/0/props/<key>`). Repeatable; combines with `key=value`, `--data` and stdin; the
+field must not already hold a value.
 
 ```bash
 astrale call /:reports.example:class.Report:import title=Q3 --file file=./q3.csv
@@ -548,15 +541,12 @@ astrale call /:mail.example:function.send -d @mail.json \
 astrale call /:reports.example:class.Report:import title=Q3 --file file=./q3.csv --dry-run  # placeholder, no upload
 ```
 
-For a `file()` field, `call --file` refuses a file over its `maxBytes`
-(`FILE_TOO_LARGE`) or of an unlisted media type (`FILE_MEDIA_TYPE_REFUSED`)
-before uploading; a plain string field is filled without checks. A durable
-callable refuses at its start a field whose file breaks those bounds
-(`BLOB_TOO_LARGE`, `BLOB_MEDIA_TYPE_INVALID`).
-
-Local errors, before anything is sent: `FILE_MISSING`, `FILE_UNREADABLE`,
-`FILE_TOO_LARGE` (over 100 MiB), `MEDIA_TYPE_INVALID`, `FILE_INPUT_INVALID` (a
-malformed `--file`), `FILE_INPUT_CONFLICT` (the field already holds a value).
+- For a `file()` field it refuses, before uploading, a file over `maxBytes` (`FILE_TOO_LARGE`) or
+  of an unlisted media type (`FILE_MEDIA_TYPE_REFUSED`); a plain string field is filled unchecked.
+  A durable callable refuses such a file at its start (`BLOB_TOO_LARGE`, `BLOB_MEDIA_TYPE_INVALID`).
+- Local errors, nothing sent: `FILE_MISSING`, `FILE_UNREADABLE`, `FILE_TOO_LARGE` (over 100 MiB),
+  `MEDIA_TYPE_INVALID`, `FILE_INPUT_INVALID` (malformed `--file`), `FILE_INPUT_CONFLICT` (the field
+  already holds a value).
 
 ### `introspect`
 
@@ -659,9 +649,6 @@ astrale call /:blog.example:class.Author:create -d @author.json
 astrale call /:admin.astrale.ai:class.Instance:list --admin --json
 ```
 
-- Top-level `key=value` values coerce booleans, null, numbers, arrays and objects; `--data` for
-  nested or digits-only string values. `--data -` reads the JSON from stdin, `--data @<file>` from a
-  file: pass secrets only in those forms, never in argv or shell history.
 - `--file <field>=<file>` uploads a file and passes its receipt at that input field (Files).
 
 Admin target:
@@ -673,11 +660,11 @@ Admin target:
   kernel's installation names it; the Admin Domain issuer only completes the Admin target.
 - Put `key=value` params before `--admin`, or write `--admin=<bookmark>`.
 
-Rotating one secret of a Service's current deployment is such a call. With
-`@astrale-os/adapter-astrale` ≥ 0.5.0-beta.171, `astrale-domain list --json` exposes `current`,
-`callTarget.service` (the `CloudflareService` target, for rotation) and the deployment's
-`callTarget.path` (for retirement). `SERVICE_NODE_ID` is the bare id between `@` and `::` in
-`callTarget.service`. Input from a protected file outside the repository or a pipe, never argv.
+Rotating one secret of a Service's current deployment is such a call. `astrale-domain list --json`
+exposes `current`, `callTarget.service` (the `CloudflareService` target, for rotation) and the
+deployment's `callTarget.path` (for retirement). `SERVICE_NODE_ID` is the bare id between `@` and
+`::` in `callTarget.service`. Input from a protected file outside the repository or a pipe, never
+argv.
 
 ```bash
 astrale call "@${SERVICE_NODE_ID}::services.astrale.ai:class.CloudflareService.method.setSecret" \
@@ -713,8 +700,8 @@ astrale logs --topic-prefix function. --follow
   cursor with the first page's filters. `stale` reads again without the cursor; `visibility` resends
   it with the `-i` and `--as` of the first read.
 - Gaps are reported on stderr (one `JOURNAL_GAP` JSON line in machine modes) beside the records. A
-  `recovery` gap is an old Host recovery: a range of journal positions without records, not a count
-  of records. Every read that starts before it reports it, whatever its `--since`/`--until`; it
+  `recovery` gap: a range of journal positions a Host recovery left without records, not a count of
+  records. Every read that starts before it reports it, whatever its `--since`/`--until`; it
   does not mean the journal stopped. After `retention` or `generation`, `next` reads on without the
   cursor.
 - `--principal` filters in the Kernel by the executor: a Domain acting for a user (Console,
@@ -806,8 +793,7 @@ session/installations.json
   2002 refusal of that confirmation re-reads the installation and exchanges at the new issuer in the
   same command, before any application call. Application calls are never replayed by this
   recovery.
-- `identities.json` keeps an IdP identity's profile as its `claims: { email, name }`, the member
-  every released CLI admits and keeps when it rewrites the file.
+- `identities.json` keeps an IdP identity's profile as its `claims: { email, name }`.
 - `idp-sessions/`: sign-ins whose refresh tokens work once, each owned by the home that wrote it. A
   copy in another `ASTRALE_HOME` may use its cached access token but refuses to refresh
   (`IDP_SESSION_COPIED`) while the original home holds the sign-in. Give another home its own
