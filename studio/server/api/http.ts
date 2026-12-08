@@ -4,7 +4,7 @@ import type { DomainHandle } from '../domain/registry'
 import type { JsonRecord } from '../json'
 
 import { REQUEST_LIMITS } from '../../shared/contracts/project'
-import { asJsonRecord } from '../json'
+import { asJsonRecord, errorMessage } from '../json'
 import { UnreadableState } from '../state/state-file'
 
 export type Notify = (event: StudioEvent) => void
@@ -39,8 +39,7 @@ export const notFound = () => json({ error: 'not found' }, 404)
 export const badRequest = (message: string) => json({ error: message }, 400)
 
 /** A 400 carrying a thrown error's message. */
-export const badRequestFromError = (error: unknown) =>
-  badRequest(error instanceof Error ? error.message : String(error))
+export const badRequestFromError = (error: unknown) => badRequest(errorMessage(error))
 
 const MIB = 1024 * 1024
 

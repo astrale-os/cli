@@ -44,6 +44,19 @@ function cards(html: string): Map<string, string> {
   return found
 }
 
+/** The text of a card's holdings line, as Bun's HTML parser reads it out of the markup. */
+function holdingsText(html: string, path: string): string {
+  let text = ''
+  new HTMLRewriter()
+    .on(`[data-dataset-card="${path}"] [data-dataset-holdings]`, {
+      text: (chunk) => {
+        text += chunk.text
+      },
+    })
+    .transform(html)
+  return text
+}
+
 test('each Dataset is a card that says how it stands and what it holds', () => {
   const html = page({ entries: [desk, stale] })
   expect(html).toContain(
@@ -52,10 +65,7 @@ test('each Dataset is a card that says how it stands and what it holds', () => {
   const admitted = cards(html).get(desk.path)!
   expect(admitted).toContain('Matches this Schema')
   expect(admitted).not.toContain('01234567')
-  const holdings = /data-dataset-holdings=""[^>]*>(.*?)<\/p>/
-    .exec(admitted)![1]!
-    .replace(/<[^>]+>/g, '')
-  expect(holdings).toBe('3 Nodes1 Edge2 Classes')
+  expect(holdingsText(html, desk.path)).toBe('3 Nodes1 Edge2 Classes')
   const other = cards(html).get(stale.path)!
   expect(other).toContain('data-standing="other-revision"')
   expect(other).toContain('From an earlier Schema: updates soon')

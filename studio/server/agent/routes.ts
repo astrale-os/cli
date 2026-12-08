@@ -9,7 +9,7 @@ import {
   readUpload,
   type AgentRouteContext,
 } from '../api/http'
-import { asBoolean, asJsonRecord, asString } from '../json'
+import { asBoolean, asJsonRecord, asString, errorMessage } from '../json'
 import { decodeAnchorRef } from '../state/comments'
 import { type AskRequest, runAsk } from './ask'
 import { handleBridge } from './bridge/routes'
@@ -53,10 +53,6 @@ import {
 import { readUsage } from './run/usage'
 import { NdjsonChannel } from './stream'
 import { agentWorkspace } from './workspace'
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 /** The non-empty string entries of a request array, in order; nothing when there are none. */
 function idList(value: unknown): string[] | undefined {

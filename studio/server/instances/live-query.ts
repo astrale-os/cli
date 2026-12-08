@@ -19,6 +19,7 @@ import type { LiveGraph, LiveQueryResult } from '../../shared/contracts/live'
 import type { StudioCoreEdge, StudioCoreNode } from '../../shared/contracts/schema'
 
 import { installedSdkExport } from '../introspect/island'
+import { errorMessage } from '../json'
 import { createFactCache } from '../reads/fact-cache'
 
 const QUERY = 'astrale.query/7'
@@ -273,8 +274,6 @@ export function readOnlyGraph(graph: GraphClient): GraphClient {
   })
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 /** The Kernel's ACCESS_DENIED: the caller is authenticated, and may not read this. */
 const ACCESS_DENIED = 2004
 
@@ -285,14 +284,16 @@ export function deniedOf(error: unknown): boolean {
 
 /** A refusal of the Kernel, as opposed to a Query that cannot run. */
 function refusal(error: unknown): boolean {
-  const said = `${(error as { code?: unknown })?.code ?? ''} ${message(error)}`
+  const said = `${(error as { code?: unknown })?.code ?? ''} ${errorMessage(error)}`
   return /forbidden|denied|refus|not allowed|unauthori[sz]ed|permission/iu.test(said)
 }
 
 /** An input the Query's own parse rejects. */
 function invalid(error: unknown): boolean {
   const name = (error as { name?: unknown })?.name
-  return name === 'ZodError' || /invalid input|expected .* received|input/iu.test(message(error))
+  return (
+    name === 'ZodError' || /invalid input|expected .* received|input/iu.test(errorMessage(error))
+  )
 }
 
 export async function runLiveQuery(input: {
@@ -310,7 +311,7 @@ export async function runLiveQuery(input: {
   try {
     island = await islandOf(input.root, input.file, input.schema)
   } catch (error) {
-    return { ok: false, kind: 'build', error: message(error) }
+    return { ok: false, kind: 'build', error: errorMessage(error) }
   }
   const query = island.query[input.exported]
   if (!query)
@@ -343,14 +344,14 @@ export async function runLiveQuery(input: {
       ok: false,
       kind: denied
         ? 'denied'
-        : /QUERY_CLASS/u.test(message(error))
+        : /QUERY_CLASS/u.test(errorMessage(error))
           ? 'undeclared'
           : refusal(error)
             ? 'refused'
             : invalid(error)
               ? 'input'
               : 'error',
-      error: message(error),
+      error: errorMessage(error),
     }
   }
   const ms = Date.now() - started
@@ -432,7 +433,7 @@ export async function aroundOf(
       return drawing.graph(reads, Date.now() - started)
     } catch (error) {
       // a relationship the instance does not declare yet: go around without it
-      const step = /\/with\/(\d+)\/.*QUERY_CLASS/.exec(message(error))
+      const step = /\/with\/(\d+)\/.*QUERY_CLASS/.exec(errorMessage(error))
       if (!step || signal.aborted) throw error
       steps = steps.filter((_, index) => index !== Number(step[1]))
     }
