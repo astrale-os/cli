@@ -11,8 +11,8 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
   }
 }
 
-/** Let the scheduler's queued microtask and the promises it starts settle. */
-const turn = () => new Promise<void>((resolve) => queueMicrotask(resolve))
+/** Let the scheduler's queued turn, and the promises it starts, settle. */
+const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 test('never runs more than two introspections at once', async () => {
   const scheduler = new IntrospectionScheduler(2)
@@ -64,6 +64,19 @@ test('a visible Domain overtakes queued background indexing', async () => {
   await Promise.all([running.promise, waiting.promise, visible.promise])
 
   expect(order).toEqual(['running', 'visible', 'waiting'])
+})
+
+test('what reaches the event loop while a job runs is served before the next job starts', async () => {
+  const scheduler = new IntrospectionScheduler(1)
+  const order: string[] = []
+  const jobs = ['first', 'second'].map((name) =>
+    scheduler.schedule('background', () => {
+      if (name === 'first') setImmediate(() => order.push('request'))
+      order.push(name)
+    }),
+  )
+  await Promise.all(jobs.map(({ promise }) => promise))
+  expect(order).toEqual(['first', 'request', 'second'])
 })
 
 test('the latest timing of each Domain is listed in the order it was queued', () => {

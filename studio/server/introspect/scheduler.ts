@@ -1,4 +1,9 @@
-/** One process-wide gate around schema work, shared by startup indexing and browser reads. */
+/**
+ * One process-wide gate around schema work, shared by startup indexing and browser reads. Each job
+ * starts on a turn of the event loop of its own: a job may run long without awaiting anything (a
+ * Domain read warm from disk does), and requests that arrived meanwhile, a reader's among them,
+ * are answered before the next one starts.
+ */
 
 import type { IntrospectionPriority } from '../../shared/contracts/runtime'
 
@@ -76,7 +81,7 @@ export class IntrospectionScheduler {
   private requestDrain(): void {
     if (this.drainQueued) return
     this.drainQueued = true
-    queueMicrotask(() => {
+    setImmediate(() => {
       this.drainQueued = false
       this.drain()
     })
