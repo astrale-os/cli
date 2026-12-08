@@ -45,9 +45,10 @@ const sweeps = (d: string) => d.includes('C')
 /** How far each visible name stands from the line it names, on screen. */
 const namesOffTheirLines = (page: Page) =>
   page.evaluate(() => {
+    // a name says the relationship it names; the trunk drawn for it alone selects that one
     const strokes = new Map(
       [...document.querySelectorAll<SVGGElement>('g.scene-link:not([data-hidden])')].map((link) => [
-        link.dataset.linkMark ?? '',
+        link.dataset.selectId ?? link.dataset.linkMark ?? '',
         link.querySelector<SVGPathElement>('.scene-link-stroke')!,
       ]),
     )
@@ -85,8 +86,11 @@ test('lines are drawn curved or with right angles, as the reader chooses, and no
   const junctions = await sceneCanvas(page).locator('.scene-fan').count()
 
   // zoomed in, names are drawn
-  for (let step = 0; step < 3; step += 1)
-    await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(async () => {
+    if ((await sceneCanvas(page).getAttribute('data-tier')) !== 'near')
+      await page.getByRole('button', { name: 'Zoom in' }).click()
+    await expect(sceneCanvas(page)).toHaveAttribute('data-tier', 'near', { timeout: 500 })
+  }).toPass()
   await expect
     .poll(async () => (await namesOffTheirLines(page)).length, { timeout: 10_000 })
     .toBeGreaterThan(0)
