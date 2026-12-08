@@ -43,6 +43,7 @@ astrale studio --install       # install Domain dependencies that are missing or
 astrale studio --port 4400     # an exact port: used as given, or an error if busy
 astrale studio --json          # a descriptor on stdout once ready, progress on stderr
 astrale studio --background    # start it detached, print its URL once ready, and exit
+astrale studio --background --at crm/class/Customer   # the same, printing a link to one Class
 astrale studio status          # the Studios running on this machine, one line each
 astrale studio stop            # stop the Studio of the Project here (--all: every one)
 astrale studio --embedded      # started by an app: see Embedding
@@ -75,7 +76,9 @@ once start one Studio. The desktop app's Studio opens in the app alone, so besid
 starts a browser Studio and says so on stderr. A launch that fails exits with its own status
 (below), its error on stderr. `--port`, `--dev`, `--harness` and `--install` apply when the
 command starts a Studio. The Studio writes its output to
-`$ASTRALE_HOME/studio/running/<launch>.log`.
+`$ASTRALE_HOME/studio/running/<launch>.log`. With `--at <place>` it prints a link to that place of
+the Studio rather than its URL (`--json`: `link` beside `url`), the way `astrale studio --at`
+prints and opens one in the foreground; see [Addresses](#addresses).
 
 `astrale studio status` lists the Studios running on the machine, one line each and nothing else:
 
@@ -807,7 +810,7 @@ The URL names the place, so a reload, a pasted link, Back and Forward land where
 
 | Address | Place |
 | --- | --- |
-| `/workspace` | The Project level. `?domain=<id>`, `?origin=<origin>` or `?domain=<id>&dependency=<alias>` names the map's selection. |
+| `/project` | The Project level. `?domain=<id>`, `?origin=<origin>` or `?domain=<id>&dependency=<alias>` names the map's selection. |
 | `/domain/<id>?lens=<lens>&select=<ref>` | A Project Domain's Schema. |
 | `/domain/<id>/data?dataset=<path>&tab=<tab>&select=<id>&as=<identity>&verdict=<id>&scenario=<id>&step=<id>` | The Data level. Without `dataset`, the Domain's Datasets page. |
 | `/publication/<origin>/<version>?lens=<lens>&select=<ref>` | One Publication, read-only. |
@@ -815,6 +818,30 @@ The URL names the place, so a reload, a pasted link, Back and Forward land where
 
 `<lens>` is `structure`, `behavior`, `rules` or `views`; `<tab>` is `query`, `access` or
 `scenarios`. A part of an address that names nothing is reported, and the rest still opens.
+
+A Domain's id is its folder's name and a hash of its path, so it differs from one machine to the
+next. A link from outside the Studio names the Domain by its origin or its folder's name instead
+(`/domain/crm.example.com`, `/domain/crm`); the Studio opens the one Domain that answers to it and
+writes its id in the URL. A folder name that two Domains share names neither: their origins do.
+
+`astrale studio --at <place>` (with or without `--background`) prints the link to a place, said in
+words (`shared/contracts/address.ts`):
+
+| Place | Link |
+| --- | --- |
+| `project` | `/project` |
+| `<domain>` | `/domain/<domain>` |
+| `<domain>/<lens>` | `/domain/<domain>?lens=<lens>` |
+| `<domain>/class/<Class>` | `?lens=structure&select=class.<Class>` |
+| `<domain>/action/<Class>.<method>`, `<domain>/action/<function>` | `?lens=behavior&select=function.<key>` |
+| `<domain>/policy/<name>` | `?lens=rules&select=policy.<name>` |
+| `<domain>/view/<slug>` | `?lens=views&select=view.<slug>` |
+| `<domain>/<lens>/<kind>/<name>` | that one, under `<lens>` (`crm/rules/class/Invoice`: the rules on Invoice) |
+| `/<path>` | a Studio address, as written |
+
+A place that cannot be read is refused before anything starts (exit 2). What the Project does not
+hold, the Studio says when the page opens, and shows the nearest thing that is. A Policy named by
+its name is written by its Key once it is found (`select=policy.<origin>:policy.<name>`).
 
 ## Comments and Ask
 

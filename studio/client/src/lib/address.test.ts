@@ -1,6 +1,7 @@
 import type { Scenario } from '@shared/contracts/scenarios'
 import type { StudioDataset } from '@shared/contracts/schema'
 
+import { studioLinkPath } from '@shared/contracts/address'
 import { ANYONE } from '@shared/contracts/scenarios'
 import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'
@@ -12,6 +13,7 @@ import {
   type Address,
   addressOf,
   type DataSelection,
+  domainNamed,
   formatAddress,
   isNewPlace,
   parseAddress,
@@ -323,5 +325,62 @@ describe('what a Data level address names that the dataset no longer holds', () 
       view: { scenario: 'lost', step: 's9' },
       missing: [],
     })
+  })
+})
+
+describe('a link from outside the Studio', () => {
+  const read = (place: string) => {
+    const link = studioLinkPath(place)
+    if (!('path' in link)) throw new Error(link.error)
+    const url = new URL(link.path, 'http://studio.test')
+    return parseAddress(url.pathname, url.search)
+  }
+
+  test('reads as the place it names', () => {
+    expect(read('project')).toEqual({ address: { level: 'project' } })
+    expect(read('crm.example.com')).toEqual({
+      address: { level: 'domain', domainId: 'crm.example.com' },
+    })
+    expect(read('crm/views')).toEqual({
+      address: { level: 'domain', domainId: 'crm', lens: 'views' },
+    })
+    expect(read('crm/class/Customer')).toEqual({
+      address: { level: 'domain', domainId: 'crm', lens: 'structure', select: 'class.Customer' },
+    })
+    expect(read('crm/action/Customer.archive')).toEqual({
+      address: {
+        level: 'domain',
+        domainId: 'crm',
+        lens: 'behavior',
+        select: 'function.Customer.archive',
+      },
+    })
+    expect(read('crm/policy/isOwner')).toEqual({
+      address: { level: 'domain', domainId: 'crm', lens: 'rules', select: 'policy.isOwner' },
+    })
+    expect(read('crm/rules/class/Customer')).toEqual({
+      address: { level: 'domain', domainId: 'crm', lens: 'rules', select: 'class.Customer' },
+    })
+    expect(read('crm/view/dashboard')).toEqual({
+      address: { level: 'domain', domainId: 'crm', lens: 'views', select: 'view.dashboard' },
+    })
+  })
+
+  test('names a Domain by its id, its origin or its folder, when one Domain answers to it', () => {
+    const domains = [
+      { id: 'crm-0a1b2c3d', origin: 'crm.example.com', path: '/work/project/domains/crm' },
+      { id: 'billing-1a2b3c4d', origin: 'billing.example.com', path: '/work/project/billing' },
+      { id: 'billing-2a3b4c5d', origin: 'invoices.example.com', path: '/work/other/billing/' },
+      { id: 'win-3a4b5c6d', origin: 'win.example.com', path: 'C:\\work\\win' },
+    ]
+    expect(domainNamed(domains, 'crm-0a1b2c3d')).toBe('crm-0a1b2c3d')
+    expect(domainNamed(domains, 'crm.example.com')).toBe('crm-0a1b2c3d')
+    expect(domainNamed(domains, 'crm')).toBe('crm-0a1b2c3d')
+    expect(domainNamed(domains, 'win')).toBe('win-3a4b5c6d')
+    expect(domainNamed(domains, PUBLICATION)).toBe(PUBLICATION)
+    // two folders of one name name neither; their origins name each
+    expect(domainNamed(domains, 'billing')).toBeUndefined()
+    expect(domainNamed(domains, 'invoices.example.com')).toBe('billing-2a3b4c5d')
+    expect(domainNamed(domains, 'shop')).toBeUndefined()
   })
 })

@@ -20,7 +20,7 @@ import { selfInvocation } from '../lib/self-invocation'
 import { fatal } from '../lib/terminal/log'
 import { output } from '../lib/terminal/output'
 import { withFileLock } from '../state/files'
-import { holdsProject, studioExitOf } from './studio-launch'
+import { holdsProject, studioExitOf, studioLinkOf } from './studio-launch'
 import {
   INDEXING_STALLED,
   logOf,
@@ -70,17 +70,24 @@ export async function targetOf(
   return { target, project: target === null ? null : projectOf(target) }
 }
 
-/** `astrale studio --background`: print the URL of a ready Studio for the Project, or fail. */
+/**
+ * `astrale studio --background`: print the URL of a ready Studio for the Project, or the link to
+ * the place `--at` names in it (`--json`: `link` beside `url`), or fail.
+ */
 export async function startInBackground(
   pathArg: string | undefined,
   opts: StudioOpts,
   deps: BackgroundDeps,
 ): Promise<void> {
   try {
+    const path = studioLinkOf(opts.at)
     const studio = await backgroundStudio(pathArg, opts, deps)
-    if (opts.json === true || opts.raw === true) output(studio, opts)
-    else process.stdout.write(`${studio.url}\n`)
-    if (opts.open === true) openUrl(studio.url)
+    const link = path ? `${studio.url}${path}` : undefined
+    if (opts.json === true || opts.raw === true) {
+      const { url, ...rest } = studio
+      output({ url, ...(link === undefined ? {} : { link }), ...rest }, opts)
+    } else process.stdout.write(`${link ?? studio.url}\n`)
+    if (opts.open === true) openUrl(link ?? studio.url)
   } catch (e) {
     const error =
       e instanceof AstraleError

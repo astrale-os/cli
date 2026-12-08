@@ -39,6 +39,7 @@ import {
   serverRefusal,
   stopLatch,
   studioExitOf,
+  type StudioLaunchOpts,
 } from '../studio-launch'
 
 const TOKEN = 'x'.repeat(32)
@@ -60,6 +61,7 @@ test('an embedded launch opens no Project unless named, reads the token from std
     launch: 'gen-1',
     machine: true,
     stdinPiped: true,
+    link: '',
   })
   // the token is never among the server's arguments
   expect(serverArgs(plan, 0)).toEqual([
@@ -90,13 +92,22 @@ test('a terminal launch opens the folder it stands in when it holds a Project, a
   ).toBeNull()
 })
 
+test('--at names a place of the Studio, its link after the URL, or is refused before anything starts', async () => {
+  const at = (place: string) => planStudioLaunch(undefined, { at: place }, options())
+  expect((await at('crm/class/Customer')).link).toBe(
+    '/domain/crm?lens=structure&select=class.Customer',
+  )
+  expect((await at('project')).link).toBe('/project')
+  expect((await planStudioLaunch(undefined, {}, options())).link).toBe('')
+  const refused = await at('crm/table/Customer').catch((error: AstraleError) => error)
+  expect(refused).toMatchObject({ code: 'INVALID_FLAG' })
+  expect((refused as AstraleError).message).toContain('table')
+})
+
 test('an embedded launch refuses what an app cannot have, with the status that says so', async () => {
-  const refusals: [
-    Record<string, boolean>,
-    Partial<Parameters<typeof planStudioLaunch>[2]>,
-    string,
-  ][] = [
+  const refusals: [StudioLaunchOpts, Partial<Parameters<typeof planStudioLaunch>[2]>, string][] = [
     [{ open: true }, {}, 'INVALID_FLAG'],
+    [{ at: 'crm' }, {}, 'INVALID_FLAG'],
     [{ dev: true }, {}, 'INVALID_FLAG'],
     [{ install: true }, {}, 'INVALID_FLAG'],
     [{}, { readToken: () => readLaunchToken(stdin('short\n')) }, 'STUDIO_TOKEN_MISSING'],

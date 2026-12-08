@@ -11,12 +11,14 @@ import { policyRuleOf, rulesOf } from '@/studio/rules/model'
 /**
  * What a Schema selection names in `bundle`: found, or the nearest thing that is — the Class a
  * member or Method belongs to, the card a rule sits on — or nothing. A ref of a kind this check
- * does not know is taken as found: the canvas lets go of what it cannot draw.
+ * does not know is taken as found: the canvas lets go of what it cannot draw. Found, a Policy
+ * named by its name, as a link from outside names one, comes with the selection id the Studio
+ * names it by, its Key's (`as`).
  */
 export function resolveSchemaRef(
   bundle: StudioSchemaBundle,
   ref: string,
-): { found: true } | { found: false; nearest?: string } {
+): { found: true; as?: string } | { found: false; nearest?: string } {
   const ir = bundle.ir
   if (!ir) return { found: true }
   const exists = (candidate: string): boolean => {
@@ -58,7 +60,13 @@ export function resolveSchemaRef(
     }
     return true
   }
-  if (exists(ref)) return { found: true }
+  if (exists(ref)) {
+    const policy = /^policy\.([^:]+)$/.exec(ref)?.[1]
+    const rules = policy === undefined ? undefined : rulesOf(bundle)
+    return rules && !rules.unread
+      ? { found: true, as: `policy.${rules.origin ?? ir.domain}:policy.${policy}` }
+      : { found: true }
+  }
   // the nearest holder: a rule's card, a member's Class, a Method's Class
   const method = /^function\.([^.]+)\.[^.]+$/.exec(ref)
   const holders = [

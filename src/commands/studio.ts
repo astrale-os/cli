@@ -817,6 +817,7 @@ async function launchStudio(
     output(
       {
         url: `http://localhost:${port}`,
+        ...(plan.link ? { link: `http://localhost:${port}${plan.link}` } : {}),
         port,
         mode: dev ? 'dev' : 'prod',
         workspace: target,
@@ -833,7 +834,7 @@ async function launchStudio(
       opts,
     )
   } else {
-    const displayUrl = `http://localhost:${port}`
+    const displayUrl = `http://localhost:${port}${plan.link}`
     if (ready === 'ready') log.success(`Domain Studio ready${dev ? ' (dev — live reload)' : ''}`)
     else log.warn('Domain Studio is still indexing — the URL will become ready when it finishes.')
     log.dim(`  ${target ?? 'no Project open'}`)
@@ -895,6 +896,11 @@ export default {
         'Start the Studio detached, wait until it is ready, print its URL and exit; reuse the one already running for the Project',
     },
     {
+      flags: '--at <place>',
+      description:
+        'Link to a place in the Studio: project, <domain>, <domain>/<lens>, or <domain>/<kind>/<name> (kind: class, action, policy, view); the URL printed, and opened with --open, is that link',
+    },
+    {
       flags: '--embedded',
       description:
         "Run under an app that shows the Studio: the app writes a launch token as the first line on stdin, stdout carries the launch's events alone, and the Studio ends with the app",
@@ -953,6 +959,21 @@ Behavior:
   running, one line each; \`astrale studio stop\` stops one. A folder named
   status or stop opens as ./status.
 
+  Links: --at <place> prints (and with --open opens) a link to one place of
+  the Studio rather than its home (--json: link, beside url):
+    project                      the Project's Domains on a map
+    <domain>                     a Domain's Schema; <domain> is its origin,
+                                 its folder's name, or its id
+    <domain>/<lens>              under a lens: structure, behavior, rules,
+                                 views
+    <domain>/class/<Class>       a Class (structure)
+    <domain>/action/<Class.m>    a Method, or action/<function> (behavior)
+    <domain>/policy/<name>       a Policy (rules)
+    <domain>/view/<slug>         a View (views)
+    <domain>/<lens>/<kind>/<n>   that one, under another lens
+  A Studio path (/domain/…) is used as written. What the Project does not
+  hold, the Studio says when the page opens.
+
   Embedded: --embedded is for an app that starts the Studio and shows it (a
   desktop shell). The app writes a launch token of 32-512 printable characters
   and a newline as the first line on the command's stdin, and holds the pipe
@@ -987,6 +1008,7 @@ Examples:
   $ astrale studio --port 4400
   $ astrale studio --dev           # live-edit the studio itself (from source)
   $ astrale studio --background    # start it detached; print its URL once ready
+  $ astrale studio --background --at crm/class/Customer   # a link to one Class
   $ astrale studio status          # the Studios running, one line each
   $ astrale studio stop            # stop the Studio of the Project here
   $ { printf '%s\\n' "$TOKEN"; cat; } | astrale studio --embedded   # as an app starts it

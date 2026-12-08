@@ -11,13 +11,16 @@
  * - `/domain/<id>/data?dataset=<path>&tab=<tab>&select=<scene id>&as=<identity>&verdict=<id>&scenario=<id>&step=<id>`.
  * - `/publication/<origin>/<version>?lens=<lens>&select=<ref>`: one published version, read-only.
  *
- * Bare `/` names no place: the Project's own UI state decides. Nothing here reads a store or a
- * query; `use-address.ts` binds it to the Studio.
+ * Bare `/` names no place: the Project's own UI state decides. A link from outside may name a
+ * Domain by its origin or its folder (`@shared/contracts/address`); it reads as the Domain's id
+ * once it arrives (`domainNamed`). Nothing here reads a store or a query; `use-address.ts` binds
+ * it to the Studio.
  */
 
 import type { Scenario } from '@shared/contracts/scenarios'
 import type { StudioDataset } from '@shared/contracts/schema'
 
+import { addressSegment, domainAddressPath } from '@shared/contracts/address'
 import { ANYONE } from '@shared/contracts/scenarios'
 import { publicationOf, publishedDomainId } from '@shared/contracts/versions'
 
@@ -65,8 +68,7 @@ export interface ParsedAddress {
   unknown?: string
 }
 
-/** A path segment, `@` kept as written: `/domain/@kernel` reads better than `%40kernel`. */
-const segment = (value: string) => encodeURIComponent(value).replace(/%40/g, '@')
+const segment = addressSegment
 
 function decodeSegment(value: string): string | undefined {
   try {
@@ -81,7 +83,7 @@ function domainPath(domainId: string): string {
   const publication = publicationOf(domainId)
   return publication
     ? `/publication/${segment(publication.origin)}/${segment(publication.version)}`
-    : `/domain/${segment(domainId)}`
+    : domainAddressPath(domainId)
 }
 
 function query(entries: Array<[string, string | undefined]>): string {
@@ -205,6 +207,33 @@ export function parseAddress(pathname: string, search: string): ParsedAddress {
     }
   }
   return { address, ...(unknown ? { unknown } : {}) }
+}
+
+/** What a Domain answers to in a link: its id, its origin, its folder. */
+interface NamedDomain {
+  readonly id: string
+  readonly origin: string
+  /** its folder, whose last segment it answers to */
+  readonly path: string
+}
+
+/**
+ * The id of the Domain `named` names: a Publication's id as it is; else the Project's Domain of
+ * that id, else the one Domain of that origin, else of that folder name. None when no Domain, or
+ * more than one, answers to it.
+ */
+export function domainNamed(domains: readonly NamedDomain[], named: string): string | undefined {
+  if (publicationOf(named) !== undefined) return named
+  for (const answers of [
+    (domain: NamedDomain) => domain.id === named,
+    (domain: NamedDomain) => domain.origin === named,
+    (domain: NamedDomain) => domain.path.split(/[\\/]/).filter(Boolean).at(-1) === named,
+  ]) {
+    const found = domains.filter(answers)
+    if (found.length === 1) return found[0]!.id
+    if (found.length > 1) return undefined
+  }
+  return undefined
 }
 
 /**

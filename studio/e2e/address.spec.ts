@@ -4,6 +4,7 @@ import type { DomainSummary } from '../shared/contracts/project'
 import type { Scenario } from '../shared/contracts/scenarios'
 import type { StudioDatasets } from '../shared/contracts/schema'
 
+import { studioLinkPath } from '../shared/contracts/address'
 import {
   clearScenarios,
   dataTabButton,
@@ -164,6 +165,39 @@ test('a Schema address naming what is gone lands on what holds it, and says so o
   await reportedOnce(page, 'The address names the lens “cubist”, which the Studio does not know.')
   await reportedOnce(page, 'This Project holds no Domain ledger-gone: the Project is open instead.')
   await expect.poll(() => here(page)).toBe('/project')
+})
+
+/** The Studio path a place in words names, as `astrale studio --at` prints it. */
+function linkTo(place: string): string {
+  const link = studioLinkPath(place)
+  if ('error' in link) throw new Error(link.error)
+  return link.path
+}
+
+test('a link from outside names a Domain by its origin or its folder, and each thing by its kind', async ({
+  page,
+}) => {
+  // by its origin, under the lens the link names: the Studio writes the Domain's id
+  await page.goto(linkTo(`${ORIGIN}/rules/class/Invoice`))
+  await expect(schemaLevel(page)).toHaveAttribute('data-lens', 'rules', { timeout: 60_000 })
+  await selected(page, 'class.Invoice')
+  await expect.poll(() => here(page)).toBe(`${DOMAIN}?lens=rules&select=class.Invoice`)
+
+  // by its folder: a Method, a function, a Policy and a View, each under the lens it is read with
+  for (const [place, lens, id] of [
+    ['fixture/action/Invoice.settle', 'behavior', 'function.Invoice.settle'],
+    ['fixture/action/reconcileInvoice', 'behavior', 'function.reconcileInvoice'],
+    // a Policy, named by its name: the Studio writes the id it names it by
+    ['fixture/policy/mayManageInvoice', 'rules', `policy.${ORIGIN}:policy.mayManageInvoice`],
+    ['fixture/view/overview', 'views', 'view.overview'],
+  ] as const) {
+    await page.goto(linkTo(place))
+    await expect(schemaLevel(page)).toHaveAttribute('data-lens', lens, { timeout: 60_000 })
+    await expect(indexRow(page, id)).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 })
+    await expect
+      .poll(() => here(page))
+      .toBe(`${DOMAIN}?${new URLSearchParams({ lens, select: id })}`)
+  }
 })
 
 // ─── The Data level ───────────────────────────────────────────────────────────

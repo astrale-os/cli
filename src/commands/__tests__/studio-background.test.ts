@@ -145,6 +145,19 @@ test('--background starts one Studio for a Project, reuses it, lists it, and sto
     code: 0,
     stdout: `${url}\n`,
   })
+  // --at: a link to one place of it, in its stead (--json: beside its URL)
+  const at = ['studio', '--background', '--at', 'crm/class/Customer']
+  expect(await astrale(home, at, root)).toMatchObject({
+    code: 0,
+    stdout: `${url}/domain/crm?lens=structure&select=class.Customer\n`,
+  })
+  expect(JSON.parse((await astrale(home, [...at, '--json'], root)).stdout)).toEqual({
+    url,
+    link: `${url}/domain/crm?lens=structure&select=class.Customer`,
+    project: root,
+    pid,
+    started: false,
+  })
 
   expect(await astrale(home, ['studio', 'status'])).toMatchObject({
     code: 0,
@@ -211,6 +224,11 @@ test('--background starts one Studio for a Project, reuses it, lists it, and sto
 test('a background Studio that cannot start says why, with the launch’s exit status, and leaves nothing', async () => {
   const home = folder('astrale-home-')
   homes.push(home)
+  // a place that names nothing is refused before anything starts
+  const nowhere = await astrale(home, ['studio', '--background', '--at', 'crm/table/Customer'])
+  expect(nowhere.code).toBe(STUDIO_EXIT.usage)
+  expect(nowhere.stdout).toBe('')
+  expect(existsSync(join(home, 'studio', 'running'))).toBe(false)
   const missing = join(folder('astrale-studio-background-'), 'missing')
   const failed = await astrale(home, ['studio', missing, '--background'])
   expect(failed.code).toBe(STUDIO_EXIT.badFolder)

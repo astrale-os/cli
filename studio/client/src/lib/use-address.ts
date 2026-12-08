@@ -31,6 +31,7 @@ import {
   addressOf,
   type DataSelection,
   dataView,
+  domainNamed,
   formatAddress,
   isNewPlace,
   type ParsedAddress,
@@ -72,10 +73,6 @@ const placeOf = (address: Address): Place =>
     ? { level: 'project' }
     : { level: address.level, domainId: address.domainId }
 
-/** The Domains an address may name: the Project's, and any Publication. */
-const readable = (domains: readonly DomainSummary[], domainId: string) =>
-  publicationOf(domainId) !== undefined || domains.some((domain) => domain.id === domainId)
-
 /**
  * A Domain's name in a notice. The origin a read carries comes first: until a Domain's bundle
  * lands, the Project lists it under its folder name, and a notice raised by that very read would
@@ -87,12 +84,20 @@ const nameOf = (domains: readonly DomainSummary[], domainId: string, origin?: st
   return origin || (domains.find((domain) => domain.id === domainId)?.origin ?? domainId)
 }
 
-/** Puts a place into the stores, and keeps what of it the Domain's reads must still confirm. */
+/**
+ * Puts a place into the stores, and keeps what of it the Domain's reads must still confirm. A
+ * Domain named by its origin or its folder is put as its id, which the entry is then written with.
+ */
 function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void {
-  const address = parsed.address
+  const named = parsed.address
+  // the Domains an address may name: the Project's, and any Publication
+  const domainId =
+    named && named.level !== 'project' ? domainNamed(domains, named.domainId) : undefined
+  const address =
+    named && named.level !== 'project' && domainId !== undefined ? { ...named, domainId } : named
   // said where the reader lands: the place named, or, with none, wherever the Studio opens
   const landing =
-    address && (address.level === 'project' || readable(domains, address.domainId))
+    address && (address.level === 'project' || domainId !== undefined)
       ? placeOf(address)
       : address
         ? ({ level: 'project' } as const)
@@ -107,11 +112,11 @@ function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void 
     useMapView.getState().arrive(address.map)
     return
   }
-  const { domainId } = address
-  if (!readable(domains, domainId)) {
-    reportMissing(`This Project holds no Domain ${domainId}: the Project is open instead.`, {
-      level: 'project',
-    })
+  if (domainId === undefined) {
+    reportMissing(
+      `This Project holds no Domain ${address.domainId}: the Project is open instead.`,
+      { level: 'project' },
+    )
     ui.openProject()
     useMapView.getState().arrive(undefined)
     return
@@ -283,10 +288,15 @@ function useSchemaCheck(domains: readonly DomainSummary[]): void {
       const answer = resolveSchemaRef(read, check.ref)
       inPlace(() => {
         useChecks.setState({ schema: undefined })
-        if (answer.found) return
         const ui = useUI.getState()
         // the reader has moved on: what they chose stands
-        if (ui.selectedClass === check.ref && ui.selectionDomainId === check.domainId) {
+        const still = ui.selectedClass === check.ref && ui.selectionDomainId === check.domainId
+        if (answer.found) {
+          // named as a link names it: selected as the Studio names it
+          if (answer.as !== undefined && still) ui.selectClass(answer.as, check.domainId)
+          return
+        }
+        if (still) {
           if (answer.nearest) ui.selectClass(answer.nearest, check.domainId)
           else ui.clearSelection()
         }
