@@ -1,4 +1,6 @@
+import { ResponseError } from '@astrale-os/sdk/client'
 import { describe, expect, spyOn, test } from 'bun:test'
+import { stripVTControlCharacters } from 'node:util'
 
 import { formatKernelError } from '../../connection/errors'
 import { failureExitCode } from '../../connection/installation-result'
@@ -8,10 +10,14 @@ import logs, {
   buildJournalInput,
   followLogs,
   logsCommand,
+  readInvocation,
   readLogs,
   reportJournalGap,
   selectCallerRecords,
 } from '../logs'
+
+/** The issuer of the Instance every fake Kernel below answers for. */
+const INSTANCE_ISSUER = 'https://instance.test'
 
 describe('buildJournalInput', () => {
   /** @evidence TEST-CLI-LOGS-MAPS-EXACT-JOURNAL-INPUT */
@@ -63,6 +69,20 @@ describe('buildJournalInput', () => {
     [{ limit: 'all' }, '--limit'],
   ])('rejects %j before any journal read', (opts, flag) => {
     expect(() => buildJournalInput(opts)).toThrow(flag)
+  })
+
+  test('selects one Invocation under the issuer of the Instance read, and only with it', () => {
+    expect(buildJournalInput({ invocation: ' inv-1 ' }, INSTANCE_ISSUER)).toEqual({
+      invocation: { source: INSTANCE_ISSUER, id: 'inv-1' },
+      limit: 200,
+    })
+    expect(buildJournalInput({ invocation: 'inv-1' })).toEqual({ limit: 200 })
+  })
+
+  test.each(['', 'inv 1', 'inv/1', 'x'.repeat(256)])('rejects the Invocation ID %j', (id) => {
+    expect(() => buildJournalInput({ invocation: id }, INSTANCE_ISSUER)).toThrow(
+      '--invocation must be an Invocation ID',
+    )
   })
 
   /** @evidence TEST-CLI-LOGS-CALLER-NOT-SENT */
@@ -677,6 +697,272 @@ describe('one journal read', () => {
   })
 })
 
+describe('one Invocation', () => {
+  const frontier = { id: 'journal-1', first: 1, committed: 40, durable: 40 }
+  const recovery = { kind: 'recovery', from: 2, through: 3, frontier }
+  const invocation = { source: INSTANCE_ISSUER, id: 'inv-1' }
+  const location = (topic: string, phase: string) => ({ operationId: 'op-1', topic, phase })
+  const conflict = {
+    code: 'DOCUMENT_VERSION_CONFLICT',
+    details: { document: 'abc', expectedVersion: 4, actualVersion: 5 },
+  }
+  /** The Kernel's failure evidence: an unknown outcome caused by a conflict, over an aggregate. */
+  const failure = {
+    version: 1,
+    root: 0,
+    complete: true,
+    omissions: [],
+    values: [
+      {
+        id: 0,
+        kind: 'error',
+        type: 'FunctionError',
+        message: 'Function execution did not produce an admitted outcome.',
+        code: 'FUNCTION_OUTCOME_UNKNOWN',
+        cause: 1,
+        location: location('function.invoke', 'invocation'),
+        data: { details: { failureCode: 'FUNCTION_CONFLICT' }, reason: conflict },
+      },
+      {
+        id: 1,
+        kind: 'error',
+        type: 'FunctionError',
+        message: 'private wrapper state changed',
+        code: 'FUNCTION_CONFLICT',
+        cause: 2,
+        location: location('function.execution.local', 'execution'),
+        data: { details: { operation: 'document.save' }, reason: conflict },
+      },
+      {
+        id: 2,
+        kind: 'error',
+        type: 'AggregateError',
+        message: 'Execution and cleanup both failed.',
+        cause: 3,
+        errors: [3, 4],
+        location: location('function.execution.local', 'execution'),
+        data: {},
+      },
+      {
+        id: 3,
+        kind: 'error',
+        type: 'Error',
+        message: 'Document revision changed.',
+        code: 'DOCUMENT_VERSION_CONFLICT',
+        location: location('function.execution.local', 'execution'),
+        data: { details: { expectedVersion: 4, actualVersion: 5, phase: 'compare' } },
+      },
+      {
+        id: 4,
+        kind: 'error',
+        type: 'Error',
+        message: 'Cache lease release failed.',
+        code: 'CACHE_RELEASE_FAILED',
+        location: location('function.execution.local', 'execution'),
+        data: { details: { lease: 'document-write', retryable: true } },
+      },
+    ],
+  }
+  const record = (sequence: number, payload: Record<string, unknown>) => ({
+    sequence,
+    topic: 'function.invoke',
+    occurredAt: `2026-12-08T10:00:0${sequence % 10}.000Z`,
+    principal: 'user-1',
+    correlation: { invocationId: `inv-${sequence}`, rootInvocationId: 'inv-1' },
+    payload: { durationMs: 3, definition: 1, version: 1, ...payload },
+  })
+  const failed = record(7, {
+    outcome: 'unknown',
+    code: 'FUNCTION_OUTCOME_UNKNOWN',
+    callable: 'notes.example:class.Note.method.archive',
+    failure,
+  })
+  const nested = record(9, { outcome: 'completed', callable: 'notes.example:function.index' })
+
+  /** @evidence TEST-CLI-LOGS-INVOCATION-READS-TO-END */
+  test('follows every cursor of one Invocation selection to the end, silent on recovery', async () => {
+    const run = await invocationRead({ instance: 'staging', invocation: 'inv-1', json: true }, [
+      { records: [], cursor: 'cursor-1', frontier, gap: recovery },
+      { records: [failed], cursor: 'cursor-2', frontier, gap: recovery },
+      { records: [nested], frontier },
+    ])
+    expect(run.error).toBeUndefined()
+    expect(run.inputs).toEqual([
+      { invocation, limit: 200 },
+      { invocation, cursor: 'cursor-1', limit: 200 },
+      { invocation, cursor: 'cursor-2', limit: 200 },
+    ])
+    expect(JSON.parse(run.stdout)).toEqual({
+      invocation,
+      records: acceptJournalPage({ records: [failed, nested] }).records,
+    })
+    expect(run.stderr).toBe('')
+  })
+
+  /** @evidence TEST-CLI-LOGS-INVOCATION-FAILURE-TREE */
+  test('prints each record and, under a failure, every cause indented under its error', async () => {
+    const run = await invocationRead({ invocation: 'inv-1' }, [{ records: [failed, nested] }], true)
+    expect(run.error).toBeUndefined()
+    const data = (id: number) => `data ${JSON.stringify(failure.values[id]!.data)}`
+    expect(stripVTControlCharacters(run.stdout).split('\n')).toEqual([
+      '     7 2026-12-08T10:00:07.000Z function.invoke unknown [FUNCTION_OUTCOME_UNKNOWN] notes.example:class.Note.method.archive',
+      '  FunctionError [FUNCTION_OUTCOME_UNKNOWN]: Function execution did not produce an admitted outcome.',
+      '    at function.invoke (invocation)',
+      `    ${data(0)}`,
+      '    caused by FunctionError [FUNCTION_CONFLICT]: private wrapper state changed',
+      '      at function.execution.local (execution)',
+      `      ${data(1)}`,
+      '      caused by AggregateError: Execution and cleanup both failed.',
+      '        at function.execution.local (execution)',
+      '        caused by Error [DOCUMENT_VERSION_CONFLICT]: Document revision changed.',
+      '          at function.execution.local (execution)',
+      `          ${data(3)}`,
+      '        caused by Error [CACHE_RELEASE_FAILED]: Cache lease release failed.',
+      '          at function.execution.local (execution)',
+      `          ${data(4)}`,
+      '     9 2026-12-08T10:00:09.000Z function.invoke completed notes.example:function.index',
+      '',
+    ])
+    expect(run.logged).toBe('')
+  })
+
+  test('renders a thrown value, a withheld field and a failure it cannot read', async () => {
+    const thrown = {
+      version: 1,
+      root: 0,
+      complete: false,
+      omissions: [{ at: 0, field: 'value', reason: 'sensitive' }],
+      values: [{ id: 0, kind: 'value', type: 'object' }],
+    }
+    const run = await invocationRead(
+      { invocation: 'inv-1' },
+      [
+        {
+          records: [
+            record(1, { outcome: 'rejected', failure: thrown }),
+            record(2, { outcome: 'unknown', failure: { omitted: 'unavailable' } }),
+            record(3, { outcome: 'rejected', failure: { version: 2 } }),
+          ],
+        },
+      ],
+      true,
+    )
+    const lines = stripVTControlCharacters(run.stdout).split('\n')
+    expect(lines.filter((line) => !/^ *\d+ /.test(line) && line !== '')).toEqual([
+      '  thrown object',
+      '    omitted value (sensitive)',
+      '  failure detail unavailable',
+      '  failure detail in a form this CLI does not read; see --json',
+    ])
+  })
+
+  test('says so when no record of the Invocation carries a failure', async () => {
+    const run = await invocationRead({ invocation: 'inv-1' }, [{ records: [nested] }], true)
+    expect(stripVTControlCharacters(run.logged)).toBe(
+      'No record of this Invocation carries a failure.',
+    )
+  })
+
+  test('restarts after retention and emits each record once, the gap on stderr', async () => {
+    const run = await invocationRead({ invocation: 'inv-1', json: true }, [
+      { records: [failed], cursor: 'cursor-1', frontier },
+      { records: [], frontier, gap: { kind: 'retention', frontier } },
+      { records: [failed, nested], frontier },
+    ])
+    expect(run.inputs.map((input) => input.cursor)).toEqual([undefined, 'cursor-1', undefined])
+    expect(
+      JSON.parse(run.stdout).records.map((record: { sequence: number }) => record.sequence),
+    ).toEqual([7, 9])
+    expect(JSON.parse(run.stderr)).toMatchObject({
+      warning: 'JOURNAL_GAP',
+      gap: { kind: 'retention' },
+    })
+  })
+
+  /** @evidence TEST-CLI-LOGS-INVOCATION-NOT-FOUND */
+  test('fails an Invocation the journal holds no record of', async () => {
+    const run = await invocationRead({ invocation: 'inv-1', json: true }, [
+      { records: [], cursor: 'cursor-1', frontier, gap: recovery },
+      { records: [], frontier },
+    ])
+    expect(run.stdout).toBe('')
+    expect(run.error).toMatchObject({
+      code: 'INVOCATION_NOT_FOUND',
+      message: `The journal of ${INSTANCE_ISSUER} holds no record of Invocation inv-1.`,
+      hint: expect.stringContaining('retention has evicted its records'),
+      details: { invocation },
+    })
+    expect(failureExitCode(run.error as AstraleError)).toBe(1)
+  })
+
+  /** @evidence TEST-CLI-LOGS-INVOCATION-REFUSALS */
+  test('names a missing journal Role and a Kernel without Invocation selection', async () => {
+    const refusal = (code: number, reason?: unknown) =>
+      new ResponseError(
+        code as ConstructorParameters<typeof ResponseError>[0],
+        'Refused by the Kernel.',
+        { source: 'https://kernel.test', id: 'read' } as ConstructorParameters<
+          typeof ResponseError
+        >[2],
+        reason as ConstructorParameters<typeof ResponseError>[3],
+      )
+    const unsupported = (path: string) =>
+      refusal(1003, {
+        code: 'FUNCTION_INPUT_INVALID',
+        details: { issues: [{ code: 'UNSUPPORTED_FIELD', message: 'Unsupported field.', path }] },
+      })
+
+    const denied = await invocationRead({ invocation: 'inv-1' }, refusal(2004))
+    expect(denied.error).toMatchObject({
+      code: 'JOURNAL_ACCESS_DENIED',
+      hint: expect.stringContaining('journal.reader Role'),
+    })
+
+    const old = await invocationRead(
+      { instance: 'staging', invocation: 'inv-1' },
+      unsupported('/invocation'),
+    )
+    expect(old.error).toMatchObject({
+      code: 'JOURNAL_INVOCATION_UNSUPPORTED',
+      hint: expect.stringContaining(
+        '`astrale logs -i staging --topic function.invoke --since <time>`',
+      ),
+    })
+
+    const other = unsupported('/limit')
+    expect((await invocationRead({ invocation: 'inv-1' }, other)).error).toBe(other)
+  })
+
+  /** @evidence TEST-CLI-LOGS-INVOCATION-EXCLUSIVE */
+  test.each([
+    [{ since: '2026-12-07T00:00:00Z' }, '--since'],
+    [{ until: '2026-12-07T00:00:00Z' }, '--until'],
+    [{ topic: 'function.invoke' }, '--topic'],
+    [{ topicPrefix: 'function.' }, '--topic-prefix'],
+    [{ principal: 'user-1' }, '--principal'],
+    [{ caller: '@self' }, '--caller'],
+    [{ limit: '10' }, '--limit'],
+    [{ cursor: 'opaque-next' }, '--cursor'],
+    [{ follow: true }, '--follow'],
+    [{ topic: 't', follow: true }, '--topic, --follow'],
+  ])('refuses %j beside --invocation before any read', async (opts, flags) => {
+    let runs = 0
+    await expect(
+      readInvocation(
+        { ...opts, invocation: 'inv-1' },
+        {
+          run: async () => {
+            runs += 1
+          },
+        },
+      ),
+    ).rejects.toThrow(
+      `--invocation reads every record of one Invocation; it cannot be combined with ${flags}`,
+    )
+    expect(runs).toBe(0)
+  })
+})
+
 describe('logs help', () => {
   /** @evidence TEST-CLI-LOGS-CURSOR-HELP-REPEATS-FILTERS */
   test('tells a --cursor reader to repeat the filters of the page that returned it', () => {
@@ -689,7 +975,66 @@ describe('logs help', () => {
     )
     expect(logs.afterHelpText).toContain('JOURNAL_CURSOR_INVALID, exit 1')
   })
+
+  test('documents --invocation, what it refuses and its failures', () => {
+    expect(logs.options.find((option) => option.flags === '--invocation <id>')).toBeDefined()
+    for (const shown of [
+      'each\n  cause indented under the error it caused',
+      'It takes no filter, --limit, --cursor or --follow.',
+      'INVOCATION_NOT_FOUND',
+      'JOURNAL_ACCESS_DENIED',
+      '$ astrale logs -i staging --invocation <the Invocation ID of a failed call>',
+    ]) {
+      expect(logs.afterHelpText).toContain(shown)
+    }
+  })
 })
+
+/**
+ * Read one Invocation against a fake Kernel that answers each call with the next page, or refuses
+ * every call with `pages` when it is an error. Captures each stream, the dim notes and the inputs.
+ */
+async function invocationRead(
+  opts: Omit<Parameters<typeof readInvocation>[0], 'invocation'> & { invocation: string },
+  pages: readonly unknown[] | Error,
+  tty = false,
+) {
+  const inputs: Record<string, unknown>[] = []
+  const logged = spyOn(console, 'log').mockImplementation(() => undefined)
+  const warned = spyOn(console, 'error').mockImplementation(() => undefined)
+  try {
+    const run = await capture(
+      () =>
+        readInvocation(opts, {
+          run: async (input) => {
+            const result = await input.fn({
+              target: { kernelIssuer: INSTANCE_ISSUER },
+              session: {
+                call: async (call: { readonly input: Record<string, unknown> }) => {
+                  inputs.push(call.input)
+                  if (pages instanceof Error) throw pages
+                  const page = pages[inputs.length - 1]
+                  if (page === undefined) throw new Error('read past the last page')
+                  return page
+                },
+              },
+            } as never)
+            await input.format?.(result, input.opts, false)
+          },
+        }),
+      tty,
+    )
+    return {
+      ...run,
+      inputs,
+      logged: String(logged.mock.calls.flat()),
+      warnings: String(warned.mock.calls.flat()),
+    }
+  } finally {
+    logged.mockRestore()
+    warned.mockRestore()
+  }
+}
 
 /** Run one read against a fake Kernel page, capturing what each stream and the warnings receive. */
 async function readPage(
@@ -703,7 +1048,10 @@ async function readPage(
       () =>
         readLogs(opts, {
           run: async (input) => {
-            const result = await input.fn({ session: { call: async () => page } } as never)
+            const result = await input.fn({
+              target: { kernelIssuer: INSTANCE_ISSUER },
+              session: { call: async () => page },
+            } as never)
             await input.format?.(result, input.opts, false)
           },
         }),
@@ -760,6 +1108,7 @@ async function follow(
         {
           run: async (input) => {
             await input.fn({
+              target: { kernelIssuer: INSTANCE_ISSUER },
               session: {
                 call: async (call: { readonly input: { readonly cursor?: string } }) => {
                   events.push('call')

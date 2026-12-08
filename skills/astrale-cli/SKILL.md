@@ -687,6 +687,7 @@ astrale call "@${SERVICE_NODE_ID}::services.astrale.ai:class.CloudflareService.m
 astrale logs -i staging --limit 50
 astrale logs --topic function.invoke
 astrale logs --topic-prefix function. --follow
+astrale logs -i staging --invocation <id>
 ```
 
 - Filters match exact values; `--topic-prefix` matches prefixes. Function invocation records use
@@ -713,6 +714,12 @@ astrale logs --topic-prefix function. --follow
   where the Kernel recorded it.
 - `--follow` keeps one Client session and advances only with returned cursors; with `--json`, NDJSON
   of one complete admitted record per line; `--format yaml` with `--follow` is refused.
+- `--invocation <id>` reads every record of one root Invocation (the call a client made, with the
+  calls nested in it) on the selected Instance, and prints each failure: code, message, where it was
+  raised, then its causes indented. `--json`: `{ invocation, records }`. It takes no filter,
+  `--limit`, `--cursor` or `--follow`. `INVOCATION_NOT_FOUND`: nothing recorded on this Instance,
+  evicted by retention, or a nested call's id. `JOURNAL_ACCESS_DENIED`: no `journal.reader` Role.
+  `JOURNAL_INVOCATION_UNSUPPORTED`: the Kernel cannot select by Invocation.
 - Structured output keeps the admitted `correlation` object (invocation root and parent ids) and
   adds `correlationId`, a projection of `invocationId`.
 
