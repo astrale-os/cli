@@ -22,17 +22,14 @@ function project(files: Record<string, string>): string {
   return root
 }
 
-test('reads the client routes: the registries of a client package, else of the ui modules', () => {
+test('reads the client routes: the registries of the ui modules, and of no other folder', () => {
   const root = project({
-    'frontend/src/views.tsx': `const VIEW_REGISTRY = { '/ui/issue': TargetIssueView }`,
-    'frontend/src/app.tsx': `const ROUTES = { '/ui/settings': SettingsView }`,
     'ui/routes.ts': `export const ROUTES = { '/ui/board': BoardView }`,
+    'ui/views.tsx': `const VIEW_REGISTRY = { '/ui/issue': TargetIssueView }`,
+    'client/src/app.tsx': `const ROUTES = { '/ui/settings': SettingsView }`,
   })
-  expect(clientRoutes(root, join(root, 'frontend'))).toEqual({
-    '/ui/issue': 'TargetIssueView',
-    '/ui/settings': 'SettingsView',
-  })
-  expect(clientRoutes(root, null)).toEqual({ '/ui/board': 'BoardView' })
+  expect(clientRoutes(root)).toEqual({ '/ui/board': 'BoardView', '/ui/issue': 'TargetIssueView' })
+  expect(clientRoutes(project({}))).toEqual({})
 })
 
 test('joins canonical Bundle Views with defineFrontend routes, or their default mount', () => {

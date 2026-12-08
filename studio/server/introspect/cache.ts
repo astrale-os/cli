@@ -36,7 +36,6 @@ import { readJson, writeJson } from '../state/store'
 import { buildAnatomy } from './anatomy'
 import { buildBundle } from './bundle'
 import { isCanonicalDomainSchemaV1 } from './canonical-schema'
-import { invalidateClientPackage, resolveClientPackage } from './client-package'
 import { buildDatasets } from './datasets'
 import { extractionDigest } from './extraction-digest'
 import { installedSdkRoot } from './island'
@@ -504,7 +503,7 @@ export async function getAnatomy(id: string): Promise<DomainAnatomy | null> {
     return heldAnatomy.value
   }
 
-  const [client, bundle] = await Promise.all([resolveClientPackage(h.root), getBundle(id)])
+  const bundle = await getBundle(id)
   // Concurrent anatomy readers can both have joined the same bundle build. Let
   // the first projection win instead of repeating the synchronous source walk.
   const current = anatomies.get(id)
@@ -517,7 +516,6 @@ export async function getAnatomy(id: string): Promise<DomainAnatomy | null> {
     const result = buildAnatomy({
       root: h.root,
       schemaDirName: h.schemaDirName,
-      clientDir: client.status === 'available' ? client.sourceDir : undefined,
       canonicalViews,
       ...(bundle && canonicalViews
         ? {
@@ -559,9 +557,5 @@ export function invalidate(id: string, what: 'schema' | 'anatomy' | 'all'): void
     bundles.delete(id)
     datasets.delete(id)
   }
-  if (what !== 'schema') {
-    anatomies.delete(id)
-    const domain = getDomain(id)
-    if (domain) invalidateClientPackage(domain.root)
-  }
+  if (what !== 'schema') anatomies.delete(id)
 }
