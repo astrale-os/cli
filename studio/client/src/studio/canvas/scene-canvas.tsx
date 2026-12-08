@@ -148,7 +148,7 @@ interface SceneCanvasProps {
   /** what stands for a selection this scene does not draw: lit as the selection would be */
   lights?: readonly string[]
   /** what a panel points at, as scene ids: while any is set it is lit instead of the
-   *  selection's neighbourhood, and the selection itself stays (see `Spotlight`) */
+   *  selection's neighbourhood, and the selection itself stays */
   spotlight?: readonly string[]
   /** which links the spotlight lights: those among what it lights (the default), or only those
    *  it names — the Edges that prove a verdict */

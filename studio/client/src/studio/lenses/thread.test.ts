@@ -5,7 +5,7 @@ import { standingFor } from '../scene/focus'
 import { behaviorBundle } from './__tests__/behavior-fixture'
 import { projectBehavior } from './behavior'
 import { projectStructure } from './structure'
-import { spotlit, standIns } from './thread'
+import { standIns } from './thread'
 
 const bundle = behaviorBundle()
 const structure = projectStructure(bundle, {})
@@ -68,20 +68,5 @@ describe('the selection across lenses', () => {
     expect([...named.links]).toEqual([])
     expect(named.boxes.has('class.Host')).toBe(true)
     expect([...standingFor(behavior, arrangement, [...ends, link], 'named')!.links]).toEqual([link])
-  })
-})
-
-describe('a spotlight from a panel', () => {
-  test('lights each id itself where the lens draws it, else what stands for it', () => {
-    // a rule naming a Class and the relationship it walks, read in both lenses
-    const ids = ['class.Host', 'class.memberOf']
-    expect(spotlit(bundle, structure, ids)).toEqual(['class.Host', 'class.memberOf'])
-    expect(spotlit(bundle, behavior, ids)).toEqual([
-      'class.Fleet',
-      'class.Host',
-      'function.Host.assign',
-      'function.Host.release',
-    ])
-    expect(spotlit(bundle, behavior, ['class.Nowhere'])).toEqual([])
   })
 })
