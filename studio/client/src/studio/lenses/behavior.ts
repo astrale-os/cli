@@ -892,6 +892,11 @@ const MAY_CALL_UNREAD: SceneSign = {
   title: 'Scope: call. No function read calls it: what does is not read, a Provider or a View may.',
 }
 
+/** Whether a read of `ref` leaves the Domain for another one: not its own Class, nor the Kernel's. */
+function readsAbroad(ref: IrClassRef, domain: string): boolean {
+  return ref.origin !== domain && !isKernelClass(ref)
+}
+
 /** On an Integration whose Provider is known: what the Provider's code calls is not read. */
 const PROVIDER_CALLS: SceneBadge = {
   label: 'calls: can’t tell',
@@ -1232,9 +1237,9 @@ export function projectBehavior(
     }
 
     // A read of another Domain's Class leaves this one: it is drawn at rest, as a call there is.
+    // The Kernel's Classes are every Domain's: a read of them waits for the option.
     for (const node of fn.reads) {
-      const abroad = model.classes.get(node)!.origin !== domain
-      if (showReads || abroad) {
+      if (showReads || readsAbroad(model.classes.get(node)!, domain)) {
         targets.add(node)
         links.push({
           id: `read:${fn.id}:${node}`,
@@ -1382,7 +1387,7 @@ export function projectBehavior(
       return by > 0 ? [{ label: `${VERB_PASSIVE[verb]} by ${by}`, value: by, tone: verb }] : []
     })
     // where its reads are drawn, the card counts its readers
-    const read = showReads || !home ? (readers.get(id) ?? 0) : 0
+    const read = showReads || readsAbroad(ref, domain) ? (readers.get(id) ?? 0) : 0
     if (read > 0) tallies.push({ label: `read by ${read}`, value: read, tone: 'read' })
     // A Class stands beside the module that declares it, when that module has functions.
     const declared = home ? moduleOfMember(bundle, 'class', ref.name, SCHEMA_DIR) : undefined

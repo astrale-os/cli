@@ -1,5 +1,6 @@
 import type { DefinitionLink, HandlerLink, IrClass } from '@shared/contracts/schema'
 
+import { KERNEL_ORIGIN } from '@shared/contracts/project'
 import { describe, expect, test } from 'bun:test'
 
 import { behaviorOf } from '../inspector/behavior'
@@ -240,9 +241,13 @@ describe('a function that reads another Domain’s Class', () => {
     expect(dispatch.gaps).toEqual([])
   })
 
-  test('a read of the Domain’s own Class still waits for the Reads option', () => {
+  test('a read of the Domain’s own Class, or the Kernel’s, still waits for the Reads option', () => {
     const fixture = reading()
-    fixture.overlay.definitions.push(query('parcel.mine', ['Parcel']))
+    const identity = classRef(KERNEL_ORIGIN, 'Identity')
+    importClass(fixture, identity, nodeClass('Identity', { origin: KERNEL_ORIGIN, ref: identity }))
+    fixture.overlay.definitions.push(
+      query('parcel.mine', ['Parcel', `${KERNEL_ORIGIN}:class.Identity`]),
+    )
     fixture.overlay.handlerLinks[2] = {
       ...handler('Parcel', 'weigh', []),
       definitions: ['parcel.mine'],
@@ -251,8 +256,11 @@ describe('a function that reads another Domain’s Class', () => {
       projectBehavior(fixture, { reads })
         .links.filter((link) => link.kind === 'read')
         .map((link) => link.id)
+    const kernel = `read:function.Parcel.weigh:class.${KERNEL_ORIGIN}:class.Identity`
     expect(drawn(false)).not.toContain('read:function.Parcel.weigh:class.Parcel')
+    expect(drawn(false)).not.toContain(kernel)
     expect(drawn(true)).toContain('read:function.Parcel.weigh:class.Parcel')
+    expect(drawn(true)).toContain(kernel)
   })
 })
 
