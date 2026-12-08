@@ -99,11 +99,6 @@ function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void 
         : undefined
   if (parsed.unknown)
     reportMissing(`The address names ${parsed.unknown}, which the Studio does not know.`, landing)
-  if (parsed.retired)
-    reportMissing(
-      `The address names ${parsed.retired}, which the Studio no longer has: the Data level reads the same dataset.`,
-      landing,
-    )
   useChecks.setState({ schema: undefined, data: undefined }, true)
   if (!address) return
   const ui = useUI.getState()

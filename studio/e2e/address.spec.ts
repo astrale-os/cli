@@ -366,25 +366,6 @@ test.describe('the Data level, in Live', () => {
     await inAnotherBrowser(page, listed, lands, { live: true })
   })
 
-  test('the retired Tests address lands on the Data level with the same dataset, said once', async ({
-    page,
-    request,
-  }) => {
-    const dataset = await supportDesk(request)
-    await page.goto(`${DOMAIN}/tests?dataset=${encodeURIComponent(dataset)}`)
-    const level = page.getByTestId('data-level')
-    await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-    await expect(level).toHaveAttribute('data-dataset-path', dataset)
-    await expect(level).toHaveAttribute('data-tab', 'access')
-    await reportedOnce(
-      page,
-      'The address names Tests, which the Studio no longer has: the Data level reads the same dataset.',
-    )
-    await expect
-      .poll(() => here(page))
-      .toBe(`${DOMAIN}/data?dataset=${encodeURIComponent(dataset)}&tab=access`)
-  })
-
   test('a notice waits while the dataset is read, then stays long enough to be read', async ({
     page,
     request,
@@ -398,7 +379,7 @@ test.describe('the Data level, in Live', () => {
       await held
       await route.continue()
     })
-    await page.goto(`${DOMAIN}/tests?dataset=${encodeURIComponent(dataset)}`)
+    await page.goto(`${DOMAIN}/data?dataset=${encodeURIComponent(dataset)}&tab=cubist`)
     // the wait names the dataset and what is read for it, and how long past a second
     const wait = page.locator('[data-data-wait]')
     // unread, the dataset is named by its module
@@ -411,7 +392,7 @@ test.describe('the Data level, in Live', () => {
     await expect(wait.locator('[data-reading-elapsed]')).toBeVisible()
     const notice = toastOf(
       page,
-      'The address names Tests, which the Studio no longer has: the Data level reads the same dataset.',
+      'The address names the tab “cubist”, which the Studio does not know.',
     )
     // nothing is said while the level it concerns is not on screen
     await page.waitForTimeout(2_000)

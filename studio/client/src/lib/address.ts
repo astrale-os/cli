@@ -9,8 +9,6 @@
  *   `?domain=<id>&dependency=<alias>`.
  * - `/domain/<id>?lens=<lens>&select=<ref>`: a workspace Domain's Schema.
  * - `/domain/<id>/data?dataset=<path>&tab=<tab>&select=<scene id>&as=<identity>&verdict=<id>&scenario=<id>&step=<id>`.
- *   The retired `/domain/<id>/tests?dataset=<path>` lands here, on the same dataset under Access,
- *   and says so once.
  * - `/publication/<origin>/<version>?lens=<lens>&select=<ref>`: one published version, read-only.
  *
  * Bare `/` names no place: the Project's own UI state decides. Nothing here reads a store or a
@@ -65,12 +63,7 @@ export interface ParsedAddress {
   address?: Address
   /** the part of the URL that names nothing, in words: "the path /x", "the lens “x”", "the tab “x”" */
   unknown?: string
-  /** a place the Studio retired, in words, when the address lands where it is read now */
-  retired?: string
 }
-
-/** What the retired Tests place said: one dataset, the Domain's Policies proven on it. */
-const RETIRED_TESTS = 'Tests'
 
 /** A path segment, `@` kept as written: `/domain/@kernel` reads better than `%40kernel`. */
 const segment = (value: string) => encodeURIComponent(value).replace(/%40/g, '@')
@@ -173,24 +166,12 @@ export function parseAddress(pathname: string, search: string): ParsedAddress {
     if (!domainId) return { unknown: `the Publication ${parts.slice(1, 3).join(' ')}` }
   } else return { unknown: `the path ${pathname}` }
   if (!domainId) return { unknown: `the path ${pathname}` }
-  if (rest.length > 1 || (rest[0] !== undefined && rest[0] !== 'tests' && rest[0] !== 'data'))
+  if (rest.length > 1 || (rest[0] !== undefined && rest[0] !== 'data'))
     return { unknown: `the path ${pathname}` }
 
   const dataset = optional(params, 'dataset')
   let address: Address
   let unknown: string | undefined
-  // Tests read a dataset's Policies: the Data level reads the same dataset, Access reads them
-  if (rest[0] === 'tests')
-    return {
-      address: {
-        level: 'data',
-        domainId,
-        ...(dataset ? { dataset } : {}),
-        tab: 'access',
-        view: {},
-      },
-      retired: RETIRED_TESTS,
-    }
   if (rest[0] === 'data') {
     const view: DataSelection = {}
     for (const [field, name] of [

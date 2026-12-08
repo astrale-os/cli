@@ -745,7 +745,7 @@ The URL names the place, so a reload, a pasted link, Back and Forward land where
 | --- | --- |
 | `/workspace` | The Project level. `?domain=<id>`, `?origin=<origin>` or `?domain=<id>&dependency=<alias>` names the map's selection. |
 | `/domain/<id>?lens=<lens>&select=<ref>` | A Project Domain's Schema. |
-| `/domain/<id>/data?dataset=<path>&tab=<tab>&select=<id>&as=<identity>&verdict=<id>&scenario=<id>&step=<id>` | The Data level. Without `dataset`, the Domain's Datasets page. The retired `/domain/<id>/tests?dataset=<path>` lands here, on the same dataset under Access, and says so. |
+| `/domain/<id>/data?dataset=<path>&tab=<tab>&select=<id>&as=<identity>&verdict=<id>&scenario=<id>&step=<id>` | The Data level. Without `dataset`, the Domain's Datasets page. |
 | `/publication/<origin>/<version>?lens=<lens>&select=<ref>` | One Publication, read-only. |
 | `/` | No place: the Project's saved UI state decides. |
 
