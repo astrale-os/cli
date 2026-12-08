@@ -6,3 +6,4 @@
 /docs/decisions/cli-distribution.md @madavic @bdjafer
 /scripts/release-workflow-contract.test.mjs @madavic @bdjafer
 /scripts/verify-public-dependency-boundary.mjs @madavic @bdjafer
+/studio/scripts/verify-dependencies.mjs @madavic @bdjafer

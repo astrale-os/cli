@@ -345,6 +345,9 @@ importers:
       vite:
         specifier: ^8.3.5
         version: 8.3.5(@types/node@24.19.2)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0)
+      yaml:
+        specifier: ^2.8.2
+        version: 2.9.0
 
   studio/e2e/fixture:
     dependencies:

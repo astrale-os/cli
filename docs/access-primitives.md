@@ -172,7 +172,7 @@ replaces both, and also the root-read facts the adapter gathers.
 ## 6. Name the Kernel's languages in the SDK facades
 
 **Gap.** Studio depends on no Kernel package. It reads Kernel semantics only through the SDK and
-Shell facades, and `scripts/verify-public-dependency-boundary.mjs` fails the build otherwise. Access
+Shell facades, and `studio/scripts/verify-dependencies.mjs` fails the build otherwise. Access
 takes all it needs from two SDK entries, in one file, `engine/language.ts`:
 
 - `@astrale-os/sdk/auth`, as `authority`: the authority language (`AuthorityExpr`, `Term`,

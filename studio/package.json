@@ -24,7 +24,7 @@
     "build": "vite build",
     "dev:client": "vite",
     "agents:pin": "bun scripts/pin-agent-binaries.ts",
-    "test": "bun scripts/pin-agent-binaries.ts --check && bun test --isolate client/src server shared",
+    "test": "bun scripts/pin-agent-binaries.ts --check && bun test --isolate client/src server shared && node --test scripts/*.test.mjs",
     "test:e2e": "bun e2e/build.ts && playwright test",
     "typecheck": "tsgo --noEmit"
   },
@@ -75,6 +75,7 @@
     "bun-types": "1.4.4",
     "tailwindcss": "^4.0.6",
     "typescript": "~6.0.3",
-    "vite": "^8.3.5"
+    "vite": "^8.3.5",
+    "yaml": "^2.8.2"
   }
 }
