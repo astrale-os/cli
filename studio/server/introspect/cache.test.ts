@@ -399,6 +399,14 @@ test('a warm bundle is the cold one, until a file the overlay reads changes', as
   invalidate(domain.id, 'all')
   expect((await getBundle(domain.id))?.extractedAt).not.toBe(marked)
   expect(await fromDisk()).toBe(true)
+  // a View's code edited while Studio was closed, after its digest was kept: the next start reads
+  // it again, where the entry from before the edit was served until `.domain-studio/.cache` went
+  await Bun.sleep(2_100)
+  expect(await fromDisk()).toBe(true)
+  writeFileSync(join(domain.root, 'frontend', 'src', 'main.tsx'), 'export const board = 1\n')
+  invalidate(domain.id, 'all')
+  expect((await getBundle(domain.id))?.extractedAt).not.toBe(marked)
+  expect(await fromDisk()).toBe(true)
 }, 60_000)
 
 test('a change that leaves every input as every answer read it keeps them; one that moves an input drops them', async () => {
