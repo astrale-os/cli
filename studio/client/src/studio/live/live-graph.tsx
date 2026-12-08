@@ -588,13 +588,15 @@ function LiveGraphLevel({
         quiet: true,
       })
     }
+    // said only of a Domain that lists none, and not when the hint already says why none are listed
+    const none = queries.length === 0 && !('hint' in listed)
     return {
       key: `live:${readBy}:${queries.length}`,
       nodes: [],
       links: [],
       groups: [],
       folded: [],
-      index: { groups, entries, empty: 'The Domain declares no Query.' },
+      index: { groups, entries, ...(none ? { empty: 'The Domain declares no Query.' } : {}) },
     }
   }, [bundle, readBy, listed, queries])
   const [indexShut, setIndexShut] = useState<ReadonlySet<string>>(NOTHING)
