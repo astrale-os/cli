@@ -21,7 +21,12 @@ import {
 
 import { isPackageImportSpecifier, resolvePackageImport } from '../domain/package-imports'
 
-/** A fresh, in-memory-ish ts-morph project: no tsconfig, tolerant of errors. */
+/**
+ * A fresh ts-morph project: no tsconfig, tolerant of errors. Names are bound within the files it
+ * holds (`declarationOf`), and imports are followed by this module's own resolution, so its
+ * checker resolves no module: it neither reads installed packages nor resolves every import again
+ * each time a file is added.
+ */
 export function newProject(): Project {
   return new Project({
     useInMemoryFileSystem: false,
@@ -31,6 +36,7 @@ export function newProject(): Project {
       allowJs: true,
       // `allowImportingTsExtensions` keeps `.ts`-suffixed imports from blowing up.
       allowImportingTsExtensions: true,
+      noResolve: true,
     },
   })
 }
