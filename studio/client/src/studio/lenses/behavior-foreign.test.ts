@@ -96,7 +96,7 @@ describe('a function that calls into another Domain', () => {
     ])
   })
 
-  test('the other Domain is one box outside, the Methods called its rows, each call drawn at rest', () => {
+  test('the other Domain is one box in the External band, the Methods called its rows, each call drawn at rest', () => {
     const scene = projectBehavior(shipping(), {})
     const called = scene.nodes.filter((node) => node.kind === 'foreign function')
     expect(called.map((node) => [node.label, node.sublabel, node.group, node.column])).toEqual([
@@ -375,12 +375,12 @@ describe('a Provider or a View that calls a function', () => {
     ])
   })
 
-  test('a View is a row of the Views box, in the outside band, never a function', () => {
+  test('a View is a row of the Views box, in the External band, never a function', () => {
     const scene = projectBehavior(calledFromCode(), {})
     const desk = scene.nodes.find((node) => node.id === 'view.desk')!
     expect([desk.kind, desk.label, desk.group, desk.column]).toEqual(['view', 'Desk', 'views', 0])
     expect(desk.signs).toEqual([expect.objectContaining({ text: 'calls 2' })])
-    // each kind outside its own hue and mark: the Views', then the Providers' frame closing the band
+    // each external kind its own hue and mark: the Views', then the Providers' frame closing the band
     expect(scene.groups.slice(-2)).toEqual([
       { id: 'views', label: 'Views', hue: 205, glyph: 'view', members: 'rows', caption: '1 View' },
       {
