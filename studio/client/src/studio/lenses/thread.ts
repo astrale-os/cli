@@ -10,10 +10,11 @@
  * - a Class: its Methods; a relationship, also the functions that write it and where they
  *   write it; else its module.
  *
- * On a map of rules, a function stands on its call rule; a Policy, on the places it sits; a
- * form of constraint, on its sites. Elsewhere a rule stands on what it sits on — a Method's
- * call rule on the Method, a Class's rule on the Class —, a Policy and a form of constraint
- * on what their sites sit on, the Domain functions card on those functions.
+ * On a map of rules, a function stands on its call rule; a Policy and a constant written
+ * (`written.true`), on the places they sit; a form of constraint, on its sites. Elsewhere a rule
+ * stands on what it sits on — a Method's call rule on the Method, a Class's rule on the Class —,
+ * a Policy, a constant and a form of constraint on what their sites sit on, the Domain functions
+ * card on those functions.
  */
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
@@ -24,7 +25,7 @@ import { rulesOf } from '../rules/model'
 import { rulePlaces } from '../scene/rules'
 import { moduleOfMember } from '../schema/modules'
 import { behaviorModel, type BehaviorModel, type FunctionModel } from './behavior'
-import { constraintSites, DOMAIN_FUNCTIONS, policySites } from './rules'
+import { constraintSites, DOMAIN_FUNCTIONS, policySites, writtenSites } from './rules'
 
 const NONE: readonly string[] = []
 
@@ -71,6 +72,8 @@ export function standIns(
       if (call.length > 0) return call
     }
     if (selected.startsWith('policy.')) return placed(policySites(rulesOf(bundle), selected))
+    if (selected.startsWith('written.'))
+      return placed(writtenSites(bundle, selected).map((site) => site.id))
     if (selected.startsWith('constraint.'))
       return placed(constraintSites(rulesOf(bundle), selected).map((site) => site.id))
   } else {
@@ -86,6 +89,8 @@ export function standIns(
     if (selected.includes('#')) return standing(sitsOn(selected))
     if (selected.startsWith('policy.'))
       return standing(policySites(rulesOf(bundle), selected).flatMap(sitsOn))
+    if (selected.startsWith('written.'))
+      return standing(writtenSites(bundle, selected).flatMap((site) => sitsOn(site.id)))
     if (selected.startsWith('constraint.'))
       return standing(constraintSites(rulesOf(bundle), selected).map((site) => site.on.target))
     if (selected === DOMAIN_FUNCTIONS)

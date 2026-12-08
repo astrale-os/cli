@@ -25,7 +25,8 @@
  *   card with it open (`foldsOpenedBy`), and the map lays out only what the reader opened.
  *
  * The Index lists the rules themselves: the Policies, each with the number of places it sits
- * and the mark of each operation it decides, then the forms of constraint.
+ * and the mark of each operation it decides; the constants written (`true`, `false`), each the
+ * same; then the forms of constraint. It says nothing is written only where none of these is.
  *
  * Focus: a rule whose walk reaches a Class or relationship the map does not draw brings it in.
  * Nothing else a selection does changes the map's layout.
@@ -67,6 +68,7 @@ import {
   sharedCallSite,
   SLOT_ORDER,
   type Unread,
+  writtenConstantOf,
 } from '../rules/model'
 import { placesWord, policyIndex } from '../rules/policy-names'
 import { roleAnaphorsOf, roleTokensOf, withRoleWords } from '../rules/role-tokens'
@@ -90,6 +92,7 @@ export const RULES_OPTIONS: LensOption[] = [
 export const DOMAIN_FUNCTIONS = 'rules.functions'
 
 const WHO_GROUP = 'rules.who'
+const WRITTEN_GROUP = 'rules.written'
 const WHAT_GROUP = 'rules.what'
 const OBSERVE: readonly string[] = ['read', 'traverse']
 const WRITE: readonly string[] = ['create', 'update', 'delete']
@@ -117,6 +120,13 @@ export function constraintFormOf(site: RuleSite): { id: string; label: string } 
 /** The sites a constraint form (`constraint.<form>`) stands for. */
 export function constraintSites(rules: DomainRules, id: string): RuleSite[] {
   return rules.sites.filter((each) => each.kind === 'what' && constraintFormOf(each).id === id)
+}
+
+/** The sites whose rule is written as a constant (`written.true`, `written.false`), in Schema order. */
+export function writtenSites(bundle: StudioSchemaBundle, id: string): RuleSite[] {
+  const constant = id.slice('written.'.length)
+  const spans = bundle.overlay.sourceSpans
+  return rulesOf(bundle).sites.filter((site) => writtenConstantOf(site, spans) === constant)
 }
 
 /** The ids of the sites whose rule checks a Policy (`policy.<key>`). */
@@ -557,7 +567,7 @@ export function projectRules(
     groups,
     folded: structure.folded,
     lineWeight: 'thin',
-    index: indexOf(rules),
+    index: indexOf(bundle, rules),
     ...(nodes.length === 0
       ? { empty: 'The Schema declares no Class and no function: no rule has anything to sit on.' }
       : {}),
@@ -788,13 +798,44 @@ function ownWalk(policy: PolicyRule): Pick<SceneEntry, 'walk' | 'steps'> {
   return walk.length > 0 ? { walk, steps: stepsNumbered(policy.reading.rule) } : {}
 }
 
-/** The Index: the Policies that sit somewhere, by family (`policyIndex`), then the forms of constraint. */
-function indexOf(rules: DomainRules): NonNullable<Scene['index']> {
+/**
+ * The constants the Schema's rules are written as, one entry each (`true`, `false`), as a Policy's:
+ * the places it sits and the operations it decides.
+ */
+function constantEntries(bundle: StudioSchemaBundle, rules: DomainRules): SceneEntry[] {
+  return (['true', 'false'] as const).flatMap((constant) => {
+    const id = `written.${constant}`
+    const sites = writtenSites(bundle, id)
+    if (sites.length === 0) return []
+    return [
+      {
+        id,
+        label: constant,
+        title: `Written ${constant}`,
+        detail: placesWord(sites.length),
+        group: WRITTEN_GROUP,
+        tone: 'who' as const,
+        icon: { glyph: constant },
+        ...decided(
+          rules,
+          sites.map((site) => ({ site: site.id })),
+        ),
+      },
+    ]
+  })
+}
+
+/**
+ * The Index: the Policies that sit somewhere, by family (`policyIndex`), the constants written,
+ * then the forms of constraint.
+ */
+function indexOf(bundle: StudioSchemaBundle, rules: DomainRules): NonNullable<Scene['index']> {
   const policies = policyIndex(rules, WHO_GROUP, (policy) => ({
     ...decided(rules, policy.sitsOn),
     ...ownWalk(policy),
   }))
-  const entries: SceneEntry[] = [...policies.entries]
+  const constants = constantEntries(bundle, rules)
+  const entries: SceneEntry[] = [...policies.entries, ...constants]
   const forms = new Map<string, { label: string; count: number }>()
   for (const site of rules.sites) {
     if (site.kind !== 'what') continue
@@ -815,7 +856,13 @@ function indexOf(rules: DomainRules): NonNullable<Scene['index']> {
       icon: { glyph: 'constraint' },
     })
   return {
-    groups: [...policies.groups, { id: WHAT_GROUP, label: 'Constraints', phrase: true }],
+    groups: [
+      ...policies.groups,
+      ...(constants.length > 0
+        ? [{ id: WRITTEN_GROUP, label: 'Booleans', phrase: true as const }]
+        : []),
+      { id: WHAT_GROUP, label: 'Constraints', phrase: true },
+    ],
     entries,
     ...(entries.length === 0 ? { empty: 'No rule is written: the Kernel’s defaults apply.' } : {}),
   }

@@ -250,6 +250,33 @@ test('a constraint’s page counts its places once, in its Sits on heading', asy
   await expect(read).not.toContainText(/\d+ places?\b/)
 })
 
+test('a rule written `true` or `false` is listed as written, and lights each place it is written', async ({
+  page,
+}) => {
+  await openRules(page)
+  // Team writes only `read: true`: the Index lists it, as Team's card says it is written
+  await expect(indexRow(page, 'rules.written')).toContainText('Booleans')
+  const written = indexRow(page, 'written.true')
+  await expect(written.locator('[data-index-name]')).toHaveText('true')
+  await expect(written.locator('[data-rule-ops]')).toHaveAttribute(
+    'data-rule-ops',
+    'read traverse call',
+  )
+  await expect(indexRow(page, 'written.false').locator('[data-rule-ops]')).toHaveAttribute(
+    'data-rule-ops',
+    'call',
+  )
+
+  await written.click()
+  await expect(rule(page, 'class.Team', 'class.Team#read')).toHaveAttribute('data-lit', 'lit')
+  await expect(rule(page, 'class.Team', 'class.Team#create')).not.toHaveAttribute('data-lit', 'lit')
+  const read = page.locator('[data-rule-page="written"]')
+  await expect(read.getByRole('heading', { name: /^Sits on \d+$/ })).toBeVisible()
+  const team = read.locator('[data-rule-written-site="class.Team#read"]')
+  await expect(team).toContainText('Team · read')
+  await expect(team.locator('[data-admission="open"]')).toHaveText('Everyone')
+})
+
 test('Policies whose names open alike are one family in the Index, each by what tells it apart', async ({
   page,
 }) => {

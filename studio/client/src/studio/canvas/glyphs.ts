@@ -26,6 +26,8 @@ import {
   ShieldCheck,
   Spline,
   Stamp,
+  ToggleLeft,
+  ToggleRight,
   Workflow,
   Zap,
 } from 'lucide-react'
@@ -62,6 +64,9 @@ export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   role: KeyRound,
   // who may grant and revoke a Role: a stamp, lighter than the line a member draws
   grant: Stamp,
+  // a rule written as a constant: a switch, on for `true`, off for `false`
+  true: ToggleRight,
+  false: ToggleLeft,
 }
 
 /**
