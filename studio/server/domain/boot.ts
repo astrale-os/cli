@@ -18,8 +18,6 @@ import { watchDomain } from './watch'
 interface BootedDomain {
   origin: string
   dependencies: DependencyState
-  /** identifies the render this boot produced, so clients can be told it landed */
-  renderFingerprint: string
   /** stops the domain's file watcher */
   stop: () => void
 }
@@ -44,7 +42,6 @@ export async function bootDomain(
   return {
     origin: bundle?.ir?.domain ?? handle.origin ?? handle.id,
     dependencies: dependencyState(handle.root),
-    renderFingerprint: bundle?.renderFingerprint ?? 'sha-none',
     stop,
   }
 }

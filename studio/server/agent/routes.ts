@@ -280,8 +280,7 @@ export async function handleAgentRoute(input: AgentRouteContext): Promise<Respon
         return badRequest(`unknown queue action: ${asString(body.action) ?? ''}`)
     }
   }
-  if (rest === '/agent/history' && req.method === 'GET')
-    return chatJson(getHistory(chatParam, Number(url.searchParams.get('limit')) || undefined))
+  if (rest === '/agent/history' && req.method === 'GET') return chatJson(getHistory(chatParam))
   // A step's details are read when someone opens it, never with the transcript.
   if (rest === '/agent/tool-call' && req.method === 'GET') {
     const call = getToolCall(

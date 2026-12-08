@@ -381,8 +381,8 @@ export async function getSnapshot(chatId?: string): Promise<AgentRunSnapshot> {
   }
 }
 
-export function getHistory(chatId?: string, limit?: number) {
-  return withChat(chatId, (workspace, chat) => readRunHistory(workspace.stateRoot, chat, limit))
+export function getHistory(chatId?: string) {
+  return withChat(chatId, (workspace, chat) => readRunHistory(workspace.stateRoot, chat))
 }
 
 /** What one tool call of a chat's turn was given and gave back - see `run/tool-calls`. */

@@ -70,7 +70,6 @@ function booting() {
     return {
       origin: handle.id,
       dependencies: OK,
-      renderFingerprint: 'sha-test',
       stop: () => stopped.push(handle.root),
     }
   }) as typeof bootDomain
@@ -237,7 +236,7 @@ describe('opening another folder', () => {
     const slow = (async (handle) => {
       booted.push(handle.root)
       await new Promise<void>((resolve) => release.push(resolve))
-      return { origin: handle.id, dependencies: OK, renderFingerprint: 'sha', stop: () => {} }
+      return { origin: handle.id, dependencies: OK, stop: () => {} }
     }) as typeof bootDomain
     initWorkspaceRoot(shop)
     void indexDomains(resolveTarget(shop), slow)

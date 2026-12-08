@@ -21,13 +21,11 @@ test('each event invalidates its own scope: a domain, the Project, chats, or all
     ...RECONNECT,
   ])
   expect(studioEventEffects({ type: 'hello', domains: [] })).toEqual(RECONNECT)
-  expect(
-    studioEventEffects({ type: 'schema-diff', domainId: 'billing', renderFingerprint: 'r2' }),
-  ).toEqual([
+  expect(studioEventEffects({ type: 'schema-diff', domainId: 'billing' })).toEqual([
     { type: 'invalidate-domain', domainId: 'billing' },
     { type: 'invalidate-project-domains' },
   ])
-  expect(studioEventEffects({ type: 'project-domains', domains: ['billing'] })).toEqual([
+  expect(studioEventEffects({ type: 'project-domains' })).toEqual([
     { type: 'invalidate-project-domains' },
   ])
   // the server says when the Project read holds a new answer; nothing else asks it again

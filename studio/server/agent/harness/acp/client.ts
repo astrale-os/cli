@@ -723,7 +723,6 @@ export async function runAcpTurn(
     sessionId: result.sessionId,
     finalText: result.text,
     costUsd: result.costUsd,
-    numTurns: result.isError && !result.text ? undefined : 1,
     tokens: result.tokens,
     context: result.context,
     isError: result.isError,

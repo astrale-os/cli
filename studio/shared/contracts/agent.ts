@@ -157,7 +157,6 @@ export interface AgentRun {
   targetCommentIds: string[]
   events: AgentEvent[]
   costUsd?: number
-  numTurns?: number
   /** total token usage reported by the harness for this turn */
   tokens?: number
   /** how full the conversation's context window is, as the agent last reported it */

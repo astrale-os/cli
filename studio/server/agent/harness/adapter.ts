@@ -96,7 +96,6 @@ export interface AgentTurnResult {
   /** the agent's final message text (parsed for the machine-state reply block) */
   finalText: string
   costUsd?: number
-  numTurns?: number
   /** total token usage reported by the harness */
   tokens?: number
   /** the context window's occupancy as last reported during the turn */

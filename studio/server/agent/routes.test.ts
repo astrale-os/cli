@@ -107,7 +107,7 @@ test('a chat update keeps only shared levels; a reorder persists and tells every
   expect(await forget?.json()).toEqual({ error: 'this chat has no unsent transferred context' })
 })
 
-test('serves the bounded persisted conversation history', async () => {
+test('serves the persisted conversation history, oldest first', async () => {
   testDomain()
   const chatId = listChats().activeId
   for (const [id, hour] of [
@@ -129,7 +129,8 @@ test('serves the bounded persisted conversation history', async () => {
       true,
     )
 
-  expect(await answer<AgentRun[]>('/agent/history', undefined, '?limit=1')).toEqual([
+  expect(await answer<AgentRun[]>('/agent/history')).toEqual([
+    expect.objectContaining({ id: 'older' }),
     expect.objectContaining({ id: 'newer' }),
   ])
 })

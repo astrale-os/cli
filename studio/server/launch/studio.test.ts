@@ -84,7 +84,6 @@ const OK: DependencyState = {
 const boot = (async (handle) => ({
   origin: handle.id,
   dependencies: OK,
-  renderFingerprint: 'sha-test',
   stop: () => {},
 })) as typeof bootDomain
 
