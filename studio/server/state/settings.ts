@@ -1,5 +1,6 @@
 import { AGENT_ACCESS_LEVELS } from '../../shared/contracts/agent'
 import { type AgentModelPreference, type StudioSettings } from '../../shared/contracts/runtime'
+import { asJsonRecord, asString, refused, type Decoded, type JsonRecord } from '../../shared/json'
 /**
  * settings.ts — power-user overrides for values the studio otherwise hard-codes.
  *
@@ -21,7 +22,6 @@ import {
   STUDIO_NUMERIC_LIMITS,
   type NumericStudioSetting,
 } from '../../shared/settings-values'
-import { asJsonRecord, asString, refused, type Decoded, type JsonRecord } from '../json'
 import { studioHome } from './home'
 import { changeStateFile, stateOf, type StateFile } from './state-file'
 import { readJson } from './store'

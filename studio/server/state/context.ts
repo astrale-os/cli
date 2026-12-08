@@ -7,7 +7,7 @@
  */
 import type { ContextItem, ContextStore } from '../../shared/contracts/project'
 
-import { asBoolean, asJsonRecord, asString, decodeEach } from '../json'
+import { asBoolean, asJsonRecord, asString, decodeEach } from '../../shared/json'
 import { readJson, writeJson, writeState } from './store'
 
 const USER_PATH = 'context/user/index.json'

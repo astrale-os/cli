@@ -21,11 +21,11 @@ import type { DomainHandle } from '../domain/registry'
 import type { SchemaChange } from '../introspect/diff'
 
 import { isSchemaRevision, STUDIO_SCHEMA_PROJECTION_VERSION } from '../../shared/contracts/schema'
+import { asFiniteNumber, asJsonRecord, asStringRecord, parseJson } from '../../shared/json'
 import { unreadSchemaReason } from '../introspect/bundle'
 import { isCanonicalDomainSchemaV1 } from '../introspect/canonical-schema'
 import { diffSchemas } from '../introspect/diff'
 import { decodeSchemaIR } from '../introspect/schema-ir-json'
-import { asFiniteNumber, asJsonRecord, asStringRecord, parseJson } from '../json'
 import { readState, writeJson } from './store'
 
 const BASE = '.cache/baseline'

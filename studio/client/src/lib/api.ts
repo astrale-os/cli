@@ -72,6 +72,7 @@ import type {
 import { PROJECT_MAP_ID } from '@shared/contracts/project'
 import { sourceKey, sourceQuery } from '@shared/contracts/source'
 import { errorMessage } from '@shared/error-message'
+import { asJsonRecord, parseJson, type JsonRecord } from '@shared/json'
 
 import { underApp } from './session'
 
@@ -88,16 +89,8 @@ export class ApiError extends Error {
 }
 
 /** An `ApiError`'s body as the JSON object a route answered, when it is one. */
-function answerOf(error: unknown): Record<string, unknown> | undefined {
-  if (!(error instanceof ApiError)) return undefined
-  try {
-    const body: unknown = JSON.parse(error.body)
-    return body !== null && typeof body === 'object' && !Array.isArray(body)
-      ? (body as Record<string, unknown>)
-      : undefined
-  } catch {
-    return undefined
-  }
+function answerOf(error: unknown): JsonRecord | undefined {
+  return error instanceof ApiError ? asJsonRecord(parseJson(error.body)) : undefined
 }
 
 /** A Studio state file a route could not read whole, and so left as it is: where, and why. */

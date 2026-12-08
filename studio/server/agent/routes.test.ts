@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import type { AgentRun, AgentSubmitResult, ChatInfo } from '../../shared/contracts/agent'
 import type { StudioEvent } from '../../shared/contracts/runtime'
-import type { JsonRecord } from '../json'
+import type { JsonRecord } from '../../shared/json'
 import type { AskResult } from './harness/adapter'
 
 import { studioHome } from '../state/home'

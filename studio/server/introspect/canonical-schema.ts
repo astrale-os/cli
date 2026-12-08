@@ -26,7 +26,7 @@ import type {
 import type { IrClassKey, IrClassRef, IrSchemaRef } from '../../shared/schema/identity'
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
-import { asJsonRecord, type JsonRecord } from '../json'
+import { asJsonRecord, type JsonRecord } from '../../shared/json'
 import {
   dependencyFootprints,
   type DependencyFootprintSchema,

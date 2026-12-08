@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 
 import { errorMessage } from '../../shared/error-message'
-import { asJsonRecord, asStringArray, parseJson } from '../json'
+import { asJsonRecord, asStringArray, parseJson } from '../../shared/json'
 
 type ClientPackageResolution =
   | {

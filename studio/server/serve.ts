@@ -19,10 +19,10 @@ import {
   type LaunchState,
   type StudioClose,
 } from '../shared/contracts/launch'
+import { isJsonRecord } from '../shared/json'
 import { handleApi } from './api'
 import { refusal, type Audience } from './api/guard'
 import { sseResponse } from './api/sse'
-import { isJsonRecord } from './json'
 
 interface StudioRoutes {
   /** who may drive the server; read per request, once the port is bound */

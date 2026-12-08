@@ -9,9 +9,9 @@ import type { InstanceMap, InstanceMapDomain } from '../../shared/contracts/proj
 import type { InstalledRevision, InstalledSchemaDocument, InstanceAnswer } from '../instances/live'
 import type { VersionsContext } from '../workspace/versions/context'
 
+import { asJsonRecord } from '../../shared/json'
 import { domainIconOf } from '../../shared/schema/domain-icon'
 import { installedOn, installedSchemaOf } from '../instances/live'
-import { asJsonRecord } from '../json'
 import { mapLimit } from '../reads/limits'
 import { dependenciesOf } from '../workspace/versions/local'
 import { readRelease } from './release'

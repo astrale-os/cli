@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { asJsonRecord, asString } from '../json'
+import { asJsonRecord, asString } from '../../shared/json'
 import {
   ensureDir,
   listState,

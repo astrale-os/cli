@@ -11,6 +11,8 @@
  * whether a schema is a canonical one.
  */
 
+import { isJsonRecord } from '../json'
+
 /** The SDK's mark on a value schema it built, naming the kind of value. */
 const VALUE_KIND_KEYWORD = 'x-astrale-value-kind'
 /** Where a file field states what it accepts. */
@@ -30,11 +32,6 @@ export interface FileRef {
   readonly mediaType: string
   readonly size: number
 }
-
-type JsonRecord = Readonly<Record<string, unknown>>
-
-const isRecord = (value: unknown): value is JsonRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const strings = (value: unknown): string[] | undefined =>
   Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'string')
@@ -58,16 +55,16 @@ function facts(maxBytes: unknown, mediaTypes: unknown): FileFacts {
  * Property (`schema.values.blob`) or a file field (`schema.values.file`).
  */
 export function fileFactsOf(schema: unknown): FileFacts | undefined {
-  if (!isRecord(schema)) return undefined
+  if (!isJsonRecord(schema)) return undefined
   const kind = schema[VALUE_KIND_KEYWORD]
   if (kind === 'blob') {
-    const fields = isRecord(schema.properties) ? schema.properties : {}
-    const size = isRecord(fields.size) ? fields.size : {}
-    const mediaType = isRecord(fields.mediaType) ? fields.mediaType : {}
+    const fields = isJsonRecord(schema.properties) ? schema.properties : {}
+    const size = isJsonRecord(fields.size) ? fields.size : {}
+    const mediaType = isJsonRecord(fields.mediaType) ? fields.mediaType : {}
     return facts(size.maximum, mediaType.enum)
   }
   if (kind === 'file') {
-    const stated = isRecord(schema[FILE_KEYWORD]) ? schema[FILE_KEYWORD] : {}
+    const stated = isJsonRecord(schema[FILE_KEYWORD]) ? schema[FILE_KEYWORD] : {}
     return facts(stated.maxBytes, stated.mediaTypes)
   }
   return undefined
@@ -81,7 +78,7 @@ export const isFileSchema = (schema: unknown): boolean => fileFactsOf(schema) !=
  * `undefined` for anything else, as a dataset's value its Schema would refuse.
  */
 export function fileRefOf(value: unknown): FileRef | undefined {
-  if (!isRecord(value)) return undefined
+  if (!isJsonRecord(value)) return undefined
   const { digest, mediaType, size } = value
   return typeof digest === 'string' &&
     typeof mediaType === 'string' &&

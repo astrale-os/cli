@@ -1,11 +1,11 @@
+import type { JsonRecord } from '../../../shared/json'
 import type { Notify } from '../../api/http'
 import type { DomainHandle } from '../../domain/registry'
-import type { JsonRecord } from '../../json'
 import type { AgentWorkspace } from '../workspace'
 
 import { concreteAnchorKind } from '../../../shared/comment-anchors'
+import { asString, asStringArray } from '../../../shared/json'
 import { json } from '../../api/http'
-import { asString, asStringArray } from '../../json'
 import { addThreadEntry, briefedComments, setStatus, upsertComment } from '../../state/comments'
 import { readContext } from '../../state/context'
 import { briefedDocuments } from '../../state/documents'

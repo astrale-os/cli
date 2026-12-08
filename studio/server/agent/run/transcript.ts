@@ -10,7 +10,13 @@ import {
   type AgentRun,
 } from '../../../shared/contracts/agent'
 import { type MergeResult } from '../../../shared/contracts/project'
-import { asBoolean, asFiniteNumber, asJsonRecord, asString, asStringArray } from '../../json'
+import {
+  asBoolean,
+  asFiniteNumber,
+  asJsonRecord,
+  asString,
+  asStringArray,
+} from '../../../shared/json'
 import { listState, readJson, removeState, writeJson } from '../../state/store'
 import { decodeAttachments } from '../attachments'
 import { deleteToolCalls } from './tool-calls'

@@ -23,7 +23,7 @@ import type {
 } from '../../shared/contracts/release'
 
 import { KERNEL_ORIGIN } from '../../shared/contracts/project'
-import { isJsonRecord } from '../json'
+import { isJsonRecord } from '../../shared/json'
 import { callableKeyOf } from '../source/release'
 import {
   propertyKey,

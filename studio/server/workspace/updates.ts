@@ -11,8 +11,8 @@
  */
 import type { StaleReport } from '../../shared/contracts/runtime'
 
+import { asJsonRecord } from '../../shared/json'
 import { runStudioCliJson } from '../cli'
-import { asJsonRecord } from '../json'
 
 const NOT_STALE: StaleReport = {
   stale: false,

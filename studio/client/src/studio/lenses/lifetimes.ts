@@ -15,6 +15,8 @@
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
+import { isJsonRecord } from '@shared/json'
+
 import { KERNEL_ORIGIN } from '../schema/inheritance'
 
 export type Lifetime = 'detach' | 'restrict'
@@ -47,11 +49,8 @@ interface CanonicalClass {
   readonly endpoints?: readonly [CanonicalEndpoint, CanonicalEndpoint]
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const refOf = (value: unknown): CanonicalRef | undefined =>
-  isRecord(value) &&
+  isJsonRecord(value) &&
   typeof value.origin === 'string' &&
   typeof value.kind === 'string' &&
   typeof value.name === 'string'
@@ -62,7 +61,7 @@ const refsOf = (value: unknown): CanonicalRef[] =>
   Array.isArray(value) ? value.flatMap((each) => refOf(each) ?? []) : []
 
 function endpointOf(value: unknown, countKey: string): CanonicalEndpoint | undefined {
-  if (!isRecord(value)) return undefined
+  if (!isJsonRecord(value)) return undefined
   const onDelete =
     value.onDelete === 'detach' || value.onDelete === 'restrict' ? value.onDelete : undefined
   const count = value[countKey]
@@ -81,7 +80,7 @@ function endpointsOf(value: Record<string, unknown>): CanonicalClass['endpoints'
     const second = endpointOf(endpoints[1], 'incident')
     return first && second ? [first, second] : undefined
   }
-  if (!isRecord(endpoints)) return undefined
+  if (!isJsonRecord(endpoints)) return undefined
   const source = endpointOf(endpoints.source, 'outgoing')
   const target = endpointOf(endpoints.target, 'incoming')
   return source && target ? [source, target] : undefined
@@ -89,9 +88,9 @@ function endpointsOf(value: Record<string, unknown>): CanonicalClass['endpoints'
 
 /** Every Class a canonical Schema declares, as lifetimes read them. */
 function classesOf(schema: unknown): CanonicalClass[] {
-  if (!isRecord(schema) || !isRecord(schema.classes)) return []
+  if (!isJsonRecord(schema) || !isJsonRecord(schema.classes)) return []
   return Object.values(schema.classes).flatMap((value): CanonicalClass[] => {
-    if (!isRecord(value)) return []
+    if (!isJsonRecord(value)) return []
     const ref = refOf(value.ref)
     if (ref === undefined || (value.kind !== 'node' && value.kind !== 'edge')) return []
     const endpoints = value.kind === 'edge' ? endpointsOf(value) : undefined

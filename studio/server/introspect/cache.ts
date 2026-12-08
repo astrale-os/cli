@@ -27,9 +27,9 @@ import type {
 } from '../../shared/contracts/schema'
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
+import { asFiniteNumber, asJsonRecord, asString } from '../../shared/json'
 import { diskDependencyState } from '../domain/dependencies'
 import { getDomain } from '../domain/registry'
-import { asFiniteNumber, asJsonRecord, asString } from '../json'
 import { hashAnatomyFiles } from '../state/baseline'
 import { studioSettings } from '../state/settings'
 import { readJson, writeJson } from '../state/store'

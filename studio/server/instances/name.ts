@@ -1,7 +1,7 @@
 /** An instance's name, and the identity it is viewed as, as a request carries them, checked first. */
 import type { LiveReader } from '../../shared/contracts/live'
 
-import { asString } from '../json'
+import { asString } from '../../shared/json'
 import { operandProblem } from '../process'
 
 /**

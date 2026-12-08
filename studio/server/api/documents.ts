@@ -1,5 +1,5 @@
 /** Context-document HTTP transport, including multipart uploads and raw bodies. */
-import { asString } from '../json'
+import { asString } from '../../shared/json'
 import {
   addDocument,
   deleteDocument,

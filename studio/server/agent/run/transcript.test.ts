@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { AgentRun } from '../../../shared/contracts/agent'
 import type { StoredChat } from '../chats'
 
-import { asJsonRecord } from '../../json'
+import { asJsonRecord } from '../../../shared/json'
 import { readJson, writeJson } from '../../state/store'
 import { currentRun, hydrateRun } from './live-state'
 import {

@@ -9,7 +9,7 @@
  * Every write answers the record as it now stands; one that does not decode is refused (400),
  * one past `LAYOUT_LIMITS` too (413), and neither changes anything.
  */
-import type { JsonRecord } from '../json'
+import type { JsonRecord } from '../../shared/json'
 
 import {
   changeLensIds,

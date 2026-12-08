@@ -20,6 +20,7 @@ import type {
 import type { IrClass, IrMethod, StudioSchemaBundle } from '@shared/contracts/schema'
 
 import { isLiveRef } from '@shared/contracts/live'
+import { asJsonRecord } from '@shared/json'
 import { parseClassRefKey } from '@shared/schema/identity'
 
 import { KERNEL_ORIGIN, resolveClass } from '../schema/inheritance'
@@ -132,11 +133,6 @@ interface CallPlan {
 
 const ON_INPUT = 'Depends on what it is called with'
 
-const record = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
-
 /** The checks of a batch, each asked once. */
 class Batch {
   readonly checks: LivePolicyCheck[] = []
@@ -159,7 +155,7 @@ function targetOf(
   object: unknown,
   self: string | undefined,
 ): string | LiveRef | { unknown: string } {
-  const target = record(object)
+  const target = asJsonRecord(object)
   if (target?.kind === 'self')
     return self ?? { unknown: 'Checked on the Class itself, which Access does not ask' }
   if (target?.kind === 'ref' && isLiveRef(target.ref)) {
@@ -177,7 +173,7 @@ const isUnknown = (target: string | LiveRef | { unknown: string }): target is { 
 function ruleOf(expression: unknown, self: string | undefined, batch: Batch): Rule {
   if (expression === true) return { kind: 'constant', value: true }
   if (expression === false) return { kind: 'constant', value: false }
-  const node = record(expression)
+  const node = asJsonRecord(expression)
   if (node === undefined) return { kind: 'unknown', why: 'A rule Access does not read' }
   for (const kind of ['allOf', 'anyOf'] as const)
     if (Array.isArray(node[kind]))
@@ -196,7 +192,7 @@ function ruleOf(expression: unknown, self: string | undefined, batch: Batch): Ru
       ? { kind: 'unknown', why: object.unknown }
       : { kind: 'check', index: batch.add({ policy: check, object }) }
   }
-  const named = record(node.input)
+  const named = asJsonRecord(node.input)
   if (named === undefined) return { kind: 'unknown', why: 'A rule Access does not read' }
   const input: Record<string, string | LiveRef> = {}
   for (const [name, each] of Object.entries(named)) {

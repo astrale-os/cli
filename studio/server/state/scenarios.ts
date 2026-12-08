@@ -16,7 +16,7 @@ import type {
 } from '../../shared/contracts/scenarios'
 
 import { SCENARIO_ID, SCENARIO_LIMITS } from '../../shared/contracts/scenarios'
-import { asJsonRecord, asString, refused, type Decoded, type JsonRecord } from '../json'
+import { asJsonRecord, asString, refused, type Decoded, type JsonRecord } from '../../shared/json'
 import { changeStateFile, stateOf, type Shape, type StateFile } from './state-file'
 
 export const isScenarioId = (value: unknown): value is string =>

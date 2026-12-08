@@ -1,11 +1,11 @@
 /** Internal HTTP contract shared by Studio API route modules. */
 import type { StudioEvent } from '../../shared/contracts/runtime'
+import type { JsonRecord } from '../../shared/json'
 import type { DomainHandle } from '../domain/registry'
-import type { JsonRecord } from '../json'
 
 import { REQUEST_LIMITS } from '../../shared/contracts/project'
 import { errorMessage } from '../../shared/error-message'
-import { asJsonRecord } from '../json'
+import { asJsonRecord } from '../../shared/json'
 import { UnreadableState } from '../state/state-file'
 
 export type Notify = (event: StudioEvent) => void

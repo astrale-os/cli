@@ -6,7 +6,7 @@
  */
 import type { AgentRun, AgentUsage } from '../../../shared/contracts/agent'
 
-import { asJsonRecord, refused, type Decoded } from '../../json'
+import { asJsonRecord, refused, type Decoded } from '../../../shared/json'
 import { changeStateFile, stateOf, type StateFile } from '../../state/state-file'
 
 const EMPTY: AgentUsage = { runs: 0, tokens: 0, costUsd: 0 }

@@ -1,6 +1,7 @@
 import type { ProjectPanelUiState, ProjectUiState } from '@shared/contracts/project'
 
 import { publicationOf } from '@shared/contracts/versions'
+import { isJsonRecord } from '@shared/json'
 import { create } from 'zustand'
 
 import { DATA_TABS, type DataTab } from '@/studio/data/tabs'
@@ -86,7 +87,7 @@ const LAST_DATASETS_KEPT = 64
 function loadLastDatasets(): Readonly<Record<string, string>> {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(LAST_DATASETS) ?? '{}')
-    if (stored && typeof stored === 'object' && !Array.isArray(stored))
+    if (isJsonRecord(stored))
       return Object.fromEntries(
         Object.entries(stored).filter(
           (entry): entry is [string, string] => typeof entry[1] === 'string',

@@ -1,3 +1,4 @@
+import { asJsonRecord, asString } from '../../shared/json'
 /**
  * A Domain's env files: `/api/domain/<id>/env`.
  *
@@ -5,7 +6,6 @@
  * `/api/settings` (see api/project.ts).
  */
 import { isEnvName, readEnvModel, writeEnvUpdates } from '../environment/files'
-import { asJsonRecord, asString } from '../json'
 import { badRequest, badRequestFromError, json, type DomainRouteContext } from './http'
 
 export async function handleEnvRoute(context: DomainRouteContext): Promise<Response | null> {

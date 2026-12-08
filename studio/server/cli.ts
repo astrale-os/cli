@@ -8,7 +8,7 @@
 import { isAbsolute } from 'node:path'
 
 import { errorMessage } from '../shared/error-message'
-import { asJsonRecord, asStringArray, parseJson, type JsonDecoder } from './json'
+import { asJsonRecord, asStringArray, parseJson, type JsonDecoder } from '../shared/json'
 import { captureProcess, type CapturedProcess, type ChildOptions } from './process'
 
 export const STUDIO_CLI_DESCRIPTOR_ENV = 'DOMAIN_STUDIO_CLI_DESCRIPTOR'

@@ -13,6 +13,7 @@ import type {
 } from '@shared/contracts/schema'
 
 import { ANYONE } from '@shared/contracts/scenarios'
+import { isJsonRecord } from '@shared/json'
 import { type FileRef, fileRefOf, isFileSchema } from '@shared/schema/file-value'
 import { parseClassRefKey } from '@shared/schema/identity'
 
@@ -193,12 +194,9 @@ function words(value: unknown): string {
   if (Array.isArray(value))
     return value.length === 0
       ? 'none'
-      : value.map((each) => (isRecord(each) ? JSON.stringify(each) : words(each))).join(', ')
+      : value.map((each) => (isJsonRecord(each) ? JSON.stringify(each) : words(each))).join(', ')
   return JSON.stringify(value)
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** How deep a nested value is read part by part before the rest is written as JSON. */
 const NESTED_DEPTH = 2
@@ -224,7 +222,7 @@ export function propertyLines(
   const nested = (key: string, value: Record<string, unknown>, depth: number) => {
     for (const [name, part] of Object.entries(value)) {
       const at = `${key}/${name}`
-      if (isRecord(part) && depth < NESTED_DEPTH && Object.keys(part).length > 0) {
+      if (isJsonRecord(part) && depth < NESTED_DEPTH && Object.keys(part).length > 0) {
         lines.push({ key: at, label: name, value: '', depth })
         nested(at, part, depth + 1)
       } else lines.push({ key: at, label: name, value: words(part), depth })
@@ -238,7 +236,7 @@ export function propertyLines(
     const file = isFileSchema(schema?.(entry.key)) ? fileRefOf(entry.value) : undefined
     if (file !== undefined)
       lines.push({ key: entry.key, label: entry.label, value: fileWords(file), depth: 0, file })
-    else if (isRecord(entry.value) && Object.keys(entry.value).length > 0) {
+    else if (isJsonRecord(entry.value) && Object.keys(entry.value).length > 0) {
       lines.push({ key: entry.key, label: entry.label, value: '', depth: 0 })
       nested(entry.key, entry.value, 1)
     } else lines.push({ key: entry.key, label: entry.label, value: words(entry.value), depth: 0 })
