@@ -17,9 +17,10 @@
  * by its version, with the runtime. The version is read from the SDK's manifest, never from the
  * analysis: every start of the CLI imports this module, and the analysis loads TypeScript.
  */
-import sdk from '@astrale-os/sdk/package.json' with { type: 'json' }
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+
+import { SDK_VERSION } from '../../../src/lib/sdk-version'
 
 /** The sources digested, by their path from `studio/server`. */
 export const EXTRACTION_SOURCES: readonly string[] = [
@@ -100,7 +101,7 @@ export function digestExtraction(
 /** This program's extraction: its sources and the runtime running it, with the SDK's reading. */
 export function extractionDigest(): string {
   own ??= digestExtraction(
-    `${process.versions.bun === undefined ? `node ${process.version}` : `bun ${process.versions.bun}`}\0sdk ${sdk.version}`,
+    `${process.versions.bun === undefined ? `node ${process.version}` : `bun ${process.versions.bun}`}\0sdk ${SDK_VERSION}`,
     Object.fromEntries(EXTRACTION_SOURCES.map((path) => [path, extractionSource(path)])),
   )
   return own
