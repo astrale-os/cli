@@ -264,6 +264,30 @@ export const CLI_CONNECTION_TYPED_ERROR_PRESENTATION = defineLaw({
   ],
 })
 
+export const CLI_CONNECTION_UNREADABLE_DATA = defineLaw({
+  id: 'CLI-CONNECTION-UNREADABLE-DATA',
+  statement:
+    'Decoding received data stays strict: a field or format this CLI does not know is never dropped. A Bundle the SDK decoder refuses, wherever the CLI decoded it, and any Schema introspection answer it cannot decode, fail as CLI_OUTDATED naming the CLI version, what was read, and each refusal with its pointer, and say to update the CLI; never as an unexpected internal failure. Kernel refusals, transport failures and the CLI own failures keep their identity.',
+  tests: [
+    {
+      file: '__tests__/errors.test.ts',
+      id: 'TEST-CLI-CONNECTION-UNREADABLE-BUNDLE-IS-OUTDATED',
+    },
+    {
+      file: '__tests__/unreadable.test.ts',
+      id: 'TEST-CLI-CONNECTION-UNREADABLE-BUNDLE-IS-OUTDATED',
+    },
+    {
+      file: '__tests__/unreadable.test.ts',
+      id: 'TEST-CLI-CONNECTION-UNREADABLE-ANSWER-IS-OUTDATED',
+    },
+    {
+      file: '__tests__/unreadable.test.ts',
+      id: 'TEST-CLI-CONNECTION-UNREADABLE-KEEPS-OTHER-FAILURES',
+    },
+  ],
+})
+
 export const CLI_CONNECTION_GRAPH_COMMAND_ACTS_FOR_ITSELF = defineLaw({
   id: 'CLI-CONNECTION-GRAPH-COMMAND-ACTS-FOR-ITSELF',
   statement:
