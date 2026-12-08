@@ -8,6 +8,7 @@ import { buildProgram, normalizeRootVersionArgv } from '../src/program/index'
 import { beginInvocation } from '../src/telemetry/recorder'
 import { sweepExpiredSessions } from '../src/telemetry/retention'
 import { scanSessions } from '../src/telemetry/store'
+import { internalMode } from './internal-modes'
 
 // exitOverride must be applied to every subcommand: Commander copies the exit
 // callback into subcommands at creation time, so setting it on the root only
@@ -17,29 +18,6 @@ import { scanSessions } from '../src/telemetry/store'
 function overrideExits(command: Command): void {
   command.exitOverride()
   for (const child of command.commands) overrideExits(child)
-}
-
-/** The CLI's own child processes, which run outside the command program and its failure report. */
-const INTERNAL_MODES = new Map<string, () => Promise<unknown>>([
-  ['__studio-server', () => import('../studio/server/index')],
-  ['__studio-extractor', () => import('../studio/server/introspect/extractor')],
-  ['__studio-datasets', () => import('../studio/server/introspect/dataset-extractor')],
-  ['__studio-bridge', () => import('../studio/server/agent/bridge/stdio')],
-  ['__studio-acp-codex', () => import('@agentclientprotocol/codex-acp')],
-  ['__studio-acp-claude', () => import('@agentclientprotocol/claude-agent-acp/dist/index.js')],
-  [
-    '__studio-agents-prefetch',
-    async () =>
-      (await import('../studio/server/agent/harness/acp/prefetch')).prefetchAgentBinaries(),
-  ],
-])
-
-async function runInternalMode(): Promise<boolean> {
-  const run = INTERNAL_MODES.get(process.argv[2] ?? '')
-  if (run === undefined) return false
-  process.argv.splice(2, 1)
-  await run()
-  return true
 }
 
 async function main(): Promise<void> {
@@ -81,7 +59,10 @@ async function main(): Promise<void> {
   }
 }
 
-if (!(await runInternalMode())) {
+// `astrale.ts` dispatches these before this program loads; a direct launch of this file still can
+const internal = internalMode()
+if (internal) await internal()
+else {
   try {
     await main()
   } catch (error) {
