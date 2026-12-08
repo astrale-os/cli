@@ -3,6 +3,8 @@ import type { DependencyState, PackageDifference } from '@shared/contracts/depen
 
 import type { DependencyView } from '@/lib/installs'
 
+import { counted } from '../project/words'
+
 /** What is wrong with a Domain's dependencies, in a few words; the page names the Domain. */
 export function dependencyHeadline(state: DependencyState): string {
   switch (state.status) {
@@ -32,7 +34,7 @@ export function differencesOf(state: DependencyState): {
 /** The packages that differ below the direct ones: `+3 indirect`, or `3 packages differ`. */
 export function belowSentence(count: number, shown: boolean): string {
   if (shown) return `+${count} indirect`
-  return `${count} ${count === 1 ? 'package differs' : 'packages differ'}`
+  return counted(count, 'package differs', 'packages differ')
 }
 
 type Unready = Exclude<DependencyView, { kind: 'ready' }>

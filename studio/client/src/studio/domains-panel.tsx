@@ -14,6 +14,7 @@ import { readOnlyNotice } from '@/lib/read-only'
 import { useUI } from '@/lib/store'
 import { anchorKey } from '@/lib/targets'
 
+import { counted } from './project/words'
 import { SchemaIcon } from './schema-icon'
 import { type ExternalDomain, externalDomains } from './schema/external'
 import { KERNEL_ORIGIN } from './schema/inheritance'
@@ -55,7 +56,7 @@ function DomainRow({ domain }: { domain: ExternalDomain }) {
       <div className="min-w-0 flex-1">
         <div className="truncate text-body font-medium leading-tight">{entry.name}</div>
         <div className="text-meta text-muted-foreground leading-tight">
-          {count} {count === 1 ? 'type' : 'types'}
+          {counted(count, 'type')}
           {linked > 0 && ` · ${linked} linked`}
         </div>
       </div>

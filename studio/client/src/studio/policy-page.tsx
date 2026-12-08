@@ -20,6 +20,7 @@ import { StateChip } from '@/studio/state-chip'
 import { shownIn } from '@/studio/states'
 
 import { originLabel } from './inspector/model'
+import { counted } from './project/words'
 
 /**
  * Policy panels also work when their domain is not drawn on the canvas: a Policy is read from
@@ -140,8 +141,8 @@ function policyWords(policy: PolicyRule): string {
   const parts = [
     sits === 0
       ? 'It sits on nothing'
-      : `It sits on ${sits} ${sits === 1 ? 'slot or callable' : 'slots and callables'}`,
-    ...(checks === 0 ? [] : [`checks ${checks} ${checks === 1 ? 'Policy' : 'Policies'}`]),
+      : `It sits on ${counted(sits, 'slot or callable', 'slots and callables')}`,
+    ...(checks === 0 ? [] : [`checks ${counted(checks, 'Policy', 'Policies')}`]),
   ]
   return `${parts.join(' and ')}; read what it says`
 }

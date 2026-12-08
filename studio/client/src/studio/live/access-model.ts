@@ -23,6 +23,7 @@ import { isLiveRef } from '@shared/contracts/live'
 import { asJsonRecord } from '@shared/json'
 import { parseClassRefKey } from '@shared/schema/identity'
 
+import { counted } from '../project/words'
 import { KERNEL_ORIGIN, resolveClass } from '../schema/inheritance'
 
 export type LiveOutcome = 'allowed' | 'partly' | 'refused' | 'unknown'
@@ -84,7 +85,7 @@ export function readVerdict(seen: LiveSeen, id: string): LiveVerdict {
     : {
         outcome: 'partly',
         basis: 'kernel',
-        why: `${withheld} ${withheld === 1 ? 'value' : 'values'} withheld`,
+        why: `${counted(withheld, 'value')} withheld`,
       }
 }
 

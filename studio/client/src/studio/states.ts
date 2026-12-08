@@ -33,6 +33,7 @@ import type { Unread } from './rules/catalogue'
 
 import { type LensId, lensName } from './lenses/keys'
 import { originShort } from './lenses/structure'
+import { counted } from './project/words'
 
 export interface State {
   /** What is seen: a few plain words. */
@@ -217,7 +218,7 @@ export const onePage = (reasons?: readonly string[]): State => ({
 
 /** Routes whose paths are computed in code: the Studio cannot place them. */
 export const routesNotShown = (count: number): State => ({
-  label: `${count} ${count === 1 ? 'route' : 'routes'} not shown`,
+  label: `${counted(count, 'route')} not shown`,
   hint: count === 1 ? 'Its path is computed in code.' : 'Their paths are computed in code.',
   glyph: EyeOff,
 })

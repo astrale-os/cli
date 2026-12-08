@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import type { Verdict } from './access'
 import type { DatasetModel } from './model'
 
+import { counted } from '../project/words'
 import { sameAsk, stepOfVerdict } from './scenarios'
 
 /** What pinning needs from the level: the dataset's Scenarios, and who the verdicts are decided as. */
@@ -90,9 +91,7 @@ export function PinButton({ verdict, pinning }: { verdict: Verdict; pinning: Pin
             >
               <span className="min-w-0 flex-1 truncate font-medium">{scenario.name}</span>
               <span className="shrink-0 text-meta text-muted-foreground">
-                {holds
-                  ? 'holds it'
-                  : `${scenario.steps.length} ${scenario.steps.length === 1 ? 'step' : 'steps'}`}
+                {holds ? 'holds it' : counted(scenario.steps.length, 'step')}
               </span>
             </button>
           )

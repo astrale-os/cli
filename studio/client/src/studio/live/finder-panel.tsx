@@ -59,6 +59,7 @@ import { useLiveReader } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
 import { FileValue } from '../file-value'
+import { counted } from '../project/words'
 import { StateChip } from '../state-chip'
 import { NO_ACCESS } from '../states'
 import { downloadLiveFile } from './file-download'
@@ -351,11 +352,7 @@ function PathSegment({ segment }: { segment: FinderPathSegment }) {
     case 'classes':
       return <span className="truncate">{segment.classes.map((item) => item.name).join(', ')}</span>
     case 'rules':
-      return (
-        <span className="truncate">
-          {segment.count === 1 ? '1 rule' : `${segment.count} rules`}
-        </span>
-      )
+      return <span className="truncate">{counted(segment.count, 'rule')}</span>
   }
 }
 

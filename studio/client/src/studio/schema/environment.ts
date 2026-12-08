@@ -11,6 +11,8 @@
 import type { DomainEnvironment, EnvironmentNameLink } from '@shared/contracts/schema'
 import type { EnvironmentNameState, EnvironmentSettings } from '@shared/contracts/versions'
 
+import { counted } from '../project/words'
+
 /** What one user of the environment needs: its names, or why they are not known. */
 export type EnvironmentNeeds =
   | { readonly status: 'declared'; readonly names: readonly EnvironmentNameLink[] }
@@ -32,9 +34,6 @@ export function needsOf(
   }
 }
 
-/** `1 key`, `3 keys`. */
-const keysWord = (count: number): string => `${count} ${count === 1 ? 'key' : 'keys'}`
-
 const NOT_DECLARED = 'not declared'
 const UNKNOWN = 'unknown'
 
@@ -46,7 +45,7 @@ const UNDECLARED_TITLE =
 export function needsLabel(needs: EnvironmentNeeds): string | undefined {
   if (needs.status === 'undeclared') return NOT_DECLARED
   if (needs.status === 'unknown') return UNKNOWN
-  return needs.names.length === 0 ? undefined : keysWord(needs.names.length)
+  return needs.names.length === 0 ? undefined : counted(needs.names.length, 'key')
 }
 
 /** What a name is, in a word: `secret`, `variable`, or a kind a later SDK adds. */
