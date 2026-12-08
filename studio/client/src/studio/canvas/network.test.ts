@@ -17,7 +17,7 @@ import { arrange, defaultCollapsed, isJunction } from '../scene/arrange'
 import { edgeClass, nodeClass } from '../schema/__tests__/fixture'
 import { bundledElk } from './__tests__/bundled-elk'
 import { AREA_GAP } from './areas'
-import { overlaps, type Rect } from './geometry'
+import { centre, overlaps, type Rect } from './geometry'
 import { lineLabelSizes } from './labels'
 import { estimateText } from './metrics'
 import { apart, isNetwork } from './network'
@@ -35,7 +35,6 @@ const placed = async (scene: Scene, detail: 'compact' | 'full' = 'compact') => {
   return { arrangement, placement }
 }
 
-const centre = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
 const cards = (placement: Placement) =>
   [...placement.boxes].filter(([id]) => !isJunction(id)).map(([, rect]) => rect)
 

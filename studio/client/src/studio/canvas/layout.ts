@@ -21,7 +21,7 @@ import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api.js'
 import { type Area, type Arrangement, type Box, isJunction } from '../scene/arrange'
 import { AREA_GAP, areaFrame, areaOfBoxes, EMPTY_AREA, packAreas, withinArea } from './areas'
 import { bandHeadings, columnBoxes } from './columns'
-import { nearestRoom, type Point, type Rect, union } from './geometry'
+import { centre, inner, nearestRoom, type Point, type Rect, union } from './geometry'
 import {
   type BoxModel,
   boxModel,
@@ -320,8 +320,8 @@ export function boundsOf(rects: Iterable<Rect>, routes: Iterable<readonly Point[
 /** Straight route between two boxes' facing sides; a loop leaves and re-enters the right side. */
 function directRoute(from: Rect, to: Rect): Point[] {
   if (from === to) return loopRoute(from)
-  const fromCentre = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
-  const toCentre = { x: to.x + to.width / 2, y: to.y + to.height / 2 }
+  const fromCentre = centre(from)
+  const toCentre = centre(to)
   const rightward = toCentre.x >= fromCentre.x
   return [
     { x: rightward ? from.x + from.width : from.x, y: fromCentre.y },
@@ -376,14 +376,6 @@ function meetJunctions(
   return points
 }
 
-/** A box's rectangle shrunk by `inset` on every side. */
-const inner = (rect: Rect, inset: number) => ({
-  x: rect.x + inset,
-  y: rect.y + inset,
-  width: rect.width - inset * 2,
-  height: rect.height - inset * 2,
-})
-
 const holds = (rect: Rect, point: Point) =>
   point.x > rect.x &&
   point.x < rect.x + rect.width &&
@@ -398,10 +390,10 @@ export function spokeOf(junction: string, box: string, boxes: ReadonlyMap<string
   const hub = boxes.get(junction)
   const target = boxes.get(box)
   if (!hub || !target) return undefined
-  const centre = { x: hub.x + hub.width / 2, y: hub.y + hub.height / 2 }
-  if (centre.x > target.x - SPOKE_CLEARANCE && centre.x < target.x + target.width + SPOKE_CLEARANCE)
+  const middle = centre(hub)
+  if (middle.x > target.x - SPOKE_CLEARANCE && middle.x < target.x + target.width + SPOKE_CLEARANCE)
     return undefined
-  const route = spoke(centre, target)
+  const route = spoke(middle, target)
   for (const [id, rect] of boxes) {
     if (id === junction || id === box) continue
     const body = inner(rect, 2)
@@ -536,7 +528,7 @@ function columnPlacement(
     const hub = boxes.get(fan.junction)
     const target = boxes.get(fan.box)
     if (!hub || !target) continue
-    const route = spoke({ x: hub.x + hub.width / 2, y: hub.y + hub.height / 2 }, target)
+    const route = spoke(centre(hub), target)
     routes.set(fan.id, fan.inward ? route.reverse() : route)
   }
   return {

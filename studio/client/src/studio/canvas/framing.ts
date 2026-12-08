@@ -19,7 +19,7 @@ import type { PlacedLabel } from './labels'
 import type { TextMeasure } from './metrics'
 
 import { rectOf } from './frame'
-import { type Rect, union } from './geometry'
+import { centre, type Rect, union } from './geometry'
 import { curveLabels } from './labels'
 import { boxModel, FONTS, LEGIBLE_TEXT, READING_ZOOM, rowRect } from './metrics'
 import { drawnAlone } from './ribbons'
@@ -54,8 +54,6 @@ function nodeRect(frame: Frame, node: string): Rect | undefined {
   const rect = frame.placement.boxes.get(box)
   return rowRect(frame.placement.models.get(box), rect, node) ?? rect
 }
-
-const middleOf = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
 
 /** The column `selected` stands in: its node's, or its members' when it is a group. */
 function columnOf(scene: Scene, selected: string): number | undefined {
@@ -161,8 +159,8 @@ export function focusView(
     const at = columns.get(node)
     return column !== undefined && at !== undefined && at < column ? 1 : 0
   }
-  const from = middleOf(own)
-  const away = (rect: Rect) => Math.hypot(middleOf(rect).x - from.x, middleOf(rect).y - from.y)
+  const from = centre(own)
+  const away = (rect: Rect) => Math.hypot(centre(rect).x - from.x, centre(rect).y - from.y)
   const around = [...(lit?.nodes ?? [])]
     .flatMap((node) => {
       const rect = nodeRect(frame, node)

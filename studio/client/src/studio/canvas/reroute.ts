@@ -15,7 +15,7 @@
  */
 
 import { isJunction } from '../scene/arrange'
-import { type Point, type Rect, segmentCrosses } from './geometry'
+import { centre, type Point, type Rect, segmentCrosses } from './geometry'
 
 /** A line to route, from its `from` box to its `to` box. */
 export interface Line {
@@ -37,7 +37,6 @@ const NUDGE = 8
 /** How far clear of a box a moved run must pass. */
 const CLEARANCE = 4
 
-const centre = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
 const across = (side: Side) => side === 'left' || side === 'right'
 
 /** The sides a line leaves `a` and enters `b` by. */

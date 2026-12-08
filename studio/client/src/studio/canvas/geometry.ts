@@ -12,6 +12,23 @@ export interface Rect {
   height: number
 }
 
+/** A rect's centre. */
+export const centre = (rect: Rect): Point => ({
+  x: rect.x + rect.width / 2,
+  y: rect.y + rect.height / 2,
+})
+
+/** A rect shrunk by `inset` on every side. */
+export const inner = (rect: Rect, inset: number): Rect => ({
+  x: rect.x + inset,
+  y: rect.y + inset,
+  width: rect.width - inset * 2,
+  height: rect.height - inset * 2,
+})
+
+/** A coordinate to a tenth of a world unit, as an SVG path writes it. */
+export const round = (value: number) => Math.round(value * 10) / 10
+
 /** The smallest rect holding every rect given; none for none. */
 export function union(rects: readonly Rect[]): Rect | undefined {
   if (rects.length === 0) return undefined

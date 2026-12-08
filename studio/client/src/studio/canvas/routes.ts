@@ -8,7 +8,7 @@
 import type { EdgePathSample } from './edge-label-layout'
 import type { Point, Rect } from './geometry'
 
-import { levelCurveRoute } from './geometry'
+import { levelCurveRoute, round } from './geometry'
 
 /** The route without repeated points: every segment has a length and a direction. */
 export function cleanPolyline(points: readonly Point[]): Point[] {
@@ -100,8 +100,6 @@ export function offsetPolyline(points: readonly Point[], offset: number): Point[
 export function memberOffsets(count: number, spread: number): number[] {
   return Array.from({ length: count }, (_, index) => (index - (count - 1) / 2) * spread)
 }
-
-const round = (value: number) => Math.round(value * 10) / 10
 
 /** SVG path data for the route, its corners rounded by up to `radius`. */
 export function roundedPath(points: readonly Point[], radius = 8): string {
