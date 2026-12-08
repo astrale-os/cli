@@ -62,8 +62,9 @@ export function relToRoot(root: string, file: string): string {
   return relative(canonical(root), canonical(abs)).split('\\').join('/')
 }
 
-/** The call's callee identifier name, e.g. `method` / `classMethods` / `todo`. */
-export function calleeName(call: CallExpression): string | undefined {
+/** The callee identifier name of a call, e.g. `method` / `classMethods` / `todo`; undefined for any other node. */
+export function calleeName(call: Node | null | undefined): string | undefined {
+  if (!call || !Node.isCallExpression(call)) return undefined
   const expr = call.getExpression()
   if (Node.isIdentifier(expr)) return expr.getText()
   if (Node.isPropertyAccessExpression(expr)) return expr.getName()
@@ -83,6 +84,22 @@ export function unwrapExpression(node: Node): Node {
     current = current.getExpression()
   }
   return current
+}
+
+/** The value a local name holds, through syntax-only wrappers and local aliases; the node itself otherwise. */
+export function localValue(
+  node: Node | undefined,
+  source: SourceFile,
+  seen = new Set<string>(),
+): Node | null {
+  if (!node) return null
+  const value = unwrapExpression(node)
+  if (!Node.isIdentifier(value)) return value
+  const key = `${source.getFilePath()}:${value.getText()}`
+  if (seen.has(key)) return value
+  seen.add(key)
+  const initializer = source.getVariableDeclaration(value.getText())?.getInitializer()
+  return initializer ? localValue(initializer, source, seen) : value
 }
 
 /** Resolve a local or relatively imported identifier to its runtime value. */
@@ -221,7 +238,7 @@ export function firstExisting(base: string): string | undefined {
   return candidates.find(isFile)
 }
 
-function isFile(path: string): boolean {
+export function isFile(path: string): boolean {
   try {
     return statSync(path).isFile()
   } catch {

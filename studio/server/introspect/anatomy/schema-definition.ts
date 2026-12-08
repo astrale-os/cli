@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import { Node, type SourceFile, SyntaxKind } from 'ts-morph'
 
-import { addSource, listSourceFiles, literalString, makeProject } from './source'
+import { newProject, tryAddFile } from '../syntax'
+import { listSourceFiles, literalString } from './source'
 
 // Canonical schema source discovery.
 
@@ -13,10 +14,10 @@ interface SchemaDefinitionLocation {
 
 /** Parse every authored module under the schema directory. */
 export function schemaProject(root: string, schemaDirName: string): SourceFile[] {
-  const project = makeProject()
+  const project = newProject()
   return listSourceFiles(join(root, schemaDirName))
-    .map((file) => addSource(project, file))
-    .filter((source): source is SourceFile => source !== null)
+    .map((file) => tryAddFile(project, file))
+    .filter((source) => source !== undefined)
 }
 
 export function defineSchemaCalls(source: SourceFile) {

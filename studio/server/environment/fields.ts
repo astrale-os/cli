@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Node, type SourceFile } from 'ts-morph'
 
-import { makeProject } from '../introspect/anatomy/source'
+import { newProject } from '../introspect/syntax'
 
 /** One field of the Domain's `env.ts` contract, as its editor reads it. */
 interface EnvField {
@@ -35,7 +35,7 @@ export function buildEnvFields(root: string): EnvField[] {
 
   let sf: SourceFile
   try {
-    sf = makeProject().addSourceFileAtPath(envFile)
+    sf = newProject().addSourceFileAtPath(envFile)
   } catch {
     return []
   }

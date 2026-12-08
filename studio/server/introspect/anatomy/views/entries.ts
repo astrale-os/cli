@@ -10,16 +10,16 @@ import { Node, type SourceFile } from 'ts-morph'
 import type { SourceGap } from '../../../../shared/contracts/schema'
 import type { FrontendDeclaration } from './routes'
 
-import { firstExisting, relToRoot, unwrapExpression } from '../../syntax'
 import {
-  addSource,
-  callName,
-  literalString,
-  makeProject,
-  objectProperty,
-  objectValue,
-  readTextSafe,
-} from '../source'
+  calleeName,
+  firstExisting,
+  isFile,
+  newProject,
+  relToRoot,
+  tryAddFile,
+  unwrapExpression,
+} from '../../syntax'
+import { literalString, objectProperty, objectValue, readTextSafe } from '../source'
 
 /** A Vite `resolve.alias` entry: `replacement` is undefined when the reading cannot tell it. */
 interface ViteAlias {
@@ -386,7 +386,7 @@ function readViteProject(
       line: 1,
     }
   }
-  const source = addSource(makeProject(), file)
+  const source = tryAddFile(newProject(), file)
   const options = source ? configObject(source) : null
   if (!source || !options) {
     return {
@@ -428,7 +428,7 @@ function configObject(source: SourceFile): Node | null {
     const unwrapped = unwrapExpression(value)
     if (Node.isIdentifier(unwrapped)) {
       value = source.getVariableDeclaration(unwrapped.getText())?.getInitializer()
-    } else if (Node.isCallExpression(unwrapped) && callName(unwrapped) === 'defineConfig') {
+    } else if (Node.isCallExpression(unwrapped) && calleeName(unwrapped) === 'defineConfig') {
       value = unwrapped.getArguments()[0]
     } else if (Node.isArrowFunction(unwrapped) || Node.isFunctionExpression(unwrapped)) {
       const body = unwrapped.getBody()
@@ -521,7 +521,7 @@ function pathValue(
   const text = literalString(value, source)
   if (text !== undefined) return text
   if (Node.isCallExpression(value)) {
-    const name = callName(value)
+    const name = calleeName(value)
     const args = value.getArguments()
     if (name === 'fileURLToPath' && args.length === 1) {
       const url = unwrapExpression(args[0]!)
@@ -583,14 +583,6 @@ function safeEntries(dir: string): string[] {
     return readdirSync(dir).sort()
   } catch {
     return []
-  }
-}
-
-function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile()
-  } catch {
-    return false
   }
 }
 
