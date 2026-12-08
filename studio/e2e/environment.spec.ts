@@ -142,3 +142,35 @@ test('in Live, a Domain’s page says what its deployment declares', async ({ pa
   // what an Environment sets is Build's to read: a deployment records no value
   await expect(section.locator('[data-environment]')).toHaveCount(0)
 })
+
+test('in Live, a Domain’s page says when its instance can’t be read, and reads it again', async ({
+  page,
+  request,
+}) => {
+  await liveOnFixture(page, request, 'graph')
+  let failing = true
+  await page.route('**/api/instances/domains?*', (route) =>
+    failing
+      ? route.fulfill({
+          json: { ok: false, domains: [], error: 'Astrale CLI timed out after 30000ms' },
+        })
+      : route.fallback(),
+  )
+  await openSchema(page)
+  await openDomainPage(page, FIXTURE_ID)
+  const domain = page.locator('[data-project-page="domain"]')
+  // never a blank page: what it runs there is unknown, and why
+  await expect(domain).toHaveAttribute('data-installed', 'unknown')
+  await expect(domain).toContainText('unknown on fixture')
+  await expect(domain.locator('[data-instance-failed]')).toContainText(
+    'Astrale CLI timed out after 30000ms',
+  )
+  await shot(page, 'environment-live-unread')
+
+  failing = false
+  await domain.getByRole('button', { name: 'Read again' }).click()
+  await expect(domain).toHaveAttribute('data-installed', 'yes', { timeout: 60_000 })
+  await expect(environment(page)).toHaveAttribute('data-environment-status', 'declared', {
+    timeout: 60_000,
+  })
+})
