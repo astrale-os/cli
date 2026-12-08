@@ -29,6 +29,7 @@ import {
   getDatasets,
   invalidate,
   invalidateIfMoved,
+  rebuildAndAnnounce,
   stillStands,
 } from './cache'
 
@@ -432,6 +433,32 @@ test('a change that leaves every input as every answer read it keeps them; one t
   // the announcement that followed had every client read again: a write after it is weighed anew
   transient()
   expect(invalidateIfMoved(domain.id)).toBe(false)
+}, 60_000)
+
+test('a rebuild announced for a change keeps its build when the watcher weighs that change', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  const held = await getBundle(domain.id)
+  const actions = join(domain.root, 'actions.ts')
+
+  // a switched branch moves a source, and the Studio reads the Domain again and announces it
+  writeFileSync(actions, 'export {}\n')
+  invalidate(domain.id, 'all')
+  const announced: string[] = []
+  const rebuilt = rebuildAndAnnounce(domain.id, (event) => announced.push(event.type))
+  // the watcher hears the same change while that rebuild runs: every client reads again on its
+  // announcement, so there is nothing more to drop, and the files are not read a second time
+  expect(invalidateIfMoved(domain.id)).toBe(false)
+  await rebuilt
+  expect(announced).toEqual(['resolving', 'schema-diff', 'anatomy-diff'])
+  const bundle = await getBundle(domain.id)
+  expect(bundle).not.toBe(held)
+  expect(bundle?.error).toBeNull()
+  expect(await getBundle(domain.id)).toBe(bundle)
+
+  // a source that moves after it is weighed as before
+  writeFileSync(actions, 'export const moved = 1\n')
+  expect(invalidateIfMoved(domain.id)).toBe(true)
 }, 60_000)
 
 test('Datasets read while an input differed are dropped once it reads as before again', async () => {
