@@ -1,7 +1,7 @@
 import { func, onSchedule, output, path, valueSchema } from '@astrale-os/sdk/schema'
 import { z } from 'zod'
 
-import { Invoice } from '../billing/index.js'
+import { Invoice, maySettleWith, Payment } from '../billing/index.js'
 import { Ticket } from '../support/index.js'
 import { boolean, string } from '../values.js'
 
@@ -19,6 +19,16 @@ export const escalateTicket = func({
   auth: 'authenticated',
   input: z.object({ ticket: path(Ticket), reason: z.string() }),
   output: boolean,
+})
+
+/** A Function whose Policy reads two of its inputs together: a payment and the invoice it settles. */
+export const applyPayment = func({
+  description: 'Apply one recorded payment to the invoice it settles.',
+  auth: 'authorized',
+  input: z.object({ invoice: path(Invoice), payment: path(Payment) }),
+  output: boolean,
+  policy: ({ check, input }) =>
+    check(maySettleWith, { invoice: input.invoice, payment: input.payment }),
 })
 
 /** A Function that names no Class at all — the standalone case. */

@@ -122,6 +122,17 @@ export const Payment = nodeClass({
   properties: { amount: number, method: string },
 })
 
+/** Two named inputs read together: the payment settles the invoice, billed to the caller. */
+export const maySettleWith = policy({
+  description: 'The payment settles this invoice, and the invoice is billed to the caller.',
+  input: { invoice: Invoice, payment: Payment },
+  match: ({ allOf, edge, input, subject }) =>
+    allOf(
+      edge({ source: input.invoice, class: () => SettledBy, target: input.payment }),
+      edge({ source: input.invoice, class: () => BilledTo, target: subject }),
+    ),
+})
+
 /** A subscription's life: a trial converts or lapses; a running one pauses, resumes or ends. */
 export const subscriptionLifecycle = stateMachine({
   initial: 'trial',

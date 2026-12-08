@@ -29,14 +29,14 @@ export const readerKey = (reader: LiveReader): string =>
  * graph's own (`count`: Nodes of Classes, or Edges of relationships, as one Query count; `around`:
  * a Node and its neighbours, as a `LiveGraph`; `files`: which Properties of a Class hold a file,
  * as `LiveFiles`; `seen`, `reach` and `can`: what the reader may read, reach and do, as the Kernel
- * answers it, for Access).
+ * answers it, for Access; `paths`: the Node each core path names, as `LivePaths`).
  */
 export type LiveSource = 'finder' | 'identities' | 'graph'
 
 export const LIVE_METHODS = {
   finder: ['domains', 'classes', 'describe', 'nodes', 'count', 'node'],
   identities: ['kinds', 'identities'],
-  graph: ['count', 'around', 'files', 'seen', 'reach', 'can'],
+  graph: ['count', 'around', 'files', 'seen', 'reach', 'can', 'paths'],
 } as const satisfies Record<LiveSource, readonly string[]>
 
 /** A bounded count: `more` means there are more than `value`. */
@@ -80,6 +80,15 @@ export interface LiveStep {
  * read the Node itself.
  */
 export type LiveReach = readonly (LiveCount | null)[] | null
+
+/**
+ * The Node each core path names (`/:<origin>:core.<name>`), by path: its id, as the reader reads
+ * it. A path that names no Node, or one the reader does not read, is left out.
+ */
+export type LivePaths = Readonly<Record<string, string>>
+
+/** The most core paths one `paths` resolves. */
+export const PATHS_LIMIT = 32
 
 /** A Definition of a Schema, as a Policy check names it: a Policy, a core Node, a Class… */
 export interface LiveRef {

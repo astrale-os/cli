@@ -65,6 +65,8 @@ const IDENTITIES: {
   members?: true
   /** the groups it is a member of */
   of?: string[]
+  /** the identities it acts as: its composition's `extends_with` Edges */
+  extends?: string[]
   /** it signs in: its issuer and subject are set */
   signsIn?: true
 }[] = [
@@ -75,10 +77,11 @@ const IDENTITIES: {
     name: 'Grace Hopper',
     detail: 'grace@example.test',
     of: ['support'],
+    extends: ['support'],
     signsIn: true,
   },
   { id: 'max', class: PERSON, name: 'Max Planck', detail: 'max@example.test', signsIn: true },
-  { id: 'support', class: GROUP, name: 'Support', members: true },
+  { id: 'support', class: GROUP, name: 'Support', members: true, extends: ['agent'] },
   { id: 'agent', class: CRM_ROLE, name: 'Support agent', detail: 'Works the tickets' },
   { id: 'reader', class: KERNEL_ROLE, name: 'reader', detail: 'May read the graph' },
   { id: 'writer', class: KERNEL_ROLE, name: 'writer', detail: 'May write the graph' },
@@ -125,6 +128,11 @@ const DENIED: LiveAnswer = { ok: false, error: 'Access denied.', denied: true }
 /** What the Studio's server answers when the instance will not be viewed as the reader. */
 export const VIEW_REFUSED =
   'The instance refused to view as this identity: Identity was not found, or has no registered issuer and subject.'
+/** How an identity acts as another, as the Kernel composes identities. */
+const EXTENDS_WITH = 'kernel.astrale.ai:class.extends_with'
+/** The fixed references the root resolves: the Domain's Roles, by core path, those it holds. */
+const CORE_PATHS: Record<string, string> = { [`/:${ORIGIN}:core.agent`]: 'agent' }
+
 /** What names an Identity's sign-in. */
 const ISSUER = 'kernel.astrale.ai:class.Identity.property.iss'
 const SUBJECT = 'kernel.astrale.ai:class.Identity.property.sub'
@@ -164,7 +172,7 @@ function answer(as: string | undefined, call: LiveCall, options: FixtureOptions)
             kinds.includes(one.class) &&
             one.name.toLowerCase().includes(text) &&
             (within === undefined || one.of?.includes(within)),
-        ).map(({ of: _of, signsIn: _signsIn, ...one }) => one),
+        ).map(({ of: _of, signsIn: _signsIn, extends: _extends, ...one }) => one),
       })
     }
     case 'graph.count': {
@@ -247,13 +255,46 @@ function answer(as: string | undefined, call: LiveCall, options: FixtureOptions)
     }
     case 'graph.can':
       // as the Kernel's, the root's answer is its Policies' alone, which admit it to nothing here;
-      // the Kernel lets it call every Method before any Policy
+      // the Kernel lets it call every Method before any Policy. Grace holds the agent Role, through
+      // Support
       return ok(
         (input.checks as { object?: unknown }[]).map(
           (check) =>
             (reader === 'ada' && check.object === 't2') ||
-            (reader === 'grace' && String(check.object).startsWith('t')),
+            (reader === 'grace' && String(check.object).startsWith('t')) ||
+            (reader === 'grace' &&
+              (check.object as { kind?: unknown; name?: unknown } | undefined)?.kind === 'core' &&
+              (check.object as { name?: unknown }).name === 'agent'),
         ),
+      )
+    case 'graph.around': {
+      // the root reads each identity's composition: whom it acts as
+      const from = IDENTITIES.find((one) => one.id === input.id)
+      if (!from) return { ok: false, error: 'The fixture does not answer graph.around.' }
+      if (reader !== 'root') return DENIED
+      const asked = (input.steps as { via: string }[]).some((step) => step.via === EXTENDS_WITH)
+      const to = asked ? (from.extends ?? []) : []
+      const drawn = [from, ...to.map((id) => IDENTITIES.find((one) => one.id === id)!)]
+      return ok({
+        nodes: drawn.map((one) => ({
+          path: one.id,
+          className: one.class,
+          data: { name: one.name },
+        })),
+        edges: to.map((id) => ({ from: from.id, to: id, edgeName: EXTENDS_WITH })),
+        reads: 1,
+        ms: 0,
+      })
+    }
+    case 'graph.paths':
+      return ok(
+        reader === 'root'
+          ? Object.fromEntries(
+              (input.paths as string[]).flatMap((path) =>
+                CORE_PATHS[path] ? [[path, CORE_PATHS[path]]] : [],
+              ),
+            )
+          : {},
       )
     case 'graph.files':
       if (options.filesRefused) return { ok: false, error: 'The Schema could not be read.' }

@@ -6,8 +6,8 @@ import { expect, test } from 'bun:test'
 
 import type { GraphClient } from './live-query'
 
-import { CHECKS_LIMIT, SEEN_LIMIT } from '../../shared/contracts/live'
-import { canOf, REACH_STEPS, REACH_UP_TO, reachOf, seenOf, stepsOf } from './live-access'
+import { CHECKS_LIMIT, PATHS_LIMIT, SEEN_LIMIT } from '../../shared/contracts/live'
+import { canOf, pathsOf, REACH_STEPS, REACH_UP_TO, reachOf, seenOf, stepsOf } from './live-access'
 
 const signal = new AbortController().signal
 
@@ -215,4 +215,31 @@ test('can: one batch of well-formed checks, decided as the reader, and nothing m
     ),
   ).rejects.toThrow(`At most ${CHECKS_LIMIT} Policy checks`)
   expect(decided).toHaveLength(1)
+})
+
+test('paths: the Node each core path names, one Query each; one not found, or refused, is left out', async () => {
+  const { graph, sent } = recording((document) => {
+    const [{ path }] = document.list.nodes
+    if (path === '/:crm:core.missing') throw new Error('Not found')
+    return { list: { items: path === '/:crm:core.agent' ? [{ fact: 'agent-1' }] : [] } }
+  })
+  const paths = await pathsOf(
+    graph,
+    { paths: ['/:crm:core.agent', '/:crm:core.hidden', '/:crm:core.missing', 'agent', 7] },
+    signal,
+  )
+  expect(paths).toEqual({ '/:crm:core.agent': 'agent-1' })
+  // only what reads as a path is asked, each alone
+  expect(sent.map((one) => one.document.list.nodes)).toEqual([
+    [{ path: '/:crm:core.agent' }],
+    [{ path: '/:crm:core.hidden' }],
+    [{ path: '/:crm:core.missing' }],
+  ])
+  expect(sent[0]!.options.paging).toEqual({ sizes: [{ at: [], size: 1 }] })
+
+  // a bounded few
+  const many = Array.from({ length: PATHS_LIMIT + 5 }, (_, index) => `/:crm:core.n${index}`)
+  const bounded = recording(() => ({ list: { items: [] } }))
+  await pathsOf(bounded.graph, { paths: many }, signal)
+  expect(bounded.sent).toHaveLength(PATHS_LIMIT)
 })

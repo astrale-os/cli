@@ -6,6 +6,7 @@
  * - `seenOf`: which of some Nodes the reader reads, and the values withheld from it: one Query.
  * - `reachOf`: how many Nodes it reaches from one along each relationship: one Query of counts.
  * - `canOf`: whether it satisfies Policy checks (`Identity.can`), which executes nothing.
+ * - `pathsOf`: the Node each core path names: one Query each, by path.
  *
  * Each is bounded: a few Nodes, a few relationships, counts that stop early, one batch of checks.
  */
@@ -20,7 +21,9 @@ import {
   type LiveReach,
   type LiveRef,
   type LiveSeen,
+  type LivePaths,
   type LiveStep,
+  PATHS_LIMIT,
   SEEN_LIMIT,
 } from '../../shared/contracts/live'
 import { errorMessage } from '../../shared/error-message'
@@ -78,6 +81,36 @@ export async function seenOf(
     }
   }
   return { nodes, complete: answer.list?.complete !== false && named.length === ids.length }
+}
+
+/**
+ * The Node each core path names, as the reader reads it: one Query each, by path. A path that names
+ * no Node, that the reader does not read, or that the instance refuses, is left out: not known.
+ */
+export async function pathsOf(
+  graph: GraphClient,
+  input: { readonly paths: unknown },
+  signal: AbortSignal,
+): Promise<LivePaths> {
+  const paths = idsOf(input.paths)
+    .filter((path) => path.startsWith('/'))
+    .slice(0, PATHS_LIMIT)
+  const found = await Promise.all(
+    paths.map(async (path): Promise<[string, string][]> => {
+      try {
+        const answer = (await graph.query(
+          { query: QUERY, list: { nodes: [{ path }], select: 'value' } },
+          { paging: { sizes: [{ at: [], size: 1 }] }, signal },
+        )) as SeenAnswer
+        const fact = answer.list?.items?.[0]?.fact
+        return typeof fact === 'string' ? [[path, fact]] : []
+      } catch (error) {
+        if (signal.aborted) throw error
+        return []
+      }
+    }),
+  )
+  return Object.fromEntries(found.flat())
 }
 
 /** The steps asked, well formed, a bounded few. */

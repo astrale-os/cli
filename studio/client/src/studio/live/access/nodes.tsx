@@ -1,26 +1,20 @@
 /**
- * Live's Access tab: what an identity of the instance may read, traverse and call on the open
- * Domain's real Nodes, as the instance answers that identity (`./access-model.ts`).
- *
- * The identity is View as's: until it names someone, the instance's root, the user's own; once it
- * does, every read here is that identity's own, through the Kernel's impersonation, set beside the
- * same read as the root. Its Classes with how many of their Nodes it reads; a Class's Nodes, a page
- * at a time, each marked; a Node's values, the relationships it reaches along, and the Methods it
- * may call on it. An identity the instance refuses to be viewed as is said so, once: what it may
- * read is not known.
+ * A Class's Nodes as someone reads them, where Access's Inspector opens a Class: the instance's own
+ * answers, through the Kernel's impersonation, set beside the root's. Its Nodes a page at a time,
+ * each marked; a Node's values (those withheld said so), the relationships it reaches along, and
+ * the Methods it may be called on (`../access-model.ts`).
  */
 
 import type { LiveReader, LiveSeen } from '@shared/contracts/live'
 
-import { IdentityAvatar } from '@astrale-os/ui/identity-finder'
-import { CHECKS_LIMIT, rootReader } from '@shared/contracts/live'
+import { CHECKS_LIMIT, readerKey, rootReader } from '@shared/contracts/live'
 import { liveSource } from '@shared/contracts/source'
 import { errorMessage } from '@shared/error-message'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronsUpDown,
+  ChevronLeft,
   Contrast,
   EyeOff,
   ScrollText,
@@ -29,21 +23,16 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { bundleQueryOptions } from '@/lib/domain-queries'
-import { useLiveInstanceName } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
-import { DataMark, OUTCOME_MARKS } from '../data/marks'
-import { ClassGlyph } from '../inspector/marks'
-import { useProjectView, type Viewer } from '../project/store'
-import { useLiveInstance } from '../project/use-project'
+import { DataMark, OUTCOME_MARKS } from '../../data/marks'
 import {
   type Basis,
-  type CallPlan,
   callPlans,
+  type CallPlan,
   callVerdict,
   classOf,
   countWords,
@@ -53,10 +42,9 @@ import {
   readVerdict,
   rootCallVerdict,
   shareVerdict,
-} from './access-model'
-import { isNoAccess, isViewRefused, type LiveCount, liveSourcesOf } from './sources'
-import { stepsAround } from './steps'
-import { ViewAs } from './view-as'
+} from '../access-model'
+import { isNoAccess, isViewRefused, type LiveCount, liveSourcesOf } from '../sources'
+import { stepsAround } from '../steps'
 
 /** Nodes a page of a Class lists. */
 const PAGE = 25
@@ -92,100 +80,6 @@ const BASIS: Record<Basis, { glyph: typeof ShieldCheck; word: string; hint: stri
 
 /** A read the identity is refused outright: it reads none of what was asked. */
 const NOTHING_SEEN: LiveSeen = { nodes: {}, complete: true }
-
-export function LiveAccess({ domainId, origin }: { domainId: string; origin: string }) {
-  const instance = useLiveInstanceName()
-  const viewer = useProjectView((state) =>
-    state.viewer?.instance === instance ? state.viewer : undefined,
-  )
-  if (!instance) return <Centered>Choose an instance for Live.</Centered>
-  // another Domain or instance is read afresh, from its first Class; with no one chosen, as the root
-  return (
-    <AccessAs
-      key={`${instance}\u0000${domainId}`}
-      domainId={domainId}
-      origin={origin}
-      instance={instance}
-      {...(viewer ? { viewer } : {})}
-    />
-  )
-}
-
-function Centered({ children }: { children: ReactNode }) {
-  return (
-    <div className="grid h-full place-items-center p-6 text-label text-muted-foreground">
-      {children}
-    </div>
-  )
-}
-
-/** Whom Access reads as, the root when no one is chosen, and the way to another: View as's picker. */
-function IdentityButton({
-  instance,
-  origin,
-  viewer,
-}: {
-  instance: string
-  origin: string
-  viewer: Viewer | undefined
-}) {
-  const [open, setOpen] = useState(false)
-  const { info } = useLiveInstance()
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid="access-identity"
-          className={cn(
-            'inline-flex h-8 min-w-0 items-center gap-2 rounded-md border bg-card px-2 text-body font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
-            open && 'bg-accent',
-          )}
-        >
-          {viewer ? (
-            <IdentityAvatar
-              name={viewer.name}
-              className={cn(
-                'grid h-5 w-5 shrink-0 place-items-center overflow-hidden bg-identity/15 text-meta font-semibold text-identity',
-                viewer.round ? 'rounded-full' : 'rounded',
-              )}
-            />
-          ) : (
-            <ShieldCheck className="h-4 w-4 text-success" aria-hidden />
-          )}
-          <span className="max-w-56 truncate">{viewer ? viewer.name : 'You'}</span>
-          {!viewer && <span className="text-label font-normal text-muted-foreground">Root</span>}
-          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent side="bottom" align="start" className="w-80 p-1.5">
-        <ViewAs
-          instance={instance}
-          origin={origin}
-          {...(info?.root?.status === 'proven' ? { root: info.root.identity } : {})}
-          onDone={() => setOpen(false)}
-        />
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-function Legend({ className }: { className?: string }) {
-  return (
-    <div className={cn('flex items-center gap-3 text-label text-muted-foreground', className)}>
-      {(Object.keys(MARKS) as LiveOutcome[]).map((outcome) => (
-        <span key={outcome} className="inline-flex items-center gap-1">
-          <DataMark mark={MARKS[outcome]} className="h-3.5 w-3.5" />
-          {MARKS[outcome].word}
-        </span>
-      ))}
-      <span aria-hidden className="h-3.5 w-px bg-border" />
-      {(Object.keys(BASIS) as Basis[]).map((basis) => (
-        <BasisMark key={basis} basis={basis} labelled />
-      ))}
-    </div>
-  )
-}
 
 function BasisMark({ basis, labelled = false }: { basis: Basis; labelled?: boolean }) {
   const { glyph: Glyph, word, hint } = BASIS[basis]
@@ -265,159 +159,6 @@ function Heading({ children, aside }: { children: ReactNode; aside?: ReactNode }
   )
 }
 
-// ── As one identity ──────────────────────────────────────────────────────────────────────────
-
-function AccessAs({
-  domainId,
-  origin,
-  instance,
-  viewer,
-}: {
-  domainId: string
-  origin: string
-  instance: string
-  /** whom View as chose; none, the root */
-  viewer?: Viewer
-}) {
-  const root = useMemo(() => rootReader(instance), [instance])
-  const as = viewer?.id
-  const reader = useMemo<LiveReader>(
-    () => (as === undefined ? root : { instance, as }),
-    [instance, as, root],
-  )
-  const classes = useQuery({
-    queryKey: ['live', 'access', 'classes', instance, origin],
-    staleTime: 60_000,
-    queryFn: ({ signal }) => liveSourcesOf(root).finder.classes({ domain: origin, signal }),
-  })
-  const refused = useRefusal(reader)
-  const [chosen, setChosen] = useState<string>()
-  const cls = chosen ?? classes.data?.[0]?.key
-  // a Node picked stands only under the identity, Class and Domain it was picked in: another one
-  // reads another Node, from the render that switches, never the last one under the new Class
-  const [picked, setPicked] = useState<{ id: string; as?: string; cls: string; origin: string }>()
-  const node =
-    picked && picked.as === as && picked.cls === cls && picked.origin === origin
-      ? picked.id
-      : undefined
-  return (
-    <div
-      className="flex h-full min-h-0 flex-col"
-      data-testid="live-access"
-      data-viewer={as ?? 'root'}
-    >
-      <div className="flex h-11 shrink-0 items-center gap-3 border-b px-3">
-        <span className="text-label text-muted-foreground">As</span>
-        <IdentityButton instance={instance} origin={origin} viewer={viewer} />
-        <span className="ml-auto" />
-        <Legend className="max-lg:hidden" />
-      </div>
-      {refused !== undefined && viewer ? (
-        <Refused name={viewer.name} why={refused} />
-      ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)_minmax(16rem,24rem)] max-md:grid-cols-1 max-md:overflow-y-auto">
-          <section aria-label="Classes" className="flex min-h-0 flex-col border-r max-md:border-b">
-            <Heading aside={<span>reads</span>}>Classes</Heading>
-            <div className="min-h-0 flex-1 overflow-y-auto pb-24">
-              {classes.isPending ? (
-                <Rows />
-              ) : classes.isError ? (
-                <Failed error={classes.error} />
-              ) : classes.data.length === 0 ? (
-                <p className="px-3 py-2 text-label text-muted-foreground">No Classes of Nodes</p>
-              ) : (
-                classes.data.map((each) => (
-                  <ClassRow
-                    key={each.key}
-                    classKey={each.key}
-                    name={each.name}
-                    domainId={domainId}
-                    root={root}
-                    reader={reader}
-                    current={each.key === cls}
-                    onPick={() => setChosen(each.key)}
-                  />
-                ))
-              )}
-            </div>
-          </section>
-          <section aria-label="Nodes" className="flex min-h-0 flex-col border-r max-md:border-b">
-            {cls && (
-              <Nodes
-                key={`${cls}\n${as ?? ''}`}
-                classKey={cls}
-                name={classes.data?.find((each) => each.key === cls)?.name ?? cls}
-                root={root}
-                reader={reader}
-                current={node}
-                onPick={(id) => setPicked({ id, as, cls, origin })}
-              />
-            )}
-          </section>
-          <section aria-label="Node" className="flex min-h-0 flex-col">
-            {cls && node ? (
-              <NodePanel
-                key={`${node}\n${as ?? ''}`}
-                domainId={domainId}
-                classKey={cls}
-                id={node}
-                root={root}
-                reader={reader}
-              />
-            ) : (
-              <Centered>Pick a Node</Centered>
-            )}
-          </section>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/**
- * Why the instance refuses to be viewed as `reader`, once one read as it says so: none for the root,
- * nor while it is not known.
- */
-function useRefusal(reader: LiveReader): string | undefined {
-  const { instance, as } = reader
-  const probe = useQuery({
-    queryKey: ['live', 'access', 'viewed', instance, as ?? ''],
-    enabled: as !== undefined,
-    staleTime: 60_000,
-    retry: (failures, error) => !isViewRefused(error) && failures < 2,
-    // the least read as it: whether it reads itself
-    queryFn: async ({ signal }) => {
-      await liveSourcesOf(reader).graph.seen({ ids: [as!], signal })
-      return true
-    },
-  })
-  return probe.isError && isViewRefused(probe.error) ? errorMessage(probe.error) : undefined
-}
-
-/** What is not known of an identity the instance refuses to be viewed as, and why on hover. */
-function Refused({ name, why }: { name: string; why: string }) {
-  return (
-    <div className="grid min-h-0 flex-1 place-items-center p-6">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <p
-            tabIndex={0}
-            data-testid="access-refused"
-            aria-description={why}
-            className="inline-flex cursor-help items-center gap-2 rounded-md text-title font-semibold text-warning focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          >
-            <EyeOff className="h-5 w-5 shrink-0" aria-hidden />
-            Can’t view as {name}
-          </p>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" className="max-w-80">
-          {why}
-        </TooltipContent>
-      </Tooltip>
-    </div>
-  )
-}
-
 /** How many Nodes of a Class `reader` counts, up to `UP_TO`. */
 function useCount(reader: LiveReader, classKey: string) {
   return useQuery({
@@ -433,62 +174,6 @@ function useCount(reader: LiveReader, classKey: string) {
       }
     },
   })
-}
-
-function ClassRow({
-  classKey,
-  name,
-  domainId,
-  root,
-  reader,
-  current,
-  onPick,
-}: {
-  classKey: string
-  name: string
-  domainId: string
-  root: LiveReader
-  reader: LiveReader
-  current: boolean
-  onPick: () => void
-}) {
-  const bundle = useInstalledSchema(domainId, reader.instance).data
-  const all = useCount(root, classKey)
-  const seen = useCount(reader, classKey)
-  const icon = classOf(bundle, classKey)?.icon
-  const verdict = all.data && seen.data ? shareVerdict(all.data, seen.data) : undefined
-  return (
-    <button
-      type="button"
-      aria-pressed={current}
-      data-access-class={classKey}
-      onClick={onPick}
-      className={cn(
-        'flex h-8 w-full items-center gap-2 px-3 text-left text-body transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40',
-        current ? 'bg-accent text-foreground' : 'text-foreground/90 hover:bg-accent/60',
-      )}
-    >
-      <ClassGlyph
-        link={{ target: '', name, open: false, ...(icon ? { icon } : {}) }}
-        className="text-name"
-      />
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      {all.isError || seen.isError ? (
-        <span title={errorMessage(all.error ?? seen.error)} className="inline-flex">
-          <TriangleAlert className="h-3.5 w-3.5 text-warning" aria-label="Not counted" />
-        </span>
-      ) : !all.data || !seen.data ? (
-        <Skeleton className="h-3.5 w-10" />
-      ) : (
-        <span className="inline-flex items-center gap-1.5 text-label tabular-nums text-muted-foreground">
-          {verdict && <Verdict verdict={verdict} />}
-          <span title={verdict?.why ?? 'None on the instance'}>
-            {all.data.value === 0 ? '0' : `${countWords(seen.data)}/${countWords(all.data)}`}
-          </span>
-        </span>
-      )}
-    </button>
-  )
 }
 
 /** A Class's Nodes as the root lists them, a page at a time, each marked as `reader` reads it. */
@@ -539,8 +224,7 @@ function Nodes({
   )
   return (
     <>
-      <Heading>{name}</Heading>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-24" data-testid="access-nodes">
+      <div className="flex flex-col" data-testid="access-nodes">
         {pages.isPending ? (
           <Rows count={6} />
         ) : pages.isError ? (
@@ -674,7 +358,7 @@ function NodePanel({
   const held = seen.data?.nodes[id]
   const withheld = new Set(held?.withheld ?? [])
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto pb-24" data-testid="access-node" data-node={id}>
+    <div className="flex flex-col" data-testid="access-node" data-node={id}>
       <div className="px-3 pb-1 pt-3">
         <div className="truncate text-body font-medium text-foreground">
           {detail.data?.name ?? (detail.isPending ? '…' : 'Unnamed')}
@@ -794,5 +478,82 @@ function Calls({
         )
       })}
     </ul>
+  )
+}
+
+/** A Class's Nodes, as `reader` reads them, and one of them opened. */
+export function ClassNodes({
+  domainId,
+  classKey,
+  name,
+  reader,
+}: {
+  domainId: string
+  classKey: string
+  name: string
+  reader: LiveReader
+}) {
+  const root = useMemo(() => rootReader(reader.instance), [reader.instance])
+  // a Node picked stands only under the reader and Class it was picked in: another one reads
+  // another Node, from the render that switches, never the last one under the new Class
+  const [picked, setPicked] = useState<{ id: string; reader: string; classKey: string }>()
+  const node =
+    picked && picked.reader === readerKey(reader) && picked.classKey === classKey
+      ? picked.id
+      : undefined
+  const all = useCount(root, classKey)
+  const seen = useCount(reader, classKey)
+  const share = all.data && seen.data ? shareVerdict(all.data, seen.data) : undefined
+  return (
+    <div className="-mx-3 flex flex-col" data-testid="access-class-nodes" data-class={classKey}>
+      <Heading
+        aside={
+          share &&
+          all.data &&
+          seen.data && (
+            <span
+              className="inline-flex items-center gap-1.5 tabular-nums"
+              data-testid="access-share"
+            >
+              <Verdict verdict={share} />
+              {all.data.value === 0 ? '0' : `${countWords(seen.data)}/${countWords(all.data)}`}
+            </span>
+          )
+        }
+      >
+        {node ? (
+          <button
+            type="button"
+            onClick={() => setPicked(undefined)}
+            className="inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden />
+            Every {name}
+          </button>
+        ) : (
+          `Nodes read`
+        )}
+      </Heading>
+      {node ? (
+        <NodePanel
+          key={`${node}\n${reader.as ?? ''}`}
+          domainId={domainId}
+          classKey={classKey}
+          id={node}
+          root={root}
+          reader={reader}
+        />
+      ) : (
+        <Nodes
+          key={`${classKey}\n${reader.as ?? ''}`}
+          classKey={classKey}
+          name={name}
+          root={root}
+          reader={reader}
+          current={node}
+          onPick={(id) => setPicked({ id, reader: readerKey(reader), classKey })}
+        />
+      )}
+    </div>
   )
 }
