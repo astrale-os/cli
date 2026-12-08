@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,13 +19,15 @@ import { parseAllDocuments } from 'yaml'
 const repository = fileURLToPath(new URL('..', import.meta.url))
 const checker = resolve(repository, 'scripts/verify-public-dependency-boundary.mjs')
 const peerPath = 'studio/e2e/fixture/peer/package.json'
-const studioPath = 'studio/package.json'
 /** The archives vendored in the repository, which the real lock pins. */
 const vendored = readdirSync(resolve(repository, 'studio/vendor'))
   .filter((name) => name.endsWith('.tgz'))
   .map((name) => `studio/vendor/${name}`)
 
-/** Real repository policy and lock inputs; no dependency installation or linked packages. */
+/**
+ * Real repository policy and lock inputs; no dependency installation. Studio is linked where the
+ * install links it, for the CLI reads Studio's manifest through the package.
+ */
 function fixture({ track = true } = {}) {
   const directory = mkdtempSync(resolve(tmpdir(), 'cli-public-dependency-boundary-'))
   try {
@@ -47,6 +50,8 @@ function fixture({ track = true } = {}) {
       mkdirSync(dirname(target), { recursive: true })
       copyFileSync(resolve(repository, path), target)
     }
+    mkdirSync(resolve(directory, 'node_modules/@astrale-os'), { recursive: true })
+    symlinkSync('../../studio', resolve(directory, 'node_modules/@astrale-os/studio'))
     execFileSync('git', ['init', '--quiet', directory], { stdio: 'pipe' })
     execFileSync(
       'git',
@@ -106,21 +111,12 @@ describe('CLI public dependency qualification', () => {
     })
   })
 
-  it('refuses a peer fixture that retains another SDK publication', () => {
+  it("runs Studio's own dependency check, until Studio has a repository of its own", () => {
     withFixture((directory) => {
       changePeer(directory, (manifest) => {
         manifest.dependencies['@astrale-os/sdk'] = '0.0.0'
       })
       refusal(directory, /Studio peer fixture must qualify the current exact SDK publication/u)
-    })
-  })
-
-  it('refuses a peer fixture that retains another Cloudflare adapter publication', () => {
-    withFixture((directory) => {
-      changePeer(directory, (manifest) => {
-        manifest.dependencies['@astrale-os/adapter-cloudflare'] = '0.0.0'
-      })
-      refusal(directory, /fixtures must qualify the same exact Cloudflare adapter publication/u)
     })
   })
 
@@ -136,36 +132,22 @@ describe('CLI public dependency qualification', () => {
     })
   })
 
-  it('refuses a peer fixture that resolves an SDK through a local archive', () => {
+  it('refuses an Astrale package the lock resolves from an archive outside Studio', () => {
     withFixture((directory) => {
-      changePeer(directory, (manifest) => {
-        manifest.dependencies['@astrale-os/sdk'] = 'file:./sdk.tgz'
-      })
-      refusal(
-        directory,
-        /peer\/package\.json dependencies\.@astrale-os\/sdk must resolve through a registry package version/u,
+      const path = resolve(directory, 'pnpm-lock.yaml')
+      const documents = parseAllDocuments(readFileSync(path, 'utf8'))
+      const qualification = documents.find((document) =>
+        document.hasIn(['importers', '.', 'dependencies']),
       )
-    })
-  })
-
-  it('admits a vendored package only from its archive in studio/vendor, as the lock pins it', () => {
-    assert.ok(vendored.length > 0, 'the real repository vendors an archive')
-    withFixture((directory) => {
-      writeFileSync(resolve(directory, vendored[0]), 'other bytes')
-      refusal(directory, /@astrale-os\/visual@file:studio\/vendor\/.+ must pin the bytes of/u)
-    })
-    withFixture(
-      (directory) =>
-        refusal(directory, /studio\/vendor\/.+\.tgz must be tracked in this repository/u),
-      { track: false },
-    )
-    withFixture((directory) => {
-      changeManifest(directory, studioPath, (manifest) => {
-        manifest.dependencies['@astrale-os/visual'] = 'file:../visual/astrale-os-visual-0.1.0.tgz'
-      })
+      assert.ok(qualification)
+      qualification.setIn(
+        ['packages', '@astrale-os/other@file:vendor/other.tgz'],
+        qualification.createNode({ resolution: { tarball: 'file:vendor/other.tgz' } }),
+      )
+      writeFileSync(path, documents.map((document) => document.toString()).join('\n---\n'))
       refusal(
         directory,
-        /studio\/package\.json dependencies\.@astrale-os\/visual must resolve through a registry package version/u,
+        /@astrale-os\/other@file:vendor\/other\.tgz must resolve from the public npm registry/u,
       )
     })
   })
@@ -187,47 +169,6 @@ describe('CLI public dependency qualification', () => {
       refusal(
         directory,
         /package\.json devDependencies\.@astrale-os\/sdk must resolve through a registry package version/u,
-      )
-    })
-    withFixture((directory) => {
-      changePeer(directory, (manifest) => {
-        manifest.dependencies['@astrale-os/studio'] = 'workspace:*'
-      })
-      refusal(
-        directory,
-        /peer\/package\.json dependencies\.@astrale-os\/studio must resolve through a registry package version/u,
-      )
-    })
-  })
-
-  it('refuses a package vendored without being named as one', () => {
-    withFixture((directory) => {
-      changeManifest(directory, studioPath, (manifest) => {
-        manifest.dependencies['@astrale-os/sdk'] = 'file:vendor/astrale-os-sdk-0.6.0.tgz'
-      })
-      refusal(
-        directory,
-        /studio\/package\.json dependencies\.@astrale-os\/sdk must resolve through a registry package version/u,
-      )
-    })
-  })
-
-  it('refuses a peer importer whose lock specifier differs from its declared SDK', () => {
-    withFixture((directory) => {
-      const path = resolve(directory, 'pnpm-lock.yaml')
-      const documents = parseAllDocuments(readFileSync(path, 'utf8'))
-      const qualification = documents.find((document) =>
-        document.hasIn(['importers', 'studio/e2e/fixture/peer']),
-      )
-      assert.ok(qualification)
-      qualification.setIn(
-        ['importers', 'studio/e2e/fixture/peer', 'dependencies', '@astrale-os/sdk', 'specifier'],
-        '0.0.0',
-      )
-      writeFileSync(path, documents.map((document) => document.toString()).join('\n---\n'))
-      refusal(
-        directory,
-        /importer studio\/e2e\/fixture\/peer must retain dependencies\.@astrale-os\/sdk/u,
       )
     })
   })

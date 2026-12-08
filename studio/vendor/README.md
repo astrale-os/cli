@@ -4,8 +4,8 @@ Packages the Studio needs that Astrale does not publish to npm yet. Each one is 
 own source builds, checked in here so that anyone, CI and the desktop build can install this
 repository on its own. `studio/package.json` names the archive with a repository-relative
 `file:` path, and `pnpm-lock.yaml` pins its bytes (`integrity`).
-`scripts/verify-public-dependency-boundary.mjs` admits exactly these packages and nothing else:
-each must be named there, lie in this folder, be tracked by git, and match the lock.
+`scripts/verify-dependencies.mjs` admits exactly these packages and nothing else: each must be
+named there, lie in this folder, be tracked by git, and match the lock.
 
 ## `@astrale-os/visual` — `astrale-os-visual-0.1.0.tgz`
 
@@ -35,7 +35,8 @@ Then, in this repository:
    `studio/package.json` at the new file.
 2. `pnpm install`, which updates the lock's `integrity`.
 3. Update the commit and sha512 above.
-4. `node scripts/verify-public-dependency-boundary.mjs` and `node --test scripts/*.test.mjs`.
+4. `node scripts/verify-public-dependency-boundary.mjs` and
+   `node --test scripts/*.test.mjs studio/scripts/*.test.mjs`.
 
 Once `@astrale-os/visual` is published to npm, depend on the published version, delete its archive
 here, and remove its entry from `vendoredPackages` in the guard.

@@ -99,7 +99,7 @@ describe('Studio boundary', () => {
     assert.equal(scripts('package.json')['test:studio'], 'pnpm --dir studio test')
     assert.equal(
       scripts('studio/package.json').test,
-      'bun scripts/pin-agent-binaries.ts --check && bun test --isolate client/src server shared',
+      'bun scripts/pin-agent-binaries.ts --check && bun test --isolate client/src server shared && node --test scripts/*.test.mjs',
     )
   })
 

@@ -1071,7 +1071,8 @@ client/src/
   studio/schema/    the Schema read model: inheritance, Modules, definitions, imports
   components/       shared UI: work panel, comments, Ask, command palette, settings
   lib/              API client, queries, store, addresses, targets, read-only rule
-scripts/            `agents:pin`: the agent builds the ACP adapters are written for
+scripts/            `agents:pin`: the agent builds the ACP adapters are written for;
+                    `verify-dependencies.mjs`: what Studio may depend on, and how the lock resolves it
 ```
 
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
@@ -1132,11 +1133,12 @@ empty value) stops the Studio at its start with a sentence that says so, rather 
 From the CLI checkout root:
 
 ```bash
-pnpm --dir studio test        # the agent pins, and every Studio unit test (client/src, server, shared)
+pnpm --dir studio test        # the agent pins, every Studio unit test (client/src, server, shared), and scripts/'s tests
 pnpm --dir studio typecheck   # the server/client/shared boundary
 pnpm --dir studio test:e2e    # the Chromium suite, and its WebKit subset
 STUDIO_E2E_PORT=4399 pnpm --dir studio test:e2e e2e/published.spec.ts
 pnpm test                     # the CLI suite and every Studio unit test
+node scripts/verify-public-dependency-boundary.mjs  # the CLI's dependency rules, then Studio's
 ```
 
 `test:e2e` first builds the client into its own folder, `client/dist-e2e/<port>`
