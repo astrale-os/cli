@@ -1,5 +1,6 @@
-import type { HandlerLink, IrClass } from '@shared/contracts/schema'
+import type { DefinitionLink, HandlerLink, IrClass } from '@shared/contracts/schema'
 
+import { KERNEL_ORIGIN } from '@shared/contracts/project'
 import { describe, expect, test } from 'bun:test'
 
 import { behaviorOf } from '../inspector/behavior'
@@ -175,5 +176,110 @@ describe('a function that calls into another Domain', () => {
       kind: 'function',
       owner: 'Parcel',
     })
+  })
+})
+
+/**
+ * The same shipping Domain, its functions reading billing's Classes through Queries: `dispatch`
+ * reads Invoices, `cancel` Invoices and a Ledger, a Class none of the Schemas read declares.
+ */
+const INVOICE = `${BILLING}:class.Invoice`
+const LEDGER = `${BILLING}:class.Ledger`
+const query = (id: string, classes: string[]): DefinitionLink => ({
+  kind: 'query',
+  id,
+  file: 'queries/parcel.ts',
+  line: 1,
+  classes,
+  effects: classes.map((name) => ({
+    kind: 'read',
+    class: name,
+    verb: 'where',
+    file: 'queries/parcel.ts',
+    line: 2,
+    role: 'root',
+  })),
+})
+
+function reading() {
+  const fixture = shipping()
+  fixture.overlay.definitions = [
+    query('parcel.invoices', [INVOICE]),
+    query('parcel.ledger', [LEDGER]),
+  ]
+  fixture.overlay.handlerLinks = [
+    { ...handler('Parcel', 'dispatch', []), definitions: ['parcel.invoices'] },
+    { ...handler('Parcel', 'cancel', []), definitions: ['parcel.invoices', 'parcel.ledger'] },
+    handler('Parcel', 'weigh', []),
+  ]
+  return fixture
+}
+
+describe('a function that reads another Domain’s Class', () => {
+  test('the read leaves the Domain: drawn at rest, its card that Domain’s, counting its readers', () => {
+    const scene = projectBehavior(reading(), {})
+    const reads = scene.links.filter((link) => link.kind === 'read')
+    expect(reads.map((link) => [link.id, link.dashed])).toEqual([
+      [`read:function.Parcel.cancel:class.${INVOICE}`, true],
+      [`read:function.Parcel.dispatch:class.${INVOICE}`, true],
+    ])
+    const invoice = scene.nodes.find((node) => node.id === `class.${INVOICE}`)!
+    expect([invoice.kind, invoice.label, invoice.sublabel]).toEqual([
+      'imported class',
+      'Invoice',
+      'billing',
+    ])
+    expect(invoice.tallies).toEqual([{ label: 'read by 2', value: 2, tone: 'read' }])
+  })
+
+  test('a Class the Schemas read do not hold is said on its reader, never left out', () => {
+    const model = behaviorModel(reading())
+    const cancel = model.functions.find((fn) => fn.key === 'Parcel.cancel')!
+    expect(cancel.reads).toEqual([`class.${INVOICE}`])
+    expect(cancel.gaps).toEqual([`it reads ${LEDGER}, which isn’t in the Schemas read`])
+    const dispatch = model.functions.find((fn) => fn.key === 'Parcel.dispatch')!
+    expect(dispatch.gaps).toEqual([])
+  })
+
+  test('a read of the Domain’s own Class, or the Kernel’s, still waits for the Reads option', () => {
+    const fixture = reading()
+    const identity = classRef(KERNEL_ORIGIN, 'Identity')
+    importClass(fixture, identity, nodeClass('Identity', { origin: KERNEL_ORIGIN, ref: identity }))
+    fixture.overlay.definitions.push(
+      query('parcel.mine', ['Parcel', `${KERNEL_ORIGIN}:class.Identity`]),
+    )
+    fixture.overlay.handlerLinks[2] = {
+      ...handler('Parcel', 'weigh', []),
+      definitions: ['parcel.mine'],
+    }
+    const drawn = (reads: boolean) =>
+      projectBehavior(fixture, { reads })
+        .links.filter((link) => link.kind === 'read')
+        .map((link) => link.id)
+    const kernel = `read:function.Parcel.weigh:class.${KERNEL_ORIGIN}:class.Identity`
+    expect(drawn(false)).not.toContain('read:function.Parcel.weigh:class.Parcel')
+    expect(drawn(false)).not.toContain(kernel)
+    expect(drawn(true)).toContain('read:function.Parcel.weigh:class.Parcel')
+    expect(drawn(true)).toContain(kernel)
+  })
+})
+
+describe('a call the release asks of another Domain that no function read makes', () => {
+  test('is drawn, said to be made by code the reading does not follow', () => {
+    const fixture = shipping()
+    fixture.release = {
+      implemented: [],
+      views: [],
+      scopes: [{ kind: 'call', callable: `${BILLING}:class.Invoice.settle` }],
+    }
+    const node = projectBehavior(fixture, {}).nodes.find(
+      (each) => each.id === `function.${BILLING}:class.Invoice.settle`,
+    )!
+    expect(node.signs).toEqual([
+      expect.objectContaining({
+        text: 'may call',
+        title: expect.stringContaining('No function read calls it'),
+      }),
+    ])
   })
 })

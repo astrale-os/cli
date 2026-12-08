@@ -234,6 +234,38 @@ function projectImports(
   return { importsByKey, importedClassesByKey }
 }
 
+/**
+ * The IR with the Classes of other Domains that `keys` name (`<origin>:class.<Class>`) and it does
+ * not hold yet, each projected from the dependency Schema in `closure` that declares it. The DSL's
+ * footprint holds what the Schema reaches; a Domain's code may also read or call a Class of a
+ * dependency that no part of its Schema names, such as a Query over another Domain's Class. Such a
+ * Class joins the Classes Studio resolves (`importedClassesByKey`), not the footprint
+ * (`importsByKey`): Structure still draws only what the Schema reaches. A key no Schema of the
+ * closure declares is left out; the IR is returned as it is when nothing is added.
+ */
+export function withDependencyClasses(
+  ir: SchemaIR,
+  closure: readonly unknown[] | null | undefined,
+  keys: Iterable<string>,
+): SchemaIR {
+  const declaring = new Map(
+    (closure ?? []).filter(isCanonicalDomainSchemaV1).map((schema) => [schema.origin, schema]),
+  )
+  const added: Record<IrClassKey, IrClass> = {}
+  for (const key of new Set(keys)) {
+    const match = /^([^:]+):class\.([^.]+)$/.exec(key)
+    if (!match) continue
+    const [, origin, name] = match as unknown as [string, string, string]
+    const declared = declaring.get(origin)?.classes
+    if (origin === ir.domain || declared === undefined || !Object.hasOwn(declared, name)) continue
+    if (ir.importedClassesByKey[key as IrClassKey] !== undefined) continue
+    added[key as IrClassKey] = projectClass(origin, name, declared[name])
+  }
+  return Object.keys(added).length === 0
+    ? ir
+    : { ...ir, importedClassesByKey: { ...ir.importedClassesByKey, ...added } }
+}
+
 function projectClass(origin: string, name: string, value: unknown): IrClass {
   const declaration = asRecord(value) ?? {}
   const kind = declaration.kind === 'edge' ? 'edge' : 'node'

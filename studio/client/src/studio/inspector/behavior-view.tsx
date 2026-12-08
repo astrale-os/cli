@@ -40,7 +40,7 @@ import type { ClassLink } from './structure'
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { routeWords } from '../lenses/behavior'
 import { StateChip } from '../state-chip'
-import { cantTell, ONLY_IN_USE, UNKNOWN_ON_INSTANCE } from '../states'
+import { cantTell, ONLY_IN_USE, PROVIDER_CALLS_UNREAD, UNKNOWN_ON_INSTANCE } from '../states'
 import { authoritiesOf } from './authority'
 import { arrangeWrites, saidByFields, writesByClass } from './behavior'
 import { type CallRow, callRowsOf } from './calls'
@@ -1534,6 +1534,11 @@ function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
         )}
       </div>
       {behavior.environment !== undefined && <Needs needs={behavior.environment} />}
+      {provider.known && (
+        <div data-provider-calls="unread">
+          <StateChip state={PROVIDER_CALLS_UNREAD} />
+        </div>
+      )}
     </Section>
   )
 }

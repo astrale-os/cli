@@ -20,6 +20,7 @@ import type { VersionsContext } from './context'
 import type { RegistryReader } from './registry/reader'
 
 import { publishedDomainId } from '../../../shared/contracts/versions'
+import { withBehaviorClasses } from '../../introspect/behavior/classes'
 import { publishedBehaviorData, servedOverlay } from '../../introspect/behavior/read'
 import { renderFingerprintOf } from '../../introspect/hash'
 import { remember } from '../../reads/limits'
@@ -142,7 +143,7 @@ export function createPublishedViewer(
       renderFingerprint: renderFingerprintOf({ root: projected.root, overlay, release }),
       schemaMode: 'canonical-admitted',
       schemaRevision: projected.revision,
-      ir: projected.ir,
+      ir: withBehaviorClasses(projected.ir, { overlay, closure: projected.closure, release }),
       schemaRoot: projected.root,
       schemaClosure: projected.closure,
       overlay,

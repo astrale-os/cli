@@ -10,6 +10,7 @@ import type { IntrospectionTimer } from './timing'
 
 import { dependencyState, readableDependencies } from '../domain/dependencies'
 import { studioSettings } from '../state/settings'
+import { withBehaviorClasses } from './behavior/classes'
 import { renderFingerprintOf } from './hash'
 import { buildOverlay } from './overlay'
 import { dependencyFailure } from './read-failure'
@@ -41,17 +42,20 @@ export async function buildBundle(
       )
     : ({ ok: false, failure: dependencyFailure(state) } as const)
 
-  const ir: SchemaIR | null = read.ok ? read.ir : null
+  const readIr: SchemaIR | null = read.ok ? read.ir : null
   const schemaRoot = read.ok ? read.root : undefined
+  const closure = read.ok ? read.closure : null
   const overlay = measured('static-overlay', () =>
     buildOverlay({
-      ir,
+      ir: readIr,
       domainRoot: handle.root,
       schemaDir: handle.schemaDir,
       schemaRoot,
-      closure: read.ok ? read.closure : null,
+      closure,
     }),
   )
+  // the Classes of other Domains the code alone reaches are read as Classes too
+  const ir = readIr && withBehaviorClasses(readIr, { overlay, closure })
   if (ir) handle.origin = ir.domain
   const renderFingerprint = measured('fingerprint', () =>
     schemaRoot !== undefined

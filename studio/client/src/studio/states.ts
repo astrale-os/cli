@@ -173,6 +173,16 @@ export function instanceState(reason: InstanceReadReason, instance: string, why:
   }
 }
 
+/**
+ * An Integration's Provider, known by name: what its code calls is not read. A Provider may call
+ * functions as the caller of its operation, another Domain's too (`IntegrationExecution.invoke`).
+ */
+export const PROVIDER_CALLS_UNREAD: State = {
+  label: 'Calls not read',
+  hint: 'What its Provider calls is not read: it may call functions as its caller, another Domain’s too.',
+  glyph: CircleHelp,
+}
+
 /** An Integration whose declaration is not read: its operations are those its users name. */
 export const ONLY_IN_USE: State = {
   label: 'Only operations in use',

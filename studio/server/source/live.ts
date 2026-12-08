@@ -41,6 +41,7 @@ import {
   installedOn,
   installedSchemaOf,
 } from '../instances/live'
+import { withBehaviorClasses } from '../introspect/behavior/classes'
 import {
   extensionReads,
   NO_BEHAVIOR_DATA,
@@ -218,7 +219,7 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
       renderFingerprint: renderFingerprintOf({ root: projected.root, overlay, release }),
       schemaMode: 'canonical-admitted',
       schemaRevision: projected.revision,
-      ir: projected.ir,
+      ir: withBehaviorClasses(projected.ir, { overlay, closure: projected.closure, release }),
       schemaRoot: projected.root,
       schemaClosure: projected.closure,
       overlay,
