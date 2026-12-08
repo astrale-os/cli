@@ -41,7 +41,7 @@ function useResolve() {
 function DomainRow({ domain }: { domain: ExternalDomain }) {
   const resolve = useResolve()
   const entry = resolve(domain.origin)
-  const tone = domain.kind === 'kernel' ? 'violet' : 'emerald'
+  const tone = domain.kind === 'kernel' ? 'primary' : 'success'
   const count = domain.members.length
   // Linked = a relationship reaches it, which is what the canvas can draw. The rest is
   // imported and used elsewhere — still a dependency, and still this domain's business.
@@ -144,7 +144,7 @@ function ImportButton({ domainId, taken }: { domainId: string; taken: Set<string
                 disabled={create.isPending}
                 className="group/imp flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-accent/60 disabled:opacity-50"
               >
-                <IconTile tone={e.kind === 'external' ? 'emerald' : 'sky'}>
+                <IconTile tone={e.kind === 'external' ? 'success' : 'node'}>
                   {e.icon ? <SchemaIcon svg={e.icon} className="h-3.5 w-3.5" /> : <Globe />}
                 </IconTile>
                 <div className="min-w-0 flex-1">
