@@ -164,7 +164,7 @@ export const schema = defineSchema('employees.example', {
   `allOf(check(hasRole, ref(roles.worker_operator)), check(coversAgency, input.agency))`, where
   `coversAgency` is one Edge from `subject`. The subject already covers its Teams and groups; never
   walk `extends_with` by hand (see `policies.md`).
-- `Team.setMembership` writes or deletes `member -[extends_with]-> team` with a `self` Mutation: the
+- `Team.setMembership` writes or deletes `member -[extends_with]-> team` with an `executor` Mutation: the
   Domain owns the Team Class. Guard it with an administrator check, since the Kernel admits any write
   the Team's owner makes. An administrator adds a provided Shell group (`Sales`) to a Team this
   way, and its members follow the directory.
@@ -230,20 +230,19 @@ Workflow (`execution: { durable: true }` on the method, see `workflows.md`).
 // functions/employee/activate.ts
 export const activate = defineWorkflow<typeof schema>()(
   'Employee.activate',
-  async ({ self, step }) => {
+  async ({ domain, self, step }) => {
+    const { User, Invitation } = domain.dependencies.shell.classes
     const employee = await step.query('read-employee', employeeContact, { employee: self })
     // Idempotent on the email: returns the existing account, invited or directory-provided.
-    const { user } = await step.run('create-account', ({ dependencies }) =>
-      dependencies.shell.self.invoke((s) => s.classes.User.static.methods.create, {
-        email: employee.email,
-        name: employee.name,
-      }),
+    const { user } = await step.call(
+      'create-account',
+      User.static.methods.create,
+      { email: employee.email, name: employee.name },
+      { as: 'executor' },
     )
     await step.mutate('link-account', linkAccount, { employee: self, account: user })
     await step.mutate('join-workers', joinWorkersTeam, { account: user }) // extends_with → Team workers
-    await step.run('invite', ({ dependencies }) =>
-      dependencies.shell.self.invoke((s) => s.classes.Invitation.static.methods.send, { user }),
-    )
+    await step.call('invite', Invitation.static.methods.send, { user }, { as: 'executor' })
     return { user }
   },
 )
@@ -259,7 +258,7 @@ export const activate = defineWorkflow<typeof schema>()(
   so is one without an email (`USER_EMAIL_INVALID`). At the first sign-in, Admin binds the verified
   login to the account of that email; the Domain registers nothing.
 - Deactivate on archive and reactivate on return:
-  `dependencies.shell.self.invoke((s) => s.classes.User.methods.deactivate, accountId, {})`, and
+  `call(domain.dependencies.shell.classes.User.methods.deactivate, accountId, {}, { as: 'executor' })`, and
   `methods.reactivate` the same way. A frozen account can no longer sign in. Only an administrator
   changes an administrator's account (`USER_ADMINISTRATOR_PROTECTED`), and the last active
   administrator stays (`USER_LAST_ADMINISTRATOR`). Teams and the record stay.

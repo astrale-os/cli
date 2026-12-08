@@ -80,7 +80,7 @@ all appear in each. For example:
 
 - cross-Domain package boundary, install ordering and caller-bound dispatch;
 - delegation authority: a `caller` operation refused when the caller fails the Role or Policy or
-  the Domain lacks the scope, and a dependency call as `self` decided by its Policy alone;
+  the Domain lacks the scope, and a dependency call as `executor` decided by its Policy alone;
 - multi-user Policy denial and revocation;
 - local service, tunnel and real external API delivery;
 - a thin integrated smoke composing already-proven pieces, without repeating every adversarial

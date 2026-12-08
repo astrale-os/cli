@@ -137,7 +137,7 @@ requirements; a human may inherit capabilities through `extends_with`. Neither b
 capabilities as needed, and protect the business callable before it invokes Shell. See `policies.md`.
 
 Use `dependencies.shell.caller.invoke(...)` to act for the incoming caller, or
-`dependencies.shell.self.invoke(...)` when an admitted business operation deliberately acts as its
+`dependencies.shell.executor.invoke(...)` when an admitted business operation deliberately acts as its
 Domain, for example assigning to its own Team. There is no default dependency `invoke` and no mode
 combining both. The Domain principal still needs the exact Method capability.
 

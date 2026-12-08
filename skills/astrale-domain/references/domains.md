@@ -21,12 +21,16 @@ Read to decide whether to reuse another Astrale Domain, or to depend on and call
 ## Calling a dependency
 
 ```text
-dependencies.<alias>.caller.invoke((dep) => dep.functions.f, input)   caller = the incoming caller
-dependencies.<alias>.self.invoke((dep) => dep.functions.f, input)     caller = the Domain
+call(domain.dependencies.<alias>.functions.f, input, { as: 'caller' })     caller = the incoming caller
+call(domain.dependencies.<alias>.functions.f, input, { as: 'executor' })   caller = the Domain
 → the remote callable, admitted by its own Policy
 ```
 
-- Choose the authority explicitly (`authority.md`).
+- Choose the authority explicitly (`authority.md`). `dependencies.<alias>.caller.invoke((dep) =>
+  dep.functions.f, input)` and `.executor.invoke(…)` are the same call through a selector; all
+  forms: `actions.md`, Calling other callables.
+- Call a dependency by its handle. A Path to an origin the Schema does not declare answers
+  `unknown` and the linter warns (`FNC-PATH-DECLARED`).
 - The release requests a `call` scope on each foreign callable it invokes. The scope bounds only
   what the Domain does for another caller; the dependency grants nothing (`policies.md`).
 - A consumer-owned Integration wraps the call only for substitution, replay metadata or failure
@@ -46,6 +50,6 @@ dependencies.<alias>.self.invoke((dep) => dep.functions.f, input)     caller = t
 
 - Which package owns each Class, Edge, Policy, callable and lifecycle?
 - Does a direct reference or call justify each Schema dependency?
-- Does each foreign call select `caller` or `self`, with its `call` scope?
+- Does each foreign call select `caller` or `executor`, with its `call` scope?
 - Are only published facades imported?
 - Are atomicity and availability claims honest across the Domain boundary?
