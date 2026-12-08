@@ -17,17 +17,17 @@ import type {
   RoleHolder,
 } from '@shared/contracts/release'
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
+import type { IrClassRef } from '@shared/schema/identity'
 
 import { KERNEL_ORIGIN } from '@shared/contracts/project'
 import { noCodeOf } from '@shared/contracts/source'
-import { classRefKey, type IrClassRef } from '@shared/schema/identity'
 
 import type { RuleOp } from '../scene/types'
 
 import { type PolicyRule, type RuleReading, type RuleSite, rulesOf, ruleView } from '../rules/model'
 import { constantsOf } from './constants'
 import { foreignCallableOf } from './definitions'
-import { resolveClass } from './inheritance'
+import { lineage, resolveClass } from './inheritance'
 
 /** The selection id of the installed Domain, as a holder of the Roles it is a member of. */
 export const DOMAIN_HOLDER = 'roles.domain'
@@ -193,17 +193,7 @@ const pushOnce = (list: string[], id: string) => {
 function isRoleNode(bundle: StudioSchemaBundle, ref: CoreNodeRef): boolean {
   const owner = bundle.ir?.domain === ref.origin ? bundle.ir.core.nodes[ref.name]?.class : undefined
   if (!owner) return false
-  const seen = new Set<string>()
-  const queue: IrClassRef[] = [owner]
-  while (queue.length > 0) {
-    const current = queue.shift()!
-    const key = classRefKey(current)
-    if (seen.has(key)) continue
-    seen.add(key)
-    if (current.origin === KERNEL_ORIGIN && current.name === 'Role') return true
-    queue.push(...(resolveClass(bundle, current)?.extendsRefs ?? []))
-  }
-  return false
+  return lineage(bundle, owner).has(`${KERNEL_ORIGIN}:class.Role`)
 }
 
 /** The rules that check a Role: the Policies whose rule names it, and the sites whose own rule does. */

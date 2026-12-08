@@ -50,6 +50,7 @@ import {
   isKernelImplementationClass,
   KERNEL_ORIGIN,
   kernelRolesOfClass,
+  lineage,
   resolveClass,
 } from '../schema/inheritance'
 import { moduleHues, moduleLabel, moduleOfMember } from '../schema/modules'
@@ -112,20 +113,6 @@ function countLabel(cardinality: IrEndpoint['cardinality']): string | undefined 
 /** The Classes an end accepts, as exact references. */
 export function endpointRefs(endpoint: IrEndpoint | undefined): IrClassRef[] {
   return endpoint?.refs.filter(isIrClassRef) ?? []
-}
-
-/** A Class and every Class it extends, however far up, by reference key. */
-export function lineage(bundle: StudioSchemaBundle, ref: IrClassRef): Set<string> {
-  const keys = new Set<string>()
-  const queue = [ref]
-  while (queue.length > 0) {
-    const next = queue.shift()!
-    const key = classRefKey(next)
-    if (keys.has(key)) continue
-    keys.add(key)
-    queue.push(...(resolveClass(bundle, next)?.extendsRefs ?? []))
-  }
-  return keys
 }
 
 /**

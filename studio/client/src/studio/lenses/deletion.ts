@@ -10,9 +10,9 @@ import type { DefinitionEffect, DefinitionLink, StudioSchemaBundle } from '@shar
 import { classRefKey, type IrClassRef } from '@shared/schema/identity'
 
 import { effectClass } from '../schema/definitions'
-import { KERNEL_ORIGIN, resolveClass } from '../schema/inheritance'
+import { KERNEL_ORIGIN, lineage, resolveClass } from '../schema/inheritance'
 import { type Lifetime, lifetimesOf } from './lifetimes'
-import { endpointRefs, lineage } from './structure'
+import { endpointRefs } from './structure'
 
 /** One end of a relationship of the Domain that holds a Class's Nodes, with its lifetime. */
 interface HeldEnd {
