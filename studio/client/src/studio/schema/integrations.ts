@@ -40,7 +40,7 @@ export function isIntegrationTarget(target: string): boolean {
 }
 
 /** The key an Integration's selection names. */
-export function integrationKeyOf(target: string): string {
+function integrationKeyOf(target: string): string {
   return target.slice(PREFIX.length)
 }
 
@@ -223,7 +223,7 @@ export function retrySafetyOf(replay: readonly IntegrationReplay[]): RetrySafety
 }
 
 /** The mark an operation wears for what another attempt may do: none for a safe one. */
-export interface RetryMark {
+interface RetryMark {
   readonly glyph?: SceneGlyph
   /** where no glyph says it: a short word */
   readonly text?: string
