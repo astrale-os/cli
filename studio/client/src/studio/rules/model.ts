@@ -595,55 +595,69 @@ export function ruleView(rule: Rule): RuleView {
   return view
 }
 
-/**
- * What a rule names. Each set of Classes an entity ranges over is said by its tops: the Classes no
- * other member of the set extends, each carrying how many of the set's other Classes extend it;
- * a set holding every node Class of a Domain is said as that. Relationships and Core Nodes follow,
- * each once, in the order the rule reaches them.
- */
 const KERNEL_NODE: Key = 'kernel.astrale.ai:class.Node'
 
-function namesOf(rule: Rule): RuleName[] {
-  const origin = rule.catalogue.origin
-  const facts = rule.catalogue.words.schema.classes
+/**
+ * How a set of Classes an entity ranges over is said. A set of every node is said as that: one
+ * holding the Kernel's `Node` (`every` is `''`), or one holding every node Class of a Domain, more
+ * than one (`every` is that Domain's origin). Any other set is said by its tops: the Classes no
+ * other member of the set extends, each carrying how many of the set's other Classes extend it.
+ */
+export function saidAs(
+  set: readonly Key[],
+  classes: Catalogue['words']['schema']['classes'],
+): { readonly every: string } | { readonly tops: readonly { key: Key; folded: number }[] } {
+  const members = new Set(set)
+  if (members.has(KERNEL_NODE)) return { every: '' }
+  const domain = set[0]?.slice(0, set[0].indexOf(':'))
+  const all =
+    domain === undefined
+      ? []
+      : Object.entries(classes).filter(
+          ([key, cls]) => cls.kind === 'node' && key.startsWith(`${domain}:`),
+        )
+  if (all.length > 1 && all.length === members.size && all.every(([key]) => members.has(key)))
+    return { every: domain! }
   const ancestors = (key: Key): Set<Key> => {
     const out = new Set<Key>()
-    const pending = [...(facts[key]?.extends ?? [])]
+    const pending = [...(classes[key]?.extends ?? [])]
     while (pending.length > 0) {
       const next = pending.pop()!
       if (out.has(next)) continue
       out.add(next)
-      pending.push(...(facts[next]?.extends ?? []))
+      pending.push(...(classes[next]?.extends ?? []))
     }
     return out
   }
-  const nodesOf = (domain: string) =>
-    Object.entries(facts).filter(
-      ([key, cls]) => cls.kind === 'node' && key.startsWith(`${domain}:`),
-    )
+  return {
+    tops: set
+      .filter((key) => ![...ancestors(key)].some((parent) => members.has(parent)))
+      .map((top) => ({
+        key: top,
+        folded: set.filter((key) => key !== top && ancestors(key).has(top)).length,
+      })),
+  }
+}
 
+/**
+ * What a rule names: each set of Classes an entity ranges over, as it is said (`saidAs`), then
+ * relationships and Core Nodes, each once, in the order the rule reaches them.
+ */
+function namesOf(rule: Rule): RuleName[] {
+  const origin = rule.catalogue.origin
+  const facts = rule.catalogue.words.schema.classes
   const classes = new Map<Key, number>()
   /** by origin; `''` for every node of every Domain */
   const every = new Map<string, number>()
   const relations = new Set<Key>()
   const nodes = new Map<string, Extract<RuleName, { kind: 'node' }>>()
   const named = (set: readonly Key[]) => {
-    const members = new Set(set)
-    if (members.has(KERNEL_NODE)) {
-      every.set('', Math.max(every.get('') ?? 0, members.size))
-      return
-    }
-    const domain = set[0]?.slice(0, set[0].indexOf(':'))
-    const all = domain === undefined ? [] : nodesOf(domain)
-    if (all.length > 1 && all.length === members.size && all.every(([key]) => members.has(key))) {
-      every.set(domain!, all.length)
-      return
-    }
-    const tops = set.filter((key) => ![...ancestors(key)].some((parent) => members.has(parent)))
-    for (const top of tops) {
-      const folded = set.filter((key) => key !== top && ancestors(key).has(top)).length
-      classes.set(top, Math.max(classes.get(top) ?? 0, folded))
-    }
+    const said = saidAs(set, facts)
+    if ('every' in said)
+      every.set(said.every, Math.max(every.get(said.every) ?? 0, new Set(set).size))
+    else
+      for (const { key, folded } of said.tops)
+        classes.set(key, Math.max(classes.get(key) ?? 0, folded))
   }
   const walk = (value: unknown) => {
     if (Array.isArray(value)) for (const each of value) walk(each)

@@ -22,9 +22,7 @@ import type { Key, NodeId, Rule, Text } from '@astrale-os/visual'
 
 import { runsOf, textOf } from '@astrale-os/visual'
 
-import { classOfTarget, selectionIdOf } from '../rules/model'
-
-const KERNEL_NODE: Key = 'kernel.astrale.ai:class.Node'
+import { classOfTarget, saidAs, selectionIdOf } from '../rules/model'
 
 /** Where a step stands: a thing the rule ranges over, an end of a link, you, or a named Node. */
 export interface WalkPlace {
@@ -558,32 +556,11 @@ export function walkWords(step: WalkStep): WalkWord[] {
   }
 }
 
-/**
- * The Classes a set is said by: those no other member extends. None for a set of every node —
- * the Kernel's `Node` among them, or every node Class of one Domain.
- */
+/** The Classes a set is said by, its tops (`saidAs`); none for a set of every node. */
 function topsOf(
   set: readonly Key[],
   classes: Rule['catalogue']['words']['schema']['classes'],
 ): Key[] {
-  if (set.length === 0 || set.includes(KERNEL_NODE)) return []
-  const members = new Set(set)
-  const domain = set[0]!.slice(0, set[0]!.indexOf(':'))
-  const nodes = Object.entries(classes).filter(
-    ([key, cls]) => cls.kind === 'node' && key.startsWith(`${domain}:`),
-  )
-  if (nodes.length > 1 && nodes.length === members.size && nodes.every(([key]) => members.has(key)))
-    return []
-  const ancestors = (key: Key): Set<Key> => {
-    const found = new Set<Key>()
-    const pending = [...(classes[key]?.extends ?? [])]
-    while (pending.length > 0) {
-      const next = pending.pop()!
-      if (found.has(next)) continue
-      found.add(next)
-      pending.push(...(classes[next]?.extends ?? []))
-    }
-    return found
-  }
-  return set.filter((key) => ![...ancestors(key)].some((parent) => members.has(parent)))
+  const said = saidAs(set, classes)
+  return 'tops' in said ? said.tops.map((top) => top.key) : []
 }

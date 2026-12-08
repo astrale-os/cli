@@ -32,6 +32,7 @@ import {
   sitesOn,
   type Unread,
 } from '../rules/model'
+import { extendsClass } from '../rules/simplify'
 import {
   type DataClass,
   type DataEdge,
@@ -54,21 +55,11 @@ export interface Identity {
   readonly className?: string
 }
 
-/** Whether a Class is Kernel `Identity` or extends it, as the catalogue's Schema says. */
-function isIdentityClass(catalogue: Catalogue, key: string, seen = new Set<string>()): boolean {
-  if (key === IDENTITY_KEY) return true
-  if (seen.has(key)) return false
-  seen.add(key)
-  return (catalogue.words.schema.classes[key]?.extends ?? []).some((parent) =>
-    isIdentityClass(catalogue, parent, seen),
-  )
-}
-
 /** The dataset's identities, in dataset order: every Node whose Class is or extends Kernel `Identity`. */
 export function identitiesOf(model: DatasetModel, catalogue: Catalogue): Identity[] {
   const identities: Identity[] = []
   for (const cls of model.classes) {
-    if (!isIdentityClass(catalogue, cls.key)) continue
+    if (!extendsClass(catalogue.words.schema, cls.key, IDENTITY_KEY)) continue
     for (const path of cls.nodes)
       identities.push({ id: path, label: endLabel(model, path), className: cls.name })
   }
@@ -282,18 +273,11 @@ export function outcomeOf(result: Check): Outcome | undefined {
  * Domain that declares a Class or callable pass every site on it.
  */
 function domainsOf(catalogue: Catalogue, data: Data): ReadonlyMap<string, string> {
-  const isDomain = (key: string, seen = new Set<string>()): boolean => {
-    if (key === DOMAIN_KEY) return true
-    if (seen.has(key)) return false
-    seen.add(key)
-    return (catalogue.words.schema.classes[key]?.extends ?? []).some((parent) =>
-      isDomain(parent, seen),
-    )
-  }
   const domains = new Map<string, string>()
   for (const node of data.graph.nodes) {
     const origin = node.values[DOMAIN_ORIGIN]
-    if (typeof origin === 'string' && isDomain(node.class)) domains.set(node.id, origin)
+    if (typeof origin === 'string' && extendsClass(catalogue.words.schema, node.class, DOMAIN_KEY))
+      domains.set(node.id, origin)
   }
   return domains
 }
