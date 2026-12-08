@@ -105,7 +105,7 @@ interface GraphState {
   update(scope: string, change: (view: GraphView) => GraphView): void
 }
 
-export const useLiveGraph = create<GraphState>((set) => ({
+const useLiveGraph = create<GraphState>((set) => ({
   views: {},
   update: (scope, change) =>
     set((state) => ({
@@ -116,7 +116,7 @@ export const useLiveGraph = create<GraphState>((set) => ({
 const scopeOf = (domainId: string, reader: LiveReader) => `${domainId}\n${readerKey(reader)}`
 
 /** Open a Query, or the measure with none; the selection does not carry over. */
-export function openLiveQuery(domainId: string, reader: LiveReader, query: string | undefined) {
+function openLiveQuery(domainId: string, reader: LiveReader, query: string | undefined) {
   useLiveGraph
     .getState()
     .update(scopeOf(domainId, reader), (view) =>

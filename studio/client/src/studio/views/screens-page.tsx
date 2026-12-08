@@ -51,7 +51,7 @@ const USE_MARK: Record<UseKind, { glyph: typeof GLYPHS.view; color: string; word
 
 const KINDS: readonly UseKind[] = ['read', 'query', 'call', 'mutation']
 
-export interface ScreensPageProps {
+interface ScreensPageProps {
   model: ViewsModel
   domainId: string
   /** the View shown, by slug; the first when none */

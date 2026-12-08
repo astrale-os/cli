@@ -70,7 +70,7 @@ const membersOf = (scene: Scene, trunk: Trunk): SceneLink[] =>
  * `listed` reads them. Links that say nothing add no name: a trunk of them reads empty and
  * is drawn unnamed.
  */
-export function trunkLabel(scene: Scene, trunk: Trunk): string {
+function trunkLabel(scene: Scene, trunk: Trunk): string {
   if (trunk.links.length === 1) {
     return scene.links.find((link) => link.id === trunk.links[0])?.label ?? trunk.links[0]!
   }

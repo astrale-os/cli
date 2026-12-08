@@ -24,7 +24,7 @@ import {
  * What of a selection changes what a lens draws: the projector's focus, or nothing. A
  * selection without one only lights the scene, so selecting never re-lays it out.
  */
-export type LensFocus = (
+type LensFocus = (
   bundle: StudioSchemaBundle,
   options: LensOptions,
   selected: string | undefined,
@@ -42,7 +42,7 @@ interface Projection {
   ) => Scene
 }
 
-export interface Lens extends LensName, Partial<Projection> {
+interface Lens extends LensName, Partial<Projection> {
   options: readonly LensOption[]
 }
 

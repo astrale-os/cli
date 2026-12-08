@@ -38,7 +38,7 @@ const UNSENT_REACH: ViewReach = {
   reason: 'Studio can’t show this View’s code yet.',
 }
 
-export interface ViewsModel {
+interface ViewsModel {
   all: ViewModel[]
   /** client routes with no declaring view (a dangling SPA route) */
   orphanRoutes: string[]

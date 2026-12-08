@@ -97,7 +97,7 @@ const ITEM_CLS =
   'flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-name text-foreground outline-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground'
 
 /** A Domain ⌘K searches, by what names it: its name, and a Publication's version with it. */
-export interface PaletteDomain {
+interface PaletteDomain {
   id: string
   label: string
 }

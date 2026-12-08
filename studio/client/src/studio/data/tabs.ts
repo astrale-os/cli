@@ -17,9 +17,6 @@ export type DataTab = (typeof DATA_TABS)[number]
 /** The tabs a dataset is read under, in Build: Query reads the instance itself (`live/`). */
 export type DatasetTab = Exclude<DataTab, 'query'>
 
-/** The tabs Live reads the instance under: Scenarios are a dataset's. */
-export type LiveTab = Exclude<DataTab, 'scenarios'>
-
 /**
  * Whether a tab reads anything in Build or in Live: `open`; `closed`, shown but not read (Query
  * without Live); `hidden`, not shown at all (Scenarios in Live, which has no dataset).
@@ -30,7 +27,7 @@ export function dataTabIn(tab: DataTab, live: boolean): 'open' | 'closed' | 'hid
   return 'open'
 }
 
-export interface DataTabName {
+interface DataTabName {
   id: DataTab
   label: string
   /** the question it answers */

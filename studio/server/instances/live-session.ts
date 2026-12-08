@@ -70,7 +70,7 @@ export type LiveCan = (
 type PolicyDecisionBatch = Extract<Parameters<ClientSession['auth']['can']>[0], readonly unknown[]>
 
 /** `auth` narrowed to its Policy decisions: no impersonation, credential or call leaves it. */
-export function policyDecisions(auth: Pick<ClientSession['auth'], 'can'>): LiveCan {
+function policyDecisions(auth: Pick<ClientSession['auth'], 'can'>): LiveCan {
   return (checks, signal) =>
     checks.length === 0
       ? Promise.resolve([])

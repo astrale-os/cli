@@ -87,7 +87,7 @@ export function readVerdict(seen: LiveSeen, id: string): LiveVerdict {
 }
 
 /** One relationship from a Node: how far the root and the identity reach along it. */
-export interface Reach {
+interface Reach {
   readonly step: number
   readonly all: LiveCount
   readonly verdict: LiveVerdict
@@ -121,7 +121,7 @@ type Rule =
   | { readonly kind: 'unknown'; readonly why: string }
   | { readonly kind: 'all' | 'any'; readonly rules: readonly Rule[] }
 
-export interface CallPlan {
+interface CallPlan {
   readonly name: string
   readonly static: boolean
   /** settled by the Schema alone, before any check */
