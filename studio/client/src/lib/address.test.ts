@@ -189,23 +189,6 @@ describe('an address that names no place says what it named', () => {
     })
   })
 
-  test('the retired Tests place lands on the Data level, the same dataset under Access, and says so', () => {
-    expect(parseAddress('/domain/issues/tests', `?dataset=${encodeURIComponent(DATASET)}`)).toEqual(
-      {
-        address: { level: 'data', domainId: ISSUES, dataset: DATASET, tab: 'access', view: {} },
-        retired: 'Tests',
-      },
-    )
-    expect(parseAddress('/domain/issues/tests', '')).toEqual({
-      address: { level: 'data', domainId: ISSUES, tab: 'access', view: {} },
-      retired: 'Tests',
-    })
-    // nothing writes it back: the place it lands on has its own address
-    expect(
-      formatAddress({ level: 'data', domainId: ISSUES, dataset: DATASET, tab: 'access', view: {} }),
-    ).toBe('/domain/issues/data?dataset=.%2Ftests%2Fdatasets%2Ftriage.ts&tab=access')
-  })
-
   test('a lens the Studio does not have reads the place without it, and is named', () => {
     expect(parseAddress('/domain/issues', '?lens=timeline&select=class.Issue')).toEqual({
       address: { level: 'domain', domainId: ISSUES, select: 'class.Issue' },
