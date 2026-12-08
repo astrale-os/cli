@@ -8,6 +8,7 @@
 import type { DefinitionLink, IrClass, StudioSchemaBundle } from '@shared/contracts/schema'
 import type { IrClassRef } from '@shared/schema/identity'
 
+import { capital } from '../project/words'
 import { effectClass } from '../schema/definitions'
 import { resolveClass } from '../schema/inheritance'
 
@@ -50,7 +51,7 @@ export function titleOf(definition: Pick<DefinitionLink, 'id' | 'name'>): string
     .replace(/[-_.]+/g, ' ')
     .toLowerCase()
     .trim()
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  return capital(words)
 }
 
 /** The Classes an end accepts, by their exact coordinates. */

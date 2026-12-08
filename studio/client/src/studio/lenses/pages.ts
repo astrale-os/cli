@@ -9,7 +9,7 @@
 
 import type { ViewPage, ViewPages } from '@shared/contracts/schema'
 
-import { counted } from '../project/words'
+import { capital, counted } from '../project/words'
 import { classOfRead, type Reachable, type ViewFacts } from './views'
 
 /** The selection target of a page: `page.<view>:<its id among the View's pages>`. */
@@ -67,11 +67,7 @@ export function nameWords(name: string): string {
   while (all.length > 1 && ROLE.test(all.at(-1)!)) all.pop()
   return all
     .map((word, index) =>
-      index === 0
-        ? word.charAt(0).toUpperCase() + word.slice(1)
-        : /^[A-Z0-9]+$/.test(word)
-          ? word
-          : word.toLowerCase(),
+      index === 0 ? capital(word) : /^[A-Z0-9]+$/.test(word) ? word : word.toLowerCase(),
     )
     .join(' ')
 }

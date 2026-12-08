@@ -29,7 +29,7 @@ import type {
 
 import { VERB_WORDS } from '../lenses/behavior'
 import { awayId, goesId, pageId, sectionId } from '../lenses/pages'
-import { counted } from '../project/words'
+import { capital, counted } from '../project/words'
 import {
   type Intent,
   intentsOf,
@@ -75,7 +75,7 @@ function talliesOf(uses: readonly ScreenUse[]): SceneTally[] {
     label: `${INTENT_WORDS[verb]} ${names.length}`,
     value: names.length,
     tone: INTENT_TONE[verb],
-    title: `${INTENT_WORDS[verb].charAt(0).toUpperCase()}${INTENT_WORDS[verb].slice(1)} ${names.join(', ')}`,
+    title: `${capital(INTENT_WORDS[verb])} ${names.join(', ')}`,
   }))
 }
 
