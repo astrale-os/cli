@@ -11,7 +11,12 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
  * - switching: each Domain's Schema level opened from the overview, then each lens of one Domain.
  *
  *   bun studio/bench/launch.ts <project> [--port 4471] [--cold] [--runs 1] [--json out.json]
- *     [--switch 3] [--no-browser]
+ *     [--switch 3] [--no-browser] [--constrained]
+ *
+ * `--constrained` runs the Studio as a small machine would: one Domain read at a time
+ * (`DOMAIN_STUDIO_CONCURRENCY=1`), on two cores where the system can pin them (`taskset` on
+ * Linux), on the efficiency cores at background priority on macOS (`taskpolicy -c background`).
+ * The page's browser is not constrained.
  *
  * `--cold` deletes each Domain's persisted bundle (`.domain-studio/.cache`) before every run: a
  * Studio's derived state only, never a source. Point it at a fixture (`fixture.ts`) or a copy of a
@@ -32,6 +37,7 @@ interface Options {
   json?: string
   switches: number
   browser: boolean
+  constrained: boolean
 }
 
 function parseOptions(argv: readonly string[]): Options {
@@ -42,6 +48,7 @@ function parseOptions(argv: readonly string[]): Options {
     runs: 1,
     switches: 3,
     browser: true,
+    constrained: false,
   }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
@@ -56,6 +63,7 @@ function parseOptions(argv: readonly string[]): Options {
     else if (arg === '--json') options.json = value()
     else if (arg === '--switch') options.switches = Number(value())
     else if (arg === '--no-browser') options.browser = false
+    else if (arg === '--constrained') options.constrained = true
     else if (arg.startsWith('--')) throw new Error(`unknown flag ${arg}`)
     else options.project = resolve(arg)
   }
@@ -68,6 +76,7 @@ const cliEntry = join(studioRoot, '..', 'bin', 'astrale.ts')
 
 interface RunResult {
   mode: 'cold' | 'warm'
+  constrained: boolean
   domains: number
   server: { listeningMs?: number; readyMs?: number; landedMs: number[] }
   page?: {
@@ -97,13 +106,29 @@ async function dropPersistedBundles(project: string): Promise<number> {
   return dropped
 }
 
+/** What runs the Studio on a small machine's share of this one; nothing when unconstrained. */
+function constraint(options: Options): string[] {
+  if (!options.constrained) return []
+  if (process.platform === 'darwin') return ['taskpolicy', '-c', 'background']
+  if (process.platform === 'linux') return ['taskset', '-c', '0,1']
+  return []
+}
+
 async function runOnce(options: Options, mode: 'cold' | 'warm'): Promise<RunResult> {
   if (mode === 'cold') await dropPersistedBundles(options.project)
   const home = mkdtempSync(join(tmpdir(), 'studio-bench-home-'))
   const started = performance.now()
   const at = () => Math.round(performance.now() - started)
   const child = Bun.spawn(
-    [process.execPath, cliEntry, 'studio', options.project, '--port', String(options.port)],
+    [
+      ...constraint(options),
+      process.execPath,
+      cliEntry,
+      'studio',
+      options.project,
+      '--port',
+      String(options.port),
+    ],
     {
       cwd: studioRoot,
       env: {
@@ -111,13 +136,19 @@ async function runOnce(options: Options, mode: 'cold' | 'warm'): Promise<RunResu
         ASTRALE_HOME: home,
         ASTRALE_STUDIO_FOLDER_PICKER: 'off',
         ASTRALE_STUDIO_PUBLISH: 'off',
+        ...(options.constrained ? { DOMAIN_STUDIO_CONCURRENCY: '1' } : {}),
       },
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
     },
   )
-  const result: RunResult = { mode, domains: 0, server: { landedMs: [] } }
+  const result: RunResult = {
+    mode,
+    constrained: options.constrained,
+    domains: 0,
+    server: { landedMs: [] },
+  }
   const output: string[] = []
   // each Domain indexed is one line, `  done/total  origin`, on the server's output
   const follow = async (stream: ReadableStream<Uint8Array>) => {

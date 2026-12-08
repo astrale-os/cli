@@ -28,6 +28,12 @@ Chromium then opens the page as soon as the port answers. `--cold` first deletes
 persisted bundle (`.domain-studio/.cache`), then runs cold and warm. Without it, only the warm run
 is made. `--no-browser` times the server alone.
 
+`--constrained` runs the Studio as a small machine would: one Domain read at a time
+(`DOMAIN_STUDIO_CONCURRENCY=1`), pinned to two cores on Linux (`taskset -c 0,1`), and on macOS
+clamped to the efficiency cores at background priority (`taskpolicy -c background`; macOS cannot
+pin a core count). The browser is not constrained. Report a change with a normal and a
+constrained run.
+
 | Field | What it is |
 | --- | --- |
 | `server.listeningMs` | the port answers |
