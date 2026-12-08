@@ -2,7 +2,8 @@
  * Debounced watch channels per domain:
  *   Domain definition + selected Schema sources → re-introspect → schema-diff (+ compile-error)
  *   any other source the bundle is read from (`introspect/inputs.ts`), the packages it links
- *   included → the bundle and anatomy are dropped → anatomy-diff; the next read rebuilds them
+ *   included → unless the inputs still read as every answer since the last announcement read
+ *   them, the bundle, anatomy and Datasets are dropped → anatomy-diff; the next read rebuilds them
  *   tests/ and the configuration → datasets
  * The studio is read-only, so this only ever pushes; the client refetches.
  */
@@ -16,6 +17,7 @@ import { broadcast } from '../api/sse'
 import {
   invalidate,
   invalidateDatasets,
+  invalidateIfMoved,
   linkedRootsOf,
   onLinkedRoots,
   rebuildAndAnnounce,
@@ -76,8 +78,7 @@ function domainWatchHandlers(handle: DomainHandle): DomainWatchHandlers {
       void rebuildAndAnnounce(handle.id, broadcast)
     }),
     sources: debounced(() => {
-      invalidate(handle.id, 'all')
-      broadcast({ type: 'anatomy-diff', domainId: handle.id })
+      if (invalidateIfMoved(handle.id)) broadcast({ type: 'anatomy-diff', domainId: handle.id })
     }),
   }
 }
