@@ -17,6 +17,7 @@ import type { ViewOwnerConfig } from './session'
 
 import { readAllNodes } from '../../admin/graph'
 import { adminSessionOptions } from '../../connection'
+import { graphWithinTimeout, withinTimeout } from '../../connection/refusals'
 import {
   createClientSessionOptions,
   lookupManagedInstance,
@@ -132,13 +133,14 @@ const DEFAULT_DEPENDENCIES: OwnerAccessDependencies = Object.freeze<OwnerAccessD
     const target = { url: kernel.url, kernelIssuer: issuer.accept(kernel.issuer) }
     // Root and impersonated routes stay in this process's memory: a route derived from an owner
     // credential is never written to the CLI's shared on-disk route store.
+    const timeoutMs = resolveTimeoutMs(undefined)
     const { routeStore: _persisted, ...options } = createClientSessionOptions(
       target,
       fetch,
       auth,
-      resolveTimeoutMs(undefined),
+      timeoutMs,
     )
-    const session = decodingKernelAnswers(new ClientSession(options))
+    const session = decodingKernelAnswers(withinTimeout(new ClientSession(options), timeoutMs))
     return { session, close: () => session.close() }
   },
 })
@@ -207,7 +209,10 @@ export function createOwnerAccess(
     context,
     resolveView: (current: ResolvedView) => reresolveView(context, current),
     async identities() {
-      const graph = createGraph((call, request) => root.session.call(call, request))
+      const graph = graphWithinTimeout(
+        createGraph((call, request) => root.session.call(call, request)),
+        resolveTimeoutMs(undefined),
+      )
       const bound = { maximum: MAXIMUM_IDENTITIES, maximumPages: 40 }
       const [nodes, users] = await Promise.all([
         readAllNodes(graph, IDENTITIES, { label: 'Instance identities', ...bound }),
