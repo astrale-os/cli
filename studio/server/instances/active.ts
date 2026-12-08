@@ -1,11 +1,9 @@
-import type { InstanceState } from '../../../src/admin/instance'
+import type { InstanceState } from '../../host'
 import type { InstanceInfo, InstancesState, RootAccess } from '../../shared/contracts/project'
 
-import { studioActiveInstanceName } from '../../../src/commands/studio-views'
-import { matchAdminInstance, ownershipReason } from '../../../src/lib/admin/ownership'
-import { readInstances, resetInstancesMemo } from '../../../src/lib/instance/bookmarks'
 import { asJsonRecord, decodeEach, type JsonRecord } from '../../shared/json'
 import { runStudioCliJson, runStudioCliText } from '../cli'
+import { studioHost } from '../host'
 import { operandProblem } from '../process'
 import { mapLimit, withDeadline } from '../reads/limits'
 import { instanceTargetOf } from './live'
@@ -65,13 +63,12 @@ export interface InstanceListing {
 }
 
 /**
- * The bookmarks the CLI keeps, read in this process as the CLI reads them: no CLI is started for
- * them. Read again each time, so a bookmark another terminal adds is listed.
+ * The bookmarks the CLI keeps, read in this process through the host: no CLI is started for them.
+ * Read again each time, so a bookmark another terminal adds is listed.
  */
 async function readBookmarks(): Promise<JsonRecord | undefined> {
   try {
-    resetInstancesMemo()
-    const store = await readInstances()
+    const store = await studioHost().instances.bookmarks()
     return {
       active: store.active || null,
       bookmarks: Object.entries(store.instances).map(([name, entry]) => ({
@@ -98,7 +95,7 @@ const CLI_LISTING: InstanceListing = {
       ? { ok: true, value: result.data }
       : { ok: false, detail: result.detail || 'Admin did not answer.' }
   },
-  active: () => studioActiveInstanceName(),
+  active: () => studioHost().instances.active(),
   target: instanceTargetOf,
   root: rootAccessOf,
 }
@@ -172,7 +169,8 @@ export function instancesState(
     if (typeof bookmark.name !== 'string') continue
     const url = typeof bookmark.url === 'string' ? bookmark.url : ''
     const issuer = typeof bookmark.issuer === 'string' ? bookmark.issuer : null
-    const match = admin === undefined ? undefined : matchAdminInstance({ url, issuer }, admin)
+    const match =
+      admin === undefined ? undefined : studioHost().instances.matchAdmin({ url, issuer }, admin)
     if (match !== undefined && match !== 'ambiguous') merged.add(match)
     instances.push({
       name: bookmark.name,
@@ -209,18 +207,20 @@ function ownership(
   admin: readonly AdminRecord[] | undefined,
   match: AdminRecord | 'ambiguous' | undefined,
 ): Pick<InstanceInfo, 'owned' | 'reason'> {
+  const reason = (status: 'not-managed' | 'ambiguous' | 'not-owner') =>
+    studioHost().instances.ownershipReason(status)
   if (admin === undefined) return { owned: false, reason: `${UNKNOWN}: Admin unavailable` }
-  if (match === undefined) return { owned: false, reason: ownershipReason('not-managed') }
-  if (match === 'ambiguous') return { owned: false, reason: ownershipReason('ambiguous') }
+  if (match === undefined) return { owned: false, reason: reason('not-managed') }
+  if (match === 'ambiguous') return { owned: false, reason: reason('ambiguous') }
   if (match.owned === undefined) return { owned: false, reason: UNKNOWN }
-  return match.owned ? { owned: true } : { owned: false, reason: ownershipReason('not-owner') }
+  return match.owned ? { owned: true } : { owned: false, reason: reason('not-owner') }
 }
 
 export async function setActiveInstance(
   name: string,
 ): Promise<{ ok: boolean; active: string | null; output: string }> {
   const problem = operandProblem(name, 'the instance name')
-  if (problem) return { ok: false, active: await studioActiveInstanceName(), output: problem }
+  if (problem) return { ok: false, active: await studioHost().instances.active(), output: problem }
   const result = await runStudioCliText(
     ['instance', 'use', name, '--adopt-default', '--skip-jwks-check'],
     { timeoutMs: USE_TIMEOUT_MS },
@@ -228,7 +228,7 @@ export async function setActiveInstance(
   const combined = `${result.stdout}\n${result.stderr}`.trim()
   return {
     ok: result.ok,
-    active: await studioActiveInstanceName(),
+    active: await studioHost().instances.active(),
     output: (combined || result.detail).slice(-1000),
   }
 }

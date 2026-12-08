@@ -2,7 +2,7 @@
  * A Studio launched in process, its parent and its exit faked: it starts with no Project and
  * answers only what opens one, opens one, and stops as the contract says when its parent goes.
  * The real process, on a real pipe and real signals, and its refusal of a folder that holds no
- * Project, are covered by ../index.test.ts.
+ * Project, are covered by ../server-process.test.ts.
  */
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { createHmac } from 'node:crypto'

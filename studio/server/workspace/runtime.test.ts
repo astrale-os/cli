@@ -3,10 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import pkg from '../../../package.json'
 import { STUDIO_CLI_DESCRIPTOR_ENV } from '../cli'
+import { installTestHost } from '../test-host'
 import { initWorkspaceRoot, workspaceRoot } from './root'
 import { getStudioRuntime, initStudioRuntime } from './runtime'
+
+const host = installTestHost({ cliVersion: '1.0.0-beta.7' })
 
 const before = {
   descriptor: process.env[STUDIO_CLI_DESCRIPTOR_ENV],
@@ -61,18 +63,21 @@ const runsOf = (entry: string) =>
 
 test('a replaced CLI changes the installed version, never the running one or the restart mode', async () => {
   const entry = launchPath()
-  replaceCli(entry, pkg.version)
+  replaceCli(entry, host.cliVersion)
   // the probe suppresses telemetry triggers in its child process only
   process.env.ASTRALE_TELEMETRY_NO_TRIGGER = '0'
   const first = await getStudioRuntime()
-  expect(first).toMatchObject({ runningVersion: pkg.version, installedVersion: pkg.version })
+  expect(first).toMatchObject({
+    runningVersion: host.cliVersion,
+    installedVersion: host.cliVersion,
+  })
   expect(process.env.ASTRALE_TELEMETRY_NO_TRIGGER).toBe('0')
 
   replaceCli(entry, '99.0.0-beta.1')
   process.env.DOMAIN_STUDIO_DEV = '1'
   process.env.DOMAIN_STUDIO_HARNESS = 'codex'
   const next = await getStudioRuntime()
-  expect(next).toMatchObject({ runningVersion: pkg.version, installedVersion: '99.0.0-beta.1' })
+  expect(next).toMatchObject({ runningVersion: host.cliVersion, installedVersion: '99.0.0-beta.1' })
   expect(next.restartCommand).toEqual([
     process.execPath,
     entry,

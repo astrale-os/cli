@@ -75,15 +75,18 @@ describe('Studio launch targets', () => {
       try {
         await mkdir(project)
         await writeFile(config, 'export default {}\n')
-        await mkdir(join(studio, 'server'), { recursive: true })
+        await mkdir(join(studio, 'server', 'launch'), { recursive: true })
+        await writeFile(join(studio, 'server', 'launch', 'studio.ts'), '')
+        await mkdir(join(temporary, 'src', 'studio-host'), { recursive: true })
         await mkdir(join(studio, 'client', 'src'), { recursive: true })
         await mkdir(join(studio, 'node_modules', '.bin'), { recursive: true })
         await writeFile(join(studio, 'vite.config.ts'), 'export default {}\n')
 
         // Only the launched server/Vite programs are narrow doubles. The actual
         // Studio launcher must spawn them with a valid OS cwd, wait on real HTTP
-        // readiness and pass the exact target and calling-CLI descriptor.
-        const server = join(studio, 'server', 'index.ts')
+        // readiness and pass the exact target and calling-CLI descriptor. The
+        // server double stands where a dev launch finds the checkout's CLI host.
+        const server = join(temporary, 'src', 'studio-host', 'server.ts')
         await writeFile(
           server,
           `

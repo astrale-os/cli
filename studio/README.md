@@ -959,11 +959,12 @@ current shape. Documents keep their index at `context/documents/index.json` besi
 ## Layout and contracts
 
 ```
+host/               the CLI as the server reaches it in process: the host the CLI hands it
 shared/
   contracts/        the wire and disk contracts both sides import (see contracts/README.md)
   schema/           canonical reference identity helpers
 server/
-  index.ts          the server's entry
+  host.ts           the host the server runs in (`studioHost()`), installed at launch
   launch/           start-up and shutdown, the launch token's gate, the parent link
   serve.ts          the request handler: guard, gate, launch state, events, API, page
   api.ts, api/      the HTTP router and one handler per capability
@@ -985,6 +986,8 @@ server/
   views/            View sessions through `astrale view`
   environment/      `.env.dev` / `.env.prod` editing
   test-domain.ts    test support: an on-disk Domain that is the whole workspace
+  test-host.ts      test support: a host for a test, the CLI's rules stood in
+  test-server.ts    test support: the server as a process, on a test's host
 client/src/
   main.tsx          the page's entry: a Project open, or the Projects home
   app.tsx           header, level routing, Publications
@@ -1035,9 +1038,9 @@ bun bin/astrale.ts studio --dev <project>            # Vite HMR + a watched serv
 ASTRALE_STUDIO_PUBLISH=off bun bin/astrale.ts studio --dev <project>
 ```
 
-`--dev` runs a Vite dev server (client HMR) and `bun --watch server/index.ts` (server reload), and
-extracts Schemas through this checkout's CLI. `ASTRALE_STUDIO_DIR` points `--dev` at another Studio
-checkout.
+`--dev` runs a Vite dev server (client HMR) and `bun --watch src/studio-host/server.ts` (server
+reload: the server with this checkout's CLI as its host), and extracts Schemas through this
+checkout's CLI. `ASTRALE_STUDIO_DIR` points `--dev` at another Studio checkout.
 
 `ASTRALE_STUDIO_PUBLISH` is `on` or `off`; unset is `on`. Any other value (`OFF`, `0`, `false`, an
 empty value) stops the Studio at its start with a sentence that says so, rather than guess.

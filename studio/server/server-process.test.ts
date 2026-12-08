@@ -28,18 +28,21 @@ const folder = (prefix: string) => {
 
 /** The server, on a home of its own, its agents left to the PATH (nothing is downloaded). */
 function serve(args: string[], env: Record<string, string> = {}) {
-  return Bun.spawn([process.execPath, join(import.meta.dir, 'index.ts'), ...args, '--no-open'], {
-    env: {
-      ...process.env,
-      ASTRALE_HOME: folder('studio-server-home-'),
-      DOMAIN_STUDIO_CLAUDE_BIN: 'claude',
-      DOMAIN_STUDIO_CODEX_BIN: 'codex',
-      ...env,
+  return Bun.spawn(
+    [process.execPath, join(import.meta.dir, 'test-server.ts'), ...args, '--no-open'],
+    {
+      env: {
+        ...process.env,
+        ASTRALE_HOME: folder('studio-server-home-'),
+        DOMAIN_STUDIO_CLAUDE_BIN: 'claude',
+        DOMAIN_STUDIO_CODEX_BIN: 'codex',
+        ...env,
+      },
+      stdin: 'pipe',
+      stdout: 'pipe',
+      stderr: 'pipe',
     },
-    stdin: 'pipe',
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
+  )
 }
 
 type Server = ReturnType<typeof serve>
@@ -108,7 +111,7 @@ test('a server stops, 143, on SIGTERM', async () => {
 function serveOnChannel(args: string[], grant?: string) {
   const child = spawn(
     process.execPath,
-    [join(import.meta.dir, 'index.ts'), ...args, '--report', '3', '--no-open'],
+    [join(import.meta.dir, 'test-server.ts'), ...args, '--report', '3', '--no-open'],
     {
       env: {
         ...process.env,

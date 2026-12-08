@@ -1,15 +1,18 @@
+import type { SessionAuth } from '@astrale-os/sdk/client/session'
+
 /**
  * Live acts as an instance's root only once that root is proven, opens no session otherwise, and
  * through the session it holds only reads: the graph's mutations are never reached. An identity the
  * root views the instance as reads through a session of its own, with credentials the proven root
  * mints as that identity, and closes at once when released.
  */
-import type { SessionAuth } from '@astrale-os/sdk/client/session'
-
+import { issuer } from '@astrale-os/sdk/auth'
 import { afterEach, expect, mock, test } from 'bun:test'
 
 import type { RootAccess } from '../../shared/contracts/project'
 import type { EphemeralSession } from './live-session'
+
+import { installTestHost } from '../test-host'
 
 let root: RootAccess = { status: 'none' }
 /** Each session opened, as whom; and what the session's graph was asked. */
@@ -48,16 +51,16 @@ mock.module('./root', () => ({
   currentRootOf: async () => root,
   rootAccessOf: async () => new Map(),
 }))
+installTestHost({
+  instances: {
+    target: async (instance) => ({
+      url: `https://${instance}.example.test`,
+      kernelIssuer: issuer.accept(`https://${instance}.example.test`),
+    }),
+  },
+})
 // each module keeps what the test does not replace
-const target = await import('../../../src/connection/target')
 const connection = await import('../../../src/connection')
-mock.module('../../../src/connection/target', () => ({
-  ...target,
-  resolveConnectionTarget: async ({ instance }: { instance: string }) => ({
-    url: `https://${instance}.example.test`,
-    kernelIssuer: `https://${instance}.example.test`,
-  }),
-}))
 mock.module('../../../src/connection', () => ({
   ...connection,
   withClientSession: async (

@@ -63,7 +63,7 @@ export async function launchEmbedded(): Promise<EmbeddedStudio> {
   const child = spawn(
     bun,
     [
-      join(studioRoot, 'server', 'index.ts'),
+      join(studioRoot, '..', 'src', 'studio-host', 'server.ts'),
       fixture,
       '--port',
       '0',
