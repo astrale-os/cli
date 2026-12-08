@@ -15,6 +15,15 @@ import {
 } from '../state/index'
 import { findIdentity, identityIn } from './registry'
 
+/** Passphrase key wrapping for new exports: AES-256 key wrap, PBKDF2-HMAC-SHA-512. */
+const EXPORT_KEY_MANAGEMENT = 'PBES2-HS512+A256KW'
+/** Exports written with the earlier PBES2-HS256+A128KW remain readable. */
+const READABLE_KEY_MANAGEMENT = [EXPORT_KEY_MANAGEMENT, 'PBES2-HS256+A128KW']
+/** PBKDF2-HMAC-SHA-512 iterations of a new export. */
+const EXPORT_PBES2_COUNT = 210_000
+/** The most iterations an import accepts, bounding the work a hostile file can demand. */
+const MAX_PBES2_COUNT = 1_000_000
+
 /** The version export writes. Import also admits V1, which carries no Kernel registrations. */
 const IDENTITY_EXPORT_VERSION = 2 as const
 const JwkSchema = z.record(z.string(), z.unknown())
@@ -85,8 +94,9 @@ export async function decodeIdentityExport(
     }
     try {
       const { plaintext } = await compactDecrypt(raw.trim(), new TextEncoder().encode(passphrase), {
-        keyManagementAlgorithms: ['PBES2-HS256+A128KW'],
+        keyManagementAlgorithms: READABLE_KEY_MANAGEMENT,
         contentEncryptionAlgorithms: ['A256GCM'],
+        maxPBES2Count: MAX_PBES2_COUNT,
       })
       json = new TextDecoder().decode(plaintext)
     } catch {
@@ -135,7 +145,8 @@ export async function encodeIdentityExport(
   const plaintext = JSON.stringify(envelope, null, 2)
   if (passphrase === undefined) return plaintext
   return new CompactEncrypt(new TextEncoder().encode(plaintext))
-    .setProtectedHeader({ alg: 'PBES2-HS256+A128KW', enc: 'A256GCM' })
+    .setProtectedHeader({ alg: EXPORT_KEY_MANAGEMENT, enc: 'A256GCM' })
+    .setKeyManagementParameters({ p2c: EXPORT_PBES2_COUNT })
     .encrypt(new TextEncoder().encode(passphrase))
 }
 

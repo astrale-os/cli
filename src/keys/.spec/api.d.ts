@@ -20,10 +20,29 @@ export function keypairPaths(subject: string, keysDir?: string): KeypairPaths
 
 export function fileExists(path: string): Promise<boolean>
 
+export type SigningAlgorithm =
+  | 'ML-DSA-87'
+  | 'ML-DSA-65'
+  | 'ML-DSA-44'
+  | 'ES512'
+  | 'ES384'
+  | 'ES256'
+  | 'EdDSA'
+
+/** New keys default to ML-DSA-87, or ES384 where the runtime cannot do ML-DSA. */
 export function persistKeypair(
   subject: string,
-  opts?: { readonly keysDir?: string; readonly kid?: string },
-): Promise<{ readonly publicJwk: JWK; readonly privateJwk: JWK; readonly kid: string }>
+  opts?: {
+    readonly keysDir?: string
+    readonly kid?: string
+    readonly algorithm?: SigningAlgorithm
+  },
+): Promise<{
+  readonly publicJwk: JWK
+  readonly privateJwk: JWK
+  readonly kid: string
+  readonly algorithm: SigningAlgorithm
+}>
 
 /** Admit supported private/public JWKs and prove that they form one pair. */
 export function acceptKeypair(input: KeypairInput): Promise<Keypair>

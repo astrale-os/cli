@@ -5,7 +5,9 @@ import { dirname, join, resolve } from 'node:path'
 
 import { AstraleError } from '../errors'
 import { atomicWrite, KEYS_DIR } from '../state/index'
-import { inferAlg } from './algorithm'
+import { inferAlg, resolveSigningAlgorithm, type SigningAlgorithm } from './algorithm'
+
+const PRIVATE_MEMBERS = ['d', 'priv'] as const
 
 export type KeypairPaths = {
   readonly privatePath: string
@@ -71,10 +73,11 @@ function acceptJwk(input: unknown, role: 'private' | 'public'): JWK {
 export async function acceptKeypair(input: KeypairInput): Promise<Keypair> {
   const privateJwk = acceptJwk(input.privateJwk, 'private')
   const publicJwk = acceptJwk(input.publicJwk, 'public')
-  if (!Object.hasOwn(privateJwk, 'd')) {
+  // EC and OKP keys carry private material in `d`; ML-DSA (`kty: "AKP"`) keys in `priv`.
+  if (!PRIVATE_MEMBERS.some((member) => Object.hasOwn(privateJwk, member))) {
     throw invalidKeypair('The private JWK does not contain private key material.')
   }
-  if (Object.hasOwn(publicJwk, 'd')) {
+  if (PRIVATE_MEMBERS.some((member) => Object.hasOwn(publicJwk, member))) {
     throw invalidKeypair('The public JWK must not contain private key material.')
   }
 
@@ -117,20 +120,34 @@ export async function fileExists(path: string): Promise<boolean> {
 
 export async function persistKeypair(
   subject: string,
-  opts?: { readonly keysDir?: string; readonly kid?: string },
-): Promise<{ readonly publicJwk: JWK; readonly privateJwk: JWK; readonly kid: string }> {
+  opts?: {
+    readonly keysDir?: string
+    readonly kid?: string
+    /** Defaults to ML-DSA-87, or ES384 where this runtime cannot do ML-DSA. */
+    readonly algorithm?: SigningAlgorithm
+  },
+): Promise<{
+  readonly publicJwk: JWK
+  readonly privateJwk: JWK
+  readonly kid: string
+  readonly algorithm: SigningAlgorithm
+}> {
   const keysDir = opts?.keysDir ?? KEYS_DIR
-  const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
+  const algorithm = opts?.algorithm ?? (await resolveSigningAlgorithm()).algorithm
+  const { publicKey, privateKey } = await generateKeyPair(algorithm, {
+    extractable: true,
+    ...(algorithm === 'EdDSA' ? { crv: 'Ed25519' } : {}),
+  })
   const publicJwk = await exportJWK(publicKey)
   const privateJwk = await exportJWK(privateKey)
   const kid = opts?.kid ?? `${subject}-key-${randomUUID().slice(0, 8)}`
   publicJwk.kid = kid
   privateJwk.kid = kid
-  publicJwk.alg = 'ES256'
-  privateJwk.alg = 'ES256'
+  publicJwk.alg = algorithm
+  privateJwk.alg = algorithm
 
   await writeKeypair(subject, { privateJwk, publicJwk, kid }, keysDir)
-  return { publicJwk, privateJwk, kid }
+  return { publicJwk, privateJwk, kid, algorithm }
 }
 
 export async function readKeypair(subject: string, keysDir: string = KEYS_DIR): Promise<Keypair> {

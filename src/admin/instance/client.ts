@@ -466,14 +466,15 @@ function rootIdentityTransfer(input: unknown): RootIdentityTransfer {
     keys.length !== fields.length ||
     !keys.every((key, index) => key === fields[index]) ||
     value.format !== 'astrale.instance-root-transfer' ||
-    value.version !== 1
+    (value.version !== 1 && value.version !== 2)
   ) {
     throw new TypeError('Admin root identity transfer is invalid.')
   }
   const subject = p256Member(value.subject, 'Admin root identity subject')
   const recipientThumbprint = p256Member(value.recipientThumbprint, 'Admin root identity recipient')
   const jwe = requiredString(value.jwe, 'Admin root identity JWE')
-  if (jwe.length > 16_384 || jwe.split('.').length !== 5) {
+  // A version 2 header carries an ML-KEM-1024 ciphertext, and an ML-DSA root key is larger.
+  if (jwe.length > (value.version === 1 ? 16_384 : 65_536) || jwe.split('.').length !== 5) {
     throw new TypeError('Admin root identity JWE is invalid.')
   }
   const requestId = requiredString(value.requestId, 'Admin root identity request')
@@ -482,7 +483,7 @@ function rootIdentityTransfer(input: unknown): RootIdentityTransfer {
   if (issuer === undefined) throw new TypeError('Admin root identity issuer is required.')
   return Object.freeze({
     format: 'astrale.instance-root-transfer',
-    version: 1,
+    version: value.version,
     requestId,
     instance: requiredNodePath(value.instance, 'Admin root identity Instance'),
     issuer,

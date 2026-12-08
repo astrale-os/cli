@@ -13,10 +13,11 @@ export const CLI_KEYS_IDENTITY_ISOLATED = defineLaw({
 export const CLI_KEYS_JWK_ALGORITHM = defineLaw({
   id: 'CLI-KEYS-JWK-ALGORITHM',
   statement:
-    'Every subject uses the same filename convention; supported JWK key types and curves determine the algorithm when optional alg is absent.',
+    'Every subject uses the same filename convention; supported JWK key types and curves determine the algorithm when optional alg is absent. New keys default to ML-DSA-87, or ES384 where the runtime lacks ML-DSA.',
   tests: [
     { file: '__tests__/keys.test.ts', id: 'TEST-CLI-KEYS-SUBJECT-FILENAMES' },
     { file: '__tests__/keys.test.ts', id: 'TEST-CLI-KEYS-INFERS-JWK-ALGORITHM' },
+    { file: '__tests__/keys.test.ts', id: 'TEST-CLI-KEYS-DEFAULT-ALGORITHM' },
   ],
 })
 
@@ -40,4 +41,11 @@ export const CLI_KEYS_CREDENTIAL_GRANT_PROFILE = defineLaw({
       id: 'TEST-CLI-KEYS-DISTINGUISHES-KERNEL-ROOT-GRANT',
     },
   ],
+})
+
+export const CLI_KEYS_HYBRID_KEM = defineLaw({
+  id: 'CLI-KEYS-HYBRID-KEM',
+  statement:
+    'Hybrid X25519 + ML-KEM-1024 ciphertexts open only for their one recipient and label, with an authenticated header.',
+  tests: [{ file: '__tests__/hybrid-kem.test.ts', id: 'TEST-CLI-KEYS-HYBRID-KEM' }],
 })

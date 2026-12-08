@@ -14,7 +14,7 @@ import type { CommandDefinition } from '../../program/index'
 import { registrationKeyForTarget, runKernelCommand } from '../../connection'
 import { AstraleError, IdentityKeypairIncompleteError } from '../../errors'
 import { getIdentity, setRegistration, submitIdentityRegistration } from '../../identity/index'
-import { fileExists, keypairPaths } from '../../keys/index'
+import { fileExists, inferAlg, isPostQuantumAlgorithm, keypairPaths } from '../../keys/index'
 import { derivedIdempotencyKey } from '../../lib/idempotency'
 import { log } from '../../lib/terminal/log'
 import { output } from '../../lib/terminal/output'
@@ -95,7 +95,7 @@ Example:
     }
 
     const privateKey = await readJwk(privatePath)
-    const publicKey = jwk.acceptPublic(await readJwk(publicPath))
+    const publicKey = acceptRegistrationKey(await readJwk(publicPath))
 
     await runKernelCommand<IdentityRegistrationResult>({
       opts,
@@ -183,14 +183,36 @@ export async function prepareIdentityRegistration(input: {
   }
 }
 
+/**
+ * Admit the public key through the SDK. An SDK release that predates ML-DSA (`kty: "AKP"`)
+ * refuses it; say so plainly instead of reporting a malformed key.
+ */
+function acceptRegistrationKey(publicJwk: JWK): JsonWebKey {
+  try {
+    return jwk.acceptPublic(publicJwk)
+  } catch (error) {
+    const alg = typeof publicJwk.alg === 'string' ? publicJwk.alg : ''
+    if (publicJwk.kty === 'AKP' && isPostQuantumAlgorithm(alg)) {
+      throw new AstraleError(
+        'UNSUPPORTED_KEY_ALGORITHM',
+        `This CLI build cannot register ${alg} identities yet: its Astrale SDK does not admit ML-DSA public keys.`,
+        'Update the CLI, or create a classical identity for this Kernel: astrale identity create <name> --algorithm ES384',
+      )
+    }
+    throw error
+  }
+}
+
 async function mintRegistrationProof(
   privateKey: JWK,
   issuer: string,
   audience: string,
 ): Promise<string> {
-  const key = await importJWK(privateKey, 'ES256')
+  // The proof signs with the key's own algorithm, never a fixed one.
+  const alg = inferAlg(privateKey as Record<string, unknown>)
+  const key = await importJWK(privateKey, alg)
   return new SignJWT({})
-    .setProtectedHeader({ alg: 'ES256', ...(privateKey.kid ? { kid: privateKey.kid } : {}) })
+    .setProtectedHeader({ alg, ...(privateKey.kid ? { kid: privateKey.kid } : {}) })
     .setIssuer(issuer)
     .setSubject('self')
     .setAudience(audience)
