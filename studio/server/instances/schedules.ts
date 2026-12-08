@@ -14,6 +14,7 @@ import {
   schedulesQuery,
 } from '../../../src/commands/studio-schedules'
 import { mapBounded } from '../../../src/lib/concurrency'
+import { KERNEL_ORIGIN } from '../../shared/contracts/project'
 import { asFiniteNumber, asJsonRecord, asString, decodeEach } from '../../shared/json'
 import { runStudioCliJson } from '../cli'
 
@@ -24,10 +25,9 @@ import { runStudioCliJson } from '../cli'
  * anyone else gets an empty or refused listing. Pause, resume and run now are ordinary calls.
  */
 
-const KERNEL = 'kernel.astrale.ai'
-const SCHEDULE_INPUT = `${KERNEL}:class.Schedule.property.input`
-const SCHEDULE_NAME = `${KERNEL}:class.Schedule.property.name`
-const MEMBER = `${KERNEL}:class.of_domain.property.member`
+const SCHEDULE_INPUT = `${KERNEL_ORIGIN}:class.Schedule.property.input`
+const SCHEDULE_NAME = `${KERNEL_ORIGIN}:class.Schedule.property.name`
+const MEMBER = `${KERNEL_ORIGIN}:class.of_domain.property.member`
 /** A Domain declares at most 32 triggers on a Host; runtime Schedules add to them. */
 const MAXIMUM_PAGES = 4
 /** Each status read spawns the CLI: a few at a time. */

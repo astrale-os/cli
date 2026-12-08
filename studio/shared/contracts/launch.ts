@@ -7,6 +7,8 @@
  * change that an app built against an earlier version would misread raises `STUDIO_CONTRACT`.
  */
 
+import { isJsonRecord } from '../json'
+
 /** The version of this contract, the first thing an embedded launch says (`hello`). */
 export const STUDIO_CONTRACT = 4
 
@@ -406,22 +408,19 @@ export const reportableFolder = (value: unknown): value is string =>
   // oxlint-disable-next-line no-control-regex
   !/[\u0000-\u001f\u007f]/.test(value)
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const count = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0
 
 /** One report as the channel carried it, checked: the report, or undefined when it is not one. */
 export function serverReportOf(value: unknown): ServerReport | undefined {
-  if (!isRecord(value)) return undefined
+  if (!isJsonRecord(value)) return undefined
   const keys = Object.keys(value)
   if (keys.length !== 1) return undefined
   const [key] = keys
   const body = value[key!]
   switch (key) {
     case 'bound':
-      return isRecord(body) &&
+      return isJsonRecord(body) &&
         count(body.port) &&
         body.port > 0 &&
         body.port <= 65535 &&
@@ -430,11 +429,11 @@ export function serverReportOf(value: unknown): ServerReport | undefined {
         ? { bound: { port: body.port, pid: body.pid } }
         : undefined
     case 'indexing':
-      return isRecord(body) && count(body.done) && count(body.total)
+      return isJsonRecord(body) && count(body.done) && count(body.total)
         ? { indexing: { done: body.done, total: body.total } }
         : undefined
     case 'indexed':
-      if (!isRecord(body) || !count(body.failed)) return undefined
+      if (!isJsonRecord(body) || !count(body.failed)) return undefined
       if (body.bootstrap === undefined) return { indexed: { failed: body.failed } }
       return typeof body.bootstrap === 'string' && STUDIO_SECRET_PATTERN.test(body.bootstrap)
         ? { indexed: { failed: body.failed, bootstrap: body.bootstrap } }
@@ -444,11 +443,11 @@ export function serverReportOf(value: unknown): ServerReport | undefined {
     case 'rendered':
       return body === true ? { rendered: true } : undefined
     case 'workspace':
-      return isRecord(body) && Object.keys(body).length === 1 && reportableFolder(body.root)
+      return isJsonRecord(body) && Object.keys(body).length === 1 && reportableFolder(body.root)
         ? { workspace: { root: body.root } }
         : undefined
     case 'group':
-      if (!isRecord(body) || Object.keys(body).length !== 1) return undefined
+      if (!isJsonRecord(body) || Object.keys(body).length !== 1) return undefined
       if (count(body.held) && body.held > 1) return { group: { held: body.held } }
       if (count(body.released) && body.released > 1) return { group: { released: body.released } }
       return undefined

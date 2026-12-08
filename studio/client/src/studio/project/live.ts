@@ -15,7 +15,11 @@
  * The cards stay where Build draws them; what only the instance runs is added beside them.
  */
 
-import type { InstanceDomain, InstanceMapDomain } from '@shared/contracts/project'
+import {
+  KERNEL_ORIGIN,
+  type InstanceDomain,
+  type InstanceMapDomain,
+} from '@shared/contracts/project'
 
 import type { Scene, SceneBadge, SceneEntry, SceneLink, SceneNode } from '../scene/types'
 import type { DomainFacts } from './facts'
@@ -120,9 +124,6 @@ const NOT_IN_PROJECT: SceneBadge = {
   title: 'The instance runs it; this Project does not hold it.',
 }
 
-/** The Kernel is the instance itself: listed by none, it runs on all. */
-const KERNEL_ORIGIN = 'kernel.astrale.ai'
-
 /** What the instance has of the Project beside what it runs (`liveScene`). */
 interface LiveThere {
   /** its listing may leave Domains out: one it does not name is not listed, never not installed */
@@ -222,6 +223,7 @@ export function liveScene(
   const unlisted = (origin: string | undefined) =>
     there.partial === true || (origin !== undefined && depended.has(origin))
   const originOfNode = (node: SceneNode) => node.icon?.domain?.origin
+  // the Kernel is the instance itself: listed by none, it runs on all
   const kernel = (node: SceneNode) => node.id === originNodeId(KERNEL_ORIGIN)
 
   const drawn = scene.nodes.map((node): SceneNode => {
