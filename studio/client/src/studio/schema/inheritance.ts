@@ -27,18 +27,9 @@ export function isKernelTraitClass(reference: IrClassRef): boolean {
   return isKernelImplementationClass(reference) && !KERNEL_ROOT_CLASSES.has(reference.name)
 }
 
-type ClassTier = 'local' | 'kernel' | 'external'
-
 interface InheritedGroup {
-  owner: string
   ref: IrClassRef
-  tier: ClassTier
-  /** One means declared directly by the selected Class; larger values are transitive hops. */
-  depth: number
-  /** False in best-effort preview mode when Studio has the ref but not its definition. */
-  resolved: boolean
-  origin?: string
-  props: [name: string, schema: JsonSchema, optional: boolean][]
+  props: [name: string, schema: JsonSchema][]
   methods: { name: string; method: IrMethod }[]
 }
 
@@ -52,11 +43,6 @@ export function resolveClass(
   return reference.origin === ir.domain
     ? ir.classes[reference.name]
     : ir.importedClassesByKey[classRefKey(reference)]
-}
-
-export function classTier(bundle: StudioSchemaBundle, reference: IrClassRef): ClassTier {
-  if (reference.origin === bundle.ir?.domain) return 'local'
-  return isKernelClass(reference) ? 'kernel' : 'external'
 }
 
 export function isKernelClass(reference: IrClassRef): boolean {
@@ -124,39 +110,24 @@ export function inheritedGroupsOfClass(
   if (!selected) return []
   const claimedProperties = new Set(Object.keys(selected.properties))
   const visited = new Set<string>([classRefKey(selected.ref)])
-  const queue = (selected.extendsRefs ?? []).map((ref) => ({ ref, depth: 1 }))
+  const queue = [...(selected.extendsRefs ?? [])]
   const groups: InheritedGroup[] = []
 
   while (queue.length > 0) {
-    const { ref, depth } = queue.shift()!
+    const ref = queue.shift()!
     const key = classRefKey(ref)
     if (visited.has(key)) continue
     visited.add(key)
     const owner = resolveClass(bundle, ref)
-    if (owner) {
-      queue.push(...(owner.extendsRefs ?? []).map((parent) => ({ ref: parent, depth: depth + 1 })))
-    }
-    const required = owner?.required ?? []
-    const props = Object.entries(owner?.properties ?? {})
-      .filter(([name]) => !claimedProperties.has(name))
-      .map(
-        ([name, value]) =>
-          [name, value, !required.includes(name)] as InheritedGroup['props'][number],
-      )
+    if (owner) queue.push(...(owner.extendsRefs ?? []))
+    const props = Object.entries(owner?.properties ?? {}).filter(
+      ([name]) => !claimedProperties.has(name),
+    )
     const methods = Object.entries(owner?.methods ?? {})
       .filter(([, method]) => method.abstract)
       .map(([name, method]) => ({ name, method }))
     for (const [name] of props) claimedProperties.add(name)
-    groups.push({
-      owner: ref.name,
-      ref,
-      tier: classTier(bundle, ref),
-      depth,
-      resolved: owner !== undefined,
-      ...(ref.origin === bundle.ir?.domain ? {} : { origin: ref.origin }),
-      props,
-      methods,
-    })
+    groups.push({ ref, props, methods })
   }
 
   return groups

@@ -5,7 +5,7 @@
  * is the Studio's own.
  */
 
-import { type KeyboardEvent, useCallback, useMemo, useState } from 'react'
+import { type KeyboardEvent, useMemo, useState } from 'react'
 
 import {
   type DiagramEdge,
@@ -15,8 +15,8 @@ import {
   type Machine,
 } from './layout'
 
-/** `sm` fits a side panel and names no event; `md` names them; `lg` is read on its own. */
-export type DiagramSize = 'sm' | 'md' | 'lg'
+/** `sm` fits a side panel and names no event; `lg` is read on its own, every event named. */
+export type DiagramSize = 'sm' | 'lg'
 
 export const DIAGRAM_METRICS: Record<DiagramSize, DiagramMetrics> = {
   sm: {
@@ -31,19 +31,6 @@ export const DIAGRAM_METRICS: Record<DiagramSize, DiagramMetrics> = {
     arrow: 5.5,
     lane: 9,
     margin: 4,
-  },
-  md: {
-    stateHeight: 26,
-    statePad: 11,
-    charWidth: 6.8,
-    rankGap: 56,
-    stateGap: 12,
-    labels: true,
-    labelCharWidth: 5.6,
-    labelHeight: 12,
-    arrow: 6.5,
-    lane: 13,
-    margin: 6,
   },
   lg: {
     stateHeight: 34,
@@ -65,24 +52,13 @@ export type StateEmphasis = 'rest' | 'active' | 'near' | 'dim'
 /** How an arrow reads: it leaves the state pointed at, enters it, or neither. */
 export type EdgeEmphasis = 'rest' | 'leaves' | 'enters' | 'dim'
 
-export interface StateDiagramOptions {
-  size?: DiagramSize
-  /** sizes that depart from the size's own */
-  metrics?: Partial<DiagramMetrics>
-  /** the state pointed at, when its owner holds it; the hook holds it otherwise */
-  active?: string | null
-  onActiveChange?: (state: string | null) => void
-}
-
 interface StateDiagramModel {
   readonly layout: DiagramLayout
   readonly metrics: DiagramMetrics
   /** the state pointed at: hovered or focused, else pinned by a click */
   readonly active: string | undefined
-  readonly pinned: string | undefined
-  /** the arrows that leave and enter the active state */
+  /** the arrows that leave the active state */
   readonly leaving: readonly DiagramEdge[]
-  readonly entering: readonly DiagramEdge[]
   readonly stateEmphasis: (state: string) => StateEmphasis
   readonly edgeEmphasis: (edge: DiagramEdge) => EdgeEmphasis
   /** what the element standing for a state takes: pointing, focus, and a click that pins */
@@ -97,52 +73,17 @@ interface StateDiagramModel {
     onClick: () => void
     onKeyDown: (event: KeyboardEvent) => void
   }
-  /** lets go of the state pointed at and of the one pinned */
-  readonly clear: () => void
 }
 
-export function useStateDiagram(
-  machine: Machine,
-  { size = 'sm', metrics: overrides, active: held, onActiveChange }: StateDiagramOptions = {},
-): StateDiagramModel {
-  // the overrides are a few numbers, held by value: an object written inline lays out once
-  const overrideKey = overrides ? JSON.stringify(overrides) : ''
-  const metrics = useMemo(
-    (): DiagramMetrics => ({
-      ...DIAGRAM_METRICS[size],
-      ...(overrideKey ? (JSON.parse(overrideKey) as Partial<DiagramMetrics>) : {}),
-    }),
-    [overrideKey, size],
-  )
+export function useStateDiagram(machine: Machine, size: DiagramSize): StateDiagramModel {
+  const metrics = DIAGRAM_METRICS[size]
   const layout = useMemo(() => layoutMachine(machine, metrics), [machine, metrics])
   const [pointed, setPointed] = useState<string | null>(null)
   const [pinned, setPinned] = useState<string | null>(null)
-  const known = (state: string | null | undefined) =>
-    state !== null && state !== undefined && layout.states.some((one) => one.id === state)
-      ? state
-      : undefined
-  const active = known(held === undefined ? (pointed ?? pinned) : held)
-
-  const point = useCallback(
-    (state: string | null) => {
-      setPointed(state)
-      onActiveChange?.(state ?? pinned)
-    },
-    [onActiveChange, pinned],
-  )
-  const pin = useCallback(
-    (state: string) => {
-      const next = pinned === state ? null : state
-      setPinned(next)
-      onActiveChange?.(next ?? pointed)
-    },
-    [onActiveChange, pinned, pointed],
-  )
-  const clear = useCallback(() => {
-    setPointed(null)
-    setPinned(null)
-    onActiveChange?.(null)
-  }, [onActiveChange])
+  const known = (state: string | null) =>
+    state !== null && layout.states.some((one) => one.id === state) ? state : undefined
+  const active = known(pointed ?? pinned)
+  const pin = (state: string) => setPinned(pinned === state ? null : state)
 
   const leaving = useMemo(
     () => (active ? layout.edges.filter((edge) => edge.from === active) : []),
@@ -161,9 +102,7 @@ export function useStateDiagram(
     layout,
     metrics,
     active,
-    pinned: known(pinned),
     leaving,
-    entering,
     stateEmphasis: (state) =>
       active === undefined
         ? 'rest'
@@ -184,10 +123,10 @@ export function useStateDiagram(
       tabIndex: 0,
       role: 'button',
       'aria-pressed': pinned === state,
-      onPointerEnter: () => point(state),
-      onPointerLeave: () => point(null),
-      onFocus: () => point(state),
-      onBlur: () => point(null),
+      onPointerEnter: () => setPointed(state),
+      onPointerLeave: () => setPointed(null),
+      onFocus: () => setPointed(state),
+      onBlur: () => setPointed(null),
       onClick: () => pin(state),
       onKeyDown: (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return
@@ -195,6 +134,5 @@ export function useStateDiagram(
         pin(state)
       },
     }),
-    clear,
   }
 }

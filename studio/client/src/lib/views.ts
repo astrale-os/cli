@@ -38,30 +38,22 @@ const UNSENT_REACH: ViewReach = {
   reason: 'Studio can’t show this View’s code yet.',
 }
 
-interface ViewsModel {
-  all: ViewModel[]
-  /** client routes with no declaring view (a dangling SPA route) */
-  orphanRoutes: string[]
-  hasDrift: boolean
-}
-
-export function buildViewsModel(anatomy?: DomainAnatomy, bundle?: StudioSchemaBundle): ViewsModel {
+export function buildViewsModel(anatomy?: DomainAnatomy, bundle?: StudioSchemaBundle): ViewModel[] {
   const ir = bundle?.ir
   const noCode = bundle && noCodeOf(bundle)
   if (noCode) {
-    const all = Object.entries(ir?.views ?? {}).map(([slug, view]) => ({
+    return Object.entries(ir?.views ?? {}).map(([slug, view]) => ({
       slug,
       kind: 'unknown' as const,
       ...(view.description === undefined ? {} : { description: view.description }),
       drift: 'ok' as const,
       reach: SCHEMA_ONLY_REACH[noCode],
     }))
-    return { all, orphanRoutes: [], hasDrift: false }
   }
   const views = anatomy?.views ?? []
   const routes = anatomy?.routes ?? {}
 
-  const all: ViewModel[] = views.map((v) => {
+  return views.map((v) => {
     // Current frontends declare their route as a verified SDK artifact rather
     // than a client-local route registry. The canonical View declaration
     // plus the statically discovered artifact route is already the contract.
@@ -71,10 +63,4 @@ export function buildViewsModel(anatomy?: DomainAnatomy, bundle?: StudioSchemaBu
         : 'ok'
     return { ...v, drift, reach: v.reach ?? UNSENT_REACH }
   })
-
-  const mounts = new Set(all.map((v) => v.mount).filter((m): m is string => !!m))
-  const orphanRoutes = Object.keys(routes).filter((r) => !mounts.has(r))
-  const hasDrift = all.some((v) => v.drift === 'missing-impl') || orphanRoutes.length > 0
-
-  return { all, orphanRoutes, hasDrift }
 }

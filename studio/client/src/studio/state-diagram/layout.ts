@@ -65,8 +65,6 @@ export interface DiagramState {
   readonly initial: boolean
   /** no transition leaves it for another state */
   readonly final: boolean
-  /** no chain of transitions reaches it from the initial state */
-  readonly unreachable: boolean
 }
 
 export interface DiagramEdge {
@@ -189,16 +187,6 @@ export function layoutMachine(machine: Machine, metrics: DiagramMetrics): Diagra
   const initial =
     machine.initial !== undefined && known.has(machine.initial) ? machine.initial : states[0]
   const ranks = ranksOf({ ...machine, states, transitions }, initial)
-  const reached = new Set<string>()
-  {
-    const queue = initial === undefined ? [] : [initial]
-    while (queue.length > 0) {
-      const state = queue.pop()!
-      if (reached.has(state)) continue
-      reached.add(state)
-      for (const step of transitions) if (step.from === state) queue.push(step.to)
-    }
-  }
 
   // Transitions between the same two states are one arrow.
   const merged = new Map<string, { from: string; to: string; events: string[] }>()
@@ -568,7 +556,6 @@ export function layoutMachine(machine: Machine, metrics: DiagramMetrics): Diagra
         rank: box.rank,
         initial: state === initial,
         final: !leaving.has(state),
-        unreachable: !reached.has(state),
       }
     }),
     edges: placed.map(({ edge, x: labelX, y: labelY }) => ({

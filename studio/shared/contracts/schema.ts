@@ -190,7 +190,7 @@ export interface IrEndpoint {
   name: string
   types: string[]
   /** Exact accepted Definition coordinates. `types` is the local display projection. */
-  refs?: IrSchemaRef[]
+  refs: IrSchemaRef[]
   /** declared multiplicity for this end; max:null = unbounded ("many"). Absent ⇒ unconstrained. */
   cardinality?: { min: number; max: number | null }
 }

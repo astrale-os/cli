@@ -126,7 +126,7 @@ export function AnchorButton({
           }}
           className={cn('inline-flex shrink-0 align-middle', className)}
         >
-          <CommentPin count={openThreads.length} status="open" orphaned={orphaned} />
+          <CommentPin count={openThreads.length} orphaned={orphaned} />
         </button>
       </PopoverAnchor>
 

@@ -56,7 +56,7 @@ export function endsHolding(
     if (found === undefined) continue
     for (const index of [0, 1] as const) {
       const endpoint = member.endpoints[index]!
-      const accepted = endpointRefs(endpoint, ir.domain)
+      const accepted = endpointRefs(endpoint)
       const keys = accepted.map(classRefKey)
       const any = !keys.includes(self) && keys.includes(GRAPH_ROOT)
       const through = keys.includes(self)
@@ -70,7 +70,7 @@ export function endsHolding(
         lifetime: found.ends[index],
         declared: found.declared[index],
         always: (endpoint.cardinality?.min ?? 0) >= 1,
-        others: endpointRefs(member.endpoints[1 - index], ir.domain),
+        others: endpointRefs(member.endpoints[1 - index]),
         ...(through === undefined || any ? {} : { through }),
         ...(any ? { any: true as const } : {}),
       })

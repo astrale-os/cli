@@ -20,14 +20,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { cn } from '@/lib/utils'
 
 import type { DiagramEdge, Machine } from './layout'
 
 import {
   type DiagramSize,
   type EdgeEmphasis,
-  type StateDiagramOptions,
   type StateEmphasis,
   useStateDiagram,
 } from './use-state-diagram'
@@ -42,7 +40,6 @@ const COLOURS = {
 /** Text sizes, a line's weight, and how wide the clearing around an event name is. */
 const FONT: Record<DiagramSize, { state: number; label: number; stroke: number; halo: number }> = {
   sm: { state: 10.5, label: 9, stroke: 1.1, halo: 3 },
-  md: { state: 11.5, label: 9.5, stroke: 1.2, halo: 4 },
   lg: { state: 13.5, label: 11, stroke: 1.4, halo: 6 },
 }
 
@@ -51,30 +48,22 @@ const STATE_OPACITY: Record<StateEmphasis, number> = { rest: 1, active: 1, near:
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 
-interface StateDiagramProps extends StateDiagramOptions {
+interface StateDiagramProps {
   machine: Machine
-  /** the state a thing is in now: marked whatever is pointed at */
-  current?: string
+  size?: DiagramSize
   /** what the machine is of (`Issue · status`): the name the diagram is read by, and its title opened large */
   title?: string
   /** offers to open it large, with every event on its arrow */
   expandable?: boolean
-  /** the line under the diagram: its tally at rest, the state pointed at otherwise */
-  caption?: boolean
-  className?: string
 }
 
 export function StateDiagram({
   machine,
-  current,
+  size = 'sm',
   title,
   expandable = false,
-  caption = true,
-  className,
-  ...options
 }: StateDiagramProps) {
-  const size = options.size ?? 'sm'
-  const diagram = useStateDiagram(machine, options)
+  const diagram = useStateDiagram(machine, size)
   const [open, setOpen] = useState(false)
   const { layout, active } = diagram
   if (layout.states.length === 0) return null
@@ -82,12 +71,7 @@ export function StateDiagram({
   const lit = (edge: DiagramEdge) => diagram.edgeEmphasis(edge) === 'leaves'
 
   return (
-    <div
-      data-state-diagram={size}
-      data-active={active}
-      className={cn('min-w-0', className)}
-      style={COLOURS}
-    >
+    <div data-state-diagram={size} data-active={active} className="min-w-0" style={COLOURS}>
       <svg
         role="group"
         aria-label={title ? `${title}: its states and transitions` : 'States and transitions'}
@@ -143,17 +127,15 @@ export function StateDiagram({
         {layout.states.map((state) => {
           const emphasis = diagram.stateEmphasis(state.id)
           const on = emphasis === 'active'
-          const here = current === state.id
-          const stroke = on || here ? 'var(--sd-accent)' : 'var(--sd-line)'
+          const stroke = on ? 'var(--sd-accent)' : 'var(--sd-line)'
           return (
             <g
               key={state.id}
               data-state={state.id}
               data-initial={state.initial || undefined}
               data-final={state.final || undefined}
-              data-current={here || undefined}
               data-emphasis={emphasis}
-              aria-label={`${state.id}${state.initial ? ', initial' : ''}${state.final ? ', final' : ''}${here ? ', current' : ''}`}
+              aria-label={`${state.id}${state.initial ? ', initial' : ''}${state.final ? ', final' : ''}`}
               className="cursor-pointer outline-none"
               style={{ opacity: STATE_OPACITY[emphasis], transition: 'opacity 120ms' }}
               {...diagram.stateProps(state.id)}
@@ -165,15 +147,13 @@ export function StateDiagram({
                 height={state.height}
                 rx={state.height / 2}
                 fill={
-                  here
-                    ? 'color-mix(in oklch, var(--sd-accent) 16%, var(--sd-surface))'
-                    : on
-                      ? 'color-mix(in oklch, var(--sd-accent) 9%, var(--sd-surface))'
-                      : 'var(--sd-surface)'
+                  on
+                    ? 'color-mix(in oklch, var(--sd-accent) 9%, var(--sd-surface))'
+                    : 'var(--sd-surface)'
                 }
                 stroke={stroke}
-                strokeOpacity={on || here ? 1 : 0.55}
-                strokeWidth={on || here ? font.stroke * 1.35 : font.stroke}
+                strokeOpacity={on ? 1 : 0.55}
+                strokeWidth={on ? font.stroke * 1.35 : font.stroke}
               />
               {/* a state nothing leaves is ringed twice, as a final state is drawn */}
               {state.final && (
@@ -185,7 +165,7 @@ export function StateDiagram({
                   rx={(state.height - 5) / 2}
                   fill="none"
                   stroke={stroke}
-                  strokeOpacity={on || here ? 0.8 : 0.4}
+                  strokeOpacity={on ? 0.8 : 0.4}
                   strokeWidth={font.stroke * 0.8}
                 />
               )}
@@ -195,7 +175,7 @@ export function StateDiagram({
                 textAnchor="middle"
                 dominantBaseline="central"
                 fontSize={font.state}
-                fontWeight={on || here ? 600 : 500}
+                fontWeight={on ? 600 : 500}
                 className="select-none"
                 fill="var(--sd-text)"
               >
@@ -239,48 +219,44 @@ export function StateDiagram({
             )
           })}
       </svg>
-      {(caption || expandable) && (
-        <div className="mt-1.5 flex min-h-[18px] items-start gap-2 text-label leading-[18px] text-muted-foreground">
-          {caption && (
-            <p data-state-diagram-caption="" className="min-w-0 flex-1">
-              {active === undefined ? (
-                `${plural(layout.states.length, 'state')} · ${plural(machine.transitions.length, 'transition')}`
-              ) : diagram.leaving.length === 0 ? (
-                <>
-                  <span className="font-medium text-foreground">{active}</span> is final: nothing
-                  leaves it
-                </>
-              ) : (
-                <>
-                  <span className="font-medium text-foreground">{active}</span>
-                  {diagram.leaving.map((edge) => (
-                    <span key={edge.id} className="whitespace-nowrap">
-                      {' · '}
-                      <span className="font-medium" style={{ color: 'var(--sd-accent)' }}>
-                        {edge.events.join(', ')}
-                      </span>
-                      {' → '}
-                      <span className="font-medium text-foreground/85">{edge.to}</span>
-                    </span>
-                  ))}
-                </>
-              )}
-            </p>
+      <div className="mt-1.5 flex min-h-[18px] items-start gap-2 text-label leading-[18px] text-muted-foreground">
+        <p data-state-diagram-caption="" className="min-w-0 flex-1">
+          {active === undefined ? (
+            `${plural(layout.states.length, 'state')} · ${plural(machine.transitions.length, 'transition')}`
+          ) : diagram.leaving.length === 0 ? (
+            <>
+              <span className="font-medium text-foreground">{active}</span> is final: nothing leaves
+              it
+            </>
+          ) : (
+            <>
+              <span className="font-medium text-foreground">{active}</span>
+              {diagram.leaving.map((edge) => (
+                <span key={edge.id} className="whitespace-nowrap">
+                  {' · '}
+                  <span className="font-medium" style={{ color: 'var(--sd-accent)' }}>
+                    {edge.events.join(', ')}
+                  </span>
+                  {' → '}
+                  <span className="font-medium text-foreground/85">{edge.to}</span>
+                </span>
+              ))}
+            </>
           )}
-          {expandable && (
-            <button
-              type="button"
-              data-state-diagram-expand=""
-              aria-label="Open the diagram large"
-              title="Open large, with every event"
-              onClick={() => setOpen(true)}
-              className="ml-auto inline-flex h-[18px] shrink-0 items-center rounded-sm px-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-            >
-              <Maximize2 className="h-3 w-3" aria-hidden />
-            </button>
-          )}
-        </div>
-      )}
+        </p>
+        {expandable && (
+          <button
+            type="button"
+            data-state-diagram-expand=""
+            aria-label="Open the diagram large"
+            title="Open large, with every event"
+            onClick={() => setOpen(true)}
+            className="ml-auto inline-flex h-[18px] shrink-0 items-center rounded-sm px-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            <Maximize2 className="h-3 w-3" aria-hidden />
+          </button>
+        )}
+      </div>
       {expandable && (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent
@@ -303,7 +279,7 @@ export function StateDiagram({
               </DialogDescription>
             </DialogHeader>
             <div className="min-h-0 overflow-auto px-1 pb-1">
-              <StateDiagram machine={machine} size="lg" {...(current ? { current } : {})} />
+              <StateDiagram machine={machine} size="lg" />
             </div>
           </DialogContent>
         </Dialog>

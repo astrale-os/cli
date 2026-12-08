@@ -342,13 +342,6 @@ export const BoxView = memo(function BoxView({
           ))}
         </div>
       )}
-      {!far && model.note && (
-        <p className="scene-box-note" style={{ top: model.noteTop }}>
-          {model.note.map((line, index) => (
-            <span key={index}>{line}</span>
-          ))}
-        </p>
-      )}
       {model.rows.length > 0 && (
         <div className="scene-box-rows" style={{ top: model.rowsTop }}>
           {model.rows.map((row) => (
@@ -374,15 +367,6 @@ export const BoxView = memo(function BoxView({
               {row.nameMark && <GlyphMark {...row.nameMark} className="scene-box-row-name-mark" />}
               {row.detail && <span className="scene-box-row-detail">{row.detail}</span>}
               {row.signs && row.signs.length > 0 && <Signs signs={row.signs} />}
-              {row.marks && row.marks.length > 0 && (
-                <span className="scene-box-row-marks" title={row.marks.join(', ')}>
-                  {row.marks.map((markName) => (
-                    <span key={markName} data-mark={markName} className="scene-box-row-mark">
-                      {markName === 'unsafe' ? '!' : '◎'}
-                    </span>
-                  ))}
-                </span>
-              )}
             </div>
           ))}
           {model.moreRows > 0 && (
@@ -814,7 +798,7 @@ function headerOf(
  */
 function badgesZoomOf(model: BoxModel, reading: number): number {
   if (reading <= 1 || model.badges.length === 0) return 1
-  if (model.note || model.rows.length > 0 || model.rules.length > 0) return 1
+  if (model.rows.length > 0 || model.rules.length > 0) return 1
   const width =
     CARD.padX * 2 +
     model.badges.reduce((total, badge) => total + badgeWidth(badge, measureText), 0) +

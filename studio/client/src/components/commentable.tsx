@@ -62,7 +62,6 @@ export function Commentable({
           {openThreads.length > 0 && (
             <CommentPin
               count={openThreads.length}
-              status="open"
               orphaned={orphaned}
               onClick={popover.toggle}
               className="absolute -right-1.5 -top-1.5 z-10"

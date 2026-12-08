@@ -11,12 +11,12 @@ import { nodePathAccepts } from '@shared/contracts/schema'
 import { type FileFacts, fileFactsOf } from '@shared/schema/file-value'
 import { classRefKey, parseClassRefKey } from '@shared/schema/identity'
 
-import { describe, friendlyFieldType } from '@/lib/value-type'
+import { describe } from '@/lib/value-type'
 
 import { domainIconOf } from '../domain-icon'
 import { endsHolding } from '../lenses/deletion'
 import { type Lifetime, lifetimesOf } from '../lenses/lifetimes'
-import { isIdentityClass } from '../lenses/structure'
+import { endpointRefs, isIdentityClass } from '../lenses/structure'
 import { type DomainRules, ruleView, sitesOn } from '../rules/model'
 import {
   ancestryOfClass,
@@ -352,7 +352,7 @@ export function structureOf(
     directed: cls.orientation !== 'undirected',
     ends: [endAt(0), endAt(1)],
     sentences: ([0, 1] as const).map((index) => {
-      const subjects = acceptsOf(bundle, endpoints[index]).map((each) => classLink(bundle, each))
+      const subjects = endpointRefs(endpoints[index]).map((each) => classLink(bundle, each))
       const says = predicateOf(
         bundle,
         designation,
@@ -385,7 +385,7 @@ function endLine(
   return {
     end,
     role: endpoint.name,
-    accepts: acceptsOf(bundle, endpoint).map((ref) => classLink(bundle, ref)),
+    accepts: endpointRefs(endpoint).map((ref) => classLink(bundle, ref)),
     count: countOf(endpoint.cardinality),
   }
 }
@@ -399,16 +399,6 @@ const countOf = (count: IrEndpoint['cardinality']): Count => ({
 /** A count as the Schema writes it: `0..*`, `1..*`, `0..1`, `1`. */
 const declared = (count: { min: number; max: number | null }) =>
   count.max === null ? `${count.min}..*` : cardLabel(count)
-
-/** The exact Classes an end accepts: its refs, else its local names. */
-export function acceptsOf(bundle: StudioSchemaBundle, endpoint: IrEndpoint): IrClassRef[] {
-  if (endpoint.refs !== undefined)
-    return endpoint.refs.flatMap((ref) =>
-      ref.kind === 'class' ? [{ origin: ref.origin, kind: 'class' as const, name: ref.name }] : [],
-    )
-  const domain = bundle.ir?.domain ?? ''
-  return endpoint.types.map((name) => ({ origin: domain, kind: 'class' as const, name }))
-}
 
 /** The Kernel Key of a linked Class. */
 const keyOf = (bundle: StudioSchemaBundle, link: ClassLink) => {
@@ -467,7 +457,7 @@ function predicateOf(
   other: IrEndpoint,
 ): Predicate {
   const count = countOf(own.cardinality)
-  const others = acceptsOf(bundle, other).map((ref) => classLink(bundle, ref))
+  const others = endpointRefs(other).map((ref) => classLink(bundle, ref))
   const phrase = relationPhrase(designation, end)
   if (phrase !== undefined) return { verb: phrase, count, others }
   const role = other.name.replaceAll('_', ' ')
@@ -513,7 +503,7 @@ function relationshipsOf(
     const designation = terms.relation(classRefKey(edge))
     ENDS.forEach((end, index) => {
       const own = cls.endpoints![index]!
-      const accepted = acceptsOf(bundle, own)
+      const accepted = endpointRefs(own)
       const keys = accepted.map(classRefKey)
       const through = keys.includes(self)
         ? undefined
@@ -834,5 +824,19 @@ export function typeWords(schema: JsonSchema | undefined): string {
     const item = typeWords(schema.items)
     return item === 'Value' ? 'List' : `List of ${inner(item)}`
   }
-  return friendlyFieldType(schema).label
+  switch (descriptor.kind) {
+    case 'string':
+      return 'Text'
+    case 'number':
+    case 'integer':
+      return 'Number'
+    case 'boolean':
+      return 'Yes / no'
+    case 'array':
+      return 'List'
+    case 'ref':
+      return 'Reference'
+    default:
+      return 'Value'
+  }
 }

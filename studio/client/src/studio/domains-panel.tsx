@@ -49,7 +49,7 @@ function DomainRow({ domain }: { domain: ExternalDomain }) {
 
   return (
     <div className="flex items-center gap-2 rounded-lg px-1.5 py-1">
-      <IconTile tone={tone} size="sm">
+      <IconTile tone={tone}>
         {entry.icon ? <SchemaIcon svg={entry.icon} className="h-3.5 w-3.5" /> : <Globe />}
       </IconTile>
       <div className="min-w-0 flex-1">
@@ -74,7 +74,7 @@ function RequestedRow({ domainId, origin }: { domainId: string; origin: string }
       excerpt={`Import ${entry.name}`}
     >
       <div className="flex items-center gap-2 rounded-lg px-1.5 py-1">
-        <IconTile tone="edge" size="sm">
+        <IconTile tone="edge">
           {entry.icon ? <SchemaIcon svg={entry.icon} className="h-3.5 w-3.5" /> : <Globe />}
         </IconTile>
         <div className="min-w-0 flex-1">
@@ -144,7 +144,7 @@ function ImportButton({ domainId, taken }: { domainId: string; taken: Set<string
                 disabled={create.isPending}
                 className="group/imp flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors hover:bg-accent/60 disabled:opacity-50"
               >
-                <IconTile tone={e.kind === 'external' ? 'emerald' : 'sky'} size="sm">
+                <IconTile tone={e.kind === 'external' ? 'emerald' : 'sky'}>
                   {e.icon ? <SchemaIcon svg={e.icon} className="h-3.5 w-3.5" /> : <Globe />}
                 </IconTile>
                 <div className="min-w-0 flex-1">

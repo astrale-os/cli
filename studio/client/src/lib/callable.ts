@@ -1,20 +1,8 @@
-import type {
-  HandlerLink,
-  IrCallable,
-  IrCallableAuth,
-  IrFunction,
-  IrMethod,
-} from '@shared/contracts/schema'
-
-import { Globe, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react'
+import type { HandlerLink, IrCallable, IrFunction, IrMethod } from '@shared/contracts/schema'
 
 interface AuthVerdict {
-  level: 'secured' | 'authenticated' | 'public'
-  icon: LucideIcon
-  tone: 'emerald' | 'amber' | 'sky'
   label: string
   blurb: string
-  auth: IrCallableAuth
 }
 
 /** The canonical callable authentication surface shared by Methods and Functions. */
@@ -58,30 +46,18 @@ export function methodAuth(method?: AuthCallable): AuthVerdict | null {
   if (!auth) return null
   if (auth === 'anonymous') {
     return {
-      level: 'public',
-      icon: Globe,
-      tone: 'sky',
       label: 'Anonymous',
-      auth,
       blurb: 'The callable contract permits anonymous callers.',
     }
   }
   if (auth === 'authenticated') {
     return {
-      level: 'authenticated',
-      icon: UserRound,
-      tone: 'amber',
       label: 'Authenticated',
-      auth,
       blurb: 'The callable contract requires an authenticated principal.',
     }
   }
   return {
-    level: 'secured',
-    icon: ShieldCheck,
-    tone: 'emerald',
     label: 'Authorized',
-    auth,
     blurb: 'The callable contract requires authorization.',
   }
 }

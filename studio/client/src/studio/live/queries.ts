@@ -53,12 +53,11 @@ export function titleOf(definition: Pick<DefinitionLink, 'id' | 'name'>): string
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** The Classes an end accepts: its exact coordinates, or its local names where the Schema gives only those. */
+/** The Classes an end accepts, by their exact coordinates. */
 function endRefs(member: IrClass, index: 0 | 1): IrClassRef[] {
-  const end = member.endpoints?.[index]
-  if (!end) return []
-  if (end.refs?.length) return end.refs.filter((ref): ref is IrClassRef => ref.kind === 'class')
-  return end.types.map((name) => ({ origin: member.origin, kind: 'class' as const, name }))
+  return (
+    member.endpoints?.[index]?.refs.filter((ref): ref is IrClassRef => ref.kind === 'class') ?? []
+  )
 }
 
 /** The Classes a Query starts from: each root read, a relationship read from its first end. */

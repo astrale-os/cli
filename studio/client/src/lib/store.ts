@@ -170,13 +170,11 @@ interface UIState {
   agentComments: string[]
   selectedClass?: string
   /**
-   * Which domain `selectedClass` and `focusId` belong to. A class ref is LOCAL
+   * Which domain `selectedClass` belongs to. A class ref is LOCAL
    * (`class.Order`), and on a workspace canvas the same name exists in several frames —
    * so the selection carries its owner. There is no active-domain fallback.
    */
   selectionDomainId?: string
-  /** graph focus: which node is pinned (dims non-neighbors). null = no focus. */
-  focusId: string | null
   /** when set, the RIGHT PANEL shows a domain-level overlay (the Domains overview)
    *  instead of the selected-class detail. Cleared by selecting a class / navigating. */
   panelOverlay: {
@@ -185,8 +183,6 @@ interface UIState {
   } | null
   /** comment-mode draft: the floating composer target + screen position */
   commentDraft: CommentDraft | null
-  /** Canvas reading mode: direction only (default) or the declared multiplicities. */
-  showCardinality: boolean
   /** The exact anchor a thread was just revealed from — kept alongside `selectedClass`
    *  because the two differ: a comment on `class.Order.property.total` opens Order, and
    *  this is what then singles the `total` row out inside it. Cleared by any other
@@ -257,19 +253,15 @@ interface UIState {
   dropAgentDraft: (chatId: string) => void
   /** Replace the threads attached to the next agent turn — see `agentComments`. */
   setAgentComments: (ids: string[]) => void
-  /** Jump to whatever an anchor points at: the Schema, the member that declares it selected
-   *  and focused, and the anchor itself recorded in `revealedRef`. */
+  /** Jump to whatever an anchor points at: the Schema, the member that declares it selected,
+   *  and the anchor itself recorded in `revealedRef`. */
   revealAnchor: (ref: string, domainId: string) => void
   setPanelOverlay: (kind: 'domains' | null, domainId?: string) => void
   /** `domainId` names the owner; it is required for a real selection. */
   selectClass: (n?: string, domainId?: string) => void
-  /** select a class AND pin graph focus to it (toggles focus if same id) */
-  focusClass: (id: string, domainId: string) => void
-  /** Drop the selection and its graph focus — what clicking empty space means. Leaves an
-   *  open overlay panel (Views / Domains) alone: it is not a selection. */
+  /** Drop the selection — what clicking empty space means. Leaves an open overlay panel
+   *  (Views / Domains) alone: it is not a selection. */
   clearSelection: () => void
-  setFocus: (id: string | null) => void
-  toggleCardinality: () => void
   setOpenAnchor: (ref: string | null, id?: string | null) => void
   /** ask the canvas to frame a class (the ⌘K path) — and, once framed, to forget it */
   revealOnCanvas: (ref: string | null) => void
@@ -292,17 +284,12 @@ function revealSelection(ref: string): string {
   if (ref.startsWith('edge.')) return `class.${ref.slice('edge.'.length)}`
   return ref
 }
-/** A relationship is drawn as a LINE, so there is no node for focus to pin — and pinning it
- *  on the edge's own name would fade the canvas against a node that is not on it. */
-function revealFocus(ref: string): string | null {
-  if (ref.startsWith('edge.')) return null
-  const selection = revealSelection(ref)
-  return selection.startsWith('class.') || selection.startsWith('function.') ? selection : null
-}
 /** What the canvas is asked to bring into view. An `edge.` ref stays an edge ref: the canvas
  *  frames the cards its paths run between, and knows to drop the request if it draws none. */
 function revealPan(ref: string): string | null {
-  return ref.startsWith('edge.') ? ref : revealFocus(ref)
+  return ref.startsWith('edge.') || ref.startsWith('class.') || ref.startsWith('function.')
+    ? ref
+    : null
 }
 
 /** What reading the Schema clears: an overlay, a reveal under way, an open thread, a dataset
@@ -331,7 +318,7 @@ export const useUI = create<UIState>((set) => ({
   chatTabsWidth: loadStoredWidth('studio.chatTabsWidth', CHAT_TABS_WIDTH),
   lens: loadStored(
     'studio.lens',
-    LENS_NAMES.filter((name) => name.available).map((name) => name.id),
+    LENS_NAMES.map((name) => name.id),
     'structure',
   ),
   dataTab: loadStored('studio.dataTab', DATA_TABS, 'query'),
@@ -349,12 +336,10 @@ export const useUI = create<UIState>((set) => ({
   modulesCollapsed: false,
   agentDrafts: {},
   agentComments: [],
-  focusId: null,
   panelOverlay: null,
   commentDraft: null,
   revealedRef: null,
   revealTarget: null,
-  showCardinality: false,
   openAnchorRef: null,
   openAnchorId: null,
   commentMode: false,
@@ -410,7 +395,7 @@ export const useUI = create<UIState>((set) => ({
       // the Domain read before, or the one the selection belongs to: the selection is still its
       ...(domainId === s.readerDomainId || domainId === s.selectionDomainId
         ? {}
-        : { selectedClass: undefined, selectionDomainId: undefined, focusId: null }),
+        : { selectedClass: undefined, selectionDomainId: undefined }),
       panelOverlay: null,
       revealedRef: null,
       revealTarget: null,
@@ -506,7 +491,6 @@ export const useUI = create<UIState>((set) => ({
       selection.startsWith('module.')
         ? {
             selectedClass: revealSelection(selection),
-            focusId: revealFocus(selection),
             revealTarget: revealPan(selection),
           }
         : // A DOMAIN is framed, not selected: the canvas brings its frame into view, and
@@ -535,45 +519,19 @@ export const useUI = create<UIState>((set) => ({
         panelOverlay: null,
         revealedRef: null,
         revealTarget: null,
-        // A same-named class in ANOTHER domain is a different node: focus follows the
-        // selection there rather than staying pinned on the one it used to mean.
-        focusId:
-          selectedClass?.startsWith('class.') || selectedClass?.startsWith('function.')
-            ? selectedClass
-            : owner === s.selectionDomainId
-              ? s.focusId
-              : null,
-      }
-    }),
-  focusClass: (id, domainId) =>
-    set((s) => {
-      const same = s.focusId === id && s.selectionDomainId === domainId
-      return {
-        selectedClass: id,
-        selectionDomainId: domainId,
-        panelOverlay: null,
-        revealedRef: null,
-        revealTarget: null,
-        focusId: same ? null : id,
       }
     }),
   clearSelection: () =>
     set((s) =>
-      s.selectedClass === undefined &&
-      s.focusId === null &&
-      s.revealedRef === null &&
-      s.revealTarget === null
+      s.selectedClass === undefined && s.revealedRef === null && s.revealTarget === null
         ? {}
         : {
             selectedClass: undefined,
             selectionDomainId: undefined,
-            focusId: null,
             revealedRef: null,
             revealTarget: null,
           },
     ),
-  setFocus: (focusId) => set({ focusId }),
-  toggleCardinality: () => set((s) => ({ showCardinality: !s.showCardinality })),
   setOpenAnchor: (openAnchorRef, openAnchorId = null) => set({ openAnchorRef, openAnchorId }),
   revealOnCanvas: (revealTarget) => set({ revealTarget }),
   toggleCommentMode: (on) =>

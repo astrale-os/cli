@@ -173,11 +173,11 @@ export function useInstances() {
   })
 }
 /** What runs on one instance. Each read spawns the CLI and reaches its Kernel: fetched on demand. */
-export function useInstanceDomains(name: string | null | undefined, enabled = true) {
+export function useInstanceDomains(name: string | null | undefined) {
   return useQuery({
     queryKey: qk.instanceDomains(name ?? ''),
     queryFn: () => api.instanceDomains(name!),
-    enabled: !!name && enabled,
+    enabled: !!name,
     staleTime: 60_000,
   })
 }
@@ -185,11 +185,11 @@ export function useInstanceDomains(name: string | null | undefined, enabled = tr
  * What each Domain the Live reader sees on its instance depends on, and its icon, read from what
  * runs there: what Live's Overview draws its links from.
  */
-export function useInstanceMap(reader: LiveReader | undefined, enabled = true) {
+export function useInstanceMap(reader: LiveReader | undefined) {
   return useQuery({
     queryKey: qk.instanceMap(reader ?? { instance: '' }),
     queryFn: () => api.instanceMap(reader!),
-    enabled: reader !== undefined && enabled,
+    enabled: reader !== undefined,
     staleTime: 60_000,
   })
 }
@@ -361,15 +361,13 @@ export function useDatasets(id?: string, { enabled = true }: { enabled?: boolean
 
 /** Every domain's attached context, retaining where each document is stored. */
 export function useProjectDocuments() {
-  const { entries, isLoading, pending } = useProjectResource(false, qk.documents, api.documents)
+  const { entries } = useProjectResource(false, qk.documents, api.documents)
   return {
-    data: entries.map(({ domain, data, error, loading }) => {
+    data: entries.map(({ domain, data, error }) => {
       const unreadable = unreadableOf(error)
       // the Domain's document index, when it is not read whole: nothing is saved over it
-      return { domain, documents: data, loading, ...(unreadable ? { unreadable } : {}) }
+      return { domain, documents: data, ...(unreadable ? { unreadable } : {}) }
     }),
-    isLoading,
-    pending,
   }
 }
 
@@ -405,8 +403,8 @@ export function useCommentMutations(id: string) {
     }),
     setStatus: useMutation({
       onError,
-      mutationFn: (v: { commentId: string; status: 'open' | 'closed'; closeNote?: string }) =>
-        api.setCommentStatus(id, v.commentId, v.status, v.closeNote),
+      mutationFn: (v: { commentId: string; status: 'open' | 'closed' }) =>
+        api.setCommentStatus(id, v.commentId, v.status),
       onSuccess: inval,
     }),
     remove: useMutation({

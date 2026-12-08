@@ -28,10 +28,6 @@ export interface IndexAreaRow {
   version?: string
   /** the icon the Domain's Schema declares, as SVG markup */
   icon?: string
-  /** the open Domain's */
-  home: boolean
-  /** the Domain's hue on the canvas (`SceneArea.hue`) */
-  hue: number
   origin: string
   /** the Domain a comment on the row is filed under */
   domainId: string
@@ -44,7 +40,6 @@ export interface IndexGroupRow {
   type: 'group'
   id: string
   label: string
-  hue?: number
   /** items listed under it */
   count: number
   collapsed: boolean
@@ -178,8 +173,6 @@ export function indexRows(scene: Scene, collapsed: ReadonlySet<string>): IndexRo
       label: area.label,
       ...(area.version !== undefined ? { version: area.version } : {}),
       ...(area.icon !== undefined ? { icon: area.icon } : {}),
-      home: area.home === true,
-      hue: area.hue,
       origin: area.origin,
       domainId: area.domainId,
       count: inside.length,
@@ -223,7 +216,6 @@ function grouped(
     type: 'group',
     id: group.id,
     label: group.label,
-    ...(group.hue !== undefined ? { hue: group.hue } : {}),
     count,
     collapsed: collapsed.has(group.id),
     ...(group.quiet ? { quiet: true as const } : {}),

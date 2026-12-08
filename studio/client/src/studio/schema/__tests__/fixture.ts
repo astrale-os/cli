@@ -1,6 +1,7 @@
 import type {
   DomainAnatomy,
   IrClass,
+  IrEndpoint,
   JsonSchema,
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
@@ -18,7 +19,11 @@ export function nodeClass(name: string, input: Partial<IrClass> = {}): IrClass {
   }
 }
 
-export function edgeClass(name: string, endpoints: IrClass['endpoints']): IrClass {
+/** An Edge Class of this domain; an end given only its `types` accepts this domain's Classes. */
+export function edgeClass(
+  name: string,
+  endpoints: Array<Omit<IrEndpoint, 'refs'> & Partial<Pick<IrEndpoint, 'refs'>>>,
+): IrClass {
   return {
     type: 'edge',
     name,
@@ -26,7 +31,10 @@ export function edgeClass(name: string, endpoints: IrClass['endpoints']): IrClas
     ref: { origin: 'local.example.dev', kind: 'class', name },
     properties: {},
     methods: {},
-    endpoints,
+    endpoints: endpoints.map((end) => ({
+      refs: end.types.map((type) => classRef('local.example.dev', type)),
+      ...end,
+    })),
   }
 }
 

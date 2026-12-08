@@ -4,7 +4,7 @@ import { schema } from '@astrale-os/sdk/schema'
 import { expect, test } from 'bun:test'
 import { File, FileArchive, FileBraces, FileImage, FileSpreadsheet, FileText } from 'lucide-react'
 
-import { fieldChildren, friendlyType } from '@/lib/value-type'
+import { fieldChildren } from '@/lib/value-type'
 
 import { propertyLines } from './data/model'
 import { fileGlyphOf } from './file-value'
@@ -22,7 +22,6 @@ test('a file reads as one: `File`, never an object of its Ref’s fields', () =>
   for (const file of [receipt, upload]) {
     expect(typeWords(file)).toBe('File')
     expect(valueKindOf(file)).toBe('file')
-    expect(friendlyType(file)).toMatchObject({ label: 'File', icon: File })
     expect(fieldChildren(file)).toEqual([])
   }
   // what it accepts rides along, read on intent, never in its words

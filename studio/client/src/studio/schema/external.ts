@@ -1,4 +1,4 @@
-import type { IrEndpoint, SchemaIR, StudioSchemaBundle } from '@shared/contracts/schema'
+import type { SchemaIR, StudioSchemaBundle } from '@shared/contracts/schema'
 import type { IrClassRef } from '@shared/schema/identity'
 
 import { classRefKey, isIrClassRef } from '@shared/schema/identity'
@@ -18,38 +18,10 @@ export interface ExternalDomain {
   members: ExternalMember[]
 }
 
-interface CrossDomainEdge {
-  edge: string
-  from: string
-  origin: string
-  to: string
-  fromRef?: IrClassRef
-  toRef: IrClassRef
-  fromCard?: IrEndpoint['cardinality']
-  toCard?: IrEndpoint['cardinality']
-}
-
-function endpointClasses(endpoint: Pick<IrEndpoint, 'types' | 'refs'> | undefined): Array<{
-  name: string
-  ref?: IrClassRef
-}> {
-  if (!endpoint) return []
-  if (endpoint.refs !== undefined) {
-    return endpoint.refs.filter(isIrClassRef).map((ref) => ({ name: ref.name, ref }))
-  }
-  return endpoint.types.map((name) => ({ name }))
-}
-
-/** A node Class declared by this domain itself (an unqualified name is always local). */
-function isLocalNodeClass(ir: SchemaIR, name: string, ref: IrClassRef | undefined): boolean {
-  return (ref === undefined || ref.origin === ir.domain) && ir.classes[name]?.type === 'node'
-}
-
-export function crossDomainEdges(bundle: StudioSchemaBundle): CrossDomainEdge[] {
-  const ir = bundle.ir
-  if (!ir) return []
-  const result: CrossDomainEdge[] = []
-  for (const [edgeName, edge] of Object.entries(ir.classes)) {
+/** The imported Classes a relationship of this domain joins to one of its own node Classes. */
+function connectedMembers(ir: SchemaIR): ExternalMember[] {
+  const result: ExternalMember[] = []
+  for (const edge of Object.values(ir.classes)) {
     if (edge.type !== 'edge' || !edge.endpoints) continue
     const [source, target] = edge.endpoints
     if (!source || !target) continue
@@ -57,27 +29,15 @@ export function crossDomainEdges(bundle: StudioSchemaBundle): CrossDomainEdge[] 
       [source, target],
       [target, source],
     ] as const) {
-      const local = endpointClasses(localEndpoint).filter(({ name, ref }) =>
-        isLocalNodeClass(ir, name, ref),
-      )
-      const external = endpointClasses(externalEndpoint).flatMap(({ name, ref }) => {
-        if (ref === undefined || ref.origin === ir.domain) return []
+      const local = localEndpoint.refs
+        .filter(isIrClassRef)
+        .some((ref) => ref.origin === ir.domain && ir.classes[ref.name]?.type === 'node')
+      if (!local) continue
+      for (const ref of externalEndpoint.refs.filter(isIrClassRef)) {
+        if (ref.origin === ir.domain) continue
         const descriptor = ir.importsByKey[classRefKey(ref)]
-        return descriptor === undefined ? [] : [{ name, ref: descriptor.ref }]
-      })
-      for (const remote of external) {
-        for (const owner of local) {
-          result.push({
-            edge: edgeName,
-            from: owner.name,
-            origin: remote.ref.origin,
-            to: remote.name,
-            ...(owner.ref === undefined ? {} : { fromRef: owner.ref }),
-            toRef: remote.ref,
-            fromCard: localEndpoint.cardinality,
-            toCard: externalEndpoint.cardinality,
-          })
-        }
+        if (descriptor !== undefined)
+          result.push({ name: ref.name, ref: descriptor.ref, connected: true })
       }
     }
   }
@@ -103,9 +63,7 @@ export function externalDomains(bundle: StudioSchemaBundle): ExternalDomain[] {
     byOrigin.set(origin, members)
   }
 
-  for (const edge of crossDomainEdges(bundle)) {
-    remember(edge.origin, { name: edge.to, ref: edge.toRef, connected: true })
-  }
+  for (const member of connectedMembers(ir)) remember(member.ref.origin, member)
   for (const descriptor of Object.values(ir.importsByKey)) {
     const { origin, name } = descriptor.ref
     if (origin === ir.domain) continue

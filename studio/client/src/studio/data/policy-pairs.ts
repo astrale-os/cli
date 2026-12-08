@@ -91,8 +91,7 @@ const now = () => (typeof performance === 'undefined' ? Date.now() : performance
 export function policyPairsSoFar(
   access: Access,
   policy: PolicyRule,
-  budgetMs = Number.POSITIVE_INFINITY,
-  clock: () => number = now,
+  budgetMs: number,
 ): PolicyPairs {
   if (policy.reading.status === 'unread')
     return {
@@ -125,12 +124,12 @@ export function policyPairsSoFar(
     byPolicy.set(policy.key, state)
   }
   if (state.last && state.next >= state.subjects.length) return state.last
-  const started = clock()
+  const started = now()
   const before = state.next
   while (state.next < state.subjects.length) {
     state.pairs.push(...pairsOf(access, policy, rule, state.subjects[state.next]))
     state.next += 1
-    if (clock() - started >= budgetMs) break
+    if (now() - started >= budgetMs) break
   }
   if (state.last && state.next === before) return state.last
   const count = (outcome: Outcome) => state.pairs.filter((pair) => pair.outcome === outcome).length

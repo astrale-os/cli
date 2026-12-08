@@ -65,7 +65,7 @@ const ICONS: Record<DomainTab, LucideIcon> = {
   scenarios: ListChecks,
 }
 
-export const BUILD_TABS: readonly DomainTabSpec[] = LENS_NAMES.filter((lens) => lens.available).map(
+export const BUILD_TABS: readonly DomainTabSpec[] = LENS_NAMES.map(
   ({ id, label, question, shortcut }) => ({
     id,
     label,

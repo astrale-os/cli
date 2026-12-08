@@ -11,18 +11,18 @@ const dashboard = { slug: 'dashboard', kind: 'spa', mount: '/ui/dashboard', reac
 test('a frontend route is bound to the canonical View of the same name, or reported missing', () => {
   const declared = bundle({})
   declared.ir!.views = { dashboard: { name: 'dashboard' } }
-  expect(buildViewsModel(anatomy([dashboard]), declared).all[0]).toEqual({
+  expect(buildViewsModel(anatomy([dashboard]), declared)[0]).toEqual({
     ...dashboard,
     drift: 'ok',
   })
-  expect(buildViewsModel(anatomy([dashboard]), bundle({})).all[0]?.drift).toBe('missing-impl')
+  expect(buildViewsModel(anatomy([dashboard]), bundle({}))[0]?.drift).toBe('missing-impl')
 })
 
 test('a View the server sent no reading of states its code is unread, never that it reaches nothing', () => {
   const declared = bundle({})
   declared.ir!.views = { dashboard: { name: 'dashboard' } }
   const { reach: _, ...unread } = dashboard
-  expect(buildViewsModel(anatomy([unread]), declared).all[0]?.reach).toEqual({
+  expect(buildViewsModel(anatomy([unread]), declared)[0]?.reach).toEqual({
     status: 'unread',
     reason: 'Studio can’t show this View’s code yet.',
   })
@@ -32,13 +32,11 @@ test('a Publication lists the Views its Schema declares, with no View code behin
   const published = bundle({})
   published.domainId = publishedDomainId('issues.astrale.ai', '0.9.1')
   published.ir!.views = { application: { name: 'application', description: 'Every issue.' } }
-  const { all, hasDrift } = buildViewsModel(anatomy([]), published)
-  expect(all).toMatchObject([
+  expect(buildViewsModel(anatomy([]), published)).toMatchObject([
     {
       slug: 'application',
       drift: 'ok',
       reach: { status: 'none', reason: 'Source not published.' },
     },
   ])
-  expect(hasDrift).toBe(false)
 })

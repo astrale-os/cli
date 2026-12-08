@@ -241,10 +241,6 @@ export interface Verdict {
    * the case explained — what its walk and Figure are drawn in, with this proof marked.
    */
   readonly decided?: { readonly situation: Situation; readonly fact?: FactId }
-  /** for a call: the selection id that opens the callable at the Schema level */
-  readonly opens?: string
-  /** for a call: a static Method, decided on no Node */
-  readonly static?: boolean
   /**
    * What an allowed verdict holds that a reader would not guess, said after it in its sentence:
    * a call allowed on a Node the same identity may not read (`though Pipeline cannot read it`) —
@@ -324,8 +320,6 @@ interface Ask {
   readonly target?: string
   /** the Domain that declares what is asked */
   readonly declarer: string
-  readonly opens?: string
-  readonly static?: boolean
 }
 
 function sentenceOf(
@@ -364,8 +358,6 @@ function verdict(
     proof: extra.proof ?? NO_PROOF,
     ...(extra.unread ? { unread: extra.unread } : {}),
     ...(extra.decided ? { decided: extra.decided } : {}),
-    ...(ask.opens ? { opens: ask.opens } : {}),
-    ...(ask.static ? { static: true } : {}),
   }
 }
 
@@ -652,8 +644,6 @@ function decideCall(
     object: on === undefined ? key : `${key} on ${endLabel(access.model, on)}`,
     ...(on === undefined ? {} : { target: on }),
     declarer: access.model.origin,
-    opens: target.id,
-    ...(target.static ? { static: true } : {}),
   }
   const who = whoOf(access, identity)
   const auth = target.callable.auth
@@ -735,7 +725,6 @@ export interface ClassReads {
 }
 
 export interface Reads {
-  readonly identity: string
   /** each Node's read verdict decided so far (`outcome` depth), by path */
   readonly verdicts: ReadonlyMap<string, Verdict>
   readonly classes: readonly ClassReads[]
@@ -760,12 +749,7 @@ const now = () => (typeof performance === 'undefined' ? Date.now() : performance
  * `budgetMs` and counted per Class; later calls go on where the last stopped. Each Node is decided
  * once per identity.
  */
-export function readsSoFar(
-  access: Access,
-  identity: string,
-  budgetMs = Number.POSITIVE_INFINITY,
-  clock: () => number = now,
-): Reads {
+export function readsSoFar(access: Access, identity: string, budgetMs: number): Reads {
   let byIdentity = reads.get(access)
   if (!byIdentity) reads.set(access, (byIdentity = new Map()))
   let state = byIdentity.get(identity)
@@ -781,7 +765,7 @@ export function readsSoFar(
   }
   const { order } = access.model
   if (state.last && state.next >= order.length) return state.last
-  const started = clock()
+  const started = now()
   const before = state.next
   while (state.next < order.length) {
     const node = order[state.next]!
@@ -790,7 +774,7 @@ export function readsSoFar(
     const counts = state.counts.get(node.classTarget)
     if (counts) counts[one.outcome] += 1
     state.next += 1
-    if (clock() - started >= budgetMs) break
+    if (now() - started >= budgetMs) break
   }
   if (state.last && state.next === before) return state.last
   const classes = access.model.classes.map((cls): ClassReads => ({
@@ -810,7 +794,6 @@ export function readsSoFar(
     { target: '', name: 'every Class', total: 0, allowed: 0, refused: 0, unknown: 0 },
   )
   state.last = {
-    identity,
     verdicts: new Map(state.verdicts),
     classes,
     total,

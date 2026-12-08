@@ -75,7 +75,7 @@ export function viewsOf(bundle: StudioSchemaBundle, anatomy?: DomainAnatomy): Vi
   const released = bundle.release
     ? new Map(bundle.release.views.map((view) => [view.name, view.href]))
     : undefined
-  const read = buildViewsModel(anatomy, bundle).all
+  const read = buildViewsModel(anatomy, bundle)
   const declared = Object.keys(bundle.ir?.views ?? {})
   const bySlug = new Map(read.map((view) => [view.slug, view]))
   const models: ViewModel[] = [

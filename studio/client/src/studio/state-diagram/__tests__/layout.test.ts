@@ -92,7 +92,7 @@ describe('what a machine declares', () => {
           { from: 'draft', event: 'schedule', to: 'sent' },
         ],
       },
-      DIAGRAM_METRICS.md,
+      DIAGRAM_METRICS.sm,
     )
     expect(layout.edges).toHaveLength(1)
     expect(layout.edges[0]!.events).toEqual(['send', 'schedule'])
@@ -115,7 +115,7 @@ describe('what a machine declares', () => {
     expect(edgeOf(layout, 'off→off').route).toBe('loop')
   })
 
-  test('a state no transition reaches stands after every other, and says so', () => {
+  test('a state no transition reaches stands after every other', () => {
     const layout = layoutMachine(
       {
         initial: 'a',
@@ -124,9 +124,7 @@ describe('what a machine declares', () => {
       },
       DIAGRAM_METRICS.sm,
     )
-    expect(stateOf(layout, 'lost').unreachable).toBe(true)
     expect(stateOf(layout, 'lost').rank).toBe(2)
-    expect(stateOf(layout, 'b').unreachable).toBe(false)
   })
 
   test('two states of one rank that are not neighbours are joined by an arc at its side', () => {
