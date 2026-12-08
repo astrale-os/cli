@@ -9,12 +9,16 @@
  * someone: by the instance when it can, by the engine on what the root reads, or left a condition.
  */
 
-import type { AuthorityExpr } from '@astrale-os/kernel-core/auth/authority'
-import type { PolicyRef } from '@astrale-os/kernel-dsl/v1/addressing'
-import type { PolicyCheckObject, PolicyDefinition } from '@astrale-os/kernel-dsl/v1/language'
 import type { PolicyDocument } from '@astrale-os/visual'
 import type { LivePolicyCheck, LiveRef } from '@shared/contracts/live'
 import type { IrCallable, StudioSchemaBundle } from '@shared/contracts/schema'
+
+import type {
+  AuthorityExpr,
+  PolicyCheckObject,
+  PolicyDefinition,
+  PolicyRef,
+} from './engine/language'
 
 import { bundleOf, catalogueOf } from '../../rules/catalogue'
 import { lowerRule, policyKey, type StoredRule, Unlowered } from './engine/lower'

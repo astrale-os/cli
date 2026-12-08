@@ -1,7 +1,7 @@
 /**
  * What a rule still asks once what is known of the instance is folded in: the Kernel's own
- * three-valued residual (`residualProgram` of `@astrale-os/kernel-core`, AUTH-AUTHORITY-RESIDUAL),
- * over the facts Live read as the instance's root.
+ * three-valued residual (`authority.residualProgram`, as the SDK publishes it,
+ * AUTH-AUTHORITY-RESIDUAL), over the facts Live read as the instance's root.
  *
  * Each atom that reads nothing the call gives (an identity's composition, a fixed reference) is
  * decided on those facts when they hold it, and left in place when they do not: a fact Live did
@@ -9,26 +9,31 @@
  * is about, a call's own inputs. True or false, the rule is decided.
  *
  * This is the layer to swap when the Kernel publishes its lowering and residual (proposal 5):
- * `lower.ts` beside it is the only other one that knows the Kernel's language.
+ * `lower.ts` beside it is the only other one that knows the Kernel's language, and both take it
+ * from the SDK through `language.ts`.
  */
 
-import type { ClassRef } from '@astrale-os/kernel-dsl/v1/addressing'
+import type {
+  AuthorityExpr,
+  AuthorityProgram,
+  AuthoritySnapshot,
+  AuthorityVocabulary,
+  ClassRef,
+  CompositionClosure,
+  PredicateRef,
+  Term,
+} from './language'
 
-import {
-  type AuthorityExpr,
-  type AuthorityProgram,
-  type AuthoritySnapshot,
-  type AuthorityVocabulary,
+import { authority } from './language'
+
+const {
   closeComposition,
-  type CompositionClosure,
   createAuthorityEvaluator,
   fixedPaths,
   mapTerms,
-  type PredicateRef,
   requiredInputs,
-  type Term,
   residualProgram,
-} from '@astrale-os/kernel-core/auth/authority'
+} = authority
 
 /** The Kernel's Node id, as its terms name one. */
 type NodeId = Extract<Term, { kind: 'node' }>['id']
@@ -36,7 +41,7 @@ type NodeId = Extract<Term, { kind: 'node' }>['id']
 const KERNEL = 'kernel.astrale.ai'
 const kernelClass = (name: string): ClassRef => ({ origin: KERNEL, kind: 'class', name })
 
-/** The Kernel's authority vocabulary, as `@astrale-os/kernel-core/schema` declares it. */
+/** The Kernel's authority vocabulary, as its schema declares it. */
 export const VOCABULARY: AuthorityVocabulary = {
   identity: kernelClass('Identity'),
   composition: {

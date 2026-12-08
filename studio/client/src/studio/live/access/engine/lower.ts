@@ -10,16 +10,18 @@
  *   the call's own input type says it already, and it would only add words to every condition.
  */
 
-import type { AuthorityExpr, LocalDeclaration, Term } from '@astrale-os/kernel-core/auth/authority'
-import type { PolicyRef } from '@astrale-os/kernel-dsl/v1/addressing'
 import type {
+  AuthorityExpr,
+  LocalDeclaration,
   PolicyCheckExpression,
   PolicyCheckObject,
   PolicyDefinition,
   PolicyPatternExpression,
   PolicyPatternTerm,
+  PolicyRef,
   PolicyVariable,
-} from '@astrale-os/kernel-dsl/v1/language'
+  Term,
+} from './language'
 
 /** The definitions a lowering reads, by `<origin>:policy.<name>`. */
 export type PolicyDefinitions = (key: string) => PolicyDefinition | undefined

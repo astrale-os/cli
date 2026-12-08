@@ -11,11 +11,12 @@
  * `docs/access-primitives.md` proposes each.
  */
 
-import type { ClassRef } from '@astrale-os/kernel-dsl/v1/addressing'
 import type { LivePolicyCheck, LiveRef } from '@shared/contracts/live'
 
 import { CHECKS_LIMIT, rootReader } from '@shared/contracts/live'
 import { errorMessage } from '@shared/error-message'
+
+import type { ClassRef } from './engine/language'
 
 import { isNoAccess, isViewRefused, liveSourcesOf, releaseReader } from '../sources'
 import { signsInOf } from '../view-as'

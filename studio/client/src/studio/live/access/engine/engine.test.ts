@@ -1,9 +1,14 @@
-import type { AuthorityExpr } from '@astrale-os/kernel-core/auth/authority'
-import type { PolicyDefinition } from '@astrale-os/kernel-dsl/v1/language'
-
-import { termPath } from '@astrale-os/kernel-core/auth/authority'
 import { describe, expect, test } from 'bun:test'
 
+import type {
+  AuthorityExpr,
+  PolicyDefinition,
+  PolicyPatternExpression,
+  PolicyPatternTerm,
+  PolicyVariable,
+} from './language'
+
+import { authority } from './language'
 import { lowerPolicy, lowerRule, policyKey } from './lower'
 import { classKey, type Facts, residualOf } from './residual'
 import { conditionWords } from './words'
@@ -85,7 +90,7 @@ const FACTS: Facts = {
     ['support', composed('agent')],
     ['agent', none],
   ]),
-  paths: new Map([[termPath({ kind: 'core', ref: AGENT }).raw, ['agent']]]),
+  paths: new Map([[authority.termPath({ kind: 'core', ref: AGENT }).raw, ['agent']]]),
 }
 
 describe('the Access engine', () => {
@@ -172,5 +177,27 @@ describe('the Access engine', () => {
     if (!('residual' in residual)) throw new Error('decided')
     expect(residual.inputs).toEqual(['input:invoice', 'input:payment'])
     expect(classKey(ROLE)).toBe(`${CRM}:class.Role`)
+  })
+
+  test('the pattern types read off the SDK’s PolicyDefinition hold what a Policy stores', () => {
+    // each would be `never`, and each literal refused, if the SDK's shape moved under them
+    const variable: PolicyVariable = { variable: { kind: 'variable', id: 0 }, class: cls('Ticket') }
+    const term: PolicyPatternTerm = { kind: 'input', name: 'invoice' }
+    const pattern: PolicyPatternExpression = {
+      exists: {
+        nodes: [variable],
+        where: { source: term, class: cls('RaisedBy'), target: { kind: 'variable', id: 0 } },
+      },
+    }
+    const probe: PolicyDefinition = {
+      ref: policyRef('probe'),
+      input: { invoice: cls('Invoice') },
+      expression: { match: pattern },
+    }
+    const lowered = lowerPolicy(
+      (key) => (key === policyKey(probe.ref) ? probe : undefined),
+      probe.ref,
+    )
+    expect(lowered.op).toBe('exists')
   })
 })
