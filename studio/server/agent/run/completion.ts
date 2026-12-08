@@ -256,7 +256,6 @@ export async function completeRun(
     run.costUsd = result.costUsd
     run.tokens = result.tokens
     run.context = result.context ?? run.context
-    run.numTurns = result.numTurns
     run.liveReplies = bridgeReplies
     if (bridgeReplies > 0 && !controller.signal.aborted)
       pushEvent({

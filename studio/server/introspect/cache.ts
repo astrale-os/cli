@@ -485,12 +485,8 @@ export async function rebuildAndAnnounce(
 ): Promise<void> {
   notify({ type: 'resolving', domainId: id })
   const bundle = await getBundle(id, true)
-  if (bundle?.error) notify({ type: 'compile-error', domainId: id, message: bundle.error.message })
-  notify({
-    type: 'schema-diff',
-    domainId: id,
-    renderFingerprint: bundle?.renderFingerprint ?? 'sha-none',
-  })
+  if (bundle?.error) notify({ type: 'compile-error', domainId: id })
+  notify({ type: 'schema-diff', domainId: id })
   notify({ type: 'anatomy-diff', domainId: id })
 }
 

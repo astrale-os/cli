@@ -45,14 +45,14 @@ export interface IntrospectionStatus {
 }
 
 export type StudioEvent =
-  | { type: 'schema-diff'; domainId: string; renderFingerprint: string }
+  | { type: 'schema-diff'; domainId: string }
   | { type: 'anatomy-diff'; domainId: string }
   /** a referenced Dataset module or the project configuration changed */
   | { type: 'datasets'; domainId: string }
   | { type: 'comments'; domainId: string }
   /** a Scenario of the Domain was written, in some window: the revisions they now stand at */
   | { type: 'scenarios'; domainId: string; revisions: Readonly<Record<string, number>> }
-  | { type: 'compile-error'; domainId: string; message: string }
+  | { type: 'compile-error'; domainId: string }
   | { type: 'resolving'; domainId: string }
   | { type: 'agent-run'; chatId: string; run: AgentRun }
   /** the tab strip changed for a reason no turn announced — a queued message
@@ -73,7 +73,7 @@ export type StudioEvent =
   | { type: 'install-output'; root: string; lines: readonly string[] }
   | { type: 'hello'; domains: string[] }
   /** The Project's Domains changed: `GET /api/project/domains` lists them. */
-  | { type: 'project-domains'; domains: string[] }
+  | { type: 'project-domains' }
   /** The Project read holds a new answer: `GET /api/project` says what. */
   | { type: 'project' }
   /** The Studio now reads another folder: nothing a page shows belongs to it any more. */

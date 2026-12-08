@@ -431,11 +431,8 @@ function extractLastJsonBlock(text: string): string | null {
 }
 
 interface MergeOptions {
-  /** live loop: skip ONLY the texts already applied live this run, per comment id */
+  /** skip ONLY the texts already applied live this run, per comment id */
   skipByComment?: Map<string, Set<string>>
-  /** manual paste: dedupe author replies against the whole thread (a re-paste with
-   *  regenerated ids would otherwise duplicate) — there are no live replies to scope to */
-  dedupeAuthorText?: boolean
 }
 
 /**
@@ -453,25 +450,12 @@ export function parseReplyBlock(pastedText: string): PastedStore {
 }
 
 /**
- * Merge an agent-pasted machine-state reply (annotate shape) into the store.
- * - LAST ```json``` block is parsed.
- * - For each pasted comment by id: if known locally, append NEW thread entries
- *   (dedupe by entry id) and apply status/closeNote; if unknown → unknownIds.
- * - schemaMismatch when parsed.schemaVersion differs from the current render fingerprint.
- */
-export function mergeReply(
-  root: string,
-  currentRenderFingerprint: string,
-  pastedText: string,
-  opts?: MergeOptions,
-): MergeResult {
-  return mergeParsedReply(root, currentRenderFingerprint, parseReplyBlock(pastedText), opts)
-}
-
-/**
- * Merge an already-parsed reply into ONE store. A turn that briefed several domains
- * parses the block once and applies it to each of them: every store keeps the entries
+ * Merge an already-parsed reply (`parseReplyBlock`) into ONE store. A turn that briefed several
+ * domains parses the block once and applies it to each of them: every store keeps the entries
  * whose ids it holds and reports the rest as unknown.
+ * - For each pasted comment known locally: append NEW thread entries (dedupe by entry id) and
+ *   apply status/closeNote.
+ * - schemaMismatch when parsed.schemaVersion differs from the current render fingerprint.
  */
 export function mergeParsedReply(
   root: string,
@@ -502,17 +486,10 @@ export function mergeParsedReply(
       // it to this run — NOT the whole thread history — so a legitimately-repeated reply
       // across turns ("Done." twice) is never dropped.
       const liveTexts = opts?.skipByComment?.get(pc.id)
-      const authorTexts = opts?.dedupeAuthorText
-        ? new Set(local.thread.filter((t) => t.role === 'author').map((t) => t.text.trim()))
-        : null
       let appended = 0
       for (const entry of pc.thread ?? []) {
         if (seen.has(entry.id)) continue
-        if (entry.role === 'author') {
-          const text = entry.text.trim()
-          if (liveTexts?.has(text) || authorTexts?.has(text)) continue
-          authorTexts?.add(text)
-        }
+        if (entry.role === 'author' && liveTexts?.has(entry.text.trim())) continue
         seen.add(entry.id)
         local.thread.push(entry)
         appended += 1

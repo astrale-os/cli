@@ -1,4 +1,4 @@
-/** Schema-anchored review comment routes and agent reply merge. */
+/** Schema-anchored review comment routes. */
 import type { ThreadEntry, ThreadRole } from '../../shared/contracts/project'
 
 import { isConcreteAnchorRef } from '../../shared/comment-anchors'
@@ -10,13 +10,11 @@ import {
   decodeAnchorRefs,
   deleteComment,
   markOrphans,
-  mergeParsedReply,
-  parseReplyBlock,
   readComments,
   setStatus,
   upsertComment,
 } from '../state/comments'
-import { badRequest, badRequestFromError, json, notFound, type DomainRouteContext } from './http'
+import { badRequest, json, notFound, type DomainRouteContext } from './http'
 
 function threadRole(value: unknown): ThreadRole | undefined {
   return value === 'author' || value === 'user' ? value : undefined
@@ -82,7 +80,6 @@ export async function handleCommentRoute(context: DomainRouteContext): Promise<R
       notify({ type: 'comments', domainId: id })
       return comment ? json(comment) : notFound()
     }
-    if (body.action === 'edit') return badRequest('comment entries cannot be edited')
     if (body.action === 'status') {
       const status =
         body.status === 'closed' ? 'closed' : body.status === 'open' ? 'open' : undefined
@@ -97,22 +94,6 @@ export async function handleCommentRoute(context: DomainRouteContext): Promise<R
       return json({ ok })
     }
     return badRequest('unknown comments action')
-  }
-
-  if (rest === '/comments/merge' && req.method === 'POST') {
-    const bundle = await getBundle(id)
-    let parsed: ReturnType<typeof parseReplyBlock>
-    try {
-      parsed = parseReplyBlock(asString(body.text) ?? '')
-    } catch (error) {
-      return badRequestFromError(error)
-    }
-    // a store not read whole is refused by the merge itself: 409, not a malformed reply
-    const result = mergeParsedReply(root, bundle?.renderFingerprint ?? '', parsed, {
-      dedupeAuthorText: true,
-    })
-    notify({ type: 'comments', domainId: id })
-    return json(result)
   }
 
   return null

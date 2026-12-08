@@ -414,10 +414,5 @@ export function useCommentMutations(id: string) {
       mutationFn: (commentId: string) => api.deleteComment(id, commentId),
       onSuccess: inval,
     }),
-    merge: useMutation({
-      onError,
-      mutationFn: (text: string) => api.mergeReply(id, text),
-      onSuccess: inval,
-    }),
   }
 }

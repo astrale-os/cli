@@ -15,12 +15,10 @@ test('SSE response preserves headers and emits the hello frame, then what it bro
     'data: {"type":"hello","domains":["issues","shell"]}\n\n',
   )
 
-  expect(broadcast({ type: 'project-domains', domains: ['issues', 'billing'] })).toBe(1)
+  expect(broadcast({ type: 'project-domains' })).toBe(1)
   const update = await reader.read()
-  expect(new TextDecoder().decode(update.value)).toBe(
-    'data: {"type":"project-domains","domains":["issues","billing"]}\n\n',
-  )
+  expect(new TextDecoder().decode(update.value)).toBe('data: {"type":"project-domains"}\n\n')
 
   await reader.cancel()
-  expect(broadcast({ type: 'project-domains', domains: [] })).toBe(0)
+  expect(broadcast({ type: 'project-domains' })).toBe(0)
 })

@@ -76,7 +76,7 @@ export function indexDomains(
   const worker = async (): Promise<void> => {
     for (let h = stopped ? undefined : queue.shift(); h; h = stopped ? undefined : queue.shift()) {
       try {
-        const { origin, dependencies, renderFingerprint, stop } = await boot(h, {
+        const { origin, dependencies, stop } = await boot(h, {
           background: true,
         })
         stoppers.set(h.id, stop)
@@ -84,7 +84,7 @@ export function indexDomains(
           ? ` [dependencies ${NEEDS_INSTALL_WORDS[dependencies.status]}: ${commandLine(dependencies.command)}]`
           : ''
         console.log(`    ${progress()}  ${origin}${note}`)
-        broadcast({ type: 'schema-diff', domainId: h.id, renderFingerprint })
+        broadcast({ type: 'schema-diff', domainId: h.id })
       } catch (error) {
         failed++
         console.error(
@@ -96,8 +96,7 @@ export function indexDomains(
   const run = Promise.all(
     Array.from({ length: Math.min(BOOT_CONCURRENCY, queue.length) }, () => worker()),
   ).then(() => {
-    if (!stopped)
-      broadcast({ type: 'project-domains', domains: allDomains().map((domain) => domain.id) })
+    if (!stopped) broadcast({ type: 'project-domains' })
     return { failed }
   })
   const mine = {
@@ -272,7 +271,7 @@ export async function openWorkspace(path: string, boot: Boot = bootDomain): Prom
     // every page starts again from the new folder; its Domains answer from the registry at once,
     // each one's Schema follows as it is indexed
     broadcast({ type: 'folder', root })
-    broadcast({ type: 'project-domains', domains: allDomains().map((domain) => domain.id) })
+    broadcast({ type: 'project-domains' })
     void indexDomains(
       found.filter((domain) => !stoppers.has(domain.id)),
       boot,

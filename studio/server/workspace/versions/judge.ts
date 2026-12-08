@@ -65,10 +65,7 @@ interface Wanted {
   source(): Promise<Remote<CompareTarget['source']>>
 }
 
-type VerdictTarget = { origin: string; version: string } | { origin: string; local: true }
-
 export interface CompatibilityJudge {
-  verdict(handle: DomainHandle, target: VerdictTarget): Promise<Remote<CompatibilityVerdict>>
   /** Every readable version of every dependency, and each dependency's workspace copy. */
   matrix(handle: DomainHandle, options?: { fresh?: boolean }): Promise<CompatibilityMatrix>
 }
@@ -332,75 +329,6 @@ export function createCompatibilityJudge(
   }
 
   return {
-    async verdict(handle, request) {
-      const prepared = await prepare(handle)
-      if (typeof prepared === 'string') return failed(prepared)
-      const { dependent, sdk } = prepared
-      if (!dependent.dependencies.some((d) => d.origin === request.origin)) {
-        return {
-          status: 'not-found',
-          message: `${dependent.origin} does not depend on ${request.origin}.`,
-          readAt: readAt(),
-        }
-      }
-      if ('local' in request) {
-        const local = await localTarget(request.origin)
-        if (!local) {
-          return {
-            status: 'not-found',
-            message: `The workspace holds no ${request.origin}.`,
-            readAt: readAt(),
-          }
-        }
-        if (local.target.status !== 'ok') return local.target
-        const copy = local.target.value
-        const wanted = {
-          origin: copy.origin,
-          revision: copy.revision,
-          source: documentSource(copy),
-        }
-        const [judged] = (await judge(dependent, sdk, [wanted])).values()
-        return verdictOf(
-          dependent,
-          sdk,
-          { kind: 'local', origin: copy.origin, domainId: copy.domainId, revision: copy.revision },
-          [],
-          judged!,
-        )
-      }
-      const index = await registry.index(request.origin)
-      if (index.status !== 'ok') return index
-      const publication = index.value.publications.find(
-        (entry) => entry.version === request.version,
-      )
-      if (!publication) {
-        return {
-          status: 'not-found',
-          message: `${request.origin} has no Publication ${request.version} this caller may read.`,
-          readAt: index.readAt,
-        }
-      }
-      const carriers = carriersOf(index.value, publication.schemaRevision)
-      const wanted = {
-        origin: request.origin,
-        revision: publication.schemaRevision,
-        source: publicationSource(request.origin, carrierOf(index.value, publication)),
-      }
-      const [judged] = (await judge(dependent, sdk, [wanted])).values()
-      return verdictOf(
-        dependent,
-        sdk,
-        {
-          kind: 'publication',
-          origin: request.origin,
-          version: publication.version,
-          revision: publication.schemaRevision,
-        },
-        carriers.filter((version) => version !== publication.version),
-        judged!,
-      )
-    },
-
     async matrix(handle, options = {}) {
       const prepared = await prepare(handle)
       if (typeof prepared === 'string') {

@@ -223,7 +223,6 @@ export class MockHarness implements AgentHarness {
       sessionId: input.sessionId ?? 'mock-session',
       finalText,
       costUsd: 0,
-      numTurns: 1,
       isError: false,
     }
   }

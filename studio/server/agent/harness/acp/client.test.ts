@@ -584,7 +584,6 @@ describe('ACP harness adapter', () => {
       tokens: 12,
       costUsd: 0.01,
       context: { used: 12, size: 200000 },
-      numTurns: 1,
       isError: false,
     })
     expect(events).toEqual(

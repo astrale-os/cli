@@ -127,7 +127,7 @@ test('a page rebound to this address is refused everywhere, though it calls itse
     expect(read.status).toBe(403)
   }
   // the refused stream registered no listener
-  expect(broadcast({ type: 'project-domains', domains: [] })).toBe(0)
+  expect(broadcast({ type: 'project-domains' })).toBe(0)
 })
 
 test('a request from another site is refused on every method, reads included', async () => {
@@ -262,7 +262,7 @@ test('with a launch token, the API answers neither a bare page nor anyone withou
     session: true,
   })
   // the refused stream registered no listener
-  expect(broadcast({ type: 'project-domains', domains: [] })).toBe(0)
+  expect(broadcast({ type: 'project-domains' })).toBe(0)
 })
 
 test('the app is answered on its bearer, the events stream included', async () => {

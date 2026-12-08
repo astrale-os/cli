@@ -215,8 +215,7 @@ export async function handleProjectRoute(
   if (path === '/api/project/create' && req.method === 'POST') {
     const body = await readJsonRecord(req)
     const result = await createDomain(asString(body.name) ?? '')
-    if (result.ok)
-      notify({ type: 'project-domains', domains: allDomains().map((domain) => domain.id) })
+    if (result.ok) notify({ type: 'project-domains' })
     return json(result)
   }
 
