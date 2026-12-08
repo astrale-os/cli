@@ -9,7 +9,7 @@ import type {
   PolicyPatternExpression,
   PolicyPatternTerm,
   PolicyVariable,
-} from '@astrale-os/kernel-dsl/v1/language'
+} from './engine/language'
 
 import { policyKey } from './engine/lower'
 

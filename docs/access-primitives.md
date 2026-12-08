@@ -27,12 +27,14 @@ from four sources.
    (`extends_with`, `constrained_by`, `excluded_from`) and resolves the rules' fixed references.
    To resolve a reference, it runs a Query with the node source term `{ path }`. The engine
    lowers each stored Policy check to the Kernel's `AuthorityExpr`. Then it folds in those facts
-   with kernel-core's own three-valued `residualProgram`. The result is one of three:
+   with the Kernel's own three-valued `residualProgram`, which the SDK publishes. The result is
+   one of three:
    - decided;
    - a condition left on the call's inputs (`if …`);
    - left as it is, because a fact was not read. Studio never takes an unread fact for false.
 
-   The engine is `engine/lower.ts` and `engine/residual.ts`.
+   The engine is `engine/lower.ts` and `engine/residual.ts`. Both take the Kernel's languages
+   from one file, `engine/language.ts`, which imports only the SDK (proposal 6).
 4. **The installed Schema.** Studio reads which rule sits on which slot, Method or function, and
    which Policies it checks.
 
@@ -146,14 +148,15 @@ a thin copy of the Kernel's install-time lowering, with two deliberate differenc
 - a relationship is matched by its own Class, where the Kernel lists its concrete descendants;
 - the `instance-of` guard on declared inputs is dropped.
 
-The residual is kernel-core's own (`residualProgram`). It runs over facts Studio reads as root.
+The residual is the Kernel's own (`residualProgram`, from the SDK's `authority`). It runs over
+facts Studio reads as root.
 Any drift between Studio's copy and the Kernel's lowering would make Studio explain a rule the
 Kernel does not enforce.
 
 **Proposal.**
 
-- Export the Kernel's lowering from kernel-core, as a pure function:
-  `lowerSlot(definitions, use) → AuthorityProgram`.
+- Export the Kernel's lowering through the SDK, beside the residual in `authority`, as a pure
+  function: `lowerSlot(definitions, use) → AuthorityProgram`.
 - Or publish the installed programs through the SDK:
   `schema.authority(origin) → Record<SiteKey, AuthorityProgram>`. Each program would be read as
   the root, or under the gate of proposal 1.
@@ -162,8 +165,50 @@ Kernel does not enforce.
   itself.
 
 **Studio seam.** `engine/lower.ts` and `engine/residual.ts` are the only files that know the
-Kernel's language. Swapping in the published lowering replaces `lower.ts`. A server-side residual
+Kernel's language, and they take it from `engine/language.ts`. Swapping in the published lowering
+replaces `lower.ts`. A server-side residual
 replaces both, and also the root-read facts the adapter gathers.
+
+## 6. Name the Kernel's languages in the SDK facades
+
+**Gap.** Studio depends on no Kernel package. It reads Kernel semantics only through the SDK and
+Shell facades, and `scripts/verify-public-dependency-boundary.mjs` fails the build otherwise. Access
+takes all it needs from two SDK entries, in one file, `engine/language.ts`:
+
+- `@astrale-os/sdk/auth`, as `authority`: the authority language (`AuthorityExpr`, `Term`,
+  `LocalDeclaration`, `AuthorityProgram`, `PredicateRef`), and its semantics (`residualProgram`,
+  `createAuthorityEvaluator`, `closeComposition`, `fixedPaths`, `mapTerms`, `requiredInputs`,
+  `termPath`, with `AuthoritySnapshot`, `AuthorityVocabulary` and `CompositionClosure`);
+- `@astrale-os/sdk/schema`: the Policy language (`PolicyDefinition`, `PolicyCheckExpression`,
+  `PolicyCheckObject`, `PolicyRef`, `ClassRef`).
+
+Three things are not named by the SDK:
+
+- **The Policy pattern types** `PolicyPatternExpression`, `PolicyPatternTerm` and
+  `PolicyVariable`. Studio reads them off `PolicyDefinition['expression']`. A unit test in
+  `engine/engine.test.ts` stops compiling if that shape moves.
+- **`authority` itself.** It reaches Studio only because `@astrale-os/sdk/auth` re-exports all of
+  the Kernel's `auth` (`export *`). It is not a named, documented part of the SDK's surface, so a
+  narrower re-export would remove it without notice.
+- **The authority vocabulary**: the Classes an identity's composition and capabilities follow
+  (`Identity`, `extends_with`, `constrained_by`, `excluded_from`, `scope_*`, `instance_of`).
+  `engine/residual.ts` writes it by hand. The SDK publishes only the legacy
+  `AuthorityRelations`.
+
+**Proposal.**
+
+- Re-export the three pattern types by name from `@astrale-os/sdk/schema`, next to
+  `PolicyCheckObject`, which it already names.
+- Document `authority` as a member of `@astrale-os/sdk/auth`, or give it its own entry
+  (`@astrale-os/sdk/auth/authority`). The evaluator and the residual are its stable surface.
+- Export the Kernel's `AuthorityVocabulary` value, so no client writes those Classes by hand.
+
+**Studio seam.** `engine/language.ts`: swap the three derived types for the SDK's names. In
+`engine/residual.ts`, swap `VOCABULARY` for the SDK's.
+
+**Until it exists.** Nothing degrades today: every name Access uses is reachable through the SDK.
+If one leaves the SDK, the rule is to show the answers that need it as `can’t tell yet`, with the
+missing facade as the reason. Studio does not copy the Kernel's code or reach into its packages.
 
 ## Already done without a new primitive: resolving fixed references
 

@@ -9,8 +9,7 @@
  * so `all` and `any` of conditions read as one.
  */
 
-import type { AuthorityExpr } from '@astrale-os/kernel-core/auth/authority'
-
+import type { AuthorityExpr } from './engine/language'
 import type { Check, Plan, Site } from './model'
 
 import { inputsOf } from './engine/residual'

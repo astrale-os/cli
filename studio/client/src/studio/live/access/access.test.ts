@@ -1,9 +1,7 @@
-import type { AuthorityExpr } from '@astrale-os/kernel-core/auth/authority'
-import type { PolicyDefinition } from '@astrale-os/kernel-dsl/v1/language'
-
 import { describe, expect, test } from 'bun:test'
 
 import type { Reach } from './adapter'
+import type { AuthorityExpr, PolicyDefinition } from './engine/language'
 import type { AccessModel, Check, Gate, Site, Thing } from './model'
 import type { Leaf } from './verdicts'
 

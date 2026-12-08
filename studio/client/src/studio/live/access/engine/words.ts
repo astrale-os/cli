@@ -4,7 +4,7 @@
  * (`the Ticket`); a call's input is its name (`the invoice`); a fixed reference, its name.
  */
 
-import type { AuthorityExpr, Term } from '@astrale-os/kernel-core/auth/authority'
+import type { AuthorityExpr, Term } from './language'
 
 import { joined } from '../../../project/words'
 
