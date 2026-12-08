@@ -36,7 +36,7 @@ astrale.config.ts                 tests: tests({ datasets: [dataset('./tests/dat
 - Build and deploy never import a Dataset or install its facts.
 - Admission checks Properties, concrete Classes, endpoint compatibility and duplicate ids. It does
   not prove business dates, lifecycle eligibility or live cardinality.
-- Verify extraction with the project's SDK; inspect Studio's Tests tab after changing a demo.
+- Verify extraction with the project's SDK; inspect Studio's Data level after changing a demo.
 
 ## Content
 

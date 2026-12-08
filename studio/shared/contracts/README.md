@@ -9,6 +9,16 @@ Client and server import each definition from its one semantic owner:
 - `runtime.ts` owns Studio runtime configuration, SSE events, and CLI staleness.
 - `versions.ts` owns the Project level: Publications, change reports, dependency
   compatibility, the registry's Domains, and Publish. It depends on `schema.ts` only.
+- `release.ts` owns what a Domain's release serves and needs, as read for a Publication or
+  a Domain installed on an instance. It depends on nothing.
+- `source.ts` owns where a Domain is read from: Build (the Project's code) or Live (one
+  instance, as one reader), and how a read names it in its query.
+- `live.ts` owns Live reads of an instance's graph and whom they read as (`LiveReader`).
+- `folder.ts` owns the Project's folder: the one the Studio reads, and the ones it read
+  lately. It depends on nothing.
+- `repositories.ts` owns the Project's git repositories: how each stands against its
+  remote's default branch, what needs the person, and the agent's resolution. It depends on
+  nothing.
 - `scenarios.ts` owns a dataset's Scenarios, as written below `.domain-studio/` and as
   their route writes them. It depends on nothing.
 - `dependencies.ts` owns a Domain's dependency state and the install runs that bring it in
