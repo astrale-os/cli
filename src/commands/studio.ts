@@ -24,6 +24,8 @@ import { openUrl, run, spawnHandle } from '../lib/proc'
 import { selfInvocation } from '../lib/self-invocation'
 import { fatal, log } from '../lib/terminal/log'
 import { output, RAW_OUTPUT_OPTIONS } from '../lib/terminal/output'
+import { startInBackground } from './studio-background'
+import { stopCommand, statusCommand } from './studio-control'
 import { type DomainDependencies, prepareDependencies } from './studio-dependencies'
 import {
   checkServer,
@@ -50,13 +52,16 @@ import {
   type StudioLaunchOpts,
   type StudioLaunchPlan,
 } from './studio-launch'
+import { INDEXING_STALLED, recordStudio, type StudioRecordHandle } from './studio-running'
 
-type StudioOpts = StudioLaunchOpts & {
+export type StudioOpts = StudioLaunchOpts & {
   port?: string
   open?: boolean // `--open` → true. Default (undefined) prints the URL without launching a browser.
   dev?: boolean
   harness?: string
   install?: boolean
+  /** the Studio a `--background` command started: it runs on, detached, its output in a file */
+  detached?: boolean
 }
 
 // Uncommon, safe bands in the IANA Registered range (well below the OS
@@ -383,6 +388,7 @@ async function launchStudio(
   opts: StudioOpts,
   events: LaunchEvents | undefined,
   stop: StopLatch,
+  record: StudioRecordHandle,
 ): Promise<void> {
   const { machine, target } = plan
   /** A progress line: stderr under machine output, else the terminal's dim line. */
@@ -440,6 +446,7 @@ async function launchStudio(
   if (!plan.embedded && opts.port === undefined && askedPort !== STUDIO_PORT_BASE) {
     note(`  port ${STUDIO_PORT_BASE} busy (another studio?) — using ${askedPort}`)
   }
+  if (askedPort !== 0) record.port(askedPort)
 
   // Supervise the child processes. Each runs in its OWN process group
   // (detached) so one group signal tears down the whole tree — Vite, the
@@ -652,6 +659,8 @@ async function launchStudio(
   let failedDomains = 0
   let bootstrap: string | undefined
   let readied = false
+  /** the index went quiet past the budget, and the Studio stayed up: ready once it ends */
+  let stalled = false
   /**
    * pages that showed their first screen, and Projects opened, before `ready` was written: said
    * right after it, in the order heard, so the last `workspace` is the Project open
@@ -671,6 +680,7 @@ async function launchStudio(
     (report) => {
       const wrong = order(report)
       if (wrong !== undefined) return breakChannel(wrong)
+      record.heard(report)
       if ('group' in report) {
         if ('held' in report.group) groups.add(report.group.held)
         else groups.delete(report.group.released)
@@ -689,6 +699,10 @@ async function launchStudio(
       else if ('indexed' in report) {
         failedDomains = report.indexed.failed
         bootstrap = report.indexed.bootstrap
+        if (stalled) {
+          stalled = false
+          record.ready()
+        }
       } else if ('committed' in report || 'rendered' in report || 'workspace' in report) {
         const said =
           'workspace' in report
@@ -764,6 +778,11 @@ async function launchStudio(
       return endBeforeReady(error instanceof AstraleError ? error : undefined)
     }
     if (broken || stop.status !== undefined) return endBeforeReady(undefined)
+  }
+  if (ready === 'ready') record.ready()
+  else {
+    stalled = true
+    record.failed(INDEXING_STALLED)
   }
   if (events) {
     try {
@@ -862,12 +881,19 @@ export default {
       description: 'Install Domain dependencies that are missing or out of date, without asking',
     },
     {
+      flags: '--background',
+      description:
+        'Start the Studio detached, wait until it is ready, print its URL and exit; reuse the one already running for the Project',
+    },
+    {
       flags: '--embedded',
       description:
         "Run under an app that shows the Studio: the app writes a launch token as the first line on stdin, stdout carries the launch's events alone, and the Studio ends with the app",
     },
+    { flags: '--detached', description: 'Run as the Studio --background started', hidden: true },
     ...RAW_OUTPUT_OPTIONS,
   ],
+  commands: [statusCommand, stopCommand],
   afterHelpText: `
 Behavior:
   Launches the Domain Studio — a local web GUI to author and inspect a domain —
@@ -909,6 +935,15 @@ Behavior:
   { url, port, mode, workspace, dependencies } descriptor once the Studio is
   ready; progress text goes to stderr.
 
+  Background: --background starts the Studio detached, waits until it is
+  ready, prints its URL on one line and exits 0 (--json: { url, project, pid,
+  started }). A Project has one: when a Studio already runs for it, from a
+  terminal or another --background, the command prints that one's URL
+  (started: false). Beside the desktop app's Studio, which opens in the app
+  alone, it starts a browser one. \`astrale studio status\` lists the Studios
+  running, one line each; \`astrale studio stop\` stops one. A folder named
+  status or stop opens as ./status.
+
   Embedded: --embedded is for an app that starts the Studio and shows it (a
   desktop shell). The app writes a launch token of 32-512 printable characters
   and a newline as the first line on the command's stdin, and holds the pipe
@@ -942,9 +977,14 @@ Examples:
   $ astrale studio --harness codex
   $ astrale studio --port 4400
   $ astrale studio --dev           # live-edit the studio itself (from source)
+  $ astrale studio --background    # start it detached; print its URL once ready
+  $ astrale studio status          # the Studios running, one line each
+  $ astrale studio stop            # stop the Studio of the Project here
   $ { printf '%s\\n' "$TOKEN"; cat; } | astrale studio --embedded   # as an app starts it
 `,
   action: async (pathArg: string | undefined, opts: StudioOpts) => {
+    if (opts.background === true && opts.embedded !== true)
+      return startInBackground(pathArg, opts, { cwd: process.cwd() })
     // Under --embedded stdout is this launch's events from the first line, its failures included:
     // `hello` before anything is tried, an `error` for whatever fails.
     const generation = launchGenerationOf(process.env)
@@ -964,7 +1004,12 @@ Examples:
         readToken: () => readLaunchToken(process.stdin, { signal: stop.signal }),
         holdsProject,
       })
-      await launchStudio(plan, opts, events, stop)
+      const record = recordStudio({
+        owner: plan.embedded ? 'desktop' : opts.detached === true ? 'agent' : 'terminal',
+        launch: plan.launch,
+        project: plan.target,
+      })
+      await launchStudio(plan, opts, events, stop, record)
       // an app's launch ends here, whatever a stop left pending (an asset copy, a read)
       if (stop.status !== undefined) process.exit(stop.status)
       if (embedded) process.exit(Number(process.exitCode ?? 0))

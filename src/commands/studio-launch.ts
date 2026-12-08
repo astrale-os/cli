@@ -44,6 +44,7 @@ import { isMachine, type RawOutputOpts } from '../lib/terminal/output'
 
 export interface StudioLaunchOpts extends RawOutputOpts {
   embedded?: boolean
+  background?: boolean
   open?: boolean
   dev?: boolean
   install?: boolean
@@ -180,11 +181,13 @@ export async function planStudioLaunch(
   if (embedded) {
     const clash = opts.open
       ? ['--open', 'the app that starts the Studio shows it']
-      : opts.dev
-        ? ['--dev', 'an app shows the built Studio']
-        : opts.install
-          ? ['--install', 'the Studio installs dependencies when asked']
-          : undefined
+      : opts.background
+        ? ['--background', 'the Studio ends with the app that starts it']
+        : opts.dev
+          ? ['--dev', 'an app shows the built Studio']
+          : opts.install
+            ? ['--install', 'the Studio installs dependencies when asked']
+            : undefined
     if (clash)
       throw new AstraleError(
         'INVALID_FLAG',

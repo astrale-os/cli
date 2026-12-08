@@ -42,6 +42,9 @@ astrale studio --harness codex # lock this process to one agent harness
 astrale studio --install       # install Domain dependencies that are missing or out of date first
 astrale studio --port 4400     # an exact port: used as given, or an error if busy
 astrale studio --json          # a descriptor on stdout once ready, progress on stderr
+astrale studio --background    # start it detached, print its URL once ready, and exit
+astrale studio status          # the Studios running on this machine, one line each
+astrale studio stop            # stop the Studio of the Project here (--all: every one)
 astrale studio --embedded      # started by an app: see Embedding
 ```
 
@@ -61,6 +64,41 @@ and SDK import aliases are followed; dynamically constructed values are not. A D
 through the SDK it installs, and only once its dependencies are installed as its lockfile pins
 (see [Dependencies](#dependencies)); until then, the Studio says what they need in place of
 its canvas.
+
+### In the background
+
+`--background` starts the Studio detached and returns once it is ready: it prints the URL on one
+line, or with `--json` `{ url, project, pid, started }`, and exits 0. A Project has one such
+Studio. When one already runs for it, whether a terminal or another `--background` started it,
+the command waits until that one is ready and prints its URL (`started: false`). Two commands at
+once start one Studio. The desktop app's Studio opens in the app alone, so beside it `--background`
+starts a browser Studio and says so on stderr. A launch that fails exits with its own status
+(below), its error on stderr. `--port`, `--dev`, `--harness` and `--install` apply when the
+command starts a Studio. The Studio writes its output to
+`$ASTRALE_HOME/studio/running/<launch>.log`.
+
+`astrale studio status` lists the Studios running on the machine, one line each and nothing else:
+
+```text
+<project>  <url | desktop app>  <state>  <mode>
+```
+
+`<project>` is the open Project's folder name, `-` while none is open. `<state>` is `starting`,
+`indexing`, `ready` or `error: <reason>`. `<mode>` is what the page shows: `build`, `live`, or
+`unknown` until a page says. `--json` prints `{ "studios": [ … ] }`, each Studio with `project`
+(the full path), `url` (null for the desktop app's), `owner` (`terminal`, `agent` for
+`--background`, or `desktop`), `state`, `error` (in the error state only), `mode`, `pid` and
+`startedAt`.
+
+`astrale studio stop [path]` stops the Studios of a Project that a terminal or `--background`
+started. The desktop app's Studio ends with the app, and is never stopped. A Studio with an agent
+turn or a Publish under way is left running, and the command fails (`STUDIO_BUSY`), unless
+`--force`. `--all` stops every Studio a terminal or `--background` started.
+
+Each `astrale studio` records its Studio in `$ASTRALE_HOME/studio/running/<pid>.json`. Only that
+process writes the record, always whole, and it removes the record when it exits. A record whose
+process is gone, or whose pid now names a process started after the record, is dropped by the next
+read. A folder named `status` or `stop` is opened as `astrale studio ./status`.
 
 ### Exit status
 
@@ -948,6 +986,7 @@ The Studio home is `$ASTRALE_HOME/studio/` (`~/.astrale/studio/` by default):
 | `workspaces/<name>-<hash>/` | One Project's UI state (`ui.json`), the Project map's arrangement (`layout.json`), its active chat and whether it is kept up to date (`repositories.json`). |
 | `kernel/` | The Kernel canvas's arrangement. |
 | `publications/<origin>/` | A Publication's canvas arrangement. |
+| `running/` | One record per running `astrale studio` (`<pid>.json`), and each background Studio's output (`<launch>.log`). See [In the background](#in-the-background). |
 
 Pinned agent builds live under `$ASTRALE_HOME/cache/agents`. `ASTRALE_HOME` moves all of it.
 

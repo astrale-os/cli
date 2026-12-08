@@ -52,6 +52,20 @@ export function registerCommand(parent: Command, def: CommandDefinition, isDefau
   cmd.action(def.action as CommanderAction)
 
   if (def.afterHelpText) cmd.addHelpText('after', def.afterHelpText)
+
+  if (def.commands !== undefined && def.commands.length > 0) {
+    for (const sub of def.commands) registerCommand(cmd, sub)
+    // Commander reads the command's options before its subcommand's, wherever they were written:
+    // an option both take (`studio status --json`) is the subcommand's, as written.
+    cmd.hook('preAction', (command, action) => {
+      if (action === command) return
+      for (const option of action.options) {
+        const key = option.attributeName()
+        if (action.getOptionValue(key) === undefined && command.getOptionValue(key) !== undefined)
+          action.setOptionValue(key, command.getOptionValue(key))
+      }
+    })
+  }
 }
 
 /**

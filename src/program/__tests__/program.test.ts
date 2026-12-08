@@ -62,6 +62,33 @@ test('root --version prints the CLI version while subcommands keep their own --v
   expect(seen).toEqual(['./app', '0.3.0-beta.1', '1.0.0-beta.13'])
 })
 
+test("a command's subcommand runs when named, reading an option both take wherever it is written", async () => {
+  const program = await buildProgram()
+  const seen: unknown[] = []
+  find(program, 'studio').action((path, options) => void seen.push(['studio', path, options]))
+  find(program, 'studio status').action((options) => void seen.push(['status', options]))
+  find(program, 'studio stop').action((path, options) => void seen.push(['stop', path, options]))
+  for (const argv of [
+    ['studio', 'status', '--json'],
+    ['studio', '--json', 'status'],
+    ['studio', 'status'],
+    ['studio', 'stop', './billing', '--force'],
+    ['studio', 'stop', '--all', '--json'],
+    ['studio', './billing', '--port', '4400', '--background'],
+    ['studio', '--json'],
+  ])
+    await program.parseAsync(['node', 'astrale', ...argv])
+  expect(seen).toEqual([
+    ['status', { json: true }],
+    ['status', { json: true }],
+    ['status', {}],
+    ['stop', './billing', { force: true }],
+    ['stop', undefined, { all: true, json: true }],
+    ['studio', './billing', { port: '4400', background: true }],
+    ['studio', undefined, { json: true }],
+  ])
+})
+
 /** @evidence TEST-CLI-PROGRAM-BUILDS-ISOLATED-ROOTS */
 test('builds a fresh Commander root for each consumer', async () => {
   const first = await buildProgram()
