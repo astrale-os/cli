@@ -1,29 +1,26 @@
 import type { DomainAnatomy, ViewPage, ViewReachRead } from '@shared/contracts/schema'
 
-import { placeOf } from './arrange'
 import {
   expect,
   FIXTURE_ID,
-  indexRow,
+  indexRail,
   inspector,
   lensButton,
   openSchema,
-  sceneBox,
-  sceneCanvas,
   test,
   type Page,
 } from './test'
 
 /**
- * Views reads a View page by page. The View is a card, the door; each page its router declares
- * is a card after it, in columns by how many clicks it is from the page the View opens on, with
- * what it reads and what it can do. A link the code writes is an arrow that says its words. A
- * page's panel says where it leads, what leads to it, and what its code reaches — each a way to
- * the function, the Query or the Class it names.
+ * Views draws a View as its screens: one card for each page its router declares, the one it opens
+ * on first, then by clicks from it, each saying how much it shows, runs and changes and which other
+ * Domains it reaches. A screen opened says where it leads, what leads to it, and everything it uses
+ * — grouped by Domain, each a way to the lens that answers it. What Studio cannot tell is said
+ * last, with its code.
  *
  * The fixture's View has no code, so the server's reading of one is stood in for here: a support
- * desk of five pages under one layout, over the fixture's own functions, Queries and Classes. How
- * pages are read from a frontend's sources is the server's tests'.
+ * desk of five pages under one layout, over the fixture's own functions, Queries and Classes, and
+ * one call into the Kernel. How pages are read from a frontend's sources is the server's tests'.
  */
 
 const page_ = (path: string, more: Partial<ViewPage> = {}): ViewPage => ({
@@ -46,6 +43,9 @@ const to = (path: string, label?: string) => ({
   sites: at(20),
 })
 
+/** A Method of the Kernel, which the fixture's Schema holds: a call into another Domain. */
+const WHOAMI = 'kernel.astrale.ai:class.Identity.whoami'
+
 const DESK: ViewReachRead = {
   status: 'read',
   scope: 'view',
@@ -56,6 +56,7 @@ const DESK: ViewReachRead = {
     { key: 'Invoice.remind', sites: at(61) },
     { key: 'Invoice.settle', sites: at(60) },
     { key: 'escalateTicket', sites: at(44) },
+    { key: WHOAMI, sites: at(45) },
   ],
   definitions: [{ kind: 'query', id: 'crm.ticket.page', sites: at(43) }],
   reads: [
@@ -96,7 +97,10 @@ const DESK: ViewReachRead = {
         line: 41,
         reads: [{ class: 'Ticket', definitions: ['crm.ticket.page'], sites: [] }],
         definitions: [{ kind: 'query', id: 'crm.ticket.page', sites: at(43) }],
-        calls: [{ key: 'escalateTicket', sites: at(44) }],
+        calls: [
+          { key: 'escalateTicket', sites: at(44) },
+          { key: WHOAMI, sites: at(45) },
+        ],
         links: [to('/tickets', 'Back to the tickets')],
         unresolved: [
           {
@@ -134,133 +138,122 @@ async function serveDesk(page: Page) {
 }
 
 const P = (id: string) => `page.overview:${id}`
-const pagePanel = (page: Page, id: string) => page.locator(`[data-inspector-page="${P(id)}"]`)
+const views = (page: Page) => page.locator('[data-views-page="overview"]')
+const card = (page: Page, id: string) => page.locator(`[data-screen-card="${id}"]`)
+const screen = (page: Page, id: string) => page.locator(`[data-screen="${id}"]`)
 
 async function openViews(page: Page) {
   await serveDesk(page)
   await openSchema(page)
   await page.keyboard.press('4')
   await expect(lensButton(page, 'views')).toHaveAttribute('aria-pressed', 'true')
-  await expect(sceneBox(page, 'view.overview')).toBeVisible({ timeout: 60_000 })
+  await expect(views(page).locator('[data-screens="router"]')).toBeVisible({ timeout: 60_000 })
 }
 
-test('a View’s pages are cards in columns, by clicks from the page it opens on', async ({
-  page,
-}) => {
+test('a View is its screens, from the one it opens on, then by clicks', async ({ page }) => {
   await openViews(page)
 
-  // the door, the layout beside it, then every page
-  await expect(sceneBox(page, 'view.overview')).toContainText('overview')
-  await expect(sceneBox(page, P('layout:'))).toContainText('Desk frame')
-  await expect(sceneBox(page, P('layout:'))).toContainText('on every page')
-  for (const [id, name] of [
-    ['/', 'Home'],
-    ['/tickets', 'Tickets'],
-    ['/tickets/$ticketId', 'Ticket'],
-    ['/invoices', 'Invoices'],
-    ['/about', 'About'],
-  ] as const) {
-    await expect(sceneBox(page, P(id))).toContainText(name)
-    await expect(indexRow(page, P(id))).toBeVisible()
-  }
-  await expect(sceneCanvas(page).locator('.scene-band')).toHaveText([
-    'View',
-    'Opens on',
-    'One click away',
-    'Two clicks away',
-    'No link read leads here',
-  ])
-  // a column further right is a click further away; pages one click away stand in one column.
-  // Read where the layout places each card, from the View's: on screen, cards ease into place.
-  const column = async (id: string) => (await placeOf(page, id, 'view.overview')).x
-  const [home, tickets, invoices, ticket, about] = await Promise.all(
-    [P('/'), P('/tickets'), P('/invoices'), P('/tickets/$ticketId'), P('/about')].map(column),
-  )
-  expect(home).toBeGreaterThan(0)
-  expect(home).toBeLessThan(tickets!)
-  expect(tickets).toBe(invoices)
-  expect(tickets).toBeLessThan(ticket!)
-  expect(ticket).toBeLessThan(about!)
+  // a page, not a canvas: no Index, no Inspector beside it
+  await expect(indexRail(page)).toHaveCount(0)
+  await expect(inspector(page)).toHaveCount(0)
+  await expect(views(page).locator('[data-view-header="overview"]')).toContainText('CRM overview.')
 
-  // a card says what its page reads and what it can do, before the reader zooms in
-  const invoicesCard = sceneBox(page, P('/invoices'))
-  await expect(invoicesCard.locator('.scene-box-row')).toHaveText([
-    /reads\s*Invoice/,
-    /Invoice\s*remind · settle/,
-  ])
-  // a link the reading could not follow is said where it is written
-  await expect(sceneBox(page, P('/tickets/$ticketId'))).toContainText('1 link not shown')
+  // the layout is no screen: what it reaches is each screen's it frames
+  const cards = views(page).locator('[data-screen-card]')
+  await expect(cards).toHaveText([/^Home/, /^Invoices/, /^Tickets/, /^Ticket\b/, /^About/])
+  await expect(card(page, '/').getByLabel('Opens here')).toBeVisible()
+  await expect(views(page).locator('[data-screens] h2')).toHaveText('5 screens')
+
+  // a card counts what it shows and what it calls, and names the other Domains it reaches
+  const invoices = card(page, '/invoices')
+  await expect(invoices.locator('[data-screen-count="read"]')).toHaveText('1')
+  await expect(invoices.locator('[data-screen-count="call"]')).toHaveText('2')
+  await expect(invoices.locator('[data-domain-chip]')).toHaveCount(0)
+  const ticket = card(page, '/tickets/$ticketId')
+  await expect(ticket.locator('[data-screen-count="query"]')).toHaveText('1')
+  await expect(ticket.locator('[data-domain-chip="Kernel"]')).toBeVisible()
+  // its parameter is a word of its path, without the code's sigil
+  await expect(ticket).toContainText('/tickets/ticketId')
+
+  // a link the reading could not follow is said with the screen that writes it, and its code
+  const untold = views(page).locator('[data-untold]')
+  await expect(untold).toContainText('Ticket: links to a page the code computes')
+  await expect(untold.locator('[data-code-open="frontend/src/app.tsx:52"]')).toBeVisible()
 })
 
-test('a page’s panel says where it leads, what leads to it and what it reaches', async ({
+test('a screen opened says where it leads, what leads to it, and what it uses by Domain', async ({
   page,
 }) => {
   await openViews(page)
-  await indexRow(page, P('/tickets/$ticketId')).click()
-  await expect(sceneBox(page, P('/tickets/$ticketId'))).toHaveAttribute('data-selected', 'true')
+  await card(page, '/tickets/$ticketId').click()
+  // the screen opened is the address
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get('select'))
+    .toBe(P('/tickets/$ticketId'))
 
-  const panel = pagePanel(page, '/tickets/$ticketId')
-  await expect(panel.getByRole('heading', { name: 'Ticket', exact: true })).toBeVisible()
-  const facts = panel.locator('[data-inspector-page-facts]')
-  await expect(facts).toContainText('/tickets/$ticketId')
-  await expect(facts).toContainText('takes ticketId')
+  const opened = screen(page, '/tickets/$ticketId')
+  await expect(opened.getByRole('heading', { name: 'Ticket', exact: true })).toBeVisible()
   // its code opens on its route, and no path shows before
-  await expect(facts.locator('[data-code-open="frontend/src/app.tsx:41"]')).toBeVisible()
-  await expect(facts).not.toContainText('frontend/src')
+  await expect(opened.locator('[data-code-open="frontend/src/app.tsx:41"]').first()).toBeVisible()
+  await expect(opened).not.toContainText('frontend/src')
 
-  // where it leads, with the words on the link
-  const leads = panel.locator('[data-inspector-page-links] [data-page-link]')
-  await expect(leads).toHaveCount(1)
-  await expect(leads).toContainText('Tickets')
-  await expect(leads).toContainText('by “Back to the tickets”')
-  // what leads to it: the list, not the layout, which links elsewhere
-  await expect(panel.locator('[data-inspector-page-from]')).toContainText('Tickets')
-  await expect(panel.locator('[data-inspector-page-from]')).not.toContainText('Desk frame')
-  // what its code reaches, and what the reading could not follow
-  await expect(panel.locator('[data-inspector-view-calls]')).toContainText('escalateTicket')
-  await expect(panel.locator('[data-inspector-view-uses]')).toContainText('ticket · page')
-  await expect(panel.locator('[data-inspector-view-uses]')).not.toContainText('crm.ticket.page')
-  await expect(panel).toContainText('links to a page the code computes')
+  // where it leads, the link's words on hover; what leads to it: the list, not the layout
+  const links = opened.locator('[data-screen-links]')
+  await expect(links.locator('[data-goes-to="/tickets"]')).toHaveAttribute(
+    'title',
+    'by “Back to the tickets”',
+  )
+  await expect(links.locator('[data-goes-to="/invoices"]')).toHaveText('Invoices')
+  await expect(links.locator('[data-from]')).toHaveText(['Tickets'])
 
-  // the page it leads to opens from its name
-  await leads.locator(`[data-inspector-link="${P('/tickets')}"]`).click()
-  await expect(sceneBox(page, P('/tickets'))).toHaveAttribute('data-selected', 'true')
-  await expect(pagePanel(page, '/tickets')).toBeVisible()
-  await expect(pagePanel(page, '/tickets').locator('[data-inspector-page-links]')).toContainText(
+  // what it uses: this Domain's first, then the Kernel's, apart
+  const groups = opened.locator('[data-on-screen] [data-use-group]')
+  await expect(groups).toHaveCount(2)
+  const own = opened.locator('[data-use-group="own"]')
+  await expect(own).toContainText('Ticket')
+  await expect(own).toContainText('ticket · page')
+  await expect(own).not.toContainText('crm.ticket.page')
+  await expect(own).toContainText('Escalate ticket')
+  const kernel = opened.locator('[data-use-group="kernel.astrale.ai"]')
+  await expect(kernel.locator('[data-domain-chip="Kernel"]')).toBeVisible()
+  await expect(kernel.locator(`[data-use="call:${WHOAMI}"]`)).toContainText('Identity · whoami')
+
+  // a screen opens from where another leads, and the View's screens are one click back
+  await links.locator('[data-goes-to="/tickets"]').click()
+  await expect(screen(page, '/tickets')).toBeVisible()
+  await expect(screen(page, '/tickets').locator('[data-goes-to="/tickets/$ticketId"]')).toHaveText(
     'Ticket',
   )
+  await views(page).locator('[data-action="all-screens"]').click()
+  await expect(views(page).locator('[data-screens="router"]')).toBeVisible()
+  await expect(page).toHaveURL(/[?&]select=view\.overview\b/)
 })
 
-test('a function says which pages call it; the View lists its pages; a layout what it frames', async ({
+test('a use opens on the lens that answers it, and that answer leads back to its screen', async ({
   page,
 }) => {
   await openViews(page)
-  await indexRow(page, P('/invoices')).click()
-  const panel = pagePanel(page, '/invoices')
-  await panel
-    .locator('[data-inspector-view-calls] [data-inspector-link="function.Invoice.settle"]')
-    .click()
+  await card(page, '/invoices').click()
+  await screen(page, '/invoices').locator('[data-use-open="function.Invoice.settle"]').click()
 
-  // the function, read through this lens: the View that calls it, and on which page
+  // the function, on Behavior
+  await expect(lensButton(page, 'behavior')).toHaveAttribute('aria-pressed', 'true')
+  await expect(inspector(page)).toHaveAttribute('data-inspector-lens', 'behavior')
+  await expect(page).toHaveURL(/[?&]select=function\.Invoice\.settle\b/)
+
+  // read through Views, it says the View that calls it and on which screen, a way back to it
+  await page.keyboard.press('4')
   const reaching = inspector(page).locator('[data-inspector-views-reaching]')
   await expect(reaching).toContainText('overview')
   await expect(reaching).toContainText('calls it')
   const on = reaching.locator('[data-inspector-pages-reaching]')
   await expect(on).toHaveText(/on\s*Invoices/)
   await on.locator(`[data-inspector-link="${P('/invoices')}"]`).click()
-  await expect(sceneBox(page, P('/invoices'))).toHaveAttribute('data-selected', 'true')
+  await expect(screen(page, '/invoices')).toBeVisible()
+  await expect(inspector(page)).toHaveCount(0)
 
-  // the View's own page lists its pages, read from its router, without saying how
-  await indexRow(page, 'view.overview').click()
-  const view = page.locator('[data-inspector-view="overview"]')
-  const pages = view.locator('[data-inspector-view-pages]')
-  await expect(pages).toHaveAttribute('data-inspector-view-pages', 'tanstack-file')
-  for (const name of ['Desk frame', 'Home', 'About', 'Invoices', 'Tickets', 'Ticket'])
-    await expect(pages).toContainText(name)
-
-  // a layout says what it frames, and that what it reaches is reached on each page
-  await pages.locator(`[data-inspector-link="${P('layout:')}"]`).click()
-  const layout = pagePanel(page, 'layout:')
-  await expect(layout.locator('[data-inspector-page-facts]')).toContainText('Every page')
-  await expect(layout.locator('[data-inspector-page-links]')).toContainText('by “Tickets”')
+  // a Class opens on Structure
+  await screen(page, '/invoices').locator('[data-use-open="class.Invoice"]').click()
+  await expect(lensButton(page, 'structure')).toHaveAttribute('aria-pressed', 'true')
+  await expect(inspector(page)).toHaveAttribute('data-inspector-lens', 'structure')
 })

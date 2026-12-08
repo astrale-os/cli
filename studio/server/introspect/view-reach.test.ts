@@ -244,7 +244,69 @@ test('a computed or undeclared call target is a gap, never a guessed call', () =
       line: 21,
       reason:
         'names `Invoice.refund`, which the Domain’s Schema does not declare: `Invoice.methods.refund`',
+      undeclared: 'Invoice.refund',
     },
+  ])
+})
+
+test('a Method of a Class the Schema imports is keyed by its Domain, as handlers key it', () => {
+  const imported = (origin: string, name: string, more: Partial<IrClass> = {}): IrClass => ({
+    ...invoiceClass(name, more),
+    origin,
+    ref: { origin, kind: 'class', name },
+  })
+  const ir: SchemaIR = {
+    ...billing,
+    importedClassesByKey: {
+      'pay.example:class.Account': imported('pay.example', 'Account', {
+        methods: { open: method('open', true) },
+      }),
+      'pay.example:class.Payment': imported('pay.example', 'Payment', {
+        extendsRefs: [{ origin: 'pay.example', kind: 'class', name: 'Account' }],
+        methods: { refund: method('refund') },
+      }),
+      'ledger.example:class.Entry': imported('ledger.example', 'Entry', {
+        methods: { post: method('post') },
+      }),
+      'audit.example:class.Entry': imported('audit.example', 'Entry', {
+        methods: { post: method('post') },
+      }),
+    },
+  }
+  const root = project({
+    'schema/index.ts': schema('pay: view({})'),
+    'domain.ts': `import { defineFrontend, vite } from '@astrale-os/sdk/domain'
+export const frontend = defineFrontend({ schema, source: vite(), routes: { pay: { path: '/pay', document: 'pay.html' } } })
+`,
+    'pay.html': `<!doctype html><script type="module" src="/src/pay.tsx"></script>\n`,
+    'src/pay.tsx': `import { useAction, useDomain } from '@astrale-os/shell-react'
+import { createRoot } from 'react-dom/client'
+import { schema as payments } from '@example/payments'
+
+function Pay() {
+  const { Payment, Entry } = useDomain(payments).domain.classes
+  const refund = useAction(Payment.methods.refund)
+  const open = useAction(Payment.static.methods.open)
+  const post = useAction(Entry.methods.post)
+  const settle = useAction(Payment.methods.settle)
+  return null
+}
+
+createRoot(document.body).render(<Pay />)
+`,
+  })
+  const [view] = buildViews(root, 'schema', { pay: { name: 'pay' } }, undefined, {
+    ir,
+    definitions: [],
+  })
+  const read = view?.reach?.status === 'read' ? view.reach : undefined
+  expect(read?.calls).toEqual([
+    { key: 'pay.example:class.Account.open', sites: [{ file: 'src/pay.tsx', line: 8 }] },
+    { key: 'pay.example:class.Payment.refund', sites: [{ file: 'src/pay.tsx', line: 7 }] },
+  ])
+  expect(read?.gaps.map((gap) => gap.reason)).toEqual([
+    'names `Entry.post`, which more than one Domain it depends on declares (audit.example, ledger.example): `Entry.methods.post`',
+    'names `Payment.settle`, which the Domain’s Schema does not declare: `Payment.methods.settle`',
   ])
 })
 

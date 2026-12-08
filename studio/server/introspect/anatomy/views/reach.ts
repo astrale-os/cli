@@ -17,6 +17,7 @@ import {
 
 import type {
   DefinitionLink,
+  IrClass,
   SchemaIR,
   SourceGap,
   SourceSite,
@@ -105,7 +106,7 @@ interface Scan {
   targets: Array<{ target: Target; site: Node }>
   calls: Array<{ key: string; site: Node }>
   classReads: Array<{ class: string; site: Node }>
-  gaps: Array<{ node: Node; reason: string }>
+  gaps: Array<{ node: Node; reason: string; undeclared?: string }>
   passThroughs: PassThrough[]
   /** calls and elements whose callee is a unit, keyed by the unit */
   invocations: Array<{ unit: string; site: Node }>
@@ -409,9 +410,10 @@ class FrontendReading {
 
   /**
    * The Domain callable a path ends on: `classes.C.methods.m` or `classes.C.static.methods.m`
-   * (keyed by the Class declaring `m`, `C` or one it extends), or `functions.f` (`f`); or why
-   * the reading cannot name it: a computed key, a dependency's callable, or one the Schema does
-   * not declare.
+   * (keyed by the Class declaring `m`, `C` or one it extends; another Domain's Class by its origin,
+   * `<origin>:class.<Class>.m`, as handlers key the callables they call), or `functions.f` (`f`);
+   * or why the reading cannot name it: a computed key, a dependency's callable, a Class several
+   * Domains it imports from name, or one no Schema it reads declares.
    */
   private callable(
     segments: readonly Segment[],
@@ -420,6 +422,7 @@ class FrontendReading {
     | { computed: true }
     | { dependency: string }
     | { undeclared: string }
+    | { ambiguous: string; origins: string[] }
     | undefined {
     const n = segments.length
     const at = (index: number) => segments[index]
@@ -446,7 +449,44 @@ class FrontendReading {
         : { undeclared: member }
     }
     const declaring = this.declaringClass(owner!, member)
-    return declaring ? { key: `${declaring}.${member}` } : { undeclared: `${owner}.${member}` }
+    if (declaring) return { key: `${declaring}.${member}` }
+    const keys = this.importedDeclaring(owner!, member)
+    if (keys.length === 1) return { key: `${keys[0]}.${member}` }
+    if (keys.length > 1) {
+      return {
+        ambiguous: `${owner}.${member}`,
+        origins: keys.map((key) => key.slice(0, key.indexOf(':class.'))),
+      }
+    }
+    return { undeclared: `${owner}.${member}` }
+  }
+
+  /**
+   * The keys of the imported Classes declaring Method `name` for an imported Class named `owner`:
+   * itself, or one it extends. The Schema imports the Classes it names from the Domains it depends
+   * on; a frontend reaching another of their Classes is not attributed.
+   */
+  private importedDeclaring(owner: string, name: string): string[] {
+    const imported: Record<string, IrClass> = this.ir?.importedClassesByKey ?? {}
+    const found = new Set<string>()
+    for (const [key, start] of Object.entries(imported)) {
+      if (start.name !== owner || start.origin === this.ir?.domain) continue
+      const seen = new Set<string>()
+      const queue = [key]
+      while (queue.length > 0) {
+        const current = queue.shift()!
+        if (seen.has(current)) continue
+        seen.add(current)
+        const declared = Object.hasOwn(imported, current) ? imported[current] : undefined
+        if (!declared) continue
+        if (Object.hasOwn(declared.methods, name)) {
+          found.add(current)
+          break
+        }
+        queue.push(...(declared.extendsRefs ?? []).map((ref) => `${ref.origin}:class.${ref.name}`))
+      }
+    }
+    return [...found].sort()
   }
 
   /** The Domain Class declaring Method `name` for Class `owner`: itself, or one it extends. */
@@ -689,6 +729,12 @@ class FrontendReading {
       scan.gaps.push({
         node,
         reason: `names \`${found.undeclared}\`, which the Domain’s Schema does not declare: ${quotedSource(node)}`,
+        undeclared: found.undeclared,
+      })
+    } else if ('ambiguous' in found) {
+      scan.gaps.push({
+        node,
+        reason: `names \`${found.ambiguous}\`, which more than one Domain it depends on declares (${found.origins.join(', ')}): ${quotedSource(node)}`,
       })
     } else if ('dependency' in found) {
       scan.gaps.push({
@@ -838,7 +884,7 @@ interface Collected {
   calls: Array<{ key: string; site: Node }>
   definitions: Array<{ call: CallExpression; site: Node }>
   classReads: Array<{ class: string; site: Node }>
-  gaps: Array<{ node: Node; reason: string }>
+  gaps: Array<{ node: Node; reason: string; undeclared?: string }>
 }
 
 /** Every unit the entries reach, and what they name: module bodies run on load, the rest on use. */
@@ -1017,7 +1063,8 @@ export function readViewReach(
       const gap = (value: SourceGap) =>
         gaps.set(`${value.file}:${value.line}:${value.reason}`, value)
       for (const each of entry.build.gaps) gap(each)
-      for (const { node, reason } of collected.gaps) gap({ ...site(node), reason })
+      for (const { node, reason, undeclared } of collected.gaps)
+        gap({ ...site(node), reason, ...(undeclared === undefined ? {} : { undeclared }) })
       for (const module of entry.modules) {
         if (!graph.modules.has(module)) {
           gap({

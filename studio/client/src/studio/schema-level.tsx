@@ -11,7 +11,8 @@
  * read as its own canvas reads it, and what it declares opens on its own page. Every other lens
  * reads the open Domain alone and lets go of a selection only a Domain drawn whole declares.
  * Structure also draws the open Domain's constants, in a module of their own, unless the reader
- * hides them (`ConstantsControl`).
+ * hides them (`ConstantsControl`). Views is a page in place of the canvas and the Index
+ * (`./views`): the selection of a View or of one of its screens is its address.
  */
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
@@ -71,6 +72,7 @@ import { constantsOf } from './schema/constants'
 import { StateChip } from './state-chip'
 import { instanceState, type State } from './states'
 import { useDomainInputs } from './use-domain-inputs'
+import { isViewsAddress, ViewsLens } from './views'
 
 const NOTHING: ReadonlySet<string> = new Set()
 const NO_PINS: Pins = new Map()
@@ -142,6 +144,8 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const panelSide = useUI((state) => state.panelSide)
 
   const lens = lensOf(lensKey)
+  // Views is a page, not a canvas: it lists its own Views and screens, so the Index steps aside
+  const viewsPage = lens.id === 'views'
   const setOptions = useCanvas((state) => state.options[lens.id])
   // Structure draws the Domain's constants beside its Classes unless the reader hides them.
   const constantCount = input?.bundle?.ir ? constantsOf(input.bundle).constants.length : 0
@@ -614,20 +618,22 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
         <DependencyBar domainId={domainId} lead="Showing the Schema as last read" />
       )}
       <div className="flex min-h-0 flex-1">
-        <IndexRail
-          // The Index lists what the lens draws at rest: the boxes a focus adds come and go
-          // with the selection and never reflow it.
-          scene={isolated ?? atRest}
-          domainId={domainId}
-          selected={selected}
-          collapsed={listsOwn ? shutIndex : isolated ? NOTHING : collapsed}
-          onToggleGroup={onIndexToggle}
-          onSelect={onIndexSelect}
-          onClearSelection={clearSelection}
-        />
+        {!viewsPage && (
+          <IndexRail
+            // The Index lists what the lens draws at rest: the boxes a focus adds come and go
+            // with the selection and never reflow it.
+            scene={isolated ?? atRest}
+            domainId={domainId}
+            selected={selected}
+            collapsed={listsOwn ? shutIndex : isolated ? NOTHING : collapsed}
+            onToggleGroup={onIndexToggle}
+            onSelect={onIndexSelect}
+            onClearSelection={clearSelection}
+          />
+        )}
 
         <div className="relative min-w-0 flex-1">
-          {!lens.project ? (
+          {!lens.project && !viewsPage ? (
             <LensComing label={lens.label} question={lens.question} />
           ) : !input || !bundle ? (
             errors.length > 0 ? null : (
@@ -650,6 +656,12 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
             />
           ) : !bundle.ir ? (
             <CanvasStatus title="No compiled schema available." />
+          ) : viewsPage ? (
+            <ViewsLens
+              bundle={bundle}
+              domainId={domainId}
+              {...(detail ? { selected: detail } : {})}
+            />
           ) : !arrangementRead ? null : scene && arrangement && shown ? (
             // The canvas waits for the lens's arrangement: its first frame shows what the
             // reader placed where they placed it, and its first fit frames that.
@@ -699,7 +711,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
           <PanelShell onCover={setCovered} onClose={() => select(undefined)}>
             <RulePage bundle={selectionInput.bundle} selected={detail} />
           </PanelShell>
-        ) : detail && selectionInput ? (
+        ) : detail && selectionInput && !(viewsPage && isViewsAddress(detail)) ? (
           <PanelShell onCover={setCovered} onClose={() => select(undefined)}>
             <Inspector bundle={selectionInput.bundle} selected={ruleDetailOf(detail)} />
           </PanelShell>

@@ -577,6 +577,11 @@ export interface SourceGap {
   file: string
   line: number
   reason: string
+  /**
+   * A View's reading only: the callable the code names that no Schema it reads declares,
+   * `Class.method` or a function's name
+   */
+  undeclared?: string
 }
 
 /** What another attempt of an Integration operation may do, as `defineIntegration.operation` declares it. */
@@ -762,6 +767,11 @@ export interface ViewInfo {
   url?: string
   file?: string
   description?: string
+  /**
+   * `none`: its route declares `handshake: 'none'`, so the page it serves is handed no Kernel
+   * and no identity and calls nothing of a Domain through the Shell. Absent for the default.
+   */
+  handshake?: 'none'
   /** what the View's code reaches; every View a Domain's anatomy lists carries it */
   reach?: ViewReach
 }
@@ -774,8 +784,10 @@ export interface SourceSite {
 
 /**
  * A Domain function or Method a View's code calls, keyed as the overlay keys callables:
- * `Class.method` or the function's name. Handing a callable on (`useAction(…)`) calls it;
- * reading one of its fields only names it and is not a call.
+ * `Class.method` or the function's name; a Method of a Class the Schema imports from another
+ * Domain by its origin, `<origin>:class.<Class>.<method>`, as `HandlerLink.calls` keys it.
+ * Handing a callable on (`useAction(…)`) calls it; reading one of its fields only names it and
+ * is not a call.
  */
 export interface ViewCall {
   key: string

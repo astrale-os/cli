@@ -1,5 +1,5 @@
 /**
- * What the Studio knows of a Domain's Views, shared by the Views lens (`pages.ts`) and the
+ * What the Studio knows of a Domain's Views, shared by the Views page (`../views`) and the
  * Inspector: each View the Schema declares, how it is built and mounted, where the Schema
  * declares it, and which Views' code reaches a given Class, function or definition.
  *
@@ -106,17 +106,6 @@ export function viewsOf(bundle: StudioSchemaBundle, anatomy?: DomainAnatomy): Vi
     }
   })
   return [...views.filter((view) => view.entrypoint), ...views.filter((view) => !view.entrypoint)]
-}
-
-/** Where a View is reached once open: its mount, else the host it is served from. */
-export function viewPlace(view: Pick<ViewModel, 'mount' | 'url'>): string | undefined {
-  if (view.mount !== undefined) return view.mount
-  if (view.url === undefined) return undefined
-  try {
-    return new URL(view.url).host
-  } catch {
-    return view.url
-  }
 }
 
 /**

@@ -12,6 +12,7 @@ function mergeRoute(target: ViewInfo, incoming: ViewInfo): void {
   if (incoming.mount !== undefined) target.mount = incoming.mount
   if (incoming.url !== undefined) target.url = incoming.url
   if (incoming.file) target.file = incoming.file
+  if (incoming.handshake !== undefined) target.handshake = incoming.handshake
 }
 
 function canonicalViewInfo(slug: string, view: NonNullable<SchemaIR['views']>[string]): ViewInfo {
