@@ -41,16 +41,14 @@ import {
   installedOn,
   installedSchemaOf,
 } from '../instances/live'
-import { withBehaviorClasses } from '../introspect/behavior/classes'
 import {
   extensionReads,
   NO_BEHAVIOR_DATA,
-  servedOverlay,
   type ServedBehaviorData,
 } from '../introspect/behavior/read'
 import { renderFingerprintOf } from '../introspect/hash'
 import { remember } from '../reads/limits'
-import { decodingProject, projectSchema } from '../workspace/versions/decoding'
+import { decodingProject, projectSchema, servedBundle } from '../workspace/versions/decoding'
 import { schemaOnlyAnatomy } from './anatomy'
 import { readRelease, releaseFactsOf } from './release'
 
@@ -204,22 +202,11 @@ export function createLiveSource(reader: LiveReader, reads: LiveReads): DomainSo
             reads.behavior.read(reader, origin, revision),
             releaseOf(origin, served.value, listed),
           ])
-    const release = released?.release
-    const overlay = servedOverlay(behavior, { origin, ir: projected.ir })
     const value: StudioSchemaBundle = {
       domainId: domainIdOf(target),
-      renderFingerprint: renderFingerprintOf({ root: projected.root, overlay, release }),
-      schemaMode: 'canonical-admitted',
-      schemaRevision: projected.revision,
-      ir: withBehaviorClasses(projected.ir, { overlay, closure: projected.closure, release }),
-      schemaRoot: projected.root,
-      schemaClosure: projected.closure,
-      overlay,
-      error: null,
+      ...servedBundle(projected, behavior, origin, released?.release),
       extractedAt: new Date(reads.now()).toISOString(),
       installed: { instance, revision },
-      behaviorData: behavior.behaviorData ? 'read' : 'none',
-      ...(release ? { release } : {}),
     }
     // a deployment that could not answer now is read again on the next read
     if (!released?.retry && !behavior.retry) remember(kept, key(revision), value, KEPT)
