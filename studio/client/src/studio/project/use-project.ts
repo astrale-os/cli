@@ -18,6 +18,7 @@ import {
 import { type InstalledDomain, installedDomains } from './live'
 import { targetOf } from './map'
 import { useMapView } from './selection'
+import { useProjectView } from './store'
 import { useFacts } from './use-facts'
 
 /** Every Domain of the Project, with where each stands against what is published. */
@@ -60,18 +61,22 @@ export interface LiveInstance {
   reread: () => void
 }
 
-/** The instance the Project is read Live on, and what is installed there. */
+/**
+ * The instance the Project is read Live on, and what is installed there. Only Live reads it: in
+ * Build the name is the Project's remembered choice, and nothing of the instance is asked.
+ */
 export function useLiveInstance(): LiveInstance {
   const { data: folder } = useFolder()
   const root = folder?.root
+  const live = useProjectView((state) => state.mode === 'live')
   const name = useLiveInstanceName()
   const reader = useLiveReader()
-  const { data: instances } = useInstances()
-  const query = useInstanceDomains(name)
-  const mapQuery = useInstanceMap(reader)
+  const { data: instances } = useInstances(live)
+  const query = useInstanceDomains(live ? name : undefined)
+  const mapQuery = useInstanceMap(live ? reader : undefined)
   const map = mapQuery.data?.ok ? mapQuery.data.domains : undefined
   const installed = useMemo((): Installed => {
-    if (!name) return { status: 'none' }
+    if (!live || !name) return { status: 'none' }
     if (query.data?.ok)
       return {
         status: 'ready',
@@ -82,7 +87,7 @@ export function useLiveInstance(): LiveInstance {
     if (query.data) return { status: 'failed', message: query.data.error ?? 'No answer.' }
     if (query.error) return { status: 'failed', message: String(query.error) }
     return { status: 'reading' }
-  }, [name, query.data, query.error, map])
+  }, [live, name, query.data, query.error, map])
   return {
     root,
     name,

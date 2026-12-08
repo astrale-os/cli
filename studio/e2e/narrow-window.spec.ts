@@ -116,12 +116,12 @@ test.describe('at 800 × 600', () => {
     page,
   }) => {
     await openSchema(page)
-    // the data tabs are glyphs; Query, which reads the instance, is closed while Live is off
-    for (const tab of ['query', 'access', 'scenarios'] as const) {
+    // the data tabs are glyphs; Query, which reads the instance, is not there while Live is off
+    for (const tab of ['access', 'scenarios'] as const) {
       await readable(page, dataTabButton(page, tab), GLYPH)
       await expect(dataTabButton(page, tab)).toHaveAccessibleName(new RegExp(tab, 'i'))
     }
-    await expect(dataTabButton(page, 'query')).toBeDisabled()
+    await expect(dataTabButton(page, 'query')).toHaveCount(0)
     await readable(page, page.getByTestId('level-domain'))
     await noSidewaysScroll(page)
 
@@ -132,10 +132,8 @@ test.describe('at 800 × 600', () => {
       timeout: 60_000,
     })
     await readable(page, dataTabButton(page, 'access'))
-    for (const tab of ['query', 'scenarios'] as const) {
-      await readable(page, dataTabButton(page, tab), GLYPH)
-      await expect(dataTabButton(page, tab)).toHaveAccessibleName(new RegExp(tab, 'i'))
-    }
+    await readable(page, dataTabButton(page, 'scenarios'), GLYPH)
+    await expect(dataTabButton(page, 'scenarios')).toHaveAccessibleName(/scenarios/i)
     await readable(page, lensButton(page, 'structure'), GLYPH)
     await readable(page, page.getByTestId('level-domain'))
     await noSidewaysScroll(page)

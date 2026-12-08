@@ -1,15 +1,25 @@
 import type { InstanceInfo, InstancesState } from '@shared/contracts/project'
 
+import { liveOnFixture } from './live-fixture'
 import { clearRegistry, PAYMENTS, serveRegistry } from './registry'
-import { dataTabButton, expect, openSchema, sceneBox, sceneCanvas, test, type Page } from './test'
+import {
+  dataTabButton,
+  expect,
+  FIXTURE_ID,
+  openSchema,
+  sceneBox,
+  sceneCanvas,
+  test,
+  type Page,
+} from './test'
 
 /**
  * Views answers "what people see", in the last lens, after Rules: a map of each View's screens
  * and the links between them (its own spec, `view-map.spec.ts`). A View selected opens its page
- * in the Inspector: what it is, and Open. A View opens on the active instance its user owns; when
- * it cannot, Open is disabled and says why beside it. The Data level does not read Views: its
- * tabs, Query, Access and Scenarios, stand beside the lenses, and read a dataset in Build and the
- * instance in Live.
+ * in the Inspector: what it is, and in Live, Open. A View opens on the active instance its user
+ * owns; when it cannot, Open is disabled and says why beside it. Build reads no instance: it has
+ * no Open. The Data level does not read Views: its tabs stand beside the lenses, Access and
+ * Scenarios reading a dataset in Build, Query and Access the instance in Live.
  *
  * The fixture declares one View, `overview` ("CRM overview."), its entrypoint, served by a Vite
  * frontend (`frontend/`) whose router declares its screens.
@@ -33,11 +43,6 @@ const instance = (input: Partial<InstanceInfo>): InstanceInfo => ({
   ...input,
 })
 
-/** The instances the Studio reads, as the CLI would list them. */
-async function instancesAre(page: Page, state: InstancesState) {
-  await page.route('**/api/instances', (route) => route.fulfill({ json: state }))
-}
-
 test('Views sits after Rules, the last of the four lenses, the data tabs past them; the address keeps either, a digit picks either', async ({
   page,
 }) => {
@@ -49,11 +54,10 @@ test('Views sits after Rules, the last of the four lenses, the data tabs past th
   expect(
     await tabs.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('data-lens'))),
   ).toEqual(['structure', 'behavior', 'rules', 'views'])
-  // no lens is locked; of the data tabs beside them, only Query, which reads the instance, is
-  // closed while Live is off
+  // no lens is locked; the data tabs beside them read the Domain's datasets: Query, which reads
+  // the instance, is not there while Live is off
   for (const tab of await tabs.all()) await expect(tab).toBeEnabled()
-  await expect(switcher.locator('button[data-tab]')).toHaveCount(3)
-  await expect(dataTabButton(page, 'query')).toBeDisabled()
+  await expect(switcher.locator('button[data-tab]')).toHaveText(['Access', 'Scenarios'])
   await expect(dataTabButton(page, 'access')).toBeEnabled()
   await expect(dataTabButton(page, 'scenarios')).toBeEnabled()
 
@@ -82,14 +86,24 @@ test('Views sits after Rules, the last of the four lenses, the data tabs past th
   // one row of tabs: the Build ones read the code, none of them pressed at the Data level
   await expect(tabs).toHaveCount(4)
   await expect(switcher.locator('button[data-lens][aria-pressed="true"]')).toHaveCount(0)
-  await expect(switcher.locator('button[data-tab]')).toHaveText(['Query', 'Access', 'Scenarios'])
+  await expect(switcher.locator('button[data-tab]')).toHaveText(['Access', 'Scenarios'])
   await expect(dataTabButton(page, 'scenarios')).toHaveAttribute('aria-pressed', 'true')
   await expect(page).toHaveURL(/[?&]tab=scenarios\b/)
   await expect(page).not.toHaveURL(/[?&]lens=/)
-  // the digits number the row: past the four lenses, the data tabs
+  // the digits number the row: past the four lenses, the data tabs; Query's reads nothing in Build
   await page.keyboard.press('6')
   await expect(level).toHaveAttribute('data-tab', 'access')
   await expect(dataTabButton(page, 'access')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/[?&]tab=access\b/)
+  await page.keyboard.press('5')
+  await expect(level).toHaveAttribute('data-tab', 'access')
+
+  // an address naming Query lands on Access: Build reads no instance
+  const query = new URL(page.url())
+  query.searchParams.set('tab', 'query')
+  await page.goto(`${query.pathname}${query.search}`)
+  await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
+  await expect(level).toHaveAttribute('data-tab', 'access')
   await expect(page).toHaveURL(/[?&]tab=access\b/)
 
   // an address naming a tab the Data level has not lands on the dataset without it, said once
@@ -109,10 +123,7 @@ test('Views sits after Rules, the last of the four lenses, the data tabs past th
   await expect(schema).toHaveAttribute('data-lens', 'views')
 })
 
-test('a View selected opens its page: what it is, and why it cannot open until an instance its user owns is active', async ({
-  page,
-}) => {
-  await instancesAre(page, { active: null, instances: [] })
+test('a View selected opens its page: what it is; Build has no Open', async ({ page }) => {
   await openSchema(page)
   await lensTab(page, 'views').click()
 
@@ -124,8 +135,22 @@ test('a View selected opens its page: what it is, and why it cannot open until a
   const facts = viewPage(page).locator('[data-inspector-view-facts]')
   await expect(facts).toContainText('single-page app')
   await expect(facts).toContainText('/overview')
+  // opening it takes an instance, which only Live reads
+  await expect(openAction(page)).toHaveCount(0)
+})
+
+test('in Live, Open says why it cannot open until an instance its user owns is active', async ({
+  page,
+  request,
+}) => {
+  let listed: InstancesState = { active: null, instances: [] }
+  await liveOnFixture(page, request, 'graph')
+  await page.route('**/api/instances', (route) => route.fulfill({ json: listed }))
+  await page.goto(`/domain/${encodeURIComponent(FIXTURE_ID)}?lens=views&select=view.overview`)
+  await expect(viewPage(page)).toContainText('CRM overview.', { timeout: 60_000 })
+
   // no active instance: its one action is disabled, and says why beside it
-  await expect(openAction(page)).toBeDisabled()
+  await expect(openAction(page)).toBeDisabled({ timeout: 60_000 })
   await expect(openBlocker(page)).toHaveText('Choose an instance you own to open it.')
   await expect(openAction(page)).toHaveAttribute(
     'aria-describedby',
@@ -133,19 +158,17 @@ test('a View selected opens its page: what it is, and why it cannot open until a
   )
 
   // an active instance its user does not own
-  await page.unrouteAll({ behavior: 'ignoreErrors' })
-  await instancesAre(page, {
+  listed = {
     active: 'team',
     instances: [instance({ name: 'team', owned: false, reason: 'Not owner' })],
-  })
+  }
   await page.reload()
   await expect(openAction(page)).toBeDisabled({ timeout: 60_000 })
   await expect(openBlocker(page)).toHaveText(
     'You do not own team in Admin: Studio cannot open its Views.',
   )
   // one it owns
-  await page.unrouteAll({ behavior: 'ignoreErrors' })
-  await instancesAre(page, { active: 'mine', instances: [instance({})] })
+  listed = { active: 'mine', instances: [instance({})] }
   await page.reload()
   await expect(openAction(page)).toBeEnabled({ timeout: 60_000 })
   await expect(openBlocker(page)).toHaveCount(0)
@@ -190,11 +213,8 @@ test.describe('a Publication', () => {
     await expect(
       viewPage(page, 'refunds').getByRole('button', { name: /^Copy https:\/\/.+\/ui\/refunds$/ }),
     ).toBeVisible()
-    // it cannot open here, and says why only when asked
-    const open = viewPage(page, 'refunds').locator('[data-open-blocked]')
-    await expect(open.getByRole('button', { name: 'Open' })).toBeDisabled()
-    await open.hover()
-    await expect(page.getByRole('tooltip')).toHaveText('A Publication’s Views can’t open here.')
+    // in Build it has no Open
+    await expect(viewPage(page, 'refunds').getByRole('button', { name: 'Open' })).toHaveCount(0)
     // one its release does not serve is declared only, with no address
     await card('disputes').click()
     await expect(viewPage(page, 'disputes').locator('[data-inspector-view-facts]')).toContainText(

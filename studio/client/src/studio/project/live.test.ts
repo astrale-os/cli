@@ -4,15 +4,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { SceneNode } from '../scene/types'
 
-import {
-  behindOf,
-  differs,
-  driftOf,
-  drifts,
-  type InstalledDomain,
-  installedDomains,
-  liveScene,
-} from './live'
+import { behindOf, driftOf, type InstalledDomain, installedDomains, liveScene } from './live'
 import { dependencyLinkId, domainNodeId, originNodeId, OUTSIDE_GROUP, projectMap } from './map'
 import { adminFacts, issuesFacts, REVISION } from './test-fixtures'
 
@@ -204,16 +196,13 @@ describe('what the instance runs', () => {
       ...(version ? { version } : {}),
       ...(revision ? { revision } : {}),
     })
-    expect(differs(issues, at(REVISION.issues, '0.1.0'))).toBe(false)
-    expect(differs(issues, at(REVISION.issues091, '0.8.8'))).toBe(true)
-    expect(differs(issues, at(undefined, '0.8.8'))).toBe(false)
-    expect(differs(issues, at(undefined, '0.1.0'))).toBe(true)
-    expect(differs(issues, at(undefined))).toBe(false)
-    expect(drifts([issues, adminFacts()], [at(REVISION.issues091)])).toBe(true)
-    expect(drifts([issues, adminFacts()], [at(REVISION.issues)])).toBe(false)
-    // neither a revision nor a version to compare by: not known, which `differs` reads as level
-    expect(driftOf(issues, at(undefined))).toBeUndefined()
+    expect(driftOf(issues, at(REVISION.issues, '0.1.0'))).toBe(false)
+    expect(driftOf(issues, at(REVISION.issues091, '0.8.8'))).toBe(true)
     expect(driftOf(issues, at(REVISION.issues091))).toBe(true)
+    expect(driftOf(issues, at(undefined, '0.8.8'))).toBe(false)
+    expect(driftOf(issues, at(undefined, '0.1.0'))).toBe(true)
+    // neither a revision nor a version to compare by: not known
+    expect(driftOf(issues, at(undefined))).toBeUndefined()
   })
 
   test('behind: the Domains an install brings level, by origin; unknown once one is not known', () => {

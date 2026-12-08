@@ -61,7 +61,7 @@ import { LevelBreadcrumb } from '@/studio/bar/level-breadcrumb'
 import { chooseDatasetOf, openChosenDataset, switchToData } from '@/studio/data/entry'
 import { loadDataLevel } from '@/studio/data/load'
 import { datasetName } from '@/studio/data/model'
-import { dataTabIn, type DatasetTab, isDataTab } from '@/studio/data/tabs'
+import { dataTabShown, type DatasetTab, isDataTab } from '@/studio/data/tabs'
 import { DataWait } from '@/studio/data/wait'
 import { DependencyBar } from '@/studio/dependencies/bar'
 import { isLensId } from '@/studio/lenses/keys'
@@ -73,7 +73,6 @@ import {
   InstanceSelector,
   LIVE_SHORTCUT,
   LiveButton,
-  ProjectLiveButton,
   toggleLive,
 } from '@/studio/project/live-switch'
 import { PublishButton } from '@/studio/project/publish'
@@ -124,7 +123,7 @@ function ProjectActions() {
       <span className="mr-1 flex min-w-0 items-center">
         {mode === 'live' ? <InstanceSelector /> : <PublishButton />}
       </span>
-      <ProjectLiveButton />
+      <LiveButton />
       <span className="mx-1 h-4 w-px shrink-0 bg-border" />
     </>
   )
@@ -452,7 +451,7 @@ export function App() {
     wasLive.current = live
     if (level !== 'data') return
     const ui = useUI.getState()
-    if (dataTabIn(dataTab, live) !== 'open') ui.setDataTab('access')
+    if (!dataTabShown(dataTab, live)) ui.setDataTab('access')
     if (!flipped || !scopedDomainId) return
     if (live) ui.openDataLevel(null)
     else chooseDatasetOf(scopedDomainId)
@@ -500,7 +499,7 @@ export function App() {
         if (isLensId(tab.id)) setLens(tab.id)
         else if (
           isDataTab(tab.id) &&
-          dataTabIn(tab.id, useProjectView.getState().mode === 'live') === 'open'
+          dataTabShown(tab.id, useProjectView.getState().mode === 'live')
         ) {
           const shown = shownDomainId(ui, domains ?? [])
           if (!shown || publicationOf(shown)) return

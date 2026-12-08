@@ -1,26 +1,11 @@
-import type {
-  InstanceDomains,
-  InstanceSchedules,
-  InstancesState,
-  ScheduleStatus,
-} from '@shared/contracts/project'
+import type { InstanceDomains, InstanceSchedules, ScheduleStatus } from '@shared/contracts/project'
 
+import { INSTANCE, liveOnFixture } from './live-fixture'
 import { expect, test } from './test'
 
-const ORIGIN = 'crm.studio-demo.astrale.ai'
+/** In Live, the installed chip beside the Domain lists what it runs on its own on the instance. */
 
-const instances: InstancesState = {
-  active: 'mine',
-  instances: [
-    {
-      name: 'mine',
-      url: 'https://mine.eu.astrale.ai/api',
-      active: true,
-      kind: 'bookmark',
-      owned: true,
-    },
-  ],
-}
+const ORIGIN = 'crm.studio-demo.astrale.ai'
 
 const installed: InstanceDomains = {
   ok: true,
@@ -76,10 +61,11 @@ const schedules: InstanceSchedules = {
 
 test('the installed chip lists the Domain’s Schedules; pause, resume and run now act on one', async ({
   page,
+  request,
 }) => {
   const listed: string[] = []
   const posted: Record<string, unknown>[] = []
-  await page.route('**/api/instances', (route) => route.fulfill({ json: instances }))
+  await liveOnFixture(page, request, 'graph')
   await page.route('**/api/instances/domains?**', (route) => route.fulfill({ json: installed }))
   await page.route('**/api/instances/schedules**', async (route) => {
     const request = route.request()
@@ -102,15 +88,15 @@ test('the installed chip lists the Domain’s Schedules; pause, resume and run n
 
   await page.goto('/')
   // Nothing is read until the popover opens: the listing spawns the CLI per Schedule.
-  const chip = page.getByTitle(/^1\.4\.0 installed on mine$/)
-  await expect(chip).toBeVisible()
+  const chip = page.getByTitle(/^1\.4\.0 installed on fixture$/)
+  await expect(chip).toBeVisible({ timeout: 60_000 })
   expect(listed).toEqual([])
 
   await chip.click()
   const card = page.getByRole('dialog')
   const section = card.getByRole('region', { name: 'Schedules' })
   await expect(section).toBeVisible()
-  expect(listed).toEqual([`mine ${ORIGIN}`])
+  expect(listed).toEqual([`${INSTANCE} ${ORIGIN}`])
 
   const digest = section.locator('[data-schedule="sched-digest"]')
   const sweep = section.locator('[data-schedule="sched-sweep"]')
@@ -129,33 +115,33 @@ test('the installed chip lists the Domain’s Schedules; pause, resume and run n
   await expect(digest.getByText('paused', { exact: true })).toBeVisible()
   await expect(digest.getByRole('button', { name: 'Resume' })).toBeVisible()
   await expect(sweep.getByRole('button', { name: 'Resume' })).toBeVisible()
-  expect(posted.at(-1)).toEqual({ name: 'mine', schedule: 'sched-digest', action: 'pause' })
+  expect(posted.at(-1)).toEqual({ name: INSTANCE, schedule: 'sched-digest', action: 'pause' })
 
   await sweep.getByRole('button', { name: 'Resume' }).click()
   await expect(sweep.getByText('active', { exact: true })).toBeVisible()
   await expect(sweep.getByRole('button', { name: 'Pause' })).toBeVisible()
-  expect(posted.at(-1)).toEqual({ name: 'mine', schedule: 'sched-sweep', action: 'resume' })
+  expect(posted.at(-1)).toEqual({ name: INSTANCE, schedule: 'sched-sweep', action: 'resume' })
 
   // Run now is an ordinary call of the callable with the Schedule's input.
   await sweep.getByRole('button', { name: 'Run now' }).click()
   await expect(page.getByText('Started Ledger.sweep/nightly (execution exec-now-1)')).toBeVisible()
   expect(posted.at(-1)).toEqual({
-    name: 'mine',
+    name: INSTANCE,
     action: 'run',
     call: `/:${ORIGIN}:class.Ledger:sweep`,
     input: { depth: 'full' },
   })
 })
 
-test('a Domain without readable Schedules says so', async ({ page }) => {
-  await page.route('**/api/instances', (route) => route.fulfill({ json: instances }))
+test('a Domain without readable Schedules says so', async ({ page, request }) => {
+  await liveOnFixture(page, request, 'graph')
   await page.route('**/api/instances/domains?**', (route) => route.fulfill({ json: installed }))
   await page.route('**/api/instances/schedules**', (route) =>
     route.fulfill({ json: { ok: false, schedules: [], error: 'RESPONSE_ERROR(2003)' } }),
   )
 
   await page.goto('/')
-  await page.getByTitle(/^1\.4\.0 installed on mine$/).click()
+  await page.getByTitle(/^1\.4\.0 installed on fixture$/).click({ timeout: 60_000 })
   const section = page.getByRole('dialog').getByRole('region', { name: 'Schedules' })
   await expect(section.getByText('Schedules are not readable here.')).toBeVisible()
 })

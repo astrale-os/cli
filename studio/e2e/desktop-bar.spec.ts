@@ -70,17 +70,16 @@ test.describe('in the desktop app, at 640 × 480', () => {
     await before(page.getByTestId('level-domain'), menu)
     await before(menu, page.getByTestId('live-button'))
 
-    // the tab in use opens them all; what Live closes is listed, greyed, with why
+    // the tab in use opens them all: in Build, the lenses and the dataset's tabs, no Query
     await expect(menu).toHaveAccessibleName('Structure: switch tab')
     await menu.click()
     const list = page.getByRole('menu', { name: 'Domain tabs' })
-    await expect(list.getByRole('menuitemradio')).toHaveCount(7)
+    await expect(list.getByRole('menuitemradio')).toHaveCount(6)
     await expect(list.getByRole('menuitemradio', { name: /Structure/ })).toHaveAttribute(
       'aria-checked',
       'true',
     )
-    await expect(list.getByRole('menuitemradio', { name: /Query/ })).toBeDisabled()
-    await expect(list).toContainText('Turn Live on to read the instance')
+    await expect(list.getByRole('menuitemradio', { name: /Query/ })).toHaveCount(0)
     await list.getByRole('menuitemradio', { name: /Behavior/ }).click()
     await expect(list).toBeHidden()
     await expect(menu).toHaveAccessibleName('Behavior: switch tab')

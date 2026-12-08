@@ -18,13 +18,13 @@ export type DataTab = (typeof DATA_TABS)[number]
 export type DatasetTab = Exclude<DataTab, 'query'>
 
 /**
- * Whether a tab reads anything in Build or in Live: `open`; `closed`, shown but not read (Query
- * without Live); `hidden`, not shown at all (Scenarios in Live, which has no dataset).
+ * Whether a tab is there at all, in Build or in Live: Query reads the instance, so Live alone has
+ * it; Scenarios are a dataset's, so Build alone has them.
  */
-export function dataTabIn(tab: DataTab, live: boolean): 'open' | 'closed' | 'hidden' {
-  if (tab === 'query') return live ? 'open' : 'closed'
-  if (tab === 'scenarios') return live ? 'hidden' : 'open'
-  return 'open'
+export function dataTabShown(tab: DataTab, live: boolean): boolean {
+  if (tab === 'query') return live
+  if (tab === 'scenarios') return !live
+  return true
 }
 
 interface DataTabName {

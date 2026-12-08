@@ -25,10 +25,9 @@ import { cn } from '@/lib/utils'
 
 import { INSTANCE_NAME, LIVE_PAD, LIVE_WORD } from '../bar/fold'
 import { ViewAs } from '../live/view-as'
-import { drifts } from './live'
 import { useMapView } from './selection'
 import { useProjectView } from './store'
-import { useLiveInstance, useProjectFacts } from './use-project'
+import { useLiveInstance } from './use-project'
 
 export const LIVE_SHORTCUT = 'L'
 
@@ -39,23 +38,9 @@ export const toggleLive = () => window.dispatchEvent(new Event(TOGGLE_LIVE))
 /** Root, proven: what lets Live view an instance as anyone. */
 const rooted = (instance: InstanceInfo | undefined) => instance?.root?.status === 'proven'
 
-/** The Project's map: Live there also says whether the Draft differs from what is installed. */
-export function ProjectLiveButton() {
-  const on = useProjectView((state) => state.mode === 'live')
-  const { domains } = useProjectFacts()
-  const { installed } = useLiveInstance()
-  return (
-    <LiveButton
-      differs={!on && installed.status === 'ready' && drifts(domains, installed.domains)}
-    />
-  )
-}
-
 export function LiveButton({
-  differs = false,
   fold = false,
 }: {
-  differs?: boolean
   /** beside the Domain tabs: on a narrow bar its word gives way to its icon */
   fold?: boolean
 }) {
@@ -78,13 +63,8 @@ export function LiveButton({
     return () => window.removeEventListener(TOGGLE_LIVE, toggle)
   }, [ready])
 
-  const tip = on
-    ? `Live on ${name}`
-    : !ready
-      ? 'Live: what an instance runs'
-      : differs
-        ? `Live on ${name} · the Draft differs`
-        : `Live on ${name}`
+  // Build names no instance: the one Live reads is said once Live is on
+  const tip = on ? `Live on ${name}` : 'Live'
   return (
     <Popover open={choosing} onOpenChange={setChoosing}>
       <Tooltip>
@@ -97,7 +77,7 @@ export function LiveButton({
               data-live={on ? 'on' : 'off'}
               onClick={toggleLive}
               className={cn(
-                'relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md pl-1.5 pr-2.5 text-body transition-colors duration-200 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
+                'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md pl-1.5 pr-2.5 text-body transition-colors duration-200 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
                 on ? 'font-medium text-success' : 'text-muted-foreground hover:text-foreground',
                 fold && LIVE_PAD[on ? 'on' : 'off'],
               )}
@@ -115,14 +95,6 @@ export function LiveButton({
               <span className={cn(fold && LIVE_WORD[on ? 'on' : 'off'])}>
                 {on ? 'Connected' : 'Live'}
               </span>
-              {differs && (
-                <span
-                  data-drift=""
-                  role="img"
-                  aria-label="The Draft differs from what is installed"
-                  className="absolute left-5 top-1 h-1.5 w-1.5 rounded-full bg-warning ring-2 ring-card"
-                />
-              )}
             </button>
           </TooltipTrigger>
         </PopoverAnchor>

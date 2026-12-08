@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils'
 import { BUILD_TABS, DATA_TAB_SPECS } from '@/studio/bar/domain-tabs'
 import { GLYPHS } from '@/studio/canvas/glyphs'
 import { switchToData } from '@/studio/data/entry'
-import { dataTabIn, isDataTab } from '@/studio/data/tabs'
+import { dataTabShown, isDataTab } from '@/studio/data/tabs'
 import { isLensId } from '@/studio/lenses/keys'
 import { useProjectView } from '@/studio/project/store'
 import { domainName } from '@/studio/project/words'
@@ -631,26 +631,26 @@ export function CommandPalette() {
             </Command.Item>
           ))}
           {dataDomainId !== undefined &&
-            DATA_TAB_SPECS.filter(
-              (tab) => isDataTab(tab.id) && dataTabIn(tab.id, live) === 'open',
-            ).map((tab) => (
-              <Command.Item
-                key={`tab.${tab.id}`}
-                value={`go to ${tab.label} tab ${live ? 'live' : 'dataset'} ${tab.question}`}
-                className={ITEM_CLS}
-                onSelect={() => {
-                  if (isDataTab(tab.id)) setDataTab(tab.id)
-                  switchToData(dataDomainId)
-                  close()
-                }}
-              >
-                <Row
-                  icon={tab.icon}
-                  label={tab.label}
-                  meta={`${live ? 'live' : 'data'} · ${tab.shortcut}`}
-                />
-              </Command.Item>
-            ))}
+            DATA_TAB_SPECS.filter((tab) => isDataTab(tab.id) && dataTabShown(tab.id, live)).map(
+              (tab) => (
+                <Command.Item
+                  key={`tab.${tab.id}`}
+                  value={`go to ${tab.label} tab ${live ? 'live' : 'dataset'} ${tab.question}`}
+                  className={ITEM_CLS}
+                  onSelect={() => {
+                    if (isDataTab(tab.id)) setDataTab(tab.id)
+                    switchToData(dataDomainId)
+                    close()
+                  }}
+                >
+                  <Row
+                    icon={tab.icon}
+                    label={tab.label}
+                    meta={`${live ? 'live' : 'data'} · ${tab.shortcut}`}
+                  />
+                </Command.Item>
+              ),
+            )}
           {dataDomainId !== undefined && !live && (
             <Command.Item
               value="go to datasets dataset"
