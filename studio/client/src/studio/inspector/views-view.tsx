@@ -38,7 +38,7 @@ import {
   viewsOf,
   viewsReaching,
 } from '../lenses/views'
-import { domainName } from '../project/words'
+import { counted, domainName } from '../project/words'
 import { definitionTarget, foreignCallableOf } from '../schema/definitions'
 import { resolveClass } from '../schema/inheritance'
 import { integrationWords } from '../schema/integrations'
@@ -322,7 +322,7 @@ function ReachRead({ bundle, reach }: { bundle: StudioSchemaBundle; reach: ViewR
       <div className="-mt-3 space-y-1.5" data-inspector-reach="read">
         <Fact label="Read">
           <span className="text-muted-foreground">
-            {reach.files} {reach.files === 1 ? 'module' : 'modules'} followed, never run
+            {counted(reach.files, 'module')} followed, never run
           </span>
           {reach.entries.map((entry) => (
             <CodeButton key={entry} small place={{ file: entry }} className="ml-1" />

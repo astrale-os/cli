@@ -29,6 +29,7 @@ import type {
 
 import { VERB_WORDS } from '../lenses/behavior'
 import { awayId, goesId, pageId, sectionId } from '../lenses/pages'
+import { counted } from '../project/words'
 import {
   type Intent,
   intentsOf,
@@ -228,9 +229,7 @@ function drawView(
         icon: { glyph: 'frame' },
         tone: 'muted',
         group: groupOf(screen),
-        hint: every
-          ? 'On every screen'
-          : `On ${screen.frames.length} ${screen.frames.length === 1 ? 'screen' : 'screens'}`,
+        hint: every ? 'On every screen' : `On ${counted(screen.frames.length, 'screen')}`,
         tallies: talliesOf(screen.uses),
         badges: screenBadges(screen),
       })

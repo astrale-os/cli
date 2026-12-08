@@ -33,7 +33,7 @@ import type { SceneTone } from '../scene/types'
 import { useCanvas } from '../canvas/store'
 import { TONE_COLOR } from '../canvas/tones'
 import { type WalkStep, walkStepsOf, type WalkWord, walkWords } from '../lenses/rule-walk'
-import { capital } from '../project/words'
+import { capital, counted } from '../project/words'
 import { FigureFrame } from '../rules/figure-frame'
 import { useStage } from './store'
 import './stage.css'
@@ -252,7 +252,7 @@ export function RuleStage({
         <span className="min-w-0 truncate text-body font-medium">{title}</span>
         {steps.length > 0 && (
           <span className="shrink-0 text-label text-muted-foreground">
-            · {steps.length} {steps.length === 1 ? 'step' : 'steps'}
+            · {counted(steps.length, 'step')}
           </span>
         )}
         {steps.length > 1 && (

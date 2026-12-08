@@ -12,6 +12,7 @@ import type { Frame } from './frame'
 import type { Rect } from './geometry'
 import type { Insets, Viewport } from './viewport'
 
+import { counted } from '../project/words'
 import { type EdgePointer, offFrame, placePointers, placesOf, type PointerSize } from './off-frame'
 import { DOCK_CLEARANCE } from './palette'
 
@@ -20,14 +21,12 @@ const WORD = { top: 'above', right: 'to the right', bottom: 'below', left: 'to t
 /** how far in from its edge a pointer sits */
 const GAP = 10
 
-const placesWord = (count: number) => `${count} ${count === 1 ? 'place' : 'places'}`
-
 /**
  * A pointer's size as drawn below: 28 px high; its padding, border, arrow and gap, then its words
  * at about 6.6 px a character (12 px medium).
  */
 const sizeOf = (pointer: EdgePointer): PointerSize => ({
-  width: 40 + 6.6 * placesWord(pointer.ids.length).length,
+  width: 40 + 6.6 * counted(pointer.ids.length, 'place').length,
   height: 28,
 })
 
@@ -108,7 +107,7 @@ function Pointer({
   const { side, ids } = pointer
   const Arrow = ARROW[side]
   const count = ids.length
-  const said = `${placesWord(count)} ${WORD[side]}`
+  const said = `${counted(count, 'place')} ${WORD[side]}`
   const arrow = <Arrow className="h-3.5 w-3.5 shrink-0" aria-hidden />
   return (
     <button
@@ -127,7 +126,7 @@ function Pointer({
       }}
     >
       {side === 'left' || side === 'top' ? arrow : null}
-      <span>{placesWord(count)}</span>
+      <span>{counted(count, 'place')}</span>
       {side === 'right' || side === 'bottom' ? arrow : null}
     </button>
   )

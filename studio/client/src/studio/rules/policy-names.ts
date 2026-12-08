@@ -21,6 +21,7 @@ import type { SceneEntry, SceneGroup } from '../scene/types'
 import type { DomainRules, PolicyRule } from './model'
 
 import { originShort } from '../lenses/structure'
+import { counted } from '../project/words'
 
 /** A name's parts, where a word starts: a capital after a lower-case letter or a digit, an acronym's end, a separator. */
 const PARTS = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[\s._:-]+/u
@@ -233,9 +234,6 @@ const familyGroup = (family: string) => `${FAMILY_GROUP}${family}`
 /** Whether an Index group is a family of Policies. */
 export const isPolicyGroup = (group: string) => group.startsWith(FAMILY_GROUP)
 
-/** How many places a rule sits on, as its row says it while pointed at. */
-export const placesWord = (count: number) => `${count} ${count === 1 ? 'place' : 'places'}`
-
 /**
  * A Domain's listed Policies as the Index lists them: a group per family, then `rest` for those
  * no family holds (`Policies`, or `Other Policies` beside families). Each Policy reads as what
@@ -259,7 +257,7 @@ export function policyIndex(
       label,
       title: phrase,
       ...(policy.origin === rules.origin ? {} : { sublabel: originShort(policy.origin) }),
-      detail: placesWord(policy.sitsOn.length),
+      detail: counted(policy.sitsOn.length, 'place'),
       group,
       tone: 'who',
       icon: { glyph: 'policy' },

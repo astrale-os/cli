@@ -70,7 +70,7 @@ import {
   type Unread,
   writtenConstantOf,
 } from '../rules/model'
-import { placesWord, policyIndex } from '../rules/policy-names'
+import { policyIndex } from '../rules/policy-names'
 import { roleAnaphorsOf, roleTokensOf, withRoleWords } from '../rules/role-tokens'
 import { isKernelClass, resolveClass } from '../schema/inheritance'
 import { ruleState } from '../states'
@@ -809,7 +809,7 @@ function constantEntries(bundle: StudioSchemaBundle, rules: DomainRules): SceneE
         id,
         label: constant,
         title: `Written ${constant}`,
-        detail: placesWord(sites.length),
+        detail: counted(sites.length, 'place'),
         group: WRITTEN_GROUP,
         tone: 'who' as const,
         icon: { glyph: constant },
@@ -847,7 +847,7 @@ function indexOf(bundle: StudioSchemaBundle, rules: DomainRules): NonNullable<Sc
     entries.push({
       id,
       label: form.label,
-      detail: placesWord(form.count),
+      detail: counted(form.count, 'place'),
       group: WHAT_GROUP,
       tone: 'what',
       icon: { glyph: 'constraint' },

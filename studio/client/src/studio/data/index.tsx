@@ -46,7 +46,7 @@ import { useCanvas } from '../canvas/store'
 import { useLensPins } from '../canvas/use-lens-pins'
 import { IndexRail } from '../index-rail/index-rail'
 import { PanelOpener, PanelShell } from '../panel-shell'
-import { domainName } from '../project/words'
+import { counted, domainName } from '../project/words'
 import { isPolicyGroup, policyIndex } from '../rules/policy-names'
 import { arrange, arrangementKey } from '../scene/arrange'
 import { isolateScene } from '../scene/focus'
@@ -763,7 +763,7 @@ function DatasetLevel({
             {keeping ? (
               <BarLine glyph={GLYPHS.scenario} title={open ? open.scenario.name : 'Scenarios'}>
                 {open
-                  ? `${open.steps.length} ${open.steps.length === 1 ? 'step' : 'steps'} · ${open.standing}`
+                  ? `${counted(open.steps.length, 'step')} · ${open.standing}`
                   : judged.length === 0
                     ? 'none kept on this dataset yet'
                     : `${judged.length} kept on this dataset${brokenScenarios > 0 ? ` · ${brokenScenarios} no longer as expected` : ''}`}

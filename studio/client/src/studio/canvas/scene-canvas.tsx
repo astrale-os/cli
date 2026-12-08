@@ -52,6 +52,7 @@ import type { Arrangement, JunctionBox } from '../scene/arrange'
 import type { Scene } from '../scene/types'
 import type { Point, Rect } from './geometry'
 
+import { counted } from '../project/words'
 import { isJunction } from '../scene/arrange'
 import {
   litTogether,
@@ -368,7 +369,7 @@ function junctionTitle(frame: Frame, junction: JunctionBox): string {
     return box?.kind === 'group' ? box.group.label : id
   })
   const count = junction.links.length
-  return `One of ${names.join(', ')} · ${count} ${count === 1 ? 'link' : 'links'}`
+  return `One of ${names.join(', ')} · ${counted(count, 'link')}`
 }
 
 const sceneHas = (scene: Scene, id: string) =>
@@ -1968,7 +1969,7 @@ function JunctionMenu({
           })}
         </div>
         <div className="mt-1 border-t px-2 pb-1 pt-2 section-label">
-          {links.length} {links.length === 1 ? 'link' : 'links'} through it
+          {counted(links.length, 'link')} through it
         </div>
         {links.map((link) => {
           const place = frame.arrangement.linkPlace.get(link.id)

@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import type { ClassLink, Phrase } from './structure'
 
 import { TONE_TEXT } from '../canvas/tones'
-import { joined } from '../project/words'
+import { counted, joined } from '../project/words'
 import { StateChip } from '../state-chip'
 import { cantTell } from '../states'
 import {
@@ -185,8 +185,8 @@ export function Meets({ meets, domainId }: { meets: DeletionMeets; domainId: str
   return line(
     words.title,
     <>
-      <span className={cn('font-medium', TONE_TEXT.unlink)}>unlinks</span> {words.lead} {count}{' '}
-      {count === 1 ? 'relationship' : 'relationships'} {words.said}: {names}
+      <span className={cn('font-medium', TONE_TEXT.unlink)}>unlinks</span> {words.lead}{' '}
+      {counted(count, 'relationship')} {words.said}: {names}
     </>,
   )
 }

@@ -9,6 +9,7 @@
 
 import type { ViewPage, ViewPages } from '@shared/contracts/schema'
 
+import { counted } from '../project/words'
 import { classOfRead, type Reachable, type ViewFacts } from './views'
 
 /** The selection target of a page: `page.<view>:<its id among the View's pages>`. */
@@ -94,7 +95,7 @@ export function pagePlace(
 ): string | undefined {
   if (page.layout) {
     const framed = page.frames?.length ?? 0
-    return framed >= pages ? 'on every page' : `on ${framed} ${framed === 1 ? 'page' : 'pages'}`
+    return framed >= pages ? 'on every page' : `on ${counted(framed, 'page')}`
   }
   return page.name === undefined ? undefined : page.path
 }
