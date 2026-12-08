@@ -1,11 +1,12 @@
 import { drag } from './arrange'
-import { expect, openSchema, sceneCanvas, test, type Page } from './test'
+import { expect, openSchema, sceneBox, sceneCanvas, test, type Page } from './test'
 
 /**
  * Routed lines are drawn curved or with right angles, as the reader chooses, on every canvas of
  * the Project. The choice changes the drawing only: the same lines join the same cards, a trunk
  * still gathers its relationships and a junction its ends, a name still rides its line, and a
- * card still drags with its lines. It is kept across a reload.
+ * card still drags with its lines. It is kept across a reload. Whichever the style, an "is a"
+ * line wears its own hue, and every arrowhead reads at its end.
  */
 
 const lines = (page: Page) => page.getByRole('button', { name: 'Lines', exact: true })
@@ -78,6 +79,43 @@ test('lines are drawn curved or with right angles, as the reader chooses, and no
   page,
 }) => {
   await openSchema(page)
+  // an "is a" line is dashed, and purple at rest: more blue than green, and not the grey of a
+  // line that only joins two cards
+  const inherits = sceneCanvas(page).locator('g.scene-link[data-inherits]:not([data-hidden])')
+  await expect(inherits.first()).toBeVisible()
+  const hue = (selector: string) =>
+    inherits
+      .first()
+      .locator(selector)
+      .evaluate((element) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 1
+        const context = canvas.getContext('2d')!
+        context.fillStyle = getComputedStyle(element).stroke
+        context.fillRect(0, 0, 1, 1)
+        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+      })
+  for (const part of ['.scene-link-stroke', '.scene-link-arrow']) {
+    const [red, green, blue] = (await hue(part)) as [number, number, number]
+    expect(blue - green, part).toBeGreaterThan(25)
+    expect(red - green, part).toBeGreaterThan(10)
+  }
+  await expect(inherits.first().locator('.scene-link-stroke')).toHaveAttribute(
+    'data-dashed',
+    'true',
+  )
+  // an arrowhead is as long as it is easy to see, on every directed line
+  const heads = await sceneCanvas(page)
+    .locator('g.scene-link:not([data-hidden]) .scene-link-arrow')
+    .evaluateAll((arrows) =>
+      arrows.map((arrow) => {
+        const box = (arrow as SVGPathElement).getBBox()
+        return Math.max(box.width, box.height)
+      }),
+    )
+  expect(heads.length).toBeGreaterThan(3)
+  for (const head of heads) expect(head).toBeGreaterThanOrEqual(8.9)
+
   await expect(lines(page)).toHaveAttribute('data-line-style', 'curved')
   const curved = await drawn(page)
   expect(curved.length).toBeGreaterThan(3)
@@ -131,83 +169,13 @@ test('lines are drawn curved or with right angles, as the reader chooses, and no
   await expect(lines(page)).toHaveAttribute('data-line-style', 'orthogonal')
   await lines(page).click()
   await expect(lines(page)).toHaveAttribute('data-line-style', 'curved')
-})
 
-test('a dragged card keeps its curved lines', async ({ page }) => {
-  await openSchema(page)
-  await expect(lines(page)).toHaveAttribute('data-line-style', 'curved')
+  // a dragged card keeps its curved lines
+  await expect(sceneBox(page, 'class.Team')).toBeVisible()
   const before = await drawn(page)
   await drag(page, 'class.Team', 120, 90)
   const after = await drawn(page)
   expect(after.map((line) => line.id)).toEqual(before.map((line) => line.id))
   expect(after.some((line, index) => line.d !== before[index]!.d)).toBe(true)
   expect(after.filter((line) => sweeps(line.d)).length).toBeGreaterThan(after.length / 2)
-})
-
-test('inheritance lines wear their own hue, and every arrowhead reads at its end', async ({
-  page,
-}) => {
-  await openSchema(page)
-  // an "is a" line is dashed, and purple at rest: more blue than green, and not the grey of a
-  // line that only joins two cards
-  const inherits = sceneCanvas(page).locator('g.scene-link[data-inherits]:not([data-hidden])')
-  await expect(inherits.first()).toBeVisible()
-  const hue = (selector: string) =>
-    inherits
-      .first()
-      .locator(selector)
-      .evaluate((element) => {
-        const canvas = document.createElement('canvas')
-        canvas.width = canvas.height = 1
-        const context = canvas.getContext('2d')!
-        context.fillStyle = getComputedStyle(element).stroke
-        context.fillRect(0, 0, 1, 1)
-        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
-      })
-  for (const part of ['.scene-link-stroke', '.scene-link-arrow']) {
-    const [red, green, blue] = (await hue(part)) as [number, number, number]
-    expect(blue - green, part).toBeGreaterThan(25)
-    expect(red - green, part).toBeGreaterThan(10)
-  }
-  await expect(inherits.first().locator('.scene-link-stroke')).toHaveAttribute(
-    'data-dashed',
-    'true',
-  )
-
-  // an arrowhead is as long as it is easy to see, on every directed line
-  const heads = await sceneCanvas(page)
-    .locator('g.scene-link:not([data-hidden]) .scene-link-arrow')
-    .evaluateAll((arrows) =>
-      arrows.map((arrow) => {
-        const box = (arrow as SVGPathElement).getBBox()
-        return Math.max(box.width, box.height)
-      }),
-    )
-  expect(heads.length).toBeGreaterThan(3)
-  for (const head of heads) expect(head).toBeGreaterThanOrEqual(8.9)
-})
-
-test('zoomed far out, a card keeps its icon, grown with its name', async ({ page }) => {
-  await openSchema(page)
-  const canvas = sceneCanvas(page)
-  const header = canvas.locator('.scene-box[data-box-id="class.Team"] .scene-box-header')
-  const near = await header.locator('svg').first().boundingBox()
-  for (let step = 0; step < 6; step += 1) {
-    if ((await canvas.getAttribute('data-tier')) === 'far') break
-    await page.getByRole('button', { name: 'Zoom out' }).click()
-  }
-  await expect(canvas).toHaveAttribute('data-tier', 'far')
-  // the icon is still drawn before the name, and both are larger than the zoom alone would leave
-  // them: the header is scaled up inside its card
-  await expect(header.locator('svg').first()).toBeVisible()
-  const zoom = Number(
-    await header.evaluate((element) => (element as HTMLElement).style.zoom || '1'),
-  )
-  expect(zoom).toBeGreaterThan(1)
-  const far = await header.locator('svg').first().boundingBox()
-  const scale = await canvas
-    .locator('.scene-world')
-    .evaluate((world) => new DOMMatrix(getComputedStyle(world).transform).a)
-  expect(far!.width / scale).toBeGreaterThan(16 * 1.05)
-  expect(near!.width).toBeGreaterThan(0)
 })

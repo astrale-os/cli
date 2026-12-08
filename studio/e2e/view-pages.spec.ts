@@ -150,7 +150,9 @@ async function openViews(page: Page) {
   await expect(views(page).locator('[data-screens="router"]')).toBeVisible({ timeout: 60_000 })
 }
 
-test('a View is its screens, from the one it opens on, then by clicks', async ({ page }) => {
+test('a View is its screens; one opened says where it leads, what leads to it and what it uses, each use a way to its lens and back', async ({
+  page,
+}) => {
   await openViews(page)
 
   // a page, not a canvas: no Index, no Inspector beside it
@@ -158,7 +160,8 @@ test('a View is its screens, from the one it opens on, then by clicks', async ({
   await expect(inspector(page)).toHaveCount(0)
   await expect(views(page).locator('[data-view-header="overview"]')).toContainText('CRM overview.')
 
-  // the layout is no screen: what it reaches is each screen's it frames
+  // the layout is no screen: what it reaches is each screen's it frames; the one it opens on
+  // first, then by clicks
   const cards = views(page).locator('[data-screen-card]')
   await expect(cards).toHaveText([/^Home/, /^Invoices/, /^Tickets/, /^Ticket\b/, /^About/])
   await expect(card(page, '/').getByLabel('Opens here')).toBeVisible()
@@ -184,18 +187,12 @@ test('a View is its screens, from the one it opens on, then by clicks', async ({
   await expect(views(page).locator('[data-untold]')).not.toContainText('computed')
   await unknown.locator('[data-state-chip]').hover()
   await expect(page.getByRole('tooltip')).toHaveText('Where the link leads is computed in code.')
-})
 
-test('a screen opened says where it leads, what leads to it, and what it uses by Domain', async ({
-  page,
-}) => {
-  await openViews(page)
-  await card(page, '/tickets/$ticketId').click()
-  // the screen opened is the address
+  // a screen opened is the address
+  await ticket.click()
   await expect
     .poll(() => new URL(page.url()).searchParams.get('select'))
     .toBe(P('/tickets/$ticketId'))
-
   const opened = screen(page, '/tickets/$ticketId')
   await expect(opened.getByRole('heading', { name: 'Ticket', exact: true })).toBeVisible()
   // its code opens on its route, and no path shows before
@@ -234,20 +231,13 @@ test('a screen opened says where it leads, what leads to it, and what it uses by
   await views(page).locator('[data-action="all-screens"]').click()
   await expect(views(page).locator('[data-screens="router"]')).toBeVisible()
   await expect(page).toHaveURL(/[?&]select=view\.overview\b/)
-})
 
-test('a use opens on the lens that answers it, and that answer leads back to its screen', async ({
-  page,
-}) => {
-  await openViews(page)
-  await card(page, '/invoices').click()
+  // a use opens on the lens that answers it: a function on Behavior
+  await invoices.click()
   await screen(page, '/invoices').locator('[data-use-open="function.Invoice.settle"]').click()
-
-  // the function, on Behavior
   await expect(lensButton(page, 'behavior')).toHaveAttribute('aria-pressed', 'true')
   await expect(inspector(page)).toHaveAttribute('data-inspector-lens', 'behavior')
   await expect(page).toHaveURL(/[?&]select=function\.Invoice\.settle\b/)
-
   // read through Views, it says the View that calls it and on which screen, a way back to it
   await page.keyboard.press('4')
   const reaching = inspector(page).locator('[data-inspector-views-reaching]')
@@ -258,7 +248,6 @@ test('a use opens on the lens that answers it, and that answer leads back to its
   await on.locator(`[data-inspector-link="${P('/invoices')}"]`).click()
   await expect(screen(page, '/invoices')).toBeVisible()
   await expect(inspector(page)).toHaveCount(0)
-
   // a Class opens on Structure
   await screen(page, '/invoices').locator('[data-use-open="class.Invoice"]').click()
   await expect(lensButton(page, 'structure')).toHaveAttribute('aria-pressed', 'true')

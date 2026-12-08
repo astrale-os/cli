@@ -1,7 +1,7 @@
 import type { InstanceInfo, InstancesState } from '@shared/contracts/project'
 
 import { clearRegistry, PAYMENTS, serveRegistry } from './registry'
-import { dataTabButton, expect, FIXTURE_ID, indexRail, openSchema, test, type Page } from './test'
+import { dataTabButton, expect, indexRail, openSchema, test, type Page } from './test'
 
 /**
  * Views answers "what people see", in the last lens, after Rules: a page, not a canvas, of the
@@ -13,8 +13,6 @@ import { dataTabButton, expect, FIXTURE_ID, indexRail, openSchema, test, type Pa
  * The fixture declares one View, `overview` ("CRM overview."), its entrypoint, and no frontend
  * serves it.
  */
-
-const DOMAIN = `/domain/${encodeURIComponent(FIXTURE_ID)}`
 
 const lensTab = (page: Page, lens: string) =>
   page.getByTestId('lens-switch').locator(`button[data-lens="${lens}"]`)
@@ -37,13 +35,13 @@ async function instancesAre(page: Page, state: InstancesState) {
   await page.route('**/api/instances', (route) => route.fulfill({ json: state }))
 }
 
-test('Views sits after Rules, the last of the four lenses, and is a lens the address keeps', async ({
+test('Views sits after Rules, the last of the four lenses, the data tabs past them; the address keeps either, a digit picks either', async ({
   page,
 }) => {
   await openSchema(page)
-  const lenses = page.getByTestId('lens-switch')
-  await expect(lenses).toHaveAttribute('data-live', 'off')
-  const tabs = lenses.locator('button[data-lens]')
+  const switcher = page.getByTestId('lens-switch')
+  await expect(switcher).toHaveAttribute('data-live', 'off')
+  const tabs = switcher.locator('button[data-lens]')
   await expect(tabs).toHaveCount(4)
   expect(
     await tabs.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('data-lens'))),
@@ -51,32 +49,64 @@ test('Views sits after Rules, the last of the four lenses, and is a lens the add
   // no lens is locked; of the data tabs beside them, only Query, which reads the instance, is
   // closed while Live is off
   for (const tab of await tabs.all()) await expect(tab).toBeEnabled()
-  const data = lenses.locator('button[data-tab]')
-  await expect(data).toHaveCount(3)
+  await expect(switcher.locator('button[data-tab]')).toHaveCount(3)
   await expect(dataTabButton(page, 'query')).toBeDisabled()
   await expect(dataTabButton(page, 'access')).toBeEnabled()
   await expect(dataTabButton(page, 'scenarios')).toBeEnabled()
 
+  const schema = page.getByTestId('schema-level')
   await lensTab(page, 'views').click()
   await expect(page).toHaveURL(/[?&]lens=views\b/)
-  await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'views')
+  await expect(schema).toHaveAttribute('data-lens', 'views')
   await expect(viewPage(page)).toBeVisible({ timeout: 60_000 })
-
   await page.reload()
   await expect(lensTab(page, 'views')).toHaveAttribute('aria-pressed', 'true')
   await expect(viewPage(page)).toBeVisible({ timeout: 60_000 })
-
   await page.keyboard.press('1')
-  await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'structure')
+  await expect(schema).toHaveAttribute('data-lens', 'structure')
   await page.keyboard.press('4')
-  await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'views')
+  await expect(schema).toHaveAttribute('data-lens', 'views')
   await page.goBack()
-  await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'structure')
+  await expect(schema).toHaveAttribute('data-lens', 'structure')
   await page.goForward()
-  await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'views')
+  await expect(schema).toHaveAttribute('data-lens', 'views')
+
+  // a data tab reads the dataset: the spec's first dataset read extracts it cold
+  await switcher.locator('button[data-tab="scenarios"]').click()
+  const level = page.getByTestId('data-level')
+  await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
+  await expect(level).toHaveAttribute('data-tab', 'scenarios')
+  // one row of tabs: the Build ones read the code, none of them pressed at the Data level
+  await expect(tabs).toHaveCount(4)
+  await expect(switcher.locator('button[data-lens][aria-pressed="true"]')).toHaveCount(0)
+  await expect(switcher.locator('button[data-tab]')).toHaveText(['Query', 'Access', 'Scenarios'])
+  await expect(dataTabButton(page, 'scenarios')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/[?&]tab=scenarios\b/)
+  await expect(page).not.toHaveURL(/[?&]lens=/)
+  // the digits number the row: past the four lenses, the data tabs
+  await page.keyboard.press('6')
+  await expect(level).toHaveAttribute('data-tab', 'access')
+  await expect(dataTabButton(page, 'access')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/[?&]tab=access\b/)
+
+  // an address naming a tab the Data level has not lands on the dataset without it, said once
+  const pasted = new URL(page.url())
+  pasted.searchParams.set('tab', 'views')
+  await page.goto(`${pasted.pathname}${pasted.search}`)
+  await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
+  await expect(level).toHaveAttribute('data-tab', 'access')
+  await expect(page).toHaveURL(/[?&]tab=access\b/)
+  await expect(
+    page.locator('[data-sonner-toast]').filter({
+      hasText: 'The address names the tab “views”, which the Studio does not know.',
+    }),
+  ).toHaveCount(1)
+  // a lens's digit reads the Schema again, through that lens
+  await page.keyboard.press('4')
+  await expect(schema).toHaveAttribute('data-lens', 'views')
 })
 
-test('a View is a page: what it is, why it shows no screen, and why it cannot open', async ({
+test('a View is a page: what it is, why it shows no screen, and why it cannot open until an instance its user owns is active', async ({
   page,
 }) => {
   await instancesAre(page, { active: null, instances: [] })
@@ -93,81 +123,31 @@ test('a View is a page: what it is, why it shows no screen, and why it cannot op
   // no code serves it: it says so, in words, where its screens would be
   await expect(header.locator('[data-view-facts]')).toContainText('No frontend')
   await expect(viewPage(page).locator('[data-screens="none"]')).toContainText('No screen to show')
+  // no active instance: its one action is disabled, and says why beside it
   await expect(openAction(page)).toBeDisabled()
   await expect(openBlocker(page)).toHaveText('Choose an instance you own to open it.')
   await expect(openAction(page)).toHaveAttribute(
     'aria-describedby',
     (await openBlocker(page).getAttribute('id'))!,
   )
-})
 
-test('a View opens only on an active instance its user owns', async ({ page }) => {
+  // an active instance its user does not own
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
   await instancesAre(page, {
     active: 'team',
     instances: [instance({ name: 'team', owned: false, reason: 'Not owner' })],
   })
-  await page.goto(`${DOMAIN}?lens=views&select=view.overview`)
+  await page.reload()
   await expect(openAction(page)).toBeDisabled({ timeout: 60_000 })
   await expect(openBlocker(page)).toHaveText(
     'You do not own team in Admin: Studio cannot open its Views.',
   )
-
+  // one it owns
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await instancesAre(page, { active: 'mine', instances: [instance({})] })
   await page.reload()
   await expect(openAction(page)).toBeEnabled({ timeout: 60_000 })
   await expect(openBlocker(page)).toHaveCount(0)
-})
-
-test('a data tab reads the dataset and a lens the Schema; a digit picks either', async ({
-  page,
-}) => {
-  await openSchema(page)
-  await lensTab(page, 'views').click()
-  const switcher = page.getByTestId('lens-switch')
-  await expect(switcher).toHaveAttribute('data-live', 'off')
-  await switcher.locator('button[data-tab="scenarios"]').click()
-  const level = page.getByTestId('data-level')
-  // the spec's first dataset read extracts it cold
-  await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-  await expect(level).toHaveAttribute('data-tab', 'scenarios')
-
-  // one row of tabs: the Build ones read the code, none of them pressed at the Data level
-  await expect(switcher.locator('button[data-lens]')).toHaveCount(4)
-  await expect(switcher.locator('button[data-lens][aria-pressed="true"]')).toHaveCount(0)
-  await expect(switcher.locator('button[data-tab]')).toHaveText(['Query', 'Access', 'Scenarios'])
-  await expect(switcher.locator('button[data-tab="scenarios"]')).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-  await expect(page).toHaveURL(/[?&]tab=scenarios\b/)
-  await expect(page).not.toHaveURL(/[?&]lens=/)
-
-  // the digits number the row: past the four lenses, the data tabs
-  await page.keyboard.press('6')
-  await expect(level).toHaveAttribute('data-tab', 'access')
-  await expect(switcher.locator('button[data-tab="access"]')).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-  await expect(page).toHaveURL(/[?&]tab=access\b/)
-
-  // an address naming a tab the Data level has not lands on the dataset without it, said once
-  const pasted = new URL(page.url())
-  pasted.searchParams.set('tab', 'views')
-  await page.goto(`${pasted.pathname}${pasted.search}`)
-  await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-  await expect(level).toHaveAttribute('data-tab', 'access')
-  await expect(page).toHaveURL(/[?&]tab=access\b/)
-  await expect(
-    page.locator('[data-sonner-toast]').filter({
-      hasText: 'The address names the tab “views”, which the Studio does not know.',
-    }),
-  ).toHaveCount(1)
-
-  // a lens's digit reads the Schema again, through that lens
-  await page.keyboard.press('4')
-  await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'views')
 })
 
 test.describe('a Publication', () => {
@@ -190,7 +170,9 @@ test.describe('a Publication', () => {
   )
   test.afterEach(async ({ request }) => clearRegistry(request, [PAYMENTS]))
 
-  test('says which of its Views its release serves, and where', async ({ page }) => {
+  test('reads its declared Views, and says which of them its release serves, and where', async ({
+    page,
+  }) => {
     await page.goto(`/publication/${PAYMENTS}/1.2.0?lens=views`)
     const viewPage = (slug: string) => page.locator(`[data-views-page="${slug}"]`)
     const pill = (slug: string) => page.locator(`[data-view-pill="${slug}"]`)
@@ -220,9 +202,8 @@ test.describe('a Publication', () => {
       'Not in its release',
     )
     await expect(viewPage('disputes').getByRole('button', { name: /^Copy / })).toHaveCount(0)
-  })
 
-  test('reads its declared Views', async ({ page }) => {
+    // a published Schema with no View says so
     await page.goto(`/publication/${PAYMENTS}/1.1.0?lens=views`)
     await expect(page.locator('[data-views-page="empty"]')).toContainText(
       'The published Schema declares no View.',

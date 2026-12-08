@@ -17,7 +17,7 @@ import {
  * its Undo puts every card back.
  */
 
-test('a dropped card stays, a reload keeps it, and Auto-arrange can be undone', async ({
+test('a dropped card stays, a reload keeps it, each lens keeps its own, and Auto-arrange can be undone', async ({
   page,
   request,
 }) => {
@@ -53,14 +53,27 @@ test('a dropped card stays, a reload keeps it, and Auto-arrange can be undone', 
   await expect(card).toBeVisible({ timeout: 60_000 })
   await expect.poll(() => placeOf(page, 'class.Team', 'class.Invoice')).toEqual(dropped)
 
-  // another lens has its own arrangement: nothing is placed in Behavior
+  // another lens has its own arrangement: nothing is placed in Behavior, and a card dropped
+  // there leaves Structure where it was
+  const payment = await placeOf(page, 'class.Payment', 'class.Invoice')
   await lensButton(page, 'behavior').click()
   await expect(sceneCanvas(page).locator('.scene-band')).toHaveCount(3)
   await expect(autoArrange(page)).toBeDisabled()
   await expect(autoArrange(page)).toHaveAttribute('title', /nothing is placed in this lens/)
+  const inBehavior = await placeOf(page, 'class.Payment', 'module.billing')
+  const { dx, dy } = await bareOffset(page, 'class.Payment')
+  await drag(page, 'class.Payment', dx, dy)
+  await expect.poll(() => placeOf(page, 'class.Payment', 'module.billing')).not.toEqual(inBehavior)
+  await expect(autoArrange(page)).toBeEnabled()
+  // written under Behavior, and what Structure had written left as it was
+  await expect
+    .poll(async () => Object.keys((await written()).behavior ?? {}))
+    .toContain('class.Payment')
+  expect(JSON.stringify((await written()).structure)).toBe(placed)
   await lensButton(page, 'structure').click()
   await expect(card).toBeVisible()
   expect(await placeOf(page, 'class.Team', 'class.Invoice')).toEqual(dropped)
+  expect(await placeOf(page, 'class.Payment', 'class.Invoice')).toEqual(payment)
 
   // Auto-arrange forgets the placement, on screen and in the Domain; its Undo restores both
   const forgotten = layoutWrite(page, 'reset')
@@ -84,38 +97,18 @@ test('a dropped card stays, a reload keeps it, and Auto-arrange can be undone', 
 
 /*
  * The canvas draws once the Domain's saved arrangement is read, so a slow layout read (a busy
- * disk, a busy server) delays the first drawing instead of drawing the automatic one first.
+ * disk, a busy server) delays the first drawing instead of drawing the automatic one first; the
+ * frame fitted to it holds every card where the reader left it, one dropped past the edge of the
+ * automatic layout too.
  */
-test('a reload draws the saved arrangement first, never the automatic one', async ({ page }) => {
-  await openSchema(page)
-  const arranged = await placeOf(page, 'class.Team', 'class.Invoice')
-  const placed = layoutWrite(page, 'set')
-  await drag(page, 'class.Team', 100, 80)
-  const dropped = await placeOf(page, 'class.Team', 'class.Invoice')
-  expect(dropped).not.toEqual(arranged)
-  expect((await placed).ok()).toBe(true)
-
-  await page.route('**/api/domain/*/layout', async (route) => {
-    if (route.request().method() === 'GET') await new Promise((done) => setTimeout(done, 1500))
-    await route.continue()
-  })
-  await page.reload()
-  await expect(sceneBox(page, 'class.Team')).toBeVisible({ timeout: 60_000 })
-  // the first drawing already has the card where it was left
-  expect(await placeOf(page, 'class.Team', 'class.Invoice')).toEqual(dropped)
-})
-
-/*
- * The first drawing after a reload is the saved arrangement, so the frame fitted to it holds
- * every card where the reader left it: one dropped past the edge of the automatic layout too.
- */
-test('after a reload, the fitted frame holds a card dropped past the automatic layout', async ({
+test('a reload draws the saved arrangement first, never the automatic one, and fits a card dropped past it', async ({
   page,
 }) => {
   await openSchema(page)
   const zoomOut = sceneCanvas(page).locator('[data-canvas-chrome] button[aria-label="Zoom out"]')
   for (let step = 0; step < 3; step++) await zoomOut.click()
   await settled(page, 'class.Team')
+  const arranged = await placeOf(page, 'class.Team', 'class.Invoice')
   // As far right as the canvas allows: past the right edge of every card.
   const dx = await sceneCanvas(page).evaluate((canvas) => {
     const bounds = canvas.getBoundingClientRect()
@@ -130,30 +123,16 @@ test('after a reload, the fitted frame holds a card dropped past the automatic l
   const placed = layoutWrite(page, 'set')
   await drag(page, 'class.Team', dx!, 0)
   expect((await placed).ok()).toBe(true)
+  const dropped = await placeOf(page, 'class.Team', 'class.Invoice')
+  expect(dropped).not.toEqual(arranged)
 
-  // even when the saved arrangement is slow to read
   await page.route('**/api/domain/*/layout', async (route) => {
     if (route.request().method() === 'GET') await new Promise((done) => setTimeout(done, 1500))
     await route.continue()
   })
   await page.reload()
   await expect(sceneBox(page, 'class.Team')).toBeVisible({ timeout: 60_000 })
+  // the first drawing already has the card where it was left, and in the frame
+  expect(await placeOf(page, 'class.Team', 'class.Invoice')).toEqual(dropped)
   await restsInCanvas(page, sceneBox(page, 'class.Team'))
-})
-
-test('a card dropped in Behavior leaves Structure where it was', async ({ page }) => {
-  await openSchema(page)
-  const arranged = await placeOf(page, 'class.Payment', 'class.Invoice')
-  await lensButton(page, 'behavior').click()
-  await expect(sceneCanvas(page).locator('.scene-band')).toHaveCount(3)
-  const before = await placeOf(page, 'class.Payment', 'module.billing')
-  const { dx, dy } = await bareOffset(page, 'class.Payment')
-  await drag(page, 'class.Payment', dx, dy)
-  await expect.poll(() => placeOf(page, 'class.Payment', 'module.billing')).not.toEqual(before)
-  await expect(autoArrange(page)).toBeEnabled()
-
-  await lensButton(page, 'structure').click()
-  await expect(sceneBox(page, 'class.Invoice')).toBeVisible()
-  expect(await placeOf(page, 'class.Payment', 'class.Invoice')).toEqual(arranged)
-  await expect(autoArrange(page)).toBeDisabled()
 })
