@@ -747,9 +747,9 @@ verifies it; drive the printed profile with `agent-browser`.
 
 `astrale studio [path]` serves the Domain Studio, a local web GUI that reads a Project's Domains:
 their map, each Schema through its lenses, Datasets, an installed Domain Live, Publications. It
-serves on loopback and stays attached until stopped. `path` is a Project, a Domain directory or an
-`astrale.config.ts` (default: the current directory); in a folder that holds no Project, it opens
-with none.
+serves on loopback and stays attached until stopped, unless `--background`. `path` is a Project, a
+Domain directory or an `astrale.config.ts` (default: the current directory); in a folder that holds
+no Project, it opens with none.
 
 ```bash
 astrale studio                      # print the URL; never opens a browser by itself
@@ -762,8 +762,7 @@ astrale studio --harness codex      # lock the agent panel to one harness
 
 - Port: without `--port`, the first free loopback port in 4319-4338.
 - `--json` prints `{ url, port, mode, workspace }`, plus `dependencies` (each Domain's state) when
-  a Project is open. From an agent, run it in the background, read the URL from that descriptor,
-  and stop it with SIGINT or SIGTERM.
+  a Project is open.
 - Dependencies: each Domain's installed packages are checked against its `pnpm-lock.yaml`. A
   terminal offers to install what is missing or out of date (`pnpm install --frozen-lockfile`,
   which never changes a lockfile); `--json` and non-TTY runs never ask.
@@ -776,6 +775,38 @@ astrale studio --harness codex      # lock the agent panel to one harness
   `--embedded`); 2 flags that do not go together or an argument that is not one; 3 the port is
   busy, or none of 4319-4338 is free; 4 `path` does not exist or holds no Project; 5 `--embedded`
   without a launch token on stdin; 130 SIGINT; 143 SIGTERM.
+
+### From an agent
+
+1. Start it with `--background`. It waits until the Studio is ready, prints one line (its URL) and
+   exits 0. Run it again for the same Project and it prints the URL of the Studio already running.
+2. Open that URL in a browser pane the user can see, or give them the link.
+3. To show the user one thing, add `--at <place>`. The line printed is then a link to that thing.
+4. When you are done, stop the Studio if you started it (`"started": true` under `--json`).
+
+```bash
+astrale studio ./my-project --background                          # http://localhost:4319
+astrale studio ./my-project --background --at crm/class/Invoice   # a link to the Invoice Class
+astrale studio ./my-project --background --json                   # url, link, project, pid, started
+astrale studio status                                             # one line per Studio running
+astrale studio stop ./my-project
+```
+
+- Places:
+  - `project`;
+  - `<domain>`, named by its origin or its folder name;
+  - `<domain>/<lens>`, where the lens is `structure`, `behavior`, `rules` or `views`;
+  - `<domain>/class/<Class>`, `<domain>/action/<Class>.<method>`, `<domain>/action/<function>`,
+    `<domain>/policy/<name>` or `<domain>/view/<slug>`.
+
+  A place that cannot be read exits 2. If the Project does not hold the place, the page says so
+  when it opens.
+- `status` prints one line per Studio (`--json`: `{ "studios": [ … ] }`):
+  `<project>  <url | desktop app>  <state>  <mode>[ <instance>[ as <identity>]][ · behind: <origins>]`.
+  State: `starting`, `indexing`, `ready`, `error: <reason>`. Mode, what the page shows: `build`,
+  `live` (then its instance, and the Domains it runs older than the Project's code), `unknown`.
+- A Domain that is behind: deploy it (`astrale-domain deploy <environment> --json` prints its
+  `url`), then `astrale domain install <url> -i <instance>`.
 
 ## Output And Automation
 
