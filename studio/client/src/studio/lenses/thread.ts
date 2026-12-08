@@ -10,11 +10,13 @@
  * - a Class: its Methods; a relationship, also the functions that write it and where they
  *   write it; else its module.
  *
- * On a map of rules, a function stands on its call rule; a Policy and a constant written
- * (`written.true`), on the places they sit; a form of constraint, on its sites. Elsewhere a rule
- * stands on what it sits on — a Method's call rule on the Method, a Class's rule on the Class —,
- * a Policy, a constant and a form of constraint on what their sites sit on, the Domain functions
- * card on those functions.
+ * On a map of rules, a function stands on its call rule; a Policy, on the places it sits; a form
+ * of constraint, on its sites. Elsewhere a rule stands on what it sits on — a Method's call rule
+ * on the Method, a Class's rule on the Class —, a Policy and a form of constraint on what their
+ * sites sit on, the Domain functions card on those functions.
+ *
+ * A scope (`scope.<target>`) stands on the rules it is checked at where the map draws them, else
+ * on what it is on.
  */
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
@@ -24,8 +26,9 @@ import type { Scene } from '../scene/types'
 import { rulesOf } from '../rules/model'
 import { rulePlaces } from '../scene/rules'
 import { moduleOfMember } from '../schema/modules'
+import { SCOPE_PAGE, scopeChecks, scopeOf } from '../schema/requirements'
 import { behaviorModel, type BehaviorModel, type FunctionModel } from './behavior'
-import { constraintSites, DOMAIN_FUNCTIONS, policySites, writtenSites } from './rules'
+import { constraintSites, DOMAIN_FUNCTIONS, policySites } from './rules'
 
 const NONE: readonly string[] = []
 
@@ -59,6 +62,15 @@ export function standIns(
     candidates.find((candidate) => candidate.length > 0) ?? NONE
 
   const places = rulePlaces(scene)
+  if (selected.startsWith(SCOPE_PAGE)) {
+    const scope = scopeOf(bundle, selected)
+    if (!scope) return NONE
+    const checked = scopeChecks(bundle, scope).flatMap((check) => (check.site ? [check.site] : []))
+    return first(
+      checked.filter((id) => places.has(id)).sort(),
+      within(scope.target ? [scope.target] : []),
+    )
+  }
   if (places.size > 0) {
     if (places.has(selected)) return NONE
     const placed = (ids: Iterable<string>) =>
@@ -72,8 +84,6 @@ export function standIns(
       if (call.length > 0) return call
     }
     if (selected.startsWith('policy.')) return placed(policySites(rulesOf(bundle), selected))
-    if (selected.startsWith('written.'))
-      return placed(writtenSites(bundle, selected).map((site) => site.id))
     if (selected.startsWith('constraint.'))
       return placed(constraintSites(rulesOf(bundle), selected).map((site) => site.id))
   } else {
@@ -89,8 +99,6 @@ export function standIns(
     if (selected.includes('#')) return standing(sitsOn(selected))
     if (selected.startsWith('policy.'))
       return standing(policySites(rulesOf(bundle), selected).flatMap(sitsOn))
-    if (selected.startsWith('written.'))
-      return standing(writtenSites(bundle, selected).flatMap((site) => sitsOn(site.id)))
     if (selected.startsWith('constraint.'))
       return standing(constraintSites(rulesOf(bundle), selected).map((site) => site.on.target))
     if (selected === DOMAIN_FUNCTIONS)

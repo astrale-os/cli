@@ -1,10 +1,14 @@
 /**
- * The page of what a Domain requires, under Rules: a Role's, the installed Domain's as a holder,
- * a scope's whose target Studio cannot open, or why the requirements cannot be read.
+ * The page of what a Domain requires, under Rules: a Role's, a scope's, the installed Domain's as
+ * a holder, or why the requirements cannot be read.
  *
- * A Role's page says first who holds it, what it includes, who may grant it and how many rules it
- * unlocks; then those rules, the Policies that check it and the places whose own rule names it.
- * Its links open what they name on the Rules map, leaving the Roles graph, which draws no rule.
+ * A Role's page and a scope's read alike (`Requirement`): who holds it and what it is, then what
+ * it allows, the rules that check it. A Role's members are said as its lines say them
+ * (`memberVerb`): who holds it, which Roles include it; then the Roles it includes, who may grant
+ * it. It allows its holders past the Policies that check it and the places whose own rule names
+ * it. A scope is held by the installed Domain, and allows it, acting for a caller, past the rule of
+ * each operation it holds on what it is on. Links open what they name on the Rules map, leaving
+ * the Roles graph, which draws no rule.
  */
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
@@ -37,8 +41,10 @@ import { OpMarks } from './rules/rule-mark'
 import { siteLabel } from './rules/rule-view'
 import { constantsOf } from './schema/constants'
 import {
+  allowsOf,
   DOMAIN_HOLDER,
   type GraphHolder,
+  memberVerb,
   opensRolePanel,
   REQUIREMENTS_UNKNOWN,
   requirementsOf,
@@ -46,8 +52,10 @@ import {
   type RoleNode,
   roleGraphOf,
   SCOPE_PAGE,
+  scopeChecks,
   scopeEntriesOf,
-  unlocksOf,
+  type ScopeEntry,
+  scopeOf,
 } from './schema/requirements'
 
 export function RolePage({ bundle, selected }: { bundle: StudioSchemaBundle; selected: string }) {
@@ -103,6 +111,42 @@ function RequirementPage({ bundle, selected }: { bundle: StudioSchemaBundle; sel
   return <RoleCard bundle={bundle} graph={graph} role={role} />
 }
 
+/** A Role's page or a scope's: its title, its facts, then the rules it allows its holder past. */
+function Requirement({
+  domainId,
+  title,
+  facts,
+  count,
+  none,
+  allows,
+  ...data
+}: {
+  domainId: string
+  title: ReactNode
+  facts: ReactNode
+  /** how many rules it allows its holder past */
+  count: number
+  /** what Allows reads where it allows past none */
+  none: string
+  allows: ReactNode
+} & Record<`data-${string}`, string>) {
+  return (
+    <Page domainId={domainId} data-inspector-lens="rules" {...data}>
+      {title}
+      <div className="space-y-1.5" data-requirement-facts="">
+        {facts}
+      </div>
+      <Section label="Allows" kind="policies" count={count || undefined} data-allows="">
+        {count === 0 ? (
+          <Empty>{none}</Empty>
+        ) : (
+          <div className="space-y-1.5 text-body leading-relaxed">{allows}</div>
+        )}
+      </Section>
+    </Page>
+  )
+}
+
 function RoleCard({
   bundle,
   graph,
@@ -113,97 +157,108 @@ function RoleCard({
   role: RoleNode
 }) {
   const domainId = bundle.domainId
-  const { policies, sites } = unlocksOf(bundle, role.path)
+  const { policies, sites } = allowsOf(bundle, role.path)
   const constant = role.own ? `constant.${role.name}` : undefined
   const description = role.own
     ? constantsOf(bundle).byId.get(`constant.${role.name}`)?.description
     : undefined
-  const rules = policies.length + sites.length
   const word = role.kind === 'role' ? 'Role' : 'Identity'
+  // its members as its lines name them: the Domain and Identities hold it, Roles include it
+  const holders = role.heldBy.filter((member) => memberVerb(graph, member) === 'holds')
+  const including = role.heldBy.filter((member) => memberVerb(graph, member) === 'includes')
   return (
-    <Page domainId={domainId} data-inspector-lens="rules" data-role-page={role.id}>
-      <Title
-        kicker={role.own ? word : `${word} · ${domainName(role.origin)}`}
-        name={role.label}
-        icon={
-          role.own ? (
-            role.kind === 'role' ? (
-              <KeyRound className={TONE_TEXT.who} />
+    <Requirement
+      domainId={domainId}
+      data-role-page={role.id}
+      title={
+        <Title
+          kicker={role.own ? word : `${word} · ${domainName(role.origin)}`}
+          name={role.label}
+          icon={
+            role.own ? (
+              role.kind === 'role' ? (
+                <KeyRound className={TONE_TEXT.who} />
+              ) : (
+                <IdentityMark />
+              )
             ) : (
-              <IdentityMark />
+              <DomainIcon origin={role.origin} />
             )
-          ) : (
-            <DomainIcon origin={role.origin} />
-          )
-        }
-        {...(description ? { description } : {})}
-        brief
-        domainId={domainId}
-        anchor={role.id}
-      />
-      <div className="space-y-1.5" data-role-facts="">
-        {role.bound && (
-          <Fact label="Held by">
-            <Holders holders={role.heldBy} graph={graph} domainId={domainId} none="No member" />
-          </Fact>
-        )}
-        {role.includes.length > 0 && (
-          <Fact label="Includes">
-            <Roles ids={role.includes} graph={graph} domainId={domainId} />
-          </Fact>
-        )}
-        {role.grantedBy.length > 0 && (
-          <Fact label="Granted by">
-            <Holders holders={role.grantedBy} graph={graph} domainId={domainId} />
-          </Fact>
-        )}
-        {role.grants.length > 0 && (
-          <Fact label="Grants">
-            <Roles ids={role.grants} graph={graph} domainId={domainId} />
-          </Fact>
-        )}
-        {constant && (
-          <Fact label="Node">
-            <ConstantChip id={constant} label={role.label} domainId={domainId} />
-          </Fact>
-        )}
-      </div>
-      <Section label="Unlocks" kind="policies" count={rules || undefined} data-role-unlocks="">
-        {rules === 0 ? (
-          <Empty>No rule of {domainName(bundle.ir?.domain ?? '')} checks it.</Empty>
-        ) : (
-          <div className="space-y-1.5 text-body leading-relaxed">
-            {policies.length > 0 && (
-              <p data-role-policies="">
-                <Joined
-                  limit={8}
-                  items={policies.map((policy) => (
-                    <Link
-                      key={policy.key}
-                      target={policy.target}
-                      domainId={domainId}
-                      title={`Open ${policy.name}`}
-                    >
-                      {policy.name}
-                    </Link>
-                  ))}
-                />
-              </p>
-            )}
-            {sites.length > 0 && (
-              <p data-role-sites="">
-                <span className="text-muted-foreground">On </span>
-                <Places sites={sites} domainId={domainId} />
-              </p>
-            )}
-          </div>
-        )}
-      </Section>
-    </Page>
+          }
+          {...(description ? { description } : {})}
+          brief
+          domainId={domainId}
+          anchor={role.id}
+        />
+      }
+      facts={
+        <>
+          {role.bound && (holders.length > 0 || including.length === 0) && (
+            <Fact label="Held by">
+              <Holders holders={holders} graph={graph} domainId={domainId} none="No member" />
+            </Fact>
+          )}
+          {including.length > 0 && (
+            <Fact label="Included by">
+              <Holders holders={including} graph={graph} domainId={domainId} />
+            </Fact>
+          )}
+          {role.includes.length > 0 && (
+            <Fact label={role.kind === 'role' ? 'Includes' : 'Holds'}>
+              <Roles ids={role.includes} graph={graph} domainId={domainId} />
+            </Fact>
+          )}
+          {role.grantedBy.length > 0 && (
+            <Fact label="Granted by">
+              <Holders holders={role.grantedBy} graph={graph} domainId={domainId} />
+            </Fact>
+          )}
+          {role.grants.length > 0 && (
+            <Fact label="Grants">
+              <Roles ids={role.grants} graph={graph} domainId={domainId} />
+            </Fact>
+          )}
+          {constant && (
+            <Fact label="Node">
+              <ConstantChip id={constant} label={role.label} domainId={domainId} />
+            </Fact>
+          )}
+        </>
+      }
+      count={policies.length + sites.length}
+      none={`No rule of ${domainName(bundle.ir?.domain ?? '')} checks it.`}
+      allows={
+        <>
+          {policies.length > 0 && (
+            <p data-role-policies="">
+              <Joined
+                limit={8}
+                items={policies.map((policy) => (
+                  <Link
+                    key={policy.key}
+                    target={policy.target}
+                    domainId={domainId}
+                    title={`Open ${policy.name}`}
+                  >
+                    {policy.name}
+                  </Link>
+                ))}
+              />
+            </p>
+          )}
+          {sites.length > 0 && (
+            <p data-role-sites="">
+              <span className="text-muted-foreground">On </span>
+              <Places sites={sites} domainId={domainId} />
+            </p>
+          )}
+        </>
+      }
+    />
   )
 }
 
-/** The installed Domain as a holder: the Roles it is a member of, those it may grant. */
+/** The installed Domain as a holder: the Roles it holds, those it may grant, the scopes it holds. */
 function HolderPage({
   bundle,
   graph,
@@ -215,6 +270,9 @@ function HolderPage({
 }) {
   const domainId = bundle.domainId
   const svg = domainIconOf(bundle)
+  const requirements = requirementsOf(bundle)
+  const scopes =
+    requirements?.status === 'declared' ? scopeEntriesOf(bundle, requirements.scopes) : []
   return (
     <Page domainId={domainId} data-inspector-lens="rules" data-role-page={DOMAIN_HOLDER}>
       <Title
@@ -235,48 +293,102 @@ function HolderPage({
             <Roles ids={graph.domainGrants} graph={graph} domainId={domainId} />
           </Fact>
         )}
+        {scopes.length > 0 && (
+          <Fact label="Scopes">
+            <Joined
+              limit={6}
+              items={scopes.map((scope) => (
+                <ScopeLink key={scope.id} scope={scope} domainId={domainId} />
+              ))}
+            />
+          </Fact>
+        )}
       </div>
     </Page>
   )
 }
 
-/** A scope on what Studio cannot open: another Domain's function, a Class the Schema has not. */
+/**
+ * A scope: held by the installed Domain, on a Class or a callable, it allows the Domain, acting
+ * for a caller, past the rule of each operation it holds there.
+ */
 function ScopePage({ bundle, id }: { bundle: StudioSchemaBundle; id: string }) {
   const domainId = bundle.domainId
-  const requirements = requirementsOf(bundle)
-  const scope =
-    requirements?.status === 'declared'
-      ? scopeEntriesOf(bundle, requirements.scopes).find((each) => each.id === id)
-      : undefined
+  const scope = scopeOf(bundle, id)
   if (!scope)
     return (
       <Page domainId={domainId} data-inspector-lens="rules">
         <Empty>{domainName(bundle.ir?.domain ?? '')} asks no such scope.</Empty>
       </Page>
     )
+  const where = scope.origin ? domainName(scope.origin) : undefined
+  const checks = scopeChecks(bundle, scope)
   return (
-    <Page domainId={domainId} data-inspector-lens="rules" data-scope-page={id}>
-      <Title
-        kicker={scope.origin ? `Scope · ${domainName(scope.origin)}` : 'Scope'}
-        name={scope.label}
-        {...(scope.origin ? { icon: <DomainIcon origin={scope.origin} /> } : {})}
-        domainId={domainId}
-        anchor={id}
-      />
-      <div className="space-y-1.5">
-        <Fact label="May">
-          <span className="inline-flex items-center gap-2">
-            <OpMarks ops={scope.operations} held />
-            <span>{scope.operations.join(', ')}</span>
-          </span>
-        </Fact>
-      </div>
-      <Empty>
-        {scope.kind === 'call'
-          ? `Studio reads only the name of ${scope.origin ? `${domainName(scope.origin)}’s` : 'this'} function.`
-          : 'The Schema does not import this Class.'}
-      </Empty>
-    </Page>
+    <Requirement
+      domainId={domainId}
+      data-scope-page={id}
+      title={
+        <Title
+          kicker={where ? `Scope · ${where}` : 'Scope'}
+          name={scope.label}
+          {...(scope.origin ? { icon: <DomainIcon origin={scope.origin} /> } : {})}
+          domainId={domainId}
+          anchor={id}
+        />
+      }
+      facts={
+        <>
+          <Fact label="Held by">
+            <Holders
+              holders={[{ kind: 'domain' }]}
+              graph={roleGraphOf(bundle)}
+              domainId={domainId}
+            />
+          </Fact>
+          <Fact label="On">
+            <span data-scope-on={scope.target ?? ''}>
+              <Link {...(scope.target ? { target: scope.target } : {})} domainId={domainId}>
+                {scope.label}
+              </Link>
+              {where && <span className="text-muted-foreground"> · {where}</span>}
+            </span>
+          </Fact>
+          {!scope.target && (
+            <Empty>
+              {scope.kind === 'call'
+                ? `Studio reads only the name of ${where ? `${where}’s` : 'this'} function.`
+                : 'The Schema does not import this Class.'}
+            </Empty>
+          )}
+        </>
+      }
+      count={checks.length}
+      none={`${domainName(bundle.ir?.domain ?? '')} holds no operation on it.`}
+      allows={checks.map(({ op, site }) => {
+        // the Domain's own rule there where it is one, else what it is on
+        const opens = site ?? scope.target
+        return (
+          <p key={op} data-scope-check={op} className="flex items-center gap-2">
+            <OpMarks ops={[op]} held />
+            <Link {...(opens ? { target: opens } : {})} domainId={domainId}>
+              {`${scope.label}.${op}`}
+            </Link>
+          </p>
+        )
+      })}
+    />
+  )
+}
+
+/** A scope by what it is on, another Domain's with that Domain quietly after it. */
+function ScopeLink({ scope, domainId }: { scope: ScopeEntry; domainId: string }) {
+  return (
+    <span className="whitespace-nowrap" data-scope-link={scope.id}>
+      <Link target={scope.id} domainId={domainId}>
+        {scope.label}
+      </Link>
+      {scope.origin && <span className="text-muted-foreground"> · {domainName(scope.origin)}</span>}
+    </span>
   )
 }
 

@@ -3,9 +3,9 @@
  * (`class.Host#read`, `class.X.method.m#call`) read as a sentence, where it sits and its
  * notation, with its walk step by step beside its Figure on the stage under the canvas, numbered
  * as the map numbers it; a row that holds several rules (`class.X#call`, `class.X#holds`, the
- * Domain functions card) as those rules, each read; a form of constraint (`constraint.no-self`),
- * or a constant the rules are written as (`written.true`), as every place it sits. Where the
- * Schema writes nothing, the page says what the Kernel admits instead.
+ * Domain functions card) as those rules, each read; a form of constraint (`constraint.no-self`)
+ * as every place it sits. Where the Schema writes nothing, the page says what the Kernel admits
+ * instead.
  */
 import type { SourceSpan, StudioSchemaBundle } from '@shared/contracts/schema'
 
@@ -17,8 +17,6 @@ import {
   KeyRound,
   type LucideIcon,
   ShieldCheck,
-  ToggleLeft,
-  ToggleRight,
   UserCheck,
 } from 'lucide-react'
 
@@ -36,7 +34,6 @@ import {
   ruleRowOf,
   ruleSiteOf,
   rowSiteOf,
-  writtenSites,
 } from './lenses/rules'
 import { joined, originShort } from './project/words'
 import { admissionLabel, markOf, opOf } from './rules/admission'
@@ -44,6 +41,7 @@ import {
   classOfTarget,
   defaultConstant,
   kernelDefaultOf,
+  onName,
   type RuleSite,
   rulesOf,
 } from './rules/model'
@@ -58,7 +56,6 @@ export function opensRulePage(id: string): boolean {
   return (
     (id.includes('#') && !id.endsWith('#none')) ||
     id.startsWith('constraint.') ||
-    id.startsWith('written.') ||
     id === DOMAIN_FUNCTIONS
   )
 }
@@ -87,7 +84,6 @@ function RulePageBody({ bundle, selected }: { bundle: StudioSchemaBundle; select
   const domain = bundle.ir ? originShort(bundle.ir.domain) : ''
   if (selected.startsWith('constraint.'))
     return <ConstraintPage bundle={bundle} id={selected} domain={domain} />
-  if (selected.startsWith('written.')) return <WrittenPage bundle={bundle} id={selected} />
   const fold = ruleFoldOf(bundle, selected)
   if (fold) return <FoldPage bundle={bundle} fold={fold} domain={domain} />
   const site = ruleSiteOf(bundle, selected)
@@ -99,13 +95,6 @@ function RulePageBody({ bundle, selected }: { bundle: StudioSchemaBundle; select
       <Empty>{selected} is no rule of this Schema.</Empty>
     </Page>
   )
-}
-
-/** What a site sits on, as its page names it: `Host`, `Host.restart`, `createIssue`. */
-function onName(site: RuleSite): string {
-  const { on } = site
-  if (on.kind === 'method') return `${on.owner}.${on.name}`
-  return 'name' in on ? on.name : site.title
 }
 
 function SitePage({
@@ -630,47 +619,6 @@ export function FoldRows({
         )
       })}
     </div>
-  )
-}
-
-/** A constant the rules are written as (`written.true`): each place it is written, and whom it admits there. */
-function WrittenPage({ bundle, id }: { bundle: StudioSchemaBundle; id: string }) {
-  const sites = writtenSites(bundle, id)
-  const constant = id.slice('written.'.length)
-  return (
-    <Page domainId={bundle.domainId} data-rule-page="written" data-rule-written-page={id}>
-      <Title
-        kicker="Rule"
-        name={`written ${constant}`}
-        icon={constant === 'true' ? <ToggleRight /> : <ToggleLeft />}
-        domainId={bundle.domainId}
-        anchor={id}
-      />
-      <Section label="Sits on" count={sites.length}>
-        {sites.length === 0 ? (
-          <Empty>No rule of this Schema is written {constant}.</Empty>
-        ) : (
-          <div className="divide-y divide-border/60">
-            {sites.map((site) => {
-              const mark = markOf(site)
-              return (
-                <div
-                  key={site.id}
-                  data-rule-written-site={site.id}
-                  className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 py-2 text-body first:pt-0"
-                >
-                  <Link target={site.id} domainId={bundle.domainId}>
-                    {onName(site)}
-                    <span className="text-muted-foreground"> · {site.slot}</span>
-                  </Link>
-                  {mark && <Admission mark={mark} />}
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </Section>
-    </Page>
   )
 }
 

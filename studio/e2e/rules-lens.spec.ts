@@ -383,26 +383,28 @@ test('a rule’s page says what is written, left to the Kernel or not, and where
   await expect(code.first()).toBeInViewport()
   await page.keyboard.press('Escape')
 
-  // `true` and `false` are listed as written, as Team's card says `true` is, and light each place
-  await expect(indexRow(page, 'rules.written')).toContainText('Booleans')
-  const written = indexRow(page, 'written.true')
-  await expect(written.locator('[data-index-name]')).toHaveText('true')
-  await expect(written.locator('[data-rule-ops]')).toHaveAttribute(
-    'data-rule-ops',
-    'read traverse call',
+  // each place written `true` or `false` is a Global, named as code reads it: Allow first, then
+  // Deny; one lights its place and opens its rule
+  await expect(indexRow(page, 'rules.globals')).toContainText('Globals')
+  const globals = indexRail(page).locator(
+    '[data-index-row] [data-glyph="allow"], [data-index-row] [data-glyph="deny"]',
   )
-  await expect(indexRow(page, 'written.false').locator('[data-rule-ops]')).toHaveAttribute(
-    'data-rule-ops',
-    'call',
-  )
-  await written.click()
+  const marks = await globals.evaluateAll((els) => els.map((el) => el.getAttribute('data-glyph')))
+  expect(marks).toEqual([...marks].sort())
+  expect(new Set(marks)).toEqual(new Set(['allow', 'deny']))
+  const team = indexRow(page, 'class.Team#read')
+  await expect(team.locator('[data-index-name]')).toHaveText('Team.read')
+  await expect(team.locator('[data-glyph="allow"]')).toBeVisible()
+  const sync = indexRow(page, 'function.syncPayments#call')
+  await expect(sync.locator('[data-index-name]')).toHaveText('syncPayments.call')
+  await expect(sync.locator('[data-glyph="deny"]')).toBeVisible()
+  await team.click()
   await expect(rule(page, 'class.Team', 'class.Team#read')).toHaveAttribute('data-lit', 'lit')
   await expect(rule(page, 'class.Team', 'class.Team#create')).not.toHaveAttribute('data-lit', 'lit')
-  const read = page.locator('[data-rule-page="written"]')
-  await expect(read.getByRole('heading', { name: /^Sits on \d+$/ })).toBeVisible()
-  const team = read.locator('[data-rule-written-site="class.Team#read"]')
-  await expect(team).toContainText('Team · read')
-  await expect(team.locator('[data-admission="open"]')).toHaveText('Everyone')
+  await expect(page.locator('[data-rule-page="site"]')).toHaveAttribute(
+    'data-rule-site',
+    'class.Team#read',
+  )
 
   // a constraint counts its places once, in its Sits on heading
   await indexRail(page).locator('[data-index-row^="constraint."]').first().click()

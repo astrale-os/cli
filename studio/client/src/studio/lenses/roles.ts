@@ -2,13 +2,14 @@
  * Roles, a mode of the Rules lens: the Roles a Domain's release binds, as a small graph. One card
  * per Role: the Domain's own in the Policies' hue, marked as a Role; another Domain's (the
  * Kernel's, a dependency's) quiet, marked by that Domain, its name read after it. A line from each
- * member to the Role it includes (`member includes guest`); the installed Domain is a card of its
- * own where it is a member. Who may grant a Role is a small stamp on its card, lighter than a line.
- * Each Role counts the rules that check it.
+ * member to the Role it is a member of, named as `memberVerb` says: a Role includes it
+ * (`member includes guest`), the installed Domain, a card of its own where it is a member, or an
+ * Identity holds it. Who may grant a Role is a small stamp on its card, lighter than a line. Each
+ * Role counts the rules that check it.
  *
  * The Index lists what the Domain requires (`requirementsIndex`), in this mode as under Rules: its
- * Roles, then its scopes, each with the operations it holds. Where the requirements cannot be read
- * the canvas and the Index say so, never an empty graph.
+ * Roles, then its scopes, each with the operations it holds; each opens its own page. Where the
+ * requirements cannot be read the canvas and the Index say so, never an empty graph.
  */
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
@@ -25,15 +26,16 @@ import type {
 import { domainIconOf } from '../domain-icon'
 import { domainName } from '../project/words'
 import {
+  allowsOf,
   DOMAIN_HOLDER,
   type GraphHolder,
+  memberVerb,
   REQUIREMENTS_UNKNOWN,
   requirementsOf,
   type RoleGraph,
   type RoleNode,
   roleGraphOf,
   scopeEntriesOf,
-  unlocksOf,
 } from '../schema/requirements'
 
 const ROLES_GROUP = 'requirements.roles'
@@ -53,17 +55,19 @@ export function projectRoles(bundle: StudioSchemaBundle): Scene {
   const links: SceneLink[] = []
   const holderId = (holder: GraphHolder) => (holder.kind === 'domain' ? DOMAIN_HOLDER : holder.id)
   for (const role of graph.nodes)
-    for (const member of role.heldBy)
+    for (const member of role.heldBy) {
+      const verb = memberVerb(graph, member)
       links.push({
-        id: `includes.${holderId(member)}>${role.id}`,
+        id: `${verb}.${holderId(member)}>${role.id}`,
         opens: role.id,
-        kind: 'includes',
-        label: 'includes',
+        kind: verb,
+        label: verb,
         from: { nodes: [holderId(member)] },
         to: { nodes: [role.id] },
         directed: true,
         tone: 'who',
       })
+    }
   if (graph.domainHolds.length > 0 || graph.domainGrants.length > 0) {
     const svg = domainIconOf(bundle)
     nodes.unshift({
@@ -98,7 +102,7 @@ export function projectRoles(bundle: StudioSchemaBundle): Scene {
 }
 
 function roleCard(bundle: StudioSchemaBundle, graph: RoleGraph, role: RoleNode): SceneNode {
-  const { policies, sites } = unlocksOf(bundle, role.path)
+  const { policies, sites } = allowsOf(bundle, role.path)
   const rules = policies.length + sites.length
   const counts =
     rules > 0

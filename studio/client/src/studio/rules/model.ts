@@ -73,6 +73,16 @@ export interface RuleSite {
   readonly policies: readonly { readonly key: Key; readonly direct: boolean }[]
 }
 
+/** What a site sits on, as its reader names it: `Host`, `Host.restart`, `createIssue`. */
+export function onName(site: RuleSite): string {
+  const { on } = site
+  if (on.kind === 'method') return `${on.owner}.${on.name}`
+  return 'name' in on ? on.name : site.title
+}
+
+/** A site by what it sits on and its slot, as code reads it: `Note.traverse`, `Host.restart.call`. */
+export const siteName = (site: RuleSite): string => `${onName(site)}.${site.slot}`
+
 /** A named Policy: its rule over the objects its uses check it on, and where it sits. */
 export interface PolicyRule {
   readonly key: Key
