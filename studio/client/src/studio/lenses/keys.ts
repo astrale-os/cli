@@ -1,6 +1,6 @@
 /**
- * The questions the canvas answers about a Domain's Schema, as the lens switch names them; a
- * dataset is read through tabs of its own (`data/tabs.ts`). Kept
+ * The questions the canvas answers about a Domain's Schema, as the lens switch names them; an
+ * instance's data is read through tabs of its own (`data/tabs.ts`). Kept
  * apart from the projectors so the top bar and the Studio's store can name a lens without
  * loading one.
  */

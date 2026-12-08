@@ -15,7 +15,7 @@ export function UnreadableState({
   onRetry,
 }: {
   file: UnreadableFile
-  /** what the list holds, as a sentence's subject: "The Scenarios" */
+  /** what the list holds, as a sentence's subject: "The Queries" */
   what: string
   onRetry?: () => void
 }) {

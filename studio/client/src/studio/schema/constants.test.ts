@@ -1,4 +1,4 @@
-import type { StudioDataset, StudioSchemaBundle } from '@shared/contracts/schema'
+import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
 import { describe, expect, test } from 'bun:test'
 
@@ -10,7 +10,7 @@ import { lineLabelSizes } from '../canvas/labels'
 import { boxModels } from '../canvas/layout'
 import { CARD, countFigure, estimateText, FAR_ZOOM } from '../canvas/metrics'
 import { placeArrangement } from '../canvas/place'
-import { datasetModel } from '../data/model'
+import { type DataGraph, dataModel } from '../data/model'
 import { indexRows } from '../index-rail/model'
 import { CONSTANTS_PAGE, pageOfConstant, withConstants } from '../lenses/constants'
 import { projectStructure } from '../lenses/structure'
@@ -130,14 +130,10 @@ describe('an instance’s Nodes', () => {
   })
 })
 
-test('a dataset’s references mark the Nodes it holds as constants', () => {
-  const dataset: StudioDataset = {
-    status: 'ready',
-    path: './tests/datasets/desk.ts',
+test('a graph’s references mark the Nodes it holds as constants', () => {
+  const graph: DataGraph = {
     id: 'desk',
     origin: HOME,
-    revision: 'r1',
-    schemaMatch: true,
     references: { [`${HOME}:core.platform`]: 'reference-0', 'kernel.astrale.ai:core.root': 'root' },
     nodes: [
       { path: 'reference-0', className: 'Team', data: { name: 'Platform' } },
@@ -145,9 +141,8 @@ test('a dataset’s references mark the Nodes it holds as constants', () => {
       { path: 'other', className: 'Team', data: {} },
     ],
     edges: [],
-    variables: {},
   }
-  const model = datasetModel(dataset, desk())
+  const model = dataModel(graph, desk())
   expect(model.nodes.get('reference-0')?.constant).toEqual({
     origin: HOME,
     slug: 'platform',

@@ -1,19 +1,16 @@
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
-import { isReadOnlyDomainId } from '@shared/contracts/project'
 import { publicationOf } from '@shared/contracts/versions'
 import { parseSchemaRefKey } from '@shared/schema/identity'
-import { Database, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 
 import { EmptyState } from '@/components/studio-kit'
 import { useBundle, useSchemaDomains } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
-import { carryToDataset } from '@/studio/data/carry'
 import { CodeButton, codePlaceOf, useCodeOpener } from '@/studio/inspector/code'
 import { DomainCode } from '@/studio/inspector/domain-code'
 import { Fact, LensSwitches, Page, Section, Title } from '@/studio/inspector/parts'
 import { type LensSwitch } from '@/studio/inspector/switches'
-import { useProjectView } from '@/studio/project/store'
 import { type PolicyRule, policyRuleOf, rulesOf } from '@/studio/rules/model'
 import { PolicyRuleCard, UnreadNote } from '@/studio/rules/rule-view'
 import { StateChip } from '@/studio/state-chip'
@@ -62,8 +59,6 @@ export function SchemaPolicyDetail({
  */
 function PolicyDetail({ bundle, policyKey }: { bundle: StudioSchemaBundle; policyKey: string }) {
   const lens = useUI((state) => state.lens)
-  const readerDomainId = useUI((state) => state.readerDomainId)
-  const live = useProjectView((state) => state.mode === 'live')
   const readable = useCodeOpener() !== undefined
   const rules = rulesOf(bundle)
   const key = policyKey.includes(':policy.')
@@ -113,22 +108,6 @@ function PolicyDetail({ bundle, policyKey }: { bundle: StudioSchemaBundle; polic
       ) : (
         <UnreadNote unread={rules.unread!} />
       )}
-      {/* A dataset is Build's: the Data level reads it for the Domain shown. The Kernel and a
-          Publication carry none, and Live reads the instance instead. */}
-      {lens === 'rules' &&
-        !live &&
-        policy !== undefined &&
-        readerDomainId !== undefined &&
-        !isReadOnlyDomainId(readerDomainId) && (
-          <button
-            type="button"
-            data-policy-on-dataset={policy.target}
-            onClick={() => void carryToDataset(readerDomainId, policy.target, policy.name)}
-            className="inline-flex items-center gap-1.5 self-start rounded-sm text-label font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          >
-            <Database className="h-3.5 w-3.5" /> What it admits on a dataset
-          </button>
-        )}
       <LensSwitches switches={switches} />
     </Page>
   )

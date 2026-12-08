@@ -4,8 +4,7 @@
  * instance's graph under the reader's session. What it read is kept as it went, and drawn as a
  * graph: each Node an answer names, each Edge a step of the Query followed between two of them.
  *
- * The Query is the Domain's code: its filters, order and bounds are its own, unlike the
- * approximate reading the Query tab makes of a local Dataset.
+ * The Query is the Domain's code: its filters, order and bounds are its own.
  */
 
 import { existsSync } from 'node:fs'
@@ -159,7 +158,7 @@ interface Answer {
   readonly list?: { readonly items?: readonly Item[] }
 }
 
-/** A Class or relationship as a dataset writes it: its name at home, its Key elsewhere. */
+/** A Class or relationship as a graph writes it: its name at home, its Key elsewhere. */
 function written(key: string, origin: string): string {
   const home = `${origin}:class.`
   return key.startsWith(home) ? key.slice(home.length) : key

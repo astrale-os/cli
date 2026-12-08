@@ -15,18 +15,11 @@ test('clearing the selection closes the detail it opened, and leaves an overlay 
 
 test('a lens is the Schema’s: the Data level leaves it alone, and asking one opens the Schema', () => {
   useUI.setState({ level: 'domain', lens: 'views', dataTab: 'query' })
-  useUI.getState().openDataLevel('datasets/demo.dataset.ts')
-  expect(useUI.getState()).toMatchObject({ level: 'data', lens: 'views', dataTab: 'query' })
-  useUI.getState().chooseDataset()
+  useUI.getState().openDataLevel()
   expect(useUI.getState()).toMatchObject({ level: 'data', lens: 'views', dataTab: 'query' })
 
-  useUI.getState().openDataLevel('datasets/demo.dataset.ts')
   useUI.getState().setLens('rules')
-  expect(useUI.getState()).toMatchObject({
-    level: 'domain',
-    lens: 'rules',
-    dataset: 'datasets/demo.dataset.ts',
-  })
+  expect(useUI.getState()).toMatchObject({ level: 'domain', lens: 'rules' })
 })
 
 test('a tab of the Data level is asked in place, and kept in this browser', () => {
@@ -39,12 +32,12 @@ test('a tab of the Data level is asked in place, and kept in this browser', () =
     },
   })
   try {
-    useUI.getState().openDataLevel('datasets/demo.dataset.ts')
+    useUI.getState().openDataLevel()
     useUI.getState().setDataTab('access')
     expect(useUI.getState()).toMatchObject({ level: 'data', dataTab: 'access' })
     expect(stored.get('studio.dataTab')).toBe('access')
-    useUI.getState().setDataTab('scenarios')
-    expect(stored.get('studio.dataTab')).toBe('scenarios')
+    useUI.getState().setDataTab('query')
+    expect(stored.get('studio.dataTab')).toBe('query')
   } finally {
     Reflect.deleteProperty(globalThis, 'localStorage')
     useUI.getState().openSchema()
@@ -86,46 +79,24 @@ test('what was typed before the chat list landed goes to the first chat, once', 
   expect(agentDraftOf(drafts(), 'chat-c')).toBe('')
 })
 
-test('a dataset belongs to its Domain', () => {
-  useUI.getState().setReaderDomain('issues')
-  useUI.getState().openDataLevel('./tests/datasets/triage.ts')
-  expect(useUI.getState()).toMatchObject({
-    level: 'data',
-    dataset: './tests/datasets/triage.ts',
-  })
-
-  // the same Domain keeps it; another one starts on its own Datasets page
-  useUI.getState().setReaderDomain('issues')
-  expect(useUI.getState().dataset).toBe('./tests/datasets/triage.ts')
-  useUI.getState().setReaderDomain('admin')
-  expect(useUI.getState()).toMatchObject({ level: 'data', dataset: null })
-  useUI.getState().openSchema()
-})
-
-test('the Data level reads a dataset through its tabs; the Schema is one step back', () => {
+test('the Data level reads through its tabs; the Schema is one step back', () => {
   const ui = () => useUI.getState()
   ui().setReaderDomain('services')
   ui().setLens('behavior')
-  ui().setDataTab('scenarios')
+  ui().setDataTab('access')
   ui().selectClass('class.Service', 'services')
-  ui().openDataLevel('./tests/datasets/identity-owners.ts')
-  expect(ui()).toMatchObject({
-    level: 'data',
-    dataset: './tests/datasets/identity-owners.ts',
-    dataTab: 'scenarios',
-  })
+  ui().openDataLevel()
+  expect(ui()).toMatchObject({ level: 'data', dataTab: 'access' })
 
   // the tab switches in place, and the selection stays
-  ui().setDataTab('access')
   ui().setDataTab('query')
   expect(ui()).toMatchObject({ level: 'data', dataTab: 'query', selectedClass: 'class.Service' })
 
-  // back to the Schema: the lens, the selection and the dataset are kept
+  // back to the Schema: the lens and the selection are kept
   ui().openSchema()
   expect(ui()).toMatchObject({
     level: 'domain',
     lens: 'behavior',
-    dataset: './tests/datasets/identity-owners.ts',
     selectedClass: 'class.Service',
   })
   ui().selectClass(undefined)
@@ -160,7 +131,6 @@ test('opening a Domain from the Project level keeps its selection, and drops ano
   const ui = () => useUI.getState()
   ui().setReaderDomain('issues')
   ui().selectClass('class.Issue', 'issues')
-  ui().openDataLevel('./tests/datasets/triage.ts')
   ui().openProject()
   ui().openDomain('issues')
   expect(ui()).toMatchObject({
@@ -168,8 +138,6 @@ test('opening a Domain from the Project level keeps its selection, and drops ano
     readerDomainId: 'issues',
     selectedClass: 'class.Issue',
     selectionDomainId: 'issues',
-    // the dataset is the Domain's too: it is kept with the selection
-    dataset: './tests/datasets/triage.ts',
   })
 
   ui().openProject()
@@ -178,7 +146,6 @@ test('opening a Domain from the Project level keeps its selection, and drops ano
     readerDomainId: 'admin',
     selectedClass: undefined,
     selectionDomainId: undefined,
-    dataset: null,
   })
 })
 

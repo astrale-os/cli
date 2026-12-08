@@ -999,7 +999,7 @@ export interface DomainAnatomy {
   routes: Record<string, string>
 }
 
-/** One Node a Dataset holds. */
+/** One Node of a graph of data, as an instance's Query reads it. */
 export interface StudioCoreNode {
   /** canonical CoreRef identity, e.g. `/:big-shop.example.dev:core.acme` */
   path: string
@@ -1009,7 +1009,7 @@ export interface StudioCoreNode {
   data: Record<string, unknown>
 }
 
-/** One Edge a Dataset holds, wiring two of its Nodes, or a Node and the owning Domain. */
+/** One Edge of a graph of data, wiring two of its Nodes, or a Node and the owning Domain. */
 export interface StudioCoreEdge {
   /** source Core path or owning Domain path */
   from: string
@@ -1019,44 +1019,6 @@ export interface StudioCoreEdge {
   edgeName: string
   /** edge property values, when the edge class carries data */
   data?: Record<string, unknown>
-}
-
-/** One demo Dataset declared under the project's test resources, projected like Core data. */
-export interface StudioDataset {
-  status: 'ready'
-  /** module coordinate exactly as written in astrale.config.ts */
-  path: string
-  id: string
-  title?: string
-  description?: string
-  /** the Schema origin the Dataset was admitted against */
-  origin: string
-  /** the DSL revision the Dataset was admitted against */
-  revision: string
-  /** false when the current schema bundle carries another revision (stale until re-extracted) */
-  schemaMatch: boolean
-  /** Canonical Schema reference key → explicitly associated Dataset Node id. */
-  references: Record<string, string>
-  /** `path` is the Dataset Node id; `className` is the local Class name or the exact imported key */
-  nodes: StudioCoreNode[]
-  edges: StudioCoreEdge[]
-  /** named entry points, each resolved to one or more Node ids */
-  variables: Record<string, string[]>
-}
-
-export interface StudioDatasetFailure {
-  status: 'failed'
-  path: string
-  error: ReadFailure
-}
-
-/** Every Dataset the project references, extracted on demand and never deployed. */
-export interface StudioDatasets {
-  /**
-   * every referenced Dataset; a module that declares a Draw instead (`defineDraw` of the
-   * workbench's `dataset` module) is left out, and never run
-   */
-  datasets: (StudioDataset | StudioDatasetFailure)[]
 }
 
 /** Client-side rendering description derived from a JSON value schema. */

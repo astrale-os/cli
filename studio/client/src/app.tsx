@@ -10,16 +10,7 @@ import {
 } from '@shared/contracts/versions'
 import { useMutation, usePrefetchQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MessagesSquare, Plus, RefreshCw, Search, Settings } from 'lucide-react'
-import {
-  lazy,
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 
 import type { ProjectLevelProps } from '@/studio/project'
@@ -47,7 +38,7 @@ import {
   readPublicationAgain,
   remoteFailureOf,
 } from '@/lib/domain-queries'
-import { useDatasets, useDomainSource, useLiveInstanceName, useProjectDomains } from '@/lib/hooks'
+import { useDomainSource, useLiveInstanceName, useProjectDomains } from '@/lib/hooks'
 import { OnScreen, useOnScreen } from '@/lib/notices'
 import { useProjectUiSync } from '@/lib/project-ui'
 import { useRepositoriesOnFocus } from '@/lib/repositories'
@@ -58,12 +49,7 @@ import { cn } from '@/lib/utils'
 import { BUILD_TABS, DATA_TAB_SPECS, DomainTabs } from '@/studio/bar/domain-tabs'
 import { ACTIONS_RULE, crowding } from '@/studio/bar/fold'
 import { LevelBreadcrumb } from '@/studio/bar/level-breadcrumb'
-import { chooseDatasetOf, openChosenDataset, switchToData } from '@/studio/data/entry'
-import { loadDataLevel } from '@/studio/data/load'
-import { datasetName } from '@/studio/data/model'
-import { dataTabShown, type DatasetTab, isDataTab } from '@/studio/data/tabs'
-import { DataWait } from '@/studio/data/wait'
-import { DependencyBar } from '@/studio/dependencies/bar'
+import { isDataTab } from '@/studio/data/tabs'
 import { isLensId } from '@/studio/lenses/keys'
 import { LiveAccess } from '@/studio/live/access/page'
 import { LiveQuery } from '@/studio/live/finder-panel'
@@ -79,14 +65,9 @@ import { PublishButton } from '@/studio/project/publish'
 import { Reading, RemoteNotice } from '@/studio/project/remote'
 import { useShownReport } from '@/studio/project/shown'
 import { useProjectView } from '@/studio/project/store'
-import { domainName } from '@/studio/project/words'
 
 const LazySchemaLevel = lazy(() =>
   import('./studio/schema-level').then(({ SchemaLevel }) => ({ default: SchemaLevel })),
-)
-const LazyDataLevel = lazy(() => loadDataLevel().then(({ DataLevel }) => ({ default: DataLevel })))
-const LazyDatasetsPage = lazy(() =>
-  loadDataLevel().then(({ DatasetsPage }) => ({ default: DatasetsPage })),
 )
 const LazyProjectLevel = lazy(() =>
   import('./studio/project/index').then(({ ProjectLevel }) => ({ default: ProjectLevel })),
@@ -154,92 +135,6 @@ function SchemaOnScreen({ domainId }: { domainId: string }) {
 }
 
 /**
- * When the reader asked for the Data level of a Domain, for its Datasets page, or for another
- * dataset of it: the one clock its wait is said on.
- */
-function useAskedAt(domainId: string, datasetPath: string | null): number {
-  const [asked, setAsked] = useState(() => ({ domainId, datasetPath, at: Date.now() }))
-  if (asked.domainId === domainId && asked.datasetPath === datasetPath) return asked.at
-  const next = { domainId, datasetPath, at: Date.now() }
-  setAsked(next)
-  return next.at
-}
-
-/**
- * The Data level: one dataset of the Domain, named by its module, read through the lens. Named
- * or not, it mounts: a dataset that cannot be read says where and why.
- * Opened on no dataset, it is the Domain's Datasets page: each dataset it references, to open.
- * Switched to before the Domain's datasets are read, it waits on them, then opens the dataset
- * `openChosenDataset` chooses.
- * The level's code, the Domain's datasets and its Schema are asked for at once, none waiting on
- * another; until they answer, the wait says which dataset opens and what is being read.
- */
-function DataRouter({
-  domainId,
-  origin,
-  tab,
-}: {
-  domainId: string
-  origin: string
-  tab: DatasetTab
-}) {
-  const queryClient = useQueryClient()
-  const datasetPath = useUI((s) => s.dataset)
-  const choosing = useUI((s) => s.choosingDataset)
-  const { data, isError } = useDatasets(domainId)
-  const since = useAskedAt(domainId, datasetPath)
-  const source = useDomainSource()
-  useEffect(() => {
-    void loadDataLevel()
-    void queryClient.prefetchQuery(bundleQueryOptions(domainId, source))
-  }, [domainId, queryClient, source])
-  useEffect(() => {
-    if (choosing && (data || isError)) openChosenDataset(domainId, data?.datasets)
-  }, [choosing, data, domainId, isError])
-  if (choosing)
-    return (
-      <DataWait
-        since={since}
-        dataset={`the data of ${domainName(origin)}`}
-        reading={`Reading the datasets ${domainName(origin)} declares`}
-      />
-    )
-  if (datasetPath === null)
-    return (
-      <Suspense
-        fallback={
-          <DataWait
-            since={since}
-            dataset={`the datasets of ${domainName(origin)}`}
-            reading="Loading the Data level"
-          />
-        }
-      >
-        <LazyDatasetsPage domainId={domainId} origin={origin} since={since} />
-      </Suspense>
-    )
-  return (
-    <Suspense
-      fallback={
-        <DataWait
-          since={since}
-          dataset={datasetName(data?.datasets, datasetPath)}
-          reading="Loading the Data level"
-        />
-      }
-    >
-      <LazyDataLevel
-        domainId={domainId}
-        origin={origin}
-        datasetPath={datasetPath}
-        tab={tab}
-        since={since}
-      />
-    </Suspense>
-  )
-}
-
-/**
  * A Publication at the Schema level. The registry answers first: while it is read, and when it
  * does not give the Publication, the page says which — never a blank canvas. Once read, the
  * Schema level draws it as it draws any Domain; its crumb says it is a Publication, read-only.
@@ -302,20 +197,16 @@ function PublicationRouter({
 
 const PUBLICATION_NO_DATA = 'A published version carries no data'
 
-/**
- * The Data level, asked of a Publication: a published bundle carries no dataset (Build), and is no
- * instance's data (Live).
- */
+/** The Data level, asked of a Publication in Live: a published bundle is no instance's data. */
 function PublicationWithoutData({ domainId }: { domainId: string }) {
   const openSchema = useUI((s) => s.openSchema)
-  const live = useProjectView((s) => s.mode === 'live')
   useOnScreen({ level: 'data', domainId })
   return (
     <div
-      data-publication-status="no-datasets"
+      data-publication-status="no-data"
       className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-name text-muted-foreground"
     >
-      <p>{live ? PUBLICATION_NO_DATA : 'No datasets'}</p>
+      <p>{PUBLICATION_NO_DATA}</p>
       <button
         type="button"
         onClick={openSchema}
@@ -381,6 +272,8 @@ export function App() {
   const level = useUI((s) => s.level)
   const atHome = useProjectView((s) => s.home) && level === 'project'
   const live = useProjectView((s) => s.mode === 'live')
+  // the Data level reads the instance: Build has none
+  const dataLevel = level === 'data' && live
   // back on the page, in Build, the Studio looks at the Project's repositories again
   useRepositoriesOnFocus(!atHome && !live)
   // what the page shows, for `astrale studio status`
@@ -407,6 +300,7 @@ export function App() {
   const setLens = useUI((s) => s.setLens)
   const dataTab = useUI((s) => s.dataTab)
   const setDataTab = useUI((s) => s.setDataTab)
+  const openDataLevel = useUI((s) => s.openDataLevel)
   const setRun = useAgentLive((s) => s.setRun)
   const validIds = useMemo(() => new Set((domains ?? []).map((domain) => domain.id)), [domains])
   const scopedDomainId = shownDomainId(
@@ -443,19 +337,10 @@ export function App() {
     clearSelection()
   }
 
-  // Build reads the Domain's datasets, Live the instance: a tab the mode does not read gives way
-  // to Access, and the Data level holds a dataset in Build alone
-  const wasLive = useRef(live)
+  // leaving Live leaves the instance's data: the Schema is read again
   useEffect(() => {
-    const flipped = wasLive.current !== live
-    wasLive.current = live
-    if (level !== 'data') return
-    const ui = useUI.getState()
-    if (!dataTabShown(dataTab, live)) ui.setDataTab('access')
-    if (!flipped || !scopedDomainId) return
-    if (live) ui.openDataLevel(null)
-    else chooseDatasetOf(scopedDomainId)
-  }, [live, level, dataTab, scopedDomainId])
+    if (level === 'data' && !live) useUI.getState().openSchema()
+  }, [live, level])
 
   // the Projects home is left by reading anything of a Project
   useEffect(() => {
@@ -493,18 +378,15 @@ export function App() {
         e.preventDefault()
         toggleLive()
       } else if (tab && ui.level !== 'project') {
-        // a digit reads one tab of the Domain shown: a data one only where the mode reads it, never
-        // on a Publication
+        // a digit reads one tab of the Domain shown: a data one in Live alone, never on a
+        // Publication
         e.preventDefault()
         if (isLensId(tab.id)) setLens(tab.id)
-        else if (
-          isDataTab(tab.id) &&
-          dataTabShown(tab.id, useProjectView.getState().mode === 'live')
-        ) {
+        else if (isDataTab(tab.id) && useProjectView.getState().mode === 'live') {
           const shown = shownDomainId(ui, domains ?? [])
           if (!shown || publicationOf(shown)) return
           ui.setDataTab(tab.id)
-          switchToData(shown)
+          ui.openDataLevel()
         }
       }
     }
@@ -546,11 +428,11 @@ export function App() {
             />
           </div>
 
-          {/* what you ask — of a Schema through its lenses, of a dataset through the Data
-              level's tabs: the Project level has neither */}
+          {/* what you ask — of a Schema through its lenses, in Live of the instance through the
+              Data level's tabs: the Project level has neither */}
           {level !== 'project' && (
             <DomainTabs
-              active={level === 'data' ? dataTab : lens}
+              active={dataLevel ? dataTab : lens}
               live={live}
               liveUnavailable={publication ? PUBLICATION_NO_DATA : undefined}
               crowding={crowd}
@@ -558,7 +440,7 @@ export function App() {
                 if (isLensId(id)) setLens(id)
                 else if (isDataTab(id) && scopedDomainId) {
                   setDataTab(id)
-                  switchToData(scopedDomainId)
+                  openDataLevel()
                 }
               }}
             />
@@ -634,12 +516,12 @@ export function App() {
             ) : level === 'project' ? (
               <ProjectRouter onOpenDomain={openDomain} onOpenPublished={openPublished} />
             ) : publication && scopedDomainId ? (
-              level === 'data' ? (
+              dataLevel ? (
                 <PublicationWithoutData domainId={scopedDomainId} />
               ) : (
                 <PublicationRouter domainId={scopedDomainId} publication={publication} />
               )
-            ) : level === 'data' && scopedDomainId && live ? (
+            ) : dataLevel && scopedDomainId ? (
               // in Live, Query explores the instance's own data, and Access what an identity may
               // do on it, from the open Domain
               dataTab === 'query' ? (
@@ -647,19 +529,6 @@ export function App() {
               ) : (
                 <LiveAccess domainId={scopedDomainId} origin={originOf(domains, scopedDomainId)} />
               )
-            ) : level === 'data' && scopedDomainId && dataTab !== 'query' ? (
-              <div className="flex h-full flex-col">
-                {/* the Data level lists a Domain's datasets from its sources; reading them
-                    takes its dependencies */}
-                <DependencyBar domainId={scopedDomainId} lead="Reading sources only" />
-                <div className="relative min-h-0 flex-1">
-                  <DataRouter
-                    domainId={scopedDomainId}
-                    origin={originOf(domains, scopedDomainId)}
-                    tab={dataTab}
-                  />
-                </div>
-              </div>
             ) : scopedDomainId ? (
               <SchemaRouter domainId={scopedDomainId} />
             ) : (

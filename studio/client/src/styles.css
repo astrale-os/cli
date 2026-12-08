@@ -111,7 +111,6 @@
   --tab-views: var(--schema-view);
   --tab-query: oklch(0.52 0.12 240);
   --tab-access: oklch(0.6 0.13 75);
-  --tab-scenarios: oklch(0.55 0.14 355);
 
   /* whom a rule admits — one tone per answer, wherever a rule is read; where nothing is
      written, the Kernel's default reads muted (see rule-mark.css) */
@@ -194,7 +193,6 @@
   --tab-views: var(--schema-view);
   --tab-query: oklch(0.72 0.11 240);
   --tab-access: oklch(0.8 0.13 80);
-  --tab-scenarios: oklch(0.74 0.12 355);
 
   --admit-closed: oklch(0.8 0.075 225);
 

@@ -30,15 +30,12 @@ const registry = new Map<string, DomainHandle>()
 
 const DOMAIN_MODULES = new Set(['@astrale-os/sdk/domain', '@astrale-os/sdk'])
 const PROJECT_MODULES = new Set(['@astrale-os/sdk/project', '@astrale-os/sdk'])
-const TESTING_MODULES = new Set(['@astrale-os/sdk/testing'])
 const SCHEMA_MODULES = new Set(['@astrale-os/sdk/schema', '@astrale-os/sdk'])
 
 /** What `astrale.config.ts` declares through `defineProject`, read statically. */
 interface ProjectConfigAnalysis {
   /** Domain definition module of `defineProject({ domain })`, resolved to a source file. */
   readonly domainFile: string | null
-  /** Dataset module coordinates of `tests: tests({ datasets: [dataset('…')] })`, in order. */
-  readonly datasets: readonly string[]
   /** The Environments of `environments: { … }`, by name, with their deployment adapter. */
   readonly environments: Readonly<DeclaredEnvironments>
   /**
@@ -76,7 +73,6 @@ const NO_ENVIRONMENTS: Readonly<DeclaredEnvironments> = Object.freeze({
 
 const NO_PROJECT: ProjectConfigAnalysis = Object.freeze({
   domainFile: null,
-  datasets: [],
   environments: NO_ENVIRONMENTS,
   sets: {},
   runtime: DEFAULT_RUNTIME,
@@ -106,7 +102,6 @@ export function analyzeProjectConfig(root: string): ProjectConfigAnalysis {
   )
   return Object.freeze({
     domainFile: domainOf(objectPropertyValue(input, 'domain'), source, project),
-    datasets: Object.freeze(datasetsOf(objectPropertyValue(input, 'tests'), source)),
     environments: Object.freeze(environments),
     sets: Object.freeze(sets),
     runtime: runtimeOf(objectPropertyValue(input, 'entrypoints'), source),
@@ -247,29 +242,6 @@ function literalPropertyName(node: Node): string | null {
 function domainOf(node: Node | undefined, source: SourceFile, root: string): string | null {
   const domain = localValue(node, source)
   return domain ? importedModuleOf(domain, source, root) : null
-}
-
-function datasetsOf(node: Node | undefined, source: SourceFile): string[] {
-  const tests = localValue(node, source)
-  if (!tests || !Node.isCallExpression(tests)) return []
-  if (!isSdkCall(tests, source, 'tests', TESTING_MODULES)) return []
-  const input = localValue(tests.getArguments()[0], source)
-  if (!input || !Node.isObjectLiteralExpression(input)) return []
-  const list = localValue(objectPropertyValue(input, 'datasets'), source)
-  if (!list || !Node.isArrayLiteralExpression(list)) return []
-  const paths: string[] = []
-  for (const element of list.getElements()) {
-    const reference = localValue(element, source)
-    if (!reference || !Node.isCallExpression(reference)) continue
-    if (!isSdkCall(reference, source, 'dataset', TESTING_MODULES)) continue
-    const argument = reference.getArguments()[0]
-    const literal = argument ? unwrapExpression(argument) : undefined
-    if (!literal) continue
-    if (!Node.isStringLiteral(literal) && !Node.isNoSubstitutionTemplateLiteral(literal)) continue
-    const path = literal.getLiteralValue()
-    if (!paths.includes(path)) paths.push(path)
-  }
-  return paths
 }
 
 /** The module an identifier is imported from (named, aliased or default), resolved inside the root. */

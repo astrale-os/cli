@@ -24,7 +24,7 @@ export interface BuildLog {
 }
 
 /** A failure an island reports with where it happened, for the server to classify. */
-export class IslandError extends Error {
+class IslandError extends Error {
   constructor(
     message: string,
     readonly stage: IslandStage,

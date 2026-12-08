@@ -32,12 +32,6 @@ export const STUDIO_MODES: ReadonlyMap<string, StudioMode> = new Map<string, Stu
     },
   ],
   [
-    '__studio-datasets',
-    async () => {
-      await import('../server/introspect/dataset-extractor')
-    },
-  ],
-  [
     '__studio-bridge',
     async () => {
       await import('../server/agent/bridge/stdio')

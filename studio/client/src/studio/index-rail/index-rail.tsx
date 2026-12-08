@@ -47,7 +47,7 @@ interface IndexRailProps {
   onToggleGroup: (group: string) => void
   onSelect: (id: string) => void
   onClearSelection: () => void
-  /** it lists a dataset: its header wears the Data level's glyph and accent */
+  /** it lists an instance's data: its header wears the Data level's glyph and accent */
   dataLevel?: boolean
 }
 

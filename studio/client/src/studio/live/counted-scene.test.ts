@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
-import { deskBundle, deskDataset } from '../data/__tests__/desk'
-import { datasetModel } from '../data/model'
+import { deskBundle, deskGraph } from '../data/__tests__/desk'
+import { dataModel } from '../data/model'
 import { countedScene } from './counted-scene'
 
 const bundle = deskBundle()
-const model = datasetModel(deskDataset(), bundle)
-/** The desk dataset counted as a holder counts it: Nodes per Class, Edges per relationship. */
+const model = dataModel(deskGraph(), bundle)
+/** The desk graph counted as a holder counts it: Nodes per Class, Edges per relationship. */
 const tally = (without?: string) => ({
   origin: model.origin,
   classes: model.classes
@@ -25,7 +25,7 @@ const RELATIONS = new Map([
 const NONE = { missing: new Set<string>(), denied: new Set<string>() }
 
 describe('the Schema counted, on the map', () => {
-  const scene = countedScene(bundle, tally(), RELATIONS, 'desk', 'The dataset', NONE)
+  const scene = countedScene(bundle, tally(), RELATIONS, 'desk', 'The graph', NONE)
   const node = (id: string) => scene.nodes.find((one) => one.id === id)!
   const link = (id: string) => scene.links.find((one) => one.id === id)!
 
@@ -45,7 +45,7 @@ describe('the Schema counted, on the map', () => {
   })
 
   test('a Class holding no Node stands quiet', () => {
-    const emptied = countedScene(bundle, tally('Label'), RELATIONS, 'desk', 'The dataset', NONE)
+    const emptied = countedScene(bundle, tally('Label'), RELATIONS, 'desk', 'The graph', NONE)
     const label = emptied.nodes.find((one) => one.id === 'class.Label')!
     expect(label.absent).toBe(true)
     expect(label.badges?.[0]?.label).toBe('no Node')

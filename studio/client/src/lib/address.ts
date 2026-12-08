@@ -1,14 +1,13 @@
 /**
  * The address of a place in the Studio: the URL's path and query, so a reload, a link pasted in
  * another tab and Back/Forward land where the reader was. A place is a level, a Domain, and a
- * lens of its Schema or a dataset and a tab of the Data level; within a place, the address also
- * names the selection, and at the Data level the Scenario and step open, the identity Access
- * reads as and the verdict lit.
+ * lens of its Schema or a tab of the Data level; within a Schema, the address also names the
+ * selection.
  *
  * - `/project`, with the map's selection: `?domain=<id>`, `?origin=<origin>`, or
  *   `?domain=<id>&dependency=<alias>`.
  * - `/domain/<id>?lens=<lens>&select=<ref>`: a workspace Domain's Schema.
- * - `/domain/<id>/data?dataset=<path>&tab=<tab>&select=<scene id>&as=<identity>&verdict=<id>&scenario=<id>&step=<id>`.
+ * - `/domain/<id>/data?tab=<tab>`: the Data level, in Live.
  * - `/publication/<origin>/<version>?lens=<lens>&select=<ref>`: one published version, read-only.
  *
  * Bare `/` names no place: the Project's own UI state decides. A link from outside may name a
@@ -17,26 +16,11 @@
  * it to the Studio.
  */
 
-import type { Scenario } from '@shared/contracts/scenarios'
-import type { StudioDataset } from '@shared/contracts/schema'
-
 import { addressSegment, domainAddressPath } from '@shared/contracts/address'
-import { ANYONE } from '@shared/contracts/scenarios'
 import { publicationOf, publishedDomainId } from '@shared/contracts/versions'
 
 import { type DataTab, isDataTab } from '@/studio/data/tabs'
 import { isLensId, type LensId } from '@/studio/lenses/keys'
-
-/** What the Data level holds of one dataset, as an address names it. */
-export interface DataSelection {
-  /** the selected scene id: `core.node.<path>`, `core.edge.<i>`, a region… */
-  selected?: string
-  /** the identity Access reads as: a Node's path; absent reads as anyone */
-  identity?: string
-  verdict?: string
-  scenario?: string
-  step?: string
-}
 
 export type Address =
   | {
@@ -55,10 +39,8 @@ export type Address =
   | {
       level: 'data'
       domainId: string
-      dataset?: string
-      /** the question asked of the dataset */
+      /** the question asked of the instance */
       tab?: DataTab
-      view: DataSelection
     }
 
 /** What a URL says: a place, the Project's own state (bare `/`), and what it named that no Studio place is. */
@@ -101,18 +83,7 @@ export function formatAddress(address: Address): string {
     return `/project${query(target)}`
   }
   const base = domainPath(address.domainId)
-  if (address.level === 'data') {
-    const { view } = address
-    return `${base}/data${query([
-      ['dataset', address.dataset],
-      ['tab', address.tab],
-      ['select', view.selected],
-      ['as', view.identity === ANYONE ? undefined : view.identity],
-      ['verdict', view.verdict],
-      ['scenario', view.scenario],
-      ['step', view.step],
-    ])}`
-  }
+  if (address.level === 'data') return `${base}/data${query([['tab', address.tab]])}`
   return `${base}${query([
     ['lens', address.lens],
     ['select', address.select],
@@ -171,30 +142,12 @@ export function parseAddress(pathname: string, search: string): ParsedAddress {
   if (rest.length > 1 || (rest[0] !== undefined && rest[0] !== 'data'))
     return { unknown: `the path ${pathname}` }
 
-  const dataset = optional(params, 'dataset')
   let address: Address
   let unknown: string | undefined
   if (rest[0] === 'data') {
-    const view: DataSelection = {}
-    for (const [field, name] of [
-      ['selected', 'select'],
-      ['identity', 'as'],
-      ['verdict', 'verdict'],
-      ['scenario', 'scenario'],
-      ['step', 'step'],
-    ] as const) {
-      const value = optional(params, name)
-      if (value) view[field] = value
-    }
     const tab = params.get('tab')
     if (tab !== null && !isDataTab(tab)) unknown = `the tab “${tab}”`
-    address = {
-      level: 'data',
-      domainId,
-      ...(dataset ? { dataset } : {}),
-      ...(isDataTab(tab) ? { tab } : {}),
-      view: dataView(view),
-    }
+    address = { level: 'data', domainId, ...(isDataTab(tab) ? { tab } : {}) }
   } else {
     const lens = params.get('lens')
     if (lens !== null && !isLensId(lens)) unknown = `the lens “${lens}”`
@@ -237,14 +190,13 @@ export function domainNamed(domains: readonly NamedDomain[], named: string): str
 }
 
 /**
- * The place an address names: its level, Domain, and its lens or its dataset and tab — not what
- * is selected in it.
+ * The place an address names: its level, Domain, and its lens or its tab — not what is selected
+ * in it.
  * Back and Forward walk places; a selection within one replaces its entry.
  */
 interface Place {
   level: Address['level']
   domainId?: string
-  dataset?: string
   lens?: LensId
   tab?: DataTab
 }
@@ -255,8 +207,6 @@ function placeOf(address: Address): Place {
     return {
       level: 'data',
       domainId: address.domainId,
-      // no dataset is a place of its own, the Datasets page: always said, so neither refines the other
-      dataset: address.dataset,
       ...(address.tab ? { tab: address.tab } : {}),
     }
   return {
@@ -286,17 +236,13 @@ interface Shown {
   /** the Domain the levels read; none in a Project that holds no Domain */
   domainId?: string
   lens: LensId
-  /** the question the Data level asks of a dataset */
+  /** the question the Data level asks of the instance */
   dataTab: DataTab
-  /** the dataset the Data level reads, by module path; null shows the Domain's Datasets page */
-  dataset: string | null
   /** the Schema selection, and the Domain it belongs to */
   selected?: string
   selectionDomainId?: string
   /** the Project map's selection */
   map?: string
-  /** the open dataset's view */
-  view?: DataSelection
 }
 
 /** The address of what is shown; none for a Domain level with no Domain to read. */
@@ -305,71 +251,7 @@ export function addressOf(shown: Shown): Address | undefined {
     return { level: 'project', ...(shown.map ? { map: shown.map } : {}) }
   const { domainId } = shown
   if (!domainId) return undefined
-  const dataset = shown.dataset ?? undefined
-  if (shown.level === 'data')
-    return {
-      level: 'data',
-      domainId,
-      ...(dataset ? { dataset } : {}),
-      tab: shown.dataTab,
-      view: dataView(shown.view ?? {}),
-    }
+  if (shown.level === 'data') return { level: 'data', domainId, tab: shown.dataTab }
   const select = shown.selectionDomainId === domainId ? shown.selected : undefined
   return { level: 'domain', domainId, lens: shown.lens, ...(select ? { select } : {}) }
-}
-
-/** A dataset's view as an address names it: only what is set, anyone left unsaid. */
-export function dataView(view: DataSelection): DataSelection {
-  const named: DataSelection = {}
-  if (view.selected) named.selected = view.selected
-  if (view.identity && view.identity !== ANYONE) named.identity = view.identity
-  if (view.verdict) named.verdict = view.verdict
-  if (view.scenario) {
-    named.scenario = view.scenario
-    if (view.step) named.step = view.step
-  }
-  return named
-}
-
-// ─── What an address names that is gone ───────────────────────────────────────
-
-/** A Data level selection as `dataset` and its Scenarios still hold it, and what of it is gone. */
-export function resolveDataView(
-  dataset: StudioDataset,
-  view: DataSelection,
-  /** the dataset's Scenarios; absent while they are read, when the Scenario is not checked */
-  scenarios: readonly Scenario[] | undefined,
-): { view: DataSelection; missing: string[] } {
-  const missing: string[] = []
-  const nodes = new Set(dataset.nodes.map((node) => node.path))
-  const resolved: DataSelection = {}
-  if (view.selected) {
-    const path = view.selected.startsWith('core.node.')
-      ? view.selected.slice('core.node.'.length)
-      : undefined
-    const edge = /^core\.edge\.(\d+)$/.exec(view.selected)
-    const gone =
-      (path !== undefined && !nodes.has(path)) ||
-      (edge !== null && Number(edge[1]) >= dataset.edges.length)
-    if (gone) missing.push(path !== undefined ? `the Node ${path}` : `the Edge ${view.selected}`)
-    else resolved.selected = view.selected
-  }
-  if (view.identity && view.identity !== ANYONE) {
-    if (nodes.has(view.identity)) resolved.identity = view.identity
-    else missing.push(`the identity ${view.identity}`)
-  }
-  if (view.verdict) resolved.verdict = view.verdict
-  if (view.scenario) {
-    const scenario = scenarios?.find((one) => one.id === view.scenario)
-    if (scenarios && !scenario) missing.push(`the Scenario ${view.scenario}`)
-    else {
-      resolved.scenario = view.scenario
-      if (view.step) {
-        if (scenario && !scenario.steps.some((step) => step.id === view.step))
-          missing.push(`the step ${view.step} of ${scenario.name}`)
-        else resolved.step = view.step
-      }
-    }
-  }
-  return { view: resolved, missing }
 }

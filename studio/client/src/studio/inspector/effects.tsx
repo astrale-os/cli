@@ -1,7 +1,6 @@
 /**
- * What a function or a definition does, one line per thing, as every panel reads it: the
- * Inspector's Behavior lens for a handler's mutations, and the Data level for what a
- * Scenario's call is declared to write. A change opens with its verb in the verb's tone; a
+ * What a function or a definition does, one line per thing, as the Inspector's Behavior lens
+ * reads a handler's mutations. A change opens with its verb in the verb's tone; a
  * read is said quieter; what reads alike is told apart after it. A precondition opens with the
  * mark of what it requires, then its parts as the source writes them.
  */

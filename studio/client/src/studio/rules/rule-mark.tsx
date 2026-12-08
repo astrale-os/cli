@@ -46,7 +46,7 @@ export const ADMISSION_GLYPHS: Record<RuleAdmission, LucideIcon> = {
 }
 
 /** The tone each admission wears where it is written; the Kernel's default reads muted. */
-export const ADMISSION_TONES: Record<RuleAdmission, string> = {
+const ADMISSION_TONES: Record<RuleAdmission, string> = {
   policy: 'var(--color-admit-policy)',
   open: 'var(--color-admit-open)',
   'signed-in': 'var(--color-admit-signed-in)',

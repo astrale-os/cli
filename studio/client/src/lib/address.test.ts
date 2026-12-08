@@ -1,8 +1,4 @@
-import type { Scenario } from '@shared/contracts/scenarios'
-import type { StudioDataset } from '@shared/contracts/schema'
-
 import { studioLinkPath } from '@shared/contracts/address'
-import { ANYONE } from '@shared/contracts/scenarios'
 import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'
 
@@ -12,18 +8,15 @@ import { LENS_KEYS } from '@/studio/lenses/keys'
 import {
   type Address,
   addressOf,
-  type DataSelection,
   domainNamed,
   formatAddress,
   isNewPlace,
   parseAddress,
-  resolveDataView,
 } from './address'
 
 const ISSUES = 'issues'
 const PUBLICATION = publishedDomainId('issues.astrale.ai', '0.9.0')
 const PRE_RELEASE = publishedDomainId('shell.astrale.ai', '0.7.0-beta.27')
-const DATASET = './tests/datasets/triage.ts'
 
 const roundTrip = (address: Address) => {
   const url = new URL(formatAddress(address), 'http://studio.test')
@@ -37,13 +30,6 @@ const SCHEMA_SELECTIONS = [
   'class.Issue.method.close#call',
   'module.schema/issues',
   'class.kernel.astrale.ai:class.Identity',
-]
-
-/** Data level views: none, one selection, and every parameter a view writes at once. */
-const DATA_VIEWS: DataSelection[] = [
-  {},
-  { selected: 'core.edge.3' },
-  { scenario: 'desk', step: 's2', selected: 'core.node.invoice-1', identity: 'ann', verdict: 'v' },
 ]
 
 describe('an address reads back as the place it was written from', () => {
@@ -78,34 +64,11 @@ describe('an address reads back as the place it was written from', () => {
         }
   })
 
-  test('the Data level, in each of its tabs, with each view', () => {
-    for (const tab of [undefined, ...DATA_TABS])
-      for (const view of DATA_VIEWS)
-        for (const dataset of [undefined, DATASET]) {
-          const address: Address = {
-            level: 'data',
-            domainId: ISSUES,
-            ...(dataset ? { dataset } : {}),
-            ...(tab ? { tab } : {}),
-            view,
-          }
-          expect([tab, view, roundTrip(address)]).toEqual([tab, view, { address }])
-        }
-  })
-
-  test('the parameters keep one order: equal places format equal, whatever order they were set in', () => {
-    expect(
-      formatAddress({ level: 'data', domainId: ISSUES, view: { step: 's2', scenario: 'desk' } }),
-    ).toBe('/domain/issues/data?scenario=desk&step=s2')
-  })
-
-  test('a view says only what is set: anyone is unsaid, a step needs its Scenario', () => {
-    expect(parseAddress('/domain/issues/data', `?as=${ANYONE}&step=s2`)).toEqual({
-      address: { level: 'data', domainId: ISSUES, view: {} },
-    })
-    expect(formatAddress({ level: 'data', domainId: ISSUES, view: { identity: ANYONE } })).toBe(
-      '/domain/issues/data',
-    )
+  test('the Data level, in each of its tabs', () => {
+    for (const tab of [undefined, ...DATA_TABS]) {
+      const address: Address = { level: 'data', domainId: ISSUES, ...(tab ? { tab } : {}) }
+      expect([tab, roundTrip(address)]).toEqual([tab, { address }])
+    }
   })
 })
 
@@ -145,17 +108,10 @@ describe('an address that names no place says what it named', () => {
     })
   })
 
-  test('a tab the Data level does not have reads the dataset without it, and is named', () => {
-    expect(
-      parseAddress('/domain/issues/data', `?dataset=${DATASET}&tab=timeline&select=core.node.acme`),
-    ).toEqual({
-      address: {
-        level: 'data',
-        domainId: ISSUES,
-        dataset: DATASET,
-        view: { selected: 'core.node.acme' },
-      },
-      unknown: 'the tab “timeline”',
+  test('a tab the Data level does not have reads the level without it, and is named', () => {
+    expect(parseAddress('/domain/issues/data', '?tab=scenarios')).toEqual({
+      address: { level: 'data', domainId: ISSUES },
+      unknown: 'the tab “scenarios”',
     })
   })
 })
@@ -166,7 +122,6 @@ describe('the address of what is shown', () => {
     domainId: ISSUES,
     lens: 'structure' as const,
     dataTab: 'query' as const,
-    dataset: null,
   }
 
   test('a Schema selection is written for the Domain it belongs to, and no other', () => {
@@ -193,26 +148,11 @@ describe('the address of what is shown', () => {
     })
   })
 
-  test('the Data level writes its dataset and its view; the Schema level no dataset', () => {
-    expect(addressOf({ ...shown, dataset: DATASET })).toEqual({
-      level: 'domain',
-      domainId: ISSUES,
-      lens: 'structure',
-    })
-    expect(
-      addressOf({
-        ...shown,
-        level: 'data',
-        dataTab: 'access',
-        dataset: DATASET,
-        view: { identity: ANYONE, selected: 'core.node.acme', step: 'lost' },
-      }),
-    ).toEqual({
+  test('the Data level writes its tab; the Schema level its lens', () => {
+    expect(addressOf({ ...shown, level: 'data', dataTab: 'access' })).toEqual({
       level: 'data',
       domainId: ISSUES,
-      dataset: DATASET,
       tab: 'access',
-      view: { selected: 'core.node.acme' },
     })
   })
 })
@@ -228,103 +168,22 @@ describe('Back and Forward walk places, not selections', () => {
     level: 'data',
     domainId: ISSUES,
     tab: 'query',
-    view: {},
     ...input,
   })
 
-  // a lens, a tab, the Data level, the Project, and a dataset opened from the Datasets page are
-  // each a place Back returns to in address.spec; a step, a Node and a map selection are not
+  // a lens, a tab, the Data level and the Project are each a place Back returns to in
+  // address.spec; a Schema selection and a map selection are not
   test.each<[string, Address, Address, boolean]>([
     ['the Project, then a Domain', { level: 'project' }, schema(), true],
     ['a Domain, then a Publication', schema(), schema({ domainId: PUBLICATION }), true],
-    [
-      'a dataset, then another',
-      data({ dataset: DATASET }),
-      data({ dataset: './tests/datasets/other.ts' }),
-      true,
-    ],
-    ['a dataset, then the Datasets page', data({ dataset: DATASET }), data(), true],
+    ['a tab, then another', data(), data({ tab: 'access' }), true],
     ['a Schema selection', schema(), schema({ select: 'class.Issue' }), false],
     // a place said more fully is the same place; said less fully, a new one the reader asked for
     ['the lens written', schema({ lens: undefined }), schema(), false],
-    [
-      'the tab written',
-      data({ dataset: DATASET, tab: undefined }),
-      data({ dataset: DATASET }),
-      false,
-    ],
-    ['the tab written on the Datasets page', data({ tab: undefined }), data(), false],
+    ['the tab written', data({ tab: undefined }), data(), false],
     ['the lens unsaid', schema(), schema({ lens: undefined }), true],
   ])('%s: a new place, %p', (_, last, next, isNew) => {
     expect(isNewPlace(last, next)).toBe(isNew)
-  })
-})
-
-describe('what a Data level address names that the dataset no longer holds', () => {
-  const dataset = {
-    status: 'ready',
-    path: DATASET,
-    id: 'triage',
-    origin: 'issues.astrale.ai',
-    revision: 'r',
-    schemaMatch: true,
-    references: {},
-    nodes: [{ path: 'ann' }, { path: 'acme' }, { path: 'login' }],
-    edges: [{}, {}],
-    variables: {},
-  } as unknown as StudioDataset
-  const desk: Scenario = {
-    id: 'desk',
-    dataset: DATASET,
-    name: 'Support desk',
-    steps: [{ id: 's1', does: 'read', on: { node: 'acme' }, as: 'ann', expect: 'allowed' }],
-  }
-
-  test('what it still holds is kept whole', () => {
-    const view = {
-      selected: 'core.node.acme',
-      identity: 'ann',
-      verdict: 'canEdit',
-      scenario: 'desk',
-      step: 's1',
-    }
-    expect(resolveDataView(dataset, view, [desk])).toEqual({ view, missing: [] })
-    expect(resolveDataView(dataset, { selected: 'core.edge.1' }, [])).toEqual({
-      view: { selected: 'core.edge.1' },
-      missing: [],
-    })
-  })
-
-  test('a Node, an Edge, an identity, a Scenario or a step that is gone is let go, and named', () => {
-    expect(resolveDataView(dataset, { selected: 'core.node.gone' }, undefined)).toEqual({
-      view: {},
-      missing: ['the Node gone'],
-    })
-    expect(resolveDataView(dataset, { selected: 'core.edge.2' }, undefined)).toEqual({
-      view: {},
-      missing: ['the Edge core.edge.2'],
-    })
-    expect(
-      resolveDataView(dataset, { identity: 'bob', selected: 'core.node.ann' }, undefined),
-    ).toEqual({
-      view: { selected: 'core.node.ann' },
-      missing: ['the identity bob'],
-    })
-    expect(resolveDataView(dataset, { scenario: 'lost', step: 's1' }, [desk])).toEqual({
-      view: {},
-      missing: ['the Scenario lost'],
-    })
-    expect(resolveDataView(dataset, { scenario: 'desk', step: 's9' }, [desk])).toEqual({
-      view: { scenario: 'desk' },
-      missing: ['the step s9 of Support desk'],
-    })
-  })
-
-  test('Scenarios not read yet leave the Scenario and its step as named', () => {
-    expect(resolveDataView(dataset, { scenario: 'lost', step: 's9' }, undefined)).toEqual({
-      view: { scenario: 'lost', step: 's9' },
-      missing: [],
-    })
   })
 })
 

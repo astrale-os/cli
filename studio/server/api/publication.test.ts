@@ -156,14 +156,7 @@ test('a Publication is read-only: no threads, no writes but the reader arrangeme
   const comment = await dispatch(id, '/comments', post({ action: 'create', text: 'hi' }))
   expect(comment.status).toBe(403)
   expect(await comment.json()).toEqual({ error: 'A Publication is read-only in Studio.' })
-  for (const rest of [
-    '/publish',
-    '/agent',
-    '/scenarios',
-    '/project',
-    '/views',
-    '/context/documents',
-  ]) {
+  for (const rest of ['/publish', '/agent', '/project', '/views', '/context/documents']) {
     expect((await dispatch(id, rest, post({}))).status).toBe(403)
     expect((await dispatch(id, rest, { method: 'DELETE' })).status).toBe(403)
     expect((await call(versionsOf, rest)).status).toBe(404)

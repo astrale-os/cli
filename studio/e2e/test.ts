@@ -5,7 +5,6 @@ export const FIXTURE_ID = workspaceKey(resolve(import.meta.dirname, 'fixture'))
 export const PEER_ID = workspaceKey(resolve(import.meta.dirname, 'fixture/peer'))
 
 import type { AgentRun, ChatInfo, ChatList } from '@shared/contracts/agent'
-import type { Scenario, ScenarioStore } from '@shared/contracts/scenarios'
 import type { DefinitionLink } from '@shared/contracts/schema'
 
 import {
@@ -20,7 +19,6 @@ import {
   type ProjectPanelUiState,
   type ProjectUiState,
 } from '@shared/contracts/project'
-import { revisionOf } from '@shared/contracts/scenarios'
 
 export type { APIRequestContext, Locator, Page }
 export { expect }
@@ -148,8 +146,8 @@ export const lensButton = (
   lens: 'structure' | 'behavior' | 'rules' | 'views',
 ): Locator => page.getByTestId('lens-switch').locator(`button[data-lens="${lens}"]`)
 
-/** One of the Domain's Live tabs, which read a dataset at the Data level. */
-export const dataTabButton = (page: Page, tab: 'query' | 'access' | 'scenarios'): Locator =>
+/** One of the Domain's Live tabs, which read the instance at the Data level. */
+export const dataTabButton = (page: Page, tab: 'query' | 'access'): Locator =>
   page.getByTestId('lens-switch').locator(`button[data-tab="${tab}"]`)
 
 /* The top bar on a narrow window: what stays on screen, and how much of it. */
@@ -214,8 +212,8 @@ export const clippedText = (locator: Locator): Promise<string[]> =>
   })
 
 /**
- * Live on, as a Project remembers it from one visit to the next: the Data level then reads the
- * instance, not a dataset. Set once per tab, before its first page: turning Live off afterwards
+ * Live on, as a Project remembers it from one visit to the next: the Data level reads the
+ * instance, and Build has none. Set once per tab, before its first page: turning Live off afterwards
  * stays off.
  */
 export async function liveOn(page: Page): Promise<void> {
@@ -229,40 +227,11 @@ export async function liveOn(page: Page): Promise<void> {
   })
 }
 
-/** The open dataset's label on the Data level's canvas: its name, and the way to every dataset. */
-export const datasetLabel = (page: Page): Locator => page.getByTestId('dataset-label')
-
-/** One dataset's card on a Domain's Datasets page, by its module path. */
-export const datasetCard = (page: Page, path: string): Locator =>
-  page.locator(`[data-dataset-card="${path}"]`)
-
-/** Open a dataset from its Domain's Datasets page, by its module path. */
-export async function openDatasetCard(page: Page, path: string): Promise<void> {
-  await datasetCard(page, path).locator('[data-action="open-dataset"]').click()
-}
-
 /** Open the Studio on the fixture Domain's Schema and wait for its canvas to draw. */
 export async function openSchema(page: Page): Promise<void> {
   await page.goto('/')
   await expect(page.getByTestId('schema-level')).toBeVisible()
   await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
-}
-
-/**
- * Open the fixture's Data level from its Schema, in Build, and wait for the dataset to be read.
- * Support desk is the one dataset the fixture can read: Access or Scenarios opens it, on that tab
- * (in Live, the Data level reads the instance instead).
- */
-export async function openSupportDesk(
-  page: Page,
-  tab: 'access' | 'scenarios' = 'access',
-): Promise<void> {
-  await openSchema(page)
-  await dataTabButton(page, tab).click()
-  const level = page.getByTestId('data-level')
-  // a spec's first dataset read extracts it cold
-  await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-  await expect(level).toHaveAttribute('data-dataset', 'support-desk')
 }
 
 type Rect = { x: number; y: number; width: number; height: number }
@@ -333,30 +302,6 @@ export async function fixtureBundle(request: APIRequestContext): Promise<{
   const response = await request.get(`/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle`)
   expect(response.ok()).toBe(true)
   return response.json()
-}
-
-// ─── Scenarios ─────────────────────────────────────────────────────────────────
-
-/** Where the fixture Domain's Scenarios are read and written. */
-export const scenariosRoute = `/api/domain/${encodeURIComponent(FIXTURE_ID)}/scenarios`
-
-/** Every Scenario the fixture Domain keeps, every dataset's. */
-export async function storedScenarios(request: APIRequestContext): Promise<readonly Scenario[]> {
-  return ((await (await request.get(scenariosRoute)).json()) as ScenarioStore).scenarios
-}
-
-/**
- * Delete every Scenario the fixture Domain keeps. The suite's reset leaves `scenarios.json` as it
- * is: a test that writes Scenarios starts and ends with none.
- */
-export async function clearScenarios(request: APIRequestContext): Promise<void> {
-  const store = (await (await request.get(scenariosRoute)).json()) as ScenarioStore
-  for (const scenario of store.scenarios) {
-    const response = await request.post(scenariosRoute, {
-      data: { action: 'delete', id: scenario.id, revision: revisionOf(store, scenario.id) },
-    })
-    expect(response.ok()).toBe(true)
-  }
 }
 
 /** One chat on the stubbed agent's strip. */

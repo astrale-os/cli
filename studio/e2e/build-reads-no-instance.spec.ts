@@ -1,5 +1,5 @@
 import { liveOnFixture } from './live-fixture'
-import { dataTabButton, expect, FIXTURE_ID, openSchema, sceneBox, test } from './test'
+import { expect, FIXTURE_ID, openSchema, sceneBox, test } from './test'
 
 /**
  * Build reads the Project alone: its sources, its Drafts, and the registry's latest release. No
@@ -52,21 +52,10 @@ test('Build asks nothing of any instance, even the one the Project remembers Liv
   await expect(view.locator('[data-action="open-view"]')).toHaveCount(0)
   await expect(view.getByRole('button', { name: /instance/ })).toHaveCount(0)
 
-  // the Data level reads a dataset, as one of its own identities; Query, the instance's, is not there
-  await expect(dataTabButton(page, 'query')).toHaveCount(0)
-  await dataTabButton(page, 'access').click()
-  const level = page.getByTestId('data-level')
-  await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-  const identity = page.getByTestId('data-identity-trigger')
-  await identity.click()
-  await page.locator('[data-identity="ann"]').click()
-  await expect(identity).toHaveText('ann')
-  await dataTabButton(page, 'scenarios').click()
-  await expect(level).toHaveAttribute('data-tab', 'scenarios')
-  // the dataset's Scenarios, judged on the dataset: kept or none yet
-  await expect(page.locator('[data-scenario-empty], [data-scenario-row]').first()).toBeVisible({
-    timeout: 60_000,
-  })
+  // no tab reads data, and an address of the Data level, even Query's, reads the Schema instead
+  await expect(page.getByTestId('lens-switch').locator('button[data-tab]')).toHaveCount(0)
+  await page.goto(`/domain/${encodeURIComponent(FIXTURE_ID)}/data?tab=query`)
+  await expect(page.getByTestId('schema-level')).toBeVisible({ timeout: 60_000 })
 
   // the Project's map: its Domains as built, none as installed
   await page.getByTestId('level-project').click()

@@ -58,11 +58,9 @@ function readAgain(ids: Iterable<string>): void {
     if (!handle) continue
     seen.set(id, look(handle.root))
     invalidate(id, 'all')
-    void rebuildAndAnnounce(id, broadcast)
-      .then(() => broadcast({ type: 'datasets', domainId: id }))
-      .catch((error: unknown) => {
-        console.error(`  ✗ ${id}: ${errorMessage(error)}`)
-      })
+    void rebuildAndAnnounce(id, broadcast).catch((error: unknown) => {
+      console.error(`  ✗ ${id}: ${errorMessage(error)}`)
+    })
   }
   broadcast({ type: 'project-domains' })
 }

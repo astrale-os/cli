@@ -134,7 +134,7 @@ export type IslandAnswer =
  * Run one island whose dependencies were checked, and take its JSON answer: the parsed success,
  * or its failure classified. Never throws.
  */
-export async function readIsland(
+async function readIsland(
   cliMode: string,
   extractorPath: string,
   args: readonly string[],

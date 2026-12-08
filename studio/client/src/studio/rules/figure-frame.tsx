@@ -23,8 +23,7 @@ interface Beyond {
 const FITS: Beyond = { left: false, right: false }
 const same = (a: Beyond, b: Beyond) => a.left === b.left && a.right === b.right
 
-/** `marked`: with the verdict in scope's proof drawn over it (`RuleFigure`). */
-export function FigureFrame({ marked = false }: { marked?: boolean }) {
+export function FigureFrame() {
   const frame = useRef<HTMLDivElement>(null)
   const [beyond, setBeyond] = useState<Beyond>(FITS)
   useLayoutEffect(() => {
@@ -68,7 +67,7 @@ export function FigureFrame({ marked = false }: { marked?: boolean }) {
   const scrolls = beyond.left || beyond.right
   return (
     <div ref={frame} className="studio-figure pb-1" data-figure-fit={scrolls ? 'scrolls' : 'fits'}>
-      <RuleFigure marked={marked} />
+      <RuleFigure />
       {scrolls && (
         <div className="mt-1 flex h-7 items-center justify-between">
           {beyond.left ? <More side="left" onPress={() => scroll(-1)} /> : <span />}

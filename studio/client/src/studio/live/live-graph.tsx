@@ -12,7 +12,6 @@ import type { LiveGraph, LiveQueryResult, LiveReader } from '@shared/contracts/l
 import type {
   DefinitionInputField,
   DefinitionLink,
-  StudioDataset,
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
 
@@ -49,7 +48,7 @@ import type { Scene, SceneEntry, SceneGroup } from '../scene/types'
 import { countFigure } from '../canvas/metrics'
 import { TOOLBAR_CLEARANCE } from '../canvas/palette'
 import { SceneCanvas } from '../canvas/scene-canvas'
-import { datasetModel, nodeId } from '../data/model'
+import { type DataGraph, dataModel, nodeId } from '../data/model'
 import { DataPanel } from '../data/panel'
 import { projectData, regionsAtRest } from '../data/project'
 import { IndexRail } from '../index-rail/index-rail'
@@ -236,26 +235,21 @@ async function runQuery(
 }
 
 /**
- * What a Query read, as a dataset the Data level draws: the Domain's constants among its Nodes,
+ * What a Query read, as a graph the Data level draws: the Domain's constants among its Nodes,
  * known by their Class and values (`constantReferences`).
  */
-function datasetOf(
+function dataGraphOf(
   graph: LiveGraph,
   bundle: StudioSchemaBundle,
   origin: string,
-  key: string,
-): StudioDataset {
+  id: string,
+): DataGraph {
   return {
-    status: 'ready',
-    path: key,
-    id: key,
+    id,
     origin,
-    revision: '',
-    schemaMatch: true,
     references: constantReferences(bundle, graph.nodes),
     nodes: graph.nodes,
     edges: graph.edges,
-    variables: {},
   }
 }
 
@@ -506,8 +500,8 @@ function LiveGraphLevel({
   const model = useMemo(
     () =>
       graph
-        ? datasetModel(
-            datasetOf(graph, bundle, domain, `live:${readBy}:${sceneKey}:${inputKey}`),
+        ? dataModel(
+            dataGraphOf(graph, bundle, domain, `live:${readBy}:${sceneKey}:${inputKey}`),
             bundle,
           )
         : undefined,
@@ -522,10 +516,7 @@ function LiveGraphLevel({
     () =>
       model
         ? projectData(model, {
-            tab: 'query',
             collapsed,
-            identities: NOTHING,
-            pathless: true,
             // the Node shown from the Finder is its own card, whatever its region
             ...(around ? { focus: [around.id] } : {}),
           })
@@ -786,13 +777,9 @@ function LiveGraphLevel({
         <PanelShell onClose={() => select(undefined)}>
           <DataPanel
             domainId={domainId}
-            tab="query"
             model={model}
-            identities={NOTHING}
-            identity=""
             projection={projection}
             selected={selected}
-            pathless
             saveFile={(node, line) =>
               downloadLiveFile(
                 { ...reader, node: node.path, property: line.key },
@@ -801,8 +788,6 @@ function LiveGraphLevel({
               )
             }
             onSelect={select}
-            onLight={() => {}}
-            onIdentity={() => {}}
           />
         </PanelShell>
       )}

@@ -177,7 +177,7 @@ export const layoutQueryOptions = (domainId: string) =>
   })
 
 /** What the Studio derives from a Domain's sources, filed under the Domain's id, every source's. */
-const DOMAIN_READS = ['bundle', 'anatomy', 'comments', 'datasets', 'env'] as const
+const DOMAIN_READS = ['bundle', 'anatomy', 'comments', 'env'] as const
 
 /** Read a Domain's derived reads again: its sources changed. */
 export function invalidateDomainReads(queryClient: QueryClient, domainId: string): void {

@@ -26,7 +26,7 @@ interface ReadingClock {
 const SHOWN_AFTER_MS = 1000
 
 /** How long a wait has run, once it is long enough to be worth saying. */
-export function elapsedWords(elapsedMs: number): string | undefined {
+function elapsedWords(elapsedMs: number): string | undefined {
   return elapsedMs >= SHOWN_AFTER_MS ? durationWords(elapsedMs) : undefined
 }
 

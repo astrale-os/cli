@@ -5,9 +5,7 @@ import { constraintsOf } from './rules/constraints'
 import {
   BEHAVIOR_UNKNOWN,
   cantTell,
-  EARLIER_SCHEMA,
   fromDomain,
-  NO_IDENTITIES,
   instanceState,
   onePage,
   routesNotShown,
@@ -91,8 +89,6 @@ test('every other state is as short, and plain', () => {
   const states = [
     fromDomain('acme.example'),
     shownIn('behavior'),
-    NO_IDENTITIES,
-    EARLIER_SCHEMA,
     UNKNOWN_ON_INSTANCE,
     UNKNOWN_VIEW_CODE,
     BEHAVIOR_UNKNOWN,

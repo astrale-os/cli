@@ -10,7 +10,6 @@ import { handleEnvRoute } from './env'
 import { notFound, readJsonRecord } from './http'
 import { handleLayoutRoute } from './layout'
 import { handleLiveRoute } from './live'
-import { handleScenarioRoute } from './scenarios'
 import { handleSchemaRoute } from './schema'
 import { handleUpdateRoute } from './updates'
 import { handleDomainVersionsRoute } from './versions'
@@ -61,11 +60,6 @@ export async function handleDomainRoute(input: {
       handle.root,
       body,
       async () => (await getBundle(handle.id))?.renderFingerprint,
-    )
-
-  if (rest === '/scenarios')
-    return handleScenarioRoute(req, handle.root, body, (store) =>
-      notify({ type: 'scenarios', domainId: handle.id, revisions: store.revisions }),
     )
 
   const versions = await handleDomainVersionsRoute(context)
