@@ -6,8 +6,8 @@ import { maybeRunStartupMaintenance } from '../src/lib/startup-maintenance'
 import { configureInvocation } from '../src/lib/terminal/output'
 import { buildProgram, normalizeRootVersionArgv } from '../src/program/index'
 import { beginInvocation } from '../src/telemetry/recorder'
+import { sweepExpiredSessions } from '../src/telemetry/retention'
 import { scanSessions } from '../src/telemetry/store'
-import { maybeTriggerAnalysis } from '../src/telemetry/trigger'
 
 // exitOverride must be applied to every subcommand: Commander copies the exit
 // callback into subcommands at creation time, so setting it on the root only
@@ -48,14 +48,14 @@ async function main(): Promise<void> {
   await upgradeUnversionedState()
   if (await maybeRunStartupMaintenance(argv)) return
 
-  // One store scan feeds recording, retention, and analysis. Internal Studio
-  // modes and startup maintenance intentionally bypass user-command telemetry.
+  // One store scan feeds recording and retention. Internal Studio modes and
+  // startup maintenance intentionally bypass user-command telemetry.
   const sessions = scanSessions()
   const finalize =
     process.argv[2] === 'session' ? undefined : beginInvocation(process.argv, sessions)
   let errorName: string | undefined
   if (finalize) process.on('exit', (code) => finalize(code ?? 0, errorName))
-  maybeTriggerAnalysis(process.argv, sessions)
+  sweepExpiredSessions(sessions)
 
   const program = await buildProgram()
   overrideExits(program)

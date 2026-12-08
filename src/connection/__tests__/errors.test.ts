@@ -5,6 +5,7 @@ import { stripVTControlCharacters } from 'node:util'
 
 import { AstraleError } from '../../errors'
 import { formatKernelError } from '../errors'
+import { failureExitCode } from '../installation-result'
 import { functionInputIssues, queryInputRepair } from '../reasons'
 import { transportFailure } from './failure-fixtures'
 
@@ -134,10 +135,51 @@ describe('Kernel refusals', () => {
       reason: upgrade,
       hint: expect.stringContaining('--revoke-previous'),
     })
+    // A Schedule refusal (ADR-10) keeps its reason; the hint names what to change.
+    const declared = { code: 'SCHEDULE_DECLARED', details: {} }
+    expect((await machine(refusal(4009, declared))).json).toMatchObject({
+      reason: declared,
+      hint: expect.stringContaining('through a Release of its Domain'),
+    })
+    const interval = { code: 'SCHEDULE_REFUSED', details: { cause: 'INTERVAL' } }
+    expect((await machine(refusal(4003, interval))).json).toMatchObject({
+      reason: interval,
+      hint: expect.stringContaining('minInterval'),
+    })
+    expect(
+      (await machine(refusal(4003, { code: 'SCHEDULE_DENIED', details: {} }))).json.hint,
+    ).toContain('its creator act on it')
     const privateSource = { code: 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC', details: {} }
     expect((await machine(refusal(1003, privateSource))).json).toMatchObject({
       message: 'Expose the Domain through a public HTTPS URL or public tunnel, then retry.',
     })
+  })
+
+  test('INSTANCE_UNCERTIFIED is named, keeps the Kernel message and asks an operator to validate', async () => {
+    const message =
+      "This Instance's data has not been validated. An operator must validate it before this can be read."
+    const reason = { code: 'INSTANCE_UNCERTIFIED', details: {} }
+    const uncertified = new ResponseError(4001, message, INVOCATION, reason)
+    const printed = await human(uncertified)
+    expect(printed).toContain(`INSTANCE_UNCERTIFIED: ${message}`)
+    expect(printed).not.toContain('RESPONSE_ERROR')
+    expect(printed).not.toContain('reason: INSTANCE_UNCERTIFIED')
+    expect(printed).toContain('An operator (root) must validate this Instance')
+    expect(printed).toContain('installing its active release')
+    expect(printed).toContain('lifts the mark')
+    // --json keeps the Kernel's code and reason object, beside the same hint.
+    expect((await machine(uncertified)).json).toEqual({
+      error: 'RESPONSE_ERROR',
+      code: 4001,
+      message,
+      reason,
+      hint: expect.stringContaining('An operator (root) must validate this Instance'),
+    })
+    expect(failureExitCode(uncertified)).toBe(1)
+    // The reason names it only on the Kernel's CONFLICT, as isInstanceUncertified reads it.
+    expect(await human(new ResponseError(5001, message, INVOCATION, reason))).toContain(
+      'RESPONSE_ERROR(5001)',
+    )
   })
 
   /** @evidence TEST-CLI-CONNECTION-PRESENTS-BOUNDED-REPAIRS */

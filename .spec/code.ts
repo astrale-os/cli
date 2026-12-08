@@ -40,7 +40,6 @@ export default defineCode({
     '../src/commands/logs.ts',
     '../src/commands/mutate.ts',
     '../src/commands/query.ts',
-    '../src/commands/session/analyze.ts',
     '../src/commands/session/list.ts',
     '../src/commands/setup.ts',
     '../src/commands/status.ts',
@@ -68,6 +67,5 @@ export default defineCode({
     '../src/setup/engine.ts',
     '../src/telemetry/recorder.ts',
     '../src/telemetry/retention.ts',
-    '../src/telemetry/trigger.ts',
   ],
 })

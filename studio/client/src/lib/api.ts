@@ -29,9 +29,13 @@ import type {
   DomainSummary,
   InstanceDomains,
   InstanceMap,
+  InstanceSchedules,
   InstancesState,
   LayoutState,
   NodePosition,
+  ScheduleAction,
+  ScheduleActionResult,
+  ScheduleRunResult,
   ThreadEntry,
   ProjectUiState,
 } from '@shared/contracts/project'
@@ -240,6 +244,14 @@ export const api = {
     get<InstanceDomains>(`/api/instances/domains?name=${encodeURIComponent(name)}`),
   /** What each Domain `reader` sees on its instance depends on, and its icon, as it runs there. */
   instanceMap: (reader: LiveReader) => post<InstanceMap>('/api/live/domains', reader),
+  instanceSchedules: (name: string, origin: string) =>
+    get<InstanceSchedules>(
+      `/api/instances/schedules?name=${encodeURIComponent(name)}&origin=${encodeURIComponent(origin)}`,
+    ),
+  scheduleAction: (name: string, schedule: string, action: ScheduleAction) =>
+    post<ScheduleActionResult>('/api/instances/schedules', { name, schedule, action }),
+  runSchedule: (name: string, call: string, input: unknown) =>
+    post<ScheduleRunResult>('/api/instances/schedules', { name, action: 'run', call, input }),
   switchInstance: (name: string) =>
     post<{ ok: boolean; active: string | null; output: string }>('/api/instances/use', { name }),
 
@@ -503,6 +515,8 @@ export const qk = {
   instanceDomains: (name: string) => ['instance-domains', name] as const,
   instanceMap: (reader: LiveReader) =>
     ['instance-map', reader.instance, reader.as ?? null] as const,
+  instanceSchedules: (name: string, origin: string) =>
+    ['instance-schedules', name, origin] as const,
   /** A Domain's bundle, one per source; `['bundle', id]` holds every source's. */
   bundle: (id: string, source: DomainSourceRef) => ['bundle', id, sourceKey(source)] as const,
   introspection: ['project-introspection'] as const,

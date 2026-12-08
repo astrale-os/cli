@@ -1,8 +1,7 @@
 # Domain icons
 
-A Domain declares one icon set, drawn by hand at three sizes. The Shell picks the drawing that fits the
-size it renders, so a 16 px rail entry and a 512 px store tile each get artwork made for them instead
-of one image scaled up or down.
+A Domain declares one icon set, drawn by hand at three sizes. The Shell draws the size that fits:
+a 16 px rail entry and a 512 px store tile each get their own artwork, never a scaled image.
 
 ## Declaring the set
 
@@ -31,11 +30,10 @@ export const schema = defineSchema('work.example', {
   drawing on both themes.
 - Every size is optional, but at least one is required. Declare `small`: the SDK linter warns
   (`SCH-ICON-SMALL`) when it is missing, because a large drawing scaled down to 16 px rarely stays legible.
-- `defineDomain({ icon })` is deprecated: it only feeds the legacy `manifest.logo`. Move the icon to
-  `defineSchema`. When both exist, the kernel refuses a release whose `logo` differs from `small`.
+- Declare the icon on `defineSchema` only; `defineDomain({ icon })` is deprecated and feeds only
+  `manifest.logo`. With both, the kernel refuses a release whose `logo` differs from `small`.
 - The build does not rewrite icons, since they are part of the Schema revision. Optimize each SVG
   yourself before publishing (see [Optimizing](#optimizing)).
-- The build also emits `small` as the legacy `manifest.logo`, so older kernels still show it.
 - Do not attach the icon after `defineSchema` (for example on the frontend): the frontend must share
   the same Schema value.
 - The icon is presentation only: changing it makes a new Schema revision but does not change its
@@ -99,7 +97,8 @@ Each size is a separate drawing, not an export of the same file at another size:
 ## Accepted SVG
 
 The SDK at build time and the kernel at install apply the same rules, and refuse a drawing that
-breaks them:
+breaks them. A Provider `icon` (`integrations.md`, Providers) is held to the `small` limit and the
+same rules:
 
 - One complete root `<svg>` element with at least one visible graphic element, within its size's
   limit.
@@ -146,6 +145,6 @@ A drawing without layers can use the defaults: `npx svgo@4 --precision 2 icon.sv
    80 % safe zone, layers `background` and `foreground`.
 2. Add `dark` where contrast needs it.
 3. Look at `small` at 16 px and 24 px at 1x; simplify until the silhouette reads.
-4. Optimize every SVG with SVGO (below).
+4. Optimize every SVG with SVGO (Optimizing).
 5. Build the Domain; fix the SDK's size and SVG refusals and its `SCH-ICON-SMALL` warning before
    publishing.

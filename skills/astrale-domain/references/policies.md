@@ -27,7 +27,7 @@ An `authorized` call is decided twice:
    admits Root and the owner only; `true` admits every caller. A Role or scope the caller holds
    bypasses nothing: a Role admits only where a Policy checks it.
 2. **Executor ceiling**, only when a non-Root executor acts for another caller: the executor holds
-   `scope_call` toward the Function (Requirements; Deprecated `can_use` still counts), owns it
+   `scope_call` toward the Function (Requirements; a Deprecated `can_use` also counts), owns it
    exactly, or itself satisfies its `policy` with the same bound inputs. A `true` policy needs no
    ceiling. A group the executor extends may supply the scope.
 
@@ -132,8 +132,8 @@ requirements({
   toward another installed Domain's target; a scope toward a Kernel target requires Root, so never
   scope a Kernel callable: its Role covers it (`roles.md`).
 - Each foreign Function or Method the Domain invokes, Shell's included, needs a `call` scope. It is
-  only the Domain's ceiling: the caller (the Domain under `self`, the user under `caller`) still
-  passes the callable's rule. Under `self` the Domain passes it through the Role that rule tests,
+  only the Domain's ceiling: the caller (the Domain under `executor`, the user under `caller`) still
+  passes the callable's rule. Under `executor` the Domain passes it through the Role that rule tests,
   so the release also binds the Domain to that Role (Shell `user.writer` for the account methods,
   `users.md`). Requirements grant a human caller nothing; a right a group supplies through
   `extends_with` needs no direct copy.

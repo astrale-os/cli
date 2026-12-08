@@ -1,7 +1,8 @@
 /**
  * Project the DSL's portable Schema into Studio's deliberately smaller render
- * model. Admission, dependency reachability, and reference resolution remain
- * owned by the Domain's installed DSL.
+ * model. Admission and reference resolution remain owned by the Domain's
+ * installed DSL; what the Domain reaches of each dependency is read from the
+ * references of the Schema it admitted (`dependency-footprint.ts`).
  */
 import type {
   IrCalendar,
@@ -25,7 +26,11 @@ import type {
 import type { IrClassKey, IrClassRef, IrSchemaRef } from '../../shared/schema/identity'
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
-import { dependencyFootprint, type DependencyFootprintSchema } from './dependency-footprint'
+import {
+  dependencyFootprints,
+  type DependencyFootprintSchema,
+  type FootprintDomain,
+} from './dependency-footprint'
 
 type AnyRecord = Record<string, unknown>
 
@@ -44,7 +49,7 @@ export interface CanonicalDomainSchemaV1 {
   readonly core: unknown
 }
 
-interface ResolvedSchemaDomain {
+interface ResolvedSchemaDomain extends FootprintDomain {
   readonly source: CanonicalDomainSchemaV1
   readonly revision: unknown
   definition(ref: IrClassRef): { readonly definition: unknown } | undefined
@@ -217,11 +222,11 @@ function projectImports(
   const importsByKey = {} as Record<IrClassKey, IrImportDescriptor>
   const importedClassesByKey = {} as Record<IrClassKey, IrClass>
 
-  // The DSL computes the exact reachable footprint. Studio no longer recurses
-  // through JSON Schemas, policies, Views, and Core declarations to rediscover it.
+  // What the Domain reaches of each dependency, inherited members included: only those Classes
+  // are imported.
+  const footprints = dependencyFootprints(sdk.schema, domain, closure)
   for (const dependency of closure) {
-    const footprint = dependencyFootprint(sdk.schema, domain.source, dependency)
-    for (const candidate of footprint) {
+    for (const candidate of footprints.get(dependency.origin) ?? []) {
       if (!sdk.ClassKey.is(candidate)) continue
       const ref = sdk.ClassKey.ref(candidate)
       const definition = domain.definition(ref)

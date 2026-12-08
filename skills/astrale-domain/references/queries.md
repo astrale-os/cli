@@ -180,9 +180,8 @@ What it refuses:
 | Build | Directed and undirected Edge Classes together, or an undirected Edge whose roles accept different Classes | `{ direction: 'incident' }`. |
 | Kernel, `INPUT_INVALID` (tier `unanchored`) | A walking relation condition decided at every Node of a Class | Write it on a root named by `id` or `path`, or read it in a `.with`. |
 | Build | A Mutation guard whose range walks | Read the walk in a Query, then guard what it found. |
-| Run, `UNSUPPORTED` (`feature: 'reachable'`) | The Host predates it | Bridge with one step per level until the Host is upgraded. |
+| Run, `UNSUPPORTED` (`feature: 'reachable'`) | The Host does not serve it | Bridge with one step per level. |
 
-`.reachable()` exists only in an SDK that types it: check the installed SDK before relying on it.
 A depth, or an order by depth, is not expressed: read one level per step with `id.in`.
 
 ## Rows
@@ -232,7 +231,7 @@ again: `{ errors: { ...query.errors } }`.
 
 | Call | Use |
 | --- | --- |
-| `query(q, input, { as: 'executor' \| 'caller' })` | An Action or an inline Workflow. `as` is required. No input: `undefined`. |
+| `query(q, input, { as: 'executor' \| 'caller' })` | An Action; in a Workflow, inside `step.run`, as `executor` only. `as` is required. No input: `undefined`. |
 | `query(q, input, { as, size?, after? })` | A page Query (single read `.page({ max })`): answers `{ rows, next? }`. |
 | `query.all(q, input, { as, max })` | Every row of a page Query, page after page; `TOO_MANY` past `max`. |
 | `step.query(id, q, input, { as: 'executor' })` | A durable Workflow: journaled, replayed from the journal. |
@@ -313,11 +312,13 @@ whose condition walks with `.reachable()`.
 
 `defineQuery<Schema>()((domain) => ({ id, build, project }))` with `Query.from(…)`,
 `defineCompositeQuery`, `defineCollectionQuery`, `queryResult` and `mutation.expect.query` are the
-deprecated V6 forms. They keep their meaning, but write nothing new with them, and move each V6
-Query of a Domain to v7 when the Domain is next changed (the installed SDK's
-`docs/legacy/query-v6.md` maps every form), with one exception:
-Query v7 is not served in maintenance or repair sessions (`INSTANCE_MAINTENANCE`), so a migration
-that runs there reads with V6 (`migration.md`).
+deprecated V6 forms:
+
+- They keep their meaning; write nothing new with them.
+- Move a Domain's V6 Queries to v7 when the Domain is next changed; the installed SDK's
+  `docs/legacy/query-v6.md` maps every form.
+- Maintenance and repair sessions (`INSTANCE_MAINTENANCE`) serve no v7: a migration that runs there
+  reads with V6 (`migration.md`).
 
 | V6 | v7 |
 | --- | --- |

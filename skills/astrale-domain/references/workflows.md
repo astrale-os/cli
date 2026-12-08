@@ -12,16 +12,15 @@ followed, signalled or cancelled. Full reference: `docs/durable-workflows.md` in
 | makes ≥ 2 effects that cannot commit together | a durable Workflow |
 | waits: a delay, a decision, a payment | a durable Workflow |
 | must finish after a crash or redeploy between two effects | a durable Workflow |
+| runs by itself at fixed times | a durable Workflow with `onSchedule` (On a schedule) |
 
 - Effect = a Mutation, or a state-changing Integration, dependency or Kernel call. Reads never make
   a Workflow; two Mutations that can commit together are one Mutation.
-- Durability is Schema-declared: `execution: { durable: true }` on the method. Without it the
-  Workflow is inline (legacy): the Action context plus a `step.run` that records nothing; a failure
-  leaves earlier effects, with no resume, retry or compensation. Write no new one (Migrate an
-  inline Workflow), except a binary-input Function storing its file (`actions.md`, Streams and
-  bytes).
+- A Workflow is durable: its callable declares `execution: { durable: true }` in the Schema, and
+  `defineWorkflow` implements it. A callable without it is an Action (`defineAction`), however many
+  reads precede its one effect.
 - A durable callable needs `auth: 'authenticated' | 'authorized'`, value input and output (no
-  binary, no stream), and a remote binding; it never runs inline. `defineAction` refuses it.
+  binary, no stream), and a remote binding. `defineAction` refuses it.
 - Cost: N sequential Steps = N + 2 engine → Domain requests, each replaying the journal so far; an
   Action is one request. The caller gets `ExecutionRef<Output>`, not the output, and follows the
   Execution (Callers). The run acts as its Domain only, never as its caller. A user waiting on
@@ -102,7 +101,8 @@ durable callable, with nothing else to wire.
 | `input`, `self`, `domain`, `error` | As in an Action |
 | `step.query(id, definedQuery, input, { as: 'executor' })` | One journaled Query; a resumed run reuses its result |
 | `step.mutate(id, definedMutation, input, { as: 'executor' })` | One keyed Mutation; a retry never writes twice |
-| `step.run(id, (capabilities) => …)` | Any other call; `capabilities` = `query`, `mutate`, `kernel`, `graph`, `dependencies`, `integrations`, as the executor |
+| `step.call(id, handle, input, { as: 'executor' })` | One journaled `call`, in its forms (`actions.md`); a durable callee is keyed and answers its `ExecutionRef`. A callee answering a stream or bytes goes in `step.run` |
+| `step.run(id, (capabilities) => …)` | Any other call; `capabilities` = `call`, `query`, `mutate`, `upload`, `download`, `kernel`, `graph`, `dependencies`, `integrations`, as the executor |
 | `step.parallel((s) => [...])` | Independent Steps in one engine round trip; `s` takes the arguments of `step.*` |
 | `sleep(ms)` | Durable timer, kept while the Domain is down |
 | `awaitSignal(name, { timeoutMs? })` | With `timeoutMs`: `{ kind: 'signal', value } \| { kind: 'timeout' }` |
@@ -110,8 +110,9 @@ durable callable, with nothing else to wire.
 | `retryAfter(ms, cause?)` | Thrown in a Step: next attempt waits `ms` (≤ 1 h); spends an attempt |
 | `execution` | `id` (record it in the graph), `function`, `kernel`, `initiator`, `receiver`: data, never authority |
 
-No `query`, `mutate`, `kernel`, `graph`, `dependencies`, `integrations` or `caller` outside a Step:
-the Kernel is reachable only inside one. Any `step` id argument may be `{ id, retry, timeoutMs }`.
+No `call`, `query`, `mutate`, `upload`, `download`, `kernel`, `graph`, `dependencies`,
+`integrations` or `caller` outside a Step: the Kernel is reachable only inside one. Inside, every
+verb takes `{ as: 'executor' }` only. Any `step` id argument may be `{ id, retry, timeoutMs }`.
 A `file()` field reaches the Workflow as the caller's upload receipt, which a Step reads or attaches
 as the Domain only within the hour after the upload: attach it in the first Steps (`files.md`).
 
@@ -141,7 +142,8 @@ every resume. Hence:
 
 - **Refuse inside the Step.** `throw error(code, details)` inside the Step that detects it ends the
   Execution `failed` with that code, no retry. Any other error retries until the budget is spent,
-  then the Execution ends `STEP_EXHAUSTED`.
+  then the Execution ends `STEP_EXHAUSTED`; what the last attempt threw is in the Domain's Worker
+  logs (Retries, failures and outcomes).
 - **Deterministic code between Steps.** Read the clock, randomness and generated ids inside a Step.
   `FNC-REPLAY-VALUES` warns on `Date.now()`, `new Date()`, `Math.random()`, `crypto.randomUUID()`
   outside one, Step-call arguments included.
@@ -164,8 +166,9 @@ every resume. Hence:
 | Call inside a Step | On a retry |
 | --- | --- |
 | Mutation | Keyed by the Execution, the Step and its position: the Kernel answers the first result |
-| Durable callable (`kernel.invoke`, `dependencies.x.self.invoke`) | Keyed: reaches the same child Execution, answers its `ExecutionRef` |
-| Any other callable | Runs again: make it idempotent or declare it durable. `FNC-STEP-RETRY` warns (also on an untyped Path, `fetch`) |
+| Durable callable by handle (`step.call`, `call`, `kernel.invoke`, `dependencies.x.executor.invoke`) | Keyed unless the call names its own `idempotencyKey`: reaches the same child Execution, answers its `ExecutionRef` |
+| Any other callable, or a Path without `idempotencyKey` | Runs again: make it idempotent or declare it durable. `FNC-STEP-RETRY` warns (also on an untyped Path, `fetch`) |
+| `upload` | Uploads again: no key exists for an upload. Same bytes, new receipt: attach the file in the same Step |
 | Integration operation `keyed`, source `execution` | Same `idempotencyKey` on every attempt |
 | Integration operation `keyed`, source `input` | The key the decision takes from the input |
 | Integration operation `safe` | Runs again |
@@ -216,10 +219,10 @@ The Provider receives the key as `idempotencyKey` (second argument) and forwards
 
 ### Call another Domain
 
-In a Step, `dependencies.<alias>.self.invoke(...)` of a durable callable returns its `ExecutionRef`,
-keyed by the Step. A Workflow never awaits another Execution's outcome: record the reference in the
-graph and continue the business flow from a signal or a later call. From an Action, pass the key:
-`dependencies.billing.caller.invoke(ref, receiver, input, { idempotencyKey })`.
+`step.call(id, handle, input, { as: 'executor' })` of a durable callable returns its
+`ExecutionRef`, keyed by the Step. A Workflow never awaits another Execution's outcome: record the
+reference in the graph and continue the business flow from a signal or a later call. From an
+Action, pass the key: `call(handle, receiver, input, { as: 'caller', idempotencyKey })`.
 
 ## Waits and signals
 
@@ -260,9 +263,16 @@ runs keep the old values. A Step declaring `maxAttempts` or `maxDurationMs` repl
 - A Step that spends its budget or fails at once throws into the Workflow; catch with
   `exhausted(cause)`. Uncaught: `failed`, `STEP_EXHAUSTED`,
   `details: { step, refusal?: { code, reason? } }`.
+- The outcome never carries what the last attempt threw. The run logs it once, at warn level, in
+  the Domain's Worker logs (Workers Logs, `wrangler tail`, Cockpit), caught or not, as
+  `[sdk] Workflow Step exhausted its retries` with `function`, `execution`, `step`, `kind?`,
+  `refusal?` and `error: { name?, code?, message }` (`code` when a string, `message` at most 1,024
+  characters). Search by the Execution id; a replay never logs it again.
+- Whoever reads the Domain's logs reads a Step's error messages: never put a secret, token, key or
+  data the logs may not show in one.
 - A declared `error(...)` ends `failed` with its code. A failed Execution never resumes; retrying is
   a new call.
-- A failure outside any Step (an error between Steps, a journal the code no longer replays, an
+- A failure outside any Step (an error between Steps, a journal the code cannot replay, an
   output the Schema refuses, a deployment that does not answer) retries the whole run, then pauses
   it. `resume` reattempts with the code served at its URL (useful when the cause was transient);
   otherwise cancel.
@@ -287,7 +297,7 @@ await step.mutate('confirm-order', confirmOrder, { order: self, hold }, executor
 ```
 
 A run that never reaches a wait or a Step (it fails outside any Step on every attempt, or its
-deployment no longer answers) cannot compensate: a cancel ends it once its run attempts are spent.
+deployment does not answer) cannot compensate: a cancel ends it once its run attempts are spent.
 `cancel({ force: true })` (owner Domain, Root, `execution.terminator`) ends any run at once. Both end
 it without compensation; external effects stay.
 
@@ -356,6 +366,13 @@ await engine.advance(3 * 24 * 3_600_000)
 expect(overdue.outcome).toEqual({ kind: 'completed', value: { paid: false } })
 ```
 
+`capabilities` answers what the Steps reach instead of a Kernel: `query`, `mutate`; `call(target,
+input, { node?, idempotencyKey?, body? })` for each `call` and `step.call`, keyed for a durable
+callee as on a Host; `upload` hears each upload, whose bytes a later `download` of that file reads
+back; `download(node, property)` answers `{ bytes, mediaType }` for a blob property; `kernel` is
+the Steps' Session, and what its `content` defines answers `kernel.content`, `upload` and `download`
+in place of the engine's.
+
 Prove per Workflow:
 
 - each business refusal ends `failed` with its declared code, not `STEP_EXHAUSTED` (`outcome`;
@@ -366,6 +383,165 @@ Prove per Workflow:
 
 This proves replay, not crash recovery on a Host: run one live `astrale call … --wait` before
 claiming delivery.
+
+## On a schedule
+
+A durable callable can start on its own: `trigger: onSchedule(...)` (`@astrale-os/sdk/schema`)
+beside `execution`, 1 to 8 per callable. Every instance that installs the Domain starts one
+Execution per matching instant, acting as the Domain (executor and caller: its installation
+Identity), with no Worker, account or key to keep. A callable that declares
+`schedulable: { minInterval }` also accepts Schedules created at runtime through the Kernel Method
+`Function.schedule` (Runtime Schedules below).
+
+```ts
+import { func, method, onSchedule } from '@astrale-os/sdk/schema'
+
+// schema: at 07:00 Paris time on weekdays
+digest: func({
+  auth: 'authorized',
+  policy: false, // Root and the Domain only: no user starts it by hand
+  input: z.object({ audience: z.enum(['team', 'all']) }),
+  output: z.object({ sent: z.number() }),
+  execution: { durable: true },
+  trigger: onSchedule({ cron: '0 7 * * 1-5', timezone: 'Europe/Paris', input: { audience: 'team' } }),
+}),
+
+// in a Class: a static Method with two named schedules
+sweep: method({
+  static: true,
+  auth: 'authorized',
+  policy: false,
+  input: z.object({ depth: z.enum(['quick', 'full']) }),
+  output: z.object({ removed: z.number() }),
+  execution: { durable: true },
+  trigger: [
+    onSchedule({ name: 'quick', cron: '*/15 * * * *', input: { depth: 'quick' } }),
+    onSchedule({ name: 'full', cron: '30 3 * * sun', timezone: 'Europe/Paris', input: { depth: 'full' }, maxDelay: 6 * 3_600 }),
+  ],
+}),
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `cron` | required | `minute hour day month weekday`: `*`, lists, ranges, steps, English names (`jan`, `mon`), weekday `7` = Sunday. Restricting both the day of the month and the weekday is refused. The accepted Schema keeps a canonical calendar, not the text |
+| `timezone` | `'UTC'` | An IANA zone from the DSL's pinned list; its offsets are resolved at each tick |
+| `name` | `'default'` | The schedule's identity within the callable, required when it has several. Renaming makes another schedule; editing its cron does not |
+| `input` | `{}` | Recorded on every tick, checked against the callable's input when the Schema is accepted; no file field |
+| `overlap` | `'skip'` | `'allow'`: a tick starts while the previous tick of the same schedule is still open |
+| `maxDelay` | no limit | Seconds (60 to one year) a tick may still start late; later, it is counted missed |
+
+- Only on a durable standalone Function or executable static Method: never an instance Method (a
+  tick has no receiver), an abstract one, or a Function created by Mutation. Never inherited.
+- A trigger enters the Domain revision, not the callable's fingerprint: adding, changing or removing
+  one is a patch for dependents. A Kernel that does not schedule refuses a Release declaring one.
+- The Policy decides every tick like any call of the Domain. `auth: 'authorized', policy: false`
+  keeps the job internal; a schedule on an `authenticated` callable is also a button any user can
+  press.
+- Not a Services cron: a Domain deployment runs none. A Services cron fits only a plain Worker or a
+  job that must act as a separate account (`astrale-services`).
+
+Options, guarantees, reading Schedules: Scheduled Workflows in `docs/durable-workflows.md` of
+`@astrale-os/sdk`.
+
+### What a tick guarantees
+
+- **One Execution per instant**, keyed by the Schedule and the instant, whatever the restarts.
+  Steps inside it keep the rules above.
+- **Nothing before install**: a schedule fires only instants after the activation that created it.
+  A tick starts within about 30 s of its instant while the instance is open; none fires during
+  maintenance or under the break-glass mark.
+- **Daylight saving**: a local time inside a spring-forward gap fires at the first instant after
+  the gap; a repeated local time fires once, at its first occurrence. A tick's identity is its UTC
+  instant.
+- **Catch-up is the latest instant only.** After downtime or maintenance, the most recent missed
+  instant starts once if it is at most `maxDelay` late; earlier ones are counted `missed`, never
+  replayed. A job that needs every interval derives its window from `scheduledAt` and its own
+  watermark.
+- **Overlap**: under `skip`, a tick due while the previous one is open is counted `skipped`; a
+  paused previous tick leaves the schedule `blocked` until it is resumed or cancelled.
+- **Upgrades**: a changed cron or zone applies to instants after the activation; a tick in flight
+  finishes on its deployment. A schedule that keeps its name keeps its pause and counters; removing
+  the trigger, its callable or the Domain removes it.
+
+### Key effects on `scheduledAt`
+
+A tick's run receives `execution.trigger = { kind: 'schedule', schedule, scheduledAt }`:
+`scheduledAt` is the nominal instant (ISO 8601 UTC), the same on every attempt and replay. A run
+started by a call, run now included, carries no schedule trigger. Compute windows and business
+keys from it, never from the clock: after a database restore, the latest instant may run once more,
+and its key makes that a no-op.
+
+```ts
+async ({ execution, step }) => {
+  const trigger = execution.trigger
+  const at =
+    trigger?.kind === 'schedule' ? trigger.scheduledAt : await step.run('now', () => new Date().toISOString())
+  const day = at.slice(0, 10)
+  const pending = await step.query('pending', pendingDigests, { day }, { as: 'executor' })
+  // a Digest keyed by its day: a second run of the same instant writes nothing
+  await step.mutate('record-digest', recordDigest, { day, count: pending.length }, { as: 'executor' })
+  return { sent: pending.length }
+}
+```
+
+### Test a schedule
+
+`createTestWorkflowEngine` starts ticks as the Kernel does: the schedule's input, the Domain as
+initiator, `execution.trigger` naming the schedule and the instant. Full reference: Scheduled
+Workflows in `docs/durable-workflows.md` of `@astrale-os/sdk`.
+
+```ts
+import { createTestWorkflowEngine, schedule } from '@astrale-os/sdk/testing'
+
+const engine = createTestWorkflowEngine({ now: Date.parse('2027-03-29T04:00:00Z') })
+const tick = await engine.fire(digest, { schema: Billing, at: '2027-03-29T05:00:00Z' }) // 07:00 in Paris
+expect(await engine.fire(digest, { schema: Billing, at: '2027-03-29T05:00:00Z' })).toBe(tick) // one per instant
+expect(schedule.next(Billing.functions.digest, { from: '2027-03-27T00:00:00Z', count: 2 })).toEqual([
+  '2027-03-29T05:00:00.000Z', // Monday: the weekend is skipped
+  '2027-03-30T05:00:00.000Z',
+])
+const kept = engine.schedule(sweep, { schema: Billing, name: 'quick' })
+await engine.advance(60 * 60_000) // fires each due tick; `kept.executions`, `kept.skipped`
+```
+
+- `fire` refuses an instant the schedule is not due at; the `trigger` option of `start` runs a
+  runtime Schedule's tick.
+- The engine never misses an instant: it does not exercise catch-up after an outage.
+
+### Runtime Schedules
+
+A Function consents to Schedules created at runtime with `schedulable: { minInterval }` (seconds,
+at least 300; a Host may require more). Whoever its Policy admits then calls `Function.schedule`
+with `{ cron, timezone?, name?, input?, overlap?, maxDelay? }` and receives `{ id }`. Each tick is
+the creator's call through the app it used, admitted again every time; three refusals in a row
+pause it, and `resume` keeps the count. `Schedule.update` and `Schedule.delete` act on a runtime
+Schedule only (a declared one answers `SCHEDULE_DECLARED`). A refused creation answers
+`SCHEDULE_REFUSED` with its `cause`: `NOT_DURABLE`, `NOT_SCHEDULABLE`, `INTERVAL` (more often than
+`minInterval`) or `LIMIT` (the creator's quota). An app acting for a user cannot read that user's
+Schedules: keep each Schedule's id on your own node.
+
+```sh
+astrale call '/:alerts.example:function.check::kernel.astrale.ai:class.Function.method.schedule' \
+  --data '{"cron":"0 8 * * 1","timezone":"Europe/Paris","input":{"alert":"@<alert>"}}'
+```
+
+Spacing is measured between scheduled instants, so ticks exactly `minInterval` apart all start. If
+the last start's Execution was deleted, a `cron` or `timezone` update, or a `resume`, less than
+`minInterval` before the next instant gets that tick refused with `PRIOR_START_UNKNOWN`.
+
+### Operate
+
+| Operation | CLI | Who |
+| --- | --- | --- |
+| See before install | `astrale domain install` lists each root's schedules (`+` new, `~` changed, `-` removed) and asks at a terminal when one is new or changed; `--yes` skips the question | The installer |
+| List | `astrale query --class /:kernel.astrale.ai:class.Schedule --edge /:kernel.astrale.ai:class.schedule_of`; Studio: the installed version beside a Domain | Root, `schedule.reader` |
+| Status | `astrale query --class /:kernel.astrale.ai:class.Schedule`: its Properties `calendar`, `timezone`, `pausedAt` (absent while active), `missed`, `skipped`, `refused` (absent is 0) | Root, `schedule.reader`, the creator acting for itself; each also needs a Role that may run a Query |
+| Pause | `…class.Schedule.method.pause`: a tick in flight continues | Root, the owning Domain, the creator |
+| Resume | `…class.Schedule.method.resume`: from now; no instant of the pause fires | Root, the owning Domain, the creator |
+| Run now | `astrale call /:<origin>:function.<name> --data '<input>' --wait`: an ordinary call | The callable's Policy |
+| Follow a tick | `astrale execution status <execution>`; a tick's `K.Execution` names its `schedule` and `scheduledAt` | As any Execution |
+
+A Method of a Schedule refused to its caller answers `SCHEDULE_DENIED`.
 
 ## Deploy and evolve
 
@@ -379,65 +555,16 @@ A run finishes on the code of the deployment that started it.
 | Deployment retired | Runs stop; their signals time out; a cancel ends them without compensation | Retire once its runs ended |
 | Durable callable removed | The Kernel cancels its runs within minutes, without compensation | Remove once its runs ended |
 
-## Migrate an inline Workflow
+## Make an Action durable
 
-Count effects, not Steps or reads:
-
-| The inline Workflow | Becomes |
-| --- | --- |
-| makes no effect, or one (exclusive branches each making one count as one) | an Action (most cases) |
-| makes several writes one Mutation can commit | an Action with that Mutation |
-| makes effects that cannot commit together, or waits | a durable Workflow |
-
-Making a read-and-one-write Workflow durable buys a round trip per Step and an Execution to follow,
-for no guarantee an Action lacks. An inline Workflow stays only when its effects cannot commit
-together and its caller needs the output in the response; then make each effect safe to repeat, so
-the caller's retry completes a call that failed halfway.
-
-### To an Action
-
-`defineWorkflow` → `defineAction` (`@astrale-os/sdk/action`), each `step.run` unwrapped; callable,
-Schema and callers unchanged.
-
-```ts
-const executor = { as: 'executor' } as const
-
-// before: an inline Workflow
-export const editComment = defineWorkflow<typeof schema>()(
-  'Comment.edit',
-  { errors },
-  async ({ error, query, mutate, input, self, step }) => {
-    const comment = await step.run('read-comment', () => query(commentOf, self, executor))
-    const issue = await step.run('read-issue', () => query(issueOf, comment.issue, executor))
-    if (issue.archived) throw error('ISSUE_ARCHIVED', {})
-    return step.run('edit-comment', () =>
-      mutate(editBody, { comment: self, body: input.body }, executor),
-    )
-  },
-)
-
-// after: an Action
-export const editComment = defineAction<typeof schema>()(
-  'Comment.edit',
-  { errors },
-  async ({ error, query, mutate, input, self }) => {
-    const comment = await query(commentOf, self, executor)
-    const issue = await query(issueOf, comment.issue, executor)
-    if (issue.archived) throw error('ISSUE_ARCHIVED', {})
-    return mutate(editBody, { comment: self, body: input.body }, executor)
-  },
-)
-```
-
-The effect stays last (`actions.md`); a fact that must hold at commit is a `mutation.expect` guard.
-Tests invoke the Action's `run` directly (`testing.md`).
-
-### To a durable Workflow
+An Action that gains a second effect it cannot commit with the first, or a wait, becomes a durable
+Workflow:
 
 1. Add `execution: { durable: true }` to the callable.
-2. Move every Kernel call into a Step: `step.query`, `step.mutate`, else
-   `step.run(id, ({ query, mutate, kernel, integrations, dependencies }) => …)`. Drop `caller` and
-   `{ as: 'caller' }`.
+2. `defineAction` → `defineWorkflow`. Move every Kernel call into a Step: `step.query`,
+   `step.mutate`, `step.call`, else
+   `step.run(id, ({ call, query, mutate, upload, download, kernel, integrations, dependencies }) => …)`.
+   Drop `caller` and `{ as: 'caller' }`.
 3. Fix what the typecheck reports: members the durable context lacks; callers reading the output
    (a durable callable answers `ExecutionRef<Output>`).
 4. Check what it cannot see: refusals thrown as `error(...)` inside their Step; clock and
@@ -448,14 +575,11 @@ Tests invoke the Action's `run` directly (`testing.md`).
 ```ts
 const executor = { as: 'executor' } as const
 
-// before: an inline Workflow
-async ({ input, self, query, mutate, integrations, step, error }) => {
-  const invoice = await step.run('read-invoice', () => query(invoiceOf, { invoice: self }, executor))
+// before: an Action that must also notify
+async ({ input, self, query, mutate, error }) => {
+  const invoice = await query(invoiceOf, { invoice: self }, executor)
   if (invoice.balance > 0) throw error('OPEN_BALANCE', { invoice: self })
-  await step.run('archive', () =>
-    mutate(markArchived, { invoice: self, reason: input.reason }, executor),
-  )
-  await step.run('notify', () => integrations.mailer.send({ invoice: self, template: 'archived' }))
+  await mutate(markArchived, { invoice: self, reason: input.reason }, executor)
   return null
 }
 
@@ -473,9 +597,16 @@ async ({ input, self, step, error }) => {
 
 ## Limits
 
-- A run starts only from a call: no schedule, no graph-event trigger.
+- A run starts from a call or a schedule: `trigger: onSchedule(...)` or a runtime Schedule (On a
+  schedule). No graph-event trigger.
 - A run waits only on a timer or a signal.
-- A Domain cannot list its Executions: record each `execution.id` it needs in the graph.
-- No manual pause: `resume` continues only a run the engine paused. A paused Execution's status
-  gives no cause; read the Domain's logs.
-- The run acts as its Domain, never its caller; the callable's Policy is checked once, at the call.
+- A Query on `K.Execution` (a Schedule's ticks by `schedule` and `scheduledAt`, for instance) reads
+  Executions only for Root and a holder of `execution.reader` (also in `execution.manager` and
+  `admin`), beside a Role that may run a Query (`graph.reader`). Starting or owning a run grants
+  no such read. `execution.reader` reads every Execution of the instance, inputs included: a
+  Domain records each `execution.id` it needs in the graph instead of declaring it (`roles.md`).
+- No manual pause of a run (`Schedule.pause` stops a schedule's ticks, not a run): `resume`
+  continues only a run the engine paused. A paused Execution's status gives no cause; read the
+  Domain's logs.
+- The run acts as its Domain, never its caller; the callable's Policy is checked once, at the call
+  (each schedule tick is one).

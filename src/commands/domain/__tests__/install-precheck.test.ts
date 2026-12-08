@@ -18,10 +18,11 @@ import {
   classIcon,
   defineSchema,
   nodeClass,
+  property,
   schema,
-  valueSchema,
 } from '@astrale-os/sdk/schema'
 import { describe, expect, test } from 'bun:test'
+import { z } from 'zod'
 
 import type { ServedDeployment } from '../../../lib/deployment/release'
 import type { PrecheckKernel, PrecheckRoot } from '../install-precheck'
@@ -35,15 +36,16 @@ import {
   type FakeRelease,
 } from '../../../admin/registry/__tests__/fake-admin'
 import { captureProcess, human } from '../../__tests__/fixtures/process'
-import { precheckInstall, proposeDependentVersions } from '../install-precheck'
+import { precheckInstall, proposeDependentVersions, unexcused } from '../install-precheck'
 import { installByReference } from '../release-install'
 
 /**
  * The install pre-check (Résolution [.78239], Installation [.69634]): before an install is sent,
- * the CLI evaluates both directions the Kernel checks ([.96185]) with the Kernel's own engine and,
- * for each installed dependent the install would break, proposes the highest stable compatible
- * Publication of it in a grouped install. The schemas are real: each fixture is a Domain built and
- * sealed by the SDK, so `compareStructure` sees exactly the bundles a Kernel would.
+ * the CLI judges the Domains it reaches on the state it would commit, as the Kernel does ([.96185]),
+ * with the SDK's `schema.compatibility` and, for each installed dependent the install would break,
+ * proposes the highest stable compatible Publication of it in a grouped install. The schemas are
+ * real: each fixture is a Domain built and sealed by the SDK, so the pre-check judges exactly the
+ * bundles a Kernel would.
  */
 
 const SHELL = 'shell.astrale.ai'
@@ -59,18 +61,19 @@ const INVOCATION = {
 
 const icon = classIcon.neutral
 const policies = { read: true } as const
-/** Member's `name` is what a Class extending it, even through another Domain, inherits. */
-const Member = nodeClass({
+const Member = nodeClass({ icon, inheritance: 'open', policies })
+const Badge = nodeClass({ icon, inheritance: 'open', policies })
+/** A Class whose Property every Class that extends it inherits, wherever it is declared. */
+const Named = nodeClass({
   icon,
   inheritance: 'open',
   policies,
-  properties: { name: valueSchema<string>()({ type: 'string' }) },
+  properties: { title: property(z.string()) },
 })
-const Badge = nodeClass({ icon, inheritance: 'open', policies })
-/** Shell R1 declares Member; R2 drops it for Badge (breaking); R1b adds Badge beside it. */
-const ShellR1 = defineSchema(SHELL, { name: 'Test Domain', classes: { Member } })
+/** Shell R1 declares Member and Named; R2 drops both for Badge (breaking); R1b adds Badge beside them. */
+const ShellR1 = defineSchema(SHELL, { name: 'Test Domain', classes: { Member, Named } })
 const ShellR2 = defineSchema(SHELL, { name: 'Test Domain', classes: { Badge } })
-const ShellR1b = defineSchema(SHELL, { name: 'Test Domain', classes: { Member, Badge } })
+const ShellR1b = defineSchema(SHELL, { name: 'Test Domain', classes: { Member, Named, Badge } })
 /** CRM 1.1.0 extends Shell R1's Member; CRM 1.2.0 was rebuilt against R2 and extends Badge. */
 const CrmR1 = defineSchema(CRM, {
   name: 'Test Domain',
@@ -96,14 +99,27 @@ const TasksR1 = defineSchema(TASKS, {
 })
 
 /**
- * Ledger depends on CRM only; its Entry extends CRM's Profile, so it inherits Shell's Member's
- * `name` through CRM.
+ * Ledger depends on CRM only; its Entry extends CRM's Profile, which extends Shell's Member. It needs
+ * nothing of Shell itself: Member has no Property to inherit.
  */
 const LEDGER = 'ledger.example.test'
 const LedgerR1 = defineSchema(LEDGER, {
   name: 'Test Domain',
   dependencies: { crm: CrmR1 },
   classes: { Entry: nodeClass({ extends: [CrmR1.classes.Profile!.ref], icon, policies }) },
+})
+/** Archive's Record extends Shell's Named; Journal depends on Archive only and extends Record. */
+const ARCHIVE = 'archive.example.test'
+const JOURNAL = 'journal.example.test'
+const ArchiveR1 = defineSchema(ARCHIVE, {
+  name: 'Test Domain',
+  dependencies: { shell: ShellR1 },
+  classes: { Record: nodeClass({ extends: [Named], icon, inheritance: 'open', policies }) },
+})
+const JournalR1 = defineSchema(JOURNAL, {
+  name: 'Test Domain',
+  dependencies: { archive: ArchiveR1 },
+  classes: { Page: nodeClass({ extends: [ArchiveR1.classes.Record!.ref], icon, policies }) },
 })
 
 const R = {
@@ -155,7 +171,8 @@ function built<const Source extends schema.DomainSchema>(
 }
 
 const shellMember = schema.resolve(ShellR1).classes.Member
-const shellMemberName = `${shellMember.key}.property.name`
+const shellTitle = schema.resolve(ShellR1).classes.Named.properties.title
+const shellBadge = schema.resolve(ShellR2).classes.Badge
 const deployments = {
   shell1: built(ShellR1, 'https://shell-r1.svc.registry-proof.test'),
   shell2: built(ShellR2, 'https://shell-r2.svc.registry-proof.test'),
@@ -167,6 +184,12 @@ const deployments = {
     classes: [{ class: shellMember, operations: ['read'] }],
   }),
   ledger1: built(LedgerR1, 'https://ledger-r1.svc.registry-proof.test'),
+  /** CRM R2 declaring Shell R2's Badge as a capability. */
+  crm2Badge: built(CrmR2, 'https://crm-r2-badge.svc.registry-proof.test', {
+    classes: [{ class: shellBadge, operations: ['read'] }],
+  }),
+  archive1: built(ArchiveR1, 'https://archive-r1.svc.registry-proof.test'),
+  journal1: built(JournalR1, 'https://journal-r1.svc.registry-proof.test'),
 }
 
 function installedFrom(deployment: Built): InstalledRelease {
@@ -242,16 +265,43 @@ function root(
   }
 }
 
-describe('precheckInstall: the engine the Kernel uses, before the install', () => {
+/** An issue the SDK reports, by what names it; its message is the SDK's to word. */
+function issue(question: string, code: string, at: string, key: string) {
+  return { question, code, at, key, message: expect.any(String) }
+}
+
+describe('precheckInstall: what the Kernel judges, before the install', () => {
+  test('upward: an installed Domain left lacking what it extends breaks under the moved dependency', async () => {
+    const installed = [deployments.shell1, deployments.crm1, deployments.notes1]
+    const verdict = await precheckInstall(
+      [root(deployments.shell2)],
+      installed.map(installedFrom),
+      kernel(installed).api,
+    )
+
+    // Shell R2 and each Domain that imports it are judged on the Host the install commits; Notes
+    // needs nothing of Shell and holds.
+    expect(verdict).toMatchObject({ compared: 3, invalid: [], dependencies: [], unevaluated: [] })
+    expect(verdict.dependents).toEqual([
+      {
+        domain: { origin: CRM, revision: R.crm1 },
+        dependency: SHELL,
+        expected: R.shell1,
+        actual: R.shell2,
+        changes: [{ key: shellMember.key, kind: 'missing' }],
+        issues: [issue('schema', 'DV_REF_RESOLVES', '/classes/Profile/extends/0', shellMember.key)],
+      },
+    ])
+  })
+
   test('upward: a Domain the Kernel does not show the caller is unevaluated, never guessed', async () => {
-    // The breaking and compatible upgrades themselves are proven through the install command below.
     const installed = [deployments.shell1, deployments.crm1, deployments.notes1]
     const verdict = await precheckInstall(
       [root(deployments.shell2)],
       installed.map(installedFrom),
       kernel(installed, [CRM]).api,
     )
-    expect(verdict).toMatchObject({ dependents: [], unevaluated: [CRM], compared: 1 })
+    expect(verdict).toMatchObject({ dependents: [], unevaluated: [CRM], compared: 2 })
   })
 
   test('downward: CRM rebuilt against R2 does not hold on the installed Shell R1', async () => {
@@ -268,12 +318,8 @@ describe('precheckInstall: the engine the Kernel uses, before the install', () =
         dependency: SHELL,
         expected: R.shell2,
         actual: R.shell1,
-        changes: [
-          expect.objectContaining({
-            key: schema.resolve(ShellR2).classes.Badge.key,
-            kind: 'missing',
-          }),
-        ],
+        changes: [{ key: shellBadge.key, kind: 'missing' }],
+        issues: [issue('schema', 'DV_REF_RESOLVES', '/classes/Card/extends/0', shellBadge.key)],
       },
     ])
     expect(verdict.dependents).toEqual([])
@@ -288,12 +334,58 @@ describe('precheckInstall: the engine the Kernel uses, before the install', () =
     )
 
     expect(verdict.dependents).toEqual([
-      expect.objectContaining({
+      {
         domain: { origin: TASKS, revision: schema.revision(TasksR1) },
         dependency: SHELL,
-        changes: [expect.objectContaining({ key: shellMember.key, kind: 'missing' })],
-      }),
+        expected: R.shell1,
+        actual: R.shell2,
+        changes: [{ key: shellMember.key, kind: 'missing' }],
+        issues: [issue('data', 'AUTHORITY_TARGET_UNPROJECTED', shellMember.key, shellMember.key)],
+      },
     ])
+  })
+
+  test('through the closure: a Domain breaks on what it inherits from a dependency it does not import', async () => {
+    const installed = [deployments.shell1, deployments.crm1, deployments.ledger1]
+    const ledger = await precheckInstall(
+      [root(deployments.shell2)],
+      installed.map(installedFrom),
+      kernel(installed).api,
+    )
+    // Ledger extends CRM's Profile, which extends Shell's Member: Ledger needs Profile, which CRM
+    // still serves, and inherits nothing from Member. Only CRM breaks.
+    expect(ledger).toMatchObject({ compared: 3, unevaluated: [] })
+    expect(ledger.dependents.map(({ domain }) => domain.origin)).toEqual([CRM])
+
+    const chain = [deployments.shell1, deployments.archive1, deployments.journal1]
+    const journal = await precheckInstall(
+      [root(deployments.shell2)],
+      chain.map(installedFrom),
+      kernel(chain).api,
+    )
+    // Journal's Page inherits Named's title through Archive's Record: it breaks on Shell, which it
+    // reaches only through Archive.
+    expect(journal.dependents).toEqual([
+      expect.objectContaining({
+        domain: { origin: ARCHIVE, revision: schema.revision(ArchiveR1) },
+      }),
+      {
+        domain: { origin: JOURNAL, revision: schema.revision(JournalR1) },
+        dependency: SHELL,
+        expected: R.shell1,
+        actual: R.shell2,
+        changes: [{ key: shellTitle.key, kind: 'missing' }],
+        issues: [
+          issue(
+            'property',
+            'INHERITED_PROPERTY_MISSING',
+            `${schema.resolve(JournalR1).classes.Page.key}/${shellTitle.key}`,
+            shellTitle.key,
+          ),
+        ],
+      },
+    ])
+    expect(journal.indirect).toEqual(new Map([[JOURNAL, [SHELL]]]))
   })
 
   test('downward through the closure: a transitive dependency is judged by the capabilities declared on it', async () => {
@@ -302,8 +394,8 @@ describe('precheckInstall: the engine the Kernel uses, before the install', () =
       precheckInstall([checked], installed.map(installedFrom), kernel(installed).api)
     const ledger = root(deployments.ledger1)
 
-    // Ledger reaches Shell only through CRM, which stays at its exact revision.
-    expect(await check(ledger)).toMatchObject({ compared: 0, dependencies: [], unevaluated: [] })
+    // Ledger reaches Shell only through CRM and needs nothing of Shell R2 that R1 had.
+    expect(await check(ledger)).toMatchObject({ compared: 1, dependencies: [], unevaluated: [] })
     // A release declaring Shell's Member (the SDK builds it only on a direct dependency, the
     // Kernel judges it anywhere in the closure) breaks on Shell R2, which drops it.
     const declaring = deployments.tasks1.document.requirements
@@ -317,27 +409,82 @@ describe('precheckInstall: the engine the Kernel uses, before the install', () =
         dependency: SHELL,
         expected: R.shell1,
         actual: R.shell2,
-        changes: expect.arrayContaining([{ key: shellMember.key, kind: 'missing' }]),
+        changes: [{ key: shellMember.key, kind: 'missing' }],
       }),
     ])
-    // A capability declared on a direct dependency is judged once.
     expect(await check(root(deployments.tasks1))).toMatchObject({
       compared: 1,
       dependencies: [expect.objectContaining({ origin: TASKS, dependency: SHELL })],
     })
   })
 
-  test('a held declaration judges nothing on a dependency the listing omits but introspection shows', async () => {
+  test('a release that lacks something on the closure it was built against is invalid, and nothing else is judged', async () => {
+    const installed = [deployments.shell2, deployments.crm1]
+    const ledger = root(deployments.ledger1)
+    // Ledger was built against Shell R1 through CRM, which has no Badge: its release cannot declare it.
+    const verdict = await precheckInstall(
+      [
+        {
+          ...ledger,
+          release: { ...ledger.release, requirements: deployments.crm2Badge.document.requirements },
+        },
+      ],
+      installed.map(installedFrom),
+      kernel(installed).api,
+    )
+
+    expect(verdict).toMatchObject({
+      compared: 1,
+      invalid: [
+        {
+          origin: LEDGER,
+          issues: [issue('data', 'AUTHORITY_TARGET_UNPROJECTED', shellBadge.key, shellBadge.key)],
+        },
+      ],
+      dependencies: [],
+      dependents: [],
+    })
+  })
+
+  test('a release the Host already serves moves nothing, so nothing is judged', async () => {
     // Shell R2 is installed but missing from the caller's listing, as a builtin or local
-    // installation is; Tasks is reinstalled at its own revision with the same declaration, and the
-    // Kernel keeps the answer Tasks' installation got.
+    // installation is; Tasks is reinstalled at the very release the Host serves.
     const verdict = await precheckInstall(
       [root(deployments.tasks1)],
       [installedFrom(deployments.tasks1)],
       kernel([deployments.shell2, deployments.tasks1]).api,
     )
 
-    expect(verdict).toMatchObject({ compared: 1, dependencies: [], unevaluated: [] })
+    expect(verdict).toMatchObject({ compared: 0, dependencies: [], unevaluated: [] })
+  })
+})
+
+describe('unexcused: what an older builder admitted, the install does not take away', () => {
+  const lacking: Parameters<typeof unexcused>[0][number] = {
+    question: 'schema',
+    code: 'DV_REF_RESOLVES',
+    at: '/classes/Profile/extends/0',
+    key: shellMember.key,
+    message: `Parent ${shellMember.key} does not resolve exactly.`,
+  }
+  const other = { ...lacking, at: '/classes/Card/extends/0', key: shellBadge.key }
+
+  test('an issue the Domain has on its own pin and on the Host today is excused', () => {
+    expect(unexcused([lacking, other], [lacking], [lacking])).toEqual([other])
+    // The same issue, by question, code, place and Key, whatever words describe it.
+    expect(unexcused([lacking], [{ ...lacking, message: 'Worded otherwise.' }], [lacking])).toEqual(
+      [],
+    )
+  })
+
+  test('an issue on only one of the two is not', () => {
+    // Its pin lacks it, but the Host today does not: the install takes it away.
+    expect(unexcused([lacking], [lacking], [])).toEqual([lacking])
+    // The Host today lacks it, but its release did not: no builder admitted it.
+    expect(unexcused([lacking], [], [lacking])).toEqual([lacking])
+    expect(unexcused([lacking], [{ ...lacking, code: 'DV_REF_KIND' }], [lacking])).toEqual([
+      lacking,
+    ])
   })
 })
 
@@ -408,6 +555,7 @@ describe('proposeDependentVersions: the registry names a compatible dependent', 
     expected: R.shell1,
     actual: R.shell2,
     changes: [{ key: shellMember.key, kind: 'missing' as const }],
+    issues: [],
   }
 
   test('the highest stable, non-yanked Publication built against the new revision, if readable', async () => {
@@ -453,10 +601,7 @@ function handWrittenDependentsRefusal(): ResponseError {
             dependency: SHELL,
             expected: R.shell1,
             actual: R.shell2,
-            changes: [
-              { key: shellMember.key, kind: 'missing' },
-              { key: shellMemberName, kind: 'missing' },
-            ],
+            changes: [{ key: shellMember.key, kind: 'missing' }],
           },
         ],
       },
@@ -557,6 +702,8 @@ describe('install pre-check in the install command ([.69634])', () => {
     const all = `${output.lines}\n${output.warnings}`
     expect(all).toContain(`Pre-check: installing ${SHELL}`)
     expect(all).toContain(`breaks installed ${CRM}`)
+    // What CRM lacks, in the words of the Kernel's refusal.
+    expect(all).toContain(`: ${shellMember.key} missing.`)
     expect(all).toContain(
       `Proposed grouped install: astrale domain install ${SHELL}@2.0.0 ${CRM}@1.2.0 --allow-issuer-change=${SHELL} -i acme --admin admin`,
     )
@@ -586,13 +733,22 @@ describe('install pre-check in the install command ([.69634])', () => {
     const document = io.failure() as {
       error: string
       code: number
-      reason: { code: string; details: { dependents: unknown } }
-      precheck: { dependents: unknown; proposals: unknown; command: string }
+      reason: { code: string; details: { dependents: object[] } }
+      precheck: {
+        dependents: readonly { readonly issues: readonly unknown[] }[]
+        proposals: unknown
+        command: string
+      }
     }
     expect(document.error).toBe('RESPONSE_ERROR')
     expect(document.reason.code).toBe('SCHEMA_DEPENDENTS_INCOMPATIBLE')
-    // The pre-check's dependents take the shape of the refusal's own entries.
-    expect(document.precheck.dependents).toEqual(document.reason.details.dependents)
+    // The pre-check's dependents take the shape of the refusal's own entries, with the issues.
+    expect(document.precheck.dependents.map(({ issues: _, ...entry }) => entry)).toEqual(
+      document.reason.details.dependents,
+    )
+    expect(document.precheck.dependents[0]!.issues).toEqual([
+      issue('schema', 'DV_REF_RESOLVES', '/classes/Profile/extends/0', shellMember.key),
+    ])
     expect(document.precheck.proposals).toEqual([
       {
         origin: CRM,
@@ -622,14 +778,15 @@ describe('install pre-check in the install command ([.69634])', () => {
     const report = JSON.parse(io.stdout) as {
       precheck: { compared: number; dependents: unknown[] }
     }
-    expect(report.precheck.compared).toBe(2)
+    // Shell R1b, CRM and Notes hold on it.
+    expect(report.precheck.compared).toBe(3)
     expect(report.precheck.dependents).toEqual([])
     expect(run.registries).toBe(0)
   })
 
   test('a dependent reached only through another Domain gets no proposal, so no grouped command', async () => {
     const run = install({
-      installed: [deployments.shell1, deployments.crm1, deployments.ledger1],
+      installed: [deployments.shell1, deployments.crm1, deployments.archive1, deployments.journal1],
       served: [deployments.shell2],
     })
 
@@ -645,19 +802,61 @@ describe('install pre-check in the install command ([.69634])', () => {
       precheck: Record<string, unknown> & { proposals: unknown; command?: string }
     }
     expect(document.precheck.proposals).toEqual([
+      // Archive has no Publication in the registry.
+      { origin: ARCHIVE, kind: 'none' },
       {
         origin: CRM,
         kind: 'version',
         version: '1.2.0',
         issuer: { from: deployments.crm1.url, to: deployments.crm2.url },
       },
-      { origin: LEDGER, kind: 'indirect', dependencies: [SHELL] },
+      { origin: JOURNAL, kind: 'indirect', dependencies: [SHELL] },
     ])
     expect(document.precheck.command).toBeUndefined()
-    // Ledger's Entry extends CRM's Profile, which extends Shell's Member: Ledger loses the `name`
-    // it inherits, so it breaks on Shell although it depends on CRM only. The reach is the CLI's
-    // bookkeeping, not part of --json.
+    // Journal's Page inherits Shell's Named title through Archive's Record: Journal breaks on Shell
+    // although it depends on Archive only. The reach is the CLI's bookkeeping, not part of --json.
     expect(document.precheck).not.toHaveProperty('indirect')
+  })
+
+  test('a release invalid on the closure it was built against is named before the Kernel refuses it', async () => {
+    // Ledger, built against Shell R1 through CRM, with a release declaring Shell R2's Badge.
+    const document = {
+      ...deployments.ledger1.document,
+      requirements: deployments.crm2Badge.document.requirements,
+    }
+    const ledger: Built = {
+      ...deployments.ledger1,
+      url: 'https://ledger-badge.svc.registry-proof.test',
+      document,
+      served: { ...deployments.ledger1.served, release: document },
+    }
+    const run = install({
+      installed: [deployments.shell2, deployments.crm1],
+      served: [ledger],
+      install: async () => {
+        throw new ResponseError(
+          4001 as never,
+          `Domain ${LEDGER} is invalid on the closure it was built against.`,
+          INVOCATION,
+          { code: 'SCHEMA_ARTIFACT_INVALID', details: { phase: 'bundle', origin: LEDGER } },
+        )
+      },
+    })
+
+    const output = await human(async () => {
+      await expect(installByReference([ledger.url], {}, run.deps)).rejects.toThrow(
+        'process.exit(1)',
+      )
+    })
+
+    const all = `${output.lines}\n${output.warnings}`
+    expect(all).toContain(
+      `Pre-check: ${LEDGER} is invalid on the closure it was built against (SCHEMA_ARTIFACT_INVALID): ` +
+        `${shellBadge.key} — AUTHORITY_TARGET_UNPROJECTED at ${shellBadge.key}:`,
+    )
+    expect(all).toContain('the install is sent and the Kernel decides')
+    expect(run.requests).toHaveLength(1)
+    expect(run.registries).toBe(0)
   })
 
   test('a refusal the pre-check does not predict is shown without it', async () => {
@@ -692,7 +891,7 @@ describe('install pre-check in the install command ([.69634])', () => {
       'without an answering registry',
       'down',
       [{ origin: CRM, kind: 'unread', code: 'REGISTRY_UNAVAILABLE' }],
-      1,
+      2,
     ],
     ['with a defective pre-check', 'defective', [], 0],
   ] as const)(

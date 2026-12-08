@@ -1,7 +1,12 @@
 import type { Fetch, RequestOptions, Transport, TransportResult } from '@astrale-os/sdk/client'
 
 import { issuer } from '@astrale-os/sdk/auth'
-import { ResponseError, retryAfterOf, TransportError } from '@astrale-os/sdk/client'
+import {
+  isInstanceUncertified,
+  ResponseError,
+  retryAfterOf,
+  TransportError,
+} from '@astrale-os/sdk/client'
 import { ClientSession } from '@astrale-os/sdk/client/session'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { describe, expect, test } from 'bun:test'
@@ -39,6 +44,14 @@ function hostRefusal(retryAfterMs: number): Response {
     },
   )
 }
+
+/** The Kernel's refusal of a read that met data no validation covers (kernel#2266). */
+const UNCERTIFIED = Object.freeze({
+  code: 4001,
+  message:
+    "This Instance's data has not been validated. An operator must validate it before this can be read.",
+  data: { code: 'INSTANCE_UNCERTIFIED', details: {} },
+})
 
 function draining(retryAfterMs: number): ResponseError {
   return new ResponseError(5001, 'Instance is unavailable; retry later.', INVOCATION, {
@@ -120,6 +133,38 @@ describe('refusal resends', () => {
     }
   })
 
+  test('a CLI Session sends a read refused INSTANCE_UNCERTIFIED once and surfaces it', async () => {
+    let sent = 0
+    const fetch: Fetch = async (_input, init) => {
+      sent += 1
+      const { requestId } = JSON.parse(String(init?.body)) as { requestId: number }
+      return new Response(
+        JSON.stringify({ error: UNCERTIFIED, requestId, invocation: INVOCATION }),
+        {
+          status: 409,
+          headers: { 'cache-control': 'no-store', 'content-type': 'application/vnd.astrale+json' },
+        },
+      )
+    }
+    const session = new ClientSession(
+      createClientSessionOptions(
+        { url: `${KERNEL}/invoke`, kernelIssuer: KERNEL },
+        fetch,
+        undefined,
+        5_000,
+        { read: () => undefined, write: () => undefined },
+      ),
+    )
+    try {
+      const refusal = await session.call(CALL).catch((error: unknown) => error)
+      expect(isInstanceUncertified(refusal)).toBe(true)
+      expect(refusal).toMatchObject({ code: 4001, reason: UNCERTIFIED.data })
+      expect(sent).toBe(1)
+    } finally {
+      session.close()
+    }
+  })
+
   /** @evidence TEST-CLI-CONNECTION-SURFACES-REFUSAL-BEFORE-DEADLINE */
   test('surfaces the last refusal unchanged once the next attempt could not end in time', async () => {
     const clock = fakeClock()
@@ -143,6 +188,7 @@ describe('refusal resends', () => {
       new ResponseError(5000, 'Internal error.', INVOCATION),
       new ResponseError(5002, 'Outcome unknown.', INVOCATION),
       new ResponseError(5001, 'Backend unavailable.', INVOCATION),
+      new ResponseError(4001, UNCERTIFIED.message, INVOCATION, UNCERTIFIED.data),
       TransportError.invocation('lost', { phase: 'receive', delivery: 'unknown' }),
     ]) {
       const clock = fakeClock()

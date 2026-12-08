@@ -198,20 +198,27 @@ describe('canonical Schema projection', () => {
     ])
   })
 
-  test('falls back to a preview when the Domain cannot compare dependency meaning', () => {
-    const rejecting = {
+  test('imports what the Schema reaches, with no compatibility API of the SDK', () => {
+    const extraction = extractCanonicalSchemaFromSdk(
+      { ...sdk, schema: { ...sdk.schema, compatibility: undefined } } as unknown as typeof sdk,
+      schema,
+    )
+    expect(extraction.status).toBe('admitted')
+    expect(Object.keys(extraction.ir.importsByKey)).toEqual(['shared.example.dev:class.Named'])
+  })
+
+  test('falls back to a preview when an older SDK cannot compare dependency meaning', () => {
+    const older = {
       compareMeaning() {
         throw new Error('The Domain rejected compatibility admission.')
       },
     }
-    for (const compatibility of [undefined, rejecting]) {
-      const extraction = extractCanonicalSchemaFromSdk(
-        { ...sdk, schema: { resolve: sdk.schema.resolve, compatibility } } as unknown as typeof sdk,
-        schema,
-      )
-      expect(extraction).toMatchObject({ status: 'preview', revision: null })
-      expect(extraction.ir.importsByKey).toEqual({})
-    }
+    const extraction = extractCanonicalSchemaFromSdk(
+      { ...sdk, schema: { ...sdk.schema, compatibility: older } } as unknown as typeof sdk,
+      schema,
+    )
+    expect(extraction).toMatchObject({ status: 'preview', revision: null })
+    expect(extraction.ir.importsByKey).toEqual({})
   })
 
   test('every projection is read back by the decoder of persisted IR; a stale one is refused', () => {
@@ -219,10 +226,17 @@ describe('canonical Schema projection', () => {
     // launch; one the decoder refuses is extracted again at every launch, silently.
     const persisted = (ir: unknown) => JSON.parse(JSON.stringify(ir))
     const admitted = extractCanonicalSchemaFromSdk(sdk, schema)
+    const refusing = {
+      ...sdk.bundle,
+      accept() {
+        throw new Error('The Domain refused its Bundle.')
+      },
+    }
     const preview = extractCanonicalSchemaFromSdk(
-      { ...sdk, schema: { resolve: sdk.schema.resolve } } as unknown as typeof sdk,
+      { ...sdk, bundle: refusing } as unknown as typeof sdk,
       schema,
     )
+    expect(preview.status).toBe('preview')
     for (const { ir } of [admitted, preview]) {
       expect(decodeSchemaIR(persisted(ir))).toEqual(ir)
     }

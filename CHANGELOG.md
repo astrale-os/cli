@@ -1,5 +1,68 @@
 # Changelog
 
+## [1.0.0-beta.187](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.186...cli/v1.0.0-beta.187) (2026-12-08)
+
+
+### Features
+
+* **commands:** pin SDK 0.6.0-beta.83, name INSTANCE_UNCERTIFIED, show Domain Kernel compatibility ([#969](https://github.com/astrale-os/cli/issues/969)) ([d0b60ce](https://github.com/astrale-os/cli/commit/d0b60ce813a967a5356c53aba065eb5f2d71a228))
+* **query:** search node names and descriptions from the command line ([#825](https://github.com/astrale-os/cli/issues/825)) ([a3250c7](https://github.com/astrale-os/cli/commit/a3250c76057425a011602f6c3ce8bacf78714d2c))
+* show, confirm and operate Domain Schedules (onSchedule) ([#832](https://github.com/astrale-os/cli/issues/832)) ([1bb1b4c](https://github.com/astrale-os/cli/commit/1bb1b4c5635f571da7fd0dc874b7f8cf0d17da4a))
+* **skills:** find a spent Workflow Step's cause in the Domain's Worker logs ([#961](https://github.com/astrale-os/cli/issues/961)) ([ca38387](https://github.com/astrale-os/cli/commit/ca383872440d2c0e6b7e9a440ad2b4f798d1a109))
+* **skills:** teach a Domain's declared environment in the Domain skill ([#947](https://github.com/astrale-os/cli/issues/947)) ([3d8c465](https://github.com/astrale-os/cli/commit/3d8c465e047e05bde32c33520bc8e2102d13371b))
+* **skills:** teach a Provider's identity and optional icon in the Domain skill ([#959](https://github.com/astrale-os/cli/issues/959)) ([0307c9b](https://github.com/astrale-os/cli/commit/0307c9be5dc553d7b573b5cf5dda0ac478674ec8))
+
+
+### Bug Fixes
+
+* **commands:** refuse a journal cursor sent with other filters instead of printing no records ([#960](https://github.com/astrale-os/cli/issues/960)) ([c8fbe39](https://github.com/astrale-os/cli/commit/c8fbe390e597e1f9226d45a8a5d7cf10b41a12d6))
+* **skills:** send a Domain's jobs at fixed times to onSchedule, not a Services cron ([#935](https://github.com/astrale-os/cli/issues/935)) ([9610374](https://github.com/astrale-os/cli/commit/961037481d605988865c5a621018694521e041d6))
+
+## [1.0.0-beta.186](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.185...cli/v1.0.0-beta.186) (2026-12-06)
+
+
+### Features
+
+* **commands:** pre-check an install on the whole state, as the Kernel does ([#929](https://github.com/astrale-os/cli/issues/929)) ([0346597](https://github.com/astrale-os/cli/commit/034659709c4eaaf58becaa16183fa47fe0b91d7e))
+* **commands:** show each IdP identity's account email and name ([#926](https://github.com/astrale-os/cli/issues/926)) ([f2013cf](https://github.com/astrale-os/cli/commit/f2013cf1a78a678f09c7bc60f0e77bd94c1dc00b))
+* **studio:** read each dependency footprint from the Schema's references ([#930](https://github.com/astrale-os/cli/issues/930)) ([881de3d](https://github.com/astrale-os/cli/commit/881de3d4ab7b809b111b086d86b62cd4e6138de2))
+
+
+### Bug Fixes
+
+* **skills:** teach only durable Workflows in the Domain skill ([#933](https://github.com/astrale-os/cli/issues/933)) ([de40285](https://github.com/astrale-os/cli/commit/de402851b12e83ca3b92e38b8d964a9edd544d24))
+* **studio:** answer only to local Host names when bound to loopback ([#889](https://github.com/astrale-os/cli/issues/889)) ([cca11b8](https://github.com/astrale-os/cli/commit/cca11b8a4572e3d05cdb86c44af5db116c38a273))
+
+## [1.0.0-beta.185](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.184...cli/v1.0.0-beta.185) (2026-11-28)
+
+
+### Bug Fixes
+
+* **commands:** probe the Shell before choosing the instance invite path ([#845](https://github.com/astrale-os/cli/issues/845)) ([c4587f6](https://github.com/astrale-os/cli/commit/c4587f6de1084448993c04aebc39c674f8ae02f5))
+
+## [1.0.0-beta.184](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.183...cli/v1.0.0-beta.184) (2026-11-28)
+
+
+### Bug Fixes
+
+* **commands:** invite through Admin when the Instance's Shell is too old ([#843](https://github.com/astrale-os/cli/issues/843)) ([39bba10](https://github.com/astrale-os/cli/commit/39bba10955fb49f5873bbea8973f30841e68346d))
+
+## [1.0.0-beta.183](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.182...cli/v1.0.0-beta.183) (2026-11-28)
+
+
+### Features
+
+* **commands:** invite into an instance through its own Shell ([#840](https://github.com/astrale-os/cli/issues/840)) ([0ecceef](https://github.com/astrale-os/cli/commit/0ecceef4eb477e2003a658750c8f300c5ef966ed))
+* **commands:** restore --expires-in-days on instance invite through the Shell ([#842](https://github.com/astrale-os/cli/issues/842)) ([417d8b6](https://github.com/astrale-os/cli/commit/417d8b618ae5823d64d3a6784495bdf0f496827c))
+
+## [1.0.0-beta.182](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.181...cli/v1.0.0-beta.182) (2026-11-28)
+
+
+### Bug Fixes
+
+* **lib:** retry owner activation while Admin reports it unavailable ([#839](https://github.com/astrale-os/cli/issues/839)) ([0c75c38](https://github.com/astrale-os/cli/commit/0c75c38f2f2ac0156cbb80d928152c71c02ee74e))
+* **studio:** read a Domain with a View from its cache ([#836](https://github.com/astrale-os/cli/issues/836)) ([84231f0](https://github.com/astrale-os/cli/commit/84231f00bdf5643e76207b039d4905d839c7715c))
+
 ## [1.0.0-beta.181](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.180...cli/v1.0.0-beta.181) (2026-11-26)
 
 

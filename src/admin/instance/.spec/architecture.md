@@ -15,7 +15,10 @@ An explicit Node Path may still be resolved through one exact caller-authorized 
 adapter creates internal operation IDs but preserves the existing CLI projection and
 selection-required experience.
 
-Instance invitation creation invokes the exact resolved Instance. Invitation status invokes the
+`astrale instance invite` invites through the target Instance's own Shell (`Invitation.send`).
+This adapter's invitation creation, which invokes the exact resolved Instance's deprecated
+`Instance.inviteUser`, is only its fallback for an Instance whose Shell is too old for that path; it
+grants member access only. Invitation status invokes the
 exact retained Invitation receiver and returns its recorded lifecycle without provider refresh,
 reconciliation, mutation, or operation identity. A sender or Fleet administrator can observe it;
 the claimed user can observe it after acceptance. Diagnostic reconciliation remains a separate,

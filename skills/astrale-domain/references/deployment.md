@@ -54,7 +54,7 @@ its issuer:
 | --- | --- |
 | First install of an origin | none |
 | Same line: same Domain and Environment (next `development` preview, another version published from `production`) | `--allow-issuer-change` |
-| Another line: another Environment, a production version over a staging preview, the first move from a legacy stable Worker | `--allow-issuer-change=<origin>` |
+| Another line: another Environment, a production version over a staging preview | `--allow-issuer-change=<origin>` |
 | Either, at a terminal | typing the origin when asked |
 
 The origin follows `=` only: `--allow-issuer-change <origin>` is the bare same-line consent followed
@@ -123,7 +123,8 @@ astrale-domain publish production    # deploys, verifies, then creates the versi
 
 1. Before any effect, refuses an Environment that does not deploy immutable deployments, a dirty
    tree, or no git commit (`--allow-dirty` marks the Publication dirty); warns when no remote branch
-   holds the commit.
+   holds the commit. Refuses an Environment that does not set what the Runtime's environment
+   requires, as `deploy` does (Secrets of a deployment).
 2. Reads the version and the registry. Same version, same release: success without effect. Same
    version, other release: refused (a published version never changes). An unregistered origin is
    claimed: Admin gives it to its first claimer, who administers its Domain; an origin another
@@ -200,7 +201,26 @@ astrale-domain yank 1.5.0                                                       
 
 Secrets belong to the publisher: each Environment declares its secrets file
 (`astrale({ secrets: '.env.staging' })`); no Instance supplies secrets to a Domain it installs.
+Plain variables are the Environment's `vars`, frozen into its configuration.
 
+A Runtime that declares its `environment` (`integrations.md`, Environment) is checked before any
+effect: `deploy` and `publish` read the secrets file (names only) and the Environment's `vars`, then
+refuse, naming each name, its user and the file:
+
+| Refusal | Cause |
+| --- | --- |
+| `secret-missing`, `no-secrets-file` | a required secret absent from the secrets file, or no secrets file configured |
+| `secret-empty` | a required secret set to an empty value |
+| `variable-unset` | a required variable without a default that `vars` does not set |
+| `secret-in-vars`, `variable-in-secrets` | a name set as the other kind |
+| `binding-collision` | a declared name the Environment binds as something other than text (a service, a dispatch namespace) |
+
+- A name the Environment sets but the Runtime does not declare only warns: `initialize` never
+  receives it.
+- A Runtime without `environment` (interface-only) is not checked: a missing secret surfaces only
+  when the deployment initializes.
+- The release's environment data records the declared names, never a value
+  (`sdk.astrale.ai/environment`).
 - A deploy binds the Environment's current secrets to the new deployment only.
 - Values rotate in place: script, URL, issuer and key unchanged, no reinstall. Adding or removing a
   secret name is a new release.
@@ -246,9 +266,9 @@ Identical-release redeploy; not interruption-free:
 3. `astrale-domain deploy <environment> --json` from that project. Require the original `url` and
    `deployment.script` (label), `deployment.state: "reused"`, `secrets.state: "updated"`
    (`unchanged` only when those exact values were already applied).
-4. The Domain adapter promotes on every deploy, so the stable Service URL and cron target point
-   at the old release (consumers pinned to deployment URLs are unaffected). Recheck `current` (it
-   should be this redeploy; if another actor promoted, resolve it with them), then restore:
+4. The Domain adapter promotes on every deploy, so the stable Service URL points at the old
+   release (consumers pinned to deployment URLs are unaffected). Recheck `current` (it should be
+   this redeploy; if another actor promoted, resolve it with them), then restore:
 
 ```sh
 astrale call "@${SERVICE_NODE_ID}::services.astrale.ai:class.CloudflareService.method.promote" \
@@ -258,12 +278,10 @@ astrale-domain list --environment production --json
 
 - After an unexpected identity or partial failure, inspect current and restore the prior label
   under the same concurrency check. A `created` result left an unwanted active deployment: after
-  restoring current, retire exactly it if unused. Verify stable routing, cron target and the
-  intended deployment's behavior after propagation.
-- Deployments made before the Worker-request contract can get another label from current tooling
-  even for the same source, and that deploy does not rotate their secrets: retire unused ones or use
-  an operator-supported remediation. A historical deployment no consumer or in-flight work needs can
-  be retired instead; never retire a published or pinned release blindly.
+  restoring current, retire exactly it if unused. Verify stable routing and the intended
+  deployment's behavior after propagation.
+- A historical deployment no consumer or in-flight work needs can be retired; never retire a
+  published or pinned release blindly.
 - Generic Workers with a retained exact deploy input can `deployWorker` with `promote: false`
   ([Services workflow](../../astrale-services/references/workflows.md)); the Domain adapter has no
   such option, and rebuilding a Domain upload through `readWorkerDirectory` is not equivalent.

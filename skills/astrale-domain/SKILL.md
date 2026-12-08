@@ -1,6 +1,6 @@
 ---
 name: astrale-domain
-description: "Create, modify, test, migrate, or debug Astrale Domains: Schema, Policies, Action/Workflow runtime, integrations, Views, Datasets, and deployment. For a new Domain follow the phased workflow; for focused work load only the relevant references."
+description: "Create, modify, test, migrate, or debug Astrale Domains: Schema, Policies, Action/Workflow runtime, scheduled jobs, integrations, Views, Datasets, and deployment. For a new Domain follow the phased workflow; for focused work load only the relevant references."
 ---
 
 # Astrale Domain
@@ -29,9 +29,9 @@ Load only the references the task needs.
 | An Action handler; Action vs Workflow vs no callable; calling another callable or Domain | `references/actions.md` |
 | Read the graph: a Query, relations, `.reachable()`, pages, counts, limits, V6 → v7 | `references/queries.md` |
 | Write the graph: a Mutation, guards, refusals, transitions | `references/mutations.md` |
-| Whose authority a call uses (`executor`/`caller`, `.self`/`.caller`), Identities, composition | `references/authority.md` |
+| Whose authority a call uses (`executor`/`caller`, `.executor`/`.caller`), Identities, composition | `references/authority.md` |
 | Files: blob Properties, `file()` input fields, upload receipts, `astrale call --file` | `references/files.md` |
-| Several effects, a wait, a signal; write, test, call, deploy or migrate a Workflow | `references/workflows.md` |
+| Several effects, a wait, a signal, a job at fixed times (`onSchedule`), runtime Schedules, pause, status; write, test, call, deploy or migrate a Workflow | `references/workflows.md` |
 | An external API, an Integration/Provider, webhooks, side-effect and retry design | `references/integrations.md` |
 | Reuse or depend on another Domain instead of modelling its vocabulary | `references/domains.md` |
 | People who sign in: link a business record to their Shell account, create or invite accounts, declare Domain Roles and Teams, grant Roles, instance administrators | `references/users.md` |

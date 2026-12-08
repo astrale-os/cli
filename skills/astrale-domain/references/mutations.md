@@ -62,8 +62,8 @@ Semantics:
 - A blob Property takes an upload receipt: `session.blob.upload(file, { mediaType })`, then
   `props: { set: { content: uploaded.receipt } }`. A guard's `equals.content` compares the stored
   `Ref`; a `Ref` is never accepted as a write value.
-- A Mutation with a guard is wire v4. A Host serving only v3 refuses it `FUNCTION_INPUT_INVALID`,
-  which the SDK passes through without calling `reject`.
+- A Mutation with a guard is wire v4. A Host that does not serve v4 refuses it
+  `FUNCTION_INPUT_INVALID`, which the SDK passes through without calling `reject`.
 - `query(m)` of a Mutation is refused.
 
 ## Errors
@@ -218,8 +218,8 @@ mutation.deleteNode({ node: input.comment, class: d.Comment })
 - **Splitting.** A change refused as too large stays one change: chunking it into several Mutations
   commits partial states. A change needing several Mutations is a Workflow (`MUT-MULTI-WFL`).
 - **Impure `build`.** No session, Integration, clock or retry (`MUT-PURE`): the input carries every
-  value, now included. A fragment takes `d` and `mutation` and writes into the same Mutation
-  (`MUT-FRAGMENTS`).
+  value, the current time included. A fragment takes `d` and `mutation` and writes into the same
+  Mutation (`MUT-FRAGMENTS`).
 - **An empty range** (`id.in([])`, `in([])`) has no document and is refused: decide that case in
   `build` from the input.
 - **Success before `mutate` resolves.**

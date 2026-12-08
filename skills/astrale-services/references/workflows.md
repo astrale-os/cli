@@ -2,11 +2,11 @@
 
 ## New generic Worker
 
-`create-astrale-service` ships in `@astrale-domains/services` ≥ 0.8.2. Inspect the generated
-README and pinned dependencies.
+`create-astrale-service` ships in `@astrale-domains/services`. Inspect the generated README and
+pinned dependencies.
 
 ```sh
-npm exec --package @astrale-domains/services@0.9.1 -- create-astrale-service nightly-report
+npm exec --package @astrale-domains/services -- create-astrale-service nightly-report
 npm --prefix nightly-report install
 ```
 

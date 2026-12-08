@@ -71,7 +71,7 @@ const destinationDispatch: Transport['dispatch'] = async () => {
 const source = new Client({ transport: { dispatch: sourceDispatch } })
 const destination = new Client({ transport: { dispatch: destinationDispatch } })
 const session = new ClientSession({
-  kernel: sourceIssuer,
+  url: sourceIssuer,
   fetch: async () =>
     new Response(
       Buffer.from(

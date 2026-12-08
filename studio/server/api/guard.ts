@@ -5,12 +5,14 @@
  * answered only when it comes from this Studio. One rule, before every route — the API, the
  * events stream and the page's files:
  *
- * - `Host` names this server: `localhost`, `127.0.0.1` or `[::1]` at its port, the host it was
- *   bound to when that is not a wildcard, and under `--dev` the Vite dev server's. Under
- *   `--embedded`, the reported origin alone: `127.0.0.1` at its port. A page at
- *   another name rebound to this address (DNS rebinding) is same-origin with itself, not with
- *   the Studio, and names its own host.
- * - `Origin`, when present, is exactly `http://` one of those hosts.
+ * - `Host` names this server: `localhost`, `127.0.0.1` or `[::1]` at any port, the host it was
+ *   bound to when that is not a wildcard, and under `--dev` the Vite dev server's. The loopback
+ *   names pass at any port so that a forwarded port keeps working. Under `--embedded`, the
+ *   reported origin alone: `127.0.0.1` at its port. A page at another name rebound to this
+ *   address (DNS rebinding) is same-origin with itself, not with the Studio, and names its own
+ *   host; it cannot carry a loopback name.
+ * - `Origin`, when present, is exactly `http://` one of those hosts; at a forwarded port, the
+ *   request's own host.
  * - `Sec-Fetch-Site`, when present, is `same-origin` or `none` (an address typed or opened by
  *   the reader); under `--dev`, `same-site` from the Vite dev origin too. A `cross-site` or
  *   `same-site` request is refused on every method, reads included: a read starts registry
@@ -36,6 +38,8 @@ export interface Audience {
   readonly origins: ReadonlySet<string>
   /** the Vite dev origin under `--dev`, whose same-site requests pass */
   readonly devOrigin?: string
+  /** the loopback names pass at any port, as a forwarded port reaches them */
+  readonly forwarded: boolean
 }
 
 /** A host name as a `Host` header writes it: an IPv6 literal in brackets, lower-case. */
@@ -67,6 +71,7 @@ export function studioAudience(input: {
   const bound = hostName(input.boundHost ?? '')
   if (!input.only || WILDCARD_HOSTS.has(bound))
     for (const name of LOOPBACK_NAMES) admit(name, input.port)
+  const forwarded = !input.only
   if (!WILDCARD_HOSTS.has(bound)) admit(bound, input.port)
   let devOrigin: string | undefined
   if (input.devOrigin) {
@@ -75,7 +80,7 @@ export function studioAudience(input: {
     hosts.add(dev.host)
     origins.add(dev.origin)
   }
-  return { hosts, origins, ...(devOrigin ? { devOrigin } : {}) }
+  return { hosts, origins, forwarded, ...(devOrigin ? { devOrigin } : {}) }
 }
 
 const refuse = (reason: string): Response =>
@@ -87,10 +92,19 @@ const refuse = (reason: string): Response =>
 /** Why `req` is refused, as the response to send; nothing when it may be answered. */
 export function refusal(req: Request, audience: Audience): Response | undefined {
   const host = (req.headers.get('host') ?? new URL(req.url).host).toLowerCase()
-  if (!audience.hosts.has(host)) return refuse(`the host ${host || '(none)'} is not this Studio’s`)
+  const forwarded =
+    audience.forwarded &&
+    !audience.hosts.has(host) &&
+    (LOOPBACK_NAMES as readonly string[]).includes(host.replace(/:\d+$/, ''))
+  if (!audience.hosts.has(host) && !forwarded)
+    return refuse(`the host ${host || '(none)'} is not this Studio’s`)
 
   const origin = req.headers.get('origin')
-  if (origin !== null && !audience.origins.has(origin))
+  if (
+    origin !== null &&
+    !audience.origins.has(origin) &&
+    !(forwarded && origin === `http://${host}`)
+  )
     return refuse(`the origin ${origin} is not this Studio’s`)
 
   const site = req.headers.get('sec-fetch-site')

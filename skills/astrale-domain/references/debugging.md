@@ -60,7 +60,7 @@ installed-Domain binding → source Kernel → local result
 | Failure | Check |
 | --- | --- |
 | Authentication | credential/session evidence not admitted |
-| Syscall | Query, Mutation, … admit holders of their Kernel Role (`graph.reader`, `graph.writer`, …). `self`: the Domain's Roles; `caller`: the caller's and the Domain's, separately. Roles may come through `extends_with` (bundle, profile, Group) |
+| Syscall | Query, Mutation, … admit holders of their Kernel Role (`graph.reader`, `graph.writer`, …). `executor`: the Domain's Roles; `caller`: the caller's and the Domain's, separately. Roles may come through `extends_with` (bundle, profile, Group) |
 | Graph / callable authority | delegated: the executor's ceiling, then the caller's rule; direct: the rule alone. Without a scope the ceiling holds only if the executor owns the target or itself passes its rule; the caller's passing Policy never compensates. The callee Domain never substitutes for the calling executor. Kernel behavior: the Domain's own writes on a foreign Class are decided by that Class's write slot; no scope widens them |
 | Policy | Function Root/owner alternatives ≠ Class owner/rule alternatives; neither a Role nor a scope bypasses a business Policy |
 | Input | callable validation rejected input before execution |
@@ -74,7 +74,7 @@ installed-Domain binding → source Kernel → local result
   `astrale query @<identity-id> --edge /:kernel.astrale.ai:class.extends_with --direction outgoing`.
 - Remote `Function.admit` succeeds then `Access denied` before the expected syscall: a nested
   authority problem, not which Role, scope or slot. Check requirements, materialized Roles and
-  scopes, the `caller`/`self` session, and the deployed Kernel revision; after the fix, repeat and
+  scopes, the `caller`/`executor` session, and the deployed Kernel revision; after the fix, repeat and
   observe effects independently.
 - Authentication and registration journal inputs are secret (proof JWTs, keys, headers nest in
   callable input): read outcome, topic, callable and authority metadata, never whole records;
@@ -83,10 +83,13 @@ installed-Domain binding → source Kernel → local result
 ## Runtime failures
 
 - Initialization errors precede invocation: inspect admitted environment and Provider construction
-  without printing secrets.
+  without printing secrets. `Runtime environment is incomplete` names each declared name the
+  deployment does not bind: set it in the Environment and deploy again.
 - Action dispatch: one registered Action address, no Step lifecycle.
 - Durable Workflow: an exhausted Step ends `STEP_EXHAUSTED`, naming the Step and the Kernel refusal;
-  a paused Execution gives no cause: read the Domain's logs (`workflows.md`).
+  what its last attempt threw is the `[sdk] Workflow Step exhausted its retries` warning in the
+  Domain's Worker logs (Workers Logs, `wrangler tail`, Cockpit), found by the Execution id. A paused
+  Execution gives no cause: read the Domain's logs (`workflows.md`).
 - Provider response errors belong to Provider admission; network defects never become caller-input
   errors.
 

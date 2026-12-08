@@ -13,7 +13,7 @@ React host owns the session.
 - Same Domain: link with the router. Another Domain:
   `openView({ view: '/:<origin>:view.<name>' })` (or its entrypoint); it routes internally; never
   pass it a node.
-- The handshake's `targetNodeId` is deprecated and always the Domain path: never branch on it.
+- The handshake's `targetNodeId` is always the Domain path: never branch on it.
 
 ## Declare the surface
 

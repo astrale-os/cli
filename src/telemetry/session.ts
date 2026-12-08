@@ -39,13 +39,11 @@ function stamp(d = new Date()): string {
 }
 
 /** id of an open, ambient session already bucketed to `root`, else null.
- *  Analyzed sessions are never reused — a straggler event may "reopen" one
- *  after its report, and new work funneled there would never be analyzed.
- *  Only the open, unanalyzed candidates get their meta.json read: on a store of
- *  hundreds at most a couple qualify, and this runs before every command. */
+ *  Only the open candidates get their meta.json read: on a store of hundreds
+ *  at most a couple qualify, and this runs before every command. */
 function findOpenAmbient(root: string, sessions: readonly SessionScan[]): string | null {
   for (const s of sessions) {
-    if (s.closed || s.analyzed) continue
+    if (s.closed) continue
     const meta = readMeta(s.id)
     if (meta?.root === root && meta.explicit === false) return s.id
   }

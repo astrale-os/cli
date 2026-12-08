@@ -40,7 +40,7 @@ integrations/       consumer-owned external contracts
 providers/          environment-backed implementations
 routes/             optional native HTTP-to-callable declarations
 views/ and ui/      client orchestration and presentation
-runtime.ts          integrations, providers, initialize, functions
+runtime.ts          integrations, providers, environment, initialize, functions
 domain.ts           schema, runtime, frontend, optional routes, requirements
 astrale.config.ts   defineProject: domain, environments, optional tests
 ```
@@ -52,15 +52,17 @@ astrale.config.ts   defineProject: domain, environments, optional tests
 
 ```ts
 // runtime.ts
-import { defineRuntime } from '@astrale-os/sdk/runtime'
+import { defineRuntime, variable } from '@astrale-os/sdk/runtime'
 import type { schema } from '#schema'
 
 export default defineRuntime<typeof schema>()({
   integrations,
-  // the declared Provider that backs each Integration, read without running initialize
-  providers: { weather: OpenMeteo },
-  initialize(environment: Environment) {
-    return { providers: { weather: createOpenMeteo(environment) } }
+  // who backs each Integration, with its optional icon (integrations.md, Providers)
+  providers: { weather: weatherProvider },
+  // every secret and variable it reads, declared once (integrations.md, Environment)
+  environment: { ...weatherEnvironment, SUPPORT_EMAIL: variable() },
+  initialize(environment) {
+    return { providers: { weather: createWeatherProvider(environment) } }
   },
   functions,
 })
@@ -98,15 +100,23 @@ import { domain } from './domain.js'
 export default defineProject({
   domain,
   environments: {
-    development: { deployment: astrale({ secrets: '.env.dev' }) },
-    production: { deployment: astrale({ secrets: '.env.prod' }) },
+    development: {
+      deployment: astrale({ secrets: '.env.dev', vars: { SUPPORT_EMAIL: 'dev@example.com' } }),
+    },
+    production: {
+      deployment: astrale({ secrets: '.env.prod', vars: { SUPPORT_EMAIL: 'support@example.com' } }),
+    },
   },
 })
 ```
 
-- An Environment = how to deploy + which secrets; it names no instance. A deploy never installs;
-  `astrale domain install -i <instance>` chooses (`deployment.md`). `astrale()` refuses `instance`,
-  `signingIdentity`, `organization`; an Environment declaring `installation` is refused.
+- An Environment = how to deploy + its secrets file and plain `vars`; it names no instance. A
+  deploy never installs; `astrale domain install -i <instance>` chooses (`deployment.md`).
+  `astrale()` refuses `instance`, `signingIdentity`, `organization`; an Environment declaring
+  `installation` is refused.
+- It sets what the Runtime's `environment` declares: each required secret in its secrets file, each
+  required variable without a default in `vars`. `deploy` and `publish` refuse it otherwise, before
+  any effect (`deployment.md`, Secrets of a deployment).
 - Every Environment deploys as the authenticated `astrale` CLI identity (`--as`); line ownership:
   `deployment.md`, Who owns a development instance.
 - `entrypoints.runtime` only overrides the conventional Runtime file; never repeat Runtime or

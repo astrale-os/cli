@@ -199,6 +199,25 @@ test('under --dev, the Vite dev origin is this Studio too, and nothing else is',
   ).toBe(403)
 })
 
+test('a loopback name at another port is a forwarded one, and answered as this Studio', async () => {
+  const fetch = server()
+  for (const host of ['localhost:3001', '127.0.0.1:8080', '[::1]:3001', 'localhost']) {
+    const own = { 'sec-fetch-site': 'same-origin', origin: `http://${host}` }
+    expect((await fetch(request(host, '/api/project/domains', { headers: own }))).status).toBe(200)
+  }
+  // another name at that port, or another page's origin, is not this Studio's
+  expect((await fetch(request('localhost.attacker.example:3001', '/api/ready'))).status).toBe(403)
+  const other = { origin: 'http://localhost:3000' }
+  expect(
+    (await fetch(request('localhost:3001', '/api/project/domains', { headers: other }))).status,
+  ).toBe(403)
+  // an embedded Studio answers only the origin it reported
+  const embedded = server(undefined, { token: TOKEN })
+  expect(
+    (await embedded(request('127.0.0.1:3001', '/api/launch', { headers: bearer }))).status,
+  ).toBe(403)
+})
+
 test('a server bound to another address answers that address, not any name', () => {
   const audience = studioAudience({ port: PORT, boundHost: '192.168.1.20' })
   expect(audience.hosts.has(`192.168.1.20:${PORT}`)).toBe(true)

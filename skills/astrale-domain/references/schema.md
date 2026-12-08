@@ -1,6 +1,6 @@
 # Schema
 
-A Domain exposes Classes, Functions, Policies, Views and Core data (Kernel DSL V1), authored with
+A Domain exposes Classes, Functions, Policies, Views and Core data, authored with
 the builders of `@astrale-os/sdk/schema`, never Kernel DSL/Core imports or rebuilt resolved
 Definition shapes. Each declaration has one semantic owner; it models business invariants, not a
 storage layout or an anticipated UI.

@@ -1,6 +1,17 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
-import { acceptJournalPage, buildJournalInput, followLogs, selectCallerRecords } from '../logs'
+import { formatKernelError } from '../../connection/errors'
+import { failureExitCode } from '../../connection/installation-result'
+import { AstraleError } from '../../errors'
+import logs, {
+  acceptJournalPage,
+  buildJournalInput,
+  followLogs,
+  logsCommand,
+  readLogs,
+  reportJournalGap,
+  selectCallerRecords,
+} from '../logs'
 
 describe('buildJournalInput', () => {
   /** @evidence TEST-CLI-LOGS-MAPS-EXACT-JOURNAL-INPUT */
@@ -332,12 +343,12 @@ describe('follow continuity', () => {
     expect(run.events).toEqual(['call', 'call', 'call'])
     expect(JSON.parse(run.stderr)).toEqual({
       warning: 'JOURNAL_GAP',
-      message: 'Journal records before #500 were evicted by retention',
+      message: 'Journal records before position 500 were evicted by retention',
       gap: { kind: 'retention', frontier: current },
     })
   })
 
-  test('restarts in a recreated journal, reports a recovery loss, ends on a refused cursor', async () => {
+  test('restarts in a recreated journal, reports a recovery gap, ends on a refused cursor', async () => {
     const recreated = frontier('journal-2', 2)
     const restarted = await follow({ json: true }, [
       {
@@ -360,14 +371,36 @@ describe('follow continuity', () => {
     expect(recovered.sequences).toEqual([3, 7])
     expect(recovered.cursors).toEqual([undefined, 'after-seven'])
     expect(JSON.parse(recovered.stderr)).toMatchObject({
-      message: 'Journal records #4–#6 were lost during journal recovery',
+      warning: 'JOURNAL_GAP',
+      message: expect.stringContaining(
+        'Old Host recovery: this journal serves no record at positions 4–6',
+      ),
+      gap,
     })
 
     const refused = await follow({ json: true, cursor: 'foreign-cursor' }, [
       { records: [], frontier: current, gap: { kind: 'cursor', reason: 'stale' } },
     ])
-    expect(refused.error).toMatchObject({ code: 'JOURNAL_CURSOR_INVALID' })
+    expect(refused.error).toMatchObject({
+      code: 'JOURNAL_CURSOR_INVALID',
+      details: { next: 'astrale logs --follow' },
+    })
     expect(refused.stdout).toBe('')
+  })
+
+  /** @evidence TEST-CLI-LOGS-FOLLOW-REFUSED-SELECTION */
+  test('ends on a cursor sent with other filters, naming the command to resend', async () => {
+    const refused = await follow({ json: true, topic: 'function.invoke', cursor: 'page-one' }, [
+      { records: [], gap: { kind: 'cursor', reason: 'selection' } },
+    ])
+    expect(refused.cursors).toEqual(['page-one'])
+    expect(refused.stdout).toBe('')
+    expect(refused.error).toMatchObject({
+      code: 'JOURNAL_CURSOR_INVALID',
+      details: {
+        next: 'astrale logs <filters of the page that returned the cursor> --follow --cursor page-one',
+      },
+    })
   })
 
   /** @evidence TEST-CLI-LOGS-FOLLOW-DRAINS-WHILE-BEHIND */
@@ -406,29 +439,291 @@ describe('follow continuity', () => {
         true,
       )
       expect(run.stdout).toBe('')
-      expect(String(warned.mock.calls.flat())).toContain('before #500 were evicted by retention')
+      expect(String(warned.mock.calls.flat())).toContain(
+        'before position 500 were evicted by retention',
+      )
     } finally {
       warned.mockRestore()
     }
   })
 })
 
-async function follow(
-  opts: Omit<Parameters<typeof followLogs>[0], 'follow'>,
-  pages: readonly unknown[],
+describe('journal gaps', () => {
+  const frontier = {
+    id: 'journal-1',
+    first: 4292,
+    committed: 1839221679682300,
+    durable: 1839221679682300,
+  }
+  const read = { opts: { since: '2026-12-07T00:00:00Z' }, cursor: 'page-one' }
+
+  /** @evidence TEST-CLI-LOGS-RENDERS-EVERY-GAP-KIND */
+  test('renders every gap kind the Kernel defines, each as a notice or a refusal', () => {
+    const notices = [
+      [{ kind: 'retention', frontier }, 'before position 4292 were evicted by retention', true],
+      [
+        { kind: 'retention', frontier: { ...frontier, first: undefined } },
+        'after this cursor',
+        true,
+      ],
+      [{ kind: 'recovery', from: 5594, through: 1839221679603712, frontier }, 'Old Host', false],
+      [{ kind: 'generation', frontier }, 'The journal was recreated', true],
+    ] as const
+    for (const [gap, message, restarts] of notices) {
+      expect(reportJournalGap(gap, read)).toEqual({
+        kind: 'notice',
+        message: expect.stringContaining(message),
+        restarts,
+      })
+    }
+    for (const reason of ['stale', 'selection', 'visibility'] as const) {
+      const report = reportJournalGap({ kind: 'cursor', reason }, read)
+      expect(report.kind).toBe('refused')
+      if (report.kind !== 'refused') continue
+      expect(report.error).toBeInstanceOf(AstraleError)
+      expect(report.error).toMatchObject({
+        code: 'JOURNAL_CURSOR_INVALID',
+        message: expect.stringContaining('this is not the end of the journal'),
+        details: { gap: { kind: 'cursor', reason }, cursor: 'page-one' },
+      })
+    }
+  })
+
+  /** @evidence TEST-CLI-LOGS-LABELS-RECOVERY-GAP */
+  test('labels a recovery gap as an old Host recovery over a position range, not a stop', () => {
+    const report = reportJournalGap(
+      { kind: 'recovery', from: 5594, through: 1839221679603712, frontier },
+      read,
+    )
+    expect(report).toEqual({
+      kind: 'notice',
+      message:
+        'Old Host recovery: this journal serves no record at positions 5594–1839221679603712 (a range of positions, not a count of records). Every read that starts before position 5594 reports it, whatever its time window; it does not mean the journal stopped, and the records after it are served.',
+      restarts: false,
+    })
+  })
+
+  /** @evidence TEST-CLI-LOGS-REFUSES-OTHER-SELECTION */
+  test('explains a cursor refused for its filters and the command to resend it', () => {
+    const report = reportJournalGap(
+      { kind: 'cursor', reason: 'selection' },
+      { opts: { instance: 'staging', limit: '50' }, cursor: 'page-one' },
+    )
+    if (report.kind !== 'refused') throw new Error('expected a refusal')
+    const resend =
+      'astrale logs -i staging <filters of the page that returned the cursor> --limit 50 --cursor page-one'
+    expect(report.error.message).toBe(
+      'The Kernel refused this journal cursor because the filters sent with it differ from those of the page that returned it; this is not the end of the journal.',
+    )
+    expect(report.error.hint).toBe(
+      `Resend the cursor with exactly that page's --since, --until, --topic, --topic-prefix and --principal (this request sent no filters). Run: ${resend}`,
+    )
+    expect(report.error.details).toEqual({
+      gap: { kind: 'cursor', reason: 'selection' },
+      cursor: 'page-one',
+      selection: {},
+      next: resend,
+    })
+
+    const filtered = reportJournalGap(
+      { kind: 'cursor', reason: 'selection' },
+      { opts: { topic: 'function.invoke', since: '2026-12-06T00:00:00Z' }, cursor: 'page-one' },
+    )
+    if (filtered.kind !== 'refused') throw new Error('expected a refusal')
+    expect(filtered.error.hint).toContain(
+      '(this request sent --since 2026-12-06T00:00:00.000Z --topic function.invoke)',
+    )
+    expect(filtered.error.details).toMatchObject({
+      selection: { since: '2026-12-06T00:00:00.000Z', topics: { exact: ['function.invoke'] } },
+    })
+  })
+
+  test('sends a stale cursor back to a fresh read and a foreign one to its own identity', () => {
+    const opts = { as: 'ops', topic: 'function.invoke' }
+    const stale = reportJournalGap({ kind: 'cursor', reason: 'stale' }, { opts, cursor: 'old' })
+    const foreign = reportJournalGap(
+      { kind: 'cursor', reason: 'visibility' },
+      { opts, cursor: 'old' },
+    )
+    if (stale.kind !== 'refused' || foreign.kind !== 'refused') throw new Error('expected refusals')
+    expect(stale.error.details?.next).toBe('astrale logs --as ops --topic function.invoke')
+    expect(foreign.error.details?.next).toBe(
+      'astrale logs <-i, --as and filters of the read that returned the cursor> --cursor old',
+    )
+  })
+
+  /** @evidence TEST-CLI-LOGS-REFUSAL-EXITS-NONZERO */
+  test('reports a refused cursor as a typed failure: one JSON line on stderr, exit 1', async () => {
+    const report = reportJournalGap({ kind: 'cursor', reason: 'selection' }, read)
+    if (report.kind !== 'refused') throw new Error('expected a refusal')
+    const { stdout, stderr } = await capture(() => formatKernelError(report.error, true))
+    expect(stdout).toBe('')
+    expect(JSON.parse(stderr)).toEqual({
+      error: 'JOURNAL_CURSOR_INVALID',
+      message: report.error.message,
+      hint: report.error.hint,
+      details: {
+        gap: { kind: 'cursor', reason: 'selection' },
+        cursor: 'page-one',
+        selection: { since: '2026-12-07T00:00:00.000Z' },
+        next: 'astrale logs <filters of the page that returned the cursor> --cursor page-one',
+      },
+    })
+    expect(failureExitCode(report.error)).toBe(1)
+  })
+})
+
+describe('next-page command', () => {
+  /** @evidence TEST-CLI-LOGS-NEXT-PAGE-REPEATS-FILTERS */
+  test('repeats the target, every filter as sent, the caller and the limit, then the cursor', () => {
+    expect(
+      logsCommand(
+        {
+          instance: 'staging',
+          as: 'ops',
+          since: '2026-12-07T01:00:00+01:00',
+          until: '2026-12-08T00:00:00Z',
+          topic: 'function.invoke',
+          topicPrefix: 'security.',
+          principal: '@self',
+          caller: 'user 1',
+          limit: '50',
+          cursor: 'ignored-previous-cursor',
+        },
+        'next-cursor',
+      ),
+    ).toBe(
+      "astrale logs -i staging --as ops --since 2026-12-07T00:00:00.000Z --until 2026-12-08T00:00:00.000Z --topic function.invoke --topic-prefix security. --principal @self --caller 'user 1' --limit 50 --cursor next-cursor",
+    )
+  })
+
+  test('never prints an explicit credential', () => {
+    expect(logsCommand({ creds: 'secret-token', topic: 't' }, 'c1')).toBe(
+      "astrale logs --creds '<credential>' --topic t --cursor c1",
+    )
+  })
+})
+
+describe('one journal read', () => {
+  const frontier = {
+    id: 'journal-1',
+    first: 4292,
+    committed: 1839221679682300,
+    durable: 1839221679682300,
+  }
+  const record = {
+    sequence: 1839221679650111,
+    topic: 'function.invoke',
+    occurredAt: '2026-12-07T00:00:42.028Z',
+    payload: {},
+  }
+  const recovery = { kind: 'recovery', from: 5594, through: 1839221679603712, frontier }
+  const next =
+    'astrale logs -i staging --since 2026-12-07T00:00:00.000Z --cursor after-1839221679650111'
+
+  /** @evidence TEST-CLI-LOGS-PRINTS-NEXT-PAGE-COMMAND */
+  test('prints the whole next-page command and an old Host recovery beside the records', async () => {
+    const page = { records: [record], cursor: 'after-1839221679650111', frontier, gap: recovery }
+    const human = await readPage({ instance: 'staging', since: '2026-12-07T00:00:00Z' }, page, true)
+    expect(human.error).toBeUndefined()
+    expect(human.stdout).toContain('function.invoke')
+    expect(human.stdout).not.toContain('Old Host recovery')
+    expect(human.warnings).toContain('Old Host recovery')
+    expect(human.stderr).toBe(`  next: ${next}\n`)
+
+    const machine = await readPage(
+      { instance: 'staging', since: '2026-12-07T00:00:00Z', json: true },
+      page,
+    )
+    expect(JSON.parse(machine.stdout)).toEqual({ ...page, next })
+    expect(JSON.parse(machine.stderr)).toEqual({
+      warning: 'JOURNAL_GAP',
+      message: expect.stringContaining('Every read that starts before position 5594 reports it'),
+      gap: recovery,
+    })
+  })
+
+  /** @evidence TEST-CLI-LOGS-READ-REFUSED-SELECTION */
+  test('fails a cursor refused for its filters instead of printing an empty page', async () => {
+    const page = { records: [], frontier, gap: { kind: 'cursor', reason: 'selection' } }
+    for (const tty of [true, false]) {
+      const run = await readPage({ cursor: 'after-1839221679650111' }, page, tty)
+      expect(run.stdout).toBe('')
+      expect(run.stderr).toBe('')
+      expect(run.warnings).toBe('')
+      expect(run.error).toMatchObject({
+        code: 'JOURNAL_CURSOR_INVALID',
+        message: expect.stringContaining('differ from those of the page that returned it'),
+        details: {
+          next: 'astrale logs <filters of the page that returned the cursor> --cursor after-1839221679650111',
+        },
+      })
+    }
+  })
+
+  test('after retention, reads on with the same filters and no cursor', async () => {
+    const page = { records: [], frontier, gap: { kind: 'retention', frontier } }
+    const run = await readPage({ topic: 't', cursor: 'evicted-cursor', json: true }, page)
+    expect(run.error).toBeUndefined()
+    expect(JSON.parse(run.stdout)).toEqual({ ...page, next: 'astrale logs --topic t' })
+    expect(JSON.parse(run.stderr)).toMatchObject({ gap: { kind: 'retention' } })
+  })
+
+  test('prints no next command at the end of the selection', async () => {
+    const page = { records: [record], frontier }
+    const run = await readPage({ json: true }, page)
+    expect(JSON.parse(run.stdout)).toEqual(page)
+    expect(run.stderr).toBe('')
+  })
+})
+
+describe('logs help', () => {
+  /** @evidence TEST-CLI-LOGS-CURSOR-HELP-REPEATS-FILTERS */
+  test('tells a --cursor reader to repeat the filters of the page that returned it', () => {
+    const cursor = logs.options.find((option) => option.flags.startsWith('--cursor'))
+    expect(cursor?.description).toBe(
+      "Continue after the page that returned the cursor; repeat that page's exact filters",
+    )
+    expect(logs.afterHelpText).toContain(
+      'repeat its --since, --until, --topic, --topic-prefix and --principal.',
+    )
+    expect(logs.afterHelpText).toContain('JOURNAL_CURSOR_INVALID, exit 1')
+  })
+})
+
+/** Run one read against a fake Kernel page, capturing what each stream and the warnings receive. */
+async function readPage(
+  opts: Parameters<typeof readLogs>[0],
+  page: unknown,
   tty = false,
-) {
+): Promise<{ stdout: string; stderr: string; warnings: string; error: unknown }> {
+  const warned = spyOn(console, 'error').mockImplementation(() => undefined)
+  try {
+    const run = await capture(
+      () =>
+        readLogs(opts, {
+          run: async (input) => {
+            const result = await input.fn({ session: { call: async () => page } } as never)
+            await input.format?.(result, input.opts, false)
+          },
+        }),
+      tty,
+    )
+    return { ...run, warnings: String(warned.mock.calls.flat()) }
+  } finally {
+    warned.mockRestore()
+  }
+}
+
+/** Capture stdout and stderr writes, with stdout a TTY or not, and the failure `fn` throws. */
+async function capture(
+  fn: () => Promise<unknown>,
+  tty = false,
+): Promise<{ stdout: string; stderr: string; error: unknown }> {
   const originalStdout = process.stdout.write
   const originalStderr = process.stderr.write
   const originalTty = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY')
-  const result = {
-    stdout: '',
-    stderr: '',
-    cursors: [] as (string | undefined)[],
-    events: [] as string[],
-    error: undefined as unknown,
-    sequences: [] as number[],
-  }
+  const result = { stdout: '', stderr: '', error: undefined as unknown }
   process.stdout.write = ((chunk: string | Uint8Array) => {
     result.stdout += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8')
     return true
@@ -439,40 +734,59 @@ async function follow(
   }) as typeof process.stderr.write
   Object.defineProperty(process.stdout, 'isTTY', { configurable: true, value: tty })
   try {
-    await followLogs(
-      { ...opts, follow: true },
-      {
-        run: async (input) => {
-          await input.fn({
-            session: {
-              call: async (call: { readonly input: { readonly cursor?: string } }) => {
-                result.events.push('call')
-                result.cursors.push(call.input.cursor)
-                const page = pages[result.cursors.length - 1]
-                if (page === undefined) throw new Error('end of controlled stream')
-                return page
-              },
-            },
-          } as never)
-        },
-        pause: async () => void result.events.push('pause'),
-      },
-    )
+    await fn()
   } catch (error) {
-    if (!(error instanceof Error && error.message === 'end of controlled stream')) {
-      result.error = error
-    }
+    result.error = error
   } finally {
     process.stdout.write = originalStdout
     process.stderr.write = originalStderr
     if (originalTty === undefined) delete (process.stdout as { isTTY?: boolean }).isTTY
     else Object.defineProperty(process.stdout, 'isTTY', originalTty)
   }
-  if (!tty) {
-    result.sequences = result.stdout
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => (JSON.parse(line) as { sequence: number }).sequence)
-  }
   return result
+}
+
+async function follow(
+  opts: Omit<Parameters<typeof followLogs>[0], 'follow'>,
+  pages: readonly unknown[],
+  tty = false,
+) {
+  const cursors: (string | undefined)[] = []
+  const events: string[] = []
+  const run = await capture(
+    () =>
+      followLogs(
+        { ...opts, follow: true },
+        {
+          run: async (input) => {
+            await input.fn({
+              session: {
+                call: async (call: { readonly input: { readonly cursor?: string } }) => {
+                  events.push('call')
+                  cursors.push(call.input.cursor)
+                  const page = pages[cursors.length - 1]
+                  if (page === undefined) throw new Error('end of controlled stream')
+                  return page
+                },
+              },
+            } as never)
+          },
+          pause: async () => void events.push('pause'),
+        },
+      ),
+    tty,
+  )
+  const ended = run.error instanceof Error && run.error.message === 'end of controlled stream'
+  return {
+    ...run,
+    error: ended ? undefined : run.error,
+    cursors,
+    events,
+    sequences: tty
+      ? []
+      : run.stdout
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => (JSON.parse(line) as { sequence: number }).sequence),
+  }
 }

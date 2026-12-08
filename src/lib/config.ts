@@ -26,11 +26,9 @@ export const AstraleConfigSchema = z.object({
   telemetry: z
     .object({
       enabled: z.boolean().default(true),
-      analyzerEnabled: z.boolean().default(false),
       maxAgeDays: bound,
-      maxBytes: bound,
     })
-    .default({ enabled: true, analyzerEnabled: false }),
+    .default({ enabled: true }),
   browser: z.object({ maxCacheBytes: bound, maxProfileAgeDays: bound }).default({}),
 })
 

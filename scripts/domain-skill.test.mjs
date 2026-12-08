@@ -202,6 +202,56 @@ test('the guides keep the boundary rules a reader cannot derive', () => {
   assert.match(read('schema.md'), /A durable callable\s+takes and answers values only/)
   assert.match(read('roles.md'), /Never declare a `call` scope on a Kernel callable/)
   assert.match(read('roles.md'), /`identity.impersonator` \| `Identity.impersonate`/)
+  assert.match(
+    read('workflows.md'),
+    /reads\s+Executions only for Root and a holder of `execution.reader`/,
+  )
+})
+
+test('the Domain skill teaches only durable Workflows, started by a call or a schedule', () => {
+  const source = markdownFiles(root)
+    .map((path) => readFileSync(path, 'utf8'))
+    .join('\n')
+  for (const name of ['InlineWorkflowContext', 'createInlineWorkflowRunner']) {
+    assert.doesNotMatch(source, new RegExp(`\\b${name}\\b`), name)
+  }
+  assert.doesNotMatch(source, /\binline\s+Workflows?\b/i, 'inline Workflow')
+  assert.doesNotMatch(source, /\bnon-?durable\s+Workflows?\b/i, 'non-durable Workflow')
+  assert.doesNotMatch(source, /Workflow\s+is\s+inline\b/i, 'inline Workflow')
+
+  const workflows = readFileSync(join(root, 'references', 'workflows.md'), 'utf8')
+  assert.match(
+    workflows,
+    /A Workflow is durable: its callable declares `execution: \{ durable: true \}`/,
+  )
+  assert.match(workflows, /A run starts from a call or a schedule: `trigger: onSchedule\(\.\.\.\)`/)
+})
+
+test('the skills send a Domain job at fixed times to onSchedule, not to a Services cron', () => {
+  const workflows = readFileSync(join(root, 'references', 'workflows.md'), 'utf8')
+  assert.match(workflows, /^## On a schedule$/m)
+  for (const member of ['Function.schedule', 'Schedule.pause', 'scheduledAt', 'engine.fire']) {
+    assert.ok(workflows.includes(member), member)
+  }
+  assert.match(workflows, /Not a Services cron: a Domain deployment runs none/)
+  assert.match(
+    readFileSync(join(root, 'SKILL.md'), 'utf8'),
+    /a job at fixed times \(`onSchedule`\)/,
+  )
+  // A Domain release's Service has no cron to move or verify.
+  assert.doesNotMatch(readFileSync(join(root, 'references', 'deployment.md'), 'utf8'), /cron/)
+
+  const services = join(skills, 'astrale-services')
+  const link = /astrale-domain\/references\/workflows\.md#on-a-schedule/
+  for (const file of [
+    'SKILL.md',
+    'references/service-account-cron.md',
+    'references/deployer-agent.md',
+  ]) {
+    const text = readFileSync(join(services, file), 'utf8')
+    assert.match(text, /`trigger: onSchedule\(\.\.\.\)`/, file)
+    assert.match(text, link, file)
+  }
 })
 
 /** Each `policy({ ... })` call in a text, up to its balancing parenthesis. */

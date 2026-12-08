@@ -2,6 +2,7 @@
 import type { ProjectRepositories } from '../../shared/contracts/repositories'
 import type { KeeperAnswer } from '../workspace/repositories/keeper'
 
+import { admitRunTarget } from '../../../src/commands/studio-schedules'
 import { REFUSAL_WORDS } from '../../shared/contracts/repositories'
 import { agentWorkspace } from '../agent/workspace'
 import { dependencyState } from '../domain/dependencies'
@@ -10,6 +11,7 @@ import { listInstances, setActiveInstance } from '../instances/active'
 import { listInstanceDomains } from '../instances/domains'
 import { liveRead, releaseReader } from '../instances/live'
 import { liveReaderOf } from '../instances/name'
+import { actOnSchedule, listInstanceSchedules, runScheduleNow } from '../instances/schedules'
 import { introspectionStatus, invalidate, rebuildAndAnnounce } from '../introspect/cache'
 import { invalidateKernel } from '../introspect/kernel'
 import { asString } from '../json'
@@ -30,6 +32,9 @@ import { versions } from '../workspace/versions/service'
 import { badRequest, json, readJsonRecord, type Notify } from './http'
 import { handleLayoutRoute } from './layout'
 import { liveCallsOf, liveFileResponse } from './live'
+
+const DOMAIN_ORIGIN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u
+const NODE_ID = /^[A-Za-z0-9._-]{1,255}$/u
 
 export async function handleProjectRoute(
   req: Request,
@@ -246,6 +251,32 @@ export async function handleProjectRoute(
     const problem = operandProblem(name, 'the instance name')
     if (problem) return badRequest(problem)
     return json(await listInstanceDomains(name))
+  }
+  if (path === '/api/instances/schedules' && req.method === 'GET') {
+    const params = new URL(req.url).searchParams
+    const name = (params.get('name') ?? '').trim()
+    const origin = (params.get('origin') ?? '').trim()
+    const problem = operandProblem(name, 'the instance name')
+    if (problem) return badRequest(problem)
+    if (!DOMAIN_ORIGIN.test(origin)) return badRequest('origin must be a Domain origin')
+    return json(await listInstanceSchedules(name, origin))
+  }
+  if (path === '/api/instances/schedules' && req.method === 'POST') {
+    const body = await readJsonRecord(req)
+    const name = (asString(body.name) ?? '').trim()
+    const problem = operandProblem(name, 'the instance name')
+    if (problem) return badRequest(problem)
+    if (body.action === 'pause' || body.action === 'resume') {
+      const schedule = asString(body.schedule) ?? ''
+      if (!NODE_ID.test(schedule)) return badRequest('schedule must be a Schedule id')
+      return json(await actOnSchedule(name, schedule, body.action))
+    }
+    if (body.action === 'run') {
+      const call = admitRunTarget(body.call)
+      if (!call) return badRequest('call must name a Function or a static Method')
+      return json(await runScheduleNow(name, call, body.input ?? {}))
+    }
+    return badRequest('action must be pause, resume or run')
   }
   if (path === '/api/live/read' && req.method === 'POST') {
     const body = await readJsonRecord(req)

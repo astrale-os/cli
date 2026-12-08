@@ -27,11 +27,11 @@ composition and Roles; your Domain owns its business record, its Roles and its b
 
 ## Prerequisites
 
-A Shell release that declares the Shell `Role` Class and the `workspace.*` Core Roles, and an SDK
-whose `requirements` from `@astrale-os/sdk/domain` accepts `roles` and `scopes` (its
-`docs/requirements.md` describes them). An instance on a Shell before Roles is upgraded first
-(Migrating from the subclass model, below). Check the installed Shell callables with
-`astrale introspect` before calling them.
+- The instance's Shell declares the `Role` Class and the `workspace.*` Core Roles. An instance on
+  the subclass model is upgraded first (Migrating from the subclass model, below).
+- `requirements` from `@astrale-os/sdk/domain` takes `roles` and `scopes` (the SDK's
+  `docs/requirements.md`).
+- Check the installed Shell callables with `astrale introspect` before calling them.
 
 ## Wire a Domain
 
@@ -164,7 +164,7 @@ export const schema = defineSchema('employees.example', {
   `allOf(check(hasRole, ref(roles.worker_operator)), check(coversAgency, input.agency))`, where
   `coversAgency` is one Edge from `subject`. The subject already covers its Teams and groups; never
   walk `extends_with` by hand (see `policies.md`).
-- `Team.setMembership` writes or deletes `member -[extends_with]-> team` with a `self` Mutation: the
+- `Team.setMembership` writes or deletes `member -[extends_with]-> team` with an `executor` Mutation: the
   Domain owns the Team Class. Guard it with an administrator check, since the Kernel admits any write
   the Team's owner makes. An administrator adds a provided Shell group (`Sales`) to a Team this
   way, and its members follow the directory.
@@ -219,10 +219,6 @@ export const domain = defineDomain({
   own Core Identities, or a Core Identity of a Domain in its dependency closure — the last only
   toward your own Roles (`A Core Identity of a dependency holds only the Domain's own Roles.`), so no
   two Domains ever declare the same membership; anything else refuses the release.
-- A dependency's Identity as granter or member needs an SDK and a Host Kernel that accept it; an
-  SDK that does not refuses it at Build with `A holder is the Domain or one of its own Core
-  Identities.` Then omit those holders and grant your Roles through an admin-guarded method like
-  `Team.setMembership`.
 - Release bindings are projected again at each install: a membership removed by hand comes back.
 
 ## Processes
@@ -234,20 +230,19 @@ Workflow (`execution: { durable: true }` on the method, see `workflows.md`).
 // functions/employee/activate.ts
 export const activate = defineWorkflow<typeof schema>()(
   'Employee.activate',
-  async ({ self, step }) => {
+  async ({ domain, self, step }) => {
+    const { User, Invitation } = domain.dependencies.shell.classes
     const employee = await step.query('read-employee', employeeContact, { employee: self })
     // Idempotent on the email: returns the existing account, invited or directory-provided.
-    const { user } = await step.run('create-account', ({ dependencies }) =>
-      dependencies.shell.self.invoke((s) => s.classes.User.static.methods.create, {
-        email: employee.email,
-        name: employee.name,
-      }),
+    const { user } = await step.call(
+      'create-account',
+      User.static.methods.create,
+      { email: employee.email, name: employee.name },
+      { as: 'executor' },
     )
     await step.mutate('link-account', linkAccount, { employee: self, account: user })
     await step.mutate('join-workers', joinWorkersTeam, { account: user }) // extends_with → Team workers
-    await step.run('invite', ({ dependencies }) =>
-      dependencies.shell.self.invoke((s) => s.classes.Invitation.static.methods.send, { user }),
-    )
+    await step.call('invite', Invitation.static.methods.send, { user }, { as: 'executor' })
     return { user }
   },
 )
@@ -263,7 +258,7 @@ export const activate = defineWorkflow<typeof schema>()(
   so is one without an email (`USER_EMAIL_INVALID`). At the first sign-in, Admin binds the verified
   login to the account of that email; the Domain registers nothing.
 - Deactivate on archive and reactivate on return:
-  `dependencies.shell.self.invoke((s) => s.classes.User.methods.deactivate, accountId, {})`, and
+  `call(domain.dependencies.shell.classes.User.methods.deactivate, accountId, {}, { as: 'executor' })`, and
   `methods.reactivate` the same way. A frozen account can no longer sign in. Only an administrator
   changes an administrator's account (`USER_ADMINISTRATOR_PROTECTED`), and the last active
   administrator stays (`USER_LAST_ADMINISTRATOR`). Teams and the record stay.
@@ -319,9 +314,9 @@ user's access.
 
 ## Migrating from the subclass model
 
-Domains written before Shell Roles extend `Shell.User` and `Shell.Group`, maintain `member_of_group`
-and write memberships from bootstrap functions. The previous guide is kept, deprecated, at
-[legacy/users.md](legacy/users.md); do not start new work from it.
+Domains on the subclass model extend `Shell.User` and `Shell.Group`, maintain `member_of_group`
+and write memberships from bootstrap functions. Their guide, deprecated:
+[legacy/users.md](legacy/users.md); never start new work from it.
 
 An instance moves in two independent steps:
 
@@ -331,7 +326,7 @@ An instance moves in two independent steps:
    there.
 2. **Each Domain.** Its authors move it to the model above, in a release of their own.
 
-| Before | Now |
+| Subclass model | Roles model |
 | --- | --- |
 | `User`/`Group` subclasses in the Domain | Business record + `holds_account`; a Team Identity; a Domain `Role` |
 | `member_of_group` | `extends_with` |

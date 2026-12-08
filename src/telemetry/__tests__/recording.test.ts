@@ -80,15 +80,13 @@ describe('invocation recording', () => {
 })
 
 describe('session identity', () => {
-  test('reuses the open, unanalyzed ambient session of the same root only', () => {
+  test('reuses the open ambient session of the same root only', () => {
     const root = mkdtempSync(join(tmpdir(), 'astrale-telemetry-root-'))
     try {
       seedSession('open', { root })
       expect(resolveSession(root).id).toBe('open')
 
       seedSession('open', { root, ageMs: IDLE_WINDOW_MS + 1_000 })
-      expect(resolveSession(root).id).toStartWith('amb-')
-      seedSession('open', { root, analyzed: 'reported' })
       expect(resolveSession(root).id).toStartWith('amb-')
       seedSession('other', { root: '/elsewhere' })
       expect(resolveSession(root).id).not.toBe('other')
