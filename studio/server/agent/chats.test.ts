@@ -131,6 +131,15 @@ test('a fork briefs the new tab once, keeps the briefing as its chip, and leaves
   })
 })
 
+test('a fork of a chat where nothing was said yet is a plain tab: no briefing, readable', () => {
+  const dir = root()
+  const source = activeChat(dir, 'claude')
+  const forked = forkChat(dir, source, 'codex', '')
+  expect(resolveChat(dir, 'claude', forked.id)).toMatchObject({ harness: 'codex' })
+  expect(resolveChat(dir, 'claude', forked.id)?.handoff).toBeUndefined()
+  expect(unreadableChatFiles(dir)).toEqual([])
+})
+
 test('a queue keeps its order on a failed take', () => {
   const dir = root()
   const chat = activeChat(dir, 'claude')
@@ -173,6 +182,14 @@ test('a chat file not read whole is left out of the tabs, refused by name, and n
       'a value of a known key it does not decode',
       JSON.stringify({ ...JSON.parse(readState(dir, file)!), turns: 'many' }),
       /^turns is not a count$/,
+    ],
+    [
+      'a briefing with nothing to brief',
+      JSON.stringify({
+        ...JSON.parse(readState(dir, file)!),
+        handoff: { fromChatId: kept.id, fromHarness: 'claude', summary: '' },
+      }),
+      /^handoff names no chat, harness or summary$/,
     ],
     [
       'another chat’s id',
