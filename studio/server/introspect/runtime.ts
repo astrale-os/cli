@@ -30,7 +30,7 @@ import { classifyIslandFailure, decodeIslandFailure, studioFailure } from './rea
 
 const EXTRACTOR = new URL('./extractor.ts', import.meta.url).pathname
 
-type RuntimeExtractResult =
+export type RuntimeExtractResult =
   | {
       ok: true
       ir: SchemaIR
@@ -48,7 +48,7 @@ type RuntimeExtractResult =
   | { ok: false; failure: ReadFailure }
 
 /** One extractor island run: its stdout, plus its stderr when stdout was blank. */
-interface IslandOutput {
+export interface IslandOutput {
   stdout: string
   stderr: string
 }
@@ -125,6 +125,11 @@ export async function runExtractorIsland(
   }
 }
 
+/** What a read answers: the parsed success, or its failure classified. */
+export type IslandAnswer =
+  | { ok: true; answer: Record<string, unknown> }
+  | { ok: false; failure: ReadFailure }
+
 /**
  * Run one island whose dependencies were checked, and take its JSON answer: the parsed success,
  * or its failure classified. Never throws.
@@ -135,16 +140,26 @@ export async function readIsland(
   args: readonly string[],
   dependencies: ReadableDependencies,
   timeoutMs: number,
-): Promise<{ ok: true; answer: Record<string, unknown> } | { ok: false; failure: ReadFailure }> {
+): Promise<IslandAnswer> {
   let output: IslandOutput
   try {
     output = await runExtractorIsland(cliMode, extractorPath, args, timeoutMs)
   } catch (error) {
-    return {
-      ok: false,
-      failure: studioFailure(errorMessage(error)),
-    }
+    return unanswered(error)
   }
+  return islandAnswer(output, dependencies)
+}
+
+/** A read that answered nothing: it could not start, ran out of time, or died first. */
+export function unanswered(error: unknown): { ok: false; failure: ReadFailure } {
+  return { ok: false, failure: studioFailure(errorMessage(error)) }
+}
+
+/** What a read wrote, as its answer: the parsed success, or its failure classified. */
+export function islandAnswer(
+  output: IslandOutput,
+  dependencies: ReadableDependencies,
+): IslandAnswer {
   if (!output.stdout.trim()) {
     return {
       ok: false,
@@ -180,13 +195,19 @@ export async function runtimeExtract(
   dependencies: ReadableDependencies,
   timeoutMs = 60_000,
 ): Promise<RuntimeExtractResult> {
-  const read = await readIsland(
-    '__studio-extractor',
-    EXTRACTOR,
-    [schemaIndexPath, dependencies.domainRoot],
-    dependencies,
-    timeoutMs,
+  return schemaRead(
+    await readIsland(
+      '__studio-extractor',
+      EXTRACTOR,
+      [schemaIndexPath, dependencies.domainRoot],
+      dependencies,
+      timeoutMs,
+    ),
   )
+}
+
+/** A Schema read's answer, checked: what it admitted, or why it is not a Schema. */
+export function schemaRead(read: IslandAnswer): RuntimeExtractResult {
   if (!read.ok) return read
   const parsed = read.answer
   const schemaMode = parsed.schemaMode

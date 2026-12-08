@@ -34,10 +34,10 @@ import { isSchemaRevision } from '../../shared/contracts/schema'
 import { asFiniteNumber, asJsonRecord, asString, asStringRecord } from '../../shared/json'
 import { diskDependencyState } from '../domain/dependencies'
 import { getDomain, type DomainHandle } from '../domain/registry'
+import { analyseDomain } from '../engine'
 import { studioSettings } from '../state/settings'
 import { readJson, writeJson } from '../state/store'
 import { buildAnatomy } from './anatomy'
-import { buildBundle } from './bundle'
 import { isCanonicalDomainSchemaV1 } from './canonical-schema'
 import { buildDatasets } from './datasets'
 import { extractionDigest } from './extraction-digest'
@@ -535,7 +535,7 @@ export async function getBundle(
             console.log(`    timing ${id} cache-miss moved=${moved.join(',') || 'none'}`)
           }
         }
-        const bundle = await buildBundle(h, timing)
+        const bundle = await analyseDomain(h, timing)
         const after = timing.measureSync('cache-key', () => inputsOf(h))
         noteLinkedRoots(id, after.linkedRoots)
         answered(id, before.key, after.key)

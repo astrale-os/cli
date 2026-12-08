@@ -185,7 +185,8 @@ test('the bound port, then the index, are reported on the private channel', asyn
   // the port, before anything is indexed
   expect(reports[0]).toEqual({ bound: { port: studio.port, pid: process.pid } })
   while (!reports.some((report) => 'indexed' in report)) await Bun.sleep(10)
-  expect(reports.slice(1)).toEqual([
+  // the engine's workers are said held as they start, among the index's reports
+  expect(reports.slice(1).filter((report) => !('group' in report))).toEqual([
     { indexing: { done: 1, total: 1 } },
     { indexed: { failed: 0 } },
   ])

@@ -1,4 +1,3 @@
-import { STUDIO_MODES } from '@astrale-os/studio/modes'
 import { type Command, CommanderError } from 'commander'
 
 import { renderCommanderError } from '../src/lib/command-dx'
@@ -9,6 +8,7 @@ import { buildProgram, normalizeRootVersionArgv } from '../src/program/index'
 import { beginInvocation } from '../src/telemetry/recorder'
 import { sweepExpiredSessions } from '../src/telemetry/retention'
 import { scanSessions } from '../src/telemetry/store'
+import { internalMode } from './internal-modes'
 
 // exitOverride must be applied to every subcommand: Commander copies the exit
 // callback into subcommands at creation time, so setting it on the root only
@@ -18,18 +18,6 @@ import { scanSessions } from '../src/telemetry/store'
 function overrideExits(command: Command): void {
   command.exitOverride()
   for (const child of command.commands) overrideExits(child)
-}
-
-/** Studio's host: this CLI, loaded only by the mode that asks for it. */
-const studioHost = async () => (await import('../src/studio-host')).cliStudioHost
-
-/** Studio's processes, which run outside the command program and its failure report. */
-async function runInternalMode(): Promise<boolean> {
-  const run = STUDIO_MODES.get(process.argv[2] ?? '')
-  if (run === undefined) return false
-  process.argv.splice(2, 1)
-  await run(studioHost)
-  return true
 }
 
 async function main(): Promise<void> {
@@ -71,7 +59,10 @@ async function main(): Promise<void> {
   }
 }
 
-if (!(await runInternalMode())) {
+// `astrale.ts` dispatches these before this program loads; a direct launch of this file still can
+const internal = internalMode()
+if (internal) await internal()
+else {
   try {
     await main()
   } catch (error) {

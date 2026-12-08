@@ -74,6 +74,11 @@ export class IntrospectionTimer {
     }
   }
 
+  /** The read is in `phase` now, measured where it runs: its duration is recorded once it ends. */
+  enter(phase: Exclude<IntrospectionPhase, 'queued' | 'complete'>): void {
+    this.phase = phase
+  }
+
   recordCompletedPhase(phase: IntrospectionPhase, duration: number): void {
     this.add(phase, duration)
   }

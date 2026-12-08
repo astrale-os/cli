@@ -160,18 +160,18 @@ export async function evaluateIsland(input: {
 }
 
 /**
- * Every extractor answers on stdout, errors included, and never crashes the caller. A failure
- * that is not an `IslandError` happened after the module was evaluated: reading what it exports.
+ * The answer a failed read gives, with where it failed. A failure that is not an `IslandError`
+ * happened after the module was evaluated: reading what it exports.
  */
-export function reportFailure(cause: unknown): never {
+export function islandFailure(cause: unknown): Record<string, unknown> {
   const error = cause instanceof Error ? cause : new Error(String(cause))
   const stage: IslandStage = error instanceof IslandError ? error.stage : 'admit'
   const logs = error instanceof IslandError ? error.logs : []
-  process.stdout.write(
-    JSON.stringify({
-      ok: false,
-      error: { message: error.message, stack: error.stack ?? '', stage, logs },
-    }),
-  )
+  return { ok: false, error: { message: error.message, stack: error.stack ?? '', stage, logs } }
+}
+
+/** Every extractor answers on stdout, errors included, and never crashes the caller. */
+export function reportFailure(cause: unknown): never {
+  process.stdout.write(JSON.stringify(islandFailure(cause)))
   process.exit(0)
 }
