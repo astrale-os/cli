@@ -11,11 +11,18 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import type { SchemaIR } from '../../../shared/contracts/schema'
+import type { FrontendDeclaration } from '../anatomy/views/routes'
 
 import { activeProviders } from '../environment'
 import { behaviorOverlay } from './overlay'
 import { sourceQuotes } from './quotes'
-import { definitionModules, servedBehavior, servedOverlay, withAuthoredDefinitions } from './read'
+import {
+  definitionModules,
+  frontendInput,
+  servedBehavior,
+  servedOverlay,
+  withAuthoredDefinitions,
+} from './read'
 
 const ORIGIN = 'tasks.example'
 
@@ -303,6 +310,8 @@ test('each Integration lists every Provider its runtime may bind, each with what
     line: 4,
     // the doc above its declaration says what it is
     doc: 'Where the code is kept.',
+    // and its code calls nothing
+    calls: [],
   }
   const gitlab = {
     id: 'gitlab',
@@ -311,6 +320,7 @@ test('each Integration lists every Provider its runtime may bind, each with what
     file: 'src/github.ts',
     line: 7,
     doc: 'Where the code is kept, self-hosted.',
+    calls: [],
   }
   expect(overlay.integrations).toEqual([
     { key: 'ledger' },
@@ -363,7 +373,11 @@ test('in Live, each Provider is the one its deployment serves, as the SDK reads 
     ])
   const read = (served: ReturnType<typeof set>) =>
     servedOverlay(
-      { behaviorData: servedBehavior(served), active: activeProviders(served), retry: false },
+      {
+        ...(servedBehavior(served) ?? { behaviorData: null }),
+        active: activeProviders(served),
+        retry: false,
+      },
       { origin: ORIGIN, ir },
     ).integrations.map(({ providers }) => providers)
   const post = { id: 'post', name: 'Post', declaration: at(2) }
@@ -402,6 +416,147 @@ test('in Live, each Provider is the one its deployment serves, as the SDK reads 
   expect(read(set('1.4.0', several, [environment] as never))).toEqual([
     [{ ...link(crow), active: true }, link(post)],
   ])
+})
+
+test('what a Provider and a View call, keyed as a handler’s calls are, from behavior data 1.5.0', () => {
+  const span = (file: string, line: number) => ({
+    file,
+    line,
+    column: 5,
+    endLine: line,
+    endColumn: 30,
+  })
+  const SEND = 'mail.example:class.Mail.method.send'
+  const SENT = 'mail.example:class.Mail.send'
+  const data: Behavior = {
+    ...behaviorData,
+    integrations: {
+      repository: {
+        providers: [
+          {
+            ...GITHUB,
+            calls: [`${ORIGIN}:function.notify`, SEND],
+            sites: [{ kind: 'call', name: SEND, as: 'caller', ...span('src/github.ts', 12) }],
+            gaps: [{ reason: 'provider-unread', file: 'src/github.ts', line: 14 }],
+          },
+          // one whose code calls nothing
+          GITLAB,
+        ],
+      },
+    },
+    views: {
+      [`${ORIGIN}:view.board`]: {
+        queries: ['tasks.task.open'],
+        mutations: ['tasks.task.close'],
+        calls: [SEND],
+        sites: [
+          { kind: 'mutation', name: 'tasks.task.close', ...span('frontend/main.tsx', 7) },
+          { kind: 'call', name: SEND, ...span('frontend/main.tsx', 8) },
+        ],
+        gaps: [{ reason: 'view-unread', file: 'frontend/main.tsx', line: 2 }],
+      },
+      // another Domain's View is that Domain's to show
+      'mail.example:view.inbox': { calls: [SEND] },
+    },
+  }
+  const overlay = behaviorOverlay(data, { origin: ORIGIN, ir })
+  const [github, gitlab] = overlay.integrations[0]?.providers ?? []
+  expect(github).toMatchObject({
+    calls: [SENT, 'notify'],
+    sites: [{ kind: 'call', name: SENT, as: 'caller', ...span('src/github.ts', 12) }],
+    gaps: [
+      {
+        file: 'src/github.ts',
+        line: 14,
+        reason: 'calls something the reading cannot tell, or has code it cannot read',
+      },
+    ],
+  })
+  // none is said as none: what it calls is known
+  expect(gitlab?.calls).toEqual([])
+  expect(gitlab).not.toHaveProperty('sites')
+  expect(overlay.views).toEqual([
+    {
+      slug: 'board',
+      queries: ['tasks.task.open'],
+      mutations: ['tasks.task.close'],
+      calls: [SENT],
+      sites: [
+        { kind: 'mutation', name: 'tasks.task.close', ...span('frontend/main.tsx', 7) },
+        { kind: 'call', name: SENT, ...span('frontend/main.tsx', 8) },
+      ],
+      gaps: [
+        {
+          file: 'frontend/main.tsx',
+          line: 2,
+          reason: 'calls something the reading cannot tell, or loads code it cannot read',
+        },
+      ],
+    },
+  ])
+  // a deployment's data older than 1.5.0 does not read them: not known, never none
+  for (const version of ['1.4.0', '1.0.0'])
+    for (const provider of behaviorOverlay(behaviorData, {
+      origin: ORIGIN,
+      ir,
+      version,
+    }).integrations.flatMap((each) => each.providers ?? []))
+      expect(provider).not.toHaveProperty('calls')
+  const deployed = (version: string) =>
+    behaviorOverlay(
+      { ...behaviorData, integrations: { repository: { providers: [GITLAB] } } },
+      { origin: ORIGIN, ir, version },
+    ).integrations[0]?.providers?.[0]?.calls
+  expect(deployed('1.4.0')).toBeUndefined()
+  expect(deployed('1.5.0')).toEqual([])
+  expect(deployed('2.0.0')).toEqual([])
+  // data with no View read has none
+  expect(behaviorOverlay(behaviorData, { origin: ORIGIN, ir })).not.toHaveProperty('views')
+})
+
+test('the frontend handed to the SDK is the one Vite frontend, each View routed to its document', () => {
+  const root = {
+    format: 'astrale.dsl',
+    version: 'v1',
+    origin: ORIGIN,
+    views: { board: {}, archive: {} },
+  }
+  const declared = (
+    source: FrontendDeclaration['source'],
+    routes: Record<string, { document?: string | null }> = {},
+  ): FrontendDeclaration => ({
+    file: '/project/domain.ts',
+    line: 3,
+    source,
+    routes: new Map(Object.entries(routes)),
+  })
+  // each View at the document its route names, `index.html` where it names none
+  expect(
+    frontendInput(root, [
+      declared(
+        { kind: 'vite', config: 'web/vite.config.ts' },
+        { board: { document: 'board.html' } },
+      ),
+    ]),
+  ).toEqual({
+    source: { kind: 'vite', config: 'web/vite.config.ts' },
+    routes: [
+      { view: `${ORIGIN}:view.archive`, document: 'index.html' },
+      { view: `${ORIGIN}:view.board`, document: 'board.html' },
+    ],
+  })
+  expect(frontendInput(root, [declared({ kind: 'vite' })])?.source).toEqual({ kind: 'vite' })
+  // none where the code leaves it untold, it is another's or there are several: Studio's own
+  // reading of the Views stands
+  for (const frontends of [
+    [],
+    [declared({ kind: 'vite', config: null })],
+    [declared({ kind: 'vite' }, { board: { document: null } })],
+    [declared({ kind: 'external', origin: 'https://app.example' })],
+    [declared({ kind: 'vite' }), declared({ kind: 'vite' })],
+  ])
+    expect(frontendInput(root, frontends)).toBeUndefined()
+  expect(frontendInput({ origin: ORIGIN }, [declared({ kind: 'vite' })])).toBeUndefined()
 })
 
 test('the calls a handler makes, where its code makes them, and the errors it declares', () => {

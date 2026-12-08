@@ -162,11 +162,11 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
     await lensButton(page, lens).click()
     await expect(schemaLevel(page)).toHaveAttribute('data-lens', lens)
     if (lens === 'behavior') {
-      await expect(sceneCanvas(page).getByTestId('scene-empty')).toHaveText(
-        'The Schema declares no function: nothing here runs or changes the graph.',
-      )
+      // Payout's Methods, each linked to the Class it works on; a Class no function names is not
+      await expect(indexRow(page, 'function.Payout.schedule')).toBeVisible()
+      await expect(indexRow(page, 'function.Payout.release')).toBeVisible()
+      await expect(sceneBox(page, 'class.Payout')).toBeVisible()
       await expect(sceneBox(page, 'class.PaymentProcessor')).toHaveCount(0)
-      await expect(indexRail(page)).toContainText('Nothing to list.')
     } else {
       await expect(sceneBox(page, 'class.PaymentProcessor')).toBeVisible()
       await expect(sceneCanvas(page).getByTestId('scene-empty')).toHaveCount(0)
@@ -351,6 +351,11 @@ test('each registry failure reads as itself, and a read again opens the Publicat
   await serveRegistry(request, { [RETRIED]: PUBLICATIONS })
   await offline.locator('[data-project-retry]').click()
   await expect(sceneBox(page, 'class.PaymentProcessor')).toBeVisible({ timeout: 60_000 })
-  // 1.0.0 predates Payouts
+  // 1.0.0 predates Payouts, and their Methods: Behavior says it finds no function, never a blank
   await expect(sceneBox(page, 'class.Payout')).toHaveCount(0)
+  await lensButton(page, 'behavior').click()
+  await expect(sceneCanvas(page).getByTestId('scene-empty')).toHaveText(
+    'The Schema declares no function: nothing here runs or changes the graph.',
+  )
+  await expect(indexRail(page)).toContainText('Nothing to list.')
 })

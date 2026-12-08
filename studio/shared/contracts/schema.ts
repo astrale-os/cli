@@ -334,12 +334,16 @@ export interface CodeSpan {
  */
 export type CallAuthority = 'executor' | 'caller' | 'unknown'
 
-/** One call a handler makes, where its code writes it. */
+/** One call a handler, a Provider or a View makes, where its code writes it. */
 export interface CallSite extends CodeSpan {
-  kind: 'query' | 'mutation' | 'integration' | 'kernel' | 'error'
-  /** the Query or Mutation id, the Integration operation as `key.operation`, the Kernel operation, the error code */
+  /** `call`: a Provider's or a View's call of a callable, of this Domain or another */
+  kind: 'query' | 'mutation' | 'integration' | 'kernel' | 'error' | 'call'
+  /**
+   * the Query or Mutation id, the Integration operation as `key.operation`, the Kernel operation,
+   * the error code, or the callable as `HandlerLink.calls` keys it
+   */
   name: string
-  /** a read's, a write's or a Kernel operation's authority */
+  /** a read's, a write's, a Kernel operation's or a Provider's call's authority */
   as?: CallAuthority
   /** where the code names that authority: the `as` option, `kernel.caller`, `kernel.self` */
   authority?: CodeSpan
@@ -620,6 +624,16 @@ export interface IntegrationProviderLink {
    * environment data names for the Integration. Never in Build, where none is bound yet.
    */
   active?: true
+  /**
+   * the callables its implementation calls through the `execution.invoke` an operation is handed,
+   * keyed as `HandlerLink.calls`; empty when it calls none. Absent when the behavior data does not
+   * read Providers' calls (older than SDK behavior 1.5.0): what it calls is then not known
+   */
+  calls?: string[]
+  /** where it calls them: `call` sites, as the caller */
+  sites?: CallSite[]
+  /** where the reading cannot tell what it calls: `calls` is then not all of them */
+  gaps?: SourceGap[]
 }
 
 /** An Integration the Domain's runtime declares, under the key its handlers reach it by. */
@@ -672,10 +686,34 @@ export type DomainEnvironment =
   | { status: 'undeclared' }
   | { status: 'unknown'; reason: string }
 
+/**
+ * What a View's frontend runs and calls, as the behavior data reads the code its route's document
+ * loads (SDK behavior 1.5.0). Views one document serves share it.
+ */
+export interface ViewBehaviorLink {
+  /** the View's slug, as `IrView` keys it */
+  slug: string
+  /** ids of the Queries it runs */
+  queries: string[]
+  /** ids of the Mutations it runs */
+  mutations: string[]
+  /** the callables it calls, of this Domain or another, keyed as `HandlerLink.calls` */
+  calls: string[]
+  /** where it names them: `query`, `mutation` and `call` sites */
+  sites: CallSite[]
+  /** where the reading cannot tell what it calls: the lists are then not all of it */
+  gaps: SourceGap[]
+}
+
 export interface SchemaOverlay {
   handlerLinks: HandlerLink[]
   definitions: DefinitionLink[]
   integrations: IntegrationLink[]
+  /**
+   * each View its frontend's code is read for, by the behavior data: absent when the data reads
+   * none (no frontend, one whose code is not in the Project, or data older than 1.5.0)
+   */
+  views?: ViewBehaviorLink[]
   /**
    * the environment its Runtime declares: read from its code in Build, from what its deployment
    * serves elsewhere; absent when nothing was read, as for the Kernel

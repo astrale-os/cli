@@ -32,6 +32,8 @@ async function openDomainPage(page: Page, id: string) {
 test('an Integration counts the keys its Provider needs; its page opens their names', async ({
   page,
 }) => {
+  // tall enough for the cards to read their badges at rest, the Integrations column being tallest
+  await page.setViewportSize({ width: 1280, height: 960 })
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 

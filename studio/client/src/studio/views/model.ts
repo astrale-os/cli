@@ -505,6 +505,22 @@ function unknownOf(reason: string): { label: string; hint: string } {
       label: 'Call · unknown',
       hint: `Several Domains it depends on declare ${calledWords(shared)}: whose it calls isn’t known.`,
     }
+  // what the behavior data says it cannot tell of a View's code
+  if (reason.startsWith('calls something the reading cannot tell'))
+    return {
+      label: 'Calls · unknown',
+      hint: 'It calls something, or loads code, Studio can’t read.',
+    }
+  if (/^reads .+ by a computed name$/.test(reason))
+    return {
+      label: 'Call · unknown',
+      hint: 'What it calls is named in code Studio doesn’t follow.',
+    }
+  if (/^(?:hands|stores|returns) (?!`)/.test(reason))
+    return {
+      label: 'Calls · unknown',
+      hint: 'It hands what it calls to code Studio doesn’t follow.',
+    }
   if (reason.startsWith('reads through'))
     return { label: 'Read · unknown', hint: 'Which Class it shows is decided in code.' }
   const unread = /^uses `(\w+)`, whose calls/.exec(reason)?.[1]

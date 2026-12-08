@@ -15,6 +15,7 @@ export { readBehavior } from '@astrale-os/sdk/behavior'
 export type {
   Behavior,
   CallableBehavior,
+  CallSite as BehaviorCallSite,
   Condition,
   DefinitionBehavior,
   Effect,
@@ -27,6 +28,7 @@ export type {
   Precondition,
   PreconditionKind,
   Span,
+  ViewBehavior,
 } from '@astrale-os/sdk/behavior'
 export {
   ExtensionReadError,

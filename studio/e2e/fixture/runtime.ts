@@ -6,7 +6,7 @@ import { reconcile, settle } from './actions/invoice.js'
 import { Archive } from './integrations/archive.js'
 import { Ledger } from './integrations/ledger.js'
 import { Mail } from './integrations/mail.js'
-import { acmeLedger, AcmeLedger, acmeLedgerEnvironment } from './providers/acme-ledger.js'
+import { AcmeLedger, acmeLedgerEnvironment, createAcmeLedger } from './providers/acme-ledger.js'
 import { coldArchive, ColdShelf, coldShelf, VaultBox, vaultBox } from './providers/archives.js'
 import { pigeonPost, PigeonPost } from './providers/pigeon-post.js'
 
@@ -20,9 +20,9 @@ export const runtime = defineRuntime<StudioE2ESchema>()({
     SUPPORT_EMAIL: variable(),
     AUDIT_SIGNING_KEY: secret({ optional: true }),
   },
-  initialize: () => ({
+  initialize: (_, { domain }) => ({
     providers: {
-      ledger: acmeLedger,
+      ledger: createAcmeLedger(domain.dependencies.payments),
       mail: pigeonPost,
       archive: coldArchive ? coldShelf : vaultBox,
     },

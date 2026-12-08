@@ -231,6 +231,66 @@ test('a computed or undeclared call target is a gap, never a guessed call', () =
   ])
 })
 
+test('where the behavior data reads the View, it says what the View calls and runs; the reading, the rest', () => {
+  const at = (line: number, file = 'src/desk.tsx') => ({
+    file,
+    line,
+    column: 3,
+    endLine: line,
+    endColumn: 20,
+  })
+  const SEND = 'mail.example:class.Mail.send'
+  const unread = 'calls something the reading cannot tell, or loads code it cannot read'
+  const [view] = buildViews(desk, 'schema', { desk: { name: 'desk' } }, undefined, {
+    ...reach,
+    views: [
+      {
+        slug: 'desk',
+        queries: ['billing.invoice.open'],
+        mutations: [],
+        // it knows which Domain a call is of, where the reading guesses it by a Class's name
+        calls: ['Invoice.approve', SEND],
+        sites: [
+          { kind: 'query', name: 'billing.invoice.open', ...at(12) },
+          { kind: 'call', name: 'Invoice.approve', ...at(5, 'src/approve.tsx') },
+          { kind: 'call', name: SEND, ...at(17) },
+        ],
+        gaps: [
+          { file: 'src/desk.tsx', line: 18, reason: unread },
+          // where the reading finds a callable no Schema declares, it says which
+          { file: 'src/desk.tsx', line: 21, reason: unread },
+        ],
+      },
+    ],
+  })
+  const read = view?.reach?.status === 'read' ? view.reach : undefined
+  expect(read?.calls).toEqual([
+    { key: 'Invoice.approve', sites: [{ file: 'src/approve.tsx', line: 5 }] },
+    { key: SEND, sites: [{ file: 'src/desk.tsx', line: 17 }] },
+  ])
+  expect(read?.definitions).toEqual([
+    { kind: 'query', id: 'billing.invoice.open', sites: [{ file: 'src/desk.tsx', line: 12 }] },
+  ])
+  // what a Query it runs reads, by the overlay's definition; a Class read by its handle, by the
+  // reading; the View's own definitions, by the reading
+  expect(read?.reads).toEqual([
+    { class: 'Customer', definitions: [], sites: [{ file: 'src/desk.tsx', line: 19 }] },
+    { class: 'Invoice', definitions: ['billing.invoice.open'], sites: [] },
+  ])
+  expect(read?.ownDefinitions?.map((each) => each.id)).toEqual(['billing.view.customers'])
+  // the reading's own guesses at what the code calls give way to what the behavior data cannot tell
+  expect(read?.gaps).toEqual([
+    { file: 'src/desk.tsx', line: 18, reason: unread },
+    {
+      file: 'src/desk.tsx',
+      line: 21,
+      reason:
+        'names `Invoice.refund`, which the Domain’s Schema does not declare: `Invoice.methods.refund`',
+      undeclared: 'Invoice.refund',
+    },
+  ])
+})
+
 test('a Method of a Class the Schema imports is keyed by its Domain, as handlers key it', () => {
   const imported = (origin: string, name: string, more: Partial<IrClass> = {}): IrClass => ({
     ...invoiceClass(name, more),

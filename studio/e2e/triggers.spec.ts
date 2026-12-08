@@ -26,6 +26,8 @@ const triggerPage = (page: Page, id: string) => page.locator(`[data-inspector-tr
 test('Behavior lists each schedule in a few words and clocks the function it starts; a schedule’s page says when it fires and what it starts', async ({
   page,
 }) => {
+  // tall enough for the boxes to read their captions at rest, the Integrations column being tallest
+  await page.setViewportSize({ width: 1280, height: 960 })
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 

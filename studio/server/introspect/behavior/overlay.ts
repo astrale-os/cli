@@ -10,6 +10,7 @@
  */
 import type {
   Behavior,
+  BehaviorCallSite,
   CallableBehavior,
   DefinitionBehavior,
   Effect,
@@ -19,6 +20,7 @@ import type {
   IntegrationProvider,
   Precondition,
   Span,
+  ViewBehavior,
 } from '../../../../src/lib/behavior'
 import type {
   CallAuthority,
@@ -42,6 +44,7 @@ import type {
   PreconditionTermName,
   SchemaIR,
   SchemaOverlay,
+  ViewBehaviorLink,
 } from '../../../shared/contracts/schema'
 import type { Quotes } from './quotes'
 
@@ -49,7 +52,10 @@ import { callableKeyOf } from '../../source/release'
 import { gapWords, sourceGaps } from './words'
 
 /** What a Domain's behavior adds to its overlay; its source spans are read apart. */
-type BehaviorOverlay = Pick<SchemaOverlay, 'handlerLinks' | 'definitions' | 'integrations'>
+type BehaviorOverlay = Pick<
+  SchemaOverlay,
+  'handlerLinks' | 'definitions' | 'integrations' | 'views'
+>
 
 export const NO_BEHAVIOR: BehaviorOverlay = { handlerLinks: [], definitions: [], integrations: [] }
 
@@ -97,6 +103,7 @@ const SITE_KINDS: readonly CallSite['kind'][] = [
   'integration',
   'kernel',
   'error',
+  'call',
 ]
 const AUTHORITIES: readonly CallAuthority[] = ['executor', 'caller', 'unknown']
 
@@ -106,6 +113,16 @@ function known<Code extends string>(
   code: string | undefined,
 ): code is Code {
   return (codes as readonly string[]).includes(code as string)
+}
+
+/**
+ * Whether behavior data of `version` reads what Providers and Views call: 1.5.0 and every later
+ * 1.x. Data the installed SDK writes, of no stated version, does.
+ */
+function readsCalls(version: string | undefined): boolean {
+  if (version === undefined) return true
+  const [major = 0, minor = 0] = version.split('.').map(Number)
+  return major > 1 || (major === 1 && minor >= 5)
 }
 
 /**
@@ -120,12 +137,15 @@ export function behaviorOverlay(
     ir,
     quotes,
     active,
+    version,
   }: {
     origin: string
     ir: SchemaIR | null
     quotes?: Quotes
     /** the Provider id a deployed runtime binds, by Integration key; never in Build */
     active?: Readonly<Record<string, string>>
+    /** the version of the behavior data a deployment serves; absent for the one Build reads */
+    version?: string
   },
 ): BehaviorOverlay {
   const classOf = (key: string) => {
@@ -145,7 +165,10 @@ export function behaviorOverlay(
       (behaviorData.omitted ?? []).includes('gaps') ||
       (behaviorData.gaps ?? []).some((gap) => gap.reason === 'provider-unresolved'),
     active,
+    origin,
+    readsCalls: readsCalls(version),
   }
+  const views = behaviorData.views && viewLinks(origin, behaviorData.views)
   return {
     handlerLinks: Object.entries(behaviorData.callables)
       .flatMap(([key, callable]) => {
@@ -168,6 +191,7 @@ export function behaviorOverlay(
     integrations: Object.entries(behaviorData.integrations)
       .map(([key, integration]) => integrationLink(key, integration, reading))
       .sort((left, right) => left.key.localeCompare(right.key)),
+    ...(views ? { views } : {}),
   }
 }
 
@@ -222,7 +246,7 @@ function handlerLink(
     ...(calls.length > 0 ? { calls: calls.sort() } : {}),
     ...(callable.integrations?.length ? { integrations: [...callable.integrations] } : {}),
     ...(integrationGaps.length > 0 ? { integrationGaps } : {}),
-    ...placedOf(callable, placing),
+    ...placedOf(callable, placing, origin),
   }
 }
 
@@ -233,21 +257,9 @@ function handlerLink(
 function placedOf(
   callable: CallableBehavior,
   placing: boolean,
+  origin: string,
 ): Pick<HandlerLink, 'sites' | 'errors'> {
-  const sites = (callable.sites ?? []).flatMap((site): CallSite[] => {
-    const { kind, name, as, authority } = site
-    if (!known(SITE_KINDS, kind)) return []
-    return [
-      {
-        ...spanOf(site),
-        kind,
-        name,
-        // an authority Studio does not know is one it cannot say
-        ...(as !== undefined ? { as: known(AUTHORITIES, as) ? as : 'unknown' } : {}),
-        ...(authority ? { authority: spanOf(authority) } : {}),
-      },
-    ]
-  })
+  const sites = callSites(callable.sites, origin)
   const errors = Object.entries(callable.errors ?? {}).map(
     ([code, { message, declaration }]): [string, DeclaredErrorLink] => [
       code,
@@ -261,6 +273,27 @@ function placedOf(
     ...(placing ? { sites } : {}),
     ...(errors.length > 0 ? { errors: Object.fromEntries(errors) } : {}),
   }
+}
+
+/**
+ * Call sites on Studio's terms, a callable's (`call`) keyed by `origin` as `HandlerLink.calls`
+ * keys it; a site of a kind Studio does not know is left out.
+ */
+function callSites(sites: readonly BehaviorCallSite[] | undefined, origin: string): CallSite[] {
+  return (sites ?? []).flatMap((site): CallSite[] => {
+    const { kind, name, as, authority } = site
+    if (!known(SITE_KINDS, kind)) return []
+    return [
+      {
+        ...spanOf(site),
+        kind,
+        name: kind === 'call' ? callableKeyOf(origin, name) : name,
+        // an authority Studio does not know is one it cannot say
+        ...(as !== undefined ? { as: known(AUTHORITIES, as) ? as : 'unknown' } : {}),
+        ...(authority ? { authority: spanOf(authority) } : {}),
+      },
+    ]
+  })
 }
 
 /** A span on Studio's terms, without what the behavior data carries beside it. */
@@ -447,13 +480,12 @@ function inputUse(use: InputUse, classOf: (key: string) => string): DefinitionIn
 function integrationLink(
   key: string,
   integration: IntegrationBehavior,
-  { quotes, unbounded, active }: IntegrationReading,
+  reading: IntegrationReading,
 ): IntegrationLink {
+  const { quotes, unbounded } = reading
   const at = integration.declaration
   const declared = (at && quotes?.declaration(at)) || {}
-  const providers = integration.providers?.map((provider) =>
-    providerLink(provider, quotes, active?.[key] === provider.id),
-  )
+  const providers = integration.providers?.map((provider) => providerLink(key, provider, reading))
   return {
     key,
     ...(integration.id !== undefined ? { id: integration.id } : {}),
@@ -484,20 +516,27 @@ interface IntegrationReading {
   unbounded: boolean
   /** the Provider id the deployed runtime binds, by Integration key (`activeProviders`) */
   active: Readonly<Record<string, string>> | undefined
+  /** the Domain the data is of, by which a Provider's calls are keyed */
+  origin: string
+  /** whether the data reads what Providers call (1.5.0) */
+  readsCalls: boolean
 }
 
 /**
- * A Provider the runtime may bind to an Integration, by the identity its `defineProvider`
- * declares and the icon the behavior data carries, which the SDK admitted. Where the sources are
- * at hand, the doc above its declaration says what it is.
+ * A Provider the runtime may bind to an Integration `key`, by the identity its `defineProvider`
+ * declares and the icon the behavior data carries, which the SDK admitted, with the callables its
+ * implementation calls where the data reads them. Where the sources are at hand, the doc above
+ * its declaration says what it is.
  */
 function providerLink(
+  key: string,
   provider: IntegrationProvider,
-  quotes: Quotes | undefined,
-  active: boolean,
+  { quotes, active, origin, readsCalls }: IntegrationReading,
 ): IntegrationProviderLink {
   const at = provider.declaration
   const doc = quotes?.declaration(at).doc
+  const sites = callSites(provider.sites, origin)
+  const gaps = sourceGaps(provider.gaps)
   return {
     id: provider.id,
     name: provider.name,
@@ -505,6 +544,38 @@ function providerLink(
     file: at.file,
     line: at.line,
     ...(doc ? { doc } : {}),
-    ...(active ? { active: true as const } : {}),
+    ...(active?.[key] === provider.id ? { active: true as const } : {}),
+    ...(readsCalls
+      ? { calls: (provider.calls ?? []).map((called) => callableKeyOf(origin, called)).sort() }
+      : {}),
+    ...(sites.length > 0 ? { sites } : {}),
+    ...(gaps.length > 0 ? { gaps } : {}),
   }
+}
+
+/**
+ * The Views of the Domain `origin` the behavior data reads the code of, by slug: what each runs and
+ * calls, keyed as Studio keys them. Another Domain's View is not this Domain's to show.
+ */
+function viewLinks(
+  origin: string,
+  views: Readonly<Record<string, ViewBehavior>>,
+): ViewBehaviorLink[] {
+  const prefix = `${origin}:view.`
+  return Object.entries(views)
+    .flatMap(([key, view]): ViewBehaviorLink[] =>
+      key.startsWith(prefix)
+        ? [
+            {
+              slug: key.slice(prefix.length),
+              queries: [...(view.queries ?? [])],
+              mutations: [...(view.mutations ?? [])],
+              calls: (view.calls ?? []).map((called) => callableKeyOf(origin, called)).sort(),
+              sites: callSites(view.sites, origin),
+              gaps: sourceGaps(view.gaps),
+            },
+          ]
+        : [],
+    )
+    .sort((left, right) => left.slug.localeCompare(right.slug))
 }

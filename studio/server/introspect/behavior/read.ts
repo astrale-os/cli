@@ -3,16 +3,18 @@
  * by the Schema Studio read. Studio keeps no reading of its own; it reads the behavior data
  * (`./overlay`).
  *
- * Studio reads a Project, not a Build, so it hands the SDK the Schema alone and the behavior data
- * holds every callable the runtime lists, and every Query and Mutation the Project declares,
- * imported by the runtime or not. A Schema that does not compile, or a runtime module the Project's
- * configuration does not name statically, leaves no behavior data.
+ * Studio reads a Project, not a Build, so it hands the SDK the Schema, and the Vite frontend its
+ * `defineFrontend` declares, and the behavior data holds every callable the runtime lists, every
+ * Query and Mutation the Project declares, imported by the runtime or not, and what each View's
+ * code calls. A Schema that does not compile, or a runtime module the Project's configuration does
+ * not name statically, leaves no behavior data.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { DeploymentReader } from '../../../../src/admin/registry/deployment'
 import type { DomainEnvironment, SchemaIR, SchemaOverlay } from '../../../shared/contracts/schema'
+import type { FrontendDeclaration } from '../anatomy/views/routes'
 
 import {
   analyseBehavior,
@@ -24,6 +26,8 @@ import {
   type Behavior,
   type ExtensionSet,
 } from '../../../../src/lib/behavior'
+import { readFrontends } from '../anatomy/views/routes'
+import { isCanonicalDomainSchemaV1 } from '../canonical-schema'
 import { activeProviders, servedEnvironment, unknown } from '../environment'
 import { behaviorOverlay, NO_BEHAVIOR } from './overlay'
 
@@ -49,11 +53,50 @@ export function projectBehavior(args: {
       closure: args.closure ?? [],
     })
     const compiled = schema.compile(accepted.root)
-    const read = (module: string) =>
-      analyseBehavior({ projectDir: args.projectDir, runtime: module, schema: compiled })
-    return withAuthoredDefinitions(read(args.runtime), definitionModules(args.projectDir), read)
+    const frontend = frontendInput(args.root, readFrontends(args.projectDir))
+    const read = (module: string, withFrontend = false) =>
+      analyseBehavior({
+        projectDir: args.projectDir,
+        runtime: module,
+        schema: compiled,
+        ...(withFrontend && frontend ? { frontend } : {}),
+      })
+    return withAuthoredDefinitions(
+      read(args.runtime, true),
+      definitionModules(args.projectDir),
+      read,
+    )
   } catch {
     return null
+  }
+}
+
+/** What the SDK reads a Project's frontend from: its source, and the document each View loads. */
+type FrontendInput = NonNullable<Parameters<typeof analyseBehavior>[0]['frontend']>
+
+/**
+ * The frontend the SDK reads each View's code from, as a Build compiles it: the Vite source of the
+ * Project's one `defineFrontend`, and a route per View of the Schema `root` to the document it
+ * names (`index.html` by default). None for another source, or where the declaration leaves the
+ * source or a document to code the reading cannot tell: Studio's own reading of the Views stands.
+ */
+export function frontendInput(
+  root: unknown,
+  frontends: readonly FrontendDeclaration[],
+): FrontendInput | undefined {
+  const [declared, ...more] = frontends
+  if (!declared || more.length > 0 || !isCanonicalDomainSchemaV1(root)) return undefined
+  const source = declared.source
+  if (source.kind !== 'vite' || source.config === null) return undefined
+  const routes: FrontendInput['routes'][number][] = []
+  for (const slug of Object.keys(root.views ?? {}).sort()) {
+    const document = declared.routes.get(slug)?.document
+    if (document === null) return undefined
+    routes.push({ view: `${root.origin}:view.${slug}`, document: document ?? 'index.html' })
+  }
+  return {
+    source: { kind: 'vite', ...(source.config === undefined ? {} : { config: source.config }) },
+    routes,
   }
 }
 
@@ -141,9 +184,13 @@ export function definitionModules(projectDir: string): string[] {
  * reads, valid against the format's JSON Schema. Absent, of another major or invalid: none, and
  * Studio shows what the release states.
  */
-export function servedBehavior(set: ExtensionSet | undefined): Behavior | null {
+export function servedBehavior(
+  set: ExtensionSet | undefined,
+): { behaviorData: Behavior; version: string } | null {
   const reading = readBehavior(set)
-  return reading.status === 'compatible' ? reading.behavior : null
+  return reading.status === 'compatible'
+    ? { behaviorData: reading.behavior, version: reading.version }
+    : null
 }
 
 /**
@@ -152,6 +199,8 @@ export function servedBehavior(set: ExtensionSet | undefined): Behavior | null {
  */
 export interface ServedBehaviorData {
   behaviorData: Behavior | null
+  /** the version of its format, with the behavior data */
+  version?: string
   environment?: DomainEnvironment
   /** the Provider id the deployed runtime binds, by Integration key, where its set says it */
   active?: Readonly<Record<string, string>>
@@ -171,7 +220,7 @@ export async function servedBehaviorData(
   try {
     const set = await read()
     return {
-      behaviorData: servedBehavior(set),
+      ...(servedBehavior(set) ?? { behaviorData: null }),
       environment: servedEnvironment(set),
       active: activeProviders(set),
       retry: false,
@@ -204,6 +253,7 @@ export function servedOverlay(
       ? behaviorOverlay(served.behaviorData, {
           ...at,
           ...(served.active ? { active: served.active } : {}),
+          ...(served.version ? { version: served.version } : {}),
         })
       : NO_BEHAVIOR),
     sourceSpans: {},

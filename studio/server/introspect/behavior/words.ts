@@ -45,6 +45,9 @@ const REASONS: Readonly<Record<string, string>> = {
   'id-unknown': 'declares a definition whose id the reading cannot tell',
   duplicate: 'is declared again here',
   'analysis-failed': 'could not be read here',
+  'outside-project': 'imports code from outside the Project, which the reading does not follow',
+  'provider-unread': 'calls something the reading cannot tell, or has code it cannot read',
+  'view-unread': 'calls something the reading cannot tell, or loads code it cannot read',
 }
 
 /** One gap in Studio's words. */

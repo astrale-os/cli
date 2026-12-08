@@ -174,14 +174,22 @@ export function instanceState(reason: InstanceReadReason, instance: string, why:
 }
 
 /**
- * An Integration's Provider, known by name: what its code calls is not read. A Provider may call
- * functions as the caller of its operation, another Domain's too (`IntegrationExecution.invoke`).
+ * An Integration's Provider read from behavior data written before Provider calls were: what its
+ * code calls is not known. A Provider may call functions as the caller of its operation, another
+ * Domain's too (`IntegrationExecution.invoke`).
  */
 export const PROVIDER_CALLS_UNREAD: State = {
   label: 'Calls not read',
-  hint: 'What its Provider calls is not read: it may call functions as its caller, another Domain’s too.',
+  hint: 'Its deployment was built before Provider calls were recorded, so what it calls isn’t known.',
   glyph: CircleHelp,
 }
+
+/** Code whose calls the source reading cannot all tell, its reasons a hover away. */
+export const someCallsUnknown = (reasons: readonly string[]): State => ({
+  label: 'Some calls unknown',
+  hint: reasons.join('; '),
+  glyph: CircleHelp,
+})
 
 /** An Integration whose declaration is not read: its operations are those its users name. */
 export const ONLY_IN_USE: State = {

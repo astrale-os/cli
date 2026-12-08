@@ -346,6 +346,10 @@ describe('what needs attention, and what Studio cannot tell', () => {
             ),
             gap(6, 'imports `#ui/x`, which no package `imports` map resolves'),
             gap(7, 'something the reading says one day'),
+            // what the behavior data cannot tell of its code
+            gap(8, 'calls something the reading cannot tell, or loads code it cannot read'),
+            gap(9, 'reads its Class handles by a computed name'),
+            gap(10, 'hands a value on where the reading cannot follow'),
           ],
         }),
       }),
@@ -358,6 +362,9 @@ describe('what needs attention, and what Studio cannot tell', () => {
       ['Call · unknown', 'It calls another Domain in a way Studio doesn’t follow.'],
       ['Code · unknown', 'Part of its code is out of Studio’s reach.'],
       ['Code · unknown', 'Something the reading says one day.'],
+      ['Calls · unknown', 'It calls something, or loads code, Studio can’t read.'],
+      ['Call · unknown', 'What it calls is named in code Studio doesn’t follow.'],
+      ['Calls · unknown', 'It hands what it calls to code Studio doesn’t follow.'],
       ['Ticket · link target unknown', 'Where the link leads is computed in code.'],
     ])
   })

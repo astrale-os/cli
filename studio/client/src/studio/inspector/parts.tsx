@@ -178,7 +178,7 @@ export function ClassName({
 // The glyph and hue each wears on its card and Index row: a function's by its kind, where told; a
 // function whose kind nothing tells wears none.
 const CALLABLE_MARKS: Record<
-  'function' | 'action' | 'workflow' | 'mutation' | 'query' | 'integration',
+  'function' | 'action' | 'workflow' | 'mutation' | 'query' | 'integration' | 'view',
   { glyph?: LucideIcon; tone: SceneTone; title?: string }
 > = {
   function: { tone: 'fn' },
@@ -187,6 +187,7 @@ const CALLABLE_MARKS: Record<
   mutation: { glyph: GLYPHS.mutation, tone: 'fn' },
   query: { glyph: TextSearch, tone: 'fn' },
   integration: { glyph: GLYPHS.integration, tone: 'muted' },
+  view: { glyph: GLYPHS.view, tone: 'muted' },
 }
 
 /**
@@ -204,7 +205,7 @@ export function CallableName({
 }: {
   /** what it opens; none where it is said, not linked */
   target: string | undefined
-  /** `Class.method`, a function's name, a mutation's or query's id, an Integration's name */
+  /** `Class.method`, a function's name, a mutation's or query's id, an Integration's or a View's name */
   name: string
   glyph: keyof typeof CALLABLE_MARKS
   /** a mark of its own in place of its kind's glyph: an Integration's Provider's */
