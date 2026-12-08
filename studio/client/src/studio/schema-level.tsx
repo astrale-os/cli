@@ -60,7 +60,7 @@ import {
 import { pageOfConstant, withConstants } from './lenses/constants'
 import { projectRoles, withRequirements } from './lenses/roles'
 import { NO_COMPOSITION, type StructureComposition } from './lenses/structure'
-import { spotlit, standIns } from './lenses/thread'
+import { standIns } from './lenses/thread'
 import { PanelShell } from './panel-shell'
 import { SchemaPolicyDetail } from './policy-page'
 import { factOfReading } from './project/use-facts'
@@ -367,15 +367,6 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const lights = useMemo(
     () => (bundle && shown ? standIns(bundle, shown, selected) : undefined),
     [bundle, selected, shown],
-  )
-  // What a panel points at (`useCanvas.spotlight`), read through this lens.
-  const spotlight = useCanvas((state) => state.spotlight)
-  const spotlightIds = useMemo(
-    () =>
-      bundle && shown && spotlight?.domainId === domainId
-        ? spotlit(bundle, shown, spotlight.ids)
-        : undefined,
-    [bundle, domainId, shown, spotlight],
   )
 
   const onSelect = useCallback(
@@ -704,7 +695,6 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
               domainId={domainId}
               selected={selected}
               lights={lights}
-              spotlight={spotlightIds}
               revealTarget={reveal}
               isolated={isolated ? isolatedId : undefined}
               insets={insets}

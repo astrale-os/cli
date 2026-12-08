@@ -147,21 +147,3 @@ export function standIns(
   }
   return NONE
 }
-
-/**
- * What lights for `ids` in `scene`: each one itself where the scene draws it, else what
- * stands for it there. Sorted and without repeats, so equal spotlights compare equal.
- */
-export function spotlit(
-  bundle: StudioSchemaBundle,
-  scene: Scene,
-  ids: readonly string[],
-): readonly string[] {
-  const drawn = new Set([
-    ...scene.nodes.map((node) => node.id),
-    ...scene.links.map((link) => link.id),
-    ...scene.groups.map((group) => group.id),
-  ])
-  const lit = ids.flatMap((id) => (drawn.has(id) ? [id] : standIns(bundle, scene, id)))
-  return [...new Set(lit)].sort()
-}
