@@ -20,7 +20,7 @@
 
 import type { Placement } from './layout'
 
-import { cubicAt, type Point, polylineCrosses, type Rect } from './geometry'
+import { cubicAt, overlaps, type Point, polylineCrosses, type Rect, round } from './geometry'
 import { cleanPolyline, roundedPath, trimEnd } from './routes'
 
 /** `ProjectUiState['edgeStyle']`: the reader's choice, canvas-wide. */
@@ -180,13 +180,10 @@ const boundsOf = (points: readonly Point[]): Rect => {
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
 }
 
-const overlapping = (a: Rect, b: Rect) =>
-  a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height
-
 /** Whether a polyline passes through a box it must keep out of. */
 function blocked(line: readonly Point[], around: Around, skip: readonly Rect[] = []): boolean {
   const reach = boundsOf(line)
-  const through = (box: Rect) => overlapping(reach, box) && polylineCrosses(line, box)
+  const through = (box: Rect) => overlaps(reach, box) && polylineCrosses(line, box)
   return (
     around.own.some((box) => !skip.includes(box) && through(box)) || around.others.some(through)
   )
@@ -291,7 +288,6 @@ interface Drawn {
   laid?: readonly Point[]
 }
 
-const round = (value: number) => Math.round(value * 10) / 10
 const spot = (point: Point) => `${round(point.x)},${round(point.y)}`
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) > 0.05
 

@@ -26,7 +26,15 @@ import type { ElkNode } from 'elkjs/lib/elk-api.js'
 import type { Area, Arrangement } from '../scene/arrange'
 
 import { AREA_GAP, AREA_PAD, AREA_TOP, areaOfBoxes, EMPTY_AREA } from './areas'
-import { nearestRoom, overlaps, type Point, type Rect, segmentCrosses, union } from './geometry'
+import {
+  centre,
+  nearestRoom,
+  overlaps,
+  type Point,
+  type Rect,
+  segmentCrosses,
+  union,
+} from './geometry'
 import {
   boundsOf,
   type LabelSize,
@@ -80,8 +88,6 @@ type Seed = (
   items: readonly Item[],
   pulls: readonly Pull[],
 ) => Promise<Map<string, Point>>
-
-const centre = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
 
 /** The pulls between different items, one per pair: the longest any of its lines asks. */
 function onePerPair(pulls: readonly Pull[]): Pull[] {

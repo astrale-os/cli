@@ -21,7 +21,7 @@ import type { Point, Rect } from './geometry'
 import type { BoxModel } from './metrics'
 
 import { isJunction } from '../scene/arrange'
-import { levelCurveRoute, sampledCubic } from './geometry'
+import { centre, levelCurveRoute, round, sampledCubic } from './geometry'
 import { rowRect } from './metrics'
 
 const RIBBON = { least: 3, most: 16, base: 2.5, perCarrier: 1.5, gap: 2 } as const
@@ -32,14 +32,9 @@ const ribbonWidth = (carriers: number) =>
 
 type Side = 'left' | 'right'
 
-const centreOf = (rect: Rect): Point => ({
-  x: rect.x + rect.width / 2,
-  y: rect.y + rect.height / 2,
-})
 const facing = (rect: Rect, other: Rect): Side =>
-  centreOf(other).x >= centreOf(rect).x ? 'right' : 'left'
+  centre(other).x >= centre(rect).x ? 'right' : 'left'
 const sideX = (rect: Rect, side: Side) => (side === 'right' ? rect.x + rect.width : rect.x)
-const round = (value: number) => Math.round(value * 10) / 10
 
 /** The room on a box's side that its lines may meet, top and bottom. */
 function sideRoom(rect: Rect, junction: boolean): { top: number; bottom: number } {
@@ -100,7 +95,7 @@ export function ribbonShapes(
     const box = key.slice(0, key.lastIndexOf('|'))
     const rect = boxes.get(box)!
     list.sort(
-      (a, b) => centreOf(a.other).y - centreOf(b.other).y || (a.ribbon.id < b.ribbon.id ? -1 : 1),
+      (a, b) => centre(a.other).y - centre(b.other).y || (a.ribbon.id < b.ribbon.id ? -1 : 1),
     )
     const widths = list.map((end) => ribbonWidth(end.ribbon.carriers))
     const total = widths.reduce((sum, width) => sum + width, 0) + RIBBON.gap * (list.length - 1)
@@ -196,8 +191,7 @@ function linkCurves(
   }
   const sideOf = (end: End, other: End): Side =>
     sameColumn(end, other) ? 'right' : facing(boxes.get(end.box)!, boxes.get(other.box)!)
-  const otherY = (other: End) =>
-    other.row ? centreOf(other.row).y : centreOf(boxes.get(other.box)!).y
+  const otherY = (other: End) => (other.row ? centre(other.row).y : centre(boxes.get(other.box)!).y)
 
   // Ends that meet a box's side, not at a row: spread along it, in the order they come from.
   const slots = new Map<string, { end: End; other: End }[]>()

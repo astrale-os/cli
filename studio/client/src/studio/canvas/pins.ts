@@ -24,7 +24,16 @@ import type { Area, Arrangement } from '../scene/arrange'
 
 import { AREA_GAP, areaFrame, areaOfBoxes, EMPTY_AREA, withinArea } from './areas'
 import { bandHeadings } from './columns'
-import { nearestRoom, overlaps, type Point, polylineCrosses, type Rect, union } from './geometry'
+import {
+  centre,
+  inner,
+  nearestRoom,
+  overlaps,
+  type Point,
+  polylineCrosses,
+  type Rect,
+  union,
+} from './geometry'
 import { boundsOf, type Placement, routeEnds, spokeOf } from './layout'
 import { REGION_PAD, REGION_TOP } from './metrics'
 import { type Line, routeLines } from './reroute'
@@ -62,7 +71,6 @@ const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y })
 const same = (a: Point, b: Point) => Math.abs(a.x - b.x) < SAME && Math.abs(a.y - b.y) < SAME
 const cornerAt = (rect: Rect, corner: Point): Rect => ({ ...rect, x: corner.x, y: corner.y })
 const shifted = (rect: Rect, by: Point): Rect => ({ ...rect, x: rect.x + by.x, y: rect.y + by.y })
-const centre = (rect: Rect): Point => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
 const mean = (points: readonly Point[]): Point => ({
   x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
   y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
@@ -74,12 +82,6 @@ const cornerOf = (points: readonly Point[]): Point | undefined =>
         x: Math.min(...points.map((point) => point.x)),
         y: Math.min(...points.map((point) => point.y)),
       }
-const inner = (rect: Rect, inset: number): Rect => ({
-  x: rect.x + inset,
-  y: rect.y + inset,
-  width: rect.width - inset * 2,
-  height: rect.height - inset * 2,
-})
 
 /** A module's frame around its members' boxes, padded as layout pads it. */
 function regionFrame(members: readonly Rect[]): Rect | undefined {

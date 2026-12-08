@@ -3,7 +3,7 @@
  * direction, preferring boxes straight ahead over boxes off to the side.
  */
 
-import type { Rect } from './geometry'
+import { centre, type Rect } from './geometry'
 
 export type Direction = 'left' | 'right' | 'up' | 'down'
 
@@ -13,8 +13,6 @@ const AXIS: Record<Direction, { x: number; y: number }> = {
   up: { x: 0, y: -1 },
   down: { x: 0, y: 1 },
 }
-
-const centre = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
 
 /**
  * The id of the box to step to, or undefined when nothing lies that way. Only boxes within
