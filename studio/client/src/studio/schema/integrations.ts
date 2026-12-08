@@ -84,6 +84,12 @@ export function contractName(key: string): string {
 export const PROVIDER_UNKNOWN = 'provider unknown'
 
 /**
+ * The hue on the colour wheel the frame of the Providers a Domain's functions reach wears: an
+ * orange no other kind beside them wears (the triggers' `TRIGGER_HUE`, the Views' `--schema-view`).
+ */
+export const PROVIDER_HUE = 45
+
+/**
  * What an Integration runs on, as a surface names it: its one Provider by its declared name; the
  * several the runtime picks among by their count, `2 providers`; or `provider unknown` — `known`
  * false — and why, where nothing tells it.

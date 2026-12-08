@@ -1,12 +1,15 @@
 /**
- * Behavior lens: what happens. Three bands read left to right — the Integrations, the
- * functions, the graph — and no line crosses one: what the Domain reaches or is started by
- * stands left, functions (Methods and Domain functions) in the middle as rows of their module,
- * and the Classes they change right. Relationships are not drawn as nodes: every Edge write is
- * drawn as `links` or `unlinks` on each end Class the same mutation does not itself create or
- * delete, the line naming the relationship; the end it does create or delete carries the Edge in
- * that write.
+ * Behavior lens: what happens. Three bands read left to right — what stands outside the functions
+ * (`OUTSIDE_BAND`), the functions, the graph — and no line crosses one: what starts or calls the
+ * Domain's functions, and what they reach beyond them, stands left, functions (Methods and Domain
+ * functions) in the middle as rows of their module, and the Classes they change right.
+ * Relationships are not drawn as nodes: every Edge write is drawn as `links` or `unlinks` on each
+ * end Class the same mutation does not itself create or delete, the line naming the relationship;
+ * the end it does create or delete carries the Edge in that write.
  *
+ * - Each kind of thing outside wears its own hue and mark on its group's header: the Triggers,
+ *   the Providers, each other Domain (its own icon, its box dashed), the Views. A Class of another
+ *   Domain, the Kernel's included, stands in the graph in that Domain's frame, led by its icon.
  * - Every card carries its answer: a Class counts the functions behind each verb, an
  *   Integration leads with the Provider its runtime declares, marked by its icon or initials,
  *   its contract under it (its contract, then how many Providers it may run on, their marks
@@ -21,14 +24,15 @@
  *   link warns when another attempt may repeat one of them.
  * - A target most functions reach is a hub: its links are ambient, and its card says so.
  * - A call between functions is a mark on the caller, drawn while lit; a call into another
- *   Domain is drawn at rest, to that Domain's box in the Integrations band.
+ *   Domain is drawn at rest, to that Domain's box in the outside band.
  * - What an Integration's Providers call is drawn from its card as a function's calls are; one
  *   whose Providers call another Domain is drawn whatever reaches it. Where the reading cannot
  *   tell all they call, the card says `calls: can't tell`, why on hover.
- * - Each View whose code calls a function is a row of the Views box, in the Integrations band,
- *   never among the functions: its calls are drawn as a function's are.
+ * - Each View whose code calls a function is a row of the Views box, in the outside band, never
+ *   among the functions: each of its calls is drawn at rest, a line to each function it calls,
+ *   faint until lit where the Views call many (`VIEW_CALLS_AT_REST`).
  * - What starts a function with no caller — a schedule — is a row of the Triggers box, in the
- *   Integrations band, said in a few words and linked to the function it starts; the function
+ *   outside band, said in a few words and linked to the function it starts; the function
  *   wears a solid clock after its name. Its cron text and zone are read on hover.
  * - What the source reading cannot follow is said on the node ("can't tell"), never left out.
  * - A mutation the Domain declares and no function's handler reaches is listed and, with the
@@ -86,12 +90,13 @@ import { counted, domainName, joined } from '../project/words'
 import { listed } from '../scene/types'
 import { callableKeyOf, effectClass, foreignCallableOf } from '../schema/definitions'
 import { type EnvironmentNeeds, needsLabel, needsOf, needsTitle } from '../schema/environment'
-import { isKernelClass, lineage, resolveClass } from '../schema/inheritance'
+import { isKernelClass, KERNEL_ORIGIN, lineage, resolveClass } from '../schema/inheritance'
 import {
   callWords,
   integrationCall,
   integrationTarget,
   integrationWords,
+  PROVIDER_HUE,
   providerMarks,
   providerRank,
   RETRY_MARKS,
@@ -139,14 +144,22 @@ export const BEHAVIOR_OPTIONS: LensOption[] = [
 ]
 
 /**
- * The columns the flow reads in, left to right: the Integrations (with the triggers, and the
- * functions of other Domains this one calls), functions, mutations, the graph.
+ * The columns the flow reads in, left to right: what stands outside the functions (the
+ * triggers, the Providers, the functions of other Domains this one calls, the Views), functions,
+ * mutations, the graph.
  */
-const COLUMN = { integrations: 0, functions: 1, mutations: 2, changed: 3 } as const
+const COLUMN = { outside: 0, functions: 1, mutations: 2, changed: 3 } as const
+
+/**
+ * The heading of the band left of the functions: what starts or calls them, and what they reach
+ * beyond the Domain. Never `Integrations`, a name a Domain bears too, nor one kind of what stands
+ * there.
+ */
+export const OUTSIDE_BAND = 'Outside'
 
 /** The bands' headings: what each one holds. */
 const BANDS = [
-  { column: COLUMN.integrations, label: 'Integrations' },
+  { column: COLUMN.outside, label: OUTSIDE_BAND },
   { column: COLUMN.functions, label: 'Functions' },
   { column: COLUMN.changed, label: 'Graph' },
 ]
@@ -155,6 +168,11 @@ const BANDS = [
 const FOREIGN_KIND = 'foreign function'
 /** The box of another Domain's functions this one calls. */
 const foreignGroup = (origin: string) => `domain.${origin}`
+/** The frame of another Domain's Classes, the Kernel's included, in the graph. */
+const foreignClasses = (origin: string) => `domain.${origin}.classes`
+
+/** Views' calls into the Domain's own functions beyond this many are faint until lit. */
+const VIEW_CALLS_AT_REST = 8
 
 /** A target reached by this share of the functions, and by at least `HUB_LEAST`, is a hub. */
 const HUB_SHARE = 0.5
@@ -808,13 +826,19 @@ function kindMarks({
   }
 }
 
-/** The box of the Domain's triggers, in the Integrations band. */
+/** The box of the Domain's triggers, in the outside band. */
 const TRIGGERS_GROUP = 'triggers'
 const TRIGGER_KIND = 'trigger'
 
-/** The box of the Domain's Views that call functions, in the Integrations band. */
+/** The box of the Domain's Views that call functions, in the outside band. */
 const VIEWS_GROUP = 'views'
 const VIEW_KIND = 'view'
+/** The hue of `--schema-view` on the colour wheel: the Views' box wears it. */
+const VIEW_HUE = 205
+
+/** The frame of the Integrations the functions reach, each card led by its Provider. */
+const PROVIDERS_GROUP = 'providers'
+const PROVIDERS_LABEL = 'Providers'
 
 /** Who of the Domain calls a function, by kind. */
 interface Callers {
@@ -1072,8 +1096,7 @@ const hubBadge = (reached: number, of: number, verb: string): SceneBadge => ({
   title: `${reached} of ${of} functions ${verb} it: its lines stay faint until one is lit`,
 })
 
-/** The Behavior Index's groups beside the modules. */
-const INTEGRATIONS_GROUP = 'index.integrations'
+/** The Behavior Index's group beside the canvas's. */
 const MUTATIONS_GROUP = 'index.mutations'
 
 /** What a mutation no function's handler reaches says of itself. */
@@ -1110,7 +1133,10 @@ function behaviorIndex(
   return {
     groups: [
       ...groups,
-      { id: INTEGRATIONS_GROUP, label: 'Integrations' },
+      // listed under the canvas's Providers, or alone where none is drawn but some are unknown
+      ...(groups.some((group) => group.id === PROVIDERS_GROUP)
+        ? []
+        : [{ id: PROVIDERS_GROUP, label: PROVIDERS_LABEL }]),
       { id: MUTATIONS_GROUP, label: 'Mutations' },
     ],
     entries: [
@@ -1127,7 +1153,7 @@ function behaviorIndex(
       ...nodes
         .filter((node) => node.kind === 'integration')
         .map((node) => ({
-          ...entry(node, INTEGRATIONS_GROUP),
+          ...entry(node, PROVIDERS_GROUP),
           ...(node.subtitle ? { sublabel: node.subtitle } : {}),
         })),
       // unknown, never none, where an installed Domain's deployment does not say them
@@ -1135,10 +1161,10 @@ function behaviorIndex(
         ? []
         : [
             {
-              id: `${INTEGRATIONS_GROUP}.unknown`,
+              id: `${PROVIDERS_GROUP}.unknown`,
               label: 'Unknown',
               title: unknown,
-              group: INTEGRATIONS_GROUP,
+              group: PROVIDERS_GROUP,
               tone: 'muted' as const,
               icon: { glyph: 'integration' as const },
               quiet: true as const,
@@ -1212,8 +1238,9 @@ export function projectBehavior(
   /** whether a callee is drawn: a function of this Domain, or one of another a call reaches */
   const drawable = (callee: string) => functionIds.has(callee) || model.foreign.has(callee)
   // A call between two functions is a mark on the caller's row, drawn while lit. A call into
-  // another Domain leaves this one: it is drawn at rest, as a call to an Integration is.
-  const callLink = (from: string, callee: string): SceneLink => ({
+  // another Domain leaves this one: it is drawn at rest, as a call to an Integration is. A View's
+  // call comes from outside the functions: drawn at rest, faint where the Views call many.
+  const callLink = (from: string, callee: string, rest: 'drawn' | 'faint' | 'lit'): SceneLink => ({
     id: `calls:${from}:${callee}`,
     opens: callee,
     kind: 'call',
@@ -1222,7 +1249,11 @@ export function projectBehavior(
     to: { nodes: [callee] },
     directed: true,
     tone: 'call',
-    ...(showCalls || model.foreign.has(callee) ? {} : { latent: true }),
+    ...(showCalls || model.foreign.has(callee) || rest === 'drawn'
+      ? {}
+      : rest === 'faint'
+        ? { ambient: true }
+        : { latent: true }),
   })
 
   for (const fn of functions) {
@@ -1309,7 +1340,7 @@ export function projectBehavior(
       })
     }
 
-    for (const callee of fn.callees.filter(drawable)) links.push(callLink(fn.id, callee))
+    for (const callee of fn.callees.filter(drawable)) links.push(callLink(fn.id, callee, 'lit'))
 
     // A bundle with no handler sources says what each declaration names, and nothing else.
     if (!model.handlers) {
@@ -1355,14 +1386,21 @@ export function projectBehavior(
     if (callees.some((callee) => model.foreign.has(callee))) integrationsDrawn.add(key)
   for (const key of integrationsDrawn)
     for (const callee of (model.providerCalls.get(key) ?? []).filter(drawable))
-      links.push(callLink(integrationTarget(key), callee))
+      links.push(callLink(integrationTarget(key), callee, 'lit'))
 
   // Each View that calls a function, or whose calls cannot all be told, is a row of the Views box
-  // in the Integrations band, its calls drawn as a function's are. What it runs itself, its
-  // Queries and Mutations, the Views page shows.
+  // in the outside band, each of its calls drawn at rest: faint until lit where the Views call
+  // more of the Domain's functions than read at a glance. What it runs itself, its Queries and
+  // Mutations, the Views page shows.
   const views = model.views.filter((view) => view.callees.some(drawable) || view.gaps.length > 0)
+  const viewCalls = views.reduce(
+    (total, view) => total + view.callees.filter((callee) => functionIds.has(callee)).length,
+    0,
+  )
+  const viewRest = viewCalls > VIEW_CALLS_AT_REST ? 'faint' : 'drawn'
   for (const view of views)
-    for (const callee of view.callees.filter(drawable)) links.push(callLink(view.id, callee))
+    for (const callee of view.callees.filter(drawable))
+      links.push(callLink(view.id, callee, viewRest))
 
   // A Class the release asks scopes on is drawn, whatever reaches it.
   for (const id of model.scopes.keys()) targets.add(id)
@@ -1416,7 +1454,7 @@ export function projectBehavior(
     }
   })
 
-  // Each trigger is a row of the Triggers box, in the Integrations band, its line drawn at rest.
+  // Each trigger is a row of the Triggers box, in the outside band, its line drawn at rest.
   const triggered = functions.flatMap((fn) => fn.triggers.map((trigger) => ({ fn, trigger })))
   for (const { fn, trigger } of triggered) {
     const id = triggerTargetOf(fn.key, trigger.name)
@@ -1424,7 +1462,7 @@ export function projectBehavior(
       id,
       kind: TRIGGER_KIND,
       shape: 'card',
-      column: COLUMN.integrations,
+      column: COLUMN.outside,
       label: triggerWords(trigger).sentence,
       sublabel: `→ ${fn.key}`,
       group: TRIGGERS_GROUP,
@@ -1483,6 +1521,8 @@ export function projectBehavior(
     .sort(
       (left, right) =>
         Number(left.ref.origin !== domain) - Number(right.ref.origin !== domain) ||
+        Number(isKernelClass(left.ref)) - Number(isKernelClass(right.ref)) ||
+        left.ref.origin.localeCompare(right.ref.origin) ||
         left.id.localeCompare(right.id),
     )
   for (const { id, ref } of classNodes) {
@@ -1505,7 +1545,8 @@ export function projectBehavior(
       shape: 'card',
       column: COLUMN.changed,
       label: ref.name,
-      ...(home ? {} : { sublabel: originShort(ref.origin) }),
+      // another Domain's stands in its frame, which names the Domain
+      ...(home ? {} : { group: foreignClasses(ref.origin) }),
       ...classIcon(bundle, ref, member),
       tone: home ? 'node' : 'muted',
       counts: changed > 0 ? [{ label: 'functions', value: changed }] : [],
@@ -1525,10 +1566,10 @@ export function projectBehavior(
   }
 
   // Each Integration reached is a card led by its Provider, its contract under it, its operations
-  // its rows: each with the mark of what another attempt may do, at most. They are listed by
-  // Provider, those one Provider backs together; then those the runtime picks a Provider for among
-  // several, then those whose Provider is not known: the Index keeps that order, the canvas's
-  // layout places each card beside the functions that call it.
+  // its rows: each with the mark of what another attempt may do, at most. They stand together in
+  // the Providers' frame, listed by Provider, those one Provider backs together; then those the
+  // runtime picks a Provider for among several, then those whose Provider is not known: the Index
+  // keeps that order, the canvas's layout places the frame beside the functions that call them.
   const reachedWords = [...integrationsDrawn]
     .map((key) => ({ key, words: integrationWords(key, model.integrations.get(key)) }))
     .sort(
@@ -1559,7 +1600,8 @@ export function projectBehavior(
       id: target,
       kind: 'integration',
       shape: 'card',
-      column: COLUMN.integrations,
+      column: COLUMN.outside,
+      group: PROVIDERS_GROUP,
       label: words.title,
       subtitle: words.subtitle,
       icon: { providers: providerMarks(words.provider.providers) },
@@ -1620,7 +1662,7 @@ export function projectBehavior(
     })
   }
 
-  // Each other Domain called is one box in the Integrations column, the Methods called its rows.
+  // Each other Domain called is one box in the outside band, the Methods called its rows.
   const abroad = [...model.foreign.values()].sort(
     (left, right) =>
       left.owner.origin.localeCompare(right.owner.origin) || left.id.localeCompare(right.id),
@@ -1643,7 +1685,7 @@ export function projectBehavior(
       id: called.id,
       kind: FOREIGN_KIND,
       shape: 'card',
-      column: COLUMN.integrations,
+      column: COLUMN.outside,
       label: called.method,
       sublabel: called.owner.name,
       group: foreignGroup(called.owner.origin),
@@ -1672,7 +1714,7 @@ export function projectBehavior(
       id: view.id,
       kind: VIEW_KIND,
       shape: 'card',
-      column: COLUMN.integrations,
+      column: COLUMN.outside,
       label: nameWords(view.slug),
       group: VIEWS_GROUP,
       icon: { glyph: 'view' },
@@ -1685,8 +1727,9 @@ export function projectBehavior(
     })
   }
 
-  // Every module is one box, its functions its rows; the box says how many. The triggers' box
-  // heads the Integrations column, the Views' closes it.
+  // Every module is one box, its functions its rows; the box says how many. Each kind outside
+  // wears its own hue and mark: the triggers, the Views, the Providers' frame; another Domain, its
+  // own icon. The layout stands each beside the functions it reaches.
   const groups: SceneGroup[] = [
     ...(triggered.length > 0
       ? [
@@ -1694,6 +1737,7 @@ export function projectBehavior(
             id: TRIGGERS_GROUP,
             label: 'Triggers',
             hue: TRIGGER_HUE,
+            glyph: TRIGGER_GLYPH.schedule,
             members: 'rows' as const,
             caption: counted(triggered.length, 'schedule'),
           },
@@ -1731,9 +1775,36 @@ export function projectBehavior(
     groups.push({
       id: VIEWS_GROUP,
       label: 'Views',
+      hue: VIEW_HUE,
+      glyph: 'view',
       members: 'rows',
       caption: counted(views.length, 'View'),
     })
+
+  if (reachedWords.length > 0)
+    groups.push({
+      id: PROVIDERS_GROUP,
+      label: PROVIDERS_LABEL,
+      hue: PROVIDER_HUE,
+      glyph: 'integration',
+      framed: true,
+    })
+
+  // Each other Domain whose Classes the graph holds frames them, led by its icon: the Kernel too.
+  const elsewhere = [...new Set(classNodes.map(({ ref }) => ref.origin))].filter(
+    (origin) => origin !== domain,
+  )
+  for (const origin of elsewhere) {
+    const svg = domainIconOf(bundle, origin)
+    groups.push({
+      id: foreignClasses(origin),
+      label: domainName(origin),
+      domain: { origin, ...(svg ? { svg } : {}) },
+      framed: true,
+      // a module of this Domain may bear the same name: the frame says it is a Domain
+      ...(origin === KERNEL_ORIGIN ? {} : { caption: 'Domain' }),
+    })
+  }
 
   const folded: SceneFold[] = []
   const unreached = [...model.integrations.keys()].filter((key) => !integrationsDrawn.has(key))

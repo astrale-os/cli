@@ -22,7 +22,14 @@ import { type Area, type Arrangement, type Box, isJunction } from '../scene/arra
 import { AREA_GAP, areaFrame, areaOfBoxes, EMPTY_AREA, packAreas, withinArea } from './areas'
 import { bandHeadings, columnBoxes } from './columns'
 import { nearestRoom, type Point, type Rect, union } from './geometry'
-import { type BoxModel, boxModel, type Detail, type TextMeasure } from './metrics'
+import {
+  type BoxModel,
+  boxModel,
+  type Detail,
+  REGION_PAD,
+  REGION_TOP,
+  type TextMeasure,
+} from './metrics'
 import { routeLines } from './reroute'
 import { loopRoute, spoke } from './routes'
 
@@ -52,10 +59,6 @@ export interface Placement {
   lines?: 'curved'
 }
 
-export const REGION_HEADER = 30
-export const REGION_PAD = 14
-/** The room a region keeps above its members, for its name. */
-export const REGION_TOP = REGION_HEADER + 8
 /** Gap between the members of an open trunk. */
 const TRUNK_SPREAD = 6
 /**

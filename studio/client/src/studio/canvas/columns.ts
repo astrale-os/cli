@@ -5,7 +5,8 @@
  *
  * - The column at an end of the most ribbons keeps the Scene's order. Every other column is
  *   ordered by where the boxes it is tied to stand, nearest columns first; a box `beside`
- *   another is tied to it above any ribbon.
+ *   another is tied to it above any ribbon. The boxes of one frame (a region) stay together,
+ *   the frame standing where its boxes would on average, with room for its name and its edge.
  * - Each box is then drawn level with what it is tied to, weighed by what the ribbons carry
  *   (a hub's barely), never nearer its neighbours than a gap and never out of its column's
  *   order.
@@ -13,14 +14,16 @@
  *   stay gentle. A column holding only pills keeps no width: its pills are centred on its
  *   axis, so the boxes beyond stand where they stand without it.
  * - A junction stands just before the boxes it accepts, level with their middle.
- * - A band's heading stands above its column, every heading on one line over the topmost box.
+ * - A band's heading stands above its column, every heading on one line over the topmost box or
+ *   frame.
  *
  * Synchronous and deterministic: the same arrangement and sizes always lay out the same way.
  */
 
 import type { Arrangement, Box } from '../scene/arrange'
 import type { Rect } from './geometry'
-import type { BoxModel } from './metrics'
+
+import { type BoxModel, REGION_PAD, REGION_TOP } from './metrics'
 
 /** The gap between two boxes of one column. */
 const COLUMN_GAP = 16
@@ -84,22 +87,23 @@ function tiesOf(arrangement: Arrangement): Map<string, Tie[]> {
 }
 
 /**
- * The tops of boxes kept in order with `gap` between them, each as near its wanted centre
- * as the order allows, weighed: isotonic regression (pool adjacent violators) on the
- * centres less the room the boxes before each take.
+ * The tops of boxes kept in order with `gaps` between them (each box's gap before it), each as
+ * near its wanted centre as the order allows, weighed: isotonic regression (pool adjacent
+ * violators) on the centres less the room the boxes before each take.
  */
 function settleColumn(
   heights: readonly number[],
   wanted: readonly number[],
   weights: readonly number[],
-  gap: number,
+  gaps: readonly number[],
 ): number[] {
   const offsets: number[] = []
   let offset = 0
-  for (const height of heights) {
+  heights.forEach((height, index) => {
+    if (index > 0) offset += gaps[index]!
     offsets.push(offset)
-    offset += height + gap
-  }
+    offset += height
+  })
   const targets = wanted.map((centre, index) => centre - heights[index]! / 2 - offsets[index]!)
   const blocks: { value: number; weight: number; count: number }[] = []
   targets.forEach((value, index) => {
@@ -118,6 +122,53 @@ function settleColumn(
     for (let index = 0; index < block.count; index += 1)
       tops.push(block.value + offsets[tops.length]!)
   return tops
+}
+
+/** Each framed box's frame: the region it stands in. */
+function framesOf(arrangement: Arrangement): Map<string, string> {
+  const frames = new Map<string, string>()
+  for (const region of arrangement.regions)
+    for (const id of region.members) frames.set(id, region.id)
+  return frames
+}
+
+/**
+ * A column's boxes in `ids`' order, but for each frame's boxes, drawn together where they stand
+ * on average (`score`; a box with none goes last), in their own order inside it.
+ */
+function framesWhole(
+  ids: readonly string[],
+  frames: ReadonlyMap<string, string>,
+  score: (id: string) => number,
+): string[] {
+  const blocks = new Map<string, string[]>()
+  for (const id of ids) {
+    const key = frames.get(id) ?? id
+    blocks.set(key, [...(blocks.get(key) ?? []), id])
+  }
+  const standing = (members: readonly string[]) => {
+    const known = members.map(score).filter(Number.isFinite)
+    return known.length > 0
+      ? known.reduce((sum, one) => sum + one, 0) / known.length
+      : Number.POSITIVE_INFINITY
+  }
+  return [...blocks.values()]
+    .map((members, at) => ({ members, at, score: standing(members) }))
+    .sort((left, right) => left.score - right.score || left.at - right.at)
+    .flatMap((block) => block.members)
+}
+
+/** The room before each box of a column: a gap, and a frame's name or edge where one starts or ends. */
+function gapsOf(ids: readonly string[], frames: ReadonlyMap<string, string>): number[] {
+  return ids.map((id, index) => {
+    if (index === 0) return 0
+    const frame = frames.get(id)
+    const before = frames.get(ids[index - 1]!)
+    if (frame === before) return COLUMN_GAP
+    return (
+      COLUMN_GAP + (frame === undefined ? 0 : REGION_TOP) + (before === undefined ? 0 : REGION_PAD)
+    )
+  })
 }
 
 /** Every box's rect, laid out in columns. */
@@ -157,9 +208,17 @@ export function columnBoxes(
     (best, column) => ((ribbonsAt.get(column) ?? 0) > (ribbonsAt.get(best) ?? 0) ? column : best),
     indices[0] ?? 0,
   )
+  const frames = framesOf(arrangement)
   const rank = new Map<string, number>()
   const rankColumn = (ids: string[]) =>
     ids.forEach((id, index) => rank.set(id, (index + 0.5) / ids.length))
+  if (columns.has(pivot)) {
+    const at = new Map(columns.get(pivot)!.map((id, index) => [id, index]))
+    columns.set(
+      pivot,
+      framesWhole([...at.keys()], frames, (id) => at.get(id)!),
+    )
+  }
   rankColumn(columns.get(pivot) ?? [])
   const byDistance = indices
     .filter((column) => column !== pivot)
@@ -177,22 +236,28 @@ export function columnBoxes(
       }
       return weight > 0 ? sum / weight : Number.POSITIVE_INFINITY
     }
-    const sorted = [...ids].sort(
-      (a, b) => barycentre(a) - barycentre(b) || order.get(a)! - order.get(b)!,
+    const sorted = framesWhole(
+      [...ids].sort((a, b) => barycentre(a) - barycentre(b) || order.get(a)! - order.get(b)!),
+      frames,
+      barycentre,
     )
     columns.set(column, sorted)
     rankColumn(sorted)
   }
 
   // ── level: each box drawn toward what it is tied to, its column kept in order ──
+  const gaps = new Map([...columns].map(([column, ids]) => [column, gapsOf(ids, frames)]))
   const top = new Map<string, number>()
-  for (const ids of columns.values()) {
-    const total = ids.reduce((sum, id) => sum + height(id), 0) + COLUMN_GAP * (ids.length - 1)
+  for (const [column, ids] of columns) {
+    const before = gaps.get(column)!
+    const total =
+      ids.reduce((sum, id) => sum + height(id), 0) + before.reduce((sum, one) => sum + one, 0)
     let y = -total / 2
-    for (const id of ids) {
+    ids.forEach((id, index) => {
+      y += before[index]!
       top.set(id, y)
-      y += height(id) + COLUMN_GAP
-    }
+      y += height(id)
+    })
   }
   const centreOf = (id: string) => top.get(id)! + height(id) / 2
   const settle = (column: number) => {
@@ -210,7 +275,7 @@ export function columnBoxes(
       wanted.push(weight > 0 ? sum / weight : centreOf(id))
       weights.push(Math.max(0.05, weight))
     }
-    const tops = settleColumn(ids.map(height), wanted, weights, COLUMN_GAP)
+    const tops = settleColumn(ids.map(height), wanted, weights, gaps.get(column)!)
     ids.forEach((id, index) => top.set(id, tops[index]!))
   }
   for (let sweep = 0; sweep < SWEEPS; sweep += 1) {
@@ -301,7 +366,15 @@ export function bandHeadings(
   }
   const all = [...rects.values()].flat()
   if (all.length === 0) return []
-  const top = Math.min(...all.map((rect) => rect.y))
+  // a frame's name stands above its first box: the headings stand above that
+  const framed = new Set(arrangement.regions.flatMap((region) => region.members))
+  const top = Math.min(
+    ...arrangement.boxes.flatMap((box) => {
+      const rect = boxes.get(box.id)
+      if (!rect || columnOf(box) === undefined) return []
+      return [rect.y - (framed.has(box.id) ? REGION_TOP : 0)]
+    }),
+  )
   return arrangement.bands.flatMap((band) => {
     const column = rects.get(band.column)
     if (!column) return []

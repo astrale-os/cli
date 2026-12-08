@@ -511,7 +511,7 @@ export function arrange(
       box.kind === 'group' ? box.group.within === group.id : box.group === group.id,
     )
     const [only] = members
-    if (members.length === 1 && only?.kind === 'node') {
+    if (members.length === 1 && only?.kind === 'node' && !group.framed) {
       only.caption = group.label
       if (group.badges && group.badges.length > 0) only.captionBadges = group.badges
       continue

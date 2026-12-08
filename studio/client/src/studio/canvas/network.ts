@@ -24,7 +24,6 @@
 import type { ElkNode } from 'elkjs/lib/elk-api.js'
 
 import type { Area, Arrangement } from '../scene/arrange'
-import type { BoxModel, Detail } from './metrics'
 
 import { AREA_GAP, AREA_PAD, AREA_TOP, areaOfBoxes, EMPTY_AREA } from './areas'
 import { nearestRoom, overlaps, type Point, type Rect, segmentCrosses, union } from './geometry'
@@ -33,11 +32,10 @@ import {
   type LabelSize,
   type LayoutEngine,
   type Placement,
-  REGION_PAD,
-  REGION_TOP,
   routeEnds,
   spokeOf,
 } from './layout'
+import { type BoxModel, type Detail, REGION_PAD, REGION_TOP } from './metrics'
 import { routeLines } from './reroute'
 import { loopRoute } from './routes'
 

@@ -140,7 +140,7 @@ describe('an installed Domain whose deployment says nothing of what its function
     expect(unknown(installed('none'))).toEqual([
       expect.objectContaining({
         label: 'Unknown',
-        group: 'index.integrations',
+        group: 'providers',
         quiet: true,
         title: 'This deployment publishes no behavior data: redeploy with a recent SDK to see it.',
       }),
