@@ -198,23 +198,22 @@ describe('canonical Schema projection', () => {
     ])
   })
 
-  test('imports what the Schema reaches, with no compatibility API of the SDK', () => {
-    const extraction = extractCanonicalSchemaFromSdk(
-      { ...sdk, schema: { ...sdk.schema, compatibility: undefined } } as unknown as typeof sdk,
-      schema,
-    )
+  test('imports what the Schema reaches', () => {
+    const extraction = extractCanonicalSchemaFromSdk(sdk, schema)
     expect(extraction.status).toBe('admitted')
     expect(Object.keys(extraction.ir.importsByKey)).toEqual(['shared.example.dev:class.Named'])
   })
 
-  test('falls back to a preview when an older SDK cannot compare dependency meaning', () => {
-    const older = {
-      compareMeaning() {
-        throw new Error('The Domain rejected compatibility admission.')
+  test('falls back to a preview when a Class the Schema reaches does not resolve', () => {
+    const unresolved = {
+      ...sdk.schema,
+      resolve(root: unknown) {
+        const domain = sdk.schema.resolve(root as Parameters<typeof sdk.schema.resolve>[0])
+        return { source: domain.source, revision: domain.revision, definition: () => undefined }
       },
     }
     const extraction = extractCanonicalSchemaFromSdk(
-      { ...sdk, schema: { ...sdk.schema, compatibility: older } } as unknown as typeof sdk,
+      { ...sdk, schema: unresolved } as unknown as typeof sdk,
       schema,
     )
     expect(extraction).toMatchObject({ status: 'preview', revision: null })

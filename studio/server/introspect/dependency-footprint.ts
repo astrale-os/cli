@@ -7,8 +7,7 @@
  * `schema.compatibility.compareMeaning` did (`reached` in kernel-dsl
  * `v1/schema/compatibility/legacy/compare-meaning.ts`, with the collectors of
  * `v1/schema/resolution/origins.ts`). That call is deprecated with the whole-state compatibility of
- * kernel#2192. Studio runs the SDK of the Domain it inspects, so a Domain built with an SDK older
- * than that API keeps its own answer.
+ * kernel#2192, so Studio reads the canonical Schema the same way whatever SDK admitted it.
  */
 
 import { asJsonRecord } from '../../shared/json'
@@ -41,50 +40,14 @@ export interface FootprintDomain {
   }): unknown
 }
 
-export interface DependencyFootprintSchema {
-  readonly compatibility?: {
-    /** Present from the SDK that judges whole states (kernel#2192): the walk answers. */
-    readonly schemaIssues?: unknown
-    /** @deprecated in that SDK; the answer of an older one. */
-    compareMeaning?(request: {
-      readonly scope: { readonly kind: 'dependency'; readonly dependent: any }
-      readonly target: any
-    }): {
-      readonly entries: readonly {
-        readonly subject: { readonly key: unknown }
-        readonly observations: readonly { readonly before?: unknown }[]
-      }[]
-    }
-  }
-}
-
 /**
  * The Keys `domain` reaches in each Domain of `closure`, by origin, in the order they are reached.
  * Throws when the Schema is not one the walk can read; the caller then shows it as a preview.
  */
 export function dependencyFootprints(
-  schema: DependencyFootprintSchema,
   domain: FootprintDomain,
   closure: readonly FootprintSource[],
 ): ReadonlyMap<string, readonly unknown[]> {
-  const compatibility = schema.compatibility
-  const legacy =
-    compatibility?.schemaIssues === undefined ? compatibility?.compareMeaning : undefined
-  if (legacy !== undefined) {
-    return new Map(
-      closure.map((dependency) => {
-        const comparison = legacy.call(compatibility, {
-          scope: { kind: 'dependency', dependent: domain.source },
-          target: dependency,
-        })
-        // Target-only additions have no meaning used by the dependent.
-        const keys = comparison.entries
-          .filter(({ observations }) => observations.some(({ before }) => before !== undefined))
-          .map(({ subject }) => subject.key)
-        return [dependency.origin, keys] as const
-      }),
-    )
-  }
   const reached = [...reach(domain, closure)]
   return new Map(
     closure.map(
