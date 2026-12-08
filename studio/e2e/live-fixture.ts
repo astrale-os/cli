@@ -2,12 +2,17 @@
  * A fixture instance for Live, and View as on it. The instance is stood in for at the Studio's own
  * boundary (`/api/instances`, `/api/live/read`, and a Schema read of the instance, answered from the
  * Project's code), and answers each read by whom it is made as: its root sees every Ticket and
- * Invoice; Ada, one Ticket and no Invoice; Max, nothing. A release reaches the Studio's server.
+ * Invoice; Ada, one Ticket and no Invoice; Max, nothing; Grace, of the Support group, every Ticket
+ * and no Invoice. A release reaches the Studio's server.
  * `INV-001` holds a file, a PDF its Class says is one; its bytes are the fixture's (`FILE`).
  *
  * For Access, it answers which Nodes a reader reads (its Ticket's status withheld from Ada), how far
  * it reaches from one, and the Policy checks it satisfies: the root all of them, Ada those on its
- * Ticket, Max none.
+ * Ticket, Grace those on every Ticket, Max none.
+ *
+ * Its Identities are the kinds a real instance holds: people and groups (the Shell's), the CRM's
+ * own Roles, the Kernel's platform Roles and its Functions. As a real instance, it views only as
+ * those that sign in, the people: the root reads their issuer and subject, and no one else's.
  */
 import type { LiveAnswer, LiveCall } from '@shared/contracts/live'
 import type { InstancesState } from '@shared/contracts/project'
@@ -40,11 +45,45 @@ const instances: InstancesState = {
   ],
 }
 
-const PEOPLE = [
-  { id: 'ada', class: 'person', name: 'Ada Lovelace', detail: 'ada@example.test' },
-  { id: 'max', class: 'person', name: 'Max Planck', detail: 'max@example.test' },
+const PERSON = 'shell.astrale.ai:class.User'
+const GROUP = 'shell.astrale.ai:class.Group'
+const CRM_ROLE = `${ORIGIN}:class.Role`
+const KERNEL_ROLE = 'kernel.astrale.ai:class.Role'
+const FUNCTION = 'kernel.astrale.ai:class.Function'
+const KINDS = [
+  { key: PERSON, name: 'People' },
+  { key: GROUP, name: 'Groups' },
+  { key: CRM_ROLE, name: 'Roles · CRM' },
+  { key: KERNEL_ROLE, name: 'Roles · Kernel' },
+  { key: FUNCTION, name: 'Functions' },
 ]
-const GROUPS = [{ id: 'support', class: 'group', name: 'Support', members: true }]
+const IDENTITIES: {
+  id: string
+  class: string
+  name: string
+  detail?: string
+  members?: true
+  /** the groups it is a member of */
+  of?: string[]
+  /** it signs in: its issuer and subject are set */
+  signsIn?: true
+}[] = [
+  { id: 'ada', class: PERSON, name: 'Ada Lovelace', detail: 'ada@example.test', signsIn: true },
+  {
+    id: 'grace',
+    class: PERSON,
+    name: 'Grace Hopper',
+    detail: 'grace@example.test',
+    of: ['support'],
+    signsIn: true,
+  },
+  { id: 'max', class: PERSON, name: 'Max Planck', detail: 'max@example.test', signsIn: true },
+  { id: 'support', class: GROUP, name: 'Support', members: true },
+  { id: 'agent', class: CRM_ROLE, name: 'Support agent', detail: 'Works the tickets' },
+  { id: 'reader', class: KERNEL_ROLE, name: 'reader', detail: 'May read the graph' },
+  { id: 'writer', class: KERNEL_ROLE, name: 'writer', detail: 'May write the graph' },
+  { id: 'send-invoice', class: FUNCTION, name: 'sendInvoice' },
+]
 
 const title = { key: 'title', label: 'Title', kind: 'text' } as const
 const CLASSES = [
@@ -69,6 +108,13 @@ const NODES: Record<string, Partial<Record<string, ReturnType<typeof node>[]>>> 
   },
   ada: { [TICKET]: [node('t2', TICKET, 'Refund request', { status: 'waiting' })] },
   max: {},
+  grace: {
+    [TICKET]: [
+      node('t1', TICKET, 'Printer jam', { status: 'open' }),
+      node('t2', TICKET, 'Refund request', { status: 'waiting' }),
+      node('t3', TICKET, 'Password reset', { status: 'closed' }),
+    ],
+  },
 }
 /** The values of a Node each reader reads, but is not shown. */
 const WITHHELD: Record<string, Record<string, readonly string[]>> = { ada: { t2: ['status'] } }
@@ -76,15 +122,25 @@ const LABELS: Record<string, string> = { title: 'Title', status: 'Status' }
 
 const ok = (value: unknown): LiveAnswer => ({ ok: true, value })
 const DENIED: LiveAnswer = { ok: false, error: 'Access denied.', denied: true }
+/** What the Studio's server answers when the instance will not be viewed as the reader. */
+export const VIEW_REFUSED =
+  'The instance refused to view as this identity: Identity was not found, or has no registered issuer and subject.'
+/** What names an Identity's sign-in. */
+const ISSUER = 'kernel.astrale.ai:class.Identity.property.iss'
+const SUBJECT = 'kernel.astrale.ai:class.Identity.property.sub'
 
 /** How the fixture instance differs from what it answers by default. */
 export interface FixtureOptions {
   /** it refuses to say which Properties hold a file */
   readonly filesRefused?: true
+  /** it refuses to be viewed as anyone, as when the root may no longer impersonate */
+  readonly viewRefused?: true
 }
 
 /** What the fixture instance answers `call`, read as `as` (its root when undefined). */
 function answer(as: string | undefined, call: LiveCall, options: FixtureOptions): LiveAnswer {
+  if (as !== undefined && options.viewRefused)
+    return { ok: false, error: VIEW_REFUSED, refused: true }
   const reader = as ?? 'root'
   const input = call.input as Record<string, unknown>
   const nodesOf = (classes: readonly string[]) => {
@@ -97,17 +153,18 @@ function answer(as: string | undefined, call: LiveCall, options: FixtureOptions)
       .find((one) => one?.id === id)
   switch (`${call.source}.${call.method}`) {
     case 'identities.kinds':
-      return ok([
-        { key: 'person', name: 'People' },
-        { key: 'group', name: 'Groups' },
-      ])
+      return ok(KINDS)
     case 'identities.identities': {
       const text = String(input.text).toLowerCase()
       const kinds = input.kinds as string[]
+      const within = input.within as string | undefined
       return ok({
-        identities: [...PEOPLE, ...GROUPS].filter(
-          (one) => kinds.includes(one.class) && one.name.toLowerCase().includes(text),
-        ),
+        identities: IDENTITIES.filter(
+          (one) =>
+            kinds.includes(one.class) &&
+            one.name.toLowerCase().includes(text) &&
+            (within === undefined || one.of?.includes(within)),
+        ).map(({ of: _of, signsIn: _signsIn, ...one }) => one),
       })
     }
     case 'graph.count': {
@@ -157,6 +214,15 @@ function answer(as: string | undefined, call: LiveCall, options: FixtureOptions)
     case 'graph.seen': {
       const nodes: Record<string, unknown> = {}
       for (const id of input.ids as string[]) {
+        // an Identity, which the root alone reads: its sign-in, when it has one
+        const identity = reader === 'root' && IDENTITIES.find((one) => one.id === id)
+        if (identity) {
+          const values = identity.signsIn
+            ? { [ISSUER]: 'https://id.example.test', [SUBJECT]: id }
+            : {}
+          nodes[id] = { class: identity.class, withheld: [], ...(input.values ? { values } : {}) }
+          continue
+        }
         const found = read(id)
         if (!found) continue
         const withheld = WITHHELD[reader]?.[id] ?? []
@@ -182,7 +248,10 @@ function answer(as: string | undefined, call: LiveCall, options: FixtureOptions)
     case 'graph.can':
       return ok(
         (input.checks as { object?: unknown }[]).map(
-          (check) => reader === 'root' || (reader === 'ada' && check.object === 't2'),
+          (check) =>
+            reader === 'root' ||
+            (reader === 'ada' && check.object === 't2') ||
+            (reader === 'grace' && String(check.object).startsWith('t')),
         ),
       )
     case 'graph.files':

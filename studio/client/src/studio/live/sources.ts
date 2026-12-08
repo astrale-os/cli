@@ -5,7 +5,8 @@
  * identity finder asks one per kind of Identity at once.
  *
  * One object per reader: the Finder reads another object as another graph. A read the instance
- * refuses the reader fails with `NoAccess`: what that reader may not see, not a failure.
+ * refuses the reader fails with `NoAccess`: what that reader may not see, not a failure. One it
+ * cannot make as the reader at all fails with `ViewRefused`: what the reader sees is not known.
  */
 
 import type { FinderSource } from '@astrale-os/ui/finder'
@@ -47,6 +48,16 @@ class NoAccess extends Error {
 
 export const isNoAccess = (error: unknown): boolean => error instanceof NoAccess
 
+/**
+ * The instance refused to view it as the reader at all, as it refuses an identity that does not
+ * sign in: what the reader may read is not known.
+ */
+class ViewRefused extends Error {
+  override readonly name = 'ViewRefused'
+}
+
+export const isViewRefused = (error: unknown): boolean => error instanceof ViewRefused
+
 function createReader({ instance, as }: LiveReader) {
   let queue: Pending[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -83,6 +94,7 @@ function createReader({ instance, as }: LiveReader) {
         const answer = answers[index]
         if (answer?.ok) one.resolve(answer.value)
         else if (answer?.denied) one.reject(new NoAccess(answer.error))
+        else if (answer?.refused) one.reject(new ViewRefused(answer.error))
         else one.reject(new Error(answer?.error ?? 'The instance did not answer.'))
       })
     } catch (error) {

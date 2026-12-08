@@ -2,10 +2,12 @@
  * Live's Access tab: what an identity of the instance may read, traverse and call on the open
  * Domain's real Nodes, as the instance answers that identity (`./access-model.ts`).
  *
- * The identity is View as's: every read here is that identity's own, through the Kernel's
- * impersonation, set beside the same read as the instance's root. Its Classes with how many of
- * their Nodes it reads; a Class's Nodes, a page at a time, each marked; a Node's values, the
- * relationships it reaches along, and the Methods it may call on it.
+ * The identity is View as's: until it names someone, the instance's root, the user's own; once it
+ * does, every read here is that identity's own, through the Kernel's impersonation, set beside the
+ * same read as the root. Its Classes with how many of their Nodes it reads; a Class's Nodes, a page
+ * at a time, each marked; a Node's values, the relationships it reaches along, and the Methods it
+ * may call on it. An identity the instance refuses to be viewed as is said so, once: what it may
+ * read is not known.
  */
 
 import type { LiveReader, LiveSeen } from '@shared/contracts/live'
@@ -18,13 +20,12 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
   ArrowRight,
+  ChevronsUpDown,
   Contrast,
   EyeOff,
-  KeyRound,
   ScrollText,
   ShieldCheck,
   TriangleAlert,
-  UserRoundSearch,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 
@@ -51,7 +52,7 @@ import {
   readVerdict,
   shareVerdict,
 } from './access-model'
-import { isNoAccess, type LiveCount, liveSourcesOf } from './sources'
+import { isNoAccess, isViewRefused, type LiveCount, liveSourcesOf } from './sources'
 import { stepsAround } from './steps'
 import { ViewAs } from './view-as'
 
@@ -96,32 +97,14 @@ export function LiveAccess({ domainId, origin }: { domainId: string; origin: str
     state.viewer?.instance === instance ? state.viewer : undefined,
   )
   if (!instance) return <Centered>Choose an instance for Live.</Centered>
-  if (!viewer)
-    return (
-      <Centered>
-        <div
-          className="flex flex-col items-center gap-3 text-center"
-          data-testid="access-as-nobody"
-        >
-          <span
-            className="grid h-10 w-10 place-items-center rounded-lg text-[var(--tab-access)]"
-            style={{ background: 'color-mix(in oklch, var(--tab-access) 14%, transparent)' }}
-          >
-            <KeyRound className="h-5 w-5" aria-hidden />
-          </span>
-          <div className="text-body font-medium text-foreground">View as an identity</div>
-          <IdentityButton instance={instance} />
-        </div>
-      </Centered>
-    )
-  // another Domain or instance is read afresh, from its first Class
+  // another Domain or instance is read afresh, from its first Class; with no one chosen, as the root
   return (
     <AccessAs
       key={`${instance}\u0000${domainId}`}
       domainId={domainId}
       origin={origin}
       instance={instance}
-      viewer={viewer}
+      {...(viewer ? { viewer } : {})}
     />
   )
 }
@@ -134,8 +117,16 @@ function Centered({ children }: { children: ReactNode }) {
   )
 }
 
-/** Whom Access reads as, and the way to another: View as's own picker. */
-function IdentityButton({ instance, viewer }: { instance: string; viewer?: Viewer }) {
+/** Whom Access reads as, the root when no one is chosen, and the way to another: View as's picker. */
+function IdentityButton({
+  instance,
+  origin,
+  viewer,
+}: {
+  instance: string
+  origin: string
+  viewer: Viewer | undefined
+}) {
   const [open, setOpen] = useState(false)
   const { info } = useLiveInstance()
   return (
@@ -158,14 +149,17 @@ function IdentityButton({ instance, viewer }: { instance: string; viewer?: Viewe
               )}
             />
           ) : (
-            <UserRoundSearch className="h-4 w-4 text-identity" aria-hidden />
+            <ShieldCheck className="h-4 w-4 text-success" aria-hidden />
           )}
-          <span className="max-w-56 truncate">{viewer ? viewer.name : 'Choose an identity'}</span>
+          <span className="max-w-56 truncate">{viewer ? viewer.name : 'You'}</span>
+          {!viewer && <span className="text-label font-normal text-muted-foreground">Root</span>}
+          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
         </button>
       </PopoverTrigger>
       <PopoverContent side="bottom" align="start" className="w-80 p-1.5">
         <ViewAs
           instance={instance}
+          origin={origin}
           {...(info?.root?.status === 'proven' ? { root: info.root.identity } : {})}
           onDone={() => setOpen(false)}
         />
@@ -280,82 +274,140 @@ function AccessAs({
   domainId: string
   origin: string
   instance: string
-  viewer: Viewer
+  /** whom View as chose; none, the root */
+  viewer?: Viewer
 }) {
   const root = useMemo(() => rootReader(instance), [instance])
-  const reader = useMemo<LiveReader>(() => ({ instance, as: viewer.id }), [instance, viewer.id])
+  const as = viewer?.id
+  const reader = useMemo<LiveReader>(
+    () => (as === undefined ? root : { instance, as }),
+    [instance, as, root],
+  )
   const classes = useQuery({
     queryKey: ['live', 'access', 'classes', instance, origin],
     staleTime: 60_000,
     queryFn: ({ signal }) => liveSourcesOf(root).finder.classes({ domain: origin, signal }),
   })
+  const refused = useRefusal(reader)
   const [chosen, setChosen] = useState<string>()
   const [node, setNode] = useState<string>()
   const cls = chosen ?? classes.data?.[0]?.key
   // another identity, Class or Domain reads another Node
-  useEffect(() => setNode(undefined), [viewer.id, cls, origin])
+  useEffect(() => setNode(undefined), [as, cls, origin])
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="live-access" data-viewer={viewer.id}>
+    <div
+      className="flex h-full min-h-0 flex-col"
+      data-testid="live-access"
+      data-viewer={as ?? 'root'}
+    >
       <div className="flex h-11 shrink-0 items-center gap-3 border-b px-3">
         <span className="text-label text-muted-foreground">As</span>
-        <IdentityButton instance={instance} viewer={viewer} />
+        <IdentityButton instance={instance} origin={origin} viewer={viewer} />
         <span className="ml-auto" />
         <Legend className="max-lg:hidden" />
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)_minmax(16rem,24rem)] max-md:grid-cols-1 max-md:overflow-y-auto">
-        <section aria-label="Classes" className="flex min-h-0 flex-col border-r max-md:border-b">
-          <Heading aside={<span>reads</span>}>Classes</Heading>
-          <div className="min-h-0 flex-1 overflow-y-auto pb-24">
-            {classes.isPending ? (
-              <Rows />
-            ) : classes.isError ? (
-              <Failed error={classes.error} />
-            ) : classes.data.length === 0 ? (
-              <p className="px-3 py-2 text-label text-muted-foreground">No Classes of Nodes</p>
-            ) : (
-              classes.data.map((each) => (
-                <ClassRow
-                  key={each.key}
-                  classKey={each.key}
-                  name={each.name}
-                  domainId={domainId}
-                  root={root}
-                  reader={reader}
-                  current={each.key === cls}
-                  onPick={() => setChosen(each.key)}
-                />
-              ))
+      {refused !== undefined && viewer ? (
+        <Refused name={viewer.name} why={refused} />
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(10rem,15rem)_minmax(0,1fr)_minmax(16rem,24rem)] max-md:grid-cols-1 max-md:overflow-y-auto">
+          <section aria-label="Classes" className="flex min-h-0 flex-col border-r max-md:border-b">
+            <Heading aside={<span>reads</span>}>Classes</Heading>
+            <div className="min-h-0 flex-1 overflow-y-auto pb-24">
+              {classes.isPending ? (
+                <Rows />
+              ) : classes.isError ? (
+                <Failed error={classes.error} />
+              ) : classes.data.length === 0 ? (
+                <p className="px-3 py-2 text-label text-muted-foreground">No Classes of Nodes</p>
+              ) : (
+                classes.data.map((each) => (
+                  <ClassRow
+                    key={each.key}
+                    classKey={each.key}
+                    name={each.name}
+                    domainId={domainId}
+                    root={root}
+                    reader={reader}
+                    current={each.key === cls}
+                    onPick={() => setChosen(each.key)}
+                  />
+                ))
+              )}
+            </div>
+          </section>
+          <section aria-label="Nodes" className="flex min-h-0 flex-col border-r max-md:border-b">
+            {cls && (
+              <Nodes
+                key={`${cls}\n${as ?? ''}`}
+                classKey={cls}
+                name={classes.data?.find((each) => each.key === cls)?.name ?? cls}
+                root={root}
+                reader={reader}
+                current={node}
+                onPick={setNode}
+              />
             )}
-          </div>
-        </section>
-        <section aria-label="Nodes" className="flex min-h-0 flex-col border-r max-md:border-b">
-          {cls && (
-            <Nodes
-              key={`${cls}\n${viewer.id}`}
-              classKey={cls}
-              name={classes.data?.find((each) => each.key === cls)?.name ?? cls}
-              root={root}
-              reader={reader}
-              current={node}
-              onPick={setNode}
-            />
-          )}
-        </section>
-        <section aria-label="Node" className="flex min-h-0 flex-col">
-          {cls && node ? (
-            <NodePanel
-              key={`${node}\n${viewer.id}`}
-              domainId={domainId}
-              classKey={cls}
-              id={node}
-              root={root}
-              reader={reader}
-            />
-          ) : (
-            <Centered>Pick a Node</Centered>
-          )}
-        </section>
-      </div>
+          </section>
+          <section aria-label="Node" className="flex min-h-0 flex-col">
+            {cls && node ? (
+              <NodePanel
+                key={`${node}\n${as ?? ''}`}
+                domainId={domainId}
+                classKey={cls}
+                id={node}
+                root={root}
+                reader={reader}
+              />
+            ) : (
+              <Centered>Pick a Node</Centered>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Why the instance refuses to be viewed as `reader`, once one read as it says so: none for the root,
+ * nor while it is not known.
+ */
+function useRefusal(reader: LiveReader): string | undefined {
+  const { instance, as } = reader
+  const probe = useQuery({
+    queryKey: ['live', 'access', 'viewed', instance, as ?? ''],
+    enabled: as !== undefined,
+    staleTime: 60_000,
+    retry: (failures, error) => !isViewRefused(error) && failures < 2,
+    // the least read as it: whether it reads itself
+    queryFn: async ({ signal }) => {
+      await liveSourcesOf(reader).graph.seen({ ids: [as!], signal })
+      return true
+    },
+  })
+  return probe.isError && isViewRefused(probe.error) ? errorMessage(probe.error) : undefined
+}
+
+/** What is not known of an identity the instance refuses to be viewed as, and why on hover. */
+function Refused({ name, why }: { name: string; why: string }) {
+  return (
+    <div className="grid min-h-0 flex-1 place-items-center p-6">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <p
+            tabIndex={0}
+            data-testid="access-refused"
+            aria-description={why}
+            className="inline-flex cursor-help items-center gap-2 rounded-md text-title font-semibold text-warning focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            <EyeOff className="h-5 w-5 shrink-0" aria-hidden />
+            Can’t view as {name}
+          </p>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-80">
+          {why}
+        </TooltipContent>
+      </Tooltip>
     </div>
   )
 }
@@ -365,7 +417,7 @@ function useCount(reader: LiveReader, classKey: string) {
   return useQuery({
     queryKey: ['live', 'access', 'count', reader.instance, reader.as ?? '', classKey],
     staleTime: 60_000,
-    retry: (failures, error) => !isNoAccess(error) && failures < 2,
+    retry: (failures, error) => !isNoAccess(error) && !isViewRefused(error) && failures < 2,
     queryFn: async ({ signal }): Promise<LiveCount> => {
       try {
         return await liveSourcesOf(reader).graph.count({ nodes: [classKey], upTo: UP_TO, signal })
@@ -416,7 +468,9 @@ function ClassRow({
       />
       <span className="min-w-0 flex-1 truncate">{name}</span>
       {all.isError || seen.isError ? (
-        <TriangleAlert className="h-3.5 w-3.5 text-warning" aria-label="Not counted" />
+        <span title={errorMessage(all.error ?? seen.error)} className="inline-flex">
+          <TriangleAlert className="h-3.5 w-3.5 text-warning" aria-label="Not counted" />
+        </span>
       ) : !all.data || !seen.data ? (
         <Skeleton className="h-3.5 w-10" />
       ) : (
