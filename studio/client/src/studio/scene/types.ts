@@ -13,7 +13,11 @@
  * its columns (`bands`), and groups drawn as one box of rows (`SceneGroup.members`).
  */
 
-import type { DomainAnatomy, StudioSchemaBundle } from '@shared/contracts/schema'
+import type {
+  DomainAnatomy,
+  IntegrationProviderLink,
+  StudioSchemaBundle,
+} from '@shared/contracts/schema'
 
 export interface Scene {
   /** Equal keys guarantee equal content: the canvas lays a Scene out again only when it changes. */
@@ -255,7 +259,10 @@ export const blankIcon = (icon: SceneIcon | undefined): boolean =>
   icon.glyph === undefined &&
   icon.svg === undefined &&
   icon.domain === undefined &&
-  icon.provider === undefined
+  icon.providers === undefined
+
+/** What a Provider's mark is drawn from: its name, its icon, whether it is the one deployed. */
+export type MarkedProvider = Pick<IntegrationProviderLink, 'name' | 'icon' | 'active'>
 
 /** A mark at the right end of a card's header or an Index row: a glyph, said in words on hover. */
 export interface SceneEmblem {
@@ -283,11 +290,11 @@ export interface SceneIcon {
    */
   domain?: { origin: string; svg?: string }
   /**
-   * The node is an Integration, marked by the Provider that backs it: drawn as a Provider is
-   * wherever it is named (`ProviderMark`), by the `icon` it declares, else a tile of its initials;
-   * a quiet filler where no `name` is known. Wins over `svg` and `glyph`.
+   * The node is an Integration, marked by the Providers it may run on, as they are wherever it is
+   * named (`ProviderMarks`): one by the `icon` it declares, else a tile of its initials; several
+   * stacked, the active one ahead; a quiet filler where none is known. Wins over `svg` and `glyph`.
    */
-  provider?: { name?: string; icon?: string }
+  providers?: readonly MarkedProvider[]
 }
 
 export interface SceneNode {

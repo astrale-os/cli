@@ -43,7 +43,7 @@ import type { Tier } from './viewport'
 
 import { DomainIcon } from '../domain-icon'
 import { domainNodeId } from '../project/map'
-import { ProviderMark } from '../provider-mark'
+import { ProviderMarks } from '../provider-mark'
 import { ConstraintMark, RuleMark, RuleMarks } from '../rules/rule-mark'
 import { phraseParts } from '../scene/role-word'
 import { blankIcon } from '../scene/types'
@@ -237,10 +237,9 @@ export const BoxView = memo(function BoxView({
             {...(icon.domain.svg ? { svg: icon.domain.svg } : {})}
             className="size-(--card-icon)"
           />
-        ) : icon?.provider ? (
-          <ProviderMark
-            {...(icon.provider.name === undefined ? {} : { name: icon.provider.name })}
-            {...(icon.provider.icon === undefined ? {} : { icon: icon.provider.icon })}
+        ) : icon?.providers ? (
+          <ProviderMarks
+            providers={icon.providers}
             size={model.subtitle ? CARD.subtitleIcon : CARD.icon}
           />
         ) : icon?.svg ? (

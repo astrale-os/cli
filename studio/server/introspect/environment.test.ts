@@ -8,10 +8,10 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import type { ExtensionSet } from '../../../src/lib/behavior'
-import type { EnvironmentNameLink } from '../../shared/contracts/schema'
+import type { EnvironmentNameLink, IntegrationLink } from '../../shared/contracts/schema'
 
 import { environmentSettings, secretNames } from '../domain/environment-settings'
-import { declaredEnvironment, servedEnvironment } from './environment'
+import { activeProviders, declaredEnvironment, servedEnvironment } from './environment'
 import { newProject } from './syntax'
 
 const roots: string[] = []
@@ -113,43 +113,51 @@ test('the environment a deployment serves is read by the SDK, interface-only as 
       subject: { origin: 'tasks.example', revision: 'r' },
       extensions,
     }) as unknown as ExtensionSet
-  expect(servedEnvironment(set([]))).toEqual({ status: 'undeclared' })
-  expect(
-    servedEnvironment(
-      set([
-        {
-          key: 'sdk.astrale.ai/environment',
-          version: '1.0.0',
-          jsonSchema: 'https://sdk.astrale.ai/schemas/environment/1.json',
-          payload: {
-            names: {
-              TOKEN: {
-                kind: 'secret',
-                required: true,
-                user: {
-                  kind: 'provider',
-                  integration: { key: 'ledger', id: 'demo.ledger' },
-                  provider: { id: 'acme', name: 'Acme' },
-                },
-              },
-              REGION: {
-                kind: 'variable',
-                required: false,
-                default: 'eu',
-                user: { kind: 'domain' },
-              },
+  const served = set([
+    {
+      key: 'sdk.astrale.ai/environment',
+      version: '1.0.0',
+      jsonSchema: 'https://sdk.astrale.ai/schemas/environment/1.json',
+      payload: {
+        names: {
+          TOKEN: {
+            kind: 'secret',
+            required: true,
+            user: {
+              kind: 'provider',
+              integration: { key: 'ledger', id: 'demo.ledger' },
+              provider: { id: 'acme', name: 'Acme' },
             },
           },
+          // a Runtime that declares no Providers names none
+          MAIL_KEY: {
+            kind: 'secret',
+            required: true,
+            user: { kind: 'provider', integration: { key: 'mail', id: 'demo.mail' } },
+          },
+          REGION: {
+            kind: 'variable',
+            required: false,
+            default: 'eu',
+            user: { kind: 'domain' },
+          },
         },
-      ]),
-    ),
-  ).toEqual({
+      },
+    },
+  ])
+  expect(servedEnvironment(set([]))).toEqual({ status: 'undeclared' })
+  expect(servedEnvironment(served)).toEqual({
     status: 'declared',
     names: [
+      { name: 'MAIL_KEY', kind: 'secret', required: true, integration: 'mail' },
       { name: 'REGION', kind: 'variable', required: false, default: 'eu' },
       { name: 'TOKEN', kind: 'secret', required: true, integration: 'ledger' },
     ],
   })
+  // the Provider the deployed runtime binds, where a name it uses says which
+  expect(activeProviders(served)).toEqual({ ledger: 'acme' })
+  expect(activeProviders(set([]))).toEqual({})
+  expect(activeProviders(undefined)).toEqual({})
   expect(
     servedEnvironment(
       set([{ key: 'sdk.astrale.ai/environment', version: '2.0.0', jsonSchema: 'x', payload: {} }]),
@@ -183,7 +191,13 @@ test('each Environment stands for each name as the SDK check reads it', () => {
     { name: 'SUPPORT_EMAIL', kind: 'variable', required: true },
   ]
   const root = domainDir({ '.env.production': 'LEDGER_TOKEN=x\nAUDIT_KEY=\n' })
-  const integrations = [{ key: 'ledger', id: 'demo.ledger', provider: { id: 'a', name: 'Acme' } }]
+  const integrations: IntegrationLink[] = [
+    {
+      key: 'ledger',
+      id: 'demo.ledger',
+      providers: [{ id: 'a', name: 'Acme', file: 'src/acme.ts', line: 1 }],
+    },
+  ]
   const production = environmentSettings({
     root,
     environment: 'production',

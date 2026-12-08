@@ -30,7 +30,7 @@ import { useCanvas } from '../canvas/store'
 import { TONE_TEXT } from '../canvas/tones'
 import { DATA_ACCENT, DATA_GLYPH } from '../data/accent'
 import { DomainIcon } from '../domain-icon'
-import { ProviderMark } from '../provider-mark'
+import { ProviderMarks } from '../provider-mark'
 import { columnsFrom, opColumns, OpMarks } from '../rules/rule-mark'
 import { blankIcon } from '../scene/types'
 import { SchemaIcon } from '../schema-icon'
@@ -603,10 +603,9 @@ function ItemRowView({
             row.absent && 'outline-1 outline-offset-2 outline-dashed outline-muted-foreground/70',
           )}
         />
-      ) : icon?.provider ? (
-        <ProviderMark
-          {...(icon.provider.name === undefined ? {} : { name: icon.provider.name })}
-          {...(icon.provider.icon === undefined ? {} : { icon: icon.provider.icon })}
+      ) : icon?.providers ? (
+        <ProviderMarks
+          providers={icon.providers}
           size={16}
           className={cn('-mx-px', wrapped && 'mt-px')}
         />

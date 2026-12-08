@@ -18,6 +18,7 @@ import type { CallableLink } from './behavior'
 
 import { GLYPHS } from '../canvas/glyphs'
 import { originShort } from '../lenses/structure'
+import { ProviderMarks } from '../provider-mark'
 import { rulesOf } from '../rules/model'
 import { constantsOfClass } from '../schema/constants'
 import { integrationWords } from '../schema/integrations'
@@ -36,7 +37,6 @@ import {
 import { definitionName } from './calls'
 import { ConstantPage } from './constant-view'
 import { DomainCode } from './domain-code'
-import { IntegrationMark } from './integration-call'
 import { ClassGlyph } from './marks'
 import { LensSwitches, Page, Section, Title } from './parts'
 import { RulesView } from './rules-view'
@@ -287,7 +287,8 @@ function headingOf(
       }
     case 'integration': {
       // who backs it, by its mark and name, then the contract it is, quieter: `GitHub`,
-      // `Git repository`; its contract, then `provider unknown`, where none is declared
+      // `Git repository`; its contract, then `2 providers` where the runtime picks among several,
+      // or `provider unknown` where none is declared
       const words = integrationWords(target.integration.key, target.integration)
       return {
         kicker: (
@@ -300,7 +301,7 @@ function headingOf(
         ),
         name: words.title,
         icon: <Plug />,
-        mark: <IntegrationMark provider={words.provider} size={36} />,
+        mark: <ProviderMarks providers={words.provider.providers} size={36} />,
         ...(target.integration.doc === undefined ? {} : { description: target.integration.doc }),
         brief: true,
         ...(target.integration.file === undefined ? {} : { file: target.integration.file }),

@@ -115,7 +115,18 @@ function known<Code extends string>(
  */
 export function behaviorOverlay(
   behaviorData: Behavior,
-  { origin, ir, quotes }: { origin: string; ir: SchemaIR | null; quotes?: Quotes },
+  {
+    origin,
+    ir,
+    quotes,
+    active,
+  }: {
+    origin: string
+    ir: SchemaIR | null
+    quotes?: Quotes
+    /** the Provider id a deployed runtime binds, by Integration key; never in Build */
+    active?: Readonly<Record<string, string>>
+  },
 ): BehaviorOverlay {
   const classOf = (key: string) => {
     const match = /^(.+?):class\.(.+)$/.exec(key)
@@ -127,6 +138,14 @@ export function behaviorOverlay(
   const placing =
     !(behaviorData.omitted ?? []).includes('sites') &&
     Object.values(behaviorData.callables).some((callable) => callable.sites !== undefined)
+  const reading: IntegrationReading = {
+    quotes,
+    // gaps the data leaves out may hold one: what it lists none for is then not known either
+    unbounded:
+      (behaviorData.omitted ?? []).includes('gaps') ||
+      (behaviorData.gaps ?? []).some((gap) => gap.reason === 'provider-unresolved'),
+    active,
+  }
   return {
     handlerLinks: Object.entries(behaviorData.callables)
       .flatMap(([key, callable]) => {
@@ -147,7 +166,7 @@ export function behaviorOverlay(
       ),
     ].sort((left, right) => left.id.localeCompare(right.id)),
     integrations: Object.entries(behaviorData.integrations)
-      .map(([key, integration]) => integrationLink(key, integration, quotes))
+      .map(([key, integration]) => integrationLink(key, integration, reading))
       .sort((left, right) => left.key.localeCompare(right.key)),
   }
 }
@@ -428,10 +447,13 @@ function inputUse(use: InputUse, classOf: (key: string) => string): DefinitionIn
 function integrationLink(
   key: string,
   integration: IntegrationBehavior,
-  quotes: Quotes | undefined,
+  { quotes, unbounded, active }: IntegrationReading,
 ): IntegrationLink {
   const at = integration.declaration
   const declared = (at && quotes?.declaration(at)) || {}
+  const providers = integration.providers?.map((provider) =>
+    providerLink(provider, quotes, active?.[key] === provider.id),
+  )
   return {
     key,
     ...(integration.id !== undefined ? { id: integration.id } : {}),
@@ -447,29 +469,42 @@ function integrationLink(
           })),
         }
       : {}),
-    ...(integration.provider ? { provider: providerLink(integration.provider, quotes) } : {}),
+    ...(providers ? { providers } : unbounded ? { providersUnbounded: true } : {}),
   }
 }
 
+/** What reads every Integration alike: the quotes, and what the data says of all their Providers. */
+interface IntegrationReading {
+  quotes: Quotes | undefined
+  /**
+   * the reading could not bound some `providers` entry (`provider-unresolved`): a Runtime that
+   * declares a `providers` map names every Integration in it, so an Integration it lists none for
+   * is one of those
+   */
+  unbounded: boolean
+  /** the Provider id the deployed runtime binds, by Integration key (`activeProviders`) */
+  active: Readonly<Record<string, string>> | undefined
+}
+
 /**
- * The Provider the runtime binds to an Integration, as far as the reading tells it: none from a
- * payload before 1.1.0 or a runtime that declares none, and one without an id or a name where the
- * reading cannot resolve its declaration. Its icon is the one the behavior data carries (1.3.0),
- * which the SDK's reader admitted; where the sources are at hand, the one they write. There, the
- * doc above its declaration says what it is.
+ * A Provider the runtime may bind to an Integration, by the identity its `defineProvider`
+ * declares and the icon the behavior data carries, which the SDK admitted. Where the sources are
+ * at hand, the doc above its declaration says what it is.
  */
 function providerLink(
   provider: IntegrationProvider,
   quotes: Quotes | undefined,
+  active: boolean,
 ): IntegrationProviderLink {
   const at = provider.declaration
-  const doc = at && quotes?.declaration(at).doc
-  const icon = provider.icon ?? (at && quotes?.providerIcon(at))
+  const doc = quotes?.declaration(at).doc
   return {
-    ...(provider.id !== undefined ? { id: provider.id } : {}),
-    ...(provider.name !== undefined ? { name: provider.name } : {}),
-    ...(icon ? { icon } : {}),
-    ...(at ? { file: at.file, line: at.line } : {}),
+    id: provider.id,
+    name: provider.name,
+    ...(provider.icon !== undefined ? { icon: provider.icon } : {}),
+    file: at.file,
+    line: at.line,
     ...(doc ? { doc } : {}),
+    ...(active ? { active: true as const } : {}),
   }
 }

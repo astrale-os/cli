@@ -24,7 +24,7 @@ import {
   type Behavior,
   type ExtensionSet,
 } from '../../../../src/lib/behavior'
-import { servedEnvironment, unknown } from '../environment'
+import { activeProviders, servedEnvironment, unknown } from '../environment'
 import { behaviorOverlay, NO_BEHAVIOR } from './overlay'
 
 /**
@@ -153,6 +153,8 @@ export function servedBehavior(set: ExtensionSet | undefined): Behavior | null {
 export interface ServedBehaviorData {
   behaviorData: Behavior | null
   environment?: DomainEnvironment
+  /** the Provider id the deployed runtime binds, by Integration key, where its set says it */
+  active?: Readonly<Record<string, string>>
   retry: boolean
 }
 
@@ -168,7 +170,12 @@ export async function servedBehaviorData(
 ): Promise<ServedBehaviorData> {
   try {
     const set = await read()
-    return { behaviorData: servedBehavior(set), environment: servedEnvironment(set), retry: false }
+    return {
+      behaviorData: servedBehavior(set),
+      environment: servedEnvironment(set),
+      active: activeProviders(set),
+      retry: false,
+    }
   } catch (error) {
     const final = error instanceof ExtensionReadError && error.code !== 'EXTENSIONS_UNAVAILABLE'
     return {
@@ -185,14 +192,20 @@ export async function servedBehaviorData(
 
 /**
  * The overlay of a Schema a deployment serves for: its behavior data and its environment, when it
- * serves them, and no source spans, since no source is read.
+ * serves them, each Integration's active Provider where the set says which, and no source spans,
+ * since no source is read.
  */
 export function servedOverlay(
   served: ServedBehaviorData,
   at: { origin: string; ir: SchemaIR },
 ): SchemaOverlay {
   return {
-    ...(served.behaviorData ? behaviorOverlay(served.behaviorData, at) : NO_BEHAVIOR),
+    ...(served.behaviorData
+      ? behaviorOverlay(served.behaviorData, {
+          ...at,
+          ...(served.active ? { active: served.active } : {}),
+        })
+      : NO_BEHAVIOR),
     sourceSpans: {},
     ...(served.environment ? { environment: served.environment } : {}),
   }

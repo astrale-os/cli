@@ -1,4 +1,4 @@
-import type { IntegrationLink } from '@shared/contracts/schema'
+import type { IntegrationLink, IntegrationProviderLink } from '@shared/contracts/schema'
 
 import { describe, expect, test } from 'bun:test'
 
@@ -10,6 +10,7 @@ import {
   monogram,
   PROVIDER_UNKNOWN,
   providerOf,
+  providerRank,
   retrySafetyOf,
 } from './integrations'
 
@@ -30,40 +31,65 @@ describe('an Integration reads as its contract', () => {
   })
 })
 
+const GITHUB = { id: 'github', name: 'GitHub', file: 'src/github.ts', line: 4 }
+const GITLAB = { id: 'gitlab', name: 'GitLab', file: 'src/github.ts', line: 9 }
+
 describe('what backs an Integration is what its runtime declares, never guessed', () => {
-  const declared = (provider?: IntegrationLink['provider']): IntegrationLink => ({
+  const declared = (
+    providers?: IntegrationProviderLink[],
+    more: Partial<IntegrationLink> = {},
+  ): IntegrationLink => ({
     key: 'gitRepository',
-    ...(provider === undefined ? {} : { provider }),
+    ...(providers === undefined ? {} : { providers }),
+    ...more,
   })
 
-  test('a declared Provider by its name, its id where only that is read', () => {
-    expect(providerOf(declared({ id: 'github', name: 'GitHub' }))).toMatchObject({
-      known: true,
-      name: 'GitHub',
-    })
-    expect(providerOf(declared({ id: 'github' }))).toMatchObject({ known: true, name: 'github' })
+  test('one Provider by its name, its id said where it differs', () => {
+    const github = providerOf(declared([GITHUB]))
+    expect(github).toMatchObject({ known: true, name: 'GitHub', providers: [GITHUB] })
+    expect(github.title).toContain('(github)')
+    expect(providerOf(declared([{ ...GITHUB, name: 'github' }])).title).not.toContain('(')
   })
 
-  test('none declared, none read, or one bound but unread: provider unknown, and why', () => {
+  test('several by their count, each named on hover; the one deployed first where it is told', () => {
+    const picked = providerOf(declared([GITHUB, GITLAB]))
+    expect(picked).toMatchObject({ known: true, name: '2 providers' })
+    expect(picked.title).toBe('GitHub or GitLab: the runtime picks one when it deploys')
+    const deployed = providerOf(declared([GITHUB, { ...GITLAB, active: true }]))
+    expect(deployed.name).toBe('2 providers')
+    expect(deployed.title).toBe('GitLab, as deployed. The runtime may pick GitHub instead')
+  })
+
+  test('none declared, none read, or one bound but unbounded: provider unknown, and why', () => {
     // a key that names a well-known service tells nothing: only the declaration does
-    const titles = [declared(), undefined, declared({ file: 'src/runtime.ts', line: 4 })].map(
+    const titles = [declared(), undefined, declared(undefined, { providersUnbounded: true })].map(
       (integration) => {
         const provider = providerOf(integration)
-        expect(provider).toMatchObject({ known: false, name: PROVIDER_UNKNOWN })
+        expect(provider).toMatchObject({ known: false, name: PROVIDER_UNKNOWN, providers: [] })
         return provider.title
       },
     )
     expect(new Set(titles).size).toBe(3)
   })
+
+  test('one Provider stands first, then several, then none known', () => {
+    expect(
+      [declared(), declared([GITHUB, GITLAB]), declared([GITHUB])]
+        .map(providerOf)
+        .map(providerRank),
+    ).toEqual([2, 1, 0])
+  })
 })
 
 describe('an Integration leads with its Provider, its contract quieter', () => {
-  test('by its Provider where one is declared; by its contract, provider unknown, where none', () => {
-    const github = integrationWords('gitRepository', {
-      key: 'gitRepository',
-      provider: { id: 'github', name: 'GitHub' },
-    })
+  test('by its one Provider; by its contract where several or none, how many quieter', () => {
+    const github = integrationWords('gitRepository', { key: 'gitRepository', providers: [GITHUB] })
     expect([github.title, github.subtitle]).toEqual(['GitHub', 'Git repository'])
+    const several = integrationWords('gitRepository', {
+      key: 'gitRepository',
+      providers: [GITHUB, GITLAB],
+    })
+    expect([several.title, several.subtitle]).toEqual(['Git repository', '2 providers'])
     const none = integrationWords('gitRepository', { key: 'gitRepository' })
     expect([none.title, none.subtitle]).toEqual(['Git repository', PROVIDER_UNKNOWN])
   })
@@ -85,7 +111,7 @@ describe('a call reads as the Provider, the operation, the contract', () => {
     },
     {
       key: 'gitRepository',
-      provider: { id: 'github', name: 'GitHub' },
+      providers: [GITHUB],
       operations: [
         { name: 'readChanges', replay: ['safe'] },
         { name: 'openPullRequest', replay: ['keyed', 'unsafe'] },

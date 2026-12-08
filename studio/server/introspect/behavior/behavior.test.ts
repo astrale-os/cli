@@ -3,6 +3,7 @@
  * sources are at hand, the text they write at the places the behavior data names.
  */
 import { BEHAVIOR_KEY, type Behavior } from '@astrale-os/sdk/behavior'
+import { ENVIRONMENT_KEY } from '@astrale-os/sdk/environment'
 import { extensionSet, type ExtensionSubject } from '@astrale-os/sdk/extension'
 import { afterAll, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -11,6 +12,7 @@ import { dirname, join } from 'node:path'
 
 import type { SchemaIR } from '../../../shared/contracts/schema'
 
+import { activeProviders } from '../environment'
 import { behaviorOverlay } from './overlay'
 import { sourceQuotes } from './quotes'
 import { definitionModules, servedBehavior, servedOverlay, withAuthoredDefinitions } from './read'
@@ -18,8 +20,7 @@ import { gapWords } from './words'
 
 const ORIGIN = 'tasks.example'
 
-/** A one-ink mark, and a mark in its own colours: small icons, as a Provider declares one. */
-const PLAIN_MARK = '<svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>'
+/** A mark in its own colours: a small icon, as a Provider declares one. */
 const POST_MARK =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#0EA5E9"/><path d="M5 12 19 6l-4 13-3-5z" fill="#fff"/></svg>'
 
@@ -47,23 +48,9 @@ export const closeTask = defineMutation()('tasks.task.close', {
 
 /** Where the code is kept. */
 export const GitHub = defineProvider(CodeRepository, { id: 'github', name: 'GitHub' })
-`,
-  // a Provider's icon as the sources write it: inline, a constant, imported, or computed
-  'src/providers.ts': `import { defineProvider } from '@astrale-os/sdk/integration'
-import { classIcon } from '@astrale-os/sdk/schema'
-import { Cloud } from '@astrale-os/sdk/schema/icons'
 
-import { POST_MARK } from './marks'
-
-const plain = '${PLAIN_MARK}'
-
-export const Inline = defineProvider(Mail, { id: 'inline', name: 'Inline', icon: \`${PLAIN_MARK}\` })
-export const Local = defineProvider(Mail, { id: 'local', name: 'Local', icon: plain })
-export const Imported = defineProvider(Mail, { id: 'imported', name: 'Imported', icon: POST_MARK })
-export const Lucide = defineProvider(Mail, { id: 'lucide', name: 'Lucide', icon: classIcon.lucide(Cloud) })
-export const Refused = defineProvider(Mail, { id: 'refused', name: 'Refused', icon: '<svg><script>x()</script><path d="M0 0"/></svg>' })
-`,
-  'src/marks.ts': `export const POST_MARK = '  ${POST_MARK}\n' as const
+/** Where the code is kept, self-hosted. */
+export const GitLab = defineProvider(CodeRepository, { id: 'gitlab', name: 'GitLab' })
 `,
 }
 for (const [path, text] of Object.entries(files)) {
@@ -285,104 +272,129 @@ test('a code a later format adds is left out, and a field of an unknown kind rea
   ])
 })
 
-test('each Integration names the Provider its runtime binds, as far as the reading tells it', () => {
+const GITHUB = { id: 'github', name: 'GitHub', declaration: { file: 'src/github.ts', line: 4 } }
+const GITLAB = { id: 'gitlab', name: 'GitLab', declaration: { file: 'src/github.ts', line: 7 } }
+
+test('each Integration lists every Provider its runtime may bind, each with what it is', () => {
   const overlay = behaviorOverlay(
     {
       ...behaviorData,
       integrations: {
-        repository: {
-          id: 'code-repository',
-          provider: {
-            id: 'github',
-            name: 'GitHub',
-            declaration: { file: 'src/github.ts', line: 4 },
-          },
-        },
-        // bound, but to a Provider whose identity the reading cannot resolve
-        mail: { provider: {} },
-        // none declared, or behavior data from before the pairing
+        // one named, and one picked among two when it deploys
+        repository: { id: 'code-repository', providers: [GITHUB] },
+        mirror: { providers: [GITHUB, { ...GITLAB, icon: POST_MARK }] },
+        // none declared
         ledger: {},
       },
     },
     { origin: ORIGIN, ir, quotes: sourceQuotes(root) },
   )
-  expect(overlay.integrations.map(({ key, provider }) => [key, provider])).toEqual([
-    ['ledger', undefined],
-    ['mail', {}],
+  const github = {
+    id: 'github',
+    name: 'GitHub',
+    file: 'src/github.ts',
+    line: 4,
     // the doc above its declaration says what it is
-    [
-      'repository',
-      {
-        id: 'github',
-        name: 'GitHub',
-        file: 'src/github.ts',
-        line: 4,
-        doc: 'Where the code is kept.',
-      },
-    ],
+    doc: 'Where the code is kept.',
+  }
+  const gitlab = {
+    id: 'gitlab',
+    name: 'GitLab',
+    icon: POST_MARK,
+    file: 'src/github.ts',
+    line: 7,
+    doc: 'Where the code is kept, self-hosted.',
+  }
+  expect(overlay.integrations).toEqual([
+    { key: 'ledger' },
+    { key: 'mirror', providers: [github, gitlab] },
+    { key: 'repository', id: 'code-repository', providers: [github] },
   ])
 })
 
-test('in Build, a Provider’s icon is the SVG string its sources write, admitted; never a value only running gives', () => {
-  const declared = (id: string, line: number) => ({
-    id,
-    name: id,
-    declaration: { file: 'src/providers.ts', line },
-  })
-  const overlay = behaviorOverlay(
-    {
-      ...behaviorData,
-      integrations: {
-        inline: { provider: declared('inline', 9) },
-        local: { provider: declared('local', 10) },
-        imported: { provider: declared('imported', 11) },
-        lucide: { provider: declared('lucide', 12) },
-        refused: { provider: declared('refused', 13) },
-        // the reading cannot find its declaration: nothing to read an icon from
-        lost: { provider: { id: 'lost', name: 'Lost' } },
+test('an Integration whose Providers the reading cannot bound says so, never a part of them', () => {
+  const overlay = (gaps: Behavior['gaps'], omitted?: Behavior['omitted']) =>
+    behaviorOverlay(
+      {
+        ...behaviorData,
+        integrations: { repository: { providers: [GITHUB] }, mail: {} },
+        ...(gaps ? { gaps } : {}),
+        ...(omitted ? { omitted } : {}),
       },
-    },
-    { origin: ORIGIN, ir, quotes: sourceQuotes(root) },
-  )
-  const icons = Object.fromEntries(
-    overlay.integrations.map(({ key, provider }) => [key, provider?.icon]),
-  )
-  expect(icons).toEqual({
-    inline: PLAIN_MARK,
-    local: PLAIN_MARK,
-    // trimmed, as the SDK admits it
-    imported: POST_MARK,
-    lucide: undefined,
-    refused: undefined,
-    lost: undefined,
-  })
+      { origin: ORIGIN, ir },
+    ).integrations.map(({ key, providers, providersUnbounded }) => [
+      key,
+      providers?.map(({ id }) => id),
+      providersUnbounded,
+    ])
+  // a Runtime with a `providers` map names every Integration in it: the one it lists none for is
+  // the one the reading could not bound
+  expect(overlay([{ reason: 'provider-unresolved', file: 'src/runtime.ts', line: 12 }])).toEqual([
+    ['mail', undefined, true],
+    ['repository', ['github'], undefined],
+  ])
+  // without the gap, its runtime declares none
+  expect(overlay([{ reason: 'integration-unresolved', file: 'src/runtime.ts', line: 3 }])).toEqual([
+    ['mail', undefined, undefined],
+    ['repository', ['github'], undefined],
+  ])
+  // gaps left out may hold one: not known either
+  expect(overlay(undefined, ['gaps'])[0]).toEqual(['mail', undefined, true])
 })
 
 type Payload = Parameters<typeof extensionSet>[1][number]['payload']
 
-test('in Live, a Provider’s icon is the one its deployment serves, as the SDK reads it; none from older data', () => {
-  const set = (version: string, icon?: string) =>
+test('in Live, each Provider is the one its deployment serves, as the SDK reads it, the bound one active', () => {
+  const set = (version: string, integrations: Record<string, unknown>, extensions = []) =>
     extensionSet({ origin: ORIGIN, revision: `sha256:${'a'.repeat(64)}` } as ExtensionSubject, [
       {
         key: BEHAVIOR_KEY,
         version,
-        payload: {
-          ...behaviorData,
-          integrations: {
-            mail: { provider: { id: 'post', name: 'Post', ...(icon ? { icon } : {}) } },
-          },
-        } as unknown as Payload,
+        payload: { ...behaviorData, integrations } as unknown as Payload,
       },
+      ...extensions,
     ])
   const read = (served: ReturnType<typeof set>) =>
     servedOverlay(
-      { behaviorData: servedBehavior(served), retry: false },
+      { behaviorData: servedBehavior(served), active: activeProviders(served), retry: false },
       { origin: ORIGIN, ir },
-    ).integrations.map(({ provider }) => provider)
-  expect(read(set('1.3.0', POST_MARK))).toEqual([{ id: 'post', name: 'Post', icon: POST_MARK }])
-  expect(read(set('1.3.0'))).toEqual([{ id: 'post', name: 'Post' }])
-  // a reader of 1.3.0 still reads 1.2.0: its Providers have no icon
-  expect(read(set('1.2.0'))).toEqual([{ id: 'post', name: 'Post' }])
+    ).integrations.map(({ providers }) => providers)
+  const post = { id: 'post', name: 'Post', declaration: at(2) }
+  const crow = { id: 'crow', name: 'Crow', declaration: at(6) }
+  const link = ({ declaration, ...provider }: typeof post & { icon?: string }) => ({
+    ...provider,
+    ...declaration,
+  })
+  // data before 1.4.0 names one Provider, read as the one it may bind; with its icon from 1.3.0
+  expect(read(set('1.3.0', { mail: { provider: { ...post, icon: POST_MARK } } }))).toEqual([
+    [link({ ...post, icon: POST_MARK })],
+  ])
+  expect(read(set('1.2.0', { mail: { provider: post } }))).toEqual([[link(post)]])
+  // one it names in part is none
+  expect(read(set('1.3.0', { mail: { provider: { id: 'post' } } }))).toEqual([undefined])
+  // several, the one the deployed runtime binds active: its environment data names it
+  const environment = {
+    key: ENVIRONMENT_KEY,
+    version: '1.0.0',
+    payload: {
+      names: {
+        CROW_TOKEN: {
+          kind: 'secret',
+          required: true,
+          user: {
+            kind: 'provider',
+            integration: { key: 'mail', id: 'demo.mail' },
+            provider: { id: 'crow', name: 'Crow' },
+          },
+        },
+      },
+    } as unknown as Payload,
+  }
+  const several = { mail: { providers: [crow, post] } }
+  expect(read(set('1.4.0', several))).toEqual([[link(crow), link(post)]])
+  expect(read(set('1.4.0', several, [environment] as never))).toEqual([
+    [{ ...link(crow), active: true }, link(post)],
+  ])
 })
 
 test('the calls a handler makes, where its code makes them, and the errors it declares', () => {

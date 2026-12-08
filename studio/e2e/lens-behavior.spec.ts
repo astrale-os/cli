@@ -25,9 +25,10 @@ import {
  *
  * The fixture declares the source this lens reads: `actions/invoice.ts` (two handlers, one
  * acting with the caller's rights, the other with the Domain's, and an error one declares),
- * `mutations/invoice.ts` (their effects), `integrations/ledger.ts` and `integrations/mail.ts` (one
- * operation each) and the Providers its runtime binds to them, both fictional:
- * `providers/acme-ledger.ts`, which declares no icon, and `providers/pigeon-post.ts`, which does.
+ * `mutations/invoice.ts` (their effects), `integrations/ledger.ts`, `integrations/mail.ts` and
+ * `integrations/archive.ts` (one operation each) and the Providers its runtime binds to them, all
+ * fictional: `providers/acme-ledger.ts`, which declares no icon, `providers/pigeon-post.ts`, which
+ * does, and the two of `providers/archives.ts` its build picks the archive's among.
  *
  * With `STUDIO_E2E_SHOTS` set to a folder, the Integration states are saved there, in the light
  * and the dark.
@@ -57,6 +58,21 @@ const ribbonTitles = (page: Page) =>
   sceneCanvas(page)
     .locator('g.scene-ribbon:not([data-hidden]) > title')
     .evaluateAll((titles) => titles.map((title) => title.textContent ?? ''))
+
+/** The fixture's bundle as `change` leaves it, wherever Studio asks for it. */
+async function standIn(page: Page, change: (bundle: StudioSchemaBundle) => void): Promise<void> {
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      change(bundle)
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+}
 
 test('switching lens keeps the selection; Behavior draws its bands, tallies and ribbons', async ({
   page,
@@ -244,8 +260,9 @@ test('a Provider’s icon stands for it wherever its mark does; one that declare
   // a call to it, at a line's height
   await read.locator('[data-inspector-link="function.reconcileInvoice"]').click()
   await expect(read.getByRole('heading', { name: 'reconcileInvoice', exact: true })).toBeVisible()
-  const call = read.locator('[data-inspector-calls] [data-integration-call]')
-  await expect(call).toHaveAttribute('data-integration-call', 'Pigeon Post · send · Mail')
+  const call = read.locator(
+    '[data-inspector-calls] [data-integration-call="Pigeon Post · send · Mail"]',
+  )
   await expect
     .poll(() => drawnBy(call.locator('[data-provider-mark]')))
     .toMatchObject({ mark: 'icon', icon: 'own', painted: true, width: 16 })
@@ -264,21 +281,14 @@ test('an icon in one ink is drawn in the text’s, in the light and the dark; an
     '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>'
   const RUNS =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" onload="top.ranIcon = true"><script>top.ranIcon = true</script><rect width="24" height="24" rx="6" fill="#e11d48"/></svg>'
-  await page.route(
-    (url) =>
-      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
-      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      const icons: Record<string, string> = { ledger: INK, mail: RUNS }
-      for (const integration of bundle.overlay.integrations) {
-        const icon = icons[integration.key]
-        if (icon !== undefined && integration.provider) integration.provider.icon = icon
-      }
-      await route.fulfill({ response, json: bundle })
-    },
-  )
+  await standIn(page, (bundle) => {
+    const icons: Record<string, string> = { ledger: INK, mail: RUNS }
+    for (const integration of bundle.overlay.integrations) {
+      const icon = icons[integration.key]
+      const [only] = integration.providers ?? []
+      if (icon !== undefined && only) only.icon = icon
+    }
+  })
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
@@ -318,39 +328,31 @@ test('an Integration with several operations sums them up, its description one l
 }) => {
   const doc =
     'The accounting ledger every Payment is recorded in. Each entry is final: a correction is a new entry, never an edit. Reads are free; writes are billed per entry.'
-  await page.route(
-    (url) =>
-      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
-      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      const ledger = bundle.overlay.integrations.find((each) => each.key === 'ledger')!
-      ledger.doc = doc
-      ledger.operations = [
-        ...(ledger.operations ?? []),
-        { name: 'reverse', replay: ['keyed'] },
-        { name: 'balance', replay: ['safe'] },
-      ]
-      const reaches: Record<string, string[]> = {
-        settle: ['ledger.reverse'],
-        reconcileInvoice: ['ledger.record', 'ledger.reverse', 'ledger.balance'],
-        syncPayments: ['ledger.record', 'ledger.balance'],
-        exportLedger: ['ledger.balance'],
-        checkDisputes: ['ledger.balance'],
-      }
-      const links = bundle.overlay.handlerLinks
-      const handled = links.find((link) => link.method === 'reconcileInvoice')!
-      // the functions the fixture leaves without a handler are given one that reaches the ledger
-      for (const method of ['syncPayments', 'exportLedger', 'checkDisputes'])
-        links.push({ ...handled, method, definitions: [], integrations: [], calls: [], sites: [] })
-      for (const link of links) {
-        const more = reaches[link.method]
-        if (more !== undefined) link.integrations = [...(link.integrations ?? []), ...more]
-      }
-      await route.fulfill({ response, json: bundle })
-    },
-  )
+  await standIn(page, (bundle) => {
+    const ledger = bundle.overlay.integrations.find((each) => each.key === 'ledger')!
+    ledger.doc = doc
+    ledger.operations = [
+      ...(ledger.operations ?? []),
+      { name: 'reverse', replay: ['keyed'] },
+      { name: 'balance', replay: ['safe'] },
+    ]
+    const reaches: Record<string, string[]> = {
+      settle: ['ledger.reverse'],
+      reconcileInvoice: ['ledger.record', 'ledger.reverse', 'ledger.balance'],
+      syncPayments: ['ledger.record', 'ledger.balance'],
+      exportLedger: ['ledger.balance'],
+      checkDisputes: ['ledger.balance'],
+    }
+    const links = bundle.overlay.handlerLinks
+    const handled = links.find((link) => link.method === 'reconcileInvoice')!
+    // the functions the fixture leaves without a handler are given one that reaches the ledger
+    for (const method of ['syncPayments', 'exportLedger', 'checkDisputes'])
+      links.push({ ...handled, method, definitions: [], integrations: [], calls: [], sites: [] })
+    for (const link of links) {
+      const more = reaches[link.method]
+      if (more !== undefined) link.integrations = [...(link.integrations ?? []), ...more]
+    }
+  })
   // tall enough for the whole page, its foot included
   await page.setViewportSize({ width: 1280, height: 960 })
   await openSchema(page)
@@ -395,17 +397,9 @@ test('an Integration with several operations sums them up, its description one l
 test('an Integration no runtime declaration backs says provider unknown, never a guess', async ({
   page,
 }) => {
-  await page.route(
-    (url) =>
-      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
-      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      for (const integration of bundle.overlay.integrations) delete integration.provider
-      await route.fulfill({ response, json: bundle })
-    },
-  )
+  await standIn(page, (bundle) => {
+    for (const integration of bundle.overlay.integrations) delete integration.providers
+  })
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
@@ -437,65 +431,64 @@ test('an Integration no runtime declaration backs says provider unknown, never a
 
 /*
  * The Index lists Integrations by the Provider that backs them: two one Provider backs stay apart
- * by their contracts, side by side; one no runtime declaration backs leads with its contract, says
- * `provider unknown`, and comes last. The fixture's Ledger and Mail are joined here by Ledger
- * exports, which Acme Ledger backs too, and Notifications, which nothing declares a Provider for.
+ * by their contracts, side by side; one the runtime picks among several for comes after them; one
+ * no runtime declaration backs leads with its contract, says `provider unknown`, and comes last.
+ * The fixture's Ledger, Mail and Archive are joined here by Ledger exports, which Acme Ledger backs
+ * too, and Notifications, which nothing declares a Provider for.
  */
 test('the Index lists Integrations by Provider: one Provider’s apart by contract, an unknown one last', async ({
   page,
 }) => {
-  await page.route(
-    (url) =>
-      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
-      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      const ledger = bundle.overlay.integrations.find((each) => each.key === 'ledger')!
-      bundle.overlay.integrations.push(
-        {
-          key: 'ledgerExports',
-          operations: [{ name: 'export', replay: ['safe'] }],
-          ...(ledger.provider === undefined ? {} : { provider: ledger.provider }),
-        },
-        { key: 'notifications', operations: [{ name: 'send', replay: ['unsafe'] }] },
-      )
-      const reaches: Record<string, string[]> = {
-        reconcileInvoice: ['ledgerExports.export'],
-        settle: ['notifications.send'],
-      }
-      for (const link of bundle.overlay.handlerLinks) {
-        const more = reaches[link.method]
-        if (more !== undefined) link.integrations = [...(link.integrations ?? []), ...more]
-      }
-      await route.fulfill({ response, json: bundle })
-    },
-  )
+  await standIn(page, (bundle) => {
+    const ledger = bundle.overlay.integrations.find((each) => each.key === 'ledger')!
+    bundle.overlay.integrations.push(
+      {
+        key: 'ledgerExports',
+        operations: [{ name: 'export', replay: ['safe'] }],
+        ...(ledger.providers === undefined ? {} : { providers: ledger.providers }),
+      },
+      { key: 'notifications', operations: [{ name: 'send', replay: ['unsafe'] }] },
+    )
+    const reaches: Record<string, string[]> = {
+      reconcileInvoice: ['ledgerExports.export'],
+      settle: ['notifications.send'],
+    }
+    for (const link of bundle.overlay.handlerLinks) {
+      const more = reaches[link.method]
+      if (more !== undefined) link.integrations = [...(link.integrations ?? []), ...more]
+    }
+  })
+  // tall enough for every card to read its subtitle
+  await page.setViewportSize({ width: 1280, height: 960 })
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
-  // by Provider in the Index: the two Acme Ledger backs, Pigeon Post's, then the unknown one
+  // by Provider in the Index: the two Acme Ledger backs, Pigeon Post's, the one picked among
+  // several, then the unknown one
   const rows = page.locator('[data-index-row^="integration."]')
-  await expect(rows).toHaveCount(4)
+  await expect(rows).toHaveCount(5)
   expect(
     await rows.evaluateAll((each) => each.map((row) => row.getAttribute('data-index-row'))),
   ).toEqual([
     'integration.ledger',
     'integration.ledgerExports',
     'integration.mail',
+    'integration.archive',
     'integration.notifications',
   ])
   await expect(rows.nth(0)).toContainText('Acme Ledger')
   await expect(rows.nth(1)).toContainText('Acme Ledger')
   await expect(rows.nth(1)).toContainText('Ledger exports')
   await expect(rows.nth(2)).toContainText('Pigeon Post')
-  await expect(rows.nth(3)).toContainText('Notifications')
-  await expect(rows.nth(3)).toContainText('provider unknown')
+  await expect(rows.nth(3)).toContainText('2 providers')
+  await expect(rows.nth(4)).toContainText('Notifications')
+  await expect(rows.nth(4)).toContainText('provider unknown')
 
   for (const [id, title, subtitle] of [
     ['integration.ledger', 'Acme Ledger', 'Ledger'],
     ['integration.ledgerExports', 'Acme Ledger', 'Ledger exports'],
     ['integration.mail', 'Pigeon Post', 'Mail'],
+    ['integration.archive', 'Archive', '2 providers'],
     ['integration.notifications', 'Notifications', 'provider unknown'],
   ] as const) {
     await expect(sceneBox(page, id).locator('.scene-box-title')).toHaveText(title)
@@ -508,6 +501,174 @@ test('the Index lists Integrations by Provider: one Provider’s apart by contra
   await expect(read.getByRole('heading', { name: 'Acme Ledger', exact: true })).toBeVisible()
   await expect(read.locator('[data-title-kicker]')).toHaveText('Ledger exports')
   await shot(page, 'integration-providers-shared')
+})
+
+/** The fixture's Archive, as its bundle declares it. */
+const archiveOf = (bundle: StudioSchemaBundle) =>
+  bundle.overlay.integrations.find((each) => each.key === 'archive')!
+
+/*
+ * An Integration its runtime may run on several Providers, picked when its build runs, leads with
+ * its contract and says how many; their marks stand stacked in one mark's room, the first ahead.
+ * Its page lists each by its mark, its name and what it is, its code a click away. A Build never
+ * says which one deploys. The fixture's Archive is kept by Cold Shelf or Vault Box, as its build
+ * asks.
+ */
+test('an Integration with several candidate Providers stacks their marks and lists each on its page', async ({
+  page,
+}) => {
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  const card = sceneBox(page, 'integration.archive')
+  await expect(card.locator('.scene-box-title')).toHaveText('Archive')
+  await expect(card.locator('.scene-box-subtitle')).toHaveText('2 providers')
+  // two marks in one mark's room: Cold Shelf's initials ahead, Vault Box's icon behind
+  const stack = card.locator('[data-provider-marks="2"]')
+  await expect(stack.locator('[data-provider-ahead]')).toHaveAttribute(
+    'data-provider-ahead',
+    'Cold Shelf',
+  )
+  await expect(stack.locator('[data-provider-ahead] [data-provider-mark]')).toHaveText('CS')
+  await expect
+    .poll(() => drawnBy(stack.locator('[data-provider-behind] [data-provider-mark]')))
+    .toMatchObject({ mark: 'icon', icon: 'own', painted: true, markup: 0 })
+  const one = await sceneBox(page, 'integration.mail').locator('[data-provider-mark]').boundingBox()
+  const both = await stack.boundingBox()
+  expect(Math.abs((both?.width ?? 0) - (one?.width ?? 0))).toBeLessThan(1)
+  expect(Math.abs((both?.height ?? 0) - (one?.height ?? 0))).toBeLessThan(1)
+  // a Build does not know which one deploys: none is marked
+  await expect(card.locator('[data-provider-active]')).toHaveCount(0)
+  await expect(card.locator('[data-badge="calls: can’t tell"]')).toBeVisible()
+
+  const row = indexRow(page, 'integration.archive')
+  await expect(row).toContainText('Archive')
+  await expect(row).toContainText('2 providers')
+  await expect(row.locator('[data-provider-marks="2"]')).toBeVisible()
+  await expect(row).toHaveAttribute(
+    'title',
+    'Cold Shelf or Vault Box: the runtime picks one when it deploys',
+  )
+
+  await row.click()
+  const read = inspector(page)
+  await expect(read.getByRole('heading', { name: 'Archive', exact: true })).toBeVisible()
+  await expect(read.locator('[data-title-kicker] [data-provider]')).toHaveText('2 providers')
+  await expect(read.locator('[data-title-icon] [data-provider-marks="2"]')).toBeVisible()
+  // each one it may run on: its mark, its name, what it is, its code
+  const providers = read.locator('[data-integration-provider="2 providers"]')
+  await expect(providers.locator('h3')).toContainText('Providers')
+  const candidates = providers.locator('[data-provider-candidate]')
+  expect(
+    await candidates.evaluateAll((each) =>
+      each.map((one) => one.getAttribute('data-provider-candidate')),
+    ),
+  ).toEqual(['cold-shelf', 'vault-box'])
+  await expect(candidates.nth(0)).toContainText('Cold Shelf')
+  await expect(candidates.nth(0)).toContainText('keeps each reconciled Invoice for less')
+  await expect(candidates.nth(0).locator('[data-provider-mark]')).toHaveText('CS')
+  await expect(candidates.nth(1)).toContainText('Vault Box')
+  await expect
+    .poll(() => drawnBy(candidates.nth(1).locator('[data-provider-mark]')))
+    .toMatchObject({ mark: 'icon', icon: 'own', painted: true, width: 24 })
+  await expect(providers.locator('[data-provider-active]')).toHaveCount(0)
+  await expect(providers.locator('[data-provider-calls="unread"]')).toContainText('Calls not read')
+  // no path at first glance
+  await expect(read).not.toContainText('providers/archives.ts')
+  await shot(page, 'integration-providers-several')
+
+  await candidates.nth(1).getByRole('button', { name: 'See Vault Box’s code' }).click()
+  await expect(page.locator('[data-code-dialog] [data-code-mark]')).toBeInViewport()
+  await expect(page.locator('[data-code-dialog]')).toContainText('Vault Box')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-code-dialog]')).toHaveCount(0)
+
+  // each one's id and declaration, folded under Details
+  await read.locator('[data-integration-details]').getByRole('button', { name: 'Details' }).click()
+  await expect(read).toContainText('cold-shelf')
+  await expect(read).toContainText('vault-box')
+  await expect(read).toContainText('providers/archives.ts')
+
+  // a call to it says how many, their marks stacked at a line's height
+  await read.locator('[data-inspector-link="function.reconcileInvoice"]').click()
+  await expect(read.getByRole('heading', { name: 'reconcileInvoice', exact: true })).toBeVisible()
+  const call = read.locator(
+    '[data-inspector-calls] [data-integration-call="Archive · keep · 2 providers"]',
+  )
+  await expect(call.locator('[data-provider-marks="2"]')).toBeVisible()
+  await shot(page, 'integration-providers-several-call')
+})
+
+/*
+ * Live reads which Provider the deployed runtime binds from what its deployment serves: that one
+ * stands ahead of the stack and is marked active on the page, the others quieter. The fixture is
+ * read in Build, so what a deployment would serve of it is stood in for.
+ */
+test('where its deployment says which Provider it runs on, that one stands ahead, marked active', async ({
+  page,
+}) => {
+  await standIn(page, (bundle) => {
+    for (const provider of archiveOf(bundle).providers ?? [])
+      if (provider.id === 'vault-box') provider.active = true
+  })
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  const stack = sceneBox(page, 'integration.archive').locator('[data-provider-marks="2"]')
+  await expect(stack.locator('[data-provider-ahead]')).toHaveAttribute(
+    'data-provider-ahead',
+    'Vault Box',
+  )
+  await expect(stack.locator('[data-provider-active]')).toHaveCount(1)
+  const row = indexRow(page, 'integration.archive')
+  await expect(row).toHaveAttribute(
+    'title',
+    'Vault Box, as deployed. The runtime may pick Cold Shelf instead',
+  )
+
+  await row.click()
+  const providers = inspector(page).locator('[data-integration-provider="2 providers"]')
+  const active = providers.locator('[data-provider-active]')
+  await expect(active).toHaveCount(1)
+  await expect(active).toHaveAttribute('data-provider-candidate', 'vault-box')
+  await expect(active).toContainText('active')
+  await expect(providers.locator('[data-provider-candidate="cold-shelf"]')).not.toContainText(
+    'active',
+  )
+  await shot(page, 'integration-providers-active')
+})
+
+/*
+ * Where the reading cannot bound the Providers a runtime may bind, nothing is listed: the
+ * Integration says `provider unknown`, as one nothing declares a Provider for does, and why on
+ * hover.
+ */
+test('Providers the reading cannot bound are said unknown, the reason on hover', async ({
+  page,
+}) => {
+  await standIn(page, (bundle) => {
+    const archive = archiveOf(bundle)
+    delete archive.providers
+    archive.providersUnbounded = true
+  })
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  const card = sceneBox(page, 'integration.archive')
+  await expect(card.locator('.scene-box-title')).toHaveText('Archive')
+  await expect(card.locator('.scene-box-subtitle')).toHaveText('provider unknown')
+  await expect(card.locator('[data-provider-mark]')).toHaveAttribute(
+    'data-provider-mark',
+    'unknown',
+  )
+  const why = 'The runtime binds a Provider, but the reading cannot tell which'
+  await expect(indexRow(page, 'integration.archive')).toHaveAttribute('title', why)
+  await indexRow(page, 'integration.archive').click()
+  const provider = inspector(page).locator('[data-integration-provider=""]')
+  await expect(provider).toContainText('Provider unknown')
+  await expect(provider).toContainText(why)
+  await expect(provider.locator('[data-provider-candidate]')).toHaveCount(0)
+  await shot(page, 'integration-providers-unbounded')
 })
 
 test('selecting a function opens what it runs: its mutation and what that changes', async ({
@@ -618,18 +779,10 @@ test('a Function with no receiver reads like a method: the Class it works on, it
 
 test('a function that answers nothing says so as an empty input does', async ({ page }) => {
   // no function of the fixture answers nothing: `reconcileInvoice` is stood in for
-  await page.route(
-    (url) =>
-      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
-      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      const reconcile = bundle.ir?.functions.reconcileInvoice
-      if (reconcile) Object.assign(reconcile, { output: { mode: 'value', schema: {} } })
-      await route.fulfill({ response, json: bundle })
-    },
-  )
+  await standIn(page, (bundle) => {
+    const reconcile = bundle.ir?.functions.reconcileInvoice
+    if (reconcile) Object.assign(reconcile, { output: { mode: 'value', schema: {} } })
+  })
   await openSchema(page)
   await lensButton(page, 'behavior').click()
   await indexRow(page, 'function.reconcileInvoice').click()
@@ -653,20 +806,12 @@ test('a call into another Domain is drawn at rest, and the Method called has a p
 }) => {
   const WHOAMI = 'kernel.astrale.ai:class.Identity.whoami'
   const CALLED = `function.${WHOAMI}`
-  await page.route(
-    (url) =>
-      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
-      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      const settle = bundle.overlay.handlerLinks.find(
-        (link) => link.owner === 'Invoice' && link.method === 'settle',
-      )
-      if (settle) settle.calls = [...(settle.calls ?? []), WHOAMI]
-      await route.fulfill({ response, json: bundle })
-    },
-  )
+  await standIn(page, (bundle) => {
+    const settle = bundle.overlay.handlerLinks.find(
+      (link) => link.owner === 'Invoice' && link.method === 'settle',
+    )
+    if (settle) settle.calls = [...(settle.calls ?? []), WHOAMI]
+  })
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
@@ -709,23 +854,15 @@ test('a call into another Domain is drawn at rest, and the Method called has a p
 test('a function’s calls read as one list: its Integrations, the functions, the Kernel', async ({
   page,
 }) => {
-  await page.route(
-    (url) =>
-      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
-      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      const settle = bundle.overlay.handlerLinks.find(
-        (link) => link.owner === 'Invoice' && link.method === 'settle',
-      )
-      if (settle) {
-        settle.calls = [...(settle.calls ?? []), 'kernel.astrale.ai:class.Identity.whoami']
-        settle.kernelCalls = ['query', 'content.download']
-      }
-      await route.fulfill({ response, json: bundle })
-    },
-  )
+  await standIn(page, (bundle) => {
+    const settle = bundle.overlay.handlerLinks.find(
+      (link) => link.owner === 'Invoice' && link.method === 'settle',
+    )
+    if (settle) {
+      settle.calls = [...(settle.calls ?? []), 'kernel.astrale.ai:class.Identity.whoami']
+      settle.kernelCalls = ['query', 'content.download']
+    }
+  })
   await openSchema(page)
   // a Class's writers, at rest: each function's name and icon under its verb, nothing more
   await sceneBox(page, 'class.Invoice').click()
@@ -884,12 +1021,13 @@ const PLACED: Record<string, Pick<HandlerLink, 'sites' | 'errors'>> = {
   reconcileInvoice: {
     sites: [
       { ...at(28, 9, 75), kind: 'integration', name: 'mail.send' },
+      { ...at(29, 9, 78), kind: 'integration', name: 'archive.keep' },
       {
-        ...at(29, 10, 68),
+        ...at(30, 10, 68),
         kind: 'mutation',
         name: 'crm.invoice.reconcile',
         as: 'executor',
-        authority: at(29, 51, 65),
+        authority: at(30, 51, 65),
       },
     ],
   },
@@ -897,17 +1035,9 @@ const PLACED: Record<string, Pick<HandlerLink, 'sites' | 'errors'>> = {
 
 /** The bundle the page reads, its handlers' links edited by `edit`. */
 async function editLinks(page: Page, edit: (link: HandlerLink) => void): Promise<void> {
-  await page.route(
-    (url) =>
-      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
-      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      for (const link of bundle.overlay.handlerLinks) edit(link)
-      await route.fulfill({ response, json: bundle })
-    },
-  )
+  await standIn(page, (bundle) => {
+    for (const link of bundle.overlay.handlerLinks) edit(link)
+  })
 }
 
 /** Behavior data read by an SDK older than behavior 1.2.0: it places no call. */
@@ -1038,29 +1168,19 @@ test('a read of another Domain’s Class is drawn at rest, its card naming that 
   page,
 }) => {
   const processor = 'payments.studio-demo.astrale.ai:class.PaymentProcessor'
-  await page.route(
-    (url) =>
-      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
-      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
-    async (route) => {
-      const response = await route.fetch()
-      const bundle = (await response.json()) as StudioSchemaBundle
-      const at = { file: 'queries/processors.ts', line: 2 }
-      bundle.overlay.definitions.push({
-        kind: 'query',
-        id: 'billing.processors',
-        file: at.file,
-        line: 1,
-        classes: [processor],
-        effects: [{ kind: 'read', class: processor, verb: 'where', role: 'root', ...at }],
-      })
-      const handled = bundle.overlay.handlerLinks.find(
-        (link) => link.method === 'reconcileInvoice',
-      )!
-      handled.definitions = [...(handled.definitions ?? []), 'billing.processors']
-      await route.fulfill({ response, json: bundle })
-    },
-  )
+  await standIn(page, (bundle) => {
+    const at = { file: 'queries/processors.ts', line: 2 }
+    bundle.overlay.definitions.push({
+      kind: 'query',
+      id: 'billing.processors',
+      file: at.file,
+      line: 1,
+      classes: [processor],
+      effects: [{ kind: 'read', class: processor, verb: 'where', role: 'root', ...at }],
+    })
+    const handled = bundle.overlay.handlerLinks.find((link) => link.method === 'reconcileInvoice')!
+    handled.definitions = [...(handled.definitions ?? []), 'billing.processors']
+  })
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 

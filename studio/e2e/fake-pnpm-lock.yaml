@@ -8,20 +8,20 @@ importers:
   .:
     dependencies:
       '@astrale-os/adapter-cloudflare':
-        specifier: 0.5.0-beta.238
-        version: 0.5.0-beta.238
+        specifier: 0.5.0-beta.239
+        version: 0.5.0-beta.239
       '@astrale-os/sdk':
-        specifier: 0.6.0-beta.83
-        version: 0.6.0-beta.83
+        specifier: 0.6.0-beta.84
+        version: 0.6.0-beta.84
 
 packages:
-  '@astrale-os/adapter-cloudflare@0.5.0-beta.238':
+  '@astrale-os/adapter-cloudflare@0.5.0-beta.239':
     resolution: { integrity: sha512-e2e }
 
-  '@astrale-os/sdk@0.6.0-beta.83':
+  '@astrale-os/sdk@0.6.0-beta.84':
     resolution: { integrity: sha512-e2e }
 
 snapshots:
-  '@astrale-os/adapter-cloudflare@0.5.0-beta.238': {}
+  '@astrale-os/adapter-cloudflare@0.5.0-beta.239': {}
 
-  '@astrale-os/sdk@0.6.0-beta.83': {}
+  '@astrale-os/sdk@0.6.0-beta.84': {}
