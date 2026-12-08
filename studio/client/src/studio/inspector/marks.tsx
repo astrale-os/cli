@@ -273,10 +273,7 @@ export function AuthorityMark({ as, className }: { as: CallAuthority; className?
     >
       {Glyph === undefined ? (
         // drawn, not written: it is no part of the text it sits in, nor of the code copied
-        <span
-          aria-hidden
-          className="font-sans text-[0.95em] font-bold leading-none before:content-['?']"
-        />
+        <span aria-hidden className="font-sans font-bold leading-none before:content-['?']" />
       ) : (
         <Glyph aria-hidden className="h-full w-full" strokeWidth={2.25} />
       )}

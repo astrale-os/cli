@@ -71,7 +71,7 @@ function NameLine({
       className="flex min-w-0 items-center gap-2 py-[3px] text-body leading-5"
     >
       <KindGlyph name={name} />
-      <span className="min-w-0 shrink truncate font-mono text-[0.92em] text-foreground">
+      <span className="min-w-0 shrink truncate font-mono text-label text-foreground">
         {name.name}
       </span>
       <span className="ml-auto flex min-w-0 max-w-[55%] shrink-0 justify-end text-label text-muted-foreground">
@@ -212,7 +212,7 @@ function EnvironmentRow({
         )
       }
     >
-      <span title={environment} className="min-w-24 max-w-[50%] truncate font-mono text-[0.92em]">
+      <span title={environment} className="min-w-24 max-w-[50%] truncate font-mono text-label">
         {environment}
       </span>
       {read && (
