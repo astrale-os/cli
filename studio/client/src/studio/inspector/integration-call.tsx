@@ -1,8 +1,9 @@
 /**
  * An Integration, and a call to one, as a panel draws it: its Provider's mark and name, the
- * operation, its contract quieter after them — its contract and `provider unknown` where no
- * Provider is known — and at most one small mark of what another attempt may do. The words and
- * the marks are those of `schema/integrations`, which the canvas and the Index read too.
+ * operation, its contract quieter after them — its contract and how many Providers where it may
+ * run on several, or `provider unknown` where none is known — and at most one small mark of what
+ * another attempt may do. The words and the marks are those of `schema/integrations` and
+ * `ProviderMarks`, which the canvas and the Index read too.
  */
 import { ArrowLeftRight, Cloud, type LucideIcon } from 'lucide-react'
 
@@ -10,11 +11,10 @@ import { cn } from '@/lib/utils'
 
 import { GLYPHS } from '../canvas/glyphs'
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
-import { ProviderMark } from '../provider-mark'
+import { ProviderMarks } from '../provider-mark'
 import {
   callWords,
   type IntegrationCall,
-  type ProviderWords,
   RETRY_MARKS,
   RETRY_WORDS,
   type RetrySafety,
@@ -26,29 +26,6 @@ export const PROVIDER_GLYPH: LucideIcon = Cloud
 
 /** What an Integration's operation wears: an exchange with its Provider. */
 export const OPERATION_GLYPH: LucideIcon = ArrowLeftRight
-
-/**
- * An Integration's mark, at `size` pixels: its Provider's (`ProviderMark`), its icon or its
- * initials, or the filler.
- */
-export function IntegrationMark({
-  provider,
-  size,
-  className,
-}: {
-  provider: ProviderWords
-  size: number
-  className?: string
-}) {
-  return (
-    <ProviderMark
-      {...(provider.known ? { name: provider.name } : {})}
-      {...(provider.known && provider.icon !== undefined ? { icon: provider.icon } : {})}
-      size={size}
-      {...(className === undefined ? {} : { className })}
-    />
-  )
-}
 
 /**
  * What another attempt of an operation may do, as a badge at a row's edge: its mark and a word or
@@ -127,8 +104,8 @@ export function IntegrationCallLine({
         name={call.title}
         glyph="integration"
         mark={
-          <IntegrationMark
-            provider={call.provider}
+          <ProviderMarks
+            providers={call.provider.providers}
             size={16}
             className="mr-[0.4em] align-[-0.2em]"
           />

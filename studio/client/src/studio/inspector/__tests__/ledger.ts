@@ -227,7 +227,7 @@ export function ledger(): StudioSchemaBundle {
           {
             key: 'billing',
             id: 'example.billing',
-            provider: { id: 'acme-pay', name: 'Acme Pay', file: 'src/runtime.ts', line: 4 },
+            providers: [{ id: 'acme-pay', name: 'Acme Pay', file: 'src/runtime.ts', line: 4 }],
             operations: [
               { name: 'charge', replay: ['keyed'] },
               { name: 'refund', replay: ['unsafe'] },

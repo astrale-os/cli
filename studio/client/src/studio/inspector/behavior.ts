@@ -14,7 +14,6 @@ import type {
   DefinitionPrecondition,
   DefinitionPreconditionKind,
   HandlerLink,
-  IntegrationProviderLink,
   IntegrationReplay,
   IrCallable,
   IrEndpoint,
@@ -512,14 +511,13 @@ export interface DefinitionBehavior extends DefinitionStep {
 }
 
 /**
- * An Integration as its page reads it: by its Provider, its contract under it (`IntegrationWords`),
- * or by its contract and `provider unknown`.
+ * An Integration as its page reads it: by its Provider, its contract under it (`IntegrationWords`);
+ * by its contract and how many Providers it may run on, each listed; or by its contract and
+ * `provider unknown`.
  */
 export interface IntegrationBehavior extends IntegrationWords {
   readonly kind: 'integration'
   readonly key: string
-  /** its Provider's id and where it is declared, as read: details, shown on intent */
-  readonly providerSource?: IntegrationProviderLink
   readonly id?: string
   readonly doc?: string
   /** the name its declaration is bound to in source */
@@ -1415,7 +1413,6 @@ function integrationBehavior(bundle: StudioSchemaBundle, key: string): Integrati
     kind: 'integration',
     key,
     ...integrationWords(key, integration),
-    ...(integration.provider === undefined ? {} : { providerSource: integration.provider }),
     ...(integration.id === undefined ? {} : { id: integration.id }),
     ...(integration.doc === undefined ? {} : { doc: integration.doc }),
     ...(integration.name === undefined ? {} : { binding: integration.name }),

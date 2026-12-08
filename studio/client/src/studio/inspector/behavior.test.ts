@@ -226,6 +226,7 @@ describe('a function', () => {
           known: true,
           name: 'Acme Pay',
           title: 'Provided by Acme Pay (acme-pay), as the runtime declares',
+          providers: [{ id: 'acme-pay', name: 'Acme Pay', file: 'src/runtime.ts', line: 4 }],
         },
         replay: ['keyed'],
         retry: 'keyed',

@@ -4,10 +4,12 @@
  * the Inspector).
  *
  * An Integration leads with the Provider its runtime declares — the tool a reader knows it by,
- * `GitHub` — marked by its initials, its contract quieter under or after it: `Git repository` for
- * the key `gitRepository`. Where nothing declares a Provider, it leads with its contract and says
- * `provider unknown`: Studio never guesses one from a key, a file or a folder. A call reads
- * `GitHub · readChanges · Git repository`.
+ * `GitHub` — marked by its icon or initials, its contract quieter under or after it: `Git
+ * repository` for the key `gitRepository`. One the runtime picks among several Providers when it
+ * deploys leads with its contract and says how many (`2 providers`), their marks stacked. Where
+ * nothing declares a Provider, it leads with its contract and says `provider unknown`: Studio
+ * never guesses one from a key, a file or a folder. A call reads `GitHub · readChanges · Git
+ * repository`.
  *
  * What another attempt of an operation may do is one small mark at most: none when every attempt
  * is safe, a key when it takes effect once per key, a warning when it may repeat its effect, and
@@ -17,11 +19,12 @@
  */
 import type {
   IntegrationLink,
+  IntegrationProviderLink,
   IntegrationReplay,
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
 
-import type { SceneGlyph, SceneTone } from '../scene/types'
+import type { MarkedProvider, SceneGlyph, SceneTone } from '../scene/types'
 
 import { acronym } from '../project/words'
 
@@ -81,54 +84,88 @@ export function contractName(key: string): string {
 export const PROVIDER_UNKNOWN = 'provider unknown'
 
 /**
- * The Provider of an Integration as a surface names it: by its declared name (or its id, where
- * only that is read), or `provider unknown` — `known` false — and why, where nothing tells it.
+ * What an Integration runs on, as a surface names it: its one Provider by its declared name; the
+ * several the runtime picks among by their count, `2 providers`; or `provider unknown` — `known`
+ * false — and why, where nothing tells it.
  */
 export interface ProviderWords {
   readonly known: boolean
   readonly name: string
-  /** read on hover: what declares it, or why it is not known */
+  /** read on hover: who declares it, which it may run on, or why it is not known */
   readonly title: string
-  /** the icon a known Provider declares, which its mark draws (`ProviderMark`) */
-  readonly icon?: string
+  /**
+   * every Provider it may run on, in the order the runtime's reading lists them: one, several,
+   * or none where it is not known. Their marks stand for it (`ProviderMarks`).
+   */
+  readonly providers: readonly IntegrationProviderLink[]
 }
 
 export function providerOf(integration: IntegrationLink | undefined): ProviderWords {
-  const provider = integration?.provider
-  const name = provider?.name ?? provider?.id
-  if (name !== undefined)
+  const providers = integration?.providers ?? []
+  const [only] = providers
+  if (providers.length === 1 && only !== undefined)
     return {
       known: true,
-      name,
-      ...(provider?.icon === undefined ? {} : { icon: provider.icon }),
+      name: only.name,
+      providers,
       title:
-        provider?.id !== undefined && provider.id !== name
-          ? `Provided by ${name} (${provider.id}), as the runtime declares`
-          : `Provided by ${name}, as the runtime declares`,
+        only.id !== only.name
+          ? `Provided by ${only.name} (${only.id}), as the runtime declares`
+          : `Provided by ${only.name}, as the runtime declares`,
     }
+  if (providers.length > 1) {
+    const active = providers.find((provider) => provider.active)
+    const others = providers.filter((provider) => provider !== active).map(({ name }) => name)
+    return {
+      known: true,
+      name: `${providers.length} providers`,
+      providers,
+      title:
+        active === undefined
+          ? `${either(others)}: the runtime picks one when it deploys`
+          : `${active.name}, as deployed. The runtime may pick ${either(others)} instead`,
+    }
+  }
   return {
     known: false,
     name: PROVIDER_UNKNOWN,
-    title:
-      provider !== undefined
-        ? 'The runtime binds a Provider, but the reading cannot tell which'
-        : integration === undefined
-          ? 'Its declaration could not be read'
-          : 'The runtime declares no Provider for it',
+    providers,
+    title: integration?.providersUnbounded
+      ? 'The runtime binds a Provider, but the reading cannot tell which'
+      : integration === undefined
+        ? 'Its declaration could not be read'
+        : 'The runtime declares no Provider for it',
   }
+}
+
+/** The marks of the Providers an Integration may run on, nothing more of them. */
+export function providerMarks(providers: readonly IntegrationProviderLink[]): MarkedProvider[] {
+  return providers.map(({ name, icon, active }) => ({
+    name,
+    ...(icon === undefined ? {} : { icon }),
+    ...(active ? { active } : {}),
+  }))
+}
+
+/** Names as one of them: `A`, `A or B`, `A, B or C`. */
+function either(names: readonly string[]): string {
+  return names.length <= 1
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`
 }
 
 // ── its name ──
 
 /**
  * An Integration as every surface names it: by its Provider (`GitHub`), its contract quieter
- * (`Git repository`); by its contract where no Provider is known, `provider unknown` quieter.
- * Several Integrations one Provider backs stay apart by their contracts.
+ * (`Git repository`); by its contract where it may run on several, how many quieter (`2
+ * providers`), or where no Provider is known, `provider unknown` quieter. Several Integrations
+ * one Provider backs stay apart by their contracts.
  */
 export interface IntegrationWords {
-  /** what it leads with: its Provider's name, else its contract */
+  /** what it leads with: its one Provider's name, else its contract */
   readonly title: string
-  /** said quieter, under or after it: its contract, else `provider unknown` */
+  /** said quieter, under or after it: its contract, else how many Providers, or none known */
   readonly subtitle: string
   readonly contract: string
   readonly provider: ProviderWords
@@ -140,9 +177,17 @@ export function integrationWords(
 ): IntegrationWords {
   const contract = contractName(key)
   const provider = providerOf(integration)
-  return provider.known
+  return provider.providers.length === 1
     ? { title: provider.name, subtitle: contract, contract, provider }
     : { title: contract, subtitle: provider.name, contract, provider }
+}
+
+/**
+ * Where an Integration stands among others, by what backs it: one Provider, then several, then
+ * none known.
+ */
+export function providerRank(provider: ProviderWords): number {
+  return provider.providers.length === 1 ? 0 : provider.known ? 1 : 2
 }
 
 /**
@@ -266,8 +311,9 @@ export function integrationCall(
 }
 
 /**
- * A call in words, on one line: `GitHub · readChanges · Git repository`; where no Provider is
- * known, `Git repository · readChanges · provider unknown`.
+ * A call in words, on one line: `GitHub · readChanges · Git repository`; where it may run on
+ * several, `Mail · send · 2 providers`; where no Provider is known, `Git repository · readChanges ·
+ * provider unknown`.
  */
 export function callWords(call: Pick<IntegrationCall, 'title' | 'operation' | 'subtitle'>) {
   return `${call.title} · ${call.operation} · ${call.subtitle}`

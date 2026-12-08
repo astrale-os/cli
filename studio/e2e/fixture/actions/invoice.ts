@@ -26,5 +26,6 @@ export const settle = defineAction()('Invoice.settle', refusals, async (context)
 export const reconcile = defineAction()('reconcileInvoice', async (context) => {
   const paid = { invoice: context.input.invoice, paid: true }
   await context.integrations.mail.send({ invoice: context.input.invoice })
+  await context.integrations.archive.keep({ invoice: context.input.invoice })
   return context.mutate(reconcileInvoice, paid, { as: 'executor' })
 })

@@ -8,9 +8,10 @@
  * that write.
  *
  * - Every card carries its answer: a Class counts the functions behind each verb, an
- *   Integration leads with the Provider its runtime declares, marked by its initials, its
- *   contract under it (its contract, then `provider unknown`, where none is declared), its
- *   operations as rows, each with what another attempt may do; a module counts its functions; a
+ *   Integration leads with the Provider its runtime declares, marked by its icon or initials,
+ *   its contract under it (its contract, then how many Providers it may run on, their marks
+ *   stacked, or `provider unknown` where none is declared), its operations as rows, each with
+ *   what another attempt may do; a module counts its functions; a
  *   function's row wears a dot per verb and a plug when it calls an Integration.
  * - At rest a function links straight to what it changes, one link per verb, its mutations
  *   folded into the link; the canvas carries them as one ribbon per module and target. A
@@ -83,6 +84,8 @@ import {
   integrationCall,
   integrationTarget,
   integrationWords,
+  providerMarks,
+  providerRank,
   RETRY_MARKS,
   retrySafetyOf,
   retryTitle,
@@ -1418,13 +1421,14 @@ export function projectBehavior(
 
   // Each Integration reached is a card led by its Provider, its contract under it, its operations
   // its rows: each with the mark of what another attempt may do, at most. They are listed by
-  // Provider, those one Provider backs together, those whose Provider is not known last: the Index
-  // keeps that order, the canvas's layout places each card beside the functions that call it.
+  // Provider, those one Provider backs together; then those the runtime picks a Provider for among
+  // several, then those whose Provider is not known: the Index keeps that order, the canvas's
+  // layout places each card beside the functions that call it.
   const reachedWords = [...integrationsReached]
     .map((key) => ({ key, words: integrationWords(key, model.integrations.get(key)) }))
     .sort(
       (left, right) =>
-        Number(!left.words.provider.known) - Number(!right.words.provider.known) ||
+        providerRank(left.words.provider) - providerRank(right.words.provider) ||
         left.words.title.localeCompare(right.words.title) ||
         left.words.contract.localeCompare(right.words.contract) ||
         left.key.localeCompare(right.key),
@@ -1452,15 +1456,8 @@ export function projectBehavior(
       column: COLUMN.integrations,
       label: words.title,
       subtitle: words.subtitle,
-      icon: {
-        provider: words.provider.known
-          ? {
-              name: words.provider.name,
-              ...(words.provider.icon === undefined ? {} : { icon: words.provider.icon }),
-            }
-          : {},
-      },
-      // on hover over its Index row: what declares its Provider, or why none is known
+      icon: { providers: providerMarks(words.provider.providers) },
+      // on hover over its Index row: what declares its Providers, or why none is known
       hint: words.provider.title,
       tone: 'muted',
       tallies: [

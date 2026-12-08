@@ -95,6 +95,21 @@ export function servedEnvironment(set: ExtensionSet | undefined): DomainEnvironm
   }
 }
 
+/**
+ * The Provider a deployed runtime binds to each Integration, by key: the one its environment data
+ * names as the user of a name, which the build read from the runtime it ran. None for an
+ * Integration whose Provider declares no name, and none at all in Build, where nothing runs.
+ */
+export function activeProviders(set: ExtensionSet | undefined): Record<string, string> {
+  const reading = set === undefined ? undefined : readEnvironment(set)
+  if (reading?.status !== 'declared') return {}
+  const active: Record<string, string> = {}
+  for (const { user } of Object.values(reading.environment.names))
+    if (user.kind === 'provider' && user.provider !== undefined)
+      active[user.integration.key] = user.provider.id
+  return active
+}
+
 /** Why nothing can be known of it, said once. */
 export const unknown = (reason: string): DomainEnvironment => ({ status: 'unknown', reason })
 

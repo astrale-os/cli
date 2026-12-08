@@ -77,7 +77,7 @@ function environmentData(
     names: Object.fromEntries(
       names.map((declared) => {
         const link = integrations.find((one) => one.key === declared.integration)
-        const provider = link?.provider
+        const provider = boundProvider(link)
         return [
           declared.name,
           {
@@ -93,15 +93,23 @@ function environmentData(
                       key: declared.integration,
                       id: link?.id ?? declared.integration,
                     },
-                    ...(provider?.id !== undefined && provider.name !== undefined
-                      ? { provider: { id: provider.id, name: provider.name } }
-                      : {}),
+                    ...(provider ? { provider: { id: provider.id, name: provider.name } } : {}),
                   },
           },
         ]
       }),
     ),
   }
+}
+
+/**
+ * The Provider an Integration's runtime binds, where the overlay tells it: its one Provider, or of
+ * several the one its deployment runs on. None where the runtime picks among several when it
+ * deploys.
+ */
+function boundProvider(link: IntegrationLink | undefined) {
+  const providers = link?.providers ?? []
+  return providers.length === 1 ? providers[0] : providers.find((provider) => provider.active)
 }
 
 /**

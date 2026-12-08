@@ -595,25 +595,31 @@ export interface IntegrationOperationLink {
 }
 
 /**
- * The Provider a Domain's runtime binds to an Integration, as it declares the pairing
- * (`defineRuntime({ providers })`): read from the declaration, never guessed.
+ * A Provider an Integration can run on, as its runtime declares it (`defineRuntime({ providers })`),
+ * by the identity its `defineProvider` declares: read from the declaration, never guessed.
  */
 export interface IntegrationProviderLink {
-  /** the `defineProvider` id, e.g. `github`; absent when the reading cannot tell it */
-  id?: string
-  /** its name, e.g. `GitHub`; absent when the reading cannot tell it */
-  name?: string
+  /** the `defineProvider` id, e.g. `github` */
+  id: string
+  /** its name, e.g. `GitHub` */
+  name: string
   /**
    * the icon it declares (`defineProvider(integration, { id, name, icon })`): one admitted SVG of
-   * at most 8192 UTF-8 bytes, drawn for 16 to 24 px. From the behavior data a deployment serves
-   * (1.3.0); in Build, from the SVG string its sources write. Absent when it declares none, when
-   * the data is older, or when Build cannot read it as a string.
+   * at most 8192 UTF-8 bytes, drawn for 16 to 24 px. Absent when it declares none, when the data
+   * is older, or when its declaration computes it and the build that served the data did not bind
+   * it: Build binds none.
    */
   icon?: string
-  file?: string
-  line?: number
+  /** where its `defineProvider` declares it */
+  file: string
+  line: number
   /** what it is: the doc above its declaration, where the sources are at hand */
   doc?: string
+  /**
+   * the one the deployed runtime binds, where its deployment says which: the Provider its
+   * environment data names for the Integration. Never in Build, where none is bound yet.
+   */
+  active?: true
 }
 
 /** An Integration the Domain's runtime declares, under the key its handlers reach it by. */
@@ -630,10 +636,13 @@ export interface IntegrationLink {
   /** absent when the declaration could not be read */
   operations?: IntegrationOperationLink[]
   /**
-   * the Provider its runtime binds to it; absent when the runtime declares none, or the
-   * behavior data read is older than the pairing: what backs it is then not known
+   * every Provider its runtime may bind to it, in code-point order of id: the one it names, or
+   * each it picks among when it deploys. Never part of them: absent when the runtime declares none,
+   * or when the reading cannot bound them (`providersUnbounded`)
    */
-  provider?: IntegrationProviderLink
+  providers?: IntegrationProviderLink[]
+  /** its runtime binds a Provider the reading cannot bound to `defineProvider` declarations */
+  providersUnbounded?: true
 }
 
 /**

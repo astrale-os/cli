@@ -49,7 +49,7 @@ const overlay = (handlerLinks: HandlerLink[]): { overlay: SchemaOverlay } => ({
       {
         key: 'ledger',
         operations: [],
-        provider: { id: 'stripe', name: 'Stripe' },
+        providers: [{ id: 'stripe', name: 'Stripe', file: 'src/runtime.ts', line: 3 }],
       },
       { key: 'notifications', operations: [] },
     ],

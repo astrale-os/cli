@@ -4,8 +4,14 @@
  * an Integration offers and who reaches it. Where the source reading cannot follow, the page
  * says so instead of leaving it out.
  */
-import type { CallAuthority, CallSite, SourceGap } from '@shared/contracts/schema'
+import type {
+  CallAuthority,
+  CallSite,
+  IntegrationProviderLink,
+  SourceGap,
+} from '@shared/contracts/schema'
 
+import { Badge } from '@astrale-os/ui/badge'
 import { domainAddressOf } from '@shared/contracts/project'
 import { ArrowUpRight, TextSearch } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
@@ -39,6 +45,7 @@ import type { ClassLink } from './structure'
 
 import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
 import { routeWords } from '../lenses/behavior'
+import { ProviderMark } from '../provider-mark'
 import { StateChip } from '../state-chip'
 import { cantTell, ONLY_IN_USE, PROVIDER_CALLS_UNREAD, UNKNOWN_ON_INSTANCE } from '../states'
 import { authoritiesOf } from './authority'
@@ -1488,51 +1495,40 @@ function CallerChips({
 }
 
 /**
- * The Provider that serves an Integration, as a block: its name, and what it is in the first
- * sentence of its doc; or that it is not known, and why. Its code a click away. Its mark stands on
- * the page's title, which it leads: it is not drawn twice.
+ * What serves an Integration, as a block: its Provider by name, and what it is in the first
+ * sentence of its doc; each one it may run on, by its mark and name, the one deployed marked
+ * active where its deployment says which; or that none is known, and why. Each one's code a click
+ * away. One Provider's mark stands on the page's title, which it leads: it is not drawn twice.
  */
 function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
-  const { provider, providerSource } = behavior
-  const code = useCodeOpener() !== undefined && providerSource?.file !== undefined
-  const doc = providerSource?.doc
+  const { provider } = behavior
+  const [only] = provider.providers
+  const several = provider.providers.length > 1
   return (
     <Section
-      label="Provider"
+      label={several ? 'Providers' : 'Provider'}
       kind={{ glyph: PROVIDER_GLYPH, tone: 'muted' }}
+      {...(several ? { count: provider.providers.length } : {})}
       data-integration-provider={provider.known ? provider.name : ''}
     >
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <p
-            className={cn(
-              'truncate text-name font-semibold leading-5',
-              !provider.known && 'text-muted-foreground',
-            )}
-          >
-            {provider.known ? provider.name : opening(provider.name)}
+      {several ? (
+        <ul className="space-y-2.5" data-provider-candidates="">
+          {provider.providers.map((each) => (
+            <ProviderLine key={each.id} provider={each} marked />
+          ))}
+        </ul>
+      ) : only !== undefined ? (
+        <ProviderLine provider={only} />
+      ) : (
+        <div className="min-w-0">
+          <p className="truncate text-name font-semibold leading-5 text-muted-foreground">
+            {opening(provider.name)}
           </p>
-          {(provider.known ? doc : provider.title) !== undefined && (
-            <p
-              title={provider.known ? doc : undefined}
-              className="line-clamp-2 text-label leading-relaxed text-muted-foreground"
-            >
-              {provider.known ? leadSentence(doc!) : provider.title}
-            </p>
-          )}
+          <p className="line-clamp-2 text-label leading-relaxed text-muted-foreground">
+            {provider.title}
+          </p>
         </div>
-        {code && providerSource?.file !== undefined && (
-          <CodeButton
-            small
-            label="See the Provider’s code"
-            place={{
-              file: providerSource.file,
-              ...(providerSource.line === undefined ? {} : { line: providerSource.line }),
-              title: provider.name,
-            }}
-          />
-        )}
-      </div>
+      )}
       {behavior.environment !== undefined && <Needs needs={behavior.environment} />}
       {provider.known && (
         <div data-provider-calls="unread">
@@ -1544,11 +1540,64 @@ function ProviderBlock({ behavior }: { behavior: IntegrationBehavior }) {
 }
 
 /**
+ * One Provider an Integration runs on: its name, `active` where the deployed runtime binds it, the
+ * first sentence of its doc under it, its code at the edge; its mark before it where several are
+ * listed.
+ */
+function ProviderLine({
+  provider,
+  marked = false,
+}: {
+  provider: IntegrationProviderLink
+  marked?: boolean
+}) {
+  const code = useCodeOpener() !== undefined
+  const Line = marked ? 'li' : 'div'
+  return (
+    <Line
+      {...(marked ? { 'data-provider-candidate': provider.id } : {})}
+      {...(marked && provider.active ? { 'data-provider-active': '' } : {})}
+      className="flex items-center gap-3"
+    >
+      {marked && <ProviderMark name={provider.name} icon={provider.icon} size={24} />}
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-name font-semibold leading-5">{provider.name}</span>
+          {marked && provider.active && (
+            <Badge variant="success" title="The Provider its deployment runs on">
+              active
+            </Badge>
+          )}
+        </p>
+        {provider.doc !== undefined && (
+          <p
+            title={provider.doc}
+            className={cn(
+              'text-label leading-relaxed text-muted-foreground',
+              marked ? 'line-clamp-1' : 'line-clamp-2',
+            )}
+          >
+            {leadSentence(provider.doc)}
+          </p>
+        )}
+      </div>
+      {code && (
+        <CodeButton
+          small
+          label={marked ? `See ${provider.name}’s code` : 'See the Provider’s code'}
+          place={{ file: provider.file, line: provider.line, title: provider.name }}
+        />
+      )}
+    </Line>
+  )
+}
+
+/**
  * What names an Integration in code — its key, its id, the binding it is declared as, where, and
- * its Provider's id and declaration — folded: read on intent, never at first glance.
+ * each Provider's id and declaration — folded: read on intent, never at first glance.
  */
 function IntegrationDetails({ behavior }: { behavior: IntegrationBehavior }) {
-  const provider = behavior.providerSource
+  const { providers } = behavior.provider
   return (
     <div data-integration-details="">
       <Disclosure label="Details">
@@ -1573,16 +1622,16 @@ function IntegrationDetails({ behavior }: { behavior: IntegrationBehavior }) {
               </span>
             </Fact>
           )}
-          {(provider?.id !== undefined || provider?.file !== undefined) && (
-            <Fact label="Provider">
-              {provider.id !== undefined && (
-                <span className="block font-mono text-label">{provider.id}</span>
-              )}
-              {provider.file !== undefined && (
-                <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
-                  {where(provider.file, provider.line)}
+          {providers.length > 0 && (
+            <Fact label={providers.length > 1 ? 'Providers' : 'Provider'}>
+              {providers.map((provider) => (
+                <span key={provider.id} className="block">
+                  <span className="block font-mono text-label">{provider.id}</span>
+                  <span className="block [overflow-wrap:anywhere] font-mono text-label text-muted-foreground">
+                    {where(provider.file, provider.line)}
+                  </span>
                 </span>
-              )}
+              ))}
             </Fact>
           )}
         </div>

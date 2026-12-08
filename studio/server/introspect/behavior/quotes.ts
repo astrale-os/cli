@@ -6,9 +6,7 @@
  *
  * Each quote looks up one place, by its file and line and what the behavior data says stands there.
  * It follows no value and decides nothing: what the code does is the behavior data's. A place it
- * cannot find quotes nothing, and the behavior data reads without that text. A Provider's icon is
- * the one value it follows, to the SVG string the sources write it as: a Build records the icon
- * the Runtime holds, which Studio, never running a Domain's code, reads only where it is written.
+ * cannot find quotes nothing, and the behavior data reads without that text.
  */
 import { join } from 'node:path'
 import {
@@ -22,15 +20,10 @@ import {
   type TypeNode,
 } from 'ts-morph'
 
-import {
-  domainIcon,
-  type Condition,
-  type Location,
-  type PreconditionKind,
-} from '../../../../src/lib/behavior'
+import type { Condition, Location, PreconditionKind } from '../../../../src/lib/behavior'
+
 import {
   bindingName,
-  calleeName,
   declarationOf,
   isCallable,
   leadingDoc,
@@ -42,7 +35,6 @@ import {
   resolveObjectLiteral,
   tryAddFile,
   unwrapExpression,
-  valueOfIdentifier,
 } from '../syntax'
 
 export interface Quotes {
@@ -61,13 +53,6 @@ export interface Quotes {
     terms: readonly string[],
     under: readonly Condition[],
   ): { terms: Array<string | undefined>; under: Array<string | undefined>; failure?: string }
-  /**
-   * the icon of the Provider `defineProvider` declares at `at`, admitted as a small icon is: the
-   * SVG string its `icon` is written as, or a constant that holds one. None where it declares no
-   * icon, where the icon is a value only running the code gives (`classIcon.lucide(Cloud)`), or
-   * where the string is no admitted icon.
-   */
-  providerIcon(at: Location): string | undefined
 }
 
 /** Quotes of the sources under `domainRoot`, each file parsed once, when first quoted. */
@@ -153,37 +138,7 @@ export function sourceQuotes(domainRoot: string, project: Project = newProject()
         }),
       }
     },
-
-    providerIcon(at) {
-      const call = startingAt(at, SyntaxKind.CallExpression).find(
-        (candidate) => calleeName(candidate) === 'defineProvider',
-      )
-      const identity = call?.getArguments()[1]
-      const options = identity && resolveObjectLiteral(identity)
-      const property = options?.getProperty('icon')
-      const value = property && objectPropertyValue(property)
-      const written = value && writtenString(value)
-      if (written === undefined) return undefined
-      try {
-        return domainIcon({ small: written }).small?.svg
-      } catch {
-        return undefined
-      }
-    },
   }
-}
-
-/** The string a value is written as: a literal, or a constant that holds one, here or imported. */
-function writtenString(node: Node, seen = new Set<string>()): string | undefined {
-  const value = unwrapExpression(node)
-  if (Node.isStringLiteral(value) || Node.isNoSubstitutionTemplateLiteral(value))
-    return value.getLiteralText()
-  if (!Node.isIdentifier(value)) return undefined
-  const key = nodeKey(value)
-  if (seen.has(key)) return undefined
-  seen.add(key)
-  const resolved = valueOfIdentifier(value)
-  return resolved && writtenString(resolved, seen)
 }
 
 /** Whether a type node only joins object types: a union, an intersection, parentheses. */
