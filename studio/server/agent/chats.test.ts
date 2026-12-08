@@ -61,6 +61,8 @@ test('a chat keeps its tone for life, whatever tab closes', () => {
   const second = createChat(dir, { harness: 'claude' })
   const third = createChat(dir, { harness: 'claude' })
   expect([first.tone, second.tone, third.tone]).toEqual([0, 1, 2])
+  // the brand is per agent: the first Codex chat wears Codex's own
+  expect(createChat(dir, { harness: 'codex' }).tone).toBe(0)
 
   deleteChat(dir, second.id)
   expect(chatInfo(resolveChat(dir, 'claude', third.id)!, 'idle').tone).toBe(2)

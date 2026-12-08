@@ -29,7 +29,7 @@ function harness(ok: boolean, message: string, noAgent = false): HarnessStatus {
 
 function render(
   available: boolean | undefined,
-  status: HarnessStatus,
+  status: HarnessStatus | undefined,
   as: { bar?: boolean; expanded?: boolean } = {},
 ): string {
   const client = new QueryClient()
@@ -59,6 +59,8 @@ test('the field is shut until the agent answered, and then says nothing about it
   expect(ready).toContain('Message the agent…')
   expect(fieldIsShut(ready)).toBe(false)
   expect(ready).not.toContain('Connecting to')
+  // which agents this machine has is not known yet: that is no answer of "none"
+  expect(render(undefined, undefined)).not.toContain('No coding agent')
 })
 
 test('an agent that did not answer says what came back instead of just closing', () => {
@@ -66,6 +68,8 @@ test('an agent that did not answer says what came back instead of just closing',
   expect(html).toContain('Claude Code unavailable')
   expect(html).toContain('failed to spawn claude ACP agent: ENOENT')
   expect(fieldIsShut(html)).toBe(true)
+  // Codex still runs here, so this is one agent down, not "no agent"
+  expect(html).not.toContain('No coding agent')
   // opened, the dock has room for the whole reason too
   expect(
     render(false, harness(false, 'claude ACP agent exited 127'), { bar: true, expanded: true }),
@@ -76,6 +80,7 @@ test('with no agent at all, the composer says which to install, and no wait outr
   for (const available of [false, undefined]) {
     const html = render(available, harness(false, 'not detected', true))
     expect(html).toContain('No coding agent found on this machine')
+    expect(html).toContain('install Claude Code or Codex')
     expect(html).not.toContain('Claude Code unavailable')
     expect(html).not.toContain('Connecting to Claude Code…')
     expect(fieldIsShut(html)).toBe(true)

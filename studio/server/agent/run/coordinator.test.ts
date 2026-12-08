@@ -465,15 +465,10 @@ describe.serial('agent runner invariants', () => {
     // nothing starred: the first tab is the agent this machine has
     expect(unwrap(openChat({})).harness).toBe('claude')
 
-    // move the live conversation elsewhere and the next tab follows it
+    // the next tab following the one in front is walked on the real server
+    // (e2e/chat-tabs.spec.ts); here, what may and may not pull it elsewhere
     expect(unwrap(openChat({ harness: 'mock' })).harness).toBe('mock')
     unwrap(updateChat(active(), { model: 'mock-large', effort: 'high', fastMode: true }))
-    expect(unwrap(openChat({}))).toMatchObject({
-      harness: 'mock',
-      model: 'mock-large',
-      effort: 'high',
-      fastMode: true,
-    })
 
     // a star does not pull a new tab away from the work in front of you
     updateStudioSettings({ agentModel: { harness: 'claude', model: 'opus[1m]' } })
