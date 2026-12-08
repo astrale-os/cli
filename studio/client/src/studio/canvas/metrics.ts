@@ -11,6 +11,7 @@ import type {
   RuleOp,
   SceneBadge,
   SceneCount,
+  SceneGroup,
   SceneNode,
   SceneRow,
   SceneRule,
@@ -78,6 +79,12 @@ export type TextMeasure = (text: string, font: FontRole) => number
 /** A deterministic stand-in: a fixed advance per character of the font size. */
 export const estimateText: TextMeasure = (text, font) =>
   Math.ceil(text.length * FONTS[font].size * 0.56)
+
+/** A region's frame: the band its name stands in, and the room it keeps around its members. */
+export const REGION_HEADER = 30
+export const REGION_PAD = 14
+/** The room a region keeps above its members, for its name. */
+export const REGION_TOP = REGION_HEADER + 8
 
 export const CARD = {
   radius: 10,
@@ -487,6 +494,10 @@ function labelEnd(
   return CARD.padX + headerIcon(subtitle) + end
 }
 
+/** Whether a group's header wears a mark after its toggle: its kind's glyph, or its Domain's icon. */
+export const groupMarked = (group: Pick<SceneGroup, 'glyph' | 'domain'>): boolean =>
+  group.glyph !== undefined || group.domain !== undefined
+
 /** The room a header's icon takes, the gap after it included. */
 export const headerIcon = (subtitle: string | undefined): number =>
   subtitle ? CARD.subtitleIcon + CARD.subtitleGap : CARD.icon + CARD.gap
@@ -620,9 +631,11 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   const subtitle = node?.subtitle
   const headerH = subtitle ? CARD.subtitleHeaderH : CARD.headerH
 
-  // an emblem takes its place at the header's right end, after the counts
+  // an emblem takes its place at the header's right end, after the counts; a group's mark after
+  // its toggle, before its name
   const emblemWidth = node?.emblem ? CARD.gap + CARD.emblem : 0
-  let natural = headerWidth(title, sublabel, counts, measure, subtitle) + emblemWidth
+  const markWidth = box.kind === 'group' && groupMarked(box.group) ? CARD.icon + CARD.gap : 0
+  let natural = headerWidth(title, sublabel, counts, measure, subtitle) + emblemWidth + markWidth
   if (badges.length > 0) {
     const badgesWidth =
       CARD.padX * 2 +
@@ -633,7 +646,7 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   // Tallies read on the header line when the card can grow wide enough for them; else they
   // wrap below it, the card as wide as keeps them to `CARD.tallyLines` lines.
   const tallyWidths = tallies.map((tally) => tallyWidth(tally, measure))
-  const label = labelEnd(title, sublabel, measure, subtitle)
+  const label = labelEnd(title, sublabel, measure, subtitle) + markWidth
   const besideWidth =
     tallies.length > 0
       ? label +
@@ -644,7 +657,8 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
         emblemWidth +
         CARD.padX
       : 0
-  let most: number = CARD.maxW
+  // a group's mark never takes its name's room
+  let most: number = CARD.maxW + markWidth
   if (tallies.length > 0 && besideWidth <= CARD.tallyBesideW) {
     natural = Math.max(natural, besideWidth)
     most = Math.max(most, besideWidth + CARD.border * 2)

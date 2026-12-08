@@ -218,7 +218,7 @@ function reading() {
 }
 
 describe('a function that reads another Domain’s Class', () => {
-  test('the read leaves the Domain: drawn at rest, its card that Domain’s, counting its readers', () => {
+  test('the read leaves the Domain: drawn at rest, its card in that Domain’s frame, counting its readers', () => {
     const scene = projectBehavior(reading(), {})
     const reads = scene.links.filter((link) => link.kind === 'read')
     expect(reads.map((link) => [link.id, link.dashed])).toEqual([
@@ -226,12 +226,21 @@ describe('a function that reads another Domain’s Class', () => {
       [`read:function.Parcel.dispatch:class.${INVOICE}`, true],
     ])
     const invoice = scene.nodes.find((node) => node.id === `class.${INVOICE}`)!
-    expect([invoice.kind, invoice.label, invoice.sublabel]).toEqual([
+    expect([invoice.kind, invoice.label, invoice.sublabel, invoice.group]).toEqual([
       'imported class',
       'Invoice',
-      'billing',
+      undefined,
+      `domain.${BILLING}.classes`,
     ])
     expect(invoice.tallies).toEqual([{ label: 'read by 2', value: 2, tone: 'read' }])
+    // the frame, one card or many, headed by that Domain's icon and name, said to be a Domain
+    expect(scene.groups.find((group) => group.id === invoice.group)).toEqual({
+      id: `domain.${BILLING}.classes`,
+      label: 'Billing',
+      domain: { origin: BILLING },
+      framed: true,
+      caption: 'Domain',
+    })
   })
 
   test('a Class the Schemas read do not hold is said on its reader, never left out', () => {
@@ -263,6 +272,17 @@ describe('a function that reads another Domain’s Class', () => {
     expect(drawn(false)).not.toContain(kernel)
     expect(drawn(true)).toContain('read:function.Parcel.weigh:class.Parcel')
     expect(drawn(true)).toContain(kernel)
+    // the Kernel's Class in the Kernel's frame, after the other Domain's; its mark says whose
+    const scene = projectBehavior(fixture, { reads: true })
+    const frames = scene.groups.filter((group) => group.domain && group.framed)
+    expect(frames.map((group) => [group.id, group.label, group.caption])).toEqual([
+      [`domain.${BILLING}.classes`, 'Billing', 'Domain'],
+      [`domain.${KERNEL_ORIGIN}.classes`, 'Kernel', undefined],
+    ])
+    const order = scene.nodes.map((node) => node.id)
+    expect(order.indexOf(`class.${KERNEL_ORIGIN}:class.Identity`)).toBeGreaterThan(
+      order.indexOf(`class.${INVOICE}`),
+    )
   })
 })
 
@@ -355,26 +375,31 @@ describe('a Provider or a View that calls a function', () => {
     ])
   })
 
-  test('a View is a row of the Views box, which closes the Integrations band, never a function', () => {
+  test('a View is a row of the Views box, in the outside band, never a function', () => {
     const scene = projectBehavior(calledFromCode(), {})
     const desk = scene.nodes.find((node) => node.id === 'view.desk')!
     expect([desk.kind, desk.label, desk.group, desk.column]).toEqual(['view', 'Desk', 'views', 0])
     expect(desk.signs).toEqual([expect.objectContaining({ text: 'calls 2' })])
-    expect(scene.groups.at(-1)).toEqual({
-      id: 'views',
-      label: 'Views',
-      members: 'rows',
-      caption: '1 View',
-    })
+    // each kind outside its own hue and mark: the Views', then the Providers' frame closing the band
+    expect(scene.groups.slice(-2)).toEqual([
+      { id: 'views', label: 'Views', hue: 205, glyph: 'view', members: 'rows', caption: '1 View' },
+      {
+        id: 'providers',
+        label: 'Providers',
+        hue: 45,
+        glyph: 'integration',
+        framed: true,
+      },
+    ])
     expect(scene.index!.entries.filter((entry) => entry.group === 'views')).toHaveLength(1)
-    // its call within the Domain waits for it to be lit, as a function's does; one abroad is drawn
+    // each call drawn at rest, into the Functions column as abroad, one line per function
     expect(
       scene.links
         .filter((link) => link.from.nodes?.includes('view.desk'))
-        .map((link) => [link.id, link.latent === true]),
+        .map((link) => [link.id, link.latent === true, link.ambient === true]),
     ).toEqual([
-      ['calls:view.desk:function.Parcel.weigh', true],
-      [`calls:view.desk:function.${VOID}`, false],
+      ['calls:view.desk:function.Parcel.weigh', false, false],
+      [`calls:view.desk:function.${VOID}`, false, false],
     ])
     // who calls a function, counted together, said in plain words
     const voided = scene.nodes.find((node) => node.id === `function.${VOID}`)!
@@ -393,6 +418,19 @@ describe('a Provider or a View that calls a function', () => {
       expect.objectContaining({ text: 'calls 2' }),
       { shape: 'text', text: '?', tone: 'warning', title: 'can’t tell: hands it on' },
     ])
+  })
+
+  test('past a few calls into the Domain, a View’s are drawn faint until lit, never left out', () => {
+    const fixture = calledFromCode()
+    const names = Array.from({ length: 9 }, (_, at) => `step${at}`)
+    const parcel = fixture.ir!.classes.Parcel!
+    for (const name of names) parcel.methods[name] = method(name)
+    fixture.overlay.views![0]!.calls = names.map((name) => `Parcel.${name}`)
+    const links = projectBehavior(fixture, {}).links.filter((link) =>
+      link.from.nodes?.includes('view.desk'),
+    )
+    expect(links).toHaveLength(9)
+    expect(links.every((link) => link.ambient === true && link.latent === undefined)).toBe(true)
   })
 
   test('a Provider whose calls are not read, or not all told, says so on its card, why on hover', () => {

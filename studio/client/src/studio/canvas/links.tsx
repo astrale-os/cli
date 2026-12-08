@@ -278,7 +278,7 @@ export const LinksLayer = memo(function LinksLayer({
               data-ambient={ribbon.ambient || undefined}
             >
               <title>
-                {`${boxName(arrangement, ribbon.from)} → ${boxName(arrangement, ribbon.to)} · ${says}${ribbon.ambient ? ' · most of the scene reaches it' : ''}`}
+                {`${boxName(arrangement, ribbon.from)} → ${boxName(arrangement, ribbon.to)} · ${says}${ribbon.ambient ? ' · faint until lit' : ''}`}
               </title>
               <path
                 className="scene-ribbon-hit"

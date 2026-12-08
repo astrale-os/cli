@@ -25,7 +25,8 @@ import type { Area, Arrangement } from '../scene/arrange'
 import { AREA_GAP, areaFrame, areaOfBoxes, EMPTY_AREA, withinArea } from './areas'
 import { bandHeadings } from './columns'
 import { nearestRoom, overlaps, type Point, polylineCrosses, type Rect, union } from './geometry'
-import { boundsOf, type Placement, REGION_PAD, REGION_TOP, routeEnds, spokeOf } from './layout'
+import { boundsOf, type Placement, routeEnds, spokeOf } from './layout'
+import { REGION_PAD, REGION_TOP } from './metrics'
 import { type Line, routeLines } from './reroute'
 
 export type Pins = ReadonlyMap<string, Point>

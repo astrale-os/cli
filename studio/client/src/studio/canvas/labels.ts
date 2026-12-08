@@ -10,7 +10,6 @@ import type { Arrangement, Trunk } from '../scene/arrange'
 import type { Scene, SceneLink, SceneTone } from '../scene/types'
 import type { Point, Rect } from './geometry'
 import type { Placement } from './layout'
-import type { TextMeasure } from './metrics'
 
 import { listed, HUED_TONES } from '../scene/types'
 import {
@@ -25,8 +24,9 @@ import {
   placeEdgeLabel,
 } from './edge-label-layout'
 import { atRest, faintLines, nameDrawn, namedOnFocus } from './emphasis'
-import { REGION_HEADER, trunkSpread } from './layout'
+import { trunkSpread } from './layout'
 import { lineShapeOf } from './line-shape'
+import { REGION_HEADER, type TextMeasure } from './metrics'
 import {
   memberOffsets,
   offsetPolyline,

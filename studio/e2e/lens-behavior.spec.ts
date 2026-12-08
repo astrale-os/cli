@@ -19,8 +19,8 @@ import {
 } from './test'
 
 /**
- * Behavior answers "what can happen": the Integrations it calls, the functions that run, and the
- * graph they change, as three bands. At rest every Class a function changes carries
+ * Behavior answers "what can happen": what reaches the Domain from outside and what it reaches
+ * out to, the functions that run, and the graph they change, as three bands. At rest every Class a function changes carries
  * its verb tallies, and one ribbon runs from each module to each thing its functions reach.
  * Selecting a function opens its module: its mutations, and what each changes, light up.
  *
@@ -31,7 +31,7 @@ import {
  * fictional: `providers/acme-ledger.ts`, which declares no icon and schedules a payout of Payments,
  * the Domain the fixture depends on, `providers/pigeon-post.ts`, which declares one, and the two of
  * `providers/archives.ts` its build picks the archive's among. Its View, built from `frontend/`,
- * releases a payout of Payments.
+ * releases a payout of Payments and reminds a customer of an invoice.
  *
  * With `STUDIO_E2E_SHOTS` set to a folder, the Integration states are saved there, in the light
  * and the dark.
@@ -41,7 +41,7 @@ const SHOTS = process.env.STUDIO_E2E_SHOTS
 const THEMES = ['light', 'dark'] as const
 
 // tall enough for every card to read its subtitle and badges at rest, and a page its foot: the
-// Integrations column also holds the other Domain the Provider and the View call, and the Views
+// Outside column also holds the other Domain the Provider and the View call, and the Views
 test.use({ viewport: { width: 1280, height: 960 } })
 
 /** The page as it stands, in the light and the dark. */
@@ -120,7 +120,7 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
 
   const bands = sceneCanvas(page).locator('.scene-band')
   await expect(bands).toHaveCount(3)
-  await expect(bands.nth(0)).toHaveText(/^integrations$/i)
+  await expect(bands.nth(0)).toHaveText(/^outside$/i)
   await expect(bands.nth(1)).toHaveText(/functions/i)
   await expect(bands.nth(2)).toHaveText(/^graph$/i)
 
@@ -566,10 +566,12 @@ const RELEASE = 'payments.studio-demo.astrale.ai:class.Payout.release'
 
 /*
  * A Provider's code, or a View's, may call a function of a Domain this one depends on: the call is
- * drawn at rest, from the Integration's card or from the View's row in the Views box, which closes
- * the Integrations band and is never among the functions. The Method called counts who calls it.
+ * drawn at rest, from the Integration's card or from the View's row in the Views box, in the
+ * Outside band and never among the functions. The Method called counts who calls it.
  * The Integration's page lists its Provider's calls, each a click from where its code makes it.
- * The fixture's Acme Ledger schedules a payout of Payments; its Overview releases one.
+ * So is what a View calls among the Domain's own functions, one line per function: few enough
+ * here to be drawn in full. The fixture's Acme Ledger schedules a payout of Payments; its Overview
+ * releases one and reminds a customer of an invoice.
  */
 test('what a Provider and a View call in another Domain is drawn at rest, each call a click from its code', async ({
   page,
@@ -598,7 +600,7 @@ test('what a Provider and a View call in another Domain is drawn at rest, each c
   // the View's, from its row in the Views box, after the functions, in the Index too
   const view = sceneCanvas(page).locator('.scene-box-row[data-select-id="view.overview"]')
   await expect(view).toContainText('Overview')
-  await expect(view.locator('.scene-row-sign-text')).toHaveText('calls 1')
+  await expect(view.locator('.scene-row-sign-text')).toHaveText('calls 2')
   const views = sceneBox(page, 'views')
   await expect(views).toContainText('Views')
   await expect(views.locator('.scene-box-row[data-select-id="view.overview"]')).toBeVisible()
@@ -609,6 +611,11 @@ test('what a Provider and a View call in another Domain is drawn at rest, each c
     'data-emphasis',
     'rest',
   )
+  // and into the Functions column: a ribbon to the module of the function it calls here, at rest
+  await expect.poll(() => ribbonTitles(page)).toContain('Views → Billing · calls 1')
+  await expect(
+    sceneCanvas(page).locator('g.scene-ribbon[data-ribbon-id="ribbon:module.billing|views"]'),
+  ).toHaveAttribute('data-emphasis', 'rest')
   const rows = await listedRows(page)
   const lastFunction = Math.max(...rows.map((row, at) => (row.startsWith('function.') ? at : -1)))
   expect(rows.slice(lastFunction + 1, lastFunction + 3)).toEqual(['views', 'view.overview'])
@@ -635,6 +642,82 @@ test('what a Provider and a View call in another Domain is drawn at rest, each c
   await indexRow(page, `function.${RELEASE}`).click()
   await expect(read.getByRole('heading', { name: 'Payout.release', exact: true })).toBeVisible()
   await expect(read.locator('[data-called-by]')).toContainText('Overview')
+})
+
+/*
+ * Each kind of thing outside wears its own colour and solid mark on its header, so the four read
+ * apart at a glance: the Triggers' clock, the Views' screen, the Providers' plug on an orange
+ * frame, another Domain its own icon. Each other Domain whose Classes the graph holds frames them,
+ * dashed, headed by its icon and its name: a `Domain` tag says it is one, the Kernel's frame needs
+ * none. No handler of the fixture reads payments' Classes or the Kernel's, so a Query
+ * `reconcileInvoice` runs is stood in, reading payments' `PaymentProcessor` and the Kernel's
+ * `Identity`; the Kernel's reads, its own Domain's like, wait for the Reads option.
+ */
+test('each kind of thing outside wears its own mark, and another Domain’s Classes stand in its frame', async ({
+  page,
+}) => {
+  const processor = 'payments.studio-demo.astrale.ai:class.PaymentProcessor'
+  const identity = 'kernel.astrale.ai:class.Identity'
+  await standIn(page, (bundle) => {
+    const where = { file: 'queries/processors.ts', line: 2 }
+    bundle.overlay.definitions.push({
+      kind: 'query',
+      id: 'billing.processors',
+      file: where.file,
+      line: 1,
+      classes: [processor, identity],
+      effects: [
+        { kind: 'read', class: processor, verb: 'where', role: 'root', ...where },
+        { kind: 'read', class: identity, verb: 'where', role: 'root', ...where },
+      ],
+    })
+    const reconcile = bundle.overlay.handlerLinks.find(
+      (link) => link.method === 'reconcileInvoice',
+    )!
+    reconcile.definitions = [...(reconcile.definitions ?? []), 'billing.processors']
+  })
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  // the left band's kinds, each its own mark
+  for (const [id, glyph] of [
+    ['triggers', 'schedule'],
+    ['views', 'view'],
+  ] as const) {
+    const mark = sceneBox(page, id).locator('.scene-group-mark')
+    await expect(mark).toHaveAttribute('data-glyph', glyph)
+    await expect(mark).toHaveAttribute('data-solid-glyph', 'true')
+  }
+  const providers = sceneCanvas(page).locator('.scene-region[data-region-id="providers"]')
+  await expect(providers).toHaveAttribute('data-framed', 'true')
+  await expect(providers.locator('.scene-region-label')).toHaveText('Providers')
+  await expect(providers.locator('.scene-group-mark')).toHaveAttribute('data-glyph', 'integration')
+  const called = sceneBox(page, 'domain.payments.studio-demo.astrale.ai')
+  await expect(called).toHaveAttribute('data-domain', 'true')
+  await expect(called.locator('[data-domain-icon]')).toBeVisible()
+  await expect(called).toContainText('Payments')
+
+  // payments' Class, in its Domain's frame; the Kernel's not drawn yet
+  const frame = (origin: string) =>
+    sceneCanvas(page).locator(`.scene-region[data-region-id="domain.${origin}.classes"]`)
+  const payments = frame('payments.studio-demo.astrale.ai')
+  await expect(payments).toHaveAttribute('data-domain', 'true')
+  await expect(payments.locator('.scene-region-label')).toHaveText('Payments')
+  await expect(payments.locator('.scene-region-caption')).toHaveText('Domain')
+  await expect(payments.locator('[data-domain-icon]')).toBeVisible()
+  await expect(sceneBox(page, `class.${processor}`)).toBeVisible()
+  await expect(frame('kernel.astrale.ai')).toHaveCount(0)
+  await shot(page, 'outside-marks')
+
+  // with the reads, the Kernel's Class too, in the Kernel's frame, its mark and no tag
+  await sceneCanvas(page).getByRole('button', { name: 'Reads', exact: true }).click()
+  const kernel = frame('kernel.astrale.ai')
+  await expect(kernel).toHaveAttribute('data-framed', 'true')
+  await expect(kernel.locator('.scene-region-label')).toHaveText('Kernel')
+  await expect(kernel.locator('[data-domain-icon="kernel"]')).toBeVisible()
+  await expect(kernel.locator('.scene-region-caption')).toHaveCount(0)
+  await expect(sceneBox(page, `class.${identity}`)).toBeVisible()
+  await shot(page, 'domain-frames')
 })
 
 /*
@@ -952,9 +1035,10 @@ test('a function selected opens what it runs; its page and its code read what it
 
 /*
  * What a function reaches past the Domain is drawn at rest. A call into another Domain's Method:
- * that Domain one box in the Integrations band, the Method a row with a page of its own — whose it
+ * that Domain one box in the Outside band, the Method a row with a page of its own — whose it
  * is, what it takes and who calls it here; what it does is its own Domain's to say. A read of
- * another Domain's Class: its card naming that Domain and counting its readers. A function's calls
+ * another Domain's Class: its card in a frame of that Domain, dashed, headed by its icon and name,
+ * counting its readers. A function's calls
  * read as one list, each marked as the Index marks what it names: an Integration's operation,
  * another function, then the Kernel's operations in words.
  *
@@ -997,20 +1081,28 @@ test('what a function reaches past the Domain is drawn at rest, and its calls re
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
-  // the other Domain, in the Integrations band; its Method a row, listed under it
-  await expect(sceneCanvas(page).locator('.scene-band').first()).toHaveText('Integrations')
+  // the other Domain, in the Outside band; its Method a row, listed under it
+  await expect(sceneCanvas(page).locator('.scene-band').first()).toHaveText('Outside')
   const row = sceneCanvas(page).locator(`.scene-box-row[data-select-id="${CALLED}"]`)
   await expect(row).toBeVisible()
   await expect(row).toContainText('whoami')
   await expect(indexRow(page, CALLED)).toBeVisible()
   // the call leaves the Domain: it is drawn before anything is selected
   await expect.poll(() => ribbonTitles(page)).toContain('Billing → Kernel · calls 1')
-  // so is the read: its card names the other Domain and counts its readers; the Domain's own
-  // reads still wait for the Reads option
+  // so is the read: its card, in the frame of the other Domain, counts its readers; the Domain's
+  // own reads still wait for the Reads option
   const read = sceneBox(page, `class.${processor}`)
   await expect(read.locator('.scene-box-title')).toHaveText('PaymentProcessor')
-  await expect(read).toContainText('payments')
+  await expect(read).not.toContainText('payments')
   await expect(read.locator('.scene-box-tally[title="read by 1"]')).toBeVisible()
+  const abroad = sceneCanvas(page).locator(
+    '.scene-region[data-region-id="domain.payments.studio-demo.astrale.ai.classes"]',
+  )
+  await expect(abroad).toHaveAttribute('data-domain', 'true')
+  await expect(abroad).toHaveAttribute('data-framed', 'true')
+  await expect(abroad.locator('.scene-region-label')).toHaveText('Payments')
+  await expect(abroad.locator('.scene-region-caption')).toHaveText('Domain')
+  await expect(abroad.locator('[data-domain-icon]')).toBeVisible()
   await expect(
     sceneBox(page, 'class.Invoice').locator('.scene-box-tally[title^="read by"]'),
   ).toHaveCount(0)

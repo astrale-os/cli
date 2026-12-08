@@ -1017,6 +1017,29 @@ body[data-target-mode] .scene-canvas * {
 .scene-region-label-far {
   font-size: 26px;
 }
+/* What the frame's name is, after it, quieter: `Domain`. */
+.scene-region-caption {
+  white-space: nowrap;
+  margin-left: 2px;
+  font-size: var(--font-sublabel);
+  color: var(--region-text);
+  opacity: 0.8;
+}
+/* Another Domain's frame or box: dashed, as a Domain reached and not drawn whole is
+   (`.scene-area[data-reached]`), and led by that Domain's own icon. */
+.scene-region[data-domain][data-framed] {
+  border-style: dashed;
+  border-width: 1.5px;
+  border-color: color-mix(in oklch, var(--color-muted-foreground) 55%, transparent);
+}
+.scene-region[data-domain][data-selected] {
+  border-style: solid;
+  border-width: 2px;
+}
+.scene-box[data-domain]:where(:not([data-selected])) {
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--color-muted-foreground) 65%, transparent);
+}
 
 /* ── areas: one Domain each, on a canvas of several ── */
 

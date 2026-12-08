@@ -51,7 +51,6 @@ import { SchemaIcon } from '../schema-icon'
 import { AREA_HEADER } from './areas'
 import { commentTarget } from './comment-target'
 import { GLYPH_COLOR, GLYPHS } from './glyphs'
-import { REGION_HEADER } from './layout'
 import { measureText } from './measure'
 import {
   BADGES_ZOOM,
@@ -59,11 +58,13 @@ import {
   type BoxModel,
   CARD,
   countFigure,
+  groupMarked,
   headerIcon,
   namesIn,
   type Pager,
   PILL,
   type PlacedRule,
+  REGION_HEADER,
   RULE,
   type RuleGroup,
 } from './metrics'
@@ -126,6 +127,30 @@ function boxAnchor(box: CardBox): { ref: string; excerpt: string; domainId?: str
   }
 }
 
+/**
+ * What a group holds, read after its toggle and before its name: another Domain's own icon, else
+ * its kind's glyph cut out of a chip of its hue (`SceneGroup.glyph`); nothing for a module.
+ */
+function GroupMark({ group, chip }: { group: SceneGroup; chip: string }) {
+  if (group.domain)
+    return (
+      <DomainIcon
+        origin={group.domain.origin}
+        {...(group.domain.svg ? { svg: group.domain.svg } : {})}
+        className="size-(--card-icon)"
+      />
+    )
+  if (!group.glyph) return null
+  return (
+    <GlyphMark
+      glyph={group.glyph}
+      solid
+      chip={chip}
+      className="scene-group-mark size-(--card-icon)"
+    />
+  )
+}
+
 /** One box: a card, or a collapsed group. */
 export const BoxView = memo(function BoxView({
   box,
@@ -171,6 +196,7 @@ export const BoxView = memo(function BoxView({
     pill ? PILL.height : model.headerH,
     emblem !== undefined,
     datum,
+    box.kind === 'group' && groupMarked(box.group),
   )
   // the line under the name reads from the middle zoom on; from afar, the name alone
   const subtitle = far ? undefined : model.subtitle
@@ -204,6 +230,7 @@ export const BoxView = memo(function BoxView({
       data-faded={(box.kind === 'node' && box.node.faded) || undefined}
       data-unmarked={(box.kind === 'node' && box.node.unmarked) || undefined}
       data-datum={datum || undefined}
+      data-domain={(box.kind === 'group' && box.group.domain !== undefined) || undefined}
       data-open={open || undefined}
       data-subtitle={model.subtitle !== undefined || undefined}
       data-raised={raised || undefined}
@@ -219,23 +246,26 @@ export const BoxView = memo(function BoxView({
         title={pill ? box.node.hint : undefined}
       >
         {box.kind === 'group' ? (
-          <button
-            type="button"
-            aria-label={`${open ? 'Collapse' : 'Expand'} ${box.group.label}`}
-            title={open ? 'Collapse the module' : 'Expand the module'}
-            className="scene-box-toggle"
-            onPointerDown={stopPointer}
-            onClick={(event) => {
-              event.stopPropagation()
-              onToggleGroup(box.id)
-            }}
-          >
-            {open ? (
-              <ChevronDown className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5" />
-            )}
-          </button>
+          <>
+            <button
+              type="button"
+              aria-label={`${open ? 'Collapse' : 'Expand'} ${box.group.label}`}
+              title={open ? 'Collapse the module' : 'Expand the module'}
+              className="scene-box-toggle"
+              onPointerDown={stopPointer}
+              onClick={(event) => {
+                event.stopPropagation()
+                onToggleGroup(box.id)
+              }}
+            >
+              {open ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <GroupMark group={box.group} chip={mark} />
+          </>
         ) : icon?.domain ? (
           <DomainIcon
             origin={icon.domain.origin}
@@ -745,7 +775,7 @@ const countWidth = (count: BoxModel['counts'][number]) =>
  * with the name: it is what tells a card from the others before its name is read. The header
  * keeps its height: the card is the size the layout gave it. A deck (`uniform`) reads at the
  * scale itself, as every deck beside it: never fit to its own room, its name is cut short where
- * that runs out, and its count kept.
+ * that runs out, and its count kept. A group's mark after its toggle grows with its name.
  */
 function headerOf(
   model: BoxModel,
@@ -754,6 +784,7 @@ function headerOf(
   height: number,
   emblem: boolean,
   uniform: boolean,
+  marked: boolean,
 ): { style: CSSProperties; counts: number; emblem: boolean } {
   const whole = { style: { height }, counts: model.counts.length, emblem }
   // tallies beside the name stand where the layout measured it: a name grown would run under them
@@ -769,6 +800,7 @@ function headerOf(
   let used =
     CARD.padX * 2 +
     headerIcon(model.subtitle) +
+    (marked ? CARD.icon + CARD.gap : 0) +
     Math.max(
       measureText(model.title, 'title') + (aside ? 6 + measureText(aside, 'sublabel') : 0),
       subtitle ? measureText(subtitle, 'subtitle') : 0,
@@ -816,12 +848,15 @@ export function GlyphMark({
   glyph,
   title,
   solid,
+  chip,
   className,
 }: {
   glyph: SceneGlyph
   title?: string | undefined
   /** a chip of the glyph's own colour, the glyph cut out of it (`SceneEmblem.solid`) */
   solid?: true | undefined
+  /** the chip's colour where the glyph keeps none of its own (`GLYPH_COLOR`) */
+  chip?: string | undefined
   className?: string
 }) {
   const Glyph = GLYPHS[glyph]
@@ -836,7 +871,7 @@ export function GlyphMark({
       {...(solid
         ? {
             style: {
-              '--solid-glyph': GLYPH_COLOR[glyph] ?? 'var(--color-foreground)',
+              '--solid-glyph': GLYPH_COLOR[glyph] ?? chip ?? 'var(--color-foreground)',
             } as CSSProperties,
           }
         : {})}
@@ -970,13 +1005,25 @@ export const BandHeading = memo(function BandHeading({
 /** The room a region's header keeps around its name: padding, the fold toggle, gaps. */
 const REGION_HEADER_ROOM = 6 + 8 + 20 + 4 + 4
 
+/**
+ * The room a region's header keeps besides its name: `REGION_HEADER_ROOM`, its mark after the
+ * toggle, and its caption after the name.
+ */
+function regionHeaderRoom(group: SceneGroup): number {
+  return (
+    REGION_HEADER_ROOM +
+    (groupMarked(group) ? CARD.icon + 4 : 0) +
+    (group.caption ? 6 + measureText(group.caption, 'sublabel') : 0)
+  )
+}
+
 /** Whether a region's marks fit on its header beside its name, as wide as the frame is. */
 function fitsBeside(group: SceneGroup, width: number, zoom = 1): boolean {
   const marks = (group.badges ?? []).reduce(
     (total, badge) => total + badgeWidth(badge, measureText) + CARD.badgeGap,
     0,
   )
-  return REGION_HEADER_ROOM + measureText(group.label, 'regionName') * zoom + marks <= width
+  return regionHeaderRoom(group) + measureText(group.label, 'regionName') * zoom + marks <= width
 }
 
 /** A frame's name at the map's reading scale (`readingScale`): as large as its frame's width holds it. */
@@ -1018,13 +1065,18 @@ export const RegionView = memo(function RegionView({
   // The name grows first; its marks move to the frame's edge where they no longer fit beside it.
   const zoom = far
     ? 1
-    : nameZoom(reading, rect.width - REGION_HEADER_ROOM, measureText(group.label, 'regionName'))
+    : nameZoom(
+        reading,
+        rect.width - regionHeaderRoom(group),
+        measureText(group.label, 'regionName'),
+      )
   return (
     <div
       data-region-id={group.id}
       data-hover-id={group.id}
       data-emphasis={emphasis}
       data-framed={framed || undefined}
+      data-domain={group.domain !== undefined || undefined}
       data-selected={selected || undefined}
       {...commentTarget(anchor, group.label, group.anchorDomain)}
       className="scene-region"
@@ -1038,6 +1090,7 @@ export const RegionView = memo(function RegionView({
             ? (tint?.mark ?? 'var(--color-primary)')
             : (tint?.border ?? 'var(--color-border)'),
           '--region-text': tint?.text ?? 'var(--color-muted-foreground)',
+          '--region-mark': tint?.mark ?? 'var(--color-muted-foreground)',
         } as CSSProperties
       }
     >
@@ -1059,12 +1112,14 @@ export const RegionView = memo(function RegionView({
         >
           <ChevronDown className="h-3.5 w-3.5" />
         </button>
+        <GroupMark group={group} chip="var(--region-mark)" />
         <span
           className={cn('scene-region-label', far && 'scene-region-label-far')}
           style={zoom === 1 ? undefined : { zoom }}
         >
           {group.label}
         </span>
+        {group.caption && !far && <span className="scene-region-caption">{group.caption}</span>}
         {marked && (
           <span
             className="scene-region-badges"

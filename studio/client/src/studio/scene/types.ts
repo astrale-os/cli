@@ -580,8 +580,8 @@ export interface SceneLink {
   /** Constraints the link carries, e.g. `no self`, `acyclic`. */
   marks?: string[]
   /**
-   * The link reaches a hub most of the scene reaches: drawn faint and unnamed at rest, in
-   * full once lit, so the hub's many lines never drown the rest.
+   * One of many lines that would drown the rest at rest — to a hub most of the scene reaches, or
+   * among a View's many calls: drawn faint and unnamed at rest, in full once lit.
    */
   ambient?: boolean
   /** Drawn only while lit: a link that would crowd the scene at rest (a call between rows). */
@@ -649,6 +649,17 @@ export interface SceneGroup {
   domain?: { origin: string; svg?: string }
   /** The group's hue on the colour wheel. */
   hue?: number
+  /**
+   * The kind of thing it holds, as a solid chip after its toggle on its box and its frame: read
+   * before its name, as a card's icon is. A group of another Domain (`domain`) wears that
+   * Domain's icon instead.
+   */
+  glyph?: SceneGlyph
+  /**
+   * Drawn as a frame whatever it holds, one card included: what the frame says of its members
+   * (whose they are, what kind) is read before them, never folded into a caption.
+   */
+  framed?: true
   /**
    * How its members are drawn: `boxes` (the default), each its own box inside the group's
    * frame; `rows`, one row each of the group's single box — open, the rows show; collapsed,

@@ -1551,8 +1551,10 @@ export function SceneCanvas({
                   group={region.group}
                   rect={rect}
                   // One card needs no frame around it: its module's name above it says the
-                  // same. A group's box is no card: the frame says whose it is.
+                  // same. A group's box is no card: the frame says whose it is. A group framed
+                  // whatever it holds says it of one card too.
                   framed={
+                    region.group.framed === true ||
                     region.members.length > 1 ||
                     frame.arrangement.boxes.some(
                       (box) => box.kind === 'group' && box.id === region.members[0],
