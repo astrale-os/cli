@@ -17,7 +17,6 @@ import { buildViews } from './anatomy/views'
 interface AnatomyArgs {
   root: string
   schemaDirName: string
-  clientDir?: string
   canonicalViews?: NonNullable<SchemaIR['views']>
   /** what the reading of each View's code knows of the Domain; without it, Views carry no reach */
   reach?: Omit<ReachContext, 'root' | 'schemaDirName'>
@@ -26,7 +25,6 @@ interface AnatomyArgs {
 export function buildAnatomy({
   root,
   schemaDirName,
-  clientDir,
   canonicalViews,
   reach,
 }: AnatomyArgs): DomainAnatomy {
@@ -36,7 +34,7 @@ export function buildAnatomy({
   return {
     origin: schema?.origin ?? textualOrigin(root, schemaDirName),
     views: buildViews(root, schemaDirName, canonicalViews, schemaSources, reach),
-    routes: clientRoutes(root, clientDir ?? null),
+    routes: clientRoutes(root),
   }
 }
 
