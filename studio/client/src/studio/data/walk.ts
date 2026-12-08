@@ -8,7 +8,7 @@
  * number: the map leaves it out, never renumbers the others.
  */
 
-import type { Data, FactId, Key, NodeId, Rule, Situation } from '@astrale-os/visual'
+import type { Data, FactId, Rule, Situation, Term } from '@astrale-os/visual'
 
 import { explainCase, isTrace } from '@astrale-os/visual'
 
@@ -17,6 +17,8 @@ import type { SceneTone } from '../scene/types'
 import type { DataScene } from './project'
 
 import { walkStepsOf } from '../lenses/rule-walk'
+import { relatedIn } from '../rules/check'
+import { extendsClass } from '../rules/simplify'
 import { indexOfEdgeId } from './model'
 import { sceneIdsOf } from './project'
 
@@ -26,36 +28,6 @@ interface WalkFact {
   readonly fact: FactId
   /** the Node it arrives at past an Edge it follows */
   readonly arrives?: FactId
-}
-
-/** A Meaning node as the walk reads it: a link's two Terms, a Term's own entity or kind. */
-interface Term {
-  readonly kind: string
-  readonly id: NodeId
-  readonly entity?: string
-}
-
-/** Each `related` link of a Meaning by its id, with its relation and its two Terms. */
-function linksOf(rule: Rule): Map<NodeId, { relation: Key; source: Term; target: Term }> {
-  const links = new Map<NodeId, { relation: Key; source: Term; target: Term }>()
-  const visit = (value: unknown) => {
-    if (Array.isArray(value)) for (const each of value) visit(each)
-    else if (value !== null && typeof value === 'object') {
-      const node = value as { kind?: unknown; id?: unknown }
-      if (node.kind === 'related') {
-        const { id, relation, source, target } = value as {
-          id: NodeId
-          relation: Key
-          source: Term
-          target: Term
-        }
-        links.set(id, { relation, source, target })
-      }
-      for (const each of Object.values(value)) visit(each)
-    }
-  }
-  visit(rule.meaning.frame)
-  return links
 }
 
 /**
@@ -74,10 +46,8 @@ export function walkFactsOf(
     ...data.graph.nodes.map((node) => node.id),
     ...data.graph.edges.map((edge) => edge.id),
   ])
-  const links = linksOf(rule)
-  const { classes } = rule.catalogue.words.schema
-  const isA = (cls: Key, relation: Key): boolean =>
-    cls === relation || (classes[cls]?.extends ?? []).some((parent) => isA(parent, relation))
+  const links = new Map(relatedIn(rule.meaning).map((link) => [link.id, link]))
+  const { schema } = rule.catalogue.words
   const known = (value: unknown): FactId | undefined =>
     typeof value === 'string' && facts.has(value) ? value : undefined
   const bound = (entity: string | undefined) =>
@@ -110,7 +80,10 @@ export function walkFactsOf(
         const source = valueOf(link.source)
         const target = valueOf(link.target)
         const edge = data.graph.edges.find(
-          (one) => one.source === source && one.target === target && isA(one.class, link.relation),
+          (one) =>
+            one.source === source &&
+            one.target === target &&
+            extendsClass(schema, one.class, link.relation),
         )
         if (edge === undefined) return []
         const arrives = step.fresh

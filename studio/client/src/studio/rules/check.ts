@@ -2,7 +2,6 @@ import type {
   Check,
   Data,
   FactId,
-  Key,
   Meaning,
   NodeId,
   Reason,
@@ -26,6 +25,8 @@ import {
 } from '@astrale-os/visual'
 
 import type { PolicyRule, RuleSite, Unread } from './model'
+
+import { extendsClass } from './simplify'
 
 /**
  * A rule decided on data, as `@astrale-os/visual` decides it: the verdict and its words, the case
@@ -213,15 +214,17 @@ function proofOf(
   if (trace !== undefined) {
     for (const [entity, id] of Object.entries(trace.bindings))
       if (trace.standing[entity] !== 'candidate') light(id)
-    const { classes } = rule.catalogue.words.schema
-    const isA = (cls: Key, relation: Key): boolean =>
-      cls === relation || (classes[cls]?.extends ?? []).some((parent) => isA(parent, relation))
-    for (const link of linksOf(rule.meaning)) {
+    const { schema } = rule.catalogue.words
+    for (const link of relatedIn(rule.meaning)) {
       if (trace.truth[link.id] !== true) continue
-      const source = trace.values[link.source]
-      const target = trace.values[link.target]
+      const source = trace.values[link.source.id]
+      const target = trace.values[link.target.id]
       for (const edge of data.graph.edges)
-        if (edge.source === source && edge.target === target && isA(edge.class, link.relation))
+        if (
+          edge.source === source &&
+          edge.target === target &&
+          extendsClass(schema, edge.class, link.relation)
+        )
           light(edge.id)
     }
   }
@@ -231,24 +234,16 @@ function proofOf(
   return { nodes: [...nodes], edges: [...lit] }
 }
 
-/** A link a Meaning tests (`related`), with the ids of the Terms at its two ends. */
-interface Link {
-  readonly id: NodeId
-  readonly relation: Key
-  readonly source: NodeId
-  readonly target: NodeId
-}
-
-/** Every link a Meaning tests: an Edge of the relation joins its two Terms. */
-function linksOf(meaning: Meaning): Link[] {
-  const out: Link[] = []
+/**
+ * Every link a Meaning tests (`related`), in the order its frame names them: an Edge of the
+ * relation joins its two Terms.
+ */
+export function relatedIn(meaning: Meaning): Related[] {
+  const out: Related[] = []
   const walk = (value: unknown) => {
     if (Array.isArray(value)) for (const each of value) walk(each)
     else if (value !== null && typeof value === 'object') {
-      if ((value as { kind?: unknown }).kind === 'related') {
-        const { id, relation, source, target } = value as Related
-        out.push({ id, relation, source: source.id, target: target.id })
-      }
+      if ((value as { kind?: unknown }).kind === 'related') out.push(value as Related)
       for (const each of Object.values(value)) walk(each)
     }
   }
