@@ -33,7 +33,7 @@ export function useProjectFacts() {
   return { ...facts, projectDomains }
 }
 
-export type Installed =
+type Installed =
   | { status: 'none' }
   | { status: 'reading' }
   | { status: 'failed'; message: string }

@@ -171,7 +171,7 @@ export interface LiveGraph {
  * Query module does not build; `differs`, the instance runs another version of the Domain than the
  * code the Query would be built from, or none; `error`, anything else.
  */
-export type LiveQueryFailure =
+type LiveQueryFailure =
   | 'refused'
   | 'denied'
   | 'undeclared'

@@ -47,7 +47,7 @@ const LOOKS_KEPT = 64
 const JUDGEMENTS_HELD = 64
 
 /** A change report taken at a Domain's sources: what Publish requires before it starts. */
-export interface Look {
+interface Look {
   id: string
   domainId: string
   declared: string

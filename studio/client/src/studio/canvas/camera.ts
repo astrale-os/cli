@@ -24,7 +24,7 @@ import { type FocusView, alreadyFramed } from './framing'
 import { type Insets, shownSize, toWorld, type Viewport } from './viewport'
 
 /** Where the camera stood, and where each box it showed stood then: what it goes back to. */
-export interface Standing {
+interface Standing {
   view: Viewport
   boxes: ReadonlyMap<string, Rect>
 }

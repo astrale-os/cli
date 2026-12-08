@@ -1080,7 +1080,7 @@ function placesOf(root: string, units: readonly Node[]): Place[] {
  * What the behavior data says a View's code calls and runs, as the reading says it: all of it, or,
  * within `places`, what the code there makes a call of, where the behavior data places it.
  */
-export function behaviorFacts(
+function behaviorFacts(
   view: ViewBehaviorLink,
   places?: readonly Place[],
 ): Pick<ViewReachRead, 'calls' | 'definitions'> {

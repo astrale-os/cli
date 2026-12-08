@@ -22,7 +22,7 @@ interface MutableEdgeLabelObstacleIndex extends EdgeLabelObstacleIndex {
   cells: Map<string, EdgeLabelObstacle[]>
 }
 
-export type EdgeLabelObstacleSource = EdgeLabelObstacle[] | EdgeLabelObstacleIndex
+type EdgeLabelObstacleSource = EdgeLabelObstacle[] | EdgeLabelObstacleIndex
 
 export interface EdgePathSample extends EdgeLabelPoint {
   /** Distance from the source along the rendered path. */

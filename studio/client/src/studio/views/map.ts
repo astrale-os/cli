@@ -65,7 +65,7 @@ const INTENT_TONE: Record<Intent, SceneTone> = {
 }
 
 /** A path as a screen's card says it: its parameters as words, without the code's sigil. */
-export function pathWords(path: string): string {
+function pathWords(path: string): string {
   return path.replace(/[$:](\w+)/g, '$1')
 }
 

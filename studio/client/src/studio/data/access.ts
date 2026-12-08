@@ -169,7 +169,7 @@ export type Slot = 'read' | 'traverse' | 'call'
 export type Depth = 'full' | 'outcome'
 
 /** What decides a verdict. */
-export type Decider =
+type Decider =
   /** a rule written on the site: the Policies it names, and its sentence */
   | {
       readonly kind: 'rule'
@@ -699,7 +699,7 @@ export function nodeVerdicts(
 
 // ── reads ──
 
-export interface ClassReads {
+interface ClassReads {
   readonly target: string
   readonly name: string
   readonly total: number

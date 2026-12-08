@@ -218,7 +218,7 @@ function scriptedRegistry(script: ScriptedRegistry, asked: RegistryQuestion[]): 
   }
 }
 
-export interface Recorded {
+interface Recorded {
   registry: RegistryQuestion[]
   run: Array<{ command: string[]; options: ChildOptions }>
   island: IslandRequest[]

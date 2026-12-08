@@ -91,7 +91,7 @@ export interface FileBytes {
 }
 
 /** A session's content service narrowed to reading what a Node holds: nothing is uploaded. */
-export interface LiveContent {
+interface LiveContent {
   download(location: FileLocation, signal: AbortSignal): Promise<FileBytes>
 }
 

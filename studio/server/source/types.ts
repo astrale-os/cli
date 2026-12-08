@@ -10,7 +10,7 @@ import type { DomainHandle } from '../domain/registry'
 /** A Domain whose reads depend on the source: one of the Project's, or the Kernel. */
 export type SourceTarget = { kind: 'workspace'; handle: DomainHandle } | { kind: 'kernel' }
 
-export interface SourceRead {
+interface SourceRead {
   priority?: IntrospectionPriority
 }
 

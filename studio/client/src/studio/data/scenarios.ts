@@ -65,7 +65,7 @@ export interface DeclaredChange {
 }
 
 /** What a function is declared to write, from its source; nothing here is applied. */
-export interface Declared {
+interface Declared {
   readonly changes: readonly DeclaredChange[]
   /** where the source reading cannot tell what it writes */
   readonly gaps: readonly string[]
@@ -78,7 +78,7 @@ export interface Declared {
   readonly several: boolean
 }
 
-export interface StepFacts {
+interface StepFacts {
   /** the identity it acts as, when the dataset holds it */
   readonly actor?: string
   /** the Node paths it names that the dataset holds */
@@ -108,7 +108,7 @@ export interface JudgedStep {
   readonly declared?: Declared
 }
 
-export interface StandingCounts {
+interface StandingCounts {
   readonly expected: number
   readonly unexpected: number
   readonly gone: number

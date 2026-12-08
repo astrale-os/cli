@@ -175,12 +175,12 @@ export interface StructureComposition {
 }
 
 /** What an area says of its Domain: its name, and its version when it declares one. */
-export interface AreaName {
+interface AreaName {
   readonly label: string
   readonly version?: string
 }
 
-export interface ComposedDomain extends AreaName {
+interface ComposedDomain extends AreaName {
   readonly bundle: StudioSchemaBundle
 }
 

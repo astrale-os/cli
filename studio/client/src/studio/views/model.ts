@@ -33,10 +33,10 @@ import { definitionTarget, foreignCallableOf } from '../schema/definitions'
 import { resolveClass } from '../schema/inheritance'
 
 /** What a screen does with a thing: shows a Class, runs a Query, calls a callable, writes. */
-export type UseKind = 'read' | 'query' | 'call' | 'mutation'
+type UseKind = 'read' | 'query' | 'call' | 'mutation'
 
 /** What a Mutation a screen runs does, by its verb: the Classes or relationships it lands on. */
-export interface ScreenChange {
+interface ScreenChange {
   verb: ChangeVerb
   /** what it lands on, by name: a Class, or a relationship for a link */
   names: string[]
@@ -70,7 +70,7 @@ export interface ScreenUse {
 }
 
 /** A link a screen's code writes to another screen of its View. */
-export interface ScreenLink {
+interface ScreenLink {
   /** the screen it leads to, by id among its View's screens */
   to: string
   /** the words on it, each once, as written; none where the code writes none */
@@ -118,7 +118,7 @@ export interface Screen {
  * Screens whose routes nest together: those a frame other than the View's own wraps, or those
  * whose paths share their first part (`/tickets`, `/tickets/new`).
  */
-export interface Section {
+interface Section {
   /** the frame's id, or the shared path */
   id: string
   name: string
@@ -129,7 +129,7 @@ export interface Section {
 }
 
 /** Something to fix: a call no Schema declares, a route that serves nothing. */
-export interface Notice {
+interface Notice {
   tone: 'error' | 'warning'
   /** what needs fixing, in a few words: `Ticket · merge · not declared` */
   label: string
@@ -152,7 +152,7 @@ export interface Untold {
 }
 
 /** How a View's screens are known. */
-export type ScreensRead =
+type ScreensRead =
   /** from its router's routes */
   | 'router'
   /** its code declares no route the reading knows: one screen */
@@ -176,7 +176,7 @@ export interface ViewScreens {
   untold: Untold[]
 }
 
-export interface ViewsModel {
+interface ViewsModel {
   views: ViewScreens[]
 }
 
@@ -321,7 +321,7 @@ export function byDomain(
 /** What a screen is for, by verb: shows, then each change, then calls. */
 export type Intent = 'show' | ChangeVerb | 'call'
 
-export const INTENT_ORDER: readonly Intent[] = [
+const INTENT_ORDER: readonly Intent[] = [
   'show',
   'create',
   'update',

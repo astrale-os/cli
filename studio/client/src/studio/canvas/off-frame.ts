@@ -15,7 +15,7 @@ import { rulePlaces } from '../scene/rules'
 import { rectOf } from './frame'
 import { overlaps, type Rect } from './geometry'
 
-export type Side = 'top' | 'right' | 'bottom' | 'left'
+type Side = 'top' | 'right' | 'bottom' | 'left'
 
 const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left']
 

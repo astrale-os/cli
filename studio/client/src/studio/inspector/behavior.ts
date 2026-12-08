@@ -177,7 +177,7 @@ export interface ChangeGroup {
 }
 
 /** A declared transition, and the functions that make it where the source says so. */
-export interface LifecycleStep {
+interface LifecycleStep {
   readonly from: string
   readonly event: string
   readonly to: string
@@ -194,7 +194,7 @@ export interface LifecycleStep {
  * under each step: their mutations write the event without the state it leaves, and name the
  * Class itself (`event`) or only through a base (`base`).
  */
-export interface LooseMoves {
+interface LooseMoves {
   readonly by: readonly CallableLink[]
   readonly events: readonly string[]
   readonly reason: 'event' | 'base'
@@ -252,7 +252,7 @@ export interface FieldLine extends ValueType {
 }
 
 /** What an effect line says: a write or a read. A precondition is read whole (`PreconditionLine`). */
-export type SaidEffect = DefinitionEffect & {
+type SaidEffect = DefinitionEffect & {
   readonly kind: Exclude<DefinitionEffect['kind'], 'expect'>
 }
 

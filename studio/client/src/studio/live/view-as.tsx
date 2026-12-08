@@ -50,7 +50,7 @@ const MACHINERY: ReadonlySet<string> = new Set([
  * Domains, Functions and Views are never offered. `listing` says whether the finder lists one kind
  * page by page rather than every kind's first few.
  */
-export function relevantOf(
+function relevantOf(
   source: IdentityFinderSource,
   origin: string | undefined,
   listing: () => boolean,
@@ -74,8 +74,7 @@ export function relevantOf(
 const ISSUER = 'kernel.astrale.ai:class.Identity.property.iss'
 const SUBJECT = 'kernel.astrale.ai:class.Identity.property.sub'
 /** Why an Identity is not chosen, said on hover. */
-export const SIGNS_IN =
-  'The instance can view only as an identity that signs in, and this one doesn’t.'
+const SIGNS_IN = 'The instance can view only as an identity that signs in, and this one doesn’t.'
 
 const filled = (value: unknown) => typeof value === 'string' && value !== ''
 
@@ -95,7 +94,7 @@ export function signsInOf(node: LiveSeen['nodes'][string] | undefined): boolean 
  * passed to `unable`, as the root reads them; one whose sign-in the root cannot read stays
  * choosable, and the instance says so if it refuses it.
  */
-export function signingInOf(
+function signingInOf(
   source: IdentityFinderSource,
   seen: (input: { ids: readonly string[]; values: true; signal: AbortSignal }) => Promise<LiveSeen>,
   unable: (ids: readonly string[]) => void,

@@ -173,7 +173,7 @@ export interface SceneBand {
  */
 export type SceneTone = KindTone | VerbTone | StandingTone | RuleTone | ObserveTone | TriggerTone
 
-export type KindTone = 'node' | 'edge' | 'view' | 'core' | 'fn' | 'muted'
+type KindTone = 'node' | 'edge' | 'view' | 'core' | 'fn' | 'muted'
 
 /** What a function does to what it reaches. */
 export type VerbTone = 'create' | 'update' | 'delete' | 'transition' | 'link' | 'unlink' | 'call'
@@ -182,16 +182,16 @@ export type VerbTone = 'create' | 'update' | 'delete' | 'transition' | 'link' | 
  * Where something stands: `warning` when it breaks, needs action, or would repeat on another
  * attempt; `success` when it holds.
  */
-export type StandingTone = 'warning' | 'success'
+type StandingTone = 'warning' | 'success'
 
 /** A Policy, which reads its caller, or a constraint, which never does. */
-export type RuleTone = 'who' | 'what'
+type RuleTone = 'who' | 'what'
 
 /** The operations that observe a Node or an Edge, each in its own hue; writes wear their verb's. */
-export type ObserveTone = 'read' | 'traverse'
+type ObserveTone = 'read' | 'traverse'
 
 /** What starts a function with no caller (a schedule), wherever it is read: on its line, its mark. */
-export type TriggerTone = 'trigger'
+type TriggerTone = 'trigger'
 
 /**
  * What a rule decides: an operation on a Class or relationship, or calling a callable. Each is

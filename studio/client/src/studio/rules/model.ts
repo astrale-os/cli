@@ -33,10 +33,10 @@ export type { Unread } from './catalogue'
  */
 
 /** A Policy, which reads its caller, or a constraint, which never does. */
-export type RuleKind = 'who' | 'what'
+type RuleKind = 'who' | 'what'
 
 /** Where a rule sits, with the selection id that opens it. */
-export type RuleOn =
+type RuleOn =
   | { readonly kind: 'class' | 'relationship'; readonly name: string; readonly target: string }
   | {
       readonly kind: 'method'
@@ -54,7 +54,7 @@ export type RuleOn =
  * slot (`omitted`), no Policy for an authorized callable (`absent`), or a declared constraint.
  * What the Kernel admits where nothing or a constant is written is `kernelDefaultOf`'s.
  */
-export type Written = 'rule' | 'true' | 'false' | 'omitted' | 'absent' | 'declared'
+type Written = 'rule' | 'true' | 'false' | 'omitted' | 'absent' | 'declared'
 
 export type RuleReading = { readonly status: 'read'; readonly rule: Rule } | Unread
 

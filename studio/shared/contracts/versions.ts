@@ -25,7 +25,7 @@ import type { DomainEnvironment, SchemaRevision, StudioSchemaBundle } from './sc
  */
 export type RemoteStatus = 'ok' | 'signed-out' | 'offline' | 'not-found' | 'refused' | 'failed'
 
-export interface RemoteValue<T> {
+interface RemoteValue<T> {
   status: 'ok'
   value: T
   /** When the fact was read (ISO 8601); a cached fact keeps the time of its read. */
@@ -236,7 +236,7 @@ export type Reading<T> =
   | { state: 'unreadable'; message: string }
 
 /** Everything the Project read holds of one workspace Domain. */
-export interface ProjectDomainRead {
+interface ProjectDomainRead {
   domainId: string
   /** Its sources on disk and in git; never waits on the network. */
   local: Reading<DomainLocal>

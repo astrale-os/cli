@@ -102,7 +102,7 @@ import { walkFactsOf, walkOnMap } from './walk'
 /** The Data level with no dataset chosen: the Domain's datasets, each to open. */
 export { DatasetsPage } from './datasets-page'
 
-export interface DataLevelProps {
+interface DataLevelProps {
   domainId: string
   /** the Domain's origin, as its wait and the dataset's label name it */
   origin: string
