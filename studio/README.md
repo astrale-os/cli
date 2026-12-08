@@ -62,6 +62,23 @@ through the SDK it installs, and only once its dependencies are installed as its
 (see [Dependencies](#dependencies)); until then, the Studio says what they need in place of
 its canvas.
 
+### Exit status
+
+Every run of `astrale studio` ends with one of these statuses (`STUDIO_EXIT`). A failure names its
+`code`: on stderr, as the `error` field of the JSON that `--json` prints there, and under
+`--embedded` in the `error` event.
+
+| status | meaning |
+| ------ | ------- |
+| 0      | stopped because its app went away (`--embedded`) |
+| 1      | failed: did not start (`STUDIO_START_FAILED`, `STUDIO_CONTRACT_MISMATCH`, a server that did not prove itself), broke the channel's contract (`STUDIO_PROTOCOL`), timed out (`STUDIO_TIMEOUT`), or the server stopped on its own (`STUDIO_SERVER_EXITED`). An option `astrale studio` does not take also exits 1, as with every command (`USAGE_ERROR`); under `--embedded` it exits 2 |
+| 2      | the flags do not go together, an argument is not one, or the launch generation is not one (`INVALID_FLAG`) |
+| 3      | the port asked for is taken, or none of the range is free (`STUDIO_PORT_BUSY`) |
+| 4      | the folder named does not exist (`FILE_NOT_FOUND`), or holds no Project (`STUDIO_NO_PROJECT`) |
+| 5      | `--embedded` without a token line on stdin within 10 s, or a token that is not one (`STUDIO_TOKEN_MISSING`) |
+| 130    | stopped by SIGINT (Ctrl-C) |
+| 143    | stopped by SIGTERM |
+
 ## Embedding
 
 An app that shows the Studio in its own window (a desktop shell above all) starts
@@ -336,18 +353,8 @@ A body is empty or `{ "interrupt": true | false }` (anything else is 400); any o
 405. An app that relaunches the Studio, or that kept it on a refusal, takes the close back so the
 Studio does not hold work off.
 
-**Exit status** (`STUDIO_EXIT`), with the `error` event's `code`:
-
-| status | meaning                                                                                      |
-| ------ | -------------------------------------------------------------------------------------------- |
-| 0      | stopped because its app went away                                                            |
-| 1      | failed: did not start (`STUDIO_START_FAILED`, `STUDIO_CONTRACT_MISMATCH`, a server that did not prove itself), broke the channel's contract (`STUDIO_PROTOCOL`), timed out (`STUDIO_TIMEOUT`), or the server stopped on its own (`STUDIO_SERVER_EXITED`) |
-| 2      | the flags do not go together, an argument is not one, or the launch generation is not one (`INVALID_FLAG`) |
-| 3      | the port asked for is taken, or none of the range is free (`STUDIO_PORT_BUSY`)               |
-| 4      | the folder named does not exist (`FILE_NOT_FOUND`), or holds no Project (`STUDIO_NO_PROJECT`) |
-| 5      | `--embedded` without a token line on stdin within 10 s, or a token that is not one (`STUDIO_TOKEN_MISSING`) |
-| 130    | stopped by SIGINT                                                                            |
-| 143    | stopped by SIGTERM                                                                           |
+It exits with the statuses in [Exit status](#exit-status). The `error` event carries both the
+status (`exit`) and the failure's `code`.
 
 ## Dependencies
 

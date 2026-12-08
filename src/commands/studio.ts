@@ -921,10 +921,20 @@ Behavior:
   this launch's (ready carries a one-use bootstrap for the page), or one
   error; then committed when a page has its first screen (show the window
   then) and rendered once it painted. It ends when the app does: when the pipe
-  the app holds on its stdin closes, or the app's process ends. Exit status: 0
-  stopped with its app, 1 failed or timed out, 2 bad flags, 3 port busy, 4 no
-  Project at <path>, 5 no token, 130 SIGINT, 143 SIGTERM. The contract is in
-  studio/README.md, "Embedding".
+  the app holds on its stdin closes, or the app's process ends. The contract is
+  in studio/README.md, "Embedding".
+
+Exit status:
+  0    stopped with its app (--embedded)
+  1    failed, timed out, or the server stopped on its own; an option the
+       command does not take also exits 1, as with every command (2 under
+       --embedded)
+  2    flags that do not go together, or an argument that is not one
+  3    the port asked for is busy, or none of 4319-4338 is free
+  4    <path> does not exist or holds no Project
+  5    --embedded without a launch token on stdin
+  130  stopped by SIGINT (Ctrl-C)
+  143  stopped by SIGTERM
 
 Examples:
   $ astrale studio                 # start the studio + print its URL (no browser)
