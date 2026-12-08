@@ -1,3 +1,4 @@
+import { ResponseError } from '@astrale-os/sdk/client'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { K } from '@astrale-os/sdk/schema'
 import chalk from 'chalk'
@@ -9,6 +10,7 @@ import type { Column } from '../lib/terminal/table'
 import type { CommandDefinition } from '../program/index'
 
 import { createPathCall, expandSelfInPath, runKernelCommand } from '../connection'
+import { functionInputIssues } from '../connection/reasons'
 import { targetFlags } from '../connection/target'
 import { AstraleError } from '../errors'
 import { shellCommand } from '../lib/shell-command'
@@ -18,6 +20,8 @@ import { isMachine, output, presentList } from '../lib/terminal/output'
 const JOURNAL_PATH = Path.project(K.functions.journal.ref).raw
 const DEFAULT_LIMIT = 200
 const FOLLOW_INTERVAL_MS = 2_000
+/** The Kernel's refusal of a call its caller holds no Role or Policy for. */
+const ACCESS_DENIED = 2004
 
 /** The flags that make up a journal selection: a cursor continues only the selection it was issued for. */
 const SELECTION_FLAGS = '--since, --until, --topic, --topic-prefix and --principal'
@@ -48,7 +52,25 @@ type LogsOpts = KernelCommandOpts & {
   limit?: string
   cursor?: string
   follow?: boolean
+  invocation?: string
 }
+
+/**
+ * The flags an Invocation read refuses. It reads every record of one Invocation to the end of the
+ * journal, so it has no page to size or continue and no end to follow, and a filter would only hide
+ * records of that Invocation.
+ */
+const INVOCATION_EXCLUDES = [
+  ['--since', 'since'],
+  ['--until', 'until'],
+  ['--topic', 'topic'],
+  ['--topic-prefix', 'topicPrefix'],
+  ['--principal', 'principal'],
+  ['--caller', 'caller'],
+  ['--limit', 'limit'],
+  ['--cursor', 'cursor'],
+  ['--follow', 'follow'],
+] as const satisfies readonly (readonly [string, keyof LogsOpts])[]
 
 const text = z.string({ error: 'must be text' })
 const identifier = text.refine(
@@ -122,6 +144,7 @@ type JournalPage = z.infer<typeof JournalPageSchema>
 type JournalGap = NonNullable<JournalPage['gap']>
 
 interface JournalInput {
+  readonly invocation?: { readonly source: string; readonly id: string }
   readonly topics?: { readonly exact?: readonly string[]; readonly prefixes?: readonly string[] }
   readonly principal?: string
   readonly since?: string
@@ -134,9 +157,17 @@ const ISO_TIMESTAMP = z.iso.datetime({ offset: true })
 const MILLISECOND_TIMESTAMP =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3}0*)?(?:Z|[+-]\d{2}:\d{2})$/
 const CURSOR_TOKEN = /^[A-Za-z0-9._:+=/-]{8,}$/
+/** The protocol's local Invocation ID: the part a source qualifies. */
+const INVOCATION_ID = /^[A-Za-z0-9._-]{1,255}$/
 
-/** Map flags to the exact public journal syscall input without legacy glob/sequence lowering. */
-export function buildJournalInput(opts: LogsOpts): JournalInput {
+/**
+ * Map flags to the exact public journal syscall input without legacy glob/sequence lowering.
+ * `source` is the issuer of the Kernel read: a journal holds only the Invocations its own Kernel
+ * issued, so `--invocation` names one under it. Without a source, nothing is sent and no Invocation
+ * is selected.
+ */
+export function buildJournalInput(opts: LogsOpts, source?: string): JournalInput {
+  const invocation = invocationFlag(opts.invocation)
   const exact = nonEmpty(opts.topic)
   const prefix = nonEmpty(opts.topicPrefix)
   const since = timestampFlag('--since', opts.since)
@@ -145,6 +176,9 @@ export function buildJournalInput(opts: LogsOpts): JournalInput {
     throw new TypeError('--since must be earlier than or equal to --until')
   }
   return {
+    ...(invocation === undefined || source === undefined
+      ? {}
+      : { invocation: { source, id: invocation } }),
     ...(exact === undefined && prefix === undefined
       ? {}
       : {
@@ -170,6 +204,17 @@ function timestampFlag(name: string, raw: string | undefined): string | undefine
     )
   }
   return new Date(value).toISOString()
+}
+
+function invocationFlag(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined
+  const value = raw.trim()
+  if (!INVOCATION_ID.test(value)) {
+    throw new TypeError(
+      '--invocation must be an Invocation ID: 1 to 255 characters of A-Z, a-z, 0-9, ".", "_" and "-"',
+    )
+  }
+  return value
 }
 
 function cursorFlag(raw: string): string {
@@ -342,6 +387,7 @@ function resendCommand(
 function selectionFlags(opts: LogsOpts): string[] {
   const input = buildJournalInput({ ...opts, cursor: undefined })
   return [
+    ...flag('--invocation', invocationFlag(opts.invocation)),
     ...flag('--since', input.since),
     ...flag('--until', input.until),
     ...flag('--topic', input.topics?.exact?.[0]),
@@ -382,10 +428,9 @@ export function selectCallerRecords(page: JournalPage, caller: string | undefine
 }
 
 async function fetchPage(context: ConnectionContext, opts: LogsOpts): Promise<JournalPage> {
+  const input = buildJournalInput(opts, context.target.kernelIssuer)
   return selectCallerRecords(
-    acceptJournalPage(
-      await context.session.call(createPathCall(JOURNAL_PATH, buildJournalInput(opts))),
-    ),
+    acceptJournalPage(await context.session.call(createPathCall(JOURNAL_PATH, input))),
     opts.caller,
   )
 }
@@ -442,15 +487,64 @@ type FollowDependencies = {
   readonly pause: (milliseconds: number) => Promise<void>
 }
 
+/** How far a read that emits each record once has come: the cursor it reads on with, the last record. */
+interface JournalPosition {
+  readonly cursor?: string
+  readonly emitted: { readonly journal?: string; readonly sequence: number }
+}
+
+/** Where a read to the end sends what it finds: each new record, and each gap beside them. */
+interface JournalSink {
+  readonly record: (record: JournalRecord) => void
+  readonly gap: (notice: GapNotice) => void
+}
+
+/**
+ * Read from `position` until the Kernel returns no new cursor: it has served every record of the
+ * selection up to the end of the journal. Records are emitted at most once per journal generation by
+ * sequence. A new cursor means the Kernel stopped before the end, so the next page is read at once.
+ * After retention or a new generation the Kernel returns no cursor, and the read resumes at the
+ * oldest retained record. A refused cursor ends the read (see {@link reportJournalGap}). Returns the
+ * position to read on from.
+ */
+async function readToEnd(
+  context: ConnectionContext,
+  resolved: LogsOpts,
+  read: JournalRead,
+  position: JournalPosition,
+  sink: JournalSink,
+): Promise<JournalPosition> {
+  let { cursor, emitted } = position
+  for (;;) {
+    const page = await fetchPage(context, { ...resolved, cursor })
+    const notice = admitGap(page, { opts: read.opts, cursor })
+    if (notice !== undefined) sink.gap(notice)
+    if (page.frontier !== undefined && page.frontier.id !== emitted.journal) {
+      emitted = { journal: page.frontier.id, sequence: 0 }
+    }
+    for (const record of page.records) {
+      if (record.sequence <= emitted.sequence) continue
+      sink.record(record)
+      emitted = { ...emitted, sequence: record.sequence }
+    }
+    if (page.cursor !== undefined && page.cursor !== cursor) {
+      cursor = page.cursor
+      continue
+    }
+    if (notice?.restarts === true && cursor !== undefined) {
+      cursor = undefined
+      continue
+    }
+    return { ...(cursor === undefined ? {} : { cursor }), emitted }
+  }
+}
+
 /**
  * Follow one admitted journal stream. Dependencies are explicit so routing is proven at the command boundary.
  *
  * The journal syscall is a finite read: a page that reaches the end of the journal carries no cursor,
- * so the next poll repeats the previous cursor and re-reads its tail. Records are emitted at most
- * once per journal generation by sequence. A new cursor means the Kernel stopped before the end, so
- * the next page is read at once; the follow waits only once it has caught up. A gap is reported on
- * stderr; after retention or a new generation the Kernel returns no cursor, and the follow resumes
- * at the oldest retained record. A refused cursor ends the follow (see {@link reportJournalGap}).
+ * so the next poll repeats the previous cursor and re-reads its tail. The follow reads to the end
+ * (see {@link readToEnd}) and waits only once it has caught up. A gap is reported on stderr.
  */
 export async function followLogs(
   opts: LogsOpts,
@@ -465,32 +559,117 @@ export async function followLogs(
     label: 'Kernel journal',
     fn: async (context): Promise<never> => {
       const resolved = await resolveLogsOpts(opts, context)
-      let cursor = buildJournalInput(resolved).cursor
-      let emitted: { readonly journal?: string; readonly sequence: number } = { sequence: 0 }
+      const sink: JournalSink = {
+        record: (record) => printRecord(record, opts),
+        gap: (notice) => reportGap(notice, opts),
+      }
+      const start = buildJournalInput(resolved).cursor
+      let position: JournalPosition = {
+        ...(start === undefined ? {} : { cursor: start }),
+        emitted: { sequence: 0 },
+      }
       for (;;) {
-        const page = await fetchPage(context, { ...resolved, cursor })
-        const notice = admitGap(page, { opts, cursor })
-        if (notice !== undefined) reportGap(notice, opts)
-        if (page.frontier !== undefined && page.frontier.id !== emitted.journal) {
-          emitted = { journal: page.frontier.id, sequence: 0 }
-        }
-        for (const record of page.records) {
-          if (record.sequence <= emitted.sequence) continue
-          printRecord(record, opts)
-          emitted = { ...emitted, sequence: record.sequence }
-        }
-        if (page.cursor !== undefined && page.cursor !== cursor) {
-          cursor = page.cursor
-          continue
-        }
-        if (notice?.restarts === true && cursor !== undefined) {
-          cursor = undefined
-          continue
-        }
+        position = await readToEnd(context, resolved, { opts }, position, sink)
         await dependencies.pause(FOLLOW_INTERVAL_MS)
       }
     },
   })
+}
+
+/** The records of one Invocation, as the read found them. */
+interface InvocationRead {
+  readonly invocation: { readonly source: string; readonly id: string }
+  readonly records: readonly JournalRecord[]
+  readonly notices: readonly GapNotice[]
+}
+
+/**
+ * Read every journal record of one root Invocation and print each with its failure and nested causes.
+ *
+ * The Kernel selects the records whose root Invocation it is, under the issuer the selected Instance
+ * issued it with: its own records and those of the calls nested in it. A selective read examines a
+ * bounded part of the journal per page and can return a page with no records and a cursor, so the
+ * read follows the cursors to the end of the journal. A `recovery` gap is not reported: it names
+ * positions that hold no record, so it hides none of the Invocation's. An Invocation with no record
+ * fails with INVOCATION_NOT_FOUND, exit 1.
+ */
+export async function readInvocation(
+  opts: LogsOpts & { readonly invocation: string },
+  dependencies: ReadDependencies = { run: runKernelCommand },
+): Promise<void> {
+  validateLogsOpts(opts)
+  await dependencies.run({
+    opts,
+    label: 'Kernel journal',
+    fn: async (context): Promise<InvocationRead> => {
+      // With its source known, the --invocation flag always selects one Invocation.
+      const invocation = buildJournalInput(opts, context.target.kernelIssuer).invocation!
+      const records: JournalRecord[] = []
+      const notices: GapNotice[] = []
+      await refusingInvocationRead(opts, () =>
+        readToEnd(
+          context,
+          opts,
+          { opts },
+          { emitted: { sequence: 0 } },
+          {
+            record: (record) => void records.push(record),
+            gap: (notice) => void (notice.gap.kind === 'recovery' || notices.push(notice)),
+          },
+        ),
+      )
+      if (records.length === 0) throw invocationNotFound(invocation)
+      return { invocation, records, notices }
+    },
+    format: ({ invocation, records, notices }, format) => {
+      if (isMachine(format) || format.format !== undefined) output({ invocation, records }, format)
+      else printInvocation(records)
+      for (const notice of notices) reportGap(notice, format)
+    },
+  })
+}
+
+/** A Kernel refusal of an Invocation read becomes what the caller can do about it. */
+async function refusingInvocationRead<Value>(
+  opts: LogsOpts,
+  work: () => Promise<Value>,
+): Promise<Value> {
+  try {
+    return await work()
+  } catch (cause) {
+    if (!(cause instanceof ResponseError)) throw cause
+    if (cause.code === ACCESS_DENIED) {
+      throw new AstraleError(
+        'JOURNAL_ACCESS_DENIED',
+        'This identity may not read the journal of this Instance.',
+        'Reading it takes the Kernel journal.reader Role, which an Instance administrator holds: read as such an identity (--as).',
+        { cause },
+      )
+    }
+    if (
+      functionInputIssues(cause.reason).some(
+        ({ path }) => path === '/invocation' || path?.startsWith('/invocation/'),
+      )
+    ) {
+      throw new AstraleError(
+        'JOURNAL_INVOCATION_UNSUPPORTED',
+        "This Instance's Kernel does not select journal records by Invocation.",
+        `Read the records around the failure with \`${shellCommand(['astrale', 'logs', ...targetFlags(opts), '--topic', 'function.invoke'])} --since <time>\`; each names its Invocation in correlation.rootInvocationId.`,
+        { cause },
+      )
+    }
+    throw cause
+  }
+}
+
+function invocationNotFound(invocation: InvocationRead['invocation']): AstraleError {
+  const error = new AstraleError(
+    'INVOCATION_NOT_FOUND',
+    `The journal of ${invocation.source} holds no record of Invocation ${invocation.id}.`,
+    'Nothing was recorded for it on this Instance, retention has evicted its records, or it names a nested call: give the Invocation ID of the call a client made, on its Instance (-i).',
+  )
+  error.details = { invocation }
+  return error
 }
 
 /** Diagnostics never share stdout with the records; machine modes get one JSON line. */
@@ -532,8 +711,141 @@ function printRecord(record: JournalRecord, opts: LogsOpts): void {
   )
 }
 
+/** Where in the Kernel a failure value was raised. */
+const FailureLocationSchema = z.object({ topic: z.string(), phase: z.string() })
+
+/**
+ * The failure graph an operation record carries: each value once by id, the root first to read, and
+ * the fields the Kernel withheld. Each error links its cause and, for an aggregate, its errors.
+ */
+const FailureSchema = z.object({
+  version: z.literal(1),
+  root: z.int(),
+  values: z.array(
+    z.discriminatedUnion('kind', [
+      z.object({
+        id: z.int(),
+        kind: z.literal('error'),
+        type: z.string(),
+        message: z.string().optional(),
+        code: z.string().optional(),
+        data: z.record(z.string(), z.unknown()).optional(),
+        cause: z.int().optional(),
+        errors: z.array(z.int()).optional(),
+        location: FailureLocationSchema.optional(),
+      }),
+      z.object({
+        id: z.int(),
+        kind: z.literal('value'),
+        type: z.string(),
+        value: z.unknown().optional(),
+        location: FailureLocationSchema.optional(),
+      }),
+    ]),
+  ),
+  omissions: z.array(z.object({ at: z.int(), field: z.string(), reason: z.string() })),
+})
+
+type Failure = z.infer<typeof FailureSchema>
+
+/** The operation fields the Invocation rendering reads; every other payload field stays for --json. */
+const OperationPayloadSchema = z.object({
+  outcome: z.string().optional(),
+  code: z.string().optional(),
+  callable: z.string().optional(),
+  failure: z.unknown().optional(),
+})
+
+/**
+ * Print each record of an Invocation, and under each failed operation its failure: the root error,
+ * then each cause and aggregated error indented under the error it caused.
+ */
+function printInvocation(records: readonly JournalRecord[]): void {
+  let failures = 0
+  for (const record of records) {
+    const payload = OperationPayloadSchema.safeParse(record.payload)
+    const operation = payload.success ? payload.data : {}
+    // Red marks the operations that carry a failure; a redirect or a cancellation is not one.
+    const tone =
+      operation.failure !== undefined
+        ? chalk.red
+        : operation.outcome === 'completed'
+          ? chalk.green
+          : String
+    const outcome = operation.outcome === undefined ? '' : ` ${tone(operation.outcome)}`
+    const code = operation.code === undefined ? '' : ` ${chalk.red(`[${operation.code}]`)}`
+    process.stdout.write(
+      `${chalk.dim(String(record.sequence).padStart(6))} ${chalk.dim(record.occurredAt)} ${chalk.cyan(record.topic)}${outcome}${code}${operation.callable === undefined ? '' : ` ${operation.callable}`}\n`,
+    )
+    if (operation.failure === undefined) continue
+    failures += 1
+    for (const line of failureLines(operation.failure)) process.stdout.write(`  ${line}\n`)
+  }
+  if (failures === 0) log.dim('No record of this Invocation carries a failure.')
+}
+
+function failureLines(input: unknown): string[] {
+  const failure = FailureSchema.safeParse(input)
+  if (failure.success) return renderFailure(failure.data)
+  const omitted = z.object({ omitted: z.string() }).safeParse(input)
+  return [
+    chalk.dim(
+      omitted.success
+        ? `failure detail ${omitted.data.omitted}`
+        : 'failure detail in a form this CLI does not read; see --json',
+    ),
+  ]
+}
+
+/** One line per value from the root, each cause or aggregated error two spaces under its parent. */
+function renderFailure(failure: Failure): string[] {
+  const values = new Map(failure.values.map((value) => [value.id, value]))
+  const visited = new Set<number>()
+  const lines: string[] = []
+  const visit = (id: number, depth: number, label: string): void => {
+    if (visited.has(id)) return
+    visited.add(id)
+    const value = values.get(id)
+    if (value === undefined) return
+    const indent = '  '.repeat(depth)
+    const detail = (line: string) => lines.push(`${indent}  ${chalk.dim(line)}`)
+    if (value.kind === 'value') {
+      const thrown = value.value === undefined ? '' : `: ${JSON.stringify(value.value)}`
+      lines.push(`${indent}${label}thrown ${value.type}${thrown}`)
+    } else {
+      const code = value.code === undefined ? '' : ` ${chalk.red(`[${value.code}]`)}`
+      const message = value.message === undefined ? '' : `: ${value.message}`
+      lines.push(`${indent}${label}${chalk.bold(value.type)}${code}${message}`)
+    }
+    if (value.location !== undefined) detail(`at ${value.location.topic} (${value.location.phase})`)
+    if (value.kind === 'error' && value.data !== undefined && Object.keys(value.data).length > 0) {
+      detail(`data ${JSON.stringify(value.data)}`)
+    }
+    for (const omission of failure.omissions.filter(({ at }) => at === id)) {
+      detail(`omitted ${omission.field} (${omission.reason})`)
+    }
+    if (value.kind === 'value') return
+    for (const child of [
+      ...(value.cause === undefined ? [] : [value.cause]),
+      ...(value.errors ?? []),
+    ]) {
+      visit(child, depth + 1, 'caused by ')
+    }
+  }
+  visit(failure.root, 0, '')
+  return lines
+}
+
 function validateLogsOpts(opts: LogsOpts): void {
   buildJournalInput(opts)
+  const combined = INVOCATION_EXCLUDES.filter(
+    ([, key]) => opts.invocation !== undefined && opts[key] !== undefined,
+  ).map(([flag]) => flag)
+  if (combined.length > 0) {
+    throw new TypeError(
+      `--invocation reads every record of one Invocation; it cannot be combined with ${combined.join(', ')}`,
+    )
+  }
   if (opts.follow && opts.format === 'yaml' && !opts.json && !opts.raw) {
     throw new TypeError('--follow does not support YAML; use --json for an NDJSON stream')
   }
@@ -596,6 +908,15 @@ Behavior:
   differs from the principal, so the effective caller is caller, else principal;
   CALLER shows it. JSON output keeps the record as written. Both accept @self.
 
+  --invocation reads every record of one root Invocation, the call a client made,
+  and of the calls nested in it, on the selected Instance. It prints under each
+  failed operation its failure: code, message and where it was raised, then each
+  cause indented under the error it caused. JSON output is { invocation, records }.
+  It takes no filter, --limit, --cursor or --follow. An Invocation without records
+  fails with INVOCATION_NOT_FOUND: nothing was recorded for it on this Instance,
+  retention evicted its records, or the ID is a nested call's. Reading the journal
+  takes the Kernel journal.reader Role (JOURNAL_ACCESS_DENIED otherwise).
+
 Examples:
   $ astrale logs -i staging --limit 50
   $ astrale logs --topic function.invoke
@@ -603,6 +924,7 @@ Examples:
   $ astrale logs --caller @self --topic-prefix function.
   $ astrale logs --since 2026-12-07T00:00:00Z
   $ astrale logs --since 2026-12-07T00:00:00.000Z --cursor <the cursor it returned>
+  $ astrale logs -i staging --invocation <the Invocation ID of a failed call>
 `,
   options: [
     { flags: '--since <timestamp>', description: 'Inclusive journal timestamp lower bound' },
@@ -614,6 +936,10 @@ Examples:
     { flags: '--limit <n>', description: `Maximum records (default: ${DEFAULT_LIMIT})` },
     { flags: '--cursor <token>', description: CURSOR_RULE.flag },
     { flags: '--follow', description: 'Poll using returned cursors until interrupted' },
+    {
+      flags: '--invocation <id>',
+      description: "Read one Invocation's records and print its failure with its causes",
+    },
   ],
   action: async (opts: LogsOpts) => {
     try {
@@ -621,7 +947,9 @@ Examples:
     } catch (error) {
       failInput(error, opts)
     }
-    if (opts.follow) await followLogs(opts)
+    if (opts.invocation !== undefined)
+      await readInvocation({ ...opts, invocation: opts.invocation })
+    else if (opts.follow) await followLogs(opts)
     else await readLogs(opts)
   },
 } satisfies CommandDefinition

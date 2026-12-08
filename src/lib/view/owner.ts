@@ -23,6 +23,7 @@ import {
   resolveTimeoutMs,
 } from '../../connection/session'
 import { resolveConnectionTarget } from '../../connection/target'
+import { decodingKernelAnswers } from '../../connection/unreadable'
 import { AstraleError } from '../../errors'
 import { resolveInstanceOwnership, retrieveInstanceRootToken } from '../admin/instances'
 import { kernelKey } from '../admin/ownership'
@@ -137,7 +138,7 @@ const DEFAULT_DEPENDENCIES: OwnerAccessDependencies = Object.freeze<OwnerAccessD
       auth,
       resolveTimeoutMs(undefined),
     )
-    const session = new ClientSession(options)
+    const session = decodingKernelAnswers(new ClientSession(options))
     return { session, close: () => session.close() }
   },
 })
