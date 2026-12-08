@@ -111,7 +111,7 @@ importers:
     dependencies:
       '@astrale-os/shell':
         specifier: 0.7.0-beta.29
-        version: 0.7.0-beta.29(@astrale-os/sdk@0.6.0-beta.87(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7))
+        version: 0.7.0-beta.29(@astrale-os/sdk@0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7))
       '@astrale-os/studio':
         specifier: workspace:*
         version: link:studio
@@ -144,8 +144,8 @@ importers:
         specifier: '>=0.1.3 <1.0.0'
         version: 0.1.3(oxfmt@0.67.0)(oxlint@1.78.0)
       '@astrale-os/sdk':
-        specifier: 0.6.0-beta.87
-        version: 0.6.0-beta.87(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
+        specifier: 0.6.0-beta.89
+        version: 0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
       '@astrale-os/ui':
         specifier: 1.0.0-beta.51
         version: 1.0.0-beta.51(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -219,11 +219,11 @@ importers:
         specifier: 2.1.0
         version: 2.1.0(zod@4.6.7)
       '@astrale-os/sdk':
-        specifier: 0.6.0-beta.87
-        version: 0.6.0-beta.87(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
+        specifier: 0.6.0-beta.89
+        version: 0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
       '@astrale-os/shell':
         specifier: 0.7.0-beta.29
-        version: 0.7.0-beta.29(@astrale-os/sdk@0.6.0-beta.87(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7))
+        version: 0.7.0-beta.29(@astrale-os/sdk@0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7))
       '@astrale-os/ui':
         specifier: 1.0.0-beta.55
         version: 1.0.0-beta.55(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -349,11 +349,11 @@ importers:
   studio/e2e/fixture:
     dependencies:
       '@astrale-os/adapter-cloudflare':
-        specifier: 0.5.0-beta.242
-        version: 0.5.0-beta.242(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(@types/node@24.19.2)(oxlint@1.78.0)(zod@4.6.7)
+        specifier: 0.5.0-beta.244
+        version: 0.5.0-beta.244(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(@types/node@24.19.2)(oxlint@1.78.0)(zod@4.6.7)
       '@astrale-os/sdk':
-        specifier: 0.6.0-beta.87
-        version: 0.6.0-beta.87(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
+        specifier: 0.6.0-beta.89
+        version: 0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -368,11 +368,11 @@ importers:
   studio/e2e/fixture/peer:
     dependencies:
       '@astrale-os/adapter-cloudflare':
-        specifier: 0.5.0-beta.242
-        version: 0.5.0-beta.242(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(@types/node@24.19.2)(oxlint@1.78.0)(zod@4.6.7)
+        specifier: 0.5.0-beta.244
+        version: 0.5.0-beta.244(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(@types/node@24.19.2)(oxlint@1.78.0)(zod@4.6.7)
       '@astrale-os/sdk':
-        specifier: 0.6.0-beta.87
-        version: 0.6.0-beta.87(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
+        specifier: 0.6.0-beta.89
+        version: 0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
 
 packages:
 
@@ -455,8 +455,8 @@ packages:
       zod:
         optional: true
 
-  '@astrale-os/adapter-cloudflare@0.5.0-beta.242':
-    resolution: {integrity: sha512-eOuv4w1kpCmx3G61ivfLKtTaTIpzSKJlbsXODRDNn1gDA5up0JfNjJtaYKxztXRsMU++5CGX0h9RvHfXaAWACA==, tarball: https://registry.npmjs.org/@astrale-os/adapter-cloudflare/-/adapter-cloudflare-0.5.0-beta.242.tgz}
+  '@astrale-os/adapter-cloudflare@0.5.0-beta.244':
+    resolution: {integrity: sha512-TCIct3SUaBpy5OvkIPkIivSHUB23/xp2lSwB68uVWOfH/srGrD1VY86gw1L0mpYDoIaHKq9kUEUp9ZAHnU1Usg==, tarball: https://registry.npmjs.org/@astrale-os/adapter-cloudflare/-/adapter-cloudflare-0.5.0-beta.244.tgz}
     engines: {node: '>=24'}
 
   '@astrale-os/kernel-client@1.0.0-beta.60':
@@ -490,8 +490,8 @@ packages:
       oxfmt: '>=0.1.0'
       oxlint: '>=1.0.0'
 
-  '@astrale-os/sdk@0.6.0-beta.87':
-    resolution: {integrity: sha512-wYR2Z6WO2mMH4gkXJLp3XXY7K63BQItZF9rn3xlUINnVOoZf2AAQkC4Go8JnXbFC4oDW3O/7r0lsW7x3DTGuHw==, tarball: https://registry.npmjs.org/@astrale-os/sdk/-/sdk-0.6.0-beta.87.tgz}
+  '@astrale-os/sdk@0.6.0-beta.89':
+    resolution: {integrity: sha512-syb1cII7jMpDoYbCfixXCDnrlB5btde6u1LP8ComazinW8jHc9r3BCZjI34/eziAeBOYzlB4+YLgnYj5pCmKfw==, tarball: https://registry.npmjs.org/@astrale-os/sdk/-/sdk-0.6.0-beta.89.tgz}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -4371,9 +4371,9 @@ snapshots:
     optionalDependencies:
       zod: 4.6.7
 
-  '@astrale-os/adapter-cloudflare@0.5.0-beta.242(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(@types/node@24.19.2)(oxlint@1.78.0)(zod@4.6.7)':
+  '@astrale-os/adapter-cloudflare@0.5.0-beta.244(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(@types/node@24.19.2)(oxlint@1.78.0)(zod@4.6.7)':
     dependencies:
-      '@astrale-os/sdk': 0.6.0-beta.87(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
+      '@astrale-os/sdk': 0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
       '@noble/hashes': 2.3.0
       '@restatedev/restate-sdk-cloudflare-workers': 1.17.0
       hono: 4.13.23
@@ -4448,7 +4448,7 @@ snapshots:
       oxfmt: 0.67.0
       oxlint: 1.78.0
 
-  '@astrale-os/sdk@0.6.0-beta.87(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)':
+  '@astrale-os/sdk@0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)':
     dependencies:
       '@astrale-os/kernel-client': 1.0.0-beta.60(zod@4.6.7)
       '@astrale-os/kernel-core': 1.0.0-beta.57(zod@4.6.7)
@@ -4470,9 +4470,9 @@ snapshots:
       '@hono/node-server': 2.1.5(hono@4.13.23)
       oxlint: 1.78.0
 
-  '@astrale-os/shell@0.7.0-beta.29(@astrale-os/sdk@0.6.0-beta.87(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7))':
+  '@astrale-os/shell@0.7.0-beta.29(@astrale-os/sdk@0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7))':
     dependencies:
-      '@astrale-os/sdk': 0.6.0-beta.87(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
+      '@astrale-os/sdk': 0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
       jose: 6.2.9
       zod: 4.6.7
 

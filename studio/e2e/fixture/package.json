@@ -6,8 +6,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@astrale-os/adapter-cloudflare": "0.5.0-beta.242",
-    "@astrale-os/sdk": "0.6.0-beta.87",
+    "@astrale-os/adapter-cloudflare": "0.5.0-beta.244",
+    "@astrale-os/sdk": "0.6.0-beta.89",
     "zod": "4.6.7"
   },
   "devDependencies": {
