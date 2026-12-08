@@ -86,8 +86,10 @@ Check the model first: when the caller should see the records, a `read` rule gra
 | `self` | The receiver's `NodeId`, on an instance Method |
 | `caller` | The incoming call: `identity` is the caller, `principal` the executor (`authority.md`) |
 | `query`, `mutate` | Query and Mutation calls, each naming its authority with `{ as }` (`queries.md`, `mutations.md`) |
-| `kernel`, `graph` | Kernel syscalls and graph operations, as the executor; `.caller` and `.self` select |
-| `dependencies` | Exact dependency callables, `.caller.invoke` or `.self.invoke` |
+| `call` | Calls a callable by handle or Path, naming its authority with `{ as }` (Calling other callables) |
+| `upload`, `download` | Stores bytes as a file object; reads a blob Property or a received file, each with `{ as }` (`files.md`) |
+| `kernel`, `graph` | Kernel syscalls and graph operations, as the executor; `.caller` and `.executor` select |
+| `dependencies` | Exact dependency callables, `.caller.invoke` or `.executor.invoke` |
 | `integrations` | The declared Integration clients (`integrations.md`) |
 | `error` | Raises a declared error: `throw error(code, details)` |
 | `execution` | The invocation's `signal`, `deadline`, `idempotencyKey`, `background`, `sleep` |
@@ -158,7 +160,7 @@ export const reassign = defineAction<typeof schema>()(
   with only the headers the Integration admits.
 - Binary input: the body was admitted against `maximumBytes` before the handler runs (else
   `LIMIT_EXCEEDED`). Read it once, through its end; never `tee()` it or read it before handing it
-  on. `kernel.content.upload(body, { mediaType })` takes it unread and streams it to the Kernel
+  on. `upload(body, { as: 'executor', mediaType })` takes it unread and streams it to the Kernel
   (`blob.writer`, `policies.md`); the upload is one attempt, never retried.
 - A file a caller sends arrives at a `file()` input field as an upload receipt, never as bytes: the
   handler gets a file object (`text()`, `bytes()`, `stream()`) and attaches it to a blob Property of
@@ -166,9 +168,9 @@ export const reassign = defineAction<typeof schema>()(
   it until it expires (`files.md`).
 - A file the Domain stores belongs in a `file()` field, attached by one Mutation (`files.md`). A
   binary-input Function that keeps its body anyway is an Action, never a Workflow (a durable
-  callable takes no binary input): `kernel.content.upload(body, { mediaType })` answers
-  `{ receipt }`, then one Mutation attaches that receipt as the Domain, in the same invocation
-  (receipts expire). Until attached, nothing holds the upload: after a failure it only counts
+  callable takes no binary input): `upload(body, { as: 'executor', mediaType })` answers a file
+  object, then one Mutation attaches it as it is, as the Domain, in the same invocation (receipts
+  expire). Until attached, nothing holds the upload: after a failure it only counts
   against the Kernel quota until the Host's collection removes it, and the caller sends the body
   again.
 
@@ -196,14 +198,40 @@ export const assigneeAtCapacity = error({
 
 ## Calling other callables
 
-- A dependency's callable: `dependencies.<alias>.caller.invoke((dep) => dep.functions.send, input)`
-  for the caller, `.self.invoke(…)` as the Domain (`authority.md`). An instance Method takes its
-  `NodeId` before the input. The release declares a `call` scope on it (`policies.md`); choosing
-  and declaring the dependency: `domains.md`.
+`call` calls one callable under the authority `as` names (`authority.md`):
+
+| Form | Callee | Answers |
+| --- | --- | --- |
+| `call(handle, input, { as })` | A Function or a static Method | Its output |
+| `call(handle, node, input, { as })` | An instance Method, on `node` | Its output |
+| `call(handle, metadata, { as, body })` | A binary-input Function, its bytes in `body` | Its output |
+| `call(path, input, { as })` | Any callable, by Path | `unknown` |
+
+```ts
+const { directory } = domain.dependencies
+const person = await call(directory.functions.lookup, { email }, { as: 'caller' })
+await call(directory.classes.Employee.methods.rename, employee, { name }, { as: 'executor' })
+```
+
+- A handle is the resolved callable of the Domain or of a declared dependency, from `domain`:
+  `domain.functions.f`, `domain.dependencies.<alias>.functions.f`, or
+  `domain.dependencies.<alias>.classes.C.methods.m` (a static Method under `C.static.methods`).
+  Input and output are typed: a durable callable answers `ExecutionRef<Output>`, a stream output an
+  `AsyncIterable`.
+- Options: `timeoutMs`; `idempotencyKey`, for a durable callable only, naming the Execution it
+  starts; `body`, for a binary-input Function. Input is always explicit, `null` included.
+- A refused call throws its `ResponseError`; the callee's declared error is its `reason`.
+- The release declares a `call` scope on each dependency callable (`policies.md`); choosing and
+  declaring the dependency: `domains.md`.
+- A Path (`'/:billing.example:function.charge'`) reaches a Kernel syscall or an undeclared origin
+  and answers `unknown`: validate it before use. The linter warns (`FNC-PATH-DECLARED`) on a literal
+  Path whose origin the Domain does not declare: declare the dependency and call it by handle.
+- `dependencies.<alias>.caller.invoke((dep) => dep.functions.send, input)` and `.executor.invoke(…)`
+  call the same callables through a selector, with the same types and options.
 - Through the Kernel, the call takes a reference: `reference(directory,
   directory.functions.lookup)` with `directory = domain.dependencies.directory` and `reference`
   from `@astrale-os/sdk/client/session`, then `kernel.caller.invoke(lookup, input)` or
-  `kernel.self.invoke(…)`. A reference keeps the full callable key and declaring revision: no
+  `kernel.executor.invoke(…)`. A reference keeps the full callable key and declaring revision: no
   `expect` or `schemaExpectation` option. An instance reference requires the exact declaring Class,
   not a descendant. A raw instance path uses the entire key,
   `@id::files.example:class.Resource.method.rename`; its revision is optional.

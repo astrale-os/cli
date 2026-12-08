@@ -97,13 +97,13 @@ export const importReport = defineAction<typeof schema>()(
 ```
 
 - Attach to the Domain's own records as the Domain, `mutate(mutation, input, { as: 'executor' })`
-  (a Mutation of the deprecated closure form: `graph.self.mutate(...)`): the callable's `policy`
-  already decided the user, and the Domain owns the Class. Attaching never reads the file. A raw
-  `kernel.self.mutate((m) => ...)` takes `input.file.receipt`.
+  (a Mutation of the deprecated closure form: `graph.executor.mutate(...)`): the callable's
+  `policy` already decided the user, and the Domain owns the Class. Attaching never reads the file.
+  A raw `kernel.executor.mutate((m) => ...)` takes `input.file.receipt`.
 - `{ as: 'caller' }` also takes the receipt, but then the caller needs the right to create or
   update the holder.
 - To hand the file to a dependency's `file()` field, pass its receipt, as the caller or as the
-  Domain: `dependencies.files.self.invoke((d) => d.functions.scan, { file: input.file.receipt })`.
+  Domain: `call(domain.dependencies.files.functions.scan, { file: input.file.receipt }, { as: 'executor' })`.
 
 ## Read a file
 
@@ -123,8 +123,39 @@ export const importReport = defineAction<typeof schema>()(
 - The Kernel checks the field's `maxBytes` and `mediaTypes` when it admits the call, and the SDK
   checks them again on each read, throwing `FileReadError` (`FILE_TOO_LARGE`, `FILE_MEDIA_TYPE`,
   `FILE_MEMORY_LIMIT`).
-- An attached file reads by holder: `kernel.caller.content.download({ node, property })` returns a
-  streamed binary; consume it to its end and keep nothing on a short or failed read.
+- An attached file reads by holder with `download` (Store and read content).
+
+## Store and read content: `upload`, `download`
+
+`upload(source, { as, mediaType?, timeoutMs? })` stores bytes the Domain has and answers a file
+object over the new receipt, which a blob property takes as it is:
+
+```ts
+const file = await upload(new TextEncoder().encode(csv), { as: 'executor', mediaType: 'text/csv' })
+await mutate(createReport, { title, file }, { as: 'executor' })
+```
+
+- Sources: `Uint8Array`, `Blob`/`File`, a binary-input `body` (streamed unread, once), a received
+  file, a `ReadableStream` (read whole first, `FILE_MEMORY_LIMIT` at most).
+- `mediaType` defaults to the source's own, else `application/octet-stream`: give the one the
+  property admits.
+- The answer is a received file plus `ref` (`{ digest, mediaType, size }`) and `expiresAt`, one
+  hour on: attach it in the same invocation.
+- An upload takes no idempotency key. The Kernel stores the same bytes once, but each upload issues
+  a new receipt: in a Workflow, upload and attach in the same Step.
+
+`download` reads one blob property of one node, or one received file, under `as` (which needs
+`blob.reader` on the node):
+
+| Form | Reads |
+| --- | --- |
+| `download(Report.properties.content, node, { as })` | The property, by its resolved handle (`domain.classes`) |
+| `download(node, propertyKey, { as })` | The property, by its canonical key |
+| `download(file, { as })` | A file received at a `file()` field |
+
+It answers `{ stream, bytes(), text(), mediaType, size }`, the content once. `bytes()` and `text()`
+hold at most `FILE_MEMORY_LIMIT`; `stream` fails at its end if the digest differs: write nothing
+lasting derived from it before it ends. A property that holds no blob is a type error.
 
 ## Errors a caller sees
 
@@ -177,10 +208,11 @@ requirements({
 A durable run acts as its Domain and may last far longer than a receipt. Its input holds each
 `file()` receipt as the caller sent it, a string, not a file object; the Kernel checked it against
 the field's bounds when it admitted the call. A Step uses it as the Domain,
-`kernel.content.download({ receipt })` or a blob property value written with
+`kernel.executor.content.download({ receipt })` or a blob property value written with
 `step.mutate(id, mutation, input, { as: 'executor' })`, **only until it expires, one hour after the
 upload**: attach each file the run keeps to a Node in its first Steps, before any `sleep`,
-`awaitSignal` or slow call, then read it from that Node. A Step past the hour, a retry after a long
+`awaitSignal` or slow call, then read it from that Node with `download(property, node, { as:
+'executor' })` in `step.run`. A Step past the hour, a retry after a long
 engine outage included, is refused `BLOB_RECEIPT_INVALID` and the user must upload again. The
 Execution keeps no file: only the attached Nodes do. Never log or return the receipt. A replay of
 the same idempotency key compares each file by content. Full contract: `docs/durable-workflows.md`
@@ -190,5 +222,5 @@ in `@astrale-os/sdk`, "Files in a durable Workflow".
 
 `input.binary(...)` is for a callable that consumes a stream it does not store (convert, scan, relay
 and answer). A file the graph keeps goes through upload, a `file()` field, and a blob property. A
-binary-input Function that must keep its body anyway uploads it and attaches the receipt in one
-Action (`actions.md`, Streams and bytes).
+binary-input Function that must keep its body anyway uploads it with `upload(body, { as:
+'executor' })` and attaches the file in one Action (`actions.md`, Streams and bytes).

@@ -26,18 +26,19 @@ Every outgoing call of a handler is made by the handler's Domain; the selection 
 
 | Selection | Caller of the outgoing call | Executor |
 | --- | --- | --- |
-| `{ as: 'executor' }`, `graph.self`, `kernel.self`, `dependencies.<alias>.self` | the Domain itself | the Domain |
+| `{ as: 'executor' }`, `graph.executor`, `kernel.executor`, `dependencies.<alias>.executor` | the Domain itself | the Domain |
 | `{ as: 'caller' }`, `graph.caller`, `kernel.caller`, `dependencies.<alias>.caller` | the incoming caller | the Domain |
 
+`.self` on `graph`, `kernel` and `dependencies.<alias>` is a deprecated alias of `.executor`.
 `caller.identity` is the incoming caller, `caller.principal` its executor. U → A → B: A's `caller`
 call to B carries (caller U, executor A); B's `caller` call carries (U, B).
 
 | Surface | Without a selection |
 | --- | --- |
-| `query(definedQuery, …)`, `mutate(definedMutation, …)` | None: a call without `as` throws |
+| `call`, `upload`, `download`, `query(definedQuery, …)`, `mutate(definedMutation, …)` | None: a call without `as` throws |
 | `kernel`, `graph` | The executor: `kernel.invoke(...)` acts as the Domain |
 | deprecated V6 Query definitions and closure Mutations | The executor |
-| `dependencies.<alias>` | None: `.caller.invoke` or `.self.invoke` |
+| `dependencies.<alias>` | None: `.caller.invoke` or `.executor.invoke` |
 
 ## Choosing
 
@@ -49,8 +50,9 @@ The callable's `policy` decided the caller before the handler runs.
 | Reads the Domain's records for the operation itself | `executor` |
 | Guards an invariant over records the caller may not see (absence, count) | `executor`: a guard sees only what its authority reads |
 | Answers with what the caller may see | `caller` |
-| Calls a dependency so that its `policy` decides the user | `dependencies.<alias>.caller` |
-| Calls a dependency as a step of the Domain's own business | `dependencies.<alias>.self` |
+| Calls a dependency so that its `policy` decides the user | `call(handle, input, { as: 'caller' })` |
+| Calls a dependency as a step of the Domain's own business | `call(handle, input, { as: 'executor' })` |
+| Stores or reads a file for the Domain's own records | `upload`/`download` `{ as: 'executor' }` |
 
 - A `caller` write on the Domain's own Class is refused: no write slot admits the user
   (`policies.md`, Class Policies).
@@ -60,9 +62,9 @@ The callable's `policy` decided the caller before the handler runs.
 - A durable Workflow acts as its executor only: Steps have no `caller` and no `{ as: 'caller' }`
   (`workflows.md`). The `policy` is checked once, at the call.
 - `auth: 'anonymous'` without a credential: no caller (`caller.kind === 'anonymous'`); the handler
-  acts as the Domain alone. Queries and Mutations run `{ as: 'executor' }`; `kernel`, `graph` and
-  `dependencies.<alias>.self` work as usual. The `caller` selections and a Provider's
-  `execution.invoke` are absent; `caller.kind` does not narrow them, so reach them through the
+  acts as the Domain alone. Every verb takes `{ as: 'executor' }` only (`'caller'` is a type
+  error); `kernel`, `graph` and `dependencies.<alias>.executor` work as usual. The `caller`
+  selections and a Provider's `execution.invoke` are absent; `caller.kind` does not narrow them, so reach them through the
   selection (`graph.caller?.query(...)`). The input contract and the handler are the only gate.
 
 ## What the Kernel checks

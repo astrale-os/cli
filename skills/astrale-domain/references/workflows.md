@@ -101,7 +101,8 @@ durable callable, with nothing else to wire.
 | `input`, `self`, `domain`, `error` | As in an Action |
 | `step.query(id, definedQuery, input, { as: 'executor' })` | One journaled Query; a resumed run reuses its result |
 | `step.mutate(id, definedMutation, input, { as: 'executor' })` | One keyed Mutation; a retry never writes twice |
-| `step.run(id, (capabilities) => …)` | Any other call; `capabilities` = `query`, `mutate`, `kernel`, `graph`, `dependencies`, `integrations`, as the executor |
+| `step.call(id, handle, input, { as: 'executor' })` | One journaled `call`, in its forms (`actions.md`); a durable callee is keyed and answers its `ExecutionRef`. A callee answering a stream or bytes goes in `step.run` |
+| `step.run(id, (capabilities) => …)` | Any other call; `capabilities` = `call`, `query`, `mutate`, `upload`, `download`, `kernel`, `graph`, `dependencies`, `integrations`, as the executor |
 | `step.parallel((s) => [...])` | Independent Steps in one engine round trip; `s` takes the arguments of `step.*` |
 | `sleep(ms)` | Durable timer, kept while the Domain is down |
 | `awaitSignal(name, { timeoutMs? })` | With `timeoutMs`: `{ kind: 'signal', value } \| { kind: 'timeout' }` |
@@ -109,8 +110,9 @@ durable callable, with nothing else to wire.
 | `retryAfter(ms, cause?)` | Thrown in a Step: next attempt waits `ms` (≤ 1 h); spends an attempt |
 | `execution` | `id` (record it in the graph), `function`, `kernel`, `initiator`, `receiver`: data, never authority |
 
-No `query`, `mutate`, `kernel`, `graph`, `dependencies`, `integrations` or `caller` outside a Step:
-the Kernel is reachable only inside one. Any `step` id argument may be `{ id, retry, timeoutMs }`.
+No `call`, `query`, `mutate`, `upload`, `download`, `kernel`, `graph`, `dependencies`,
+`integrations` or `caller` outside a Step: the Kernel is reachable only inside one. Inside, every
+verb takes `{ as: 'executor' }` only. Any `step` id argument may be `{ id, retry, timeoutMs }`.
 A `file()` field reaches the Workflow as the caller's upload receipt, which a Step reads or attaches
 as the Domain only within the hour after the upload: attach it in the first Steps (`files.md`).
 
@@ -164,8 +166,9 @@ every resume. Hence:
 | Call inside a Step | On a retry |
 | --- | --- |
 | Mutation | Keyed by the Execution, the Step and its position: the Kernel answers the first result |
-| Durable callable (`kernel.invoke`, `dependencies.x.self.invoke`) | Keyed: reaches the same child Execution, answers its `ExecutionRef` |
-| Any other callable | Runs again: make it idempotent or declare it durable. `FNC-STEP-RETRY` warns (also on an untyped Path, `fetch`) |
+| Durable callable by handle (`step.call`, `call`, `kernel.invoke`, `dependencies.x.executor.invoke`) | Keyed unless the call names its own `idempotencyKey`: reaches the same child Execution, answers its `ExecutionRef` |
+| Any other callable, or a Path without `idempotencyKey` | Runs again: make it idempotent or declare it durable. `FNC-STEP-RETRY` warns (also on an untyped Path, `fetch`) |
+| `upload` | Uploads again: no key exists for an upload. Same bytes, new receipt: attach the file in the same Step |
 | Integration operation `keyed`, source `execution` | Same `idempotencyKey` on every attempt |
 | Integration operation `keyed`, source `input` | The key the decision takes from the input |
 | Integration operation `safe` | Runs again |
@@ -216,10 +219,10 @@ The Provider receives the key as `idempotencyKey` (second argument) and forwards
 
 ### Call another Domain
 
-In a Step, `dependencies.<alias>.self.invoke(...)` of a durable callable returns its `ExecutionRef`,
-keyed by the Step. A Workflow never awaits another Execution's outcome: record the reference in the
-graph and continue the business flow from a signal or a later call. From an Action, pass the key:
-`dependencies.billing.caller.invoke(ref, receiver, input, { idempotencyKey })`.
+`step.call(id, handle, input, { as: 'executor' })` of a durable callable returns its
+`ExecutionRef`, keyed by the Step. A Workflow never awaits another Execution's outcome: record the
+reference in the graph and continue the business flow from a signal or a later call. From an
+Action, pass the key: `call(handle, receiver, input, { as: 'caller', idempotencyKey })`.
 
 ## Waits and signals
 
@@ -362,6 +365,11 @@ const overdue = await engine.start(remind, options)
 await engine.advance(3 * 24 * 3_600_000)
 expect(overdue.outcome).toEqual({ kind: 'completed', value: { paid: false } })
 ```
+
+`capabilities` answers what the Steps reach instead of a Kernel: `query`, `mutate`; `call(target,
+input, { node?, idempotencyKey?, body? })` for each `call` and `step.call`, keyed for a durable
+callee as on a Host; `upload` hears each upload, whose bytes a later `download` of that file reads
+back; `download(node, property)` answers `{ bytes, mediaType }` for a blob property.
 
 Prove per Workflow:
 
@@ -552,7 +560,8 @@ Workflow:
 
 1. Add `execution: { durable: true }` to the callable.
 2. `defineAction` → `defineWorkflow`. Move every Kernel call into a Step: `step.query`,
-   `step.mutate`, else `step.run(id, ({ query, mutate, kernel, integrations, dependencies }) => …)`.
+   `step.mutate`, `step.call`, else
+   `step.run(id, ({ call, query, mutate, upload, download, kernel, integrations, dependencies }) => …)`.
    Drop `caller` and `{ as: 'caller' }`.
 3. Fix what the typecheck reports: members the durable context lacks; callers reading the output
    (a durable callable answers `ExecutionRef<Output>`).
