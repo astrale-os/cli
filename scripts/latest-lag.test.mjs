@@ -160,7 +160,7 @@ test('a held latest passes past the limit and says why, since when, and where be
     'latest is held at 1.0.0-beta.180 since 2026-11-26 for Studio v2 soaks on beta; 100% of ' +
     'installs stay, while beta is at 1.0.0-beta.187 (6 releases behind). Promoting ends the hold.'
   assert.deepEqual(result.logs, [
-    `::notice title=latest is held::${text.replace('%', '%25')} ` +
+    `::notice title=latest is held::${text.replaceAll('%', '%25')} ` +
       `Preview: ${preview('1.0.0-beta.187')} Apply: ${preview('1.0.0-beta.187')} -f apply=true`,
   ])
   assert.ok(result.summary.includes(`\n${text}\n`))
