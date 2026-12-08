@@ -11,6 +11,7 @@ import { canonical, classesOf, parseNotation, renderPlain, textOf } from '@astra
 import { errorMessage } from '@shared/error-message'
 
 import { withArticle } from '../inspector/words'
+import { joined } from '../project/words'
 import {
   bundleOf,
   catalogueOf,
@@ -476,7 +477,7 @@ export function kernelDefaultOf(
   if (on.kind === 'method' || on.kind === 'function')
     return `Only Root and ${domain}, its Domain, may call it.`
   if (on.kind !== 'class' && on.kind !== 'relationship') return undefined
-  const verbs = listed(slots, 'or')
+  const verbs = joined(slots, 'or')
   if (slots.every((slot) => slot === 'read' || slot === 'traverse'))
     return written === 'false'
       ? `Only Root and ${domain}, its Domain, may ${verbs} one.`
@@ -505,10 +506,6 @@ export function writtenConstantOf(
     ? defaultConstant(site)
     : undefined
 }
-
-/** Words in a list: `read`, `read or traverse`, `create, update or delete`. */
-const listed = (words: readonly string[], last: 'and' | 'or') =>
-  words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} ${last} ${words.at(-1)}`
 
 /** A Class selection id's parts (`class.X`, `edge.X`, `class.<origin>:class.X`): its name, and its Domain when it names one. */
 export function classOfTarget(target: string): { name: string; origin?: string } {

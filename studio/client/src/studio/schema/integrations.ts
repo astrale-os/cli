@@ -26,7 +26,7 @@ import type {
 
 import type { MarkedProvider, SceneGlyph, SceneTone } from '../scene/types'
 
-import { acronym } from '../project/words'
+import { acronym, joined } from '../project/words'
 
 const PREFIX = 'integration.'
 
@@ -122,8 +122,8 @@ export function providerOf(integration: IntegrationLink | undefined): ProviderWo
       providers,
       title:
         active === undefined
-          ? `${either(others)}: the runtime picks one when it deploys`
-          : `${active.name}, as deployed. The runtime may pick ${either(others)} instead`,
+          ? `${joined(others, 'or')}: the runtime picks one when it deploys`
+          : `${active.name}, as deployed. The runtime may pick ${joined(others, 'or')} instead`,
     }
   }
   return {
@@ -145,13 +145,6 @@ export function providerMarks(providers: readonly IntegrationProviderLink[]): Ma
     ...(icon === undefined ? {} : { icon }),
     ...(active ? { active } : {}),
   }))
-}
-
-/** Names as one of them: `A`, `A or B`, `A, B or C`. */
-function either(names: readonly string[]): string {
-  return names.length <= 1
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`
 }
 
 // ── its name ──
