@@ -41,7 +41,7 @@ astrale studio ./my-domain     # a Project, a Domain directory or an astrale.con
 astrale studio --harness codex # lock this process to one agent harness
 astrale studio --install       # install Domain dependencies that are missing or out of date first
 astrale studio --port 4400     # an exact port: used as given, or an error if busy
-astrale studio --json          # the launch's events on stdout, progress on stderr
+astrale studio --json          # a descriptor on stdout once ready, progress on stderr
 astrale studio --embedded      # started by an app: see Embedding
 ```
 
@@ -203,9 +203,12 @@ origin, or another name for this one is refused (403) before any credential is r
 
 **A terminal's Studio.** Without `--embedded` there is no token and no event: a terminal gets the
 lines it always did, and `--json` (or a stdout that is not a terminal) prints, once the server
-answers, the descriptor `{ url, port, mode, workspace, dependencies? }` it printed before contract
-1. Such a Studio trusts every local process: the guard keeps other origins' pages out, not a
-process of the same machine that calls its port. Use `--embedded` wherever that is not acceptable.
+answers, the descriptor `{ url, port, mode, workspace, dependencies? }` it printed before
+contract 1. `workspace` is the Project opened, `null` with none. `dependencies`, there when a
+Project's Domains were checked, holds one entry per Domain: its folder (`domain`), its `root` and
+its dependency state (`status` and the rest; see [Dependencies](#dependencies)). Such a Studio
+trusts every local process: the guard keeps other origins' pages out, not a process of the same
+machine that calls its port. Use `--embedded` wherever that is not acceptable.
 
 **No Project.** `astrale studio --embedded` without a path, and `astrale studio` without a path in a
 folder that holds no Project, start with none. The page is then the Projects home, with no Project
@@ -390,11 +393,12 @@ Domain that cannot be read, the state, the packages that differ and one Install,
 output, then the canvas once the Domain is read again; above a Domain that opens anyway (its Data
 level, or a Schema read before), a slim line with the same Install.
 
-Before it opens, `astrale studio` lists the Domains whose dependencies are `missing` or `stale` and,
-on a terminal, offers to install them; `--install` installs them without asking. `--json`,
-`--embedded` and non-TTY runs never ask and check nothing before starting (`--install` aside,
-which `--embedded` refuses): each Domain's state is on `/api/project/domains`, and the page offers the
-install.
+Before it opens a Project, `astrale studio` lists the Domains whose dependencies are `missing` or
+`stale` and, on a terminal, offers to install them; `--install` installs them without asking.
+`--json` and non-TTY runs check them too but never ask: they install only under `--install`, and
+the descriptor carries each Domain's state under `dependencies`. `--embedded` checks nothing before
+starting, and refuses `--install`: each Domain's state is on `/api/project/domains`, and the page
+offers the install.
 
 ## Repositories
 
@@ -956,33 +960,45 @@ server/
   launch/           start-up and shutdown, the launch token's gate, the parent link
   serve.ts          the request handler: guard, gate, launch state, events, API, page
   api.ts, api/      the HTTP router and one handler per capability
+  cli.ts            the exact CLI `astrale studio` was launched by, for every CLI delegation
+  process.ts        the one way to run a child: argv only, a deadline, Studio-wide limits
+  groups.ts         process groups: whether one has a member left, and how one is put down
   reads/            read mechanics: a fact cache (fresh, stale-while-revalidate), batching, limits
-  domain/           Domain registration, boot and file watching
+  source/           where a Domain is read from: Build (the Project's code) or Live (an instance)
+  domain/           Domain registration, boot and file watching, dependency state and installs
   introspect/       extraction islands, canonical projection, source overlay, bundle cache, diff
   workspace/        workspace scan, Domain creation, updates, Git
+  workspace/repositories/  keeping each repository current: fetch, fast-forward, switch, resolve
   workspace/versions/  registry reads, Publications, change reports, compatibility, Publish
     registry/       the registry port, its in-process CLI-session adapter, and its reader
   state/            the allow-listed store under `.domain-studio/` and the Studio home
   agent/            harness adapters, chats, runs, Ask and their routes
   handoff/          what an agent turn is handed
-  instances/        active-instance discovery and selection
+  instances/        active-instance discovery and selection, and Live reads of an instance
   views/            View sessions through `astrale view`
   environment/      `.env.dev` / `.env.prod` editing
+  test-domain.ts    test support: an on-disk Domain that is the whole workspace
 client/src/
+  main.tsx          the page's entry: a Project open, or the Projects home
   app.tsx           header, level routing, Publications
   studio/           the three levels: bar, canvas, scene, lenses, index-rail, inspector,
-                    rules, data, project, schema-level.tsx and its side pages
+                    rules, data, live, project, folder, dependencies, views, stage,
+                    state-diagram, schema-level.tsx and its side pages
   studio/schema/    the Schema read model: inheritance, Modules, definitions, imports
   components/       shared UI: work panel, comments, Ask, command palette, settings
   lib/              API client, queries, store, addresses, targets, read-only rule
 ```
 
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
-introspection results), `dependencies.ts` (a Domain's dependency state and its installs), `project.ts` (persisted and Project state), `agent.ts` (the agent
-protocol), `runtime.ts` (runtime configuration, events), `folder.ts` (the Project's folder), `versions.ts` (the Project level:
-Publications, change reports, compatibility, Publish, registry read limits), `scenarios.ts` and
-`launch.ts` (the embedding contract: token, events, exit status, bootstrap and session).
-Contracts never import server or client code.
+introspection results), `dependencies.ts` (a Domain's dependency state and its installs),
+`project.ts` (persisted and Project state), `agent.ts` (the agent protocol), `runtime.ts` (runtime
+configuration, events), `folder.ts` (the Project's folder), `repositories.ts` (the Project's git
+repositories and how each stands), `source.ts` (where a Domain is read from: Build or Live),
+`live.ts` (Live reads of an instance, and whom they read as), `release.ts` (what a release serves
+and asks of an instance), `versions.ts` (the Project level: Publications, change reports,
+compatibility, Publish, registry read limits), `scenarios.ts` and `launch.ts` (the embedding
+contract: token, events, exit status, bootstrap and session). Contracts never import server or
+client code.
 
 The server parses each JSON body once as an untrusted record; a capability route admits only the
 fields it owns before calling a typed repository or workflow. The client handles server-sent events
@@ -994,9 +1010,9 @@ Schema module with that SDK and projects the admitted root into the Studio's ren
 overlay adds only what the SDK does not carry: handler links, source spans and JSDoc.
 
 Rules pages are drawn by `@astrale-os/visual` from the admitted root and its closure. `package.json`
-takes it as a `file:` dependency on the built copy at
-`workbench/.worktrees/visual-studio-host/modules/visual/.cache/package` in the Astrale workspace,
-which must exist before `pnpm install`; its theme is mapped onto the Studio tokens in
+takes it as a `file:` dependency on the archive checked in at
+`vendor/astrale-os-visual-0.1.0.tgz`, whose bytes `pnpm-lock.yaml` pins (`vendor/README.md` says
+where it is built from and how to refresh it); its theme is mapped onto the Studio tokens in
 `client/src/studio/rules/rules.css`.
 
 ## Run from source
