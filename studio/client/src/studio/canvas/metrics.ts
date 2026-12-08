@@ -21,6 +21,7 @@ import type {
 import type { Rect } from './geometry'
 
 import { type Box, namesGroup, repeatsGroup, titledAs } from '../scene/arrange'
+import { phraseParts, phraseWords, plainPhrase } from '../scene/role-word'
 
 /** `compact` reads from afar and the middle; `full` adds what a box holds when near. */
 export type Detail = 'compact' | 'full'
@@ -215,6 +216,10 @@ export const RULE = {
   lines: 3,
   /** how far a fold's rows stand in */
   indent: 14,
+  /** a Role a phrase names, drawn as a token (`.scene-rule-role`): its key, gaps and frame */
+  roleGlyph: 10,
+  roleGap: 3,
+  rolePadX: 4,
   /** a fold's chevron, before its label */
   chevron: 12,
   gap: 6,
@@ -828,7 +833,7 @@ function sayingsOf(rule: SceneRule, depth: 0 | 1): [head: string, tail: string][
   // operation is (`create`).
   if (depth === 1)
     return names.length === 0
-      ? [[rule.text, '']]
+      ? [[plainPhrase(rule.text), '']]
       : [
           [`call · ${names[0]!.label}`, more],
           [names[0]!.label, more],
@@ -934,13 +939,34 @@ export function namesIn(
   return { shown: shownOf(count), more: names.length - count, room }
 }
 
+/**
+ * How wide a row's phrase reads: its words, and each Role it names as its token draws it
+ * (`.scene-rule-role`): a key, its name, its Domain after it where it is foreign.
+ */
+export function phraseWidth(text: string, measure: TextMeasure): number {
+  return phraseParts(text).reduce(
+    (total, part) =>
+      total +
+      (typeof part === 'string'
+        ? measure(part, 'ruleText')
+        : RULE.roleGlyph +
+          RULE.roleGap +
+          RULE.rolePadX * 2 +
+          measure(part.name, 'row') +
+          (part.domain === undefined
+            ? 0
+            : RULE.roleGap + measure(`· ${part.domain}`, 'ruleLabel'))),
+    0,
+  )
+}
+
 /** Words wrapped into lines `room` wide, each line as many words as fit. */
 function wrapped(text: string, room: number, measure: TextMeasure): string[] {
   const lines: string[] = []
   let line = ''
-  for (const word of text.split(/\s+/).filter(Boolean)) {
+  for (const word of phraseWords(text)) {
     const next = line ? `${line} ${word}` : word
-    if (line && measure(next, 'ruleText') > room) {
+    if (line && phraseWidth(next, measure) > room) {
       lines.push(line)
       line = word
     } else line = next
@@ -957,9 +983,9 @@ export function fitLines(text: string, room: number, most: number, measure: Text
   const whole = wrapped(text, room, measure)
   if (whole.length <= most) return whole
   const lines = whole.slice(0, most)
-  const words = lines[most - 1]!.split(' ')
+  const words = phraseWords(lines[most - 1]!)
   const ended = () => `${words.join(' ').replace(/[\s,;:]+$/u, '')}…`
-  while (words.length > 1 && measure(ended(), 'ruleText') > room) words.pop()
+  while (words.length > 1 && phraseWidth(ended(), measure) > room) words.pop()
   lines[most - 1] = ended()
   return lines
 }

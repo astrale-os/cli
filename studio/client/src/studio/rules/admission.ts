@@ -94,12 +94,16 @@ export const contractAdmits = (auth: Exclude<CallAuth, 'authorized'>) =>
 export const contractWords = (auth?: CallAuth) =>
   `${contractAdmits(auth === 'anonymous' ? 'anonymous' : 'authenticated')}: no call rule applies.`
 
-/** Whom a mark admits, in words: `a Policy decides`, `everyone, nothing written`. */
+/**
+ * Whom a mark admits, in words: `a Policy decides`, `everyone by default`. A default holds where
+ * the Schema stores no rule: nothing is written there, or the constant the Kernel reads as its
+ * default (`true` to read, `false` to write or call), which compiles to nothing.
+ */
 export function markAdmits(mark: SceneRuleMark): string {
-  return `${ADMITS[mark.admits]}${mark.unwritten && mark.admits !== 'unread' ? ', nothing written' : ''}`
+  return `${ADMITS[mark.admits]}${mark.unwritten && mark.admits !== 'unread' ? ' by default' : ''}`
 }
 
-/** A mark said in words: `read · a Policy decides`, `create · owning Domain only, nothing written`. */
+/** A mark said in words: `read · a Policy decides`, `create · owning Domain only by default`. */
 export function markWords(mark: SceneRuleMark): string {
   return `${mark.op} · ${markAdmits(mark)}`
 }

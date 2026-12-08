@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  KeyRound,
   Layers,
   Spline,
 } from 'lucide-react'
@@ -44,6 +45,7 @@ import { DomainIcon } from '../domain-icon'
 import { domainNodeId } from '../project/map'
 import { ProviderMark } from '../provider-mark'
 import { ConstraintMark, RuleMark, RuleMarks } from '../rules/rule-mark'
+import { phraseParts } from '../scene/role-word'
 import { blankIcon } from '../scene/types'
 import { SchemaIcon } from '../schema-icon'
 import { AREA_HEADER } from './areas'
@@ -472,6 +474,26 @@ function groupsOf(rules: readonly PlacedRule[]): { group: RuleGroup; y: number; 
 }
 
 /**
+ * A line of a row's phrase: its words, and each Role it names as a token, as the rule's page
+ * draws it (`scene/role-word`): a key, its name, its Domain after it where it is foreign.
+ */
+function PhraseLine({ line }: { line: string }) {
+  return phraseParts(line).map((part, index) =>
+    typeof part === 'string' ? (
+      part
+    ) : (
+      <span key={index} className="scene-rule-role" data-rule-role={part.name}>
+        <KeyRound aria-hidden />
+        <span className="scene-rule-role-name">{part.name}</span>
+        {part.domain !== undefined && (
+          <span className="scene-rule-role-domain">· {part.domain}</span>
+        )}
+      </span>
+    ),
+  )
+}
+
+/**
  * A rule row, in the hue of the operation it decides (a constraint's in its own). One rule of an
  * operation starts with its mark — whom it admits, hollow where the Kernel's default applies —
  * and what it decides, its phrase beside them; a fold or a constraint says what it is above its
@@ -580,7 +602,7 @@ function RuleRowView({
         <span className="scene-rule-text">
           {lines.map((line, index) => (
             <span key={index} className="scene-rule-line" style={{ height: RULE.lineH }}>
-              {line}
+              <PhraseLine line={line} />
             </span>
           ))}
         </span>

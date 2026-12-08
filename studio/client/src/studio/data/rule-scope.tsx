@@ -11,6 +11,7 @@ import { RuleScope } from '@astrale-os/visual/react'
 import { type ReactNode, useCallback, useState } from 'react'
 
 import { cn } from '@/lib/utils'
+import { RoleTokenStyle, useScopeClass } from '@/studio/rules/role-token-style'
 
 /** The case a rule is read in: the caller, and the Node or Edge it was decided on. */
 export interface DecidedCase {
@@ -41,9 +42,10 @@ export function DatasetRule({
     (selection: Selection) => setPinned({ rule, ...(decided ? { decided } : {}), selection }),
     [decided, rule],
   )
+  const scope = useScopeClass()
   return (
     <RuleScope
-      className={cn('studio-rules outline-none', className)}
+      className={cn('studio-rules outline-none', scope, className)}
       rule={rule}
       locale="en"
       {...(data && decided
@@ -56,6 +58,7 @@ export function DatasetRule({
       selection={pinned?.rule === rule && pinned.decided === decided ? pinned.selection : undefined}
       onSelectionChange={onSelectionChange}
     >
+      <RoleTokenStyle scope={scope} />
       {children}
     </RuleScope>
   )

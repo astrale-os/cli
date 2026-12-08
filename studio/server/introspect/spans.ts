@@ -1,6 +1,7 @@
 /**
- * Source coordinates and leading documentation for authored schema members, and for the
- * constants the Domain ships with its Schema (`constant.<slug>`).
+ * Source coordinates and leading documentation for authored schema members, for the constants
+ * the Domain ships with its Schema (`constant.<slug>`), and for the rules it writes, by the site
+ * the Rules lens names (`class.<Name>#read`, `function.<f>#call`).
  */
 import { existsSync } from 'node:fs'
 import {
@@ -215,6 +216,10 @@ export function buildSourceSpans(args: {
       const cfgArg = init.getArguments()[0]
       if (ns !== 'function' && cfgArg && Node.isObjectLiteralExpression(cfgArg)) {
         collectPropsAndMethods(spans, ns, name, cfgArg, fileRel)
+        collectClassRuleSpans(spans, name, cfgArg, domainRoot)
+      }
+      if (ns === 'function' && cfgArg && Node.isObjectLiteralExpression(cfgArg)) {
+        collectCallRuleSpan(spans, `function.${name}#call`, cfgArg, domainRoot)
       }
 
       // Edges: endpoints are the first two args; props live in the third.
@@ -285,6 +290,53 @@ function collectConstantMap(
     )
   }
 }
+
+/**
+ * Where each rule a Class writes is written, keyed as the Studio's Rules lens names the rule's
+ * site: `class.<Name>#<operation>` for an entry of its `policies` (a Node's and an Edge's alike),
+ * `class.<Name>.method.<m>#call` for a Method's `policy`. A rule the Schema leaves unwritten has
+ * no span: the Kernel's default applies there.
+ */
+function collectClassRuleSpans(
+  spans: Record<string, SourceSpan>,
+  name: string,
+  cfg: ObjectLiteralExpression,
+  domainRoot: string,
+): void {
+  const policies = getObjectProp(cfg, 'policies')
+  if (policies) {
+    for (const entry of policies.getProperties()) {
+      const operation = propertyKey(entry)
+      if (operation) spans[`class.${name}#${operation}`] = spanOf(domainRoot, entry)
+    }
+  }
+  const methods = getObjectProp(cfg, 'methods')
+  if (!methods) return
+  for (const entry of methods.getProperties()) {
+    const method = propertyKey(entry)
+    const declared = objectPropertyValue(entry)
+    const value = declared ? memberValue(declared) : undefined
+    const config = value && Node.isCallExpression(value) ? value.getArguments()[0] : undefined
+    const object = config ? resolveObjectLiteral(config) : undefined
+    if (method && object)
+      collectCallRuleSpan(spans, `class.${name}.method.${method}#call`, object, domainRoot)
+  }
+}
+
+/** A callable's `policy`, where its configuration writes one. */
+function collectCallRuleSpan(
+  spans: Record<string, SourceSpan>,
+  site: string,
+  cfg: ObjectLiteralExpression,
+  domainRoot: string,
+): void {
+  const policy = cfg.getProperty('policy')
+  if (policy) spans[site] = spanOf(domainRoot, policy)
+}
+
+/** A node's span in its own file, which may be another than its Class's. */
+const spanOf = (domainRoot: string, node: Node): SourceSpan =>
+  makeSpan(relToRoot(domainRoot, node.getSourceFile().getFilePath()), node, node)
 
 /** Build a SourceSpan, harvesting leading doc from the declaration `docNode`. */
 function makeSpan(fileRel: string, spanNode: Node, docNode: Node): SourceSpan {

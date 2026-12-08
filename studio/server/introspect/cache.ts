@@ -93,8 +93,9 @@ const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
  * sources; Kernel calls are the session operations a handler reaches.
  * v20: a callable carries the triggers its contract declares, each schedule with its calendar.
  * v21: the overlay carries the environment the Runtime declares.
+ * v22: the source spans carry where each rule is written, by its site (`class.<Name>#read`).
  */
-const BUNDLE_CACHE_VERSION = 21
+const BUNDLE_CACHE_VERSION = 22
 const LOCKFILES = ['bun.lock', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
 
 interface BundleCacheEntry {

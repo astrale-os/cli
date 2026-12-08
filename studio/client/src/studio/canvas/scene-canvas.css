@@ -677,6 +677,33 @@ body[data-target-mode] .scene-canvas * {
   overflow: hidden;
   white-space: nowrap;
 }
+/* A Role the phrase names, as the rule's page draws it: a key, its name, its Domain where it is
+   another Domain's. Its parts are measured as `phraseWidth` reads them (`RULE.role*`). */
+.scene-rule-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 15px;
+  margin-top: 0.5px;
+  padding: 0 4px;
+  vertical-align: top;
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--color-card) 70%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-foreground) 16%, transparent);
+  color: var(--color-foreground);
+  font-style: normal;
+  font-weight: var(--weight-medium);
+  line-height: 15px;
+}
+.scene-rule-role > svg {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+.scene-rule-role-domain {
+  color: var(--color-muted-foreground);
+  font-size: 10.5px;
+}
 /* The functions a rule guards, after its phrase: each one selects its function. */
 .scene-rule-names {
   display: block;

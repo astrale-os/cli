@@ -12,6 +12,7 @@
  * Only Build reads the code: the Studio serves a code file of the Domain's own folder. Live and a
  * published Domain carry none, and then no button is shown.
  */
+import type { SourceSpan } from '@shared/contracts/schema'
 import type { LucideIcon } from 'lucide-react'
 
 import { useQuery } from '@tanstack/react-query'
@@ -133,6 +134,14 @@ export function CodeProvider({
     </CodeContext.Provider>
   )
 }
+
+/** The place of a source span, named as the page names what is written there. */
+export const codePlaceOf = (span: SourceSpan, title?: string): CodePlace => ({
+  file: span.file,
+  line: span.startLine,
+  endLine: span.endLine,
+  ...(title === undefined ? {} : { title }),
+})
 
 /** Opens the code at a place, where the code can be read. */
 export const useCodeOpener = () => useContext(CodeContext).open

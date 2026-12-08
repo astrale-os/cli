@@ -176,12 +176,12 @@ describe('a slot left to the Kernel default', () => {
     expect(rowOf(desk, 'class.Desk#update')).toMatchObject({ text: 'you are a lead of it' })
   })
 
-  test('its mark says whom it admits, then that nothing is written', () => {
+  test('its mark says whom it admits, then that it is the Kernel’s default', () => {
     expect(markWords({ op: 'create', admits: 'holders', unwritten: true })).toBe(
-      'create · owning Domain only, nothing written',
+      'create · owning Domain only by default',
     )
     expect(markWords({ op: 'read', admits: 'open', unwritten: true })).toBe(
-      'read · everyone, nothing written',
+      'read · everyone by default',
     )
     expect(markWords({ op: 'read', admits: 'policy' })).toBe('read · a Policy decides')
   })
