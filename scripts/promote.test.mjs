@@ -30,6 +30,7 @@ function fixture(
     mutable = false,
     failedJob,
     dropWrite = false,
+    lag = false,
   } = {},
 ) {
   t.mock.method(console, 'log', () => {})
@@ -70,6 +71,9 @@ function fixture(
   let pointer = existing
     ? { sha: 'blob-1', content: encode({ version: '1.0.0-beta.134', commit: 'b'.repeat(40) }) }
     : undefined
+  // Each write makes a channel commit; with `lag`, reads of the branch keep showing the one before.
+  const commits = new Map()
+  let shown = pointer
   const json = (value) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' })
   const missing = () => ({ status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' })
   const gh = (args, input) => {
@@ -82,8 +86,13 @@ function fixture(
         assert.ok(args[3].endsWith('/contents/latest/manifest.json'))
         assert.equal(body.branch, 'release-channels')
         assert.equal(body.sha, pointer?.sha)
+        if (!lag) shown = pointer
+        // Accepted but not applied: the commit it names still holds the previous pointer.
         if (!dropWrite) pointer = { sha: `blob-${writes.length + 1}`, content: body.content }
-        return json({})
+        if (!lag) shown = pointer
+        const sha = String(writes.length).padStart(40, 'c')
+        commits.set(sha, pointer)
+        return json({ commit: { sha } })
       }
       if (path.endsWith(`/releases/tags/${release}`))
         return json({
@@ -134,8 +143,10 @@ function fixture(
       if (path.endsWith('/git/ref/heads/release-channels')) return json({ object: { sha: 'tip' } })
       if (path.endsWith('/contents/latest/manifest.json?ref=release-channels')) {
         if (apiFailure) return { status: 1, stdout: '', stderr: 'HTTP 403' }
-        return pointer ? json(pointer) : missing()
+        return shown ? json(shown) : missing()
       }
+      const at = /\/contents\/latest\/manifest\.json\?ref=([0-9a-f]{40})$/u.exec(path)
+      if (at) return commits.get(at[1]) ? json(commits.get(at[1])) : missing()
     }
     if (args[0] === 'release') {
       if (args[1] === 'download') {
@@ -168,10 +179,10 @@ test('a release run failed only by a lagging latest still qualifies its release'
 })
 
 test('a promotion latest does not retain fails after its write', async (t) => {
-  const state = fixture(t, { dropWrite: true })
+  const state = fixture(t, { existing: true, dropWrite: true })
   await assert.rejects(
     promote(release, { gh: state.gh, apply: true }),
-    /channel latest did not retain the published pointer/,
+    /channel latest did not retain the published pointer: [0-9a-f]{40} holds 1\.0\.0-beta\.134/,
   )
   assert.equal(state.writes.length, 1)
 })
@@ -193,6 +204,14 @@ test('promotion only points latest at the immutable release, and reruns without 
   )
   await promote(release, { gh: state.gh, apply: true })
   assert.equal(state.writes.length, 1)
+})
+
+test('a promotion is verified at the commit it made, while reads of latest still lag', async (t) => {
+  const state = fixture(t, { existing: true, lag: true })
+  const report = await promote(release, { gh: state.gh, apply: true })
+  assert.equal(report.previous, '1.0.0-beta.134')
+  assert.equal(state.writes.length, 1)
+  assert.equal(state.latest().version, '1.0.0-beta.133')
 })
 
 for (const [name, options, error] of [

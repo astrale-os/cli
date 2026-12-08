@@ -17,11 +17,33 @@ const manifest = (version) => ({
   assets: {},
 })
 
-/** An in-memory GitHub with one channel branch; `second` descends from `first`. */
+/**
+ * An in-memory GitHub with one channel branch; `second` descends from `first`. Each write makes a
+ * channel commit. `lag` is how many reads of the branch after a write still see the commit before
+ * it; `unseen` is how many reads of a new commit answer 404 before it is readable; `drop` accepts
+ * writes without applying them.
+ */
 function github({ branch = true } = {}) {
-  const files = new Map()
+  const options = { lag: 0, unseen: 0, drop: false }
+  const commits = new Map()
+  const unseen = new Map()
   const writes = []
-  let exists = branch
+  let head
+  let previous
+  let lagging = 0
+  const record = (files) => {
+    const sha = (commits.size + 1).toString(16).padStart(40, 'f')
+    commits.set(sha, files)
+    unseen.set(sha, options.unseen)
+    return sha
+  }
+  const advance = (files) => {
+    previous = head
+    lagging = options.lag
+    head = record(files)
+    return head
+  }
+  if (branch) head = record(new Map())
   const ok = (value) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' })
   const notFound = { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)' }
   const gh = (args, input) => {
@@ -30,46 +52,63 @@ function github({ branch = true } = {}) {
     const body = input === undefined ? undefined : JSON.parse(input)
     if (method !== 'GET') writes.push({ method, path, body })
     if (path === `repos/${repository}/git/ref/heads/${CHANNEL_BRANCH}`) {
-      return exists ? ok({ object: { sha: 'tip' } }) : notFound
+      return head ? ok({ object: { sha: head } }) : notFound
     }
-    const content = /contents\/(.+)\?ref=release-channels$/u.exec(path)
+    const content = /contents\/(.+)\?ref=([^&]+)$/u.exec(path)
     if (method === 'GET' && content) {
-      const file = files.get(content[1])
+      const [, name, ref] = content
+      let at = ref
+      if (ref === CHANNEL_BRANCH) {
+        at = head
+        if (lagging > 0) {
+          lagging -= 1
+          at = previous
+        }
+      } else if (unseen.get(ref) > 0) {
+        unseen.set(ref, unseen.get(ref) - 1)
+        return notFound
+      }
+      const file = commits.get(at)?.get(name)
       return file ? ok({ sha: file.sha, content: file.content }) : notFound
     }
     if (method === 'PUT') {
       const name = path.split('/contents/')[1]
       assert.equal(body.branch, CHANNEL_BRANCH)
-      assert.equal(body.sha, files.get(name)?.sha)
+      assert.equal(body.sha, commits.get(head).get(name)?.sha)
+      // Accepted but not applied: the branch stays where it was.
+      if (options.drop) return ok({ commit: { sha: head } })
+      const files = new Map(commits.get(head))
       files.set(name, { sha: `blob-${writes.length}`, content: body.content })
-      return ok({})
+      return ok({ content: { sha: `blob-${writes.length}` }, commit: { sha: advance(files) } })
     }
     if (method === 'POST' && path.endsWith('/git/trees')) {
-      for (const entry of body.tree) {
-        files.set(entry.path, {
-          sha: 'blob-0',
-          content: Buffer.from(entry.content).toString('base64'),
-        })
-      }
-      return ok({ sha: 'tree' })
+      const files = new Map(
+        body.tree.map((entry) => [
+          entry.path,
+          { sha: 'blob-0', content: Buffer.from(entry.content).toString('base64') },
+        ]),
+      )
+      return ok({ sha: record(files) })
     }
     if (method === 'POST' && path.endsWith('/git/commits')) {
       assert.deepEqual(body.parents, [])
-      return ok({ sha: 'orphan' })
+      return ok({ sha: body.tree })
     }
     if (method === 'POST' && path.endsWith('/git/refs')) {
-      exists = true
+      previous = head
+      lagging = options.lag
+      head = body.sha
       return ok({})
     }
     const compare = /compare\/([0-9a-f]+)\.\.\.([0-9a-f]+)$/u.exec(path)
     if (compare) {
-      const [, base, head] = compare
-      if (base === head) return ok({ status: 'identical' })
-      return ok({ status: base === first && head === second ? 'ahead' : 'diverged' })
+      const [, base, target] = compare
+      if (base === target) return ok({ status: 'identical' })
+      return ok({ status: base === first && target === second ? 'ahead' : 'diverged' })
     }
     throw new Error(`unexpected gh ${args.join(' ')}`)
   }
-  return { gh, writes, files }
+  return { gh, writes, options }
 }
 
 const publish = (gh, version, commit, extra = {}) =>
@@ -138,4 +177,45 @@ test('channel names and commits are validated before any request', () => {
   }
   assert.throws(() => publish(state.gh, '1.0.0', 'main'), /invalid release commit/u)
   assert.equal(state.writes.length, 0)
+})
+
+test('a write is verified at the commit it made, while reads of the branch still lag', () => {
+  const state = github()
+  publish(state.gh, '1.0.0-beta.156', first)
+  // As for beta.188: the first read of the branch after the write still shows the one before.
+  state.options.lag = 1
+  const waits = []
+  publish(state.gh, '1.0.0-beta.157', second, { wait: (ms) => waits.push(ms) })
+  assert.deepEqual(waits, [])
+  const read = () => readChannelPointer({ repository, channel: 'beta', gh: state.gh }).pointer
+  assert.equal(read().version, '1.0.0-beta.156')
+  assert.equal(read().version, '1.0.0-beta.157')
+})
+
+test('the read-back waits briefly for a new commit to become readable', () => {
+  for (const branch of [true, false]) {
+    const state = github({ branch })
+    state.options.unseen = 2
+    const waits = []
+    publish(state.gh, '1.0.0-beta.156', first, { wait: (ms) => waits.push(ms) })
+    assert.deepEqual(waits, [1_000, 2_000])
+  }
+})
+
+test('a write the channel does not retain fails, and so does a commit that never becomes readable', () => {
+  const dropped = github()
+  publish(dropped.gh, '1.0.0-beta.156', first)
+  dropped.options.drop = true
+  assert.throws(
+    () => publish(dropped.gh, '1.0.0-beta.157', second, { wait: () => {} }),
+    /channel beta did not retain the published pointer: [0-9a-f]{40} holds 1\.0\.0-beta\.156/u,
+  )
+  const unreadable = github()
+  unreadable.options.unseen = 99
+  const waits = []
+  assert.throws(
+    () => publish(unreadable.gh, '1.0.0-beta.156', first, { wait: (ms) => waits.push(ms) }),
+    /channel beta did not retain the published pointer: [0-9a-f]{40} was not readable after 15 s/u,
+  )
+  assert.deepEqual(waits, [1_000, 2_000, 4_000, 8_000])
 })
