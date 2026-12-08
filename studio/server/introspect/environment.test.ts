@@ -2,12 +2,14 @@
  * The environment a Runtime declares, read from its code without running it, and from the data a
  * deployment serves; and what one Environment sets of it, names only.
  */
+
+import type { ExtensionSet } from '@astrale-os/sdk/extension'
+
 import { afterAll, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import type { ExtensionSet } from '../../../src/lib/behavior'
 import type { EnvironmentNameLink, IntegrationLink } from '../../shared/contracts/schema'
 
 import { environmentSettings, secretNames } from '../domain/environment-settings'

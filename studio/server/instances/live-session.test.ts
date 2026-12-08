@@ -1,11 +1,12 @@
-import { expect, test } from 'bun:test'
-
-import type { ConnectionTarget } from '../../../src/connection/target'
 /**
  * The impersonated adapter: nothing is minted before a read, every read presents the identity's own
  * credential, its graph only reads, its routes stay in memory, and closing it ends it.
  */
-import type { SessionAuth, SessionCredential } from '../../../src/lib/client-session'
+import type { SessionAuth, SessionCredential } from '@astrale-os/sdk/client/session'
+
+import { expect, test } from 'bun:test'
+
+import type { ConnectionTarget } from '../../../src/connection/target'
 
 import {
   DELEGATION_TTL_SECONDS,

@@ -3,14 +3,14 @@
  * SDK's deploy check reads it (`checkEnvironment`), before any deploy: names only. The secrets file
  * is read for the names it sets and whether each is empty; no value is kept, returned or logged.
  */
+
+import { checkEnvironment, type EnvironmentData } from '@astrale-os/sdk/environment'
 import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
 import type { EnvironmentNameLink, IntegrationLink } from '../../shared/contracts/schema'
 import type { EnvironmentNameState, EnvironmentSettings } from '../../shared/contracts/versions'
 import type { EnvironmentSets } from './registry'
-
-import { checkEnvironment, type EnvironmentData } from '../../../src/lib/behavior'
 
 /**
  * How the Environment `environment`, which sets `sets`, stands for each of the declared `names`;

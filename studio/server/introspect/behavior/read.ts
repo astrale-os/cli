@@ -9,6 +9,15 @@
  * code calls. A Schema that does not compile, or a runtime module the Project's configuration does
  * not name statically, leaves no behavior data.
  */
+
+import { analyseBehavior } from '@astrale-os/sdk/analysis'
+import { readBehavior, type Behavior } from '@astrale-os/sdk/behavior'
+import {
+  ExtensionReadError,
+  readDeploymentExtensions,
+  type ExtensionSet,
+} from '@astrale-os/sdk/extension'
+import { bundle, schema } from '@astrale-os/sdk/schema'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -16,16 +25,6 @@ import type { DeploymentReader } from '../../../../src/admin/registry/deployment
 import type { DomainEnvironment, SchemaIR, SchemaOverlay } from '../../../shared/contracts/schema'
 import type { FrontendDeclaration } from '../anatomy/views/routes'
 
-import {
-  analyseBehavior,
-  bundle,
-  ExtensionReadError,
-  readBehavior,
-  readDeploymentExtensions,
-  schema,
-  type Behavior,
-  type ExtensionSet,
-} from '../../../../src/lib/behavior'
 import { readFrontends } from '../anatomy/views/routes'
 import { isCanonicalDomainSchemaV1 } from '../canonical-schema'
 import { activeProviders, servedEnvironment, unknown } from '../environment'

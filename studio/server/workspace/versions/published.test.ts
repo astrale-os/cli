@@ -11,7 +11,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import type { IslandRequest } from './island'
 
-import { sealedRelease } from '../../../../src/admin/registry/__tests__/fake-admin'
+import { sealedRelease } from '../../test-release'
 import { judgementOf } from './island'
 import { createPublishedViewer } from './published'
 import { createRegistryReader } from './registry/reader'

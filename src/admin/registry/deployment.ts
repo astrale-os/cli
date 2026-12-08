@@ -1,17 +1,6 @@
 import { accept, url as releaseUrl, type DomainRelease } from '@astrale-os/sdk/release'
 import { createHash } from 'node:crypto'
 
-// What a reader of an admitted release needs of it, in the SDK's own terms: Domain Studio reads
-// the CLI's dependencies through the CLI (`studio-server-deps.test.ts`).
-export { isLegacyCapabilities } from '@astrale-os/sdk/release'
-export type {
-  DeclaredCapabilities,
-  DomainRelease,
-  HttpRoute,
-  RoleBinding,
-  ScopeBinding,
-} from '@astrale-os/sdk/release'
-
 import type { PublicationBundleV1 } from './model'
 
 import { AstraleError } from '../../errors'

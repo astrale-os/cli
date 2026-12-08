@@ -47,7 +47,9 @@ function runtimeFiles(directory: string): string[] {
 const studioPath = (path: string) => relative(CLI_ROOT, path).replaceAll('\\', '/')
 
 describe('studio server runtime deps', () => {
-  const deps = new Set(Object.keys(cliPackage.dependencies ?? {}))
+  // The SDK is a build input of the CLI's own code (a devDependency, see scripts/build.ts), pinned
+  // to the exact version Studio declares (verify-public-dependency-boundary.mjs).
+  const deps = new Set([...Object.keys(cliPackage.dependencies ?? {}), '@astrale-os/sdk'])
 
   const project = new Project({ skipAddingFilesFromTsConfig: true })
   project.addSourceFilesAtPaths([

@@ -1,12 +1,13 @@
-import { afterEach, expect, mock, test } from 'bun:test'
-
 /**
  * Live acts as an instance's root only once that root is proven, opens no session otherwise, and
  * through the session it holds only reads: the graph's mutations are never reached. An identity the
  * root views the instance as reads through a session of its own, with credentials the proven root
  * mints as that identity, and closes at once when released.
  */
-import type { SessionAuth } from '../../../src/lib/client-session'
+import type { SessionAuth } from '@astrale-os/sdk/client/session'
+
+import { afterEach, expect, mock, test } from 'bun:test'
+
 import type { RootAccess } from '../../shared/contracts/project'
 import type { EphemeralSession } from './live-session'
 

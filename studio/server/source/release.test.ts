@@ -1,7 +1,7 @@
 import { encode, url as releaseUrl } from '@astrale-os/sdk/release'
 import { expect, test } from 'bun:test'
 
-import { sealedRelease } from '../../../src/admin/registry/__tests__/fake-admin'
+import { sealedRelease } from '../test-release'
 import { callableKeyOf, readRelease, releaseFactsOf } from './release'
 
 const PAYMENTS = 'payments.test'

@@ -8,8 +8,8 @@ import type { InstalledRevision, InstalledSchemaDocument, InstanceAnswer } from 
 import type { IslandRequest } from '../workspace/versions/island'
 import type { BehaviorReads, LiveReads } from './live'
 
-import { sealedRelease } from '../../../src/admin/registry/__tests__/fake-admin'
 import { KERNEL_ORIGIN } from '../../shared/contracts/project'
+import { sealedRelease } from '../test-release'
 import {
   admittedBundle,
   disposeProjects,

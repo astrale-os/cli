@@ -6,18 +6,24 @@
  * environment files or workspace creation) belong to their own feature boundary, not
  * this state store.
  */
+import { randomUUID } from 'node:crypto'
 import {
+  closeSync,
   existsSync,
+  fsyncSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
+  unlinkSync,
+  writeFileSync,
 } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 
-import { atomicWriteSync } from '../../../src/state/files'
 import { parseJson, type JsonDecoder } from '../../shared/json'
 import { isMachineStateRoot } from './home'
 
@@ -90,6 +96,38 @@ export function ensureDir(domainRoot: string, subpath = ''): string {
 function writeStateFile(domainRoot: string, subpath: string, data: string | Uint8Array): void {
   const abs = statePath(domainRoot, subpath)
   atomicWriteSync(abs, data)
+}
+
+/** Atomically publish one complete private state file through a same-directory temporary file. */
+function atomicWriteSync(path: string, data: string | Uint8Array): void {
+  const directory = dirname(path)
+  const temporary = `${path}.${randomUUID()}.tmp`
+  mkdirSync(directory, { recursive: true })
+
+  let descriptor: number | undefined
+  try {
+    descriptor = openSync(temporary, 'wx', 0o600)
+    writeFileSync(descriptor, data)
+    fsyncSync(descriptor)
+    closeSync(descriptor)
+    descriptor = undefined
+    renameSync(temporary, path)
+
+    const directoryDescriptor = openSync(directory, 'r')
+    try {
+      fsyncSync(directoryDescriptor)
+    } finally {
+      closeSync(directoryDescriptor)
+    }
+  } catch (error) {
+    if (descriptor !== undefined) closeSync(descriptor)
+    try {
+      unlinkSync(temporary)
+    } catch {
+      // The temporary file was either never created or was already renamed.
+    }
+    throw error
+  }
 }
 
 export function writeState(domainRoot: string, subpath: string, contents: string): void {

@@ -13,6 +13,9 @@
  * browser, picks the root identity, and the browser holds no credential.
  */
 
+import type { SessionCredential } from '@astrale-os/sdk/client/session'
+
+import { readInstalledExtensions } from '@astrale-os/sdk/extension'
 import {
   createGraphFinderSource,
   createGraphIdentitySource,
@@ -21,14 +24,12 @@ import {
   type KernelClient,
 } from '@astrale-os/shell'
 
-import type { SessionCredential } from '../../../src/lib/client-session'
 import type { LiveAnswer, LiveCall, LiveQueryResult, LiveReader } from '../../shared/contracts/live'
 import type { RootAccess } from '../../shared/contracts/project'
 import type { ReleaseRecord } from '../source/release'
 
 import { lookupManagedInstance } from '../../../src/connection/session'
 import { resolveConnectionTarget } from '../../../src/connection/target'
-import { readInstalledExtensions } from '../../../src/lib/behavior'
 import { readConfig } from '../../../src/lib/config'
 import { LIVE_METHODS } from '../../shared/contracts/live'
 import { errorMessage } from '../../shared/error-message'

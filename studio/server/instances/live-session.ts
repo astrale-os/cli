@@ -17,23 +17,26 @@
  * minted on demand, never written (the session's routes stay in memory), and dropped with the
  * session.
  */
+
+import type { NodeId } from '@astrale-os/sdk/graph/node'
+
+import { credential } from '@astrale-os/sdk/auth'
+import { createGraph } from '@astrale-os/sdk/client'
+import {
+  ClientSession,
+  type ClientSessionOptions,
+  credentials,
+  type CredentialsMint,
+  type SessionAuth,
+  type SessionCredential,
+} from '@astrale-os/sdk/client/session'
+
 import type { ConnectionTarget } from '../../../src/connection/target'
 import type { LivePolicyCheck } from '../../shared/contracts/live'
 
 import { type ConnectionContext, withClientSession } from '../../../src/connection'
 import { createClientSessionOptions, resolveTimeoutMs } from '../../../src/connection/session'
 import { fetchWithCaFile } from '../../../src/lib/ca-fetch'
-import {
-  ClientSession,
-  type ClientSessionOptions,
-  createGraph,
-  credential,
-  credentials,
-  type CredentialsMint,
-  type NodeId,
-  type SessionAuth,
-  type SessionCredential,
-} from '../../../src/lib/client-session'
 import { type GraphClient, readOnlyGraph } from './live-query'
 
 /** The delegation each impersonated credential must still cover when the session serves it. */

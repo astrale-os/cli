@@ -1,11 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import {
-  admitRunTarget,
-  memberCallable,
-  membersQuery,
-  schedulesQuery,
-} from '../../../src/commands/studio-schedules'
+import { admitRunTarget, memberCallable, membersQuery, schedulesQuery } from './schedule-queries'
 import { decodeMembers, decodeSchedulePage, decodeScheduleStatus } from './schedules'
 
 const KERNEL = 'kernel.astrale.ai'
