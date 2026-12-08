@@ -11,6 +11,8 @@ import type { CommandDefinition } from '../program/index'
 
 import { createPathCall, expandSelfInPath, runKernelCommand } from '../connection'
 import { functionInputIssues } from '../connection/reasons'
+import { readThroughMaintenance } from '../connection/refusals'
+import { resolveTimeoutMs } from '../connection/session'
 import { targetFlags } from '../connection/target'
 import { AstraleError } from '../errors'
 import { shellCommand } from '../lib/shell-command'
@@ -445,7 +447,10 @@ async function fetchPage(
   const input = buildJournalInput(opts, context.target.kernelIssuer)
   let answer: unknown
   try {
-    answer = await context.session.call(createPathCall(JOURNAL_PATH, input))
+    answer = await readThroughMaintenance(
+      (options) => context.session.call(createPathCall(JOURNAL_PATH, input), options),
+      resolveTimeoutMs(opts.timeout),
+    )
   } catch (cause) {
     throw refusedCursorInput(cause, read) ?? cause
   }

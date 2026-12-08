@@ -40,7 +40,7 @@ import {
 } from './credential'
 import { createInstalledIssuer, type InstalledIssuer } from './installed-issuer'
 import { credentialRefused } from './reasons'
-import { resendingClients } from './resend'
+import { graphWithinTimeout, withinTimeout } from './refusals'
 import { resolveAdminConnectionTarget, resolveConnectionTarget } from './target'
 import { DEFAULT_TIMEOUT_MS, DEFAULT_WAIT_MS } from './timeouts'
 import { decodingKernelAnswers } from './unreadable'
@@ -426,9 +426,15 @@ function openConnection(
     },
   )
   const session = decodingKernelAnswers(
-    new ClientSession(createClientSessionOptions(target, fetch, auth, timeoutMs)),
+    withinTimeout(
+      new ClientSession(createClientSessionOptions(target, fetch, auth, timeoutMs)),
+      timeoutMs,
+    ),
   )
-  const graph = createGraph((call, request) => session.call(call, request))
+  const graph = graphWithinTimeout(
+    createGraph((call, request) => session.call(call, request)),
+    timeoutMs,
+  )
   return {
     context: Object.freeze({
       session,
@@ -475,7 +481,6 @@ export function createClientSessionOptions(
       ...(new URL(target.url).protocol === 'http:' ? { allowInsecureHttp: true } : {}),
     },
     envelopeTransport: 'http',
-    client: resendingClients(fetch, timeoutMs),
     timeoutMs,
   }
 }
