@@ -383,6 +383,11 @@ that instance's Kernel pins to a deployment you can read.
   digest alone never names a version. Otherwise the preview name from the deployment's public
   record (`1.4.2 + 7 commits · a1b2c3d · staging`, printed as computed). Plus the highest stable
   version above it.
+- `KERNEL`: the Kernel's last judgment of the Domain, from its Domain Node's `compatibility.kernel`:
+  `compatible with Kernel <version> since <since>`, `incompatible with Kernel <version> since
+  <since>: <rule>: <reason>`, or `not recorded` (a Kernel Host before 1.0.0-beta.66, or a Node
+  you cannot read). `<version>` is the Kernel Runtime package version, not the Host release.
+  `--json` carries the recorded `compatibility` object unchanged, and omits it when none is.
 - Partial by nature: built-in, local and unreadable Domains never appear; an absent origin is
   unknown, not "not installed".
 - The registry is read as you (`--as` or your default identity) on the Admin kernel; `--creds` and
@@ -768,6 +773,11 @@ astrale whoami
 - A Path also needs access to its intermediate nodes and edges: a Node readable by `@id` or a Class
   query may have an unavailable Domain-rooted Path. Check `-i` and `--as`; this alone does not
   prove corrupt data. `introspect` for callable schemas.
+- `INSTANCE_UNCERTIFIED`: a break-glass release left data the active Schema may refute, and the
+  read met it; nothing was read. The CLI prints the Kernel's message, sends the request once and
+  exits 1; `--json` keeps `code: 4001` and `reason: { code: "INSTANCE_UNCERTIFIED", details: {} }`.
+  Rerunning is refused the same way until an operator (root) validates the Instance, for example by
+  installing its active release, which revalidates it and lifts the mark.
 
 ## Storage
 

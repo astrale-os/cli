@@ -13,6 +13,12 @@ import { adminSessionOptions, withAdminClientSession, withClientSession } from '
 import { mapBounded } from '../../lib/concurrency'
 import { readDeploymentRecord, type RecordedInstallation } from '../../lib/deployment/record'
 import { renderTable } from '../../lib/terminal/table'
+import {
+  describeCompatibility,
+  kernelCompatibility,
+  readCompatibility,
+  type DomainCompatibility,
+} from './compatibility'
 import { shortDigest } from './versions'
 
 /**
@@ -56,6 +62,11 @@ interface InstalledDomainV1 {
   readonly name: string
   /** The highest stable, non-yanked version above the installed one, when one is known. */
   readonly available?: string
+  /**
+   * The Domain Node's `compatibility`, as the Kernel records it (kernel#2265); absent when the Node
+   * records none or the caller cannot read it.
+   */
+  readonly compatibility?: DomainCompatibility
 }
 
 /** The name of a release pin that neither a Publication nor a record names. */
@@ -79,6 +90,7 @@ export function describeInstalled(
   installed: InstalledRelease,
   publications: readonly PublicationSummaryV1[],
   record: DeploymentRecordV1 | undefined,
+  compatibility?: DomainCompatibility,
 ): InstalledDomainV1 {
   const base = {
     origin: installed.origin,
@@ -86,6 +98,7 @@ export function describeInstalled(
     issuer: installed.issuer,
     ...(installed.url === undefined ? {} : { url: installed.url }),
     pin: installed.pin,
+    ...(compatibility === undefined ? {} : { compatibility }),
   }
   const pin = installed.pin
   if (pin.kind === 'artifact') return Object.freeze({ ...base, name: LOCAL_NAME })
@@ -173,10 +186,14 @@ function issuerKey(input: string): string {
 }
 
 export interface InstalledListDependencies {
-  /** Read the installed releases on the selected instance Kernel. */
+  /**
+   * Read the installed releases on the selected instance Kernel, and the `compatibility` each one's
+   * Domain Node records, by origin.
+   */
   readonly installed: (opts: KernelCommandOpts) => Promise<{
     readonly kernel: string
     readonly releases: readonly InstalledRelease[]
+    readonly compatibility: ReadonlyMap<string, DomainCompatibility>
   }>
   /**
    * Open the Admin registry as the caller, with the options `adminSessionOptions` keeps: never the
@@ -191,10 +208,15 @@ export interface InstalledListDependencies {
 
 const defaultDependencies: InstalledListDependencies = Object.freeze({
   installed: (opts: KernelCommandOpts) =>
-    withClientSession(opts, async (context: ConnectionContext) => ({
-      kernel: context.target.url,
-      releases: await context.session.schema.installed(),
-    })),
+    withClientSession(opts, async (context: ConnectionContext) => {
+      const releases = await context.session.schema.installed()
+      const origins = releases.map((entry) => entry.origin)
+      return {
+        kernel: context.target.url,
+        releases,
+        compatibility: await readCompatibility(context.graph, origins),
+      }
+    }),
   registry: <Value>(
     opts: AdminConnectionOptions,
     work: (registry: AdminRegistryApi) => Promise<Value>,
@@ -215,7 +237,7 @@ export async function listInstalled(
   dependencies: Partial<InstalledListDependencies> = {},
 ): Promise<InstalledListV1> {
   const deps = { ...defaultDependencies, ...dependencies }
-  const { kernel, releases } = await deps.installed(opts)
+  const { kernel, releases, compatibility } = await deps.installed(opts)
   const deployed = releases.filter((entry) => entry.pin.kind === 'release')
   // The Kernel lists a deployment URL exactly for a release pin.
   const recordOf = async ({ origin, url, pin }: InstalledRelease) =>
@@ -235,7 +257,12 @@ export async function listInstalled(
     partial: true,
     domains: Object.freeze(
       releases.map((entry) =>
-        describeInstalled(entry, publications.get(entry.origin) ?? [], recorded.get(entry)),
+        describeInstalled(
+          entry,
+          publications.get(entry.origin) ?? [],
+          recorded.get(entry),
+          compatibility.get(entry.origin),
+        ),
       ),
     ),
   })
@@ -258,27 +285,39 @@ async function readPublications(
   return new Map(indexes)
 }
 
-/** The human listing of Résolution [.79737]: ORIGIN, VERSION, DIGEST and AVAILABLE. */
+/**
+ * The human listing of Résolution [.79737]: ORIGIN, VERSION, DIGEST and AVAILABLE, then KERNEL, the
+ * Kernel's recorded judgment of the Domain (kernel#2265).
+ */
 export function installedRows(list: InstalledListV1): Array<Record<string, string>> {
   return list.domains.map((domain) => ({
     origin: domain.origin,
     version: domain.version ?? domain.name,
     digest: shortDigest(domain.pin.kind === 'release' ? domain.pin.release : domain.pin.artifact),
     available: domain.available ?? '—',
+    kernel: describeCompatibility(domain.compatibility),
   }))
 }
 
 export function renderInstalled(list: InstalledListV1): string {
+  // An incompatible Domain stands out; a Domain with no recorded judgment recedes.
+  const rows = installedRows(list).map((row, index) => {
+    const status = kernelCompatibility(list.domains[index]?.compatibility)?.status
+    const kernel = row.kernel ?? ''
+    if (status === 'compatible') return row
+    return { ...row, kernel: status === 'incompatible' ? chalk.red(kernel) : chalk.dim(kernel) }
+  })
   const table =
     list.domains.length === 0
       ? chalk.dim('  No installed Domain is readable by this caller.')
-      : renderTable(installedRows(list), {
+      : renderTable(rows, {
           showHeader: true,
           columns: [
             { key: 'origin', header: 'ORIGIN', color: chalk.cyan },
             { key: 'version', header: 'VERSION', color: chalk.bold },
             { key: 'digest', header: 'DIGEST', color: chalk.dim },
             { key: 'available', header: 'AVAILABLE' },
+            { key: 'kernel', header: 'KERNEL' },
           ],
         })
   return `${table}\n${chalk.dim(

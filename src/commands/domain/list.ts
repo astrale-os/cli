@@ -57,6 +57,13 @@ Behavior:
                nothing names it.
     AVAILABLE  the highest stable, non-yanked version above the installed
                one (or above the release a preview was built after).
+    KERNEL     the Kernel's last judgment of the Domain, as its Domain Node
+               records it: "compatible with Kernel <version> since <since>",
+               "incompatible with Kernel <version> since <since>: <rule>:
+               <reason>", or "not recorded" (a Kernel Host before
+               1.0.0-beta.66, or a Node the caller cannot read). <version>
+               is the Kernel Runtime package version. --json carries the
+               recorded compatibility object unchanged.
   Versions come from the Admin registry, read as the caller (--as, or the
   default identity; --admin/--admin-url choose the Admin kernel). --creds
   and --anonymous authenticate the instance only and never reach Admin.

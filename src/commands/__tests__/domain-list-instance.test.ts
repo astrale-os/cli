@@ -1,5 +1,7 @@
+import type { GraphApi } from '@astrale-os/sdk/client'
 import type { InstalledRelease } from '@astrale-os/sdk/client/schema'
 
+import { K } from '@astrale-os/sdk/schema'
 import { describe, expect, test } from 'bun:test'
 
 import type { AdminRegistryApi } from '../../admin/registry'
@@ -16,6 +18,7 @@ import {
 } from '../../admin/registry/__tests__/fake-admin'
 import { readDeploymentRecord } from '../../lib/deployment/record'
 import { stripAnsi } from '../../lib/terminal/format'
+import { describeCompatibility, readCompatibility } from '../domain/compatibility'
 import {
   describeInstalled,
   installedRows,
@@ -169,6 +172,24 @@ const listing: InstalledRelease[] = [
   }),
 ]
 
+// What each Domain Node records of the Kernel's judgment (kernel#2265): shell.astrale.ai fits,
+// agencies.example.com does not, and the others record none (a Kernel Host before 1.0.0-beta.66 writes none).
+const SINCE = '2026-12-07T22:38:12.551Z'
+const shellFits = { kernel: { status: 'compatible', version: '1.0.0-beta.61', since: SINCE } }
+const agenciesBreaks = {
+  kernel: {
+    status: 'incompatible',
+    version: '1.0.0-beta.61',
+    since: SINCE,
+    rule: 'CALLABLE_EXECUTION_UNSUPPORTED',
+    reason: 'A Function declares an execution mode this Kernel does not serve.',
+  },
+}
+const recorded: ReadonlyMap<string, Readonly<Record<string, unknown>>> = new Map([
+  ['shell.astrale.ai', shellFits],
+  ['agencies.example.com', agenciesBreaks],
+])
+
 function fixture(overrides: Partial<InstalledListDependencies> = {}) {
   const admin = fakeAdmin({ caller: 'operator', domains: domains() })
   const records = recordServer([
@@ -186,7 +207,7 @@ function fixture(overrides: Partial<InstalledListDependencies> = {}) {
   ])
   const opened: unknown[] = []
   const dependencies: InstalledListDependencies = {
-    installed: async () => ({ kernel: KERNEL, releases: listing }),
+    installed: async () => ({ kernel: KERNEL, releases: listing, compatibility: recorded }),
     registry: async <Value>(
       opts: unknown,
       work: (registry: AdminRegistryApi) => Promise<Value>,
@@ -282,7 +303,9 @@ describe('astrale domain list -i (Résolution [.79716] [.80228])', () => {
   })
 
   test('an empty listing is a list, still partial', async () => {
-    const run = fixture({ installed: async () => ({ kernel: KERNEL, releases: [] }) })
+    const run = fixture({
+      installed: async () => ({ kernel: KERNEL, releases: [], compatibility: new Map() }),
+    })
     const list = await listInstalled({ instance: 'acme-stg' }, run.dependencies)
     expect(list).toEqual({
       format: 'astrale.installed-list',
@@ -303,14 +326,70 @@ describe('astrale domain list -i (Résolution [.79716] [.80228])', () => {
       version: '0.9.1',
       digest: `${shell091.releaseDigest.slice(0, 19)}…`,
       available: '0.9.2',
+      kernel: `compatible with Kernel 1.0.0-beta.61 since ${SINCE}`,
     })
     expect(rows.find((row) => row.origin === 'agencies.example.com')).toMatchObject({
       version: '1.4.2 + 7 commits · a1b2c3d · staging',
       available: '1.5.0',
+      kernel: `incompatible with Kernel 1.0.0-beta.61 since ${SINCE}: CALLABLE_EXECUTION_UNSUPPORTED: A Function declares an execution mode this Kernel does not serve.`,
     })
+    expect(rows.find((row) => row.origin === 'stories.example.com')?.kernel).toBe('not recorded')
     const plain = stripAnsi(renderInstalled(list))
-    expect(plain.split('\n')[0]).toMatch(/^\s+ORIGIN\s+VERSION\s+DIGEST\s+AVAILABLE$/u)
+    expect(plain.split('\n')[0]).toMatch(/^\s+ORIGIN\s+VERSION\s+DIGEST\s+AVAILABLE\s+KERNEL$/u)
     expect(plain).toContain('built-in and local Domains never are')
+  })
+})
+
+describe("each Domain's Kernel compatibility (kernel#2265)", () => {
+  test('--json carries the recorded object unchanged, and nothing for a Domain without one', async () => {
+    const list = await listInstalled({ instance: 'acme-stg', json: true }, fixture().dependencies)
+    const byOrigin = Object.fromEntries(list.domains.map((domain) => [domain.origin, domain]))
+    expect(byOrigin['shell.astrale.ai']?.compatibility).toEqual(shellFits)
+    expect(byOrigin['agencies.example.com']?.compatibility).toEqual(agenciesBreaks)
+    expect(byOrigin['stories.example.com']).not.toHaveProperty('compatibility')
+    expect(JSON.parse(JSON.stringify(list)).domains[0].compatibility).toEqual(agenciesBreaks)
+  })
+
+  test('reads each listed Domain Node once by its Path; a Node without the Property records none', async () => {
+    const key = K.classes.Domain.properties.compatibility.key
+    const nodes = new Map<string, unknown>([
+      ['/:fits.example', { props: { [key]: shellFits } }],
+      ['/:unjudged.example', { props: { [key]: {} } }],
+      ['/:older.example', { props: {} }],
+    ])
+    const reads: string[] = []
+    const graph = {
+      get: async (target: { readonly raw: string }) => {
+        reads.push(target.raw)
+        return nodes.get(target.raw) ?? null
+      },
+    } as unknown as Pick<GraphApi, 'get'>
+    const read = await readCompatibility(graph, [
+      'fits.example',
+      'unjudged.example',
+      'older.example',
+      'unreadable.example',
+      'fits.example',
+    ])
+    expect(reads.sort()).toEqual([
+      '/:fits.example',
+      '/:older.example',
+      '/:unjudged.example',
+      '/:unreadable.example',
+    ])
+    expect(Object.fromEntries(read)).toEqual({ 'fits.example': shellFits, 'unjudged.example': {} })
+  })
+
+  test('a person reads compatible, incompatible with its rule and reason, or not recorded', () => {
+    expect(describeCompatibility(shellFits)).toBe(
+      `compatible with Kernel 1.0.0-beta.61 since ${SINCE}`,
+    )
+    expect(describeCompatibility(agenciesBreaks)).toBe(
+      `incompatible with Kernel 1.0.0-beta.61 since ${SINCE}: CALLABLE_EXECUTION_UNSUPPORTED: A Function declares an execution mode this Kernel does not serve.`,
+    )
+    // An absent Property and an empty object both hold no Kernel result.
+    expect(describeCompatibility(undefined)).toBe('not recorded')
+    expect(describeCompatibility({})).toBe('not recorded')
   })
 })
 

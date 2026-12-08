@@ -1,6 +1,7 @@
 import { AuthValueError } from '@astrale-os/sdk/auth'
 import {
   ClientError,
+  isInstanceUncertified,
   NodeUnavailableError,
   ProtocolError,
   ResponseError,
@@ -143,6 +144,8 @@ type FailureDiagnostic =
       readonly code: number
       readonly message: string
       readonly reason?: unknown
+      /** INSTANCE_UNCERTIFIED: no validation covers the Instance's data, so nothing was read. */
+      readonly uncertified?: true
     }
   | {
       readonly kind: 'transport'
@@ -171,6 +174,7 @@ export function classifyFailure(error: unknown): FailureDiagnostic {
       code: error.code,
       message: error.message,
       ...(error.reason === undefined ? {} : { reason: error.reason }),
+      ...(isInstanceUncertified(error) ? { uncertified: true } : {}),
     }
   }
   if (error instanceof SessionError) return simple(lifecycleCode(error.failure), error.message)
@@ -272,11 +276,20 @@ function renderTransport(
 const CREDENTIAL_REFUSED_HINT =
   'This Kernel does not accept this identity. If this account has no access to it, signing in again does not help: ask an administrator for an invitation. If it had access, sign in again with `astrale auth login`.'
 
+/**
+ * INSTANCE_UNCERTIFIED (kernel#2266): a break-glass release left data the active Schema may refute,
+ * and the read met it. The Kernel refuses every such read until an operator validates the Instance,
+ * so the CLI sends it once and never again.
+ */
+const INSTANCE_UNCERTIFIED_HINT =
+  'An operator (root) must validate this Instance, for example by installing its active release (`astrale domain install <release> --as root`), which revalidates it and lifts the mark. The Kernel refuses this read until then, so it was sent once and not retried.'
+
 function renderResponse(
   failure: Extract<FailureDiagnostic, { kind: 'response' }>,
   machine: boolean,
   fields: Readonly<Record<string, unknown>>,
 ): void {
+  const uncertified = failure.uncertified === true
   const code = reasonCode(failure.reason)
   const issues = functionInputIssues(failure.reason)
   const removalHint = schemaDataRemovalHint(failure.reason)
@@ -287,18 +300,20 @@ function renderResponse(
     : removalHint && !machine
       ? 'Existing business data still uses schema definitions being removed.'
       : failure.message
-  const hint = receiptRefused(failure.reason)
-    ? RECEIPT_REFUSED_HINT
-    : code === 'FUNCTION_INPUT_INVALID' && (machine || issues.length === 0)
-      ? 'Use `astrale introspect <path>` to see the callable input.'
-      : (removalHint ??
-        (upgrade
-          ? schemaUpgradeHint(upgrade)
-          : failure.code === CREDENTIAL_REFUSED
-            ? CREDENTIAL_REFUSED_HINT
-            : code === 'EXECUTION_PENDING'
-              ? 'The Execution has not ended yet: wait for it with --wait (up to --timeout), or read its status.'
-              : scheduleRefusalHint(failure.reason)))
+  const hint = uncertified
+    ? INSTANCE_UNCERTIFIED_HINT
+    : receiptRefused(failure.reason)
+      ? RECEIPT_REFUSED_HINT
+      : code === 'FUNCTION_INPUT_INVALID' && (machine || issues.length === 0)
+        ? 'Use `astrale introspect <path>` to see the callable input.'
+        : (removalHint ??
+          (upgrade
+            ? schemaUpgradeHint(upgrade)
+            : failure.code === CREDENTIAL_REFUSED
+              ? CREDENTIAL_REFUSED_HINT
+              : code === 'EXECUTION_PENDING'
+                ? 'The Execution has not ended yet: wait for it with --wait (up to --timeout), or read its status.'
+                : scheduleRefusalHint(failure.reason)))
   if (machine) {
     writeRaw({
       ...fields,
@@ -310,13 +325,15 @@ function renderResponse(
     })
     return
   }
-  const label = addressNotPublic
-    ? 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC'
-    : removalHint
-      ? 'DATA_MIGRATION_REQUIRED'
-      : `RESPONSE_ERROR(${failure.code})`
+  const label = uncertified
+    ? 'INSTANCE_UNCERTIFIED'
+    : addressNotPublic
+      ? 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC'
+      : removalHint
+        ? 'DATA_MIGRATION_REQUIRED'
+        : `RESPONSE_ERROR(${failure.code})`
   log.error(`${chalk.bold(label)}: ${message}`)
-  if (code && !addressNotPublic && !removalHint) log.dim(`  reason: ${code}`)
+  if (code && !addressNotPublic && !removalHint && !uncertified) log.dim(`  reason: ${code}`)
   for (const issue of issues)
     console.log(
       chalk.red(`  ${issue.path || '<input>'}: ${issue.message} (${chalk.dim(issue.code)})`),
