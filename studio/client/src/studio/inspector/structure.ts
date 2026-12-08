@@ -16,7 +16,7 @@ import { describe } from '@/lib/value-type'
 import { domainIconOf } from '../domain-icon'
 import { endsHolding } from '../lenses/deletion'
 import { type Lifetime, lifetimesOf } from '../lenses/lifetimes'
-import { endpointRefs, isIdentityClass } from '../lenses/structure'
+import { classTarget, endpointRefs, isIdentityClass } from '../lenses/structure'
 import { type DomainRules, ruleView, sitesOn } from '../rules/model'
 import {
   ancestryOfClass,
@@ -34,7 +34,7 @@ import {
   type PropertyMetadata as Metadata,
   propertyMetadataOf,
 } from '../schema/property-order'
-import { cardLabel, classSelectionId, originLabel } from './model'
+import { cardLabel, originLabel } from './model'
 import { articleOf, countsMany, countWords, NO_TERMS, relationPhrase, type Terms } from './words'
 
 /**
@@ -271,7 +271,7 @@ export function classLink(bundle: StudioSchemaBundle, ref: IrClassRef): ClassLin
   const relationship = cls?.type === 'edge'
   const hue = local && !relationship ? hueOf(bundle, ref.name) : undefined
   return {
-    target: classSelectionId(ref, domain),
+    target: classTarget(ref, domain),
     name: ref.name,
     ...(local ? {} : { domain: originLabel(ref.origin) }),
     open: cls !== undefined,

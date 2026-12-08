@@ -99,7 +99,7 @@ export function classIcon(
 }
 
 /** The selection target that opens a Class: its bare name at home, its exact key elsewhere. */
-export function classTarget(ref: IrClassRef, domain: string): string {
+export function classTarget(ref: IrClassRef, domain: string | undefined): string {
   return ref.origin === domain ? `class.${ref.name}` : `class.${classRefKey(ref)}`
 }
 
