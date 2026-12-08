@@ -246,10 +246,11 @@ function answer(as: string | undefined, call: LiveCall, options: FixtureOptions)
       )
     }
     case 'graph.can':
+      // as the Kernel's, the root's answer is its Policies' alone, which admit it to nothing here;
+      // the Kernel lets it call every Method before any Policy
       return ok(
         (input.checks as { object?: unknown }[]).map(
           (check) =>
-            reader === 'root' ||
             (reader === 'ada' && check.object === 't2') ||
             (reader === 'grace' && String(check.object).startsWith('t')),
         ),

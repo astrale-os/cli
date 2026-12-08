@@ -7,7 +7,8 @@ import { dataTabButton, expect, openSchema, test } from './test'
  * Access in Live, against a fixture instance (`./live-fixture.ts`): it reads the instance as the
  * identity View as names, its root until it names one, never a dataset. Read and traverse are the instance's answers to that
  * identity; a call is its Method's Policy, each check decided by the instance as that identity, and
- * what only the Schema says is marked so. The instance views only as an identity that signs in: one
+ * what only the Schema says is marked so; the root calls every Method, as the Kernel admits it
+ * before any Policy. The instance views only as an identity that signs in: one
  * that does not is marked in View as, and one it refuses is said so on Access, never shown as one
  * that reads nothing. How the server reads as an identity is `server/instances/live.test.ts`'s.
  */
@@ -194,11 +195,26 @@ test('in Live, Access shows your own access until an identity is chosen, offers 
   expect(asOf(seen, 'seen')).toContain('grace')
   expect(asOf(seen, 'count')).toContain('grace')
 
-  // and back to You: the root's access again
+  // and back to You: the root's access again, and every Method its own to call, as the Kernel
+  // admits its root before any Policy, so the instance is asked nothing of it
   await identity.click()
   await picker.locator('[data-viewer="root"]').click()
   await expect(access).toHaveAttribute('data-viewer', 'root')
   await expect(invoice).toContainText('2/2')
+  await invoice.click()
+  await page.getByTestId('access-nodes').locator('[data-access-node="i1"]').click()
+  await expect(page.getByTestId('access-node')).toHaveAttribute('data-node', 'i1')
+  const calls = page.getByTestId('access-calls')
+  for (const method of ['settle', 'search', 'remindOverdue'])
+    await expect(calls.locator(`[data-method="${method}"]`)).toHaveAttribute(
+      'data-outcome',
+      'allowed',
+    )
+  await expect(calls.locator('[data-method="settle"]')).toHaveAttribute('data-basis', 'kernel')
+  await expect(calls.locator('[data-method="settle"]')).toContainText(
+    'The root may call every Method',
+  )
+  expect(asOf(seen, 'can')).not.toContain('root')
 })
 
 test('in Live, an identity the instance refuses to be viewed as is said so on Access, and why, never as one that reads nothing', async ({

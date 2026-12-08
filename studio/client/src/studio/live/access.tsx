@@ -42,6 +42,7 @@ import { useProjectView, type Viewer } from '../project/store'
 import { useLiveInstance } from '../project/use-project'
 import {
   type Basis,
+  type CallPlan,
   callPlans,
   callVerdict,
   classOf,
@@ -50,6 +51,7 @@ import {
   type LiveVerdict,
   reachVerdicts,
   readVerdict,
+  rootCallVerdict,
   shareVerdict,
 } from './access-model'
 import { isNoAccess, isViewRefused, type LiveCount, liveSourcesOf } from './sources'
@@ -647,9 +649,11 @@ function NodePanel({
     () => callPlans(bundle, classOf(bundle, classKey), id),
     [bundle, classKey, id],
   )
+  // the root is admitted to every Method before any Policy: nothing to ask the Kernel
+  const asRoot = reader.as === undefined
   const decided = useQuery({
     queryKey: ['live', 'access', 'can', ...key, checks],
-    enabled: bundle !== undefined,
+    enabled: bundle !== undefined && !asRoot,
     staleTime: 60_000,
     queryFn: async ({ signal }) => {
       // a batch the instance takes at most so many of: a large Class's Methods ask in several
@@ -744,32 +748,47 @@ function NodePanel({
         <Rows count={2} />
       ) : plans.length === 0 ? (
         <p className="px-3 text-label text-muted-foreground">No Methods</p>
+      ) : asRoot ? (
+        <Calls plans={plans} verdictOf={rootCallVerdict} />
       ) : decided.isPending ? (
         <Rows count={Math.min(plans.length, 3)} />
       ) : decided.isError ? (
         <Failed error={decided.error} />
       ) : (
-        <ul className="flex flex-col px-3" data-testid="access-calls">
-          {plans.map((plan) => {
-            const verdict = callVerdict(plan, decided.data)
-            return (
-              <li
-                key={plan.name}
-                data-method={plan.name}
-                data-outcome={verdict.outcome}
-                data-basis={verdict.basis}
-                className="flex h-7 items-center gap-2 text-body"
-              >
-                <span className="min-w-0 truncate font-mono text-label">{plan.name}</span>
-                {plan.static && (
-                  <span className="shrink-0 text-meta text-muted-foreground">static</span>
-                )}
-                <Verdict verdict={verdict} words className="ml-auto justify-end" />
-              </li>
-            )
-          })}
-        </ul>
+        <Calls plans={plans} verdictOf={(plan) => callVerdict(plan, decided.data)} />
       )}
     </div>
+  )
+}
+
+/** Each Method a Node may be called on, with its verdict. */
+function Calls({
+  plans,
+  verdictOf,
+}: {
+  plans: readonly CallPlan[]
+  verdictOf: (plan: CallPlan) => LiveVerdict
+}) {
+  return (
+    <ul className="flex flex-col px-3" data-testid="access-calls">
+      {plans.map((plan) => {
+        const verdict = verdictOf(plan)
+        return (
+          <li
+            key={plan.name}
+            data-method={plan.name}
+            data-outcome={verdict.outcome}
+            data-basis={verdict.basis}
+            className="flex h-7 items-center gap-2 text-body"
+          >
+            <span className="min-w-0 truncate font-mono text-label">{plan.name}</span>
+            {plan.static && (
+              <span className="shrink-0 text-meta text-muted-foreground">static</span>
+            )}
+            <Verdict verdict={verdict} words className="ml-auto justify-end" />
+          </li>
+        )
+      })}
+    </ul>
   )
 }
