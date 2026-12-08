@@ -88,6 +88,18 @@ export interface LiveRef {
   readonly name: string
 }
 
+/** Whether `value` names a Definition: an origin, a kind and a name, each a string. */
+export const isLiveRef = (value: unknown): value is LiveRef => {
+  const ref = value as Record<string, unknown> | null
+  return (
+    typeof ref === 'object' &&
+    ref !== null &&
+    typeof ref.origin === 'string' &&
+    typeof ref.kind === 'string' &&
+    typeof ref.name === 'string'
+  )
+}
+
 /**
  * One Policy check the Kernel decides for the reader (`can`, the Kernel's `Identity.can`): whether
  * it satisfies `policy` for `object` (a Node by id, or a Definition), or for the named `input`.

@@ -15,6 +15,7 @@ import type { LiveCan } from './live-session'
 
 import {
   CHECKS_LIMIT,
+  isLiveRef,
   type LivePolicyCheck,
   type LiveReach,
   type LiveRef,
@@ -153,27 +154,16 @@ export async function reachOf(
   throw new Error('The instance refused every relationship asked of it.')
 }
 
-const isRef = (value: unknown): value is LiveRef => {
-  const ref = value as Record<string, unknown> | null
-  return (
-    typeof ref === 'object' &&
-    ref !== null &&
-    typeof ref.origin === 'string' &&
-    typeof ref.kind === 'string' &&
-    typeof ref.name === 'string'
-  )
-}
-
 /** A Definition as the Kernel client takes it: its coordinate, and nothing else. */
 const refOf = ({ origin, kind, name }: LiveRef): LiveRef => ({ origin, kind, name })
 
 const targetOf = (value: unknown): string | LiveRef | undefined =>
-  typeof value === 'string' && value !== '' ? value : isRef(value) ? refOf(value) : undefined
+  typeof value === 'string' && value !== '' ? value : isLiveRef(value) ? refOf(value) : undefined
 
 /** One Policy check, well formed: a Policy, and a Node or Definition to check it on, or named ones. */
 function policyCheckOf(value: unknown): LivePolicyCheck | undefined {
   const check = value as Record<string, unknown> | null
-  if (typeof check !== 'object' || check === null || !isRef(check.policy)) return undefined
+  if (typeof check !== 'object' || check === null || !isLiveRef(check.policy)) return undefined
   if (check.policy.kind !== 'policy') return undefined
   const policy = refOf(check.policy)
   if ('object' in check) {
