@@ -16,9 +16,10 @@ const PRODUCTS = `${MODULE}/class.Product`
 
 /**
  * A Domain's constants, the Nodes it ships with its Schema, stand on Structure beside its Classes:
- * one Constants module, a group of each Class's folded to its name and count, each an instance of
- * its Class by a dotted line. Open, a group reads its constants a page at a time, each a solid pill
- * that reads as data — its Class, its values, its Edges — and its Class lists it, closed at rest.
+ * one Constants module, a group of each Class's folded to its plural and count, a deck of data
+ * that never reads as the Class, each an instance of its Class by a dotted line. Open, a group
+ * reads its constants a page at a time, each a solid pill that reads as data — its Class, its
+ * values, its Edges — and its Class lists it, closed at rest.
  */
 test('the constants stand in a module of their own, folded by Class, and read as data', async ({
   page,
@@ -32,10 +33,24 @@ test('the constants stand in a module of their own, folded by Class, and read as
   const region = sceneCanvas(page).locator(`[data-region-id="${MODULE}"]`)
   await expect(region.locator('.scene-region-label')).toHaveText('Constants')
   const products = sceneBox(page, PRODUCTS)
-  await expect(products).toContainText('Product')
+  await expect(products.locator('.scene-box-title')).toHaveText('Products')
+  await expect(products).toHaveAttribute('data-datum', 'true')
   await expect(products).toContainText('10')
   await expect(products.locator('[data-member]')).toHaveCount(0)
-  await expect(sceneBox(page, `${MODULE}/class.Team`)).toContainText('2')
+  await expect(sceneBox(page, `${MODULE}/class.Team`)).toContainText('Teams')
+  await expect(sceneBox(page, `${MODULE}/class.Person`)).toContainText('People')
+  await expect(sceneBox(page, `${MODULE}/class.Company`)).toContainText('Companies')
+  // every group's name reads at one size, on decks of one width, never shrunk to fit its own
+  const decks = sceneCanvas(page).locator('.scene-box[data-datum]')
+  await expect(decks).toHaveCount(4)
+  const drawn = await decks.evaluateAll((all) =>
+    all.map((deck) => {
+      const header = deck.querySelector<HTMLElement>('.scene-box-header')!
+      return `${(deck as HTMLElement).style.width} ${header.style.zoom}`
+    }),
+  )
+  expect(new Set(drawn).size).toBe(1)
+  await expect(products.locator('.scene-box-title')).toHaveAttribute('title', 'Products')
   // each group is an instance of its Class: a dotted line, never the dashed "is a"
   const instance = sceneLink(page, 'class.Product').filter({ has: page.locator('[data-dotted]') })
   await expect(instance).toHaveCount(1)
@@ -46,22 +61,22 @@ test('the constants stand in a module of their own, folded by Class, and read as
   await expect(rail.locator('[data-index-row^="constant."]')).toHaveCount(0)
 
   // open, a group reads its constants a page at a time
-  await products.getByRole('button', { name: 'Expand Product' }).click()
+  await products.getByRole('button', { name: 'Expand Products' }).click()
   const rows = products.locator('[data-member]')
   await expect(rows).toHaveCount(8)
   await expect(rows.first()).toHaveAttribute('data-datum', 'true')
   const pager = products.locator('[data-pager]')
   await expect(pager).toContainText('1–8 of 10')
-  await expect(pager.getByRole('button', { name: 'Previous Product page' })).toBeDisabled()
-  await pager.getByRole('button', { name: 'Next Product page' }).click()
+  await expect(pager.getByRole('button', { name: 'Previous Products page' })).toBeDisabled()
+  await pager.getByRole('button', { name: 'Next Products page' }).click()
   await expect(pager).toContainText('9–10 of 10')
   await expect(rows).toHaveCount(2)
-  await expect(pager.getByRole('button', { name: 'Next Product page' })).toBeDisabled()
+  await expect(pager.getByRole('button', { name: 'Next Products page' })).toBeDisabled()
   await expect(indexRow(page, PRODUCTS)).toHaveAttribute('aria-expanded', 'true')
   await expect(rail.locator('[data-index-row^="constant."]')).toHaveCount(10)
 
   // a constant reads as data: its Class, its values, the Edges it ships
-  await rail.getByRole('button', { name: 'Open Team', exact: true }).click()
+  await rail.getByRole('button', { name: 'Open Teams', exact: true }).click()
   await indexRow(page, 'constant.platform').click()
   await expect(sceneBox(page, `${MODULE}/class.Team`).locator('[data-member]')).toHaveCount(2)
   const constant = page.locator('[data-inspector-constant="constant.platform"]')

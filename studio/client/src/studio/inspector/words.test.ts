@@ -1,6 +1,16 @@
+import type { Catalogue, Terminology } from '@astrale-os/visual'
+
 import { describe, expect, test } from 'bun:test'
 
-import { extendersWords, indefiniteArticle, leadSentence, opening, withArticle } from './words'
+import {
+  extendersWords,
+  indefiniteArticle,
+  leadSentence,
+  NO_TERMS,
+  opening,
+  termsOf,
+  withArticle,
+} from './words'
 
 test('the Classes that extend another agree with their count', () => {
   expect(extendersWords(1)).toBe('the Class that extends it')
@@ -46,4 +56,53 @@ test('the lead sentence of a description is its first, where another follows it'
   expect(leadSentence('  Records payments  ')).toBe('Records payments')
   // a stop inside a sentence does not end it
   expect(leadSentence('Calls v1.2 of the API. Then waits.')).toBe('Calls v1.2 of the API.')
+})
+
+const HOME = 'zoo.example.com'
+const node = (name: string) => ({ name, kind: 'node' as const, extends: [] })
+
+/** A Domain whose Terminology declares the noun of one Class, and of no other. */
+function catalogue(): Catalogue {
+  const terminology: Terminology = {
+    format: 'astrale.terminology/1',
+    locale: 'en',
+    origin: HOME,
+    schema: '1',
+    designations: {
+      [`${HOME}:class.Octopus`]: { pos: 'class', noun: { one: 'octopus', other: 'octopodes' } },
+    },
+  }
+  return {
+    id: HOME,
+    origin: HOME,
+    words: {
+      schema: {
+        revision: '1',
+        origin: HOME,
+        locale: 'en',
+        classes: {
+          [`${HOME}:class.Octopus`]: node('Octopus'),
+          [`${HOME}:class.Person`]: node('Person'),
+          [`${HOME}:class.Settings`]: node('Settings'),
+        },
+        properties: {},
+        actions: {},
+        rules: {},
+        extensions: {},
+      },
+      terminologies: [terminology],
+    },
+    entries: [],
+  } as unknown as Catalogue
+}
+
+test('a Class reads in the plural as its Terminology declares it, else as English writes it', () => {
+  const terms = termsOf(catalogue())
+  expect(terms.plural(`${HOME}:class.Octopus`, 'Octopus')).toBe('Octopodes')
+  // a noun derived from the name is no declaration: its plural is the name's with an `s`
+  expect(terms.plural(`${HOME}:class.Person`, 'Person')).toBe('People')
+  expect(terms.plural(`${HOME}:class.Settings`, 'Settings')).toBe('Settings')
+  // a Class the Domain's words do not hold, or no words at all, reads by the rule
+  expect(terms.plural(`${HOME}:class.Policy`, 'Policy')).toBe('Policies')
+  expect(NO_TERMS.plural(`${HOME}:class.Person`, 'Person')).toBe('People')
 })

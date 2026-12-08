@@ -155,7 +155,9 @@ export const BoxView = memo(function BoxView({
       state.domains.size > 0 && [...state.domains].some((id) => domainNodeId(id) === box.id),
   )
   const tint = hue === undefined ? undefined : moduleTint(hue)
-  const tone = box.kind === 'node' ? (box.node.tone ?? 'node') : 'node'
+  // a group of data (a Class's constants) wears its tone, and its own look for a selection
+  const datum = box.kind === 'group' && box.group.datum === true
+  const tone = box.kind === 'node' ? (box.node.tone ?? 'node') : datum ? 'core' : 'node'
   const mark = tint?.mark ?? TONE_COLOR[tone]
   const anchor = boxAnchor(box)
   const far = tier === 'far'
@@ -168,6 +170,7 @@ export const BoxView = memo(function BoxView({
     signed ? 1 : reading,
     pill ? PILL.height : model.headerH,
     emblem !== undefined,
+    datum,
   )
   // the line under the name reads from the middle zoom on; from afar, the name alone
   const subtitle = far ? undefined : model.subtitle
@@ -181,7 +184,7 @@ export const BoxView = memo(function BoxView({
     height: rect.height,
     '--box-mark': mark,
     ...(box.kind === 'group' && tint ? { background: tint.surface, borderColor: tint.border } : {}),
-    ...(selected
+    ...(selected && !datum
       ? { background: tint?.wash, borderColor: mark, boxShadow: `0 0 0 2px ${mark}` }
       : {}),
   } as CSSProperties
@@ -200,6 +203,8 @@ export const BoxView = memo(function BoxView({
       data-absent={(box.kind === 'node' && box.node.absent) || undefined}
       data-faded={(box.kind === 'node' && box.node.faded) || undefined}
       data-unmarked={(box.kind === 'node' && box.node.unmarked) || undefined}
+      data-datum={datum || undefined}
+      data-open={open || undefined}
       data-subtitle={model.subtitle !== undefined || undefined}
       data-raised={raised || undefined}
       data-refreshed={refreshed || undefined}
@@ -254,7 +259,10 @@ export const BoxView = memo(function BoxView({
           </span>
         ) : (
           <>
-            <span className="scene-box-title">{model.title}</span>
+            {/* a deck's name, cut short where its room runs out, is said whole on hover */}
+            <span className="scene-box-title" title={datum ? model.title : undefined}>
+              {model.title}
+            </span>
             {(far ? model.frame : model.sublabel) && (
               <span className="scene-box-sublabel">{far ? model.frame : model.sublabel}</span>
             )}
@@ -271,19 +279,28 @@ export const BoxView = memo(function BoxView({
                 title={`${countFigure(count.value)} ${count.label}`}
                 className="scene-box-count"
               >
-                {count.glyph ? (
-                  <CountGlyph glyph={count.glyph} tone={count.tone} />
-                ) : count.label === 'relationships' || count.label === 'links inside' ? (
-                  <Spline className="size-(--card-count-icon)" />
-                ) : count.label.toLowerCase() === 'nodes' || count.label === 'Node' ? (
-                  <BoxIcon className="size-(--card-count-icon)" />
-                ) : (
-                  <span className="scene-box-count-dot" />
-                )}
-                {count.tone ? (
-                  <span style={{ color: TONE_INK[count.tone] }}>{countFigure(count.value)}</span>
-                ) : (
+                {datum ? (
+                  // a collection's count is what it is read for: a figure alone, to the fore
                   countFigure(count.value)
+                ) : (
+                  <>
+                    {count.glyph ? (
+                      <CountGlyph glyph={count.glyph} tone={count.tone} />
+                    ) : count.label === 'relationships' || count.label === 'links inside' ? (
+                      <Spline className="size-(--card-count-icon)" />
+                    ) : count.label.toLowerCase() === 'nodes' || count.label === 'Node' ? (
+                      <BoxIcon className="size-(--card-count-icon)" />
+                    ) : (
+                      <span className="scene-box-count-dot" />
+                    )}
+                    {count.tone ? (
+                      <span style={{ color: TONE_INK[count.tone] }}>
+                        {countFigure(count.value)}
+                      </span>
+                    ) : (
+                      countFigure(count.value)
+                    )}
+                  </>
                 )}
               </span>
             ))}
@@ -737,7 +754,9 @@ const countWidth = (count: BoxModel['counts'][number]) =>
  * instead of — and its first count, and its emblem, which says what the card is, as large as the
  * card holds them, up to the scale; then as many other counts as fit at that size. The icon grows
  * with the name: it is what tells a card from the others before its name is read. The header
- * keeps its height: the card is the size the layout gave it.
+ * keeps its height: the card is the size the layout gave it. A deck (`uniform`) reads at the
+ * scale itself, as every deck beside it: never fit to its own room, its name is cut short where
+ * that runs out, and its count kept.
  */
 function headerOf(
   model: BoxModel,
@@ -745,6 +764,7 @@ function headerOf(
   reading: number,
   height: number,
   emblem: boolean,
+  uniform: boolean,
 ): { style: CSSProperties; counts: number; emblem: boolean } {
   const whole = { style: { height }, counts: model.counts.length, emblem }
   // tallies beside the name stand where the layout measured it: a name grown would run under them
@@ -772,7 +792,7 @@ function headerOf(
   const zoom = Math.min(
     reading,
     subtitle ? height / CARD.subtitleLines : reading,
-    Math.max(1, room / (used + worn + kept)),
+    uniform ? reading : Math.max(1, room / (used + worn + kept)),
   )
   // A card the layout measured whole reads whole where it has no room to grow.
   if (zoom === 1 && !far) return whole
@@ -782,7 +802,7 @@ function headerOf(
   for (const count of model.counts) {
     used += countWidth(count)
     // what the zoom was set to hold, held to the pixel
-    if (used * zoom > room + 0.5) break
+    if (!uniform && used * zoom > room + 0.5) break
     counts += 1
   }
   return { style: { height: height / zoom, zoom }, counts, emblem: shown }
