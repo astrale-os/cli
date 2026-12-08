@@ -1,5 +1,13 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -18,7 +26,9 @@ import {
   decodeBundleCacheEntry,
   getAnatomy,
   getBundle,
+  getDatasets,
   invalidate,
+  invalidateIfMoved,
   stillStands,
 } from './cache'
 
@@ -383,6 +393,54 @@ test('a warm bundle is the cold one, until a file the overlay reads changes', as
   invalidate(domain.id, 'all')
   expect((await getBundle(domain.id))?.extractedAt).not.toBe(marked)
   expect(await fromDisk()).toBe(true)
+}, 60_000)
+
+test('a change that leaves every input as every answer read it keeps them; one that moves an input drops them', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  const held = await getBundle(domain.id)
+  expect(held?.error).toBeNull()
+  const transient = () => {
+    // an atomic write's temporary file, at the root and renamed away again
+    const temporary = join(domain.root, '_tmp_1_0')
+    writeFileSync(temporary, '{}\n')
+    renameSync(temporary, join(domain.root, '.domain-studio', 'written.json'))
+  }
+
+  transient()
+  expect(invalidateIfMoved(domain.id)).toBe(false)
+  // a source rewritten as it was
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  expect(invalidateIfMoved(domain.id)).toBe(false)
+  expect(await getBundle(domain.id)).toBe(held)
+  // dropped and read again, as a refresh does: nothing held, every answer still keyed as it reads
+  invalidate(domain.id, 'all')
+  transient()
+  expect(invalidateIfMoved(domain.id)).toBe(false)
+
+  writeFileSync(join(domain.root, 'actions.ts'), 'export {}\n')
+  expect(invalidateIfMoved(domain.id)).toBe(true)
+  expect(await getBundle(domain.id)).not.toBe(held)
+  // the announcement that followed had every client read again: a write after it is weighed anew
+  transient()
+  expect(invalidateIfMoved(domain.id)).toBe(false)
+}, 60_000)
+
+test('Datasets read while an input differed are dropped once it reads as before again', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  const actions = join(domain.root, 'actions.ts')
+  writeFileSync(actions, 'export const version = 1\n')
+  await getBundle(domain.id)
+
+  // the bundle stays held; the Datasets are read from the edit
+  writeFileSync(actions, 'export const version = 2\n')
+  const edited = await getDatasets(domain.id)
+  expect(edited).not.toBeNull()
+  // undone before the watcher weighs it: the inputs read as the held bundle's again
+  writeFileSync(actions, 'export const version = 1\n')
+  expect(invalidateIfMoved(domain.id)).toBe(true)
+  expect(await getDatasets(domain.id)).not.toBe(edited)
 }, 60_000)
 
 test('a read asked for after an invalidation does not join a build asked for before it', async () => {
