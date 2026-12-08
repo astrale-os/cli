@@ -5,6 +5,8 @@ import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
+import { STUDIO_PACKAGE } from './studio-package'
+
 type PackedFile = {
   path: string
   mode: number
@@ -116,7 +118,7 @@ const archive: PackedArchive = {
   version: ARCHIVE_VERSION,
   files: [
     ...skillFiles,
-    ...(await collectFiles(join(ROOT, 'studio', 'client', 'dist'), 'studio')),
+    ...(await collectFiles(join(STUDIO_PACKAGE, 'client', 'dist'), 'studio')),
     ...(await collectFiles(join(ROOT, 'viewer', 'dist'), 'viewer')),
   ],
 }

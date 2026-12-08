@@ -905,15 +905,15 @@ to one; the composer then offers only its models, and Settings says what holds t
 
 The Studio runs the exact agent build each bundled ACP adapter is written for, not the `claude` or
 `codex` on PATH: each adapter speaks a private protocol to its CLI and checks no version. The
-versions come from `pnpm-lock.yaml`; `pnpm run agents:pin` regenerates
-`server/agent/harness/acp/pinned-binaries.ts`, and `pnpm test` fails while it is stale. The first
-turn, Ask or probe that needs an agent downloads its platform package from the npm registry,
-verifies it against the lockfile's integrity and unpacks it under `$ASTRALE_HOME/cache/agents`; the
-chat shows the progress. Logins and configuration are shared with your own install (`~/.claude`,
-`~/.codex`). Every process running a build leases it, and a build no live process holds is removed
-when a Studio starts or installs one. Conversations live in the agents' own homes, so removing a
-build loses none. `astrale update` fetches the new release's builds of the agents the Studio has
-installed, in the background.
+versions come from `pnpm-lock.yaml`; `pnpm --dir studio run agents:pin` regenerates
+`server/agent/harness/acp/pinned-binaries.ts`, and `pnpm --dir studio test` fails while it is stale.
+The first turn, Ask or probe that needs an agent downloads its platform package from the npm
+registry, verifies it against the lockfile's integrity and unpacks it under
+`$ASTRALE_HOME/cache/agents`; the chat shows the progress. Logins and configuration are shared with
+your own install (`~/.claude`, `~/.codex`). Every process running a build leases it, and a build no
+live process holds is removed when a Studio starts or installs one. Conversations live in the
+agents' own homes, so removing a build loses none. `astrale update` fetches the new release's builds
+of the agents the Studio has installed, in the background.
 
 `DOMAIN_STUDIO_CLAUDE_BIN` / `DOMAIN_STUDIO_CODEX_BIN` run a local executable instead
 (`DOMAIN_STUDIO_CODEX_BIN=codex` for the one on PATH). Settings → Agent then shows its `--version`
@@ -1032,6 +1032,7 @@ current shape. Documents keep their index at `context/documents/index.json` besi
 ## Layout and contracts
 
 ```
+entries/            what the CLI imports, as `@astrale-os/studio/<entry>`: launch, modes, …
 host/               the CLI as the server reaches it in process: the host the CLI hands it
 shared/
   contracts/        the wire and disk contracts both sides import (see contracts/README.md)
@@ -1070,6 +1071,7 @@ client/src/
   studio/schema/    the Schema read model: inheritance, Modules, definitions, imports
   components/       shared UI: work panel, comments, Ask, command palette, settings
   lib/              API client, queries, store, addresses, targets, read-only rule
+scripts/            `agents:pin`: the agent builds the ACP adapters are written for
 ```
 
 `shared/contracts/` holds each definition once, in its semantic owner: `schema.ts` (render IR and
@@ -1130,7 +1132,7 @@ empty value) stops the Studio at its start with a sentence that says so, rather 
 From the CLI checkout root:
 
 ```bash
-pnpm --dir studio test        # every Studio unit test: bun test --isolate client/src server shared
+pnpm --dir studio test        # the agent pins, and every Studio unit test (client/src, server, shared)
 pnpm --dir studio typecheck   # the server/client/shared boundary
 pnpm --dir studio test:e2e    # the Chromium suite, and its WebKit subset
 STUDIO_E2E_PORT=4399 pnpm --dir studio test:e2e e2e/published.spec.ts

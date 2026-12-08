@@ -13,6 +13,7 @@ import {
   withEmbeddedAssetLock,
   writeEmbeddedAssetCache,
 } from './embedded-assets-cache'
+import { STUDIO_PACKAGE } from './studio-package'
 
 type BuildEmbeddedAssetsOptions = {
   force?: boolean
@@ -40,14 +41,13 @@ export async function buildEmbeddedAssets(
 
     await buildViewer({ quiet: options.quiet })
 
-    const studioDir = fileURLToPath(new URL('../studio/', import.meta.url))
-    if (!existsSync(`${studioDir}/vite.config.ts`)) {
+    if (!existsSync(join(STUDIO_PACKAGE, 'vite.config.ts'))) {
       throw new Error('studio source is missing its Vite configuration')
     }
 
     const viteBin = [
-      `${studioDir}/node_modules/.bin/vite`,
-      `${studioDir}/../node_modules/.bin/vite`,
+      join(STUDIO_PACKAGE, 'node_modules', '.bin', 'vite'),
+      join(STUDIO_PACKAGE, '..', 'node_modules', '.bin', 'vite'),
     ].find(existsSync)
     if (!viteBin) {
       throw new Error('studio is present but Vite is not installed (run `pnpm install`)')
@@ -55,7 +55,7 @@ export async function buildEmbeddedAssets(
 
     if (!options.quiet) console.log('building studio client (vite build)…')
     const studio = Bun.spawnSync([viteBin, 'build'], {
-      cwd: studioDir,
+      cwd: STUDIO_PACKAGE,
       stdout: options.quiet ? 'ignore' : 'inherit',
       stderr: 'inherit',
     })
