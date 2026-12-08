@@ -20,7 +20,7 @@
 
 import type { Placement } from './layout'
 
-import { type Point, polylineCrosses, type Rect } from './geometry'
+import { cubicAt, type Point, polylineCrosses, type Rect } from './geometry'
 import { cleanPolyline, roundedPath, trimEnd } from './routes'
 
 /** `ProjectUiState['edgeStyle']`: the reader's choice, canvas-wide. */
@@ -109,10 +109,7 @@ function at(curve: Curve, t: number): Point {
     }
   }
   const [c1, c2] = controls
-  return {
-    x: u * u * u * from.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * to.x,
-    y: u * u * u * from.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * to.y,
-  }
+  return cubicAt(from, c1, c2, to, t)
 }
 
 /** The curve as a polyline, its two ends included. */
