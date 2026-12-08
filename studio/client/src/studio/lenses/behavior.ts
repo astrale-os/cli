@@ -60,6 +60,7 @@ import type {
 
 import { callableOutputSchema, nodePathsIn } from '@shared/contracts/schema'
 import { noBehaviorOf } from '@shared/contracts/source'
+import { domainIconOf } from '@shared/schema/domain-icon'
 import { classRefKey, type IrClassRef } from '@shared/schema/identity'
 
 import { FUNCTION_KIND_WORDS, type FunctionKind, functionKindOf } from '@/lib/callable'
@@ -1719,9 +1720,11 @@ export function projectBehavior(
   for (const origin of new Set(abroad.map((called) => called.owner.origin))) {
     const rows = abroad.filter((called) => called.owner.origin === origin)
     const allCalled = rows.every((called) => callersOf(called.id) > 0)
+    const svg = domainIconOf(bundle, origin)
     groups.push({
       id: foreignGroup(origin),
       label: domainName(origin),
+      domain: { origin, ...(svg ? { svg } : {}) },
       members: 'rows',
       // a module of this Domain may bear the same name: the box says it is a Domain
       caption: `Domain · ${functionsWord(rows.length)}${allCalled ? ' called' : ''}`,

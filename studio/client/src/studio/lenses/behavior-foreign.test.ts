@@ -109,6 +109,8 @@ describe('a function that calls into another Domain', () => {
     expect(scene.groups.find((group) => group.id === `domain.${BILLING}`)).toEqual({
       id: `domain.${BILLING}`,
       label: 'Billing',
+      // the Index heads it with Billing's icon and a `Domain` tag: never one of this Domain's own
+      domain: { origin: BILLING },
       members: 'rows',
       caption: 'Domain · 3 functions called',
     })

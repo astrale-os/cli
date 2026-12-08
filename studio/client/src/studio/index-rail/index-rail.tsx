@@ -12,6 +12,7 @@
  * Every entry is told apart at the rail's width (`linesApart`).
  */
 
+import { Badge } from '@astrale-os/ui/badge'
 import { ChevronDown, ChevronRight, PanelLeftClose } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
@@ -20,7 +21,7 @@ import { toggled } from '@/lib/set'
 import { domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
 
-import type { RuleOp, Scene } from '../scene/types'
+import type { RuleOp, Scene, SceneGroup } from '../scene/types'
 
 import { commentTarget } from '../canvas/comment-target'
 import { moduleTint } from '../canvas/palette'
@@ -286,6 +287,7 @@ export function IndexRail({
                   label={row.label}
                   hue={groupOf.get(row.id)?.hue}
                   joining={groupOf.get(row.id)?.joining}
+                  domain={groupOf.get(row.id)?.domain}
                   phrase={phrases}
                   swatch={swatches}
                   count={groupOf.get(row.id)?.uncounted ? undefined : row.count}
@@ -418,6 +420,7 @@ function GroupRowView({
   id,
   label,
   joining,
+  domain,
   phrase,
   swatch,
   hue,
@@ -439,6 +442,8 @@ function GroupRowView({
   label: string
   /** read after it, quieter: the word that links it to each of its rows */
   joining?: string | undefined
+  /** another Domain's: its icon before its name, a `Domain` tag after (`SceneGroup.domain`) */
+  domain?: SceneGroup['domain']
   /** read on as many lines as it takes, not cut to one as a heading */
   phrase: boolean
   /** its hue before its name */
@@ -503,16 +508,25 @@ function GroupRowView({
           <ChevronDown className="h-3.5 w-3.5" />
         )}
       </button>
-      {swatch && (
-        <span
-          aria-hidden
-          className="h-2 w-2 shrink-0 rounded-[3px]"
-          style={{ background: tint?.mark ?? 'var(--color-muted-foreground)' }}
+      {domain ? (
+        <DomainIcon
+          origin={domain.origin}
+          {...(domain.svg ? { svg: domain.svg } : {})}
+          className="h-3.5 w-3.5"
         />
+      ) : (
+        swatch && (
+          <span
+            aria-hidden
+            className="h-2 w-2 shrink-0 rounded-[3px]"
+            style={{ background: tint?.mark ?? 'var(--color-muted-foreground)' }}
+          />
+        )
       )}
       <span
         className={cn(
-          'min-w-0 flex-1 text-body font-semibold',
+          'min-w-0 text-body font-semibold',
+          !domain && 'flex-1',
           phrase ? 'break-words' : 'truncate',
           quiet && 'font-medium text-muted-foreground/80',
         )}
@@ -521,6 +535,15 @@ function GroupRowView({
         {label}
         {joining && <span className="font-normal text-muted-foreground"> {joining}</span>}
       </span>
+      {domain && (
+        <Badge
+          variant="outline"
+          data-index-domain-tag=""
+          className="mr-auto h-4 px-1.5 text-meta font-normal text-muted-foreground"
+        >
+          Domain
+        </Badge>
+      )}
       {count !== undefined && (
         <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{count}</span>
       )}

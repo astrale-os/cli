@@ -589,6 +589,11 @@ test('what a Provider and a View call in another Domain is drawn at rest, each c
   await expect(
     scheduled.locator('.scene-row-sign-text', { hasText: /^called by 1$/ }),
   ).toHaveAttribute('title', '1 Provider of this Domain calls it')
+  // in the Index too, headed as the Domain it is: its icon, its name, a `Domain` tag
+  const payments = indexRow(page, 'domain.payments.studio-demo.astrale.ai')
+  await expect(payments).toContainText('Payments')
+  await expect(payments.locator('[data-index-domain-tag]')).toHaveText('Domain')
+  await expect(payments.locator('[data-domain-icon]')).toBeVisible()
 
   // the View's, from its row in the Views box, after the functions, in the Index too
   const view = sceneCanvas(page).locator('.scene-box-row[data-select-id="view.overview"]')
