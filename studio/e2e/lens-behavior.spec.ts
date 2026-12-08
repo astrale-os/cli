@@ -41,7 +41,7 @@ const SHOTS = process.env.STUDIO_E2E_SHOTS
 const THEMES = ['light', 'dark'] as const
 
 // tall enough for every card to read its subtitle and badges at rest, and a page its foot: the
-// Outside column also holds the other Domain the Provider and the View call, and the Views
+// External column also holds the other Domain the Provider and the View call, and the Views
 test.use({ viewport: { width: 1280, height: 960 } })
 
 /** The page as it stands, in the light and the dark. */
@@ -120,7 +120,7 @@ test('switching lens keeps the selection; Behavior draws its bands, tallies and 
 
   const bands = sceneCanvas(page).locator('.scene-band')
   await expect(bands).toHaveCount(3)
-  await expect(bands.nth(0)).toHaveText(/^outside$/i)
+  await expect(bands.nth(0)).toHaveText(/^external$/i)
   await expect(bands.nth(1)).toHaveText(/functions/i)
   await expect(bands.nth(2)).toHaveText(/^graph$/i)
 
@@ -567,7 +567,7 @@ const RELEASE = 'payments.studio-demo.astrale.ai:class.Payout.release'
 /*
  * A Provider's code, or a View's, may call a function of a Domain this one depends on: the call is
  * drawn at rest, from the Integration's card or from the View's row in the Views box, in the
- * Outside band and never among the functions. The Method called counts who calls it.
+ * External band and never among the functions. The Method called counts who calls it.
  * The Integration's page lists its Provider's calls, each a click from where its code makes it.
  * So is what a View calls among the Domain's own functions, one line per function: few enough
  * here to be drawn in full. The fixture's Acme Ledger schedules a payout of Payments; its Overview
@@ -645,7 +645,7 @@ test('what a Provider and a View call in another Domain is drawn at rest, each c
 })
 
 /*
- * Each kind of thing outside wears its own colour and solid mark on its header, so the four read
+ * Each external kind wears its own colour and solid mark on its header, so the four read
  * apart at a glance: the Triggers' clock, the Views' screen, the Providers' plug on an orange
  * frame, another Domain its own icon. Each other Domain whose Classes the graph holds frames them,
  * dashed, headed by its icon and its name: a `Domain` tag says it is one, the Kernel's frame needs
@@ -653,7 +653,7 @@ test('what a Provider and a View call in another Domain is drawn at rest, each c
  * `reconcileInvoice` runs is stood in, reading payments' `PaymentProcessor` and the Kernel's
  * `Identity`; the Kernel's reads, its own Domain's like, wait for the Reads option.
  */
-test('each kind of thing outside wears its own mark, and another Domain’s Classes stand in its frame', async ({
+test('each external kind wears its own mark, and another Domain’s Classes stand in its frame', async ({
   page,
 }) => {
   const processor = 'payments.studio-demo.astrale.ai:class.PaymentProcessor'
@@ -707,7 +707,7 @@ test('each kind of thing outside wears its own mark, and another Domain’s Clas
   await expect(payments.locator('[data-domain-icon]')).toBeVisible()
   await expect(sceneBox(page, `class.${processor}`)).toBeVisible()
   await expect(frame('kernel.astrale.ai')).toHaveCount(0)
-  await shot(page, 'outside-marks')
+  await shot(page, 'external-marks')
 
   // with the reads, the Kernel's Class too, in the Kernel's frame, its mark and no tag
   await sceneCanvas(page).getByRole('button', { name: 'Reads', exact: true }).click()
@@ -1035,7 +1035,7 @@ test('a function selected opens what it runs; its page and its code read what it
 
 /*
  * What a function reaches past the Domain is drawn at rest. A call into another Domain's Method:
- * that Domain one box in the Outside band, the Method a row with a page of its own — whose it
+ * that Domain one box in the External band, the Method a row with a page of its own — whose it
  * is, what it takes and who calls it here; what it does is its own Domain's to say. A read of
  * another Domain's Class: its card in a frame of that Domain, dashed, headed by its icon and name,
  * counting its readers. A function's calls
@@ -1081,8 +1081,8 @@ test('what a function reaches past the Domain is drawn at rest, and its calls re
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
-  // the other Domain, in the Outside band; its Method a row, listed under it
-  await expect(sceneCanvas(page).locator('.scene-band').first()).toHaveText('Outside')
+  // the other Domain, in the External band; its Method a row, listed under it
+  await expect(sceneCanvas(page).locator('.scene-band').first()).toHaveText('External')
   const row = sceneCanvas(page).locator(`.scene-box-row[data-select-id="${CALLED}"]`)
   await expect(row).toBeVisible()
   await expect(row).toContainText('whoami')
