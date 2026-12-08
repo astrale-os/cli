@@ -285,9 +285,9 @@ async function measurePage(
       page.lensSwitchMs[lens] = await timed(`${first} → ${lens}`, async () => {
         await tab.getByTestId('lens-switch').locator(`button[data-lens="${lens}"]`).click()
         await tab.waitForURL(new RegExp(`lens=${lens}`), { timeout: 60_000 })
-        // the Views lens draws pages, every other lens the canvas
+        // every lens draws on the canvas
         await tab
-          .locator(lens === 'views' ? '[data-views-page]' : '.scene-box')
+          .locator(`[data-testid="schema-level"][data-lens="${lens}"] .scene-box`)
           .first()
           .waitFor({ timeout: 60_000 })
       })
