@@ -65,7 +65,9 @@ test('the Index lists exactly what the canvas draws, in each lens', async ({ pag
   await expect(sceneBox(page, id!)).toHaveAttribute('data-selected', 'true')
 })
 
-test('selecting in the Index selects on the canvas, and the reverse', async ({ page }) => {
+test('the Index and the canvas share the selection, both ways, and the modules open or closed', async ({
+  page,
+}) => {
   await openSchema(page)
   await indexRow(page, 'class.Ticket').click()
   await expect(sceneBox(page, 'class.Ticket')).toHaveAttribute('data-selected', 'true')
@@ -81,10 +83,8 @@ test('selecting in the Index selects on the canvas, and the reverse', async ({ p
   await expect(indexRow(page, 'class.Company')).toHaveAttribute('aria-selected', 'true')
   await expect(indexRow(page, 'class.WorksAt')).toHaveAttribute('aria-selected', 'false')
   await expect(indexRail(page).locator('[data-index-row][aria-selected="true"]')).toHaveCount(1)
-})
 
-test('a module closed in the Index closes on the canvas', async ({ page }) => {
-  await openSchema(page)
+  // a module closed in the Index closes on the canvas
   const rail = indexRail(page)
   await rail.getByRole('button', { name: 'Close billing' }).click()
   await expect(indexRow(page, 'class.Invoice')).toHaveCount(0)

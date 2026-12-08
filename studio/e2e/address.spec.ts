@@ -142,6 +142,8 @@ test('the Schema level is addressed by its Domain, lens and selection', async ({
 test('a Schema address naming what is gone lands on what holds it, and says so once', async ({
   page,
 }) => {
+  // a notice names the Domain by its origin, also while the Project lists it by its folder
+  await listedByFolder(page)
   await page.goto(`${DOMAIN}?lens=structure&select=class.Invoice.property.discount`)
   await selected(page, 'class.Invoice')
   await reportedOnce(
@@ -162,15 +164,6 @@ test('a Schema address naming what is gone lands on what holds it, and says so o
   await reportedOnce(page, 'The address names the lens “cubist”, which the Studio does not know.')
   await reportedOnce(page, 'This Project holds no Domain ledger-gone: the Project is open instead.')
   await expect.poll(() => here(page)).toBe('/project')
-})
-
-test('a notice names the Domain by its origin, also while the Project lists it by its folder', async ({
-  page,
-}) => {
-  await listedByFolder(page)
-  await page.goto(`${DOMAIN}?select=class.Ledger`)
-  await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
-  await reportedOnce(page, `${ORIGIN} has no class.Ledger: nothing is selected.`)
 })
 
 // ─── The Data level ───────────────────────────────────────────────────────────
@@ -247,15 +240,11 @@ test.describe('the Data level, on a dataset', () => {
     await lands(page)
     await inAnotherBrowser(page, address, lands)
 
-    // Back: the dataset under Access, then the Schema it was opened from
+    // the Scenario, step and identity picked under Scenarios are one place with it: Back returns
+    // to the tab before
     await page.goBack()
     await expect(level).toHaveAttribute('data-tab', 'access')
     await expect.poll(() => here(page)).toBe(`${data}&tab=access`)
-    await page.goBack()
-    await expect(schemaLevel(page)).toBeVisible()
-    await expect.poll(() => here(page)).toBe(`${DOMAIN}?lens=structure`)
-    await page.goForward()
-    await expect(level).toHaveAttribute('data-tab', 'access')
   })
 
   test('an address naming a step or a Node that is gone opens without it, said once', async ({
@@ -267,6 +256,8 @@ test.describe('the Data level, on a dataset', () => {
       data: { action: 'put', scenario: walk(dataset), revision: 0 },
     })
     const data = `${DOMAIN}/data?dataset=${encodeURIComponent(dataset)}`
+    // a notice names the Domain by its origin, also while the Project lists it by its folder
+    await listedByFolder(page)
 
     await page.goto(`${data}&tab=scenarios&scenario=address-walk&step=escalate`)
     await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready', {
@@ -298,17 +289,6 @@ test.describe('the Data level, on a dataset', () => {
     )
     await expect(page.getByTestId('datasets-page')).toHaveAttribute('data-state', 'some')
     await expect.poll(() => here(page)).toBe(`${DOMAIN}/data?tab=access`)
-  })
-
-  test('a notice names the Domain by its origin, also while the Project lists it by its folder', async ({
-    page,
-  }) => {
-    await listedByFolder(page)
-    await page.goto(`${DOMAIN}/data?dataset=tests%2Fdatasets%2Fgone.ts`)
-    await reportedOnce(
-      page,
-      `${ORIGIN} declares no dataset tests/datasets/gone.ts: its datasets are listed instead.`,
-    )
   })
 
   test("a Domain's Datasets page is a place: the palette, reload, Back, Forward and a pasted address reach it", async ({

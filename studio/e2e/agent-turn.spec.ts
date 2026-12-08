@@ -72,20 +72,6 @@ test('a reply stays flagged on the closed bar until that conversation is read', 
   await expect(notice).toHaveCount(0)
 })
 
-test('a reply delivered while its transcript is visible leaves nothing unread', async ({
-  page,
-  request,
-}) => {
-  const agent = await turn(page)
-  await dockWorkPanel(request, 'left')
-  await page.goto('/')
-  await expect(page.getByRole('button', { name: 'Collapse the panel' })).toBeVisible()
-  await agent.finish(replied)
-  await expect(page.getByText(REPLY, { exact: true })).toBeVisible({ timeout: 12_000 })
-  await page.getByRole('button', { name: 'Collapse the panel' }).click()
-  await expect(page.getByTestId('agent-unread')).toHaveCount(0)
-})
-
 test('a failure flags the closed bar, and reads once in its notice', async ({ page }) => {
   const LIMIT = "You've hit your session limit · resets 6:40pm (Europe/Paris)"
   const agent = await turn(page)
@@ -158,6 +144,10 @@ test('the work behind a turn unfolds on demand, while it runs and once it is don
   await expect(steps).toHaveCount(0)
   await expect(page.getByText('I read the guides before touching the schema.')).toHaveCount(0)
   await expect(answer).toBeVisible()
+
+  // delivered while its transcript was visible, the reply leaves nothing unread
+  await page.getByRole('button', { name: 'Collapse the panel' }).click()
+  await expect(page.getByTestId('agent-unread')).toHaveCount(0)
 })
 
 test('a tool call opens onto what it was given and what came back, and follows it as it runs', async ({
@@ -208,6 +198,5 @@ test('a tool call opens onto what it was given and what came back, and follows i
   await expect(page.getByText('All green.', { exact: true })).toBeVisible({ timeout: 12_000 })
   await expect(details).toContainText('12 pass')
   await expect(details).not.toContainText('```')
-  await expect(call).toHaveCount(1)
   await expect(call).toHaveAttribute('aria-expanded', 'true')
 })

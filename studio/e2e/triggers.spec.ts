@@ -1,6 +1,5 @@
 import {
   expect,
-  FIXTURE_ID,
   indexRow,
   lensButton,
   openSchema,
@@ -24,7 +23,7 @@ const row = (page: Page, id: string) =>
   sceneCanvas(page).locator(`.scene-box-row[data-select-id="${id}"]`)
 const triggerPage = (page: Page, id: string) => page.locator(`[data-inspector-trigger="${id}"]`)
 
-test('Behavior lists each schedule in a few words, the function it starts, and a clock on that function', async ({
+test('Behavior lists each schedule in a few words and clocks the function it starts; a schedule’s page says when it fires and what it starts', async ({
   page,
 }) => {
   await openSchema(page)
@@ -73,14 +72,35 @@ test('Behavior lists each schedule in a few words, the function it starts, and a
   await expect(
     indexRow(page, 'function.Invoice.search').locator('[data-glyph="schedule"]'),
   ).toHaveCount(0)
-})
+  // what runs is told by an icon before its name, in the Index as on the canvas, the clock after
+  // it: an Action by its handler, a Workflow by its contract; one no handler was read for wears none
+  const marksOf = (id: string) =>
+    Promise.all(
+      [indexRow(page, id), row(page, id)].map((where) =>
+        where
+          .locator('[role="img"]')
+          .evaluateAll((marks) =>
+            marks
+              .map((mark) =>
+                mark.getAttribute('data-glyph') === 'schedule'
+                  ? 'Scheduled'
+                  : mark.getAttribute('aria-label'),
+              )
+              .filter((word) => /^(Action|Workflow|Scheduled)$/.test(word ?? '')),
+          ),
+      ),
+    )
+  const both = (...words: string[]) => [words, words]
+  await expect.poll(() => marksOf('function.Invoice.settle')).toEqual(both('Action'))
+  await expect.poll(() => marksOf('function.syncPayments')).toEqual(both('Workflow', 'Scheduled'))
+  await expect.poll(() => marksOf('function.exportLedger')).toEqual(both())
+  // each says its word on hover
+  await expect(
+    row(page, 'function.syncPayments').getByTitle('Every 15 min · */15 * * * * · UTC'),
+  ).toBeVisible()
+  await expect(indexRow(page, 'function.syncPayments').getByTitle('Workflow')).toBeVisible()
 
-test('a schedule’s page says when it fires, what it starts, its cron text, zone and input', async ({
-  page,
-}) => {
-  await openSchema(page)
-  await lensButton(page, 'behavior').click()
-
+  // a schedule's page says when it fires, what it starts, its cron text, zone and input
   await indexRow(page, WEEKDAYS).click()
   const weekdays = triggerPage(page, WEEKDAYS)
   await expect(weekdays.getByRole('heading', { name: 'Weekdays at 07:00' })).toBeVisible()
@@ -124,16 +144,4 @@ test('a schedule’s page says when it fires, what it starts, its cron text, zon
   ).toBeVisible()
   await expect(stepped.locator('[data-trigger-cron]')).toHaveText('0 8-20/3 * * *')
   await expect(stepped.locator('[data-trigger-timezone]')).toHaveText('Europe/Paris')
-})
-
-test('a Domain card counts the schedules its Domain declares', async ({ page }) => {
-  await page.goto('/')
-  await expect(page.getByTestId('schema-level')).toBeVisible()
-  await page.getByTestId('level-project').click()
-  await expect(page.getByTestId('project-level')).toBeVisible()
-
-  const count = sceneBox(page, `domain:${FIXTURE_ID}`).locator('.scene-box-count')
-  await expect(count).toHaveAttribute('title', '4 schedules')
-  await expect(count).toHaveText('4')
-  await expect(count.locator('[data-glyph="schedule"], svg')).toHaveCount(1)
 })

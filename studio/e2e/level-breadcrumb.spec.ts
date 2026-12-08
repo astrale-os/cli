@@ -10,7 +10,6 @@ import {
   lensButton,
   openDatasetCard,
   openSchema,
-  PEER_ID,
   sceneBox,
   test,
   type Page,
@@ -35,7 +34,7 @@ const datasetsPage = (page: Page) => page.getByTestId('datasets-page')
 const SUPPORT_DESK = './tests/datasets/support-desk.ts'
 const BROKEN = './tests/datasets/broken.ts'
 
-test('the Project opens the Project map, and a Domain card leads back to its Schema', async ({
+test('the Project opens the Project map, and a Domain card leads back to its Schema, lens and selection kept', async ({
   page,
 }) => {
   await openSchema(page)
@@ -51,29 +50,24 @@ test('the Project opens the Project map, and a Domain card leads back to its Sch
 
   const card = sceneBox(page, `domain:${FIXTURE_ID}`)
   await expect(card).toContainText('CRM')
+  // a Domain card counts the schedules its Domain declares
+  const count = card.locator('.scene-box-count')
+  await expect(count).toHaveAttribute('title', '4 schedules')
+  await expect(count).toHaveText('4')
+  await expect(count.locator('[data-glyph="schedule"], svg')).toHaveCount(1)
   await card.click()
   const domainPage = page.locator('[data-project-page="domain"]')
   await expect(domainPage).toHaveAttribute('data-domain-name', 'CRM')
   await domainPage.locator('[data-action="open-domain"]').click()
 
-  // back on the Schema, through the lens it was left in
+  // back on the Schema, through the lens it was left in, the selection kept
   await expect(page.getByTestId('schema-level')).toBeVisible()
   await expect(lensButton(page, 'behavior')).toHaveAttribute('aria-pressed', 'true')
-  await expect(sceneBox(page, 'class.Invoice')).toBeVisible()
-})
-
-test('a round trip through the Project map keeps the selection', async ({ page }) => {
-  await openSchema(page)
-  await sceneBox(page, 'class.Invoice').click()
-  await page.getByTestId('level-project').click()
-  await sceneBox(page, `domain:${FIXTURE_ID}`).click()
-  await page.locator('[data-project-page="domain"] [data-action="open-domain"]').click()
-  await expect(page.getByTestId('schema-level')).toBeVisible()
   await expect(sceneBox(page, 'class.Invoice')).toHaveAttribute('data-selected', 'true')
   await expect(inspector(page).getByRole('heading', { name: 'Invoice', exact: true })).toBeVisible()
 })
 
-test('Access opens the one dataset the Domain can read, and a lens returns with the selection kept', async ({
+test('Access opens the one dataset the Domain can read, Query reads nothing in Build, and a lens returns with the selection kept', async ({
   page,
 }) => {
   await openSchema(page)
@@ -82,6 +76,11 @@ test('Access opens the one dataset the Domain can read, and a lens returns with 
   await expect(tabs(page)).toHaveAttribute('data-live', 'off')
   await expect(lensButton(page, 'structure')).toHaveAttribute('aria-pressed', 'true')
   await expect(dataTabButton(page, 'access')).toHaveAttribute('aria-pressed', 'false')
+  // in Build, Query reads nothing: its tab is closed, and its digit opens nothing
+  await expect(dataTabButton(page, 'query')).toBeDisabled()
+  await page.keyboard.press('5')
+  await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'structure')
+  await expect(dataLevel(page)).toHaveCount(0)
   await sceneBox(page, 'class.Ticket').click()
   await expect(sceneBox(page, 'class.Ticket')).toHaveAttribute('data-selected', 'true')
 
@@ -125,21 +124,6 @@ test('Access opens the one dataset the Domain can read, and a lens returns with 
   await expect(page.getByTestId('schema-level')).toBeVisible()
 })
 
-test('in Build, Query reads nothing: its tab is closed, and its digit opens nothing', async ({
-  page,
-}) => {
-  await openSchema(page)
-  await lensButton(page, 'behavior').click()
-  await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'behavior')
-  await expect(tabs(page)).toHaveAttribute('data-live', 'off')
-  await expect(dataTabButton(page, 'query')).toBeDisabled()
-  await expect(dataTabButton(page, 'scenarios')).toBeEnabled()
-  // a digit for a closed tab reads nothing
-  await page.keyboard.press('5')
-  await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'behavior')
-  await expect(dataLevel(page)).toHaveCount(0)
-})
-
 test('the label leads to the Datasets page, and Access reopens the dataset last read, across a reload', async ({
   page,
 }) => {
@@ -178,9 +162,23 @@ test('the label leads to the Datasets page, and Access reopens the dataset last 
   await expect(dataLevel(page)).toHaveAttribute('data-dataset', 'support-desk')
 })
 
-test('the Domain crumb switches Domain, and Access reads only what that one declares', async ({
+/** Counts the turns submitted to the agent from now on: a prepared request is never one. */
+function submissions(page: Page): () => number {
+  let submitted = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/agent/submit')) submitted += 1
+  })
+  return () => submitted
+}
+
+/*
+ * The Domain crumb switches Domain, and Access reads only what that one declares: Ops declares no
+ * Dataset, so its Datasets page shows the code that declares one, and asks the agent for one.
+ */
+test('the Domain crumb switches Domain; one with no Dataset opens a Datasets page that shows the code and asks', async ({
   page,
 }) => {
+  const submitted = submissions(page)
   await openSchema(page)
   const domainCrumb = page.getByTestId('level-domain')
   await expect(domainCrumb).toContainText('CRM')
@@ -191,50 +189,10 @@ test('the Domain crumb switches Domain, and Access reads only what that one decl
   await expect(sceneBox(page, 'class.Invoice')).toHaveCount(0)
 
   await dataTabButton(page, 'access').click()
-  await expect(datasetsPage(page)).toHaveAttribute('data-state', 'none')
-  await expect(datasetCard(page, SUPPORT_DESK)).toHaveCount(0)
-  await lensButton(page, 'structure').click()
-
-  await domainCrumb.click()
-  await page.getByRole('menuitemradio', { name: 'CRM' }).click()
-  await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
-  await expect(crumbs(page)).toContainText('CRM')
-})
-
-/** Counts the turns submitted to the agent from now on: a prepared request is never one. */
-function submissions(page: Page): () => number {
-  let submitted = 0
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/api/agent/submit')) submitted += 1
-  })
-  return () => submitted
-}
-
-/** Asks for a Dataset through `ask`, and reads the unsent request the agent's composer then holds. */
-async function askForDataset(page: Page, ask: () => Promise<void>): Promise<string> {
-  const opened = chatAction(page, 'open')
-  await ask()
-  const chat = (await (await opened).json()) as { id: string }
-  const composer = page.locator('[data-agent-composer]')
-  await expect(composer).toHaveValue(
-    /^Write a demo Dataset for the ops\.studio-demo\.astrale\.ai Domain/,
-  )
-  const request = await composer.inputValue()
-  await page.request.post('/api/agent/chats', { data: { action: 'close', chatId: chat.id } })
-  return request
-}
-
-test('a Domain with no Dataset opens a Datasets page that shows the code and asks', async ({
-  page,
-}) => {
-  const submitted = submissions(page)
-  await page.goto(`/domain/${PEER_ID}`)
-  await expect(page.getByTestId('schema-level')).toBeVisible()
-
-  await dataTabButton(page, 'access').click()
   await expect(page).toHaveURL(/\/data\?tab=access$/)
   const datasets = datasetsPage(page)
   await expect(datasets).toHaveAttribute('data-state', 'none')
+  await expect(datasetCard(page, SUPPORT_DESK)).toHaveCount(0)
   const empty = datasets.locator('[data-no-dataset="page"]')
   await expect(empty).toContainText(
     'A Dataset is a small graph of Nodes and Edges, written in code: Query, Access and Scenarios read it.',
@@ -244,14 +202,24 @@ test('a Domain with no Dataset opens a Datasets page that shows the code and ask
   await expect(declaration.getByText('export default defineDataset', { exact: false })).toBeHidden()
   await declaration.getByText('Write one yourself').click()
   await expect(empty).toContainText('export default defineDataset(schema, { id, title, graph })')
-  await expect(empty).toContainText(
-    "tests: tests({ datasets: [dataset('./tests/datasets/<name>.ts')] })",
+  const register = "tests: tests({ datasets: [dataset('./tests/datasets/<name>.ts')] })"
+  await expect(empty).toContainText(register)
+  // the request is prepared beside the page, which stays where it was, and never sent
+  const opened = chatAction(page, 'open')
+  await empty.getByRole('button', { name: 'Ask the agent to write one' }).click()
+  const chat = (await (await opened).json()) as { id: string }
+  const composer = page.locator('[data-agent-composer]')
+  await expect(composer).toHaveValue(
+    /^Write a demo Dataset for the ops\.studio-demo\.astrale\.ai Domain/,
   )
-  const request = await askForDataset(page, () =>
-    empty.getByRole('button', { name: 'Ask the agent to write one' }).click(),
-  )
-  expect(request).toContain("tests: tests({ datasets: [dataset('./tests/datasets/<name>.ts')] })")
-  // the request is prepared beside the page, which stays where it was
+  expect(await composer.inputValue()).toContain(register)
+  await page.request.post('/api/agent/chats', { data: { action: 'close', chatId: chat.id } })
   await expect(datasets).toHaveAttribute('data-state', 'none')
   expect(submitted()).toBe(0)
+
+  await lensButton(page, 'structure').click()
+  await domainCrumb.click()
+  await page.getByRole('menuitemradio', { name: 'CRM' }).click()
+  await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
+  await expect(crumbs(page)).toContainText('CRM')
 })

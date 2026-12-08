@@ -18,19 +18,49 @@ import {
  * that accepts several Classes at one end meets them at a junction; a Class of another Domain
  * sits in that Domain's frame. The fixture's bundle is the reference, so a relationship added
  * to the fixture is a relationship this spec expects on the canvas.
+ *
+ * A Schema's relationships are a network, not a flow: Structure lays it out by what is linked to
+ * what. Linked cards stand close, no two crowd each other, each Domain reached is one tidy column
+ * or row beside the open Domain, and the same Schema is laid out the same way every time.
  */
 
 const PAYMENTS = 'payments.studio-demo.astrale.ai'
 const foreign = (name: string) => `class.${PAYMENTS}:class.${name}`
 
-/** The screen box of a drawn element, read in the browser. */
-const rect = (page: Page, selector: string) =>
-  page.locator(selector).evaluate((el) => {
-    const { left, top, right, bottom } = el.getBoundingClientRect()
-    return { left, top, right, bottom }
-  })
+/** Where each card, module (`.scene-box`) or Domain's frame (`.scene-area`) stands in the world. */
+const placed = (page: Page, what: '.scene-box' | '.scene-area') =>
+  sceneCanvas(page)
+    .locator(what)
+    .evaluateAll((boxes) =>
+      boxes.flatMap((box) => {
+        const element = box as HTMLElement
+        const at = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(element.style.transform)
+        if (!at) return []
+        return [
+          {
+            id: element.dataset.boxId ?? element.dataset.areaId ?? '',
+            kind: element.dataset.boxKind ?? '',
+            reached: element.dataset.reached === 'true',
+            x: Number(at[1]),
+            y: Number(at[2]),
+            width: element.offsetWidth,
+            height: element.offsetHeight,
+          },
+        ]
+      }),
+    )
+type Placed = Awaited<ReturnType<typeof placed>>[number]
 
-test('a Domain opens on its Schema in Structure, every relationship drawn', async ({
+/** How far apart two boxes stand: negative where they overlap. */
+const gapBetween = (a: Placed, b: Placed) =>
+  Math.max(
+    a.x - (b.x + b.width),
+    b.x - (a.x + a.width),
+    a.y - (b.y + b.height),
+    b.y - (a.y + a.height),
+  )
+
+test('a Domain opens on its Schema in Structure, every relationship drawn, every name whole', async ({
   page,
   request,
 }) => {
@@ -67,64 +97,82 @@ test('a Domain opens on its Schema in Structure, every relationship drawn', asyn
   await expect(page.locator('g.scene-link[data-hidden]')).toHaveCount(0)
   for (const id of relationships)
     await expect(sceneLink(page, id)).not.toHaveAttribute('data-hidden')
-
   // the canvas is the Schema's structure alone: nothing is folded away
   await expect(page.getByTestId('scene-folded')).toHaveCount(0)
-})
 
-test('a card’s name keeps the tails of its letters', async ({ page }) => {
-  await openSchema(page)
+  // a card's name keeps the tails of its letters
   const names = sceneCanvas(page).locator('.scene-box-title')
-  await expect(names.first()).toBeVisible()
   expect(await names.count()).toBeGreaterThan(10)
   expect(await clippedText(names)).toEqual([])
-})
 
-test('a union end meets its Classes at a junction, each reached by its own fan', async ({
-  page,
-  request,
-}) => {
-  const { ir } = await fixtureBundle(request)
-  // Mentions: a Message mentions a Person or a Company
+  // a union end meets its Classes at a junction, each reached by its own fan: a Message mentions
+  // a Person or a Company
   expect(ir.classes.Mentions?.endpoints?.map((end) => end.types.length)).toEqual([1, 2])
-
-  await openSchema(page)
-  const junction = page.locator(
-    'button.scene-junction[data-junction-id="junction:class.Company,class.Person"]',
-  )
+  const union = 'junction:class.Company,class.Person'
+  const junction = page.locator(`button.scene-junction[data-junction-id="${union}"]`)
   await expect(junction).toBeVisible()
   await expect(junction).toHaveAttribute('aria-label', /One of Company, Person/)
-  await expect(
-    page.locator('path.scene-fan[data-junction-id="junction:class.Company,class.Person"]'),
-  ).toHaveCount(2)
+  await expect(page.locator(`path.scene-fan[data-junction-id="${union}"]`)).toHaveCount(2)
   // the relationship's own line runs from Message to that junction
   await expect(sceneLink(page, 'class.Mentions')).toHaveAttribute(
     'data-link-mark',
-    'trunk:relationship:class.Message|junction:class.Company,class.Person',
+    `trunk:relationship:class.Message|${union}`,
   )
 })
 
-test('Classes of another Domain stand in its own area, and fold into one card when it is hidden', async ({
+test('a Schema is laid out as a network: cards apart, each reached Domain a tidy column beside it, folded into one card when hidden', async ({
   page,
 }) => {
   await openSchema(page)
+  const cards = (await placed(page, '.scene-box')).filter((box) => box.kind === 'node')
+  expect(cards.length).toBeGreaterThan(8)
+  // no two cards crowd each other, whatever frame each stands in
+  for (const [index, a] of cards.entries())
+    for (const b of cards.slice(index + 1))
+      expect(gapBetween(a, b), `${a.id} ${b.id}`).toBeGreaterThan(16)
+
+  const areas = await placed(page, '.scene-area')
+  const home = areas.find((area) => !area.reached)!
+  const inside = (frame: Placed) =>
+    cards
+      .filter(
+        (card) =>
+          card.x >= frame.x &&
+          card.y >= frame.y &&
+          card.x + card.width <= frame.x + frame.width &&
+          card.y + card.height <= frame.y + frame.height,
+      )
+      .map((card) => card.id)
+  for (const area of areas.filter((candidate) => candidate.reached)) {
+    // a frame of its own, clear of the open Domain's
+    expect(gapBetween(area, home), area.id).toBeGreaterThan(60)
+    // its Classes in one column, or one row
+    const held = cards.filter((card) => inside(area).includes(card.id))
+    expect(held.length, area.id).toBeGreaterThan(0)
+    const column = new Set(held.map((card) => Math.round(card.x))).size === 1
+    const row = new Set(held.map((card) => Math.round(card.y))).size === 1
+    expect(column || row, area.id).toBe(true)
+  }
+  // payments' Classes stand in its own area, named, drawn muted: this Domain does not own them
+  const payments = areas.find((area) => area.id === `area.${PAYMENTS}`)!
+  expect(inside(payments)).toEqual(
+    expect.arrayContaining([foreign('Payout'), foreign('PaymentProcessor')]),
+  )
   const frame = page.locator(`.scene-area[data-area-id="area.${PAYMENTS}"]`)
   await expect(frame).toHaveAttribute('data-reached', 'true')
   await expect(frame.locator('.scene-area-label')).toHaveText('Payments')
-  const outer = await rect(page, `.scene-area[data-area-id="area.${PAYMENTS}"]`)
-  for (const name of ['Payout', 'PaymentProcessor']) {
-    const card = sceneBox(page, foreign(name))
-    await expect(card).toBeVisible()
-    // read-only: a Class this Domain does not own is drawn muted
-    await expect(card).toHaveAttribute('data-muted', 'true')
-    const inner = await rect(page, `.scene-box[data-box-id="${foreign(name)}"]`)
-    expect(inner.left).toBeGreaterThanOrEqual(outer.left)
-    expect(inner.right).toBeLessThanOrEqual(outer.right)
-    expect(inner.top).toBeGreaterThanOrEqual(outer.top)
-    expect(inner.bottom).toBeLessThanOrEqual(outer.bottom)
-  }
+  for (const name of ['Payout', 'PaymentProcessor'])
+    await expect(sceneBox(page, foreign(name))).toHaveAttribute('data-muted', 'true')
   for (const id of ['class.ProcessedBy', 'class.PaidOutBy'])
     await expect(sceneLink(page, id)).toBeVisible()
+
+  // the same Schema, read again, stands the same way
+  await page.reload()
+  await openSchema(page)
+  const again = (await placed(page, '.scene-box')).filter((box) => box.kind === 'node')
+  expect(again.map(({ id, x, y }) => [id, Math.round(x), Math.round(y)])).toEqual(
+    cards.map(({ id, x, y }) => [id, Math.round(x), Math.round(y)]),
+  )
 
   // hidden, the other Domain is one card, and the links that reach it still draw
   await page.getByTestId('domains-control').click()
@@ -142,7 +190,6 @@ test('Classes of another Domain stand in its own area, and fold into one card wh
   await expect(frame).toHaveCount(0)
   for (const id of ['class.ProcessedBy', 'class.PaidOutBy'])
     await expect(sceneLink(page, id)).toBeVisible()
-
   // one click resets every choice, and the control wears no count
   await page.locator('[data-domains-reset]').click()
   await expect(row).toHaveAttribute('data-drawn-as', 'reached')

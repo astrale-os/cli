@@ -33,7 +33,9 @@ async function framed(page: Page, target: string): Promise<boolean> {
   )
 }
 
-test('the tour never opens by itself and walks every step from Settings', async ({ page }) => {
+test('the tour never opens by itself: Settings starts it and it walks every step; the palette starts it, and Escape leaves it without toggling a mode', async ({
+  page,
+}) => {
   await page.goto('/')
   await expect(page.getByTestId('schema-level')).toBeVisible()
   await expect(page.getByTestId('studio-tour')).toHaveCount(0)
@@ -57,17 +59,11 @@ test('the tour never opens by itself and walks every step from Settings', async 
   await page.keyboard.press('ArrowRight')
   await card.getByRole('button', { name: 'Done' }).click()
   await expect(tour).toHaveCount(0)
-})
 
-test('the command palette starts the tour, and Escape leaves it without toggling a mode', async ({
-  page,
-}) => {
-  await page.goto('/')
+  // the command palette starts it too
   await page.getByRole('button', { name: 'Search' }).click()
   await page.getByPlaceholder('Search the schema…').fill('tour')
   await page.keyboard.press('Enter')
-
-  const tour = page.getByTestId('studio-tour')
   await expect(tour.getByRole('heading')).toHaveText(STEPS[0])
   // C is the comment-mode hotkey; while the tour is open it belongs to the tour.
   await page.keyboard.press('c')

@@ -21,12 +21,13 @@ async function open(page: Page): Promise<void> {
   await expect(card(page)).toBeVisible()
 }
 
-test('New domain opens the agent composer, name first, and Escape leaves the studio as it was', async ({
+test('New domain opens the agent composer, name first; it sends only a slug name with what the domain is for, and Escape leaves the studio as it was', async ({
   page,
 }) => {
   await open(page)
   const name = page.getByLabel('Domain name')
   const message = page.locator('[data-new-domain-composer]')
+  const send = card(page).getByRole('button', { name: 'Create the domain' })
 
   // the name first — it is what the domain will be called, so it takes the caret
   await expect(name).toBeFocused()
@@ -34,7 +35,7 @@ test('New domain opens the agent composer, name first, and Escape leaves the stu
   // composer does not care: the agent it will talk to does not exist yet either.
   await expect(message).toBeEnabled()
   await expect(card(page).getByRole('button', { name: 'Attach a document' })).toBeVisible()
-  await expect(card(page).getByRole('button', { name: 'Create the domain' })).toBeVisible()
+  await expect(send).toBeVisible()
   // and none of what belongs to a domain that exists
   await expect(card(page).getByText('comment', { exact: false })).toHaveCount(0)
   await expect(card(page).getByTitle(/Click to change model/)).toHaveCount(0)
@@ -43,34 +44,24 @@ test('New domain opens the agent composer, name first, and Escape leaves the stu
   await name.fill('billing')
   await name.press('Enter')
   await expect(message).toBeFocused()
-  await expect(card(page)).toBeVisible()
 
-  await page.keyboard.press('Escape')
-  await expect(card(page)).toHaveCount(0)
-  await expect(page.getByTestId('agent-dock')).toBeVisible()
-})
-
-test('it takes both halves: a name, and what the domain is for', async ({ page }) => {
-  await open(page)
-  const send = card(page).getByRole('button', { name: 'Create the domain' })
-  const name = page.getByLabel('Domain name')
-  const message = page.locator('[data-new-domain-composer]')
+  // and a name on its own cannot go: a scaffold nobody asked anything of is a folder, and there
+  // would be no turn to open the domain on
+  await message.fill('   ')
+  await expect(send).toBeDisabled()
+  await message.fill('Model invoices')
+  await expect(send).toBeEnabled()
+  await expect(card(page)).not.toContainText('lowercase')
 
   // a message with no name is not a domain
-  await message.fill('Model invoices')
+  await name.fill('')
   await expect(send).toBeDisabled()
-
   // a name that is not a slug says so, and still cannot go
   await name.fill('Not A Slug')
   await expect(card(page)).toContainText('lowercase')
   await expect(send).toBeDisabled()
 
-  await name.fill('billing')
-  await expect(card(page)).not.toContainText('lowercase')
-  await expect(send).toBeEnabled()
-
-  // and a name on its own cannot either: a scaffold nobody asked anything of
-  // is a folder, and there would be no turn to open the domain on
-  await message.fill('   ')
-  await expect(send).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toHaveCount(0)
+  await expect(page.getByTestId('agent-dock')).toBeVisible()
 })

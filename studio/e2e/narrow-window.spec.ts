@@ -4,7 +4,6 @@ import {
   GLYPH,
   indexRow,
   lensButton,
-  named,
   noSidewaysScroll,
   openSchema,
   readable,
@@ -66,7 +65,7 @@ async function restsBesidePanel(page: Page, card: Locator) {
 test.describe('at 800 × 600', () => {
   test.use({ viewport: { width: 800, height: 600 } })
 
-  test('the Inspector floats over the canvas, and the bar keeps its crumbs and lenses', async ({
+  test('the Inspector floats over the canvas, never over the selection it describes, and the bar keeps its lenses', async ({
     page,
   }) => {
     await openSchema(page)
@@ -81,15 +80,22 @@ test.describe('at 800 × 600', () => {
     await expect(panel).toHaveAttribute('data-docked', 'false')
     expect(await width(canvas)).toBe(open)
     await noSidewaysScroll(page)
+    await restsBesidePanel(page, sceneBox(page, 'class.Invoice'))
 
-    // every crumb and every lens is on screen, and a lens still switches: the lens in use by
-    // its name, the others by their glyph (their names stay their accessible names)
-    // home is its symbol; the folder and the Domain keep a few letters of their names
+    // a selection made while the panel floats is framed beside it
+    await indexRow(page, 'class.Team').click()
+    await expect(sceneBox(page, 'class.Team')).toHaveAttribute('data-selected', 'true')
+    await restsBesidePanel(page, sceneBox(page, 'class.Team'))
+
+    // and a panel widened over it moves the selection out from under it
+    await page.getByRole('separator', { name: 'Resize detail panel' }).focus()
+    await page.keyboard.press('End')
+    await restsBesidePanel(page, sceneBox(page, 'class.Team'))
+
+    // every lens is on screen, and a lens still switches: the lens in use by its name, the
+    // others by their glyph (their names stay their accessible names); home is its symbol. The
+    // folder and Domain crumbs keep their names in narrower bars still (`desktop-bar.spec.ts`).
     await readable(page, page.getByTestId('level-project'), GLYPH)
-    // the folder crumb waits for the repository read, a few git commands, slow under load
-    await expect(page.getByTestId('folder-crumb')).toBeVisible({ timeout: 30_000 })
-    await named(page, page.getByTestId('folder-crumb'))
-    await readable(page, page.getByTestId('level-domain'))
     await readable(page, lensButton(page, 'structure'))
     for (const lens of ['behavior', 'rules', 'views'] as const) {
       await readable(page, lensButton(page, lens), GLYPH)
@@ -148,24 +154,6 @@ test.describe('at 800 × 600', () => {
     await readable(page, dataTabButton(page, 'query'), GLYPH)
     await readable(page, page.getByTestId('level-domain'))
     await noSidewaysScroll(page)
-  })
-
-  test('the floating Inspector never lies over the selection it describes', async ({ page }) => {
-    await openSchema(page)
-    await sceneBox(page, 'class.Invoice').click()
-    const panel = page.getByTestId('detail-panel')
-    await expect(panel).toHaveAttribute('data-docked', 'false')
-    await restsBesidePanel(page, sceneBox(page, 'class.Invoice'))
-
-    // a selection made while the panel floats is framed beside it
-    await indexRow(page, 'class.Team').click()
-    await expect(sceneBox(page, 'class.Team')).toHaveAttribute('data-selected', 'true')
-    await restsBesidePanel(page, sceneBox(page, 'class.Team'))
-
-    // and a panel widened over it moves the selection out from under it
-    await page.getByRole('separator', { name: 'Resize detail panel' }).focus()
-    await page.keyboard.press('End')
-    await restsBesidePanel(page, sceneBox(page, 'class.Team'))
   })
 
   test('the Project level keeps its canvas toolbar clear of the panel opener', async ({ page }) => {

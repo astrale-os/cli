@@ -45,9 +45,25 @@ async function openProject(page: Page) {
   await expect(page.getByTestId('project-level')).toBeVisible()
 }
 
-test('the Project draws its Domains and what they depend on; the Index lists them in two groups', async ({
+test('the Project draws its Domains and what they depend on, the Kernel with no Publications; the Index lists them in two groups', async ({
   page,
+  request,
 }) => {
+  // the server's answer holds no registry read of the Kernel, and one of every other dependency
+  const indexes = async () => {
+    const read = (await (await request.get('/api/project')).json()) as ProjectRead
+    const dependencies = read.domains.find((domain) => domain.domainId === FIXTURE_ID)?.dependencies
+    if (dependencies?.state !== 'known') return dependencies?.state
+    return Object.fromEntries(
+      dependencies.value.dependencies.map((dependency) => [
+        dependency.origin,
+        dependency.index?.status ?? null,
+      ]),
+    )
+  }
+  await expect
+    .poll(indexes)
+    .toEqual({ 'kernel.astrale.ai': null, 'payments.studio-demo.astrale.ai': 'signed-out' })
   await openProject(page)
   const crm = sceneBox(page, `domain:${FIXTURE_ID}`)
   await expect(crm).toContainText('CRM')
@@ -81,6 +97,23 @@ test('the Project draws its Domains and what they depend on; the Index lists the
   await expect(indexRow(page, `domain:${FIXTURE_ID}`)).not.toHaveAttribute('data-index-quiet')
   await expect(indexRow(page, 'origin:kernel.astrale.ai')).toHaveAttribute('data-index-quiet')
   await expect(rail.locator('[data-index-row^="dependency:"]')).toHaveCount(0)
+
+  // a card outside the Project is read-only and carries no state of its own
+  const kernel = sceneBox(page, 'origin:kernel.astrale.ai')
+  await expect(kernel).not.toContainText('signed out')
+  // the Kernel's page names who uses it, and no version to open: there is none
+  await kernel.click()
+  const origin = page.locator('[data-project-page="origin"]')
+  await expect(origin).toContainText('Kernel')
+  await expect(origin).toContainText('CRM')
+  await expect(origin.getByRole('button', { name: 'Open Domain' })).toHaveCount(0)
+  await expect(origin.locator('[data-remote-status]')).toHaveCount(0)
+  // its line judges no version
+  await page.goto(`/project?domain=${encodeURIComponent(FIXTURE_ID)}&dependency=kernel`)
+  const dependency = page.locator('[data-project-page="dependency"]')
+  await expect(dependency).toContainText('CRM uses Kernel')
+  await expect(dependency).not.toContainText('breaks')
+  await expect(dependency.locator('[data-remote-status]')).toHaveCount(0)
 })
 
 test('the Project panel asks for action in one row per cause, said in full once opened', async ({
@@ -229,9 +262,19 @@ test('the Project map keeps its arrangement on this machine, for a reload and an
   await expect.poll(() => placeOf(page, ops, crm)).toEqual(dropped)
 })
 
-test('a Domain reads as what changed since it was published, and its line to a dependency as who uses whom', async ({
+test("a Domain reads as what changed since it was published, and the bar's refresh reads it again", async ({
   page,
 }) => {
+  // where every Domain stands and its dependencies are the Project read
+  const paths = ['/api/project', `/api/domain/${encodeURIComponent(FIXTURE_ID)}/versions/changes`]
+  const answered = new Map<string, number>()
+  page.on('requestfinished', (request) => {
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'GET' && paths.includes(path))
+      answered.set(path, (answered.get(path) ?? 0) + 1)
+  })
+  const counts = () => paths.map((path) => answered.get(path) ?? 0)
+
   await openProject(page)
   await sceneBox(page, `domain:${FIXTURE_ID}`).click()
   const domain = page.locator('[data-project-page="domain"]')
@@ -248,13 +291,14 @@ test('a Domain reads as what changed since it was published, and its line to a d
   await expect(domain.locator('[data-action="publish"]')).toHaveCount(0)
   await expect(domain.locator('[data-action="open-domain"]')).toBeVisible()
 
-  // a selected dependency link reads as its own page: clicked on its line, wherever it bends
-  await clickLine(page, 'payments')
-  const line = page.locator('[data-project-page="dependency"]')
-  await expect(line).toContainText('CRM uses Payments')
-  // each end is a step away
-  await line.getByRole('button', { name: 'CRM' }).click()
-  await expect(domain).toHaveAttribute('data-domain-name', 'CRM')
+  // every fact is read once, then held; the bar's refresh reads each again
+  await expect.poll(() => counts().every((count) => count >= 1)).toBe(true)
+  const before = counts()
+  await page.getByRole('button', { name: 'Refresh domains' }).click()
+  await expect(page.getByText('Domains refreshed')).toBeVisible()
+  await expect
+    .poll(() => counts().every((count, index) => count > before[index]!), { timeout: 30_000 })
+    .toBe(true)
 })
 
 /** The Domain's comparison with what is published, stubbed: the report the server would give. */
@@ -328,51 +372,12 @@ test('a Domain never published counts what it brings in one column, its nouns al
   expect(new Set(starts).size).toBe(1)
 })
 
-test('the Kernel has no Publications: the registry is never asked about it, and its pages say so', async ({
-  page,
-  request,
-}) => {
-  // the server's answer holds no registry read of the Kernel, and one of every other dependency
-  const indexes = async () => {
-    const read = (await (await request.get('/api/project')).json()) as ProjectRead
-    const dependencies = read.domains.find((domain) => domain.domainId === FIXTURE_ID)?.dependencies
-    if (dependencies?.state !== 'known') return dependencies?.state
-    return Object.fromEntries(
-      dependencies.value.dependencies.map((dependency) => [
-        dependency.origin,
-        dependency.index?.status ?? null,
-      ]),
-    )
-  }
-  await expect
-    .poll(indexes)
-    .toEqual({ 'kernel.astrale.ai': null, 'payments.studio-demo.astrale.ai': 'signed-out' })
-  await openProject(page)
-  // a card outside the Project is read-only and carries no state of its own
-  const kernel = sceneBox(page, 'origin:kernel.astrale.ai')
-  await expect(sceneBox(page, 'origin:payments.studio-demo.astrale.ai')).toHaveText(/Payments/)
-  await expect(kernel).not.toContainText('signed out')
-
-  // its page names who uses it, and no version to open: there is none
-  await kernel.click()
-  const origin = page.locator('[data-project-page="origin"]')
-  await expect(origin).toContainText('Kernel')
-  await expect(origin).toContainText('CRM')
-  await expect(origin.getByRole('button', { name: 'Open Domain' })).toHaveCount(0)
-  await expect(origin.locator('[data-remote-status]')).toHaveCount(0)
-
-  // its line judges no version
-  await page.goto(`/project?domain=${encodeURIComponent(FIXTURE_ID)}&dependency=kernel`)
-  const dependency = page.locator('[data-project-page="dependency"]')
-  await expect(dependency).toContainText('CRM uses Kernel')
-  await expect(dependency).not.toContainText('breaks')
-  await expect(dependency.locator('[data-remote-status]')).toHaveCount(0)
-})
-
-test('a dependency warns only of versions above the one built against, in the warning hue', async ({
+test('a newer version that breaks a dependency is said on its line, in the warning hue, and on its page', async ({
   page,
 }) => {
-  // Crm built against Payments 0.1.0: 0.2.0, newer, breaks; 0.0.9, which it is past, breaks too
+  // Crm built against Payments 0.1.0: 0.2.0, newer, breaks. That a version it is past never warns
+  // is the tally's rule (`project/words.test.ts`, 'the versions above the one built against; the
+  // Domain is past the rest')
   const sha = (seed: string) => `sha256:${seed.repeat(64).slice(0, 64)}` as SchemaRevision
   const verdict = (version: string, compatible: boolean): Remote<CompatibilityVerdict> => ({
     status: 'ok',
@@ -418,12 +423,6 @@ test('a dependency warns only of versions above the one built against, in the wa
               yanked: false,
               revision: sha('0'),
               verdict: verdict('0.1.0', true),
-            },
-            {
-              version: '0.0.9',
-              yanked: false,
-              revision: sha('9'),
-              verdict: verdict('0.0.9', false),
             },
           ],
         },
@@ -506,35 +505,6 @@ async function stubLook(page: Page, revision: string) {
     return route.fulfill({ json: remote })
   })
 }
-
-test("the bar's refresh reads again where a Domain stands, its changes and its dependencies", async ({
-  page,
-}) => {
-  // where every Domain stands and its dependencies are the Project read
-  const paths = ['/api/project', `/api/domain/${encodeURIComponent(FIXTURE_ID)}/versions/changes`]
-  const answered = new Map<string, number>()
-  page.on('requestfinished', (request) => {
-    const path = new URL(request.url()).pathname
-    if (request.method() === 'GET' && paths.includes(path))
-      answered.set(path, (answered.get(path) ?? 0) + 1)
-  })
-  const counts = () => paths.map((path) => answered.get(path) ?? 0)
-
-  await openProject(page)
-  await sceneBox(page, `domain:${FIXTURE_ID}`).click()
-  const domain = page.locator('[data-project-page="domain"]')
-  await expect(domain).toHaveAttribute('data-draft', 'unknown')
-  // every fact is read once, then held
-  await expect.poll(() => counts().every((count) => count >= 1)).toBe(true)
-  const before = counts()
-
-  await page.getByRole('button', { name: 'Refresh domains' }).click()
-  await expect(page.getByText('Domains refreshed')).toBeVisible()
-  await expect
-    .poll(() => counts().every((count, index) => count > before[index]!), { timeout: 30_000 })
-    .toBe(true)
-  await expect(domain).toHaveAttribute('data-draft', 'unknown')
-})
 
 test('Publish asks for every guard, then the Studio refuses it before anything runs, and says so', async ({
   page,

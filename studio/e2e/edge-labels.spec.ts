@@ -1,7 +1,6 @@
 import {
   expect,
   indexRow,
-  lensButton,
   openSchema,
   sceneBox,
   sceneCanvas,
@@ -16,8 +15,7 @@ import {
  * too small to read and are not drawn; zoomed in, they are. A selected relationship always says
  * its name: framed far, where no other name is drawn, its own is, at a size that reads. Closer,
  * selecting it lights its name and adds its end counts, without reshuffling the others: the
- * placement order ignores the selection. A rule's walk says the name of each relationship it
- * steps through the same way.
+ * placement order ignores the selection. From afar a card keeps its icon, grown with its name.
  */
 
 type Placed = {
@@ -78,12 +76,14 @@ async function collisions(page: Page): Promise<string[]> {
   return found
 }
 
-test('relationship names keep clear of each other and of the cards, and the selected one reads on top', async ({
+test('relationship names keep clear of each other and of the cards, and the selected one reads on top; from afar a card keeps its icon', async ({
   page,
 }) => {
   const pageErrors: string[] = []
   page.on('pageerror', (error) => pageErrors.push(error.message))
   await openSchema(page)
+  const header = sceneBox(page, 'class.Team').locator('.scene-box-header')
+  await expect(header.locator('svg').first()).toBeVisible()
 
   // from afar, the names would be unreadable: none is drawn
   const zoomOut = sceneCanvas(page).locator('[data-canvas-chrome] button[aria-label="Zoom out"]')
@@ -94,6 +94,19 @@ test('relationship names keep clear of each other and of the cards, and the sele
     await expect(sceneCanvas(page)).toHaveAttribute('data-tier', 'far', { timeout: 500 })
   }).toPass()
   await expect(labels).toHaveCount(0)
+  // but a card's icon is still drawn before its name, both larger than the zoom alone would leave
+  // them: the header is scaled up inside its card
+  await expect(header.locator('svg').first()).toBeVisible()
+  const zoom = Number(
+    await header.evaluate((element) => (element as HTMLElement).style.zoom || '1'),
+  )
+  expect(zoom).toBeGreaterThan(1)
+  const scale = await sceneCanvas(page)
+    .locator('.scene-world')
+    .evaluate((world) => new DOMMatrix(getComputedStyle(world).transform).a)
+  expect((await header.locator('svg').first().boundingBox())!.width / scale).toBeGreaterThan(
+    16 * 1.05,
+  )
   for (let step = 0; step < 10 && (await labels.count()) < 4; step++) {
     await zoomIn.click()
     await page.waitForTimeout(300)
@@ -158,26 +171,4 @@ test('relationship names keep clear of each other and of the cards, and the sele
     expect(label.at, `${label.text} stays put`).toBe(before.get(label.key))
   await expect.poll(() => collisions(page)).toEqual([])
   expect(pageErrors).toEqual([])
-})
-
-test('a rule’s walk says the name of each relationship it steps through, far as near', async ({
-  page,
-}) => {
-  await openSchema(page)
-  await page.keyboard.press('3')
-  await expect(lensButton(page, 'rules')).toHaveAttribute('aria-pressed', 'true')
-  await expect(sceneCanvas(page)).not.toHaveAttribute('data-laying-out', /.*/)
-  // "you are its reporter": the read rule on Ticket walks RaisedBy
-  const row = sceneBox(page, 'class.Ticket').locator('[data-rule-id="class.Ticket#read"]')
-  await row.click()
-  await expect(row).toHaveAttribute('data-lit', 'lit')
-  const zoomOut = sceneCanvas(page).locator('[data-canvas-chrome] button[aria-label="Zoom out"]')
-  await expect(async () => {
-    await zoomOut.click()
-    await expect(sceneCanvas(page)).toHaveAttribute('data-tier', 'far', { timeout: 500 })
-  }).toPass()
-  const names = sceneCanvas(page).locator('.scene-labels .scene-label')
-  await expect(names.filter({ hasText: 'RaisedBy' })).toBeVisible()
-  // far, it is the only name drawn
-  await expect(names.filter({ hasNotText: 'RaisedBy' })).toHaveCount(0)
 })

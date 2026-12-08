@@ -42,36 +42,20 @@ test('a hidden window says committed at once, and rendered only once it is shown
 
 /**
  * Each first screen names itself (`data-studio-screen`), so an app that reads the document tells a
- * usable one from the refusal, which is committed too: the Project's Studio, the Projects home
- * with no Project open, and the screen of a page the API refused.
+ * usable one from the refusal, which is committed too. A Project's Studio (`project`) and the
+ * refusal (`refused`) are `embedded.spec.ts`'s, on the page an app loads; here, the Projects home.
  */
-test('each first screen says which it is: a Project, the Projects home, or the refusal', async ({
+test('the Projects home, with no Project open, names itself as its first screen', async ({
   page,
 }) => {
-  const html = page.locator('html')
-  await page.goto('/')
-  await expect(page.getByTestId('schema-level')).toBeAttached({ timeout: 60_000 })
-  await expect(html).toHaveAttribute(STUDIO_SCREEN_ATTRIBUTE, 'project')
-
   // the launch as a Studio with no Project open answers it
   await page.route('**/api/launch', async (route) => {
     const launch = await (await route.fetch()).json()
     await route.fulfill({ json: { ...launch, project: null } })
   })
-  await page.reload()
+  await page.goto('/')
+  const html = page.locator('html')
   await expect(html).toHaveAttribute(STUDIO_SCREEN_ATTRIBUTE, 'home')
   await expect(html).toHaveAttribute('data-studio-committed', 'true')
   await expect(page.locator('[data-action="open-folder"]').first()).toBeVisible()
-
-  // the launch refused, as a page without this launch's session is
-  await page.unroute('**/api/launch')
-  await page.route('**/api/launch', (route) =>
-    route.fulfill({
-      status: 401,
-      json: { error: 'This Studio answers the app that started it.', session: true },
-    }),
-  )
-  await page.reload()
-  await expect(html).toHaveAttribute(STUDIO_SCREEN_ATTRIBUTE, 'refused')
-  await expect(html).toHaveAttribute('data-studio-committed', 'true')
 })

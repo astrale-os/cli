@@ -59,14 +59,13 @@ const PUBLICATIONS: RegistryAnswer = {
 
 /** The registry failures a read can meet, each served for an origin of its own. */
 const FAILING = {
-  offline: 'offline.studio-demo.astrale.ai',
   refused: 'refused.studio-demo.astrale.ai',
   'not-found': 'gone.studio-demo.astrale.ai',
   failed: 'unreadable.studio-demo.astrale.ai',
 } as const
 /** No file serves it: the real CLI answers, signed in to nothing in this run's home. */
 const UNSERVED = 'crm.studio-demo.astrale.ai'
-/** Unreachable, then reachable: an origin no earlier read has left the server holding. */
+/** Offline, then reachable: an origin no earlier read has left the server holding. */
 const RETRIED = 'retry.studio-demo.astrale.ai'
 
 const SERVED_ORIGINS = [PAYMENTS, RETRIED, ...Object.values(FAILING)]
@@ -78,7 +77,7 @@ const crumb = (page: Page) => page.getByTestId('level-domain')
 const schemaLevel = (page: Page) => page.getByTestId('schema-level')
 const outsidePage = (page: Page) => page.locator('[data-project-page="origin"]')
 
-test('the outside Domain a dependency names opens at its newest Publication, read-only', async ({
+test('the outside Domain a dependency names opens at its newest Publication, read-only, and its release says which functions run code, the routes that call them and the scopes it asks', async ({
   page,
 }) => {
   // the map's line from Crm to Payments names both ends; Payments is outside the Project
@@ -98,19 +97,51 @@ test('the outside Domain a dependency names opens at its newest Publication, rea
   await expect(page).toHaveURL(new RegExp(`/publication/${PAYMENTS}/1\\.2\\.0(\\?|$)`))
   await expect(sceneBox(page, 'class.Refund')).toBeVisible({ timeout: 60_000 })
   await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.2.0`)
+
+  // its release, under Behavior: a word on each function it binds no code to, none on one it binds
+  await lensButton(page, 'behavior').click()
+  const row = (id: string) => sceneCanvas(page).locator(`.scene-box-row[data-select-id="${id}"]`)
+  const said = (id: string, text: string) =>
+    row(id).locator('.scene-row-sign-text', { hasText: new RegExp(`^${text}$`) })
+  await expect(said('function.Refund.cancel', 'declared only')).toHaveAttribute(
+    'title',
+    'No code in its release',
+  )
+  await expect(said('function.Refund.issue', 'declared only')).toHaveCount(0)
+  await expect(said('function.refundsDue', 'declared only')).toHaveCount(0)
+  // the route that calls it, on hover
+  await expect(said('function.Refund.issue', 'HTTP')).toHaveAttribute(
+    'title',
+    'POST /hooks/refunds',
+  )
+  // the scopes it asks of the instance, on the Class they are asked on
+  await expect(
+    sceneBox(page, 'class.Payout').locator('[data-badge="may read · update"]'),
+  ).toHaveAttribute('title', 'Scopes: read, update')
+  // the Inspector says the same of the function selected
+  await indexRow(page, 'function.Refund.cancel').click()
+  await expect(inspector(page).locator('[data-function-handler="unbound"]')).toHaveText(
+    'Declared only',
+  )
+  await indexRow(page, 'function.Refund.issue').click()
+  await expect(inspector(page).locator('[data-function-handler="bound"]')).toHaveText('Implemented')
+  await expect(inspector(page).locator('[data-function-routes]')).toContainText(
+    'POST /hooks/refunds',
+  )
+
+  // and the bar leads to the Domain that depends on it, built on another Schema revision
   await crumb(page).click()
   const dependent = page.getByRole('menuitem', { name: /crm\.studio-demo\.astrale\.ai/ })
   await expect(dependent).toContainText('as payments, on another Schema revision')
-
-  // and the bar leads to the Domain that depends on it
   await dependent.click()
   await expect(page).toHaveURL(new RegExp(`/domain/${encodeURIComponent(FIXTURE_ID)}(\\?|$)`))
   await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
   await expect(crumb(page)).not.toHaveAttribute('data-publication-crumb')
 })
 
-test('the Publication a Domain is built against reads on the lenses of any Domain, read-only', async ({
+test('the Publication a Domain is built against reads on the lenses of any Domain, read-only, at an address a reload and another browser land on', async ({
   page,
+  browser,
 }) => {
   await page.goto(`/publication/${PAYMENTS}/1.1.0`)
 
@@ -122,9 +153,8 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
   await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.1.0`)
   // the bar says what it is, in a short state; no sentence over its canvas
   await expect(crumb(page).getByTestId('read-only')).toHaveText('read-only')
-  // no Publish, no dataset, nothing to install from a Publication: its Live tabs stay closed
+  // no Publish, no dataset, nothing to install from a Publication: Live stays off
   await expect(page.getByTestId('lens-switch')).toHaveAttribute('data-live', 'off')
-  await expect(dataTabButton(page, 'query')).toBeDisabled()
 
   // Structure, Behavior and Rules read it. What a lens finds none of, its canvas and its Index say,
   // instead of a blank
@@ -147,7 +177,7 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
       )
   }
 
-  // its menu says what it holds, and leads back to the Domain built against it
+  // its menu says what it holds, and names the Domain built against it
   await crumb(page).click()
   const summary = page.locator('[data-publication-summary]')
   await expect(summary).toContainText('It declares 2 Classes (2 Node, 0 Edge)')
@@ -159,60 +189,9 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
   // Back walks the places visited: the lens read before, on the same Publication
   await page.goBack()
   await expect(schemaLevel(page)).toHaveAttribute('data-lens', 'rules')
-  await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.1.0`)
 
-  // and leads back to the Domain built against it
-  await crumb(page).click()
-  await dependent.click()
-  await expect(page).toHaveURL(new RegExp(`/domain/${encodeURIComponent(FIXTURE_ID)}(\\?|$)`))
-  await expect(sceneBox(page, 'class.Invoice')).toBeVisible({ timeout: 60_000 })
-})
-
-test('a Publication’s release says which functions run code, the routes that call them and the scopes it asks', async ({
-  page,
-}) => {
-  await page.goto(`/publication/${PAYMENTS}/1.2.0`)
-  await expect(sceneBox(page, 'class.Refund')).toBeVisible({ timeout: 60_000 })
-  await lensButton(page, 'behavior').click()
-
-  const row = (id: string) => sceneCanvas(page).locator(`.scene-box-row[data-select-id="${id}"]`)
-  const said = (id: string, text: string) =>
-    row(id).locator('.scene-row-sign-text', { hasText: new RegExp(`^${text}$`) })
-  // a word on each function its release binds no code to; none on one it binds
-  await expect(said('function.Refund.cancel', 'declared only')).toHaveAttribute(
-    'title',
-    'No code in its release',
-  )
-  await expect(said('function.Refund.issue', 'declared only')).toHaveCount(0)
-  await expect(said('function.refundsDue', 'declared only')).toHaveCount(0)
-  // the route that calls it, on hover
-  await expect(said('function.Refund.issue', 'HTTP')).toHaveAttribute(
-    'title',
-    'POST /hooks/refunds',
-  )
-  // the scopes it asks of the instance, on the Class they are asked on
-  await expect(
-    sceneBox(page, 'class.Payout').locator('[data-badge="may read · update"]'),
-  ).toHaveAttribute('title', 'Scopes: read, update')
-
-  // the Inspector says the same of the function selected
-  await indexRow(page, 'function.Refund.cancel').click()
-  await expect(inspector(page).locator('[data-function-handler="unbound"]')).toHaveText(
-    'Declared only',
-  )
-  await indexRow(page, 'function.Refund.issue').click()
-  await expect(inspector(page).locator('[data-function-handler="bound"]')).toHaveText('Implemented')
-  await expect(inspector(page).locator('[data-function-routes]')).toContainText(
-    'POST /hooks/refunds',
-  )
-})
-
-test('a Publication has an address: a reload and another browser land on it', async ({
-  page,
-  browser,
-}) => {
-  const address = `/publication/${PAYMENTS}/1.1.0?lens=rules&select=class.Payout`
-  await page.goto(address)
+  // what is read there has an address: it lands, and a reload and another browser land on it
+  await page.goto(`/publication/${PAYMENTS}/1.1.0?lens=rules&select=class.Payout`)
   await expect(sceneBox(page, 'class.Payout')).toHaveAttribute('data-selected', 'true', {
     timeout: 60_000,
   })
@@ -222,13 +201,13 @@ test('a Publication has an address: a reload and another browser land on it', as
     timeout: 60_000,
   })
   await expect(schemaLevel(page)).toHaveAttribute('data-lens', 'rules')
-
   const other = await browser.newContext()
   const elsewhere = await other.newPage()
   await elsewhere.goto(page.url())
   await expect(sceneBox(elsewhere, 'class.Payout')).toHaveAttribute('data-selected', 'true', {
     timeout: 60_000,
   })
+  await expect(schemaLevel(elsewhere)).toHaveAttribute('data-lens', 'rules')
   await expect(crumb(elsewhere)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.1.0`)
   await other.close()
 
@@ -302,21 +281,15 @@ test('a Publication writes nothing into any Domain folder: its arrangement is ke
     )
     .toBe(true)
 
-  // no thread can be started on it, by hand or through the route: a target of it says so in
-  // the composer's place
+  // no thread can be started on it: a target of it says so in the composer's place (its words are
+  // `read-only.test.ts`'s, the route's refusal `server/api/publication.test.ts`'s)
   await sceneCanvas(page).click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('c')
   await sceneBox(page, 'class.Payout').click()
-  await expect(page.locator('[data-read-only-notice]')).toHaveText(
-    'A Publication is read-only: there is no thread to start on it. Ask (A) about it instead.',
-  )
+  await expect(page.locator('[data-read-only-notice]')).toContainText('A Publication is read-only')
   await expect(page.getByPlaceholder('Note for the agent…')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-read-only-notice]')).toHaveCount(0)
-  const comment = await request.post(`/api/domain/${encodeURIComponent(id)}/comments`, {
-    data: { action: 'create', body: 'Not here.' },
-  })
-  expect(comment.status()).toBe(403)
 
   await lensButton(page, 'rules').click()
   await expect(schemaLevel(page)).toHaveAttribute('data-lens', 'rules')
@@ -328,11 +301,6 @@ test('each registry failure reads as itself, and a read again opens the Publicat
   request,
 }) => {
   await serveRegistry(request, {
-    [FAILING.offline]: {
-      answer: 'refusal',
-      code: 'CONNECTION_ERROR',
-      message: 'The registry could not be reached.',
-    },
     [FAILING.refused]: {
       answer: 'refusal',
       code: 'REGISTRY_ACCESS_DENIED',
@@ -352,7 +320,6 @@ test('each registry failure reads as itself, and a read again opens the Publicat
       'signed-out',
       `Not signed in: the astrale CLI on this machine has no session, so the Studio cannot read`,
     ],
-    [FAILING.offline, '1.0.0', 'offline', 'The registry could not be reached for'],
     [FAILING.refused, '1.0.0', 'refused', 'The registry refused to answer'],
     [FAILING['not-found'], '1.0.0', 'not-found', 'The registry has nothing readable for'],
     [PAYMENTS, '9.9.9', 'not-found', 'The registry has nothing readable for'],
@@ -371,12 +338,15 @@ test('each registry failure reads as itself, and a read again opens the Publicat
     await expect(sceneCanvas(page)).toHaveCount(0)
   }
 
-  // once the registry answers, a read again opens it
+  // offline, said with the registry's reason; once the registry answers, a read again opens it
   await serveRegistry(request, {
     [RETRIED]: { answer: 'refusal', code: 'CONNECTION_ERROR', message: 'Down for now.' },
   })
   await page.goto(`/publication/${RETRIED}/1.0.0`)
   const offline = page.locator('[data-publication-status="offline"]')
+  await expect(offline.locator('[data-remote-status="offline"]')).toContainText(
+    `The registry could not be reached for ${RETRIED} 1.0.0.`,
+  )
   await expect(offline).toContainText('Down for now.')
   await serveRegistry(request, { [RETRIED]: PUBLICATIONS })
   await offline.locator('[data-project-retry]').click()

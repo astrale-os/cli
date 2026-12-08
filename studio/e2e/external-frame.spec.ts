@@ -1,19 +1,10 @@
-import {
-  expect,
-  FIXTURE_ID,
-  inspector,
-  openSchema,
-  sceneBox,
-  sceneCanvas,
-  test,
-  type Page,
-} from './test'
+import { expect, inspector, openSchema, sceneBox, sceneCanvas, test, type Page } from './test'
 
 /**
  * The area that holds another Domain's Classes, outside the open Domain's, is furniture you move:
  * grab it by its name and drag it, and its Classes travel with it, keeping their places inside
- * it. What it lands on makes room. Where it is dropped is where it stays, across a reload
- * included. Moving it selects nothing.
+ * it. What it lands on makes room. Moving it selects nothing. Where it is dropped is where it
+ * stays, across a reload: `multi-domain.spec.ts`'s, for an area drawn whole.
  */
 
 const FRAME = 'area.payments.studio-demo.astrale.ai'
@@ -29,9 +20,8 @@ const worldOf = (page: Page, id: string) =>
     return { x: Math.round(transform.m41), y: Math.round(transform.m42) }
   })
 
-test('the area of another Domain drags as one by its name, and stays where it is dropped', async ({
+test('the area of another Domain drags as one by its name, what it lands on makes room, and nothing is selected', async ({
   page,
-  request,
 }) => {
   await openSchema(page)
   const frame = sceneCanvas(page).locator(`.scene-area[data-area-id="${FRAME}"]`)
@@ -71,17 +61,4 @@ test('the area of another Domain drags as one by its name, and stays where it is
     )
     .toEqual([])
   await expect(inspector(page)).toHaveCount(0)
-
-  // the drop is written to the Domain, and a reload draws the frame where it was left
-  await expect
-    .poll(async () => {
-      const layout = (await (
-        await request.get(`/api/domain/${encodeURIComponent(FIXTURE_ID)}/layout`)
-      ).json()) as { lenses?: Record<string, Record<string, unknown>> }
-      return JSON.stringify(layout.lenses?.structure ?? {})
-    })
-    .toContain('PaymentProcessor')
-  await page.reload()
-  await expect(sceneBox(page, MEMBERS[0]!)).toBeVisible({ timeout: 60_000 })
-  await expect.poll(() => Promise.all(MEMBERS.map((id) => worldOf(page, id)))).toEqual(after)
 })

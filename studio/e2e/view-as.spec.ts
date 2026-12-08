@@ -1,8 +1,5 @@
 import type { LiveCall } from '@shared/contracts/live'
 
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-
 import { INSTANCE, liveOnFixture, released, type Seen, viewAs } from './live-fixture'
 import { dataTabButton, expect, openSchema, type Page, sceneBox, sceneCanvas, test } from './test'
 
@@ -10,24 +7,7 @@ import { dataTabButton, expect, openSchema, type Page, sceneBox, sceneCanvas, te
  * View as, against a fixture instance (`./live-fixture.ts`): once an identity is chosen, every Live
  * read is made as that identity, and the instance answers what it may see. How the server reads as
  * an identity is `server/instances/live.test.ts`'s.
- *
- * With `STUDIO_E2E_SHOTS` set to a folder, each state is saved there, in the light and the dark.
  */
-
-const SHOTS = process.env.STUDIO_E2E_SHOTS
-const THEMES = ['light', 'dark'] as const
-
-/** The Live bar and what lies under it, in the light and the dark. */
-async function shot(page: Page, name: string): Promise<void> {
-  if (!SHOTS) return
-  mkdirSync(SHOTS, { recursive: true })
-  for (const theme of THEMES) {
-    await page.emulateMedia({ colorScheme: theme })
-    await page.waitForTimeout(150)
-    await page.screenshot({ path: join(SHOTS, `${name}-${theme}.png`) })
-  }
-  await page.emulateMedia({ colorScheme: 'light' })
-}
 
 /** Zoom in until the cards draw their badges. */
 async function near(page: Page): Promise<void> {
@@ -42,7 +22,7 @@ async function near(page: Page): Promise<void> {
 const asOf = (seen: Seen, source: LiveCall['source']) =>
   seen.reads.filter((read) => read.call.source === source).map((read) => read.as ?? 'root')
 
-test('viewed as an identity, the graph is counted as it may read it, and × views it as root again', async ({
+test('viewed as an identity, the graph is counted as it may read it, says No access where it may read nothing, and is let go by × or by leaving', async ({
   page,
   request,
 }) => {
@@ -74,7 +54,6 @@ test('viewed as an identity, the graph is counted as it may read it, and × view
   expect(asOf(seen, 'graph')).toContain('ada')
   expect(seen.schemaReads).toContain('ada')
   expect(new Set(asOf(seen, 'identities'))).toEqual(new Set(['root']))
-  await shot(page, 'view-as-graph')
 
   // × views it as root again, and lets go of Ada's session: the server closes it
   const before = seen.reads.length
@@ -85,6 +64,26 @@ test('viewed as an identity, the graph is counted as it may read it, and × view
   expect(await released(page)).toEqual([{ instance: INSTANCE, as: 'ada', keepalive: true }])
   await expect(sceneBox(page, 'class.Invoice')).toContainText('2')
   expect(seen.reads.slice(before).every((read) => read.as === undefined)).toBe(true)
+
+  // an identity that may read nothing sees No access, never an empty instance
+  await viewAs(page, 'max', 'max')
+  await expect(graph).toHaveAttribute('data-state', 'denied')
+  await expect(graph.locator('[data-state-chip="No access"]')).toBeVisible()
+  expect(asOf(seen, 'graph')).toContain('max')
+
+  // leaving the page lets go of the identity's session, sent to outlive the page, and the page
+  // comes back as root: View as is not kept
+  await page.reload()
+  await expect
+    .poll(() => released(page))
+    .toEqual([
+      { instance: INSTANCE, as: 'ada', keepalive: true },
+      { instance: INSTANCE, as: 'max', keepalive: true },
+    ])
+  await expect(page.getByTestId('instance-selector')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('viewing-as')).toHaveCount(0)
+  await dataTabButton(page, 'query').click()
+  await expect(graph).toHaveAttribute('data-state', 'measured', { timeout: 60_000 })
 })
 
 test('viewed as an identity, the Finder lists what it may read, and says No access for the rest', async ({
@@ -113,41 +112,9 @@ test('viewed as an identity, the Finder lists what it may read, and says No acce
   await expect(rows.locator('[data-state-chip="No access"]')).toBeVisible()
   await expect(rows).not.toContainText('INV-')
   expect(asOf(seen, 'finder')).toContain('ada')
-  await shot(page, 'view-as-finder')
 
   // as root again, the Invoices are there
   await page.getByTestId('viewing-as-clear').click()
   await classes.getByText('Invoice', { exact: true }).click()
   await expect(rows).toContainText('INV-002')
-  await expect
-    .poll(() => released(page))
-    .toEqual([{ instance: INSTANCE, as: 'ada', keepalive: true }])
-})
-
-test('an identity that may read nothing sees No access, not an empty instance; View as is not kept', async ({
-  page,
-  request,
-}) => {
-  const seen = await liveOnFixture(page, request, 'graph')
-  await openSchema(page)
-  await dataTabButton(page, 'query').click()
-  const graph = page.getByTestId('live-graph')
-  await expect(graph).toHaveAttribute('data-state', 'measured', { timeout: 60_000 })
-
-  await viewAs(page, 'max', 'max')
-  await expect(graph).toHaveAttribute('data-state', 'denied')
-  await expect(graph.locator('[data-state-chip="No access"]')).toBeVisible()
-  expect(asOf(seen, 'graph')).toContain('max')
-  await shot(page, 'view-as-denied')
-
-  // leaving the page lets go of the identity's session, sent to outlive the page, and the page
-  // comes back as root
-  await page.reload()
-  await expect
-    .poll(() => released(page))
-    .toEqual([{ instance: INSTANCE, as: 'max', keepalive: true }])
-  await expect(page.getByTestId('instance-selector')).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByTestId('viewing-as')).toHaveCount(0)
-  await dataTabButton(page, 'query').click()
-  await expect(graph).toHaveAttribute('data-state', 'measured', { timeout: 60_000 })
 })

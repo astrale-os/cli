@@ -13,7 +13,9 @@ import {
 
 /**
  * Searching for a RELATIONSHIP and getting an answer on the canvas: a relationship parked
- * off-screen, found by name in the palette, brought into view, and read in the Inspector.
+ * off-screen, found by name in the palette, brought into view, and read in the Inspector. A
+ * relationship is its two ends: framed at the legible zoom when they fit at it, else at the zoom
+ * they fit, both whole inside the canvas, the Inspector open beside it.
  */
 
 const RELATIONSHIP = 'SubscribedTo'
@@ -42,8 +44,11 @@ const lineMiddle = (page: Page) =>
       return { x: at.x * m.a + at.y * m.c + m.e, y: at.x * m.b + at.y * m.d + m.f }
     })
 
-/** Park the relationship off-screen, then find it through ⌘K. */
-async function searchParked(page: Page): Promise<void> {
+test('⌘K finds a relationship parked off-screen, lights its two ends and brings both into view whole', async ({
+  page,
+}) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
   await openSchema(page)
   await expect(sceneLink(page, `class.${RELATIONSHIP}`)).toHaveCount(1)
   // Zoom hard into a Class at the other end of the Schema until an end has left the canvas.
@@ -68,14 +73,6 @@ async function searchParked(page: Page): Promise<void> {
   ).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page.getByPlaceholder('Search the schema…')).toHaveCount(0)
-}
-
-test('⌘K finds a relationship, brings its line into view and lights its two ends', async ({
-  page,
-}) => {
-  const pageErrors: string[] = []
-  page.on('pageerror', (error) => pageErrors.push(error.message))
-  await searchParked(page)
 
   // the line reads as picked, its ends lit, the Inspector on the relationship, not an end
   await expect(sceneLink(page, `class.${RELATIONSHIP}`)).toHaveAttribute('data-selected', 'true')
@@ -86,18 +83,9 @@ test('⌘K finds a relationship, brings its line into view and lights its two en
   ).toBeVisible()
   // and the canvas went to it: once the camera rests, the middle of the line stands inside it
   await restsInCanvas(page, async () => ({ ...(await lineMiddle(page)), width: 0, height: 0 }))
-
-  expect(pageErrors).toEqual([])
-})
-
-/*
- * A relationship is its two ends: framed at the legible zoom when they fit at it, else at the
- * zoom they fit, both whole inside the canvas — the Inspector open beside it or not.
- */
-test('⌘K brings a relationship into view whole: both its ends inside the canvas', async ({
-  page,
-}) => {
-  await searchParked(page)
+  // and both its ends whole
   await restsInCanvas(page, sceneBox(page, 'class.Company'))
   await restsInCanvas(page, sceneBox(page, 'class.Subscription'))
+
+  expect(pageErrors).toEqual([])
 })

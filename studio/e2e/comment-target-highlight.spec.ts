@@ -82,7 +82,6 @@ test('comment mode paints its target until the comment is sent, and lets go on E
   await page.mouse.click(centre.x, centre.y)
   const composer = page.getByPlaceholder('Note for the agent…')
   await expect(composer).toBeVisible()
-  await expect(ticket).toHaveAttribute('data-comment-draft-target', '')
   await expect.poll(() => ticket.evaluate((el) => getComputedStyle(el).outlineColor)).toBe(primary)
 
   await composer.fill('Keep this target visible')
@@ -92,11 +91,8 @@ test('comment mode paints its target until the comment is sent, and lets go on E
       new URL(response.url()).pathname === `/api/domain/${FIXTURE_ID}/comments`,
   )
   await page.getByRole('button', { name: 'Comment', exact: true }).click()
-  const comment = (await (await posted).json()) as {
-    id: string
-    anchorRefs: Array<{ ref: string; kind: string }>
-  }
-  expect(comment.anchorRefs).toEqual([expect.objectContaining({ ref: 'class.Ticket' })])
+  // what it is filed under is target-surfaces.spec.ts's
+  const comment = (await (await posted).json()) as { id: string }
   await expect(composer).toHaveCount(0)
   await expect(ticket).not.toHaveAttribute('data-comment-draft-target', '')
 

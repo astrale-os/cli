@@ -49,7 +49,7 @@ async function bundleAs(page: Page, change: (bundle: Record<string, any>) => Rec
   })
 }
 
-test('the Rules Index lists the Roles the Domain binds and the scopes it asks', async ({
+test('the Rules Index lists the Roles the Domain binds and the scopes it asks, and the Roles button draws them as a graph', async ({
   page,
 }) => {
   await openRules(page)
@@ -72,11 +72,11 @@ test('the Rules Index lists the Roles the Domain binds and the scopes it asks', 
 
   // a Role opens its panel while the canvas keeps the rules
   await indexRow(page, 'role.agent').click()
-  const panel = page.locator('[data-role-page="role.agent"]')
-  await expect(panel).toBeVisible()
-  await expect(panel).toContainText('Held by')
-  await expect(panel).toContainText('manager')
-  await expect(panel.locator('[data-role-sites]')).toContainText('Ticket (update)')
+  const agent = page.locator('[data-role-page="role.agent"]')
+  await expect(agent).toBeVisible()
+  await expect(agent).toContainText('Held by')
+  await expect(agent).toContainText('manager')
+  await expect(agent.locator('[data-role-sites]')).toContainText('Ticket (update)')
   await expect(sceneBox(page, 'class.Ticket')).toBeVisible()
 
   // a scope on a Class the Schema imports opens that Class
@@ -88,17 +88,12 @@ test('the Rules Index lists the Roles the Domain binds and the scopes it asks', 
   await query.click()
   const scope = page.locator(`[data-scope-page="scope.function.${KERNEL}:function.query"]`)
   await expect(scope).toContainText('Studio reads only the name of Kernel’s function.')
-})
 
-test('the Roles button draws the Roles as a graph, and a Role reads who holds and grants it', async ({
-  page,
-}) => {
-  await openRules(page)
-  await page.getByTestId('roles-control').click()
-  await expect(page.getByTestId('roles-control')).toHaveAttribute('aria-pressed', 'true')
+  // the Roles button turns the canvas to the Roles graph
+  await roles.click()
+  await expect(roles).toHaveAttribute('aria-pressed', 'true')
   for (const id of ['roles.domain', ...ROLE_IDS]) await expect(sceneBox(page, id)).toBeVisible()
   await expect(sceneBox(page, 'class.Ticket')).toHaveCount(0)
-
   // own Roles and another Domain's read apart; the installed Domain holds the Kernel's
   await expect(sceneBox(page, READER)).toContainText('Kernel')
   await expect(sceneBox(page, 'roles.domain')).toContainText('this Domain, installed')
@@ -107,10 +102,10 @@ test('the Roles button draws the Roles as a graph, and a Role reads who holds an
   await expect(sceneLink(page, 'role.agent')).toHaveCount(1)
   await expect(sceneLink(page, READER)).toHaveCount(1)
   await expect(sceneBox(page, 'role.agent')).toContainText('manager')
-
   // the Index lists the same, and stays
   await expect(indexRow(page, 'role.manager')).toBeVisible()
 
+  // a Role reads who holds and grants it
   await sceneBox(page, 'role.manager').click()
   const panel = page.locator('[data-role-page="role.manager"]')
   await expect(panel).toBeVisible()
@@ -124,7 +119,7 @@ test('the Roles button draws the Roles as a graph, and a Role reads who holds an
 
   // a link to a rule leaves the Roles graph for the rules
   await panel.locator('[data-role-sites]').getByRole('button', { name: 'Ticket' }).click()
-  await expect(page.getByTestId('roles-control')).toHaveAttribute('aria-pressed', 'false')
+  await expect(roles).toHaveAttribute('aria-pressed', 'false')
   await expect(sceneBox(page, 'class.Ticket')).toBeVisible()
 })
 
@@ -154,16 +149,14 @@ test('in Live, the Roles are what the installed release binds', async ({ page })
   await expect(holder).toContainText('manager')
 })
 
-test('where the requirements cannot be read, the Rules say so, never an empty graph', async ({
+test('where the requirements cannot be read, the Rules say so, never an empty graph; where there are none, no Roles button', async ({
   page,
 }) => {
-  await bundleAs(page, (bundle) => ({
-    ...bundle,
-    overlay: {
-      ...bundle.overlay,
-      requirements: { status: 'unknown', reason: 'Its Roles are not a list Studio reads.' },
-    },
-  }))
+  let requirements: Record<string, unknown> = {
+    status: 'unknown',
+    reason: 'Its Roles are not a list Studio reads.',
+  }
+  await bundleAs(page, (bundle) => ({ ...bundle, overlay: { ...bundle.overlay, requirements } }))
   await openRules(page)
   const roles = page.getByTestId('roles-control')
   await expect(roles).toHaveText(/Roles\s*\?/)
@@ -174,15 +167,10 @@ test('where the requirements cannot be read, the Rules say so, never an empty gr
   await expect(sceneCanvas(page).getByTestId('scene-empty')).toContainText(
     'Studio can’t tell which Roles CRM binds. Its Roles are not a list Studio reads.',
   )
-})
 
-test('a Domain that requires nothing shows no Roles button', async ({ page }) => {
-  await bundleAs(page, (bundle) => ({
-    ...bundle,
-    overlay: { ...bundle.overlay, requirements: { status: 'declared', roles: [], scopes: [] } },
-  }))
-  await openRules(page)
-  await expect(sceneBox(page, 'class.Ticket')).toBeVisible()
-  await expect(page.getByTestId('roles-control')).toHaveCount(0)
+  requirements = { status: 'declared', roles: [], scopes: [] }
+  await page.reload()
+  await expect(sceneBox(page, 'class.Ticket')).toBeVisible({ timeout: 60_000 })
+  await expect(roles).toHaveCount(0)
   await expect(indexRow(page, 'role.agent')).toHaveCount(0)
 })
