@@ -639,6 +639,8 @@ export interface SceneGroup {
   members?: 'boxes' | 'rows'
   /** Read after the label, quieter, e.g. `12 functions`. */
   caption?: string
+  /** Its Index header counts nothing: it lists a word, not things (requirements Studio can't read). */
+  uncounted?: true
   /** Read on its box's header at every zoom, in place of what it holds counted. */
   counts?: SceneCount[]
   /**

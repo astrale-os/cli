@@ -189,12 +189,13 @@ export function requirementsIndex(bundle: StudioSchemaBundle): {
   ]
   if (requirements.status === 'unknown')
     return {
-      groups,
+      groups: [{ id: ROLES_GROUP, label: 'Roles', uncounted: true }],
       entries: [
         {
           id: REQUIREMENTS_UNKNOWN,
           label: 'Unknown',
           title: requirements.reason,
+          icon: {},
           group: ROLES_GROUP,
           quiet: true,
         },
@@ -215,7 +216,8 @@ export function requirementsIndex(bundle: StudioSchemaBundle): {
     id: scope.id,
     label: scope.label,
     ...(scope.origin ? { sublabel: domainName(scope.origin) } : {}),
-    ...(scope.kind === 'class' ? { icon: { glyph: 'class' as const } } : {}),
+    // a function, whose kind the requirements don't tell, wears none: its call mark says it
+    icon: scope.kind === 'class' ? { glyph: 'class' as const } : {},
     ops: scope.operations,
     opsHeld: true as const,
     title: `${domainName(home)} holds ${scope.operations.join(', ')} on ${scope.label}.`,

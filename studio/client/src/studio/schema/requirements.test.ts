@@ -199,8 +199,12 @@ describe('the Roles mode and the Index', () => {
     const scene = projectRoles(desk({ status: 'unknown', reason: 'Not a list.' }))
     expect(scene.nodes).toEqual([])
     expect(scene.empty).toContain('Not a list.')
-    expect(scene.index?.entries.map((entry) => [entry.id, entry.label])).toEqual([
-      [REQUIREMENTS_UNKNOWN, 'Unknown'],
+    expect(scene.index?.entries.map((entry) => [entry.id, entry.label, entry.icon])).toEqual([
+      [REQUIREMENTS_UNKNOWN, 'Unknown', {}],
+    ])
+    // one word, not one Role: the heading counts nothing
+    expect(scene.index?.groups).toEqual([
+      { id: 'requirements.roles', label: 'Roles', uncounted: true },
     ])
   })
 
@@ -209,6 +213,7 @@ describe('the Roles mode and the Index', () => {
       desk(
         declared(ROLES, [
           { kind: 'class', class: { origin: HOME, name: 'Ticket' }, operations: ['read'] },
+          { kind: 'call', callable: `${KERNEL}:function.query` },
         ]),
       ),
     )
@@ -220,7 +225,10 @@ describe('the Roles mode and the Index', () => {
       ['requirements.roles', 'role.viewer', undefined, undefined],
       ['requirements.roles', `role.${KERNEL}:core.graph.reader`, undefined, undefined],
       ['requirements.scopes', 'class.Ticket', ['read'], true],
+      ['requirements.scopes', `scope.function.${KERNEL}:function.query`, ['call'], true],
     ])
+    // a Class wears its glyph; a function, whose kind nothing tells, none
+    expect(listed.entries.slice(-2).map((entry) => entry.icon)).toEqual([{ glyph: 'class' }, {}])
   })
 
   test('adds them after the rules in the Rules Index, and nothing for a Domain that requires nothing', () => {

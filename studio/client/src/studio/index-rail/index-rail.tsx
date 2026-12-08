@@ -288,7 +288,7 @@ export function IndexRail({
                   joining={groupOf.get(row.id)?.joining}
                   phrase={phrases}
                   swatch={swatches}
-                  count={row.count}
+                  count={groupOf.get(row.id)?.uncounted ? undefined : row.count}
                   collapsed={row.collapsed}
                   selected={selected === row.id}
                   hovered={hovered === row.id}
@@ -444,7 +444,8 @@ function GroupRowView({
   /** its hue before its name */
   swatch: boolean
   hue?: number
-  count: number
+  /** none where the group counts nothing (`SceneGroup.uncounted`) */
+  count: number | undefined
   collapsed: boolean
   selected: boolean
   hovered: boolean
@@ -520,7 +521,9 @@ function GroupRowView({
         {label}
         {joining && <span className="font-normal text-muted-foreground"> {joining}</span>}
       </span>
-      <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{count}</span>
+      {count !== undefined && (
+        <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{count}</span>
+      )}
     </div>
   )
 }

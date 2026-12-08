@@ -168,6 +168,8 @@ test('where the requirements cannot be read, the Rules say so, never an empty gr
   const roles = page.getByTestId('roles-control')
   await expect(roles).toHaveText(/Roles\s*\?/)
   await expect(indexRow(page, 'roles.unknown')).toContainText('Unknown')
+  // one word, not one Role: the heading counts nothing
+  await expect(indexRow(page, 'requirements.roles')).toHaveText('Roles')
   await roles.click()
   await expect(sceneCanvas(page).getByTestId('scene-empty')).toContainText(
     'Studio can’t tell which Roles CRM binds. Its Roles are not a list Studio reads.',
