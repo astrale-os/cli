@@ -1,6 +1,7 @@
 import type { ChildProcess, StdioOptions } from 'node:child_process'
 
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 import type { CommandDefinition } from '../program/index'
@@ -147,7 +148,7 @@ async function ensureBun(): Promise<void> {
 }
 
 /**
- * Poll a URL until it answers successfully, the deadline passes, or `abort`
+ * Poll a URL until it answers successfully (as `accept` asks), the deadline passes, or `abort`
  * fires. Aborting must also clear the pending retry timer: a live timer keeps
  * the event loop — and therefore the whole CLI — alive long after we stopped
  * caring about the answer.
@@ -157,12 +158,13 @@ export async function waitForHttp(
   timeoutMs = 20_000,
   abort?: AbortSignal,
   headers: Record<string, string> = {},
+  accept: (response: Response) => boolean | Promise<boolean> = (response) => response.ok,
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline && abort?.aborted !== true) {
     try {
       const response = await fetch(url, { headers, signal: AbortSignal.timeout(1000) })
-      if (response.ok) return true
+      if (await accept(response)) return true
     } catch {
       // Connection failures are retried on the same cadence as non-ready HTTP
       // responses below.
@@ -184,6 +186,63 @@ function delay(ms: number, abort?: AbortSignal): Promise<void> {
     const timer = setTimeout(done, ms)
     abort?.addEventListener('abort', done, { once: true })
   })
+}
+
+/**
+ * How a dev Vite proves it is the one this launch started (`studio/vite.config.ts`): it answers
+ * `VITE_LAUNCH_PATH` with the value it was handed in `VITE_LAUNCH_ENV`. Another Studio's Vite may
+ * hold the port this launch picked, and it answers too.
+ */
+export const VITE_LAUNCH_ENV = 'STUDIO_VITE_LAUNCH'
+export const VITE_LAUNCH_PATH = '/__studio-launch'
+/** How many ports a dev launch tries for its Vite before it gives up. */
+const VITE_ATTEMPTS = 3
+
+/**
+ * Start this launch's Vite and wait until it answers as itself, however long it takes while it
+ * runs: a slow start under load is not a failure. A Vite that exits first (the port it was handed
+ * taken meanwhile, `--strictPort`) is put down and started again on the next free port, up to
+ * `VITE_ATTEMPTS`. Stopped while it starts, the Vite is put down. The Vite returned is running
+ * and has answered; nothing watches it yet.
+ *
+ * `proves: false` is a Studio checkout (`ASTRALE_STUDIO_DIR`) whose Vite config predates the
+ * proof: any answer on its port is taken for it, as before.
+ */
+export async function startOwnVite(options: {
+  pickPort: () => Promise<number>
+  start: (port: number, launch: string) => ChildProcess
+  stop: AbortSignal
+  attempts?: number
+  proves?: boolean
+}): Promise<{ child: ChildProcess; port: number } | 'stopped' | 'failed'> {
+  const proves = options.proves ?? true
+  for (let attempt = 0; attempt < (options.attempts ?? VITE_ATTEMPTS); attempt++) {
+    if (options.stop.aborted) return 'stopped'
+    const port = await options.pickPort()
+    const launch = randomUUID()
+    const child = options.start(port, launch)
+    const exited = new Promise<'exited'>((resolve) => {
+      child.once('exit', () => resolve('exited'))
+      child.once('error', () => resolve('exited'))
+    })
+    const done = new AbortController()
+    const outcome = await Promise.race([
+      waitForHttp(
+        `http://127.0.0.1:${port}${proves ? VITE_LAUNCH_PATH : '/'}`,
+        Number.POSITIVE_INFINITY,
+        AbortSignal.any([options.stop, done.signal]),
+        {},
+        async (response) => response.ok && (!proves || (await response.text()) === launch),
+      ).then((answered) => (answered ? ('answered' as const) : ('stopped' as const))),
+      exited,
+    ])
+    done.abort()
+    if (outcome === 'answered' && child.exitCode === null && child.signalCode === null)
+      return { child, port }
+    if (child.pid !== undefined) await putDownGroups([child.pid], STUDIO_STOP_MS.childGraceMs)
+    if (outcome === 'stopped' || options.stop.aborted) return 'stopped'
+  }
+  return 'failed'
 }
 
 type StudioReadiness = 'ready' | 'exited' | 'timeout'
@@ -475,32 +534,40 @@ async function launchStudio(
 
   let serverChild: ChildProcess
   if (dev && viteBin) {
-    const vitePort = await pickPort(undefined, VITE_PORT_BASE, 'vite')
-    if (stoppedBeforeStart()) return
-    // Bind Vite to IPv4 loopback explicitly — its default `localhost` binds
-    // ONLY ::1 here, which the 127.0.0.1 server-side proxy and our probe
-    // can't reach. --strictPort: the server must know Vite's exact port.
-    supervise(
-      spawnHandle(viteBin, ['--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], {
-        cwd: studioDir,
-        detached: true,
-        // STUDIO_VITE_PORT → vite.config points the HMR WebSocket at Vite
-        // directly (the page is served via the studio proxy on another port).
-        env: { ...process.env, STUDIO_VITE_PORT: String(vitePort) },
-        stdio: ['ignore', machine ? 2 : 'inherit', 'inherit'],
-      }),
-      'vite',
+    const bin = viteBin
+    const started = Date.now()
+    const slow = setInterval(
+      () => note(`  Vite is still starting (${Math.round((Date.now() - started) / 1000)}s)…`),
+      20_000,
     )
-    const viteUp = await waitForHttp(`http://127.0.0.1:${vitePort}/`, 20_000, stop.signal)
-    if (stoppedBeforeStart()) return
-    if (!viteUp) {
-      killAll()
-      await new Promise((r) => setTimeout(r, 500)) // let SIGTERM land before we exit
+    const vite = await startOwnVite({
+      pickPort: () => pickPort(undefined, VITE_PORT_BASE, 'vite'),
+      // Bind Vite to IPv4 loopback explicitly — its default `localhost` binds
+      // ONLY ::1 here, which the 127.0.0.1 server-side proxy and our probe
+      // can't reach. --strictPort: the server must know Vite's exact port.
+      start: (port, launch) =>
+        spawnHandle(bin, ['--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+          cwd: studioDir,
+          detached: true,
+          // STUDIO_VITE_PORT → vite.config points the HMR WebSocket at Vite
+          // directly (the page is served via the studio proxy on another port).
+          env: { ...process.env, STUDIO_VITE_PORT: String(port), [VITE_LAUNCH_ENV]: launch },
+          stdio: ['ignore', machine ? 2 : 'inherit', 'inherit'],
+        }),
+      stop: stop.signal,
+      proves: readFileSync(join(studioDir, 'vite.config.ts'), 'utf8').includes(VITE_LAUNCH_ENV),
+    }).finally(() => clearInterval(slow))
+    // a stop asked as it answered: it is put down here, since nothing supervises it yet
+    if (stop.signal.aborted && typeof vite === 'object' && vite.child.pid !== undefined)
+      await putDownGroups([vite.child.pid], STUDIO_STOP_MS.childGraceMs)
+    if (stoppedBeforeStart() || vite === 'stopped') return
+    if (vite === 'failed')
       throw new AstraleError(
         'STUDIO_START_FAILED',
         'Vite dev server did not start — run `pnpm install` at the workspace root, or use --prod.',
       )
-    }
+    supervise(vite.child, 'vite')
+    const vitePort = vite.port
     serverChild = supervise(
       spawnHandle('bun', ['--watch', 'server/index.ts', ...serverArgs(plan, askedPort)], {
         cwd: studioDir,
