@@ -6,6 +6,20 @@
  * on `committed`, and ends the Studio by closing the pipe it holds on stdin, or by dying. However
  * it ends, and whatever dies first, nothing it started is left behind.
  */
+import {
+  SESSION_ROUTES,
+  STUDIO_BOOTSTRAP_HEADER,
+  STUDIO_CONTRACT,
+  STUDIO_EVENT_MAX_BYTES,
+  STUDIO_EXIT,
+  STUDIO_LAUNCH_BUDGET,
+  STUDIO_LAUNCH_ENV,
+  STUDIO_SESSION_HEADER,
+  STUDIO_SESSION_META,
+  type StudioLaunchEvent,
+  type StudioReady,
+  type StudioWorkspace,
+} from '@astrale-os/studio/launch'
 import { afterEach, expect, test } from 'bun:test'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -23,21 +37,6 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-
-import {
-  SESSION_ROUTES,
-  STUDIO_BOOTSTRAP_HEADER,
-  STUDIO_CONTRACT,
-  STUDIO_EVENT_MAX_BYTES,
-  STUDIO_EXIT,
-  STUDIO_LAUNCH_BUDGET,
-  STUDIO_LAUNCH_ENV,
-  STUDIO_SESSION_HEADER,
-  STUDIO_SESSION_META,
-  type StudioLaunchEvent,
-  type StudioReady,
-  type StudioWorkspace,
-} from '../../../studio/shared/contracts/launch'
 
 const studioModule = fileURLToPath(new URL('../studio.ts', import.meta.url))
 const assetsModule = fileURLToPath(new URL('../../lib/embedded-assets.ts', import.meta.url))

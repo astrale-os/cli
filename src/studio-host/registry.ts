@@ -4,7 +4,8 @@
  * `__domain-registry bundle` do. Studio holds no key or token, and decodes the documents it is
  * handed itself; only Admin's Domain Nodes are decoded here, by Admin's contract.
  */
-import type { HostAdminSession, HostDomain, HostRegistry } from '../../studio/host'
+import type { HostAdminSession, HostDomain, HostRegistry } from '@astrale-os/studio/host'
+
 import type { ConnectionTarget } from '../connection/target'
 
 import { AdminContract } from '../admin/contract'

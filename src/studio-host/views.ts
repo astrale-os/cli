@@ -4,7 +4,8 @@
  * calling them directly keeps the CLI's resolution, credentials and session semantics, without
  * paying for another executable's start on every request.
  */
-import type { HostViews } from '../../studio/host'
+import type { HostViews } from '@astrale-os/studio/host'
+
 import type { ViewOpts } from '../commands/view'
 
 import { InternalError } from '../errors'

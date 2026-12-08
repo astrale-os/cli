@@ -5,16 +5,16 @@
  * on exit. A supervisor killed outright leaves its record behind: the next read drops it, once
  * its pid is gone or names a process started after the record was written.
  */
-import { spawnSync } from 'node:child_process'
-import { readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
-
 import {
   studioShownOf,
   type LaunchState,
   type ServerReport,
   type StudioShown,
-} from '../../studio/shared/contracts/launch'
+} from '@astrale-os/studio/launch'
+import { spawnSync } from 'node:child_process'
+import { readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+
 import { atomicWriteSync } from '../state/files'
 import { paths } from '../state/paths'
 

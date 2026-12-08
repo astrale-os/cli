@@ -1,7 +1,7 @@
+import { extractionDigest } from '@astrale-os/studio/extraction'
 import { expect, test } from 'bun:test'
 import { realpathSync } from 'node:fs'
 
-import { extractionDigest } from '../../../studio/server/introspect/extraction-digest'
 import { encodeStudioCliDescriptor } from '../studio'
 
 test('Studio descriptor preserves the exact runtime and script entrypoint', () => {

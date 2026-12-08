@@ -1,3 +1,5 @@
+import { extractionDigest } from '@astrale-os/studio/extraction'
+import { STUDIO_CONTRACT } from '@astrale-os/studio/launch'
 import { describe, expect, test } from 'bun:test'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { realpathSync } from 'node:fs'
@@ -5,9 +7,6 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-
-import { extractionDigest } from '../../../studio/server/introspect/extraction-digest'
-import { STUDIO_CONTRACT } from '../../../studio/shared/contracts/launch'
 
 const cliRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const studioModule = fileURLToPath(new URL('../studio.ts', import.meta.url))

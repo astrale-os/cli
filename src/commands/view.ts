@@ -1,5 +1,6 @@
 import type { ResolvedView } from '@astrale-os/shell'
 
+import { STUDIO_VIEW_PORTS } from '@astrale-os/studio/launch'
 import chalk from 'chalk'
 import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, statSync } from 'node:fs'
@@ -11,7 +12,6 @@ import type { ConnectionTarget } from '../connection/target'
 import type { ViewOwnerConfig, ViewServeConfig, ViewSessionRecord } from '../lib/view/session'
 import type { CommandDefinition } from '../program/index'
 
-import { STUDIO_VIEW_PORTS } from '../../studio/shared/contracts/launch'
 import { withClientSession } from '../connection'
 import { AgentBrowserMissingError, AstraleError, InternalError } from '../errors'
 import { notOwnerError } from '../lib/admin/ownership'

@@ -1,22 +1,22 @@
 import type { ChildProcess, StdioOptions } from 'node:child_process'
 
-import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-
-import type { CommandDefinition } from '../program/index'
-
-import { STUDIO_CLI_DESCRIPTOR_ENV } from '../../studio/server/cli'
-import { putDownGroups } from '../../studio/server/groups'
-import { extractionDigest } from '../../studio/server/introspect/extraction-digest'
+import { extractionDigest } from '@astrale-os/studio/extraction'
 import {
+  putDownGroups,
+  STUDIO_CLI_DESCRIPTOR_ENV,
   STUDIO_CONTRACT,
   STUDIO_EXIT,
   STUDIO_LAUNCH_BUDGET,
   STUDIO_LAUNCH_ENV,
   STUDIO_STOP_MS,
   type ServerReport,
-} from '../../studio/shared/contracts/launch'
+} from '@astrale-os/studio/launch'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+
+import type { CommandDefinition } from '../program/index'
+
 import { AstraleError } from '../errors'
 import { materializeEmbeddedAssets } from '../lib/embedded-assets'
 import { findFreePort, portFree } from '../lib/port'

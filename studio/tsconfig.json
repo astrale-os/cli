@@ -20,6 +20,7 @@
     }
   },
   "include": [
+    "entries",
     "host",
     "server",
     "shared",

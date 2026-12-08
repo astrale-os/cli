@@ -14,7 +14,7 @@ if (typeof __ASTRALE_BUNDLED__ === 'undefined') {
 } else {
   // A build has no Studio sources on disk: it reads the ones it carries into its extraction digest.
   const [{ carryExtractionSources }, { EXTRACTION_SOURCE_TEXTS }] = await Promise.all([
-    import('../studio/server/introspect/extraction-digest'),
+    import('@astrale-os/studio/extraction'),
     import('../src/generated/extraction-sources'),
   ])
   carryExtractionSources(EXTRACTION_SOURCE_TEXTS)

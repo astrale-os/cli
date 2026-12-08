@@ -170,6 +170,36 @@ describe('CLI public dependency qualification', () => {
     })
   })
 
+  it('admits a workspace package only where it is named, as workspace:*', () => {
+    withFixture((directory) => {
+      changeManifest(directory, 'package.json', (manifest) => {
+        manifest.dependencies['@astrale-os/studio'] = 'workspace:^'
+      })
+      refusal(
+        directory,
+        /package\.json dependencies\.@astrale-os\/studio must resolve through a registry package version/u,
+      )
+    })
+    withFixture((directory) => {
+      changeManifest(directory, 'package.json', (manifest) => {
+        manifest.devDependencies['@astrale-os/sdk'] = 'workspace:*'
+      })
+      refusal(
+        directory,
+        /package\.json devDependencies\.@astrale-os\/sdk must resolve through a registry package version/u,
+      )
+    })
+    withFixture((directory) => {
+      changePeer(directory, (manifest) => {
+        manifest.dependencies['@astrale-os/studio'] = 'workspace:*'
+      })
+      refusal(
+        directory,
+        /peer\/package\.json dependencies\.@astrale-os\/studio must resolve through a registry package version/u,
+      )
+    })
+  })
+
   it('refuses a package vendored without being named as one', () => {
     withFixture((directory) => {
       changeManifest(directory, studioPath, (manifest) => {

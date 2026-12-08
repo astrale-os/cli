@@ -3,11 +3,11 @@
  * records say (studio-running.ts), and the end of those a terminal or `--background` started. The
  * desktop app's Studio is listed, never stopped: it ends with the app.
  */
+import { STUDIO_EXIT, STUDIO_STOP_MS, type StudioWork } from '@astrale-os/studio/launch'
 import { basename } from 'node:path'
 
 import type { CommandDefinition } from '../program/index'
 
-import { STUDIO_EXIT, STUDIO_STOP_MS, type StudioWork } from '../../studio/shared/contracts/launch'
 import { AstraleError } from '../errors'
 import { fatal } from '../lib/terminal/log'
 import { output, RAW_OUTPUT_OPTIONS, type RawOutputOpts } from '../lib/terminal/output'

@@ -6,6 +6,7 @@
  * started it, and starts no second one. Launches are taken one at a time, so two never race to
  * start a Studio for the same Project.
  */
+import { STUDIO_LAUNCH_ENV, STUDIO_STOP_MS } from '@astrale-os/studio/launch'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync } from 'node:fs'
@@ -13,7 +14,6 @@ import { join, resolve } from 'node:path'
 
 import type { StudioOpts } from './studio'
 
-import { STUDIO_LAUNCH_ENV, STUDIO_STOP_MS } from '../../studio/shared/contracts/launch'
 import { AstraleError } from '../errors'
 import { openUrl } from '../lib/proc'
 import { selfInvocation } from '../lib/self-invocation'
