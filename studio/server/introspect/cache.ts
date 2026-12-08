@@ -56,6 +56,21 @@ import { decodeSchemaIR } from './schema-ir-json'
 import { IntrospectionTimer, introspectionTimings, recordIntrospectionPhase } from './timing'
 
 const bundles = new Map<string, StudioSchemaBundle>()
+
+/**
+ * The keys a Domain's inputs read as for every bundle and Datasets answer since the watcher last
+ * announced a change (`invalidateIfMoved`): held or handed out, finished or still being read. A
+ * read that straddles a change leaves the key from before it and the key from after. The set starts
+ * from the key the inputs read as when that announcement went out, since every client then reads
+ * again.
+ */
+const answeredKeys = new Map<string, Set<string>>()
+
+function answered(id: string, ...keys: string[]): void {
+  let held = answeredKeys.get(id)
+  if (!held) answeredKeys.set(id, (held = new Set()))
+  for (const key of keys) held.add(key)
+}
 /**
  * The build a caller can JOIN instead of starting a second one.
  *
@@ -489,6 +504,7 @@ export async function getBundle(
         // an invalidation before this point is in what the inputs read now
         const startedIn = generationOf(id)
         const before = timing.measureSync('cache-key', () => inputsOf(h))
+        answered(id, before.key)
         noteLinkedRoots(id, before.linkedRoots)
         if (!rebuild) {
           const entry = timing.measureSync('cache-read', () => readCachedEntry(h.root))
@@ -507,6 +523,7 @@ export async function getBundle(
         const bundle = await buildBundle(h, timing)
         const after = timing.measureSync('cache-key', () => inputsOf(h))
         noteLinkedRoots(id, after.linkedRoots)
+        answered(id, before.key, after.key)
         // read from files that changed under it, it is answered once and kept nowhere
         const settled = after.key === before.key
         if (settled && generationOf(id) === startedIn) bundles.set(id, bundle)
@@ -607,15 +624,41 @@ export async function getDatasets(id: string): Promise<StudioDatasets | null> {
   if (!h) return null
   const held = datasets.get(id)
   if (held) return held
-  const run = getBundle(id).then((bundle) =>
-    buildDatasets(h, bundle, studioSettings().introspectTimeoutMs),
-  )
+  const run = getBundle(id).then(async (bundle) => {
+    // Datasets evaluate the Domain's files again: keyed before and after, like its bundle
+    const before = inputsOf(h).key
+    answered(id, before)
+    const read = await buildDatasets(h, bundle, studioSettings().introspectTimeoutMs)
+    const after = inputsOf(h).key
+    answered(id, before, after)
+    // read from files that changed under them, they are answered once and kept nowhere
+    if (after !== before && datasets.get(id) === run) datasets.delete(id)
+    return read
+  })
   datasets.set(id, run)
   return run
 }
 
 export function invalidateDatasets(id: string): void {
   datasets.delete(id)
+}
+
+/**
+ * Something changed where a Domain is read from. If its inputs still read as the one key that every
+ * answer since the last announcement was read with, nothing any answer was read from changed (a
+ * file written and renamed away again, or rewritten as it was), and every answer stands. Otherwise
+ * its bundle, anatomy and Datasets are dropped, and the caller announces it. Returns whether they
+ * were dropped.
+ */
+export function invalidateIfMoved(id: string): boolean {
+  const h = getDomain(id)
+  const key = h ? inputsOf(h).key : undefined
+  const keys = answeredKeys.get(id)
+  if (key !== undefined && keys?.size === 1 && keys.has(key)) return false
+  invalidate(id, 'all')
+  if (key === undefined) answeredKeys.delete(id)
+  else answeredKeys.set(id, new Set([key]))
+  return true
 }
 
 export function invalidate(id: string, what: 'schema' | 'anatomy' | 'all'): void {
