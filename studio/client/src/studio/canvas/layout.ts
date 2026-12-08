@@ -116,7 +116,8 @@ const REGION_OPTIONS: Record<string, string> = {
 /**
  * Every box's model at one detail. The cards of one column read as a list: they take the
  * widest one's width, so their edges and counts line up down the column, and what wraps in
- * a card wraps to that width. A pill keeps its own.
+ * a card wraps to that width. A pill keeps its own. The decks of one frame (groups of data)
+ * take the widest one's folded width: they read as one row, and opening one moves no other.
  */
 export function boxModels(
   arrangement: Arrangement,
@@ -135,6 +136,22 @@ export function boxModels(
     const column = columnOf(box)
     if (column === undefined || pill(box)) continue
     models.set(box.id, boxModel(box, detail, measure, widest.get(column)!))
+  }
+  const decks = arrangement.boxes.filter(
+    (box): box is Extract<Box, { kind: 'group' }> =>
+      box.kind === 'group' && box.group.datum === true,
+  )
+  const deckWidths = new Map<string | undefined, number>()
+  for (const deck of decks) {
+    const folded = deck.open
+      ? boxModel({ ...deck, open: false }, detail, measure)
+      : models.get(deck.id)!
+    const frame = deck.group.within
+    deckWidths.set(frame, Math.max(deckWidths.get(frame) ?? 0, folded.width))
+  }
+  for (const deck of decks) {
+    const width = Math.max(deckWidths.get(deck.group.within)!, models.get(deck.id)!.width)
+    models.set(deck.id, boxModel(deck, detail, measure, width))
   }
   return models
 }

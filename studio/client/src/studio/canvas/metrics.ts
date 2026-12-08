@@ -676,6 +676,10 @@ export function boxModel(box: Box, detail: Detail, measure: TextMeasure, width?:
   const measured = pager ? members : rows
   const rowGutter = measured.some((row) => row.icon?.glyph !== undefined)
   for (const row of measured) natural = Math.max(natural, rowWidth(row, rowGutter, measure))
+  // A deck (a group of data) reads its name at the map's reading scale, never fit to its own
+  // room: it is as wide as holds its header at the largest (`FAR_ZOOM`).
+  if (box.kind === 'group' && box.group.datum)
+    natural = Math.max(natural, headerWidth(title, sublabel, counts, measure) * FAR_ZOOM)
   const rules = node?.rules ?? []
   if (rules.length > 0) natural = Math.max(natural, RULE.width)
   if (node?.note) natural = Math.max(natural, NOTE.width)

@@ -170,6 +170,7 @@ export const BoxView = memo(function BoxView({
     signed ? 1 : reading,
     pill ? PILL.height : model.headerH,
     emblem !== undefined,
+    datum,
   )
   // the line under the name reads from the middle zoom on; from afar, the name alone
   const subtitle = far ? undefined : model.subtitle
@@ -258,7 +259,10 @@ export const BoxView = memo(function BoxView({
           </span>
         ) : (
           <>
-            <span className="scene-box-title">{model.title}</span>
+            {/* a deck's name, cut short where its room runs out, is said whole on hover */}
+            <span className="scene-box-title" title={datum ? model.title : undefined}>
+              {model.title}
+            </span>
             {(far ? model.frame : model.sublabel) && (
               <span className="scene-box-sublabel">{far ? model.frame : model.sublabel}</span>
             )}
@@ -750,7 +754,9 @@ const countWidth = (count: BoxModel['counts'][number]) =>
  * instead of — and its first count, and its emblem, which says what the card is, as large as the
  * card holds them, up to the scale; then as many other counts as fit at that size. The icon grows
  * with the name: it is what tells a card from the others before its name is read. The header
- * keeps its height: the card is the size the layout gave it.
+ * keeps its height: the card is the size the layout gave it. A deck (`uniform`) reads at the
+ * scale itself, as every deck beside it: never fit to its own room, its name is cut short where
+ * that runs out, and its count kept.
  */
 function headerOf(
   model: BoxModel,
@@ -758,6 +764,7 @@ function headerOf(
   reading: number,
   height: number,
   emblem: boolean,
+  uniform: boolean,
 ): { style: CSSProperties; counts: number; emblem: boolean } {
   const whole = { style: { height }, counts: model.counts.length, emblem }
   // tallies beside the name stand where the layout measured it: a name grown would run under them
@@ -785,7 +792,7 @@ function headerOf(
   const zoom = Math.min(
     reading,
     subtitle ? height / CARD.subtitleLines : reading,
-    Math.max(1, room / (used + worn + kept)),
+    uniform ? reading : Math.max(1, room / (used + worn + kept)),
   )
   // A card the layout measured whole reads whole where it has no room to grow.
   if (zoom === 1 && !far) return whole
@@ -795,7 +802,7 @@ function headerOf(
   for (const count of model.counts) {
     used += countWidth(count)
     // what the zoom was set to hold, held to the pixel
-    if (used * zoom > room + 0.5) break
+    if (!uniform && used * zoom > room + 0.5) break
     counts += 1
   }
   return { style: { height: height / zoom, zoom }, counts, emblem: shown }
