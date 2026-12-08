@@ -558,7 +558,8 @@ export function createChat(
 /**
  * Fork `source` onto another harness: a new tab carrying the summary, the source
  * left exactly as it was. The caller supplies the summary because building it
- * means reading the transcript, which this module does not own.
+ * means reading the transcript, which this module does not own. A chat where
+ * nothing was said yet has an empty summary, and its fork carries no briefing.
  */
 export function forkChat(
   root: string,
@@ -581,12 +582,16 @@ export function forkChat(
       ...(source.fastMode === undefined ? {} : { fastMode: source.fastMode }),
       ...(source.workspace ? { workspace: source.workspace } : {}),
       ...(source.origins ? { origins: source.origins } : {}),
-      handoff: {
-        fromChatId: source.id,
-        fromHarness: source.harness,
-        createdAt: new Date().toISOString(),
-        summary,
-      },
+      ...(summary
+        ? {
+            handoff: {
+              fromChatId: source.id,
+              fromHarness: source.harness,
+              createdAt: new Date().toISOString(),
+              summary,
+            },
+          }
+        : {}),
     },
     activeRoot,
   )
