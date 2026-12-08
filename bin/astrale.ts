@@ -4,13 +4,19 @@ declare const __ASTRALE_BUNDLED__: true | undefined
 
 export {}
 
+// The CLI's own child processes (`internal-modes.ts`) skip the asset check and the command program.
+const { internalMode } = await import('./internal-modes')
+const internal = internalMode()
+
 // Source checkouts do not version the generated archive. Ensure it exists before
 // loading any CLI module that imports embedded Skills, Studio, or Viewer assets.
 // Bundled development artifacts and standalone releases define this constant
 // after generating the archive during their build, so they skip this source-only path.
 if (typeof __ASTRALE_BUNDLED__ === 'undefined') {
-  const { buildEmbeddedAssets } = await import('../scripts/build-embedded-assets')
-  await buildEmbeddedAssets({ quiet: true })
+  if (!internal) {
+    const { buildEmbeddedAssets } = await import('../scripts/build-embedded-assets')
+    await buildEmbeddedAssets({ quiet: true })
+  }
 } else {
   // A build has no Studio sources on disk: it reads the ones it carries into its extraction digest.
   const [{ carryExtractionSources }, { EXTRACTION_SOURCE_TEXTS }] = await Promise.all([
@@ -20,4 +26,5 @@ if (typeof __ASTRALE_BUNDLED__ === 'undefined') {
   carryExtractionSources(EXTRACTION_SOURCE_TEXTS)
 }
 
-await import('./run')
+if (internal) await internal()
+else await import('./run')
