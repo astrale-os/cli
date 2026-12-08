@@ -27,11 +27,7 @@ import type { IrClassKey, IrClassRef, IrSchemaRef } from '../../shared/schema/id
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
 import { asJsonRecord, type JsonRecord } from '../../shared/json'
-import {
-  dependencyFootprints,
-  type DependencyFootprintSchema,
-  type FootprintDomain,
-} from './dependency-footprint'
+import { dependencyFootprints, type FootprintDomain } from './dependency-footprint'
 
 /** The portable V1 value transported across the extractor process boundary. */
 export interface CanonicalDomainSchemaV1 {
@@ -63,7 +59,7 @@ export interface SchemaSdk {
       readonly closure: readonly CanonicalDomainSchemaV1[]
     }
   }
-  readonly schema: DependencyFootprintSchema & {
+  readonly schema: {
     resolve(input: any): ResolvedSchemaDomain
   }
   readonly ClassKey: {
@@ -223,7 +219,7 @@ function projectImports(
 
   // What the Domain reaches of each dependency, inherited members included: only those Classes
   // are imported.
-  const footprints = dependencyFootprints(sdk.schema, domain, closure)
+  const footprints = dependencyFootprints(domain, closure)
   for (const dependency of closure) {
     for (const candidate of footprints.get(dependency.origin) ?? []) {
       if (!sdk.ClassKey.is(candidate)) continue
