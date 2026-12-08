@@ -8,31 +8,45 @@ import { fileURLToPath } from 'node:url'
 import { ts } from 'ts-morph'
 
 /**
- * Studio is leaving this repository. Its server reaches the CLI only through the host the CLI hands
- * it (`studio/host`) and the CLI's public commands, never through the CLI's modules: a Studio
- * source imports nothing outside `studio/`.
+ * Studio is leaving this repository, and each side reaches the other only through what it
+ * publishes. Studio's server reaches the CLI through the host the CLI hands it (`studio/host`) and
+ * the CLI's public commands: a Studio source imports nothing outside `studio/`. The CLI reaches
+ * Studio through its package entries (`@astrale-os/studio/<entry>`): a source outside `studio/`
+ * imports no path inside it.
  */
 const repository = fileURLToPath(new URL('..', import.meta.url))
 
-/** Each module a Studio source under `root` imports from outside `studio/`, sorted. */
-function studioEdges(root) {
-  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '--', 'studio'], {
+const inStudio = (path) => path.startsWith('studio/')
+
+/** Each `file -> module` a source under `root` imports by a relative path, sorted. */
+function relativeImports(root) {
+  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], {
     cwd: root,
     encoding: 'utf8',
   })
     .split('\n')
     .filter((path) => /\.(?:[cm]?[jt]sx?)$/u.test(path) && !path.startsWith('studio/client/dist/'))
     .filter((path) => existsSync(resolve(root, path)))
-  const edges = new Set()
+  const edges = []
   for (const file of files) {
     for (const specifier of importsOf(readFileSync(resolve(root, file), 'utf8'))) {
       if (!specifier.startsWith('.')) continue
-      const target = posix.normalize(posix.join(posix.dirname(file), specifier))
-      if (!target.startsWith('studio/')) edges.add(`${file} -> ${target}`)
+      edges.push([file, posix.normalize(posix.join(posix.dirname(file), specifier))])
     }
   }
-  return [...edges].sort()
+  return edges
 }
+
+/** Each module a Studio source under `root` imports from outside `studio/`. */
+const studioEdges = (root) =>
+  crossings(relativeImports(root).filter(([file, target]) => inStudio(file) && !inStudio(target)))
+
+/** Each Studio path a source outside `studio/` under `root` imports. */
+const cliEdges = (root) =>
+  crossings(relativeImports(root).filter(([file, target]) => !inStudio(file) && inStudio(target)))
+
+const crossings = (edges) =>
+  [...new Set(edges.map(([file, target]) => `${file} -> ${target}`))].sort()
 
 /** Static and dynamic imports, re-exports, `require` and Bun's `mock.module` of one source. */
 function importsOf(text) {
@@ -40,6 +54,22 @@ function importsOf(text) {
   for (const match of text.matchAll(/\bmock\.module\s*\(\s*(['"`])([^'"`\n]+)\1/gu))
     specifiers.push(match[2])
   return specifiers
+}
+
+/** A throwaway repository holding `files`, by path. */
+function withRepository(files, check) {
+  const root = mkdtempSync(resolve(tmpdir(), 'cli-studio-boundary-'))
+  try {
+    for (const [path, lines] of Object.entries(files)) {
+      const file = resolve(root, path)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, lines.join('\n'))
+    }
+    execFileSync('git', ['init', '--quiet', root])
+    check(root)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 }
 
 describe('Studio boundary', () => {
@@ -51,14 +81,18 @@ describe('Studio boundary', () => {
     )
   })
 
+  it('is imported from outside studio/ only through its package entries', () => {
+    assert.deepEqual(
+      cliEdges(repository),
+      [],
+      'The CLI must not import a Studio path: import @astrale-os/studio/<entry>',
+    )
+  })
+
   it('finds every kind of import that leaves studio/', () => {
-    const root = mkdtempSync(resolve(tmpdir(), 'cli-studio-boundary-'))
-    try {
-      const file = resolve(root, 'studio/server/module.test.ts')
-      mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(
-        file,
-        [
+    withRepository(
+      {
+        'studio/server/module.test.ts': [
           "import type { A } from '../../src/a'",
           "export { b } from '../../src/b'",
           "import '../../src/c'",
@@ -70,15 +104,41 @@ describe('Studio boundary', () => {
           "import { sdk } from '@astrale-os/sdk'",
           "const generated = `import { g } from '../../src/g'`",
           "// import { h } from '../../src/h'",
-        ].join('\n'),
-      )
-      execFileSync('git', ['init', '--quiet', root])
-      assert.deepEqual(
-        studioEdges(root).map((edge) => edge.split(' -> ')[1]),
-        ['package.json', 'src/a', 'src/b', 'src/c', 'src/d', 'src/e', 'src/f'],
-      )
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
+        ],
+      },
+      (root) =>
+        assert.deepEqual(
+          studioEdges(root).map((edge) => edge.split(' -> ')[1]),
+          ['package.json', 'src/a', 'src/b', 'src/c', 'src/d', 'src/e', 'src/f'],
+        ),
+    )
+  })
+
+  it('finds every kind of import that enters studio/ from outside it', () => {
+    withRepository(
+      {
+        'src/commands/module.test.ts': [
+          "import type { A } from '../../studio/host'",
+          "export { b } from '../../studio/server/b'",
+          "const c = await import('../../studio/shared/c')",
+          "mock.module('../../studio/server/d', () => ({}))",
+          "import { e } from '@astrale-os/studio/launch'",
+          "import { f } from '../lib/f'",
+        ],
+        'bin/run.ts': ["import pkg from '../studio/package.json'"],
+        'studio/server/inside.ts': ["import { g } from '../shared/g'"],
+      },
+      (root) =>
+        assert.deepEqual(
+          cliEdges(root).map((edge) => edge.split(' -> ')[1]),
+          [
+            'studio/package.json',
+            'studio/host',
+            'studio/server/b',
+            'studio/server/d',
+            'studio/shared/c',
+          ],
+        ),
+    )
   })
 })

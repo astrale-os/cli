@@ -3,6 +3,7 @@
  * source, each command a process of its own, under a CLI home of the test's. The Studio it starts
  * outlives the command that started it, is reused rather than started twice, and ends with `stop`.
  */
+import { STUDIO_EXIT, STUDIO_LAUNCH_ENV } from '@astrale-os/studio/launch'
 import { afterEach, expect, test } from 'bun:test'
 import { spawn } from 'node:child_process'
 import {
@@ -20,8 +21,6 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-
-import { STUDIO_EXIT, STUDIO_LAUNCH_ENV } from '../../../studio/shared/contracts/launch'
 
 const astraleEntry = fileURLToPath(new URL('../../../bin/astrale.ts', import.meta.url))
 const sdk = fileURLToPath(new URL('../../../node_modules/@astrale-os/sdk', import.meta.url))

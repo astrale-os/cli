@@ -4,12 +4,21 @@
   "private": true,
   "description": "Astrale Domain Studio — local GUI for authoring/inspecting a domain (launched by `astrale studio`)",
   "files": [
+    "entries",
     "host",
     "server",
     "shared",
     "client/dist"
   ],
   "type": "module",
+  "exports": {
+    "./host": "./host/index.ts",
+    "./launch": "./entries/launch.ts",
+    "./dependencies": "./entries/dependencies.ts",
+    "./project": "./entries/project.ts",
+    "./extraction": "./entries/extraction.ts",
+    "./modes": "./entries/modes.ts"
+  },
   "scripts": {
     "build": "vite build",
     "dev:client": "vite",

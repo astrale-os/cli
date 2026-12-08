@@ -1,3 +1,4 @@
+import { STUDIO_MODES } from '@astrale-os/studio/modes'
 import { type Command, CommanderError } from 'commander'
 
 import { renderCommanderError } from '../src/lib/command-dx'
@@ -19,26 +20,15 @@ function overrideExits(command: Command): void {
   for (const child of command.commands) overrideExits(child)
 }
 
-/** The CLI's own child processes, which run outside the command program and its failure report. */
-const INTERNAL_MODES = new Map<string, () => Promise<unknown>>([
-  ['__studio-server', () => import('../src/studio-host/server')],
-  ['__studio-extractor', () => import('../studio/server/introspect/extractor')],
-  ['__studio-datasets', () => import('../studio/server/introspect/dataset-extractor')],
-  ['__studio-bridge', () => import('../studio/server/agent/bridge/stdio')],
-  ['__studio-acp-codex', () => import('@agentclientprotocol/codex-acp')],
-  ['__studio-acp-claude', () => import('@agentclientprotocol/claude-agent-acp/dist/index.js')],
-  [
-    '__studio-agents-prefetch',
-    async () =>
-      (await import('../studio/server/agent/harness/acp/prefetch')).prefetchAgentBinaries(),
-  ],
-])
+/** Studio's host: this CLI, loaded only by the mode that asks for it. */
+const studioHost = async () => (await import('../src/studio-host')).cliStudioHost
 
+/** Studio's processes, which run outside the command program and its failure report. */
 async function runInternalMode(): Promise<boolean> {
-  const run = INTERNAL_MODES.get(process.argv[2] ?? '')
+  const run = STUDIO_MODES.get(process.argv[2] ?? '')
   if (run === undefined) return false
   process.argv.splice(2, 1)
-  await run()
+  await run(studioHost)
   return true
 }
 

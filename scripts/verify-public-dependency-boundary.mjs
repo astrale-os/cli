@@ -34,6 +34,11 @@ const vendoredPackages = [
 ]
 /** package name → its archive, from the repository root */
 const vendoredArchives = new Map()
+/**
+ * The other exception: a package this repository owns, which the CLI imports through its package
+ * entries as `workspace:*`. Studio is one until it is published from a repository of its own.
+ */
+const workspacePackages = [{ manifest: 'package.json', name: '@astrale-os/studio' }]
 const checkedFiles = [
   'package.json',
   'studio/package.json',
@@ -80,6 +85,11 @@ for (const path of [
         vendoredArchives.set(name, archive)
         continue
       }
+      if (
+        specifier === 'workspace:*' &&
+        workspacePackages.some((entry) => entry.manifest === path && entry.name === name)
+      )
+        continue
       assert.doesNotMatch(
         specifier,
         /^(?:file|link|workspace):/,

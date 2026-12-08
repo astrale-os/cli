@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 
+import { extractionSourcesModule } from '@astrale-os/studio/extraction'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { extractionSourcesModule } from '../studio/server/introspect/extraction-digest'
 import { buildViewer } from './build-viewer'
 import {
   embeddedAssetCacheIsCurrent,

@@ -3,10 +3,6 @@
  * generation, the events it writes, and readiness as the server's channel reports it. The whole
  * launch, real processes and all, is covered by studio-embedding.test.ts.
  */
-import { expect, test } from 'bun:test'
-import { createHmac } from 'node:crypto'
-import { PassThrough } from 'node:stream'
-
 import {
   launchProofText,
   SESSION_ROUTES,
@@ -20,7 +16,11 @@ import {
   serverReportOf,
   type LaunchProof,
   type ServerReport,
-} from '../../../studio/shared/contracts/launch'
+} from '@astrale-os/studio/launch'
+import { expect, test } from 'bun:test'
+import { createHmac } from 'node:crypto'
+import { PassThrough } from 'node:stream'
+
 import { AstraleError } from '../../errors'
 import { channelReadiness } from '../studio'
 import {

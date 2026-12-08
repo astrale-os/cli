@@ -6,21 +6,11 @@
  *
  * `--embedded` is read here once, into a plan; the command does what the plan says.
  */
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { fstatSync, writeSync } from 'node:fs'
-import { resolve } from 'node:path'
-
-import pkg from '../../package.json' with { type: 'json' }
 import {
   eitherLink,
+  launchProofText,
   noParent,
   parentPidLink,
-  stdinLink,
-  type ParentLink,
-} from '../../studio/server/launch/parent'
-import { studioLinkPath } from '../../studio/shared/contracts/address'
-import {
-  launchProofText,
   SESSION_ROUTES,
   STUDIO_CHALLENGE_HEADER,
   STUDIO_CONTRACT,
@@ -34,12 +24,20 @@ import {
   STUDIO_TOKEN_PATTERN,
   STUDIO_TOKEN_WAIT_MS,
   serverReportOf,
+  stdinLink,
+  studioLinkPath,
   type LaunchProof,
   type LaunchState,
+  type ParentLink,
   type ServerGrant,
   type ServerReport,
   type StudioLaunchEvent,
-} from '../../studio/shared/contracts/launch'
+} from '@astrale-os/studio/launch'
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { fstatSync, writeSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+import pkg from '../../package.json' with { type: 'json' }
 import { AstraleError } from '../errors'
 import { isMachine, type RawOutputOpts } from '../lib/terminal/output'
 
@@ -239,7 +237,7 @@ export async function planStudioLaunch(
 
 /** Whether `folder` holds a Project: a Domain the Studio would open. */
 export async function holdsProject(folder: string): Promise<boolean> {
-  const { resolveTarget } = await import('../../studio/server/workspace/scan')
+  const { resolveTarget } = await import('@astrale-os/studio/project')
   return resolveTarget(folder).length > 0
 }
 

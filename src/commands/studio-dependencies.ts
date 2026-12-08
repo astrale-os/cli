@@ -7,16 +7,12 @@
  * The states and the install are the Studio's own (`dependencyState`, `runInstall`), so the
  * terminal and the Studio say the same thing about the same Domain.
  */
+import type { DependencyState, InstallCommand } from '@astrale-os/studio/dependencies'
+
+import { commandLine, needsInstall, NEEDS_INSTALL_WORDS } from '@astrale-os/studio/dependencies'
 import chalk from 'chalk'
 import { basename, relative } from 'node:path'
 
-import type { DependencyState, InstallCommand } from '../../studio/shared/contracts/dependencies'
-
-import {
-  commandLine,
-  needsInstall,
-  NEEDS_INSTALL_WORDS,
-} from '../../studio/shared/contracts/dependencies'
 import { log, spinner } from '../lib/terminal/log'
 import { promptYesNo } from '../lib/terminal/prompt'
 
@@ -29,14 +25,7 @@ export interface DomainDependencies {
 }
 
 /** The Studio's own reader and installer, loaded only when a Project is opened. */
-async function studioModules() {
-  const [scan, dependencies, install] = await Promise.all([
-    import('../../studio/server/workspace/scan'),
-    import('../../studio/server/domain/dependencies'),
-    import('../../studio/server/domain/install'),
-  ])
-  return { ...scan, ...dependencies, ...install }
-}
+const studioModules = () => import('@astrale-os/studio/project')
 
 /**
  * Check the dependencies of every Domain `target` opens, and install what needs it when asked

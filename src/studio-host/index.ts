@@ -4,10 +4,11 @@
  * plain data and SDK types, never a CLI class.
  */
 
-import type { StudioHost } from '../../studio/host'
+import type { StudioHost } from '@astrale-os/studio/host'
+
+import { STUDIO_HOST_VERSION } from '@astrale-os/studio/host'
 
 import pkg from '../../package.json' with { type: 'json' }
-import { STUDIO_HOST_VERSION } from '../../studio/host'
 import { publishedRelease } from '../admin/registry/deployment'
 import { RegistryError } from '../admin/registry/model'
 import { withClientSession } from '../connection'
