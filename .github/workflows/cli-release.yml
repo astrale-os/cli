@@ -173,6 +173,9 @@ jobs:
     concurrency:
       group: cli-release-channel-publication
       cancel-in-progress: false
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      immutable_tag: ${{ steps.meta.outputs.immutable_tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -281,22 +284,44 @@ jobs:
           ASTRALE_E2E_CLI="$qualification_dir/astrale" \
             node scripts/qualification/skills-update-e2e.mjs
       # A channel is a pointer file, never a release: GitHub seals an immutable release on any edit.
-      # The release's own channel and `latest`, the channel installers and `astrale update` follow by
-      # default, both advance; each is then read back, and one that does not name this release fails
-      # the job, so no channel is left behind silently.
-      - name: Publish channel pointers
+      - name: Publish channel pointer
         if: steps.meta.outputs.immutable_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
           EXPECTED_COMMIT: ${{ steps.source.outputs.sha }}
-        run: node .release-tooling/scripts/publish-channel-pointer.mjs release-assets/manifest.json "$CHANNEL" latest
+        run: node .release-tooling/scripts/publish-channel-pointer.mjs "$CHANNEL" release-assets/manifest.json
       - name: Release summary
         run: |
           cat <<EOF >> "$GITHUB_STEP_SUMMARY"
           ## CLI release
 
           - Version: \`${{ steps.meta.outputs.version }}\`
-          - Channels: \`${{ steps.meta.outputs.channel }}\`, \`latest\`
+          - Channel: \`${{ steps.meta.outputs.channel }}\`
           - Install: \`curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_CHANNEL=${{ steps.meta.outputs.channel }} sh\`
           EOF
+
+  # `latest` moves only by promotion. This job fails the run while a qualified release has waited
+  # too long for one; its own job, so promotion still accepts the release and a rerun is cheap.
+  latest-lag:
+    needs: publish
+    if: needs.publish.outputs.immutable_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out exact release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+          path: .release-tooling
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: '.release-tooling/.nvmrc'
+          package-manager-cache: false
+      - name: Check latest is not behind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: node .release-tooling/scripts/latest-lag.mjs "$VERSION"

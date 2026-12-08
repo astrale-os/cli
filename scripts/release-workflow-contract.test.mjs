@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { parse } from 'yaml'
 
+import { LATEST_LAG_JOB } from './promote.mjs'
+
 const read = (path) => readFileSync(path, 'utf8')
 const workflow = (path) => parse(read(path))
 
@@ -82,17 +84,16 @@ describe('release workflow contract', () => {
   it('moves a channel only as a pointer file, after qualifying the immutable release', () => {
     const steps = binary.jobs.publish.steps
     const index = (name) => steps.findIndex((step) => step.name === name)
-    const channel = steps[index('Publish channel pointers')]
+    const channel = steps[index('Publish channel pointer')]
     assert.equal(channel.if, "steps.meta.outputs.immutable_tag != ''")
     assert.equal(channel.env.EXPECTED_COMMIT, '${{ steps.source.outputs.sha }}')
-    assert.equal(channel.env.CHANNEL, '${{ steps.meta.outputs.channel }}')
     assert.match(
       channel.run,
-      /^node \.release-tooling\/scripts\/publish-channel-pointer\.mjs release-assets\/manifest\.json "\$CHANNEL" latest$/u,
+      /node \.release-tooling\/scripts\/publish-channel-pointer\.mjs "\$CHANNEL" release-assets\/manifest\.json/,
     )
     assert.ok(
       index('Publish immutable version release') < index('Qualify the published version binary') &&
-        index('Qualify the published version binary') < index('Publish channel pointers'),
+        index('Qualify the published version binary') < index('Publish channel pointer'),
     )
     // GitHub seals an immutable release on any edit: nothing may edit, upload to or retag a channel.
     const workflow = read('.github/workflows/cli-release.yml')
@@ -104,6 +105,29 @@ describe('release workflow contract', () => {
       read('scripts/promote.mjs'),
       /'release',\s*previous|'edit'|git\/refs\/tags/u,
     )
+  })
+
+  it('fails the run while latest lags, in a read-only job whose failure promotion ignores', () => {
+    const lag = binary.jobs[LATEST_LAG_JOB]
+    assert.equal(lag.needs, 'publish')
+    assert.equal(lag.if, "needs.publish.outputs.immutable_tag != ''")
+    assert.equal(lag.environment, undefined)
+    assert.deepEqual(lag.permissions, { contents: 'read' })
+    assert.deepEqual(binary.jobs.publish.outputs, {
+      version: '${{ steps.meta.outputs.version }}',
+      immutable_tag: '${{ steps.meta.outputs.immutable_tag }}',
+    })
+    const checkout = lag.steps.find((step) => step.uses?.startsWith('actions/checkout@'))
+    assert.equal(checkout.with.path, '.release-tooling')
+    const check = lag.steps.at(-1)
+    assert.equal(check.env.VERSION, '${{ needs.publish.outputs.version }}')
+    assert.equal(check.run, 'node .release-tooling/scripts/latest-lag.mjs "$VERSION"')
+    // Only promotion moves latest.
+    const channel = binary.jobs.publish.steps.find(
+      (step) => step.name === 'Publish channel pointer',
+    )
+    assert.equal(channel.env.CHANNEL, '${{ steps.meta.outputs.channel }}')
+    assert.doesNotMatch(read('.github/workflows/cli-release.yml'), /\blatest\/manifest\.json/u)
   })
 
   it('delegates immutable and channel asset publication to the qualified helper', () => {
@@ -367,20 +391,6 @@ describe('release workflow contract', () => {
         }
       }
     }
-  })
-
-  it('advances the channel installers and the updater follow by default with every release', () => {
-    // A default channel no release advances stalls every installation on it without an error.
-    const defaults = new Set([
-      /\$\{ASTRALE_CHANNEL:-([a-z][a-z0-9-]*)\}/u.exec(read('install.sh'))?.[1],
-      /DEFAULT_UPDATE_CHANNEL = '([a-z][a-z0-9-]*)'/u.exec(read('src/lib/update.ts'))?.[1],
-    ])
-    assert.deepEqual([...defaults], ['latest'])
-    const published = binary.jobs.publish.steps
-      .find((step) => step.name === 'Publish channel pointers')
-      .run.split(' ')
-      .slice(3)
-    assert.deepEqual(published, ['"$CHANNEL"', ...defaults])
   })
 
   it('defaults standalone installs to latest while retaining the channel override', () => {

@@ -28,7 +28,8 @@ function fixture(
     existing = false,
     retired = false,
     mutable = false,
-    runConclusion = 'success',
+    failedJob,
+    dropWrite = false,
   } = {},
 ) {
   t.mock.method(console, 'log', () => {})
@@ -81,7 +82,7 @@ function fixture(
         assert.ok(args[3].endsWith('/contents/latest/manifest.json'))
         assert.equal(body.branch, 'release-channels')
         assert.equal(body.sha, pointer?.sha)
-        pointer = { sha: `blob-${writes.length + 1}`, content: body.content }
+        if (!dropWrite) pointer = { sha: `blob-${writes.length + 1}`, content: body.content }
         return json({})
       }
       if (path.endsWith(`/releases/tags/${release}`))
@@ -104,7 +105,7 @@ function fixture(
                   id: 1,
                   path: '.github/workflows/release.yml',
                   head_sha: commit,
-                  conclusion: runConclusion,
+                  conclusion: failedJob ? 'failure' : 'success',
                   html_url: 'https://github.com/astrale-os/cli/actions/runs/1',
                 },
               ],
@@ -112,16 +113,23 @@ function fixture(
       if (path.includes('/actions/runs/1/jobs?'))
         return json({
           jobs: [
-            {
-              conclusion: 'success',
-              steps: [
-                {
-                  name: 'Qualify the published version binary',
-                  conclusion: qualified ? 'success' : 'skipped',
-                },
-              ],
-            },
-          ],
+            'binary / test',
+            'binary / build (ubuntu-latest, linux, x64, bun-linux-x64)',
+            'binary / publish',
+            'binary / latest-lag',
+          ].map((name) => ({
+            name,
+            conclusion: name === failedJob ? 'failure' : 'success',
+            steps:
+              name === 'binary / publish'
+                ? [
+                    {
+                      name: 'Qualify the published version binary',
+                      conclusion: qualified ? 'success' : 'skipped',
+                    },
+                  ]
+                : [],
+          })),
         })
       if (path.endsWith('/git/ref/heads/release-channels')) return json({ object: { sha: 'tip' } })
       if (path.endsWith('/contents/latest/manifest.json?ref=release-channels')) {
@@ -152,6 +160,22 @@ test('preview qualifies reusable workflow jobs and exact downloads without write
   assert.equal(state.writes.length, 0)
 })
 
+test('a release run failed only by a lagging latest still qualifies its release', async (t) => {
+  const state = fixture(t, { failedJob: 'binary / latest-lag' })
+  const report = await promote(release, { gh: state.gh, apply: true })
+  assert.equal(report.qualification, 'https://github.com/astrale-os/cli/actions/runs/1')
+  assert.equal(state.latest().version, '1.0.0-beta.133')
+})
+
+test('a promotion latest does not retain fails after its write', async (t) => {
+  const state = fixture(t, { dropWrite: true })
+  await assert.rejects(
+    promote(release, { gh: state.gh, apply: true }),
+    /channel latest did not retain the published pointer/,
+  )
+  assert.equal(state.writes.length, 1)
+})
+
 test('promotion only points latest at the immutable release, and reruns without writes', async (t) => {
   const state = fixture(t)
   await promote(release, { gh: state.gh, apply: true })
@@ -175,7 +199,7 @@ for (const [name, options, error] of [
   ['retired two-binary release', { retired: true }, /schemaVersion is invalid/],
   ['corrupt archive', { corrupt: true }, /differs from immutable/],
   ['skipped qualification', { qualified: false }, /No successful/],
-  ['failed release run', { runConclusion: 'failure' }, /No successful/],
+  ['release run with a failed build', { failedJob: 'binary / test' }, /No successful/],
   ['mutable release', { mutable: true }, /must be immutable/],
   ['GitHub API failure', { apiFailure: true }, /403/],
 ]) {
