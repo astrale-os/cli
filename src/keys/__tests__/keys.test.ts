@@ -46,11 +46,16 @@ describe('per-identity keys', () => {
   test('persists both files with a kid and private mode, then signs a bounded credential', async () => {
     const result = await persistKeypair('alice', { keysDir: tmp })
     expect(result.kid).toMatch(/^alice-key-/)
+    // CNSA 2.0: a new identity key is ML-DSA-87, and the public file holds no seed.
+    expect(result.privateJwk).toMatchObject({ kty: 'AKP', alg: 'ML-DSA-87' })
+    expect(Object.hasOwn(result.publicJwk, 'priv')).toBe(false)
     for (const path of Object.values(keypairPaths('alice', tmp))) {
       expect((await stat(path)).mode & 0o777).toBe(0o600)
     }
     const before = Math.floor(Date.now() / 1000)
-    const claims = decodeJwt(await signAs('alice', tmp, ISSUER))
+    const signed = await signAs('alice', tmp, ISSUER)
+    expect(decodeProtectedHeader(signed).alg).toBe('ML-DSA-87')
+    const claims = decodeJwt(signed)
     expect(claims.iat).toBeUndefined()
     expect(claims.exp).toBeGreaterThanOrEqual(before + 3_600)
     expect(claims.exp).toBeLessThanOrEqual(Math.floor(Date.now() / 1_000) + 3_600)

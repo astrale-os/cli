@@ -8,11 +8,19 @@ import { AstraleError } from '../errors'
 export function inferAlg(privateJwk: Record<string, unknown>, keyPath?: string): string {
   const explicit = privateJwk.alg
   if (typeof explicit === 'string' && explicit.length > 0) {
-    if (explicit === 'ES256' || explicit === 'EdDSA') return explicit
+    if (explicit === 'ML-DSA-87' || explicit === 'ES256' || explicit === 'EdDSA') return explicit
     throw unsupportedAlgorithm(explicit, keyPath)
   }
   const crv = privateJwk.crv
   const kty = privateJwk.kty
+  if (kty === 'AKP') {
+    const where = keyPath ? ` at ${keyPath}` : ''
+    throw new AstraleError(
+      'INVALID_KEY_FILE',
+      `AKP JWK${where} must name its algorithm in \`alg\`.`,
+      'Re-stamp the file with `"alg": "ML-DSA-87"`, or regenerate via `astrale identity create`.',
+    )
+  }
   if (kty === 'EC' && crv === 'P-256') return 'ES256'
   if (kty === 'OKP' && crv === 'Ed25519') return 'EdDSA'
   const where = keyPath ? ` at ${keyPath}` : ''
@@ -28,6 +36,6 @@ function unsupportedAlgorithm(algorithm: string, keyPath?: string): AstraleError
   return new AstraleError(
     'INVALID_KEY_FILE',
     `JWK${where} selects unsupported signing algorithm ${JSON.stringify(algorithm)}.`,
-    'Use an ES256 P-256 key or an EdDSA Ed25519 key.',
+    'Use an ML-DSA-87 key (CNSA 2.0, the default of `astrale identity create`), an ES256 P-256 key or an EdDSA Ed25519 key.',
   )
 }

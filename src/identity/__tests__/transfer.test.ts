@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { exportJWK, generateKeyPair } from 'jose'
 import { access, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -124,10 +125,25 @@ describe('identity transfer', () => {
       /invalid or unsupported shape/,
     )
 
-    const { alg: _privateAlg, ...privateJwk } = current.privateJwk
-    const { alg: _publicAlg, ...publicJwk } = current.publicJwk
-    const withoutAlg = { ...current, privateJwk, publicJwk }
-    expect(await decodeIdentityExport(JSON.stringify(withoutAlg))).toEqual(withoutAlg)
+    // ML-DSA-87 (RFC 9964 AKP) keys always carry `alg`; an AKP key without it is refused.
+    expect(current.privateJwk.alg).toBe('ML-DSA-87')
+    const { alg: _pqAlg, ...pqPrivate } = current.privateJwk
+    await expect(
+      decodeIdentityExport(JSON.stringify({ ...current, privateJwk: pqPrivate })),
+    ).rejects.toThrow(/must name its algorithm/)
+
+    // Portable V1 exports of ES256 keys created before CNSA 2.0 permit JWKs without `alg`.
+    const classic = await generateKeyPair('ES256', { extractable: true })
+    const withoutAlg = {
+      ...current,
+      kid: undefined,
+      privateJwk: await exportJWK(classic.privateKey),
+      publicJwk: await exportJWK(classic.publicKey),
+    }
+    expect(await decodeIdentityExport(JSON.stringify(withoutAlg))).toEqual({
+      ...withoutAlg,
+      kid: undefined,
+    })
 
     const plaintext = await encodeIdentityExport(current)
     expect(isEncryptedIdentityExport(plaintext)).toBe(false)

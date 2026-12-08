@@ -7,6 +7,9 @@ import { AstraleError } from '../errors'
 import { atomicWrite, KEYS_DIR } from '../state/index'
 import { inferAlg } from './algorithm'
 
+/** The algorithm of every identity key the CLI creates. */
+export const IDENTITY_ALGORITHM = 'ML-DSA-87'
+
 export type KeypairPaths = {
   readonly privatePath: string
   readonly publicPath: string
@@ -71,10 +74,10 @@ function acceptJwk(input: unknown, role: 'private' | 'public'): JWK {
 export async function acceptKeypair(input: KeypairInput): Promise<Keypair> {
   const privateJwk = acceptJwk(input.privateJwk, 'private')
   const publicJwk = acceptJwk(input.publicJwk, 'public')
-  if (!Object.hasOwn(privateJwk, 'd')) {
+  if (!Object.hasOwn(privateJwk, 'd') && !Object.hasOwn(privateJwk, 'priv')) {
     throw invalidKeypair('The private JWK does not contain private key material.')
   }
-  if (Object.hasOwn(publicJwk, 'd')) {
+  if (Object.hasOwn(publicJwk, 'd') || Object.hasOwn(publicJwk, 'priv')) {
     throw invalidKeypair('The public JWK must not contain private key material.')
   }
 
@@ -120,14 +123,16 @@ export async function persistKeypair(
   opts?: { readonly keysDir?: string; readonly kid?: string },
 ): Promise<{ readonly publicJwk: JWK; readonly privateJwk: JWK; readonly kid: string }> {
   const keysDir = opts?.keysDir ?? KEYS_DIR
-  const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
+  // CNSA 2.0: new identity keys are ML-DSA-87 (RFC 9964 AKP JWKs). ES256 and EdDSA keys created
+  // before keep working.
+  const { publicKey, privateKey } = await generateKeyPair(IDENTITY_ALGORITHM, { extractable: true })
   const publicJwk = await exportJWK(publicKey)
   const privateJwk = await exportJWK(privateKey)
   const kid = opts?.kid ?? `${subject}-key-${randomUUID().slice(0, 8)}`
   publicJwk.kid = kid
   privateJwk.kid = kid
-  publicJwk.alg = 'ES256'
-  privateJwk.alg = 'ES256'
+  publicJwk.alg = IDENTITY_ALGORITHM
+  privateJwk.alg = IDENTITY_ALGORITHM
 
   await writeKeypair(subject, { privateJwk, publicJwk, kid }, keysDir)
   return { publicJwk, privateJwk, kid }

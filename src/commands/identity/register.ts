@@ -14,6 +14,7 @@ import type { CommandDefinition } from '../../program/index'
 import { registrationKeyForTarget, runKernelCommand } from '../../connection'
 import { AstraleError, IdentityKeypairIncompleteError } from '../../errors'
 import { getIdentity, setRegistration, submitIdentityRegistration } from '../../identity/index'
+import { inferAlg } from '../../keys/algorithm'
 import { fileExists, keypairPaths } from '../../keys/index'
 import { derivedIdempotencyKey } from '../../lib/idempotency'
 import { log } from '../../lib/terminal/log'
@@ -188,9 +189,10 @@ async function mintRegistrationProof(
   issuer: string,
   audience: string,
 ): Promise<string> {
-  const key = await importJWK(privateKey, 'ES256')
+  const alg = inferAlg(privateKey as Record<string, unknown>)
+  const key = await importJWK(privateKey, alg)
   return new SignJWT({})
-    .setProtectedHeader({ alg: 'ES256', ...(privateKey.kid ? { kid: privateKey.kid } : {}) })
+    .setProtectedHeader({ alg, ...(privateKey.kid ? { kid: privateKey.kid } : {}) })
     .setIssuer(issuer)
     .setSubject('self')
     .setAudience(audience)
