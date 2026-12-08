@@ -366,12 +366,13 @@ describe('a Provider or a View that calls a function', () => {
     expect(settle.signs).toEqual([
       expect.objectContaining({ text: 'called by 1', title: '1 Provider of this Domain calls it' }),
     ])
+    // its line says what it does, as a function's: a call
     const from = (id: string) =>
       scene.links
         .filter((link) => link.from.nodes?.includes(id))
-        .map((link) => [link.id, link.latent === true])
+        .map((link) => [link.id, link.latent === true, link.tone])
     expect(from('integration.carrier')).toEqual([
-      [`calls:integration.carrier:function.${SETTLE}`, false],
+      [`calls:integration.carrier:function.${SETTLE}`, false, 'call'],
     ])
   })
 
@@ -392,14 +393,15 @@ describe('a Provider or a View that calls a function', () => {
       },
     ])
     expect(scene.index!.entries.filter((entry) => entry.group === 'views')).toHaveLength(1)
-    // each call drawn at rest, into the Functions column as abroad, one line per function
+    // each call drawn at rest, into the Functions column as abroad, one line per function, in
+    // the Views' hue as a trigger's line is in the Triggers'
     expect(
       scene.links
         .filter((link) => link.from.nodes?.includes('view.desk'))
-        .map((link) => [link.id, link.latent === true, link.ambient === true]),
+        .map((link) => [link.id, link.latent === true, link.ambient === true, link.tone]),
     ).toEqual([
-      ['calls:view.desk:function.Parcel.weigh', false, false],
-      [`calls:view.desk:function.${VOID}`, false, false],
+      ['calls:view.desk:function.Parcel.weigh', false, false, 'view-call'],
+      [`calls:view.desk:function.${VOID}`, false, false, 'view-call'],
     ])
     // who calls a function, counted together, said in plain words
     const voided = scene.nodes.find((node) => node.id === `function.${VOID}`)!

@@ -607,10 +607,11 @@ test('what a Provider and a View call in another Domain is drawn at rest, each c
   await expect(
     sceneCanvas(page).locator('.scene-box[data-box-id^="module."] [data-select-id^="view."]'),
   ).toHaveCount(0)
-  await expect(linkMark(page, `calls:view.overview:function.${RELEASE}`)).toHaveAttribute(
-    'data-emphasis',
-    'rest',
-  )
+  const viewCall = linkMark(page, `calls:view.overview:function.${RELEASE}`)
+  await expect(viewCall).toHaveAttribute('data-emphasis', 'rest')
+  // in the Views' hue, at rest as a trigger's line is in the Triggers'
+  await expect(viewCall).toHaveAttribute('style', /--link-tone: var\(--color-schema-view\)/)
+  await expect(viewCall).toHaveAttribute('data-verb', 'true')
   // and into the Functions column: a ribbon to the module of the function it calls here, at rest
   await expect.poll(() => ribbonTitles(page)).toContain('Views → Billing · calls 1')
   await expect(

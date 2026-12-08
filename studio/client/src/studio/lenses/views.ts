@@ -18,6 +18,12 @@ import { type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 import { buildViewsModel, type ViewModel, viewAnchor } from '../../lib/views'
 import { moduleOfMember } from '../schema/modules'
 
+/**
+ * The hue of `--schema-view` on the colour wheel: a View's frame and its sections wear it, and the
+ * Views' box in Behavior.
+ */
+export const VIEW_HUE = 205
+
 /** How a View is built, in words; nothing for a View whose code the reading did not find. */
 export const VIEW_KIND: Record<ViewModel['kind'], string | undefined> = {
   spa: 'single-page app',

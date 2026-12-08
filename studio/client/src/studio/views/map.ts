@@ -29,6 +29,7 @@ import type {
 
 import { VERB_WORDS } from '../lenses/behavior'
 import { awayId, goesId, pageId, sectionId } from '../lenses/pages'
+import { VIEW_HUE } from '../lenses/views'
 import { capital, counted } from '../project/words'
 import {
   type Intent,
@@ -48,9 +49,6 @@ const EMPTY = {
   instance: 'The installed Schema declares no View.',
   none: 'This Domain declares no View: nothing here is shown to people.',
 } as const
-
-/** The hue of a View's frame and its sections: the View tone's. */
-const VIEW_HUE = 205
 
 /** What each intent reads as on a card, and its tone. */
 const INTENT_WORDS: Record<Intent, string> = { show: 'shows', ...VERB_WORDS, call: 'calls' }
