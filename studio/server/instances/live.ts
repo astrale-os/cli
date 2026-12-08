@@ -31,6 +31,7 @@ import { resolveConnectionTarget } from '../../../src/connection/target'
 import { readInstalledExtensions } from '../../../src/lib/behavior'
 import { readConfig } from '../../../src/lib/config'
 import { LIVE_METHODS } from '../../shared/contracts/live'
+import { errorMessage } from '../../shared/error-message'
 import {
   type ExtensionReads,
   servedBehaviorData,
@@ -266,15 +267,13 @@ function closeLeases(instance: string, which: (key: LeaseKey) => boolean = () =>
     }
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 /** The instance's proven root, or why there is none: a root no longer proven holds no session. */
 async function provenRoot(instance: string): Promise<{ identity: string } | { refused: string }> {
   let root: RootAccess
   try {
     root = await rootOf(instance)
   } catch (error) {
-    return { refused: message(error) }
+    return { refused: errorMessage(error) }
   }
   if (root.status === 'proven') return { identity: root.identity }
   closeLeases(instance)
@@ -310,7 +309,7 @@ async function mintAs(key: LeaseKey, signal: AbortSignal): Promise<SessionCreden
     lease.touch()
     return await lease.session.impersonate!(key.as!, signal)
   } catch (error) {
-    throw new Error(`The instance refused to view it as ${key.as}: ${message(error)}`)
+    throw new Error(`The instance refused to view it as ${key.as}: ${errorMessage(error)}`)
   }
 }
 
@@ -329,7 +328,7 @@ async function leaseOf(reader: LiveReader): Promise<Lease | { refused: string }>
     lease.touch()
     return lease
   } catch (error) {
-    return { refused: message(error) }
+    return { refused: errorMessage(error) }
   }
 }
 
@@ -344,8 +343,8 @@ export function releaseReader(reader: LiveReader): void {
 /** What a read the instance refused says: `denied` when it refused the reader access. */
 function failure(error: unknown): Extract<LiveAnswer, { ok: false }> {
   return deniedOf(error)
-    ? { ok: false, error: message(error), denied: true }
-    : { ok: false, error: message(error) }
+    ? { ok: false, error: errorMessage(error), denied: true }
+    : { ok: false, error: errorMessage(error) }
 }
 
 /** Run each read as `reader`; each answers apart, so one refusal leaves the others. */
@@ -461,7 +460,7 @@ async function schemaRead<T>(
     lease.touch()
     return { ok: true, value }
   } catch (error) {
-    const said = message(error)
+    const said = errorMessage(error)
     return {
       ok: false,
       reason: deniedOf(error) ? 'denied' : UNREACHABLE.test(said) ? 'unreachable' : 'refused',

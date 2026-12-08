@@ -1,6 +1,7 @@
 import type { ChatInfo, HarnessPresence, HarnessStatus } from '../../shared/contracts/agent'
 import type { ChatResult } from './run/coordinator'
 
+import { errorMessage } from '../../shared/error-message'
 import {
   badRequest,
   json,
@@ -9,7 +10,7 @@ import {
   readUpload,
   type AgentRouteContext,
 } from '../api/http'
-import { asBoolean, asJsonRecord, asString, errorMessage } from '../json'
+import { asBoolean, asJsonRecord, asString } from '../json'
 import { decodeAnchorRef } from '../state/comments'
 import { type AskRequest, runAsk } from './ask'
 import { handleBridge } from './bridge/routes'

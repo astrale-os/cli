@@ -71,6 +71,7 @@ import type {
 
 import { PROJECT_MAP_ID } from '@shared/contracts/project'
 import { sourceKey, sourceQuery } from '@shared/contracts/source'
+import { errorMessage } from '@shared/error-message'
 
 import { underApp } from './session'
 
@@ -129,7 +130,7 @@ export const isStale = (error: unknown): boolean =>
 export function refusalOf(error: unknown): string {
   const said = answerOf(error)?.error
   if (typeof said === 'string') return said
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 /** Ids added to one lens's set and ids removed from it; the others keep what they had. */

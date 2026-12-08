@@ -37,6 +37,7 @@ import type {
 import type { StudioEvent } from '../../../shared/contracts/runtime'
 import type { DomainHandle } from '../../domain/registry'
 
+import { errorMessage } from '../../../shared/error-message'
 import { captureProcess, type ChildRunner } from '../../process'
 import { gitTop } from '../git'
 import {
@@ -562,7 +563,7 @@ export function createKeeper(context: KeeperContext): Keeper {
         }),
       })
     } catch (error) {
-      started = { error: error instanceof Error ? error.message : String(error) }
+      started = { error: errorMessage(error) }
     } finally {
       one.starting = false
     }

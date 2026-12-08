@@ -22,6 +22,7 @@ import {
   type LiveStep,
   SEEN_LIMIT,
 } from '../../shared/contracts/live'
+import { errorMessage } from '../../shared/error-message'
 
 const QUERY = 'astrale.query/7'
 /** How far a reach counts along one relationship. */
@@ -134,9 +135,7 @@ export async function reachOf(
       })) as ReachAnswer
     } catch (error) {
       // a relationship the instance does not declare: count without it
-      const step = /\/with\/(\d+)\/.*QUERY_CLASS/.exec(
-        error instanceof Error ? error.message : String(error),
-      )
+      const step = /\/with\/(\d+)\/.*QUERY_CLASS/.exec(errorMessage(error))
       const at = step ? Number(step[1]) : -1
       if (at < 0 || at >= asked.length || signal.aborted) throw error
       asked = asked.filter((_, index) => index !== at)

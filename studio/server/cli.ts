@@ -7,6 +7,7 @@
  */
 import { isAbsolute } from 'node:path'
 
+import { errorMessage } from '../shared/error-message'
 import { asJsonRecord, asStringArray, parseJson, type JsonDecoder } from './json'
 import { captureProcess, type CapturedProcess, type ChildOptions } from './process'
 
@@ -146,7 +147,7 @@ async function captureStudioCli(
       stdout: '',
       stderr: '',
       timedOut: false,
-      spawnError: error instanceof Error ? error.message : String(error),
+      spawnError: errorMessage(error),
     }
   }
   return captureProcess(command, options)

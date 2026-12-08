@@ -16,6 +16,7 @@
  */
 import type { StrictDecoder } from '../json'
 
+import { errorMessage } from '../../shared/error-message'
 import { asJsonRecord, parseJson } from '../json'
 import { readStateBytes, removeState, statePath, writeJson } from './store'
 
@@ -78,7 +79,7 @@ function parsed(bytes: Uint8Array): { value: unknown } | { reason: string } {
   try {
     JSON.parse(text)
   } catch (error) {
-    return { reason: `it is not JSON (${error instanceof Error ? error.message : String(error)})` }
+    return { reason: `it is not JSON (${errorMessage(error)})` }
   }
   return { reason: 'it is not JSON' }
 }

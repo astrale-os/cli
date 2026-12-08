@@ -36,6 +36,7 @@ import type {
 import type { ViewEntry } from './entries'
 import type { PageReach } from './pages'
 
+import { errorMessage } from '../../../../shared/error-message'
 import { isCanonicalDomainSchemaV1, withDependencyClasses } from '../../canonical-schema'
 import {
   bindingName,
@@ -663,7 +664,7 @@ class FrontendReading {
     } catch (error) {
       scan.gaps.push({
         node: unit,
-        reason: `the reading cannot read this code: ${error instanceof Error ? error.message : String(error)}`,
+        reason: `the reading cannot read this code: ${errorMessage(error)}`,
       })
     }
     return scan
@@ -1342,7 +1343,7 @@ export function readViewReach(
       }
     }
   } catch (error) {
-    const reason = `The reading failed: ${error instanceof Error ? error.message : String(error)}`
+    const reason = `The reading failed: ${errorMessage(error)}`
     for (const { slugs } of groups.values()) {
       for (const slug of slugs) reaches.set(slug, { status: 'unread', reason })
     }

@@ -6,6 +6,7 @@
 
 import type { ProjectFolder } from '@shared/contracts/folder'
 
+import { errorMessage } from '@shared/error-message'
 import { useMutation } from '@tanstack/react-query'
 import { Check, Copy, FolderOpen, SquareArrowOutUpRight } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
@@ -36,7 +37,7 @@ function useOpenFolder() {
       }
       startAgainAtProject()
     },
-    onError: (failure) => setError(failure instanceof Error ? failure.message : String(failure)),
+    onError: (failure) => setError(errorMessage(failure)),
   })
   return { open: (path: string) => open.mutate(path), opening: open.isPending, error }
 }
@@ -82,7 +83,7 @@ export function useFolderActions(folder: ProjectFolder) {
     },
     onError: (failure) =>
       toast.error('The folder could not be shown', {
-        description: failure instanceof Error ? failure.message : String(failure),
+        description: errorMessage(failure),
       }),
   })
   const copy = async () => {

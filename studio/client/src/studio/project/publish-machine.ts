@@ -23,6 +23,7 @@ import type {
   RemoteFailure,
 } from '@shared/contracts/versions'
 
+import { errorMessage } from '@shared/error-message'
 import { create } from 'zustand'
 
 import { failureWords, nextVersion } from './words'
@@ -216,7 +217,7 @@ export async function takeLook(
     dispatch({ type: 'looked', answer })
     return answer
   } catch (error) {
-    dispatch({ type: 'look-errored', message: messageOf(error) })
+    dispatch({ type: 'look-errored', message: errorMessage(error) })
     return undefined
   }
 }
@@ -254,12 +255,8 @@ export async function runPublish(
         })
     } else if (!settled) dispatch({ type: 'event', event: outcome.result })
   } catch (error) {
-    if (!settled) dispatch({ type: 'errored', message: messageOf(error) })
+    if (!settled) dispatch({ type: 'errored', message: errorMessage(error) })
   }
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 // ─── Words ───────────────────────────────────────────────────────────────────

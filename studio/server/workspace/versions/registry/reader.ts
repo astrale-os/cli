@@ -33,6 +33,7 @@ import type { BundleWritten, RegistryPort } from './port'
 
 import { isRegistryOrigin } from '../../../../shared/contracts/project'
 import { isOrigin, isVersion } from '../../../../shared/contracts/versions'
+import { errorMessage } from '../../../../shared/error-message'
 import { createBatcher } from '../../../reads/batch'
 import { createShelf } from '../../../reads/disk-store'
 import { createFactCache } from '../../../reads/fact-cache'
@@ -144,14 +145,14 @@ export function createRegistryReader(
       try {
         file = join(await context.scratch(), `${randomUUID()}.bundle`)
       } catch (error) {
-        return failed(`No scratch directory for the bundle: ${messageOf(error)}`)
+        return failed(`No scratch directory for the bundle: ${errorMessage(error)}`)
       }
       const kept = await keptBundle(release)
       if (kept !== undefined) {
         try {
           await writeFile(file, kept)
         } catch (error) {
-          return failed(`The bundle could not be copied to scratch: ${messageOf(error)}`)
+          return failed(`The bundle could not be copied to scratch: ${errorMessage(error)}`)
         }
         return { status: 'ok', value: { file, digest: digestOf(kept) }, readAt: readAt() }
       }
@@ -192,10 +193,6 @@ function decodeWritten(document: unknown): BundleWritten | undefined {
   return typeof digest === 'string' && typeof size === 'number' && Number.isSafeInteger(size)
     ? { digest, size }
     : undefined
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** The answer about an origin the registry carries nothing of: nothing is asked for it. */

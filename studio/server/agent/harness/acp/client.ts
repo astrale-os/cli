@@ -20,7 +20,7 @@ import type {
 import type { AcpAgentProcess } from './agent-process'
 
 import { effectiveAgentEffort } from '../../../../shared/agent-effort'
-import { errorMessage } from '../../../json'
+import { errorMessage } from '../../../../shared/error-message'
 import { terminateProcessTree } from '../process'
 import { initializeAgent, spawnAcpAgent } from './agent-process'
 import { effortConfig, effortValues, fastConfig, fastValue, modelConfig } from './options'

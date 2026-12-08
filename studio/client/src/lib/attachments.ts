@@ -15,6 +15,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_MESSAGE,
 } from '@shared/attachments'
+import { errorMessage } from '@shared/error-message'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { create } from 'zustand'
@@ -193,9 +194,7 @@ export function useComposerImages(chatId: string | undefined) {
           })
           .catch((error: unknown) => {
             store.drop(chatId, key)
-            toast.error(
-              `Could not attach the image — ${error instanceof Error ? error.message : String(error)}`,
-            )
+            toast.error(`Could not attach the image — ${errorMessage(error)}`)
           })
       }
     },

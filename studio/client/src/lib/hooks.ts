@@ -6,6 +6,7 @@ import type { DomainSourceRef } from '@shared/contracts/source'
 import { KERNEL_DOMAIN_ID, KERNEL_ORIGIN, PROJECT_MAP_ID } from '@shared/contracts/project'
 import { BUILD_SOURCE, liveSource } from '@shared/contracts/source'
 import { publicationOf } from '@shared/contracts/versions'
+import { errorMessage } from '@shared/error-message'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -212,7 +213,7 @@ export function useScheduleActions(name: string, origin: string) {
   const client = useQueryClient()
   const key = qk.instanceSchedules(name, origin)
   const failed = (what: string) => (error: unknown) =>
-    toast.error(`Couldn't ${what}: ${error instanceof Error ? error.message : String(error)}`)
+    toast.error(`Couldn't ${what}: ${errorMessage(error)}`)
   return {
     act: useMutation({
       mutationFn: (v: { schedule: string; action: ScheduleAction }) =>

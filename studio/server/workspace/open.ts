@@ -23,6 +23,7 @@ import {
   STUDIO_FOLDER_MAX_LENGTH,
   type StudioWork,
 } from '../../shared/contracts/launch'
+import { errorMessage } from '../../shared/error-message'
 import { startTask } from '../agent/run/coordinator'
 import { activeRunCount, anyRunActive } from '../agent/run/live-state'
 import { broadcast } from '../api/sse'
@@ -87,9 +88,7 @@ export function indexDomains(
         broadcast({ type: 'schema-diff', domainId: h.id })
       } catch (error) {
         failed++
-        console.error(
-          `    ${progress()}  ✗ ${h.id}: ${error instanceof Error ? error.message : String(error)}`,
-        )
+        console.error(`    ${progress()}  ✗ ${h.id}: ${errorMessage(error)}`)
       }
     }
   }

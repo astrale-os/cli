@@ -5,6 +5,7 @@
  * cannot land leaves nothing behind.
  */
 
+import { errorMessage } from '@shared/error-message'
 import { toast } from 'sonner'
 
 import { datasetsQueryOptions } from '@/lib/hooks'
@@ -32,7 +33,7 @@ export async function carryToDataset(
     entries = (await queryClient.ensureQueryData(datasetsQueryOptions(domainId))).datasets
   } catch (error) {
     toast(`${name} cannot be read on a dataset`, {
-      description: `The datasets could not be extracted: ${error instanceof Error ? error.message : String(error)}`,
+      description: `The datasets could not be extracted: ${errorMessage(error)}`,
     })
     return
   }

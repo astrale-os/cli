@@ -32,6 +32,7 @@ import type {
 } from '../../../../shared/contracts/schema'
 import type { ModuleGraph } from './modules'
 
+import { errorMessage } from '../../../../shared/error-message'
 import { calleeName, unwrapExpression } from '../../syntax'
 
 /** How many pages one View's reading carries. */
@@ -751,7 +752,7 @@ export function readViewPages(graph: ModuleGraph, reader: PageReader): ViewPages
       {
         file: reader.entries[0] ?? '',
         line: 1,
-        reason: `its pages could not be read: ${error instanceof Error ? error.message : String(error)}`,
+        reason: `its pages could not be read: ${errorMessage(error)}`,
       },
     ])
   }

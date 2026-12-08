@@ -27,6 +27,7 @@ import type { Readable } from 'node:stream'
 
 import { spawn } from 'node:child_process'
 
+import { errorMessage } from '../shared/error-message'
 import { groupAlive, putDownGroups, signalId } from './groups'
 
 const grouped = process.platform !== 'win32'
@@ -351,6 +352,6 @@ async function run(command: readonly string[], options: ChildOptions): Promise<C
       })
     })
   } catch (error) {
-    return failure(error instanceof Error ? error.message : String(error))
+    return failure(errorMessage(error))
   }
 }

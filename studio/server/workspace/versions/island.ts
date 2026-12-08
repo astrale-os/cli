@@ -17,6 +17,7 @@ import { readFile } from 'node:fs/promises'
 import type { SchemaIR } from '../../../shared/contracts/schema'
 import type { CanonicalDomainSchemaV1, SchemaSdk } from '../../introspect/canonical-schema'
 
+import { errorMessage } from '../../../shared/error-message'
 import { extractCanonicalSchemaFromSdk } from '../../introspect/canonical-schema'
 import { evaluateIsland, installedSdkExport } from '../../introspect/island'
 
@@ -151,7 +152,7 @@ async function compareAll(
       })
       results.push({ id: target.id, ok: true, ...judgementOf(comparison) })
     } catch (error) {
-      results.push({ id: target.id, ok: false, message: messageOf(error) })
+      results.push({ id: target.id, ok: false, message: errorMessage(error) })
     }
   }
   return { ok: true, op: 'compare', results }
@@ -189,8 +190,4 @@ async function project(
     closure: [...(extraction.closure ?? [])],
     revision: extraction.revision,
   }
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

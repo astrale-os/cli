@@ -28,6 +28,7 @@ import type { RegistryReader } from './registry/reader'
 import { isRegistryOrigin } from '../../../shared/contracts/project'
 import { isSchemaRevision } from '../../../shared/contracts/schema'
 import { REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
+import { errorMessage } from '../../../shared/error-message'
 import { introspectionScheduler } from '../../introspect/scheduler'
 import { asJsonArray, asJsonRecord } from '../../json'
 import { createShelf } from '../../reads/disk-store'
@@ -175,7 +176,7 @@ export function createCompatibilityJudge(
         }
       } catch (error) {
         // Settling twice is a no-op, so this answers exactly the targets still waiting.
-        const message = error instanceof Error ? error.message : String(error)
+        const message = errorMessage(error)
         for (const entry of asked) entry.settle(failed(message))
       } finally {
         for (const entry of asked) pending.delete(entry.key)
@@ -208,7 +209,7 @@ export function createCompatibilityJudge(
     } catch (error) {
       answer = {
         ok: false,
-        error: { message: error instanceof Error ? error.message : String(error) },
+        error: { message: errorMessage(error) },
       }
     }
     const judgedAt = readAt()

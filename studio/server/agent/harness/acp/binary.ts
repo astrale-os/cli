@@ -43,6 +43,7 @@ import { pipeline } from 'node:stream/promises'
 import type { HarnessCli } from '../../../../shared/contracts/agent'
 import type { AcpProvider } from './command'
 
+import { errorMessage } from '../../../../shared/error-message'
 import { captureProcess } from '../../../process'
 import { PINNED_AGENT_BINARIES } from './pinned-binaries'
 
@@ -246,7 +247,7 @@ export async function ensureAgentBinary(
       onProgress: announce,
     })
       .catch((error: unknown) => {
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         throw new Error(
           `could not install ${binary.label} ${binary.pinnedVersion}: ${reason}. ` +
             `Set ${OVERRIDES[binary.provider]} to run a local ${binary.provider} instead.`,

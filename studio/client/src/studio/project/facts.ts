@@ -18,6 +18,7 @@ import type {
 } from '@shared/contracts/versions'
 
 import { canRead } from '@shared/contracts/dependencies'
+import { errorMessage } from '@shared/error-message'
 
 export type Fact<T> =
   /** Not asked for: the cost guard leaves it until the Domain is selected. */
@@ -47,7 +48,7 @@ export function factOf<T>(
   if (query.error) {
     return {
       status: 'error',
-      message: query.error instanceof Error ? query.error.message : String(query.error),
+      message: errorMessage(query.error),
     }
   }
   return enabled || query.isFetching ? LOADING : IDLE

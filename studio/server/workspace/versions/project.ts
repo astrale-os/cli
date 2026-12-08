@@ -32,6 +32,7 @@ import type { VersionsContext } from './context'
 import type { RegistryReader } from './registry/reader'
 
 import { isRegistryOrigin } from '../../../shared/contracts/project'
+import { errorMessage } from '../../../shared/error-message'
 import { gitTop, readGitTree, type GitTree } from '../git'
 import { readLocal } from './local'
 import { INDEX_FRESH_MS } from './registry/reader'
@@ -70,8 +71,6 @@ interface DomainEntry {
   remoteAt?: number
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 export function createProjectReader(
   context: VersionsContext,
   registry: RegistryReader,
@@ -107,7 +106,7 @@ export function createProjectReader(
     try {
       answer = { value: await read() }
     } catch (error) {
-      answer = { error: message(error) }
+      answer = { error: errorMessage(error) }
     }
     held.reading = false
     const changed = JSON.stringify(answer) !== JSON.stringify(held.answer)

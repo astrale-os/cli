@@ -7,6 +7,7 @@
 import type { FileFacts, FileRef } from '@shared/schema/file-value'
 
 import { Badge } from '@astrale-os/ui/badge'
+import { errorMessage } from '@shared/error-message'
 import {
   Download,
   File,
@@ -141,9 +142,7 @@ function DownloadButton({ download }: { download: () => Promise<void> }) {
             setBusy(true)
             download()
               .catch((error: unknown) =>
-                toast.error(
-                  `Couldn’t download the file — ${error instanceof Error ? error.message : String(error)}`,
-                ),
+                toast.error(`Couldn’t download the file — ${errorMessage(error)}`),
               )
               .finally(() => setBusy(false))
           }}
