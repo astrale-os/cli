@@ -32,7 +32,7 @@ import { RetryButton } from './remote'
 import { domainName } from './words'
 
 /** Why Import is offered and not available: the Studio writes nothing onto an instance yet. */
-export const IMPORT_UNAVAILABLE = 'Not available yet: the Studio does not write to an instance.'
+const IMPORT_UNAVAILABLE = 'Not available yet: the Studio does not write to an instance.'
 
 export function InstancePage({
   live,

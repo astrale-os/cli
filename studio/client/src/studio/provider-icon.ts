@@ -13,7 +13,7 @@ export const PROVIDER_ICON_MAX_BYTES = 8192
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
-export interface ProviderIcon {
+interface ProviderIcon {
   /** the SVG as an image address */
   readonly src: string
   /** drawn in the ink of the text around it: it paints in one ink and has no colour of its own */

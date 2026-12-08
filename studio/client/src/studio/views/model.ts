@@ -211,7 +211,7 @@ const KIND_ORDER: Record<UseKind, number> = { read: 0, query: 1, call: 2, mutati
  * What some code uses, each thing once: this Domain's first, then each other Domain's by name;
  * within a Domain, what it shows, then what it runs, then what it changes.
  */
-export function usesOf(bundle: StudioSchemaBundle, reached: readonly Reached[]): ScreenUse[] {
+function usesOf(bundle: StudioSchemaBundle, reached: readonly Reached[]): ScreenUse[] {
   const byId = new Map<string, ScreenUse>()
   const add = (use: ScreenUse) => {
     const held = byId.get(use.id)

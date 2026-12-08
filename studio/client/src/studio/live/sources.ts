@@ -41,7 +41,7 @@ function aborted(signal: AbortSignal): Error {
 }
 
 /** The instance refused the reader access to what was read. */
-export class NoAccess extends Error {
+class NoAccess extends Error {
   override readonly name = 'NoAccess'
 }
 

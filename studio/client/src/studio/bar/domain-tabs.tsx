@@ -40,12 +40,12 @@ import {
   TAB_STRIP,
 } from './fold'
 
-export type DomainTab = LensId | DataTab
+type DomainTab = LensId | DataTab
 
 /** Why what reads the instance cannot, while Live is off. */
-export const LIVE_CLOSED = 'Turn Live on to read the instance'
+const LIVE_CLOSED = 'Turn Live on to read the instance'
 
-export interface DomainTabSpec {
+interface DomainTabSpec {
   id: DomainTab
   label: string
   question: string

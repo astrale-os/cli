@@ -173,7 +173,7 @@ const targetOf = (value: unknown): string | LiveRef | undefined =>
   typeof value === 'string' && value !== '' ? value : isRef(value) ? refOf(value) : undefined
 
 /** One Policy check, well formed: a Policy, and a Node or Definition to check it on, or named ones. */
-export function policyCheckOf(value: unknown): LivePolicyCheck | undefined {
+function policyCheckOf(value: unknown): LivePolicyCheck | undefined {
   const check = value as Record<string, unknown> | null
   if (typeof check !== 'object' || check === null || !isRef(check.policy)) return undefined
   if (check.policy.kind !== 'policy') return undefined

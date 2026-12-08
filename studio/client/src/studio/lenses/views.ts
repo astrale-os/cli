@@ -53,7 +53,7 @@ export interface ViewFacts extends ViewModel {
 }
 
 /** The View the Schema names as its entrypoint, when it names one of its own. */
-export function entrypointOf(bundle: StudioSchemaBundle): string | undefined {
+function entrypointOf(bundle: StudioSchemaBundle): string | undefined {
   const root = bundle.schemaRoot
   if (typeof root !== 'object' || root === null || !('entrypoint' in root)) return undefined
   const entry = root.entrypoint
@@ -151,7 +151,7 @@ export type Reachable =
   | { kind: 'definition'; definition: 'query' | 'mutation'; id: string }
 
 /** How one View reaches a thing, as read from its code. */
-export interface ViewReaching {
+interface ViewReaching {
   view: ViewFacts
   how: 'calls' | 'reads' | 'uses'
   /** the facts are the frontend's it shares with other Views, not decidably its own */

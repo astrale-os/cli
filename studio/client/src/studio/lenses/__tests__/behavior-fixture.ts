@@ -51,7 +51,7 @@ function effect(
   return { kind, class: className, verb: kind, file: 'src/mutations.ts', line: 1, ...input }
 }
 
-export function mutation(
+function mutation(
   id: string,
   name: string,
   effects: DefinitionEffect[],
