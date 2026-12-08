@@ -26,6 +26,8 @@ import { studioCache } from '../../state/home'
 import { runIsland } from './island-runner'
 import { createCliSessionRegistry } from './registry/cli-session'
 
+declare const __ASTRALE_BUNDLED__: true | undefined
+
 /** Answers one versions-island request with the SDK installed in `request.projectRoot`. */
 type IslandRunner = (request: IslandRequest, timeoutMs: number) => Promise<unknown>
 
@@ -73,13 +75,21 @@ export function publishSwitchOf(
 }
 
 /**
+ * The registry module an E2E run names in `DOMAIN_STUDIO_REGISTRY`. Only a run from source reads
+ * it: a build of the CLI defines `__ASTRALE_BUNDLED__`, so the read and the variable's name are
+ * left out of it, and nothing in a shipped binary loads a module named by the environment.
+ */
+const registryAdapter =
+  typeof __ASTRALE_BUNDLED__ === 'undefined' ? process.env.DOMAIN_STUDIO_REGISTRY : undefined
+
+/**
  * The registry this Studio reads: the CLI's Admin session, in this process. An E2E run names a
- * module in `DOMAIN_STUDIO_REGISTRY` whose `adaptRegistry(port)` answers the origins it serves and
- * hands every other read to that session, as it does `DOMAIN_STUDIO_CLI_DESCRIPTOR` for commands.
+ * module (`registryAdapter`) whose `adaptRegistry(port)` answers the origins it serves and hands
+ * every other read to that session, as it does `DOMAIN_STUDIO_CLI_DESCRIPTOR` for commands.
  */
 function studioRegistry(): RegistryPort {
   const session = createCliSessionRegistry()
-  const adapter = process.env.DOMAIN_STUDIO_REGISTRY
+  const adapter = registryAdapter
   if (!adapter) return session
   let adapted: Promise<RegistryPort> | undefined
   const port = () =>
@@ -99,11 +109,11 @@ const DEPLOYMENT_MS = 10_000
 
 /**
  * How this Studio reads what a deployment serves: the network, bounded. An E2E run's registry
- * module (`DOMAIN_STUDIO_REGISTRY`) may answer it instead (`fetchDeployment`), for the deployments
- * of the Publications it serves.
+ * module (`registryAdapter`) may answer it instead (`fetchDeployment`), for the deployments of the
+ * Publications it serves.
  */
 function studioDeployments(): DeploymentReader {
-  const adapter = process.env.DOMAIN_STUDIO_REGISTRY
+  const adapter = registryAdapter
   let adapted: Promise<DeploymentReader['fetch']> | undefined
   const fetchOf = () =>
     (adapted ??= adapter

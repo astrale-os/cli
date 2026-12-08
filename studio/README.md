@@ -1066,7 +1066,8 @@ is rewriting. Playwright then starts the real server (`e2e/server.ts`) on the fi
   index and bundle reads of an origin a spec serves are answered from
   `test-results/registry/<origin>.json`, through the same adapter the Studio reads Admin with. An
   origin no spec serves reaches the CLI's own session, which that fresh home has signed in to
-  nothing. No test reaches the network.
+  nothing. No test reaches the network. Only a run from source reads this variable: a build of
+  the CLI (`__ASTRALE_BUNDLED__`) leaves it out, so a shipped binary never loads a module it names.
 
 Before each run, `e2e/reset-state.ts` clears what the suite writes into the fixture (layouts,
 comments, Scenarios, documents) and keeps `.cache/`. Outside CI, Playwright reuses a server already
