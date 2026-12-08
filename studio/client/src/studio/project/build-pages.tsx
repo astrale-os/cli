@@ -46,8 +46,7 @@ export function ProjectPage({
   onNewDomain: () => void
 }) {
   const { data: folder } = useFolder()
-  // a cause outside every Domain is the Project's to say; a Domain's own state is its card's
-  const asks = asksOf(domains).filter((ask) => ask.key.startsWith('session:'))
+  const asks = asksOf(domains)
   const undrawn = domains.slice(MAP_DOMAIN_BUDGET)
   return (
     <Page domainId={PROJECT_MAP_ID} data-project-page="project">

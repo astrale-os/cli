@@ -88,7 +88,6 @@ export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: s
       data-inspector-view={slug}
       data-anchor-ref={anchor}
       data-anchor-excerpt={slug}
-      data-commentable=""
     >
       <Title
         kicker={kicker}
@@ -619,7 +618,6 @@ export function PageDetail({
       data-inspector-page={id}
       data-anchor-ref={id}
       data-anchor-excerpt={name}
-      data-commentable=""
     >
       <Title
         kicker={`${page?.layout ? 'Layout' : 'Page'} · ${slug}`}

@@ -58,7 +58,6 @@ export function TriggerPage({
       data-inspector-trigger={target.id}
       data-anchor-ref={target.id}
       data-anchor-excerpt={sentence}
-      data-commentable=""
     >
       <Title
         kicker={[

@@ -162,7 +162,6 @@ function SitePage({
       data-rule-site={site.id}
       data-anchor-ref={anchor}
       data-anchor-excerpt={name}
-      data-commentable=""
     >
       <Title
         kicker={who ? `Rule · ${listed(slots)}` : 'Constraint'}
@@ -560,7 +559,6 @@ function FoldPage({
       data-rule-fold={fold.id}
       data-anchor-ref={functions ? undefined : owner}
       data-anchor-excerpt={ownerName}
-      data-commentable={functions ? undefined : ''}
     >
       <Title
         kicker={calls ? 'Calls' : 'Constraints'}

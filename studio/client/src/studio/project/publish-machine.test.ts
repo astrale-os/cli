@@ -16,7 +16,6 @@ import {
   type PublishStream,
   isRunning,
   publishReducer,
-  refusalAdvice,
   resultSentences,
   runPublish,
   takeLook,
@@ -124,7 +123,6 @@ describe('a fresh look', () => {
   test('a look never interrupts a running Publish', () => {
     const running: PublishState = { phase: 'running', report: LOOKED, request: REQUEST, lines: [] }
     expect(publishReducer(running, { type: 'look' })).toBe(running)
-    expect(publishReducer(running, { type: 'reset' })).toBe(running)
     expect(isRunning(running)).toBe(true)
   })
 
@@ -259,12 +257,15 @@ describe('the Publish over a faked stream', () => {
     expect((run.state as { message: string }).message).toContain('does not explain')
   })
 
-  test('nothing starts outside review or a refusal', async () => {
+  test('nothing starts outside a review', async () => {
     const run = machine()
     const stream = fakeStream([STARTED])
     await runPublish(stream, 'issues', REQUEST, run.dispatch, run.current)
     expect(run.phases).toEqual(['idle'])
     expect(stream.calls).toEqual([])
+    const refusal = { error: 'publish-running', message: 'busy' } as const
+    const refused: PublishState = { phase: 'refused', report: LOOKED, request: REQUEST, refusal }
+    expect(publishReducer(refused, { type: 'start', request: REQUEST })).toBe(refused)
   })
 
   test('a second confirmation while the first is starting sends nothing', async () => {
@@ -283,60 +284,29 @@ describe('the Publish over a faked stream', () => {
 })
 
 describe('every PublishRefusal', () => {
-  const refusals: Array<[PublishRefusal['error'], ReturnType<typeof refusalAdvice>['action']]> = [
-    ['publish-disabled', 'none'],
-    ['look-missing', 'look-again'],
-    ['look-stale', 'look-again'],
-    ['look-refused', 'look-again'],
-    ['environment-unknown', 'choose-environment'],
-    ['publish-running', 'try-again'],
-    ['tooling-missing', 'try-again'],
-    ['invalid-request', 'look-again'],
-    ['studio-closing', 'try-again'],
+  const refusals: Array<PublishRefusal['error']> = [
+    'publish-disabled',
+    'look-missing',
+    'look-stale',
+    'look-refused',
+    'environment-unknown',
+    'publish-running',
+    'tooling-missing',
+    'invalid-request',
+    'studio-closing',
   ]
-  test.each(refusals)(
-    '%s: refused before anything ran, with the act that fixes it',
-    async (error, action) => {
-      const run = await lookedMachine()
-      const refusal: PublishRefusal = { error, message: `the server said ${error}` }
-      await runPublish(
-        fakeStream([], { refused: refusal }),
-        'issues',
-        REQUEST,
-        run.dispatch,
-        run.current,
-      )
-      expect(run.phases.slice(-2)).toEqual(['starting', 'refused'])
-      expect(run.state).toEqual({ phase: 'refused', report: LOOKED, request: REQUEST, refusal })
-      expect(refusalAdvice(refusal).action).toBe(action)
-    },
-  )
-
-  test('choosing another Environment goes back to the same look', () => {
-    const refused: PublishState = {
-      phase: 'refused',
-      report: LOOKED,
-      request: REQUEST,
-      refusal: { error: 'environment-unknown', message: 'no staging' },
-    }
-    expect(publishReducer(refused, { type: 'revise' })).toEqual({ phase: 'review', report: LOOKED })
-  })
-
-  test('trying again starts from the refusal', async () => {
-    const run = machine({
-      phase: 'refused',
-      report: LOOKED,
-      request: REQUEST,
-      refusal: { error: 'publish-running', message: 'busy' },
-    })
+  test.each(refusals)('%s: refused before anything ran', async (error) => {
+    const run = await lookedMachine()
+    const refusal: PublishRefusal = { error, message: `the server said ${error}` }
     await runPublish(
-      fakeStream([STARTED, { type: 'result', ok: true, report: PUBLISHED, unrelayedLines: 0 }]),
+      fakeStream([], { refused: refusal }),
       'issues',
       REQUEST,
       run.dispatch,
       run.current,
     )
-    expect(run.state.phase).toBe('published')
+    expect(run.phases.slice(-2)).toEqual(['starting', 'refused'])
+    expect(run.state).toEqual({ phase: 'refused', report: LOOKED, request: REQUEST, refusal })
   })
 })
 

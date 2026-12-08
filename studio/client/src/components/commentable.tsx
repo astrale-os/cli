@@ -38,7 +38,6 @@ export function Commentable({
         <span
           data-anchor-ref={anchor.ref}
           data-domain-id={domainId}
-          data-commentable=""
           className={cn('group relative block', className)}
         >
           {children}

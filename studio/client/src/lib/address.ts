@@ -220,7 +220,7 @@ interface Place {
   tab?: DataTab
 }
 
-export function placeOf(address: Address): Place {
+function placeOf(address: Address): Place {
   if (address.level === 'project') return { level: 'project' }
   if (address.level === 'data')
     return {

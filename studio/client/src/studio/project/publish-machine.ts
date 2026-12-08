@@ -92,9 +92,6 @@ export type PublishAction =
   | { type: 'event'; event: PublishEvent }
   | { type: 'refused'; refusal: PublishRefusal }
   | { type: 'errored'; message: string }
-  /** Back from a refusal to the same look, to choose again. */
-  | { type: 'revise' }
-  | { type: 'reset' }
 
 export const IDLE_PUBLISH: PublishState = { phase: 'idle' }
 
@@ -113,8 +110,6 @@ function startedOf(state: PublishState): Started | undefined {
 
 export function publishReducer(state: PublishState, action: PublishAction): PublishState {
   switch (action.type) {
-    case 'reset':
-      return isRunning(state) ? state : IDLE_PUBLISH
     case 'look':
       return isRunning(state) ? state : { phase: 'looking' }
     case 'looked':
@@ -126,7 +121,7 @@ export function publishReducer(state: PublishState, action: PublishAction): Publ
       if (state.phase !== 'looking') return state
       return { phase: 'look-failed', failure: { status: 'failed', message: action.message } }
     case 'start':
-      if (state.phase !== 'review' && state.phase !== 'refused') return state
+      if (state.phase !== 'review') return state
       return { phase: 'starting', report: state.report, request: action.request }
     case 'event': {
       if (state.phase !== 'starting' && state.phase !== 'running') return state
@@ -160,8 +155,6 @@ export function publishReducer(state: PublishState, action: PublishAction): Publ
             unrelayedLines: event.unrelayedLines,
           }
     }
-    case 'revise':
-      return state.phase === 'refused' ? { phase: 'review', report: state.report } : state
     case 'refused':
       if (state.phase !== 'starting') return state
       return {
@@ -233,7 +226,7 @@ export async function takeLook(
  * `published`, `failed`, `refused` or `error`.
  *
  * The stream is asked only when the machine (read through `current`) takes the start: from a
- * review or a refusal, once. A second confirmation while the first is starting sends nothing.
+ * review, once. A second confirmation while the first is starting sends nothing.
  */
 export async function runPublish(
   publish: PublishStream,
@@ -243,7 +236,7 @@ export async function runPublish(
   current: () => PublishState,
 ): Promise<void> {
   const before = current().phase
-  if (before !== 'review' && before !== 'refused') return
+  if (before !== 'review') return
   dispatch({ type: 'start', request })
   if (current().phase !== 'starting') return
   let settled = false
@@ -271,16 +264,12 @@ function messageOf(error: unknown): string {
 
 // ─── Words ───────────────────────────────────────────────────────────────────
 
-/** What fixes a refusal: take the look again, choose another Environment, or nothing here. */
-type RefusalAction = 'look-again' | 'choose-environment' | 'try-again' | 'none'
-
 interface RefusalAdvice {
   headline: string
   remedy: string
-  action: RefusalAction
 }
 
-/** Every refusal of the Studio server, as a sentence and the act that fixes it. */
+/** Every refusal of the Studio server, as a sentence and what fixes it. */
 export function refusalAdvice(refusal: Pick<PublishRefusal, 'error'>): RefusalAdvice {
   switch (refusal.error) {
     case 'publish-disabled':
@@ -288,56 +277,47 @@ export function refusalAdvice(refusal: Pick<PublishRefusal, 'error'>): RefusalAd
         headline: 'Publishing is turned off for this Studio.',
         remedy:
           'It was started with ASTRALE_STUDIO_PUBLISH=off. Start it without that setting to publish from here; nothing was published.',
-        action: 'none',
       }
     case 'look-missing':
       return {
         headline: 'The Studio no longer knows the change report this Publish relied on.',
         remedy: 'Check again, read it, and confirm.',
-        action: 'look-again',
       }
     case 'look-stale':
       return {
         headline:
           'The change report is stale: the sources changed, or it is older than 15 minutes.',
         remedy: 'Check again, read what changed, and confirm.',
-        action: 'look-again',
       }
     case 'look-refused':
       return {
         headline: 'The declared version does not reach the bump the changes require.',
         remedy: 'Declare the version the change report asks for in package.json, then check again.',
-        action: 'look-again',
       }
     case 'environment-unknown':
       return {
         headline: 'The Project declares no such Environment.',
         remedy: 'Choose an Environment astrale.config.ts declares.',
-        action: 'choose-environment',
       }
     case 'publish-running':
       return {
         headline: 'Another Publish is running in this Studio.',
         remedy: 'Wait for it to finish, then try again.',
-        action: 'try-again',
       }
     case 'tooling-missing':
       return {
         headline: 'The Domain’s publishing tool is not installed.',
         remedy: 'Install the Domain’s dependencies (they provide astrale-domain), then try again.',
-        action: 'try-again',
       }
     case 'invalid-request':
       return {
         headline: 'The Studio server could not read the request.',
         remedy: 'Check again and confirm.',
-        action: 'look-again',
       }
     case 'studio-closing':
       return {
         headline: 'The app is closing this Studio.',
         remedy: 'Publish once the Studio is open again.',
-        action: 'try-again',
       }
   }
 }
@@ -352,33 +332,18 @@ export function lookFailureWords(
 
 // ─── The confirmation ────────────────────────────────────────────────────────
 
-interface PublishChoice {
-  environment?: string
-  /** What the reader typed to confirm: the declared version. */
-  typed: string
-  /** The reader acknowledged publishing without a commit, or from uncommitted changes. */
-  allowDirty: boolean
+/** Whether a Publish passes `--allow-dirty`: the tree holds no commit, or uncommitted changes. */
+export function needsAllowDirty(local: DomainLocal | undefined): boolean {
+  return local === undefined || local.git === null || local.git.dirty
 }
 
-export const NO_CHOICE: PublishChoice = { typed: '', allowDirty: false }
-
-interface Gate {
-  ready: boolean
-  /** Why the confirmation is not available yet, in the order to address them. */
-  missing: string[]
-  /** Passes `--allow-dirty`: the tree holds no commit, or uncommitted changes. */
-  needsAllowDirty: boolean
-}
-
-/** Whether the reader may confirm, and what is missing. */
-export function confirmGate(
+/** What keeps one Domain from publishing, whatever the reader chooses, in the order to address it. */
+export function ownProblems(
   report: ChangeReport,
   local: DomainLocal | undefined,
   relation: PublicationRelation | undefined,
-  choice: PublishChoice,
-): Gate {
+): string[] {
   const missing: string[] = []
-  const needsAllowDirty = local === undefined || local.git === null || local.git.dirty
   if (!report.accepted && !report.published) {
     const next = nextVersion(report)
     missing.push(
@@ -393,24 +358,7 @@ export function confirmGate(
     )
   if (local && !local.environments.declared)
     missing.push('The Project declares no Environment: declare one in astrale.config.ts.')
-  else if (!choice.environment) missing.push('Choose an Environment.')
-  if (needsAllowDirty && !choice.allowDirty)
-    missing.push(
-      local?.git === null
-        ? 'Acknowledge that no commit will be recorded.'
-        : 'Acknowledge that uncommitted changes will be published.',
-    )
-  if (choice.typed.trim() !== report.declared) missing.push(`Type ${report.declared} to confirm.`)
-  return { ready: missing.length === 0, missing, needsAllowDirty }
-}
-
-/** The request a confirmed choice sends. */
-export function requestOf(report: ChangeReport, choice: PublishChoice, gate: Gate): PublishRequest {
-  return {
-    environment: choice.environment ?? '',
-    look: report.look,
-    ...(gate.needsAllowDirty && choice.allowDirty ? { allowDirty: true } : {}),
-  }
+  return missing
 }
 
 /** The final report, as sentences. */
@@ -440,39 +388,16 @@ export function resultSentences(report: PublishReport): string[] {
 
 interface PublishRuns {
   runs: Record<string, PublishState>
-  choices: Record<string, PublishChoice>
   dispatch: (domainId: string, action: PublishAction) => void
-  choose: (domainId: string, choice: Partial<PublishChoice>) => void
 }
 
 export const usePublishRuns = create<PublishRuns>((set) => ({
   runs: {},
-  choices: {},
   dispatch: (domainId, action) =>
     set((state) => {
       const before = state.runs[domainId] ?? IDLE_PUBLISH
       const after = publishReducer(before, action)
       if (after === before) return {}
-      // a new look or a reset starts the choice over, except the Environment
-      const choices =
-        action.type === 'look' || action.type === 'reset'
-          ? {
-              ...state.choices,
-              [domainId]: {
-                ...NO_CHOICE,
-                ...(state.choices[domainId]?.environment
-                  ? { environment: state.choices[domainId]!.environment }
-                  : {}),
-              },
-            }
-          : state.choices
-      return { runs: { ...state.runs, [domainId]: after }, choices }
+      return { runs: { ...state.runs, [domainId]: after } }
     }),
-  choose: (domainId, choice) =>
-    set((state) => ({
-      choices: {
-        ...state.choices,
-        [domainId]: { ...NO_CHOICE, ...state.choices[domainId], ...choice },
-      },
-    })),
 }))
