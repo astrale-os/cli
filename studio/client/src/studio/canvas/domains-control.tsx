@@ -25,7 +25,7 @@ import { CanvasToolbar } from './toolbar'
 export type DrawnAs = DomainShare | 'reached'
 
 /** How a Domain is drawn when the reader has said nothing. */
-export const DRAWN_BY_DEFAULT: DrawnAs = 'reached'
+const DRAWN_BY_DEFAULT: DrawnAs = 'reached'
 
 /** One other Domain the canvas can draw, and how it draws it now. */
 export interface DomainChoice {

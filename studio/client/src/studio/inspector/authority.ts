@@ -6,7 +6,7 @@
 import type { CallAuthority, CallSite } from '@shared/contracts/schema'
 
 /** The order a row says them in: the norm first. */
-export const AUTHORITY_ORDER: readonly CallAuthority[] = ['executor', 'caller', 'unknown']
+const AUTHORITY_ORDER: readonly CallAuthority[] = ['executor', 'caller', 'unknown']
 
 /** What each says on hover, in a few words. */
 export const AUTHORITY_WORDS: Readonly<Record<CallAuthority, string>> = {

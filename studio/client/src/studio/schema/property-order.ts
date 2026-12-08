@@ -39,7 +39,7 @@ const OPTIONAL = 3
 const AUTOMATIC = 4
 
 /** Where a Property stands among its Class's: lower is read first. */
-export function propertyStanding(owner: IrClass, name: string): number {
+function propertyStanding(owner: IrClass, name: string): number {
   const metadata = propertyMetadataOf(owner, name)
   if (metadata.state !== undefined) return LIFECYCLE
   if (metadata.auto !== undefined) return AUTOMATIC

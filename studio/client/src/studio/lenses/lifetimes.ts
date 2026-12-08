@@ -20,7 +20,7 @@ import { KERNEL_ORIGIN } from '../schema/inheritance'
 export type Lifetime = 'detach' | 'restrict'
 
 /** A relationship's lifetimes, in endpoint order: source then target, or its two incident ends. */
-export interface EdgeLifetimes {
+interface EdgeLifetimes {
   readonly ends: readonly [Lifetime, Lifetime]
   /** whether each end declares its lifetime, rather than taking the derived one */
   readonly declared: readonly [boolean, boolean]

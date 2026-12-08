@@ -36,8 +36,7 @@ import { counted } from './words'
 const ICONS_SHOWN = 8
 
 /** Why New Project is offered and not available. */
-export const NEW_PROJECT_UNAVAILABLE =
-  'Not available yet: create the Project’s folder, then open it here.'
+const NEW_PROJECT_UNAVAILABLE = 'Not available yet: create the Project’s folder, then open it here.'
 
 /** The Project open, as the home's first row. */
 interface Current {

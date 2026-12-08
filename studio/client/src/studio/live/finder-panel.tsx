@@ -142,7 +142,7 @@ function useLiveFiles(reader: LiveReader | undefined, cls: string): LiveFiles | 
   return files.isError ? NO_FILES : files.data
 }
 
-export function LiveFinder({
+function LiveFinder({
   reader,
   origin,
   onShow,

@@ -205,7 +205,7 @@ export interface LineageNode {
  * `Node` and `Edge`, which everything is, are not said at all; every other Class it extends is a
  * parent, drawn with its own parents above it.
  */
-export interface Lineage {
+interface Lineage {
   /** however far up they are picked up, nearest first */
   readonly traits: readonly ClassLink[]
   readonly parents: readonly LineageNode[]

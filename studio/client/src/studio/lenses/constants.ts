@@ -31,7 +31,7 @@ import { areaId } from './structure'
 export const CONSTANTS_PAGE = 8
 
 /** The group of one Class's constants, by the Class's selection id. */
-export const constantsGroupOf = (classTarget: string) => `${CONSTANTS_MODULE}/${classTarget}`
+const constantsGroupOf = (classTarget: string) => `${CONSTANTS_MODULE}/${classTarget}`
 
 const counted = (value: number): SceneCount => ({
   label: value === 1 ? 'constant' : 'constants',

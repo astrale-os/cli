@@ -29,7 +29,7 @@ export function opOf(slot: string): RuleOp | undefined {
 }
 
 /** A callable's contract: who it admits before any call rule is read. */
-export type CallAuth = 'anonymous' | 'authenticated' | 'authorized'
+type CallAuth = 'anonymous' | 'authenticated' | 'authorized'
 
 /**
  * The mark of a site, or of a callable no call rule decides (`site` undefined, `auth` its
@@ -70,7 +70,7 @@ function kernelAdmits(op: RuleOp): RuleAdmission {
  * Domain that owns the Class or callable may act, the words say that alone: Root, and for a
  * write the holders of its capability, are `kernelDefaultOf`'s to add on hover.
  */
-export const ADMITS: Record<RuleAdmission, string> = {
+const ADMITS: Record<RuleAdmission, string> = {
   policy: 'a Policy decides',
   open: 'everyone',
   'signed-in': 'anyone signed in',
@@ -99,7 +99,7 @@ export const contractWords = (auth?: CallAuth) =>
  * the Schema stores no rule: nothing is written there, or the constant the Kernel reads as its
  * default (`true` to read, `false` to write or call), which compiles to nothing.
  */
-export function markAdmits(mark: SceneRuleMark): string {
+function markAdmits(mark: SceneRuleMark): string {
   return `${ADMITS[mark.admits]}${mark.unwritten && mark.admits !== 'unread' ? ' by default' : ''}`
 }
 

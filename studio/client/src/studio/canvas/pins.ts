@@ -30,7 +30,7 @@ import { type Line, routeLines } from './reroute'
 
 export type Pins = ReadonlyMap<string, Point>
 
-export interface Pinned {
+interface Pinned {
   placement: Placement
   /**
    * Every drawn box's corner and every open module's, before stacking: what placing any of
@@ -39,7 +39,7 @@ export interface Pinned {
   pins: Map<string, Point>
 }
 
-export interface PinOptions {
+interface PinOptions {
   /** Stack overlapping boxes downward. Off while the reader drags, so nothing jumps aside. */
   stack?: boolean
 }
@@ -81,7 +81,7 @@ const inner = (rect: Rect, inset: number): Rect => ({
 })
 
 /** A module's frame around its members' boxes, padded as layout pads it. */
-export function regionFrame(members: readonly Rect[]): Rect | undefined {
+function regionFrame(members: readonly Rect[]): Rect | undefined {
   const box = union(members)
   if (!box) return undefined
   return {

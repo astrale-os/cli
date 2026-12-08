@@ -57,12 +57,12 @@ export const REGION_PAD = 14
 /** The room a region keeps above its members, for its name. */
 export const REGION_TOP = REGION_HEADER + 8
 /** Gap between the members of an open trunk. */
-export const TRUNK_SPREAD = 6
+const TRUNK_SPREAD = 6
 /**
  * The most room an open trunk takes across. A trunk of more members than fit at the full
  * gap — a collapsed module's lines to one Class — runs them closer instead of widening.
  */
-export const TRUNK_ROOM = TRUNK_SPREAD * 7
+const TRUNK_ROOM = TRUNK_SPREAD * 7
 
 /** The gap between an open trunk's members: the full one, narrower once they fill the room. */
 export function trunkSpread(members: number): number {
@@ -95,7 +95,7 @@ const ROOT_OPTIONS: Record<string, string> = {
 }
 
 /** Which way a layout leads its links: left to right, or top to bottom. */
-export type Lead = 'across' | 'down'
+type Lead = 'across' | 'down'
 
 // Laid down, a line's name sits beside it, not between the layers it joins: they keep the room
 // a name stands in and the line's bends. Each layer is centred on what it joins, so the stack is
@@ -184,7 +184,7 @@ function partitionsOf(arrangement: Arrangement): Map<string, number> | undefined
   return partitions
 }
 
-export function elkGraph(
+function elkGraph(
   arrangement: Arrangement,
   models: ReadonlyMap<string, BoxModel>,
   loopLabels: ReadonlyMap<string, LabelSize> = new Map(),
@@ -416,7 +416,7 @@ export function spokeOf(junction: string, box: string, boxes: ReadonlyMap<string
   return route
 }
 
-export function readPlacement(
+function readPlacement(
   arrangement: Arrangement,
   models: ReadonlyMap<string, BoxModel>,
   result: ElkNode,
@@ -520,7 +520,7 @@ export function gridPlacement(
  * A Scene of ribbons laid out in its columns: no routes but a junction's fans, each a spoke
  * to its box; a module of boxes framed around its members; the bands' headings kept in view.
  */
-export function columnPlacement(
+function columnPlacement(
   arrangement: Arrangement,
   models: ReadonlyMap<string, BoxModel>,
   detail: Detail,

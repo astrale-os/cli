@@ -10,29 +10,6 @@ import { cn } from '@/lib/utils'
  * a raw colour, so a token change repaints the whole studio.
  */
 
-// ── Group: a labelled block within a section ──
-export function Group({
-  label,
-  hint,
-  children,
-}: {
-  label?: string
-  hint?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <section className="mb-7">
-      {label && (
-        <div className="mb-2 flex items-baseline justify-between px-0.5">
-          <h2 className="section-label">{label}</h2>
-          {hint != null && <span className="text-label text-muted-foreground">{hint}</span>}
-        </div>
-      )}
-      {children}
-    </section>
-  )
-}
-
 // ── Surface: the one card ──
 export function Surface({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('rounded-lg border bg-card', className)} {...props} />
@@ -83,46 +60,6 @@ export function IconTile({
     >
       {children}
     </div>
-  )
-}
-
-// ── Row: the one list item — leading icon + title/subtitle + trailing ──
-export function Row({
-  leading,
-  title,
-  subtitle,
-  trailing,
-  onClick,
-  className,
-}: {
-  leading?: React.ReactNode
-  title?: React.ReactNode
-  subtitle?: React.ReactNode
-  trailing?: React.ReactNode
-  onClick?: () => void
-  className?: string
-}) {
-  const Comp = onClick ? 'button' : 'div'
-  return (
-    <Comp
-      onClick={onClick}
-      className={cn(
-        'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors',
-        onClick && 'cursor-pointer hover:bg-accent',
-        className,
-      )}
-    >
-      {leading}
-      {(title || subtitle) && (
-        <div className="min-w-0 flex-1">
-          {title && <div className="truncate text-body font-medium">{title}</div>}
-          {subtitle && (
-            <div className="truncate text-label leading-snug text-muted-foreground">{subtitle}</div>
-          )}
-        </div>
-      )}
-      {trailing && <div className="flex shrink-0 items-center gap-1.5">{trailing}</div>}
-    </Comp>
   )
 }
 

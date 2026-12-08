@@ -52,7 +52,7 @@ export function useRepositoriesOnFocus(enabled: boolean): void {
 }
 
 /** How long a Domain whose code just moved stays marked: one glow, then nothing. */
-export const REFRESHED_MS = 1_600
+const REFRESHED_MS = 1_600
 
 /**
  * The Domains whose code a fast-forward just moved under the person: their card on the Project's

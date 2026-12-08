@@ -1,5 +1,4 @@
 import type { CallAuthority, DefinitionPreconditionKind } from '@shared/contracts/schema'
-import type { Bump } from '@shared/contracts/versions'
 import type { CSSProperties } from 'react'
 
 /**
@@ -42,7 +41,6 @@ import {
   PencilLine,
   Pin,
   Plug,
-  Plus,
   Route,
   Rows3,
   SearchCheck,
@@ -52,11 +50,9 @@ import {
   Timer,
   ToggleLeft,
   Trash2,
-  TriangleAlert,
   Type,
   Unlink2,
   UserRound,
-  Wrench,
 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -171,7 +167,7 @@ export const SECTION_MARKS: Record<SectionKind, SectionMark> = {
  * What deleting a Node does to a link, as a mark: `detach` unlinks it, in the unlink hue;
  * `restrict` stops the deletion, in the delete hue — as the canvas marks an end that restricts.
  */
-export const LIFETIME_MARKS: Record<Lifetime, { glyph: LucideIcon; tone: SceneTone }> = {
+const LIFETIME_MARKS: Record<Lifetime, { glyph: LucideIcon; tone: SceneTone }> = {
   detach: { glyph: Unlink2, tone: 'unlink' },
   restrict: { glyph: Ban, tone: 'delete' },
 }
@@ -292,22 +288,6 @@ export function LifetimeMark({ lifetime, className }: { lifetime: Lifetime; clas
       style={{ color: TONE_COLOR[tone] }}
     />
   )
-}
-
-/**
- * A version bump's mark, by what the platform's rule asks it for: a requirement the last
- * Publication satisfied and no longer does (major) wears the deleting verb's hue and a warning,
- * an addition (minor) the creating one's, any other change (patch) the updating one's. A
- * breaking change never reads as an addition.
- */
-export const BUMP_MARKS: Record<Bump, SectionMark & { readonly title: string }> = {
-  major: {
-    glyph: TriangleAlert,
-    tone: 'delete',
-    title: 'A major bump: a requirement the last Publication satisfied no longer holds',
-  },
-  minor: { glyph: Plus, tone: 'create', title: 'A minor bump: an addition' },
-  patch: { glyph: Wrench, tone: 'update', title: 'A patch: any other change' },
 }
 
 /** A section's glyph, in its hue: a Schema section's by its kind, or a mark of a level's own. */

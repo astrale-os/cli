@@ -36,7 +36,7 @@ const round = (value: number) => Math.round(value * 100) / 100
 
 const EMPTY: Pins = new Map()
 
-export interface LensPins {
+interface LensPins {
   /** whether the record has been read (or could not be): until then nothing placed is known */
   ready: boolean
   pins: Pins

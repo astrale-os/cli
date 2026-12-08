@@ -129,7 +129,7 @@ export function refusalOf(error: unknown): string {
 }
 
 /** Ids added to one lens's set and ids removed from it; the others keep what they had. */
-export interface LensSetChange {
+interface LensSetChange {
   readonly add: readonly string[]
   readonly remove: readonly string[]
 }

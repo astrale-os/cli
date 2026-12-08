@@ -29,11 +29,10 @@ import {
   type DomainCatalogue,
   type RulesSource,
   type Unread,
-  type UnreadReason,
 } from './catalogue'
 import { constraintsOf, type Invariant } from './constraints'
 
-export type { RulesSource, Unread, UnreadReason } from './catalogue'
+export type { Unread } from './catalogue'
 
 /**
  * Every rule of a Domain, by the place it sits: the Policy of each slot of each Class and
@@ -544,7 +543,7 @@ export type RuleName =
     }
 
 /** What a reading shows of a rule: its sentence, its notation, what it walks, whether it reads its caller. */
-export interface RuleView {
+interface RuleView {
   readonly sentence: string
   readonly notation: string
   /** The selection ids of the Classes and relationships it walks: its entities' Classes, then the relations it follows. */
@@ -710,28 +709,4 @@ function relationsIn(meaning: Meaning): Key[] {
   }
   walk(meaning.frame)
   return out
-}
-
-/** How many of a Domain's rules are read, and why the others are not. */
-export interface RuleCounts {
-  readonly sites: { readonly read: number; readonly unread: Partial<Record<UnreadReason, number>> }
-  readonly policies: {
-    readonly read: number
-    readonly unread: Partial<Record<UnreadReason, number>>
-  }
-}
-
-export function countsOf(rules: DomainRules): RuleCounts {
-  const tally = (readings: readonly RuleReading[]) => {
-    const unreadBy: Partial<Record<UnreadReason, number>> = {}
-    let read = 0
-    for (const reading of readings)
-      if (reading.status === 'read') read++
-      else unreadBy[reading.reason] = (unreadBy[reading.reason] ?? 0) + 1
-    return { read, unread: unreadBy }
-  }
-  return {
-    sites: tally(rules.sites.map((site) => site.reading)),
-    policies: tally(rules.policies.map((policy) => policy.reading)),
-  }
 }

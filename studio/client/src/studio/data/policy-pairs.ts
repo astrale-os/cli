@@ -254,7 +254,7 @@ function pairSentence(
  * `unexplained` says why the reader gives no explanation of this case: it decides the Policy for
  * another caller, or not on that object, or cannot read it.
  */
-export type PairCase =
+type PairCase =
   | {
       readonly status: 'explained'
       readonly verdict: RuleVerdict

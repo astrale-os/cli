@@ -11,7 +11,7 @@ import { relationPhrase } from '../inspector/words'
 import { relationKey } from './access'
 import { endLabel } from './model'
 
-export interface EdgeSentence {
+interface EdgeSentence {
   /** the words before the other end: `Owned by the identity`, `The cloudflare service` */
   readonly before: string
   /** the other end, by path, and as it is named */

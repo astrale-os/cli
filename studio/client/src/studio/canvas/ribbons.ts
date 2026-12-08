@@ -23,10 +23,10 @@ import type { BoxModel } from './metrics'
 import { isJunction } from '../scene/arrange'
 import { rowRect } from './metrics'
 
-export const RIBBON = { least: 3, most: 16, base: 2.5, perCarrier: 1.5, gap: 2 } as const
+const RIBBON = { least: 3, most: 16, base: 2.5, perCarrier: 1.5, gap: 2 } as const
 
 /** A ribbon's width, from the node pairs it carries. */
-export const ribbonWidth = (carriers: number) =>
+const ribbonWidth = (carriers: number) =>
   Math.min(RIBBON.most, Math.max(RIBBON.least, RIBBON.base + RIBBON.perCarrier * carriers))
 
 type Side = 'left' | 'right'
@@ -54,7 +54,7 @@ function levelCurve(a: Point, b: Point, move = true): string {
 }
 
 /** The curve level at both ends, sampled into a route. */
-export function sampleLevelCurve(a: Point, b: Point, samples = 24): Point[] {
+function sampleLevelCurve(a: Point, b: Point, samples = 24): Point[] {
   const reach = (b.x - a.x) / 2
   const p1 = { x: a.x + reach, y: a.y }
   const p2 = { x: b.x - reach, y: b.y }
@@ -84,7 +84,7 @@ function sampleArc(a: Point, b: Point, side: Side, samples = 24): Point[] {
   })
 }
 
-export interface RibbonShape {
+interface RibbonShape {
   id: string
   /** one filled band per stripe, in stripe order */
   stripes: { tone: SceneTone; count: number; d: string }[]
@@ -183,7 +183,7 @@ interface End {
  * Each link's curve, from its `from` end to its `to` end, sampled into a route: the links
  * given, among the boxes they are placed at. A link whose end is not drawn has none.
  */
-export function linkCurves(
+function linkCurves(
   arrangement: Arrangement,
   boxes: ReadonlyMap<string, Rect>,
   models: ReadonlyMap<string, BoxModel>,

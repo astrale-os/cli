@@ -53,7 +53,7 @@ function heldBy(
 }
 
 /** How many Nodes each Class holds, wherever they are counted. */
-export interface CountedClasses {
+interface CountedClasses {
   readonly origin: string
   readonly classes: readonly {
     readonly target: string
@@ -119,13 +119,13 @@ function measuredNode(
  * What went uncounted, by selection id: the Classes and relationships the holder does not declare
  * (`missing`), and those the reader may not read (`denied`).
  */
-export interface Unread {
+interface Unread {
   readonly missing: ReadonlySet<string>
   readonly denied: ReadonlySet<string>
 }
 
 /** How many Edges each relationship holds, by its selection id. */
-export type CountedRelations = ReadonlyMap<string, { readonly edges: number }>
+type CountedRelations = ReadonlyMap<string, { readonly edges: number }>
 
 function measuredLink(
   link: SceneLink,

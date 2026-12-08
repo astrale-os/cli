@@ -1,5 +1,3 @@
-import type { Bump } from '@shared/contracts/versions'
-
 /**
  * The Inspector's page parts: a title block, quiet sections, links that open what they name,
  * lists that fold with a count, and the switches to the other questions. One type scale
@@ -35,13 +33,12 @@ import type { LensSwitch } from './switches'
 
 import { GLYPHS } from '../canvas/glyphs'
 import { useCanvas } from '../canvas/store'
-import { TONE_COLOR, TONE_TEXT } from '../canvas/tones'
+import { TONE_COLOR } from '../canvas/tones'
 import { DomainIcon } from '../domain-icon'
 import { FileTypeWords } from '../file-value'
 import { slugOfConstantId } from '../schema/constant-ids'
 import { CodeName, useCodeOpener, usePlainName } from './code'
 import {
-  BUMP_MARKS,
   ClassGlyph,
   ConstantGlyph,
   IdentityMark,
@@ -402,32 +399,6 @@ export function CallableChip({
       {domain !== undefined && (
         <span className="shrink-0 text-meta text-muted-foreground">{domain}</span>
       )}
-    </span>
-  )
-}
-
-/**
- * A version bump as a chip, beside a Class's: its glyph and word in its hue, on a wash of it
- * (`BUMP_MARKS`); the platform's rule for it on hover.
- */
-export function BumpChip({ bump }: { bump: Bump }) {
-  const { glyph: Glyph, tone, title } = BUMP_MARKS[bump]
-  const color = TONE_COLOR[tone]
-  return (
-    <span
-      data-bump-chip={bump}
-      title={title}
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 text-label font-medium leading-[20px]',
-        TONE_TEXT[tone],
-      )}
-      style={{
-        borderColor: `color-mix(in oklch, ${color} 32%, transparent)`,
-        background: `color-mix(in oklch, ${color} 7%, transparent)`,
-      }}
-    >
-      <Glyph aria-hidden className="h-3 w-3 shrink-0" />
-      {bump}
     </span>
   )
 }

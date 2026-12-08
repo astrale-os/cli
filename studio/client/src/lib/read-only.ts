@@ -8,7 +8,7 @@ import { domainAddressOf } from '@shared/contracts/project'
  */
 
 /** What is done to a Domain's element from a target: a comment filed on it, or an Ask about it. */
-export type TargetAct = 'comment' | 'ask'
+type TargetAct = 'comment' | 'ask'
 
 /** Why `act` is bounded on a read-only Domain; undefined on a Domain of the Project. */
 export function readOnlyNotice(domainId: string, act: TargetAct): string | undefined {

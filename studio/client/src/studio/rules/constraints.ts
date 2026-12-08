@@ -28,7 +28,7 @@ type Endpoint = EdgeDefinition['endpoints'] extends infer E
 type ClassRef = Endpoint['accepts'][number]
 
 /** One constraint of a Class: the declaration as the Schema writes it, and its invariant or why it has none. */
-export interface Constraint {
+interface Constraint {
   /** The root Class (node or Edge) that declares it, by its name. */
   readonly owner: string
   readonly ownerKind: 'node' | 'edge'

@@ -15,7 +15,7 @@ import { type Lifetime, lifetimesOf } from './lifetimes'
 import { endpointRefs, lineage } from './structure'
 
 /** One end of a relationship of the Domain that holds a Class's Nodes, with its lifetime. */
-export interface HeldEnd {
+interface HeldEnd {
   readonly relationship: IrClassRef
   /** the end, in endpoint order */
   readonly index: 0 | 1

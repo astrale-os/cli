@@ -14,7 +14,7 @@ import { create } from 'zustand'
 /** One dataset of one Domain. */
 export const datasetScope = (domainId: string, datasetId: string) => `${domainId}|${datasetId}`
 
-export interface DatasetView {
+interface DatasetView {
   /** the selected scene id: `core.node.<path>`, `core.edge.<i>`, a region, a gathered link, an end */
   selected?: string
   /** the identity Rules reads as: a Node's path, or anyone */

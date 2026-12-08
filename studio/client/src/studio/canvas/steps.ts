@@ -12,13 +12,13 @@ import { lineShapeOf } from './line-shape'
 import { pointAt, polylineLength } from './routes'
 
 /** A step chip's side, as `.scene-step` draws it. */
-export const STEP_CHIP = 18
+const STEP_CHIP = 18
 /** The room between a chip and the name it numbers. */
 const STEP_GAP = 3
 /** The room between two chips beside one thing. */
 const STEP_SPACING = 2
 
-export interface StepChip {
+interface StepChip {
   id: string
   number: number
   at: Point

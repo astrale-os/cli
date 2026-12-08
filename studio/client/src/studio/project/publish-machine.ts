@@ -272,9 +272,9 @@ function messageOf(error: unknown): string {
 // ─── Words ───────────────────────────────────────────────────────────────────
 
 /** What fixes a refusal: take the look again, choose another Environment, or nothing here. */
-export type RefusalAction = 'look-again' | 'choose-environment' | 'try-again' | 'none'
+type RefusalAction = 'look-again' | 'choose-environment' | 'try-again' | 'none'
 
-export interface RefusalAdvice {
+interface RefusalAdvice {
   headline: string
   remedy: string
   action: RefusalAction
@@ -352,7 +352,7 @@ export function lookFailureWords(
 
 // ─── The confirmation ────────────────────────────────────────────────────────
 
-export interface PublishChoice {
+interface PublishChoice {
   environment?: string
   /** What the reader typed to confirm: the declared version. */
   typed: string
@@ -362,7 +362,7 @@ export interface PublishChoice {
 
 export const NO_CHOICE: PublishChoice = { typed: '', allowDirty: false }
 
-export interface Gate {
+interface Gate {
   ready: boolean
   /** Why the confirmation is not available yet, in the order to address them. */
   missing: string[]

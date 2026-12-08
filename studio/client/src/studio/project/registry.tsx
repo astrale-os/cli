@@ -26,10 +26,10 @@ import { statusWords } from './words'
 import { domainName, shortRevision } from './words'
 
 /** How many registry Domains, and Publications of one, are listed before the rest are folded. */
-export const REGISTRY_DOMAINS_SHOWN = 12
-export const PUBLICATIONS_SHOWN = 8
+const REGISTRY_DOMAINS_SHOWN = 12
+const PUBLICATIONS_SHOWN = 8
 
-export interface RegistrySectionProps {
+interface RegistrySectionProps {
   /** Origins the Project holds, marked in the listing. */
   projectOrigins: ReadonlySet<string>
   /** Opens a Publication read-only at the Schema level. */
@@ -141,7 +141,7 @@ function RegistryDomainItem({
 }
 
 /** One registry Domain's Publications, read when it is opened. */
-export function RegistryVersions({
+function RegistryVersions({
   origin,
   onOpenPublished,
 }: {

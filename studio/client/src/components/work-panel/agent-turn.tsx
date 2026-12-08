@@ -12,8 +12,6 @@ import { echoesError, isStopped, StoppedTurnNotice } from './agent-error'
 import { AgentSteps, splitTurn, visibleDraft } from './agent-steps'
 import { MessageImages } from './images'
 
-export { activityLabel, compactTarget } from './agent-steps'
-
 interface AgentAuthFailure {
   title: string
   command: string

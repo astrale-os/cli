@@ -143,7 +143,7 @@ export function isReadyDataset(
 }
 
 /** A dataset module's file name without its extension: `./tests/datasets/owners.ts` → `owners`. */
-export const moduleName = (path: string) => lastSeg(path).replace(/\.[a-z]+$/i, '')
+const moduleName = (path: string) => lastSeg(path).replace(/\.[a-z]+$/i, '')
 
 /**
  * A dataset's name as the Studio says it: its title, else its id. One that could not be read has
@@ -204,7 +204,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const NESTED_DEPTH = 2
 
 /** How a Class's Schema reads the values its Nodes or Edges hold, by the key each is written under. */
-export interface ValueReading {
+interface ValueReading {
   /** where each stands among its Class's (`valueStanding`) */
   readonly standing?: (key: string) => number
   /** the value schema of the Property it is of (`valueSchema`) */

@@ -10,7 +10,7 @@ import { detailRefFor, type Target } from './targets'
 
 /** A comment being written: the target clicked in comment mode, where it was made, and the
  *  click point the composer opens at. The target's element stays highlighted until it closes. */
-export interface CommentDraft {
+interface CommentDraft {
   target: Target
   x: number
   y: number
@@ -19,7 +19,7 @@ export interface CommentDraft {
 /** How far in the Studio reads: the whole Project, one Domain of it — its Schema — or one
  *  dataset of a Domain read through the lenses. Talking to the agent and reading comments are
  *  not levels: they follow you across every one, from the work panel. */
-export type StudioLevel = 'project' | 'domain' | 'data'
+type StudioLevel = 'project' | 'domain' | 'data'
 
 /** The draft key for "no chat yet" — the chat list is a fetch, and the composer is
  *  on screen before it lands. No chat id can collide with it: chat ids are non-empty. */

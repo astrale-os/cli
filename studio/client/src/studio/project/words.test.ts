@@ -25,7 +25,6 @@ import {
 import {
   askState,
   asksOf,
-  changeSentence,
   domainName,
   failureWords,
   gitSentence,
@@ -211,10 +210,6 @@ describe('the change report in sentences', () => {
       ],
     })
     expect(nextVersion(refused)).toBe('0.10.0')
-    expect(changeSentence(refused.changes[0]!, 'issues.astrale.ai')).toBe(
-      'Property priority of Issue changed whether it is required (optional → required).',
-    )
-    expect(changeSentence(refused.changes[1]!, 'issues.astrale.ai')).toBe('Class Label was added.')
   })
 })
 

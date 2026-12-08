@@ -8,7 +8,6 @@
  */
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
-import type { PublicationChange } from '@shared/contracts/versions'
 
 import { BUILD_SOURCE } from '@shared/contracts/source'
 import { parseClassRefKey } from '@shared/schema/identity'
@@ -24,20 +23,17 @@ import {
   Scale,
   Server,
 } from 'lucide-react'
-import { createContext, type ReactNode, useContext } from 'react'
+import { createContext, useContext } from 'react'
 
 import { api } from '@/lib/api'
 import { bundleQueryOptions } from '@/lib/domain-queries'
 import { cn } from '@/lib/utils'
 
-import type { SceneTone } from '../scene/types'
-
 import { GLYPHS } from '../canvas/glyphs'
-import { TONE_TEXT } from '../canvas/tones'
 import { DomainIcon } from '../domain-icon'
 import { ClassGlyph, type SectionKind, type SectionMark, SectionGlyph } from '../inspector/marks'
 import { classLink } from '../inspector/structure'
-import { changeParts, changeSentence, keyWords } from './words'
+import { keyWords } from './words'
 
 /**
  * The icon each Domain of the Project level declares, by origin (`domainIconsOf`): provided
@@ -69,16 +65,6 @@ export function DomainGlyph({
       />
     </span>
   )
-}
-
-/** What became of a Key, as the Schema's verb that would do it. */
-export type KeyFate = 'added' | 'removed' | 'changed' | 'same'
-
-export const FATE_TONES: Record<KeyFate, SceneTone> = {
-  added: 'create',
-  removed: 'delete',
-  changed: 'update',
-  same: 'muted',
 }
 
 /** The section a Key's kind is listed in on the Schema, which gives it its glyph and hue. */
@@ -123,79 +109,6 @@ export function useMarkingBundle(domainId: string): StudioSchemaBundle | undefin
   }).data
 }
 
-/** A sentence about a Key: its mark, the Key, what became of it in its fate's tone, the rest. */
-export function KeyLine({
-  subject,
-  bundle,
-  fate,
-  parts,
-  className,
-  children,
-  ...rest
-}: {
-  subject: string
-  bundle?: StudioSchemaBundle
-  fate: KeyFate
-  parts: { readonly subject: string; readonly verb: string; readonly rest: string }
-  className?: string
-  children?: ReactNode
-} & Record<`data-${string}`, string | undefined>) {
-  return (
-    <p
-      className={cn('flex items-baseline gap-1.5 text-body leading-relaxed', className)}
-      data-key-fate={fate}
-      {...rest}
-    >
-      <KeyGlyph subject={subject} bundle={bundle} />
-      <span>
-        {parts.subject} <span className={TONE_TEXT[FATE_TONES[fate]]}>{parts.verb}</span>
-        {parts.rest}
-        {children}
-      </span>
-    </p>
-  )
-}
-
-/** What became of a Key since the last Publication, as the Schema's verb that would do it. */
-const CHANGE_FATES: Record<PublicationChange['state'], KeyFate> = {
-  added: 'added',
-  missing: 'removed',
-  changed: 'changed',
-}
-
-/**
- * One change since the last Publication: its Key's mark, the Key, what became of it in its verb's
- * tone; a change of the build or of the revision alone, which names no Key, in words alone.
- */
-export function ChangeLine({
-  change,
-  origin,
-  domainId,
-  className,
-}: {
-  change: PublicationChange
-  origin: string
-  /** the Domain whose Schema marks its Key */
-  domainId: string
-  className?: string
-}) {
-  const parts = changeParts(change, origin)
-  const bundle = useMarkingBundle(parts ? domainId : '')
-  if (!parts)
-    return (
-      <p className={cn('text-body leading-relaxed', className)}>{changeSentence(change, origin)}</p>
-    )
-  return (
-    <KeyLine
-      subject={change.subject}
-      bundle={bundle}
-      fate={CHANGE_FATES[change.state]}
-      parts={parts}
-      className={className}
-    />
-  )
-}
-
 /**
  * The Project pages' sections, each marked by what it lists in the hue the map gives that: the
  * Domains a Domain card's glyph, in the Project's tone or muted outside it; the dependencies a
@@ -218,8 +131,3 @@ export const WORKSPACE_SECTIONS = {
   registry: { glyph: Library, tone: 'muted' },
   folder: { glyph: FolderGit2, tone: 'muted' },
 } as const satisfies Record<string, SectionMark>
-
-/** A section's mark in the hue of what it judges, or its own when nothing is judged yet. */
-export function toned(mark: SectionMark, tone: SceneTone | undefined): SectionMark {
-  return tone === undefined ? mark : { glyph: mark.glyph, tone }
-}

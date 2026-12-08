@@ -12,7 +12,7 @@ export interface EdgeLabelObstacle extends EdgeLabelPoint, EdgeLabelSize {
   id: string
 }
 
-export interface EdgeLabelObstacleIndex {
+interface EdgeLabelObstacleIndex {
   cellSize: number
   cells: ReadonlyMap<string, readonly EdgeLabelObstacle[]>
   maxRight: number

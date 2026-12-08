@@ -22,7 +22,7 @@ export const readSourceOf = (domainId: string, source: DomainSourceRef): DomainS
  * How often Live asks an instance again what it runs: no event says a deployment landed, so a
  * page shown asks every half minute, and again when the reader comes back to it.
  */
-export const LIVE_FRESHNESS = { refetchInterval: 30_000, refetchOnWindowFocus: true } as const
+const LIVE_FRESHNESS = { refetchInterval: 30_000, refetchOnWindowFocus: true } as const
 
 /**
  * A Domain's bundle, read from `source`. A Publication's is a published version, which never
@@ -106,7 +106,7 @@ function carriesRefusal(value: unknown): boolean {
 }
 
 /** Whether a query holds a refusal: its read was refused, or its answer carries one. */
-export function holdsRefusal(query: { state: { data?: unknown; error?: unknown } }): boolean {
+function holdsRefusal(query: { state: { data?: unknown; error?: unknown } }): boolean {
   const failure = remoteFailureOf(query.state.error)
   return (failure !== undefined && REFUSALS.has(failure.status)) || carriesRefusal(query.state.data)
 }

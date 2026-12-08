@@ -6,13 +6,11 @@
  */
 
 import type {
-  Bump,
   ChangeReport,
   DependencyCompatibility,
   DomainLocal,
   DomainStanding,
   GitState,
-  PublicationChange,
   PublicationRelation,
   Remote,
   RemoteFailure,
@@ -101,7 +99,7 @@ export function counted(count: number, singular: string, plural = `${singular}s`
 }
 
 /** What a Schema Key names, as a sentence says it. */
-export interface KeyWords {
+interface KeyWords {
   /** `property`, `method`, `Class`, `function`, `Policy`, `View`, `core Node`, or empty */
   noun: string
   name: string
@@ -161,7 +159,7 @@ export function capital(text: string): string {
 // ─── Remote facts ────────────────────────────────────────────────────────────
 
 /** The CLI command that signs this machine in: the Studio reads the registry as the CLI does. */
-export const SIGN_IN_COMMAND = 'astrale setup'
+const SIGN_IN_COMMAND = 'astrale setup'
 
 /** What ends a refusal whose cause lies outside every Domain, in the words of the button that reads again. */
 const SESSION_REMEDY = {
@@ -278,7 +276,7 @@ export function gitSentence(git: GitState | null): string {
  * Environment, and the platform judges the changes of a Project that declares one. That is the
  * Project's state, said where it publishes: it asks nothing of the author's changes.
  */
-export function unjudgedWithoutEnvironment(
+function unjudgedWithoutEnvironment(
   local: DomainLocal | undefined,
   answer: Remote<ChangeReport>,
 ): boolean {
@@ -312,49 +310,6 @@ export function facetWords(facet: string): string {
   return FACET_WORDS[facet] ?? facet
 }
 
-/**
- * A sentence about a Key in its three parts: the Key said (`subject`), what became of it (`verb`,
- * which a page marks in its state's tone) and the rest, its full stop included.
- */
-export interface KeySentence {
-  readonly subject: string
-  readonly verb: string
-  readonly rest: string
-}
-
-export const sentenceOf = (parts: KeySentence): string =>
-  `${parts.subject} ${parts.verb}${parts.rest}`
-
-/**
- * One change since the baseline, in parts: what changed, and how; none for a change of the build
- * or of the Schema's revision alone, which no Key carries.
- */
-export function changeParts(change: PublicationChange, home?: string): KeySentence | undefined {
-  if (change.facet === 'build' || change.facet === 'schema') return undefined
-  const subject = capital(keyText(change.subject, home))
-  const detail = change.detail ? ` (${change.detail})` : ''
-  switch (change.state) {
-    case 'added':
-      return { subject, verb: 'was added', rest: `${detail}.` }
-    case 'missing':
-      return { subject, verb: 'was removed', rest: `${detail}.` }
-    case 'changed':
-      return { subject, verb: 'changed', rest: ` ${facetWords(change.facet)}${detail}.` }
-  }
-}
-
-/** One change since the baseline, as a sentence: what changed, and how. */
-export function changeSentence(change: PublicationChange, home?: string): string {
-  if (change.facet === 'build') return 'The build changed under the same Schema revision.'
-  if (change.facet === 'schema') return 'The Schema has a new revision of equivalent meaning.'
-  return sentenceOf(changeParts(change, home)!)
-}
-
-/** The bump the changes require, after the 0.x rule, or undefined when nothing was judged. */
-export function requiredBump(report: ChangeReport): Bump | undefined {
-  return report.effective ?? report.level
-}
-
 /** The version the author should declare next, when the declared one is refused. */
 export function nextVersion(report: ChangeReport): string | undefined {
   if (report.accepted) return undefined
@@ -373,7 +328,7 @@ export function nextVersion(report: ChangeReport): string | undefined {
  * - `newest`: none does, so nothing places the Domain among the versions. The newest one, which a
  *   new binding would choose, is counted alone.
  */
-export interface CompatibilityTally {
+interface CompatibilityTally {
   scope: 'newer' | 'newest'
   /** counted versions judged compatible */
   holds: number
@@ -470,7 +425,7 @@ export function tallyLabel(counts: CompatibilityTally): string {
  * A cause outside every Domain that keeps the registry unread: the session is signed out, or the
  * registry is out of reach. It is one ask for every Domain it leaves unjudged.
  */
-export type SessionStatus = Extract<RemoteFailure['status'], 'signed-out' | 'offline'>
+type SessionStatus = Extract<RemoteFailure['status'], 'signed-out' | 'offline'>
 
 const isSessionStatus = (status: string): status is SessionStatus =>
   status === 'signed-out' || status === 'offline'

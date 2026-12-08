@@ -29,7 +29,7 @@ export interface EdgePointer {
 }
 
 /** The part of the pane that shows, in pane pixels. */
-export interface Shown {
+interface Shown {
   left: number
   top: number
   right: number
@@ -97,7 +97,7 @@ export interface PointerSize {
 }
 
 /** A pointer placed: its top-left corner and size in pane pixels. */
-export interface PlacedPointer {
+interface PlacedPointer {
   pointer: EdgePointer
   rect: Rect
 }

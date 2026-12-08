@@ -51,18 +51,18 @@ import {
 } from './model'
 
 /** How many Nodes an open region draws as their own cards before the rest stand behind one. */
-export const REGION_BOUND = 40
+const REGION_BOUND = 40
 /** How many property rows a card reads when near; the rest are counted. */
 const ROWS_SHOWN = 6
 
 /** A write a function is declared to make: its verb and the Schema's Behavior lens's word for it. */
-export interface DeclaredVerb {
+interface DeclaredVerb {
   readonly verb: ChangeVerb
   readonly word: string
 }
 
 /** What a Scenario's step selected marks on the map. */
-export interface StepMarks {
+interface StepMarks {
   /** the identity it acts as, by path */
   readonly actor?: string
   /** what it does */
@@ -109,7 +109,7 @@ export function stepMarksOf(judged: JudgedStep): StepMarks {
 }
 
 /** The quiet card a declared Class no Node of the dataset is of stands as. */
-export const absentId = (target: string) => `absent.${target}`
+const absentId = (target: string) => `absent.${target}`
 
 /** How an actor's mark says what it does, in the hue the Schema's rules give each operation. */
 const ACTS: Record<ScenarioStep['does'], { label: string; tone: SceneBadge['tone'] }> = {
@@ -145,7 +145,7 @@ function declaredBadges(
   ]
 }
 
-export interface DataSceneInput {
+interface DataSceneInput {
   /** the question asked of the dataset: what the map marks answers */
   readonly tab: DataTab
   /** the regions drawn as one box */
@@ -181,7 +181,7 @@ export interface DataScene {
 }
 
 /** The stand-in card of an open region above the bound. */
-export const standInId = (target: string) => `more.${target}`
+const standInId = (target: string) => `more.${target}`
 export const isStandIn = (id: string) => id.startsWith('more.')
 export const regionOfStandIn = (id: string) => id.slice('more.'.length)
 /** An aggregated link's id: one relationship between two ends that are not both cards. */

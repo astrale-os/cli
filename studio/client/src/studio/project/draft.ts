@@ -145,7 +145,7 @@ const SIGN_ORDER = { '+': 0, '~': 1, '−': 2 }
 const WHOLE_CLASS = new Set(['class.reference', 'class.inherit', 'class.composition'])
 
 /** The changes as a short list, one row per thing of the Schema. */
-export function changeRows(changes: readonly PublicationChange[], home: string): ChangeRow[] {
+function changeRows(changes: readonly PublicationChange[], home: string): ChangeRow[] {
   const bySubject = new Map<string, PublicationChange[]>()
   for (const change of changes)
     bySubject.set(change.subject, [...(bySubject.get(change.subject) ?? []), change])
@@ -273,7 +273,7 @@ export function requiredBy(
  * its title: its standing, in place of everything that follows from an unread Schema (no
  * revision, no judgement, no relation).
  */
-export function dependencyBadge(domain: DomainFacts): SceneBadge | undefined {
+function dependencyBadge(domain: DomainFacts): SceneBadge | undefined {
   const state = domain.summary.dependencies
   if (!state || !keptUnread(domain)) return undefined
   const unread = 'its Schema is read once they are installed.'

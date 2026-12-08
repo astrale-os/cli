@@ -69,11 +69,7 @@ export function mutation(
   }
 }
 
-export function handler(
-  owner: string,
-  name: string,
-  input: Partial<HandlerLink> = {},
-): HandlerLink {
+function handler(owner: string, name: string, input: Partial<HandlerLink> = {}): HandlerLink {
   return {
     owner,
     ownerKind: 'class',
@@ -261,61 +257,5 @@ export function publishedBehaviorBundle(): StudioSchemaBundle {
     output: { mode: 'value', schema: { type: 'array', items: nodePath([local('Host')]) } },
   }
   value.overlay = { sourceSpans: {}, definitions: [], handlerLinks: [], integrations: [] }
-  return value
-}
-
-/**
- * `writers` Methods on `Job`, each updating `Operation`, and one creating `Host`: as many
- * functions reaching one Class as `writers` says.
- */
-export function hubBundle(writers: number): StudioSchemaBundle {
-  const names = Array.from({ length: writers }, (_, index) => `step${index}`)
-  const value = bundle({
-    Job: withMethods(nodeClass('Job'), [...names, 'open']),
-    Operation: nodeClass('Operation'),
-    Host: nodeClass('Host'),
-  })
-  value.overlay = {
-    sourceSpans: {},
-    definitions: [
-      mutation('operation.touch', 'touchOperation', [effect('update', 'Operation')]),
-      mutation('host.open', 'openHost', [effect('create', 'Host')]),
-    ],
-    handlerLinks: [
-      ...names.map((name) => handler('Job', name, { definitions: ['operation.touch'] })),
-      handler('Job', 'open', { definitions: ['host.open'] }),
-    ],
-    integrations: [],
-  }
-  return value
-}
-
-/**
- * A Task nests under a parent Task (`subtaskOf`, a self relationship): `split` creates a Task with
- * its Edge to the parent, `nest` links two Tasks already there.
- */
-export function selfBundle(): StudioSchemaBundle {
-  const value = bundle({
-    Task: withMethods(nodeClass('Task'), ['split', 'nest']),
-    subtaskOf: edgeClass('subtaskOf', [
-      endpoint('child', [local('Task')]),
-      endpoint('parent', [local('Task')]),
-    ]),
-  })
-  value.overlay = {
-    sourceSpans: {},
-    definitions: [
-      mutation('task.split', 'splitTask', [
-        effect('create', 'Task'),
-        effect('create', 'subtaskOf', { verb: 'createEdge' }),
-      ]),
-      mutation('task.nest', 'nestTask', [effect('create', 'subtaskOf', { verb: 'createEdge' })]),
-    ],
-    handlerLinks: [
-      handler('Task', 'split', { definitions: ['task.split'] }),
-      handler('Task', 'nest', { definitions: ['task.nest'] }),
-    ],
-    integrations: [],
-  }
   return value
 }

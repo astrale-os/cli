@@ -14,7 +14,7 @@ export function durationWords(ms: number): string {
   return rest === 0 ? `${minutes} min` : `${minutes} min ${String(rest).padStart(2, '0')} s`
 }
 
-export interface ReadingClock {
+interface ReadingClock {
   /** how long the read has run, once it is long enough to be worth saying */
   elapsed: string | undefined
   /** past its limit: it answered nothing in the time it is given */

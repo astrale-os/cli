@@ -35,7 +35,7 @@ import { DataWait } from './wait'
 type Entry = StudioDataset | StudioDatasetFailure
 
 /** What a Dataset holds; its identities once the Domain's rules can tell which Classes are. */
-export interface Holdings {
+interface Holdings {
   readonly nodes: number
   readonly edges: number
   readonly classes: number
@@ -54,7 +54,7 @@ export function holdingsOf(dataset: StudioDataset, bundle?: StudioSchemaBundle):
 }
 
 /** How a Dataset stands against the Schema, as its card says it. */
-export type Standing = 'admitted' | 'other-revision' | 'unreadable'
+type Standing = 'admitted' | 'other-revision' | 'unreadable'
 
 export function standingOf(entry: Entry): Standing {
   if (entry.status === 'failed') return 'unreadable'

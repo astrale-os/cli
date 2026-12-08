@@ -27,7 +27,7 @@ export function isKernelTraitClass(reference: IrClassRef): boolean {
   return isKernelImplementationClass(reference) && !KERNEL_ROOT_CLASSES.has(reference.name)
 }
 
-export type ClassTier = 'local' | 'kernel' | 'external'
+type ClassTier = 'local' | 'kernel' | 'external'
 
 interface InheritedGroup {
   owner: string

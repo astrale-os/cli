@@ -21,7 +21,7 @@ import { indexOfEdgeId } from './model'
 import { sceneIdsOf } from './project'
 
 /** One step of the walk at what it stands at in the dataset: a Node's path or an Edge's id. */
-export interface WalkFact {
+interface WalkFact {
   readonly number: number
   readonly fact: FactId
   /** the Node it arrives at past an Edge it follows */
