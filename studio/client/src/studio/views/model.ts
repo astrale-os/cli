@@ -689,6 +689,9 @@ const HOOK_UNKNOWNS: Readonly<Record<string, { label: string; hint: string }>> =
   },
 }
 
+/** What a link the reading cannot follow is called, on the canvas and in the Inspector. */
+export const LINK_UNKNOWN = 'Link target unknown'
+
 /**
  * What a reading's gap leaves unknown, in a few words, and why in one plain line. A gap the
  * reading words in a way this does not know keeps its own words as the line.
@@ -756,11 +759,11 @@ function unknownOf(reason: string): { label: string; hint: string } {
   if (reason.startsWith('its pages could not be read'))
     return { label: 'Screens · unknown', hint: 'Studio couldn’t read its routes.' }
   if (reason.startsWith('links to a page the code computes'))
-    return { label: 'Link target unknown', hint: 'Where the link leads is computed in code.' }
+    return { label: LINK_UNKNOWN, hint: 'Where the link leads is computed in code.' }
   const to = /^links to `([^`]+)`, which names no page read/.exec(reason)?.[1]
   if (to !== undefined)
     return {
-      label: 'Link target unknown',
+      label: LINK_UNKNOWN,
       hint: `The link leads to ${to}, which is none of the screens Studio read.`,
     }
   if (

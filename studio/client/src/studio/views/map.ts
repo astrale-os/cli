@@ -33,6 +33,7 @@ import { capital, counted } from '../project/words'
 import {
   type Intent,
   intentsOf,
+  LINK_UNKNOWN,
   linkWords,
   type Screen,
   type ScreenUse,
@@ -124,9 +125,6 @@ function screenBadges(screen: Screen): SceneBadge[] {
     ]),
   ]
 }
-
-/** What a link the reading cannot follow says: the label `unknownOf` gives it. */
-const LINK_UNKNOWN = 'Link target unknown'
 
 /** The rows of a View read as one screen: everything it uses, as its card lists it. */
 function useRows(node: string, uses: readonly ScreenUse[]): SceneRow[] {

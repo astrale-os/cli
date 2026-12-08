@@ -21,6 +21,7 @@ import { StateChip } from '../state-chip'
 import { type State } from '../states'
 import {
   byDomain,
+  LINK_UNKNOWN,
   linkWords,
   type Screen,
   type ScreenUse,
@@ -42,9 +43,6 @@ import {
   Title,
 } from './parts'
 import { classLink } from './structure'
-
-/** What a link the reading cannot follow is called, on the canvas and here. */
-const LINK_UNKNOWN = 'Link target unknown'
 
 /** A View as the lens reads it, by its slug; none while the Domain's sources are read. */
 function useViewScreens(bundle: StudioSchemaBundle, slug: string | undefined) {
