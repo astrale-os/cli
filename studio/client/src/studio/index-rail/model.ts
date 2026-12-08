@@ -80,6 +80,8 @@ export interface IndexItemRow {
   nameMark?: SceneEmblem
   /** read at its end: the operations a Policy decides, each by its own mark */
   ops?: RuleOp[]
+  /** its `ops` are those a scope holds (`SceneEntry.opsHeld`) */
+  opsHeld?: true
   /** read at its end: the one state it is in (`SceneEntry.state`) */
   state?: SceneBadge
   /** the Domain's area it is listed under, on a Scene of several */
@@ -118,6 +120,7 @@ function listedItems(scene: Scene): IndexItemRow[] {
       ...(entry.emblem ? { emblem: entry.emblem } : {}),
       ...(entry.nameMark ? { nameMark: entry.nameMark } : {}),
       ...(entry.ops?.length ? { ops: entry.ops } : {}),
+      ...(entry.opsHeld ? { opsHeld: entry.opsHeld } : {}),
       ...(entry.state ? { state: entry.state } : {}),
       ...(entry.quiet ? { quiet: entry.quiet } : {}),
       ...(entry.faded ? { faded: entry.faded } : {}),

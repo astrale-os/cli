@@ -156,6 +156,16 @@ const OP_DECIDES: Record<RuleOp, string> = {
   call: 'Decides who may call',
 }
 
+/** What a scope's mark says: the operation it lets the Domain do. */
+const OP_HELD: Record<RuleOp, string> = {
+  read: 'May read',
+  traverse: 'May traverse',
+  create: 'May create',
+  update: 'May update',
+  delete: 'May delete',
+  call: 'May call',
+}
+
 /**
  * The operations a list's marks are drawn from, in the one order they are read in: a column each,
  * so a row's marks stand under the same ones of the row above.
@@ -175,16 +185,19 @@ export const columnsFrom = (columns: readonly RuleOp[], ops: readonly RuleOp[]) 
   )
 
 /**
- * The operations a Policy decides, each its glyph in its hue, said in words on hover. In a list,
- * each stands in its operation's column (`opColumns`).
+ * The operations a Policy decides, each its glyph in its hue, said in words on hover; `held`, the
+ * operations a scope lets the Domain do. In a list, each stands in its operation's column
+ * (`opColumns`).
  */
 export function OpMarks({
   ops,
   columns = ops,
+  held = false,
   className,
 }: {
   ops: readonly RuleOp[]
   columns?: readonly RuleOp[]
+  held?: boolean
   className?: string
 }) {
   if (ops.length === 0) return null
@@ -199,8 +212,8 @@ export function OpMarks({
             className="op-mark"
             data-op-mark={op}
             role="img"
-            aria-label={OP_DECIDES[op]}
-            title={OP_DECIDES[op]}
+            aria-label={(held ? OP_HELD : OP_DECIDES)[op]}
+            title={(held ? OP_HELD : OP_DECIDES)[op]}
             style={
               {
                 '--mark-tone': TONE_COLOR[op],

@@ -26,7 +26,7 @@ test('the constants stand in a module of their own, folded by Class, and read as
 }) => {
   await openSchema(page)
   const toggle = page.getByTestId('constants-control')
-  await expect(toggle).toHaveText(/Constants\s*14/)
+  await expect(toggle).toHaveText(/Constants\s*17/)
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('domains-control')).toBeVisible()
 
@@ -40,9 +40,10 @@ test('the constants stand in a module of their own, folded by Class, and read as
   await expect(sceneBox(page, `${MODULE}/class.Team`)).toContainText('Teams')
   await expect(sceneBox(page, `${MODULE}/class.Person`)).toContainText('People')
   await expect(sceneBox(page, `${MODULE}/class.Company`)).toContainText('Companies')
+  await expect(sceneBox(page, `${MODULE}/class.Role`)).toContainText('Roles')
   // every group's name reads at one size, on decks of one width, never shrunk to fit its own
   const decks = sceneCanvas(page).locator('.scene-box[data-datum]')
-  await expect(decks).toHaveCount(4)
+  await expect(decks).toHaveCount(5)
   const drawn = await decks.evaluateAll((all) =>
     all.map((deck) => {
       const header = deck.querySelector<HTMLElement>('.scene-box-header')!
@@ -121,7 +122,7 @@ test('in Live, the constants of the installed Schema stand on Structure all the 
 }) => {
   await liveOnFixture(page, request, 'graph')
   await openSchema(page)
-  await expect(page.getByTestId('constants-control')).toHaveText(/Constants\s*14/)
+  await expect(page.getByTestId('constants-control')).toHaveText(/Constants\s*17/)
   await expect(sceneBox(page, PRODUCTS)).toContainText('10')
   await expect(
     sceneLink(page, 'class.Product').filter({ has: page.locator('[data-dotted]') }),

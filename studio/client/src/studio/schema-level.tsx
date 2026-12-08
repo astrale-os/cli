@@ -41,6 +41,7 @@ import { ConstantsControl } from './canvas/constants-control'
 import { DomainsControl, type DrawnAs } from './canvas/domains-control'
 import { OPTION_GLYPHS } from './canvas/glyphs'
 import { DOCK_CLEARANCE, TOOLBAR_CLEARANCE } from './canvas/palette'
+import { RolesControl } from './canvas/roles-control'
 import { type CanvasOption, SceneCanvas } from './canvas/scene-canvas'
 import { useCanvas } from './canvas/store'
 import { useLensPins } from './canvas/use-lens-pins'
@@ -57,18 +58,21 @@ import {
   wholeDomainIds,
 } from './lenses/composition'
 import { pageOfConstant, withConstants } from './lenses/constants'
+import { projectRoles, withRequirements } from './lenses/roles'
 import { NO_COMPOSITION, type StructureComposition } from './lenses/structure'
 import { spotlit, standIns } from './lenses/thread'
 import { PanelShell } from './panel-shell'
 import { SchemaPolicyDetail } from './policy-page'
 import { factOfReading } from './project/use-facts'
 import { domainName, versionWords } from './project/words'
+import { RolePage } from './role-page'
 import { opensRulePage, ruleDetailOf, RulePage } from './rule-page'
 import { isPolicyGroup } from './rules/policy-names'
 import { arrange, arrangementKey, defaultCollapsed, shutUnlessOpened } from './scene/arrange'
 import { isolateScene, openedBy } from './scene/focus'
 import { withFoldsOpen } from './scene/rules'
 import { constantsOf } from './schema/constants'
+import { opensRolePanel, requirementsOf, roleGraphOf } from './schema/requirements'
 import { StateChip } from './state-chip'
 import { instanceState, type State } from './states'
 import { useDomainInputs } from './use-domain-inputs'
@@ -151,7 +155,18 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const constantCount = input?.bundle?.ir ? constantsOf(input.bundle).constants.length : 0
   const constantsShown =
     lens.id === 'structure' && constantCount > 0 && setOptions?.constants !== false
-  const scope = `${domainId}:${lens.id}`
+  // Rules draws the Roles the Domain binds in a mode of its own, offered where it binds any or
+  // where Studio cannot tell: then its count is unknown. The canvas keeps an arrangement for it.
+  const requirements =
+    lens.id === 'rules' && input?.bundle?.ir ? requirementsOf(input.bundle) : undefined
+  const roleCount =
+    requirements?.status === 'declared' && input?.bundle
+      ? roleGraphOf(input.bundle).nodes.filter((role) => role.bound).length
+      : undefined
+  const rolesOffered = requirements?.status === 'unknown' || (roleCount ?? 0) > 0
+  const rolesShown = rolesOffered && setOptions?.roles === true
+  const canvasLens = rolesShown ? 'roles' : lens.id
+  const scope = `${domainId}:${canvasLens}`
   const setOption = useCanvas((state) => state.setOption)
   const isolatedId = useCanvas((state) => state.isolated[scope])
   const setIsolated = useCanvas((state) => state.setIsolated)
@@ -166,7 +181,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
     toggleFold,
     shares,
     share,
-  } = useLensPins(domainId, lens.id)
+  } = useLensPins(domainId, canvasLens)
   // An isolated neighbourhood is laid out for the moment: what is placed in it lasts until
   // it is left, and the lens's own arrangement is never written.
   const [momentary, setMomentary] = useState<{ scope: string; id: string; pins: Pins }>()
@@ -266,15 +281,18 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   const drawn = useCallback(
     (focused?: string) => {
       if (!bundle?.ir) return undefined
+      if (rolesShown) return projectRoles(bundle)
       const projected = sceneOf(lens, bundle, options, focused, anatomy, composition)
       if (!projected) return undefined
-      return withFoldsOpen(constantsShown ? withConstants(projected, bundle) : projected, openFolds)
+      const listed = lens.id === 'rules' ? withRequirements(projected, bundle) : projected
+      return withFoldsOpen(constantsShown ? withConstants(listed, bundle) : listed, openFolds)
     },
-    [anatomy, bundle, composition, constantsShown, lens, openFolds, options],
+    [anatomy, bundle, composition, constantsShown, lens, openFolds, options, rolesShown],
   )
   const atRest = useMemo(() => drawn(), [drawn])
   // What of the selection the lens draws more of: a function's mutations, in Behavior.
-  const focus = bundle && lens.focus ? lens.focus(bundle, options, selected) : undefined
+  const focus =
+    bundle && lens.focus && !rolesShown ? lens.focus(bundle, options, selected) : undefined
   const scene = useMemo(() => (focus ? (drawn(focus) ?? atRest) : atRest), [atRest, drawn, focus])
   // Modules open or collapse as the reader leaves them, at rest; a focus never changes that. A
   // group shut until opened is opened by the reader alone, and stays so (`opened`).
@@ -466,7 +484,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
 
   const canvasOptions = useMemo<CanvasOption[]>(
     () =>
-      lens.options.map((option) => {
+      (rolesShown ? [] : lens.options).map((option) => {
         const Icon = OPTION_GLYPHS[option.icon]
         return {
           id: option.id,
@@ -476,7 +494,7 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
           icon: <Icon />,
         }
       }),
-    [lens, options],
+    [lens, options, rolesShown],
   )
   const onOption = useCallback(
     (id: string, value: boolean) => setOption(lens.id, id, value),
@@ -528,27 +546,38 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
   )
   const lensControls = useMemo(
     () =>
-      composes && bundle?.ir
+      rolesOffered
         ? (redrawn: () => void) => (
-            <>
-              {constantCount > 0 && (
-                <ConstantsControl
-                  count={constantCount}
-                  shown={constantsShown}
-                  onChange={(shown) => {
-                    redrawn()
-                    setOption('structure', 'constants', shown)
-                  }}
-                />
-              )}
-              <DomainsControl
-                home={{ label: homeLabel, origin: homeOrigin, domainId }}
-                choices={choices}
-                onChoose={(origin, drawn) => onChoose(origin, drawn, redrawn)}
-              />
-            </>
+            <RolesControl
+              count={roleCount}
+              on={rolesShown}
+              onChange={(on) => {
+                redrawn()
+                setOption('rules', 'roles', on)
+              }}
+            />
           )
-        : undefined,
+        : composes && bundle?.ir
+          ? (redrawn: () => void) => (
+              <>
+                {constantCount > 0 && (
+                  <ConstantsControl
+                    count={constantCount}
+                    shown={constantsShown}
+                    onChange={(shown) => {
+                      redrawn()
+                      setOption('structure', 'constants', shown)
+                    }}
+                  />
+                )}
+                <DomainsControl
+                  home={{ label: homeLabel, origin: homeOrigin, domainId }}
+                  choices={choices}
+                  onChoose={(origin, drawn) => onChoose(origin, drawn, redrawn)}
+                />
+              </>
+            )
+          : undefined,
     [
       bundle,
       choices,
@@ -559,6 +588,9 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
       homeLabel,
       homeOrigin,
       onChoose,
+      roleCount,
+      rolesOffered,
+      rolesShown,
       setOption,
     ],
   )
@@ -689,8 +721,8 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
               onToggleFold={onToggleFold}
               onPage={turn}
               onIsolate={onIsolate}
-              frameToken={`${lens.id}|${selected ?? ''}`}
-              lens={lens.id}
+              frameToken={`${canvasLens}|${selected ?? ''}`}
+              lens={canvasLens}
             />
           ) : null}
         </div>
@@ -706,6 +738,10 @@ export function SchemaLevel({ domainId }: { domainId: string }) {
         ) : beside ? (
           <PanelShell onCover={setCovered} onClose={() => select(undefined)}>
             <BesidePage {...beside} />
+          </PanelShell>
+        ) : detail && opensRolePanel(detail) && lens.id === 'rules' && selectionInput ? (
+          <PanelShell onCover={setCovered} onClose={() => select(undefined)}>
+            <RolePage bundle={selectionInput.bundle} selected={detail} />
           </PanelShell>
         ) : rulePage && detail && selectionInput ? (
           <PanelShell onCover={setCovered} onClose={() => select(undefined)}>

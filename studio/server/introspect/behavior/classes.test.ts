@@ -107,6 +107,7 @@ describe('the Classes of other Domains a Domain’s behavior names', () => {
         {
           implemented: [],
           views: [],
+          roles: [],
           scopes: [
             { kind: 'call', callable: `${BROKER}.credentials` },
             {

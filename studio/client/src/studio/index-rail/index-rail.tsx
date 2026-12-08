@@ -266,6 +266,11 @@ export function IndexRail({
             onKeyDown={onListKey}
             onPointerLeave={() => setHovered(null)}
           >
+            {scene?.index?.empty && rows.length > 0 && (
+              <p className="px-4 pt-2 pb-1 text-label text-muted-foreground" data-index-empty="">
+                {scene.index.empty}
+              </p>
+            )}
             {rows.map((row) =>
               row.type === 'area' ? (
                 <AreaRowView
@@ -283,7 +288,7 @@ export function IndexRail({
                   joining={groupOf.get(row.id)?.joining}
                   phrase={phrases}
                   swatch={swatches}
-                  count={row.count}
+                  count={groupOf.get(row.id)?.uncounted ? undefined : row.count}
                   collapsed={row.collapsed}
                   selected={selected === row.id}
                   hovered={hovered === row.id}
@@ -439,7 +444,8 @@ function GroupRowView({
   /** its hue before its name */
   swatch: boolean
   hue?: number
-  count: number
+  /** none where the group counts nothing (`SceneGroup.uncounted`) */
+  count: number | undefined
   collapsed: boolean
   selected: boolean
   hovered: boolean
@@ -515,7 +521,9 @@ function GroupRowView({
         {label}
         {joining && <span className="font-normal text-muted-foreground"> {joining}</span>}
       </span>
-      <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{count}</span>
+      {count !== undefined && (
+        <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{count}</span>
+      )}
     </div>
   )
 }
@@ -673,7 +681,12 @@ function ItemRowView({
         </span>
       )}
       {row.ops && (
-        <OpMarks ops={row.ops} columns={columns} className={cn('ml-auto', wrapped && 'mt-0.5')} />
+        <OpMarks
+          ops={row.ops}
+          columns={columns}
+          held={row.opsHeld === true}
+          className={cn('ml-auto', wrapped && 'mt-0.5')}
+        />
       )}
       {row.state && (
         <span

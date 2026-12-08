@@ -6,7 +6,7 @@
  */
 
 import type { DependencyState } from './dependencies'
-import type { ReleaseFacts } from './release'
+import type { DomainRequirements, ReleaseFacts } from './release'
 
 import {
   classRefKey,
@@ -672,6 +672,11 @@ export interface SchemaOverlay {
    * serves elsewhere; absent when nothing was read, as for the Kernel
    */
   environment?: DomainEnvironment
+  /**
+   * what its release requires, read from its code in Build (`requirements({ roles, scopes })`);
+   * absent elsewhere, where the release says it (`StudioSchemaBundle.release`)
+   */
+  requirements?: DomainRequirements
   /** Keyed by Class, Property, Method, Function, Policy, View, or Core anchor. */
   sourceSpans: Record<string, SourceSpan>
 }

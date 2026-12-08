@@ -56,3 +56,48 @@ export function CanvasIconToggle({
     </Tooltip>
   )
 }
+
+/**
+ * A worded switch for a mode of the canvas: its glyph, its word and how many it holds, worn in
+ * the mode's own hue while on (`onClass`). Beside the lens's other controls, one idiom for all.
+ */
+export function CanvasModeToggle({
+  icon,
+  label,
+  count,
+  pressed,
+  title,
+  onClass,
+  testId,
+  onClick,
+}: {
+  icon: ReactNode
+  label: string
+  count: number | string
+  pressed: boolean
+  title: string
+  onClass: string
+  testId: string
+  onClick: () => void
+}) {
+  return (
+    <CanvasToolbar>
+      <button
+        type="button"
+        aria-pressed={pressed}
+        aria-label={label}
+        title={title}
+        data-testid={testId}
+        className={cn(
+          'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-label font-medium transition-colors [&_svg]:h-3.5 [&_svg]:w-3.5',
+          pressed ? onClass : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+        )}
+        onClick={onClick}
+      >
+        {icon}
+        {label}
+        <span className="text-meta tabular-nums opacity-80">{count}</span>
+      </button>
+    </CanvasToolbar>
+  )
+}

@@ -71,7 +71,10 @@ export interface Scene {
   index?: {
     groups: SceneGroup[]
     entries: SceneEntry[]
-    /** What the Index says while it lists none: what the lens found none of. */
+    /**
+     * What the Index says while it lists none of the lens's own: what the lens found none of. Read
+     * above what is listed beside it, a Domain's requirements under Rules (`withRequirements`).
+     */
     empty?: string
     /** The groups listed shut until the reader opens them: more than the canvas draws at rest. */
     shut?: string[]
@@ -142,6 +145,8 @@ export interface SceneEntry {
   absent?: true
   /** For a Policy, the operations it decides, in slot order: what the Index reads after it. */
   ops?: RuleOp[]
+  /** Its `ops` are the operations it holds, a scope's, not those it decides. */
+  opsHeld?: true
   /**
    * For a Policy: what its own rule walks and its steps, as a site's rule carries them
    * (`SceneRuleRef`). Selected, the map draws this walk, not that of a site it sits on.
@@ -248,6 +253,10 @@ export type SceneGlyph =
   | 'constant'
   /** the secrets and variables a deployment binds: its keys */
   | 'environment'
+  /** a Role: a Core Node its holders hold, and what it includes */
+  | 'role'
+  /** who may grant and revoke a Role */
+  | 'grant'
 
 /** An icon that marks nothing (`SceneIcon`): its place stays empty. */
 export const blankIcon = (icon: SceneIcon | undefined): boolean =>
@@ -630,6 +639,8 @@ export interface SceneGroup {
   members?: 'boxes' | 'rows'
   /** Read after the label, quieter, e.g. `12 functions`. */
   caption?: string
+  /** Its Index header counts nothing: it lists a word, not things (requirements Studio can't read). */
+  uncounted?: true
   /** Read on its box's header at every zoom, in place of what it holds counted. */
   counts?: SceneCount[]
   /**

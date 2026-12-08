@@ -7,7 +7,7 @@ import { callableKeyOf, readRelease, releaseFactsOf } from './release'
 const PAYMENTS = 'payments.test'
 const URL = 'https://payments.deployments.test'
 
-test('a release reads as its own bound callables, served Views, routes and scopes, keyed as Studio keys them', () => {
+test('a release reads as its own bound callables, served Views, routes, scopes and Roles, keyed as Studio keys them', () => {
   const release = sealedRelease({
     origin: PAYMENTS,
     url: URL,
@@ -28,6 +28,17 @@ test('a release reads as its own bound callables, served Views, routes and scope
       },
       { on: `ledger.test:class.Account.method.credit`, operations: ['call'] },
       { on: `ledger.test:function.balance`, operations: ['call'] },
+    ],
+    roles: [
+      {
+        role: { origin: 'kernel.astrale.ai', kind: 'core', name: 'reader' },
+        members: [{ origin: PAYMENTS, kind: 'core', name: 'clerk' }],
+      },
+      {
+        role: { origin: PAYMENTS, kind: 'core', name: 'clerk' },
+        members: [{ kind: 'domain' }],
+        granters: [{ origin: PAYMENTS, kind: 'core', name: 'treasurer' }],
+      },
     ],
   })
   expect(
@@ -56,10 +67,22 @@ test('a release reads as its own bound callables, served Views, routes and scope
       { kind: 'call', callable: 'ledger.test:class.Account.credit' },
       { kind: 'call', callable: 'ledger.test:function.balance' },
     ],
+    roles: [
+      {
+        role: { origin: 'kernel.astrale.ai', name: 'reader' },
+        members: [{ kind: 'node', origin: PAYMENTS, name: 'clerk' }],
+        granters: [],
+      },
+      {
+        role: { origin: PAYMENTS, name: 'clerk' },
+        members: [{ kind: 'domain' }],
+        granters: [{ kind: 'node', origin: PAYMENTS, name: 'treasurer' }],
+      },
+    ],
   })
 })
 
-test('an instance’s record of a release holds no routes, and a release published before Roles reads its scopes all the same', () => {
+test('an instance’s record of a release holds no routes, and a release published before Roles reads its scopes all the same, with no Roles', () => {
   const facts = releaseFactsOf(PAYMENTS, {
     bindings: { callables: [], views: [] },
     capabilities: {
@@ -83,6 +106,7 @@ test('an instance’s record of a release holds no routes, and a release publish
         operations: ['read', 'update'],
       },
     ],
+    roles: [],
   })
   expect('routes' in facts).toBe(false)
 })

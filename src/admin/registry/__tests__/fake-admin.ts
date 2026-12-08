@@ -12,6 +12,7 @@ import {
   url as releaseUrl,
   type DomainRelease,
   type HttpRoute,
+  type RoleBinding,
   type ScopeBinding,
 } from '@astrale-os/sdk/release'
 import { createHash } from 'node:crypto'
@@ -88,7 +89,7 @@ export function release(name: string): FakeRelease {
  * The `DomainRelease` v4 of `origin` the deployment at `url` serves for the Schema
  * bundle `bundle` and the build `build`, binding each of `callables` to the deployment's invoke
  * endpoint and each of `views` (`<origin>:view.<name>`) at `/ui/<name>`, with `routes`, and asking
- * `scopes`.
+ * `scopes` and binding `roles`.
  */
 export function sealedRelease(parts: {
   readonly origin: string
@@ -99,6 +100,7 @@ export function sealedRelease(parts: {
   readonly views?: readonly string[]
   readonly routes?: readonly HttpRoute[]
   readonly scopes?: readonly ScopeBinding[]
+  readonly roles?: readonly RoleBinding[]
 }): DomainRelease {
   const { origin } = parts
   const url = new URL(parts.url).origin
@@ -117,7 +119,12 @@ export function sealedRelease(parts: {
         ref: { digest: bundle, mediaType: BUNDLE_MEDIA_TYPE, size: bytes.length },
       },
     },
-    requirements: { capabilities: parts.scopes ? { scopes: parts.scopes } : {} },
+    requirements: {
+      capabilities: {
+        ...(parts.roles ? { roles: parts.roles } : {}),
+        ...(parts.scopes ? { scopes: parts.scopes } : {}),
+      },
+    },
     bindings: {
       callables: (parts.callables ?? []).map((callable) => ({
         callable,

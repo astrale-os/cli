@@ -1,6 +1,7 @@
 /**
  * A Domain's release, read as Studio's `ReleaseFacts`: which of its own callables it binds to code,
- * which of its Views it serves and where, its HTTP routes, and the scopes it asks of the instance.
+ * which of its Views it serves and where, its HTTP routes, the scopes it asks of the instance, and
+ * the Roles it binds.
  *
  * A Publication's release is the `release.json` its deployment serves, read and admitted by the
  * CLI exactly as Admin reads it when it publishes (`publishedRelease`): only the release whose
@@ -8,7 +9,12 @@
  * are what the instance recorded of its release; its routes are only in the `release.json` its
  * deployment serves, which an instance names for a release pin alone.
  */
-import type { ReleaseFacts, ReleaseScope } from '../../shared/contracts/release'
+import type {
+  ReleaseFacts,
+  ReleaseScope,
+  RoleBinding,
+  RoleHolder,
+} from '../../shared/contracts/release'
 
 import {
   type DeclaredCapabilities,
@@ -17,6 +23,7 @@ import {
   type HttpRoute,
   isLegacyCapabilities,
   publishedRelease,
+  type RoleBinding as DeclaredRole,
   type ScopeBinding,
 } from '../../../src/admin/registry/deployment'
 import { RegistryError } from '../../../src/admin/registry/model'
@@ -52,7 +59,24 @@ export function releaseFactsOf(origin: string, record: ReleaseRecord): ReleaseFa
         }
       : {}),
     scopes: scopesOf(origin, record.capabilities),
+    roles: rolesOf(record.capabilities),
   }
+}
+
+/** The Roles a release binds, in the order it declares them; none in the shape before Roles. */
+function rolesOf(capabilities: DeclaredCapabilities): RoleBinding[] {
+  if (isLegacyCapabilities(capabilities)) return []
+  return (capabilities.roles ?? []).map((binding: DeclaredRole) => ({
+    role: { origin: binding.role.origin, name: binding.role.name },
+    members: (binding.members ?? []).map(holderOf),
+    granters: (binding.granters ?? []).map(holderOf),
+  }))
+}
+
+function holderOf(holder: NonNullable<DeclaredRole['members']>[number]): RoleHolder {
+  return holder.kind === 'domain'
+    ? { kind: 'domain' }
+    : { kind: 'node', origin: holder.origin, name: holder.name }
 }
 
 /**

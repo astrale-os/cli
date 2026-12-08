@@ -35,6 +35,7 @@ export const EXTRACTION_SOURCES: readonly string[] = [
   'introspect/dependency-footprint.ts',
   'introspect/overlay.ts',
   'introspect/environment.ts',
+  'introspect/requirements.ts',
   'introspect/hash.ts',
   'state/baseline.ts',
   '../shared/contracts/schema.ts',

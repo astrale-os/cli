@@ -25,7 +25,8 @@ import {
  * reporter), `read: true` on Message, a call rule on `Invoice.settle` (`mayManageInvoice` on the
  * Invoice) and a contract with no Policy of its own on `Invoice.remind`; Team writes only
  * `read: true`. `mayReadOpportunity` and `mayReadSubscription` guard the reads of their Classes,
- * so three Policies open alike: `may read …`.
+ * so three Policies open alike: `may read …`. Ticket's update and delete check a Role
+ * (`hasRole`), which the Index lists with the Policies no family holds.
  */
 
 const ORIGIN = 'crm.studio-demo.astrale.ai'
@@ -268,6 +269,7 @@ test('Policies whose names open alike are one family in the Index, each by what 
     policy('mayReadSubscription'),
     policy('mayReadTicket'),
     'rules.who',
+    policy('hasRole'),
     policy('mayManageInvoice'),
   ])
   const name = (policy: string) => policyRow(page, policy).locator('[data-index-name]')
