@@ -12,6 +12,15 @@ export const CHANNEL_BRANCH = 'release-channels'
 const CHANNEL = /^[a-z][a-z0-9-]*$/u
 const COMMIT = /^[0-9a-f]{40}$/u
 
+/**
+ * GitHub can answer a read of the branch right after a write from a copy that has not seen the
+ * write, so a write is read back at the commit it made, which no later write can change. That
+ * commit can take a moment to become readable: these are the waits before each new attempt.
+ */
+const READ_BACK_WAITS_MS = [1_000, 2_000, 4_000, 8_000]
+
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
 function runGh(args, input) {
   const result = spawnSync('gh', args, { encoding: 'utf8', input })
   return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
@@ -32,10 +41,13 @@ export function channelPointerPath(channel) {
   return `${channel}/manifest.json`
 }
 
-/** The pointer a channel currently holds, or undefined when the channel was never published. */
-export function readChannelPointer({ repository, channel, gh = runGh }) {
+/**
+ * The pointer a channel holds on its branch, or at the channel commit `ref`; undefined when it holds
+ * none there.
+ */
+export function readChannelPointer({ repository, channel, ref = CHANNEL_BRANCH, gh = runGh }) {
   const path = channelPointerPath(channel)
-  const result = gh(['api', `repos/${repository}/contents/${path}?ref=${CHANNEL_BRANCH}`])
+  const result = gh(['api', `repos/${repository}/contents/${path}?ref=${ref}`])
   if (missing(result)) return undefined
   if (result.status !== 0) {
     throw new Error(`could not read channel ${channel}: ${result.stderr.trim() || 'gh failed'}`)
@@ -58,6 +70,7 @@ export function publishChannelPointer({
   commit,
   allowBackward = false,
   gh = runGh,
+  wait = sleep,
 }) {
   if (!repository) throw new TypeError('repository is required')
   if (!COMMIT.test(commit ?? '')) throw new TypeError(`invalid release commit: ${commit}`)
@@ -88,7 +101,7 @@ export function publishChannelPointer({
       `could not create ${CHANNEL_BRANCH}`,
       JSON.stringify({ ref: `refs/heads/${CHANNEL_BRANCH}`, sha: created.sha }),
     )
-    return verify()
+    return verify(created.sha)
   }
   if (branch.status !== 0) {
     throw new Error(`could not inspect ${CHANNEL_BRANCH}: ${branch.stderr.trim() || 'gh failed'}`)
@@ -114,7 +127,7 @@ export function publishChannelPointer({
       }
     }
   }
-  call(
+  const written = call(
     gh,
     ['api', '--method', 'PUT', `${api}/contents/${path}`, '--input', '-'],
     `could not publish channel ${channel}`,
@@ -125,14 +138,24 @@ export function publishChannelPointer({
       ...(current ? { sha: current.sha } : {}),
     }),
   )
-  return verify()
+  return verify(written.commit?.sha)
 
-  function verify() {
-    const retained = readChannelPointer({ repository, channel, gh })?.pointer
-    if (JSON.stringify(retained) !== JSON.stringify(pointer)) {
-      throw new Error(`channel ${channel} did not retain the published pointer`)
+  /** Read the pointer back at the channel commit the write made. */
+  function verify(at) {
+    const failed = (reason) =>
+      new Error(`channel ${channel} did not retain the published pointer: ${reason}`)
+    if (!COMMIT.test(at ?? '')) throw failed('the write named no commit')
+    for (const pause of [0, ...READ_BACK_WAITS_MS]) {
+      if (pause) wait(pause)
+      const retained = readChannelPointer({ repository, channel, ref: at, gh })
+      if (retained === undefined) continue
+      if (JSON.stringify(retained.pointer) !== JSON.stringify(pointer)) {
+        throw failed(`${at} holds ${retained.pointer?.version}`)
+      }
+      return pointer
     }
-    return pointer
+    const seconds = READ_BACK_WAITS_MS.reduce((total, ms) => total + ms, 0) / 1_000
+    throw failed(`${at} was not readable after ${seconds} s`)
   }
 }
 
