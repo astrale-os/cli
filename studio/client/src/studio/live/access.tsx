@@ -54,6 +54,7 @@ import {
   rootCallVerdict,
   shareVerdict,
 } from './access-model'
+import { AccessConcepts, conceptOf } from './concepts'
 import { isNoAccess, isViewRefused, type LiveCount, liveSourcesOf } from './sources'
 import { stepsAround } from './steps'
 import { ViewAs } from './view-as'
@@ -99,6 +100,9 @@ export function LiveAccess({ domainId, origin }: { domainId: string; origin: str
     state.viewer?.instance === instance ? state.viewer : undefined,
   )
   if (!instance) return <Centered>Choose an instance for Live.</Centered>
+  // PROTOTYPE: the Access concepts, on fixture facts, for the owner to compare
+  const concept = conceptOf()
+  if (concept) return <AccessConcepts domainId={domainId} concept={concept} />
   // another Domain or instance is read afresh, from its first Class; with no one chosen, as the root
   return (
     <AccessAs
