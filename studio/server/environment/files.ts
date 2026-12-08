@@ -10,11 +10,12 @@
  * secrets FILE is universal (`@astrale-os/sdk` loads `secrets: '.env.<env>'`
  * wholesale via its dotenv parser). We edit that file; we never deploy.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import type { EnvFileModel, EnvName, EnvVarRow } from '../../shared/contracts/schema'
 
+import { atomicWriteSync } from '../state/store'
 import { readConfigPreview } from './config-preview'
 import { parseDotenvPreview } from './dotenv-preview'
 import { buildEnvFields } from './fields'
@@ -114,6 +115,7 @@ export function writeEnvUpdates(
   if (!resolve(abs).startsWith(resolve(root)))
     throw new Error('refused: path escapes the domain root')
   const prior = existsSync(abs) ? readFileSync(abs, 'utf8') : SCAFFOLD_HEADER(env)
-  writeFileSync(abs, applyUpdates(prior, updates), 'utf8')
+  // whole or not at all: another Studio of the Project may read it at any moment
+  atomicWriteSync(abs, applyUpdates(prior, updates))
   return readEnvModel(root, env)
 }

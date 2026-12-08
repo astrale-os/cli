@@ -98,8 +98,8 @@ function writeStateFile(domainRoot: string, subpath: string, data: string | Uint
   atomicWriteSync(abs, data)
 }
 
-/** Atomically publish one complete private state file through a same-directory temporary file. */
-function atomicWriteSync(path: string, data: string | Uint8Array): void {
+/** Atomically publish one complete private file (0600) through a same-directory temporary file. */
+export function atomicWriteSync(path: string, data: string | Uint8Array): void {
   const directory = dirname(path)
   const temporary = `${path}.${randomUUID()}.tmp`
   mkdirSync(directory, { recursive: true })
