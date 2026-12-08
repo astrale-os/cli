@@ -18,7 +18,7 @@ import { parseClassRefKey } from '@shared/schema/identity'
 import { handlerLinkFor } from '@/lib/callable'
 import { viewAnchor } from '@/lib/views'
 
-import { parsePageId } from '../lenses/pages'
+import { parseGoesId, parsePageId, parseSectionId } from '../lenses/pages'
 import { slugOfConstantId } from '../schema/constant-ids'
 import { type Constant, constantsOf } from '../schema/constants'
 import { definitionOfTarget, foreignCallableOf, isDefinitionTarget } from '../schema/definitions'
@@ -69,10 +69,28 @@ export type InspectorTarget =
   | { readonly kind: 'view'; readonly id: string; readonly slug: string }
   /** a page of a View: `page.<view>:<path>`; whether the View has it is the page's to say */
   | { readonly kind: 'page'; readonly id: string; readonly slug: string; readonly page: string }
+  /** screens of a View whose routes nest together: `section.<view>:<its id>` */
+  | {
+      readonly kind: 'section'
+      readonly id: string
+      readonly slug: string
+      readonly section: string
+    }
+  /**
+   * a link a screen's code writes: `goes.<from>→<to>`, each end a selection id; or the links of
+   * a screen whose target the reading cannot tell, `away.<page>`
+   */
+  | { readonly kind: 'link'; readonly id: string; readonly from: string; readonly to: string }
   /** a Node the Domain ships with its Schema: `constant.<slug>` */
   | { readonly kind: 'constant'; readonly id: string; readonly constant: Constant }
   /** a selection the bundle names nothing for */
   | { readonly kind: 'missing'; readonly id: string }
+
+/** A target the Schema declares, with a page of its own under each lens. */
+export type SchemaTarget = Exclude<
+  InspectorTarget,
+  { kind: 'missing' | 'view' | 'page' | 'section' | 'link' | 'trigger' | 'constant' }
+>
 
 /** What every View's anchor starts with: the anchor of no View. */
 const VIEW_ANCHOR = viewAnchor('')
@@ -179,6 +197,10 @@ export function targetOf(bundle: StudioSchemaBundle, id: string): InspectorTarge
   if (id.startsWith(VIEW_ANCHOR)) return { kind: 'view', id, slug: id.slice(VIEW_ANCHOR.length) }
   const page = parsePageId(id)
   if (page) return { kind: 'page', id, ...page }
+  const section = parseSectionId(id)
+  if (section) return { kind: 'section', id, ...section }
+  const link = parseGoesId(id)
+  if (link) return { kind: 'link', id, ...link }
   if (id.startsWith('class.') || id.startsWith('edge.')) {
     const token = id.slice(id.indexOf('.') + 1)
     const imported = parseClassRefKey(token)

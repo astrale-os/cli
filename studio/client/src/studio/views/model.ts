@@ -1,10 +1,12 @@
 /**
- * The Views page's model: each View the Domain declares, as the screens people see; what each
- * screen uses of this Domain and of the others; what needs the builder's attention; and what
- * Studio cannot tell, said as such. Pure, and read only from what `viewsOf` reads: the Schema's
- * Views, their routes, and what their code reaches, read from source and never run.
+ * The Views lens's model: each View the Domain declares, as the screens people move between; the
+ * frames (a menu) its router wraps round them; the sections its routes nest into; where each
+ * screen's links lead; what each screen shows and changes, of this Domain and of the others; what
+ * needs the builder's attention; and what Studio cannot tell, said as such. Pure, and read only
+ * from what `viewsOf` reads: the Schema's Views, their routes, and what their code reaches, read
+ * from source and never run.
  *
- * A page draws this model; another page could draw the same one (`./index.tsx`).
+ * The canvas draws it (`./map`); the Inspector reads a screen, a link and a section from it.
  */
 
 import type {
@@ -16,12 +18,14 @@ import type {
   ViewDefinitionUse,
   ViewPage,
   ViewPages,
-  ViewReachRead,
 } from '@shared/contracts/schema'
+
+import { type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 
 import { definitionName } from '../inspector/calls'
 import { classSelectionId } from '../inspector/model'
 import { callableTargetOf } from '../inspector/target'
+import { behaviorModel, type ChangeVerb } from '../lenses/behavior'
 import { clicksFrom, nameWords, pageTitle } from '../lenses/pages'
 import { classOfRead, type ViewFacts, viewsOf } from '../lenses/views'
 import { domainName, originShort } from '../project/words'
@@ -30,6 +34,13 @@ import { resolveClass } from '../schema/inheritance'
 
 /** What a screen does with a thing: shows a Class, runs a Query, calls a callable, writes. */
 export type UseKind = 'read' | 'query' | 'call' | 'mutation'
+
+/** What a Mutation a screen runs does, by its verb: the Classes or relationships it lands on. */
+export interface ScreenChange {
+  verb: ChangeVerb
+  /** what it lands on, by name: a Class, or a relationship for a link */
+  names: string[]
+}
 
 /** One thing a screen uses, of this Domain or of another. */
 export interface ScreenUse {
@@ -46,33 +57,75 @@ export interface ScreenUse {
   target?: { lens: 'structure' | 'behavior'; id: string }
   /** where the code names it */
   sites: readonly SourceSite[]
+  /** a read: the Class it shows */
+  ref?: IrClassRef
+  /** a read of a relationship: a path the screen walks between what it shows */
+  relationship?: true
+  /** a read: the definitions it reads through, in words */
+  through?: string[]
+  /** a Mutation: what its build changes, as the reading tells it */
+  changes?: ScreenChange[]
+  /** a Mutation whose changes the reading cannot tell in full: why, in one plain line */
+  untold?: string
 }
 
-/** One screen of a View: a page its router declares, or the whole View read as one. */
+/** A link a screen's code writes to another screen of its View. */
+export interface ScreenLink {
+  /** the screen it leads to, by id among its View's screens */
+  to: string
+  /** the words on it, each once, as written; none where the code writes none */
+  labels: string[]
+  /** where the code writes it */
+  sites: SourceSite[]
+}
+
+/**
+ * One screen of a View: a page its router declares, or the whole View read as one. A frame is a
+ * layout the router wraps round other screens (a menu, a guard): its links are on each of them.
+ */
 export interface Screen {
   /** its id among the View's pages (`ViewPage.id`) */
   id: string
   name: string
-  /** its path within the View; none for a View read as one screen */
+  /** its path within the View; none for a View read as one screen, or a frame */
   path?: string
   params: readonly string[]
+  frame: boolean
+  /** a frame's screens, by id */
+  frames: string[]
   /** the screen the View opens on */
   start: boolean
   /** where the code declares it */
   site?: SourceSite
-  /** what it uses, its layouts' included: this Domain's first, then each other's */
+  /** the section of the View it belongs to, by id; none for the View's own */
+  section?: string
+  /** what its own code uses, a frame's aside: this Domain's first, then each other's */
   uses: ScreenUse[]
+  /** where its own links lead */
+  links: ScreenLink[]
+  /** the screens and frames whose links lead to it, by id */
+  from: string[]
   /**
    * The other Domains it uses that some screen of its View does not: what sets it apart. A Domain
    * every screen uses (the Kernel, through the layout) is the View's, not this screen's.
    */
   reaches: string[]
-  /** the screens its links lead to, by id, with the words on the link when written */
-  goesTo: { id: string; label?: string }[]
-  /** the screens whose links lead to it, by id */
-  from: string[]
-  /** what Studio cannot tell of it: a link the code computes */
+  /** what Studio cannot tell of it, each where the code says it: a link the code computes */
   unknowns: Untold[]
+}
+
+/**
+ * Screens whose routes nest together: those a frame other than the View's own wraps, or those
+ * whose paths share their first part (`/tickets`, `/tickets/new`).
+ */
+export interface Section {
+  /** the frame's id, or the shared path */
+  id: string
+  name: string
+  /** the path its screens share */
+  path: string
+  /** its screens, by id: its frame first */
+  screens: string[]
 }
 
 /** Something to fix: a call no Schema declares, a route that serves nothing. */
@@ -91,7 +144,7 @@ export interface Notice {
  * code say it when more than one does.
  */
 export interface Untold {
-  /** `Reads · unknown`, `Ticket · link target unknown` */
+  /** `Reads · unknown`, `Link target unknown` */
   label: string
   hint: string
   site?: SourceSite
@@ -115,32 +168,19 @@ export interface ViewScreens {
   read: ScreensRead
   /** why it shows no screen, when none is read */
   why?: string
+  /** its frames first, then its screens: the one it opens on, then by clicks from it */
   screens: Screen[]
+  sections: Section[]
   attention: Notice[]
+  /** what Studio cannot tell of the View as a whole; each screen says its own */
   untold: Untold[]
-}
-
-/** A callable of the Domain no screen calls. */
-export interface Uncalled {
-  key: string
-  owner?: string
-  name: string
-  target: string
 }
 
 export interface ViewsModel {
   views: ViewScreens[]
-  /**
-   * The Domain's callables no screen calls; absent unless every View's code is read in full,
-   * since one the reading cannot follow may call any of them
-   */
-  uncalled?: Uncalled[]
 }
 
 const words = (name: string) => nameWords(name).toLowerCase()
-
-/** What reaches a View's or a page's code reads, keyed as a screen's uses key them. */
-type Reached = Pick<ViewReachRead, 'calls' | 'reads' | 'definitions'>
 
 function callUse(bundle: StudioSchemaBundle, key: string, sites: readonly SourceSite[]): ScreenUse {
   const foreign = foreignCallableOf(key)
@@ -173,55 +213,90 @@ function callUse(bundle: StudioSchemaBundle, key: string, sites: readonly Source
   }
 }
 
+/** A relationship's or a Class's selection id, by its name. */
+function targetName(id: string): string {
+  const token = id.slice(id.indexOf('.') + 1)
+  return parseClassRefKey(token)?.name ?? token
+}
+
+/** What a Mutation changes, as Behavior reads its build; unknown where Behavior has no reading. */
+function changesOf(bundle: StudioSchemaBundle, id: string): Pick<ScreenUse, 'changes' | 'untold'> {
+  const mutation =
+    bundle.ir === null ? undefined : behaviorModel(bundle).mutations.get(`mutation.${id}`)
+  if (mutation === undefined)
+    return { changes: [], untold: 'Studio has no reading of this mutation’s build.' }
+  const changes = mutation.changes
+    .filter((change) => change.consequence === undefined)
+    .map((change): ScreenChange => ({
+      verb: change.verb,
+      names: (change.verb === 'link' || change.verb === 'unlink'
+        ? change.relationships
+        : change.nodes
+      ).map(targetName),
+    }))
+  const [gap] = mutation.gaps
+  return { changes, ...(gap === undefined ? {} : { untold: sentence(gap) }) }
+}
+
 function definitionUse(bundle: StudioSchemaBundle, use: ViewDefinitionUse): ScreenUse {
   const known = bundle.overlay.definitions.find(
     (definition) => definition.kind === use.kind && definition.id === use.id,
   )
-  const domain = bundle.ir === null ? undefined : originShort(bundle.ir.domain)
   return {
     id: `${use.kind}:${use.id}`,
     kind: use.kind,
     // its plain name, as Behavior titles it: its id shows in its code alone
-    name: definitionName(use.id, domain),
+    name: plainName(bundle, use.id),
     ...(known ? { target: { lens: 'behavior', id: definitionTarget(use) } } : {}),
     sites: use.sites,
+    ...(use.kind === 'mutation' ? changesOf(bundle, use.id) : {}),
   }
 }
+
+const plainName = (bundle: StudioSchemaBundle, id: string) =>
+  definitionName(id, bundle.ir === null ? undefined : originShort(bundle.ir.domain))
 
 function readUse(bundle: StudioSchemaBundle, read: ViewClassRead): ScreenUse {
   const domain = bundle.ir?.domain ?? bundle.domainId
   const ref = classOfRead(read.class, domain)
   const own = ref.origin === domain
-  const known = resolveClass(bundle, ref) !== undefined
+  const cls = resolveClass(bundle, ref)
+  const known = cls !== undefined
   return {
     id: `read:${ref.origin}:${ref.name}`,
     kind: 'read',
     name: ref.name,
+    ref,
+    ...(cls?.type === 'edge' ? { relationship: true as const } : {}),
     ...(own ? {} : { domain: { origin: ref.origin, name: domainName(ref.origin) } }),
     ...(known
       ? { target: { lens: 'structure', id: classSelectionId(ref, bundle.ir?.domain) } }
       : {}),
     sites: read.sites,
+    ...(read.definitions.length > 0
+      ? { through: read.definitions.map((id) => plainName(bundle, id)) }
+      : {}),
   }
 }
 
-const KIND_ORDER: Record<UseKind, number> = { read: 0, query: 1, call: 2, mutation: 3 }
+const KIND_ORDER: Record<UseKind, number> = { read: 0, query: 1, mutation: 2, call: 3 }
+
+/** What reaches some code reads, keyed as a screen's uses key them. */
+type Reached = Pick<ViewPage, 'calls' | 'reads' | 'definitions'>
 
 /**
  * What some code uses, each thing once: this Domain's first, then each other Domain's by name;
- * within a Domain, what it shows, then what it runs, then what it changes.
+ * within a Domain, what it shows, then what it runs, then what it changes, then what it calls.
  */
-function usesOf(bundle: StudioSchemaBundle, reached: readonly Reached[]): ScreenUse[] {
+function usesOf(bundle: StudioSchemaBundle, reached: Reached): ScreenUse[] {
   const byId = new Map<string, ScreenUse>()
   const add = (use: ScreenUse) => {
     const held = byId.get(use.id)
     byId.set(use.id, held ? { ...held, sites: [...held.sites, ...use.sites] } : use)
   }
-  for (const reach of reached) {
-    for (const read of reach.reads) add(readUse(bundle, read))
-    for (const use of reach.definitions) add(definitionUse(bundle, use))
-    for (const call of reach.calls) add(callUse(bundle, call.key, call.sites))
-  }
+  for (const read of reached.reads) add(readUse(bundle, read))
+  for (const use of reached.definitions) add(definitionUse(bundle, use))
+  for (const call of reached.calls) add(callUse(bundle, call.key, call.sites))
   return [...byId.values()].sort(
     (left, right) =>
       Number(left.domain !== undefined) - Number(right.domain !== undefined) ||
@@ -245,13 +320,140 @@ export function byDomain(
   return groups
 }
 
+/** What a screen is for, by verb: shows, then each change, then calls. */
+export type Intent = 'show' | ChangeVerb | 'call'
+
+export const INTENT_ORDER: readonly Intent[] = [
+  'show',
+  'create',
+  'update',
+  'transition',
+  'link',
+  'unlink',
+  'delete',
+  'call',
+]
+
+/**
+ * What a screen's code does, by verb, each with what it lands on by name: the Classes it shows
+ * (the relationships it walks between them aside), what the Mutations it runs change, the
+ * callables it calls. Only what the reading tells: a callable's effect is its own, read on
+ * Behavior, and a Mutation's untold changes are said apart.
+ */
+export function intentsOf(uses: readonly ScreenUse[]): { verb: Intent; names: string[] }[] {
+  const by = new Map<Intent, Set<string>>()
+  const add = (verb: Intent, name: string) => {
+    const names = by.get(verb) ?? new Set<string>()
+    names.add(name)
+    by.set(verb, names)
+  }
+  for (const use of uses) {
+    if (use.kind === 'read' && use.relationship === undefined) add('show', use.name)
+    else if (use.kind === 'call') add('call', use.owner ? `${use.owner} · ${use.name}` : use.name)
+    for (const change of use.changes ?? []) for (const name of change.names) add(change.verb, name)
+  }
+  return INTENT_ORDER.flatMap((verb) => {
+    const names = by.get(verb)
+    return names === undefined ? [] : [{ verb, names: [...names] }]
+  })
+}
+
+/** A link's words that say more than where it leads: `Tickets` on a link to Tickets says nothing. */
+export function linkWords(link: ScreenLink, target: Pick<Screen, 'name'>): string[] {
+  const name = target.name.toLowerCase()
+  return link.labels.filter((label) => label.toLowerCase() !== name)
+}
+
 /** The page a View opens on: the one at `/`, else the first. */
 function startOf(pages: readonly ViewPage[]): ViewPage | undefined {
   return pages.find((page) => page.path === '/') ?? pages[0]
 }
 
-/** A View's screens from its router: the one it opens on, then by clicks from it, then the rest. */
-function routedScreens(bundle: StudioSchemaBundle, read: ViewPages): ScreenOnly[] {
+/** Where some links lead among a View's screens, each target once, its words and sites merged. */
+function linksOf(page: ViewPage, byPath: ReadonlyMap<string, ViewPage>): ScreenLink[] {
+  const out = new Map<string, ScreenLink>()
+  for (const link of page.links) {
+    const target = byPath.get(link.to)
+    if (target === undefined || target === page) continue
+    const held = out.get(target.id) ?? { to: target.id, labels: [], sites: [] }
+    if (link.label !== undefined && !held.labels.includes(link.label)) held.labels.push(link.label)
+    held.sites.push(...link.sites)
+    out.set(target.id, held)
+  }
+  return [...out.values()]
+}
+
+/** The first part of a path, when it is a word and not a parameter: `tickets` of `/tickets/$id`. */
+function firstPart(path: string | undefined): string | undefined {
+  const part = path?.split('/').find((each) => each !== '')
+  return part === undefined || /^[$:*]/.test(part) ? undefined : part
+}
+
+/** The path some paths share, part by part: `/billing/invoices` of it and `/billing/invoices/$id`. */
+function sharedPath(paths: readonly string[]): string {
+  const split = paths.map((path) => path.split('/').filter((part) => part !== ''))
+  const shared: string[] = []
+  for (let at = 0; split.every((parts) => at < parts.length); at++) {
+    const part = split[0]![at]!
+    if (/^[$:*]/.test(part) || !split.every((parts) => parts[at] === part)) break
+    shared.push(part)
+  }
+  return `/${shared.join('/')}`
+}
+
+/**
+ * The sections a View's routes nest into. A frame that wraps some screens and not all (billing's
+ * own menu) holds them; then screens whose paths share their first part, two or more, are one.
+ * What holds every screen is the View, no section of it.
+ */
+function sectionsOf(screens: Screen[]): Section[] {
+  const pages = screens.filter((screen) => !screen.frame)
+  const placed = new Set<string>()
+  const sections: Section[] = []
+  const frames = screens
+    .filter((screen) => screen.frame && screen.frames.length < pages.length)
+    .sort((left, right) => left.frames.length - right.frames.length)
+  for (const frame of frames) {
+    const held = frame.frames.filter((id) => !placed.has(id))
+    if (held.length === 0) continue
+    for (const id of held) placed.add(id)
+    const paths = pages.filter((page) => held.includes(page.id)).map((page) => page.path ?? '/')
+    sections.push({
+      id: frame.id,
+      name:
+        frame.name === 'Layout' ? nameWords(firstPart(sharedPath(paths)) ?? 'Layout') : frame.name,
+      path: sharedPath(paths),
+      screens: [frame.id, ...held],
+    })
+  }
+  const byPart = new Map<string, Screen[]>()
+  for (const page of pages) {
+    const part = firstPart(page.path)
+    if (part === undefined || placed.has(page.id)) continue
+    byPart.set(part, [...(byPart.get(part) ?? []), page])
+  }
+  for (const [part, held] of byPart) {
+    if (held.length < 2 || held.length === pages.length) continue
+    const path = `/${part}`
+    const index = held.find((page) => page.path === path || page.path === `${path}/`)
+    sections.push({
+      id: path,
+      name: index?.name ?? nameWords(part),
+      path,
+      screens: held.map((page) => page.id),
+    })
+  }
+  return sections
+}
+
+/**
+ * A View's screens from its router: its frames, then the screen it opens on, then by clicks from
+ * it, then the rest; each in its section.
+ */
+function routedScreens(
+  bundle: StudioSchemaBundle,
+  read: ViewPages,
+): Pick<ViewScreens, 'screens' | 'sections'> {
   const pages = read.pages.filter((page) => !page.layout)
   const layouts = read.pages.filter((page) => page.layout)
   const start = startOf(pages)
@@ -262,33 +464,43 @@ function routedScreens(bundle: StudioSchemaBundle, read: ViewPages): ScreenOnly[
       (clicks.get(left.path) ?? Infinity) - (clicks.get(right.path) ?? Infinity) ||
       left.path.localeCompare(right.path),
   )
-  return order.map((page): ScreenOnly => {
-    const framing = layouts.filter((layout) => layout.frames?.includes(page.path))
-    const leaving = [page, ...framing].flatMap((each) => each.links)
-    const goesTo = new Map<string, { id: string; label?: string }>()
-    for (const link of leaving) {
-      const target = byPath.get(link.to)
-      if (target === undefined || target === page || goesTo.has(target.id)) continue
-      goesTo.set(target.id, {
-        id: target.id,
-        ...(link.label === undefined ? {} : { label: link.label }),
-      })
-    }
+  const screenOf = (page: ViewPage): Screen => {
+    const links = linksOf(page, byPath)
     return {
       id: page.id,
       name: page === start && page.name === undefined ? 'Home' : pageTitle(page),
-      path: page.path,
+      ...(page.layout ? {} : { path: page.path }),
       params: page.params,
+      frame: page.layout === true,
+      frames: (page.frames ?? []).flatMap((path) => {
+        const framed = byPath.get(path)
+        return framed === undefined ? [] : [framed.id]
+      }),
       start: page === start,
       site: { file: page.file, line: page.line },
-      uses: usesOf(bundle, [page, ...framing]),
-      goesTo: [...goesTo.values()],
-      from: pages
-        .filter((other) => other !== page && other.links.some((link) => link.to === page.path))
-        .map((other) => other.id),
-      unknowns: once(page.unresolved.map((gap) => ({ ...unknownOf(gap.reason), site: site(gap) }))),
+      uses: usesOf(bundle, page),
+      links,
+      from: page.layout
+        ? []
+        : read.pages
+            .filter((other) => other !== page && other.links.some((link) => link.to === page.path))
+            .map((other) => other.id),
+      reaches: [],
+      unknowns: page.unresolved.map((gap) => ({ ...unknownOf(gap.reason), site: site(gap) })),
     }
-  })
+  }
+  const screens = withReaches([...layouts, ...order].map(screenOf))
+  const sections = sectionsOf(screens)
+  const sectionOf = new Map(
+    sections.flatMap((section) => section.screens.map((id) => [id, section.id] as const)),
+  )
+  return {
+    screens: screens.map((screen) => {
+      const section = sectionOf.get(screen.id)
+      return section === undefined ? screen : { ...screen, section }
+    }),
+    sections,
+  }
 }
 
 /** Where a View's code comes from, as its route and its reading say. */
@@ -353,6 +565,7 @@ function screensOf(bundle: StudioSchemaBundle, view: ViewFacts): ViewScreens {
       read: 'none',
       ...(why === undefined ? {} : { why }),
       screens: [],
+      sections: [],
       attention,
       untold: once(untold),
     }
@@ -373,57 +586,61 @@ function screensOf(bundle: StudioSchemaBundle, view: ViewFacts): ViewScreens {
       label: 'Own code · unknown',
       hint: `${listWords(reach.sharedWith.map(nameWords))} ${reach.sharedWith.length === 1 ? 'starts' : 'start'} from the same code, so which part is this View’s isn’t known.`,
     })
-  const routed = reach.pages.router !== 'none'
-  const screens = routed
-    ? routedScreens(bundle, reach.pages)
-    : [
-        {
-          id: reach.pages.pages[0]?.id ?? '/',
-          name,
-          params: [],
-          start: true,
-          ...(reach.pages.pages[0] === undefined
-            ? {}
-            : { site: { file: reach.pages.pages[0].file, line: reach.pages.pages[0].line } }),
-          uses: usesOf(bundle, [reach]),
-          goesTo: [],
-          from: [],
-          unknowns: [],
-        },
-      ]
-  if (!routed)
-    untold.push({
-      label: 'Screens · unknown',
-      hint: 'Its code declares no route Studio reads, so it shows as one screen.',
-    })
-  // what a screen's code leaves unknown, said with the screen it is of
-  else
-    for (const screen of screens)
-      for (const unknown of screen.unknowns)
-        untold.push({ ...unknown, label: `${screen.name} · ${lowerFirst(unknown.label)}` })
+  if (reach.pages.router !== 'none')
+    return {
+      view,
+      name,
+      source,
+      read: 'router',
+      ...routedScreens(bundle, reach.pages),
+      attention,
+      untold: once(untold),
+    }
+  const [only] = reach.pages.pages
+  untold.push({
+    label: 'Screens · unknown',
+    hint: 'Its code declares no route Studio reads, so it shows as one screen.',
+  })
   return {
     view,
     name,
     source,
-    read: routed ? 'router' : 'one',
-    screens: withReaches(screens),
+    read: 'one',
+    screens: [
+      {
+        id: only?.id ?? '/',
+        name,
+        params: [],
+        frame: false,
+        frames: [],
+        start: true,
+        ...(only === undefined ? {} : { site: { file: only.file, line: only.line } }),
+        uses: usesOf(bundle, reach),
+        links: [],
+        from: [],
+        reaches: [],
+        unknowns: [],
+      },
+    ],
+    sections: [],
     attention,
     untold: once(untold),
   }
 }
 
-/** A screen as its own code says it, before the View's other screens set it apart. */
-type ScreenOnly = Omit<Screen, 'reaches'>
-
-/** Each screen with the other Domains it uses that some other screen does not. */
-function withReaches(screens: readonly ScreenOnly[]): Screen[] {
-  const domainsOf = (screen: ScreenOnly) =>
+/**
+ * Each screen with the other Domains it uses that some other screen does not; a frame's are its
+ * own, on every screen it frames.
+ */
+function withReaches(screens: readonly Screen[]): Screen[] {
+  const domainsOf = (screen: Screen) =>
     new Set(screen.uses.flatMap((use) => (use.domain ? [use.domain.name] : [])))
-  const each = screens.map(domainsOf)
-  const everywhere = (name: string) => each.length > 1 && each.every((domains) => domains.has(name))
-  return screens.map((screen, index) => ({
+  const pages = screens.filter((screen) => !screen.frame).map(domainsOf)
+  const everywhere = (name: string) =>
+    pages.length > 1 && pages.every((domains) => domains.has(name))
+  return screens.map((screen) => ({
     ...screen,
-    reaches: [...each[index]!].filter((name) => !everywhere(name)),
+    reaches: [...domainsOf(screen)].filter((name) => screen.frame || !everywhere(name)),
   }))
 }
 
@@ -444,8 +661,6 @@ function sentence(reason: string): string {
   const text = reason.charAt(0).toUpperCase() + reason.slice(1)
   return /[.:!?`]$/.test(text) ? text : `${text}.`
 }
-
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 
 /** What a shell-react hook whose target is unknown runs, as a builder names it. */
 const TARGET_WORDS: Readonly<Record<string, string>> = {
@@ -566,51 +781,12 @@ function listWords(names: readonly string[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
-/**
- * The Domain's own callables no screen calls: its functions, and the Methods its Classes declare
- * that run (not abstract). Said only when every View's code is read in full.
- */
-function uncalledOf(
-  bundle: StudioSchemaBundle,
-  views: readonly ViewScreens[],
-): Uncalled[] | undefined {
-  const ir = bundle.ir
-  if (ir === null || views.length === 0) return undefined
-  const reads: ViewReachRead[] = []
-  for (const each of views) {
-    const reach = each.view.reach
-    if (each.view.noCode !== undefined || reach === undefined || reach.status === 'unread')
-      return undefined
-    if (reach.status === 'read') {
-      if (reach.gaps.length > 0 || reach.scope === 'frontend') return undefined
-      reads.push(reach)
-    }
-  }
-  if (reads.length === 0) return undefined
-  const called = new Set(reads.flatMap((reach) => reach.calls.map((call) => call.key)))
-  const uncalled: Uncalled[] = []
-  for (const [name, callable] of Object.entries(ir.functions))
-    if (!called.has(name))
-      uncalled.push({ key: callable.name, name: nameWords(name), target: callableTargetOf(name) })
-  for (const [owner, cls] of Object.entries(ir.classes))
-    for (const [name, method] of Object.entries(cls.methods)) {
-      const key = `${owner}.${name}`
-      if (method.abstract || called.has(key)) continue
-      uncalled.push({ key, owner, name: words(name), target: callableTargetOf(key) })
-    }
-  return uncalled.sort(
-    (left, right) =>
-      (left.owner ?? '').localeCompare(right.owner ?? '') || left.name.localeCompare(right.name),
-  )
-}
-
-/** The Views page's model of a Domain: the entrypoint's View first, then the Schema's order. */
+/** The Views lens's model of a Domain: the entrypoint's View first, then the Schema's order. */
 export function viewsModelOf(bundle: StudioSchemaBundle, anatomy?: DomainAnatomy): ViewsModel {
   const views = viewsOf(bundle, anatomy).map((view) => {
     // what the Schema says of it, where its route says nothing
     const description = view.description ?? bundle.ir?.views[view.slug]?.description
     return screensOf(bundle, description === undefined ? view : { ...view, description })
   })
-  const uncalled = uncalledOf(bundle, views)
-  return { views, ...(uncalled === undefined ? {} : { uncalled }) }
+  return { views }
 }

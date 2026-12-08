@@ -1,199 +1,80 @@
-import type {
-  ViewInfo,
-  ViewPage,
-  ViewPages,
-  ViewReach,
-  ViewReachRead,
-} from '@shared/contracts/schema'
+import type { ViewPages } from '@shared/contracts/schema'
 
 import { publishedDomainId } from '@shared/contracts/versions'
 import { describe, expect, test } from 'bun:test'
 
-import { anatomy, bundle, classRef, importClass, nodeClass } from '../schema/__tests__/fixture'
-import { byDomain, viewsModelOf } from './model'
-
-/**
- * The Views page reads what the server read of each View's code. The readings below are a support
- * desk, written by hand: one layout on every page, a home, a ticket list and a ticket, and a page
- * that bills through another Domain.
- */
-
-const DOMAIN = 'local.example.dev'
-const PAYMENTS = 'payments.example.dev'
-const at = (line: number) => [{ file: 'src/app.tsx', line }]
-
-const page = (path: string, more: Partial<ViewPage> = {}): ViewPage => ({
-  id: path,
-  path,
-  params: [],
-  file: 'src/app.tsx',
-  line: 1,
-  calls: [],
-  definitions: [],
-  reads: [],
-  links: [],
-  unresolved: [],
-  ...more,
-})
-const to = (path: string, label?: string) => ({
-  to: path,
-  ...(label === undefined ? {} : { label }),
-  sites: at(2),
-})
-const reading = (name: string) => ({ class: name, definitions: [], sites: at(4) })
-
-const DESK: ViewPages = {
-  router: 'tanstack-file',
-  gaps: [],
-  pages: [
-    page('', {
-      id: 'layout:',
-      layout: true,
-      name: 'Frame',
-      frames: ['/', '/tickets', '/tickets/$id', '/billing'],
-      links: [to('/tickets', 'Tickets')],
-      reads: [reading('Agent')],
-    }),
-    page('/', { links: [to('/billing', 'Billing')] }),
-    page('/tickets', {
-      name: 'TicketsPage',
-      reads: [reading('Ticket')],
-      definitions: [{ kind: 'query', id: 'desk.ticket.open', sites: at(5) }],
-      links: [to('/tickets/$id')],
-    }),
-    page('/tickets/$id', {
-      name: 'TicketView',
-      params: ['id'],
-      line: 30,
-      reads: [reading('Ticket')],
-      calls: [
-        { key: 'Ticket.escalate', sites: at(31) },
-        { key: 'summarize', sites: at(32) },
-      ],
-      definitions: [{ kind: 'mutation', id: 'desk.ticket.close', sites: at(33) }],
-      links: [to('/tickets', 'Back')],
-      unresolved: [{ file: 'src/app.tsx', line: 35, reason: 'links to a page the code computes' }],
-    }),
-    page('/billing', {
-      name: 'Billing',
-      reads: [reading(`${PAYMENTS}:class.Invoice`)],
-      calls: [{ key: `${PAYMENTS}:class.Invoice.refund`, sites: at(40) }],
-    }),
-    page('/archive', { name: 'Archive' }),
-  ],
-}
-
-const read = (pages: ViewPages, more: Partial<ViewReachRead> = {}): ViewReachRead => ({
-  status: 'read',
-  scope: 'view',
-  sharedWith: [],
-  entries: ['src/main.tsx'],
-  files: 4,
-  calls: pages.pages.flatMap((each) => each.calls),
-  definitions: pages.pages.flatMap((each) => each.definitions),
-  reads: [],
-  ownDefinitions: [],
-  gaps: [],
-  pages,
-  ...more,
-})
-
-/** A support desk Domain declaring one View per reach, read with what its sources say of each. */
-function domain(
-  reaches: Record<string, ViewReach | undefined>,
-  more: { entrypoint?: string; route?: Partial<ViewInfo> } = {},
-) {
-  const value = bundle(
-    {
-      Agent: nodeClass('Agent'),
-      Ticket: nodeClass('Ticket', {
-        methods: {
-          escalate: method('escalate'),
-          reopen: method('reopen'),
-          base: { ...method('base'), abstract: true },
-        },
-      }),
-    },
-    more.entrypoint === undefined
-      ? {}
-      : { schemaRoot: { entrypoint: { origin: DOMAIN, kind: 'view', name: more.entrypoint } } },
-  )
-  value.ir!.functions = {
-    summarize: { name: 'summarize', input: {}, output: { mode: 'value', schema: {} } },
-  } as never
-  value.overlay.definitions = [
-    { kind: 'query', id: 'desk.ticket.open', name: 'openTickets', file: 'q.ts', line: 1 },
-  ] as never
-  const invoice = classRef(PAYMENTS, 'Invoice')
-  importClass(value, invoice, {
-    ...nodeClass('Invoice'),
-    origin: PAYMENTS,
-    ref: invoice,
-    methods: { refund: method('refund') },
-  })
-  value.ir!.views = Object.fromEntries(
-    Object.keys(reaches).map((slug) => [slug, { name: slug, description: `The ${slug}.` }]),
-  )
-  const served: ViewInfo[] = Object.entries(reaches).flatMap(([slug, reach]) =>
-    reach === undefined
-      ? []
-      : [{ slug, kind: 'spa' as const, mount: `/${slug}`, reach, ...more.route }],
-  )
-  return { bundle: value, anatomy: anatomy(served) }
-}
-
-function method(name: string) {
-  return {
-    name,
-    input: {},
-    output: { mode: 'value' as const, schema: {} },
-    static: false,
-    abstract: false,
-    executable: true,
-    auth: 'authorized' as const,
-  }
-}
+import { at, DESK, DOMAIN, domain, page, PAYMENTS, read, reading } from './__tests__/desk'
+import { byDomain, intentsOf, viewsModelOf } from './model'
 
 const model = (input: ReturnType<typeof domain>) => viewsModelOf(input.bundle, input.anatomy)
 
 describe('a View whose router is read', () => {
   const desk = model(domain({ desk: read(DESK) }, { entrypoint: 'desk' })).views[0]!
+  const screen = (path: string) => desk.screens.find((each) => each.path === path)!
 
-  test('its screens start where it opens, then go by clicks, then the pages no link leads to', () => {
+  test('its frames come first, then the screen it opens on, then by clicks, then the rest', () => {
     expect(desk.read).toBe('router')
-    expect(desk.screens.map((each) => [each.name, each.path, each.start])).toEqual([
-      ['Home', '/', true],
-      ['Billing', '/billing', false],
-      ['Tickets', '/tickets', false],
-      ['Ticket', '/tickets/$id', false],
-      ['Archive', '/archive', false],
+    expect(desk.screens.map((each) => [each.name, each.path, each.frame, each.start])).toEqual([
+      ['Frame', undefined, true, false],
+      ['Home', '/', false, true],
+      ['Billing', '/billing', false, false],
+      ['Tickets', '/tickets', false, false],
+      ['Ticket', '/tickets/$id', false, false],
+      ['New ticket', '/tickets/new', false, false],
+      ['Archive', '/archive', false, false],
     ])
   })
 
-  test('a screen uses what its code and its layouts reach, the Domain’s own first', () => {
-    const ticket = desk.screens.find((each) => each.path === '/tickets/$id')!
-    expect(ticket.uses.map((use) => [use.kind, use.owner, use.name, use.target?.id])).toEqual([
-      ['read', undefined, 'Agent', 'class.Agent'],
+  test('a screen uses what its own code reaches, the Domain’s first, shown then changed then called', () => {
+    expect(
+      screen('/tickets/$id').uses.map((use) => [use.kind, use.owner, use.name, use.target?.id]),
+    ).toEqual([
       ['read', undefined, 'Ticket', 'class.Ticket'],
+      ['mutation', undefined, 'desk · ticket · close', 'mutation.desk.ticket.close'],
+      // a Mutation the overlay does not read is named by its id, and opens nothing
+      ['mutation', undefined, 'desk · ticket · merge', undefined],
       ['call', undefined, 'Summarize', 'function.summarize'],
       ['call', 'Ticket', 'escalate', 'function.Ticket.escalate'],
-      // a Mutation the overlay does not read is named by its id, and opens nothing
-      ['mutation', undefined, 'desk · ticket · close', undefined],
     ])
-    const tickets = desk.screens.find((each) => each.path === '/tickets')!
-    expect(tickets.uses.find((use) => use.kind === 'query')).toMatchObject({
+    // what the frame round it reads is the frame's, never repeated on each screen
+    expect(desk.screens[0]!.uses.map((use) => use.name)).toEqual(['Agent'])
+    expect(screen('/tickets').uses.find((use) => use.kind === 'query')).toMatchObject({
       name: 'desk · ticket · open',
       target: { lens: 'behavior', id: 'query.desk.ticket.open' },
     })
   })
 
+  test('a Mutation says what its build changes, and what the reading cannot tell of it', () => {
+    const [close, merge] = screen('/tickets/$id').uses.filter((use) => use.kind === 'mutation')
+    expect([close!.changes, close!.untold]).toEqual([
+      [{ verb: 'update', names: ['Ticket'] }],
+      'Writes through a helper the reading cannot follow.',
+    ])
+    expect([merge!.changes, merge!.untold]).toEqual([
+      [],
+      'Studio has no reading of this mutation’s build.',
+    ])
+    expect(screen('/tickets/new').uses[0]!.changes).toEqual([{ verb: 'create', names: ['Ticket'] }])
+  })
+
+  test('what a screen is for, by verb: what it shows, what it changes, what it calls', () => {
+    expect(intentsOf(screen('/tickets/$id').uses)).toEqual([
+      { verb: 'show', names: ['Ticket'] },
+      { verb: 'update', names: ['Ticket'] },
+      { verb: 'call', names: ['Summarize', 'Ticket · escalate'] },
+    ])
+    expect(intentsOf(screen('/tickets/new').uses)).toEqual([{ verb: 'create', names: ['Ticket'] }])
+    // a Query shows what it is read through: its Class is the read, not the Query
+    expect(intentsOf(screen('/tickets').uses)).toEqual([{ verb: 'show', names: ['Ticket'] }])
+    expect(intentsOf(screen('/archive').uses)).toEqual([])
+  })
+
   test('what another Domain declares is that Domain’s, apart, and opens on its own lens', () => {
-    const billing = desk.screens.find((each) => each.path === '/billing')!
+    const billing = screen('/billing')
     expect(byDomain(billing.uses).map((group) => [group.domain?.name, group.uses.length])).toEqual([
-      [undefined, 1],
       ['Payments', 2],
     ])
-    expect(billing.uses.slice(1)).toMatchObject([
+    expect(billing.uses).toMatchObject([
       {
         kind: 'read',
         name: 'Invoice',
@@ -211,85 +92,92 @@ describe('a View whose router is read', () => {
   })
 
   test('a card names the other Domains that set its screen apart, not those every screen uses', () => {
-    expect(desk.screens.map((each) => [each.path, each.reaches])).toEqual([
-      ['/', []],
-      ['/billing', ['Payments']],
-      ['/tickets', []],
-      ['/tickets/$id', []],
-      ['/archive', []],
-    ])
-    // a layout framing every screen makes its Domain the View's
-    const framed: ViewPages = {
+    expect(
+      desk.screens
+        .filter((each) => each.reaches.length > 0)
+        .map((each) => [each.path, each.reaches]),
+    ).toEqual([['/billing', ['Payments']]])
+    const everywhere: ViewPages = {
       ...DESK,
       pages: DESK.pages.map((each) =>
         each.layout
-          ? {
-              ...each,
-              frames: [...each.frames!, '/archive'],
-              reads: [reading(`${PAYMENTS}:class.Invoice`)],
-            }
-          : each,
+          ? each
+          : { ...each, reads: [...each.reads, reading(`${PAYMENTS}:class.Invoice`)] },
       ),
     }
-    const all = model(domain({ desk: read(framed) })).views[0]!
+    const all = model(domain({ desk: read(everywhere) })).views[0]!
     expect(all.screens.every((each) => each.reaches.length === 0)).toBe(true)
-    expect(all.screens[0]!.uses.map((use) => use.domain?.name)).toContain('Payments')
   })
 
-  test('what Studio cannot tell is said once, with how many places say it', () => {
-    const twice: ViewPages = {
+  test('a link leads to a screen once, with each of its words; a link to itself is none', () => {
+    expect(screen('/').links.map((link) => [link.to, link.labels, link.sites.length])).toEqual([
+      ['/billing', ['Billing'], 1],
+      ['/tickets', ['Tickets', 'Open tickets'], 2],
+    ])
+    expect(screen('/tickets').links.map((link) => [link.to, link.labels])).toEqual([
+      ['/tickets/$id', []],
+      ['/tickets/new', ['New']],
+    ])
+    // the frame's links are its own: they leave every screen it wraps
+    expect(desk.screens[0]!.links.map((link) => link.to)).toEqual(['/tickets', '/'])
+    expect(screen('/tickets').from).toEqual(['layout:', '/', '/tickets/$id'])
+  })
+
+  test('a link the reading cannot follow stays with its screen, said by why', () => {
+    expect(screen('/tickets/$id').unknowns).toEqual([
+      {
+        label: 'Link target unknown',
+        hint: 'Where the link leads is computed in code.',
+        site: { file: 'src/app.tsx', line: 35 },
+      },
+      {
+        label: 'Link target unknown',
+        hint: 'The link leads to /help, which is none of the screens Studio read.',
+        site: { file: 'src/app.tsx', line: 36 },
+      },
+    ])
+    expect(desk.untold).toEqual([])
+  })
+})
+
+describe('the sections a View’s routes nest into', () => {
+  test('screens whose paths share their first part are one, named by the screen at it', () => {
+    const desk = model(domain({ desk: read(DESK) })).views[0]!
+    expect(desk.sections).toEqual([
+      {
+        id: '/tickets',
+        name: 'Tickets',
+        path: '/tickets',
+        screens: ['/tickets', '/tickets/$id', '/tickets/new'],
+      },
+    ])
+    expect(desk.screens.map((each) => [each.id, each.section])).toEqual([
+      ['layout:', undefined],
+      ['/', undefined],
+      ['/billing', undefined],
+      ['/tickets', '/tickets'],
+      ['/tickets/$id', '/tickets'],
+      ['/tickets/new', '/tickets'],
+      ['/archive', undefined],
+    ])
+  })
+
+  test('a frame round some screens holds them, its own first; what holds every screen is none', () => {
+    const billing: ViewPages = {
       ...DESK,
-      pages: DESK.pages.map((each) =>
-        each.path === '/tickets/$id'
-          ? {
-              ...each,
-              unresolved: [
-                ...each.unresolved,
-                { file: 'src/app.tsx', line: 37, reason: 'links to a page the code computes' },
-              ],
-            }
-          : each,
-      ),
+      pages: [
+        ...DESK.pages.map((each) =>
+          each.layout ? { ...each, frames: [...each.frames!, '/billing/refunds'] } : each,
+        ),
+        page('', { id: 'layout:billing', layout: true, frames: ['/billing', '/billing/refunds'] }),
+        page('/billing/refunds', { name: 'Refunds' }),
+      ],
     }
-    const value = model(domain({ desk: read(twice) })).views[0]!
-    expect(value.untold.map((each) => [each.label, each.site, each.places])).toEqual([
-      ['Ticket · link target unknown', { file: 'src/app.tsx', line: 35 }, 2],
+    const desk = model(domain({ desk: read(billing) })).views[0]!
+    expect(desk.sections.map((each) => [each.id, each.name, each.path, each.screens])).toEqual([
+      ['layout:billing', 'Billing', '/billing', ['layout:billing', '/billing', '/billing/refunds']],
+      ['/tickets', 'Tickets', '/tickets', ['/tickets', '/tickets/$id', '/tickets/new']],
     ])
-    // on its screen, it is the screen's: no name before it
-    const ticket = value.screens.find((each) => each.path === '/tickets/$id')!
-    expect(ticket.unknowns.map((each) => [each.label, each.places])).toEqual([
-      ['Link target unknown', 2],
-    ])
-  })
-
-  test('a screen says where its links lead and which screens lead to it', () => {
-    const tickets = desk.screens.find((each) => each.path === '/tickets')!
-    // its own link, and the layout's links but the one to itself
-    expect(tickets.goesTo).toEqual([{ id: '/tickets/$id' }])
-    expect(tickets.from).toEqual(['/tickets/$id'])
-    const home = desk.screens[0]!
-    expect(home.goesTo).toEqual([
-      { id: '/billing', label: 'Billing' },
-      { id: '/tickets', label: 'Tickets' },
-    ])
-    // a link the reading could not follow is said with the screen that writes it, once
-    expect(desk.untold).toMatchObject([{ label: 'Ticket · link target unknown' }])
-    expect(desk.untold[0]).not.toHaveProperty('places')
-    expect(
-      desk.screens.filter((each) => each.unknowns.length > 0).map((each) => each.name),
-    ).toEqual(['Ticket'])
-  })
-
-  test('the Domain’s callables no screen calls are said once every View is read in full', () => {
-    const value = model(domain({ desk: read(DESK) }))
-    // an abstract Method runs nothing to call
-    expect(value.uncalled?.map((each) => each.key)).toEqual(['Ticket.reopen'])
-    const gapped = model(
-      domain({
-        desk: read(DESK, { gaps: [{ file: 'src/app.tsx', line: 9, reason: 'names a callable' }] }),
-      }),
-    )
-    expect(gapped.uncalled).toBeUndefined()
   })
 })
 
@@ -365,7 +253,6 @@ describe('what needs attention, and what Studio cannot tell', () => {
       ['Calls · unknown', 'It calls something, or loads code, Studio can’t read.'],
       ['Call · unknown', 'What it calls is named in code Studio doesn’t follow.'],
       ['Calls · unknown', 'It hands what it calls to code Studio doesn’t follow.'],
-      ['Ticket · link target unknown', 'Where the link leads is computed in code.'],
     ])
   })
 
@@ -437,7 +324,6 @@ describe('a Schema without code', () => {
       'https://desk.deployments.test/ui/desk',
     ])
     expect(wall!.view.served).toBe(false)
-    expect(model(value).uncalled).toBeUndefined()
   })
 
   test('a Live Domain’s Views say its deployment does not publish their code', () => {

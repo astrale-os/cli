@@ -1,7 +1,8 @@
 /**
  * A View's pages, as the server reads them from its frontend's router: how each is named, how far
- * each is from the page the View opens on, and what its own code reaches. The Views page
- * (`../views`) and the Inspector read them.
+ * each is from the page the View opens on, and what its own code reaches; and the selection
+ * targets of a page, a section of pages and a link between them. The Views lens (`../views`) and
+ * the Inspector read them.
  *
  * Read from what the Domain's sources say of each View's code (`ViewReachRead.pages`), never run.
  */
@@ -19,6 +20,38 @@ export function parsePageId(id: string): { slug: string; page: string } | undefi
   const rest = id.slice('page.'.length)
   const at = rest.indexOf(':')
   return at < 0 ? undefined : { slug: rest.slice(0, at), page: rest.slice(at + 1) }
+}
+
+/** The selection target of a section of a View: `section.<view>:<its id among the View's sections>`. */
+export const sectionId = (slug: string, section: string) => `section.${slug}:${section}`
+
+/** The View and the section a selection target names. */
+export function parseSectionId(id: string): { slug: string; section: string } | undefined {
+  if (!id.startsWith('section.')) return undefined
+  const rest = id.slice('section.'.length)
+  const at = rest.indexOf(':')
+  return at < 0 ? undefined : { slug: rest.slice(0, at), section: rest.slice(at + 1) }
+}
+
+/**
+ * The selection target of a link a screen's code writes: `goes.<from>→<to>`, each end a selection
+ * id. Its target may be a screen of the same View or, once the reading tells it, of another.
+ */
+export const goesId = (from: string, to: string) => `goes.${from}→${to}`
+
+/** Where links lead that the reading cannot follow, from one screen: `away.<its page>`. */
+export const awayId = (from: string) => `away.${from}`
+
+/** The ends a link's selection target names; a screen's unknown links, from the screen. */
+export function parseGoesId(id: string): { from: string; to: string } | undefined {
+  if (id.startsWith('away.')) {
+    const from = id.slice('away.'.length)
+    return parsePageId(from) === undefined ? undefined : { from, to: id }
+  }
+  if (!id.startsWith('goes.')) return undefined
+  const rest = id.slice('goes.'.length)
+  const at = rest.indexOf('→')
+  return at < 0 ? undefined : { from: rest.slice(0, at), to: rest.slice(at + 1) }
 }
 
 /** What a component's name says it is, never what it is about: `InvoicesPage` is about invoices. */

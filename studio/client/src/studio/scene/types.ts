@@ -240,6 +240,10 @@ export type SceneGlyph =
   | 'integration'
   | 'identity'
   | 'view'
+  /** the screen a View opens on */
+  | 'start'
+  /** what a View's router wraps round its screens: a menu, a guard */
+  | 'frame'
   | 'module'
   | 'policy'
   | 'constraint'
@@ -349,7 +353,10 @@ export interface SceneNode {
   emblem?: SceneEmblem
   /** A small mark right after its name where it reads as a row: a function a schedule starts. */
   nameMark?: SceneEmblem
-  /** Read on hover over its row: what it says beyond its name, a schedule's cron text. */
+  /**
+   * Read on hover over its row, or over it drawn as a pill: what it says beyond its name, a
+   * schedule's cron text.
+   */
   hint?: string
   tone?: SceneTone
   /** Read at every zoom. */
@@ -409,6 +416,8 @@ export interface SceneTally {
   label: string
   value: number
   tone?: SceneTone
+  /** Said on hover: what it counts, by name. Its phrase where none. */
+  title?: string
 }
 
 /** A small mark; its title says it in words. */

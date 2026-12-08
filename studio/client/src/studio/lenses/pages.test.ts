@@ -2,7 +2,19 @@ import type { ViewPage, ViewPages } from '@shared/contracts/schema'
 
 import { describe, expect, test } from 'bun:test'
 
-import { nameWords, pageId, pagePlace, pageReaches, pageTitle, parsePageId } from './pages'
+import {
+  awayId,
+  goesId,
+  nameWords,
+  pageId,
+  pagePlace,
+  pageReaches,
+  pageTitle,
+  parseGoesId,
+  parsePageId,
+  parseSectionId,
+  sectionId,
+} from './pages'
 
 /** A clinic's booking application, its pages written by hand as the server reads them. */
 
@@ -84,6 +96,22 @@ describe('how a page is named and what it reaches', () => {
       page: 'layout:/_staff',
     })
     expect(parsePageId('view.booking')).toBeUndefined()
+  })
+
+  test('a section, a link and the links no reading follows each name their ends, whatever paths hold', () => {
+    expect(parseSectionId(sectionId('booking', 'layout:/_staff'))).toEqual({
+      slug: 'booking',
+      section: 'layout:/_staff',
+    })
+    expect(parseSectionId(pageId('booking', '/'))).toBeUndefined()
+    const from = pageId('booking', 'layout:/_staff')
+    const to = pageId('booking', '/appointments/$id')
+    expect(parseGoesId(goesId(from, to))).toEqual({ from, to })
+    // the links one screen writes that the reading cannot follow lead from it, to themselves
+    expect(parseGoesId(awayId(to))).toEqual({ from: to, to: awayId(to) })
+    expect(parseGoesId(goesId(to, awayId(to)))).toEqual({ from: to, to: awayId(to) })
+    expect(parseGoesId('away.view.booking')).toBeUndefined()
+    expect(parseGoesId(from)).toBeUndefined()
   })
 
   test('a page reaches a function, a Class or a definition its own code names', () => {
