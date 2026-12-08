@@ -342,3 +342,59 @@ export const schema = defineSchema('anatomy-cache.studio.test', { name: 'Test Do
   expect(bundle?.ir?.views).toHaveProperty('application')
   expect(anatomy?.views).toContainEqual(expect.objectContaining({ slug: 'application' }))
 }, 30_000)
+
+const READABLE_SCHEMA = `import { classIcon, defineSchema, nodeClass, view } from '@astrale-os/sdk/schema'
+export const schema = defineSchema('cache-inputs.studio.test', { name: 'Test Domain',
+  classes: { Document: nodeClass({ icon: classIcon.neutral, policies: { read: true } }) },
+  views: { overview: view({ description: 'Every document.' }) },
+})
+`
+
+test('a warm bundle is the cold one, until a file the overlay reads changes', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  const cold = await getBundle(domain.id)
+  expect(cold?.error).toBeNull()
+  const cacheFile = '.cache/schema-bundle.json'
+  const persisted = JSON.parse(readState(domain.root, cacheFile)!)
+  expect(Object.keys(persisted.inputs).sort()).toEqual(
+    ['config', 'extractor', 'format', 'installed', 'linked', 'sources', 'studio'].sort(),
+  )
+
+  // from disk, exactly what was built; built again, the same but for when
+  invalidate(domain.id, 'all')
+  expect(await getBundle(domain.id)).toEqual(cold!)
+  const again = await getBundle(domain.id, true)
+  expect({ ...again, extractedAt: '' }).toEqual({ ...cold!, extractedAt: '' })
+
+  // marked, the entry tells a read from disk from a build
+  const marked = '2000-01-01T00:00:00.000Z'
+  const fromDisk = async () => {
+    const current = JSON.parse(readState(domain.root, cacheFile)!)
+    current.bundle.extractedAt = marked
+    writeJson(domain.root, cacheFile, current)
+    invalidate(domain.id, 'all')
+    return (await getBundle(domain.id))?.extractedAt === marked
+  }
+  expect(await fromDisk()).toBe(true)
+  // the SDK's analysis reads the frontend: the fileset keyed before left it out
+  mkdirSync(join(domain.root, 'frontend', 'src'), { recursive: true })
+  writeFileSync(join(domain.root, 'frontend', 'src', 'main.tsx'), 'export {}\n')
+  invalidate(domain.id, 'all')
+  expect((await getBundle(domain.id))?.extractedAt).not.toBe(marked)
+  expect(await fromDisk()).toBe(true)
+}, 60_000)
+
+test('a read asked for after an invalidation does not join a build asked for before it', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  await getBundle(domain.id)
+  invalidate(domain.id, 'all')
+  const first = getBundle(domain.id, true)
+  const joined = getBundle(domain.id)
+  invalidate(domain.id, 'all')
+  const second = getBundle(domain.id)
+  const [early, together, late] = await Promise.all([first, joined, second])
+  expect(together).toBe(early)
+  expect(late).not.toBe(early)
+}, 60_000)

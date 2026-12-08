@@ -24,6 +24,7 @@ import { SDK_VERSION } from '../../../src/lib/behavior'
 /** The sources digested, by their path from `studio/server`. */
 export const EXTRACTION_SOURCES: readonly string[] = [
   'introspect/cache.ts',
+  'introspect/inputs.ts',
   'domain/registry.ts',
   'domain/dependencies.ts',
   'introspect/read-failure.ts',

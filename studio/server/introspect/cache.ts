@@ -3,13 +3,17 @@
  * one value. Watchers invalidate on change; the next read rebuilds and re-broadcasts.
  *
  * A bundle is also persisted to `.domain-studio/.cache/schema-bundle.json` under a key that
- * digests everything it is derived from (`bundleCacheKey`). A persisted bundle is read only
- * under the same key and entry version; every build whose inputs held still while it ran
- * replaces it; a failed one stands for `FAILED_BUNDLE_TTL_MS` at most, in memory or on disk.
+ * digests everything it is derived from (`inputs.ts`). A persisted bundle is read only under the
+ * same key and entry version; every build whose inputs held still while it ran replaces it; a
+ * failed one stands for `FAILED_BUNDLE_TTL_MS` at most, in memory or on disk.
+ *
+ * In memory, each Domain has a generation, which every invalidation of its bundle moves on: a
+ * build is kept only when no invalidation came while it ran and its inputs read the same after it
+ * as before, so a bundle read from files that changed under it is never held as current.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { readFileSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
 
 import type {
   IntrospectionPriority,
@@ -27,10 +31,9 @@ import type {
 } from '../../shared/contracts/schema'
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
-import { asFiniteNumber, asJsonRecord, asString } from '../../shared/json'
+import { asFiniteNumber, asJsonRecord, asString, asStringRecord } from '../../shared/json'
 import { diskDependencyState } from '../domain/dependencies'
-import { getDomain } from '../domain/registry'
-import { hashAnatomyFiles } from '../state/baseline'
+import { getDomain, type DomainHandle } from '../domain/registry'
 import { studioSettings } from '../state/settings'
 import { readJson, writeJson } from '../state/store'
 import { buildAnatomy } from './anatomy'
@@ -39,6 +42,12 @@ import { isCanonicalDomainSchemaV1 } from './canonical-schema'
 import { invalidateClientPackage, resolveClientPackage } from './client-package'
 import { buildDatasets } from './datasets'
 import { extractionDigest } from './extraction-digest'
+import {
+  bundleInputs,
+  movedComponents,
+  type BundleInputComponents,
+  type BundleInputs,
+} from './inputs'
 import { installedSdkRoot } from './island'
 import { decodeReadFailure } from './read-failure'
 import { schemaExtractorKey } from './runtime'
@@ -57,6 +66,8 @@ const bundles = new Map<string, StudioSchemaBundle>()
 interface RunningBundle {
   readonly work: ScheduledWork<StudioSchemaBundle>
   readonly timing: IntrospectionTimer
+  /** The Domain's generation when it was asked for: a reader of a later one does not join it. */
+  readonly generation: number
 }
 
 const building = new Map<string, RunningBundle>()
@@ -95,13 +106,16 @@ const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
  * v21: the overlay carries the environment the Runtime declares.
  * v22: the source spans carry where each rule is written, by its site (`class.<Name>#read`).
  * v23: the overlay carries what the Domain's release requires: its Roles and scopes.
+ * v24: the key covers every authored file under the Domain root, the packages it links, and the
+ * configuration above it; the entry keeps each input's digest.
  */
-const BUNDLE_CACHE_VERSION = 23
-const LOCKFILES = ['bun.lock', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
+const BUNDLE_CACHE_VERSION = 24
 
 interface BundleCacheEntry {
   version: number
   key: string
+  /** Each input's digest when the bundle was read: a later miss can say which one moved. */
+  inputs?: BundleInputComponents
   bundle: StudioSchemaBundle
 }
 
@@ -301,23 +315,32 @@ function decodeBundle(value: unknown): StudioSchemaBundle | undefined {
   }
 }
 
+const INPUT_COMPONENTS: ReadonlyArray<keyof BundleInputComponents> = [
+  'format',
+  'studio',
+  'extractor',
+  'sources',
+  'linked',
+  'config',
+  'installed',
+]
+
+function decodeInputs(value: unknown): BundleInputComponents | undefined {
+  const record = asStringRecord(value)
+  return record && INPUT_COMPONENTS.every((name) => typeof record[name] === 'string')
+    ? (record as unknown as BundleInputComponents)
+    : undefined
+}
+
 export function decodeBundleCacheEntry(value: unknown): BundleCacheEntry | undefined {
   const record = asJsonRecord(value)
   const version = asFiniteNumber(record?.version)
   const key = asString(record?.key)
+  const inputs = decodeInputs(record?.inputs)
   const bundle = decodeBundle(record?.bundle)
-  return version !== undefined && key !== undefined && bundle ? { version, key, bundle } : undefined
-}
-
-function hashFileIfPresent(hash: ReturnType<typeof createHash>, label: string, file: string): void {
-  try {
-    if (!existsSync(file)) return
-    hash.update(`${label}\0`)
-    hash.update(readFileSync(file))
-    hash.update('\0')
-  } catch {
-    hash.update(`${label}\0unreadable\0`)
-  }
+  return version !== undefined && key !== undefined && bundle
+    ? { version, key, ...(inputs ? { inputs } : {}), bundle }
+    : undefined
 }
 
 function realPathOf(path: string): string {
@@ -329,62 +352,92 @@ function realPathOf(path: string): string {
 }
 
 /**
- * The lockfiles that pin what a Domain's imports resolve to: those of the nearest directory,
- * from the Domain up, that has any (a workspace package is pinned by its workspace's lockfile).
+ * What the install says of a Domain: whether its Schema may be read at all, and with what
+ * (installed as pinned, missing, stale), and the SDK the extractor admits it with (absent,
+ * installed, reinstalled, bumped).
  */
-function governingLockfiles(root: string): string[] {
-  for (let directory = resolve(root); ; directory = dirname(directory)) {
-    const found = LOCKFILES.map((file) => join(directory, file)).filter((file) => existsSync(file))
-    if (found.length > 0 || dirname(directory) === directory) return found
+function installedFacts(root: string): string {
+  const sdk = installedSdkRoot(root)
+  let manifest = 'none'
+  if (sdk !== null) {
+    try {
+      manifest = `${realPathOf(sdk)}\0${createHash('sha256')
+        .update(readFileSync(join(sdk, 'package.json')))
+        .digest('hex')}`
+    } catch {
+      manifest = `${realPathOf(sdk)}\0unreadable`
+    }
   }
+  return `dependencies\0${JSON.stringify(diskDependencyState(root))}\0sdk\0${manifest}`
 }
 
 /**
- * What a bundle is derived from, as one digest: the Domain's sources, the SDK and packages they
- * resolve to, the extraction of the program that read them and of this Studio, which composes
- * the overlay. Any of them changing gives another key, so an entry never outlives what it was
- * derived from; another build of the same extraction keeps it.
+ * What a bundle is derived from (`inputs.ts`): the Domain's sources and the packages it links, the
+ * configuration and install they resolve through, the extraction of the program that read them
+ * and of this Studio, which composes the overlay. Any of them changing gives another key, so an
+ * entry never outlives what it was derived from; another build of the same extraction keeps it.
  */
+function inputsOf(h: Pick<DomainHandle, 'root' | 'schemaDirName' | 'domainFile'>): BundleInputs {
+  return bundleInputs({
+    root: h.root,
+    domainFile: h.domainFile,
+    format: `domain-studio-bundle-cache-v${BUNDLE_CACHE_VERSION}\0schema-dir:${h.schemaDirName}`,
+    // this server composes the overlay; the extractor program reads the Schema
+    studio: extractionDigest(),
+    extractor: schemaExtractorKey(),
+    installed: installedFacts(h.root),
+  })
+}
+
 export function bundleCacheKey(root: string, schemaDirName: string, domainFile: string): string {
-  const hash = createHash('sha256')
-  hash.update(`domain-studio-bundle-cache-v${BUNDLE_CACHE_VERSION}\0`)
-  hash.update(`schema-dir:${schemaDirName}\0`)
-  // this server composes the overlay; the extractor program reads the Schema
-  hash.update(`studio:${extractionDigest()}\0`)
-  hash.update(`extractor:${schemaExtractorKey()}\0`)
-
-  const files = hashAnatomyFiles(root, schemaDirName, domainFile)
-  for (const [file, digest] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b))) {
-    hash.update(`${file}\0${digest}\0`)
-  }
-  for (const file of governingLockfiles(root)) hashFileIfPresent(hash, `lockfile:${file}`, file)
-  // whether the Schema may be read at all, and with what: installed as pinned, missing, stale
-  hash.update(`dependencies\0${JSON.stringify(diskDependencyState(root))}\0`)
-  // the SDK the extractor admits the Schema with: absent, installed, reinstalled, bumped
-  const sdk = installedSdkRoot(root)
-  if (sdk === null) hash.update('sdk\0none\0')
-  else hashFileIfPresent(hash, `sdk:${realPathOf(sdk)}`, join(sdk, 'package.json'))
-
-  return hash.digest('hex')
+  return inputsOf({ root, schemaDirName, domainFile }).key
 }
 
-function readCachedBundle(root: string, key: string): StudioSchemaBundle | null {
+function readCachedEntry(root: string): BundleCacheEntry | null {
   const entry = readJson(root, BUNDLE_CACHE_FILE, decodeBundleCacheEntry, null)
-  if (!entry || entry.version !== BUNDLE_CACHE_VERSION || entry.key !== key || !entry.bundle)
-    return null
-  return entry.bundle
+  return entry && entry.version === BUNDLE_CACHE_VERSION ? entry : null
 }
 
-function writeCachedBundle(root: string, key: string, bundle: StudioSchemaBundle): void {
+function writeCachedBundle(root: string, inputs: BundleInputs, bundle: StudioSchemaBundle): void {
   try {
     writeJson(root, BUNDLE_CACHE_FILE, {
       version: BUNDLE_CACHE_VERSION,
-      key,
+      key: inputs.key,
+      inputs: inputs.components,
       bundle,
     } satisfies BundleCacheEntry)
   } catch {
     // Cache writes must never make schema rendering fail.
   }
+}
+
+// ─── Generations and linked packages ─────────────────────────────────────────
+
+const generations = new Map<string, number>()
+const generationOf = (id: string): number => generations.get(id) ?? 0
+
+/** The real folders of the packages each Domain links, as its last reading of its inputs found. */
+const linked = new Map<string, readonly string[]>()
+const linkListeners = new Set<(id: string, roots: readonly string[]) => void>()
+
+/** The packages a Domain links, whose every change changes its bundle. */
+export function linkedRootsOf(id: string): readonly string[] {
+  return linked.get(id) ?? []
+}
+
+/** Calls `listener` each time a Domain is found to link other packages than before. */
+export function onLinkedRoots(
+  listener: (id: string, roots: readonly string[]) => void,
+): () => void {
+  linkListeners.add(listener)
+  return () => linkListeners.delete(listener)
+}
+
+function noteLinkedRoots(id: string, roots: readonly string[]): void {
+  const before = linked.get(id) ?? []
+  if (before.length === roots.length && before.every((root, at) => root === roots[at])) return
+  linked.set(id, roots)
+  for (const listener of linkListeners) listener(id, roots)
 }
 
 /**
@@ -422,35 +475,46 @@ export async function getBundle(
   // A plain read joins whatever build is already running; a rebuild is a demand
   // for fresh sources, so it starts its own — later readers then join THAT one.
   const running = building.get(id)
-  if (!rebuild && running) {
+  if (!rebuild && running?.generation === generationOf(id)) {
     if (priority === 'reader') running.work.promote()
     return await running.work.promise
   }
 
   const timing = new IntrospectionTimer(id)
+  const generation = generationOf(id)
   const work = introspectionScheduler.schedule(
     priority,
     async (): Promise<StudioSchemaBundle> => {
       try {
-        const keyBefore = timing.measureSync('cache-key', () =>
-          bundleCacheKey(h.root, h.schemaDirName, h.domainFile),
-        )
+        // an invalidation before this point is in what the inputs read now
+        const startedIn = generationOf(id)
+        const before = timing.measureSync('cache-key', () => inputsOf(h))
+        noteLinkedRoots(id, before.linkedRoots)
         if (!rebuild) {
-          const cached = timing.measureSync('cache-read', () => readCachedBundle(h.root, keyBefore))
-          if (cached && stillStands(cached)) {
+          const entry = timing.measureSync('cache-read', () => readCachedEntry(h.root))
+          if (entry?.key === before.key && stillStands(entry.bundle)) {
+            const cached = entry.bundle
             if (cached.ir) h.origin = cached.ir.domain
             bundles.set(id, cached)
             timing.finish('disk-cache')
             return cached
           }
+          if (entry?.inputs && process.env.DOMAIN_STUDIO_TIMINGS === '1') {
+            const moved = movedComponents(entry.inputs, before.components)
+            console.log(`    timing ${id} cache-miss moved=${moved.join(',') || 'none'}`)
+          }
         }
         const bundle = await buildBundle(h, timing)
-        bundles.set(id, bundle)
-        const keyAfter = timing.measureSync('cache-key', () =>
-          bundleCacheKey(h.root, h.schemaDirName, h.domainFile),
-        )
-        if (keyAfter === keyBefore) {
-          timing.measureSync('cache-write', () => writeCachedBundle(h.root, keyAfter, bundle))
+        const after = timing.measureSync('cache-key', () => inputsOf(h))
+        noteLinkedRoots(id, after.linkedRoots)
+        // read from files that changed under it, it is answered once and kept nowhere
+        const settled = after.key === before.key
+        if (settled && generationOf(id) === startedIn) bundles.set(id, bundle)
+        if (settled)
+          timing.measureSync('cache-write', () => writeCachedBundle(h.root, after, bundle))
+        else if (process.env.DOMAIN_STUDIO_TIMINGS === '1') {
+          const moved = movedComponents(before.components, after.components)
+          console.log(`    timing ${id} unsettled moved=${moved.join(',')}`)
         }
         timing.finish('built')
         return bundle
@@ -462,7 +526,7 @@ export async function getBundle(
     (waitMs) => timing.start(waitMs),
   )
 
-  const current = { work, timing }
+  const current = { work, timing, generation }
   building.set(id, current)
   try {
     return await work.promise
@@ -556,6 +620,7 @@ export function invalidateDatasets(id: string): void {
 
 export function invalidate(id: string, what: 'schema' | 'anatomy' | 'all'): void {
   if (what !== 'anatomy') {
+    generations.set(id, generationOf(id) + 1)
     bundles.delete(id)
     datasets.delete(id)
   }
