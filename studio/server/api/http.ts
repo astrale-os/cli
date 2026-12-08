@@ -45,36 +45,3 @@ export async function readJsonRecord(req: Request): Promise<JsonRecord> {
   const value: unknown = await req.json().catch(() => undefined)
   return asJsonRecord(value) ?? {}
 }
-
-/**
- * Block cross-site state-changing requests. Same-origin browser requests and
- * non-browser clients without Origin/Sec-Fetch-Site remain allowed.
- */
-export function crossSiteBlocked(req: Request, url: URL): boolean {
-  if (req.method === 'GET' || req.method === 'HEAD') return false
-  const site = req.headers.get('sec-fetch-site')
-  if (site) return !(site === 'same-origin' || site === 'none')
-  const origin = req.headers.get('origin')
-  if (origin) {
-    try {
-      // Same-origin includes the scheme as well as host and effective port.
-      // Comparing only `host` would accept an HTTPS origin for an HTTP Studio.
-      return new URL(origin).origin !== url.origin
-    } catch {
-      return true
-    }
-  }
-  return false
-}
-
-/**
- * Whether a loopback-bound Studio answers a request carrying this Host header.
- * Binding to loopback does not, on its own, keep out a page whose public name
- * resolves to 127.0.0.1, so only the local names pass. The port is not compared:
- * a forwarded port keeps working, and a rebinding page cannot carry a local name.
- */
-export function loopbackHostAllowed(host: string | null): boolean {
-  if (!host) return false
-  const name = host.toLowerCase().replace(/:\d+$/, '')
-  return name === 'localhost' || name === '127.0.0.1' || name === '[::1]'
-}
