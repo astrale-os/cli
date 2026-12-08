@@ -24,7 +24,7 @@ import { bandHeadings, columnBoxes } from './columns'
 import { nearestRoom, type Point, type Rect, union } from './geometry'
 import { type BoxModel, boxModel, type Detail, type TextMeasure } from './metrics'
 import { routeLines } from './reroute'
-import { spoke } from './routes'
+import { loopRoute, spoke } from './routes'
 
 export interface LayoutEngine {
   layout(graph: ElkNode): Promise<ElkNode>
@@ -316,16 +316,7 @@ export function boundsOf(rects: Iterable<Rect>, routes: Iterable<readonly Point[
 
 /** Straight route between two boxes' facing sides; a loop leaves and re-enters the right side. */
 function directRoute(from: Rect, to: Rect): Point[] {
-  if (from === to) {
-    const x = from.x + from.width
-    const y = from.y + Math.min(from.height / 2, 20)
-    return [
-      { x, y: y - 8 },
-      { x: x + 24, y: y - 8 },
-      { x: x + 24, y: y + 8 },
-      { x, y: y + 8 },
-    ]
-  }
+  if (from === to) return loopRoute(from)
   const fromCentre = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
   const toCentre = { x: to.x + to.width / 2, y: to.y + to.height / 2 }
   const rightward = toCentre.x >= fromCentre.x

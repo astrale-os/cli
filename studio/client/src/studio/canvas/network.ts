@@ -39,6 +39,7 @@ import {
   spokeOf,
 } from './layout'
 import { routeLines } from './reroute'
+import { loopRoute } from './routes'
 
 /** The least room between two boxes. */
 const GAP = 48
@@ -665,18 +666,6 @@ function areaFrame(inner: Rect | undefined): Rect {
     width: inner.width + AREA_PAD * 2,
     height: inner.height + AREA_TOP + AREA_PAD,
   }
-}
-
-/** A loop: out of its box's right side and back in. */
-function loopRoute(rect: Rect): Point[] {
-  const x = rect.x + rect.width
-  const y = rect.y + Math.min(rect.height / 2, 20)
-  return [
-    { x, y: y - 8 },
-    { x: x + 24, y: y - 8 },
-    { x: x + 24, y: y + 8 },
-    { x, y: y + 8 },
-  ]
 }
 
 /** The lines routed between the boxes as they stand, and the placement whole. */

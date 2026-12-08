@@ -6,7 +6,9 @@
  */
 
 import type { EdgePathSample } from './edge-label-layout'
-import type { Point } from './geometry'
+import type { Point, Rect } from './geometry'
+
+import { levelCurveRoute } from './geometry'
 
 /** The route without repeated points: every segment has a length and a direction. */
 export function cleanPolyline(points: readonly Point[]): Point[] {
@@ -175,29 +177,23 @@ const clamp = (value: number, low: number, high: number) =>
  * box on the side facing it — level with the junction wherever the box spans that height.
  * Sampled into a route, so it is hit, bounded and dimmed like any other.
  */
-export function spoke(
-  from: Point,
-  to: { x: number; y: number; width: number; height: number },
-  samples = 16,
-): Point[] {
+export function spoke(from: Point, to: Rect, samples = 16): Point[] {
   const entersLeft = to.x + to.width / 2 >= from.x
   const end = {
     x: entersLeft ? to.x : to.x + to.width,
     y: clamp(from.y, to.y + 10, to.y + to.height - 10),
   }
-  const reach = (end.x - from.x) / 2
-  const first = { x: from.x + reach, y: from.y }
-  const second = { x: end.x - reach, y: end.y }
-  return Array.from({ length: samples + 1 }, (_, index) => {
-    const t = index / samples
-    const u = 1 - t
-    const a = u * u * u
-    const b = 3 * u * u * t
-    const c = 3 * u * t * t
-    const d = t * t * t
-    return {
-      x: a * from.x + b * first.x + c * second.x + d * end.x,
-      y: a * from.y + b * first.y + c * second.y + d * end.y,
-    }
-  })
+  return levelCurveRoute(from, end, samples)
+}
+
+/** A loop: out of its box's right side and back in. */
+export function loopRoute(rect: Rect): Point[] {
+  const x = rect.x + rect.width
+  const y = rect.y + Math.min(rect.height / 2, 20)
+  return [
+    { x, y: y - 8 },
+    { x: x + 24, y: y - 8 },
+    { x: x + 24, y: y + 8 },
+    { x, y: y + 8 },
+  ]
 }

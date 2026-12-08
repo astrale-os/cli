@@ -21,6 +21,7 @@ import type { Point, Rect } from './geometry'
 import type { BoxModel } from './metrics'
 
 import { isJunction } from '../scene/arrange'
+import { levelCurveRoute, sampledCubic } from './geometry'
 import { rowRect } from './metrics'
 
 const RIBBON = { least: 3, most: 16, base: 2.5, perCarrier: 1.5, gap: 2 } as const
@@ -53,35 +54,11 @@ function levelCurve(a: Point, b: Point, move = true): string {
   return `${move ? `M${round(a.x)},${round(a.y)} ` : ''}C${round(a.x + reach)},${round(a.y)} ${round(b.x - reach)},${round(b.y)} ${round(b.x)},${round(b.y)}`
 }
 
-/** The curve level at both ends, sampled into a route. */
-function sampleLevelCurve(a: Point, b: Point, samples = 24): Point[] {
-  const reach = (b.x - a.x) / 2
-  const p1 = { x: a.x + reach, y: a.y }
-  const p2 = { x: b.x - reach, y: b.y }
-  return Array.from({ length: samples + 1 }, (_, index) => {
-    const t = index / samples
-    const u = 1 - t
-    return {
-      x: u * u * u * a.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * b.x,
-      y: u * u * u * a.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * b.y,
-    }
-  })
-}
-
 /** An arc beside one column, from `a` to `b`, both on its `side`, sampled into a route. */
 function sampleArc(a: Point, b: Point, side: Side, samples = 24): Point[] {
   const bulge = (30 + Math.abs(b.y - a.y) * 0.15) * (side === 'right' ? 1 : -1)
   const x = side === 'right' ? Math.max(a.x, b.x) : Math.min(a.x, b.x)
-  const p1 = { x: x + bulge, y: a.y }
-  const p2 = { x: x + bulge, y: b.y }
-  return Array.from({ length: samples + 1 }, (_, index) => {
-    const t = index / samples
-    const u = 1 - t
-    return {
-      x: u * u * u * a.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * b.x,
-      y: u * u * u * a.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * b.y,
-    }
-  })
+  return sampledCubic(a, { x: x + bulge, y: a.y }, { x: x + bulge, y: b.y }, b, samples)
 }
 
 interface RibbonShape {
@@ -261,7 +238,7 @@ function linkCurves(
     }
     const from = point(a, b)
     const to = point(b, a)
-    curves.set(id, sameColumn(a, b) ? sampleArc(from, to, 'right') : sampleLevelCurve(from, to))
+    curves.set(id, sameColumn(a, b) ? sampleArc(from, to, 'right') : levelCurveRoute(from, to, 24))
   }
   return curves
 }

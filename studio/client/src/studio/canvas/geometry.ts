@@ -91,3 +91,28 @@ export function nearestRoom(rect: Rect, obstacles: readonly Rect[], gap: number)
   const bottom = Math.max(...obstacles.map((obstacle) => obstacle.y + obstacle.height))
   return { x: 0, y: bottom + gap - rect.y }
 }
+
+/** The point a cubic curve passes at `t`, from 0 at `start` to 1 at `end`. */
+export function cubicAt(start: Point, c1: Point, c2: Point, end: Point, t: number): Point {
+  const u = 1 - t
+  return {
+    x: u * u * u * start.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * end.x,
+    y: u * u * u * start.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * end.y,
+  }
+}
+
+/** A cubic curve sampled into a route of `samples` steps, both ends included. */
+export const sampledCubic = (
+  start: Point,
+  c1: Point,
+  c2: Point,
+  end: Point,
+  samples: number,
+): Point[] =>
+  Array.from({ length: samples + 1 }, (_, index) => cubicAt(start, c1, c2, end, index / samples))
+
+/** A cubic curve that leaves `a` level and arrives at `b` level, sampled into a route. */
+export function levelCurveRoute(a: Point, b: Point, samples: number): Point[] {
+  const reach = (b.x - a.x) / 2
+  return sampledCubic(a, { x: a.x + reach, y: a.y }, { x: b.x - reach, y: b.y }, b, samples)
+}
