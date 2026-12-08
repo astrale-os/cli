@@ -188,6 +188,9 @@ const file = testing.file('account,amount\n512,10', { type: 'text/csv' })
 await expect(file.text()).resolves.toBe('account,amount\n512,10')
 ```
 
+A Workflow test passes the receipt string at the field in `input`, and
+`capabilities.kernel.content.download` answers each read (`workflows.md`, Test).
+
 ## Requirements
 
 Declare the Kernel Roles the Domain needs for the file syscalls (`roles.md`): `blob.reader` to read
@@ -207,18 +210,40 @@ requirements({
 
 ## Durable Workflows
 
-A durable run acts as its Domain and may last far longer than a receipt. Its input holds each
-`file()` receipt as the caller sent it, a string, not a file object; the Kernel checked it against
-the field's bounds when it admitted the call. A Step uses it as the Domain,
-`kernel.executor.content.download({ receipt })` or a blob property value written with
-`step.mutate(id, mutation, input, { as: 'executor' })`, **only until it expires, one hour after the
-upload**: attach each file the run keeps to a Node in its first Steps, before any `sleep`,
-`awaitSignal` or slow call, then read it from that Node with `download(property, node, { as:
-'executor' })` in `step.run`. A Step past the hour, a retry after a long
-engine outage included, is refused `BLOB_RECEIPT_INVALID` and the user must upload again. The
-Execution keeps no file: only the attached Nodes do. Never log or return the receipt. A replay of
-the same idempotency key compares each file by content. Full contract: `docs/durable-workflows.md`
-in `@astrale-os/sdk`, "Files in a durable Workflow".
+A durable run acts as its Domain and may last far longer than a receipt. A `file()` field holds the
+file object an Action receives, and only a Step reads it, as the Domain: `text()`, `bytes()` and
+`stream()` check the field's `maxBytes` and `mediaTypes` as in an Action, and `download(input.file,
+{ as: 'executor' })` reads it too. A read between Steps throws a `TypeError` and pauses the run; a
+refused file (`FileReadError`) fails its Step at once. A Mutation attaches the file object as it
+is. Where a string is needed, such as a child call's `file()` field, pass `input.file.receipt`.
+
+```ts
+// the import above, its callable declared `execution: { durable: true }`
+export const importReport = defineWorkflow<typeof schema>()(
+  'Report.import',
+  async ({ input, step }) => {
+    // first Step: attach the file, as the Domain, while the receipt lasts
+    const created = await step.mutate(
+      'attach',
+      createReport,
+      { title: input.title, file: input.file },
+      { as: 'executor' },
+    )
+    const rows = await step.run('count-rows', async () => (await input.file.text()).split('\n').length)
+    await step.mutate('record-rows', recordRows, { report: created.report, rows }, { as: 'executor' })
+    return created
+  },
+)
+```
+
+The receipt lasts **one hour after the upload**: attach each file the run keeps to a Node in its
+first Steps, before any `sleep`, `awaitSignal` or slow call, then read it from that Node with
+`download(property, node, { as: 'executor' })` in `step.run`. A Step that reads or attaches the
+file past the hour, a retry after a long engine outage included, is refused `BLOB_RECEIPT_INVALID`
+and the user must upload again. The Execution keeps no file: only the attached Nodes do. A file
+object is no Step result: return the Node. Never log or return the receipt. A replay of the same
+idempotency key compares each file by content. Full contract: `docs/durable-workflows.md` in
+`@astrale-os/sdk`, "Files in a durable Workflow".
 
 ## Binary input
 

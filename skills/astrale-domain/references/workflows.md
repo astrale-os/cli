@@ -113,8 +113,9 @@ durable callable, with nothing else to wire.
 No `call`, `query`, `mutate`, `upload`, `download`, `kernel`, `graph`, `dependencies`,
 `integrations` or `caller` outside a Step: the Kernel is reachable only inside one. Inside, every
 verb takes `{ as: 'executor' }` only. Any `step` id argument may be `{ id, retry, timeoutMs }`.
-A `file()` field reaches the Workflow as the caller's upload receipt, which a Step reads or attaches
-as the Domain only within the hour after the upload: attach it in the first Steps (`files.md`).
+A `file()` field holds the file object an Action receives. Only a Step reads it, as the Domain; a
+read between Steps throws and pauses the run. Its receipt lasts one hour after the upload: attach
+the file in the first Steps (`files.md`, Durable Workflows).
 
 ## Steps
 
@@ -370,8 +371,8 @@ expect(overdue.outcome).toEqual({ kind: 'completed', value: { paid: false } })
 input, { node?, idempotencyKey?, body? })` for each `call` and `step.call`, keyed for a durable
 callee as on a Host; `upload` hears each upload, whose bytes a later `download` of that file reads
 back; `download(node, property)` answers `{ bytes, mediaType }` for a blob property; `kernel` is
-the Steps' Session, and what its `content` defines answers `kernel.content`, `upload` and `download`
-in place of the engine's.
+the Steps' Session, and what its `content` defines answers `kernel.content`, `upload`, `download`
+and the reads of a `file()` field, whose receipt the test's `input` holds, in place of the engine's.
 
 Prove per Workflow:
 
