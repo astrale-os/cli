@@ -17,13 +17,11 @@ import {
   STUDIO_FOLDER_MAX_LENGTH,
   STUDIO_LAUNCH_BUDGET,
   STUDIO_LAUNCH_ENV,
-  STUDIO_TOKEN_ENV,
   serverReportOf,
   type LaunchProof,
   type ServerReport,
 } from '../../../studio/shared/contracts/launch'
 import { AstraleError } from '../../errors'
-import { scrubLaunchTokenEnv } from '../../lib/launch-token-env'
 import { channelReadiness } from '../studio'
 import {
   grantLine,
@@ -48,7 +46,6 @@ const options = (over: Partial<Parameters<typeof planStudioLaunch>[2]> = {}) => 
   cwd: '/work',
   launch: 'gen-1',
   stdinPiped: true,
-  envToken: false,
   readToken: async () => TOKEN,
   holdsProject: async () => true,
   ...over,
@@ -83,7 +80,7 @@ test('a terminal launch opens the folder it stands in when it holds a Project, a
   const plan = await planStudioLaunch(
     undefined,
     {},
-    options({ envToken: true, readToken: async () => ((read = true), TOKEN) }),
+    options({ readToken: async () => ((read = true), TOKEN) }),
   )
   expect(plan).toMatchObject({ target: '/work', embedded: false, stdinPiped: false })
   expect(plan).not.toHaveProperty('token')
@@ -91,14 +88,6 @@ test('a terminal launch opens the folder it stands in when it holds a Project, a
   expect(
     (await planStudioLaunch(undefined, {}, options({ holdsProject: async () => false }))).target,
   ).toBeNull()
-})
-
-test('the token’s contract-1 variable is removed as the CLI starts, and remembered', () => {
-  const env: NodeJS.ProcessEnv = { [STUDIO_TOKEN_ENV]: TOKEN }
-  expect(scrubLaunchTokenEnv(env)).toBe(true)
-  expect(env[STUDIO_TOKEN_ENV]).toBeUndefined()
-  // a later look still knows it was there
-  expect(scrubLaunchTokenEnv({})).toBe(true)
 })
 
 test('an embedded launch refuses what an app cannot have, with the status that says so', async () => {
@@ -110,8 +99,6 @@ test('an embedded launch refuses what an app cannot have, with the status that s
     [{ open: true }, {}, 'INVALID_FLAG'],
     [{ dev: true }, {}, 'INVALID_FLAG'],
     [{ install: true }, {}, 'INVALID_FLAG'],
-    // the token in the environment is refused, even with one on stdin
-    [{}, { envToken: true }, 'STUDIO_TOKEN_MISSING'],
     [{}, { readToken: () => readLaunchToken(stdin('short\n')) }, 'STUDIO_TOKEN_MISSING'],
   ]
   for (const [flags, over, code] of refusals) {

@@ -13,12 +13,10 @@ import {
   STUDIO_LAUNCH_BUDGET,
   STUDIO_LAUNCH_ENV,
   STUDIO_STOP_MS,
-  STUDIO_TOKEN_ENV,
   type ServerReport,
 } from '../../studio/shared/contracts/launch'
 import { AstraleError } from '../errors'
 import { materializeEmbeddedAssets } from '../lib/embedded-assets'
-import { scrubLaunchTokenEnv } from '../lib/launch-token-env'
 import { findFreePort, portFree } from '../lib/port'
 import { openUrl, run, spawnHandle } from '../lib/proc'
 import { selfInvocation } from '../lib/self-invocation'
@@ -847,7 +845,7 @@ Behavior:
   Embedded: --embedded is for an app that starts the Studio and shows it (a
   desktop shell). The app writes a launch token of 32-512 printable characters
   and a newline as the first line on the command's stdin, and holds the pipe
-  open (never argv, never ${STUDIO_TOKEN_ENV}, which is refused). The Studio
+  open (never argv, never the environment). The Studio
   opens no Project unless <path> is given, binds any free loopback port and
   answers that origin alone. stdout carries one JSON event per line and nothing
   else: hello, listening, progress, then ready once the Project is indexed and
@@ -873,7 +871,6 @@ Examples:
     // Under --embedded stdout is this launch's events from the first line, its failures included:
     // `hello` before anything is tried, an `error` for whatever fails.
     const generation = launchGenerationOf(process.env)
-    const envToken = scrubLaunchTokenEnv(process.env)
     const embedded = opts.embedded === true
     const events = embedded ? launchEvents(generation.launch) : undefined
     if (events) hello(events)
@@ -887,7 +884,6 @@ Examples:
         cwd: process.cwd(),
         launch: generation.launch,
         stdinPiped: stdinIsPipe(),
-        envToken,
         readToken: () => readLaunchToken(process.stdin, { signal: stop.signal }),
         holdsProject,
       })

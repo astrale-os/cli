@@ -12,7 +12,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { STUDIO_EXIT, STUDIO_TOKEN_ENV, type ServerReport } from '../shared/contracts/launch'
+import { STUDIO_EXIT, type ServerReport } from '../shared/contracts/launch'
 
 const made: string[] = []
 
@@ -84,18 +84,6 @@ test('the server refuses a folder with no domain, with the status that says so',
   expect(stderr).toContain('No Astrale domains found')
   expect(stderr).toContain(workspace)
   await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toThrow()
-})
-
-test('the server refuses a launch token in its environment, without repeating it', async () => {
-  const token = 'an-environment-token-of-at-least-32-characters'
-  const server = serve(['--no-project', '--port', '0'], { [STUDIO_TOKEN_ENV]: token })
-  const [status, stderr] = await Promise.all([
-    exitWithin(server, 30_000),
-    new Response(server.stderr).text(),
-  ])
-  expect(status).toBe(STUDIO_EXIT.tokenMissing)
-  expect(stderr).toContain(STUDIO_TOKEN_ENV)
-  expect(stderr).not.toContain(token)
 })
 
 test('a server started with no Project stops, 0, when its parent closes stdin', async () => {

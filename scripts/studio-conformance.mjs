@@ -44,8 +44,6 @@ import { pathToFileURL } from 'node:url'
 
 /** The contract this script checks. */
 export const CONTRACT = 4
-/** contract 1's token transport, refused since 2 */
-const TOKEN_ENV = 'ASTRALE_STUDIO_TOKEN'
 const LAUNCH_ENV = 'ASTRALE_STUDIO_LAUNCH'
 const BOOTSTRAP_HEADER = 'x-astrale-studio-bootstrap'
 const SESSION_HEADER = 'x-astrale-studio-session'
@@ -148,23 +146,13 @@ function eventProblem(event) {
  * held open until `endStdin` or the launch's end.
  */
 function launch(command, options) {
-  const {
-    token,
-    envToken,
-    generation,
-    home,
-    cwd,
-    args = ['--embedded'],
-    endStdin = false,
-  } = options
+  const { token, generation, home, cwd, args = ['--embedded'], endStdin = false } = options
   const marker = randomBytes(8).toString('hex')
   const env = { ...process.env, ASTRALE_HOME: home, ASTRALE_TELEMETRY: '0', [MARKER]: marker }
-  delete env[TOKEN_ENV]
   delete env[LAUNCH_ENV]
   // the agents are left to the PATH: nothing is downloaded into a home of its own
   env.DOMAIN_STUDIO_CLAUDE_BIN ??= 'claude'
   env.DOMAIN_STUDIO_CODEX_BIN ??= 'codex'
-  if (envToken !== undefined) env[TOKEN_ENV] = envToken
   if (generation !== undefined) env[LAUNCH_ENV] = generation
   const [file, ...prefix] = command
   const child = spawn(file, [...prefix, 'studio', ...args], {
@@ -912,9 +900,7 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
     const said = `${studio.stdout()}${studio.stderr()}`
     check(
       `${name}: no token echoed`,
-      [options.token, options.envToken]
-        .filter((value) => value !== undefined && value.length >= 8)
-        .every((value) => !said.includes(value)),
+      options.token === undefined || options.token.length < 8 || !said.includes(options.token),
     )
     return checks
   }
@@ -974,15 +960,6 @@ export async function conform(given, { timeoutMs = 120_000, log = () => {} } = {
       }),
       refusal('no token line', { endStdin: true }, 'STUDIO_TOKEN_MISSING', EXIT.tokenMissing),
       refusal('a short token', { token: 'short' }, 'STUDIO_TOKEN_MISSING', EXIT.tokenMissing),
-      (() => {
-        const envToken = token()
-        return refusal(
-          'a token in the environment',
-          { envToken, token: token() },
-          'STUDIO_TOKEN_MISSING',
-          EXIT.tokenMissing,
-        )
-      })(),
       refusal(
         'an argument the command line refuses',
         { token: token(), args: ['--embedded', '--port'] },

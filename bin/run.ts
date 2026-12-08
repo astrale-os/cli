@@ -1,7 +1,6 @@
 import { type Command, CommanderError } from 'commander'
 
 import { renderCommanderError } from '../src/lib/command-dx'
-import { scrubLaunchTokenEnv } from '../src/lib/launch-token-env'
 import { upgradeUnversionedState } from '../src/lib/legacy-state'
 import { maybeRunStartupMaintenance } from '../src/lib/startup-maintenance'
 import { configureInvocation } from '../src/lib/terminal/output'
@@ -44,8 +43,6 @@ async function runInternalMode(): Promise<boolean> {
 }
 
 async function main(): Promise<void> {
-  // before any process is started: a launch token is never in the environment of one
-  scrubLaunchTokenEnv(process.env)
   const argv = normalizeRootVersionArgv(process.argv)
   configureInvocation(argv)
   await upgradeUnversionedState()

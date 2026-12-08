@@ -34,7 +34,6 @@ import {
   STUDIO_LAUNCH_ENV,
   STUDIO_SESSION_HEADER,
   STUDIO_SESSION_META,
-  STUDIO_TOKEN_ENV,
   type StudioLaunchEvent,
   type StudioReady,
   type StudioWorkspace,
@@ -71,8 +70,6 @@ interface LaunchArgs {
   opts: Record<string, unknown>
   /** written as the first line on the CLI's stdin, as an app hands it */
   token?: string
-  /** put in the CLI's environment, as contract 1 had it */
-  envToken?: string
   launch?: string
   /** the app is a shell process of its own between this test and the CLI, killed by the test */
   shell?: boolean
@@ -168,9 +165,7 @@ function launch(args: LaunchArgs) {
     DOMAIN_STUDIO_CODEX_BIN: 'codex',
     [MARKER]: marker,
   }
-  delete env[STUDIO_TOKEN_ENV]
   delete env[STUDIO_LAUNCH_ENV]
-  if (args.envToken !== undefined) env[STUDIO_TOKEN_ENV] = args.envToken
   if (args.launch !== undefined) env[STUDIO_LAUNCH_ENV] = args.launch
   const child = spawn(process.execPath, [args.shell ? shell : launcher], {
     cwd: temporary,
@@ -655,14 +650,6 @@ test('the launch refusals say hello, then one coded error without a secret, and 
       exit: STUDIO_EXIT.tokenMissing,
       code: 'STUDIO_TOKEN_MISSING',
     },
-    // contract 1's token, in the environment: refused even with a good one on stdin
-    {
-      opts: { embedded: true },
-      envToken: `${TOKEN}-from-the-environment`,
-      token: TOKEN,
-      exit: STUDIO_EXIT.tokenMissing,
-      code: 'STUDIO_TOKEN_MISSING',
-    },
     ...(['open', 'dev', 'install'] as const).map((flag) => ({
       opts: { embedded: true, [flag]: true },
       token: TOKEN,
@@ -694,7 +681,7 @@ test('the launch refusals say hello, then one coded error without a secret, and 
   await Promise.all(
     cases.map(async (refused) => {
       const studio = launch(refused)
-      const label = JSON.stringify([refused.opts, refused.token, refused.envToken !== undefined])
+      const label = JSON.stringify([refused.opts, refused.token])
       expect([label, await studio.exited]).toEqual([label, refused.exit])
       // the start may have begun: progress, never listening or ready
       const [hello, error, ...rest] = studio.events().filter((event) => event.event !== 'progress')
@@ -707,7 +694,7 @@ test('the launch refusals say hello, then one coded error without a secret, and 
       })
       expect(rest).toEqual([])
       // a secret refused or not, and a generation refused, are never echoed
-      for (const secret of [TOKEN, refused.token, refused.envToken, refused.launch])
+      for (const secret of [TOKEN, refused.token, refused.launch])
         if (secret !== undefined && secret.length > 8) {
           expect(studio.stdout()).not.toContain(secret)
           expect(studio.stderr()).not.toContain(secret)
@@ -725,7 +712,6 @@ test('arguments the command line itself refuses are an embedded refusal too: hel
     ASTRALE_TELEMETRY: '0',
     [STUDIO_LAUNCH_ENV]: 'desktop-8',
   }
-  delete env[STUDIO_TOKEN_ENV]
   const cli = Bun.spawnSync([process.execPath, astraleEntry, 'studio', '--embedded', '--port'], {
     cwd: temporary,
     env,
