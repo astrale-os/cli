@@ -19,8 +19,8 @@ describe('the browser tab', () => {
 describe('the folder in words', () => {
   test('its path fits one line: its start, then as many of its last folders as fit', () => {
     expect(trimPath('~/work/shop')).toBe('~/work/shop')
-    expect(trimPath('~/Documents/astrale/cli/.worktrees/studio-v2/studio/e2e/fixture')).toBe(
-      '~/…/studio-v2/studio/e2e/fixture',
+    expect(trimPath('~/Documents/acme/projects/shop/domains/billing/schema')).toBe(
+      '~/…/shop/domains/billing/schema',
     )
     expect(trimPath('/private/tmp/claude/scratchpad/sessions/fixtures', 24)).toBe(
       '/…/sessions/fixtures',

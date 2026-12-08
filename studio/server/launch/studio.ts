@@ -123,7 +123,7 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1'])
  * The launch the server's arguments and environment describe. Nothing secret is among them: under
  * `--embedded` the token comes on the channel (channel.ts), read once the launch is known.
  *
- *   [path | --workspace dir | --no-project] [--port n] [--open | --no-open]
+ *   [path | --no-project] [--port n] [--open | --no-open]
  *   [--report fd] [--parent stdin] [--embedded]
  *
  * `--report fd` is the private channel to `astrale studio`: its grant and its end in, reports out.
@@ -132,7 +132,7 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1'])
  */
 export function launchOptionsOf(argv: readonly string[], env: NodeJS.ProcessEnv): LaunchOptions {
   let target: string | null = ''
-  let port = Number(env.PORT) || 4319
+  let port = 4319
   let open = false
   let stdin = false
   let channel: number | undefined
@@ -142,7 +142,6 @@ export function launchOptionsOf(argv: readonly string[], env: NodeJS.ProcessEnv)
     if (arg === '--port') port = Number(argv[++i])
     else if (arg === '--open') open = true
     else if (arg === '--no-open') open = false
-    else if (arg === '--workspace') target = argv[++i] ?? ''
     else if (arg === '--no-project') target = null
     else if (arg === '--parent') stdin = argv[++i] === 'stdin'
     else if (arg === '--report') channel = Number(argv[++i])

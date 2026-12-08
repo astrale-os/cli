@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 
 import type { CommandDefinition } from '../program/index'
 
+import { STUDIO_CLI_DESCRIPTOR_ENV } from '../../studio/server/cli'
 import { putDownGroups } from '../../studio/server/groups'
 import { extractionDigest } from '../../studio/server/introspect/extraction-digest'
 import {
@@ -65,7 +66,6 @@ type StudioOpts = StudioLaunchOpts & {
 const STUDIO_PORT_BASE = 4319
 const VITE_PORT_BASE = 5273
 const PORT_SPAN = 20
-const STUDIO_CLI_DESCRIPTOR_ENV = 'DOMAIN_STUDIO_CLI_DESCRIPTOR'
 
 /**
  * Describe this exact CLI invocation for the Studio server. A source/published
@@ -564,7 +564,7 @@ async function launchStudio(
     if (vite === 'failed')
       throw new AstraleError(
         'STUDIO_START_FAILED',
-        'Vite dev server did not start — run `pnpm install` at the workspace root, or use --prod.',
+        'Vite dev server did not start — run `pnpm install` at the workspace root, or run without --dev.',
       )
     supervise(vite.child, 'vite')
     const vitePort = vite.port
@@ -876,13 +876,14 @@ Behavior:
   pointed at <path> (the current directory by default), so you can run it from
   any Project. It opens on the Project: its Domains on a map, what asks for
   action beside it. Without a path, in a folder that holds no Project, it opens
-  with none, and a Project is opened from the Studio. The production Studio and its Bun 1.4 runtime are embedded
-  in the standalone Astrale executable; no separate Bun or Node install is needed.
+  with none, and a Project is opened from the Studio. The production Studio and
+  its Bun 1.4 runtime are embedded in the standalone Astrale executable; no
+  separate Bun or Node install is needed.
 
   Port: binds the first free loopback port in 4319-4338, so a studio (or any
   other server) already answering on localhost simply pushes it to the next port
-  (4320, 4321, …). An
-  explicit --port is used as-is, or errors if busy (never silently relocated).
+  (4320, 4321, …). An explicit --port is used as-is, or errors if busy (never
+  silently relocated).
 
   By DEFAULT it serves the prebuilt client (fast, always works — this is what a
   standalone executable runs). --dev is the live-edit loop for hacking on the studio
@@ -900,7 +901,8 @@ Behavior:
   --install installs them without asking. --json and non-TTY runs never ask,
   and report each Domain's state under "dependencies".
 
-  Agent harness: choose Claude Code or Codex per domain in Studio Settings. Pass
+  Agent harness: choose Claude Code or Codex in Studio Settings, once for every
+  Project on this machine (agentModel in the Studio's settings.json). Pass
   --harness claude|codex to lock this process to one harness. Each harness uses
   its existing local authentication and keeps an independent resumable session.
 
@@ -912,17 +914,17 @@ Behavior:
   Embedded: --embedded is for an app that starts the Studio and shows it (a
   desktop shell). The app writes a launch token of 32-512 printable characters
   and a newline as the first line on the command's stdin, and holds the pipe
-  open (never argv, never the environment). The Studio
-  opens no Project unless <path> is given, binds any free loopback port and
-  answers that origin alone. stdout carries one JSON event per line and nothing
-  else: hello, listening, progress, then ready once the Project is indexed and
-  the server proved it is this launch's (ready carries a one-use bootstrap for
-  the page), or one error; then committed when a page has its first screen
-  (show the window then) and rendered once it painted. It ends when the app
-  does: when the pipe the app holds on its stdin closes, or the app's process
-  ends. Exit status: 0 stopped with its app, 1 failed or timed out, 2 bad
-  flags, 3 port busy, 4 no Project at <path>, 5 no token, 130 SIGINT, 143
-  SIGTERM. The contract is in studio/README.md, "Embedding".
+  open (never argv, never the environment). The Studio opens no Project unless
+  <path> is given, binds any free loopback port and answers that origin alone.
+  stdout carries one JSON event per line and nothing else: hello, listening,
+  progress, then ready once the Project is indexed and the server proved it is
+  this launch's (ready carries a one-use bootstrap for the page), or one
+  error; then committed when a page has its first screen (show the window
+  then) and rendered once it painted. It ends when the app does: when the pipe
+  the app holds on its stdin closes, or the app's process ends. Exit status: 0
+  stopped with its app, 1 failed or timed out, 2 bad flags, 3 port busy, 4 no
+  Project at <path>, 5 no token, 130 SIGINT, 143 SIGTERM. The contract is in
+  studio/README.md, "Embedding".
 
 Examples:
   $ astrale studio                 # start the studio + print its URL (no browser)

@@ -163,11 +163,14 @@ test('the Publish switch is on or off, unset is on, and nothing else starts a St
   }
 
   // and the server refuses to start on one, saying so, before it reads any workspace
-  const start = Bun.spawn([process.execPath, join(import.meta.dir, '..', '..', 'index.ts')], {
-    env: { ...process.env, ASTRALE_STUDIO_PUBLISH: 'OFF', PORT: '0' },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
+  const start = Bun.spawn(
+    [process.execPath, join(import.meta.dir, '..', '..', 'index.ts'), '--port', '0'],
+    {
+      env: { ...process.env, ASTRALE_STUDIO_PUBLISH: 'OFF' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+  )
   const [code, said] = await Promise.all([start.exited, new Response(start.stderr).text()])
   expect(code).toBe(1)
   expect(said).toContain('ASTRALE_STUDIO_PUBLISH is "OFF", and it is either on or off')
