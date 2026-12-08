@@ -61,7 +61,7 @@ export function createOpenMeteo(configuration: Configuration) {
   (`icons.md`, Accepted SVG). A refused icon throws at `defineProvider`
   (`Provider open-meteo icon exceeds 8192 bytes of UTF-8.`).
 - The build records the icon inline, beside the Provider's `id` and `name`, in its behavior data
-  (`sdk.astrale.ai/behavior` 1.3.0), from which Studio draws the Provider in Live. Without an icon,
+  (`sdk.astrale.ai/behavior`), from which Studio draws the Provider in Live. Without an icon,
   Studio shows the name.
 - Construct Provider implementations only inside Runtime `initialize(environment)`. Admit the configuration once,
   keep only the values needed, and expose Integration clients, never the raw environment or
@@ -120,10 +120,9 @@ export default defineRuntime<typeof schema>()({
 - The build records each name, its kind, whether it is required, a variable's default and its user
   (the Domain, or the Integration and its declared Provider) as its environment data, under
   `sdk.astrale.ai/environment`, which Studio reads. No value an Environment sets is recorded.
-- Interface-only stays supported: a Runtime with no `environment` whose
-  `initialize(environment: Environment)` names a hand-written interface builds, deploys and runs as
-  before, receives the host's bindings as they are, and gets no check and no environment data (read
-  as "not declared"). To migrate, declare each name the interface lists and drop the annotation.
+- A Runtime with no `environment` whose `initialize(environment: Environment)` names a hand-written
+  interface receives the host's bindings as they are, with no check and no environment data (read
+  as "not declared"). To declare them, list each name the interface lists and drop the annotation.
 
 ## Effects
 

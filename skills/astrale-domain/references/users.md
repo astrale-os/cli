@@ -27,11 +27,11 @@ composition and Roles; your Domain owns its business record, its Roles and its b
 
 ## Prerequisites
 
-A Shell release that declares the Shell `Role` Class and the `workspace.*` Core Roles, and an SDK
-whose `requirements` from `@astrale-os/sdk/domain` accepts `roles` and `scopes` (its
-`docs/requirements.md` describes them). An instance on a Shell before Roles is upgraded first
-(Migrating from the subclass model, below). Check the installed Shell callables with
-`astrale introspect` before calling them.
+- The instance's Shell declares the `Role` Class and the `workspace.*` Core Roles. An instance on
+  the subclass model is upgraded first (Migrating from the subclass model, below).
+- `requirements` from `@astrale-os/sdk/domain` takes `roles` and `scopes` (the SDK's
+  `docs/requirements.md`).
+- Check the installed Shell callables with `astrale introspect` before calling them.
 
 ## Wire a Domain
 
@@ -219,10 +219,6 @@ export const domain = defineDomain({
   own Core Identities, or a Core Identity of a Domain in its dependency closure — the last only
   toward your own Roles (`A Core Identity of a dependency holds only the Domain's own Roles.`), so no
   two Domains ever declare the same membership; anything else refuses the release.
-- A dependency's Identity as granter or member needs an SDK and a Host Kernel that accept it; an
-  SDK that does not refuses it at Build with `A holder is the Domain or one of its own Core
-  Identities.` Then omit those holders and grant your Roles through an admin-guarded method like
-  `Team.setMembership`.
 - Release bindings are projected again at each install: a membership removed by hand comes back.
 
 ## Processes
@@ -319,9 +315,9 @@ user's access.
 
 ## Migrating from the subclass model
 
-Domains written before Shell Roles extend `Shell.User` and `Shell.Group`, maintain `member_of_group`
-and write memberships from bootstrap functions. The previous guide is kept, deprecated, at
-[legacy/users.md](legacy/users.md); do not start new work from it.
+Domains on the subclass model extend `Shell.User` and `Shell.Group`, maintain `member_of_group`
+and write memberships from bootstrap functions. Their guide, deprecated:
+[legacy/users.md](legacy/users.md); never start new work from it.
 
 An instance moves in two independent steps:
 
@@ -331,7 +327,7 @@ An instance moves in two independent steps:
    there.
 2. **Each Domain.** Its authors move it to the model above, in a release of their own.
 
-| Before | Now |
+| Subclass model | Roles model |
 | --- | --- |
 | `User`/`Group` subclasses in the Domain | Business record + `holds_account`; a Team Identity; a Domain `Role` |
 | `member_of_group` | `extends_with` |

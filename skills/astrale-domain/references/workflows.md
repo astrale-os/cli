@@ -269,7 +269,7 @@ runs keep the old values. A Step declaring `maxAttempts` or `maxDurationMs` repl
   data the logs may not show in one.
 - A declared `error(...)` ends `failed` with its code. A failed Execution never resumes; retrying is
   a new call.
-- A failure outside any Step (an error between Steps, a journal the code no longer replays, an
+- A failure outside any Step (an error between Steps, a journal the code cannot replay, an
   output the Schema refuses, a deployment that does not answer) retries the whole run, then pauses
   it. `resume` reattempts with the code served at its URL (useful when the cause was transient);
   otherwise cancel.
@@ -294,7 +294,7 @@ await step.mutate('confirm-order', confirmOrder, { order: self, hold }, executor
 ```
 
 A run that never reaches a wait or a Step (it fails outside any Step on every attempt, or its
-deployment no longer answers) cannot compensate: a cancel ends it once its run attempts are spent.
+deployment does not answer) cannot compensate: a cancel ends it once its run attempts are spent.
 `cancel({ force: true })` (owner Domain, Root, `execution.terminator`) ends any run at once. Both end
 it without compensation; external effects stay.
 
@@ -423,8 +423,7 @@ sweep: method({
 - Only on a durable standalone Function or executable static Method: never an instance Method (a
   tick has no receiver), an abstract one, or a Function created by Mutation. Never inherited.
 - A trigger enters the Domain revision, not the callable's fingerprint: adding, changing or removing
-  one is a patch for dependents. A Release declaring one needs a Kernel that schedules; an older
-  Kernel refuses it.
+  one is a patch for dependents. A Kernel that does not schedule refuses a Release declaring one.
 - The Policy decides every tick like any call of the Domain. `auth: 'authorized', policy: false`
   keeps the job internal; a schedule on an `authenticated` callable is also a button any user can
   press.
@@ -565,7 +564,7 @@ Workflow:
 ```ts
 const executor = { as: 'executor' } as const
 
-// before: an Action, which now must also notify
+// before: an Action that must also notify
 async ({ input, self, query, mutate, error }) => {
   const invoice = await query(invoiceOf, { invoice: self }, executor)
   if (invoice.balance > 0) throw error('OPEN_BALANCE', { invoice: self })

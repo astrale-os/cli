@@ -54,7 +54,7 @@ its issuer:
 | --- | --- |
 | First install of an origin | none |
 | Same line: same Domain and Environment (next `development` preview, another version published from `production`) | `--allow-issuer-change` |
-| Another line: another Environment, a production version over a staging preview, the first move from a legacy stable Worker | `--allow-issuer-change=<origin>` |
+| Another line: another Environment, a production version over a staging preview | `--allow-issuer-change=<origin>` |
 | Either, at a terminal | typing the origin when asked |
 
 The origin follows `=` only: `--allow-issuer-change <origin>` is the bare same-line consent followed
@@ -280,10 +280,8 @@ astrale-domain list --environment production --json
   under the same concurrency check. A `created` result left an unwanted active deployment: after
   restoring current, retire exactly it if unused. Verify stable routing and the intended
   deployment's behavior after propagation.
-- Deployments made before the Worker-request contract can get another label from current tooling
-  even for the same source, and that deploy does not rotate their secrets: retire unused ones or use
-  an operator-supported remediation. A historical deployment no consumer or in-flight work needs can
-  be retired instead; never retire a published or pinned release blindly.
+- A historical deployment no consumer or in-flight work needs can be retired; never retire a
+  published or pinned release blindly.
 - Generic Workers with a retained exact deploy input can `deployWorker` with `promote: false`
   ([Services workflow](../../astrale-services/references/workflows.md)); the Domain adapter has no
   such option, and rebuilding a Domain upload through `readWorkerDirectory` is not equivalent.
