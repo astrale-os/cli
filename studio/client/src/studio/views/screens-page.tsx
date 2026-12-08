@@ -338,7 +338,6 @@ function ScreenCard({ screen, onOpen }: { screen: Screen; onOpen: () => void }) 
     kind,
     count: screen.uses.filter((use) => use.kind === kind).length,
   })).filter((each) => each.count > 0)
-  const others = [...new Set(screen.uses.flatMap((use) => (use.domain ? [use.domain.name] : [])))]
   return (
     <button
       type="button"
@@ -372,7 +371,7 @@ function ScreenCard({ screen, onOpen }: { screen: Screen; onOpen: () => void }) 
             </span>
           ))
         )}
-        {others.map((name) => (
+        {screen.reaches.map((name) => (
           <DomainChip key={name} name={name} />
         ))}
       </span>
@@ -582,6 +581,14 @@ function CantTell({ items }: { items: readonly Untold[] }) {
             className="flex items-start gap-1.5 text-body text-muted-foreground"
           >
             <span className="min-w-0 [overflow-wrap:anywhere]">{item.text}</span>
+            {item.places !== undefined && (
+              <span
+                className="shrink-0 text-label font-semibold tabular-nums"
+                data-untold-places=""
+              >
+                ×{item.places}
+              </span>
+            )}
             {item.site !== undefined && <CodeButton small place={item.site} />}
           </li>
         ))}

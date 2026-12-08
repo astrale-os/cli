@@ -27,6 +27,7 @@ import type {
 import type { ViewEntry } from './entries'
 import type { PageReach } from './pages'
 
+import { isCanonicalDomainSchemaV1, withDependencyClasses } from '../../canonical-schema'
 import {
   bindingName,
   declarationOf,
@@ -47,12 +48,44 @@ import {
 } from './modules'
 import { readViewPages } from './pages'
 
-/** What the reading knows of the Domain: its IR and the overlay's definitions. */
+/**
+ * What the reading knows of the Domain: its IR, the overlay's definitions, and the Schemas it
+ * depends on: its root Schema names each dependency (`dependencies.<name>`), and the closure
+ * declares every Class of theirs, those the Schema itself names and those only its code reaches.
+ */
 export interface ReachContext {
   root: string
   schemaDirName: string
   ir: SchemaIR | null
   definitions: readonly DefinitionLink[]
+  schemaRoot?: unknown
+  closure?: readonly unknown[] | null
+}
+
+/** The origin of each dependency, by the name the root Schema gives it. */
+function dependencyOrigins(root: unknown): ReadonlyMap<string, string> {
+  const origins = new Map<string, string>()
+  const declared = isCanonicalDomainSchemaV1(root)
+    ? (root as { dependencies?: unknown }).dependencies
+    : undefined
+  if (typeof declared !== 'object' || declared === null) return origins
+  for (const [name, value] of Object.entries(declared)) {
+    const origin = (value as { origin?: unknown } | null)?.origin
+    if (typeof origin === 'string') origins.set(name, origin)
+  }
+  return origins
+}
+
+/** The IR with every Class the dependency Schemas declare among the Classes it resolves. */
+function withClosureClasses(ir: SchemaIR, closure: readonly unknown[] | null | undefined) {
+  const keys = (closure ?? [])
+    .filter(isCanonicalDomainSchemaV1)
+    .flatMap((schema) =>
+      Object.keys((schema as { classes?: Record<string, unknown> }).classes ?? {}).map(
+        (name) => `${schema.origin}:class.${name}`,
+      ),
+    )
+  return withDependencyClasses(ir, closure, keys)
 }
 
 const SHELL_REACT = '@astrale-os/shell-react'
@@ -198,6 +231,7 @@ class FrontendReading {
   constructor(
     private readonly graph: ModuleGraph,
     private readonly ir: SchemaIR | null,
+    private readonly dependencies: ReadonlyMap<string, string> = new Map(),
   ) {}
 
   /** Names a module binds at module scope: what a reference to it may resolve through. */
@@ -411,9 +445,10 @@ class FrontendReading {
   /**
    * The Domain callable a path ends on: `classes.C.methods.m` or `classes.C.static.methods.m`
    * (keyed by the Class declaring `m`, `C` or one it extends; another Domain's Class by its origin,
-   * `<origin>:class.<Class>.m`, as handlers key the callables they call), or `functions.f` (`f`);
-   * or why the reading cannot name it: a computed key, a dependency's callable, a Class several
-   * Domains it imports from name, or one no Schema it reads declares.
+   * `<origin>:class.<Class>.m`, as handlers key the callables they call, whether the code imports
+   * that Class or reaches it as `dependencies.<name>.classes.C`), or `functions.f` (`f`); or why
+   * the reading cannot name it: a computed key, a dependency's function, a Class several Domains
+   * it depends on name, or one no Schema it reads declares.
    */
   private callable(
     segments: readonly Segment[],
@@ -440,7 +475,13 @@ class FrontendReading {
     if (start === undefined || !kind) return undefined
     if (start >= 2 && at(start - 2) === 'dependencies') {
       const dependency = at(start - 1)
-      return dependency ? { dependency } : { computed: true }
+      if (!dependency) return { computed: true }
+      const origin = this.dependencies.get(dependency)
+      const declaring =
+        kind === 'method' && owner !== null && member !== null && origin !== undefined
+          ? this.foreignDeclaring(`${origin}:class.${owner}`, member)
+          : undefined
+      return declaring ? { key: `${declaring}.${member}` } : { dependency }
     }
     if (member === null || (kind === 'method' && owner === null)) return { computed: true }
     if (kind === 'function') {
@@ -462,31 +503,35 @@ class FrontendReading {
   }
 
   /**
-   * The keys of the imported Classes declaring Method `name` for an imported Class named `owner`:
-   * itself, or one it extends. The Schema imports the Classes it names from the Domains it depends
-   * on; a frontend reaching another of their Classes is not attributed.
+   * The keys of the Classes of other Domains declaring Method `name` for one named `owner`: itself,
+   * or one it extends. They are the Classes of every Schema the Domain depends on; two Domains
+   * declaring a Class of that name are told apart by no reading of its code, so both are returned.
    */
   private importedDeclaring(owner: string, name: string): string[] {
-    const imported: Record<string, IrClass> = this.ir?.importedClassesByKey ?? {}
     const found = new Set<string>()
-    for (const [key, start] of Object.entries(imported)) {
+    for (const [key, start] of Object.entries(this.ir?.importedClassesByKey ?? {})) {
       if (start.name !== owner || start.origin === this.ir?.domain) continue
-      const seen = new Set<string>()
-      const queue = [key]
-      while (queue.length > 0) {
-        const current = queue.shift()!
-        if (seen.has(current)) continue
-        seen.add(current)
-        const declared = Object.hasOwn(imported, current) ? imported[current] : undefined
-        if (!declared) continue
-        if (Object.hasOwn(declared.methods, name)) {
-          found.add(current)
-          break
-        }
-        queue.push(...(declared.extendsRefs ?? []).map((ref) => `${ref.origin}:class.${ref.name}`))
-      }
+      const declaring = this.foreignDeclaring(key, name)
+      if (declaring) found.add(declaring)
     }
     return [...found].sort()
+  }
+
+  /** The key of the Class of another Domain declaring Method `name`: the one keyed `key`, or one it extends. */
+  private foreignDeclaring(key: string, name: string): string | undefined {
+    const imported: Record<string, IrClass> = this.ir?.importedClassesByKey ?? {}
+    const seen = new Set<string>()
+    const queue = [key]
+    while (queue.length > 0) {
+      const current = queue.shift()!
+      if (seen.has(current)) continue
+      seen.add(current)
+      const declared = Object.hasOwn(imported, current) ? imported[current] : undefined
+      if (!declared) continue
+      if (Object.hasOwn(declared.methods, name)) return current
+      queue.push(...(declared.extendsRefs ?? []).map((ref) => `${ref.origin}:class.${ref.name}`))
+    }
+    return undefined
   }
 
   /** The Domain Class declaring Method `name` for Class `owner`: itself, or one it extends. */
@@ -1042,6 +1087,8 @@ export function readViewReach(
     }
 
     const readings = new Map<string, { graph: ModuleGraph; reading: FrontendReading }>()
+    const ir = context.ir && withClosureClasses(context.ir, context.closure)
+    const dependencies = dependencyOrigins(context.schemaRoot)
     const schemaDir = join(context.root, context.schemaDirName)
     for (const { entry } of groups.values()) {
       if (readings.has(entry.build.key)) continue
@@ -1053,7 +1100,10 @@ export function readViewReach(
         schemaDir,
         build: entry.build,
       })
-      readings.set(entry.build.key, { graph, reading: new FrontendReading(graph, context.ir) })
+      readings.set(entry.build.key, {
+        graph,
+        reading: new FrontendReading(graph, ir, dependencies),
+      })
     }
 
     for (const { slugs, entry } of groups.values()) {

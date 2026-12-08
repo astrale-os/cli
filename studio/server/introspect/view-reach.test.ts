@@ -310,6 +310,84 @@ createRoot(document.body).render(<Pay />)
   ])
 })
 
+test('a Class only a dependency’s Schema declares is keyed by its Domain, imported or through its handle', () => {
+  const ref = (origin: string, name: string) => ({ origin, kind: 'class', name })
+  const methodOf = { input: {}, output: { kind: 'value', schema: {} } }
+  // the dependency Schemas, as the DSL Bundle carries them: none of these Classes is in the IR
+  const closure = [
+    {
+      format: 'astrale.dsl',
+      version: 'v1',
+      origin: 'pay.example',
+      name: 'Payments',
+      classes: {
+        Account: { ref: ref('pay.example', 'Account'), kind: 'node', methods: { close: methodOf } },
+        Wallet: {
+          ref: ref('pay.example', 'Wallet'),
+          kind: 'node',
+          extends: [ref('pay.example', 'Account')],
+          methods: { topUp: methodOf },
+        },
+      },
+    },
+    {
+      format: 'astrale.dsl',
+      version: 'v1',
+      origin: 'ship.example',
+      name: 'Shipping',
+      classes: { Parcel: { ref: ref('ship.example', 'Parcel'), kind: 'node', methods: {} } },
+    },
+  ]
+  const schemaRoot = {
+    format: 'astrale.dsl',
+    version: 'v1',
+    origin: 'billing.example',
+    dependencies: {
+      pay: { origin: 'pay.example', revision: 'sha256:1' },
+      shipping: { origin: 'ship.example', revision: 'sha256:2' },
+    },
+  }
+  const root = project({
+    'schema/index.ts': schema('pay: view({})'),
+    'domain.ts': `import { defineFrontend, vite } from '@astrale-os/sdk/domain'
+export const frontend = defineFrontend({ schema, source: vite(), routes: { pay: { path: '/pay', document: 'pay.html' } } })
+`,
+    'pay.html': `<!doctype html><script type="module" src="/src/pay.tsx"></script>\n`,
+    'src/pay.tsx': `import { useAction, useDomain } from '@astrale-os/shell-react'
+import { createRoot } from 'react-dom/client'
+import { schema as payments } from '@example/payments'
+import { schema } from '../schema/index.js'
+
+function Pay() {
+  const topUp = useAction(useDomain(payments).domain.classes.Wallet.methods.topUp)
+  const { pay, shipping } = useDomain(schema).domain.dependencies
+  const close = useAction(pay.classes.Wallet.methods.close)
+  const ship = useAction(shipping.classes.Parcel.methods.ship)
+  const quote = useAction(shipping.functions.quote)
+  return null
+}
+
+createRoot(document.body).render(<Pay />)
+`,
+  })
+  const [view] = buildViews(root, 'schema', { pay: { name: 'pay' } }, undefined, {
+    ir: billing,
+    definitions: [],
+    schemaRoot,
+    closure,
+  })
+  const read = view?.reach?.status === 'read' ? view.reach : undefined
+  expect(read?.calls).toEqual([
+    { key: 'pay.example:class.Account.close', sites: [{ file: 'src/pay.tsx', line: 9 }] },
+    { key: 'pay.example:class.Wallet.topUp', sites: [{ file: 'src/pay.tsx', line: 7 }] },
+  ])
+  // a Method no Schema declares, and a dependency's function, stay what the reading cannot tell
+  expect(read?.gaps.map((gap) => gap.reason)).toEqual([
+    'names a callable of the dependency `shipping`, which the reading does not attribute: `shipping.classes.Parcel.methods.ship`',
+    'names a callable of the dependency `shipping`, which the reading does not attribute: `shipping.functions.quote`',
+  ])
+})
+
 test('a View no code serves states it; one whose code cannot be found is unread', () => {
   const bare = project({ 'schema/index.ts': schema('summary: view({})') })
   expect(buildViews(bare, 'schema', { summary: { name: 'summary' } }, undefined, reach)).toEqual([

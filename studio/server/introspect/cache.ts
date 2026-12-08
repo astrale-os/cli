@@ -543,6 +543,8 @@ export async function getAnatomy(id: string, rebuild = false): Promise<DomainAna
             reach: {
               ir: bundle.ir,
               definitions: bundle.overlay.definitions,
+              schemaRoot: bundle.schemaRoot,
+              closure: bundle.schemaClosure,
             },
           }
         : {}),

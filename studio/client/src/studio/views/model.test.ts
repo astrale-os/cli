@@ -214,6 +214,56 @@ describe('a View whose router is read', () => {
     ])
   })
 
+  test('a card names the other Domains that set its screen apart, not those every screen uses', () => {
+    expect(desk.screens.map((each) => [each.path, each.reaches])).toEqual([
+      ['/', []],
+      ['/billing', ['Payments']],
+      ['/tickets', []],
+      ['/tickets/$id', []],
+      ['/archive', []],
+    ])
+    // a layout framing every screen makes its Domain the View's
+    const framed: ViewPages = {
+      ...DESK,
+      pages: DESK.pages.map((each) =>
+        each.layout
+          ? {
+              ...each,
+              frames: [...each.frames!, '/archive'],
+              reads: [reading(`${PAYMENTS}:class.Invoice`)],
+            }
+          : each,
+      ),
+    }
+    const all = model(domain({ desk: read(framed) })).views[0]!
+    expect(all.screens.every((each) => each.reaches.length === 0)).toBe(true)
+    expect(all.screens[0]!.uses.map((use) => use.domain?.name)).toContain('Payments')
+  })
+
+  test('what Studio cannot tell is said once, with how many places say it', () => {
+    const twice: ViewPages = {
+      ...DESK,
+      pages: DESK.pages.map((each) =>
+        each.path === '/tickets/$id'
+          ? {
+              ...each,
+              unresolved: [
+                ...each.unresolved,
+                { file: 'src/app.tsx', line: 37, reason: 'links to a page the code computes' },
+              ],
+            }
+          : each,
+      ),
+    }
+    expect(model(domain({ desk: read(twice) })).views[0]!.untold).toEqual([
+      {
+        text: 'Ticket: links to a page the code computes',
+        site: { file: 'src/app.tsx', line: 35 },
+        places: 2,
+      },
+    ])
+  })
+
   test('a screen says where its links lead and which screens lead to it', () => {
     const tickets = desk.screens.find((each) => each.path === '/tickets')!
     // its own link, and the layout's links but the one to itself

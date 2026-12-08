@@ -62,6 +62,11 @@ export interface Screen {
   site?: SourceSite
   /** what it uses, its layouts' included: this Domain's first, then each other's */
   uses: ScreenUse[]
+  /**
+   * The other Domains it uses that some screen of its View does not: what sets it apart. A Domain
+   * every screen uses (the Kernel, through the layout) is the View's, not this screen's.
+   */
+  reaches: string[]
   /** the screens its links lead to, by id, with the words on the link when written */
   goesTo: { id: string; label?: string }[]
   /** the screens whose links lead to it, by id */
@@ -76,10 +81,14 @@ export interface Notice {
   site?: SourceSite
 }
 
-/** What Studio cannot tell, in words, with where in the code when the reading says. */
+/**
+ * What Studio cannot tell, in words, with where in the code when the reading says: said once,
+ * with how many places in the code say it when more than one does.
+ */
 export interface Untold {
   text: string
   site?: SourceSite
+  places?: number
 }
 
 /** How a View's screens are known. */
@@ -235,7 +244,7 @@ function startOf(pages: readonly ViewPage[]): ViewPage | undefined {
 }
 
 /** A View's screens from its router: the one it opens on, then by clicks from it, then the rest. */
-function routedScreens(bundle: StudioSchemaBundle, read: ViewPages): Screen[] {
+function routedScreens(bundle: StudioSchemaBundle, read: ViewPages): ScreenOnly[] {
   const pages = read.pages.filter((page) => !page.layout)
   const layouts = read.pages.filter((page) => page.layout)
   const start = startOf(pages)
@@ -246,7 +255,7 @@ function routedScreens(bundle: StudioSchemaBundle, read: ViewPages): Screen[] {
       (clicks.get(left.path) ?? Infinity) - (clicks.get(right.path) ?? Infinity) ||
       left.path.localeCompare(right.path),
   )
-  return order.map((page): Screen => {
+  return order.map((page): ScreenOnly => {
     const framing = layouts.filter((layout) => layout.frames?.includes(page.path))
     const leaving = [page, ...framing].flatMap((each) => each.links)
     const goesTo = new Map<string, { id: string; label?: string }>()
@@ -335,7 +344,7 @@ function screensOf(bundle: StudioSchemaBundle, view: ViewFacts): ViewScreens {
       ...(why === undefined ? {} : { why }),
       screens: [],
       attention,
-      untold,
+      untold: once(untold),
     }
   }
   for (const gap of reach.gaps) {
@@ -381,7 +390,41 @@ function screensOf(bundle: StudioSchemaBundle, view: ViewFacts): ViewScreens {
       for (const gap of page.unresolved)
         untold.push({ text: `${writer}: ${gap.reason}`, site: site(gap) })
     }
-  return { view, name, source, read: routed ? 'router' : 'one', screens, attention, untold }
+  return {
+    view,
+    name,
+    source,
+    read: routed ? 'router' : 'one',
+    screens: withReaches(screens),
+    attention,
+    untold: once(untold),
+  }
+}
+
+/** A screen as its own code says it, before the View's other screens set it apart. */
+type ScreenOnly = Omit<Screen, 'reaches'>
+
+/** Each screen with the other Domains it uses that some other screen does not. */
+function withReaches(screens: readonly ScreenOnly[]): Screen[] {
+  const domainsOf = (screen: ScreenOnly) =>
+    new Set(screen.uses.flatMap((use) => (use.domain ? [use.domain.name] : [])))
+  const each = screens.map(domainsOf)
+  const everywhere = (name: string) => each.length > 1 && each.every((domains) => domains.has(name))
+  return screens.map((screen, index) => ({
+    ...screen,
+    reaches: [...each[index]!].filter((name) => !everywhere(name)),
+  }))
+}
+
+/** What Studio cannot tell, each thing once: the first place that says it, and how many do. */
+function once(untold: readonly Untold[]): Untold[] {
+  const byText = new Map<string, Untold>()
+  for (const item of untold) {
+    const known = byText.get(item.text)
+    if (known === undefined) byText.set(item.text, { ...item })
+    else known.places = (known.places ?? 1) + 1
+  }
+  return [...byText.values()]
 }
 
 /** A reason the reading gives, as a sentence: capitalised, ended. */
