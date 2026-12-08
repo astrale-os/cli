@@ -55,7 +55,6 @@ type StudioOpts = StudioLaunchOpts & {
   port?: string
   open?: boolean // `--open` → true. Default (undefined) prints the URL without launching a browser.
   dev?: boolean
-  prod?: boolean
   harness?: string
   install?: boolean
 }
@@ -853,7 +852,6 @@ export default {
       description:
         'Live-edit mode for hacking on the studio itself (Vite HMR + server reload; needs the source checkout). Opens slower than the default: Vite compiles the client module by module on first load, and each server reload drops what the Studio held in memory',
     },
-    { flags: '--prod', description: 'Serve the prebuilt client (the default)' },
     {
       flags: '--harness <name>',
       description: 'Lock the agent harness for this Studio process',
