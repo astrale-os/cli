@@ -29,10 +29,10 @@ import { useDomainSource, useProjectDomains } from '@/lib/hooks'
 import { introspectionPhaseLabel } from '@/lib/introspection'
 import { shownDomainId, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { BUILD_TABS, LIVE_TABS } from '@/studio/bar/domain-tabs'
+import { BUILD_TABS, DATA_TAB_SPECS } from '@/studio/bar/domain-tabs'
 import { GLYPHS } from '@/studio/canvas/glyphs'
 import { switchToData } from '@/studio/data/entry'
-import { isDataTab } from '@/studio/data/tabs'
+import { dataTabIn, isDataTab } from '@/studio/data/tabs'
 import { isLensId } from '@/studio/lenses/keys'
 import { useProjectView } from '@/studio/project/store'
 import { domainName } from '@/studio/project/words'
@@ -355,11 +355,12 @@ export function CommandPalette() {
       ? undefined
       : shownDomainId({ readerDomainId, selectionDomainId }, workspace)
   const domains = useMemo(() => paletteDomains(workspace, shownId), [workspace, shownId])
-  // the tabs that read data are offered only in Live, on a Domain that carries data
+  // the tabs that read data are offered where the mode reads them (datasets in Build, the instance
+  // in Live), on a Domain that carries data
   const live = useProjectView((s) => s.mode === 'live')
   const source = useDomainSource()
-  const liveDomainId =
-    live && shownId !== undefined && publicationOf(shownId) === undefined ? shownId : undefined
+  const dataDomainId =
+    shownId !== undefined && publicationOf(shownId) === undefined ? shownId : undefined
   const indexCache = useRef<PaletteSearchIndexCache | null>(null)
   const [search, setSearch] = useState('')
   useEffect(() => {
@@ -614,7 +615,8 @@ export function CommandPalette() {
         </Command.Group>
 
         <Command.Group heading="Go to">
-          {/* the Domain's tabs: those that read the code always, those that read data in Live */}
+          {/* the Domain's tabs: those that read the code always, those that read data where the
+              mode reads them */}
           {BUILD_TABS.map((tab) => (
             <Command.Item
               key={`tab.${tab.id}`}
@@ -628,27 +630,33 @@ export function CommandPalette() {
               <Row icon={tab.icon} label={tab.label} meta={`tab · ${tab.shortcut}`} />
             </Command.Item>
           ))}
-          {liveDomainId !== undefined &&
-            LIVE_TABS.map((tab) => (
+          {dataDomainId !== undefined &&
+            DATA_TAB_SPECS.filter(
+              (tab) => isDataTab(tab.id) && dataTabIn(tab.id, live) === 'open',
+            ).map((tab) => (
               <Command.Item
                 key={`tab.${tab.id}`}
-                value={`go to ${tab.label} tab live ${tab.question}`}
+                value={`go to ${tab.label} tab ${live ? 'live' : 'dataset'} ${tab.question}`}
                 className={ITEM_CLS}
                 onSelect={() => {
                   if (isDataTab(tab.id)) setDataTab(tab.id)
-                  switchToData(liveDomainId)
+                  switchToData(dataDomainId)
                   close()
                 }}
               >
-                <Row icon={tab.icon} label={tab.label} meta={`live · ${tab.shortcut}`} />
+                <Row
+                  icon={tab.icon}
+                  label={tab.label}
+                  meta={`${live ? 'live' : 'data'} · ${tab.shortcut}`}
+                />
               </Command.Item>
             ))}
-          {liveDomainId !== undefined && (
+          {dataDomainId !== undefined && !live && (
             <Command.Item
-              value="go to datasets dataset live"
+              value="go to datasets dataset"
               className={ITEM_CLS}
               onSelect={() => {
-                // in Live, Query reads the instance: the datasets are Access's and Scenarios'
+                // Query reads the instance: the datasets are Access's and Scenarios'
                 if (useUI.getState().dataTab === 'query') setDataTab('access')
                 openDataLevel(null)
                 close()

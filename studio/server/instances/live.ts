@@ -38,6 +38,7 @@ import {
 } from '../introspect/behavior/read'
 import { createFactCache } from '../reads/fact-cache'
 import { mapLimit } from '../reads/limits'
+import { canOf, reachOf, seenOf, stepsOf } from './live-access'
 import { classRefOf, fileProperties, type SchemaBundle } from './live-files'
 import { aroundOf, countOf, deniedOf, type GraphClient, runLiveQuery } from './live-query'
 import {
@@ -70,6 +71,12 @@ interface Lease {
     around(input: Record<string, unknown>): Promise<unknown>
     /** the file Properties of a Class, its ancestors' included, from the Schema the instance runs */
     files(input: Record<string, unknown>): Promise<unknown>
+    /** which of some Nodes the reader reads, and the values withheld from it */
+    seen(input: Record<string, unknown>): Promise<unknown>
+    /** how many Nodes the reader reaches from one, along each relationship */
+    reach(input: Record<string, unknown>): Promise<unknown>
+    /** whether the reader satisfies Policy checks, as the Kernel decides: nothing is executed */
+    can(input: Record<string, unknown>): Promise<unknown>
   }
   /** the session's graph, for a Domain's Query to read through */
   readonly client: GraphClient
@@ -220,6 +227,10 @@ function leaseFrom(session: LiveSession, held: HeldSession): Lease {
         const ref = typeof key === 'string' ? classRefOf(key) : undefined
         return ref === undefined ? {} : fileProperties(await bundleOf(ref.origin), String(key))
       },
+      seen: ({ ids, values, signal }) => seenOf(client, { ids, values }, signal as AbortSignal),
+      reach: ({ id, steps, signal }) =>
+        reachOf(client, { id: String(id), steps: stepsOf(steps) }, signal as AbortSignal),
+      can: ({ checks, signal }) => canOf(session.can, { checks }, signal as AbortSignal),
     },
     client,
     schema,

@@ -11,7 +11,6 @@ import {
   FIXTURE_ID,
   indexRow,
   lensButton,
-  liveOn,
   openSchema,
   sceneBox,
   scenariosRoute,
@@ -93,17 +92,15 @@ const schemaLevel = (page: Page) => page.getByTestId('schema-level')
 const selected = (page: Page, id: string) =>
   expect(sceneBox(page, id)).toHaveAttribute('data-selected', 'true', { timeout: 60_000 })
 
-/** The address in a browser that has never seen it, in Live when the place is data. */
+/** The address in a browser that has never seen it. */
 async function inAnotherBrowser(
   page: Page,
   address: string,
   lands: (page: Page) => Promise<void>,
-  { live = false } = {},
 ): Promise<void> {
   const other = await page.context().browser()!.newContext()
   try {
     const elsewhere = await other.newPage()
-    if (live) await liveOn(elsewhere)
     await elsewhere.goto(address)
     await lands(elsewhere)
   } finally {
@@ -208,11 +205,8 @@ const walk = (dataset: string): Scenario => ({
   ],
 })
 
-test.describe('the Data level, in Live', () => {
-  test.beforeEach(async ({ page, request }) => {
-    await liveOn(page)
-    await clearScenarios(request)
-  })
+test.describe('the Data level, on a dataset', () => {
+  test.beforeEach(async ({ request }) => clearScenarios(request))
   test.afterEach(async ({ request }) => clearScenarios(request))
 
   test('is addressed by its dataset, tab, open Scenario and step', async ({ page, request }) => {
@@ -251,7 +245,7 @@ test.describe('the Data level, in Live', () => {
     }
     await page.reload()
     await lands(page)
-    await inAnotherBrowser(page, address, lands, { live: true })
+    await inAnotherBrowser(page, address, lands)
 
     // Back: the dataset under Access, then the Schema it was opened from
     await page.goBack()
@@ -363,7 +357,7 @@ test.describe('the Data level, in Live', () => {
     await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     await expect.poll(() => here(page)).toBe(opened)
 
-    await inAnotherBrowser(page, listed, lands, { live: true })
+    await inAnotherBrowser(page, listed, lands)
   })
 
   test('a notice waits while the dataset is read, then stays long enough to be read', async ({

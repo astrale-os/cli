@@ -1,0 +1,209 @@
+/**
+ * Live Access's reads: each a bounded Query, or one batch of Policy checks, through the reader's own
+ * session; what is malformed is refused before the instance is asked.
+ */
+import { expect, test } from 'bun:test'
+
+import type { GraphClient } from './live-query'
+
+import { CHECKS_LIMIT, SEEN_LIMIT } from '../../shared/contracts/live'
+import { canOf, REACH_STEPS, REACH_UP_TO, reachOf, seenOf, stepsOf } from './live-access'
+
+const signal = new AbortController().signal
+
+function recording(answer: (document: any) => unknown) {
+  const sent: { document: any; options: any }[] = []
+  const graph: GraphClient = {
+    query: async (document, options) => {
+      sent.push({ document, options })
+      return answer(document)
+    },
+  }
+  return { graph, sent }
+}
+
+test('seen: one Query of the Nodes asked, each once, and what of each is withheld', async () => {
+  const { graph, sent } = recording(() => ({
+    list: {
+      items: [
+        { fact: 'n1', class: 'desk:class.Ticket' },
+        { fact: 'n2', class: 'desk:class.Ticket' },
+      ],
+      complete: true,
+    },
+    facts: [
+      { fact: 'n1', values: { title: 'Printer' }, withheld: [] },
+      { fact: 'n2', values: { title: 'Badge' }, withheld: ['email'] },
+    ],
+  }))
+  const seen = await seenOf(graph, { ids: ['n1', 'n2', 'n1', 'n3', '', 4], values: true }, signal)
+  expect(sent).toEqual([
+    {
+      document: {
+        query: 'astrale.query/7',
+        list: { nodes: [{ id: 'n1' }, { id: 'n2' }, { id: 'n3' }], select: 'value' },
+      },
+      options: { paging: { sizes: [{ at: [], size: 3 }] }, signal },
+    },
+  ])
+  // the Node it may not read is absent: refused, not an error
+  expect(seen).toEqual({
+    nodes: {
+      n1: { class: 'desk:class.Ticket', withheld: [], values: { title: 'Printer' } },
+      n2: { class: 'desk:class.Ticket', withheld: ['email'], values: { title: 'Badge' } },
+    },
+    complete: true,
+  })
+  // values only when asked
+  expect((await seenOf(graph, { ids: ['n1'] }, signal)).nodes.n1).toEqual({
+    class: 'desk:class.Ticket',
+    withheld: [],
+  })
+})
+
+test('seen asks a bounded few, and nothing when given none', async () => {
+  const { graph, sent } = recording(() => ({ list: { items: [], complete: false } }))
+  expect(await seenOf(graph, { ids: 'n1' }, signal)).toEqual({ nodes: {}, complete: true })
+  expect(sent).toEqual([])
+  const ids = Array.from({ length: SEEN_LIMIT + 5 }, (_, index) => `n${index}`)
+  expect((await seenOf(graph, { ids }, signal)).complete).toBe(false)
+  expect(sent[0]!.document.list.nodes).toHaveLength(SEEN_LIMIT)
+})
+
+test('reach: one Query counting along each step, up to a bound', async () => {
+  const { graph, sent } = recording(() => ({
+    list: {
+      items: [{ branches: { s0: { count: 4, more: false }, s1: { count: 1000, more: true } } }],
+    },
+  }))
+  const steps = stepsOf([
+    { via: 'desk_holds_ticket', direction: 'incoming' },
+    { via: 'ticket_handled_by', direction: 'outgoing' },
+    { via: 'nowhere', direction: 'sideways' },
+    null,
+  ])
+  expect(await reachOf(graph, { id: 'n1', steps }, signal)).toEqual([
+    { value: 4, more: false },
+    { value: 1000, more: true },
+  ])
+  expect(sent[0]!.document).toEqual({
+    query: 'astrale.query/7',
+    list: {
+      nodes: [{ id: 'n1' }],
+      select: 'reference',
+      with: [
+        {
+          name: 's0',
+          via: ['desk_holds_ticket'],
+          direction: 'incoming',
+          mode: 'count',
+          upTo: REACH_UP_TO,
+        },
+        {
+          name: 's1',
+          via: ['ticket_handled_by'],
+          direction: 'outgoing',
+          mode: 'count',
+          upTo: REACH_UP_TO,
+        },
+      ],
+    },
+  })
+  expect(sent[0]!.options.paging).toEqual({ sizes: [{ at: [], size: 1 }] })
+  expect(
+    stepsOf(Array.from({ length: 40 }, () => ({ via: 'e', direction: 'outgoing' }))),
+  ).toHaveLength(REACH_STEPS)
+})
+
+test('reach leaves out a relationship the instance does not declare, and is null for a Node it cannot read', async () => {
+  let asked = 0
+  const { graph, sent } = recording((document) => {
+    asked += 1
+    const names = (document.list.with ?? []).map((branch: { name: string }) => branch.name)
+    if (names.includes('s1')) {
+      const at = names.indexOf('s1')
+      throw new Error(
+        `Unknown Class at /list/with/${at}/via/0 (QUERY_CLASS): Use a Class the schema declares.`,
+      )
+    }
+    return {
+      list: {
+        items: [{ branches: { s0: { count: 2, more: false }, s2: { count: 0, more: false } } }],
+      },
+    }
+  })
+  const steps = stepsOf([
+    { via: 'kept', direction: 'outgoing' },
+    { via: 'gone', direction: 'outgoing' },
+    { via: 'empty', direction: 'incoming' },
+  ])
+  expect(await reachOf(graph, { id: 'n1', steps }, signal)).toEqual([
+    { value: 2, more: false },
+    null,
+    { value: 0, more: false },
+  ])
+  expect(asked).toBe(2)
+  expect(sent[1]!.document.list.with.map((branch: { name: string }) => branch.name)).toEqual([
+    's0',
+    's2',
+  ])
+
+  const hidden = recording(() => ({ list: { items: [] } }))
+  expect(await reachOf(hidden.graph, { id: 'n1', steps }, signal)).toBeNull()
+  // any other failure is the instance's, and is said
+  const failing = recording(() => {
+    throw new Error('unavailable')
+  })
+  expect(reachOf(failing.graph, { id: 'n1', steps }, signal)).rejects.toThrow('unavailable')
+})
+
+test('can: one batch of well-formed checks, decided as the reader, and nothing more', async () => {
+  const decided: unknown[][] = []
+  const can = async (checks: readonly unknown[]) => {
+    decided.push([...checks])
+    return checks.map((_, index) => index % 2 === 0)
+  }
+  const policy = { origin: 'desk', kind: 'policy', name: 'Staff', extra: true }
+  const answers = await canOf(
+    can,
+    {
+      checks: [
+        { policy, object: 'n1' },
+        { policy, object: { origin: 'desk', kind: 'class', name: 'Desk', more: 1 } },
+        { policy, input: { from: 'n1', to: { origin: 'desk', kind: 'class', name: 'Desk' } } },
+      ],
+    },
+    signal,
+  )
+  expect(answers).toEqual([true, false, true])
+  const coordinate = { origin: 'desk', kind: 'policy', name: 'Staff' }
+  expect(decided).toEqual([
+    [
+      { policy: coordinate, object: 'n1' },
+      { policy: coordinate, object: { origin: 'desk', kind: 'class', name: 'Desk' } },
+      {
+        policy: coordinate,
+        input: { from: 'n1', to: { origin: 'desk', kind: 'class', name: 'Desk' } },
+      },
+    ],
+  ])
+  for (const malformed of [
+    { policy: { ...coordinate, kind: 'class' }, object: 'n1' },
+    { policy: coordinate, object: '' },
+    { policy: coordinate },
+    { policy: coordinate, input: { to: 3 } },
+    { object: 'n1' },
+    'Staff',
+  ])
+    expect(canOf(can, { checks: [malformed] }, signal)).rejects.toThrow(
+      'A Policy check names a Policy, and a Node or Definition to check it on.',
+    )
+  expect(
+    canOf(
+      can,
+      { checks: Array.from({ length: CHECKS_LIMIT + 1 }, () => ({ policy, object: 'n1' })) },
+      signal,
+    ),
+  ).rejects.toThrow(`At most ${CHECKS_LIMIT} Policy checks`)
+  expect(decided).toHaveLength(1)
+})

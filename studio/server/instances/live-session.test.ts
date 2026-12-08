@@ -37,6 +37,7 @@ function fake(answer: () => unknown = () => ({ count: 1, more: false })) {
     seen.auth = auth
     return {
       schema: {} as EphemeralSession['schema'],
+      auth: { can: (async () => []) as unknown as EphemeralSession['auth']['can'] },
       content: {
         download: async () => ({ body: new Uint8Array(), mediaType: 'text/plain' }),
         upload: async () => {

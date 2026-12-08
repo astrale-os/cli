@@ -10,13 +10,15 @@
  *   every read is that identity's own, and the Kernel decides what it may see, as for that identity
  *   anywhere. The Kernel journals each impersonation under the root.
  *
- * A session hands Live its Schema service, its graph narrowed to Queries (`readOnlyGraph`) and its
- * content service narrowed to downloads (`readOnlyContent`): no mutation, upload, call or
- * credential leaves it. An impersonated credential lives in this process alone:
+ * A session hands Live its Schema service, its graph narrowed to Queries (`readOnlyGraph`), its
+ * content service narrowed to downloads (`readOnlyContent`) and the Kernel's Policy decisions for
+ * its identity (`Identity.can`, which executes nothing): no mutation, upload, call or credential
+ * leaves it. An impersonated credential lives in this process alone:
  * minted on demand, never written (the session's routes stay in memory), and dropped with the
  * session.
  */
 import type { ConnectionTarget } from '../../../src/connection/target'
+import type { LivePolicyCheck } from '../../shared/contracts/live'
 
 import { type ConnectionContext, withClientSession } from '../../../src/connection'
 import { createClientSessionOptions, resolveTimeoutMs } from '../../../src/connection/session'
@@ -52,8 +54,27 @@ export interface LiveSession {
   readonly graph: GraphClient
   /** the session's content service, narrowed to the file a Node holds */
   readonly content: LiveContent
+  /** whether its identity satisfies each Policy check, as the Kernel decides: nothing is executed */
+  readonly can: LiveCan
   /** a credential as `identity`, minted as this session's principal: the root's session alone */
   readonly impersonate?: (identity: string, signal: AbortSignal) => Promise<SessionCredential>
+}
+
+/** The Kernel's Policy decisions for a session's identity (`Identity.can`), one per check. */
+export type LiveCan = (
+  checks: readonly LivePolicyCheck[],
+  signal: AbortSignal,
+) => Promise<readonly boolean[]>
+
+/** A batch of checks as the Kernel client takes them: Definitions by reference, Nodes by id. */
+type PolicyDecisionBatch = Extract<Parameters<ClientSession['auth']['can']>[0], readonly unknown[]>
+
+/** `auth` narrowed to its Policy decisions: no impersonation, credential or call leaves it. */
+export function policyDecisions(auth: Pick<ClientSession['auth'], 'can'>): LiveCan {
+  return (checks, signal) =>
+    checks.length === 0
+      ? Promise.resolve([])
+      : auth.can(checks as unknown as PolicyDecisionBatch, { signal })
 }
 
 /** Where a file is held: a Node, and the key of its blob Property. */
@@ -110,6 +131,7 @@ export function rootSession(instance: string, identity: string): HeldSession {
           schema: context.session.schema,
           graph: readOnlyGraph(context.graph as unknown as GraphClient),
           content: readOnlyContent(context.session.content),
+          can: policyDecisions(context.auth),
           impersonate: (as, signal) => impersonation(context.auth, as, signal),
         })
         if (closed) resolve()
@@ -155,6 +177,7 @@ async function impersonation(
 export interface EphemeralSession {
   readonly schema: ConnectionContext['session']['schema']
   readonly content: Pick<ClientSession['content'], 'download'>
+  readonly auth: Pick<ClientSession['auth'], 'can'>
   call: ClientSession['call']
   close(): void
 }
@@ -203,6 +226,7 @@ export function impersonatedSession(
       schema: session.schema,
       graph: readOnlyGraph(graph as unknown as GraphClient),
       content: readOnlyContent(session.content),
+      can: policyDecisions(session.auth),
     }),
     ended,
     close() {

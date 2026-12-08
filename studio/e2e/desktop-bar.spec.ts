@@ -79,8 +79,8 @@ test.describe('in the desktop app, at 640 × 480', () => {
       'aria-checked',
       'true',
     )
-    await expect(list.getByRole('menuitemradio', { name: /Access/ })).toBeDisabled()
-    await expect(list).toContainText('Turn Live on to read data')
+    await expect(list.getByRole('menuitemradio', { name: /Query/ })).toBeDisabled()
+    await expect(list).toContainText('Turn Live on to read the instance')
     await list.getByRole('menuitemradio', { name: /Behavior/ }).click()
     await expect(list).toBeHidden()
     await expect(menu).toHaveAccessibleName('Behavior: switch tab')

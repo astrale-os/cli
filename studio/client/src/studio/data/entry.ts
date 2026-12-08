@@ -11,6 +11,7 @@ import { qk } from '@/lib/api'
 import { queryClient } from '@/lib/query'
 import { useUI } from '@/lib/store'
 
+import { useProjectView } from '../project/store'
 import { findDataset, isReadyDataset } from './model'
 
 /** The module path of the dataset to open among a Domain's `entries`; null opens its Datasets page. */
@@ -37,12 +38,19 @@ export function openChosenDataset(
 }
 
 /**
- * Switches the shown Domain, `domainId`, to Data. Its datasets read, the dataset opens at once;
- * not read yet, the level waits on them and chooses once they answer (`choosingDataset`).
- * Already at the Data level, nothing changes.
+ * Switches the shown Domain, `domainId`, to Data. In Live it reads the instance: no dataset is
+ * chosen. In Build, its datasets read, the dataset opens at once; not read yet, the level waits
+ * on them and chooses once they answer (`choosingDataset`). Already at the Data level, nothing
+ * changes.
  */
 export function switchToData(domainId: string): void {
   if (useUI.getState().level === 'data') return
+  if (useProjectView.getState().mode === 'live') useUI.getState().openDataLevel(null)
+  else chooseDatasetOf(domainId)
+}
+
+/** Opens the Data level of `domainId` on the dataset it chooses, as `switchToData` in Build. */
+export function chooseDatasetOf(domainId: string): void {
   const answer = queryClient.getQueryData<StudioDatasets>(qk.datasets(domainId))
   if (answer) openChosenDataset(domainId, answer.datasets)
   else useUI.getState().chooseDataset()

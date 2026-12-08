@@ -18,7 +18,6 @@ import type {
 
 import { readerKey } from '@shared/contracts/live'
 import { BUILD_SOURCE } from '@shared/contracts/source'
-import { type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 import { useQuery } from '@tanstack/react-query'
 import {
   ChevronDown,
@@ -50,7 +49,6 @@ import type { Scene, SceneEntry, SceneGroup } from '../scene/types'
 import { countFigure } from '../canvas/metrics'
 import { TOOLBAR_CLEARANCE } from '../canvas/palette'
 import { SceneCanvas } from '../canvas/scene-canvas'
-import { isA } from '../data/lineage'
 import { datasetModel, nodeId } from '../data/model'
 import { DataPanel } from '../data/panel'
 import { projectData, regionsAtRest } from '../data/project'
@@ -67,6 +65,7 @@ import { downloadLiveFile } from './file-download'
 import { type LiveQueries, liveQueriesOf, rootsOf, titleOf } from './queries'
 import { QueryModeSlot } from './query-mode'
 import { isNoAccess, liveSourcesOf } from './sources'
+import { stepsAround } from './steps'
 
 const NOTHING: ReadonlySet<string> = new Set()
 const NO_PINS: Pins = new Map()
@@ -135,35 +134,6 @@ export function showOnGraph(domainId: string, reader: LiveReader, node: AroundNo
     around: node,
     selected: nodeId(node.id),
   }))
-}
-
-/**
- * The relationships a Node of `classKey` can stand at, as the Schema declares them: each followed
- * one step from it, out of its source end, into its target end.
- */
-function stepsAround(
-  bundle: StudioSchemaBundle,
-  classKey: string,
-): { via: string; direction: 'outgoing' | 'incoming' }[] {
-  const ref = parseClassRefKey(classKey)
-  if (!ref) return []
-  const steps: { via: string; direction: 'outgoing' | 'incoming' }[] = []
-  for (const member of Object.values(bundle.ir?.classes ?? {})) {
-    if (member.type !== 'edge') continue
-    member.endpoints?.slice(0, 2).forEach((end, index) => {
-      const declared = (end.refs ?? []).filter((one): one is IrClassRef => one.kind === 'class')
-      const accepted =
-        declared.length > 0
-          ? declared
-          : end.types.map((name) => ({ origin: member.origin, kind: 'class' as const, name }))
-      if (accepted.some((one) => isA(bundle, ref, one)))
-        steps.push({
-          via: `${member.origin}:class.${member.name}`,
-          direction: index === 0 ? 'outgoing' : 'incoming',
-        })
-    })
-  }
-  return steps
 }
 
 // ── A Query's input, from the parameters asked ────────────────────────────────────────────────

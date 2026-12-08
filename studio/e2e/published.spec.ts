@@ -232,9 +232,12 @@ test('a Publication has an address: a reload and another browser land on it', as
   await expect(crumb(elsewhere)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.1.0`)
   await other.close()
 
-  // datasets are read from sources, and only Live reads data: in Build a data address of a
-  // Publication reads its Schema; in Live it says it has none
+  // datasets are read from sources, and an instance's data from the instance: a data address of a
+  // Publication says it has neither, in Build and in Live, and opens its Schema
   await page.goto(`/publication/${PAYMENTS}/1.1.0/data`)
+  const none = page.locator('[data-publication-status="no-datasets"]')
+  await expect(none).toContainText('No datasets')
+  await none.getByRole('button', { name: 'Read its Schema' }).click()
   await expect(schemaLevel(page)).toBeVisible()
   await expect(sceneBox(page, 'class.Payout')).toBeVisible({ timeout: 60_000 })
   await page.evaluate(() =>
@@ -245,8 +248,8 @@ test('a Publication has an address: a reload and another browser land on it', as
   )
   await page.goto(`/publication/${PAYMENTS}/1.1.0/data`)
   await expect(dataTabButton(page, 'query')).toBeDisabled()
-  const none = page.locator('[data-publication-status="no-datasets"]')
-  await expect(none).toContainText('No datasets')
+  await expect(none).toContainText('A published version carries no data')
+  await expect(none).not.toContainText('dataset')
   await none.getByRole('button', { name: 'Read its Schema' }).click()
   await expect(sceneBox(page, 'class.Payout')).toBeVisible()
 })

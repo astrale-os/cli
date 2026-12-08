@@ -28,15 +28,78 @@ export const readerKey = (reader: LiveReader): string =>
  * Which source a read is of: the Finder's (Domains, Classes, Nodes), the identity finder's, or the
  * graph's own (`count`: Nodes of Classes, or Edges of relationships, as one Query count; `around`:
  * a Node and its neighbours, as a `LiveGraph`; `files`: which Properties of a Class hold a file,
- * as `LiveFiles`).
+ * as `LiveFiles`; `seen`, `reach` and `can`: what the reader may read, reach and do, as the Kernel
+ * answers it, for Access).
  */
 export type LiveSource = 'finder' | 'identities' | 'graph'
 
 export const LIVE_METHODS = {
   finder: ['domains', 'classes', 'describe', 'nodes', 'count', 'node'],
   identities: ['kinds', 'identities'],
-  graph: ['count', 'around', 'files'],
+  graph: ['count', 'around', 'files', 'seen', 'reach', 'can'],
 } as const satisfies Record<LiveSource, readonly string[]>
+
+/** A bounded count: `more` means there are more than `value`. */
+export interface LiveCount {
+  readonly value: number
+  readonly more: boolean
+}
+
+/** The most Nodes one `seen` reads. */
+export const SEEN_LIMIT = 100
+
+/**
+ * Which of the Nodes asked the reader reads (`seen`), as the Kernel answers a Query of them as
+ * that reader: each it reads, by id, with its Class and the keys of the values withheld from it.
+ * A Node absent is one it cannot read; `complete: false`, the Kernel stopped before answering
+ * them all, and those absent are not known.
+ */
+export interface LiveSeen {
+  readonly nodes: Readonly<
+    Record<
+      string,
+      {
+        readonly class: string
+        readonly withheld: readonly string[]
+        /** the values it reads, when asked: by Property key */
+        readonly values?: Readonly<Record<string, unknown>>
+      }
+    >
+  >
+  readonly complete: boolean
+}
+
+/** One step from a Node along a relationship, as `reach` and `around` follow it. */
+export interface LiveStep {
+  readonly via: string
+  readonly direction: 'outgoing' | 'incoming'
+}
+
+/**
+ * How many Nodes the reader reaches from a Node along each step (`reach`), in the steps' order:
+ * null for a relationship the instance does not declare. Null as a whole when the reader cannot
+ * read the Node itself.
+ */
+export type LiveReach = readonly (LiveCount | null)[] | null
+
+/** A Definition of a Schema, as a Policy check names it: a Policy, a core Node, a Class… */
+export interface LiveRef {
+  readonly origin: string
+  readonly kind: string
+  readonly name: string
+}
+
+/**
+ * One Policy check the Kernel decides for the reader (`can`, the Kernel's `Identity.can`): whether
+ * it satisfies `policy` for `object` (a Node by id, or a Definition), or for the named `input`.
+ * Deciding executes nothing.
+ */
+export type LivePolicyCheck =
+  | { readonly policy: LiveRef; readonly object: string | LiveRef }
+  | { readonly policy: LiveRef; readonly input: Readonly<Record<string, string | LiveRef>> }
+
+/** The most checks one `can` decides: the Kernel's batch. */
+export const CHECKS_LIMIT = 256
 
 /**
  * The Properties of a Class that hold a file, its ancestors' included, by Property key

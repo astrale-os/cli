@@ -8,7 +8,6 @@ import {
   indexRow,
   inspector,
   lensButton,
-  liveOn,
   openDatasetCard,
   openSchema,
   PEER_ID,
@@ -20,8 +19,9 @@ import {
 /**
  * The breadcrumb says how far in the reader is — Project › Domain — and the Domain's tabs beside
  * it say what is read: Structure, Behavior, Rules and Views read the Schema, always; Access and
- * Scenarios read a dataset, in Live only. A Live tab opens the dataset last read on the Domain,
- * else its one readable dataset, else its Datasets page; the open dataset's label leads back to
+ * Scenarios read a dataset, in Build (in Live, Query and Access read the instance instead). A data
+ * tab opens the dataset last read on the Domain, else its one readable dataset, else its Datasets
+ * page; the open dataset's label leads back to
  * that page. The selection is the thread: it survives every change of tab, so a Class selected on
  * the Schema is still selected when the reader comes back, and a dataset opened meanwhile stands
  * on that Class's Nodes.
@@ -73,14 +73,13 @@ test('a round trip through the Project map keeps the selection', async ({ page }
   await expect(inspector(page).getByRole('heading', { name: 'Invoice', exact: true })).toBeVisible()
 })
 
-test('in Live, Access opens the one dataset the Domain can read, and a Build tab returns with the selection kept', async ({
+test('Access opens the one dataset the Domain can read, and a lens returns with the selection kept', async ({
   page,
 }) => {
-  await liveOn(page)
   await openSchema(page)
   // the breadcrumb names the Project and the Domain, and nothing else
   await expect(crumbs(page).locator('[data-testid^="level-"]')).toHaveCount(2)
-  await expect(tabs(page)).toHaveAttribute('data-live', 'on')
+  await expect(tabs(page)).toHaveAttribute('data-live', 'off')
   await expect(lensButton(page, 'structure')).toHaveAttribute('aria-pressed', 'true')
   await expect(dataTabButton(page, 'access')).toHaveAttribute('aria-pressed', 'false')
   await sceneBox(page, 'class.Ticket').click()
@@ -118,7 +117,7 @@ test('in Live, Access opens the one dataset the Domain can read, and a Build tab
   await page.getByPlaceholder('Search the schema…').fill('level')
   await expect(page.getByRole('option', { name: /Data level|Schema level/ })).toHaveCount(0)
   await page.getByPlaceholder('Search the schema…').fill('access')
-  await page.getByRole('option').filter({ hasText: 'live · 6' }).click()
+  await page.getByRole('option').filter({ hasText: 'data · 6' }).click()
   await expect(dataLevel(page)).toHaveAttribute('data-dataset', 'support-desk')
   await page.keyboard.press('ControlOrMeta+k')
   await page.getByPlaceholder('Search the schema…').fill('structure')
@@ -126,26 +125,17 @@ test('in Live, Access opens the one dataset the Domain can read, and a Build tab
   await expect(page.getByTestId('schema-level')).toBeVisible()
 })
 
-test('turning Live off reads the Schema again, on the lens it was left in, and closes the Live tabs', async ({
+test('in Build, Query reads nothing: its tab is closed, and its digit opens nothing', async ({
   page,
 }) => {
-  await liveOn(page)
   await openSchema(page)
   await lensButton(page, 'behavior').click()
   await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'behavior')
-
-  await dataTabButton(page, 'scenarios').click()
-  await expect(dataLevel(page)).toHaveAttribute('data-state', 'ready')
-  await expect(dataLevel(page)).toHaveAttribute('data-tab', 'scenarios')
-
-  await page.keyboard.press('l')
   await expect(tabs(page)).toHaveAttribute('data-live', 'off')
-  await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'behavior')
-  await expect(lensButton(page, 'behavior')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page).toHaveURL(/[?&]lens=behavior\b/)
-  await expect(dataTabButton(page, 'scenarios')).toBeDisabled()
+  await expect(dataTabButton(page, 'query')).toBeDisabled()
+  await expect(dataTabButton(page, 'scenarios')).toBeEnabled()
   // a digit for a closed tab reads nothing
-  await page.keyboard.press('7')
+  await page.keyboard.press('5')
   await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'behavior')
   await expect(dataLevel(page)).toHaveCount(0)
 })
@@ -153,7 +143,6 @@ test('turning Live off reads the Schema again, on the lens it was left in, and c
 test('the label leads to the Datasets page, and Access reopens the dataset last read, across a reload', async ({
   page,
 }) => {
-  await liveOn(page)
   const domain = `/domain/${encodeURIComponent(FIXTURE_ID)}`
   await page.goto(`${domain}/data?dataset=${encodeURIComponent(SUPPORT_DESK)}&tab=access`)
   await expect(dataLevel(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
@@ -192,7 +181,6 @@ test('the label leads to the Datasets page, and Access reopens the dataset last 
 test('the Domain crumb switches Domain, and Access reads only what that one declares', async ({
   page,
 }) => {
-  await liveOn(page)
   await openSchema(page)
   const domainCrumb = page.getByTestId('level-domain')
   await expect(domainCrumb).toContainText('CRM')
@@ -236,11 +224,10 @@ async function askForDataset(page: Page, ask: () => Promise<void>): Promise<stri
   return request
 }
 
-test('a Domain with no Dataset opens, in Live, a Datasets page that shows the code and asks', async ({
+test('a Domain with no Dataset opens a Datasets page that shows the code and asks', async ({
   page,
 }) => {
   const submitted = submissions(page)
-  await liveOn(page)
   await page.goto(`/domain/${PEER_ID}`)
   await expect(page.getByTestId('schema-level')).toBeVisible()
 
