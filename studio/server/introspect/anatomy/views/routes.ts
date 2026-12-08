@@ -71,6 +71,8 @@ type FrontendSource =
 interface FrontendRouteInput {
   path?: string | null
   document?: string | null
+  /** what the route's page is handed when it loads; absent is the SDK default, `shell` */
+  handshake?: string | null
 }
 
 /** A `defineFrontend` call: where it is written, its source and the routes it writes. */
@@ -128,9 +130,11 @@ function frontendRoutes(input: Node, source: SourceFile): Map<string, FrontendRo
     else if (routeInput) {
       const path = routePart(routeInput, 'path', source)
       const document = routePart(routeInput, 'document', source)
+      const handshake = routePart(routeInput, 'handshake', source)
       declared.set(slug, {
         ...(path === undefined ? {} : { path }),
         ...(document === undefined ? {} : { document }),
+        ...(handshake === undefined ? {} : { handshake }),
       })
     } else declared.set(slug, { path: null, document: null })
   }
@@ -181,13 +185,15 @@ export function buildFrontendViews(
     const file = relativePosix(root, frontend.file)
     const origin = frontend.source.kind === 'external' ? frontend.source.origin : undefined
     for (const slug of canonicalViewNames) {
-      const path = frontend.routes.get(slug)?.path ?? defaultRoute(slug)
+      const route = frontend.routes.get(slug)
+      const path = route?.path ?? defaultRoute(slug)
       const url = origin ? urlOf(path, origin) : undefined
       views.push({
         slug,
         kind: 'spa',
         ...(url ? { url } : { mount: path }),
         file,
+        ...(route?.handshake === 'none' ? { handshake: 'none' as const } : {}),
       })
     }
   }

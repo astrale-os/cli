@@ -1,7 +1,7 @@
 /**
  * The lens registry. A lens is a projector and its options; the canvas, the Index and the
  * Inspector need nothing else, so a new lens is one projector, one entry here, and its
- * name marked available in `keys.ts`.
+ * name marked available in `keys.ts`. Views projects no Scene: it is a page (`../views`).
  */
 
 import type { DomainAnatomy, StudioSchemaBundle } from '@shared/contracts/schema'
@@ -10,7 +10,6 @@ import type { LensOption, LensOptions, Projector, Scene } from '../scene/types'
 
 import { BEHAVIOR_OPTIONS, behaviorFocus, projectBehavior } from './behavior'
 import { type LensId, type LensName, LENS_NAMES } from './keys'
-import { projectViews, VIEWS_OPTIONS } from './pages'
 import { projectRules, RULES_OPTIONS, rulesFocus } from './rules'
 import {
   composeStructure,
@@ -51,7 +50,6 @@ const PROJECTORS: Partial<Record<LensId, Projection>> = {
   structure: { project: projectStructure, compose: composeStructure, options: STRUCTURE_OPTIONS },
   behavior: { project: projectBehavior, options: BEHAVIOR_OPTIONS, focus: behaviorFocus },
   rules: { project: projectRules, options: RULES_OPTIONS, focus: rulesFocus },
-  views: { project: projectViews, options: VIEWS_OPTIONS },
 }
 
 export const LENSES: readonly Lens[] = LENS_NAMES.map((name) => ({

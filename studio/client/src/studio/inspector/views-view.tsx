@@ -38,7 +38,9 @@ import {
   viewsOf,
   viewsReaching,
 } from '../lenses/views'
-import { definitionTarget } from '../schema/definitions'
+import { domainName } from '../project/words'
+import { definitionTarget, foreignCallableOf } from '../schema/definitions'
+import { resolveClass } from '../schema/inheritance'
 import { integrationWords } from '../schema/integrations'
 import { moduleLabel } from '../schema/modules'
 import { StateChip } from '../state-chip'
@@ -171,7 +173,7 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
 }
 
 /** An address said by its host, shortened; the whole of it on hover, and to copy. */
-function Address({ href, ...data }: { href: string } & Record<`data-${string}`, string>) {
+export function Address({ href, ...data }: { href: string } & Record<`data-${string}`, string>) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -207,7 +209,7 @@ function Address({ href, ...data }: { href: string } & Record<`data-${string}`, 
  * Open is disabled and says why on hover. A Publication is not installed: no instance is chosen
  * for it.
  */
-function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
+export function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
   const [open, setOpen] = useState(false)
   const instances = useInstances()
   const list = instances.data?.instances
@@ -391,7 +393,7 @@ function ReachFacts({
                     target={
                       callableExists(bundle, call.key) ? callableTargetOf(call.key) : undefined
                     }
-                    name={call.key}
+                    name={calledName(call.key)}
                     glyph="function"
                     domainId={domainId}
                   />
@@ -469,13 +471,25 @@ function Sites({ sites }: { sites: readonly { file: string; line: number }[] }) 
   )
 }
 
+/** Whether a Schema read declares a callable: the Domain's, or a Method of a Class it imports. */
 const callableExists = (bundle: StudioSchemaBundle, key: string) => {
-  const dot = key.indexOf('.')
   const ir = bundle.ir
   if (ir === null) return false
+  const foreign = foreignCallableOf(key)
+  if (foreign !== undefined)
+    return resolveClass(bundle, foreign.ref)?.methods[foreign.method] !== undefined
+  const dot = key.indexOf('.')
   return dot < 0
     ? ir.functions[key] !== undefined
     : ir.classes[key.slice(0, dot)]?.methods[key.slice(dot + 1)] !== undefined
+}
+
+/** A callable as a list names it: `Class.method`, another Domain's after its Domain's name. */
+function calledName(key: string): string {
+  const foreign = foreignCallableOf(key)
+  return foreign === undefined
+    ? key
+    : `${domainName(foreign.ref.origin)} · ${foreign.ref.name}.${foreign.method}`
 }
 
 /** The Class a View reads, as a reference the Structure lens opens. */

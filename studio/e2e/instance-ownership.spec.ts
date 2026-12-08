@@ -46,7 +46,7 @@ test('instances the user does not own are listed but cannot be picked; an active
   })
 
   await page.goto(`/domain/${encodeURIComponent(FIXTURE_ID)}?lens=views&select=view.overview`)
-  const viewPage = page.locator('[data-inspector-view="overview"]')
+  const viewPage = page.locator('[data-views-page="overview"]')
   const trigger = viewPage.getByRole('button', { name: /team/ })
   await expect(trigger).toHaveAttribute('title', /You do not own team in Admin/, {
     timeout: 60_000,

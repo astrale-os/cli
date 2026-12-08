@@ -1,13 +1,14 @@
 import type { InstanceInfo, InstancesState } from '@shared/contracts/project'
 
 import { clearRegistry, PAYMENTS, serveRegistry } from './registry'
-import { expect, FIXTURE_ID, indexRow, liveOn, openSchema, sceneBox, test, type Page } from './test'
+import { expect, FIXTURE_ID, indexRail, liveOn, openSchema, test, type Page } from './test'
 
 /**
- * Views answers "what people see": every View the Domain declares is a card, in the last lens,
- * after Rules. A View opens on the active instance its user owns; when it cannot, its one action
- * is disabled and says why beside it. The Data level does not read Views: in Live it reads a dataset
- * through the Live tabs, Query, Access and Scenarios, beside the Build ones.
+ * Views answers "what people see", in the last lens, after Rules: a page, not a canvas, of the
+ * View shown — its name, what it is, Open, and its screens. A Domain of several Views picks one
+ * from a row above it. A View opens on the active instance its user owns; when it cannot, its one
+ * action is disabled and says why beside it. The Data level does not read Views: in Live it reads a
+ * dataset through the Live tabs, Query, Access and Scenarios, beside the Build ones.
  *
  * The fixture declares one View, `overview` ("CRM overview."), its entrypoint, and no frontend
  * serves it.
@@ -18,7 +19,7 @@ const DOMAIN = `/domain/${encodeURIComponent(FIXTURE_ID)}`
 const lensTab = (page: Page, lens: string) =>
   page.getByTestId('lens-switch').locator(`button[data-lens="${lens}"]`)
 
-const viewPage = (page: Page) => page.locator('[data-inspector-view="overview"]')
+const viewPage = (page: Page) => page.locator('[data-views-page="overview"]')
 const openAction = (page: Page) => viewPage(page).locator('[data-action="open-view"]')
 const openBlocker = (page: Page) => viewPage(page).locator('[data-open-blocker]')
 
@@ -56,11 +57,11 @@ test('Views sits after Rules, the last of the four lenses, and is a lens the add
   await lensTab(page, 'views').click()
   await expect(page).toHaveURL(/[?&]lens=views\b/)
   await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'views')
-  await expect(sceneBox(page, 'view.overview')).toBeVisible({ timeout: 60_000 })
+  await expect(viewPage(page)).toBeVisible({ timeout: 60_000 })
 
   await page.reload()
   await expect(lensTab(page, 'views')).toHaveAttribute('aria-pressed', 'true')
-  await expect(sceneBox(page, 'view.overview')).toBeVisible({ timeout: 60_000 })
+  await expect(viewPage(page)).toBeVisible({ timeout: 60_000 })
 
   await page.keyboard.press('1')
   await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'structure')
@@ -72,29 +73,23 @@ test('Views sits after Rules, the last of the four lenses, and is a lens the add
   await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'views')
 })
 
-test('a View is a card and an Index row; its page says what it is and why it cannot open', async ({
+test('a View is a page: what it is, why it shows no screen, and why it cannot open', async ({
   page,
 }) => {
   await instancesAre(page, { active: null, instances: [] })
   await openSchema(page)
   await lensTab(page, 'views').click()
 
-  const card = sceneBox(page, 'view.overview')
-  await expect(card).toBeVisible({ timeout: 60_000 })
-  await expect(card).toContainText('overview')
-  await expect(card).toContainText('CRM overview.')
-  await expect(card).toContainText('no code found')
-  await expect(card).toContainText('entrypoint')
-  await expect(indexRow(page, 'view.overview')).toBeVisible()
-
-  await indexRow(page, 'view.overview').click()
-  await expect(card).toHaveAttribute('data-selected', 'true')
-  await expect(viewPage(page)).toBeVisible()
-  await expect(viewPage(page).getByRole('heading', { name: 'overview' })).toBeVisible()
-  // the entrypoint is said beside its kind, a word as on its card, not a sentence
-  await expect(viewPage(page).locator('[data-title-kicker]')).toHaveText(/^View · entrypoint$/i)
-  await expect(viewPage(page)).not.toContainText('opens it first')
-  await expect(viewPage(page)).toContainText('CRM overview.')
+  await expect(viewPage(page)).toBeVisible({ timeout: 60_000 })
+  // a page of its own: no Index beside it, and one View needs no row to pick it
+  await expect(indexRail(page)).toHaveCount(0)
+  await expect(viewPage(page).locator('[data-view-pill]')).toHaveCount(0)
+  const header = viewPage(page).locator('[data-view-header="overview"]')
+  await expect(header.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  await expect(header).toContainText('CRM overview.')
+  // no code serves it: it says so, in words, where its screens would be
+  await expect(header.locator('[data-view-facts]')).toContainText('No frontend')
+  await expect(viewPage(page).locator('[data-screens="none"]')).toContainText('No screen to show')
   await expect(openAction(page)).toBeDisabled()
   await expect(openBlocker(page)).toHaveText('Choose an instance you own to open it.')
   await expect(openAction(page)).toHaveAttribute(
@@ -195,19 +190,14 @@ test.describe('a Publication', () => {
 
   test('says which of its Views its release serves, and where', async ({ page }) => {
     await page.goto(`/publication/${PAYMENTS}/1.2.0?lens=views`)
-    const refunds = sceneBox(page, 'view.refunds')
-    await expect(refunds.locator('[data-badge="served"][data-dot]')).toHaveAttribute(
-      'title',
-      /^https:\/\/[^/]+\/ui\/refunds$/,
-      { timeout: 60_000 },
-    )
-    await expect(
-      sceneBox(page, 'view.disputes').locator('[data-badge="declared only"][data-outline]'),
-    ).toHaveAttribute('title', 'No code in its release')
+    const viewPage = (slug: string) => page.locator(`[data-views-page="${slug}"]`)
+    const pill = (slug: string) => page.locator(`[data-view-pill="${slug}"]`)
+    await expect(pill('refunds')).toBeVisible({ timeout: 60_000 })
+    await expect(pill('disputes')).toBeVisible()
+    await pill('refunds').click()
+    await expect(pill('refunds')).toHaveAttribute('aria-selected', 'true')
 
     // its page says where it is served: the host, the whole address on hover and to copy
-    const viewPage = (slug: string) => page.locator(`[data-inspector-view="${slug}"]`)
-    await indexRow(page, 'view.refunds').click()
     const served = viewPage('refunds').locator('[data-view-served]')
     await expect(served).toHaveAttribute('title', /^https:\/\/[^/]+\/ui\/refunds$/)
     await expect(served).not.toContainText('/ui/refunds')
@@ -219,16 +209,20 @@ test.describe('a Publication', () => {
     await expect(open.getByRole('button', { name: 'Open' })).toBeDisabled()
     await open.hover()
     await expect(page.getByRole('tooltip')).toHaveText('A Publication’s Views can’t open here.')
-    await indexRow(page, 'view.disputes').click()
-    await expect(viewPage('disputes').locator('[data-inspector-view-facts]')).toContainText(
-      'Declared only',
+    // what a Publication does not publish, it says in place of the screens
+    await expect(viewPage('refunds').locator('[data-screens="none"]')).toContainText(
+      'A Publication doesn’t publish its Views’ code.',
     )
-    await expect(viewPage('disputes').locator('[data-view-served]')).toHaveCount(0)
+    await pill('disputes').click()
+    await expect(viewPage('disputes').locator('[data-view-served="none"]')).toHaveText(
+      'Not in its release',
+    )
+    await expect(viewPage('disputes').getByRole('button', { name: /^Copy / })).toHaveCount(0)
   })
 
   test('reads its declared Views', async ({ page }) => {
     await page.goto(`/publication/${PAYMENTS}/1.1.0?lens=views`)
-    await expect(page.getByTestId('scene-empty')).toHaveText(
+    await expect(page.locator('[data-views-page="empty"]')).toContainText(
       'The published Schema declares no View.',
       { timeout: 60_000 },
     )

@@ -76,7 +76,7 @@ export const frontend = defineFrontend({ schema, source: vite(), routes: { issue
   ])
 })
 
-test('only admitted Views are listed: not static schema guesses, not route-only names', () => {
+test('only admitted Views are listed, with a route’s handshake when it hands no Kernel', () => {
   const root = project({
     // the frontend is found through the Project's Domain module
     'astrale.config.ts': `import { defineProject } from '@astrale-os/sdk/project'
@@ -89,7 +89,11 @@ export default defineProject({ domain })
     'domain.ts': `export const frontend = defineFrontend({
   schema,
   source: external('https://shell.example.dev'),
-  routes: { account: '/account', routeOnly: '/route-only' },
+  routes: {
+    account: '/account',
+    routeOnly: '/route-only',
+    sourceOnly: { path: '/source-only', handshake: 'none' },
+  },
 })`,
   })
   expect(
@@ -110,6 +114,7 @@ export default defineProject({ domain })
       kind: 'spa',
       url: 'https://shell.example.dev/source-only',
       file: 'domain.ts',
+      handshake: 'none',
     },
   ])
   expect(buildViews(root, 'schema', {})).toEqual([])
