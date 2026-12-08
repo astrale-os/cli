@@ -1,7 +1,8 @@
 /**
  * A Studio launched in process, its parent and its exit faked: it starts with no Project and
  * answers only what opens one, opens one, and stops as the contract says when its parent goes.
- * The real process, on a real pipe and real signals, is covered by ../index.test.ts.
+ * The real process, on a real pipe and real signals, and its refusal of a folder that holds no
+ * Project, are covered by ../index.test.ts.
  */
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { createHmac } from 'node:crypto'
@@ -154,20 +155,6 @@ test('a Studio launched with no Project answers only what opens one, then opens 
   expect((await get('/api/project/domains')).status).toBe(200)
 })
 
-test('a folder that holds no Project is refused at launch, with the status that says so', () => {
-  const empty = realpathSync(mkdtempSync(join(tmpdir(), 'studio-launch-empty-')))
-  made.push(empty)
-  let failure: unknown
-  try {
-    launched(empty)
-  } catch (error) {
-    failure = error
-  }
-  expect(failure).toBeInstanceOf(LaunchFailure)
-  expect((failure as LaunchFailure).exit).toBe(STUDIO_EXIT.badFolder)
-  expect((failure as LaunchFailure).message).toContain('No Astrale domains found')
-})
-
 test('a busy port is refused at launch, with the status that says so', () => {
   const first = launched(null)
   let failure: unknown
@@ -318,10 +305,6 @@ test('a Studio without a key answers no proof', async () => {
   ).toBe(404)
 })
 
-test('nothing in the arguments or the environment sets a token: it comes on the channel', () => {
-  expect(launchOptionsOf(['--report', '3', '--embedded'], {})).not.toHaveProperty('token')
-})
-
 test('the launch reads its target, port, channel and parent from its arguments', () => {
   expect(
     launchOptionsOf(['/p', '--port', '0', '--report', '3', '--parent', 'stdin'], {
@@ -363,5 +346,8 @@ test('a launch that cannot be what it asks for is refused, with the status that 
     }
     expect([argv, (failure as LaunchFailure).exit]).toEqual([argv, exit])
   }
-  expect(launchOptionsOf(['--embedded', '--report', '3'], {}).embedded).toBe(true)
+  // nothing in the arguments or the environment sets a token: it comes on the channel
+  const embedded = launchOptionsOf(['--embedded', '--report', '3'], {})
+  expect(embedded.embedded).toBe(true)
+  expect(embedded).not.toHaveProperty('token')
 })

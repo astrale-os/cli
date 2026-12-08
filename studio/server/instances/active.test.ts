@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { RootAccess } from '../../shared/contracts/project'
+import type { InstanceInfo, RootAccess } from '../../shared/contracts/project'
 
 import { type InstanceListing, instancesState, listInstances } from './active'
 
@@ -27,6 +27,17 @@ const managed = {
   ],
 }
 
+/** What the picker shows of each instance: name, url, active, kind, owned, and why not. */
+const rows = (instances: InstanceInfo[]) =>
+  instances.map(({ name, url, active, kind, owned, reason }) => [
+    name,
+    url,
+    active,
+    kind,
+    owned,
+    reason,
+  ])
+
 describe('Studio instance ownership', () => {
   test('a bookmark is owned through the Admin Instance serving its Kernel, whatever its name', () => {
     const local = {
@@ -38,54 +49,26 @@ describe('Studio instance ownership', () => {
         { name: 'dev', url: 'http://127.0.0.1:7200', issuer: null },
       ],
     }
-    expect(instancesState(local, managed, 'work')).toEqual({
-      active: 'work',
-      instances: [
-        {
-          name: 'work',
-          url: 'https://mine.eu.astrale.ai/api',
-          active: true,
-          kind: 'bookmark',
-          owned: true,
-        },
-        {
-          name: 'team',
-          url: 'https://team.eu.astrale.ai/api/',
-          active: false,
-          kind: 'bookmark',
-          owned: false,
-          reason: 'Not owner',
-        },
-        // A local dev Kernel stays listed, not selectable.
-        {
-          name: 'dev',
-          url: 'http://127.0.0.1:7200',
-          active: false,
-          kind: 'bookmark',
-          owned: false,
-          reason: 'Not an Admin instance',
-        },
-      ],
-    })
+    const state = instancesState(local, managed, 'work')
+    expect(state.active).toBe('work')
+    expect(rows(state.instances)).toEqual([
+      ['work', 'https://mine.eu.astrale.ai/api', true, 'bookmark', true, undefined],
+      ['team', 'https://team.eu.astrale.ai/api/', false, 'bookmark', false, 'Not owner'],
+      // A local dev Kernel stays listed, not selectable.
+      ['dev', 'http://127.0.0.1:7200', false, 'bookmark', false, 'Not an Admin instance'],
+    ])
   })
 
   test('an Admin Instance without a bookmark is listed with its own ownership', () => {
-    expect(instancesState({ active: '', bookmarks: [] }, managed, null).instances).toEqual([
-      {
-        name: 'mine',
-        url: 'https://mine.eu.astrale.ai',
-        active: false,
-        kind: 'managed',
-        owned: true,
-      },
-      {
-        name: 'team',
-        url: 'https://team.eu.astrale.ai',
-        active: false,
-        kind: 'managed',
-        owned: false,
-        reason: 'Not owner',
-      },
+    expect(rows(instancesState({ active: '', bookmarks: [] }, managed, null).instances)).toEqual([
+      ['mine', 'https://mine.eu.astrale.ai', false, 'managed', true, undefined],
+      ['team', 'https://team.eu.astrale.ai', false, 'managed', false, 'Not owner'],
+    ])
+    // Same name, another Kernel: the bookmark is not that Admin Instance, which is not listed beside it.
+    const elsewhere = { bookmarks: [{ name: 'team', url: 'https://team.example', issuer: null }] }
+    expect(rows(instancesState(elsewhere, managed, null).instances)).toEqual([
+      ['team', 'https://team.example', false, 'bookmark', false, 'Not an Admin instance'],
+      ['mine', 'https://mine.eu.astrale.ai', false, 'managed', true, undefined],
     ])
   })
 
@@ -94,15 +77,15 @@ describe('Studio instance ownership', () => {
       active: 'work',
       bookmarks: [{ name: 'work', url: 'https://mine.eu.astrale.ai' }],
     }
-    expect(instancesState(local, undefined, 'work').instances).toEqual([
-      {
-        name: 'work',
-        url: 'https://mine.eu.astrale.ai',
-        active: true,
-        kind: 'bookmark',
-        owned: false,
-        reason: 'Ownership unknown: Admin unavailable',
-      },
+    expect(rows(instancesState(local, undefined, 'work').instances)).toEqual([
+      [
+        'work',
+        'https://mine.eu.astrale.ai',
+        true,
+        'bookmark',
+        false,
+        'Ownership unknown: Admin unavailable',
+      ],
     ])
     // An Admin output that carries no decision is not one either.
     const undecided = {
@@ -130,14 +113,14 @@ describe('Studio instance ownership', () => {
   })
 
   test('an active instance set from a terminal and unknown to both lists is shown, not owned', () => {
-    expect(instancesState({ bookmarks: [] }, managed, 'elsewhere').instances[0]).toEqual({
-      name: 'elsewhere',
-      url: '',
-      active: true,
-      kind: 'bookmark',
-      owned: false,
-      reason: 'Ownership unknown',
-    })
+    expect(rows(instancesState({ bookmarks: [] }, managed, 'elsewhere').instances)[0]).toEqual([
+      'elsewhere',
+      '',
+      true,
+      'bookmark',
+      false,
+      'Ownership unknown',
+    ])
   })
 })
 

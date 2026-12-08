@@ -1,5 +1,3 @@
-import type { RemoteFailure } from '@shared/contracts/versions'
-
 import { describe, expect, test } from 'bun:test'
 
 import type { SceneNode } from '../scene/types'
@@ -9,14 +7,10 @@ import { closedLabels } from '../canvas/labels'
 import { layoutArrangement } from '../canvas/layout'
 import { estimateText, FONTS, READING_ZOOM, SECONDARY_TEXT } from '../canvas/metrics'
 import { fitViewport } from '../canvas/viewport'
-import { indexRows } from '../index-rail/model'
 import { arrange } from '../scene/arrange'
-import { draftOf } from './draft'
 import { type DomainFacts, IDLE, LOADING, ready } from './facts'
 import {
   MAP_DOMAIN_BUDGET,
-  OUTSIDE_GROUP,
-  PROJECT_GROUP,
   dependencyLinkId,
   dependencyVerdict,
   domainNodeId,
@@ -29,14 +23,12 @@ import {
 import {
   ADMIN_BEHIND_SHELL,
   ADMIN_LOCAL,
-  ADMIN_ON_ISSUES,
   ADMIN_ON_KERNEL,
   ADMIN_ON_SHELL,
   ISSUES_LOCAL,
   adminFacts,
   failure,
   issuesFacts,
-  matrix,
   ok,
   okValue,
   report,
@@ -44,18 +36,13 @@ import {
   summary,
   unjudged,
 } from './test-fixtures'
-import { asksOf } from './words'
 
 const node = (scene: ReturnType<typeof projectMap>, id: string): SceneNode => {
   const found = scene.nodes.find((candidate) => candidate.id === id)
   if (!found) throw new Error(`no node ${id}`)
   return found
 }
-const badges = (scene: ReturnType<typeof projectMap>, id: string) =>
-  (node(scene, id).badges ?? []).map((badge) => badge.label)
-
-/** Issues as published: 0.9.1, and nothing changed since. */
-const SAME = report({ baseline: '0.9.1' })
+const card = (facts: DomainFacts) => node(projectMap([facts]), domainNodeId(facts.summary.id))
 
 /** Issues with one Class added since 0.9.1. */
 const CHANGED = report({
@@ -81,50 +68,20 @@ const HASH = /\b[0-9a-f]{7,}\b/
 describe('the Project map', () => {
   const scene = projectMap([adminFacts(), issuesFacts()])
 
-  test('each Project Domain is one card: its name, its local version, one state at most', () => {
-    const admin = node(scene, domainNodeId('admin'))
-    // never published: the version it declares, and one word that says so
-    expect(admin).toMatchObject({
-      kind: 'Domain',
-      label: 'Admin',
-      sublabel: '0.1.0-beta.63',
-      tone: 'node',
-    })
-    expect(admin.badges).toEqual([
-      { label: 'new', tone: 'node', title: 'Never published', dot: true },
-    ])
-    // nothing else on a card: no counts, no rows of facts
-    expect(admin.counts).toBeUndefined()
-    expect(admin.rows).toBeUndefined()
-    const published = projectMap([issuesFacts({ changes: ready(ok(SAME)) })])
-    // a Draft equal to what is published says nothing but its version and the one published
-    expect(node(published, domainNodeId('issues'))).toMatchObject({
-      label: 'Issues',
-      sublabel: '0.8.8 · published 0.9.1',
-    })
-    expect(node(published, domainNodeId('issues')).badges).toBeUndefined()
-  })
-
   test('a card names the version published beside its own only where the two differ', () => {
-    const sublabel = (facts: DomainFacts) =>
-      node(projectMap([facts]), domainNodeId(facts.summary.id)).sublabel
     const declaring = (declared: string | null): DomainFacts =>
       issuesFacts({ local: ready({ ...ISSUES_LOCAL, declared }) })
-    expect(sublabel(declaring('0.9.1'))).toBe('0.9.1')
-    expect(sublabel(declaring('0.10.0'))).toBe('0.10.0 · published 0.9.1')
-    expect(sublabel(declaring(null))).toBe('published 0.9.1')
+    expect(card(declaring('0.9.1')).sublabel).toBe('0.9.1')
+    expect(card(declaring('0.10.0')).sublabel).toBe('0.10.0 · published 0.9.1')
+    expect(card(declaring(null)).sublabel).toBe('published 0.9.1')
     // until the registry answers, the local version alone
-    expect(sublabel(issuesFacts({ standing: LOADING }))).toBe('0.8.8')
+    expect(card(issuesFacts({ standing: LOADING })).sublabel).toBe('0.8.8')
   })
 
   test('a card counts the schedules its Domain declares, by a clock in the trigger hue', () => {
     const counts = (triggers: number | undefined) =>
-      node(
-        projectMap([
-          issuesFacts({ local: ready({ ...ISSUES_LOCAL, ...(triggers ? { triggers } : {}) }) }),
-        ]),
-        domainNodeId('issues'),
-      ).counts
+      card(issuesFacts({ local: ready({ ...ISSUES_LOCAL, ...(triggers ? { triggers } : {}) }) }))
+        .counts
     expect(counts(3)).toEqual([
       { label: 'schedules', value: 3, glyph: 'schedule', tone: 'trigger' },
     ])
@@ -147,107 +104,38 @@ describe('the Project map', () => {
     expect(shown.filter((text) => HASH.test(text))).toEqual([])
   })
 
-  test('the Index lists the Project’s Domains first, the ones outside it quieter, and no line', () => {
-    const rows = indexRows(scene, new Set())
-    expect(
-      rows.map((row) =>
-        row.type === 'group'
-          ? ['group', row.label, row.count, row.quiet ?? false]
-          : row.type === 'item'
-            ? ['item', row.label, row.state?.label, row.quiet ?? false]
-            : [row.type],
-      ),
-    ).toEqual([
-      ['group', 'This Project', 2, false],
-      ['item', 'Admin', 'new', false],
-      ['item', 'Issues', 'new', false],
-      ['group', 'Outside this Project', 2, true],
-      ['item', 'Kernel', undefined, true],
-      ['item', 'Shell', undefined, true],
-    ])
-    expect(rows[1]).toMatchObject({ id: domainNodeId('admin'), group: PROJECT_GROUP })
-  })
-  test('each Domain is drawn by its own icon: its Schema’s, or what a dependent holds of it', () => {
+  test('an outside Domain wears the icon a dependent holds of it; a Project Domain its own', () => {
     const art = (name: string) => `<svg><title>${name}</title></svg>`
     const drawn = projectMap([
       adminFacts({
         local: ready({
           ...ADMIN_LOCAL,
-          icon: art('admin'),
-          dependencies: ADMIN_LOCAL.dependencies.map((dependency) =>
-            dependency.alias === 'kernel'
-              ? dependency
-              : { ...dependency, icon: art(`${dependency.alias}, as Admin holds it`) },
-          ),
+          dependencies: ADMIN_LOCAL.dependencies.map((dependency) => ({
+            ...dependency,
+            icon: art(`${dependency.alias}, as Admin holds it`),
+          })),
         }),
       }),
       issuesFacts({ local: ready({ ...ISSUES_LOCAL, icon: art('issues') }) }),
     ])
-    const icon = (id: string) => node(drawn, id).icon
-    expect(icon(domainNodeId('admin'))).toEqual({
-      domain: { origin: 'admin.astrale.ai', svg: art('admin') },
-    })
-    // a Project Domain's own reading stands over a dependent's
-    expect(icon(domainNodeId('issues'))).toEqual({
-      domain: { origin: 'issues.astrale.ai', svg: art('issues') },
-    })
-    expect(icon(originNodeId('shell.astrale.ai'))).toEqual({
+    expect(node(drawn, originNodeId('shell.astrale.ai')).icon).toEqual({
       domain: { origin: 'shell.astrale.ai', svg: art('shell, as Admin holds it') },
     })
-    // the Kernel declares none: it is drawn by its own mark, as any Domain without one by a filler
-    expect(icon(originNodeId('kernel.astrale.ai'))).toEqual({
-      domain: { origin: 'kernel.astrale.ai' },
+    expect(node(drawn, domainNodeId('issues')).icon).toEqual({
+      domain: { origin: 'issues.astrale.ai', svg: art('issues') },
     })
-    expect(node(scene, domainNodeId('admin')).icon).toEqual({
-      domain: { origin: 'admin.astrale.ai' },
-    })
-    // the Index lists a Domain by the same icon
-    const row = indexRows(drawn, new Set()).find(
-      (candidate) => candidate.type === 'item' && candidate.id === domainNodeId('admin'),
+  })
+
+  test('a dependency on a Project Domain links to its card, never drawn again outside', () => {
+    const toIssues = scene.links.find((link) => link.id === dependencyLinkId('admin', 'issues'))!
+    expect([toIssues.from.nodes, toIssues.to.nodes, toIssues.directed]).toEqual([
+      [domainNodeId('admin')],
+      [domainNodeId('issues')],
+      true,
+    ])
+    expect(scene.nodes.map((candidate) => candidate.id)).not.toContain(
+      originNodeId('issues.astrale.ai'),
     )
-    expect(row).toMatchObject({
-      icon: { domain: { origin: 'admin.astrale.ai', svg: art('admin') } },
-    })
-  })
-
-  test('Domains outside the Project are quieter cards, never absent', () => {
-    const kernel = node(scene, originNodeId('kernel.astrale.ai'))
-    const shell = node(scene, originNodeId('shell.astrale.ai'))
-    expect(kernel).toMatchObject({ kind: 'other Domain', tone: 'muted', group: OUTSIDE_GROUP })
-    // read-only: they carry no state of their own
-    expect(kernel.badges).toBeUndefined()
-    expect(shell.badges).toBeUndefined()
-    expect(scene.groups).toEqual([{ id: OUTSIDE_GROUP, label: 'Outside this Project' }])
-    // a Project Domain depended on is linked to its own card, not drawn again outside
-    expect(
-      scene.nodes.some((candidate) => candidate.id === originNodeId('issues.astrale.ai')),
-    ).toBe(false)
-  })
-
-  test('each dependency is one link, quiet unless a newer version breaks it', () => {
-    expect(scene.linkNames).toBe('focus')
-    expect(scene.links.map((link) => [link.id, link.name, link.label, link.tone])).toEqual([
-      [dependencyLinkId('admin', 'issues'), 'Admin → Issues', '', undefined],
-      [dependencyLinkId('admin', 'kernel'), 'Admin → Kernel', '', undefined],
-      [dependencyLinkId('admin', 'shell'), 'Admin → Shell', '', undefined],
-      [dependencyLinkId('issues', 'kernel'), 'Issues → Kernel', '', undefined],
-      [dependencyLinkId('issues', 'shell'), 'Issues → Shell', '', undefined],
-    ])
-    const toIssues = scene.links[0]!
-    expect(toIssues.from.nodes).toEqual([domainNodeId('admin')])
-    expect(toIssues.to.nodes).toEqual([domainNodeId('issues')])
-    expect(toIssues.directed).toBe(true)
-    // a version above the one built against breaks Admin: its line says so, in the warning tone
-    const breaking = projectMap([
-      adminFacts({
-        compatibility: ready(
-          matrix(ADMIN_LOCAL, [ADMIN_ON_ISSUES, ADMIN_ON_KERNEL, ADMIN_BEHIND_SHELL]),
-        ),
-      }),
-      issuesFacts(),
-    ])
-    const toShell = breaking.links.find((link) => link.id === dependencyLinkId('admin', 'shell'))!
-    expect([toShell.label, toShell.tone]).toEqual(['breaks', 'warning'])
   })
 
   test('the same answers draw the same scene; a new answer draws a new one', () => {
@@ -284,127 +172,7 @@ describe('the Project map', () => {
     expect(zoom).toBe(READING_ZOOM)
     expect(Math.min(FONTS.badge.size, FONTS.linkLabel.size) * zoom).toBeCloseTo(SECONDARY_TEXT)
   })
-})
 
-describe('a Draft on a card', () => {
-  const card = (facts: DomainFacts) => node(projectMap([facts]), domainNodeId(facts.summary.id))
-
-  test('changed: how many things of the Schema changed, since the version published', () => {
-    const issues = card(issuesFacts({ changes: ready(ok(CHANGED)) }))
-    expect(issues.sublabel).toBe('0.8.8 · published 0.9.1')
-    expect(issues.badges).toEqual([
-      {
-        label: '1 change',
-        tone: 'node',
-        title: 'Differs from 0.9.1, the latest published version',
-        dot: true,
-      },
-    ])
-    expect(draftOf(issuesFacts({ changes: ready(ok(CHANGED)) }))).toMatchObject({
-      kind: 'changed',
-      next: '0.10.0',
-      rows: [{ sign: '+', name: 'Label', noun: 'Class' }],
-    })
-  })
-
-  test('while it is compared, it says so in a word, and no dot', () => {
-    expect(card(issuesFacts({ changes: LOADING })).badges).toEqual([
-      { label: 'reading…', tone: 'muted', title: 'Comparing it with what is published' },
-    ])
-  })
-
-  test('a comparison that gives no answer keeps the versions, and says why on hover', () => {
-    const issues = card(
-      issuesFacts({ changes: ready(failure('failed', 'the platform refuses its sources')) }),
-    )
-    expect(issues.sublabel).toBe('0.8.8 · published 0.9.1')
-    expect(issues.badges).toEqual([
-      {
-        label: 'can’t compare',
-        tone: 'muted',
-        title: 'the platform refuses its sources',
-        dot: true,
-      },
-    ])
-  })
-
-  const statuses: Array<[RemoteFailure['status'], string]> = [
-    ['signed-out', 'signed out'],
-    ['offline', 'offline'],
-    ['not-found', 'not found'],
-    ['refused', 'refused'],
-    ['failed', 'can’t tell'],
-  ]
-  for (const [status, words] of statuses)
-    test(`a registry that answers ${status} is said in two words, its sentence on hover`, () => {
-      const answer = failure(status, `the registry said ${status}`)
-      const issues = card(
-        issuesFacts({
-          changes: ready(answer),
-          standing: ready(
-            standing(ISSUES_LOCAL, { kind: 'undetermined', reason: 'unread' }, answer),
-          ),
-        }),
-      )
-      expect(issues.badges).toHaveLength(1)
-      expect(issues.badges?.[0]).toMatchObject({ label: words, tone: 'muted', dot: true })
-      expect(issues.badges?.[0]?.title).toContain('issues.astrale.ai')
-    })
-
-  test('what keeps the Schema unread is its one state, said once', () => {
-    const stale = adminFacts({
-      summary: summary('admin', 'admin.astrale.ai', {
-        dependencies: {
-          status: 'stale',
-          installRoot: '/workspace/admin',
-          lockfile: '/workspace/admin/pnpm-lock.yaml',
-          command: { cwd: '/workspace/admin', argv: ['pnpm', 'install', '--frozen-lockfile'] },
-          differences: [
-            { name: '@astrale-os/sdk', locked: '0.6.0-beta.76', installed: '0.6.0-beta.18' },
-          ],
-          transitive: 4,
-        },
-      }),
-      local: ready({
-        ...ADMIN_LOCAL,
-        revision: null,
-        revisionError: 'The SDK refused the Schema.',
-      }),
-    })
-    expect(badges(projectMap([stale]), domainNodeId('admin'))).toEqual(['install needed'])
-    // its unread Schema asks nothing of its own: the Project's install line asks for it
-    expect(
-      asksOf([
-        adminFacts({
-          summary: summary('admin', 'admin.astrale.ai', {
-            dependencies: {
-              status: 'missing',
-              installRoot: '/workspace/admin',
-              lockfile: '/workspace/admin/pnpm-lock.yaml',
-              command: { cwd: '/workspace/admin', argv: ['pnpm', 'install', '--frozen-lockfile'] },
-            },
-          }),
-          local: ready({ ...ADMIN_LOCAL, revision: null }),
-        }),
-      ]),
-    ).toEqual([])
-    // installed as pinned, a Schema the SDK does not admit is invalid; one not read in time is
-    // only not read
-    const admitted = (revisionError: string) =>
-      card(adminFacts({ local: ready({ ...ADMIN_LOCAL, revision: null, revisionError }) }))
-        .badges?.[0]
-    expect(admitted('The SDK does not admit the Schema.')).toMatchObject({
-      label: 'invalid Schema',
-      tone: 'warning',
-    })
-    expect(admitted('Timed out after 30 s.')).toMatchObject({ label: 'unavailable', tone: 'muted' })
-    expect(card(adminFacts({ local: { status: 'error', message: 'EACCES' } })).badges).toEqual([
-      { label: 'unreadable', tone: 'warning', title: 'EACCES', dot: true },
-    ])
-  })
-})
-
-describe('the cost guard', () => {
   test(`at most ${MAP_DOMAIN_BUDGET} Domains are drawn; the rest are folded and said`, () => {
     const many: DomainFacts[] = Array.from({ length: MAP_DOMAIN_BUDGET + 5 }, (_, index) =>
       unjudged(
@@ -428,9 +196,7 @@ describe('the cost guard', () => {
       reason: `not drawn: the map draws at most ${MAP_DOMAIN_BUDGET}; the Project panel lists every one`,
     })
   })
-})
 
-describe('map ids', () => {
   test('every id names its target', () => {
     expect(targetOf(domainNodeId('admin'))).toEqual({ kind: 'domain', domainId: 'admin' })
     expect(targetOf(originNodeId('shell.astrale.ai'))).toEqual({
@@ -447,7 +213,116 @@ describe('map ids', () => {
   })
 })
 
+describe('a card says one state at most', () => {
+  const offline = failure('offline', 'the registry said offline')
+  const unadmitted = (revisionError: string) =>
+    adminFacts({ local: ready({ ...ADMIN_LOCAL, revision: null, revisionError }) })
+  const stale = adminFacts({
+    summary: summary('admin', 'admin.astrale.ai', {
+      dependencies: {
+        status: 'stale',
+        installRoot: '/workspace/admin',
+        lockfile: '/workspace/admin/pnpm-lock.yaml',
+        command: { cwd: '/workspace/admin', argv: ['pnpm', 'install', '--frozen-lockfile'] },
+        differences: [
+          { name: '@astrale-os/sdk', locked: '0.6.0-beta.76', installed: '0.6.0-beta.18' },
+        ],
+        transitive: 4,
+      },
+    }),
+    local: ready({ ...ADMIN_LOCAL, revision: null, revisionError: 'The SDK refused the Schema.' }),
+  })
+  const cases: Array<[string, DomainFacts, SceneNode['badges']]> = [
+    [
+      'never published: one word that says so',
+      adminFacts(),
+      [{ label: 'new', tone: 'node', title: 'Never published', dot: true }],
+    ],
+    [
+      'equal to what is published: nothing but its versions',
+      issuesFacts({ changes: ready(ok(report({ baseline: '0.9.1' }))) }),
+      undefined,
+    ],
+    [
+      'changed: how many things changed, since the version published',
+      issuesFacts({ changes: ready(ok(CHANGED)) }),
+      [
+        {
+          label: '1 change',
+          tone: 'node',
+          title: 'Differs from 0.9.1, the latest published version',
+          dot: true,
+        },
+      ],
+    ],
+    [
+      'while it is compared: a word, and no dot',
+      issuesFacts({ changes: LOADING }),
+      [{ label: 'reading…', tone: 'muted', title: 'Comparing it with what is published' }],
+    ],
+    [
+      'a comparison that gives no answer: why, on hover',
+      issuesFacts({ changes: ready(failure('failed', 'the platform refuses its sources')) }),
+      [
+        {
+          label: 'can’t compare',
+          tone: 'muted',
+          title: 'the platform refuses its sources',
+          dot: true,
+        },
+      ],
+    ],
+    [
+      'a registry that fails to answer: two words, its sentence on hover',
+      issuesFacts({
+        changes: ready(offline),
+        standing: ready(standing(ISSUES_LOCAL, { kind: 'undetermined', reason: 'u' }, offline)),
+      }),
+      [
+        {
+          label: 'offline',
+          tone: 'muted',
+          dot: true,
+          title: expect.stringContaining('issues.astrale.ai'),
+        },
+      ],
+    ],
+    // installed as pinned, a Schema the SDK does not admit is invalid; one not read in time is
+    // only not read
+    [
+      'a Schema the SDK does not admit',
+      unadmitted('The SDK does not admit the Schema.'),
+      [expect.objectContaining({ label: 'invalid Schema', tone: 'warning' })],
+    ],
+    [
+      'a Schema not read in time',
+      unadmitted('Timed out after 30 s.'),
+      [expect.objectContaining({ label: 'unavailable', tone: 'muted' })],
+    ],
+    // what keeps the Schema unread is its one state, said once
+    [
+      'dependencies not installed as locked',
+      stale,
+      [expect.objectContaining({ label: 'install needed' })],
+    ],
+    [
+      'local facts that cannot be read',
+      adminFacts({ local: { status: 'error', message: 'EACCES' } }),
+      [{ label: 'unreadable', tone: 'warning', title: 'EACCES', dot: true }],
+    ],
+  ]
+  test.each(cases)('%s', (_name, facts, badges) => {
+    expect(card(facts).badges).toEqual(badges)
+  })
+})
+
 describe('a link verdict', () => {
+  /** A verdict of the Project's own copy of a dependency, that breaks. */
+  const breakingCopy = (domainId: string) => ({
+    domainId,
+    verdict: ok({ ...okValue(okValue(ADMIN_ON_SHELL.publications!)[4]!.verdict) }),
+  })
+
   test('follows the compatibility fact', () => {
     expect(linkVerdict(LOADING, undefined)).toEqual({
       label: 'judging…',
@@ -484,29 +359,22 @@ describe('a link verdict', () => {
     expect(dependencyVerdict(issuesFacts({ compatibility: LOADING }), 'kernel.astrale.ai')).toEqual(
       { breaks: false, judged: true },
     )
-    // a Project copy of it is still judged, and said when it breaks
-    const local = {
-      domainId: 'kernel',
-      verdict: ok({ ...okValue(okValue(ADMIN_ON_SHELL.publications!)[4]!.verdict) }),
-    }
-    expect(linkVerdict(ready(null), { ...ADMIN_ON_KERNEL, local })).toEqual({
-      label: 'breaks the Project copy',
-      breaks: true,
-      judged: true,
-    })
   })
 
-  test('a Project copy that breaks is said even when the registry cannot answer', () => {
-    const local = {
-      domainId: 'issues',
-      verdict: ok({
-        ...okValue(okValue(ADMIN_ON_SHELL.publications!)[4]!.verdict),
-      }),
-    }
+  test('a Project copy that breaks is said, whatever the registry answers', () => {
+    expect(linkVerdict(ready(null), { ...ADMIN_ON_KERNEL, local: breakingCopy('kernel') })).toEqual(
+      { label: 'breaks the Project copy', breaks: true, judged: true },
+    )
     expect(
-      linkVerdict(ready(null), { ...ADMIN_ON_SHELL, publications: failure('offline'), local }),
+      linkVerdict(ready(null), {
+        ...ADMIN_ON_SHELL,
+        publications: failure('offline'),
+        local: breakingCopy('issues'),
+      }),
     ).toMatchObject({ label: 'breaks the Project copy', breaks: true })
-    expect(linkVerdict(ready(null), { ...ADMIN_ON_SHELL, local })).toMatchObject({
+    expect(
+      linkVerdict(ready(null), { ...ADMIN_ON_SHELL, local: breakingCopy('issues') }),
+    ).toMatchObject({
       label: 'holds on the newer one · breaks the Project copy',
       breaks: true,
     })

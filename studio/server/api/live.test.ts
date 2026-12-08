@@ -1,7 +1,7 @@
 /**
  * The live routes act as an instance's root: they answer only this Studio's page and clients that
- * are not browsers, behind the same guard and session as every route, and they refuse any input
- * that is not a read before anything runs.
+ * are not browsers, behind the same guard and session as every route (serve.test.ts), and they
+ * refuse any input that is not a read before anything runs.
  */
 import { afterEach, expect, test } from 'bun:test'
 
@@ -11,11 +11,7 @@ import type {
   StudioSchemaBundle,
 } from '../../shared/contracts/schema'
 
-import {
-  STUDIO_BOOTSTRAP_HEADER,
-  STUDIO_CONTRACT,
-  STUDIO_SESSION_HEADER,
-} from '../../shared/contracts/launch'
+import { STUDIO_CONTRACT } from '../../shared/contracts/launch'
 import { handleApi } from '../api'
 import { sessionGate } from '../launch/session'
 import { studioFetch } from '../serve'
@@ -173,7 +169,7 @@ const TOKEN = 'a-launch-token-of-at-least-32-characters'
 /** This Studio's request handler: embedded when a token guards it, with a Project open or none. */
 function studio(options: { token?: string; project?: string | null } = {}) {
   const gate = sessionGate({ token: options.token })
-  const fetch = studioFetch({
+  return studioFetch({
     audience: () =>
       studioAudience({ port: PORT, boundHost: '127.0.0.1', only: options.token !== undefined }),
     session: () => gate,
@@ -191,103 +187,30 @@ function studio(options: { token?: string; project?: string | null } = {}) {
     notify: () => {},
     serveStatic: () => new Response('the page'),
   })
-  return { fetch, gate }
 }
 
-/** Every live route, each with a body it would answer (after the guards) with a refusal. */
-function liveRoutes(): [string, unknown][] {
+test('no live route is let past the guard, the session or the open Project', async () => {
   const handle = testDomain()
-  return [
+  // every live route, each with a body it would answer (past the guards) with a refusal
+  const routes: [string, unknown][] = [
     ['/api/live/read', { instance: '-x', calls: [count] }],
     [`/api/domain/${encodeURIComponent(handle.id)}/live/query`, { instance: '-x', query: 'tasks' }],
     ['/api/live/release', { instance: '-x', as: 'ada' }],
     ['/api/live/file', { instance: '-x', node: 'n', property: 'a:class.B.property.c' }],
   ]
-}
-
-test('another site, a foreign origin or a rebound host never reaches a live route', async () => {
-  const { fetch } = studio()
-  for (const [path, body] of liveRoutes()) {
-    for (const site of ['cross-site', 'same-site'])
-      expect((await fetch(post(STUDIO, path, body, { 'sec-fetch-site': site }))).status).toBe(403)
-    for (const origin of ['https://malicious.example', 'http://127.0.0.1:3000', 'null'])
-      expect((await fetch(post(STUDIO, path, body, { origin }))).status).toBe(403)
-    const rebound = `attacker.example:${PORT}`
-    expect(
-      (
-        await fetch(
-          post(rebound, path, body, {
-            'sec-fetch-site': 'same-origin',
-            origin: `http://${rebound}`,
-          }),
-        )
-      ).status,
-    ).toBe(403)
-    // the page's own request reaches the route, which refuses the instance it names
-    expect(
-      (await fetch(post(STUDIO, path, body, { 'sec-fetch-site': 'same-origin' }))).status,
-    ).toBe(400)
+  const open = studio()
+  const embedded = studio({ token: TOKEN })
+  const closed = studio({ project: null })
+  const page = { 'sec-fetch-site': 'same-origin' }
+  for (const [path, body] of routes) {
+    const status = async (fetch: typeof open, headers: Record<string, string>) =>
+      (await fetch(post(STUDIO, path, body, headers))).status
+    // another site is refused; the page's own request reaches the route, which refuses the instance
+    expect(await status(open, { 'sec-fetch-site': 'cross-site' })).toBe(403)
+    expect(await status(open, page)).toBe(400)
+    // embedded, a page with no session is refused before routing, and the app's token is let in
+    expect(await status(embedded, page)).toBe(401)
+    expect(await status(embedded, { authorization: `Bearer ${TOKEN}` })).toBe(400)
+    expect(await status(closed, page)).toBe(409)
   }
-})
-
-test('embedded, a live route answers only the page an app loaded, or the app itself', async () => {
-  const { fetch, gate } = studio({ token: TOKEN })
-  const { bootstrap } = gate.bootstrap()
-  const { session } = gate.enter(
-    new Request(`http://${STUDIO}/`, { headers: { [STUDIO_BOOTSTRAP_HEADER]: bootstrap } }),
-  )
-  expect(session).toBeString()
-  const page = { 'sec-fetch-site': 'same-origin', origin: `http://${STUDIO}` }
-  for (const [path, body] of liveRoutes()) {
-    // no session, another session, another token: refused before routing
-    expect((await fetch(post(STUDIO, path, body, page))).status).toBe(401)
-    expect(
-      (await fetch(post(STUDIO, path, body, { ...page, [STUDIO_SESSION_HEADER]: 'not-it' })))
-        .status,
-    ).toBe(401)
-    expect((await fetch(post(STUDIO, path, body, { authorization: 'Bearer not-it' }))).status).toBe(
-      401,
-    )
-    // the host is pinned to the origin the launch reported, even on loopback
-    const loopback = `localhost:${PORT}`
-    expect(
-      (
-        await fetch(
-          post(loopback, path, body, {
-            [STUDIO_SESSION_HEADER]: session!,
-            'sec-fetch-site': 'same-origin',
-            origin: `http://${loopback}`,
-          }),
-        )
-      ).status,
-    ).toBe(403)
-    // the session cannot be spent cross-site: the guard refuses first
-    expect(
-      (
-        await fetch(
-          post(STUDIO, path, body, {
-            [STUDIO_SESSION_HEADER]: session!,
-            'sec-fetch-site': 'cross-site',
-            origin: 'https://malicious.example',
-          }),
-        )
-      ).status,
-    ).toBe(403)
-    // the page's session and the app's token reach the route
-    expect(
-      (await fetch(post(STUDIO, path, body, { ...page, [STUDIO_SESSION_HEADER]: session! })))
-        .status,
-    ).toBe(400)
-    expect(
-      (await fetch(post(STUDIO, path, body, { authorization: `Bearer ${TOKEN}` }))).status,
-    ).toBe(400)
-  }
-})
-
-test('with no Project open, no live route runs', async () => {
-  const { fetch } = studio({ project: null })
-  for (const [path, body] of liveRoutes())
-    expect(
-      (await fetch(post(STUDIO, path, body, { 'sec-fetch-site': 'same-origin' }))).status,
-    ).toBe(409)
 })

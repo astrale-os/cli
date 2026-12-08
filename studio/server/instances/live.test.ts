@@ -245,22 +245,6 @@ test('a proven root reads as itself, through Queries only', async () => {
   expect(sessions).toHaveLength(1)
 })
 
-test('a root that stops being proven closes its session', async () => {
-  root = { status: 'proven', identity: 'test-root' }
-  await liveRead({ instance: 'gamma' }, [count], signal)
-  expect(closed).toBe(0)
-  root = {
-    status: 'unproven',
-    identity: 'test-root',
-    reason: 'The instance no longer publishes this root key.',
-  }
-  expect(await liveRead({ instance: 'gamma' }, [count], signal)).toEqual([
-    { ok: false, error: 'The instance no longer publishes this root key.' },
-  ])
-  await Bun.sleep(0)
-  expect(closed).toBe(1)
-})
-
 test('a session the instance refuses refuses the reads with its reason', async () => {
   root = { status: 'proven', identity: 'test-root' }
   refuseSession = 'The credential exchange was refused.'
@@ -272,6 +256,11 @@ test('a session the instance refuses refuses the reads with its reason', async (
 test('a viewer reads as itself, through its own session, with credentials the proven root mints', async () => {
   root = { status: 'proven', identity: 'test-root' }
   const reader = { instance: 'epsilon', as: 'ada' }
+  // narrowed to reads, as the root's session is: nothing is minted for a read that is no read
+  expect(
+    await liveRead(reader, [{ source: 'graph', method: 'mutate', input: {} }], signal),
+  ).toEqual([{ ok: false, error: 'No read mutate.' }])
+  expect(minted).toEqual([])
   expect(await liveRead(reader, [count], signal)).toEqual([
     { ok: true, value: { value: 2, more: false } },
   ])
@@ -289,19 +278,6 @@ test('a viewer reads as itself, through its own session, with credentials the pr
   expect(minted).toHaveLength(1)
   expect(viewers).toHaveLength(1)
   expect(viewers[0]!.presented.map(subjectOf)).toEqual(['ada', 'ada', 'ada'])
-})
-
-test('a viewer’s session is narrowed to reads, as the root’s is', async () => {
-  root = { status: 'proven', identity: 'test-root' }
-  expect(
-    await liveRead(
-      { instance: 'zeta', as: 'ada' },
-      [{ source: 'graph', method: 'mutate', input: {} }],
-      signal,
-    ),
-  ).toEqual([{ ok: false, error: 'No read mutate.' }])
-  // nothing was minted for a read that is no read
-  expect(minted).toEqual([])
 })
 
 test('Policy checks are decided by the Kernel as the reader, each in its own session', async () => {
@@ -323,7 +299,7 @@ test('Policy checks are decided by the Kernel as the reader, each in its own ses
   expect(mutated).toBe(0)
 })
 
-test('what the instance denies the viewer is answered as no access', async () => {
+test('what the instance denies the viewer is no access; a credential the root may not mint, or one naming another identity, is refused as View as', async () => {
   root = { status: 'proven', identity: 'test-root' }
   answer = () => {
     throw Object.assign(new Error('Access denied.'), { code: 2004 })
@@ -331,26 +307,25 @@ test('what the instance denies the viewer is answered as no access', async () =>
   expect(await liveRead({ instance: 'eta', as: 'ada' }, [count], signal)).toEqual([
     { ok: false, error: 'Access denied.', denied: true },
   ])
-})
-
-test('a credential the root may not mint is refused as View as, never as the viewer’s access', async () => {
-  root = { status: 'proven', identity: 'test-root' }
-  mint = async () => {
-    throw Object.assign(new Error('Access denied.'), { code: 2004 })
+  const refusals: [string, () => Promise<string>, string][] = [
+    [
+      'theta',
+      async () => {
+        throw Object.assign(new Error('Access denied.'), { code: 2004 })
+      },
+      'The instance refused to view it as ada',
+    ],
+    ['iota', async () => token('someone-else'), 'names another identity'],
+  ]
+  for (const [instance, minting, refusal] of refusals) {
+    mint = minting
+    const [answered] = await liveRead({ instance, as: 'ada' }, [count], signal)
+    expect(answered).toMatchObject({ ok: false })
+    expect(answered).not.toHaveProperty('denied')
+    expect((answered as { error: string }).error).toContain(refusal)
   }
-  const [answered] = await liveRead({ instance: 'theta', as: 'ada' }, [count], signal)
-  expect(answered).toMatchObject({ ok: false })
-  expect(answered).not.toHaveProperty('denied')
-  expect((answered as { error: string }).error).toContain('The instance refused to view it as ada')
-})
-
-test('a credential that names another identity is refused', async () => {
-  root = { status: 'proven', identity: 'test-root' }
-  mint = async () => token('someone-else')
-  const [answered] = await liveRead({ instance: 'iota', as: 'ada' }, [count], signal)
-  expect(answered).toMatchObject({ ok: false })
-  expect((answered as { error: string }).error).toContain('names another identity')
-  expect(viewers[0]?.presented ?? []).toEqual([])
+  // no credential but the identity's own was ever presented
+  expect(viewers.flatMap((viewer) => viewer.presented).map(subjectOf)).toEqual(['ada'])
 })
 
 test('releasing a viewer closes its session at once, and leaves the root’s', async () => {
@@ -367,13 +342,20 @@ test('releasing a viewer closes its session at once, and leaves the root’s', a
   expect(minted).toHaveLength(2)
 })
 
-test('a root no longer proven closes its viewers and mints nothing more', async () => {
+test('a root that stops being proven closes its session and its viewers’, and mints nothing more', async () => {
   root = { status: 'proven', identity: 'test-root' }
   await liveRead({ instance: 'lambda', as: 'ada' }, [count], signal)
-  root = { status: 'none' }
-  expect(await liveRead({ instance: 'lambda', as: 'ada' }, [count], signal)).toEqual([
-    { ok: false, error: 'You hold no root identity on this instance.' },
-  ])
+  await liveRead({ instance: 'lambda' }, [count], signal)
+  expect(closed).toBe(0)
+  root = {
+    status: 'unproven',
+    identity: 'test-root',
+    reason: 'The instance no longer publishes this root key.',
+  }
+  for (const reader of [{ instance: 'lambda' }, { instance: 'lambda', as: 'ada' }])
+    expect(await liveRead(reader, [count], signal)).toEqual([
+      { ok: false, error: 'The instance no longer publishes this root key.' },
+    ])
   await Bun.sleep(0)
   expect(viewers[0]!.closed).toBe(true)
   expect(closed).toBe(1)

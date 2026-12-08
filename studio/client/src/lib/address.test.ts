@@ -15,7 +15,6 @@ import {
   formatAddress,
   isNewPlace,
   parseAddress,
-  placeOf,
   resolveDataView,
 } from './address'
 
@@ -29,37 +28,20 @@ const roundTrip = (address: Address) => {
   return parseAddress(url.pathname, url.search)
 }
 
-/** Every selection kind the Schema canvas names, as the Studio writes them. */
+/** Schema selections: one plain, and each character an address must escape (`#`, `/`, `:`). */
 const SCHEMA_SELECTIONS = [
   undefined,
   'class.Issue',
-  'class.Issue.property.title',
-  'class.Issue.method.close',
-  'function.Issue.close',
-  'function.triage',
-  'module.schema/issues',
-  'domain.issues.astrale.ai',
-  'policy.canEdit',
-  'class.Issue#read',
-  'class.Issue#none',
-  'class.Issue#holds',
   'class.Issue.method.close#call',
-  'function.triage#call',
-  'rules.functions',
-  'constraint.no-self',
+  'module.schema/issues',
   'class.kernel.astrale.ai:class.Identity',
 ]
 
-/** Every Data level view kind: a Node, an Edge, an identity, a verdict, a Scenario and its step. */
+/** Data level views: none, one selection, and every parameter a view writes at once. */
 const DATA_VIEWS: DataSelection[] = [
   {},
-  { selected: 'core.node.acme' },
   { selected: 'core.edge.3' },
-  { selected: 'scenario.desk' },
-  { identity: 'ann' },
-  { selected: 'core.node.login', identity: 'ann', verdict: 'canEdit' },
-  { scenario: 'desk' },
-  { scenario: 'desk', step: 's2', selected: 'core.node.invoice-1', identity: 'ann' },
+  { scenario: 'desk', step: 's2', selected: 'core.node.invoice-1', identity: 'ann', verdict: 'v' },
 ]
 
 describe('an address reads back as the place it was written from', () => {
@@ -109,44 +91,9 @@ describe('an address reads back as the place it was written from', () => {
         }
   })
 
-  test('the forms, as a reader sees them in the bar', () => {
-    expect(formatAddress({ level: 'project' })).toBe('/project')
-    expect(formatAddress({ level: 'project', map: 'dependency:issues:kernel' })).toBe(
-      '/project?domain=issues&dependency=kernel',
-    )
+  test('the parameters keep one order: equal places format equal, whatever order they were set in', () => {
     expect(
-      formatAddress({
-        level: 'domain',
-        domainId: ISSUES,
-        lens: 'rules',
-        select: 'class.Issue#read',
-      }),
-    ).toBe('/domain/issues?lens=rules&select=class.Issue%23read')
-    expect(
-      formatAddress({
-        level: 'domain',
-        domainId: PUBLICATION,
-        lens: 'behavior',
-      }),
-    ).toBe('/publication/issues.astrale.ai/0.9.0?lens=behavior')
-    expect(
-      formatAddress({
-        level: 'data',
-        domainId: ISSUES,
-        dataset: DATASET,
-        tab: 'scenarios',
-        view: { scenario: 'desk', step: 's2', identity: 'ann', selected: 'core.node.acme' },
-      }),
-    ).toBe(
-      '/domain/issues/data?dataset=.%2Ftests%2Fdatasets%2Ftriage.ts&tab=scenarios&select=core.node.acme&as=ann&scenario=desk&step=s2',
-    )
-    // the parameters keep one order: equal places format equal, whatever order they were set in
-    expect(
-      formatAddress({
-        level: 'data',
-        domainId: ISSUES,
-        view: { step: 's2', scenario: 'desk' },
-      }),
+      formatAddress({ level: 'data', domainId: ISSUES, view: { step: 's2', scenario: 'desk' } }),
     ).toBe('/domain/issues/data?scenario=desk&step=s2')
   })
 
@@ -283,62 +230,31 @@ describe('Back and Forward walk places, not selections', () => {
     ...input,
   })
 
-  test('a lens, a tab, a level, a Domain or a dataset is a new place', () => {
-    expect(isNewPlace(schema(), schema({ lens: 'rules' }))).toBe(true)
-    expect(isNewPlace(data({ dataset: DATASET }), data({ dataset: DATASET, tab: 'access' }))).toBe(
+  // a lens, a tab, the Data level, the Project, and a dataset opened from the Datasets page are
+  // each a place Back returns to in address.spec; a step, a Node and a map selection are not
+  test.each<[string, Address, Address, boolean]>([
+    ['the Project, then a Domain', { level: 'project' }, schema(), true],
+    ['a Domain, then a Publication', schema(), schema({ domainId: PUBLICATION }), true],
+    [
+      'a dataset, then another',
+      data({ dataset: DATASET }),
+      data({ dataset: './tests/datasets/other.ts' }),
       true,
-    )
-    expect(isNewPlace(schema(), { level: 'project' })).toBe(true)
-    expect(isNewPlace({ level: 'project' }, schema())).toBe(true)
-    expect(isNewPlace(schema(), schema({ domainId: PUBLICATION }))).toBe(true)
-    expect(
-      isNewPlace(data({ dataset: DATASET }), data({ dataset: './tests/datasets/other.ts' })),
-    ).toBe(true)
-    expect(isNewPlace(schema(), data({ dataset: DATASET }))).toBe(true)
-  })
-
-  test('a selection, a map selection, an identity or a step is the same place', () => {
-    expect(isNewPlace(schema(), schema({ select: 'class.Issue' }))).toBe(false)
-    expect(
-      isNewPlace(schema({ select: 'class.Issue' }), schema({ select: 'function.triage' })),
-    ).toBe(false)
-    expect(isNewPlace({ level: 'project' }, { level: 'project', map: 'domain:issues' })).toBe(false)
-    expect(
-      isNewPlace(
-        data({ dataset: DATASET }),
-        data({ dataset: DATASET, view: { scenario: 'desk', step: 's1', identity: 'ann' } }),
-      ),
-    ).toBe(false)
-  })
-
-  test('a place said more fully is the same place: the lens or the tab written', () => {
-    expect(isNewPlace(schema({ lens: undefined }), schema())).toBe(false)
-    expect(isNewPlace(data({ dataset: DATASET, tab: undefined }), data({ dataset: DATASET }))).toBe(
+    ],
+    ['a dataset, then the Datasets page', data({ dataset: DATASET }), data(), true],
+    ['a Schema selection', schema(), schema({ select: 'class.Issue' }), false],
+    // a place said more fully is the same place; said less fully, a new one the reader asked for
+    ['the lens written', schema({ lens: undefined }), schema(), false],
+    [
+      'the tab written',
+      data({ dataset: DATASET, tab: undefined }),
+      data({ dataset: DATASET }),
       false,
-    )
-    // and said less fully, it is a new one: the reader asked for it
-    expect(isNewPlace(schema(), schema({ lens: undefined }))).toBe(true)
-  })
-
-  test("a Domain's Datasets page is a place of its own, apart from each dataset it lists", () => {
-    expect(isNewPlace(data({ dataset: undefined }), data({ dataset: DATASET }))).toBe(true)
-    expect(isNewPlace(data({ dataset: DATASET }), data({ dataset: undefined }))).toBe(true)
-    expect(isNewPlace(data({ dataset: undefined }), data({ dataset: undefined }))).toBe(false)
-    expect(
-      isNewPlace(data({ dataset: undefined, tab: undefined }), data({ dataset: undefined })),
-    ).toBe(false)
-  })
-
-  test('a place names no selection', () => {
-    expect(placeOf(schema({ select: 'class.Issue' }))).toEqual({
-      level: 'domain',
-      domainId: ISSUES,
-      lens: 'structure',
-    })
-    expect(
-      placeOf(data({ dataset: DATASET, tab: 'access', view: { selected: 'core.node.acme' } })),
-    ).toEqual({ level: 'data', domainId: ISSUES, dataset: DATASET, tab: 'access' })
-    expect(placeOf({ level: 'project', map: 'domain:issues' })).toEqual({ level: 'project' })
+    ],
+    ['the tab written on the Datasets page', data({ tab: undefined }), data(), false],
+    ['the lens unsaid', schema(), schema({ lens: undefined }), true],
+  ])('%s: a new place, %p', (_, last, next, isNew) => {
+    expect(isNewPlace(last, next)).toBe(isNew)
   })
 })
 

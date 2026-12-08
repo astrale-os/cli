@@ -23,9 +23,14 @@ afterEach(() => {
   while (roots.length) rmSync(roots.pop()!, { recursive: true, force: true })
 })
 
-test('hashes the current Domain definition and vertical authoring files', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-current-baseline-'))
+function folder(): string {
+  const root = mkdtempSync(join(tmpdir(), 'studio-baseline-'))
   roots.push(root)
+  return root
+}
+
+test('hashes the Domain definition and vertical authoring files, a config-selected nested definition included', () => {
+  const root = folder()
   const anatomy = [
     'domain.ts',
     'functions/risk/index.ts',
@@ -37,22 +42,12 @@ test('hashes the current Domain definition and vertical authoring files', () => 
     'ui/risk/screen.tsx',
     'views/risk/index.ts',
   ]
-  for (const file of [...anatomy, 'README.md']) {
+  for (const file of [...anatomy, 'README.md', 'domain/domain.ts', 'domain/schema/index.ts']) {
     mkdirSync(dirname(join(root, file)), { recursive: true })
     writeFileSync(join(root, file), `${file}\n`)
   }
   expect(Object.keys(hashAnatomyFiles(root, 'schema')).sort()).toEqual(anatomy)
-})
-
-test('hashes a config-selected nested Domain definition explicitly', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-nested-domain-baseline-'))
-  roots.push(root)
-  mkdirSync(join(root, 'domain/schema'), { recursive: true })
-  const domainFile = join(root, 'domain/domain.ts')
-  writeFileSync(domainFile, 'nested Domain definition\n')
-  writeFileSync(join(root, 'domain/schema/index.ts'), 'selected Schema\n')
-
-  expect(hashAnatomyFiles(root, 'domain/schema', domainFile)).toMatchObject({
+  expect(hashAnatomyFiles(root, 'domain/schema', join(root, 'domain/domain.ts'))).toMatchObject({
     'domain/domain.ts': expect.any(String),
     'domain/schema/index.ts': expect.any(String),
   })
@@ -78,29 +73,21 @@ const canonicalRoot = {
   origin: 'notes.example.dev',
 } as const
 
-test('persists a versioned canonical baseline with revision and raw root', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-versioned-baseline-'))
-  roots.push(root)
-  const revision = `sha256:${'b'.repeat(64)}` as const
-
+test('a baseline persists versioned, with its revision and raw root; any missing, unparsable, malformed or future part invalidates it', () => {
+  const root = folder()
+  const revision = `sha256:${'d'.repeat(64)}` as const
   captureBaseline(
     root,
     { ir: schema('notes.example.dev'), root: canonicalRoot, revision },
     { source: 'hash' },
   )
-
   expect(loadBaseline(root)).toMatchObject({
     formatVersion: BASELINE_FORMAT_VERSION,
     revision,
     root: canonicalRoot,
     files: { source: 'hash' },
   })
-})
 
-test('any missing, unparsable, malformed or future part invalidates the baseline', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-corrupt-baseline-'))
-  roots.push(root)
-  const revision = `sha256:${'d'.repeat(64)}` as const
   const meta = (formatVersion: number, projectionVersion: number) => ({
     formatVersion,
     projectionVersion,
@@ -114,6 +101,8 @@ test('any missing, unparsable, malformed or future part invalidates the baseline
     ['meta.json', meta(V, P + 1)],
     ['ir.json', { ...schema('notes.example.dev'), classes: { Broken: null } }],
     ['ir.json', { ...schema('notes.example.dev'), version: 'legacy' }],
+    // a snapshot without a Schema is no baseline
+    ['ir.json', 'null'],
     ['schema-root.json', { canonical: true }],
     ['files.json', { source: 42 }],
     ...['meta.json', 'ir.json', 'schema-root.json', 'files.json'].flatMap((name) => [
@@ -131,18 +120,8 @@ test('any missing, unparsable, malformed or future part invalidates the baseline
   }
 })
 
-test('a snapshot without a Schema is no baseline', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-schemaless-baseline-'))
-  roots.push(root)
-  captureBaseline(root, { ir: schema('notes.example.dev'), root: null, revision: null }, {})
-  expect(loadBaseline(root)).not.toBeNull()
-  writeJson(root, '.cache/baseline/ir.json', null)
-  expect(loadBaseline(root)).toBeNull()
-})
-
 test('only a bundle that holds a Schema seeds the baseline, and the first one stays', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-seeded-baseline-'))
-  roots.push(root)
+  const root = folder()
   mkdirSync(join(root, 'schema'), { recursive: true })
   writeFileSync(join(root, 'schema/index.ts'), 'export const schema = {}\n')
   const handle = { root, schemaDirName: 'schema', domainFile: join(root, 'domain.ts') }
@@ -168,31 +147,8 @@ test('only a bundle that holds a Schema seeds the baseline, and the first one st
   })
 })
 
-test('uses equal admitted revisions to suppress projection-only schema churn', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-revision-baseline-'))
-  roots.push(root)
-  const revision = `sha256:${'c'.repeat(64)}` as const
-  captureBaseline(
-    root,
-    {
-      ir: schema('old-projection.example.dev'),
-      root: { ...canonicalRoot, origin: 'old-projection.example.dev' },
-      revision,
-    },
-    {},
-  )
-
-  const changes = computeChanges(
-    root,
-    { state: 'read', ir: schema('new-projection.example.dev'), revision },
-    {},
-  )
-  expect(changes.schema).toEqual({ state: 'unchanged' })
-})
-
 test('keeps the git diff the caller read, once a baseline is held', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-enriched-baseline-'))
-  roots.push(root)
+  const root = folder()
   const current = { state: 'read', ir: schema('notes.example.dev'), revision: null } as const
   const diff = 'diff --git a/schema/index.ts b/schema/index.ts'
   expect(computeChanges(root, current, {}, diff)).toEqual({
@@ -204,8 +160,7 @@ test('keeps the git diff the caller read, once a baseline is held', () => {
 })
 
 test('a current extraction that holds no Schema is unread, with its reason, never unchanged', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-unread-baseline-'))
-  roots.push(root)
+  const root = folder()
   const reason = 'schema/index.ts(4,1): Cannot find name `Clas`.'
   const failed = { ir: null, error: { message: reason } } as StudioSchemaBundle
   const current = currentSchemaOf(failed)
@@ -224,17 +179,24 @@ test('a current extraction that holds no Schema is unread, with its reason, neve
   })
 })
 
-test('a read Schema that differs from the baseline is changed, with each change', () => {
-  const root = mkdtempSync(join(tmpdir(), 'studio-changed-baseline-'))
-  roots.push(root)
-  captureBaseline(root, { ir: schema('notes.example.dev'), root: null, revision: null }, {})
-  const changes = computeChanges(
+test('a read Schema that differs from the baseline is changed, with each change, unless both are the same admitted revision', () => {
+  const root = folder()
+  const revision = `sha256:${'c'.repeat(64)}` as const
+  const read = (domain: string, at: typeof revision | null) =>
+    computeChanges(root, { state: 'read', ir: schema(domain), revision: at }, {}).schema
+  captureBaseline(
     root,
-    { state: 'read', ir: schema('renamed.example.dev'), revision: null },
+    {
+      ir: schema('notes.example.dev'),
+      root: { ...canonicalRoot, origin: 'notes.example.dev' },
+      revision,
+    },
     {},
   )
-  expect(changes.schema).toEqual({
+  expect(read('renamed.example.dev', null)).toEqual({
     state: 'changed',
     changes: [{ kind: 'schema-metadata-changed', target: 'renamed.example.dev' }],
   })
+  // equal admitted revisions suppress projection-only churn
+  expect(read('renamed.example.dev', revision)).toEqual({ state: 'unchanged' })
 })

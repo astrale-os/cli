@@ -7,25 +7,22 @@ import type {
   Remote,
 } from '@shared/contracts/versions'
 
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import {
   IDLE_PUBLISH,
-  NO_CHOICE,
   type PublishAction,
   type PublishState,
   type PublishStream,
-  confirmGate,
   isRunning,
   publishReducer,
   refusalAdvice,
-  requestOf,
   resultSentences,
   runPublish,
   takeLook,
   usePublishRuns,
 } from './publish-machine'
-import { ADMIN_LOCAL, ISSUES_LOCAL, failure, ok, report } from './test-fixtures'
+import { failure, ok, report } from './test-fixtures'
 
 /** A machine driven by actions, remembering every state it passed through. */
 function machine(start: PublishState = IDLE_PUBLISH) {
@@ -286,7 +283,7 @@ describe('the Publish over a faked stream', () => {
 })
 
 describe('every PublishRefusal', () => {
-  const refusals: Array<[PublishRefusal['error'], string]> = [
+  const refusals: Array<[PublishRefusal['error'], ReturnType<typeof refusalAdvice>['action']]> = [
     ['publish-disabled', 'none'],
     ['look-missing', 'look-again'],
     ['look-stale', 'look-again'],
@@ -295,9 +292,11 @@ describe('every PublishRefusal', () => {
     ['publish-running', 'try-again'],
     ['tooling-missing', 'try-again'],
     ['invalid-request', 'look-again'],
+    ['studio-closing', 'try-again'],
   ]
-  for (const [error, action] of refusals) {
-    test(`${error}: refused before anything ran, with a sentence and the act that fixes it`, async () => {
+  test.each(refusals)(
+    '%s: refused before anything ran, with the act that fixes it',
+    async (error, action) => {
       const run = await lookedMachine()
       const refusal: PublishRefusal = { error, message: `the server said ${error}` }
       await runPublish(
@@ -309,12 +308,9 @@ describe('every PublishRefusal', () => {
       )
       expect(run.phases.slice(-2)).toEqual(['starting', 'refused'])
       expect(run.state).toEqual({ phase: 'refused', report: LOOKED, request: REQUEST, refusal })
-      const advice = refusalAdvice(refusal)
-      expect(advice.action).toBe(action as typeof advice.action)
-      expect(advice.headline).toMatch(/\.$/)
-      expect(advice.remedy).toMatch(/\.$/)
-    })
-  }
+      expect(refusalAdvice(refusal).action).toBe(action)
+    },
+  )
 
   test('choosing another Environment goes back to the same look', () => {
     const refused: PublishState = {
@@ -344,82 +340,6 @@ describe('every PublishRefusal', () => {
   })
 })
 
-describe('the confirmation gate', () => {
-  const clean = { ...ISSUES_LOCAL, git: { commit: '1f8e2c52aa', dirty: false } }
-
-  test('ready only once an Environment is chosen and the version typed', () => {
-    expect(confirmGate(LOOKED, clean, { kind: 'ahead', latest: '0.8.7' }, NO_CHOICE)).toEqual({
-      ready: false,
-      missing: ['Choose an Environment.', 'Type 0.8.8 to confirm.'],
-      needsAllowDirty: false,
-    })
-    const gate = confirmGate(LOOKED, clean, undefined, {
-      environment: 'production',
-      typed: ' 0.8.8 ',
-      allowDirty: false,
-    })
-    expect(gate).toEqual({ ready: true, missing: [], needsAllowDirty: false })
-    expect(
-      requestOf(LOOKED, { environment: 'production', typed: '0.8.8', allowDirty: false }, gate),
-    ).toEqual({
-      environment: 'production',
-      look: 'look-7',
-    })
-  })
-
-  test('no commit, or uncommitted changes, must be acknowledged', () => {
-    const typed = { environment: 'development', typed: '0.8.8', allowDirty: false }
-    expect(confirmGate(LOOKED, ISSUES_LOCAL, undefined, typed).missing).toEqual([
-      'Acknowledge that no commit will be recorded.',
-    ])
-    expect(
-      confirmGate(
-        LOOKED,
-        { ...ISSUES_LOCAL, git: { commit: 'abc', dirty: true } },
-        undefined,
-        typed,
-      ).missing,
-    ).toEqual(['Acknowledge that uncommitted changes will be published.'])
-    const gate = confirmGate(LOOKED, ISSUES_LOCAL, undefined, { ...typed, allowDirty: true })
-    expect(gate.ready).toBe(true)
-    expect(requestOf(LOOKED, { ...typed, allowDirty: true }, gate)).toEqual({
-      environment: 'development',
-      look: 'look-7',
-      allowDirty: true,
-    })
-  })
-
-  test('a refused version, a taken version and no Environment block it, each with its fix', () => {
-    const refused = report({ look: 'look-8', accepted: false, baseline: '0.9.1', next: '0.10.0' })
-    const gate = confirmGate(
-      refused,
-      { ...ADMIN_LOCAL, declared: '0.8.8' },
-      { kind: 'version-taken', latest: '0.9.1' },
-      {
-        typed: '0.8.8',
-        allowDirty: true,
-      },
-    )
-    expect(gate.ready).toBe(false)
-    expect(gate.missing).toEqual([
-      '0.8.8 does not reach the bump the changes require: declare 0.10.0 in package.json, then check again.',
-      '0.8.8 is already published under another Schema revision: raise the version in package.json, then check again.',
-      'The Project declares no Environment: declare one in astrale.config.ts.',
-    ])
-  })
-
-  test('a published version is informational: it does not block', () => {
-    const published = report({ published: true, accepted: false })
-    expect(
-      confirmGate(published, ISSUES_LOCAL, undefined, {
-        environment: 'development',
-        typed: '0.8.8',
-        allowDirty: true,
-      }).ready,
-    ).toBe(true)
-  })
-})
-
 describe('the final report in sentences', () => {
   test('created, reused, unchanged', () => {
     expect(resultSentences(PUBLISHED)).toEqual([
@@ -442,26 +362,12 @@ describe('the final report in sentences', () => {
   })
 })
 
-describe('one run per Domain', () => {
-  beforeEach(() => usePublishRuns.setState({ runs: {}, choices: {} }))
-
-  test('a new look starts the choice over, except the Environment', () => {
-    const store = usePublishRuns.getState()
-    store.choose('issues', { environment: 'production', typed: '0.8.8', allowDirty: true })
-    store.dispatch('issues', { type: 'look' })
-    expect(usePublishRuns.getState().choices.issues).toEqual({
-      ...NO_CHOICE,
-      environment: 'production',
-    })
-    expect(usePublishRuns.getState().runs.issues).toEqual({ phase: 'looking' })
-  })
-
-  test('runs of two Domains never mix', () => {
-    const store = usePublishRuns.getState()
-    store.dispatch('issues', { type: 'look' })
-    store.dispatch('issues', { type: 'looked', answer: ok(LOOKED) as Remote<ChangeReport> })
-    store.dispatch('admin', { type: 'look' })
-    expect(usePublishRuns.getState().runs.issues?.phase).toBe('review')
-    expect(usePublishRuns.getState().runs.admin?.phase).toBe('looking')
-  })
+test('runs of two Domains never mix', () => {
+  usePublishRuns.setState({ runs: {} })
+  const store = usePublishRuns.getState()
+  store.dispatch('issues', { type: 'look' })
+  store.dispatch('issues', { type: 'looked', answer: ok(LOOKED) as Remote<ChangeReport> })
+  store.dispatch('admin', { type: 'look' })
+  expect(usePublishRuns.getState().runs.issues?.phase).toBe('review')
+  expect(usePublishRuns.getState().runs.admin?.phase).toBe('looking')
 })

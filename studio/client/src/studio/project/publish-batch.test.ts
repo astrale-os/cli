@@ -183,20 +183,27 @@ describe('the confirmation of a Publish', () => {
     })
   })
 
-  test('a Domain’s own guards stand: the required bump, a version taken', () => {
+  test('a Domain’s own guards stand: the required bump, a version taken; one published does not', () => {
     const behind = row({
       report: report({ accepted: false, published: false, level: 'minor', next: '0.9.0' }),
     })
     const taken = row({ id: 'services', relation: { kind: 'version-taken', latest: '0.8.8' } })
-    const gate = batchGate([behind, taken], {
+    const published = row({ id: 'kept', report: report({ accepted: false, published: true }) })
+    const gate = batchGate([behind, taken, published], {
       environment: 'production',
       allowDirty: false,
-      typed: 'publish 2',
+      typed: 'publish 3',
     })
     expect(gate.ready).toBe(false)
     expect(gate.missing).toEqual([])
-    expect(gate.problems.issues?.[0]).toContain('does not reach the bump the changes require')
-    expect(gate.problems.services?.[0]).toContain('already published under another Schema revision')
+    expect(gate.problems).toEqual({
+      issues: [
+        '0.8.8 does not reach the bump the changes require: declare 0.9.0 in package.json, then check again.',
+      ],
+      services: [
+        '0.8.8 is already published under another Schema revision: raise the version in package.json, then check again.',
+      ],
+    })
   })
 })
 

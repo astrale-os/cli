@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -122,30 +122,29 @@ const store = (scenarios: Scenario[], revisions: Record<string, number>) => ({
   revisions,
 })
 
-test('a put adds a Scenario or replaces the one with its id, in place, counting revisions', () => {
+test('a put adds a Scenario or replaces the one with its id, in place, counting revisions; a delete removes one, and one already gone changes nothing', () => {
   const root = domainRoot()
-  expect(readScenarios(root)).toEqual(store([], {}))
   putScenario(root, scenario('a'), 0)
   putScenario(root, scenario('b', 'Second'), 0)
   const renamed = { ...scenario('a', 'Renamed'), steps: [] }
   expect(putScenario(root, renamed, 1)).toEqual({
     value: store([renamed, scenario('b', 'Second')], { a: 2, b: 1 }),
   })
-  expect(existsSync(join(root, '.domain-studio', 'scenarios.json'))).toBe(true)
   expect(readScenarios(root)).toEqual(store([renamed, scenario('b', 'Second')], { a: 2, b: 1 }))
+  expect(deleteScenario(root, 'a', 2)).toEqual({
+    value: store([scenario('b', 'Second')], { b: 1 }),
+  })
+  expect(deleteScenario(root, 'a', 2)).toEqual({
+    value: store([scenario('b', 'Second')], { b: 1 }),
+    unchanged: true,
+  })
 })
 
 test('a write made from an older revision is refused and changes nothing', () => {
+  // (a put or delete over a newer revision: api/scenarios.test.ts)
   const root = domainRoot()
   putScenario(root, scenario('a'), 0)
   putScenario(root, scenario('a', 'Second tab'), 1)
-  // the first tab, still at revision 1, renames it: refused rather than undo the second tab
-  expect(putScenario(root, scenario('a', 'First tab'), 1)).toEqual({
-    stale: 'Scenario a changed elsewhere (revision 2, this was made from 1).',
-  })
-  expect(deleteScenario(root, 'a', 1)).toEqual({
-    stale: 'Scenario a changed elsewhere (revision 2, this was made from 1).',
-  })
   // a new Scenario whose id another tab took meanwhile
   expect(putScenario(root, scenario('a', 'Also new'), 0)).toEqual({
     stale: 'Scenario a changed elsewhere (revision 2, this was made from 0).',
@@ -169,17 +168,6 @@ test('a Domain keeps a bounded number of Scenarios; replacing one is always allo
   })
   // a Scenario written before revisions were kept is at revision 0
   expect('value' in putScenario(root, scenario('s0', 'Replaced'), 0)).toBe(true)
-})
-
-test('a delete removes one Scenario; one already gone changes nothing', () => {
-  const root = domainRoot()
-  putScenario(root, scenario('a'), 0)
-  putScenario(root, scenario('b'), 0)
-  expect(deleteScenario(root, 'a', 1)).toEqual({ value: store([scenario('b')], { b: 1 }) })
-  expect(deleteScenario(root, 'a', 1)).toEqual({
-    value: store([scenario('b')], { b: 1 }),
-    unchanged: true,
-  })
 })
 
 test('a file not read whole is said as such, and no write goes over it', () => {

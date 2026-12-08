@@ -39,21 +39,16 @@ test('a file reads as one: `File`, never an object of its Ref’s fields', () =>
   expect(fieldChildren(input).map((field) => typeWords(field.schema))).toEqual(['Text', 'File'])
 })
 
-test('a Node’s file reads as its kind and size, the Ref kept for the row that shows it', () => {
+test('a Node’s value reads as a file only in a Property that holds one', () => {
   const fixture = bundle({
     Invoice: nodeClass('Invoice', { properties: { receipt, note: { type: 'string' } } }),
   })
   const ref = { digest: `sha256:${'a'.repeat(64)}`, mediaType: 'application/pdf', size: 3072 }
-  const schemaOf = valueSchema(fixture, classRef('local.example.dev', 'Invoice'))
   const lines = propertyLines(
-    { receipt: ref, note: { digest: 'sha256:b', mediaType: 'text/plain', size: 1 } },
-    { schema: schemaOf },
+    { receipt: ref, note: ref },
+    { schema: valueSchema(fixture, classRef('local.example.dev', 'Invoice')) },
   )
-  expect(lines.filter((line) => line.depth === 0)).toEqual([
-    { key: 'receipt', label: 'receipt', value: 'PDF · 3 KB', depth: 0, file: ref },
-    // a value shaped as a file, in a Property that holds none, stays as written
-    expect.objectContaining({ key: 'note', depth: 0 }),
-  ])
+  expect(lines.find((line) => line.key === 'receipt')?.file).toEqual(ref)
   expect(lines.find((line) => line.key === 'note')?.file).toBeUndefined()
 })
 

@@ -27,13 +27,12 @@ const domainRoot = () => {
   return root
 }
 
-test('each lens keeps its own arrangement', () => {
+test('each lens keeps its own arrangement; forgetting a lens returns only that lens to automatic layout', () => {
   const root = domainRoot()
   setLensPositions(root, 'structure', { 'class.A': { x: 10, y: 20 } }, 'fp-1')
   setLensPositions(root, 'behavior', { 'class.A': { x: -5, y: 7 } })
   // A later write merges into its lens and keeps every other position.
   setLensPositions(root, 'structure', { 'class.B': { x: 30, y: 40 } })
-
   expect(readLayout(root)).toEqual({
     renderFingerprint: 'fp-1',
     lenses: {
@@ -41,19 +40,12 @@ test('each lens keeps its own arrangement', () => {
       behavior: { 'class.A': { x: -5, y: 7 } },
     },
   })
-})
 
-test('forgetting a lens returns only that lens to automatic layout', () => {
-  const root = domainRoot()
-  setLensPositions(root, 'structure', { 'class.A': { x: 10, y: 20 } })
-  setLensPositions(root, 'behavior', { 'fn.run': { x: 0, y: 0 } })
-
-  expect(resetLensLayout(root, 'structure')).toEqual({
-    lenses: { behavior: { 'fn.run': { x: 0, y: 0 } } },
+  expect(resetLensLayout(root, 'structure').lenses).toEqual({
+    behavior: { 'class.A': { x: -5, y: 7 } },
   })
-  expect(resetLensLayout(root, 'behavior')).toEqual({})
-  expect(readLayout(root)).toEqual({})
-
+  resetLensLayout(root, 'behavior')
+  expect(readLayout(root)).toEqual({ renderFingerprint: 'fp-1' })
   setLensPositions(root, 'structure', { 'class.A': { x: 10, y: 20 } })
   resetLayout(root)
   expect(readLayout(root)).toEqual({})
@@ -166,29 +158,15 @@ test('a record is bounded: a write past LAYOUT_LIMITS is refused and changes not
   )
 })
 
-test('shutting and opening adds and removes ids: two tabs each shutting a module both stand', () => {
-  const root = domainRoot()
-  changeLensIds(root, 'collapsed', 'structure', { add: ['module.billing'], remove: [] })
-  // the other tab, which never saw billing shut, shuts fleet
-  changeLensIds(root, 'collapsed', 'structure', { add: ['module.fleet'], remove: [] })
-  expect(readLayout(root).collapsed).toEqual({ structure: ['module.billing', 'module.fleet'] })
-  changeLensIds(root, 'collapsed', 'structure', { add: [], remove: ['module.billing'] })
-  changeLensIds(root, 'opened', 'rules', { add: ['class.A#call'], remove: ['class.B#read'] })
-  expect(readLayout(root)).toEqual({
-    collapsed: { structure: ['module.fleet'] },
-    opened: { rules: ['class.A#call'] },
-  })
-})
-
-test('each lens keeps its own shut modules and opened folds, through an automatic layout of its boxes', () => {
+test('shutting and opening adds and removes ids, per lens: two tabs each shutting a module both stand, kept through an automatic layout', () => {
   const root = domainRoot()
   setLensPositions(root, 'behavior', { 'class.A': { x: 10, y: 20 } })
-  changeLensIds(root, 'collapsed', 'behavior', {
-    add: ['module.billing', 'module.fleet'],
-    remove: [],
-  })
+  changeLensIds(root, 'collapsed', 'behavior', { add: ['module.billing'], remove: [] })
+  // the other tab, which never saw billing shut, shuts fleet
+  changeLensIds(root, 'collapsed', 'behavior', { add: ['module.fleet'], remove: [] })
+  expect(readLayout(root).collapsed).toEqual({ behavior: ['module.billing', 'module.fleet'] })
   changeLensIds(root, 'collapsed', 'structure', { add: [], remove: ['module.billing'] })
-  changeLensIds(root, 'opened', 'rules', { add: ['class.Invoice#call'], remove: [] })
+  changeLensIds(root, 'opened', 'rules', { add: ['class.Invoice#call'], remove: ['class.B#read'] })
   // A later write changes only what it names: the module it removes is open again.
   changeLensIds(root, 'collapsed', 'behavior', { add: [], remove: ['module.billing'] })
   expect(readLayout(root).collapsed).toEqual({ behavior: ['module.fleet'], structure: [] })

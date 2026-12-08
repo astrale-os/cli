@@ -13,37 +13,32 @@ const settle = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms))
 /** A pipe standing in for stdin. */
 const pipe = () => new PassThrough() as unknown as NodeJS.ReadStream & PassThrough
 
-test('the parent is gone when the pipe it holds on stdin closes; what it writes is ignored', async () => {
+test('the parent is gone when the pipe it holds on stdin closes; what it writes is ignored; a stopped watch tells nothing', async () => {
   const stdin = pipe()
+  const stopped = pipe()
   const told: string[] = []
   stdinLink(stdin).watch((why) => told.push(why))
+  stdinLink(stopped).watch((why) => told.push(`stopped: ${why}`))()
   stdin.write('anything at all\n')
   await settle()
   expect(told).toEqual([])
   stdin.end()
+  stopped.end()
   await settle()
   expect(told).toEqual(['its app closed stdin'])
   // the close that follows the end tells nothing more
   stdin.destroy()
+  stopped.destroy()
   await settle()
   expect(told).toHaveLength(1)
 })
 
-test('a stopped stdin watch tells nothing', async () => {
-  const stdin = pipe()
-  const told: string[] = []
-  const stop = stdinLink(stdin).watch((why) => told.push(why))
-  stop()
-  stdin.end()
-  stdin.destroy()
-  await settle()
-  expect(told).toEqual([])
-})
-
-test('the parent is gone when this process is handed to another one', async () => {
+test('the parent is gone when this process is handed to another one; a stopped watch tells nothing', async () => {
   let parent = 4100
   const told: string[] = []
-  parentPidLink({ parentPid: () => parent, intervalMs: 2 }).watch((why) => told.push(why))
+  const link = () => parentPidLink({ parentPid: () => parent, intervalMs: 2 })
+  link().watch((why) => told.push(why))
+  link().watch((why) => told.push(`stopped: ${why}`))()
   await settle()
   expect(told).toEqual([])
   parent = 1
@@ -52,18 +47,6 @@ test('the parent is gone when this process is handed to another one', async () =
   parent = 4200
   await settle()
   expect(told).toHaveLength(1)
-})
-
-test('a stopped parent watch tells nothing', async () => {
-  let parent = 4100
-  const told: string[] = []
-  const stop = parentPidLink({ parentPid: () => parent, intervalMs: 2 }).watch((why) =>
-    told.push(why),
-  )
-  stop()
-  parent = 1
-  await settle()
-  expect(told).toEqual([])
 })
 
 /** A link its test ends by hand, and whether it is still watched. */
