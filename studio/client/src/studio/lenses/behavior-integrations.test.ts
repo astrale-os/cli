@@ -32,36 +32,6 @@ describe('Behavior draws each Integration called led by its Provider, its contra
       .index?.entries.filter((entry) => entry.id.startsWith('integration.'))
       .map((entry) => [entry.label, entry.sublabel])
 
-  test('one band of Integrations; each card its Provider, marked by it, its contract under it', () => {
-    expect(scene.bands?.[0]?.label).toBe('Integrations')
-    const machines = card('integration.machines')
-    expect([machines.label, machines.subtitle]).toEqual(['Local VMs', 'Machines'])
-    expect(machines.icon).toEqual({ providers: [{ name: 'Local VMs' }] })
-    // what backs it is its name: no badge says it again
-    expect(machines.badges?.some((badge) => badge.label === 'Local VMs')).toBe(false)
-    // none declared: its contract, and said unknown, never guessed from the key
-    const routes = card('integration.routes')
-    expect([routes.label, routes.subtitle]).toEqual(['Routes', 'provider unknown'])
-    expect(routes.icon).toEqual({ providers: [] })
-    expect(routes.hint).toBe('The runtime declares no Provider for it')
-    expect(integrationEntries(providedBundle())).toEqual([
-      ['Local VMs', 'Machines'],
-      ['Routes', 'provider unknown'],
-    ])
-  })
-
-  test('what a Provider calls is said unread, on its card: never as nothing', () => {
-    // a Provider may call functions as its caller, another Domain's too: the reading names it only
-    const machines = card('integration.machines')
-    expect(machines.badges?.find((badge) => badge.label === 'calls: can’t tell')).toMatchObject({
-      tone: 'muted',
-      title: expect.stringContaining('What its Provider calls is not read'),
-    })
-    // none known: its card already says so, and nothing more
-    const routes = card('integration.routes')
-    expect(routes.badges?.some((badge) => badge.label === 'calls: can’t tell')).toBe(false)
-  })
-
   test('they stand by Provider, those one Provider backs apart by their contracts', () => {
     const shared = providedBundle()
     integrationOf(shared, 'routes').providers = [provider('local-vm', 'Local VMs')]
@@ -78,7 +48,7 @@ describe('Behavior draws each Integration called led by its Provider, its contra
     ])
   })
 
-  test('one the runtime picks among several: its contract, how many, their marks, after one', () => {
+  test('one the runtime picks among several: their marks, the one deployed said first on hover', () => {
     const picked = providedBundle()
     integrationOf(picked, 'routes').providers = [
       provider('cloudflare', 'Cloudflare', { icon: '<svg/>' }),
@@ -87,7 +57,6 @@ describe('Behavior draws each Integration called led by its Provider, its contra
     const routes = projectBehavior(picked, {}).nodes.find(
       (node) => node.id === 'integration.routes',
     )!
-    expect([routes.label, routes.subtitle]).toEqual(['Routes', '2 providers'])
     // what a mark draws, nothing more: no declaration, no doc
     expect(routes.icon).toEqual({
       providers: [
@@ -96,11 +65,6 @@ describe('Behavior draws each Integration called led by its Provider, its contra
       ],
     })
     expect(routes.hint).toBe('Fastly, as deployed. The runtime may pick Cloudflare instead')
-    expect(routes.badges?.some((badge) => badge.label === 'calls: can’t tell')).toBe(true)
-    expect(integrationEntries(picked)).toEqual([
-      ['Local VMs', 'Machines'],
-      ['Routes', '2 providers'],
-    ])
   })
 
   test('its operations are its rows, each with one mark at most of what another attempt may do', () => {

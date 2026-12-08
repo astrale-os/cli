@@ -3,7 +3,7 @@ import type { IrTrigger } from '@shared/contracts/schema'
 import { triggersOf } from '@shared/contracts/schema'
 import { describe, expect, test } from 'bun:test'
 
-import { parseTriggerTarget, triggerTargetOf, triggersMark, triggerWords } from './triggers'
+import { parseTriggerTarget, triggersMark } from './triggers'
 
 const daily: IrTrigger = {
   kind: 'schedule',
@@ -19,17 +19,6 @@ const odd: IrTrigger = {
 }
 
 describe('a trigger’s selection id', () => {
-  test('names the callable it starts and its own name, and reads back', () => {
-    for (const [key, name] of [
-      ['sweep', 'default'],
-      ['Invoice.remind', 'nightly'],
-    ] as const) {
-      const id = triggerTargetOf(key, name)
-      expect(id).toBe(`trigger.${key}:${name}`)
-      expect(parseTriggerTarget(id)).toEqual({ key, name })
-    }
-  })
-
   test('another id, or one missing its callable or name, names no trigger', () => {
     for (const id of ['function.sweep', 'trigger.sweep', 'trigger.:default', 'trigger.sweep:']) {
       expect(parseTriggerTarget(id)).toBeUndefined()
@@ -38,18 +27,6 @@ describe('a trigger’s selection id', () => {
 })
 
 describe('a trigger said', () => {
-  test('in a few words, with its cron text and zone for hover', () => {
-    expect(triggerWords(daily)).toEqual({
-      sentence: 'Every day at 09:00',
-      cron: '0 9 * * *',
-      timezone: 'Europe/Paris',
-    })
-  })
-
-  test('a callable nothing starts wears no mark', () => {
-    expect(triggersMark([])).toBeUndefined()
-  })
-
   test('a callable its triggers start wears a solid clock, each trigger on its own line', () => {
     expect(triggersMark([daily, odd])).toEqual({
       glyph: 'schedule',

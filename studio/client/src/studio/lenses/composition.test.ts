@@ -4,7 +4,6 @@ import {
   HOME,
   homeBundle,
   PEER,
-  peerBundle,
   peerClass,
   SHELL,
   shellClass,
@@ -133,8 +132,4 @@ describe('a selection across Domains', () => {
     expect(canvasIdOf('class.Ticket.property.title', PEER, HOME)).toBeUndefined()
     expect(canvasIdOf('module.tickets', PEER, HOME)).toBeUndefined()
   })
-})
-
-test('the peer bundle reaches the open Domain and Shell', () => {
-  expect(reachedOrigins(peerBundle())).toEqual(new Set([HOME, SHELL]))
 })

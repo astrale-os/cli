@@ -107,37 +107,18 @@ const NOTE_WRITES = [
 ]
 
 describe('the Index lists the constants rules are written as', () => {
-  test('a Class whose rules are only `true` lists `true`, not that nothing is written', () => {
-    const index = projectRules(
-      admitted(plain('plain.example.dev'), ['class.Note#read', 'class.Note#traverse']),
-      {},
-    ).index!
+  test('a Class whose rules are only `true` lists `true`; nothing is written only where no code writes one', () => {
+    const plainNotes = (written: string[]) =>
+      projectRules(admitted(plain('plain.example.dev'), written), {}).index!
+    const index = plainNotes(['class.Note#read', 'class.Note#traverse'])
     expect(index.empty).toBeUndefined()
-    expect(index.groups.find((group) => group.id === 'rules.written')).toEqual({
-      id: 'rules.written',
-      label: 'Booleans',
-      phrase: true,
-    })
-    expect(index.entries).toEqual([
-      {
-        id: 'written.true',
-        label: 'true',
-        title: 'Written true',
-        detail: '2 places',
-        group: 'rules.written',
-        tone: 'who',
-        icon: { glyph: 'true' },
-        ops: ['read', 'traverse'],
-      },
-    ])
-  })
-
-  test('nothing is written only where neither a Policy, a constant nor a constraint is', () => {
+    expect(
+      index.entries.map((entry) => [entry.group, entry.label, entry.detail, entry.ops]),
+    ).toEqual([['rules.written', 'true', '2 places', ['read', 'traverse']]])
     // read in Live or from a Publication, no code says `true` is written: the Schema stores none
-    const index = projectRules(admitted(plain('plain.example.dev'), []), {}).index!
-    expect(index.entries).toEqual([])
-    expect(index.groups.map((group) => group.id)).toEqual(['rules.what'])
-    expect(index.empty).toBe('No rule is written: the Kernel’s defaults apply.')
+    const unread = plainNotes([])
+    expect(unread.entries).toEqual([])
+    expect(unread.empty).toBe('No rule is written: the Kernel’s defaults apply.')
   })
 
   test('`true` and `false` after the Policies, before the constraints, each by the operations it decides', () => {

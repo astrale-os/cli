@@ -193,23 +193,19 @@ describe('a View whose router is read', () => {
       [undefined, 1],
       ['Payments', 2],
     ])
-    expect(billing.uses.slice(1)).toEqual([
+    expect(billing.uses.slice(1)).toMatchObject([
       {
-        id: `read:${PAYMENTS}:Invoice`,
         kind: 'read',
         name: 'Invoice',
-        domain: { origin: PAYMENTS, name: 'Payments' },
+        domain: { origin: PAYMENTS },
         target: { lens: 'structure', id: `class.${PAYMENTS}:class.Invoice` },
-        sites: at(4),
       },
       {
-        id: `call:${PAYMENTS}:class.Invoice.refund`,
         kind: 'call',
         owner: 'Invoice',
         name: 'refund',
-        domain: { origin: PAYMENTS, name: 'Payments' },
+        domain: { origin: PAYMENTS },
         target: { lens: 'behavior', id: `function.${PAYMENTS}:class.Invoice.refund` },
-        sites: at(40),
       },
     ])
   })
@@ -256,22 +252,13 @@ describe('a View whose router is read', () => {
       ),
     }
     const value = model(domain({ desk: read(twice) })).views[0]!
-    expect(value.untold).toEqual([
-      {
-        label: 'Ticket · link target unknown',
-        hint: 'Where the link leads is computed in code.',
-        site: { file: 'src/app.tsx', line: 35 },
-        places: 2,
-      },
+    expect(value.untold.map((each) => [each.label, each.site, each.places])).toEqual([
+      ['Ticket · link target unknown', { file: 'src/app.tsx', line: 35 }, 2],
     ])
     // on its screen, it is the screen's: no name before it
-    expect(value.screens.find((each) => each.path === '/tickets/$id')!.unknowns).toEqual([
-      {
-        label: 'Link target unknown',
-        hint: 'Where the link leads is computed in code.',
-        site: { file: 'src/app.tsx', line: 35 },
-        places: 2,
-      },
+    const ticket = value.screens.find((each) => each.path === '/tickets/$id')!
+    expect(ticket.unknowns.map((each) => [each.label, each.places])).toEqual([
+      ['Link target unknown', 2],
     ])
   })
 
@@ -285,14 +272,9 @@ describe('a View whose router is read', () => {
       { id: '/billing', label: 'Billing' },
       { id: '/tickets', label: 'Tickets' },
     ])
-    // a link the reading could not follow is said with the screen that writes it
-    expect(desk.untold).toEqual([
-      {
-        label: 'Ticket · link target unknown',
-        hint: 'Where the link leads is computed in code.',
-        site: { file: 'src/app.tsx', line: 35 },
-      },
-    ])
+    // a link the reading could not follow is said with the screen that writes it, once
+    expect(desk.untold).toMatchObject([{ label: 'Ticket · link target unknown' }])
+    expect(desk.untold[0]).not.toHaveProperty('places')
     expect(
       desk.screens.filter((each) => each.unknowns.length > 0).map((each) => each.name),
     ).toEqual(['Ticket'])

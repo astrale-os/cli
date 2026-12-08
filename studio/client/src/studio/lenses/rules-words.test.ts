@@ -123,24 +123,6 @@ const policiesOf = (scene: Scene) =>
   scene.index!.entries.filter((entry) => entry.id.startsWith('policy.'))
 
 describe('the Index', () => {
-  test('lists the Policies in words, under the family their names open with, the rest after', () => {
-    expect(desk.index!.groups).toEqual([
-      { id: 'policies.is-desk', label: 'Is Desk', phrase: true },
-      { id: 'rules.who', label: 'Other Policies', phrase: true },
-      { id: 'rules.what', label: 'Constraints', phrase: true },
-    ])
-    expect(
-      policiesOf(desk).map((entry) => [entry.group, entry.label, entry.title, entry.detail]),
-    ).toEqual([
-      ['policies.is-desk', 'lead', 'is Desk lead', '1 place'],
-      ['policies.is-desk', 'member', 'is Desk member', '2 places'],
-      ['policies.is-desk', 'owner', 'is Desk owner', '1 place'],
-      ['rules.who', 'raised Ticket', 'raised Ticket', '1 place'],
-    ])
-    // a Policy of the Domain needs nothing beside its name
-    expect(policiesOf(desk).every((entry) => entry.sublabel === undefined)).toBe(true)
-  })
-
   test('with no family, the Policies are listed under one group of their own', () => {
     const alone = rulesMap(helpDesk('tickets.example.dev', false))
     expect(alone.index!.groups).toEqual([
@@ -150,18 +132,17 @@ describe('the Index', () => {
     expect(policiesOf(alone)).toMatchObject([
       { group: 'rules.who', label: 'raised Ticket', title: 'raised Ticket' },
     ])
+    // a Policy of the Domain needs nothing beside its name
+    expect(policiesOf(alone)[0]!.sublabel).toBeUndefined()
   })
 })
 
 describe('a slot left to the Kernel default', () => {
   test('reads whom it admits in a few words, the Kernel default in full on hover', () => {
-    expect(rowOf(desk, 'class.Desk#create')).toMatchObject({
-      marks: [{ op: 'create', admits: 'holders', unwritten: true }],
-      text: 'Owning Domain only',
-      title:
-        'Only Root, desk (its Domain) and holders of the create capability on Desk may create one.',
-      unwritten: true,
-    })
+    // the Owning Domain's words and full sentence are the Rules map's (rules-lens e2e); the marks are here
+    expect(rowOf(desk, 'class.Desk#create')?.marks).toEqual([
+      { op: 'create', admits: 'holders', unwritten: true },
+    ])
     expect(rowOf(desk, 'class.Ticket#traverse')).toMatchObject({
       marks: [{ op: 'traverse', admits: 'open', unwritten: true }],
       title: 'Every caller may traverse one.',
@@ -172,8 +153,6 @@ describe('a slot left to the Kernel default', () => {
       text: 'Everyone',
       title: 'Every caller may read one.',
     })
-    // a slot a Policy decides reads the Policy's condition instead
-    expect(rowOf(desk, 'class.Desk#update')).toMatchObject({ text: 'you are a lead of it' })
   })
 
   test('its mark says whom it admits, then that it is the Kernel’s default', () => {
