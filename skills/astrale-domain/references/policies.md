@@ -132,8 +132,8 @@ requirements({
   toward another installed Domain's target; a scope toward a Kernel target requires Root, so never
   scope a Kernel callable: its Role covers it (`roles.md`).
 - Each foreign Function or Method the Domain invokes, Shell's included, needs a `call` scope. It is
-  only the Domain's ceiling: the caller (the Domain under `self`, the user under `caller`) still
-  passes the callable's rule. Under `self` the Domain passes it through the Role that rule tests,
+  only the Domain's ceiling: the caller (the Domain under `executor`, the user under `caller`) still
+  passes the callable's rule. Under `executor` the Domain passes it through the Role that rule tests,
   so the release also binds the Domain to that Role (Shell `user.writer` for the account methods,
   `users.md`). Requirements grant a human caller nothing; a right a group supplies through
   `extends_with` needs no direct copy.

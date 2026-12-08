@@ -369,7 +369,9 @@ expect(overdue.outcome).toEqual({ kind: 'completed', value: { paid: false } })
 `capabilities` answers what the Steps reach instead of a Kernel: `query`, `mutate`; `call(target,
 input, { node?, idempotencyKey?, body? })` for each `call` and `step.call`, keyed for a durable
 callee as on a Host; `upload` hears each upload, whose bytes a later `download` of that file reads
-back; `download(node, property)` answers `{ bytes, mediaType }` for a blob property.
+back; `download(node, property)` answers `{ bytes, mediaType }` for a blob property; `kernel` is
+the Steps' Session, and what its `content` defines answers `kernel.content`, `upload` and `download`
+in place of the engine's.
 
 Prove per Workflow:
 

@@ -50,6 +50,6 @@ call(domain.dependencies.<alias>.functions.f, input, { as: 'executor' })   calle
 
 - Which package owns each Class, Edge, Policy, callable and lifecycle?
 - Does a direct reference or call justify each Schema dependency?
-- Does each foreign call select `caller` or `self`, with its `call` scope?
+- Does each foreign call select `caller` or `executor`, with its `call` scope?
 - Are only published facades imported?
 - Are atomicity and availability claims honest across the Domain boundary?

@@ -164,7 +164,7 @@ export const schema = defineSchema('employees.example', {
   `allOf(check(hasRole, ref(roles.worker_operator)), check(coversAgency, input.agency))`, where
   `coversAgency` is one Edge from `subject`. The subject already covers its Teams and groups; never
   walk `extends_with` by hand (see `policies.md`).
-- `Team.setMembership` writes or deletes `member -[extends_with]-> team` with a `self` Mutation: the
+- `Team.setMembership` writes or deletes `member -[extends_with]-> team` with an `executor` Mutation: the
   Domain owns the Team Class. Guard it with an administrator check, since the Kernel admits any write
   the Team's owner makes. An administrator adds a provided Shell group (`Sales`) to a Team this
   way, and its members follow the directory.

@@ -153,9 +153,11 @@ await mutate(createReport, { title, file }, { as: 'executor' })
 | `download(node, propertyKey, { as })` | The property, by its canonical key |
 | `download(file, { as })` | A file received at a `file()` field |
 
-It answers `{ stream, bytes(), text(), mediaType, size }`, the content once. `bytes()` and `text()`
-hold at most `FILE_MEMORY_LIMIT`; `stream` fails at its end if the digest differs: write nothing
-lasting derived from it before it ends. A property that holds no blob is a type error.
+It answers `{ stream, bytes(), text(), mediaType, size }`, the content once: reading `stream` after
+`bytes()` or `text()` throws. `bytes()` and `text()` hold at most `FILE_MEMORY_LIMIT`; past it they
+refuse before reading and give the content up, so read a larger `size` with `stream`. `stream` fails
+at its end if the digest differs: write nothing lasting derived from it before it ends. A property
+that holds no blob is a type error.
 
 ## Errors a caller sees
 
