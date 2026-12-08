@@ -20,7 +20,7 @@ import { DomainInstalledChip } from '@/components/instance-domains'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DomainPackageUpdates } from '@/components/updates-badge'
 import { projectQueryOptions } from '@/lib/domain-queries'
-import { useFolder } from '@/lib/hooks'
+import { useDomainSource, useFolder } from '@/lib/hooks'
 import { useUI } from '@/lib/store'
 import { anchorData, domainAnchorRef, targetSurface } from '@/lib/targets'
 import { cn } from '@/lib/utils'
@@ -59,6 +59,8 @@ export function LevelBreadcrumb({
   // A Publication is no Domain of the Project: it has no installs, threads or updates.
   const publication = atProject || !domainId ? undefined : publicationOf(domainId)
   const { data: folder } = useFolder()
+  // what the Domain runs is Live's: Build reads the code alone
+  const source = useDomainSource()
   // the tab says what is read and in which Project: several Studios are told apart by it
   const reading = publication ? `${publication.origin} ${publication.version}` : domain?.origin
   useEffect(() => {
@@ -98,7 +100,9 @@ export function LevelBreadcrumb({
           {/* The Kernel has no installs, threads or package updates of its own. */}
           {!isReadOnlyDomainId(domain.id) && (
             <>
-              <DomainInstalledChip origin={domain.origin} />
+              {source.kind === 'live' && (
+                <DomainInstalledChip instance={source.instance} origin={domain.origin} />
+              )}
               <BehaviorUnknownChip domainId={domain.id} />
               <DomainPackageUpdates domainId={domain.id} origin={domain.origin} />
               <AnchorButton

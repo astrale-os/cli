@@ -4,7 +4,6 @@ import { ArrowUp, CalendarClock, ExternalLink, Pause, Play, Server, Zap } from '
 import { useState } from 'react'
 
 import {
-  useDomainSource,
   useInstanceDomains,
   useInstances,
   useInstanceSchedules,
@@ -46,33 +45,30 @@ function OpenLink({ url, label }: { url: string; label: string }) {
 }
 
 /**
- * Beside the Domain the bar reads: the version installed on the instance Live reads, else on the
- * active one, with a dot when a newer one is available. A click opens what runs there: version,
- * update, deployment. The listing is read once per instance (one CLI call reaching its Kernel) and
- * shared by every reader; nothing shows for a Domain the instance does not run, or when the
- * listing cannot be read.
+ * In Live, beside the Domain the bar reads: the version installed on the instance Live reads, with
+ * a dot when a newer one is available. A click opens what runs there: version, update,
+ * deployment. The listing is read once per instance (one CLI call reaching its Kernel) and shared
+ * by every reader; nothing shows for a Domain the instance does not run, or when the listing
+ * cannot be read.
  */
-export function DomainInstalledChip({ origin }: { origin: string }) {
+export function DomainInstalledChip({ instance, origin }: { instance: string; origin: string }) {
   const [open, setOpen] = useState(false)
   const { data: instances } = useInstances()
-  const source = useDomainSource()
-  const active = instances?.instances.find((instance) =>
-    source.kind === 'live' ? instance.name === source.instance : instance.active && instance.owned,
-  )
-  const { data, isPending } = useInstanceDomains(active?.name)
-  if (!active) return null
+  const { data, isPending } = useInstanceDomains(instance)
   if (isPending) return <Skeleton className="h-3 w-8 shrink-0 rounded" />
   const domain = data?.domains.find((item) => item.origin === origin)
   if (!domain) return null
 
   const label = installedLabel(domain)
-  const instanceUrl = instancePageUrl(active.url)
+  const instanceUrl = instancePageUrl(
+    instances?.instances.find((one) => one.name === instance)?.url,
+  )
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          title={`${label} installed on ${active.name}${domain.available ? ` (${domain.available} available)` : ''}`}
+          title={`${label} installed on ${instance}${domain.available ? ` (${domain.available} available)` : ''}`}
           className="inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 font-mono text-meta text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <span className="max-w-16 truncate">{label}</span>
@@ -86,9 +82,9 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block section-label">Installed on</span>
-            <span className="block truncate text-name font-semibold">{active.name}</span>
+            <span className="block truncate text-name font-semibold">{instance}</span>
           </span>
-          {instanceUrl && <OpenLink url={instanceUrl} label={active.name} />}
+          {instanceUrl && <OpenLink url={instanceUrl} label={instance} />}
         </div>
         <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 p-3 text-label">
           <dt className="text-muted-foreground">Version</dt>
@@ -132,7 +128,7 @@ export function DomainInstalledChip({ origin }: { origin: string }) {
             )}
           </dd>
         </dl>
-        <DomainSchedules instance={active.name} origin={origin} open={open} />
+        <DomainSchedules instance={instance} origin={origin} open={open} />
       </PopoverContent>
     </Popover>
   )

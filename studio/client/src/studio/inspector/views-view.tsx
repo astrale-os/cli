@@ -1,8 +1,8 @@
 /**
  * The Inspector's page for a View, the same under every lens: what it is, its code where the
- * Schema declares it, what its code reaches as read from source, and the one thing to do with it —
- * open it on the active instance, chosen beside Open — or, on a disabled Open, the one reason it
- * cannot open, on hover.
+ * Schema declares it, what its code reaches as read from source, and, in Live, the one thing to do
+ * with it — open it on the active instance, chosen beside Open — or, on a disabled Open, the one
+ * reason it cannot open, on hover. Build reads no instance: it has no Open.
  */
 import type {
   StudioSchemaBundle,
@@ -22,7 +22,7 @@ import { activeInstanceWarning, InstanceSwitcher } from '@/components/instance-s
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ViewModal } from '@/components/view-modal'
-import { useAnatomy, useInstances } from '@/lib/hooks'
+import { useAnatomy, useDomainSource, useInstances } from '@/lib/hooks'
 import { viewAnchor } from '@/lib/views'
 
 import { GLYPHS } from '../canvas/glyphs'
@@ -66,6 +66,7 @@ import { callableTargetOf, type SchemaTarget } from './target'
 
 export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: string }) {
   const noCode = noCodeOf(bundle)
+  const live = useDomainSource().kind === 'live'
   const { data: anatomy } = useAnatomy(bundle.domainId)
   const view = useMemo(
     () => viewsOf(bundle, anatomy).find((each) => each.slug === slug),
@@ -105,7 +106,7 @@ export function ViewPage({ bundle, slug }: { bundle: StudioSchemaBundle; slug: s
       ) : (
         <>
           <ViewFactsBlock view={view} />
-          <OpenView domainId={bundle.domainId} view={view} />
+          {live && <OpenView domainId={bundle.domainId} view={view} />}
           <Pages view={view} domainId={bundle.domainId} />
           <Reaches bundle={bundle} view={view} />
         </>
@@ -202,9 +203,9 @@ function Address({ href, ...data }: { href: string } & Record<`data-${string}`, 
 }
 
 /**
- * The page's one action: open the View on the active instance, chosen beside it. Where it cannot,
- * Open is disabled and says why on hover. A Publication is not installed: no instance is chosen
- * for it.
+ * Live's one action on the page: open the View on the active instance, chosen beside it. Where it
+ * cannot, Open is disabled and says why on hover. A Publication is not installed: no instance is
+ * chosen for it.
  */
 function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
   const [open, setOpen] = useState(false)

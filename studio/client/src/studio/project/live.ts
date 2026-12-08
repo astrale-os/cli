@@ -87,10 +87,6 @@ export function driftOf(domain: DomainFacts, there: InstalledDomain): boolean | 
   return version === undefined || version === null ? undefined : version !== there.version
 }
 
-/** Whether a Project Domain's Draft is known to differ from what the instance runs. */
-export const differs = (domain: DomainFacts, there: InstalledDomain): boolean =>
-  driftOf(domain, there) === true
-
 /**
  * The origins of the Project's Domains the instance runs behind their code, which an install
  * brings level: those it does not run, and those whose Draft differs from what it runs. Undefined
@@ -112,17 +108,6 @@ export function behindOf(
     if (drift) behind.push(origin)
   }
   return behind.sort()
-}
-
-/** Whether any Draft of the Project differs from what is installed, for the dot on Live. */
-export function drifts(
-  domains: readonly DomainFacts[],
-  installed: readonly InstalledDomain[],
-): boolean {
-  return domains.some((domain) => {
-    const there = installed.find((one) => one.origin === originOf(domain))
-    return there !== undefined && differs(domain, there)
-  })
 }
 
 const INSTALLED: SceneBadge = { label: 'installed', tone: 'success', dot: true }

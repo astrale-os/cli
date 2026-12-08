@@ -73,7 +73,6 @@ import {
   InstanceSelector,
   LIVE_SHORTCUT,
   LiveButton,
-  ProjectLiveButton,
   toggleLive,
 } from '@/studio/project/live-switch'
 import { PublishButton } from '@/studio/project/publish'
@@ -124,7 +123,7 @@ function ProjectActions() {
       <span className="mr-1 flex min-w-0 items-center">
         {mode === 'live' ? <InstanceSelector /> : <PublishButton />}
       </span>
-      <ProjectLiveButton />
+      <LiveButton />
       <span className="mx-1 h-4 w-px shrink-0 bg-border" />
     </>
   )
