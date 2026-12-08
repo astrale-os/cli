@@ -36,6 +36,7 @@ import { studioAudience, type Audience } from '../api/guard'
 import { broadcast, observe } from '../api/sse'
 import { staticFiles } from '../api/static'
 import { allDomains } from '../domain/registry'
+import { stopEngine } from '../engine'
 import { hostProblem, installStudioHost } from '../host'
 import { admitChildren, captureProcess, stopChildren, watchGroups } from '../process'
 import { studioFetch } from '../serve'
@@ -319,6 +320,8 @@ export function startStudio(options: LaunchOptions, ports: LaunchPorts): Running
       // no git starts any more; one under way is put down with the other children
       void stopKeeping()
       for (const stopWatching of stoppers.values()) stopWatching()
+      // no Domain is analysed any more; the engine's workers go down with the other children
+      stopEngine()
       void server.stop(true)
       let budget: ReturnType<typeof setTimeout> | undefined
       await Promise.all([

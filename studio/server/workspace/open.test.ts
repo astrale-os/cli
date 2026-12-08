@@ -216,9 +216,16 @@ describe('opening another folder', () => {
       return { origin: handle.id, dependencies: OK, stop: () => {} }
     }) as typeof bootDomain
     initWorkspaceRoot(shop)
-    void indexDomains(resolveTarget(shop), slow)
+    // as many at a time as the engine analyses: two, here
+    const width = process.env.DOMAIN_STUDIO_CONCURRENCY
+    process.env.DOMAIN_STUDIO_CONCURRENCY = '2'
+    try {
+      void indexDomains(resolveTarget(shop), slow)
+    } finally {
+      if (width === undefined) delete process.env.DOMAIN_STUDIO_CONCURRENCY
+      else process.env.DOMAIN_STUDIO_CONCURRENCY = width
+    }
     await settled()
-    // two at a time
     expect(booted).toHaveLength(2)
 
     const opened = openWorkspace(desk, slow)

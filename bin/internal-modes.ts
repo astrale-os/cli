@@ -1,9 +1,10 @@
 /**
  * The CLI's own child processes, which run outside the command program and its failure report:
- * Studio's modes (`@astrale-os/studio/modes`), such as its server, its islands and its agent
- * bridges. A CLI command that has prepared what they read starts them, so they are dispatched
- * before the source checkout's asset check and before the program loads. A Studio starts an island
- * for every Domain it reads, and an island needs a few modules, not the program's hundreds.
+ * Studio's modes (`@astrale-os/studio/modes`), such as its server, its engine's workers, its
+ * islands and its agent bridges. A CLI command that has prepared what they read starts them, so
+ * they are dispatched before the source checkout's asset check and before the program loads. A
+ * Studio starts a process for the Domains it reads, and one needs a few modules, not the program's
+ * hundreds.
  */
 import { STUDIO_MODES } from '@astrale-os/studio/modes'
 

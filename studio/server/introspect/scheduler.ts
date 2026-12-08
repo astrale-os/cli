@@ -2,6 +2,8 @@
 
 import type { IntrospectionPriority } from '../../shared/contracts/runtime'
 
+import { engineSize } from '../engine/capacity'
+
 export interface ScheduledWork<T> {
   readonly promise: Promise<T>
   /** Move work that has not started yet ahead of background indexing. */
@@ -19,17 +21,30 @@ interface Job<T = unknown> {
 }
 
 export class IntrospectionScheduler {
-  readonly concurrency: number
+  private readonly limit: () => number
   private active = new Set<Job>()
   private readers: Job[] = []
   private background: Job[] = []
   private drainQueued = false
 
-  constructor(concurrency = 2) {
-    if (!Number.isInteger(concurrency) || concurrency < 1) {
-      throw new Error('introspection concurrency must be a positive integer')
+  /** `concurrency`: how many jobs run at once, or what says so each time one could start. */
+  constructor(concurrency: number | (() => number) = 2) {
+    const valid = (count: number) => {
+      if (!Number.isInteger(count) || count < 1) {
+        throw new Error('introspection concurrency must be a positive integer')
+      }
+      return count
     }
-    this.concurrency = concurrency
+    if (typeof concurrency === 'number') {
+      const count = valid(concurrency)
+      this.limit = () => count
+    } else {
+      this.limit = () => valid(concurrency())
+    }
+  }
+
+  get concurrency(): number {
+    return this.limit()
   }
 
   schedule<T>(
@@ -83,7 +98,8 @@ export class IntrospectionScheduler {
   }
 
   private drain(): void {
-    while (this.active.size < this.concurrency) {
+    const concurrency = this.concurrency
+    while (this.active.size < concurrency) {
       const job = this.readers.shift() ?? this.background.shift()
       if (!job) return
       job.started = true
@@ -100,15 +116,5 @@ export class IntrospectionScheduler {
   }
 }
 
-/**
- * How many reads of Domains run at once: two, unless `DOMAIN_STUDIO_CONCURRENCY` names another
- * positive number (the bench's constrained run sets one, as a machine with few cores would want).
- */
-export const INTROSPECTION_CONCURRENCY = concurrencyFrom(process.env.DOMAIN_STUDIO_CONCURRENCY)
-
-function concurrencyFrom(value: string | undefined): number {
-  const count = Number(value)
-  return value !== undefined && Number.isInteger(count) && count >= 1 ? count : 2
-}
-
-export const introspectionScheduler = new IntrospectionScheduler(INTROSPECTION_CONCURRENCY)
+/** Reads of Domains run as many at once as the engine analyses (`engineSize`). */
+export const introspectionScheduler = new IntrospectionScheduler(() => engineSize())

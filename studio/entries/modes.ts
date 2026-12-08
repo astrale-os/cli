@@ -26,6 +26,12 @@ export const STUDIO_MODES: ReadonlyMap<string, StudioMode> = new Map<string, Stu
     },
   ],
   [
+    '__studio-engine',
+    async () => {
+      await import('../server/engine/worker')
+    },
+  ],
+  [
     '__studio-datasets',
     async () => {
       await import('../server/introspect/dataset-extractor')

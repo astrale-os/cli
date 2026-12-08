@@ -29,8 +29,8 @@ import { activeRunCount, anyRunActive } from '../agent/run/live-state'
 import { broadcast } from '../api/sse'
 import { bootDomain } from '../domain/boot'
 import { allDomains, arrangeDomains, unregisterDomain } from '../domain/registry'
+import { engineSize } from '../engine/capacity'
 import { invalidate, rebuildAndAnnounce } from '../introspect/cache'
-import { INTROSPECTION_CONCURRENCY } from '../introspect/scheduler'
 import { closingRefusal } from '../launch/closing'
 import { rememberFolder } from './folders'
 import { installer } from './install'
@@ -41,15 +41,6 @@ import { retargetStudioRuntime } from './runtime'
 import { resolveTarget } from './scan'
 import { publishing } from './versions/service'
 import { watchWorkspace, type WorkspaceWatch } from './watch'
-
-/**
- * TWO at a time, not more (`INTROSPECTION_CONCURRENCY`). Extraction is CPU-bound, so widening the
- * fan-out does not finish the workspace sooner — it only makes every individual domain later,
- * including the one the reader is looking at. On a cold workspace of twelve, four abreast put the
- * first canvas on screen after 24 s; two put it there after 2 s, and the last domain landed at the
- * same minute either way.
- */
-const BOOT_CONCURRENCY = INTROSPECTION_CONCURRENCY
 
 type Boot = typeof bootDomain
 
@@ -95,7 +86,9 @@ export function indexDomains(
     }
   }
   const run = Promise.all(
-    Array.from({ length: Math.min(BOOT_CONCURRENCY, queue.length) }, () => worker()),
+    // as many at a time as the engine analyses, not more: a Domain booted past that only waits
+    // for a worker, and a reader's Domain would wait behind it
+    Array.from({ length: Math.min(engineSize(), queue.length) }, () => worker()),
   ).then(() => {
     if (!stopped) broadcast({ type: 'project-domains' })
     return { failed }
