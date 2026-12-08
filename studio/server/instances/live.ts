@@ -39,7 +39,7 @@ import {
 } from '../introspect/behavior/read'
 import { createFactCache } from '../reads/fact-cache'
 import { mapLimit } from '../reads/limits'
-import { canOf, reachOf, seenOf, stepsOf } from './live-access'
+import { canOf, pathsOf, reachOf, seenOf, stepsOf } from './live-access'
 import { classRefOf, fileProperties, type SchemaBundle } from './live-files'
 import { aroundOf, countOf, deniedOf, type GraphClient, runLiveQuery } from './live-query'
 import {
@@ -78,6 +78,8 @@ interface Lease {
     reach(input: Record<string, unknown>): Promise<unknown>
     /** whether the reader satisfies Policy checks, as the Kernel decides: nothing is executed */
     can(input: Record<string, unknown>): Promise<unknown>
+    /** the Node each core path names, as the reader reads it */
+    paths(input: Record<string, unknown>): Promise<unknown>
   }
   /** the session's graph, for a Domain's Query to read through */
   readonly client: GraphClient
@@ -232,6 +234,7 @@ function leaseFrom(session: LiveSession, held: HeldSession): Lease {
       reach: ({ id, steps, signal }) =>
         reachOf(client, { id: String(id), steps: stepsOf(steps) }, signal as AbortSignal),
       can: ({ checks, signal }) => canOf(session.can, { checks }, signal as AbortSignal),
+      paths: ({ paths, signal }) => pathsOf(client, { paths }, signal as AbortSignal),
     },
     client,
     schema,

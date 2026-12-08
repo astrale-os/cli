@@ -6,6 +6,7 @@ import {
   IssuedFrom,
   mayManageInvoice,
   mayReadSubscription,
+  maySettleWith,
   PaidOutBy,
   Payment,
   ProcessedBy,
@@ -15,6 +16,7 @@ import {
 } from './billing/index.js'
 import { PaymentsSchema } from './external.js'
 import {
+  applyPayment,
   checkDisputes,
   escalateTicket,
   exportLedger,
@@ -102,7 +104,14 @@ export const StudioE2ESchema = defineSchema('crm.studio-demo.astrale.ai', {
     Mentions,
     Role,
   },
-  functions: { reconcileInvoice, escalateTicket, exportLedger, syncPayments, checkDisputes },
+  functions: {
+    reconcileInvoice,
+    escalateTicket,
+    exportLedger,
+    syncPayments,
+    checkDisputes,
+    applyPayment,
+  },
   views: {
     overview: view({
       description: 'CRM overview.',
@@ -114,6 +123,7 @@ export const StudioE2ESchema = defineSchema('crm.studio-demo.astrale.ai', {
     mayReadOpportunity,
     mayReadSubscription,
     mayReadTicket,
+    maySettleWith,
   },
   core: {
     nodes: {

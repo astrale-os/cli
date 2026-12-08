@@ -80,6 +80,16 @@ export const SIGNS_IN =
 const filled = (value: unknown) => typeof value === 'string' && value !== ''
 
 /**
+ * Whether an Identity signs in, as the root read it with its values: it has an issuer and a
+ * subject. Undefined when that was not read: the root read no values, or they were withheld.
+ */
+export function signsInOf(node: LiveSeen['nodes'][string] | undefined): boolean | undefined {
+  if (node?.values === undefined) return undefined
+  if (node.withheld.includes(ISSUER) || node.withheld.includes(SUBJECT)) return undefined
+  return filled(node.values[ISSUER]) && filled(node.values[SUBJECT])
+}
+
+/**
  * The source, each page of its Identities checked for those the instance cannot be viewed as: the
  * Kernel impersonates only an Identity that signs in, one with an issuer and a subject. Those are
  * passed to `unable`, as the root reads them; one whose sign-in the root cannot read stays
@@ -104,12 +114,7 @@ export function signingInOf(
         if (search.signal.aborted) throw error
         return page
       }
-      const unsigned = ids.filter((id) => {
-        const node = nodes[id]
-        if (node?.values === undefined) return false
-        if (node.withheld.includes(ISSUER) || node.withheld.includes(SUBJECT)) return false
-        return !filled(node.values[ISSUER]) || !filled(node.values[SUBJECT])
-      })
+      const unsigned = ids.filter((id) => signsInOf(nodes[id]) === false)
       if (unsigned.length > 0) unable(unsigned)
       return page
     },

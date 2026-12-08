@@ -273,6 +273,7 @@ test('the Index lists the rules by family; selecting one lights every place it a
     'rules.who',
     policy('hasRole'),
     policy('mayManageInvoice'),
+    policy('maySettleWith'),
   ])
   const name = (policy: string) => policyRow(page, policy).locator('[data-index-name]')
   await expect(name('mayReadOpportunity')).toHaveText('Opportunity')

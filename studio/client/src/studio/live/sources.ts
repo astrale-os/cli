@@ -18,6 +18,7 @@ import {
   type LiveCount,
   type LiveFiles,
   type LiveGraph,
+  type LivePaths,
   type LivePolicyCheck,
   type LiveReach,
   type LiveReader,
@@ -155,6 +156,8 @@ interface LiveSources {
       checks: readonly LivePolicyCheck[]
       signal: AbortSignal
     }): Promise<readonly boolean[]>
+    /** the Node each core path names, as the reader reads it */
+    paths(input: { paths: readonly string[]; signal: AbortSignal }): Promise<LivePaths>
   }
 }
 
@@ -187,6 +190,7 @@ export function liveSourcesOf(reader: LiveReader): LiveSources {
       seen: (input) => read('graph', 'seen', input),
       reach: (input) => read('graph', 'reach', input),
       can: (input) => read('graph', 'can', input),
+      paths: (input) => read('graph', 'paths', input),
     },
   }
   sources.set(key, made)
