@@ -33,7 +33,7 @@ import {
 } from './syntax'
 
 /** What one Schema declares that a requirement can name, and the Schemas it depends on. */
-export interface RequirementSchema {
+interface RequirementSchema {
   /** its dependencies' origins, by the alias it names each under */
   dependencies: Record<string, string>
   nodes: ReadonlySet<string>
@@ -42,7 +42,7 @@ export interface RequirementSchema {
 }
 
 /** The Schemas a requirement can name: the Domain's own (`origin`) and each one in its closure. */
-export interface RequirementSchemas {
+interface RequirementSchemas {
   origin: string
   schemas: ReadonlyMap<string, RequirementSchema>
 }

@@ -64,7 +64,7 @@ export function releaseFactsOf(origin: string, record: ReleaseRecord): ReleaseFa
 }
 
 /** The Roles a release binds, in the order it declares them; none in the shape before Roles. */
-export function rolesOf(capabilities: DeclaredCapabilities): RoleBinding[] {
+function rolesOf(capabilities: DeclaredCapabilities): RoleBinding[] {
   if (isLegacyCapabilities(capabilities)) return []
   return (capabilities.roles ?? []).map((binding: DeclaredRole) => ({
     role: { origin: binding.role.origin, name: binding.role.name },

@@ -37,7 +37,7 @@ export const REQUIREMENTS_UNKNOWN = 'roles.unknown'
 export const SCOPE_PAGE = 'scope.'
 
 /** `role.<slug>` for the Domain's own, `role.<origin>:core.<slug>` for another Domain's. */
-export const roleIdOf = (ref: CoreNodeRef, home: string) =>
+const roleIdOf = (ref: CoreNodeRef, home: string) =>
   ref.origin === home ? `role.${ref.name}` : `role.${ref.origin}:core.${ref.name}`
 
 /**
@@ -207,7 +207,7 @@ function isRoleNode(bundle: StudioSchemaBundle, ref: CoreNodeRef): boolean {
 }
 
 /** The rules that check a Role: the Policies whose rule names it, and the sites whose own rule does. */
-export interface RoleUnlocks {
+interface RoleUnlocks {
   policies: PolicyRule[]
   sites: RuleSite[]
 }
@@ -244,7 +244,7 @@ function nodePaths(reading: RuleReading): Set<string> {
 }
 
 /** A scope as the Index lists it: what it is on, by its selection id, and the operations it holds. */
-export interface ScopeEntry {
+interface ScopeEntry {
   /**
    * The Class's or the callable's selection id where Studio can open it; else `scope.<key>`, which
    * opens a page that says what it is (another Domain's function, a Class the Schema imports not).
