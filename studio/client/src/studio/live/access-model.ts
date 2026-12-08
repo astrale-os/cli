@@ -19,6 +19,7 @@ import type {
 } from '@shared/contracts/live'
 import type { IrClass, IrMethod, StudioSchemaBundle } from '@shared/contracts/schema'
 
+import { isLiveRef } from '@shared/contracts/live'
 import { parseClassRefKey } from '@shared/schema/identity'
 
 import { KERNEL_ORIGIN, resolveClass } from '../schema/inheritance'
@@ -131,17 +132,6 @@ interface CallPlan {
 
 const ON_INPUT = 'Depends on what it is called with'
 
-const isRef = (value: unknown): value is LiveRef => {
-  const ref = value as Record<string, unknown> | null
-  return (
-    typeof ref === 'object' &&
-    ref !== null &&
-    typeof ref.origin === 'string' &&
-    typeof ref.kind === 'string' &&
-    typeof ref.name === 'string'
-  )
-}
-
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -172,7 +162,7 @@ function targetOf(
   const target = record(object)
   if (target?.kind === 'self')
     return self ?? { unknown: 'Checked on the Class itself, which Access does not ask' }
-  if (target?.kind === 'ref' && isRef(target.ref)) {
+  if (target?.kind === 'ref' && isLiveRef(target.ref)) {
     const { origin, kind, name } = target.ref
     return { origin, kind, name }
   }
@@ -196,7 +186,7 @@ function ruleOf(expression: unknown, self: string | undefined, batch: Batch): Ru
         rules: (node[kind] as unknown[]).map((each) => ruleOf(each, self, batch)),
       }
   if ('sameNode' in node) return { kind: 'unknown', why: ON_INPUT }
-  const policy = isRef(node.check) ? node.check : undefined
+  const policy = isLiveRef(node.check) ? node.check : undefined
   if (policy === undefined || policy.kind !== 'policy')
     return { kind: 'unknown', why: 'A rule Access does not read' }
   const check = { origin: policy.origin, kind: policy.kind, name: policy.name }

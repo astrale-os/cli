@@ -6,7 +6,9 @@
  */
 import { resolve } from 'node:path'
 
-import type { SchemaIR, SchemaRevision } from '../../../shared/contracts/schema'
+import type { ReleaseFacts } from '../../../shared/contracts/release'
+import type { SchemaIR, SchemaRevision, StudioSchemaBundle } from '../../../shared/contracts/schema'
+import type { ServedBehaviorData } from '../../introspect/behavior/read'
 import type { VersionsContext } from './context'
 import type { ProjectSource } from './island'
 
@@ -15,6 +17,9 @@ import { isSchemaRevision } from '../../../shared/contracts/schema'
 import { REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
 import { errorMessage } from '../../../shared/error-message'
 import { readableDependencies } from '../../domain/dependencies'
+import { withBehaviorClasses } from '../../introspect/behavior/classes'
+import { servedOverlay } from '../../introspect/behavior/read'
+import { renderFingerprintOf } from '../../introspect/hash'
 import { introspectionScheduler } from '../../introspect/scheduler'
 import { asJsonArray, asJsonRecord } from '../../json'
 import { findWorkspaceDomain } from './local'
@@ -123,4 +128,30 @@ export async function projectSchema(
     }
   }
   return { ir, root, closure, revision: document.revision }
+}
+
+/**
+ * The bundle of a projected Schema, with the overlay its deployment serves and the release it binds:
+ * all of it but where it was read from. A Publication's and an installed Domain's are made alike,
+ * so one Schema renders the same in both.
+ */
+export function servedBundle(
+  projected: ProjectedSchema,
+  served: ServedBehaviorData,
+  origin: string,
+  release: ReleaseFacts | undefined,
+): Omit<StudioSchemaBundle, 'domainId' | 'extractedAt' | 'installed'> {
+  const overlay = servedOverlay(served, { origin, ir: projected.ir })
+  return {
+    renderFingerprint: renderFingerprintOf({ root: projected.root, overlay, release }),
+    schemaMode: 'canonical-admitted',
+    schemaRevision: projected.revision,
+    ir: withBehaviorClasses(projected.ir, { overlay, closure: projected.closure, release }),
+    schemaRoot: projected.root,
+    schemaClosure: projected.closure,
+    overlay,
+    behaviorData: served.behaviorData ? 'read' : 'none',
+    error: null,
+    ...(release ? { release } : {}),
+  }
 }

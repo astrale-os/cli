@@ -20,12 +20,10 @@ import type { VersionsContext } from './context'
 import type { RegistryReader } from './registry/reader'
 
 import { publishedDomainId } from '../../../shared/contracts/versions'
-import { withBehaviorClasses } from '../../introspect/behavior/classes'
-import { publishedBehaviorData, servedOverlay } from '../../introspect/behavior/read'
-import { renderFingerprintOf } from '../../introspect/hash'
+import { publishedBehaviorData } from '../../introspect/behavior/read'
 import { remember } from '../../reads/limits'
 import { readRelease, releaseFactsOf } from '../../source/release'
-import { decodingProject, projectSchema } from './decoding'
+import { decodingProject, projectSchema, servedBundle } from './decoding'
 
 const KEPT = 8
 
@@ -134,22 +132,11 @@ export function createPublishedViewer(
           })
         : undefined
     const deployed = await behavior
-    const { retry } = deployed
-    const overlay = servedOverlay(deployed, { origin, ir: projected.ir })
     const extractedAt = readAt()
     const value: PublishedSchemaBundle = {
       domainId: publishedDomainId(origin, version),
-      renderFingerprint: renderFingerprintOf({ root: projected.root, overlay, release }),
-      schemaMode: 'canonical-admitted',
-      schemaRevision: projected.revision,
-      ir: withBehaviorClasses(projected.ir, { overlay, closure: projected.closure, release }),
-      schemaRoot: projected.root,
-      schemaClosure: projected.closure,
-      overlay,
-      behaviorData: deployed.behaviorData ? 'read' : 'none',
-      error: null,
+      ...servedBundle(projected, deployed, origin, release),
       extractedAt,
-      ...(release ? { release } : {}),
       publication: {
         schemaRevision: publication.schemaRevision,
         releaseDigest: publication.releaseDigest,
@@ -163,7 +150,7 @@ export function createPublishedViewer(
       },
     }
     // a deployment that could not answer now is read again on the next opening
-    if (!('failed' in served && served.failed === 'retry') && !retry)
+    if (!('failed' in served && served.failed === 'retry') && !deployed.retry)
       remember(kept, key, value, KEPT)
     opened.set(`${origin}@${version}`, value.renderFingerprint)
     return { status: 'ok', value, readAt: extractedAt }
