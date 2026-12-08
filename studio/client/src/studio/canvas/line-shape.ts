@@ -27,7 +27,7 @@ import { cleanPolyline, roundedPath, trimEnd } from './routes'
 export type LineStyle = 'curved' | 'orthogonal'
 
 /** How much shorter a line is drawn at an end: it stops under its arrowhead. */
-export interface Inset {
+interface Inset {
   start?: number
   end?: number
 }

@@ -33,7 +33,7 @@ const ASSET =
  * Domain's Schema or a package), an asset, or a module the reading cannot find or read; its
  * `reason` completes "imports `…`, ".
  */
-export type Resolution =
+type Resolution =
   | { kind: 'module'; file: string }
   | { kind: 'opaque' }
   | { kind: 'asset' }

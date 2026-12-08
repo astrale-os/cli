@@ -18,7 +18,7 @@
  */
 
 /** One transition: on `event`, a thing in `from` goes to `to`. */
-export interface Transition {
+interface Transition {
   readonly from: string
   readonly event: string
   readonly to: string
@@ -53,9 +53,9 @@ export interface DiagramMetrics {
   readonly margin: number
 }
 
-export type EdgeRoute = 'direct' | 'side' | 'around' | 'loop'
+type EdgeRoute = 'direct' | 'side' | 'around' | 'loop'
 
-export interface DiagramState {
+interface DiagramState {
   readonly id: string
   readonly x: number
   readonly y: number

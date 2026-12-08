@@ -4,7 +4,7 @@
  * to what a glance needs. A template string's `${…}` reads as code again.
  */
 
-export type TokenKind = 'comment' | 'string' | 'number' | 'keyword' | 'type' | 'plain'
+type TokenKind = 'comment' | 'string' | 'number' | 'keyword' | 'type' | 'plain'
 
 export interface Token {
   readonly kind: TokenKind

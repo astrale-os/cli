@@ -92,7 +92,7 @@ export interface DataEdge {
 }
 
 /** An end an Edge names that the dataset holds no Node for. */
-export interface OutsideEnd {
+interface OutsideEnd {
   readonly path: string
   /** `outside.<path>` */
   readonly id: string

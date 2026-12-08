@@ -158,7 +158,7 @@ export interface ScheduleRunResult {
 }
 
 export type ThreadRole = 'user' | 'author'
-export type ThreadEntryType = 'text' | 'choice'
+type ThreadEntryType = 'text' | 'choice'
 
 export interface ThreadEntry {
   id: string

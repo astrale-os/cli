@@ -85,7 +85,7 @@ export const unread = (
 ): Unread => ({ status: 'unread', reason, ...about })
 
 /** One Policy use of the root, in the Bundle's order: its rule, or why it has none. */
-export interface PolicyUseReading {
+interface PolicyUseReading {
   /** Unique within the Domain, as the package's catalogue names the entry: `Task · read`, `Task · read (2)`. */
   readonly id: string
   readonly document: PolicyDocument

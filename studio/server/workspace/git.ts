@@ -112,7 +112,7 @@ export async function gitDiff(root: string, schemaDirName: string): Promise<stri
 }
 
 /** What one `git status` says of a working tree. */
-export interface GitStatus {
+interface GitStatus {
   /** `HEAD`'s commit; none before the first commit */
   readonly head?: string
   /** the branch `HEAD` is on; none when it is detached */

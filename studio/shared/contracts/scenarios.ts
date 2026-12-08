@@ -25,8 +25,8 @@ export interface ScenarioEdge {
   readonly to: string
 }
 
-export type ScenarioNode = { readonly node: string }
-export type ScenarioOn = ScenarioNode | { readonly edge: ScenarioEdge }
+type ScenarioNode = { readonly node: string }
+type ScenarioOn = ScenarioNode | { readonly edge: ScenarioEdge }
 
 /** What a step does: read a Node or an Edge, traverse an Edge, or call a function. */
 export type ScenarioAct =

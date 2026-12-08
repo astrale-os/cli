@@ -27,7 +27,7 @@ import { opening } from './words'
 export type CodeMarkKind = CallSite['kind']
 
 /** Where a call's keyword is written: on one line, 1-based, its end excluded. */
-export interface CodeKeyword {
+interface CodeKeyword {
   readonly line: number
   readonly column: number
   readonly endColumn: number

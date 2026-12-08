@@ -23,7 +23,7 @@ import { pipeLink, type ParentLink } from './parent'
 /** The longest grant line read: the token and the key, quoted, with room to spare. */
 const GRANT_MAX_BYTES = STUDIO_TOKEN_MAX_LENGTH + 256
 
-export type Grant = ServerGrant['grant']
+type Grant = ServerGrant['grant']
 
 export interface LaunchChannel {
   /** the CLI's grant, or why there is none: a channel that ended, a line that is not one, or none in time */

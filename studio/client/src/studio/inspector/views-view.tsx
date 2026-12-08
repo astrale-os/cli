@@ -172,7 +172,7 @@ function ViewFactsBlock({ view }: { view: ViewFacts }) {
 }
 
 /** An address said by its host, shortened; the whole of it on hover, and to copy. */
-export function Address({ href, ...data }: { href: string } & Record<`data-${string}`, string>) {
+function Address({ href, ...data }: { href: string } & Record<`data-${string}`, string>) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
@@ -208,7 +208,7 @@ export function Address({ href, ...data }: { href: string } & Record<`data-${str
  * Open is disabled and says why on hover. A Publication is not installed: no instance is chosen
  * for it.
  */
-export function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
+function OpenView({ domainId, view }: { domainId: string; view: ViewFacts }) {
   const [open, setOpen] = useState(false)
   const instances = useInstances()
   const list = instances.data?.instances

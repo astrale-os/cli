@@ -36,7 +36,7 @@ export interface IndexAreaRow {
   collapsed: boolean
 }
 
-export interface IndexGroupRow {
+interface IndexGroupRow {
   type: 'group'
   id: string
   label: string

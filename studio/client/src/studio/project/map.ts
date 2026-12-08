@@ -55,7 +55,7 @@ export const OUTSIDE_GROUP = 'group:outside'
 export const OUTSIDE: SceneGroup = { id: OUTSIDE_GROUP, label: 'Outside this Project' }
 
 /** The Index's group of the Project's own Domains. */
-export const PROJECT_GROUP = 'group:project'
+const PROJECT_GROUP = 'group:project'
 
 /** The selection target of one dependency link. */
 export function dependencyLinkId(domainId: string, alias: string): string {

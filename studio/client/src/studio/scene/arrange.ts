@@ -113,7 +113,7 @@ export interface Trunk {
 }
 
 /** One line from a junction to a box it accepts. */
-export interface Fan {
+interface Fan {
   /** `fan:<junction>|<box>` */
   id: string
   junction: string
@@ -125,7 +125,7 @@ export interface Fan {
   inward: boolean
 }
 
-export interface Region {
+interface Region {
   id: string
   group: SceneGroup
   /** box ids, junctions included */
@@ -161,7 +161,7 @@ export interface Ribbon {
 }
 
 /** Where one scene link is drawn. */
-export interface LinkPlace {
+interface LinkPlace {
   trunk?: string
   ribbon?: string
   /** the box or junction its `from` end is drawn at */

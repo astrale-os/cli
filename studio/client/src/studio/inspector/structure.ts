@@ -225,7 +225,7 @@ export interface ClassStructure extends Identity {
  * screen: those that go with it (`detach`), and those that refuse its deletion unless the same
  * change deletes them (`restrict`).
  */
-export interface Deletion {
+interface Deletion {
   readonly detaches: readonly DeletionLine[]
   readonly restricts: readonly DeletionLine[]
 }

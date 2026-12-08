@@ -83,7 +83,7 @@ export function summary(
   }
 }
 
-export function publication(
+function publication(
   version: string,
   schemaRevision: SchemaRevision,
   overrides: Partial<PublicationSummary> = {},
@@ -102,7 +102,7 @@ export function publication(
   }
 }
 
-export function index(origin: string, publications: PublicationSummary[]): Remote<RegistryIndex> {
+function index(origin: string, publications: PublicationSummary[]): Remote<RegistryIndex> {
   return ok({ origin, publications })
 }
 
@@ -186,7 +186,7 @@ function dependencyStanding(
   }
 }
 
-export function dependencies(entries: DependencyStanding[]): DomainDependencies {
+function dependencies(entries: DependencyStanding[]): DomainDependencies {
   return { dependencies: entries }
 }
 
@@ -205,7 +205,7 @@ export function report(overrides: Partial<ChangeReport> = {}): ChangeReport {
 }
 
 /** A matrix entry: the Publication carries the revision its verdict judged. */
-export function judged(
+function judged(
   version: string,
   yanked: boolean,
   revision: SchemaRevision,
@@ -289,7 +289,7 @@ export const ADMIN_BEHIND_SHELL: DependencyCompatibility = {
   local: null,
 }
 
-export function matrix(entries: DependencyCompatibility[]): CompatibilityMatrix {
+function matrix(entries: DependencyCompatibility[]): CompatibilityMatrix {
   return { dependencies: entries }
 }
 

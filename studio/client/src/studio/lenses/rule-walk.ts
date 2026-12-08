@@ -25,7 +25,7 @@ import { runsOf, textOf } from '@astrale-os/visual'
 import { classOfTarget, saidAs, selectionIdOf } from '../rules/model'
 
 /** Where a step stands: a thing the rule ranges over, an end of a link, you, or a named Node. */
-export interface WalkPlace {
+interface WalkPlace {
   /** the caller */
   readonly you?: true
   /** a Core Node the rule names by its path, by its name */
@@ -39,12 +39,12 @@ export interface WalkPlace {
 }
 
 /** An alternative a step lies in: the `or` node and which of its operands. */
-export interface WalkAlternative {
+interface WalkAlternative {
   readonly or: NodeId
   readonly operand: number
 }
 
-export type WalkStepKind = 'start' | 'follow' | 'join' | 'end' | 'same'
+type WalkStepKind = 'start' | 'follow' | 'join' | 'end' | 'same'
 
 export interface WalkStep {
   /** 1 and up, in walking order: the number the stage, the Figure and the map show */

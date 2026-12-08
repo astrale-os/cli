@@ -155,7 +155,7 @@ const COLUMN = { external: 0, functions: 1, mutations: 2, changed: 3 } as const
  * beyond the Domain. Never `Integrations`, a name a Domain bears too, nor one kind of what stands
  * there.
  */
-export const EXTERNAL_BAND = 'External'
+const EXTERNAL_BAND = 'External'
 
 /** The bands' headings: what each one holds. */
 const BANDS = [
@@ -229,7 +229,7 @@ interface Change {
   moves: string[]
 }
 
-export interface MutationModel {
+interface MutationModel {
   /** `mutation.<id>` */
   id: string
   definition: DefinitionLink
@@ -283,7 +283,7 @@ export interface FunctionModel {
 }
 
 /** What a function's declaration names, by selection id: true whatever its handler does. */
-export interface Signature {
+interface Signature {
   /** the Class a Method is declared on */
   on?: string
   /** the Classes its input points at */
@@ -326,7 +326,7 @@ export interface BehaviorModel {
 }
 
 /** A View of the Domain, as the behavior data reads its code: what it calls. */
-export interface ViewCalls {
+interface ViewCalls {
   /** `view.<slug>` */
   id: string
   slug: string
@@ -337,7 +337,7 @@ export interface ViewCalls {
 }
 
 /** A Method of another Domain's Class that a function, a Provider or a View of this one calls. */
-export interface ForeignFunction {
+interface ForeignFunction {
   /** `function.<origin>:class.<Class>.<method>` */
   id: string
   /** the Class it is declared on */

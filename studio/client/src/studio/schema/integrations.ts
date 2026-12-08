@@ -94,7 +94,7 @@ export const PROVIDER_HUE = 45
  * several the runtime picks among by their count, `2 providers`; or `provider unknown` — `known`
  * false — and why, where nothing tells it.
  */
-export interface ProviderWords {
+interface ProviderWords {
   readonly known: boolean
   readonly name: string
   /** read on hover: who declares it, which it may run on, or why it is not known */

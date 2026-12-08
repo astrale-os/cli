@@ -43,7 +43,7 @@ interface Holdings {
   readonly identities?: number
 }
 
-export function holdingsOf(dataset: StudioDataset, bundle?: StudioSchemaBundle): Holdings {
+function holdingsOf(dataset: StudioDataset, bundle?: StudioSchemaBundle): Holdings {
   const model = datasetModel(dataset, bundle)
   const catalogue = bundle ? rulesOf(bundle).catalogue : undefined
   return {
@@ -57,7 +57,7 @@ export function holdingsOf(dataset: StudioDataset, bundle?: StudioSchemaBundle):
 /** How a Dataset stands against the Schema, as its card says it. */
 type Standing = 'admitted' | 'other-revision' | 'unreadable'
 
-export function standingOf(entry: Entry): Standing {
+function standingOf(entry: Entry): Standing {
   if (entry.status === 'failed') return 'unreadable'
   return entry.schemaMatch ? 'admitted' : 'other-revision'
 }

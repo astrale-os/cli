@@ -70,7 +70,7 @@ const OFFLINE_FAILURES = 3
 const FILES_NAMED = 8
 
 /** Why a round runs: it decides what is fetched. */
-export type Occasion = 'open' | 'look' | 'focus' | 'update'
+type Occasion = 'open' | 'look' | 'focus' | 'update'
 
 /** Work under way that holds a fast-forward, a switch and Resolve with agent off. */
 export type HeldBy = 'agent-turn' | 'publish' | 'opening' | 'install'

@@ -325,7 +325,7 @@ export const PILL = {
 } as const
 
 /** A tally where the card draws it, from the card's top-left. */
-export interface PlacedTally extends SceneTally {
+interface PlacedTally extends SceneTally {
   x: number
   y: number
   width: number
@@ -896,7 +896,7 @@ function partsAt(head: string, other: string): number {
 }
 
 /** The names a rule row draws on its line: those shown, how many more, the line's width. */
-export interface RuleNames {
+interface RuleNames {
   shown: SceneRuleName[]
   more: number
   room: number
