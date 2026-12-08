@@ -55,6 +55,7 @@ function entry(mutate: (bundle: Record<string, any>) => void = () => {}): Record
     schemaRevision: `sha256:${'a'.repeat(64)}`,
     ir,
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
+    schemaDir: 'model',
     schemaRoot: { format: 'astrale.dsl', version: 'v1', origin: 'notes.example.dev' },
     error: null,
     extractedAt: '2026-08-20T00:00:00.000Z',
@@ -66,7 +67,11 @@ function entry(mutate: (bundle: Record<string, any>) => void = () => {}): Record
 
 test('a persisted bundle is admitted by its known structure, and refused when corrupt', () => {
   const decoded = decodeBundleCacheEntry(entry())
-  expect(decoded).toMatchObject({ version: 6, key: 'cache-key', bundle: { domainId: 'notes' } })
+  expect(decoded).toMatchObject({
+    version: 6,
+    key: 'cache-key',
+    bundle: { domainId: 'notes', schemaDir: 'model' },
+  })
   expect(decoded && 'futureEntryField' in decoded).toBe(false)
   expect(decoded && 'futureBundleField' in decoded.bundle).toBe(false)
 
@@ -84,6 +89,7 @@ test('a persisted bundle is admitted by its known structure, and refused when co
     (bundle) => (bundle.error = { message: 'no kind' }),
     (bundle) => (bundle.error = { kind: 'compiler', message: 'unknown' }),
     (bundle) => (bundle.schemaRevision = 'sha256:not-a-revision'),
+    (bundle) => (bundle.schemaDir = 3),
     (bundle) => (bundle.ir.classes = { Broken: null }),
     (bundle) => (bundle.overlay.handlerLinks = [{ owner: 'Thing' }]),
     (bundle) => (bundle.overlay.definitions = [{ ...definition, line: '4' }]),

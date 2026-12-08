@@ -317,7 +317,7 @@ export function structureOf(
     anchor,
     ...(span?.file === undefined ? {} : { file: span.file }),
     ...(description === undefined ? {} : { description }),
-    ...(module === 'root' ? {} : { module: moduleLabel(module, 'schema') }),
+    ...(module === 'root' ? {} : { module: moduleLabel(module, bundle.schemaDir) }),
     ...(local ? {} : { domain: originLabel(ref.origin) }),
     roles: kernelRolesOfClass(bundle, cls.extendsRefs ?? []),
     parents: (levels[0] ?? []).map((parent) => classLink(bundle, parent)),

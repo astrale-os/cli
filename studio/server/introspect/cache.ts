@@ -286,6 +286,8 @@ function decodeBundle(value: unknown): StudioSchemaBundle | undefined {
       ? record.error
       : decodeReadFailure(record.error)
   if (error === undefined && record.error !== undefined) return undefined
+  const schemaDir = record.schemaDir
+  if (schemaDir !== undefined && typeof schemaDir !== 'string') return undefined
   return {
     domainId,
     renderFingerprint,
@@ -295,6 +297,7 @@ function decodeBundle(value: unknown): StudioSchemaBundle | undefined {
     ...(record.schemaRoot === undefined ? {} : { schemaRoot: record.schemaRoot }),
     ...(schemaClosure === undefined ? {} : { schemaClosure }),
     overlay,
+    ...(schemaDir === undefined ? {} : { schemaDir }),
     ...(error === undefined ? {} : { error }),
     extractedAt,
   }

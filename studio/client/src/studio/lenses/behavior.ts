@@ -178,8 +178,6 @@ const VIEW_CALLS_AT_REST = 8
 const HUB_SHARE = 0.5
 const HUB_LEAST = 16
 
-const SCHEMA_DIR = 'schema'
-
 /** The change a write makes to a Class. */
 export type ChangeVerb = 'create' | 'update' | 'delete' | 'transition' | 'link' | 'unlink'
 
@@ -629,8 +627,8 @@ export function behaviorModel(bundle: StudioSchemaBundle): BehaviorModel {
       label: name,
       ...(owner ? { owner } : {}),
       module: owner
-        ? moduleOfMember(bundle, member?.type === 'edge' ? 'edge' : 'class', owner, SCHEMA_DIR)
-        : moduleOfMember(bundle, 'function', name, SCHEMA_DIR),
+        ? moduleOfMember(bundle, member?.type === 'edge' ? 'edge' : 'class', owner)
+        : moduleOfMember(bundle, 'function', name),
       ...(link ? { link } : {}),
       ...kindOf(declared, link),
       abstract,
@@ -1211,7 +1209,7 @@ export function projectBehavior(
   const showAll = options.mutations === true
   const showReads = options.reads === true
   const showCalls = options.calls === true
-  const hues = moduleHues(bundle, SCHEMA_DIR)
+  const hues = moduleHues(bundle)
 
   // The mutations drawn, by the function that uses each: every one, or around the focus.
   const through = (fn: FunctionModel, mutation: string) =>
@@ -1540,7 +1538,7 @@ export function projectBehavior(
     const read = showReads || readsAbroad(ref, domain) ? (readers.get(id) ?? 0) : 0
     if (read > 0) tallies.push({ label: `read by ${read}`, value: read, tone: 'read' })
     // A Class stands beside the module that declares it, when that module has functions.
-    const declared = home ? moduleOfMember(bundle, 'class', ref.name, SCHEMA_DIR) : undefined
+    const declared = home ? moduleOfMember(bundle, 'class', ref.name) : undefined
     nodes.push({
       id,
       kind: home ? 'class' : isKernelClass(ref) ? 'kernel class' : 'imported class',
@@ -1751,7 +1749,7 @@ export function projectBehavior(
       const count = functions.filter((fn) => fn.module === module).length
       return {
         id: `module.${module}`,
-        label: moduleLabel(module, SCHEMA_DIR),
+        label: moduleLabel(module, bundle.schemaDir),
         ...(hues.has(module) ? { hue: hues.get(module)! } : {}),
         members: 'rows',
         caption: counted(count, 'function'),

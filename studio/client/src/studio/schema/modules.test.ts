@@ -93,3 +93,39 @@ test('places every declaration in its module folder, and the rest at the root', 
   )
   expect(moduleOfClass(value, 'Invoice')).toBe('modules/billing')
 })
+
+test('a Schema in a folder of its own name, or at its Domain’s root, is grouped from that folder', () => {
+  const at = (schemaDir: string, files: Record<string, string>) => {
+    const value = bundle({ Invoice: nodeClass('Invoice'), Resource: nodeClass('Resource') })
+    value.schemaDir = schemaDir
+    for (const [ref, file] of Object.entries(files))
+      value.overlay.sourceSpans[ref] = { file, startLine: 1, endLine: 2 }
+    return value
+  }
+  const grouped = (value: ReturnType<typeof at>) =>
+    folderModules(value).map(({ path, classes }) => [path, classes])
+
+  const model = at('model', {
+    'class.Invoice': 'model/billing/invoice.ts',
+    'class.Resource': 'model/classes/resource.ts',
+  })
+  expect(grouped(model)).toEqual([
+    ['billing', ['Invoice']],
+    ['root', ['Resource']],
+  ])
+  expect(moduleLabel('root', model.schemaDir)).toBe('Model')
+
+  const root = at('.', {
+    'class.Invoice': 'billing/invoice.ts',
+    'class.Resource': 'classes/resource.ts',
+  })
+  expect(grouped(root)).toEqual([
+    ['billing', ['Invoice']],
+    ['root', ['Resource']],
+  ])
+  expect(moduleLabel('root', root.schemaDir)).toBe('Schema')
+
+  const nested = at('src/schema', { 'class.Invoice': 'src/schema/modules/billing/invoice.ts' })
+  expect(moduleOfClass(nested, 'Invoice')).toBe('modules/billing')
+  expect(moduleLabel('root', nested.schemaDir)).toBe('Schema')
+})
