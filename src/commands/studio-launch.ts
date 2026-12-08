@@ -341,7 +341,7 @@ export function readReports(
  * The order the channel keeps, checked report by report: `bound` first and once, by the process
  * `astrale studio` started (`pid`, when the server is that process); `indexing` after it;
  * `indexed` once, carrying a bootstrap exactly when a token guards the launch; `committed`,
- * `rendered` and `workspace` once bound. `group` comes at any time. Answers why a report breaks the order, or
+ * `rendered`, `workspace` and `shown` once bound. `group` comes at any time. Answers why a report breaks the order, or
  * undefined.
  */
 export function reportOrder(expected: {
@@ -371,8 +371,8 @@ export function reportOrder(expected: {
           : 'the server handed a bootstrap to a launch without a token'
       return undefined
     }
-    // a page shown, or another Project opened: early ones (an app that loaded a page, or opened a
-    // folder, with a bootstrap or the token of its own) are heard as well
+    // a page shown, another Project opened, or what a page shows: early ones (an app that loaded
+    // a page, or opened a folder, with a bootstrap or the token of its own) are heard as well
     return undefined
   }
 }

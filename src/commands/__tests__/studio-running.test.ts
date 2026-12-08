@@ -97,7 +97,14 @@ test("a supervisor's record follows its Studio, from the start to the end", () =
     writeFileSync(join(other, 'astrale.config.ts'), '')
     record.heard({ workspace: { root: other } })
     expect(recordFile(dir, process.pid)).toMatchObject({ project: other, state: 'ready' })
+    // what its page shows, while a page says
+    record.heard({ shown: { mode: 'live', instance: 'staging', behind: [] } })
+    expect(recordFile(dir, process.pid)).toMatchObject({
+      shown: { mode: 'live', instance: 'staging', behind: [] },
+    })
     expect(readRecords(dir)).toEqual([record.current])
+    record.heard({ shown: null })
+    expect(recordFile(dir, process.pid)).not.toHaveProperty('shown')
   } finally {
     record.remove()
   }
@@ -141,6 +148,9 @@ test("a file that holds no record is left as it is: another version's, or none",
   expect(existsSync(join(dir, '1.json'))).toBe(true)
   expect(studioRecordOf({ ...newer, version: 1, state: 'asleep' })).toBeUndefined()
   expect(studioRecordOf({ ...newer, version: 1, port: -1 })).toBeUndefined()
+  expect(studioRecordOf({ ...newer, version: 1, shown: { mode: 'build', behind: [] } })).toBe(
+    undefined,
+  )
 })
 
 test('a Project is its folder: a config file names its directory, a symlink its target', () => {
@@ -150,6 +160,45 @@ test('a Project is its folder: a config file names its directory, a symlink its 
   expect(projectOf(link)).toBe(real)
   expect(projectOf(join(link, 'astrale.config.ts'))).toBe(real)
   expect(projectOf(join(real, 'missing'))).toBe(join(real, 'missing'))
+})
+
+test('status in Live: the instance, whom it is viewed as, and what is behind there', () => {
+  const studio = {
+    version: 1,
+    pid: 21,
+    owner: 'agent',
+    launch: 'l',
+    startedAt: '2026-12-08T10:00:00.000Z',
+    project: '/work/billing',
+    state: 'ready',
+    port: 4400,
+  } as const satisfies StudioRecord
+  const at = (shown: StudioRecord['shown']) => statusLines([statusOf({ ...studio, shown })])[0]
+  expect(at({ mode: 'build' })).toBe('billing  http://localhost:4400  ready  build')
+  expect(at({ mode: 'live', instance: 'staging', behind: [] })).toBe(
+    'billing  http://localhost:4400  ready  live staging',
+  )
+  expect(
+    at({
+      mode: 'live',
+      instance: 'prod',
+      viewAs: 'Ada',
+      behind: ['billing.example', 'crm.example'],
+    }),
+  ).toBe(
+    'billing  http://localhost:4400  ready  live prod as Ada · behind: billing.example, crm.example',
+  )
+  expect(at({ mode: 'live', instance: 'staging', behind: null })).toBe(
+    'billing  http://localhost:4400  ready  live staging · behind: unknown',
+  )
+  // fields that do not apply are left out; one that applies and is not known is null
+  expect(statusOf({ ...studio, shown: { mode: 'build' } })).not.toHaveProperty('instance')
+  expect(statusOf({ ...studio, shown: { mode: 'live' } })).toMatchObject({
+    mode: 'live',
+    instance: null,
+    behind: null,
+  })
+  expect(statusOf({ ...studio, shown: { mode: 'live' } })).not.toHaveProperty('viewAs')
 })
 
 test('status: one line per Studio, its project and URL columns aligned, nothing else', () => {

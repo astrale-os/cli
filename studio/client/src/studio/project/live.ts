@@ -25,7 +25,7 @@ import type { Scene, SceneBadge, SceneEntry, SceneLink, SceneNode } from '../sce
 import type { DomainFacts } from './facts'
 
 import { draftOf } from './draft'
-import { originOf, valueOf } from './facts'
+import { originOf, originUnread, valueOf } from './facts'
 import {
   dependencyLinkId,
   domainNodeId,
@@ -76,15 +76,42 @@ export function installedDomains(
 
 /**
  * Whether a Project Domain's Draft differs from what the instance runs: by Schema revision where
- * both are known, else by version.
+ * both are known, else by version; undefined when neither says.
  */
-export function differs(domain: DomainFacts, there: InstalledDomain): boolean {
+export function driftOf(domain: DomainFacts, there: InstalledDomain): boolean | undefined {
   const draft = valueOf(domain.local)?.revision
   if (draft && there.revision) return draft !== there.revision
-  if (!there.version) return false
+  if (!there.version) return undefined
   const read = draftOf(domain)
   const version = read.kind === 'same' ? read.published : valueOf(domain.local)?.declared
-  return version !== undefined && version !== null && version !== there.version
+  return version === undefined || version === null ? undefined : version !== there.version
+}
+
+/** Whether a Project Domain's Draft is known to differ from what the instance runs. */
+export const differs = (domain: DomainFacts, there: InstalledDomain): boolean =>
+  driftOf(domain, there) === true
+
+/**
+ * The origins of the Project's Domains the instance runs behind their code, which an install
+ * brings level: those it does not run, and those whose Draft differs from what it runs. Undefined
+ * when that is not known of each: its origin unread, left out of a listing that may leave Domains
+ * out (`partial`), or a Draft not known to differ or not.
+ */
+export function behindOf(
+  domains: readonly DomainFacts[],
+  installed: readonly InstalledDomain[],
+  partial: boolean,
+): string[] | undefined {
+  const behind: string[] = []
+  for (const domain of domains) {
+    if (originUnread(domain)) return undefined
+    const origin = originOf(domain)
+    const there = installed.find((one) => one.origin === origin)
+    const drift = there === undefined ? (partial ? undefined : true) : driftOf(domain, there)
+    if (drift === undefined) return undefined
+    if (drift) behind.push(origin)
+  }
+  return behind.sort()
 }
 
 /** Whether any Draft of the Project differs from what is installed, for the dot on Live. */

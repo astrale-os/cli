@@ -9,9 +9,18 @@ const encoder = new TextEncoder()
 const clients = new Map<number, ReadableStreamDefaultController<Uint8Array>>()
 let nextId = 1
 
-export function sseResponse(domains: string[]): Response {
+/** A stream to one client, greeted with `domains`; `ended` hears its end, once. */
+export function sseResponse(domains: string[], ended?: () => void): Response {
   let id = 0
   let keepalive: ReturnType<typeof setInterval> | undefined
+  let heard = ended
+  const end = () => {
+    clearInterval(keepalive)
+    clients.delete(id)
+    const hear = heard
+    heard = undefined
+    hear?.()
+  }
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       id = nextId++
@@ -23,15 +32,11 @@ export function sseResponse(domains: string[]): Response {
         try {
           controller.enqueue(encoder.encode(': keepalive\n\n'))
         } catch {
-          clearInterval(keepalive)
-          clients.delete(id)
+          end()
         }
       }, 20_000)
     },
-    cancel() {
-      clearInterval(keepalive)
-      clients.delete(id)
-    },
+    cancel: end,
   })
   return new Response(stream, {
     headers: {

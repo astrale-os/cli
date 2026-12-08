@@ -99,6 +99,15 @@ function astrale(
   return new Promise((settle) => child.once('close', (code) => settle({ code, stdout, stderr })))
 }
 
+/** Wait, a few seconds at most, until `done`. */
+async function until(done: () => boolean): Promise<void> {
+  const deadline = Date.now() + 10_000
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error('not done in time')
+    await new Promise((settle) => setTimeout(settle, 50))
+  }
+}
+
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
@@ -155,6 +164,34 @@ test('--background starts one Studio for a Project, reuses it, lists it, and sto
       },
     ],
   })
+
+  // what its page shows, said by the page while its events stream is open, is what status says
+  const recordOf = () =>
+    JSON.parse(readFileSync(join(home, 'studio', 'running', `${pid}.json`), 'utf8'))
+  const page = 'a-page-of-this-test'
+  const events = new AbortController()
+  const stream = await fetch(`http://127.0.0.1:${port}/api/events?page=${page}`, {
+    signal: events.signal,
+  })
+  expect(stream.status).toBe(200)
+  // read as a page reads it: a response left unread may be collected, which ends the stream
+  const reading = stream.body!.pipeTo(new WritableStream()).catch(() => {})
+  const shown = { mode: 'live', instance: 'staging', viewAs: 'Ada', behind: ['crm.example'] }
+  const told = await fetch(`http://127.0.0.1:${port}/api/launch/shown`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ page, shown }),
+  })
+  expect(told.status).toBe(204)
+  await until(() => recordOf().shown !== undefined)
+  expect(await astrale(home, ['studio', 'status'])).toMatchObject({
+    code: 0,
+    stdout: `${basename(root)}  ${url}  ready  live staging as Ada · behind: crm.example\n`,
+  })
+  // the page gone, no page says
+  events.abort()
+  await reading
+  await until(() => recordOf().shown === undefined)
 
   const stopped = await astrale(home, ['studio', 'stop', '--json'], root)
   expect(stopped.code).toBe(0)

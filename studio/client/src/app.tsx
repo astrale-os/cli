@@ -78,6 +78,7 @@ import {
 } from '@/studio/project/live-switch'
 import { PublishButton } from '@/studio/project/publish'
 import { Reading, RemoteNotice } from '@/studio/project/remote'
+import { useShownReport } from '@/studio/project/shown'
 import { useProjectView } from '@/studio/project/store'
 import { domainName } from '@/studio/project/words'
 
@@ -383,6 +384,8 @@ export function App() {
   const live = useProjectView((s) => s.mode === 'live')
   // back on the page, in Build, the Studio looks at the Project's repositories again
   useRepositoriesOnFocus(!atHome && !live)
+  // what the page shows, for `astrale studio status`
+  useShownReport(atHome)
   const sectionDomainId = useUI((s) => s.readerDomainId)
   const selectionDomainId = useUI((s) => s.selectionDomainId)
   const setSectionDomainId = useUI((s) => s.setReaderDomain)
