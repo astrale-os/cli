@@ -255,9 +255,20 @@ describe('a View whose router is read', () => {
           : each,
       ),
     }
-    expect(model(domain({ desk: read(twice) })).views[0]!.untold).toEqual([
+    const value = model(domain({ desk: read(twice) })).views[0]!
+    expect(value.untold).toEqual([
       {
-        text: 'Ticket: links to a page the code computes',
+        label: 'Ticket · link target unknown',
+        hint: 'Where the link leads is computed in code.',
+        site: { file: 'src/app.tsx', line: 35 },
+        places: 2,
+      },
+    ])
+    // on its screen, it is the screen's: no name before it
+    expect(value.screens.find((each) => each.path === '/tickets/$id')!.unknowns).toEqual([
+      {
+        label: 'Link target unknown',
+        hint: 'Where the link leads is computed in code.',
         site: { file: 'src/app.tsx', line: 35 },
         places: 2,
       },
@@ -277,10 +288,14 @@ describe('a View whose router is read', () => {
     // a link the reading could not follow is said with the screen that writes it
     expect(desk.untold).toEqual([
       {
-        text: 'Ticket: links to a page the code computes',
+        label: 'Ticket · link target unknown',
+        hint: 'Where the link leads is computed in code.',
         site: { file: 'src/app.tsx', line: 35 },
       },
     ])
+    expect(
+      desk.screens.filter((each) => each.unknowns.length > 0).map((each) => each.name),
+    ).toEqual(['Ticket'])
   })
 
   test('the Domain’s callables no screen calls are said once every View is read in full', () => {
@@ -297,7 +312,7 @@ describe('a View whose router is read', () => {
 })
 
 describe('what needs attention, and what Studio cannot tell', () => {
-  test('a call no Schema declares is to fix; any other gap is not told', () => {
+  test('a call no Schema declares is to fix; any other gap is unknown, in a few words', () => {
     const [desk] = model(
       domain({
         desk: read(DESK, {
@@ -320,18 +335,49 @@ describe('what needs attention, and what Studio cannot tell', () => {
     expect(desk!.attention).toEqual([
       {
         tone: 'error',
-        title: 'Not declared',
-        detail: 'Ticket · merge',
+        label: 'Ticket · merge · not declared',
+        hint: 'No Schema declares it, so the call fails.',
         site: { file: 'src/app.tsx', line: 12 },
       },
     ])
     expect(desk!.untold[0]).toEqual({
-      text: 'Names a callable through a key the reading cannot tell: `x[key]`',
+      label: 'Call · unknown',
+      hint: 'What it calls is named in code Studio doesn’t follow.',
       site: { file: 'src/app.tsx', line: 14 },
     })
-    expect(desk!.untold.map((each) => each.text)).not.toContain(
-      'Names `Ticket.merge`, which the Domain’s Schema does not declare: `x`',
-    )
+    expect(desk!.untold.map((each) => each.label)).not.toContain('Ticket · merge · not declared')
+  })
+
+  test('each gap the reading words is said by what it leaves unknown; another keeps its words', () => {
+    const gap = (line: number, reason: string) => ({ file: 'src/app.tsx', line, reason })
+    const [desk] = model(
+      domain({
+        desk: read(DESK, {
+          gaps: [
+            gap(1, 'calls `useQuery` with a target the reading cannot tell: `identityNames`'),
+            gap(2, 'hands `useMutation` a target the reading cannot tell: `save`'),
+            gap(3, 'reads through `useObject` a Class the reading cannot tell: `kind`'),
+            gap(4, 'uses `useKernel`, whose calls the reading does not interpret'),
+            gap(
+              5,
+              'names a callable of the dependency `aiGateway`, which the reading does not attribute: `x`',
+            ),
+            gap(6, 'imports `#ui/x`, which no package `imports` map resolves'),
+            gap(7, 'something the reading says one day'),
+          ],
+        }),
+      }),
+    ).views
+    expect(desk!.untold.map((each) => [each.label, each.hint])).toEqual([
+      ['Query · unknown', 'Which query it runs is decided in code Studio doesn’t follow.'],
+      ['Mutation · unknown', 'Which mutation it runs is decided in code Studio doesn’t follow.'],
+      ['Read · unknown', 'Which Class it shows is decided in code.'],
+      ['Kernel calls · unknown', 'It talks to the Kernel directly, which Studio doesn’t read.'],
+      ['Call · unknown', 'It calls another Domain in a way Studio doesn’t follow.'],
+      ['Code · unknown', 'Part of its code is out of Studio’s reach.'],
+      ['Code · unknown', 'Something the reading says one day.'],
+      ['Ticket · link target unknown', 'Where the link leads is computed in code.'],
+    ])
   })
 
   test('a View with no route read is one screen with all its code reaches; a plain page reads alone', () => {
@@ -353,9 +399,12 @@ describe('what needs attention, and what Studio cannot tell', () => {
     expect(wall!.screens.map((each) => [each.name, each.uses.map((use) => use.name)])).toEqual([
       ['Wall', ['Ticket', 'Summarize']],
     ])
-    expect(wall!.untold.map((each) => each.text)).toEqual([
-      'What it reads: its route hands it no Kernel and no identity, so it reads on its own.',
-      'Its screens: its code declares no route Studio reads, so it shows as one.',
+    expect(wall!.untold.map((each) => [each.label, each.hint])).toEqual([
+      [
+        'Reads · unknown',
+        'Its route gives it no Kernel and no identity, so it fetches what it shows itself.',
+      ],
+      ['Screens · unknown', 'Its code declares no route Studio reads, so it shows as one screen.'],
     ])
   })
 
@@ -374,7 +423,8 @@ describe('what needs attention, and what Studio cannot tell', () => {
     expect([ghost!.read, ghost!.why, ghost!.untold]).toEqual(['none', 'No code serves it.', []])
     expect(broken!.untold).toEqual([
       {
-        text: 'What it shows and uses: its entry module could not be found.',
+        label: 'Uses · unknown',
+        hint: 'Its entry module could not be found.',
         site: { file: 'index.html', line: 3 },
       },
     ])
@@ -404,7 +454,7 @@ describe('a Schema without code', () => {
     const value = domain({ desk: undefined })
     value.bundle.installed = { instance: 'demo', origin: DOMAIN }
     expect(model(value).views[0]!.untold).toEqual([
-      { text: 'What it shows and uses: this deployment doesn’t publish its Views’ code.' },
+      { label: 'Uses · unknown', hint: 'This deployment doesn’t publish its Views’ code.' },
     ])
   })
 })

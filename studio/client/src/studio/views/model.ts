@@ -71,22 +71,29 @@ export interface Screen {
   goesTo: { id: string; label?: string }[]
   /** the screens whose links lead to it, by id */
   from: string[]
+  /** what Studio cannot tell of it: a link the code computes */
+  unknowns: Untold[]
 }
 
 /** Something to fix: a call no Schema declares, a route that serves nothing. */
 export interface Notice {
   tone: 'error' | 'warning'
-  title: string
-  detail: string
+  /** what needs fixing, in a few words: `Ticket · merge · not declared` */
+  label: string
+  /** why, in one plain line, read on intent */
+  hint: string
   site?: SourceSite
 }
 
 /**
- * What Studio cannot tell, in words, with where in the code when the reading says: said once,
- * with how many places in the code say it when more than one does.
+ * What Studio cannot tell: what is unknown in a few words, and why in one plain line, read on
+ * intent; with where in the code when the reading says. Said once, with how many places in the
+ * code say it when more than one does.
  */
 export interface Untold {
-  text: string
+  /** `Reads · unknown`, `Ticket · link target unknown` */
+  label: string
+  hint: string
   site?: SourceSite
   places?: number
 }
@@ -279,6 +286,7 @@ function routedScreens(bundle: StudioSchemaBundle, read: ViewPages): ScreenOnly[
       from: pages
         .filter((other) => other !== page && other.links.some((link) => link.to === page.path))
         .map((other) => other.id),
+      unknowns: once(page.unresolved.map((gap) => ({ ...unknownOf(gap.reason), site: site(gap) }))),
     }
   })
 }
@@ -310,12 +318,13 @@ function screensOf(bundle: StudioSchemaBundle, view: ViewFacts): ViewScreens {
   if (view.drift === 'missing-impl' && view.mount !== undefined)
     attention.push({
       tone: 'warning',
-      title: 'No route serves it',
-      detail: `It mounts at ${view.mount}, which no route of its frontend serves.`,
+      label: 'Route · missing',
+      hint: `It mounts at ${view.mount}, which no route of its frontend serves.`,
     })
   if (view.handshake === 'none')
     untold.push({
-      text: 'What it reads: its route hands it no Kernel and no identity, so it reads on its own.',
+      label: 'Reads · unknown',
+      hint: 'Its route gives it no Kernel and no identity, so it fetches what it shows itself.',
     })
   const reach = view.reach
   if (view.noCode !== undefined || reach === undefined || reach.status !== 'read') {
@@ -331,7 +340,8 @@ function screensOf(bundle: StudioSchemaBundle, view: ViewFacts): ViewScreens {
               : reach.reason
     if (reach?.status !== 'none' && why !== undefined)
       untold.push({
-        text: `What it shows and uses: ${why.charAt(0).toLowerCase()}${why.slice(1)}`,
+        label: 'Uses · unknown',
+        hint: why,
         ...(reach?.status === 'unread' && reach.file !== undefined
           ? { site: { file: reach.file, line: reach.line ?? 1 } }
           : {}),
@@ -351,16 +361,17 @@ function screensOf(bundle: StudioSchemaBundle, view: ViewFacts): ViewScreens {
     if (gap.undeclared !== undefined)
       attention.push({
         tone: 'error',
-        title: 'Not declared',
-        detail: calledWords(gap.undeclared),
+        label: `${calledWords(gap.undeclared)} · not declared`,
+        hint: 'No Schema declares it, so the call fails.',
         site: site(gap),
       })
-    else untold.push({ text: sentence(gap.reason), site: site(gap) })
+    else untold.push({ ...unknownOf(gap.reason), site: site(gap) })
   }
-  for (const gap of reach.pages.gaps) untold.push({ text: sentence(gap.reason), site: site(gap) })
+  for (const gap of reach.pages.gaps) untold.push({ ...unknownOf(gap.reason), site: site(gap) })
   if (reach.scope === 'frontend' && reach.sharedWith.length > 0)
     untold.push({
-      text: `Which of it is this View’s: ${listWords(reach.sharedWith.map(nameWords))} ${reach.sharedWith.length === 1 ? 'starts' : 'start'} from the same code.`,
+      label: 'Own code · unknown',
+      hint: `${listWords(reach.sharedWith.map(nameWords))} ${reach.sharedWith.length === 1 ? 'starts' : 'start'} from the same code, so which part is this View’s isn’t known.`,
     })
   const routed = reach.pages.router !== 'none'
   const screens = routed
@@ -377,19 +388,19 @@ function screensOf(bundle: StudioSchemaBundle, view: ViewFacts): ViewScreens {
           uses: usesOf(bundle, [reach]),
           goesTo: [],
           from: [],
+          unknowns: [],
         },
       ]
   if (!routed)
     untold.push({
-      text: 'Its screens: its code declares no route Studio reads, so it shows as one.',
+      label: 'Screens · unknown',
+      hint: 'Its code declares no route Studio reads, so it shows as one screen.',
     })
-  // a link the reading could not follow, said with the screen that writes it
+  // what a screen's code leaves unknown, said with the screen it is of
   else
-    for (const page of reach.pages.pages) {
-      const writer = screens.find((each) => each.id === page.id)?.name ?? pageTitle(page)
-      for (const gap of page.unresolved)
-        untold.push({ text: `${writer}: ${gap.reason}`, site: site(gap) })
-    }
+    for (const screen of screens)
+      for (const unknown of screen.unknowns)
+        untold.push({ ...unknown, label: `${screen.name} · ${lowerFirst(unknown.label)}` })
   return {
     view,
     name,
@@ -418,19 +429,120 @@ function withReaches(screens: readonly ScreenOnly[]): Screen[] {
 
 /** What Studio cannot tell, each thing once: the first place that says it, and how many do. */
 function once(untold: readonly Untold[]): Untold[] {
-  const byText = new Map<string, Untold>()
+  const byWords = new Map<string, Untold>()
   for (const item of untold) {
-    const known = byText.get(item.text)
-    if (known === undefined) byText.set(item.text, { ...item })
-    else known.places = (known.places ?? 1) + 1
+    const key = `${item.label}\n${item.hint}`
+    const known = byWords.get(key)
+    if (known === undefined) byWords.set(key, { ...item })
+    else known.places = (known.places ?? 1) + (item.places ?? 1)
   }
-  return [...byText.values()]
+  return [...byWords.values()]
 }
 
 /** A reason the reading gives, as a sentence: capitalised, ended. */
 function sentence(reason: string): string {
   const text = reason.charAt(0).toUpperCase() + reason.slice(1)
   return /[.:!?`]$/.test(text) ? text : `${text}.`
+}
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
+
+/** What a shell-react hook whose target is unknown runs, as a builder names it. */
+const TARGET_WORDS: Readonly<Record<string, string>> = {
+  useAction: 'Call',
+  useMutation: 'Mutation',
+  useQuery: 'Query',
+  preload: 'Query',
+  queryRefresh: 'Query',
+}
+
+/** What a shell-react hook whose calls the reading does not interpret reaches. */
+const HOOK_UNKNOWNS: Readonly<Record<string, { label: string; hint: string }>> = {
+  useKernel: {
+    label: 'Kernel calls · unknown',
+    hint: 'It talks to the Kernel directly, which Studio doesn’t read.',
+  },
+  useKernelClient: {
+    label: 'Kernel calls · unknown',
+    hint: 'It talks to the Kernel directly, which Studio doesn’t read.',
+  },
+  useDynamicDomain: {
+    label: 'Domain · unknown',
+    hint: 'It picks a Domain while it runs, which Studio can’t tell.',
+  },
+  useDynamicObject: {
+    label: 'Object · unknown',
+    hint: 'It picks what it reads while it runs, which Studio can’t tell.',
+  },
+}
+
+/**
+ * What a reading's gap leaves unknown, in a few words, and why in one plain line. A gap the
+ * reading words in a way this does not know keeps its own words as the line.
+ */
+function unknownOf(reason: string): { label: string; hint: string } {
+  const handed = /^(?:calls|hands) `(\w+)`/.exec(reason)?.[1]
+  if (handed !== undefined && /\b(?:target|parameter)\b/.test(reason)) {
+    const what = TARGET_WORDS[handed] ?? 'Call'
+    return {
+      label: `${what} · unknown`,
+      hint: `Which ${what.toLowerCase()} it runs is decided in code Studio doesn’t follow.`,
+    }
+  }
+  if (reason.startsWith('names a callable through a key'))
+    return {
+      label: 'Call · unknown',
+      hint: 'What it calls is named in code Studio doesn’t follow.',
+    }
+  if (reason.startsWith('names a callable of the dependency'))
+    return {
+      label: 'Call · unknown',
+      hint: 'It calls another Domain in a way Studio doesn’t follow.',
+    }
+  const shared = /^names `([^`]+)`, which more than one Domain/.exec(reason)?.[1]
+  if (shared !== undefined)
+    return {
+      label: 'Call · unknown',
+      hint: `Several Domains it depends on declare ${calledWords(shared)}: whose it calls isn’t known.`,
+    }
+  if (reason.startsWith('reads through'))
+    return { label: 'Read · unknown', hint: 'Which Class it shows is decided in code.' }
+  const unread = /^uses `(\w+)`, whose calls/.exec(reason)?.[1]
+  if (unread !== undefined)
+    return (
+      HOOK_UNKNOWNS[unread] ?? {
+        label: 'Calls · unknown',
+        hint: 'It calls through a hook whose target Studio doesn’t read.',
+      }
+    )
+  if (reason.startsWith('uses the namespace'))
+    return { label: 'Uses · unknown', hint: 'It uses a whole module, so all of it counts as used.' }
+  if (reason.startsWith('declares a definition whose id'))
+    return { label: 'Query or mutation · unknown', hint: 'Its name is computed in code.' }
+  if (reason.startsWith('declares a route whose path'))
+    return {
+      label: 'Route · unknown',
+      hint: 'Its path is computed in code, so its screen isn’t shown.',
+    }
+  if (reason.startsWith('its pages could not be read'))
+    return { label: 'Screens · unknown', hint: 'Studio couldn’t read its routes.' }
+  if (reason.startsWith('links to a page the code computes'))
+    return { label: 'Link target unknown', hint: 'Where the link leads is computed in code.' }
+  const to = /^links to `([^`]+)`, which names no page read/.exec(reason)?.[1]
+  if (to !== undefined)
+    return {
+      label: 'Link target unknown',
+      hint: `The link leads to ${to}, which is none of the screens Studio read.`,
+    }
+  if (
+    /^(?:imports|re-exports|loads|runs an inline|is an entry module|declares a Vite alias)/.test(
+      reason,
+    )
+  )
+    return { label: 'Code · unknown', hint: 'Part of its code is out of Studio’s reach.' }
+  if (reason.startsWith('the reading cannot read this code'))
+    return { label: 'Code · unknown', hint: 'Studio couldn’t read this file.' }
+  return { label: 'Code · unknown', hint: sentence(reason) }
 }
 
 function listWords(names: readonly string[]): string {

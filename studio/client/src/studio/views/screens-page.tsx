@@ -3,9 +3,18 @@
  * runs and changes, and the Domains it reaches beyond this one; one click opens a screen beside
  * everything it uses, grouped by Domain, each a way to the lens that answers it. Above them, how
  * the View is built and served, Open, and what needs fixing; below, what Studio cannot tell.
+ * What needs fixing and what is unknown are a few words each: why opens on hover or focus.
  */
 
-import { ArrowLeft, ChevronRight, CircleX, House, TriangleAlert, Unplug } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronRight,
+  CircleHelp,
+  CircleX,
+  House,
+  TriangleAlert,
+  Unplug,
+} from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 
 import { Chip, EmptyState, Surface } from '@/components/studio-kit'
@@ -26,7 +35,11 @@ import { GLYPHS } from '../canvas/glyphs'
 import { TONE_COLOR } from '../canvas/tones'
 import { CodeButton } from '../inspector/code'
 import { Address, OpenView } from '../inspector/views-view'
+import { StateChip } from '../state-chip'
 import { byDomain } from './model'
+
+/** Something Studio cannot tell, as a state: its few words, and why on intent. */
+const unknownState = (item: Untold) => ({ label: item.label, hint: item.hint, glyph: CircleHelp })
 
 /** What a use is, by its glyph and hue, and the word its glyph says on hover. */
 const USE_MARK: Record<UseKind, { glyph: typeof GLYPHS.view; color: string; word: string }> = {
@@ -211,7 +224,9 @@ function ViewHeader({ screens, domainId }: { screens: ViewScreens; domainId: str
           {screens.name}
         </h1>
         {view.description !== undefined && (
-          <p className="text-body text-muted-foreground">{view.description}</p>
+          <p className="truncate text-body text-muted-foreground" title={view.description}>
+            {view.description}
+          </p>
         )}
         {facts.length > 0 && (
           <div
@@ -232,36 +247,33 @@ function ViewHeader({ screens, domainId }: { screens: ViewScreens; domainId: str
   )
 }
 
-/** What to fix, worst first, each with its code. */
+/** What to fix, worst first: a few words each, why on intent, and its code. */
 function Attention({ notices }: { notices: readonly Notice[] }) {
   const sorted = [...notices].sort(
     (left, right) => Number(left.tone === 'warning') - Number(right.tone === 'warning'),
   )
   return (
-    <Surface className="divide-y" data-attention="">
-      {sorted.map((notice) => {
-        const Glyph = notice.tone === 'error' ? CircleX : TriangleAlert
-        return (
-          <div
-            key={`${notice.title}|${notice.detail}|${notice.site?.file}:${notice.site?.line}`}
-            className="flex items-center gap-2.5 px-3 py-2"
-            data-notice={notice.tone}
-          >
-            <Glyph
-              aria-hidden
-              className={cn(
-                'size-4 shrink-0',
-                notice.tone === 'error' ? 'text-destructive' : 'text-warning',
-              )}
-            />
-            <span className="text-body font-semibold">{notice.title}</span>
-            <span className="min-w-0 flex-1 truncate text-body">{notice.detail}</span>
-            {notice.site !== undefined && (
-              <CodeButton small place={{ ...notice.site, title: notice.detail }} />
-            )}
-          </div>
-        )
-      })}
+    <Surface className="flex flex-wrap items-center gap-x-5 gap-y-1.5 px-3 py-2" data-attention="">
+      {sorted.map((notice) => (
+        <span
+          key={`${notice.label}|${notice.site?.file}:${notice.site?.line}`}
+          className="inline-flex min-w-0 items-center gap-1"
+          data-notice={notice.tone}
+        >
+          <StateChip
+            state={{
+              label: notice.label,
+              hint: notice.hint,
+              glyph: notice.tone === 'error' ? CircleX : TriangleAlert,
+              tone: 'warning',
+            }}
+            className={cn('font-semibold', notice.tone === 'error' && 'text-destructive')}
+          />
+          {notice.site !== undefined && (
+            <CodeButton small place={{ ...notice.site, title: notice.label }} />
+          )}
+        </span>
+      ))}
     </Surface>
   )
 }
@@ -374,6 +386,16 @@ function ScreenCard({ screen, onOpen }: { screen: Screen; onOpen: () => void }) 
         {screen.reaches.map((name) => (
           <DomainChip key={name} name={name} />
         ))}
+        {screen.unknowns.map((unknown) => (
+          <span
+            key={unknown.label}
+            className="inline-flex items-center gap-1 text-label text-muted-foreground"
+            data-screen-unknown={unknown.label}
+          >
+            <CircleHelp aria-hidden className="size-3.5" />
+            {unknown.label}
+          </span>
+        ))}
       </span>
     </button>
   )
@@ -441,7 +463,7 @@ function ScreenDetail({
             <CodeButton className="text-label" place={{ ...screen.site, title: screen.name }} />
           )}
         </div>
-        {(screen.goesTo.length > 0 || screen.from.length > 0) && (
+        {(screen.goesTo.length > 0 || screen.from.length > 0 || screen.unknowns.length > 0) && (
           <div className="space-y-1.5 border-b px-4 py-3" data-screen-links="">
             {screen.goesTo.length > 0 && (
               <Links label="Goes to">
@@ -462,6 +484,13 @@ function ScreenDetail({
                   <ScreenLink key={id} name={named(id)} onOpen={() => onOpen(id)} data-from={id} />
                 ))}
               </Links>
+            )}
+            {screen.unknowns.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pl-[4.375rem]">
+                {screen.unknowns.map((unknown) => (
+                  <UnknownItem key={unknown.label} item={unknown} />
+                ))}
+              </div>
             )}
           </div>
         )}
@@ -564,42 +593,46 @@ function UseRow({ use, onUse }: { use: ScreenUse; onUse: ScreensPageProps['onUse
   )
 }
 
-const UNTOLD_SHOWN = 3
+const UNTOLD_SHOWN = 6
 
-/** What Studio cannot tell about the View, each with its code where the reading says. */
+/** One thing Studio cannot tell: its few words, why on intent, how many places, and its code. */
+function UnknownItem({ item }: { item: Untold }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1" data-unknown={item.label}>
+      <StateChip state={unknownState(item)} className="font-medium" />
+      {item.places !== undefined && (
+        <span
+          className="shrink-0 text-label font-semibold tabular-nums text-muted-foreground"
+          data-untold-places=""
+        >
+          ×{item.places}
+        </span>
+      )}
+      {item.site !== undefined && <CodeButton small place={{ ...item.site, title: item.label }} />}
+    </span>
+  )
+}
+
+/** What Studio cannot tell about the View: a few words each, why on intent, and its code. */
 function CantTell({ items }: { items: readonly Untold[] }) {
   const [all, setAll] = useState(false)
   if (items.length === 0) return null
   const shown = all ? items : items.slice(0, UNTOLD_SHOWN)
   return (
-    <div className="rounded-lg border border-dashed px-3 py-2.5" data-untold="">
-      <div className="mb-1 text-label font-semibold text-muted-foreground">Studio can’t tell</div>
-      <ul className="space-y-0.5">
-        {shown.map((item) => (
-          <li
-            key={`${item.text}|${item.site?.file}:${item.site?.line}`}
-            className="flex items-start gap-1.5 text-body text-muted-foreground"
-          >
-            <span className="min-w-0 [overflow-wrap:anywhere]">{item.text}</span>
-            {item.places !== undefined && (
-              <span
-                className="shrink-0 text-label font-semibold tabular-nums"
-                data-untold-places=""
-              >
-                ×{item.places}
-              </span>
-            )}
-            {item.site !== undefined && <CodeButton small place={item.site} />}
-          </li>
-        ))}
-      </ul>
+    <div
+      className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-lg border border-dashed px-3 py-2"
+      data-untold=""
+    >
+      {shown.map((item) => (
+        <UnknownItem key={`${item.label}|${item.hint}`} item={item} />
+      ))}
       {items.length > UNTOLD_SHOWN && (
         <button
           type="button"
           onClick={() => setAll(!all)}
-          className="mt-1 text-label font-semibold text-muted-foreground hover:text-foreground"
+          className="text-label font-semibold text-muted-foreground hover:text-foreground"
         >
-          {all ? 'Show fewer' : `Show ${items.length - UNTOLD_SHOWN} more`}
+          {all ? 'Fewer' : `${items.length - UNTOLD_SHOWN} more`}
         </button>
       )}
     </div>

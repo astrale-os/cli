@@ -16,7 +16,7 @@ import {
  * on first, then by clicks from it, each saying how much it shows, runs and changes and which other
  * Domains it reaches. A screen opened says where it leads, what leads to it, and everything it uses
  * — grouped by Domain, each a way to the lens that answers it. What Studio cannot tell is said
- * last, with its code.
+ * last, in a few words, why on hover, with its code.
  *
  * The fixture's View has no code, so the server's reading of one is stood in for here: a support
  * desk of five pages under one layout, over the fixture's own functions, Queries and Classes, and
@@ -175,10 +175,15 @@ test('a View is its screens, from the one it opens on, then by clicks', async ({
   // its parameter is a word of its path, without the code's sigil
   await expect(ticket).toContainText('/tickets/ticketId')
 
-  // a link the reading could not follow is said with the screen that writes it, and its code
-  const untold = views(page).locator('[data-untold]')
-  await expect(untold).toContainText('Ticket: links to a page the code computes')
-  await expect(untold.locator('[data-code-open="frontend/src/app.tsx:52"]')).toBeVisible()
+  // a link the reading could not follow is marked on the card that has it
+  await expect(ticket.locator('[data-screen-unknown]')).toHaveText('Link target unknown')
+  // and said below in a few words, with the screen that writes it and its code; why, on hover
+  const unknown = views(page).locator('[data-untold] [data-unknown]')
+  await expect(unknown).toHaveText(['Ticket · link target unknown'])
+  await expect(unknown.locator('[data-code-open="frontend/src/app.tsx:52"]')).toBeVisible()
+  await expect(views(page).locator('[data-untold]')).not.toContainText('computed')
+  await unknown.locator('[data-state-chip]').hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Where the link leads is computed in code.')
 })
 
 test('a screen opened says where it leads, what leads to it, and what it uses by Domain', async ({
@@ -205,6 +210,8 @@ test('a screen opened says where it leads, what leads to it, and what it uses by
   )
   await expect(links.locator('[data-goes-to="/invoices"]')).toHaveText('Invoices')
   await expect(links.locator('[data-from]')).toHaveText(['Tickets'])
+  // what it cannot tell of the screen is the screen's own: no name before it
+  await expect(links.locator('[data-unknown]')).toHaveText(['Link target unknown'])
 
   // what it uses: this Domain's first, then the Kernel's, apart
   const groups = opened.locator('[data-on-screen] [data-use-group]')
