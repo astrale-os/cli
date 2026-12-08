@@ -646,6 +646,11 @@ export interface SceneGroup {
   /** Open, a group of rows reads this many of them at a time, a page at a time. */
   pageSize?: number
   /**
+   * Its members are data, not structure (each `SceneNode.datum`): its box reads as a collection
+   * of them, in its tone, its count to the fore, never as a Class's card.
+   */
+  datum?: true
+  /**
    * Its boxes stand in rows, in Scene order, whatever links them: things side by side (each
    * Class's constants), not a network of their own.
    */

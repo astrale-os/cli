@@ -8,13 +8,25 @@ import type { Catalogue, Noun, RelationDesignation } from '@astrale-os/visual'
 
 import { lookup } from '@astrale-os/visual'
 
+import { pluralOf } from '@/lib/plural'
+
 /** The designations the Inspector reads, by Kernel Key; empty when the Domain's words are unread. */
 export interface Terms {
   readonly noun: (key: string) => Noun | undefined
+  /**
+   * A Class's name in the plural (`Roles`, `People`): as the noun a Terminology declares for it
+   * ends, where one does (`pluralName`); else as English writes the name (`pluralOf`), never as a
+   * noun derived from the name, whose plural is the name's with an `s`.
+   */
+  readonly plural: (key: string, name: string) => string
   readonly relation: (key: string) => RelationDesignation | undefined
 }
 
-export const NO_TERMS: Terms = { noun: () => undefined, relation: () => undefined }
+export const NO_TERMS: Terms = {
+  noun: () => undefined,
+  plural: (_key, name) => pluralOf(name),
+  relation: () => undefined,
+}
 
 /**
  * The English designations of a Domain's catalogue. A Key its Schemas do not hold has none: the
@@ -26,6 +38,12 @@ export function termsOf(catalogue: Catalogue | undefined): Terms {
   const held = (key: string) => words.schema.classes[key] !== undefined
   return {
     noun: (key) => (held(key) ? lookup(words, 'en', key, 'class')?.designation.noun : undefined),
+    plural: (key, name) => {
+      const found = held(key) ? lookup(words, 'en', key, 'class') : undefined
+      return found === undefined || found.modifiers.includes('derived')
+        ? pluralOf(name)
+        : pluralName(name, found.designation.noun)
+    },
     relation: (key) => (held(key) ? lookup(words, 'en', key, 'relation')?.designation : undefined),
   }
 }
@@ -60,16 +78,17 @@ const bare = (spelling: string, noun: Noun) =>
 /**
  * A Class's name in the plural, as its noun's plural ends: the ending the noun's `other` puts in
  * place of its `one`'s, on the name (`FleetResource`, `fleet resource` → `fleet resources`:
- * `FleetResources`; `Policy` → `Policies`). Without a noun, the name with an `s`.
+ * `FleetResources`; `Policy` → `Policies`). Without a noun, or one whose ending the name does not
+ * hold, as English writes the name (`pluralOf`).
  */
-export function pluralName(name: string, noun: Noun | undefined): string {
-  if (noun === undefined || noun.names === 'link') return `${name}s`
+function pluralName(name: string, noun: Noun | undefined): string {
+  if (noun === undefined || noun.names === 'link') return pluralOf(name)
   const one = bare(noun.one, noun)
   const other = bare(noun.other, noun)
   let common = 0
   while (common < one.length && common < other.length && one[common] === other[common]) common++
   const dropped = one.length - common
-  if (dropped > name.length) return `${name}s`
+  if (dropped > name.length) return pluralOf(name)
   return `${name.slice(0, name.length - dropped)}${other.slice(common)}`
 }
 

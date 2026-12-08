@@ -1,23 +1,28 @@
 /**
  * A Domain's constants on its Structure: what it ships with its Schema, as data, beside its
  * Classes. One module, Constants, in the Domain's own area, holds them all; inside it, each Class
- * that has constants groups its own — folded until the reader opens it, its name and how many,
- * and open, its constants a page at a time. Each group is an instance of its Class: a dotted line
+ * that has constants groups its own — folded until the reader opens it, its Class's name in the
+ * plural (`Roles`, never the Class's own `Role`) and how many, and open, its constants a page at
+ * a time. Each group is an instance of its Class: a dotted line
  * in inheritance's hue, named under the pointer, so it never reads as `is a`. The Edges the
  * Domain ships between constants of different Classes are drawn only while both groups are open.
  *
  * Only the open Domain's constants are drawn: in Live, those of the Schema the instance runs. A
- * constant is data, not structure: a solid pill of the core's hue (`datum`), so it never reads as
- * a Class.
+ * constant is data, not structure: a solid pill of the core's hue (`datum`), and its group a
+ * collection of them, so neither reads as a Class.
  */
 
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
+
+import { classRefKey } from '@shared/schema/identity'
 
 import { CONSTANTS_MODULE } from '@/lib/targets'
 
 import type { Scene, SceneCount, SceneGroup, SceneLink, SceneNode } from '../scene/types'
 
+import { termsOf } from '../inspector/words'
 import { domainName } from '../project/words'
+import { catalogueOf } from '../rules/catalogue'
 import { type Constant, constantsOf } from '../schema/constants'
 import { resolveClass } from '../schema/inheritance'
 import { areaId } from './structure'
@@ -46,6 +51,8 @@ export function withConstants(scene: Scene, bundle: StudioSchemaBundle): Scene {
   const home = areaId(ir.domain)
   const area = scene.areas?.some((one) => one.id === home) ? { area: home } : {}
   const drawn = new Set(scene.nodes.map((node) => node.id))
+  const read = catalogueOf(bundle)
+  const terms = termsOf(read.status === 'read' ? read.catalogue : undefined)
 
   const byClass = new Map<string, Constant[]>()
   for (const constant of constants)
@@ -63,7 +70,7 @@ export function withConstants(scene: Scene, bundle: StudioSchemaBundle): Scene {
       const ref = own[0]!.classRef
       return {
         id: constantsGroupOf(target),
-        label: ref.name,
+        label: terms.plural(classRefKey(ref), ref.name),
         ...(ref.origin === ir.domain ? {} : { caption: domainName(ref.origin) }),
         ...area,
         members: 'rows',
@@ -71,6 +78,7 @@ export function withConstants(scene: Scene, bundle: StudioSchemaBundle): Scene {
         shut: true,
         counts: [counted(own.length)],
         pageSize: CONSTANTS_PAGE,
+        datum: true,
       }
     }),
   ]

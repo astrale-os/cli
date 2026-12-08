@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { FlaskConical, LayoutGrid, type Ruler } from 'lucide-react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { pluralOf } from '@/lib/plural'
 import { cn } from '@/lib/utils'
 
 import { countFigure } from '../canvas/metrics'
@@ -15,12 +16,7 @@ import { DATA_ACCENT, DATA_GLYPH } from './accent'
 import { FACTORS } from './scale'
 
 /** A plural as a count reads it: `Tickets`, `Identities`, `Classes`. */
-function plural(name: string, count: number): string {
-  if (count === 1) return name
-  if (/[^aeiou]y$/.test(name)) return `${name.slice(0, -1)}ies`
-  if (/(s|x|ch|sh)$/.test(name)) return `${name}es`
-  return `${name}s`
-}
+const plural = (name: string, count: number): string => (count === 1 ? name : pluralOf(name))
 
 function Scale({ factor, onFactor }: Pick<DataBarProps, 'factor' | 'onFactor'>) {
   return (

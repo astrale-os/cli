@@ -155,7 +155,9 @@ export const BoxView = memo(function BoxView({
       state.domains.size > 0 && [...state.domains].some((id) => domainNodeId(id) === box.id),
   )
   const tint = hue === undefined ? undefined : moduleTint(hue)
-  const tone = box.kind === 'node' ? (box.node.tone ?? 'node') : 'node'
+  // a group of data (a Class's constants) wears its tone, and its own look for a selection
+  const datum = box.kind === 'group' && box.group.datum === true
+  const tone = box.kind === 'node' ? (box.node.tone ?? 'node') : datum ? 'core' : 'node'
   const mark = tint?.mark ?? TONE_COLOR[tone]
   const anchor = boxAnchor(box)
   const far = tier === 'far'
@@ -181,7 +183,7 @@ export const BoxView = memo(function BoxView({
     height: rect.height,
     '--box-mark': mark,
     ...(box.kind === 'group' && tint ? { background: tint.surface, borderColor: tint.border } : {}),
-    ...(selected
+    ...(selected && !datum
       ? { background: tint?.wash, borderColor: mark, boxShadow: `0 0 0 2px ${mark}` }
       : {}),
   } as CSSProperties
@@ -200,6 +202,8 @@ export const BoxView = memo(function BoxView({
       data-absent={(box.kind === 'node' && box.node.absent) || undefined}
       data-faded={(box.kind === 'node' && box.node.faded) || undefined}
       data-unmarked={(box.kind === 'node' && box.node.unmarked) || undefined}
+      data-datum={datum || undefined}
+      data-open={open || undefined}
       data-subtitle={model.subtitle !== undefined || undefined}
       data-raised={raised || undefined}
       data-refreshed={refreshed || undefined}
@@ -271,19 +275,28 @@ export const BoxView = memo(function BoxView({
                 title={`${countFigure(count.value)} ${count.label}`}
                 className="scene-box-count"
               >
-                {count.glyph ? (
-                  <CountGlyph glyph={count.glyph} tone={count.tone} />
-                ) : count.label === 'relationships' || count.label === 'links inside' ? (
-                  <Spline className="size-(--card-count-icon)" />
-                ) : count.label.toLowerCase() === 'nodes' || count.label === 'Node' ? (
-                  <BoxIcon className="size-(--card-count-icon)" />
-                ) : (
-                  <span className="scene-box-count-dot" />
-                )}
-                {count.tone ? (
-                  <span style={{ color: TONE_INK[count.tone] }}>{countFigure(count.value)}</span>
-                ) : (
+                {datum ? (
+                  // a collection's count is what it is read for: a figure alone, to the fore
                   countFigure(count.value)
+                ) : (
+                  <>
+                    {count.glyph ? (
+                      <CountGlyph glyph={count.glyph} tone={count.tone} />
+                    ) : count.label === 'relationships' || count.label === 'links inside' ? (
+                      <Spline className="size-(--card-count-icon)" />
+                    ) : count.label.toLowerCase() === 'nodes' || count.label === 'Node' ? (
+                      <BoxIcon className="size-(--card-count-icon)" />
+                    ) : (
+                      <span className="scene-box-count-dot" />
+                    )}
+                    {count.tone ? (
+                      <span style={{ color: TONE_INK[count.tone] }}>
+                        {countFigure(count.value)}
+                      </span>
+                    ) : (
+                      countFigure(count.value)
+                    )}
+                  </>
                 )}
               </span>
             ))}

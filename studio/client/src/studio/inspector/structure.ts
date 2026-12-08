@@ -35,15 +35,7 @@ import {
   propertyMetadataOf,
 } from '../schema/property-order'
 import { cardLabel, classSelectionId, originLabel } from './model'
-import {
-  articleOf,
-  countsMany,
-  countWords,
-  NO_TERMS,
-  pluralName,
-  relationPhrase,
-  type Terms,
-} from './words'
+import { articleOf, countsMany, countWords, NO_TERMS, relationPhrase, type Terms } from './words'
 
 /**
  * A Class named on the page, with the selection that opens it and what it wears wherever it is
@@ -441,7 +433,7 @@ function named(
   return joined(
     links.map((link): Phrase => ({
       link,
-      text: many ? pluralName(link.name, terms.noun(keyOf(bundle, link))) : link.name,
+      text: many ? terms.plural(keyOf(bundle, link), link.name) : link.name,
     })),
     'or',
   )

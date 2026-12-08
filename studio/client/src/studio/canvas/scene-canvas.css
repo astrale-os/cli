@@ -126,6 +126,43 @@ body[data-target-mode] .scene-canvas * {
   background: color-mix(in oklch, var(--color-card) 40%, transparent);
   box-shadow: none;
 }
+/*
+ * A group of data (a Class's constants), never a Class: a deck of its tone, its count a solid chip.
+ * Folded, its cards stand stacked behind it; open, it is spread into its rows.
+ */
+.scene-box[data-datum] {
+  --datum-fill: color-mix(in oklab, var(--color-schema-core) 10%, var(--color-card));
+  --datum-edge: color-mix(in oklab, var(--color-schema-core) 40%, var(--color-card));
+  border-color: var(--datum-edge);
+  background: var(--datum-fill);
+  box-shadow: none;
+}
+.scene-box[data-datum]:not([data-open]) {
+  box-shadow:
+    0 6px 0 -3px var(--datum-fill),
+    0 6px 0 -2px var(--datum-edge),
+    0 12px 0 -7px var(--datum-fill),
+    0 12px 0 -6px var(--datum-edge);
+}
+.scene-box[data-datum][data-hovered]:not([data-selected]),
+.scene-box[data-datum][data-emphasis='lit']:not([data-selected]) {
+  border-color: var(--color-schema-core);
+}
+.scene-box[data-datum][data-selected] {
+  border-color: var(--color-schema-core);
+  outline: 2px solid var(--color-schema-core);
+}
+.scene-box[data-datum] .scene-box-count {
+  min-width: 24px;
+  height: 22px;
+  justify-content: center;
+  padding: 0 7px;
+  border-radius: 9999px;
+  background: var(--color-schema-core);
+  color: var(--color-background);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+}
 .scene-box[data-leaving] {
   opacity: 0;
   pointer-events: none;

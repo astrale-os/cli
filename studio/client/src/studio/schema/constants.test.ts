@@ -176,13 +176,16 @@ describe('a Domain’s constants on its Structure', () => {
     return value
   }
 
-  test('stand in one Constants module, a group of each Class’s folded to its name and count', () => {
+  test('stand in one Constants module, a group of each Class’s folded to its plural and count', () => {
     const scene = drawn(desk())
     const groups = scene.groups.filter((group) => group.id.startsWith(MODULE))
-    expect(groups.map((group) => [group.id, group.label, group.within, group.shut])).toEqual([
-      [MODULE, 'Constants', undefined, undefined],
-      [BOTS, 'Bot', MODULE, true],
-      [TEAMS, 'Team', MODULE, true],
+    // a group is named in the plural, never as its Class is; it reads as data, not as a Class
+    expect(
+      groups.map((group) => [group.id, group.label, group.within, group.shut, group.datum]),
+    ).toEqual([
+      [MODULE, 'Constants', undefined, undefined, undefined],
+      [BOTS, 'Bots', MODULE, true, true],
+      [TEAMS, 'Teams', MODULE, true, true],
     ])
     expect(groups.map((group) => group.counts?.[0]?.value)).toEqual([3, 1, 2])
     const platform = scene.nodes.find((node) => node.id === 'constant.platform')
