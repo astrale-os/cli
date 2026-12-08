@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.0-beta.187](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.186...cli/v1.0.0-beta.187) (2026-12-08)
+
+
+### Features
+
+* **commands:** pin SDK 0.6.0-beta.83, name INSTANCE_UNCERTIFIED, show Domain Kernel compatibility ([#969](https://github.com/astrale-os/cli/issues/969)) ([d0b60ce](https://github.com/astrale-os/cli/commit/d0b60ce813a967a5356c53aba065eb5f2d71a228))
+* **query:** search node names and descriptions from the command line ([#825](https://github.com/astrale-os/cli/issues/825)) ([a3250c7](https://github.com/astrale-os/cli/commit/a3250c76057425a011602f6c3ce8bacf78714d2c))
+* show, confirm and operate Domain Schedules (onSchedule) ([#832](https://github.com/astrale-os/cli/issues/832)) ([1bb1b4c](https://github.com/astrale-os/cli/commit/1bb1b4c5635f571da7fd0dc874b7f8cf0d17da4a))
+* **skills:** find a spent Workflow Step's cause in the Domain's Worker logs ([#961](https://github.com/astrale-os/cli/issues/961)) ([ca38387](https://github.com/astrale-os/cli/commit/ca383872440d2c0e6b7e9a440ad2b4f798d1a109))
+* **skills:** teach a Domain's declared environment in the Domain skill ([#947](https://github.com/astrale-os/cli/issues/947)) ([3d8c465](https://github.com/astrale-os/cli/commit/3d8c465e047e05bde32c33520bc8e2102d13371b))
+* **skills:** teach a Provider's identity and optional icon in the Domain skill ([#959](https://github.com/astrale-os/cli/issues/959)) ([0307c9b](https://github.com/astrale-os/cli/commit/0307c9be5dc553d7b573b5cf5dda0ac478674ec8))
+
+
+### Bug Fixes
+
+* **commands:** refuse a journal cursor sent with other filters instead of printing no records ([#960](https://github.com/astrale-os/cli/issues/960)) ([c8fbe39](https://github.com/astrale-os/cli/commit/c8fbe390e597e1f9226d45a8a5d7cf10b41a12d6))
+* **skills:** send a Domain's jobs at fixed times to onSchedule, not a Services cron ([#935](https://github.com/astrale-os/cli/issues/935)) ([9610374](https://github.com/astrale-os/cli/commit/961037481d605988865c5a621018694521e041d6))
+
 ## [1.0.0-beta.186](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.185...cli/v1.0.0-beta.186) (2026-12-06)
 
 
