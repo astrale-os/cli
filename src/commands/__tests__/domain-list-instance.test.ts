@@ -173,13 +173,13 @@ const listing: InstalledRelease[] = [
 ]
 
 // What each Domain Node records of the Kernel's judgment (kernel#2265): shell.astrale.ai fits,
-// agencies.example.com does not, and the others record none (a Kernel before beta.66 writes none).
+// agencies.example.com does not, and the others record none (a Kernel Host before 1.0.0-beta.66 writes none).
 const SINCE = '2026-12-07T22:38:12.551Z'
-const shellFits = { kernel: { status: 'compatible', version: '1.0.0-beta.57', since: SINCE } }
+const shellFits = { kernel: { status: 'compatible', version: '1.0.0-beta.61', since: SINCE } }
 const agenciesBreaks = {
   kernel: {
     status: 'incompatible',
-    version: '1.0.0-beta.57',
+    version: '1.0.0-beta.61',
     since: SINCE,
     rule: 'CALLABLE_EXECUTION_UNSUPPORTED',
     reason: 'A Function declares an execution mode this Kernel does not serve.',
@@ -326,12 +326,12 @@ describe('astrale domain list -i (Résolution [.79716] [.80228])', () => {
       version: '0.9.1',
       digest: `${shell091.releaseDigest.slice(0, 19)}…`,
       available: '0.9.2',
-      kernel: `compatible with Kernel 1.0.0-beta.57 since ${SINCE}`,
+      kernel: `compatible with Kernel 1.0.0-beta.61 since ${SINCE}`,
     })
     expect(rows.find((row) => row.origin === 'agencies.example.com')).toMatchObject({
       version: '1.4.2 + 7 commits · a1b2c3d · staging',
       available: '1.5.0',
-      kernel: `incompatible with Kernel 1.0.0-beta.57 since ${SINCE}: CALLABLE_EXECUTION_UNSUPPORTED: A Function declares an execution mode this Kernel does not serve.`,
+      kernel: `incompatible with Kernel 1.0.0-beta.61 since ${SINCE}: CALLABLE_EXECUTION_UNSUPPORTED: A Function declares an execution mode this Kernel does not serve.`,
     })
     expect(rows.find((row) => row.origin === 'stories.example.com')?.kernel).toBe('not recorded')
     const plain = stripAnsi(renderInstalled(list))
@@ -382,10 +382,10 @@ describe("each Domain's Kernel compatibility (kernel#2265)", () => {
 
   test('a person reads compatible, incompatible with its rule and reason, or not recorded', () => {
     expect(describeCompatibility(shellFits)).toBe(
-      `compatible with Kernel 1.0.0-beta.57 since ${SINCE}`,
+      `compatible with Kernel 1.0.0-beta.61 since ${SINCE}`,
     )
     expect(describeCompatibility(agenciesBreaks)).toBe(
-      `incompatible with Kernel 1.0.0-beta.57 since ${SINCE}: CALLABLE_EXECUTION_UNSUPPORTED: A Function declares an execution mode this Kernel does not serve.`,
+      `incompatible with Kernel 1.0.0-beta.61 since ${SINCE}: CALLABLE_EXECUTION_UNSUPPORTED: A Function declares an execution mode this Kernel does not serve.`,
     )
     // An absent Property and an empty object both hold no Kernel result.
     expect(describeCompatibility(undefined)).toBe('not recorded')

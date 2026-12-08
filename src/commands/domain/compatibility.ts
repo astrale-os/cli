@@ -7,7 +7,7 @@ import { mapBounded } from '../../lib/concurrency'
 
 /**
  * A Domain Node's `compatibility` (kernel#2265), passed through as the Kernel records it. Its one
- * member today is `kernel`; a Kernel before 1.0.0-beta.66 records none.
+ * member today is `kernel`; a Kernel Host before 1.0.0-beta.66 records none.
  */
 export type DomainCompatibility = Readonly<Record<string, unknown>>
 

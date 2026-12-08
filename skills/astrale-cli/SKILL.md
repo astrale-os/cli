@@ -385,9 +385,9 @@ that instance's Kernel pins to a deployment you can read.
   version above it.
 - `KERNEL`: the Kernel's last judgment of the Domain, from its Domain Node's `compatibility.kernel`:
   `compatible with Kernel <version> since <since>`, `incompatible with Kernel <version> since
-  <since>: <rule>: <reason>`, or `not recorded` (a Kernel before 1.0.0-beta.66, or a Node you
-  cannot read). `<version>` is the Kernel Runtime package version, not the Host release. `--json`
-  carries the recorded `compatibility` object unchanged, and omits it when nothing is recorded.
+  <since>: <rule>: <reason>`, or `not recorded` (a Kernel Host before 1.0.0-beta.66, or a Node
+  you cannot read). `<version>` is the Kernel Runtime package version, not the Host release.
+  `--json` carries the recorded `compatibility` object unchanged, and omits it when none is.
 - Partial by nature: built-in, local and unreadable Domains never appear; an absent origin is
   unknown, not "not installed".
 - The registry is read as you (`--as` or your default identity) on the Admin kernel; `--creds` and
