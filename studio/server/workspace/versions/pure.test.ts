@@ -1,9 +1,13 @@
 import { expect, test } from 'bun:test'
 
+import { installTestHost } from '../../test-host'
 import { statusOfRefusal } from './failure'
 import { markedMessages, MarkedLineReader, type MarkedLine } from './marks'
 import { baselineOf, carriersOf, relationOf } from './relation'
 import { publication, revision } from './test-fixtures'
+
+// versions are ordered by the host's rule
+installTestHost()
 
 const at = '2026-11-26T12:00:00.000Z'
 const A = revision('a')

@@ -9,6 +9,7 @@ import type { SessionAuth } from '@astrale-os/sdk/client/session'
 import { issuer } from '@astrale-os/sdk/auth'
 import { afterEach, expect, mock, test } from 'bun:test'
 
+import type { HostSession } from '../../host'
 import type { RootAccess } from '../../shared/contracts/project'
 import type { EphemeralSession } from './live-session'
 
@@ -51,68 +52,61 @@ mock.module('./root', () => ({
   currentRootOf: async () => root,
   rootAccessOf: async () => new Map(),
 }))
+const targetOf = (instance: string) => ({
+  url: `https://${instance}.example.test`,
+  kernelIssuer: issuer.accept(`https://${instance}.example.test`),
+})
 installTestHost({
-  instances: {
-    target: async (instance) => ({
-      url: `https://${instance}.example.test`,
-      kernelIssuer: issuer.accept(`https://${instance}.example.test`),
-    }),
+  instances: { target: async (instance) => targetOf(instance) },
+  sessions: {
+    withSession: async ({ nestedTtlSeconds, ...options }, run) => {
+      sessions.push(options)
+      intents.push({ nestedTtlSeconds })
+      if (refuseSession) throw new Error(refuseSession)
+      const value = await run({
+        target: targetOf(options.instance),
+        session: {
+          schema: {
+            bundle: async (origin: string) => ({
+              bundle: bundles[origin] ?? { root: { origin, classes: {} }, closure: [] },
+            }),
+          },
+          content: {
+            download: async (location: { node: string; property: string }) => {
+              downloaded.push({ by: options.as, ...location })
+              return { body: BYTES, mediaType: 'application/octet-stream' }
+            },
+            upload: async () => {
+              uploaded += 1
+            },
+          },
+        },
+        graph: {
+          query: async (document: unknown) => {
+            queried.push(document)
+            return { count: 3, more: false }
+          },
+          mutate: async () => {
+            mutated += 1
+          },
+        },
+        auth: {
+          token: 'not for Live',
+          can: async (checks: unknown[]) => {
+            decisions.push({ by: options.as, checks })
+            return checks.map(() => true)
+          },
+          impersonate: async (input: { identity: string; ttlSeconds: number }) => {
+            minted.push(input)
+            return mint(input.identity)
+          },
+        },
+      } as unknown as HostSession)
+      closed += 1
+      return value
+    },
   },
 })
-// each module keeps what the test does not replace
-const connection = await import('../../../src/connection')
-mock.module('../../../src/connection', () => ({
-  ...connection,
-  withClientSession: async (
-    options: { instance: string; as: string },
-    run: (context: unknown) => Promise<void>,
-    intent: unknown,
-  ) => {
-    sessions.push(options)
-    intents.push(intent)
-    if (refuseSession) throw new Error(refuseSession)
-    await run({
-      target: { url: `https://${options.instance}.example.test` },
-      session: {
-        schema: {
-          bundle: async (origin: string) => ({
-            bundle: bundles[origin] ?? { root: { origin, classes: {} }, closure: [] },
-          }),
-        },
-        content: {
-          download: async (location: { node: string; property: string }) => {
-            downloaded.push({ by: options.as, ...location })
-            return { body: BYTES, mediaType: 'application/octet-stream' }
-          },
-          upload: async () => {
-            uploaded += 1
-          },
-        },
-      },
-      graph: {
-        query: async (document: unknown) => {
-          queried.push(document)
-          return { count: 3, more: false }
-        },
-        mutate: async () => {
-          mutated += 1
-        },
-      },
-      auth: {
-        token: 'not for Live',
-        can: async (checks: unknown[]) => {
-          decisions.push({ by: options.as, checks })
-          return checks.map(() => true)
-        },
-        impersonate: async (input: { identity: string; ttlSeconds: number }) => {
-          minted.push(input)
-          return mint(input.identity)
-        },
-      },
-    })
-    closed += 1
-  },
-}))
 // a viewer's session, held in memory: what it presents, and what it is answered
 const real = await import('./live-session')
 const open = (target: { url: string }, auth: SessionAuth): EphemeralSession => {
@@ -269,7 +263,7 @@ test('a viewer reads as itself, through its own session, with credentials the pr
   ])
   // the root's session mints, its carrier outliving every credential it mints, and reads nothing
   expect(sessions).toEqual([{ instance: 'epsilon', as: 'test-root' }])
-  expect(intents).toEqual([{ principal: 'caller', nestedTtlSeconds: 120 }])
+  expect(intents).toEqual([{ nestedTtlSeconds: 120 }])
   expect(queried).toEqual([])
   expect(minted).toEqual([{ identity: 'ada', ttlSeconds: 120 }])
   // the viewer's session reaches the root's Kernel, presenting the identity's own credential

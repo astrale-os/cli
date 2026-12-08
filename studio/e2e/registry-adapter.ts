@@ -7,18 +7,18 @@ import { join } from 'node:path'
  * The registry the E2E server reads (see `server.ts`): the Studio's own, in this process, except
  * for the origins `registry.ts` serves. Those are answered by an Admin registry of this file's,
  * read through the adapter the Studio reads Admin with (`createCliSessionRegistry`), so a served
- * answer is decoded, refused and taken as a bundle receipt exactly as Admin's is. A served bundle
+ * answer is decoded, refused and taken as a bundle receipt exactly as Admin's is. A served refusal
+ * keeps its code, message and details, as the CLI's composition keeps a registry's. A served bundle
  * holds the fixture's Payments Classes at one stage, under the origin served, encoded by the
  * fixture's own SDK. Each served Publication names a deployment of its own, whose release, when the
  * spec gives one, is sealed by the SDK the Studio reads it with and served by `fetchDeployment`.
  * Every other read reaches the CLI's own session, which this run's fresh home has signed in to
  * nothing. Nothing reaches the network.
  */
-import type { AdminRegistryApi } from '../../src/admin/registry'
-import type { ConnectionContext } from '../../src/connection'
+import type { HostAdminSession, HostRefusal } from '../host'
 import type { RegistryPort } from '../server/workspace/versions/registry/port'
 
-import { RegistryError } from '../../src/admin/registry'
+import { studioHost } from '../server/host'
 import { sealedRelease } from '../server/test-release'
 import { createCliSessionRegistry } from '../server/workspace/versions/registry/cli-session'
 import {
@@ -40,15 +40,26 @@ async function servedAnswer(origin: string): Promise<RegistryAnswer | undefined>
   return text === undefined ? undefined : (JSON.parse(text) as RegistryAnswer)
 }
 
+/** A refusal the served registry answers with, as the CLI would compose it for its caller. */
+class ServedRefusal extends Error {
+  constructor(readonly refusal: HostRefusal) {
+    super(refusal.message)
+  }
+}
+
 /**
- * Admin's answer to a read of an origin served without an index: its refusal, thrown as the
- * registry client throws it, or a document that is neither what was asked nor a refusal.
+ * Admin's answer to a read of an origin served without an index: its refusal, or a document that is
+ * neither what was asked nor a refusal.
  */
-function otherwise<T>(answer: Exclude<RegistryAnswer, { answer: 'index' }> | undefined): T {
+function otherwise(answer: Exclude<RegistryAnswer, { answer: 'index' }> | undefined): unknown {
   // a spec names any code the CLI may compose, its connection's included
   if (answer?.answer === 'refusal')
-    throw new RegistryError(answer.code as never, answer.message, answer.details)
-  return { neither: 'index nor error' } as T
+    throw new ServedRefusal({
+      code: answer.code,
+      message: answer.message,
+      ...(answer.details === undefined ? {} : { details: answer.details }),
+    })
+  return { neither: 'index nor error' }
 }
 
 // ─── The Payments Classes at each stage ────────────────────────────────────────
@@ -184,7 +195,7 @@ export async function fetchDeployment(input: RequestInfo | URL): Promise<Respons
 
 // ─── The served registry ───────────────────────────────────────────────────────
 
-const served: Pick<AdminRegistryApi, 'index' | 'bundle'> = {
+const served: Pick<HostAdminSession, 'index' | 'bundle'> = {
   async index(origin) {
     const answer = await servedAnswer(origin)
     if (answer?.answer !== 'index') return otherwise(answer)
@@ -205,7 +216,7 @@ const served: Pick<AdminRegistryApi, 'index' | 'bundle'> = {
         publishedAt: publication.publishedAt,
       })
     }
-    return { format: 'astrale.registry-index', version: 1, origin, publications } as never
+    return { format: 'astrale.registry-index', version: 1, origin, publications }
   },
 
   async bundle(origin, version, output) {
@@ -213,7 +224,10 @@ const served: Pick<AdminRegistryApi, 'index' | 'bundle'> = {
     if (answer?.answer !== 'index') return otherwise(answer)
     const publication = answer.publications.find((entry) => entry.version === version)
     if (!publication)
-      throw new RegistryError('PUBLICATION_NOT_FOUND', `${origin} has no Publication ${version}.`)
+      throw new ServedRefusal({
+        code: 'PUBLICATION_NOT_FOUND',
+        message: `${origin} has no Publication ${version}.`,
+      })
     const { bytes } = await encoded(origin, publication.stage)
     await writeFile(output, bytes)
     return {
@@ -221,12 +235,16 @@ const served: Pick<AdminRegistryApi, 'index' | 'bundle'> = {
       version: 1,
       publication: { origin, version },
       bundle: { digest: sha256(bytes), mediaType: 'application/octet-stream', size: bytes.length },
-    } as never
+    }
   },
 }
 
 const servedRegistry = createCliSessionRegistry({
-  open: (work) => work(served as AdminRegistryApi, {} as ConnectionContext),
+  registry: {
+    withSession: (work) => work(served as HostAdminSession),
+    refusal: (cause) =>
+      cause instanceof ServedRefusal ? cause.refusal : studioHost().registry.refusal(cause),
+  },
 })
 
 export function adaptRegistry(session: RegistryPort): RegistryPort {

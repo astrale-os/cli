@@ -11,6 +11,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import type { IslandRequest } from './island'
 
+import { installTestHost } from '../../test-host'
 import { sealedRelease } from '../../test-release'
 import { judgementOf } from './island'
 import { createPublishedViewer } from './published'
@@ -24,6 +25,9 @@ import {
   publication,
   revision,
 } from './test-fixtures'
+
+// versions are ordered by the host's rule
+installTestHost()
 
 afterEach(disposeProjects)
 

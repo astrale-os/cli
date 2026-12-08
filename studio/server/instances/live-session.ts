@@ -24,19 +24,16 @@ import { credential } from '@astrale-os/sdk/auth'
 import { createGraph } from '@astrale-os/sdk/client'
 import {
   ClientSession,
-  type ClientSessionOptions,
   credentials,
   type CredentialsMint,
   type SessionAuth,
   type SessionCredential,
 } from '@astrale-os/sdk/client/session'
 
-import type { ConnectionTarget } from '../../../src/connection/target'
+import type { HostSession, HostTarget } from '../../host'
 import type { LivePolicyCheck } from '../../shared/contracts/live'
 
-import { type ConnectionContext, withClientSession } from '../../../src/connection'
-import { createClientSessionOptions, resolveTimeoutMs } from '../../../src/connection/session'
-import { fetchWithCaFile } from '../../../src/lib/ca-fetch'
+import { studioHost } from '../host'
 import { type GraphClient, readOnlyGraph } from './live-query'
 
 /** The delegation each impersonated credential must still cover when the session serves it. */
@@ -50,9 +47,9 @@ const IMPERSONATION_TTL_SECONDS = 2 * DELEGATION_TTL_SECONDS
 /** What Live reads an instance through, whoever it acts as. */
 export interface LiveSession {
   /** the Kernel it reaches, as the CLI resolved it */
-  readonly target: ConnectionTarget
+  readonly target: HostTarget
   /** the Kernel's Schema service: what is installed, and one installed Domain's Schema */
-  readonly schema: ConnectionContext['session']['schema']
+  readonly schema: ClientSession['schema']
   /** the session's graph, narrowed to Queries */
   readonly graph: GraphClient
   /** the session's content service, narrowed to the file a Node holds */
@@ -124,8 +121,10 @@ export function rootSession(instance: string, identity: string): HeldSession {
   })
   let closed = false
   let done: (() => void) | undefined
-  const ended = withClientSession(
-    { instance, as: identity },
+  const ended = studioHost().sessions.withSession(
+    // the root's own credential must outlive every credential it mints: the Kernel caps an
+    // impersonation at the expiry of the proof that asked it
+    { instance, as: identity, nestedTtlSeconds: IMPERSONATION_TTL_SECONDS },
     (context) =>
       new Promise<void>((resolve) => {
         done = resolve
@@ -139,9 +138,6 @@ export function rootSession(instance: string, identity: string): HeldSession {
         })
         if (closed) resolve()
       }),
-    // the root's own credential must outlive every credential it mints: the Kernel caps an
-    // impersonation at the expiry of the proof that asked it
-    { principal: 'caller', nestedTtlSeconds: IMPERSONATION_TTL_SECONDS },
   )
   return {
     // a session that never opened refuses with its reason
@@ -159,7 +155,7 @@ export function rootSession(instance: string, identity: string): HeldSession {
  * `identity` itself, and it expires within `IMPERSONATION_TTL_SECONDS`.
  */
 async function impersonation(
-  auth: ConnectionContext['auth'],
+  auth: HostSession['auth'],
   identity: string,
   signal: AbortSignal,
 ): Promise<SessionCredential> {
@@ -178,7 +174,7 @@ async function impersonation(
 
 /** A Kernel session authenticated by `auth` alone, to close once read. */
 export interface EphemeralSession {
-  readonly schema: ConnectionContext['session']['schema']
+  readonly schema: ClientSession['schema']
   readonly content: Pick<ClientSession['content'], 'download'>
   readonly auth: Pick<ClientSession['auth'], 'can'>
   call: ClientSession['call']
@@ -186,26 +182,11 @@ export interface EphemeralSession {
 }
 
 /**
- * The options of a session on `target` with `auth`, as the CLI's own, but its routes held in memory:
+ * A session on `target` with `auth` alone, with the CLI's options but its routes held in memory:
  * nothing of a session it serves reaches the CLI's state on disk.
  */
-export function ephemeralOptions(
-  target: ConnectionTarget,
-  auth: SessionAuth,
-): ClientSessionOptions {
-  const fetch = target.caFile === undefined ? globalThis.fetch : fetchWithCaFile(target.caFile)
-  const { routeStore: _persisted, ...options } = createClientSessionOptions(
-    target,
-    fetch,
-    auth,
-    resolveTimeoutMs(undefined),
-  )
-  return options
-}
-
-/** A session on `target` with `auth` alone, held in memory (`ephemeralOptions`). */
-function ephemeralSession(target: ConnectionTarget, auth: SessionAuth): EphemeralSession {
-  return new ClientSession(ephemeralOptions(target, auth))
+function ephemeralSession(target: HostTarget, auth: SessionAuth): EphemeralSession {
+  return new ClientSession(studioHost().sessions.ephemeralOptions(target, auth))
 }
 
 /**
@@ -213,9 +194,9 @@ function ephemeralSession(target: ConnectionTarget, auth: SessionAuth): Ephemera
  * first read; the credential is renewed on demand only, and dropped when the session closes.
  */
 export function impersonatedSession(
-  target: ConnectionTarget,
+  target: HostTarget,
   mint: CredentialsMint,
-  open: (target: ConnectionTarget, auth: SessionAuth) => EphemeralSession = ephemeralSession,
+  open: (target: HostTarget, auth: SessionAuth) => EphemeralSession = ephemeralSession,
 ): HeldSession {
   const session = open(target, credentials({ ttlSeconds: DELEGATION_TTL_SECONDS, mint }))
   let done!: () => void

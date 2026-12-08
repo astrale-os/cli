@@ -6,6 +6,7 @@ import type { PublishEvent } from '../../../shared/contracts/versions'
 import type { CapturedProcess, ChildOptions } from '../../process'
 
 import { askClose, CLOSING, takeBackClose } from '../../launch/closing'
+import { installTestHost } from '../../test-host'
 import { createChangeJudge, LOOK_TTL_MS } from './changes'
 import { defaultVersionsContext, publishSwitchOf } from './context'
 import { createPublisher, decodePublishReport } from './publish'
@@ -20,6 +21,9 @@ import {
   publication,
   revision,
 } from './test-fixtures'
+
+// versions are ordered by the host's rule
+installTestHost()
 
 afterEach(disposeProjects)
 

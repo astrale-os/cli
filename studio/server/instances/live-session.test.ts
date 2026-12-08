@@ -1,24 +1,20 @@
 /**
  * The impersonated adapter: nothing is minted before a read, every read presents the identity's own
- * credential, its graph only reads, its routes stay in memory, and closing it ends it.
+ * credential, its graph only reads, and closing it ends it. That its routes stay in memory is the
+ * host's to keep (`sessions.ephemeralOptions`), and its implementation tests it.
  */
 import type { SessionAuth, SessionCredential } from '@astrale-os/sdk/client/session'
 
 import { expect, test } from 'bun:test'
 
-import type { ConnectionTarget } from '../../../src/connection/target'
+import type { HostTarget } from '../../host'
 
-import {
-  DELEGATION_TTL_SECONDS,
-  type EphemeralSession,
-  ephemeralOptions,
-  impersonatedSession,
-} from './live-session'
+import { DELEGATION_TTL_SECONDS, type EphemeralSession, impersonatedSession } from './live-session'
 
 const target = {
   url: 'https://instance.example.test',
   kernelIssuer: 'https://instance.example.test',
-} as ConnectionTarget
+} as HostTarget
 
 const credentialAs = (sub: string): SessionCredential => ({
   credential: `credential-of-${sub}`,
@@ -33,7 +29,7 @@ function fake(answer: () => unknown = () => ({ count: 1, more: false })) {
     closed: false,
     auth: undefined as unknown,
   }
-  const open = (_target: ConnectionTarget, auth: SessionAuth): EphemeralSession => {
+  const open = (_target: HostTarget, auth: SessionAuth): EphemeralSession => {
     seen.auth = auth
     return {
       schema: {} as EphemeralSession['schema'],
@@ -103,12 +99,4 @@ test('it only reads: anything but a Query never reaches the instance, and its co
   expect(seen.calls).toBe(0)
   expect(Object.keys(session.content)).toEqual(['download'])
   held.close()
-})
-
-test('its routes are held in memory: nothing of it reaches the CLI’s state on disk', () => {
-  const auth = { ttlSeconds: 60, resolve: async () => ({ kind: 'anonymous' }) } as SessionAuth
-  const options = ephemeralOptions(target, auth)
-  expect('routeStore' in options).toBe(false)
-  expect(options.auth).toBe(auth)
-  expect(options.url).toBe(target.kernelIssuer)
 })

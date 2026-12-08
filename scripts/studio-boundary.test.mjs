@@ -14,14 +14,6 @@ import { ts } from 'ts-morph'
  * The list only shrinks: a new edge fails, and so does an edge that is gone.
  */
 const STUDIO_EDGES = [
-  'studio/e2e/registry-adapter.ts -> src/admin/registry',
-  'studio/e2e/registry-adapter.ts -> src/connection',
-  'studio/server/instances/live-session.test.ts -> src/connection/target',
-  'studio/server/instances/live-session.ts -> src/connection',
-  'studio/server/instances/live-session.ts -> src/connection/session',
-  'studio/server/instances/live-session.ts -> src/connection/target',
-  'studio/server/instances/live-session.ts -> src/lib/ca-fetch',
-  'studio/server/instances/live.test.ts -> src/connection',
   'studio/server/introspect/behavior/read.ts -> src/admin/registry/deployment',
   'studio/server/source/release.ts -> src/admin/registry/deployment',
   'studio/server/source/release.ts -> src/admin/registry/model',
@@ -31,14 +23,6 @@ const STUDIO_EDGES = [
   'studio/server/workspace/create.test.ts -> src/lib/scaffolder',
   'studio/server/workspace/create.ts -> src/lib/scaffolder',
   'studio/server/workspace/versions/context.ts -> src/admin/registry/deployment',
-  'studio/server/workspace/versions/decoding.ts -> src/admin/registry/order',
-  'studio/server/workspace/versions/registry/cli-session.test.ts -> src/admin/contract',
-  'studio/server/workspace/versions/registry/cli-session.test.ts -> src/admin/registry',
-  'studio/server/workspace/versions/registry/cli-session.test.ts -> src/connection',
-  'studio/server/workspace/versions/registry/cli-session.ts -> src/admin/registry',
-  'studio/server/workspace/versions/registry/cli-session.ts -> src/connection',
-  'studio/server/workspace/versions/registry/decode.ts -> src/admin/contract',
-  'studio/server/workspace/versions/relation.ts -> src/admin/registry/order',
 ]
 
 const repository = fileURLToPath(new URL('..', import.meta.url))

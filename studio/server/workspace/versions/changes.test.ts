@@ -5,6 +5,7 @@ import type { RegistryIndex, Remote } from '../../../shared/contracts/versions'
 import type { CapturedProcess } from '../../process'
 import type { DiskStore } from '../../reads/disk-store'
 
+import { installTestHost } from '../../test-host'
 import { createChangeJudge, decodeDiffReport, judgementKey, LOOK_TTL_MS } from './changes'
 import { createRegistryReader } from './registry/reader'
 import {
@@ -19,6 +20,9 @@ import {
   revision,
   unanswered,
 } from './test-fixtures'
+
+// versions are ordered by the host's rule
+installTestHost()
 
 afterEach(disposeProjects)
 
