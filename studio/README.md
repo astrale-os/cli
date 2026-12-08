@@ -85,31 +85,6 @@ holds the pipe open for as long as the Studio runs:
   astrale studio --embedded [path] [--port n]
 ```
 
-What changed from contract 1, for an app:
-
-- the token is the first line on stdin, no longer `ASTRALE_STUDIO_TOKEN`, which is now refused;
-- the window is shown on `committed`, no longer on `rendered`, which a hidden window may never
-  send;
-- `ready` comes once the server proved, over a challenge, that it holds this launch's secret; the
-  bearer no longer goes over HTTP before that;
-- `--json` without `--embedded` prints the descriptor it printed before contract 1, not events.
-
-What changed from contract 2, for an app:
-
-- `hello` carries the launch's `budget`; an app's own watchdog runs on inactivity, not a fixed
-  limit (below);
-- `workspace` says each Project the Studio opens after `ready`, whoever asked;
-- `POST /api/launch/close` answers the close disposition, and holds new work off once granted;
-- the refusal screen no longer says `committed`, and `<html data-studio-screen>` names the first
-  screen;
-- the page frames the View origins alone (`studioViewOrigins()`), not every loopback port.
-
-What changed from contract 3, for an app:
-
-- the Project's routes are `/api/project/…`: its Domains are `GET /api/project/domains`, a folder
-  is opened by `POST /api/project/open`, and `recent` and `pick` moved with it; the
-  `/api/workspace/…` routes are gone.
-
 **`--embedded`** turns on, together: a launch token is required; machine output (the events alone
 on stdout); no Project unless `path` is given, never the working folder; any free loopback port
 unless `--port` names one; the Studio answers its reported origin alone; and it ends with the app.
@@ -179,8 +154,7 @@ below and no others. Every other line, the server's included, goes to stderr.
 (`STUDIO_TOKEN_WAIT_MS`); a `\r` before the newline is dropped. It is never on a command line,
 where `ps` shows it, nor in an environment: a process's initial environment stays readable to
 process inspection for its whole life, whatever it deletes, and is copied to whatever it starts
-before deleting. `ASTRALE_STUDIO_TOKEN` in the CLI's environment is taken out before anything is
-started and refused (exit 5), never echoed. The CLI hands the token to the server on their private
+before deleting. The CLI hands the token to the server on their private
 channel (fd 3), with a proof key drawn for this launch, as the first line there; the server binds
 nothing until it has them (10 s), and no process either starts (agents, extraction, installs)
 inherits them. Without `--embedded` there is no token.
@@ -368,7 +342,7 @@ Studio does not hold work off.
 | 2      | the flags do not go together, an argument is not one, or the launch generation is not one (`INVALID_FLAG`) |
 | 3      | the port asked for is taken, or none of the range is free (`STUDIO_PORT_BUSY`)               |
 | 4      | the folder named does not exist (`FILE_NOT_FOUND`), or holds no Project (`STUDIO_NO_PROJECT`) |
-| 5      | `--embedded` without a token line on stdin within 10 s, a token that is not one, or a token in `ASTRALE_STUDIO_TOKEN` (`STUDIO_TOKEN_MISSING`) |
+| 5      | `--embedded` without a token line on stdin within 10 s, or a token that is not one (`STUDIO_TOKEN_MISSING`) |
 | 130    | stopped by SIGINT                                                                            |
 | 143    | stopped by SIGTERM                                                                           |
 

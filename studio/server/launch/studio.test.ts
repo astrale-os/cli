@@ -20,7 +20,6 @@ import {
   STUDIO_EXIT,
   STUDIO_LAUNCH_ENV,
   STUDIO_SECRET_PATTERN,
-  STUDIO_TOKEN_ENV,
   type LaunchProof,
   type ServerReport,
 } from '../../shared/contracts/launch'
@@ -320,18 +319,7 @@ test('a Studio without a key answers no proof', async () => {
   ).toBe(404)
 })
 
-test('a token in the environment is refused, and leaves it: the token comes on the channel', () => {
-  const env: NodeJS.ProcessEnv = { [STUDIO_TOKEN_ENV]: 'x'.repeat(32) }
-  let failure: unknown
-  try {
-    launchOptionsOf(['--no-project', '--report', '3', '--embedded'], env)
-  } catch (error) {
-    failure = error
-  }
-  expect((failure as LaunchFailure).exit).toBe(STUDIO_EXIT.tokenMissing)
-  expect((failure as LaunchFailure).message).not.toContain('x'.repeat(32))
-  expect(env[STUDIO_TOKEN_ENV]).toBeUndefined()
-  // nothing in the arguments or the environment sets one
+test('nothing in the arguments or the environment sets a token: it comes on the channel', () => {
   expect(launchOptionsOf(['--report', '3', '--embedded'], {})).not.toHaveProperty('token')
 })
 

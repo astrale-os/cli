@@ -7,29 +7,8 @@
  * change that an app built against an earlier version would misread raises `STUDIO_CONTRACT`.
  */
 
-/**
- * The version of this contract, the first thing an embedded launch says (`hello`).
- *
- * 2: the token is handed on stdin, never in the environment; `committed` says when to show the
- * window, `rendered` is paint telemetry alone; `ready` is announced only after the server proved
- * it holds this launch's secret; the NDJSON events are `--embedded`'s alone.
- *
- * 3: `hello` carries the launch's `budget`; `workspace` says each Project the Studio opens after
- * `ready`, whoever asked; `POST /api/launch/close` answers the close disposition and holds new work
- * off; the page names its first screen (`STUDIO_SCREEN_ATTRIBUTE`); a View preview comes from one of
- * `studioViewOrigins()` alone.
- *
- * 4: the Project's routes are `/api/project/…`: its Domains are `GET /api/project/domains`, a folder
- * is opened by `POST /api/project/open`, and `recent` and `pick` moved with it. The
- * `/api/workspace/…` routes are gone.
- */
+/** The version of this contract, the first thing an embedded launch says (`hello`). */
 export const STUDIO_CONTRACT = 4
-
-/**
- * Contract 1's environment variable for the token. Refused under contract 2: a launch that finds
- * it fails `STUDIO_TOKEN_MISSING`, and the variable is removed before any process is started.
- */
-export const STUDIO_TOKEN_ENV = 'ASTRALE_STUDIO_TOKEN'
 
 /** The shortest token accepted: 32 characters, e.g. 16 random bytes in hex. */
 export const STUDIO_TOKEN_MIN_LENGTH = 32
@@ -74,10 +53,7 @@ export const STUDIO_EXIT = {
   portBusy: 3,
   /** the folder named does not exist, or holds no Project */
   badFolder: 4,
-  /**
-   * `--embedded` without a token line on stdin in time, a token that is not one, or a token in
-   * `STUDIO_TOKEN_ENV`
-   */
+  /** `--embedded` without a token line on stdin in time, or a token that is not one */
   tokenMissing: 5,
   /** stopped by SIGINT */
   interrupted: 130,

@@ -25,7 +25,6 @@ import {
   STUDIO_LAUNCH_ENV,
   STUDIO_LAUNCH_PATTERN,
   STUDIO_STOP_MS,
-  STUDIO_TOKEN_ENV,
   type LaunchProof,
   type LaunchState,
 } from '../../shared/contracts/launch'
@@ -149,13 +148,6 @@ export function launchOptionsOf(argv: readonly string[], env: NodeJS.ProcessEnv)
     else if (arg === '--report') channel = Number(argv[++i])
     else if (arg === '--embedded') embedded = true
     else if (!arg.startsWith('--')) target = arg
-  }
-  if (env[STUDIO_TOKEN_ENV] !== undefined) {
-    delete env[STUDIO_TOKEN_ENV]
-    throw new LaunchFailure(
-      STUDIO_EXIT.tokenMissing,
-      `${STUDIO_TOKEN_ENV} is refused: a token is handed on the channel from astrale studio.`,
-    )
   }
   const launch = env[STUDIO_LAUNCH_ENV]
   if (launch !== undefined && !STUDIO_LAUNCH_PATTERN.test(launch))

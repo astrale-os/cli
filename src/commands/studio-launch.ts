@@ -28,7 +28,6 @@ import {
   STUDIO_LAUNCH_BUDGET,
   STUDIO_LAUNCH_ENV,
   STUDIO_LAUNCH_PATTERN,
-  STUDIO_TOKEN_ENV,
   STUDIO_TOKEN_MAX_LENGTH,
   STUDIO_TOKEN_MIN_LENGTH,
   STUDIO_TOKEN_PATTERN,
@@ -163,8 +162,7 @@ export function readLaunchToken(
  * The plan for a launch. Without a path, a terminal opens the current folder when it holds a
  * Project and none otherwise; an embedded launch opens none, since an app's working folder means
  * nothing to its reader. Under `--embedded` the token is read from stdin (`readToken`), once the
- * flags are known to go together; a token found in the environment (`envToken`, removed from it
- * before anything started) is refused, whatever else holds.
+ * flags are known to go together.
  */
 export async function planStudioLaunch(
   pathArg: string | undefined,
@@ -173,8 +171,6 @@ export async function planStudioLaunch(
     cwd: string
     launch: string
     stdinPiped: boolean
-    /** whether `STUDIO_TOKEN_ENV` was set when this process started */
-    envToken: boolean
     readToken: () => Promise<string>
     holdsProject: (folder: string) => Promise<boolean>
   },
@@ -193,12 +189,6 @@ export async function planStudioLaunch(
       throw new AstraleError(
         'INVALID_FLAG',
         `${clash[0]} cannot be combined with --embedded: ${clash[1]}.`,
-      )
-    if (options.envToken)
-      throw new AstraleError(
-        'STUDIO_TOKEN_MISSING',
-        `${STUDIO_TOKEN_ENV} is refused: since contract 2 the launch token is the first line on stdin.`,
-        'Write the token and a newline on the stdin of astrale studio --embedded; never put it in the environment.',
       )
     token = await options.readToken()
   }
