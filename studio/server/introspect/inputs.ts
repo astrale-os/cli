@@ -20,7 +20,9 @@
  * has not changed since it was digested is not read again: a write always sets ctime to the time
  * of the write, and a digest is kept only for a file whose ctime is older than the read by more
  * than any filesystem's timestamp step (`SETTLED_NS`), so a write after the read cannot leave the
- * identity as it was.
+ * identity as it was. The digests kept are handed on to the next process (`keptDigestsOf`,
+ * `keepDigests`) under the same proof, with the file's device besides: a write made while no
+ * process ran sets the change time as well.
  */
 import { createHash } from 'node:crypto'
 import {
@@ -91,6 +93,12 @@ export interface BundleInputs {
   linkedRoots: readonly string[]
 }
 
+/** What one reading of the inputs digested: each file, and how many it read rather than kept. */
+export interface Reading {
+  files: string[]
+  read: number
+}
+
 export interface BundleInputsOf {
   root: string
   /** The Domain definition: under the root, or wherever its configuration selects it. */
@@ -103,16 +111,20 @@ export interface BundleInputsOf {
   installed: string
 }
 
-export function bundleInputs(of: BundleInputsOf): BundleInputs {
+export function bundleInputs(
+  of: BundleInputsOf,
+  reading: Reading = { files: [], read: 0 },
+): BundleInputs {
   const root = realPathOf(resolve(of.root))
   const nodeModules = new Set<string>()
   const configFolders = new Set<string>()
   const away = new Set<string>()
 
   const sources = createHash('sha256')
-  walk({ base: root, skipped: UNAUTHORED_DIRS, hash: sources, nodeModules, away }, root)
+  walk({ base: root, skipped: UNAUTHORED_DIRS, hash: sources, nodeModules, away, reading }, root)
   const domainFile = realPathOf(resolve(of.domainFile))
-  if (!within(domainFile, root)) digestFile(sources, `domain-file:${domainFile}`, domainFile)
+  if (!within(domainFile, root))
+    digestFile(sources, `domain-file:${domainFile}`, domainFile, reading)
   noteAncestors(root, nodeModules, configFolders)
 
   // packages linked from any `node_modules` read, then from theirs, until none is new
@@ -131,7 +143,7 @@ export function bundleInputs(of: BundleInputsOf): BundleInputs {
         const found = new Set<string>()
         linked.update(`root\0${target}\0`)
         walk(
-          { base: target, skipped: UNLINKED_DIRS, hash: linked, nodeModules: found, away },
+          { base: target, skipped: UNLINKED_DIRS, hash: linked, nodeModules: found, away, reading },
           target,
         )
         noteAncestors(target, found, configFolders)
@@ -147,14 +159,14 @@ export function bundleInputs(of: BundleInputsOf): BundleInputs {
       .filter((entry) => !entry.isDirectory() && CONFIG_FILE.test(entry.name))
       .map((entry) => entry.name)
       .sort())
-      digestFile(config, join(folder, name), join(folder, name))
+      digestFile(config, join(folder, name), join(folder, name), reading)
   }
 
   const installed = createHash('sha256')
   installed.update(`${of.installed}\0`)
   for (const folder of [...scanned].sort())
     for (const record of INSTALL_RECORDS)
-      digestFile(installed, join(folder, record), join(folder, record))
+      digestFile(installed, join(folder, record), join(folder, record), reading)
 
   const components: BundleInputComponents = {
     format: digestOf(of.format),
@@ -195,6 +207,7 @@ interface Walk {
   nodeModules: Set<string>
   /** Each folder a link leads to outside `base`: watching `base` does not see it change. */
   away: Set<string>
+  reading: Reading
 }
 
 /**
@@ -226,7 +239,7 @@ function walk(at: Walk, folder: string, visited = new Set<string>([realPathOf(fo
     }
     if (directory) walk(at, path, visited)
     else if (entry.isFile() || entry.isSymbolicLink())
-      digestFile(at.hash, relative(at.base, path), path)
+      digestFile(at.hash, relative(at.base, path), path, at.reading)
   }
 }
 
@@ -265,6 +278,7 @@ function linksIn(nodeModules: string): string[] {
 // ─── Files ───────────────────────────────────────────────────────────────────
 
 interface Digested {
+  dev: bigint
   ino: bigint
   size: bigint
   mtimeNs: bigint
@@ -279,17 +293,28 @@ const digested = new Map<string, Digested>()
 const SETTLED_NS = 2_000_000_000n
 
 const sameFile = (a: Digested | BigIntStats, b: BigIntStats): boolean =>
-  a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs
+  a.dev === b.dev &&
+  a.ino === b.ino &&
+  a.size === b.size &&
+  a.mtimeNs === b.mtimeNs &&
+  a.ctimeNs === b.ctimeNs
 
-function digestFile(hash: ReturnType<typeof createHash>, label: string, path: string): void {
+function digestFile(
+  hash: ReturnType<typeof createHash>,
+  label: string,
+  path: string,
+  reading: Reading,
+): void {
   const stats = statOf(path)
   if (stats === null || !stats.isFile()) return
-  hash.update(`${label}\0${contentDigest(path, stats)}\0`)
+  reading.files.push(path)
+  hash.update(`${label}\0${contentDigest(path, stats, reading)}\0`)
 }
 
-function contentDigest(path: string, stats: BigIntStats): string {
+function contentDigest(path: string, stats: BigIntStats, reading: Reading): string {
   const held = digested.get(path)
   if (held !== undefined && sameFile(held, stats)) return held.digest
+  reading.read++
   const readAt = BigInt(Date.now()) * 1_000_000n
   let content: Buffer
   try {
@@ -302,6 +327,7 @@ function contentDigest(path: string, stats: BigIntStats): string {
   const after = statOf(path)
   if (after !== null && sameFile(stats, after) && after.ctimeNs < readAt - SETTLED_NS) {
     digested.set(path, {
+      dev: after.dev,
       ino: after.ino,
       size: after.size,
       mtimeNs: after.mtimeNs,
@@ -310,6 +336,84 @@ function contentDigest(path: string, stats: BigIntStats): string {
     })
   } else digested.delete(path)
   return digest
+}
+
+// ─── Digests kept across processes ───────────────────────────────────────────
+
+/** A file's identity on disk when its digest was kept (device, inode, size, mtime, ctime), then the digest. */
+type KeptDigest = [
+  dev: string,
+  ino: string,
+  size: string,
+  mtimeNs: string,
+  ctimeNs: string,
+  digest: string,
+]
+
+/** The digests a process kept for the files of a reading, by path, for the next process to take. */
+export interface KeptDigests {
+  format: 1
+  files: Record<string, KeptDigest>
+}
+
+/** The digests kept for `files`, as the next process can take them (`keepDigests`). */
+export function keptDigestsOf(files: readonly string[]): KeptDigests {
+  const kept: Record<string, KeptDigest> = {}
+  for (const path of files) {
+    const held = digested.get(path)
+    if (held === undefined) continue
+    kept[path] = [
+      String(held.dev),
+      String(held.ino),
+      String(held.size),
+      String(held.mtimeNs),
+      String(held.ctimeNs),
+      held.digest,
+    ]
+  }
+  return { format: 1, files: kept }
+}
+
+/**
+ * Takes the digests an earlier process kept. Each stands for its file only while the file's
+ * identity is the one it was kept with, checked at every reading as a digest of this process's
+ * own is; a file this process already digested keeps its own.
+ */
+export function keepDigests(kept: KeptDigests): void {
+  for (const [path, [dev, ino, size, mtimeNs, ctimeNs, digest]] of Object.entries(kept.files)) {
+    if (digested.has(path)) continue
+    digested.set(path, {
+      dev: BigInt(dev),
+      ino: BigInt(ino),
+      size: BigInt(size),
+      mtimeNs: BigInt(mtimeNs),
+      ctimeNs: BigInt(ctimeNs),
+      digest,
+    })
+  }
+}
+
+const INTEGER = /^\d+$/u
+const DIGEST = /^[0-9a-f]{64}$/u
+
+/** Kept digests as a file holds them; anything else, a partial write say, is none. */
+export function decodeKeptDigests(value: unknown): KeptDigests | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { format, files } = value as { format?: unknown; files?: unknown }
+  if (format !== 1 || typeof files !== 'object' || files === null) return null
+  const kept: Record<string, KeptDigest> = {}
+  for (const [path, entry] of Object.entries(files)) {
+    if (
+      !Array.isArray(entry) ||
+      entry.length !== 6 ||
+      !entry.slice(0, 5).every((part) => typeof part === 'string' && INTEGER.test(part)) ||
+      typeof entry[5] !== 'string' ||
+      !DIGEST.test(entry[5])
+    )
+      return null
+    kept[path] = entry as KeptDigest
+  }
+  return { format: 1, files: kept }
 }
 
 function statOf(path: string): BigIntStats | null {

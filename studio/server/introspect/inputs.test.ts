@@ -12,7 +12,16 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { bundleInputs, movedComponents, type BundleInputComponents } from './inputs'
+import {
+  bundleInputs,
+  decodeKeptDigests,
+  keptDigestsOf,
+  movedComponents,
+  type BundleInputComponents,
+  type BundleInputsOf,
+  type KeptDigests,
+  type Reading,
+} from './inputs'
 
 const workspaces: string[] = []
 afterEach(() => {
@@ -72,16 +81,16 @@ function workspace() {
   link(deep, join(sibling, 'node_modules', 'deep'))
   write(join(deep, 'index.ts'), 'export {}\n')
 
-  const read = () =>
-    bundleInputs({
-      root: notes,
-      domainFile: join(notes, 'domain.ts'),
-      format: 'v1',
-      studio: 'studio',
-      extractor: 'extractor',
-      installed: 'installed',
-    })
-  return { top, notes, sibling, deep, store, read }
+  const of: BundleInputsOf = {
+    root: notes,
+    domainFile: join(notes, 'domain.ts'),
+    format: 'v1',
+    studio: 'studio',
+    extractor: 'extractor',
+    installed: 'installed',
+  }
+  const read = (reading?: Reading) => bundleInputs(of, reading)
+  return { top, notes, sibling, deep, store, of, read }
 }
 
 test('the inputs are read the same twice, and name the folders read outside the root', () => {
@@ -155,3 +164,62 @@ test('a file rewritten after its digest was kept is read again, whatever its mti
   utimesSync(file, atime, mtime)
   expect(movedComponents(before.components, at.read().components)).toEqual(['sources'])
 }, 10_000)
+
+/** The inputs as a new process reads them, having taken `kept`: its key, and the files it read. */
+function readInAnotherProcess(of: BundleInputsOf, kept: KeptDigests) {
+  const reading = Bun.spawnSync([
+    process.execPath,
+    '-e',
+    `const { bundleInputs, keepDigests } = await import(${JSON.stringify(join(import.meta.dirname, 'inputs.ts'))})
+     keepDigests(${JSON.stringify(kept)})
+     const reading = { files: [], read: 0 }
+     const { key, components } = bundleInputs(${JSON.stringify(of)}, reading)
+     console.log(JSON.stringify({ key, components, read: reading.read }))`,
+  ])
+  return JSON.parse(reading.stdout.toString()) as {
+    key: string
+    components: BundleInputComponents
+    read: number
+  }
+}
+
+test('a later process reads no unchanged file again, and a file rewritten since it was kept', async () => {
+  const at = workspace()
+  const file = join(at.notes, 'frontend', 'src', 'app.tsx')
+  // past the settling step, every digest is kept
+  await Bun.sleep(2_100)
+  const reading: Reading = { files: [], read: 0 }
+  const kept = at.read(reading)
+  expect(reading.read).toBe(reading.files.length)
+  const digests = keptDigestsOf(reading.files)
+  expect(Object.keys(digests.files).sort()).toEqual([...new Set(reading.files)].sort())
+
+  const later = readInAnotherProcess(at.of, digests)
+  expect([later.key, later.read]).toEqual([kept.key, 0])
+
+  // the same size, and the mtime set back: only the change time tells
+  const { atime, mtime } = statSync(file)
+  writeFileSync(file, '// frontend/src/app.tsy\n')
+  utimesSync(file, atime, mtime)
+  const rewritten = readInAnotherProcess(at.of, digests)
+  expect(movedComponents(kept.components, rewritten.components)).toEqual(['sources'])
+  expect(rewritten.read).toBe(1)
+}, 20_000)
+
+test('kept digests a file holds are taken only whole and well formed', () => {
+  const digest = 'a'.repeat(64)
+  const entry = ['1', '2', '3', '4', '5', digest]
+  expect(decodeKeptDigests({ format: 1, files: { '/a': entry } })).toEqual({
+    format: 1,
+    files: { '/a': entry as never },
+  })
+  for (const broken of [
+    null,
+    { format: 2, files: {} },
+    { format: 1 },
+    { format: 1, files: { '/a': entry.slice(0, 5) } },
+    { format: 1, files: { '/a': ['1', '2', '3', '4', '-5', digest] } },
+    { format: 1, files: { '/a': ['1', '2', '3', '4', '5', 'not a digest'] } },
+  ])
+    expect(decodeKeptDigests(broken)).toBeNull()
+})

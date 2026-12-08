@@ -20,7 +20,7 @@ import type {
 
 import { STUDIO_CLI_DESCRIPTOR_ENV } from '../cli'
 import { registerDomain, unregisterDomain } from '../domain/registry'
-import { readState, writeJson } from '../state/store'
+import { readState, writeJson, writeState } from '../state/store'
 import {
   bundleCacheKey,
   decodeBundleCacheEntry,
@@ -31,6 +31,7 @@ import {
   invalidateIfMoved,
   stillStands,
 } from './cache'
+import { decodeKeptDigests } from './inputs'
 
 const roots: string[] = []
 const domainIds: string[] = []
@@ -449,6 +450,18 @@ test('Datasets read while an input differed are dropped once it reads as before 
   writeFileSync(actions, 'export const version = 1\n')
   expect(invalidateIfMoved(domain.id)).toBe(true)
   expect(await getDatasets(domain.id)).not.toBe(edited)
+}, 60_000)
+
+test('a Domain keeps its file digests beside its bundle; kept digests that do not decode are none', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  const keptFile = '.cache/input-digests.json'
+  writeState(domain.root, keptFile, '{"format":1,"files":{"/cut-short":[')
+  const cold = await getBundle(domain.id)
+  expect(cold?.error).toBeNull()
+  expect(decodeKeptDigests(JSON.parse(readState(domain.root, keptFile)!))).not.toBeNull()
+  invalidate(domain.id, 'all')
+  expect(await getBundle(domain.id)).toEqual(cold!)
 }, 60_000)
 
 test('a read asked for after an invalidation does not join a build asked for before it', async () => {

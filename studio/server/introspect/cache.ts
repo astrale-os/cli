@@ -35,7 +35,7 @@ import { asFiniteNumber, asJsonRecord, asString, asStringRecord } from '../../sh
 import { diskDependencyState } from '../domain/dependencies'
 import { getDomain, type DomainHandle } from '../domain/registry'
 import { studioSettings } from '../state/settings'
-import { readJson, writeJson } from '../state/store'
+import { readJson, writeJson, writeState } from '../state/store'
 import { buildAnatomy } from './anatomy'
 import { buildBundle } from './bundle'
 import { isCanonicalDomainSchemaV1 } from './canonical-schema'
@@ -44,9 +44,13 @@ import { buildDatasets } from './datasets'
 import { extractionDigest } from './extraction-digest'
 import {
   bundleInputs,
+  decodeKeptDigests,
+  keepDigests,
+  keptDigestsOf,
   movedComponents,
   type BundleInputComponents,
   type BundleInputs,
+  type Reading,
 } from './inputs'
 import { installedSdkRoot } from './island'
 import { decodeReadFailure } from './read-failure'
@@ -96,6 +100,8 @@ const anatomies = new Map<string, AnatomyCacheEntry>()
 const datasets = new Map<string, Promise<StudioDatasets>>()
 
 const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
+/** The file digests the last reading of a Domain's inputs kept, for the next process (`inputs.ts`). */
+const KEPT_DIGESTS_FILE = '.cache/input-digests.json'
 /**
  * Bump whenever extraction or the overlay can produce a DIFFERENT answer from the same sources
  * and the change lies outside the sources `extraction-digest.ts` digests: the key moves on its
@@ -393,15 +399,43 @@ function installedFacts(root: string): string {
  * entry never outlives what it was derived from; another build of the same extraction keeps it.
  */
 function inputsOf(h: Pick<DomainHandle, 'root' | 'schemaDirName' | 'domainFile'>): BundleInputs {
-  return bundleInputs({
-    root: h.root,
-    domainFile: h.domainFile,
-    format: `domain-studio-bundle-cache-v${BUNDLE_CACHE_VERSION}\0schema-dir:${h.schemaDirName}`,
-    // this server composes the overlay; the extractor program reads the Schema
-    studio: extractionDigest(),
-    extractor: schemaExtractorKey(),
-    installed: installedFacts(h.root),
-  })
+  takeKeptDigests(h.root)
+  const reading: Reading = { files: [], read: 0 }
+  const inputs = bundleInputs(
+    {
+      root: h.root,
+      domainFile: h.domainFile,
+      format: `domain-studio-bundle-cache-v${BUNDLE_CACHE_VERSION}\0schema-dir:${h.schemaDirName}`,
+      // this server composes the overlay; the extractor program reads the Schema
+      studio: extractionDigest(),
+      extractor: schemaExtractorKey(),
+      installed: installedFacts(h.root),
+    },
+    reading,
+  )
+  // a reading that kept nothing new leaves what the file holds as true as it was
+  if (reading.read > 0) {
+    try {
+      writeState(h.root, KEPT_DIGESTS_FILE, JSON.stringify(keptDigestsOf(reading.files)))
+    } catch {
+      // keeping digests must never make a reading fail
+    }
+  }
+  return inputs
+}
+
+/** The Domain roots whose kept digests this process has taken. */
+const digestsTaken = new Set<string>()
+
+/**
+ * A later process reads a Domain's unchanged files no more than the process that kept their
+ * digests: each still proves itself by its file's identity on disk at every reading.
+ */
+function takeKeptDigests(root: string): void {
+  if (digestsTaken.has(root)) return
+  digestsTaken.add(root)
+  const kept = readJson(root, KEPT_DIGESTS_FILE, decodeKeptDigests, null)
+  if (kept) keepDigests(kept)
 }
 
 export function bundleCacheKey(root: string, schemaDirName: string, domainFile: string): string {
