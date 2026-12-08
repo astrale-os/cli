@@ -26,13 +26,12 @@ import type {
 import type { IrClassKey, IrClassRef, IrSchemaRef } from '../../shared/schema/identity'
 
 import { isSchemaRevision } from '../../shared/contracts/schema'
+import { asJsonRecord, type JsonRecord } from '../json'
 import {
   dependencyFootprints,
   type DependencyFootprintSchema,
   type FootprintDomain,
 } from './dependency-footprint'
-
-type AnyRecord = Record<string, unknown>
 
 /** The portable V1 value transported across the extractor process boundary. */
 export interface CanonicalDomainSchemaV1 {
@@ -88,7 +87,7 @@ interface ImportProjection {
 }
 
 export function isCanonicalDomainSchemaV1(value: unknown): value is CanonicalDomainSchemaV1 {
-  const candidate = asRecord(value)
+  const candidate = asJsonRecord(value)
   return (
     candidate?.format === 'astrale.dsl' &&
     candidate.version === 'v1' &&
@@ -182,17 +181,17 @@ function projectSchema(root: CanonicalDomainSchemaV1, imports?: ImportProjection
  * cannot read rather than failing the whole Schema.
  */
 export function projectCore(value: unknown): IrCore {
-  const core = asRecord(value)
+  const core = asJsonRecord(value)
   const nodes: Record<string, IrCoreNode> = {}
   for (const [slug, raw] of entriesOf(core?.nodes)) {
-    const node = asRecord(raw)
+    const node = asJsonRecord(raw)
     const ref = definitionRefOf(node?.ref)
     const owner = classRef(node?.class)
     if (!node || ref?.kind !== 'core' || owner === null) continue
     nodes[slug] = { ref, class: owner, properties: recordCopy(node.properties) }
   }
   const edges = arrayOf(core?.edges).flatMap((raw): IrCoreEdge[] => {
-    const edge = asRecord(raw)
+    const edge = asJsonRecord(raw)
     const owner = classRef(edge?.class)
     const source = coreEndpoint(edge?.source)
     const target = coreEndpoint(edge?.target)
@@ -203,7 +202,7 @@ export function projectCore(value: unknown): IrCore {
 }
 
 function coreEndpoint(value: unknown): IrCoreEndpoint | null {
-  const endpoint = asRecord(value)
+  const endpoint = asJsonRecord(value)
   if (endpoint?.kind === 'domain') return { kind: 'domain' }
   if (endpoint?.kind === 'method') {
     const owner = classRef(endpoint.owner)
@@ -272,11 +271,11 @@ export function withDependencyClasses(
 }
 
 function projectClass(origin: string, name: string, value: unknown): IrClass {
-  const declaration = asRecord(value) ?? {}
+  const declaration = asJsonRecord(value) ?? {}
   const kind = declaration.kind === 'edge' ? 'edge' : 'node'
   const extendsRefs = refsOf(declaration.extends)
   const propertyEntries = entriesOf(declaration.properties).map(
-    ([propertyName, raw]) => [propertyName, asRecord(raw)] as const,
+    ([propertyName, raw]) => [propertyName, asJsonRecord(raw)] as const,
   )
   const propertyMetadata = Object.fromEntries(
     propertyEntries.map(([propertyName, property]) => {
@@ -328,7 +327,7 @@ function projectClass(origin: string, name: string, value: unknown): IrClass {
 }
 
 function projectMethod(name: string, value: unknown, ownerAbstract: boolean): IrMethod {
-  const declaration = asRecord(value) ?? {}
+  const declaration = asJsonRecord(value) ?? {}
   return {
     ...projectFunction(name, declaration),
     static: declaration.static === true,
@@ -338,7 +337,7 @@ function projectMethod(name: string, value: unknown, ownerAbstract: boolean): Ir
 }
 
 function projectFunction(name: string, value: unknown): IrFunction {
-  const declaration = asRecord(value) ?? {}
+  const declaration = asJsonRecord(value) ?? {}
   const auth = callableAuth(declaration.auth)
   const triggers = callableTriggers(declaration.trigger)
   return {
@@ -350,7 +349,7 @@ function projectFunction(name: string, value: unknown): IrFunction {
       : {}),
     ...(auth === undefined ? {} : { auth }),
     ...(declaration.policy === undefined ? {} : { policy: jsonCopy(declaration.policy) }),
-    ...(asRecord(declaration.execution)?.durable === true ? { durable: true as const } : {}),
+    ...(asJsonRecord(declaration.execution)?.durable === true ? { durable: true as const } : {}),
     ...(triggers.length > 0 ? { triggers } : {}),
   }
 }
@@ -358,13 +357,13 @@ function projectFunction(name: string, value: unknown): IrFunction {
 /** The triggers a callable's contract declares, as Studio reads them: kinds it knows, well formed. */
 function callableTriggers(value: unknown): IrTrigger[] {
   return arrayOf(value).flatMap((each): IrTrigger[] => {
-    const trigger = asRecord(each)
-    const calendar = asRecord(trigger?.calendar)
+    const trigger = asJsonRecord(each)
+    const calendar = asJsonRecord(trigger?.calendar)
     if (
       trigger?.kind !== 'schedule' ||
       typeof trigger.name !== 'string' ||
       typeof trigger.timezone !== 'string' ||
-      calendar === null
+      calendar === undefined
     ) {
       return []
     }
@@ -392,7 +391,7 @@ function callableTriggers(value: unknown): IrTrigger[] {
 const CALENDAR_FIELDS = ['minute', 'hour', 'day', 'month', 'weekday'] as const
 
 function projectView(name: string, value: unknown): IrView {
-  const declaration = asRecord(value) ?? {}
+  const declaration = asJsonRecord(value) ?? {}
   return {
     name,
     ...(typeof declaration.description === 'string'
@@ -402,10 +401,10 @@ function projectView(name: string, value: unknown): IrView {
 }
 
 function edgeFields(
-  declaration: AnyRecord,
+  declaration: JsonRecord,
 ): Pick<IrClass, 'endpoints' | 'orientation' | 'constraints'> {
   const orientation = declaration.orientation === 'undirected' ? 'undirected' : 'directed'
-  const endpoints = asRecord(declaration.endpoints)
+  const endpoints = asJsonRecord(declaration.endpoints)
   const projected =
     orientation === 'undirected'
       ? arrayOf(declaration.endpoints).map((endpoint) => projectEndpoint(endpoint, 'incident'))
@@ -413,7 +412,7 @@ function edgeFields(
           projectEndpoint(endpoints?.source, 'outgoing'),
           projectEndpoint(endpoints?.target, 'incoming'),
         ]
-  const constraints = asRecord(declaration.constraints)
+  const constraints = asJsonRecord(declaration.constraints)
   return {
     endpoints: projected,
     orientation,
@@ -428,7 +427,7 @@ function projectEndpoint(
   value: unknown,
   cardinality: 'outgoing' | 'incoming' | 'incident',
 ): IrEndpoint {
-  const endpoint = asRecord(value) ?? {}
+  const endpoint = asJsonRecord(value) ?? {}
   const refs = refsOf(endpoint.accepts)
   const count = endpoint[cardinality]
   return {
@@ -449,7 +448,7 @@ function edgeCount(value: '0..*' | '1..*' | '0..1' | '1'): IrEndpoint['cardinali
 }
 
 function callableOutput(value: unknown): IrCallableOutput {
-  const output = asRecord(value)
+  const output = asJsonRecord(value)
   if (output?.mode === 'stream') return { mode: 'stream', item: studioSchema(output.item) }
   if (output?.mode === 'binary') return { mode: 'binary' }
   return { mode: 'value', schema: studioSchema(output?.schema) }
@@ -473,7 +472,7 @@ function classRef(value: unknown): IrClassRef | null {
 }
 
 function definitionRefOf(value: unknown): IrSchemaRef | null {
-  const ref = asRecord(value)
+  const ref = asJsonRecord(value)
   if (typeof ref?.origin !== 'string' || typeof ref.name !== 'string') return null
   if (
     ref.kind !== 'class' &&
@@ -490,7 +489,7 @@ function definitionRefOf(value: unknown): IrSchemaRef | null {
 function dataDeclaration(
   value: unknown,
 ): { mediaType: string; [key: string]: unknown } | undefined {
-  const data = asRecord(value)
+  const data = asJsonRecord(value)
   return typeof data?.mediaType === 'string'
     ? (jsonCopy(data) as { mediaType: string; [key: string]: unknown })
     : undefined
@@ -499,32 +498,26 @@ function dataDeclaration(
 function studioSchema(value: unknown): JsonSchema {
   if (value === true) return {}
   if (value === false) return { not: {} }
-  return (jsonCopy(asRecord(value) ?? {}) ?? {}) as JsonSchema
+  return (jsonCopy(asJsonRecord(value) ?? {}) ?? {}) as JsonSchema
 }
 
 function recordCopy(value: unknown): Record<string, unknown> {
-  const record = asRecord(value)
-  return record === null ? {} : (jsonCopy(record) as Record<string, unknown>)
+  const record = asJsonRecord(value)
+  return record === undefined ? {} : (jsonCopy(record) as Record<string, unknown>)
 }
 
 function jsonCopy(value: unknown): any {
   if (Array.isArray(value)) return value.map(jsonCopy)
-  const record = asRecord(value)
-  return record === null
+  const record = asJsonRecord(value)
+  return record === undefined
     ? value
     : Object.fromEntries(Object.entries(record).map(([key, item]) => [key, jsonCopy(item)]))
 }
 
 function entriesOf(value: unknown): [string, unknown][] {
-  return Object.entries(asRecord(value) ?? {})
+  return Object.entries(asJsonRecord(value) ?? {})
 }
 
 function arrayOf(value: unknown): unknown[] {
   return Array.isArray(value) ? value : []
-}
-
-function asRecord(value: unknown): AnyRecord | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as AnyRecord)
-    : null
 }

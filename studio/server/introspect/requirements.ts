@@ -23,6 +23,7 @@ import type {
 } from '../../shared/contracts/release'
 
 import { KERNEL_ORIGIN } from '../../shared/contracts/project'
+import { isJsonRecord } from '../json'
 import { callableKeyOf } from '../source/release'
 import {
   propertyKey,
@@ -422,14 +423,14 @@ export function requirementSchemasOf(
 ): RequirementSchemas {
   const schemas = new Map<string, RequirementSchema>()
   for (const schema of [root, ...closure]) {
-    if (!isRecord(schema) || typeof schema.origin !== 'string') continue
+    if (!isJsonRecord(schema) || typeof schema.origin !== 'string') continue
     const dependencies: Record<string, string> = {}
-    if (isRecord(schema.dependencies))
+    if (isJsonRecord(schema.dependencies))
       for (const [alias, dependency] of Object.entries(schema.dependencies))
-        if (isRecord(dependency) && typeof dependency.origin === 'string')
+        if (isJsonRecord(dependency) && typeof dependency.origin === 'string')
           dependencies[alias] = dependency.origin
-    const core = isRecord(schema.core) ? schema.core : undefined
-    const keys = (value: unknown) => new Set(isRecord(value) ? Object.keys(value) : [])
+    const core = isJsonRecord(schema.core) ? schema.core : undefined
+    const keys = (value: unknown) => new Set(isJsonRecord(value) ? Object.keys(value) : [])
     schemas.set(schema.origin, {
       dependencies,
       nodes: keys(core?.nodes),
@@ -438,8 +439,4 @@ export function requirementSchemasOf(
     })
   }
   return { origin, schemas }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

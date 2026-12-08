@@ -3,10 +3,13 @@
 export type JsonRecord = Record<string, unknown>
 export type JsonDecoder<T> = (value: unknown) => T | undefined
 
-export function asJsonRecord(value: unknown): JsonRecord | undefined {
+/** Whether `value` is a JSON object: neither `null` nor an array. */
+export function isJsonRecord(value: unknown): value is JsonRecord {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as JsonRecord)
-    : undefined
+}
+
+export function asJsonRecord(value: unknown): JsonRecord | undefined {
+  return isJsonRecord(value) ? value : undefined
 }
 
 export function asJsonArray(value: unknown): unknown[] | undefined {

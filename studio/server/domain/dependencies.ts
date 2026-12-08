@@ -26,6 +26,7 @@ import type {
 } from '../../shared/contracts/dependencies'
 
 import { canRead } from '../../shared/contracts/dependencies'
+import { asJsonRecord } from '../json'
 
 export const LOCKFILE = 'pnpm-lock.yaml'
 /** The lockfile pnpm writes of what it installed, below the install root. */
@@ -56,23 +57,17 @@ interface Lockfile {
 
 const parsed = new Map<string, { mtimeMs: number; size: number; lockfile: Lockfile | null }>()
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
-}
-
 /** A dependency section, as `name → version`: `{ specifier, version }` (v6+) or a bare version. */
 function versionMap(value: unknown): VersionMap {
-  const entries = Object.entries(record(value) ?? {}).flatMap(([name, entry]) => {
-    const version = typeof entry === 'string' ? entry : record(entry)?.version
+  const entries = Object.entries(asJsonRecord(value) ?? {}).flatMap(([name, entry]) => {
+    const version = typeof entry === 'string' ? entry : asJsonRecord(entry)?.version
     return typeof version === 'string' ? [[name, version] as const] : []
   })
   return Object.fromEntries(entries)
 }
 
 function importerOf(value: unknown): Importer {
-  const entry = record(value) ?? {}
+  const entry = asJsonRecord(value) ?? {}
   return {
     dependencies: versionMap(entry.dependencies),
     devDependencies: versionMap(entry.devDependencies),
@@ -91,10 +86,10 @@ export function decodeLockfile(text: string): Lockfile | null {
   } catch {
     return null
   }
-  const main = record(Array.isArray(documents) ? documents.at(-1) : documents)
+  const main = asJsonRecord(Array.isArray(documents) ? documents.at(-1) : documents)
   if (!main || main.lockfileVersion === undefined) return null
   const importers = new Map<string, Importer>()
-  const listed = record(main.importers)
+  const listed = asJsonRecord(main.importers)
   if (listed) {
     for (const [id, entry] of Object.entries(listed)) importers.set(id, importerOf(entry))
   } else {
@@ -103,9 +98,12 @@ export function decodeLockfile(text: string): Lockfile | null {
   }
   const snapshots = new Map<string, VersionMap>()
   // v9 splits `snapshots` (what each instance depends on) from `packages`; before, `packages` was both
-  const source = record(main.snapshots) ?? record(main.packages) ?? {}
+  const source = asJsonRecord(main.snapshots) ?? asJsonRecord(main.packages) ?? {}
   for (const [key, entry] of Object.entries(source)) {
-    snapshots.set(key.startsWith('/') ? key.slice(1) : key, versionMap(record(entry)?.dependencies))
+    snapshots.set(
+      key.startsWith('/') ? key.slice(1) : key,
+      versionMap(asJsonRecord(entry)?.dependencies),
+    )
   }
   return { importers, snapshots }
 }

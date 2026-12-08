@@ -16,6 +16,7 @@ import {
 } from 'ts-morph'
 
 import { isPackageImportSpecifier, resolvePackageImport } from '../../../domain/package-imports'
+import { asJsonRecord } from '../../../json'
 import { definitionKind, firstExisting, unwrapExpression } from '../../syntax'
 import { aliased, type FrontendBuild } from './entries'
 
@@ -136,12 +137,8 @@ function exportTarget(value: unknown, depth = 0): string | undefined {
 
 /** The entry of a package `exports` map for `subpath` (`.` or `./…`), by Node's shapes of it. */
 function ownExport(exports: unknown, subpath: string): unknown {
-  const keyed =
-    exports !== null &&
-    typeof exports === 'object' &&
-    !Array.isArray(exports) &&
-    Object.keys(exports).some((key) => key.startsWith('.'))
-  if (keyed) return (exports as Record<string, unknown>)[subpath]
+  const map = asJsonRecord(exports)
+  if (map && Object.keys(map).some((key) => key.startsWith('.'))) return map[subpath]
   return subpath === '.' ? exports : undefined
 }
 
