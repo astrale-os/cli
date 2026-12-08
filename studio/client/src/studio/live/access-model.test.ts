@@ -12,6 +12,7 @@ import {
   classOf,
   reachVerdicts,
   readVerdict,
+  rootCallVerdict,
   shareVerdict,
 } from './access-model'
 
@@ -147,6 +148,27 @@ test('what the Schema alone settles is read from it, not confirmed by the instan
     ['note', { outcome: 'allowed', basis: 'schema', why: 'Any signed-in identity may call it' }],
     ['open', { outcome: 'allowed', basis: 'schema', why: 'Anyone may call it' }],
     ['view', { outcome: 'allowed', basis: 'schema', why: 'Its Policy admits every caller' }],
+  ])
+})
+
+test('the root may call every Method, its Policy whatever it says: the Kernel admits it first', () => {
+  const ticket = cls('Ticket', {
+    open: method({ auth: 'anonymous' }),
+    close: method({}),
+    settle: method({ policy: check('Staff', SELF) }),
+    shut: method({ policy: false }),
+  })
+  const { plans } = callPlans(undefined, ticket, 'n1')
+  const root = {
+    outcome: 'allowed',
+    basis: 'kernel',
+    why: 'The root may call every Method',
+  } as const
+  expect(plans.map((plan) => [plan.name, rootCallVerdict(plan)])).toEqual([
+    ['close', root],
+    ['open', { outcome: 'allowed', basis: 'schema', why: 'Anyone may call it' }],
+    ['settle', root],
+    ['shut', root],
   ])
 })
 

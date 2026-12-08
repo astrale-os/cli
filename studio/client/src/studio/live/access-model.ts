@@ -123,7 +123,7 @@ type Rule =
   | { readonly kind: 'unknown'; readonly why: string }
   | { readonly kind: 'all' | 'any'; readonly rules: readonly Rule[] }
 
-interface CallPlan {
+export interface CallPlan {
   readonly name: string
   readonly static: boolean
   /** settled by the Schema alone, before any check */
@@ -290,6 +290,17 @@ export function callVerdict(plan: CallPlan, answers: readonly boolean[]): LiveVe
   if (value === true) return { outcome: 'allowed', basis, why: 'Its Policy admits them' }
   if (value === false) return { outcome: 'refused', basis, why: 'Its Policy refuses them' }
   return { outcome: 'unknown', basis, why: value.why }
+}
+
+/**
+ * A Method's call verdict for the instance's root: the Kernel admits its root to every Method
+ * before any Policy, and `Identity.can` answers the Policy alone, so nothing is asked of it. What
+ * the Schema lets anyone call keeps its own reason.
+ */
+export function rootCallVerdict(plan: CallPlan): LiveVerdict {
+  return plan.settled?.outcome === 'allowed'
+    ? plan.settled
+    : { outcome: 'allowed', basis: 'kernel', why: 'The root may call every Method' }
 }
 
 /** The Domain's Class of a Class key, its own or one it imports. */

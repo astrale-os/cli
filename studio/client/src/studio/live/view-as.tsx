@@ -1,10 +1,12 @@
 /**
  * View as: whom Live views an instance as. Once an identity is chosen, every Live read is that
  * identity's own (`./sources.ts`, `server/instances/live.ts`): the instance decides what it sees.
- * At rest it lists only the user, as root, and whom it views as; typing searches the instance's
- * Identities, every kind of them (people, groups, Roles, service accounts…), with the identity
- * finder of `@astrale-os/ui`, styled as the Shell's identity browser. The search itself is the
- * root's: who to view as is found whoever Live views as now.
+ * It lists the user, as root, whom it views as, and the relevant few of the instance's Identities
+ * (`relevantOf`); typing searches all those that act for someone (people, groups, Roles, service
+ * accounts…), with the identity finder of `@astrale-os/ui`, styled as the Shell's identity
+ * browser. The search itself is the root's: who to view as is found whoever Live views as now.
+ * The instance views only as an identity that signs in: the others are listed, marked, and not
+ * chosen (`signingInOf`); a group's members are still opened.
  */
 
 import {
@@ -19,9 +21,9 @@ import {
   type IdentityRow,
   useIdentityFinder,
 } from '@astrale-os/ui/identity-finder'
-import { rootReader } from '@shared/contracts/live'
+import { type LiveSeen, rootReader } from '@shared/contracts/live'
 import { ChevronLeft, ChevronRight, Search, ShieldCheck, UsersRound, X } from 'lucide-react'
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef } from 'react'
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 
 import { MenuChoice } from '@/components/studio-kit'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -30,26 +32,99 @@ import { cn } from '@/lib/utils'
 import { useProjectView, type Viewer } from '../project/store'
 import { liveSourcesOf } from './sources'
 
+/** The Shell's people and groups: listed before anything is typed, wherever View as opens. */
+const PEOPLE = 'shell.astrale.ai:class.User'
+const GROUPS = 'shell.astrale.ai:class.Group'
+/** The Kernel's own Identities that are its machinery: they act, but no one views Live as them. */
+const MACHINERY: ReadonlySet<string> = new Set([
+  'kernel.astrale.ai:class.Domain',
+  'kernel.astrale.ai:class.Function',
+  'kernel.astrale.ai:class.View',
+])
+
 /**
- * The instance's Identities, but none listed before anything is typed: an instance holds too many
- * to list, and at rest the selector shows only the user and whom it views as.
+ * The instance's Identities View as offers. An instance holds too many to list (its platform Roles
+ * alone are dozens), so before anything is typed only the relevant few are: the open Domain's own
+ * Identities (its Roles), people and groups, a few of each. Typing finds every other that acts for
+ * someone, the platform's Roles included; an opened kind or group lists all of it. The Kernel's
+ * Domains, Functions and Views are never offered. `listing` says whether the finder lists one kind
+ * page by page rather than every kind's first few.
  */
-function searched(source: IdentityFinderSource): IdentityFinderSource {
+export function relevantOf(
+  source: IdentityFinderSource,
+  origin: string | undefined,
+  listing: () => boolean,
+): IdentityFinderSource {
+  const featured = (kind: string) =>
+    kind === PEOPLE || kind === GROUPS || (origin !== undefined && kind.startsWith(`${origin}:`))
   return {
     ...source,
+    kinds: async (input) => (await source.kinds(input)).filter((kind) => !MACHINERY.has(kind.key)),
     identities: (search) =>
-      search.text === '' && search.within === undefined
+      search.text === '' &&
+      search.within === undefined &&
+      !listing() &&
+      !search.kinds.every(featured)
         ? Promise.resolve({ identities: [] })
         : source.identities(search),
   }
 }
 
+/** What names an identity's sign-in, as the Kernel holds it: its issuer and its subject there. */
+const ISSUER = 'kernel.astrale.ai:class.Identity.property.iss'
+const SUBJECT = 'kernel.astrale.ai:class.Identity.property.sub'
+/** Why an Identity is not chosen, said on hover. */
+export const SIGNS_IN =
+  'The instance can view only as an identity that signs in, and this one doesn’t.'
+
+const filled = (value: unknown) => typeof value === 'string' && value !== ''
+
+/**
+ * The source, each page of its Identities checked for those the instance cannot be viewed as: the
+ * Kernel impersonates only an Identity that signs in, one with an issuer and a subject. Those are
+ * passed to `unable`, as the root reads them; one whose sign-in the root cannot read stays
+ * choosable, and the instance says so if it refuses it.
+ */
+export function signingInOf(
+  source: IdentityFinderSource,
+  seen: (input: { ids: readonly string[]; values: true; signal: AbortSignal }) => Promise<LiveSeen>,
+  unable: (ids: readonly string[]) => void,
+): IdentityFinderSource {
+  return {
+    ...source,
+    identities: async (search) => {
+      const page = await source.identities(search)
+      const ids = page.identities.map((identity) => identity.id)
+      if (ids.length === 0) return page
+      let nodes: LiveSeen['nodes']
+      try {
+        ;({ nodes } = await seen({ ids, values: true, signal: search.signal }))
+      } catch (error) {
+        // unknown, so none is marked: the instance says if it refuses one
+        if (search.signal.aborted) throw error
+        return page
+      }
+      const unsigned = ids.filter((id) => {
+        const node = nodes[id]
+        if (node?.values === undefined) return false
+        if (node.withheld.includes(ISSUER) || node.withheld.includes(SUBJECT)) return false
+        return !filled(node.values[ISSUER]) || !filled(node.values[SUBJECT])
+      })
+      if (unsigned.length > 0) unable(unsigned)
+      return page
+    },
+  }
+}
+
 export function ViewAs({
   instance,
+  origin,
   root,
   onDone,
 }: {
   instance: string
+  /** the open Domain's origin: its own Identities are among the few listed before typing */
+  origin?: string
   /** the root identity's local label, named on hover */
   root?: string
   onDone: () => void
@@ -58,12 +133,29 @@ export function ViewAs({
     state.viewer?.instance === instance ? state.viewer : undefined,
   )
   const viewAs = useProjectView((state) => state.viewAs)
-  const source = useMemo(() => searched(liveSourcesOf(rootReader(instance)).identities), [instance])
   const finder = useRef<IdentityFinderController | null>(null)
+  // the Identities of `instance` it cannot be viewed as, each with why
+  const [unable, setUnable] = useState<{ instance: string; ids: ReadonlyMap<string, string> }>()
+  const source = useMemo(() => {
+    const root = liveSourcesOf(rootReader(instance))
+    return signingInOf(
+      relevantOf(root.identities, origin, () => finder.current?.view === 'list'),
+      (input) => root.graph.seen(input),
+      (ids) =>
+        setUnable((was) => ({
+          instance,
+          ids: new Map([
+            ...(was?.instance === instance ? was.ids : []),
+            ...ids.map((id) => [id, SIGNS_IN] as const),
+          ]),
+        })),
+    )
+  }, [instance, origin])
   return (
     <IdentityFinder
       key={instance}
       source={source}
+      {...(unable?.instance === instance ? { unavailable: unable.ids } : {})}
       maximum={1}
       sectionSize={3}
       searchDelay={180}
@@ -100,7 +192,10 @@ export function ViewAs({
   )
 }
 
-/** Keeps the finder's controller, for what a choice does not carry: its kind. */
+/**
+ * Keeps the finder's controller: for what a choice does not carry (its kind), and for whether it
+ * lists one kind. Its effect runs before the finder's own, which read once the controller changed.
+ */
 function Keep({ into }: { into: RefObject<IdentityFinderController | null> }) {
   const finder = useIdentityFinder()
   useEffect(() => {
@@ -151,41 +246,41 @@ function Body({
 }) {
   const finder = useIdentityFinder()
   const resting = finder.text.trim() === '' && finder.path.length === 0 && !finder.kind
-  if (resting)
-    return (
-      <div role="group" aria-label="Viewed as">
-        <MenuChoice
-          current={!viewer}
-          onPick={asRoot}
-          icon={<ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />}
-          label="You"
-          trailing="Root"
-          {...(root ? { title: root } : {})}
-          data-viewer="root"
-        />
-        {viewer && (
-          <MenuChoice
-            current
-            onPick={() => finder.cancel()}
-            icon={
-              <IdentityAvatar
-                name={viewer.name}
-                className={cn(
-                  'grid h-5 w-5 shrink-0 place-items-center overflow-hidden bg-identity/15 text-meta font-semibold text-identity',
-                  viewer.round ? 'rounded-full' : 'rounded',
-                )}
-              />
-            }
-            label={viewer.name}
-            data-viewer={viewer.id}
-          />
-        )}
-      </div>
-    )
   return (
     <div className="flex min-h-0 flex-col">
-      <Opened />
-      <Results />
+      {resting ? (
+        <div role="group" aria-label="Viewed as" className="pb-1">
+          <MenuChoice
+            current={!viewer}
+            onPick={asRoot}
+            icon={<ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden />}
+            label="You"
+            trailing="Root"
+            {...(root ? { title: root } : {})}
+            data-viewer="root"
+          />
+          {viewer && (
+            <MenuChoice
+              current
+              onPick={() => finder.cancel()}
+              icon={
+                <IdentityAvatar
+                  name={viewer.name}
+                  className={cn(
+                    'grid h-5 w-5 shrink-0 place-items-center overflow-hidden bg-identity/15 text-meta font-semibold text-identity',
+                    viewer.round ? 'rounded-full' : 'rounded',
+                  )}
+                />
+              }
+              label={viewer.name}
+              data-viewer={viewer.id}
+            />
+          )}
+        </div>
+      ) : (
+        <Opened />
+      )}
+      <Results resting={resting} />
     </div>
   )
 }
@@ -218,7 +313,8 @@ function Opened() {
 const ROW =
   'group/row flex min-h-9 cursor-default select-none items-center gap-2.5 rounded-md px-2 py-1 text-body data-[active]:bg-accent data-[disabled]:opacity-55'
 
-function Results() {
+/** The finder's Identities; at rest, the relevant few, and no word when there are none. */
+function Results({ resting }: { resting: boolean }) {
   const finder = useIdentityFinder()
   const rowByKey = new Map(finder.rows.map((row) => [row.key, row]))
   let options: ReactNode[] = []
@@ -241,7 +337,11 @@ function Results() {
     const shown = finder.sections.filter(
       (section) => section.status === 'loading' || section.identities.length > 0,
     )
-    if (shown.length === 0 && finder.sections.every((section) => section.status !== 'loading'))
+    if (
+      !resting &&
+      shown.length === 0 &&
+      finder.sections.every((section) => section.status !== 'loading')
+    )
       status = <Empty />
     options = shown.map((section) => (
       <div key={section.kind.key} role="group" aria-label={section.kind.name} className="pb-1">
@@ -343,6 +443,11 @@ function Row({ row }: { row: IdentityRow }) {
           </span>
         )}
       </span>
+      {row.unavailable !== undefined && (
+        <span className="shrink-0 text-meta font-medium text-muted-foreground" data-unable>
+          Can’t view as
+        </span>
+      )}
       {identity.members && (
         // the pointer's way in; the keyboard opens the active row with ArrowRight
         <span

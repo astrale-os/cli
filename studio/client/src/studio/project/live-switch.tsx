@@ -153,9 +153,12 @@ export function LiveButton({
 /** Beside Live while it is on: which instance, and whom it is viewed as. Both are chosen here. */
 export function InstanceSelector({
   fold = false,
+  origin,
 }: {
   /** beside the Domain tabs: on a narrow bar its name narrows, then gives way to its icon */
   fold?: boolean
+  /** the open Domain's origin, at the Domain level: View as lists its Identities first */
+  origin?: string
 }) {
   const on = useProjectView((state) => state.mode === 'live')
   const goLive = useProjectView((state) => state.goLive)
@@ -207,6 +210,7 @@ export function InstanceSelector({
           <MenuLabel>View as</MenuLabel>
           <ViewAs
             instance={name}
+            {...(origin === undefined ? {} : { origin })}
             {...(info?.root?.status === 'proven' ? { root: info.root.identity } : {})}
             onDone={() => setOpen(false)}
           />

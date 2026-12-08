@@ -297,6 +297,14 @@ async function viewerLease(instance: string, root: string, as: string): Promise<
 }
 
 /**
+ * The instance refused to view it as an identity, as it refuses one that does not sign in: what
+ * that identity may read is not known, never that it may read nothing.
+ */
+class ViewRefused extends Error {
+  override readonly name = 'ViewRefused'
+}
+
+/**
  * A credential as `key.as`, minted by `key.root` once it is proven again, and still the instance's
  * root. A refusal is said as one of View as: never as the identity's own lack of access.
  */
@@ -309,7 +317,7 @@ async function mintAs(key: LeaseKey, signal: AbortSignal): Promise<SessionCreden
     lease.touch()
     return await lease.session.impersonate!(key.as!, signal)
   } catch (error) {
-    throw new Error(`The instance refused to view it as ${key.as}: ${errorMessage(error)}`)
+    throw new ViewRefused(`The instance refused to view as this identity: ${errorMessage(error)}`)
   }
 }
 
@@ -340,8 +348,12 @@ export function releaseReader(reader: LiveReader): void {
   closeLeases(reader.instance, (key) => key.as === reader.as)
 }
 
-/** What a read the instance refused says: `denied` when it refused the reader access. */
+/**
+ * What a read the instance refused says: `denied` when it refused the reader access, `refused` when
+ * it refused to view it as the reader at all.
+ */
 function failure(error: unknown): Extract<LiveAnswer, { ok: false }> {
+  if (error instanceof ViewRefused) return { ok: false, error: errorMessage(error), refused: true }
   return deniedOf(error)
     ? { ok: false, error: errorMessage(error), denied: true }
     : { ok: false, error: errorMessage(error) }

@@ -298,7 +298,7 @@ test('Policy checks are decided by the Kernel as the reader, each in its own ses
   expect(mutated).toBe(0)
 })
 
-test('what the instance denies the viewer is no access; a credential the root may not mint, or one naming another identity, is refused as View as', async () => {
+test('what the instance denies the viewer is no access; a credential the root may not mint, or one naming another identity, is refused as View as, unnamed', async () => {
   root = { status: 'proven', identity: 'test-root' }
   answer = () => {
     throw Object.assign(new Error('Access denied.'), { code: 2004 })
@@ -312,16 +312,18 @@ test('what the instance denies the viewer is no access; a credential the root ma
       async () => {
         throw Object.assign(new Error('Access denied.'), { code: 2004 })
       },
-      'The instance refused to view it as ada',
+      'The instance refused to view as this identity',
     ],
     ['iota', async () => token('someone-else'), 'names another identity'],
   ]
   for (const [instance, minting, refusal] of refusals) {
     mint = minting
     const [answered] = await liveRead({ instance, as: 'ada' }, [count], signal)
-    expect(answered).toMatchObject({ ok: false })
+    expect(answered).toMatchObject({ ok: false, refused: true })
     expect(answered).not.toHaveProperty('denied')
     expect((answered as { error: string }).error).toContain(refusal)
+    // said without the identity's id, which the page shows to no one
+    expect((answered as { error: string }).error).not.toContain('ada')
   }
   // no credential but the identity's own was ever presented
   expect(viewers.flatMap((viewer) => viewer.presented).map(subjectOf)).toEqual(['ada'])

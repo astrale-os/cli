@@ -574,7 +574,7 @@ export function App() {
             {level === 'project' && !atHome && <ProjectActions />}
             {level !== 'project' && scopedDomainId && (
               <>
-                <InstanceSelector fold />
+                <InstanceSelector fold origin={originOf(domains ?? [], scopedDomainId)} />
                 <LiveButton fold />
                 <span className={cn('mx-1 h-4 w-px bg-border', ACTIONS_RULE[crowd])} />
               </>

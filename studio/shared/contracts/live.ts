@@ -135,9 +135,12 @@ export interface LiveCall {
 
 /**
  * A read's answer. `denied`: the instance refused the reader access (ACCESS_DENIED), which is what
- * that reader can see, not a failure to read.
+ * that reader can see, not a failure to read. `refused`: it refused to view it as the reader at
+ * all, so what the reader may read is not known.
  */
-export type LiveAnswer = { ok: true; value: unknown } | { ok: false; error: string; denied?: true }
+export type LiveAnswer =
+  | { ok: true; value: unknown }
+  | { ok: false; error: string; denied?: true; refused?: true }
 
 /** What a Domain's Query read on the instance, drawn as a dataset draws its Nodes and Edges. */
 export interface LiveGraph {
