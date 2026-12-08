@@ -495,6 +495,26 @@ export function kernelDefaultOf(
   return undefined
 }
 
+/** The constant the Kernel reads as its default at a site: `true` to read or traverse, `false` otherwise. */
+export const defaultConstant = (site: RuleSite): 'true' | 'false' =>
+  site.slot === 'read' || site.slot === 'traverse' ? 'true' : 'false'
+
+/**
+ * The constant a site's rule is written as: as the Schema stores it, or as the code writes the
+ * Kernel's default, which compiles to nothing (`spans`: where the code writes each rule, read in
+ * Build). None for a Policy, a constraint, or a slot nothing writes.
+ */
+export function writtenConstantOf(
+  site: RuleSite,
+  spans: Readonly<Record<string, unknown>>,
+): 'true' | 'false' | undefined {
+  if (site.kind !== 'who') return undefined
+  if (site.written === 'true' || site.written === 'false') return site.written
+  return (site.written === 'omitted' || site.written === 'absent') && spans[site.id] !== undefined
+    ? defaultConstant(site)
+    : undefined
+}
+
 /** Words in a list: `read`, `read or traverse`, `create, update or delete`. */
 const listed = (words: readonly string[], last: 'and' | 'or') =>
   words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} ${last} ${words.at(-1)}`

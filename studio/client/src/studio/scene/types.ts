@@ -261,6 +261,9 @@ export type SceneGlyph =
   | 'role'
   /** who may grant and revoke a Role */
   | 'grant'
+  /** a rule written as a constant: `true`, a switch on; `false`, off */
+  | 'true'
+  | 'false'
 
 /** An icon that marks nothing (`SceneIcon`): its place stays empty. */
 export const blankIcon = (icon: SceneIcon | undefined): boolean =>
