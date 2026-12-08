@@ -84,6 +84,67 @@ interface LaunchArgs {
 }
 
 /**
+ * The process the command runs in. Its source is fixed: what one launch sets (the modules it
+ * mocks, its paths, the command's arguments) it reads from the `launch.json` written beside it,
+ * so no value is ever written into code.
+ */
+const LAUNCHER = `
+    import { mock } from 'bun:test'
+    import { readFileSync, writeFileSync } from 'node:fs'
+    const launch = JSON.parse(readFileSync(new URL('./launch.json', import.meta.url), 'utf8'))
+    // the CLI the server runs its islands with is the real one
+    process.argv[1] = launch.astraleEntry
+    const { holdAssets, holdProof, dependenciesChecked } = launch
+    if (dependenciesChecked) {
+      const real = { ...(await import(launch.dependenciesModule)) }
+      mock.module(launch.dependenciesModule, () => ({
+        ...real,
+        prepareDependencies: (...given) => {
+          writeFileSync(dependenciesChecked, '')
+          return real.prepareDependencies(...given)
+        },
+      }))
+    }
+    mock.module(launch.assetsModule, () => ({
+      materializeEmbeddedAssets: async () => {
+        if (holdAssets) {
+          writeFileSync(holdAssets, '')
+          await new Promise((resolve) => setTimeout(resolve, 600_000))
+        }
+        return launch.dist
+      },
+    }))
+    mock.module(launch.invocationModule, () => ({ selfInvocation: (args) => ({ file: process.execPath, args: [launch.serverEntry, ...args.slice(1)] }) }))
+    if (holdProof) {
+      const real = globalThis.fetch
+      globalThis.fetch = (input, init) => {
+        if (!String(input instanceof Request ? input.url : input).includes(launch.proofRoute))
+          return real(input, init)
+        writeFileSync(holdProof, '')
+        return new Promise((_, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true }),
+        )
+      }
+    }
+    const { default: command } = await import(launch.studioModule)
+    await command.action(launch.path, launch.opts)
+  `
+
+/**
+ * The app: relays the token to the CLI's stdin and holds it, relays its stdout, and never says
+ * goodbye when killed. The launcher it starts is the one beside it.
+ */
+const SHELL = `
+    import { spawn } from 'node:child_process'
+    import { fileURLToPath } from 'node:url'
+    const launcher = fileURLToPath(new URL('./launch.ts', import.meta.url))
+    const cli = spawn(process.execPath, [launcher], { stdio: ['pipe', 'pipe', 'inherit'] })
+    process.stdin.pipe(cli.stdin)
+    cli.stdout.pipe(process.stdout)
+    cli.on('exit', (code) => process.exit(code ?? 1))
+  `
+
+/**
  * The command, run as the standalone executable runs it: its own server is the real one, its
  * page a placeholder, its islands the real CLI's. Every process it starts carries a marker of its
  * own in its environment.
@@ -97,65 +158,28 @@ function launch(args: LaunchArgs) {
     join(dist, 'index.html'),
     '<!doctype html><html><head><title>Domain Studio</title></head></html>',
   )
+  writeFileSync(
+    join(temporary, 'launch.json'),
+    JSON.stringify({
+      astraleEntry,
+      holdAssets: args.holdAssets ?? null,
+      holdProof: args.holdProof ?? null,
+      dependenciesChecked: args.dependenciesChecked ?? null,
+      dependenciesModule,
+      assetsModule,
+      dist,
+      invocationModule,
+      serverEntry,
+      proofRoute: SESSION_ROUTES.proof,
+      studioModule,
+      path: args.path,
+      opts: args.opts,
+    }),
+  )
   const launcher = join(temporary, 'launch.ts')
-  writeFileSync(
-    launcher,
-    `
-    import { mock } from 'bun:test'
-    import { writeFileSync } from 'node:fs'
-    // the CLI the server runs its islands with is the real one
-    process.argv[1] = ${JSON.stringify(astraleEntry)}
-    const holdAssets = ${JSON.stringify(args.holdAssets ?? null)}
-    const holdProof = ${JSON.stringify(args.holdProof ?? null)}
-    const dependenciesChecked = ${JSON.stringify(args.dependenciesChecked ?? null)}
-    if (dependenciesChecked) {
-      const real = { ...(await import(${JSON.stringify(dependenciesModule)})) }
-      mock.module(${JSON.stringify(dependenciesModule)}, () => ({
-        ...real,
-        prepareDependencies: (...given) => {
-          writeFileSync(dependenciesChecked, '')
-          return real.prepareDependencies(...given)
-        },
-      }))
-    }
-    mock.module(${JSON.stringify(assetsModule)}, () => ({
-      materializeEmbeddedAssets: async () => {
-        if (holdAssets) {
-          writeFileSync(holdAssets, '')
-          await new Promise((resolve) => setTimeout(resolve, 600_000))
-        }
-        return ${JSON.stringify(dist)}
-      },
-    }))
-    mock.module(${JSON.stringify(invocationModule)}, () => ({ selfInvocation: (args) => ({ file: process.execPath, args: [${JSON.stringify(serverEntry)}, ...args.slice(1)] }) }))
-    if (holdProof) {
-      const real = globalThis.fetch
-      globalThis.fetch = (input, init) => {
-        if (!String(input instanceof Request ? input.url : input).includes(${JSON.stringify(SESSION_ROUTES.proof)}))
-          return real(input, init)
-        writeFileSync(holdProof, '')
-        return new Promise((_, reject) =>
-          init?.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true }),
-        )
-      }
-    }
-    const { default: command } = await import(${JSON.stringify(studioModule)})
-    await command.action(${JSON.stringify(args.path)}, ${JSON.stringify(args.opts)})
-  `,
-  )
-  // the app: relays the token to the CLI's stdin and holds it, relays its stdout, and never says
-  // goodbye when killed
+  writeFileSync(launcher, LAUNCHER)
   const shell = join(temporary, 'shell.ts')
-  writeFileSync(
-    shell,
-    `
-    import { spawn } from 'node:child_process'
-    const cli = spawn(process.execPath, [${JSON.stringify(launcher)}], { stdio: ['pipe', 'pipe', 'inherit'] })
-    process.stdin.pipe(cli.stdin)
-    cli.stdout.pipe(process.stdout)
-    cli.on('exit', (code) => process.exit(code ?? 1))
-  `,
-  )
+  writeFileSync(shell, SHELL)
   const marker = randomUUID()
   const env: NodeJS.ProcessEnv = {
     ...process.env,
