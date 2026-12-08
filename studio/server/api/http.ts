@@ -48,7 +48,7 @@ const MIB = 1024 * 1024
  * A request's body, whole, within `limit` bytes: refused (413) before it is read when it declares
  * a longer length, and as soon as what arrives passes the limit otherwise.
  */
-export async function readBody(req: Request, limit: number): Promise<Uint8Array<ArrayBuffer>> {
+async function readBody(req: Request, limit: number): Promise<Uint8Array<ArrayBuffer>> {
   const tooLarge = () =>
     new RouteRefusal(
       413,
@@ -109,7 +109,7 @@ export async function readUpload(req: Request): Promise<FormData> {
  * A request refused where it is read, before or inside its route: answered with its status and
  * sentence by `refusedBy`, the one place a thrown refusal becomes a response.
  */
-export class RouteRefusal extends Error {
+class RouteRefusal extends Error {
   constructor(
     readonly status: 400 | 404 | 409 | 413,
     message: string,

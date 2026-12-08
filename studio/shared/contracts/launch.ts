@@ -70,7 +70,7 @@ export const STUDIO_EXIT = {
  */
 export const STUDIO_LAUNCH_BUDGET = { bindMs: 60_000, quietMs: 180_000 } as const
 
-export interface StudioLaunchBudget {
+interface StudioLaunchBudget {
   bindMs: number
   quietMs: number
 }

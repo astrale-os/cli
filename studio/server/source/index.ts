@@ -18,8 +18,6 @@ import { buildSource } from './build'
 import { instanceMap, instanceMapReads } from './instance-map'
 import { createLiveSource, instanceReads } from './live'
 
-export type { DomainSource, SourceRead, SourceTarget } from './types'
-
 const live = new Map<string, DomainSource>()
 
 /** The source a reference names: one Live source per reader, which keeps what it projected. */

@@ -18,7 +18,7 @@ export const isNodeId = (value: unknown): value is string =>
   typeof value === 'string' && NODE_ID.test(value)
 
 /** The instance a request names, or why it is refused. */
-export function liveInstanceOf(value: unknown): string | { problem: string } {
+function liveInstanceOf(value: unknown): string | { problem: string } {
   const name = (asString(value) ?? '').trim()
   const problem = operandProblem(name, 'the instance name')
   if (problem) return { problem }

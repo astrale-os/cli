@@ -246,7 +246,7 @@ export function fastForwardable(read: RepositoryRead): boolean {
 }
 
 /** What a fast-forward did: moved `HEAD` from one commit to the next, or nothing. */
-export type FastForward =
+type FastForward =
   | { readonly status: 'updated'; readonly from: string; readonly to: string }
   | { readonly status: 'refused' }
 
@@ -292,7 +292,7 @@ export async function changedFiles(
 }
 
 /** A repository's branches: its own, and its remote's it has none of its own for. */
-export interface BranchList {
+interface BranchList {
   /** its own branches, the most recently committed first */
   readonly local: string[]
   /** its remote's branches it has none of its own for, the most recently committed first */
@@ -333,7 +333,7 @@ export async function listBranches(
 }
 
 /** What a switch did: moved `HEAD` from one commit to another, or why it did not. */
-export type Switch =
+type Switch =
   | { readonly status: 'switched'; readonly from: string | null; readonly to: string | null }
   | {
       readonly status: 'refused'

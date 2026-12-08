@@ -18,7 +18,6 @@ import type {
   HarnessMcpServer,
 } from '../adapter'
 import type { AcpAgentProcess } from './agent-process'
-import type { AcpProvider } from './command'
 
 import { effectiveAgentEffort } from '../../../../shared/agent-effort'
 import { terminateProcessTree } from '../process'
@@ -741,5 +740,3 @@ export async function runAcpAsk(options: AcpProviderOptions, input: AskInput): P
     errorMessage: result.errorMessage,
   }
 }
-
-export type { AcpProvider }

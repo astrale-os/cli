@@ -60,7 +60,7 @@ export function commit(root: string, files: Record<string, string>, message = 'c
   return git(root, 'rev-parse', 'HEAD')
 }
 
-export interface Fixture {
+interface Fixture {
   /** the bare remote */
   readonly remote: string
   /** the person's clone: the repository the Studio keeps current */

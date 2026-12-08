@@ -361,7 +361,7 @@ export async function liveRead(
 }
 
 /** The bytes of a file a Node holds, read as `reader`, or why they are not. */
-export type FileAnswer =
+type FileAnswer =
   | { ok: true; bytes: FileBytes }
   | { ok: false; error: string; denied?: true; refused?: true }
 

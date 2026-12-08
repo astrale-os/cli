@@ -40,7 +40,7 @@ export const DELEGATION_TTL_SECONDS = 60
  * An impersonated credential: it renews once it no longer covers one delegation, so about once a
  * minute while it is read through, and never while it is not.
  */
-export const IMPERSONATION_TTL_SECONDS = 2 * DELEGATION_TTL_SECONDS
+const IMPERSONATION_TTL_SECONDS = 2 * DELEGATION_TTL_SECONDS
 
 /** What Live reads an instance through, whoever it acts as. */
 export interface LiveSession {
@@ -75,7 +75,7 @@ export interface LiveContent {
 }
 
 /** `content` narrowed to downloads by location: no upload, nor a receipt read. */
-export function readOnlyContent(content: Pick<ClientSession['content'], 'download'>): LiveContent {
+function readOnlyContent(content: Pick<ClientSession['content'], 'download'>): LiveContent {
   return Object.freeze({
     download: ({ node, property }: FileLocation, signal: AbortSignal) =>
       content.download({ node, property }, { signal }),
@@ -178,7 +178,7 @@ export function ephemeralOptions(
 }
 
 /** A session on `target` with `auth` alone, held in memory (`ephemeralOptions`). */
-export function ephemeralSession(target: ConnectionTarget, auth: SessionAuth): EphemeralSession {
+function ephemeralSession(target: ConnectionTarget, auth: SessionAuth): EphemeralSession {
   return new ClientSession(ephemeralOptions(target, auth))
 }
 

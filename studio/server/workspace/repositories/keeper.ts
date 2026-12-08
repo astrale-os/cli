@@ -56,9 +56,9 @@ import { checksOf, resolutionInstruction, resolutionTitle } from './resolution'
 /** How often a repository is fetched while its fetches succeed. */
 export const FETCH_EVERY_MS = 5 * 60_000
 /** How often the repositories are looked at: a fetch that is due, a change of their own. */
-export const LOOK_EVERY_MS = 60_000
+const LOOK_EVERY_MS = 60_000
 /** A focus fetches again only what was not fetched this recently. */
-export const FOCUS_GAP_MS = 60_000
+const FOCUS_GAP_MS = 60_000
 /** The first retry after a failed fetch; each next one waits twice as long, up to the last. */
 const RETRY_FIRST_MS = 60_000
 const RETRY_LAST_MS = 30 * 60_000
@@ -66,7 +66,7 @@ const RETRY_LAST_MS = 30 * 60_000
 export const OFFLINE_AFTER_MS = 30 * 60_000
 const OFFLINE_FAILURES = 3
 /** How many of the files a resolution changed are named; the rest are counted. */
-export const FILES_NAMED = 8
+const FILES_NAMED = 8
 
 /** Why a round runs: it decides what is fetched. */
 export type Occasion = 'open' | 'look' | 'focus' | 'update'
