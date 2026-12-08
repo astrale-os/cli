@@ -438,6 +438,7 @@ describe('a Schema without code', () => {
     value.bundle.release = {
       implemented: [],
       views: [{ name: 'desk', href: 'https://desk.deployments.test/ui/desk' }],
+      roles: [],
       scopes: [],
     }
     const [desk, wall] = model(value).views

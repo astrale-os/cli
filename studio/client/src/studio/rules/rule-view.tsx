@@ -465,7 +465,7 @@ export function CallRule({
 }
 
 /** A site as a Policy's "sits on" names it: `Comment · read`, `Comment.edit`, `createIssue`. */
-function siteLabel(site: RuleSite): string {
+export function siteLabel(site: RuleSite): string {
   const { on } = site
   switch (on.kind) {
     case 'class':

@@ -266,7 +266,7 @@ test('without behavior data, or for the Kernel, a Live bundle holds the Schema a
   expect(await source.bundle(target)).toMatchObject({
     overlay: { handlerLinks: [], definitions: [], integrations: [], sourceSpans: {} },
     behaviorData: 'none',
-    release: { implemented: [], views: [], scopes: [] },
+    release: { implemented: [], views: [], roles: [], scopes: [] },
   })
   await source.bundle({ kind: 'kernel' })
   expect(asked).toEqual([ORIGIN])
@@ -351,6 +351,7 @@ test('what its release binds, serves and asks is what the instance recorded, wit
         callable: 'Task.close',
       },
     ],
+    roles: [],
     scopes: [{ kind: 'call', callable: 'archive' }],
   })
   expect(recorded.deployments).toEqual([`${DEPLOYMENT}/.well-known/astrale/release.json`])
@@ -358,7 +359,12 @@ test('what its release binds, serves and asks is what the instance recorded, wit
 
 test('a Domain installed from a local build names no deployment: its release holds no routes, and none is read', async () => {
   const { source, target, recorded } = setup()
-  expect((await source.bundle(target))?.release).toEqual({ implemented: [], views: [], scopes: [] })
+  expect((await source.bundle(target))?.release).toEqual({
+    implemented: [],
+    views: [],
+    roles: [],
+    scopes: [],
+  })
   expect(recorded.deployments).toEqual([])
 })
 

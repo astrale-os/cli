@@ -673,7 +673,12 @@ function ItemRowView({
         </span>
       )}
       {row.ops && (
-        <OpMarks ops={row.ops} columns={columns} className={cn('ml-auto', wrapped && 'mt-0.5')} />
+        <OpMarks
+          ops={row.ops}
+          columns={columns}
+          held={row.opsHeld === true}
+          className={cn('ml-auto', wrapped && 'mt-0.5')}
+        />
       )}
       {row.state && (
         <span

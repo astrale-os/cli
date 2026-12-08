@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { declaredRoles, roleSchemasOf } from './requirements'
+import { declaredRequirements, requirementSchemasOf } from './requirements'
 import { newProject } from './syntax'
 
 const roots: string[] = []
@@ -18,15 +18,23 @@ const CRM = 'crm.test'
 const SHELL = 'shell.test'
 const KERNEL = 'kernel.astrale.ai'
 
-const schemas = roleSchemasOf(
+const schemas = requirementSchemasOf(
   CRM,
   {
     origin: CRM,
     dependencies: { kernel: { origin: KERNEL }, shell: { origin: SHELL } },
+    classes: { Ticket: {} },
+    functions: { sync: {} },
     core: { nodes: { viewer: {}, agent: {}, manager: {} } },
   },
   [
-    { origin: KERNEL, dependencies: {}, core: { nodes: { reader: {}, writer: {} } } },
+    {
+      origin: KERNEL,
+      dependencies: {},
+      classes: { Domain: {}, Identity: {} },
+      functions: { query: {} },
+      core: { nodes: { reader: {}, writer: {} } },
+    },
     { origin: SHELL, dependencies: {}, core: { nodes: { 'profile.admin': {} } } },
   ],
 )
@@ -47,7 +55,7 @@ function read(domain: string, files: Record<string, string> = {}) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)
   }
-  return declaredRoles(newProject(), join(root, 'domain.ts'), schemas)
+  return declaredRequirements(newProject(), join(root, 'domain.ts'), schemas)
 }
 
 const domainWith = (
@@ -80,12 +88,25 @@ test('reads each Role it binds, its members and its granters, by the Core Node e
       { role: viewer, members: [C.core.nodes.agent], granters: [C.dependencies.shell.core.nodes['profile.admin']] },
       { role: manager, granters: [manager] },
     ],
-    scopes: [{ on: K.classes.Domain, operations: ['read'] }],
+    scopes: [
+      { on: K.classes.Domain, operations: ['read'] },
+      { on: C.classes.Ticket.ref, operations: ['update', 'read'] },
+      { on: C.classes.Ticket.static.methods.escalate, operations: ['call'] },
+      { on: C.functions.sync, operations: ['call'] },
+      { on: K.functions.query, operations: ['call'] },
+    ],
   }),`),
     ),
   ).toEqual({
     status: 'declared',
-    bindings: [
+    scopes: [
+      { kind: 'class', class: { origin: KERNEL, name: 'Domain' }, operations: ['read'] },
+      { kind: 'class', class: { origin: CRM, name: 'Ticket' }, operations: ['read', 'update'] },
+      { kind: 'call', callable: 'Ticket.escalate' },
+      { kind: 'call', callable: 'sync' },
+      { kind: 'call', callable: `${KERNEL}:function.query` },
+    ],
+    roles: [
       {
         role: { origin: KERNEL, name: 'reader' },
         members: [{ kind: 'node', origin: CRM, name: 'viewer' }],
@@ -120,7 +141,8 @@ const S = language.resolve(ShellSchema)`,
   )
   expect(roles).toEqual({
     status: 'declared',
-    bindings: [
+    scopes: [],
+    roles: [
       {
         role: { origin: SHELL, name: 'profile.admin' },
         members: [{ kind: 'domain' }],
@@ -130,15 +152,25 @@ const S = language.resolve(ShellSchema)`,
   })
 })
 
-test('a Domain that requires nothing, or only scopes, binds no Role', () => {
-  expect(read(domainWith(''))).toEqual({ status: 'declared', bindings: [] })
+test('a Domain that requires nothing binds no Role and asks no scope', () => {
+  expect(read(domainWith(''))).toEqual({ status: 'declared', roles: [], scopes: [] })
+})
+
+test('the shape before Roles reads as the scopes it asks', () => {
   expect(
     read(
       domainWith(
-        `requirements: requirements({ scopes: [{ on: K.classes.Domain, operations: ['read'] }] }),`,
+        `requirements: requirements({ functions: [K.functions.query], classes: [{ class: K.classes.Identity, operations: ['read'] }] }),`,
       ),
     ),
-  ).toEqual({ status: 'declared', bindings: [] })
+  ).toEqual({
+    status: 'declared',
+    roles: [],
+    scopes: [
+      { kind: 'call', callable: `${KERNEL}:function.query` },
+      { kind: 'class', class: { origin: KERNEL, name: 'Identity' }, operations: ['read'] },
+    ],
+  })
 })
 
 test('Roles kept in a const of their own module read the same', () => {
@@ -154,13 +186,14 @@ export const roles = [{ role: K.core.nodes.reader, members: [requirements.domain
     ),
   ).toEqual({
     status: 'declared',
-    bindings: [
+    roles: [
       { role: { origin: KERNEL, name: 'reader' }, members: [{ kind: 'domain' }], granters: [] },
     ],
+    scopes: [],
   })
 })
 
-test('what Studio cannot read leaves the Roles unknown, and says why', () => {
+test('what Studio cannot read leaves the requirements unknown, and says why', () => {
   const spread = read(
     domainWith(
       `requirements: requirements({ roles: [...kernelRoles] }),`,
@@ -183,5 +216,5 @@ test('what Studio cannot read leaves the Roles unknown, and says why', () => {
     status: 'unknown',
     reason: 'Its requirements are not written as requirements({ … }).',
   })
-  expect(declaredRoles(newProject(), null, schemas)).toMatchObject({ status: 'unknown' })
+  expect(declaredRequirements(newProject(), null, schemas)).toMatchObject({ status: 'unknown' })
 })

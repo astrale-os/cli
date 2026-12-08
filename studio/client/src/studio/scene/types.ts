@@ -142,6 +142,8 @@ export interface SceneEntry {
   absent?: true
   /** For a Policy, the operations it decides, in slot order: what the Index reads after it. */
   ops?: RuleOp[]
+  /** Its `ops` are the operations it holds, a scope's, not those it decides. */
+  opsHeld?: true
   /**
    * For a Policy: what its own rule walks and its steps, as a site's rule carries them
    * (`SceneRuleRef`). Selected, the map draws this walk, not that of a site it sits on.
@@ -248,6 +250,10 @@ export type SceneGlyph =
   | 'constant'
   /** the secrets and variables a deployment binds: its keys */
   | 'environment'
+  /** a Role: a Core Node its holders hold, and what it includes */
+  | 'role'
+  /** who may grant and revoke a Role */
+  | 'grant'
 
 /** An icon that marks nothing (`SceneIcon`): its place stays empty. */
 export const blankIcon = (icon: SceneIcon | undefined): boolean =>

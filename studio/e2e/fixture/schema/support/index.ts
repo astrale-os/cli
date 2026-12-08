@@ -1,7 +1,7 @@
 import { edgeClass, nodeClass, policy, property } from '@astrale-os/sdk/schema'
 
 import { icons } from '../icons.js'
-import { Company, Person } from '../people/index.js'
+import { Company, hasRole, Person, roles } from '../people/index.js'
 import { string } from '../values.js'
 
 /** Only whoever raised a ticket reads it. */
@@ -12,7 +12,12 @@ export const mayReadTicket = policy({
 })
 
 export const Ticket = nodeClass({
-  policies: { read: () => mayReadTicket, traverse: () => mayReadTicket },
+  policies: {
+    read: () => mayReadTicket,
+    traverse: () => mayReadTicket,
+    update: ({ check, ref }) => check(hasRole, ref(roles.agent)),
+    delete: ({ check, ref }) => check(hasRole, ref(roles.manager)),
+  },
   description: 'A customer support request.',
   icon: icons.ticket,
   properties: {

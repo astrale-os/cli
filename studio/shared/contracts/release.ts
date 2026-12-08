@@ -47,11 +47,12 @@ export interface RoleBinding {
 }
 
 /**
- * The Roles a Domain's release binds (`declared`, none for a Domain that requires none), or what
- * cannot be known of them, and why (`unknown`).
+ * What a Domain's release requires of the instance (`requirements({ roles, scopes })`): the Roles
+ * it binds and the scopes it asks, none of either for a Domain that requires nothing (`declared`);
+ * or what cannot be known of them, and why (`unknown`).
  */
-export type DomainRoles =
-  | { status: 'declared'; bindings: RoleBinding[] }
+export type DomainRequirements =
+  | { status: 'declared'; roles: RoleBinding[]; scopes: ReleaseScope[] }
   | { status: 'unknown'; reason: string }
 
 export interface ReleaseFacts {

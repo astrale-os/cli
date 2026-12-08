@@ -26,7 +26,7 @@ test('the constants stand in a module of their own, folded by Class, and read as
 }) => {
   await openSchema(page)
   const toggle = page.getByTestId('constants-control')
-  await expect(toggle).toHaveText(/Constants\s*14/)
+  await expect(toggle).toHaveText(/Constants\s*17/)
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('domains-control')).toBeVisible()
 
@@ -121,7 +121,7 @@ test('in Live, the constants of the installed Schema stand on Structure all the 
 }) => {
   await liveOnFixture(page, request, 'graph')
   await openSchema(page)
-  await expect(page.getByTestId('constants-control')).toHaveText(/Constants\s*14/)
+  await expect(page.getByTestId('constants-control')).toHaveText(/Constants\s*17/)
   await expect(sceneBox(page, PRODUCTS)).toContainText('10')
   await expect(
     sceneLink(page, 'class.Product').filter({ has: page.locator('[data-dotted]') }),

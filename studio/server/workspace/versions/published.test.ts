@@ -191,6 +191,7 @@ test('a published version reads what its release binds, serves and asks from its
     implemented: ['Window.open'],
     views: [{ name: 'desktop', href: `${DEPLOYMENT}/ui/desktop` }],
     routes: [],
+    roles: [],
     scopes: [
       {
         kind: 'class',

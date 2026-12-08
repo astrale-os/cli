@@ -24,12 +24,15 @@ import {
 import {
   BelongsToTeam,
   Company,
+  hasRole,
   house,
   opsBot,
   opsBotAtHouse,
   opsBotInPlatform,
   Person,
   platformTeam,
+  Role,
+  roles,
   supportTeam,
   Team,
   WorksAt,
@@ -99,6 +102,7 @@ export const StudioE2ESchema = defineSchema('crm.studio-demo.astrale.ai', {
     AboutAccount,
     MessageOn,
     Mentions,
+    Role,
   },
   functions: { reconcileInvoice, escalateTicket, exportLedger, syncPayments, checkDisputes },
   views: {
@@ -106,7 +110,13 @@ export const StudioE2ESchema = defineSchema('crm.studio-demo.astrale.ai', {
       description: 'CRM overview.',
     }),
   },
-  policies: { mayManageInvoice, mayReadOpportunity, mayReadSubscription, mayReadTicket },
+  policies: {
+    hasRole,
+    mayManageInvoice,
+    mayReadOpportunity,
+    mayReadSubscription,
+    mayReadTicket,
+  },
   core: {
     nodes: {
       platform: platformTeam,
@@ -123,6 +133,9 @@ export const StudioE2ESchema = defineSchema('crm.studio-demo.astrale.ai', {
       'audit-log': auditPlan,
       sandbox: sandboxPlan,
       onboarding: onboardingPlan,
+      viewer: roles.viewer,
+      agent: roles.agent,
+      manager: roles.manager,
     },
     edges: [opsBotInPlatform, opsBotAtHouse],
   },

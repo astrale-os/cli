@@ -11,6 +11,7 @@ import {
   File,
   Fingerprint,
   Globe,
+  IdCard,
   Key,
   KeyRound,
   Layers,
@@ -57,6 +58,10 @@ export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   constant: Diamond,
   // what a deployment binds for a Runtime: never `keyed`, the key of an operation's retry
   environment: Key,
+  // a badge its holders hold
+  role: IdCard,
+  // who may hand a Role over: a key, lighter than the line a member draws
+  grant: KeyRound,
 }
 
 /**

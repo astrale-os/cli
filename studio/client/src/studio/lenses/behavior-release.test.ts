@@ -17,6 +17,7 @@ import { projectBehavior } from './behavior'
 const RELEASE: ReleaseFacts = {
   implemented: ['Host.assign', 'provision'],
   views: [],
+  roles: [],
   routes: [
     {
       name: 'assign-hook',
