@@ -10,8 +10,10 @@ import {
   importKeypair,
   keypairPaths,
   persistKeypair,
+  platformAdmitsPostQuantumKeys,
   readKeypair,
   removeKeypair,
+  resolveSigningAlgorithm,
   signAs,
 } from '../index'
 
@@ -103,10 +105,42 @@ describe('per-identity keys', () => {
 
     expect(inferAlg({ alg: 'ES256', kty: 'OKP', crv: 'Ed25519' })).toBe('ES256')
     expect(inferAlg({ alg: '', kty: 'EC', crv: 'P-256' })).toBe('ES256')
-    for (const jwk of [{}, { kty: 'EC' }, { kty: 'EC', crv: 'P-384' }]) {
+    expect(inferAlg({ kty: 'EC', crv: 'P-384' })).toBe('ES384')
+    expect(inferAlg({ kty: 'EC', crv: 'P-521' })).toBe('ES512')
+    for (const alg of ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'] as const) {
+      expect(inferAlg({ alg, kty: 'AKP' })).toBe(alg)
+    }
+    for (const jwk of [{}, { kty: 'EC' }, { kty: 'EC', crv: 'secp256k1' }, { kty: 'AKP' }]) {
       expect(() => inferAlg(jwk, '/path/to/broken.jwk')).toThrow(/\/path\/to\/broken\.jwk/)
     }
     expect(() => inferAlg({ alg: 'HS256', kty: 'oct' })).toThrow(/unsupported signing algorithm/)
+  })
+
+  /** @evidence TEST-CLI-KEYS-DEFAULT-ALGORITHM */
+  test('new keys default to ML-DSA-87 where the platform admits it, else ES384, and sign with their algorithm', async () => {
+    expect(await resolveSigningAlgorithm(undefined, () => true)).toEqual({ algorithm: 'ML-DSA-87' })
+    expect(await resolveSigningAlgorithm(undefined, () => false)).toEqual({
+      algorithm: 'ES384',
+      fallbackFrom: 'ML-DSA-87',
+      fallbackReason: 'platform',
+    })
+    expect((await resolveSigningAlgorithm()).algorithm).toBe(
+      platformAdmitsPostQuantumKeys() ? 'ML-DSA-87' : 'ES384',
+    )
+    const pq = await persistKeypair('alice', { keysDir: tmp, algorithm: 'ML-DSA-87' })
+    expect(pq.algorithm).toBe('ML-DSA-87')
+    expect(pq.publicJwk).toMatchObject({ kty: 'AKP', alg: 'ML-DSA-87' })
+    expect(pq.publicJwk).not.toHaveProperty('priv')
+    expect(pq.privateJwk).toHaveProperty('priv')
+    expect((await readKeypair('alice', tmp)).kid).toBe(pq.kid)
+    expect(decodeProtectedHeader(await signAs('alice', tmp, ISSUER)).alg).toBe('ML-DSA-87')
+
+    for (const algorithm of ['ES384', 'ES256', 'EdDSA'] as const) {
+      const pair = await persistKeypair(algorithm, { keysDir: tmp, algorithm })
+      expect(pair.privateJwk.alg).toBe(algorithm)
+      expect(decodeProtectedHeader(await signAs(algorithm, tmp, ISSUER)).alg).toBe(algorithm)
+    }
+    await expect(resolveSigningAlgorithm('RS256')).rejects.toThrow(/Unsupported key algorithm/)
   })
 
   /** @evidence TEST-CLI-KEYS-PAIR-ADMISSION */

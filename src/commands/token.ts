@@ -1,4 +1,5 @@
 import { issuer, type AuthApi, type IssuerId, type MintedCredential } from '@astrale-os/sdk/auth'
+import { decodeProtectedHeader } from 'jose'
 
 import type { CredentialIntent, KernelCommandOpts } from '../connection'
 import type { CommandDefinition } from '../program/index'
@@ -57,7 +58,7 @@ export async function tokenCommand(
         return
       }
       if (!fmtOpts.raw && (process.stdout.isTTY ?? false)) {
-        log.dim('  (audience-bound token — ES256, self-identity)')
+        log.dim(`  (audience-bound token - ${tokenAlgorithm(token)}, self-identity)`)
       }
       process.stdout.write(`${token}\n`)
     },
@@ -130,3 +131,12 @@ Examples:
     await tokenCommand(opts as Parameters<typeof tokenCommand>[0])
   },
 } satisfies CommandDefinition
+
+/** The signing algorithm the token header names, for display only. */
+function tokenAlgorithm(token: string): string {
+  try {
+    return decodeProtectedHeader(token).alg ?? 'unknown algorithm'
+  } catch {
+    return 'unknown algorithm'
+  }
+}

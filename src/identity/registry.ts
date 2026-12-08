@@ -1,5 +1,5 @@
 import { AstraleError, IdentityExistsError, IdentityNotFoundError } from '../errors'
-import { persistKeypair, removeKeypair } from '../keys/index'
+import { persistKeypair, removeKeypair, type SigningAlgorithm } from '../keys/index'
 import { deleteIdpSession } from '../lib/idp/provider'
 import { validateName } from '../lib/validation'
 import {
@@ -40,6 +40,7 @@ export async function createIdentity(
     readonly mode?: IdentityMode
     readonly issuer?: string
     readonly kid?: string
+    readonly algorithm?: SigningAlgorithm
   } = {},
 ): Promise<Identity> {
   validateName(name, 'Identity')
@@ -47,7 +48,10 @@ export async function createIdentity(
     if (findIdentity(store, name)) throw new IdentityExistsError(name)
 
     const subject = options.subject ?? name
-    const generated = await persistKeypair(subject, { kid: options.kid })
+    const generated = await persistKeypair(subject, {
+      kid: options.kid,
+      ...(options.algorithm === undefined ? {} : { algorithm: options.algorithm }),
+    })
     const identity: Identity = {
       subject,
       createdAt: new Date().toISOString(),

@@ -3,7 +3,7 @@ import { access, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { keypairPaths, persistKeypair, readKeypair } from '../../keys/index'
+import { keypairPaths, persistKeypair, readKeypair, type SigningAlgorithm } from '../../keys/index'
 import { readIdentityStore, updateIdentityStore, type Registration } from '../../state/index'
 import {
   decodeIdentityExport,
@@ -62,10 +62,15 @@ describe('identity transfer', () => {
       { path: statePath, now },
     )
 
-  async function envelope(subject: string, suffix: string): Promise<IdentityExport> {
+  async function envelope(
+    subject: string,
+    suffix: string,
+    algorithm?: SigningAlgorithm,
+  ): Promise<IdentityExport> {
     const pair = await persistKeypair(subject, {
       keysDir: join(root, `source-${suffix}`),
       kid: `${subject}-${suffix}`,
+      ...(algorithm === undefined ? {} : { algorithm }),
     })
     return decodeIdentityExport(
       JSON.stringify({
@@ -124,9 +129,11 @@ describe('identity transfer', () => {
       /invalid or unsupported shape/,
     )
 
-    const { alg: _privateAlg, ...privateJwk } = current.privateJwk
-    const { alg: _publicAlg, ...publicJwk } = current.publicJwk
-    const withoutAlg = { ...current, privateJwk, publicJwk }
+    // Classical JWKs may omit alg; ML-DSA (AKP) JWKs always carry it.
+    const classic = await envelope('carol', 'classic', 'ES384')
+    const { alg: _privateAlg, ...privateJwk } = classic.privateJwk
+    const { alg: _publicAlg, ...publicJwk } = classic.publicJwk
+    const withoutAlg = { ...classic, privateJwk, publicJwk }
     expect(await decodeIdentityExport(JSON.stringify(withoutAlg))).toEqual(withoutAlg)
 
     const plaintext = await encodeIdentityExport(current)
