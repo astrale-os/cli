@@ -27,7 +27,10 @@ export const PROVIDER_GLYPH: LucideIcon = Cloud
 /** What an Integration's operation wears: an exchange with its Provider. */
 export const OPERATION_GLYPH: LucideIcon = ArrowLeftRight
 
-/** An Integration's mark, at `size` pixels: its Provider's (`ProviderMark`), or the filler. */
+/**
+ * An Integration's mark, at `size` pixels: its Provider's (`ProviderMark`), its icon or its
+ * initials, or the filler.
+ */
 export function IntegrationMark({
   provider,
   size,
@@ -40,6 +43,7 @@ export function IntegrationMark({
   return (
     <ProviderMark
       {...(provider.known ? { name: provider.name } : {})}
+      {...(provider.known && provider.icon !== undefined ? { icon: provider.icon } : {})}
       size={size}
       {...(className === undefined ? {} : { className })}
     />

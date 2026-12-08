@@ -89,6 +89,8 @@ export interface ProviderWords {
   readonly name: string
   /** read on hover: what declares it, or why it is not known */
   readonly title: string
+  /** the icon a known Provider declares, which its mark draws (`ProviderMark`) */
+  readonly icon?: string
 }
 
 export function providerOf(integration: IntegrationLink | undefined): ProviderWords {
@@ -98,6 +100,7 @@ export function providerOf(integration: IntegrationLink | undefined): ProviderWo
     return {
       known: true,
       name,
+      ...(provider?.icon === undefined ? {} : { icon: provider.icon }),
       title:
         provider?.id !== undefined && provider.id !== name
           ? `Provided by ${name} (${provider.id}), as the runtime declares`
@@ -143,7 +146,7 @@ export function integrationWords(
 }
 
 /**
- * A Provider's mark where no logo of its own is known: the initials of its name, two at most —
+ * A Provider's mark where it declares no icon: the initials of its name, two at most —
  * `GH` for GitHub, `AG` for AI Gateway, `S` for Stripe. A word's capitals inside it start a word
  * of their own; a run of capitals (`AI`) is one.
  */

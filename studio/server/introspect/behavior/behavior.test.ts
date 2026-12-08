@@ -2,8 +2,8 @@
  * The behavior data on Studio's overlay: Keys on Studio's terms, gaps in its words, and, where the
  * sources are at hand, the text they write at the places the behavior data names.
  */
-import type { Behavior } from '@astrale-os/sdk/behavior'
-
+import { BEHAVIOR_KEY, type Behavior } from '@astrale-os/sdk/behavior'
+import { extensionSet, type ExtensionSubject } from '@astrale-os/sdk/extension'
 import { afterAll, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,10 +13,15 @@ import type { SchemaIR } from '../../../shared/contracts/schema'
 
 import { behaviorOverlay } from './overlay'
 import { sourceQuotes } from './quotes'
-import { definitionModules, withAuthoredDefinitions } from './read'
+import { definitionModules, servedBehavior, servedOverlay, withAuthoredDefinitions } from './read'
 import { gapWords } from './words'
 
 const ORIGIN = 'tasks.example'
+
+/** A one-ink mark, and a mark in its own colours: small icons, as a Provider declares one. */
+const PLAIN_MARK = '<svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>'
+const POST_MARK =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#0EA5E9"/><path d="M5 12 19 6l-4 13-3-5z" fill="#fff"/></svg>'
 
 const root = mkdtempSync(join(tmpdir(), 'studio-behavior-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -42,6 +47,23 @@ export const closeTask = defineMutation()('tasks.task.close', {
 
 /** Where the code is kept. */
 export const GitHub = defineProvider(CodeRepository, { id: 'github', name: 'GitHub' })
+`,
+  // a Provider's icon as the sources write it: inline, a constant, imported, or computed
+  'src/providers.ts': `import { defineProvider } from '@astrale-os/sdk/integration'
+import { classIcon } from '@astrale-os/sdk/schema'
+import { Cloud } from '@astrale-os/sdk/schema/icons'
+
+import { POST_MARK } from './marks'
+
+const plain = '${PLAIN_MARK}'
+
+export const Inline = defineProvider(Mail, { id: 'inline', name: 'Inline', icon: \`${PLAIN_MARK}\` })
+export const Local = defineProvider(Mail, { id: 'local', name: 'Local', icon: plain })
+export const Imported = defineProvider(Mail, { id: 'imported', name: 'Imported', icon: POST_MARK })
+export const Lucide = defineProvider(Mail, { id: 'lucide', name: 'Lucide', icon: classIcon.lucide(Cloud) })
+export const Refused = defineProvider(Mail, { id: 'refused', name: 'Refused', icon: '<svg><script>x()</script><path d="M0 0"/></svg>' })
+`,
+  'src/marks.ts': `export const POST_MARK = '  ${POST_MARK}\n' as const
 `,
 }
 for (const [path, text] of Object.entries(files)) {
@@ -299,6 +321,68 @@ test('each Integration names the Provider its runtime binds, as far as the readi
       },
     ],
   ])
+})
+
+test('in Build, a Provider’s icon is the SVG string its sources write, admitted; never a value only running gives', () => {
+  const declared = (id: string, line: number) => ({
+    id,
+    name: id,
+    declaration: { file: 'src/providers.ts', line },
+  })
+  const overlay = behaviorOverlay(
+    {
+      ...behaviorData,
+      integrations: {
+        inline: { provider: declared('inline', 9) },
+        local: { provider: declared('local', 10) },
+        imported: { provider: declared('imported', 11) },
+        lucide: { provider: declared('lucide', 12) },
+        refused: { provider: declared('refused', 13) },
+        // the reading cannot find its declaration: nothing to read an icon from
+        lost: { provider: { id: 'lost', name: 'Lost' } },
+      },
+    },
+    { origin: ORIGIN, ir, quotes: sourceQuotes(root) },
+  )
+  const icons = Object.fromEntries(
+    overlay.integrations.map(({ key, provider }) => [key, provider?.icon]),
+  )
+  expect(icons).toEqual({
+    inline: PLAIN_MARK,
+    local: PLAIN_MARK,
+    // trimmed, as the SDK admits it
+    imported: POST_MARK,
+    lucide: undefined,
+    refused: undefined,
+    lost: undefined,
+  })
+})
+
+type Payload = Parameters<typeof extensionSet>[1][number]['payload']
+
+test('in Live, a Provider’s icon is the one its deployment serves, as the SDK reads it; none from older data', () => {
+  const set = (version: string, icon?: string) =>
+    extensionSet({ origin: ORIGIN, revision: `sha256:${'a'.repeat(64)}` } as ExtensionSubject, [
+      {
+        key: BEHAVIOR_KEY,
+        version,
+        payload: {
+          ...behaviorData,
+          integrations: {
+            mail: { provider: { id: 'post', name: 'Post', ...(icon ? { icon } : {}) } },
+          },
+        } as unknown as Payload,
+      },
+    ])
+  const read = (served: ReturnType<typeof set>) =>
+    servedOverlay(
+      { behaviorData: servedBehavior(served), retry: false },
+      { origin: ORIGIN, ir },
+    ).integrations.map(({ provider }) => provider)
+  expect(read(set('1.3.0', POST_MARK))).toEqual([{ id: 'post', name: 'Post', icon: POST_MARK }])
+  expect(read(set('1.3.0'))).toEqual([{ id: 'post', name: 'Post' }])
+  // a reader of 1.3.0 still reads 1.2.0: its Providers have no icon
+  expect(read(set('1.2.0'))).toEqual([{ id: 'post', name: 'Post' }])
 })
 
 test('the calls a handler makes, where its code makes them, and the errors it declares', () => {

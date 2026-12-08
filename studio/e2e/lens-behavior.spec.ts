@@ -13,6 +13,7 @@ import {
   sceneBox,
   sceneCanvas,
   test,
+  type Locator,
   type Page,
 } from './test'
 
@@ -24,8 +25,9 @@ import {
  *
  * The fixture declares the source this lens reads: `actions/invoice.ts` (two handlers, one
  * acting with the caller's rights, the other with the Domain's, and an error one declares),
- * `mutations/invoice.ts` (their effects), `integrations/ledger.ts` (one operation) and the
- * Provider its runtime binds to it, `providers/acme-ledger.ts` (fictional).
+ * `mutations/invoice.ts` (their effects), `integrations/ledger.ts` and `integrations/mail.ts` (one
+ * operation each) and the Providers its runtime binds to them, both fictional:
+ * `providers/acme-ledger.ts`, which declares no icon, and `providers/pigeon-post.ts`, which does.
  *
  * With `STUDIO_E2E_SHOTS` set to a folder, the Integration states are saved there, in the light
  * and the dark.
@@ -180,6 +182,131 @@ test('an Integration leads with its declared Provider, its contract under it, an
   await shot(page, 'integration-call')
 })
 
+/** How a Provider's mark is drawn: by its icon, as an image or in the text's ink, or not. */
+const drawnBy = (mark: Locator) =>
+  mark.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return {
+      mark: element.getAttribute('data-provider-mark'),
+      icon: element.getAttribute('data-provider-icon'),
+      // an image of the icon, its pixels decoded; or a mask of it, painted in the text's ink
+      painted:
+        element instanceof HTMLImageElement
+          ? element.complete && element.naturalWidth > 0
+          : style.maskImage.startsWith('url("data:image/svg+xml'),
+      ink: style.backgroundColor,
+      width: element.getBoundingClientRect().width,
+      // the icon is never markup in the page
+      markup: element.querySelectorAll('*').length,
+    }
+  })
+
+/*
+ * A Provider that declares an icon is drawn by it wherever its mark stands: its card, its Index
+ * row, its page's title and each call to it, at each size crisp, in its own colours. One that
+ * declares none keeps its initials. The fixture's Pigeon Post declares one, Acme Ledger none.
+ */
+test('a Provider’s icon stands for it wherever its mark does; one that declares none keeps its initials', async ({
+  page,
+}) => {
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  const card = sceneBox(page, 'integration.mail')
+  await expect(card.locator('.scene-box-title')).toHaveText('Pigeon Post')
+  await expect(card.locator('.scene-box-subtitle')).toHaveText('Mail')
+  await expect
+    .poll(() => drawnBy(card.locator('[data-provider-mark]')))
+    .toMatchObject({ mark: 'icon', icon: 'own', painted: true, markup: 0 })
+  await expect(sceneBox(page, 'integration.ledger').locator('[data-provider-mark]')).toHaveText(
+    'AL',
+  )
+  const row = indexRow(page, 'integration.mail')
+  await expect(row).toContainText('Pigeon Post')
+  await expect
+    .poll(() => drawnBy(row.locator('[data-provider-mark]')))
+    .toMatchObject({ mark: 'icon', icon: 'own', painted: true })
+  await expect(
+    indexRow(page, 'integration.ledger').locator('[data-provider-mark="icon"]'),
+  ).toHaveCount(0)
+
+  await row.click()
+  const read = inspector(page)
+  await expect(read.getByRole('heading', { name: 'Pigeon Post', exact: true })).toBeVisible()
+  await expect
+    .poll(() => drawnBy(read.locator('[data-title-icon] [data-provider-mark]')))
+    .toMatchObject({ mark: 'icon', icon: 'own', painted: true, width: 36 })
+  await expect(read.locator('[data-integration-operation="send"] [data-retry="keyed"]')).toHaveText(
+    'once per key',
+  )
+  await shot(page, 'provider-icon')
+
+  // a call to it, at a line's height
+  await read.locator('[data-inspector-link="function.reconcileInvoice"]').click()
+  await expect(read.getByRole('heading', { name: 'reconcileInvoice', exact: true })).toBeVisible()
+  const call = read.locator('[data-inspector-calls] [data-integration-call]')
+  await expect(call).toHaveAttribute('data-integration-call', 'Pigeon Post · send · Mail')
+  await expect
+    .poll(() => drawnBy(call.locator('[data-provider-mark]')))
+    .toMatchObject({ mark: 'icon', icon: 'own', painted: true, width: 16 })
+  await shot(page, 'provider-icon-call')
+})
+
+/*
+ * An icon in one ink, `currentColor` or black and no colour of its own, is drawn in the text's,
+ * so it reads on the light and the dark; and an icon is an image, never markup: what it would run
+ * runs nothing. The server admits only icons that run nothing, so both are stood in for here.
+ */
+test('an icon in one ink is drawn in the text’s, in the light and the dark; an icon never runs', async ({
+  page,
+}) => {
+  const INK =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>'
+  const RUNS =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" onload="top.ranIcon = true"><script>top.ranIcon = true</script><rect width="24" height="24" rx="6" fill="#e11d48"/></svg>'
+  await page.route(
+    (url) =>
+      url.pathname === `/api/domain/${encodeURIComponent(FIXTURE_ID)}/bundle` ||
+      url.pathname === `/api/domain/${FIXTURE_ID}/bundle`,
+    async (route) => {
+      const response = await route.fetch()
+      const bundle = (await response.json()) as StudioSchemaBundle
+      const icons: Record<string, string> = { ledger: INK, mail: RUNS }
+      for (const integration of bundle.overlay.integrations) {
+        const icon = icons[integration.key]
+        if (icon !== undefined && integration.provider) integration.provider.icon = icon
+      }
+      await route.fulfill({ response, json: bundle })
+    },
+  )
+  await openSchema(page)
+  await lensButton(page, 'behavior').click()
+
+  const mark = sceneBox(page, 'integration.ledger').locator('[data-provider-mark]')
+  await expect
+    .poll(() => drawnBy(mark))
+    .toMatchObject({ mark: 'icon', icon: 'ink', painted: true, markup: 0 })
+  const text = () =>
+    sceneBox(page, 'integration.ledger')
+      .locator('.scene-box-title')
+      .evaluate((title) => getComputedStyle(title).color)
+  const light = (await drawnBy(mark)).ink
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect.poll(async () => (await drawnBy(mark)).ink).not.toBe(light)
+  // the ink of the text beside it
+  expect((await drawnBy(mark)).ink).toBe(await text())
+  await page.emulateMedia({ colorScheme: 'light' })
+  expect((await drawnBy(mark)).ink).toBe(await text())
+  await shot(page, 'provider-icon-ink')
+
+  const runs = sceneBox(page, 'integration.mail').locator('[data-provider-mark]')
+  await expect
+    .poll(() => drawnBy(runs))
+    .toMatchObject({ mark: 'icon', icon: 'own', painted: true, markup: 0 })
+  expect(await page.evaluate(() => 'ranIcon' in window)).toBe(false)
+  await expect(page.locator('[onload]')).toHaveCount(0)
+})
+
 /*
  * An Integration with a long description and several operations, each called by several
  * functions, still reads at a glance: one line of its description, the rest on intent; a row per
@@ -311,8 +438,8 @@ test('an Integration no runtime declaration backs says provider unknown, never a
 /*
  * The Index lists Integrations by the Provider that backs them: two one Provider backs stay apart
  * by their contracts, side by side; one no runtime declaration backs leads with its contract, says
- * `provider unknown`, and comes last. The fixture's Ledger is joined here by Ledger exports, which
- * Acme Ledger backs too, and Notifications, which nothing declares a Provider for.
+ * `provider unknown`, and comes last. The fixture's Ledger and Mail are joined here by Ledger
+ * exports, which Acme Ledger backs too, and Notifications, which nothing declares a Provider for.
  */
 test('the Index lists Integrations by Provider: one Provider’s apart by contract, an unknown one last', async ({
   page,
@@ -347,21 +474,28 @@ test('the Index lists Integrations by Provider: one Provider’s apart by contra
   await openSchema(page)
   await lensButton(page, 'behavior').click()
 
-  // by Provider in the Index: the two Acme Ledger backs, then the unknown one
+  // by Provider in the Index: the two Acme Ledger backs, Pigeon Post's, then the unknown one
   const rows = page.locator('[data-index-row^="integration."]')
-  await expect(rows).toHaveCount(3)
+  await expect(rows).toHaveCount(4)
   expect(
     await rows.evaluateAll((each) => each.map((row) => row.getAttribute('data-index-row'))),
-  ).toEqual(['integration.ledger', 'integration.ledgerExports', 'integration.notifications'])
+  ).toEqual([
+    'integration.ledger',
+    'integration.ledgerExports',
+    'integration.mail',
+    'integration.notifications',
+  ])
   await expect(rows.nth(0)).toContainText('Acme Ledger')
   await expect(rows.nth(1)).toContainText('Acme Ledger')
   await expect(rows.nth(1)).toContainText('Ledger exports')
-  await expect(rows.nth(2)).toContainText('Notifications')
-  await expect(rows.nth(2)).toContainText('provider unknown')
+  await expect(rows.nth(2)).toContainText('Pigeon Post')
+  await expect(rows.nth(3)).toContainText('Notifications')
+  await expect(rows.nth(3)).toContainText('provider unknown')
 
   for (const [id, title, subtitle] of [
     ['integration.ledger', 'Acme Ledger', 'Ledger'],
     ['integration.ledgerExports', 'Acme Ledger', 'Ledger exports'],
+    ['integration.mail', 'Pigeon Post', 'Mail'],
     ['integration.notifications', 'Notifications', 'provider unknown'],
   ] as const) {
     await expect(sceneBox(page, id).locator('.scene-box-title')).toHaveText(title)
@@ -749,12 +883,13 @@ const PLACED: Record<string, Pick<HandlerLink, 'sites' | 'errors'>> = {
   },
   reconcileInvoice: {
     sites: [
+      { ...at(28, 9, 75), kind: 'integration', name: 'mail.send' },
       {
-        ...at(28, 10, 68),
+        ...at(29, 10, 68),
         kind: 'mutation',
         name: 'crm.invoice.reconcile',
         as: 'executor',
-        authority: at(28, 51, 65),
+        authority: at(29, 51, 65),
       },
     ],
   },

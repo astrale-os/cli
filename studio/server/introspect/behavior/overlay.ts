@@ -454,8 +454,9 @@ function integrationLink(
 /**
  * The Provider the runtime binds to an Integration, as far as the reading tells it: none from a
  * payload before 1.1.0 or a runtime that declares none, and one without an id or a name where the
- * reading cannot resolve its declaration. Where the sources are at hand, the doc above its
- * declaration says what it is.
+ * reading cannot resolve its declaration. Its icon is the one the behavior data carries (1.3.0),
+ * which the SDK's reader admitted; where the sources are at hand, the one they write. There, the
+ * doc above its declaration says what it is.
  */
 function providerLink(
   provider: IntegrationProvider,
@@ -463,9 +464,11 @@ function providerLink(
 ): IntegrationProviderLink {
   const at = provider.declaration
   const doc = at && quotes?.declaration(at).doc
+  const icon = provider.icon ?? (at && quotes?.providerIcon(at))
   return {
     ...(provider.id !== undefined ? { id: provider.id } : {}),
     ...(provider.name !== undefined ? { name: provider.name } : {}),
+    ...(icon ? { icon } : {}),
     ...(at ? { file: at.file, line: at.line } : {}),
     ...(doc ? { doc } : {}),
   }
