@@ -1,11 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import type { AdminRegistryApi } from '../../../../../src/admin/registry'
-import type { ConnectionContext } from '../../../../../src/connection'
-import type { AdminSessionOpener } from './cli-session'
+import type { HostAdminSession } from '../../../../host'
 
-import { AdminContract } from '../../../../../src/admin/contract'
-import { RegistryError } from '../../../../../src/admin/registry'
+import { installTestHost } from '../../../test-host'
 import { publication, revision } from '../test-fixtures'
 import { createCliSessionRegistry } from './cli-session'
 
@@ -16,35 +13,38 @@ const document = (origin: string, versions: string[]) => ({
   publications: versions.map((version) => publication(version, revision(version))),
 })
 
-/** Sessions opened, each running its work against `registry` and `session`. */
-function opener(
-  registry: Partial<AdminRegistryApi>,
-  session: Partial<ConnectionContext> = {},
-): { open: AdminSessionOpener; sessions: () => number } {
+/** The host's Admin sessions, each running its work against `session`; and how many opened. */
+function opener(session: Partial<HostAdminSession>): { sessions: () => number } {
   let sessions = 0
-  return {
-    open: (work) => {
-      sessions += 1
-      return work(registry as AdminRegistryApi, session as ConnectionContext)
-    },
-    sessions: () => sessions,
-  }
-}
-
-test('one session answers every origin asked; a refusal is its own origin alone', async () => {
-  const { open, sessions } = opener({
-    index: async (origin) => {
-      if (origin === 'absent.astrale.ai')
-        throw new RegistryError('REGISTRY_DOMAIN_NOT_FOUND', 'absent.astrale.ai is not readable.', {
-          origin,
-        })
-      if (origin === 'other.astrale.ai') return document('elsewhere.astrale.ai', []) as never
-      if (origin === 'broken.astrale.ai')
-        return { ...document(origin, ['1.0.0']), publications: [{ version: '1.0.0' }] } as never
-      return document(origin, ['1.0.0']) as never
+  installTestHost({
+    registry: {
+      withSession: (work) => {
+        sessions += 1
+        return work({ admin: 'admin', ...session } as HostAdminSession)
+      },
     },
   })
-  const registry = createCliSessionRegistry({ open })
+  return { sessions: () => sessions }
+}
+
+/** A refusal as the CLI throws one: coded, with its details. */
+const refused = (code: string, message: string, details?: Record<string, unknown>) =>
+  Object.assign(new Error(message), { code, details })
+
+test('one session answers every origin asked; a refusal is its own origin alone', async () => {
+  const { sessions } = opener({
+    index: async (origin) => {
+      if (origin === 'absent.astrale.ai')
+        throw refused('REGISTRY_DOMAIN_NOT_FOUND', 'absent.astrale.ai is not readable.', {
+          origin,
+        })
+      if (origin === 'other.astrale.ai') return document('elsewhere.astrale.ai', [])
+      if (origin === 'broken.astrale.ai')
+        return { ...document(origin, ['1.0.0']), publications: [{ version: '1.0.0' }] }
+      return document(origin, ['1.0.0'])
+    },
+  })
+  const registry = createCliSessionRegistry()
   const answers = await registry.indexes([
     'issues.astrale.ai',
     'absent.astrale.ai',
@@ -70,38 +70,40 @@ test('one session answers every origin asked; a refusal is its own origin alone'
 test('a session reads at most four origins at once', async () => {
   let reading = 0
   let most = 0
-  const { open } = opener({
+  opener({
     index: async (origin) => {
       most = Math.max(most, ++reading)
       await Bun.sleep(2)
       reading -= 1
-      return document(origin, []) as never
+      return document(origin, [])
     },
   })
   const origins = Array.from({ length: 10 }, (_, index) => `d${index}.astrale.ai`)
-  const answers = await createCliSessionRegistry({ open }).indexes(origins)
+  const answers = await createCliSessionRegistry().indexes(origins)
   expect([...answers.values()].every((answer) => answer.status === 'ok')).toBe(true)
   expect(most).toBe(4)
 })
 
 test('a read that outlives its deadline answers offline; the rest of its question stands', async () => {
-  const { open } = opener({
+  opener({
     index: (origin) =>
       origin === 'slow.astrale.ai'
         ? new Promise(() => undefined)
-        : Promise.resolve(document(origin, []) as never),
+        : Promise.resolve(document(origin, [])),
   })
-  const registry = createCliSessionRegistry({ open, limits: { index: 20, bundle: 20 } })
+  const registry = createCliSessionRegistry({ limits: { index: 20, bundle: 20 } })
   const answers = await registry.indexes(['slow.astrale.ai', 'quick.astrale.ai'])
   expect(answers.get('quick.astrale.ai')?.status).toBe('ok')
   expect(answers.get('slow.astrale.ai')).toMatchObject({
     status: 'offline',
     message: expect.stringContaining('no answer in time'),
   })
-  const bundle = await createCliSessionRegistry({
-    open: () => new Promise(() => undefined),
-    limits: { index: 20, bundle: 20 },
-  }).bundle('slow.astrale.ai', '1.0.0', '/tmp/never')
+  installTestHost({ registry: { withSession: () => new Promise(() => undefined) } })
+  const bundle = await createCliSessionRegistry({ limits: { index: 20, bundle: 20 } }).bundle(
+    'slow.astrale.ai',
+    '1.0.0',
+    '/tmp/never',
+  )
   expect(bundle.status).toBe('offline')
 })
 
@@ -113,13 +115,13 @@ test('a bundle is taken only as the verified receipt of the Publication asked', 
     bundle: { digest: `sha256:${'c'.repeat(64)}`, mediaType: 'application/json', size: 3 },
   })
   const written: string[] = []
-  const { open } = opener({
+  opener({
     bundle: async (_origin, version, output) => {
       written.push(output)
-      return receipt(version === '0.9.1' ? version : '0.0.1') as never
+      return receipt(version === '0.9.1' ? version : '0.0.1')
     },
   })
-  const registry = createCliSessionRegistry({ open })
+  const registry = createCliSessionRegistry()
   expect(await registry.bundle('shell.astrale.ai', '0.9.1', '/scratch/a.bundle')).toMatchObject({
     status: 'ok',
     value: { digest: `sha256:${'c'.repeat(64)}`, size: 3 },
@@ -130,27 +132,20 @@ test('a bundle is taken only as the verified receipt of the Publication asked', 
   expect(written).toEqual(['/scratch/a.bundle', '/scratch/b.bundle'])
 })
 
-test("the registry Domains are the caller's own Query of Admin Domain Nodes, page by page", async () => {
-  const keys = AdminContract.properties.domain
-  const node = (origin: string, name: string) => ({
-    kind: 'value',
-    value: { id: origin, props: { [keys.origin]: origin, [keys.name]: name } },
-  })
+test("the registry Domains are the caller's own, read page by page from the Admin instance named", async () => {
   const pages = [
-    { result: { kind: 'nodes', nodes: [node('shell.astrale.ai', 'Shell')] }, page: { next: 'c1' } },
-    { result: { kind: 'nodes', nodes: [node('admin.astrale.ai', 'Admin')] }, page: {} },
+    { domains: [{ origin: 'shell.astrale.ai', name: 'Shell' }], next: 'c1' },
+    { domains: [{ origin: 'admin.astrale.ai', name: 'Admin' }] },
   ]
   const cursors: Array<string | undefined> = []
-  const { open } = opener(
-    {
-      domains: async (page) => {
-        cursors.push(page.after)
-        return pages.shift() as never
-      },
+  opener({
+    admin: 'admin',
+    domains: async (page) => {
+      cursors.push(page.after)
+      return pages.shift()!
     },
-    { target: { slug: 'admin', url: 'https://admin.example.test' } as never },
-  )
-  const listing = await createCliSessionRegistry({ open }).domains()
+  })
+  const listing = await createCliSessionRegistry().domains()
   expect(listing).toMatchObject({
     status: 'ok',
     value: {
@@ -164,16 +159,16 @@ test("the registry Domains are the caller's own Query of Admin Domain Nodes, pag
   })
   expect(cursors).toEqual([undefined, 'c1'])
 
-  const endless = opener(
-    {
-      domains: async () =>
-        ({ result: { kind: 'nodes', nodes: [] }, page: { next: 'more' } }) as never,
-    },
-    { target: { url: 'https://admin.example.test' } as never },
-  )
-  const bounded = await createCliSessionRegistry({ open: endless.open }).domains()
+  opener({
+    admin: 'https://admin.example.test',
+    domains: async () => ({ domains: [], next: 'more' }),
+  })
+  const bounded = await createCliSessionRegistry().domains()
   expect(bounded.status === 'ok' && bounded.value).toMatchObject({
     complete: false,
     admin: 'https://admin.example.test',
   })
+
+  opener({ domains: async () => ({ domains: undefined }) })
+  expect((await createCliSessionRegistry().domains()).status).toBe('failed')
 })

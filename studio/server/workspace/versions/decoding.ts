@@ -12,12 +12,12 @@ import type { ServedBehaviorData } from '../../introspect/behavior/read'
 import type { VersionsContext } from './context'
 import type { ProjectSource } from './island'
 
-import { compareVersions } from '../../../../src/admin/registry/order'
 import { isSchemaRevision } from '../../../shared/contracts/schema'
 import { REGISTRY_STEP_LIMITS_MS } from '../../../shared/contracts/versions'
 import { errorMessage } from '../../../shared/error-message'
 import { asJsonArray, asJsonRecord } from '../../../shared/json'
 import { readableDependencies } from '../../domain/dependencies'
+import { studioHost } from '../../host'
 import { withBehaviorClasses } from '../../introspect/behavior/classes'
 import { servedOverlay } from '../../introspect/behavior/read'
 import { renderFingerprintOf } from '../../introspect/hash'
@@ -68,6 +68,7 @@ export async function decodingProject(
 }
 
 function newestFirst(left: string, right: string): number {
+  const { compareVersions } = studioHost().registry
   try {
     return compareVersions(right, left)
   } catch {

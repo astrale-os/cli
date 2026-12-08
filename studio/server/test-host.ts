@@ -1,19 +1,28 @@
 /**
  * A host for a test, installed as the CLI installs its own. It answers with what the test gives it
- * and, for the CLI's rules a test does not give, with stand-ins. Every other member rejects,
- * naming itself, so a test sees which part of the CLI it reached.
+ * and, for the CLI's rules a test does not give, with stand-ins. Every other member fails, naming
+ * itself, so a test sees which part of the CLI it reached.
  */
 
-import { type HostInstances, STUDIO_HOST_VERSION, type StudioHost } from '../host'
+import {
+  type HostInstances,
+  type HostRefusal,
+  type HostRegistry,
+  type HostSessions,
+  STUDIO_HOST_VERSION,
+  type StudioHost,
+} from '../host'
 import { installStudioHost } from './host'
 
 export interface TestHost {
   cliVersion?: string
   instances?: Partial<HostInstances>
+  sessions?: Partial<HostSessions>
+  registry?: Partial<HostRegistry>
 }
 
-const unanswered = (member: string) => () =>
-  Promise.reject(new Error(`this test's Studio host gives no ${member}`))
+const unansweredError = (member: string) => new Error(`this test's Studio host gives no ${member}`)
+const unanswered = (member: string) => () => Promise.reject(unansweredError(member))
 
 /** The CLI's words for an instance that is or is not the caller's. */
 const OWNERSHIP_WORDS = {
@@ -43,7 +52,40 @@ export function installTestHost(given: TestHost = {}): StudioHost {
       ownershipReason: (status) => OWNERSHIP_WORDS[status],
       ...given.instances,
     },
+    sessions: {
+      withSession: unanswered('sessions.withSession'),
+      ephemeralOptions: () => {
+        throw unansweredError('sessions.ephemeralOptions')
+      },
+      ...given.sessions,
+    },
+    registry: {
+      withSession: unanswered('registry.withSession'),
+      refusal: refusalOf,
+      // a stand-in for the CLI's rule: SemVer precedence
+      compareVersions: (left, right) => Bun.semver.order(left, right),
+      ...given.registry,
+    },
   }
   installStudioHost(host)
   return host
+}
+
+/**
+ * A stand-in for the refusal the CLI composes: a cause that carries a code, as the CLI's errors do,
+ * keeps its code, message and details; any other is a read the CLI could not run.
+ */
+function refusalOf(cause: unknown): HostRefusal {
+  const { code, message, details } = (cause ?? {}) as Partial<Record<string, unknown>>
+  if (typeof code === 'string' && typeof message === 'string')
+    return {
+      code,
+      message,
+      ...(details === undefined ? {} : { details: details as Record<string, unknown> }),
+    }
+  return {
+    code: 'REGISTRY_UNAVAILABLE',
+    message: `The registry command failed in this CLI: ${cause instanceof Error ? cause.message : String(cause)}`,
+    details: { reason: 'client' },
+  }
 }

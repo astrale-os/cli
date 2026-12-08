@@ -1,19 +1,18 @@
 /**
- * The registry read through the CLI's own Admin session, in this process: the code
- * `astrale domain versions` and `__domain-registry bundle` run, without starting either.
+ * The registry read through the CLI's own Admin session, in this process: the reads
+ * `astrale domain versions` and `__domain-registry bundle` make, without starting either.
  *
- * The credential boundary is the CLI's. `withAdminClientSession` resolves the configured Admin
- * target, selects the caller's identity, and opens and closes the session inside the CLI's
- * connection module; the Studio hands it a piece of work and is handed back the registry's
- * answers. No Studio code reads the CLI's configuration or holds a key or a token, and nothing of
- * the session outlives the read it was opened for.
+ * The credential boundary is the CLI's. Its host (`registry.withSession`) resolves the configured
+ * Admin target, selects the caller's identity, and opens and closes the session; the Studio hands
+ * it a piece of work and is handed back the registry's answers. No Studio code reads the CLI's
+ * configuration or holds a key or a token, and nothing of the session outlives the read it was
+ * opened for.
  *
  * One session answers a whole question: `indexes` reads every origin asked in one session, a
- * few at a time. A refusal is the CLI's own: `registryFailure` composes it exactly as a registry
- * command's error document does, and it keeps its code, message and details.
+ * few at a time. A refusal is the CLI's own: the host composes it exactly as a registry command's
+ * error document does, and it keeps its code, message and details.
  */
-import type { AdminRegistryApi } from '../../../../../src/admin/registry'
-import type { ConnectionContext } from '../../../../../src/connection'
+import type { HostRegistry } from '../../../../host'
 import type {
   RegistryDomain,
   RegistryDomains,
@@ -23,42 +22,32 @@ import type {
 } from '../../../../shared/contracts/versions'
 import type { BundleWritten, RegistryPort } from './port'
 
-import {
-  connectAdminRegistry,
-  registryErrorDocument,
-  registryFailure,
-} from '../../../../../src/admin/registry'
-import { withAdminClientSession } from '../../../../../src/connection'
 import { REGISTRY_STEP_LIMITS_MS } from '../../../../shared/contracts/versions'
+import { studioHost } from '../../../host'
 import { mapLimit, withDeadline } from '../../../reads/limits'
 import { statusOfRefusal } from '../failure'
-import { decodeDomainNodes, decodeRegistryIndex, isBundleDocument } from './decode'
+import { decodeRegistryIndex, isBundleDocument } from './decode'
 
 /** Origins read at once inside one session. */
 const INDEX_READS = 4
 const DOMAIN_PAGE = 256
 const DOMAIN_PAGES = 8
 
-/** Runs `work` in one Admin session of the caller's own, closed once it settles. */
-export type AdminSessionOpener = <T>(
-  work: (registry: AdminRegistryApi, session: ConnectionContext) => Promise<T>,
-) => Promise<T>
-
-const openAdminSession: AdminSessionOpener = (work) =>
-  withAdminClientSession({}, (session) => work(connectAdminRegistry(session), session))
-
 export function createCliSessionRegistry(
   options: {
-    open?: AdminSessionOpener
+    /** The registry read: the host's, unless given. */
+    registry?: Pick<HostRegistry, 'withSession' | 'refusal'>
     /** How long each read may take before it answers offline. */
     limits?: { index: number; bundle: number }
   } = {},
 ): RegistryPort {
-  const { open = openAdminSession, limits = REGISTRY_STEP_LIMITS_MS } = options
+  const { limits = REGISTRY_STEP_LIMITS_MS } = options
+  const reader = () => options.registry ?? studioHost().registry
+  const open: HostRegistry['withSession'] = async (work) => reader().withSession(work)
   const readAt = () => new Date().toISOString()
   // a refusal is the document `astrale domain versions --json` would print for it
   const failureOf = (cause: unknown): RemoteFailure => {
-    const { error } = registryErrorDocument(registryFailure(cause, 'read'))
+    const error = reader().refusal(cause)
     return {
       status: statusOfRefusal(error),
       code: error.code,
@@ -118,21 +107,18 @@ export function createCliSessionRegistry(
     },
 
     domains() {
-      const read = open(async (registry, session): Promise<Remote<RegistryDomains>> => {
+      const read = open(async (registry): Promise<Remote<RegistryDomains>> => {
         const domains: RegistryDomain[] = []
-        const admin = session.target.slug ?? session.target.url
         let after: string | undefined
         for (let page = 0; page < DOMAIN_PAGES; page += 1) {
           const response = await registry.domains({ size: DOMAIN_PAGE, after })
-          const nodes = response.result.kind === 'nodes' ? response.result.nodes : undefined
-          const decoded = nodes && decodeDomainNodes(nodes)
-          if (decoded === undefined) return unreadable('its Domains')
-          domains.push(...decoded)
-          after = response.page.next
+          if (response.domains === undefined) return unreadable('its Domains')
+          domains.push(...response.domains)
+          after = response.next
           if (after === undefined)
-            return { status: 'ok', value: listing(domains, admin, true), readAt: readAt() }
+            return { status: 'ok', value: listing(domains, registry.admin, true), readAt: readAt() }
         }
-        return { status: 'ok', value: listing(domains, admin, false), readAt: readAt() }
+        return { status: 'ok', value: listing(domains, registry.admin, false), readAt: readAt() }
       }).catch(failureOf)
       return withDeadline(read, limits.index, () => late('list its Domains'))
     },

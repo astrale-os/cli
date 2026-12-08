@@ -1,7 +1,7 @@
 /**
  * How a local Schema revision relates to an origin's Publications. Pure: it reads only the
- * registry index and the local facts it is given. Version order is SemVer precedence, as the
- * registry orders its index.
+ * registry index and the local facts it is given. Version order is SemVer precedence, by the CLI's
+ * rule (its host's `registry.compareVersions`), as the registry orders its index.
  */
 import type {
   DomainLocal,
@@ -11,7 +11,7 @@ import type {
   RegistryIndex,
 } from '../../../shared/contracts/versions'
 
-import { compareVersions } from '../../../../src/admin/registry/order'
+import { studioHost } from '../../host'
 
 /** The published versions whose Schema revision is `revision`, highest first. */
 export function carriersOf(index: RegistryIndex, revision: string | null): string[] {
@@ -32,6 +32,7 @@ export function baselineOf(index: RegistryIndex, declared: string): PublicationS
 }
 
 function atOrBelow(version: string, bound: string): boolean {
+  const { compareVersions } = studioHost().registry
   try {
     return compareVersions(version, bound) <= 0
   } catch {
@@ -53,6 +54,7 @@ export function relationOf(
   if (index.value.publications.some((publication) => publication.version === local.declared)) {
     return { kind: 'version-taken' }
   }
+  const { compareVersions } = studioHost().registry
   try {
     return compareVersions(local.declared, latest.version) > 0
       ? { kind: 'ahead' }

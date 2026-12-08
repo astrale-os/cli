@@ -8,7 +8,13 @@
  * public commands (`server/cli.ts`), not through this host.
  */
 
-import type { IssuerId } from '@astrale-os/sdk/auth'
+import type { AuthApi, IssuerId } from '@astrale-os/sdk/auth'
+import type { GraphApi } from '@astrale-os/sdk/client'
+import type {
+  ClientSession,
+  ClientSessionOptions,
+  SessionAuth,
+} from '@astrale-os/sdk/client/session'
 import type { JWK } from 'jose'
 
 /**
@@ -23,6 +29,8 @@ export interface StudioHost {
   /** The version of the CLI that runs Studio, as it was built: what an installed update is compared with. */
   readonly cliVersion: string
   readonly instances: HostInstances
+  readonly sessions: HostSessions
+  readonly registry: HostRegistry
 }
 
 /** The CLI's local state, read again on each call: another terminal may have changed it. */
@@ -44,6 +52,69 @@ export interface HostInstances {
   ): R | 'ambiguous' | undefined
   /** Whether an instance is the caller's, in the words the CLI says it. */
   ownershipReason(status: HostOwnership['status']): string
+}
+
+/** Kernel sessions as the CLI opens them: its target, identity and credentials. */
+export interface HostSessions {
+  /**
+   * `work` in a Kernel session on `instance` as the identity `as`, presenting that identity's own
+   * credential (the CLI's `caller` principal), closed once `work` settles. Each credential it
+   * presents outlives, by `nestedTtlSeconds`, a credential the session mints.
+   */
+  withSession<T>(
+    request: { readonly instance: string; readonly as: string; readonly nestedTtlSeconds: number },
+    work: (session: HostSession) => Promise<T>,
+  ): Promise<T>
+  /** The options of a session on `target` with `auth`, as the CLI's own, its routes held in memory. */
+  ephemeralOptions(target: HostTarget, auth: SessionAuth): ClientSessionOptions
+}
+
+export interface HostSession {
+  /** the Kernel it reaches, as the CLI resolved it */
+  readonly target: HostTarget
+  readonly session: ClientSession
+  readonly graph: GraphApi
+  readonly auth: AuthApi
+}
+
+/** Admin's Domain registry, as the CLI's registry commands read it. */
+export interface HostRegistry {
+  /** `work` in one Admin session of the caller's own, closed once it settles. */
+  withSession<T>(work: (admin: HostAdminSession) => Promise<T>): Promise<T>
+  /** The refusal a registry command composes for `cause`, a failure of a registry read. */
+  refusal(cause: unknown): HostRefusal
+  /**
+   * SemVer precedence of two canonical Publication versions: negative when `left` precedes. Throws
+   * for a version that is not canonical.
+   */
+  compareVersions(left: string, right: string): number
+}
+
+/** One Admin session's registry reads. A document is handed over as Admin sent it, undecoded. */
+export interface HostAdminSession {
+  /** the Admin instance answering: its bookmark's slug, else its URL */
+  readonly admin: string
+  /** `astrale.registry-index` v1 of `origin` */
+  index(origin: string): Promise<unknown>
+  /** the bundle of `origin@version`, written to `output`; its `astrale.registry-bundle` v1 receipt */
+  bundle(origin: string, version: string, output: string): Promise<unknown>
+  /** one page of Admin's Domains; `domains` is undefined when a Domain Node cannot be read */
+  domains(page: { readonly size: number; readonly after?: string }): Promise<{
+    readonly domains: readonly HostDomain[] | undefined
+    readonly next?: string
+  }>
+}
+
+export interface HostDomain {
+  readonly origin: string
+  readonly name?: string
+  readonly description?: string
+}
+
+export interface HostRefusal {
+  readonly code: string
+  readonly message: string
+  readonly details?: Readonly<Record<string, unknown>>
 }
 
 export interface HostBookmarks {

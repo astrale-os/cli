@@ -1,16 +1,14 @@
 /**
  * The registry's documents as the Studio admits them, whole or not at all: an index
- * (`astrale.registry-index` v1), a bundle receipt (`astrale.registry-bundle` v1) and Admin's
- * `Domain` Nodes. One unreadable entry rejects its document.
+ * (`astrale.registry-index` v1) and a bundle receipt (`astrale.registry-bundle` v1). One unreadable
+ * entry rejects its document.
  */
 import type {
   PublicationSummary,
   PublishedDependency,
-  RegistryDomain,
   RegistryIndex,
 } from '../../../../shared/contracts/versions'
 
-import { AdminContract } from '../../../../../src/admin/contract'
 import { isSchemaRevision } from '../../../../shared/contracts/schema'
 import {
   asBoolean,
@@ -106,25 +104,4 @@ export function isBundleDocument(
     typeof bundle?.digest === 'string' &&
     typeof bundle.size === 'number'
   )
-}
-
-const DOMAIN_PROPERTIES = AdminContract.properties.domain
-
-/** Admin's `Domain` Nodes, as a Query projects their values. */
-export function decodeDomainNodes(projections: readonly unknown[]): RegistryDomain[] | undefined {
-  const domains: RegistryDomain[] = []
-  for (const projection of projections) {
-    const entry = asJsonRecord(projection)
-    const props = asJsonRecord(asJsonRecord(entry?.value)?.props)
-    const origin = asString(props?.[DOMAIN_PROPERTIES.origin])
-    if (entry?.kind !== 'value' || origin === undefined) return undefined
-    const name = asString(props?.[DOMAIN_PROPERTIES.name])
-    const description = asString(props?.[DOMAIN_PROPERTIES.description])
-    domains.push({
-      origin,
-      ...(name === undefined ? {} : { name }),
-      ...(description === undefined ? {} : { description }),
-    })
-  }
-  return domains
 }

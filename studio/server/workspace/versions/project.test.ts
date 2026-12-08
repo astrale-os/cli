@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { Reading, RegistryIndex, Remote } from '../../../shared/contracts/versions'
 
 import { captureProcess } from '../../process'
+import { installTestHost } from '../../test-host'
 import { commit, git } from '../repositories/fixtures'
 import { INDEX_FRESH_MS } from './registry/reader'
 import { createVersions } from './service'
@@ -19,6 +20,9 @@ import {
   revision,
   unanswered,
 } from './test-fixtures'
+
+// versions are ordered by the host's rule
+installTestHost()
 
 afterEach(disposeProjects)
 
