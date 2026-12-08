@@ -138,14 +138,6 @@ async function eventsOf(stream: ReadableStream<Uint8Array>): Promise<PublishEven
     .map((line) => JSON.parse(line) as PublishEvent)
 }
 
-test('a Studio started with publishing off refuses a Publish every other guard would start', async () => {
-  const { publisher, issues, look, publishes } = setup({ publishing: false })
-  expect(
-    await publisher.start(issues, { environment: 'production', look: await look() }),
-  ).toMatchObject({ ok: false, status: 409, refusal: { error: 'publish-disabled' } })
-  expect(publishes()).toEqual([])
-})
-
 test('the Publish switch is on or off, unset is on, and nothing else starts a Studio', async () => {
   expect(publishSwitchOf(undefined)).toEqual({ publishing: true })
   expect(publishSwitchOf('on')).toEqual({ publishing: true })

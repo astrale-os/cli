@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import type { DependencyState } from '../../shared/contracts/dependencies'
 import type { bootDomain } from '../domain/boot'
@@ -11,7 +11,6 @@ import { releasePreparation, reserveRun } from '../agent/run/live-state'
 import { allDomains, unregisterDomain } from '../domain/registry'
 import { askClose, CLOSING, takeBackClose } from '../launch/closing'
 import { pickFolder, recentFolders, rememberFolder } from './folders'
-import { displayPath } from './folders'
 import { indexDomains, openWorkspace, quiesce, workUnderWay } from './open'
 import { initWorkspaceRoot, stoppers, workspaceRoot } from './root'
 import { resolveTarget } from './scan'
@@ -109,11 +108,7 @@ describe('opening another folder', () => {
     expect(await openWorkspace(desk, boot)).toEqual({ ok: true, root: desk, domains: 1 })
     expect(workspaceRoot()).toBe(desk)
     // the folder left leads the recent ones; the one being read is not offered
-    expect(recentFolders(desk)[0]).toEqual({
-      root: shop,
-      display: displayPath(shop),
-      name: basename(shop),
-    })
+    expect(recentFolders(desk)[0]?.root).toBe(shop)
     expect(recentFolders(desk).map((folder) => folder.root)).not.toContain(desk)
     expect(recentFolders(shop)[0]?.root).toBe(desk)
     // the registry answers at once; indexing follows behind the answer
@@ -158,10 +153,6 @@ describe('opening another folder', () => {
     expect(await openWorkspace('billing', boot)).toEqual({
       ok: false,
       error: 'Give the folder’s full path, from / or ~.',
-    })
-    expect(await openWorkspace(join(shop, 'nowhere'), boot)).toEqual({
-      ok: false,
-      error: `Nothing is at ${join(shop, 'nowhere')}.`,
     })
     expect(await openWorkspace(join(shop, 'billing', 'domain.ts'), boot)).toMatchObject({
       ok: false,

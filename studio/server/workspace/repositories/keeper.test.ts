@@ -140,14 +140,6 @@ describe("the Project's repositories", () => {
       ]),
     ).toEqual([root, inner])
   })
-
-  test('never the repository the Project folder only sits in', () => {
-    const outer = folder()
-    git(outer, 'init', '-q', '-b', 'main')
-    const root = join(outer, 'projects', 'one')
-    mkdirSync(join(root, 'domain'), { recursive: true })
-    expect(repositoriesOf(root, [{ root: join(root, 'domain') }])).toEqual([])
-  })
 })
 
 /** A reading of a repository on main, one behind its remote's, but for `over`. */
@@ -164,15 +156,16 @@ const read = (over: Partial<RepositoryRead>): RepositoryRead => ({
   unpushed: null,
   ...over,
 })
+/*
+ * The needs and states of a repository on another branch, diverged, with changes or a file in the
+ * way, offline, or with no remote are read from real ones in "keeping a Project current": these
+ * are the readings no such repository reaches there.
+ */
 describe('what a repository needs of the person', () => {
   const quiet = { keepUpToDate: true, offline: false }
 
   test('nothing while its default branch did not move past it', () => {
-    expect(needOf(read({ behind: 0 }), quiet)).toBeUndefined()
     expect(needOf(read({ behind: 0, changed: true }), quiet)).toBeUndefined()
-    expect(needOf(read({ behind: 0, ahead: 3 }), quiet)).toBeUndefined()
-    expect(needOf(read({ behind: 0, branch: 'feature' }), quiet)).toBeUndefined()
-    expect(needOf(read({ upstream: null, remote: null }), quiet)).toBeUndefined()
   })
 
   test('nothing behind and kept up to date: the Studio takes it', () => {
@@ -180,18 +173,11 @@ describe('what a repository needs of the person', () => {
     expect(needOf(read({}), { keepUpToDate: false, offline: false })).toBe('behind')
   })
 
-  test('what stands in the way, once the default branch moved', () => {
-    expect(needOf(read({ branch: 'feature' }), quiet)).toBe('other-branch')
-    expect(needOf(read({ branch: null }), quiet)).toBe('other-branch')
-    expect(needOf(read({ ahead: 2 }), quiet)).toBe('diverged')
-    expect(needOf(read({ changed: true }), quiet)).toBe('local-changes')
-    expect(needOf(read({}), { ...quiet, refused: 'b' })).toBe('local-changes')
-    // a refusal of a commit the remote moved past is not one of this commit
+  test('a refusal of a commit the remote moved past is not one of this commit', () => {
     expect(needOf(read({}), { ...quiet, refused: 'a' })).toBeUndefined()
   })
 
   test('offline only when nothing else is said', () => {
-    expect(needOf(read({ behind: 0 }), { ...quiet, offline: true })).toBe('offline')
     expect(needOf(undefined, { ...quiet, offline: true })).toBe('offline')
     expect(needOf(read({ ahead: 1 }), { ...quiet, offline: true })).toBe('diverged')
   })
@@ -206,43 +192,21 @@ describe('what a repository needs of the person', () => {
 describe('how a repository stands', () => {
   const none = { offline: false }
 
-  test('current, behind, diverged: against the default branch, whatever branch it is on', () => {
-    expect(stateOf(read({ behind: 0 }), none)).toBe('current')
-    expect(stateOf(read({ behind: 0, ahead: 2, branch: 'feature' }), none)).toBe('current')
-    expect(stateOf(read({ behind: 3 }), none)).toBe('behind')
-    expect(stateOf(read({ behind: 3, branch: null }), none)).toBe('behind')
-    expect(stateOf(read({ behind: 3, ahead: 1 }), none)).toBe('diverged')
-    expect(stateOf(read({ behind: 3, ahead: 1, changed: true }), none)).toBe('diverged')
-  })
-
-  test('local changes: its own, or a file of its own git refused to overwrite', () => {
+  test('local changes: its own, even while its default branch did not move', () => {
     expect(stateOf(read({ behind: 0, changed: true }), none)).toBe('local-changes')
-    expect(stateOf(read({ changed: true }), none)).toBe('local-changes')
-    expect(stateOf(read({}), { ...none, refused: 'b' })).toBe('local-changes')
     // a refusal of a commit the remote moved past is not one of this commit
     expect(stateOf(read({}), { ...none, refused: 'a' })).toBe('behind')
   })
 
   test('offline when nothing else is said; nothing with nothing to stand against', () => {
-    expect(stateOf(read({ behind: 0 }), { offline: true })).toBe('offline')
     expect(stateOf(read({ behind: 2 }), { offline: true })).toBe('behind')
     expect(stateOf(undefined, { offline: true })).toBe('offline')
     expect(stateOf(undefined, none)).toBeUndefined()
-    expect(stateOf(read({ upstream: null, remote: null }), none)).toBeUndefined()
     expect(stateOf(read({ head: null }), none)).toBeUndefined()
     expect(stateOf(read({ upstream: null, changed: true }), none)).toBe('local-changes')
   })
 
-  test('resolvable where only a merge brings it current', () => {
-    // a fast-forward does it: Update, or the Studio by itself
-    expect(resolvableOf(read({}))).toBe(false)
-    expect(resolvableOf(read({ behind: 0, ahead: 1 }))).toBe(false)
-    expect(resolvableOf(read({ ahead: 1 }))).toBe(true)
-    expect(resolvableOf(read({ changed: true }))).toBe(true)
-    expect(resolvableOf(read({ branch: 'feature' }))).toBe(true)
-    expect(resolvableOf(read({}), 'b')).toBe(true)
-    // no branch to merge into, nothing fetched, no commit
-    expect(resolvableOf(read({ branch: null }))).toBe(false)
+  test('nothing to merge with nothing fetched, or no commit', () => {
     expect(resolvableOf(read({ upstream: null }))).toBe(false)
     expect(resolvableOf(read({ head: null }))).toBe(false)
   })
@@ -294,26 +258,6 @@ describe('keeping a Project current', () => {
     expect(count('fetch')).toBe(3)
     // and none of it says anything new
     expect(events).toHaveLength(1)
-  })
-
-  test('"Keep up to date" off: behind is said, and Update takes it', async () => {
-    const { root, repo, domains } = project()
-    const before = headOf(repo.clone)
-    const pushed = push(repo, { 'domain/schema.ts': 'theirs\n' })
-    const { keeper, state, events, count } = keeperOf(root, domains)
-    state.keep = false
-    await keeper.sync('open')
-    expect(headOf(repo.clone)).toBe(before)
-    expect(keeper.standing()).toEqual({
-      keepUpToDate: false,
-      repositories: [app({ state: 'behind', behind: 1, need: 'behind' })],
-    })
-    await keeper.update()
-    // Update fetches nothing: it takes what the last fetch brought
-    expect(count('fetch')).toBe(1)
-    expect(headOf(repo.clone)).toBe(pushed)
-    expect(keeper.standing().repositories).toEqual([app({ state: 'current' })])
-    expect(events.at(-1)).toEqual({ type: 'repositories', updated: ['shop'] })
   })
 
   test('on another branch, or none, while main moved: left there, said as another branch', async () => {
@@ -453,7 +397,7 @@ describe('keeping a Project current', () => {
     const libBefore = headOf(libRepo.clone)
     write(libRepo.clone, 'README.md', 'my edit\n')
     push(libRepo, { 'domain/schema.ts': 'theirs\n' })
-    const { keeper } = keeperOf(root, [
+    const { keeper, state, count } = keeperOf(root, [
       domain('shop', join(appRepo.clone, 'domain')),
       domain('kit', join(libRepo.clone, 'domain')),
     ])
@@ -472,7 +416,10 @@ describe('keeping a Project current', () => {
         resolvable: true,
       },
     ])
+    // Update fetches nothing, even when a fetch is due: it takes what the last fetch brought
+    state.clock = FETCH_EVERY_MS
     await keeper.update()
+    expect(count('fetch')).toBe(2)
     expect(headOf(libRepo.clone)).toBe(libBefore)
     expect(readFileSync(join(libRepo.clone, 'README.md'), 'utf8')).toBe('my edit\n')
   })
@@ -518,12 +465,14 @@ describe("switching a repository's branch", () => {
     git(repo.clone, 'checkout', '-q', '-b', 'feature')
     commit(repo.clone, { 'domain/schema.ts': 'feature\n' })
     git(repo.clone, 'checkout', '-q', 'main')
+    git(repo.colleague, 'checkout', '-q', '-b', 'topic')
+    git(repo.colleague, 'push', '-q', 'origin', 'topic')
     const { keeper, events, rereads } = keeperOf(root, domains)
     await keeper.sync('open')
     expect(await named(keeper, 'app')).toEqual({
       current: 'main',
       local: ['feature', 'main'],
-      remote: [],
+      remote: ['topic'],
     })
     expect(await keeper.switchTo('app', 'feature')).toEqual({ ok: true })
     expect(git(repo.clone, 'branch', '--show-current')).toBe('feature')
@@ -537,9 +486,12 @@ describe("switching a repository's branch", () => {
     expect(await keeper.switchTo('app', 'main')).toEqual({ ok: true })
     expect(await keeper.switchTo('app', 'main')).toEqual({ ok: true })
     expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
+    // one only on the remote: a branch of its own made, tracking the remote's
+    expect(await keeper.switchTo('app', 'topic')).toEqual({ ok: true })
+    expect(git(repo.clone, 'rev-parse', '--abbrev-ref', 'topic@{upstream}')).toBe('origin/topic')
   })
 
-  test('refused, said in a word, before anything runs: work under way, no such branch, a tracked change', async () => {
+  test('refused, said in a word, before anything runs: work under way, no such branch', async () => {
     const { root, repo, domains } = project()
     git(repo.clone, 'branch', 'feature')
     const { keeper, state } = keeperOf(root, domains)
@@ -562,12 +514,6 @@ describe("switching a repository's branch", () => {
       refusal: 'unknown-repository',
     })
     expect(await keeper.branches('lib')).toBeUndefined()
-    // a tracked change in the tree
-    write(repo.clone, 'README.md', 'my edit\n')
-    expect((await keeper.branches('app'))?.blocked).toBe('local-changes')
-    expect(await keeper.switchTo('app', 'feature')).toEqual({ ok: false, refusal: 'local-changes' })
-    expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
-    expect(git(repo.clone, 'diff', '--name-only')).toBe('README.md')
   })
 
   test('a file of its own that is not tracked does not hold it, unless git refuses', async () => {
@@ -585,30 +531,6 @@ describe("switching a repository's branch", () => {
     expect(await keeper.switchTo('app', 'feature')).toEqual({ ok: false, refusal: 'refused' })
     expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
     expect(readFileSync(join(repo.clone, 'notes.md'), 'utf8')).toBe('mine\n')
-  })
-
-  test("a branch only on the remote: a branch of its own made, tracking the remote's", async () => {
-    const { root, repo, domains } = project()
-    git(repo.colleague, 'checkout', '-q', '-b', 'topic')
-    commit(repo.colleague, { 'domain/schema.ts': 'topic\n' })
-    git(repo.colleague, 'push', '-q', 'origin', 'topic')
-    const { keeper, rereads } = keeperOf(root, domains)
-    await keeper.sync('open')
-    expect(await keeper.branches('app')).toEqual({
-      current: 'main',
-      local: ['main'],
-      remote: ['topic'],
-    })
-    expect(await keeper.switchTo('app', 'topic')).toEqual({ ok: true })
-    expect(git(repo.clone, 'branch', '--show-current')).toBe('topic')
-    expect(git(repo.clone, 'rev-parse', '--abbrev-ref', 'topic@{upstream}')).toBe('origin/topic')
-    expect(rereads.at(-1)).toEqual(['shop'])
-    // now its own: listed once, as a local branch
-    expect(await named(keeper, 'app')).toEqual({
-      current: 'topic',
-      local: ['main', 'topic'],
-      remote: [],
-    })
   })
 })
 

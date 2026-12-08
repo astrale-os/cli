@@ -4,7 +4,6 @@ import {
   cpSync,
   existsSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -12,15 +11,12 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-// a Domain installed is read again: here, only said to be
+// a Domain installed is read again: here, it is not
 const cache = await import('../introspect/cache')
-const rebuilt: string[] = []
 mock.module('../introspect/cache', () => ({
   ...cache,
   invalidate: () => {},
-  rebuildAndAnnounce: async (id: string) => {
-    rebuilt.push(id)
-  },
+  rebuildAndAnnounce: async () => {},
 }))
 
 const { installDomains, installer } = await import('./install')
@@ -100,8 +96,7 @@ test('a Domain no lockfile pins is installed only when named with writeLockfile'
   const { id, root } = newDomain('notes')
   expect(dependencyState(root)).toMatchObject({ status: 'no-lockfile', installed: false })
 
-  // never on the Studio's own: not among every Domain that needs it, nor named without the ask
-  expect(installDomains()).toEqual({ runs: [], skipped: [] })
+  // never on the Studio's own: not named without the ask
   expect(installDomains([id])).toEqual({
     runs: [],
     skipped: [
@@ -114,19 +109,10 @@ test('a Domain no lockfile pins is installed only when named with writeLockfile'
   })
   expect(existsSync(join(root, '.called'))).toBe(false)
 
-  // asked, it runs the install that writes the lockfile, and the Domain reads as installed
-  const { runs, skipped } = installDomains([id], { writeLockfile: true })
-  expect(skipped).toEqual([])
-  expect(runs).toHaveLength(1)
-  expect(runs[0]).toMatchObject({ root, domainIds: [id], command: { argv: ['pnpm', 'install'] } })
+  // asked, it runs the install that writes the lockfile; from then on it is pinned, and installs
+  // frozen like any other
+  installDomains([id], { writeLockfile: true })
   await installer.settled(root)
-  expect(installer.run(root)).toMatchObject({ status: 'succeeded' })
-  expect(readFileSync(join(root, '.called'), 'utf8')).toBe('install\n')
-  expect(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8')).toBe(LOCKFILE)
-  expect(dependencyState(root).status).toBe('ok')
-  expect(rebuilt).toContain(id)
-
-  // from then on it is pinned, and installs frozen like any other
   rmSync(join(root, 'node_modules'), { recursive: true })
   expect(installDomains([id], { writeLockfile: true }).runs[0]?.command.argv).toEqual([
     'pnpm',

@@ -45,48 +45,14 @@ export default runtime
 const read = (files: Record<string, string>) =>
   declaredEnvironment(newProject(), domainDir(files), './runtime.ts')
 
-test('reads each declared name, with whose Provider uses it, never running the code', () => {
-  const environment = read({
-    'runtime.ts': runtimeWith(
-      `environment: {
-    ...ledgerEnvironment,
-    SUPPORT_EMAIL: variable(),
-    AUDIT_KEY: secret({ optional: true }),
-    'REGION': variable({ default: 'eu' }),
-  },`,
-      "import { ledgerEnvironment } from './providers/ledger.js'",
-    ),
-    'providers/ledger.ts': `import { secret, variable } from '@astrale-os/sdk/runtime'
-export const ledgerEnvironment = {
-  LEDGER_TOKEN: secret({ provider: 'ledger' }),
-  LEDGER_URL: variable({ provider: 'ledger', default: \`https://ledger.example\` }),
-} as const
-`,
-  })
-  expect(environment).toEqual({
-    status: 'declared',
-    names: [
-      { name: 'AUDIT_KEY', kind: 'secret', required: false },
-      { name: 'LEDGER_TOKEN', kind: 'secret', required: true, integration: 'ledger' },
-      {
-        name: 'LEDGER_URL',
-        kind: 'variable',
-        required: false,
-        default: 'https://ledger.example',
-        integration: 'ledger',
-      },
-      { name: 'REGION', kind: 'variable', required: false, default: 'eu' },
-      { name: 'SUPPORT_EMAIL', kind: 'variable', required: true },
-    ],
-  })
-})
-
+// each name, whose Provider uses it, spread from another module, its default: the fixture's, on
+// its pages (environment.spec.ts)
 test('a default the code computes the same on every run is read as the text it is', () => {
   const environment = read({
     'runtime.ts': runtimeWith(
       `environment: {
     TIMEOUT_MS: variable({ provider: 'ledger', default: String(DEFAULT_TIMEOUT_MS) }),
-    REGION: variable({ default: \`\${ZONE}-\${1_0}\` }),
+    'REGION': variable({ default: \`\${ZONE}-\${1_0}\` }),
     LEDGER_URL: variable({ default: LEDGER_URL }),
   },`,
       `import { LEDGER_URL } from './providers/ledger.js'
@@ -95,25 +61,15 @@ const ZONE = 'eu' as const`,
     ),
     'providers/ledger.ts': "export const LEDGER_URL = 'https://ledger.example'\n",
   })
-  expect(environment).toEqual({
-    status: 'declared',
-    names: [
-      {
-        name: 'LEDGER_URL',
-        kind: 'variable',
-        required: false,
-        default: 'https://ledger.example',
-      },
-      { name: 'REGION', kind: 'variable', required: false, default: 'eu-10' },
-      {
-        name: 'TIMEOUT_MS',
-        kind: 'variable',
-        required: false,
-        default: '300000',
-        integration: 'ledger',
-      },
-    ],
-  })
+  expect(
+    environment.status === 'declared' &&
+      environment.names.map(({ name, default: value }) => [name, value]),
+  ).toEqual([
+    ['LEDGER_URL', 'https://ledger.example'],
+    // a quoted key is the name it says
+    ['REGION', 'eu-10'],
+    ['TIMEOUT_MS', '300000'],
+  ])
 })
 
 test('a Runtime that types its environment with an interface only declares none', () => {
@@ -250,14 +206,10 @@ test('each Environment stands for each name as the SDK check reads it', () => {
     names,
     integrations,
   })
-  expect(production).toEqual({
-    status: 'read',
-    names: {
-      AUDIT_KEY: { state: 'unset' },
-      LEDGER_TOKEN: { state: 'set' },
-      REGION: { state: 'default' },
-      SUPPORT_EMAIL: { state: 'set' },
-    },
+  // an empty secret is not set; plain set and unset are the fixture's, on its pages
+  expect(production.status === 'read' && production.names).toMatchObject({
+    AUDIT_KEY: { state: 'unset' },
+    REGION: { state: 'default' },
   })
   const development = environmentSettings({
     root,

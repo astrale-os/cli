@@ -47,28 +47,16 @@ test('a long path keeps its tail, and compacting never invents a shortening', ()
   expect(flat.length).toBeLessThanOrEqual(44)
 })
 
-test('only the prose after the last tool is the answer; the narration before it is a step', () => {
-  const { steps, answer } = splitTurn(
+// The answer after the last tool, narration and thinking as steps, and a described
+// call in its own words are walked on the page (e2e/agent-turn.spec.ts).
+test('a bare call shows its tool and target, and a status line is no step', () => {
+  const { steps } = splitTurn(
     done([
-      event('message', 'I read the guides first.'),
       event('tool', 'Read', { tool: 'Read', target: 'schema/user.ts' }),
-      event('thinking', 'the'),
-      event('message', 'Now the schema.'),
-      event('tool', 'pnpm test', { tool: 'execute', target: 'pnpm test', revision: 2 }),
       event('status', 'plan'),
-      event('message', 'The Users page is in place.'),
     ]),
   )
-  expect(answer.map((message) => message.text)).toEqual(['The Users page is in place.'])
-  expect(steps.map((step) => step.kind)).toEqual(['note', 'tool', 'thinking', 'note', 'tool'])
-  // a call the agent described keeps its own words; a bare one, the tool and its target
-  expect(steps[1]).toEqual({
-    kind: 'tool',
-    id: 'tool-Read',
-    tool: 'Read',
-    detail: 'schema/user.ts',
-  })
-  expect(steps[4]).toMatchObject({ title: 'pnpm test', revision: 2 })
+  expect(steps).toEqual([{ kind: 'tool', id: 'tool-Read', tool: 'Read', detail: 'schema/user.ts' }])
 })
 
 test('a turn that ends on a tool or an error still shows its last words; a running one none yet', () => {
@@ -82,7 +70,7 @@ test('a turn that ends on a tool or an error still shows its last words; a runni
     run([event('tool', 'Read', { tool: 'Read' }), event('message', 'Now the schema.')]),
   )
   expect(running.answer).toEqual([])
-  expect(latestNote(running.steps)).toBe('Now the schema.')
+  // the latest narration on the running line is on the page; its first line, unmarked, is not
   expect(
     latestNote([{ kind: 'note', id: 'n', text: '\nI write the `User` **class**.\nMore.' }]),
   ).toBe('I write the User class.')

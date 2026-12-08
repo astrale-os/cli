@@ -61,19 +61,12 @@ test('the authored SDK admits the Schema; the bundle carries its revision, Core 
   const handle = currentFixture()
   const extracted = await runtimeExtract(handle.schemaIndex, readableDependencies(handle.root)!)
   if (!extracted.ok) throw new Error(extracted.failure.message)
+  // the IR is the projection canonical-schema.test.ts reads
   expect(extracted).toMatchObject({
     ok: true,
     schemaMode: 'canonical-admitted',
     root: { format: 'astrale.dsl', version: 'v1', origin: 'documents.runtime.test' },
-    ir: {
-      domain: 'documents.runtime.test',
-      views: { editor: { name: 'editor', description: 'Edit documents.' } },
-      importsByKey: {
-        'directory.runtime.test:class.Named': {
-          ref: { origin: 'directory.runtime.test', kind: 'class', name: 'Named' },
-        },
-      },
-    },
+    ir: { domain: 'documents.runtime.test' },
   })
   expect(extracted.revision).toMatch(/^sha256:[0-9a-f]{64}$/)
   // the admitted Bundle's closure travels with the root: the dependency's own document
