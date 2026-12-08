@@ -9,7 +9,8 @@ import {
   type SchemaSdk,
 } from '../../../../server/introspect/canonical-schema'
 import { bundle } from '../schema/__tests__/fixture'
-import { projectRules, writtenSites } from './rules'
+import { scopeChecks, scopeOf } from '../schema/requirements'
+import { projectRules } from './rules'
 import { standIns } from './thread'
 
 /**
@@ -106,22 +107,28 @@ const NOTE_WRITES = [
   'class.WrittenBy#read',
 ]
 
-describe('the Index lists the constants rules are written as', () => {
-  test('a Class whose rules are only `true` lists `true`; nothing is written only where no code writes one', () => {
+const globals = (index: NonNullable<ReturnType<typeof projectRules>['index']>) =>
+  index.entries
+    .filter((entry) => entry.group === 'rules.globals')
+    .map((entry) => [entry.id, entry.label, entry.icon?.glyph, entry.tone])
+
+describe('the Index lists the Globals: each place a rule is written as a constant', () => {
+  test('a Class whose rules are only `true` lists them; nothing is written only where no code writes one', () => {
     const plainNotes = (written: string[]) =>
       projectRules(admitted(plain('plain.example.dev'), written), {}).index!
     const index = plainNotes(['class.Note#read', 'class.Note#traverse'])
     expect(index.empty).toBeUndefined()
-    expect(
-      index.entries.map((entry) => [entry.group, entry.label, entry.detail, entry.ops]),
-    ).toEqual([['rules.written', 'true', '2 places', ['read', 'traverse']]])
+    expect(globals(index)).toEqual([
+      ['class.Note#read', 'Note.read', 'allow', 'success'],
+      ['class.Note#traverse', 'Note.traverse', 'allow', 'success'],
+    ])
     // read in Live or from a Publication, no code says `true` is written: the Schema stores none
     const unread = plainNotes([])
     expect(unread.entries).toEqual([])
     expect(unread.empty).toBe('No rule is written: the Kernel’s defaults apply.')
   })
 
-  test('`true` and `false` after the Policies, before the constraints, each by the operations it decides', () => {
+  test('after the Policies, before the constraints: each place by name, the Allows first, the Denies after', () => {
     const index = projectRules(
       admitted(notes('notes.example.dev', true), [
         ...NOTE_WRITES,
@@ -131,71 +138,77 @@ describe('the Index lists the constants rules are written as', () => {
       ]),
       {},
     ).index!
-    expect(index.groups.map((group) => group.id)).toEqual([
-      'rules.who',
-      'rules.written',
-      'rules.what',
+    expect(index.groups.map((group) => [group.id, group.label])).toEqual([
+      ['rules.who', 'Policies'],
+      ['rules.globals', 'Globals'],
+      ['rules.what', 'Constraints'],
     ])
-    expect(
-      index.entries.map((entry) => [entry.group, entry.label, entry.detail, entry.ops]),
-    ).toEqual([
-      ['rules.who', 'is Author', '1 place', ['update']],
-      ['rules.written', 'true', '5 places', ['read', 'traverse', 'create']],
-      ['rules.written', 'false', '2 places', ['read', 'traverse']],
-      ['rules.what', 'exactly one', '1 place', undefined],
+    expect(globals(index)).toEqual([
+      ['class.Archive#create', 'Archive.create', 'allow', 'success'],
+      ['class.Author#read', 'Author.read', 'allow', 'success'],
+      ['class.Note#read', 'Note.read', 'allow', 'success'],
+      ['class.Note#traverse', 'Note.traverse', 'allow', 'success'],
+      ['class.WrittenBy#read', 'WrittenBy.read', 'allow', 'success'],
+      ['class.Archive#read', 'Archive.read', 'deny', 'danger'],
+      ['class.Archive#traverse', 'Archive.traverse', 'deny', 'danger'],
     ])
+    // whom each admits, on hover
+    expect(index.entries.find((entry) => entry.id === 'class.Archive#read')?.title).toBe(
+      'Deny · Owning Domain only',
+    )
+    // a Policy's place is no Global
+    expect(index.entries.some((entry) => entry.id === 'class.Note#update')).toBe(false)
   })
 
   test('a constant the Schema stores is listed though no code is read', () => {
     const index = projectRules(admitted(notes('notes.example.dev', true), []), {}).index!
-    expect(
-      index.entries
-        .filter((entry) => entry.group === 'rules.written')
-        .map((entry) => [entry.label, entry.ops]),
-    ).toEqual([
-      ['true', ['create']],
-      ['false', ['read', 'traverse']],
-    ])
-  })
-})
-
-describe('a constant selected', () => {
-  const notesBundle = admitted(notes('notes.example.dev', true), [
-    ...NOTE_WRITES,
-    'class.Archive#read',
-    'class.Archive#traverse',
-    'class.Archive#create',
-  ])
-
-  test('stands for each place it is written, a Policy’s place apart', () => {
-    expect(writtenSites(notesBundle, 'written.true').map((site) => site.id)).toEqual([
-      'class.Author#read',
-      'class.Note#read',
-      'class.WrittenBy#read',
-      'class.Note#traverse',
+    expect(globals(index).map(([id]) => id)).toEqual([
       'class.Archive#create',
-    ])
-    expect(writtenSites(notesBundle, 'written.false').map((site) => site.id)).toEqual([
       'class.Archive#read',
       'class.Archive#traverse',
     ])
   })
 
-  test('lights the rows of its places on the Rules map, and their Classes elsewhere', () => {
+  test('selected, one lights its own row on the Rules map, and its Class elsewhere', () => {
+    const notesBundle = admitted(notes('notes.example.dev', true), ['class.Archive#read'])
     const rules = projectRules(notesBundle, {})
-    expect(standIns(notesBundle, rules, 'written.true')).toEqual([
-      'class.Archive#create',
-      'class.Author#read',
-      'class.Note#read',
-      'class.Note#traverse',
-      'class.WrittenBy#read',
-    ])
+    expect(standIns(notesBundle, rules, 'class.Archive#read')).toEqual([])
     // a map that draws no rule: its cards and links alone
     const structure = {
       ...rules,
       nodes: rules.nodes.map(({ rules: _, ...node }) => node),
       links: rules.links.map(({ rules: _, ...link }) => link),
     }
-    expect(standIns(notesBundle, structure, 'written.false')).toEqual(['class.Archive'])
+    expect(standIns(notesBundle, structure, 'class.Archive#read')).toEqual(['class.Archive'])
+  })
+})
+
+describe('a scope selected', () => {
+  test('lights the rows of the rules it is checked at on the Rules map, what it is on elsewhere', () => {
+    const origin = 'notes.example.dev'
+    const notesBundle = admitted(notes(origin, true), [])
+    notesBundle.overlay = {
+      ...notesBundle.overlay,
+      requirements: {
+        status: 'declared',
+        roles: [],
+        scopes: [
+          { kind: 'class', class: { origin, name: 'Note' }, operations: ['update', 'read'] },
+        ],
+      },
+    }
+    const scope = scopeOf(notesBundle, 'scope.class.Note')!
+    expect(scopeChecks(notesBundle, scope)).toEqual([
+      { op: 'read', site: 'class.Note#read' },
+      { op: 'update', site: 'class.Note#update' },
+    ])
+    const rules = projectRules(notesBundle, {})
+    expect(standIns(notesBundle, rules, scope.id)).toEqual(['class.Note#read', 'class.Note#update'])
+    const structure = {
+      ...rules,
+      nodes: rules.nodes.map(({ rules: _, ...node }) => node),
+      links: rules.links.map(({ rules: _, ...link }) => link),
+    }
+    expect(standIns(notesBundle, structure, scope.id)).toEqual(['class.Note'])
   })
 })

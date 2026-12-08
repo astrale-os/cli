@@ -5,9 +5,16 @@ import { describe, expect, test } from 'bun:test'
 
 import type { Scene } from '../scene/types'
 
-import { requirementsIndex, withRequirements } from '../lenses/roles'
+import { projectRoles, requirementsIndex, withRequirements } from '../lenses/roles'
 import { bundle, classRef, nodeClass } from './__tests__/fixture'
-import { opensRolePanel, requirementsOf, roleGraphOf, scopeEntriesOf } from './requirements'
+import {
+  memberVerb,
+  opensRolePanel,
+  requirementsOf,
+  roleGraphOf,
+  scopeEntriesOf,
+  scopeOf,
+} from './requirements'
 
 const HOME = 'local.example.dev'
 const KERNEL = 'kernel.astrale.ai'
@@ -102,28 +109,55 @@ describe('the Roles graph', () => {
       ['role.agent', true, 'role'],
       [`role.${KERNEL}:core.root`, false, 'identity'],
     ])
+    expect(memberVerb(graph, { kind: 'node', id: `role.${KERNEL}:core.root` })).toBe('holds')
+  })
+
+  test('draws a line from each member: a Role includes the Role, the installed Domain holds it', () => {
+    const links = projectRoles(desk(declared())).links
+    expect(links.map((link) => [link.from.nodes[0], link.label, link.to.nodes[0]])).toEqual([
+      ['role.manager', 'includes', 'role.agent'],
+      ['role.agent', 'includes', 'role.viewer'],
+      ['roles.domain', 'holds', `role.${KERNEL}:core.graph.reader`],
+    ])
   })
 })
 
 describe('the scopes', () => {
-  test('open what they are on where Studio reads it, else a page of their own', () => {
-    const value = desk()
-    const entries = scopeEntriesOf(value, [
-      { kind: 'class', class: { origin: HOME, name: 'Ticket' }, operations: ['update', 'read'] },
-      { kind: 'class', class: { origin: KERNEL, name: 'Identity' }, operations: ['read'] },
-      { kind: 'call', callable: 'Ticket.escalate' },
-      { kind: 'call', callable: `${KERNEL}:function.query` },
-      { kind: 'class', class: { origin: HOME, name: 'Ticket' }, operations: ['delete'] },
-    ])
+  test('each opens its own page, and names what it is on where Studio reads it', () => {
+    const value = desk(
+      declared(
+        [],
+        [
+          {
+            kind: 'class',
+            class: { origin: HOME, name: 'Ticket' },
+            operations: ['update', 'read'],
+          },
+          { kind: 'class', class: { origin: KERNEL, name: 'Identity' }, operations: ['read'] },
+          { kind: 'call', callable: 'Ticket.escalate' },
+          { kind: 'call', callable: `${KERNEL}:function.query` },
+          { kind: 'class', class: { origin: HOME, name: 'Ticket' }, operations: ['delete'] },
+        ],
+      ),
+    )
+    const requirements = requirementsOf(value)
+    const entries = scopeEntriesOf(
+      value,
+      requirements?.status === 'declared' ? requirements.scopes : [],
+    )
     // a Class's scopes are one entry, its operations in their order
-    expect(entries.map((entry) => [entry.id, entry.origin, entry.operations])).toEqual([
-      ['class.Ticket', undefined, ['read', 'update', 'delete']],
-      [`scope.class.${KERNEL}:class.Identity`, KERNEL, ['read']],
-      ['function.Ticket.escalate', undefined, ['call']],
-      [`scope.function.${KERNEL}:function.query`, KERNEL, ['call']],
+    expect(
+      entries.map((entry) => [entry.id, entry.target, entry.origin, entry.operations]),
+    ).toEqual([
+      ['scope.class.Ticket', 'class.Ticket', undefined, ['read', 'update', 'delete']],
+      [`scope.class.${KERNEL}:class.Identity`, undefined, KERNEL, ['read']],
+      ['scope.function.Ticket.escalate', 'function.Ticket.escalate', undefined, ['call']],
+      [`scope.function.${KERNEL}:function.query`, undefined, KERNEL, ['call']],
     ])
-    for (const entry of entries)
-      expect(opensRolePanel(entry.id)).toBe(entry.id.startsWith('scope.'))
+    for (const entry of entries) {
+      expect(opensRolePanel(entry.id)).toBe(true)
+      expect(scopeOf(value, entry.id)).toEqual(entry)
+    }
   })
 })
 

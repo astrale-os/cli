@@ -21,12 +21,13 @@ import {
  * Kernel's Identity, read and traverse on the payments Payout it imports, call on the Kernel's
  * `query`.
  *
- * The Index lists them under Rules, Roles then Scopes, and the Roles button turns the canvas to
- * the Roles graph; where they cannot be read, both say so.
+ * The Index lists them under Rules, Roles then Scopes, each opening its page, and the Roles button
+ * turns the canvas to the Roles graph; where they cannot be read, both say so.
  */
 
 const KERNEL = 'kernel.astrale.ai'
 const READER = `role.${KERNEL}:core.graph.reader`
+const PAYOUT = 'class.payments.studio-demo.astrale.ai:class.Payout'
 const ROLE_IDS = [
   'role.agent',
   'role.manager',
@@ -63,7 +64,7 @@ test('the Rules Index lists the Roles the Domain binds and the scopes it asks, a
   await expect(indexRow(page, READER)).toContainText('Kernel')
 
   // each scope: what it is on, its Domain, the operations it holds
-  const payout = indexRow(page, 'class.payments.studio-demo.astrale.ai:class.Payout')
+  const payout = indexRow(page, `scope.${PAYOUT}`)
   await expect(payout).toContainText('Payments')
   await expect(payout.locator('[data-op-mark]')).toHaveCount(2)
   await expect(payout.locator('[data-op-mark="read"]')).toHaveAttribute('title', 'May read')
@@ -74,20 +75,31 @@ test('the Rules Index lists the Roles the Domain binds and the scopes it asks, a
   await indexRow(page, 'role.agent').click()
   const agent = page.locator('[data-role-page="role.agent"]')
   await expect(agent).toBeVisible()
-  await expect(agent).toContainText('Held by')
-  await expect(agent).toContainText('manager')
+  await expect(agent.locator('[data-requirement-facts]')).toContainText(/Included by\s*manager/)
   await expect(agent.locator('[data-role-sites]')).toContainText('Ticket (update)')
   await expect(sceneBox(page, 'class.Ticket')).toBeVisible()
 
-  // a scope on a Class the Schema imports opens that Class
+  // a scope opens its page as a Role does, and lights what it is on: who holds it, what it is on,
+  // what it allows
   await payout.click()
-  await expect(inspector(page)).toContainText('Payout')
+  await expect(sceneBox(page, PAYOUT)).toHaveAttribute('data-emphasis', 'lit')
+  await expect(sceneBox(page, 'class.Ticket')).toHaveAttribute('data-emphasis', 'dim')
+  const scope = page.locator(`[data-scope-page="scope.${PAYOUT}"]`)
+  await expect(scope.locator('[data-requirement-facts]')).toContainText(/Held by\s*this Domain/)
+  await expect(scope.locator('[data-allows] [data-scope-check]')).toContainText([
+    'Payout.read',
+    'Payout.traverse',
+  ])
+  // what it is on opens that Class
+  await scope.locator(`[data-scope-on="${PAYOUT}"]`).getByRole('button').click()
   await expect(page.locator('[data-scope-page]')).toHaveCount(0)
+  await expect(inspector(page)).toContainText('Payout')
 
-  // one on a function Studio reads only by name opens a page that says so
+  // one on a function Studio reads only by name says so
   await query.click()
-  const scope = page.locator(`[data-scope-page="scope.function.${KERNEL}:function.query"]`)
-  await expect(scope).toContainText('Studio reads only the name of Kernel’s function.')
+  await expect(
+    page.locator(`[data-scope-page="scope.function.${KERNEL}:function.query"]`),
+  ).toContainText('Studio reads only the name of Kernel’s function.')
 
   // the Roles button turns the canvas to the Roles graph
   await roles.click()
@@ -98,9 +110,10 @@ test('the Rules Index lists the Roles the Domain binds and the scopes it asks, a
   await expect(sceneBox(page, READER)).toContainText('Kernel')
   await expect(sceneBox(page, 'roles.domain')).toContainText('this Domain, installed')
   await expect(sceneBox(page, 'roles.domain')).toContainText('grants manager')
-  // a line per member, and the granters a key on the card
+  // a line per member: a Role includes another, the Domain holds one; the granters a key on the card
   await expect(sceneLink(page, 'role.agent')).toHaveCount(1)
-  await expect(sceneLink(page, READER)).toHaveCount(1)
+  await expect(sceneLink(page, 'role.agent')).toHaveAttribute('data-link-mark', /\bincludes\b/)
+  await expect(sceneLink(page, READER)).toHaveAttribute('data-link-mark', /\bholds\b/)
   await expect(sceneBox(page, 'role.agent')).toContainText('manager')
   // the Index lists the same, and stays
   await expect(indexRow(page, 'role.manager')).toBeVisible()
@@ -109,13 +122,13 @@ test('the Rules Index lists the Roles the Domain binds and the scopes it asks, a
   await sceneBox(page, 'role.manager').click()
   const panel = page.locator('[data-role-page="role.manager"]')
   await expect(panel).toBeVisible()
-  const facts = panel.locator('[data-role-facts]')
+  const facts = panel.locator('[data-requirement-facts]')
   await expect(facts).toContainText('No member')
   await expect(facts).toContainText('Includes')
   await expect(facts).toContainText('Granted by')
   await expect(facts).toContainText('this Domain')
   await expect(facts).toContainText('Grants')
-  await expect(panel.locator('[data-role-unlocks]')).toContainText('Ticket (delete)')
+  await expect(panel.locator('[data-allows]')).toContainText('Ticket (delete)')
 
   // a link to a rule leaves the Roles graph for the rules
   await panel.locator('[data-role-sites]').getByRole('button', { name: 'Ticket' }).click()

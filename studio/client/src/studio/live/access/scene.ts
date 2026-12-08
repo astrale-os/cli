@@ -234,10 +234,10 @@ function gateNode(gate: Gate, model: AccessModel, quiet = false): SceneNode {
         gate.kind === 'policy'
           ? 'policy'
           : gate.kind === 'closed'
-            ? 'false'
+            ? 'deny'
             : gate.kind === 'root'
               ? 'identity'
-              : 'true',
+              : 'allow',
     },
     tone: 'who',
     column: 2,

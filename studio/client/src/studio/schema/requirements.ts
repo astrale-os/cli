@@ -6,8 +6,10 @@
  * none, which reads as a Domain that requires nothing.
  *
  * The Roles are read as a small graph: one entry per Core Node named as a Role or a holder, each
- * Role linked from each member that includes it, the installed Domain a holder where it is a
- * member; and, per Role, the rules that check it. Pure: nothing here draws.
+ * Role linked from each member, which includes it where the member is a Role and holds it where it
+ * is the installed Domain or an Identity; and, per Role, the rules it allows its holders past, those
+ * that check it. A scope is held by the installed Domain alone, and allows it, acting for a caller,
+ * past the rule of each operation it holds on its target. Pure: nothing here draws.
  */
 
 import type {
@@ -33,17 +35,14 @@ import { lineage, resolveClass } from './inheritance'
 export const DOMAIN_HOLDER = 'roles.domain'
 /** The selection id that says why the requirements cannot be read. */
 export const REQUIREMENTS_UNKNOWN = 'roles.unknown'
-/** `scope.<key>`: the page of a scope whose target Studio cannot open. */
+/** `scope.<target>`: a scope's page, `<target>` what it is on (`class.Ticket`, `function.query`). */
 export const SCOPE_PAGE = 'scope.'
 
 /** `role.<slug>` for the Domain's own, `role.<origin>:core.<slug>` for another Domain's. */
 const roleIdOf = (ref: CoreNodeRef, home: string) =>
   ref.origin === home ? `role.${ref.name}` : `role.${ref.origin}:core.${ref.name}`
 
-/**
- * Whether a selection id opens the requirements' panel: a Role, the Domain as a holder, a scope
- * Studio cannot open the target of, or the unknown.
- */
+/** Whether a selection id opens the requirements' panel: a Role, the Domain as a holder, a scope, or the unknown. */
 export const opensRolePanel = (id: string) =>
   id.startsWith('role.') ||
   id.startsWith(SCOPE_PAGE) ||
@@ -99,7 +98,7 @@ export interface RoleNode {
   heldBy: GraphHolder[]
   /** who may grant and revoke it */
   grantedBy: GraphHolder[]
-  /** the Roles it is a member of, by id: it includes each */
+  /** the Roles it is a member of, by id: it includes each, or holds each where it is an Identity */
   includes: string[]
   /** the Roles it may grant, by id */
   grants: string[]
@@ -182,6 +181,13 @@ export function roleGraphOf(bundle: StudioSchemaBundle): RoleGraph {
   return graph
 }
 
+/**
+ * How a member stands to a Role it is a member of, as its line and both pages say it: a Role
+ * includes it (inheritance); the installed Domain or an Identity holds it.
+ */
+export const memberVerb = (graph: RoleGraph, member: GraphHolder): 'includes' | 'holds' =>
+  member.kind === 'node' && graph.byId.get(member.id)?.kind === 'role' ? 'includes' : 'holds'
+
 const sameHolder = (a: GraphHolder, b: GraphHolder) =>
   a.kind === b.kind && (a.kind === 'domain' || a.id === (b as { id: string }).id)
 
@@ -196,18 +202,18 @@ function isRoleNode(bundle: StudioSchemaBundle, ref: CoreNodeRef): boolean {
   return lineage(bundle, owner).has(`${KERNEL_ORIGIN}:class.Role`)
 }
 
-/** The rules that check a Role: the Policies whose rule names it, and the sites whose own rule does. */
-interface RoleUnlocks {
+/** The rules a Role allows its holders past: the Policies whose rule names it, and the sites whose own rule does. */
+interface RoleAllows {
   policies: PolicyRule[]
   sites: RuleSite[]
 }
 
-const unlocks = new WeakMap<StudioSchemaBundle, Map<string, RoleUnlocks>>()
-const NO_UNLOCKS: RoleUnlocks = { policies: [], sites: [] }
+const allows = new WeakMap<StudioSchemaBundle, Map<string, RoleAllows>>()
+const ALLOWS_NOTHING: RoleAllows = { policies: [], sites: [] }
 
-/** What the Core Node at `path` (`<origin>:core.<slug>`) unlocks among the Domain's rules. */
-export function unlocksOf(bundle: StudioSchemaBundle, path: string): RoleUnlocks {
-  let byPath = unlocks.get(bundle)
+/** The rules of the Domain that check the Core Node at `path` (`<origin>:core.<slug>`). */
+export function allowsOf(bundle: StudioSchemaBundle, path: string): RoleAllows {
+  let byPath = allows.get(bundle)
   if (!byPath) {
     byPath = new Map()
     const rules = rulesOf(bundle)
@@ -220,9 +226,9 @@ export function unlocksOf(bundle: StudioSchemaBundle, path: string): RoleUnlocks
       for (const named of nodePaths(policy.reading)) entry(named).policies.push(policy)
     for (const site of rules.sites)
       for (const named of nodePaths(site.reading)) entry(named).sites.push(site)
-    unlocks.set(bundle, byPath)
+    allows.set(bundle, byPath)
   }
-  return byPath.get(path) ?? NO_UNLOCKS
+  return byPath.get(path) ?? ALLOWS_NOTHING
 }
 
 /** The Core Nodes a rule names, by path; none for one that cannot be read. */
@@ -233,13 +239,12 @@ function nodePaths(reading: RuleReading): Set<string> {
   )
 }
 
-/** A scope as the Index lists it: what it is on, by its selection id, and the operations it holds. */
-interface ScopeEntry {
-  /**
-   * The Class's or the callable's selection id where Studio can open it; else `scope.<key>`, which
-   * opens a page that says what it is (another Domain's function, a Class the Schema imports not).
-   */
+/** A scope as the Index lists it and its page reads it. */
+export interface ScopeEntry {
+  /** `scope.<target>`: its page */
   id: string
+  /** What it is on, by selection id, where Studio can open it: the Class, the Method or function. */
+  target?: string
   /** the Class's name, or the callable's (`Ticket.escalate`, `query`) */
   label: string
   /** the Domain that declares it, when another one does */
@@ -268,16 +273,51 @@ export function scopeEntriesOf(
   return [...byId.values()]
 }
 
+/** The scope a selection id (`scope.<target>`) names among those the Domain asks. */
+export function scopeOf(bundle: StudioSchemaBundle, id: string): ScopeEntry | undefined {
+  if (!id.startsWith(SCOPE_PAGE)) return undefined
+  const requirements = requirementsOf(bundle)
+  return requirements?.status === 'declared'
+    ? scopeEntriesOf(bundle, requirements.scopes).find((each) => each.id === id)
+    : undefined
+}
+
+/**
+ * Where a scope is checked, one place per operation it holds: the rule of that operation on its
+ * target, by the site's id where that rule is the Domain's own (`class.Ticket#read`).
+ */
+export function scopeChecks(
+  bundle: StudioSchemaBundle,
+  scope: ScopeEntry,
+): { op: RuleOp; site?: string }[] {
+  const own = new Set(rulesOf(bundle).sites.map((site) => site.id))
+  const target = scope.target
+  const method = target ? /^function\.([^.:]+)\.([^.]+)$/.exec(target) : null
+  const siteOf = (op: RuleOp) =>
+    !target
+      ? undefined
+      : op !== 'call'
+        ? `${target}#${op}`
+        : method
+          ? `class.${method[1]}.method.${method[2]}#call`
+          : `${target}#call`
+  return scope.operations.map((op) => {
+    const site = siteOf(op)
+    return site && own.has(site) ? { op, site } : { op }
+  })
+}
+
 function scopeEntryOf(bundle: StudioSchemaBundle, scope: ReleaseScope): ScopeEntry {
   const home = bundle.ir?.domain ?? ''
   if (scope.kind === 'class') {
     const own = scope.class.origin === home
-    const id = own
+    const target = own
       ? `class.${scope.class.name}`
       : `class.${scope.class.origin}:class.${scope.class.name}`
     const ref: IrClassRef = { origin: scope.class.origin, kind: 'class', name: scope.class.name }
     return {
-      id: resolveClass(bundle, ref) ? id : `${SCOPE_PAGE}${id}`,
+      id: `${SCOPE_PAGE}${target}`,
+      ...(resolveClass(bundle, ref) ? { target } : {}),
       label: scope.class.name,
       ...(own ? {} : { origin: scope.class.origin }),
       kind: 'class',
@@ -286,9 +326,10 @@ function scopeEntryOf(bundle: StudioSchemaBundle, scope: ReleaseScope): ScopeEnt
   }
   // `<origin>:class.<Class>.<method>` or `<origin>:function.<name>` for another Domain's
   const foreign = /^([^:]+):(?:class\.(.+)|function\.(.+))$/.exec(scope.callable)
-  const id = `function.${scope.callable}`
+  const target = `function.${scope.callable}`
   return {
-    id: callableOpens(bundle, scope.callable) ? id : `${SCOPE_PAGE}${id}`,
+    id: `${SCOPE_PAGE}${target}`,
+    ...(callableOpens(bundle, scope.callable) ? { target } : {}),
     label: foreign ? (foreign[2] ?? foreign[3]!) : scope.callable,
     ...(foreign ? { origin: foreign[1]! } : {}),
     kind: 'call',

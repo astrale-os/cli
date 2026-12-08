@@ -13,6 +13,7 @@
 
 import {
   AppWindow,
+  Box,
   ChevronsUpDown,
   KeyRound,
   ListChecks,
@@ -20,7 +21,6 @@ import {
   ShieldCheck,
   SquareFunction,
   TextSearch,
-  Waypoints,
 } from 'lucide-react'
 import { type CSSProperties, useState } from 'react'
 
@@ -56,7 +56,7 @@ interface DomainTabSpec {
 }
 
 const ICONS: Record<DomainTab, LucideIcon> = {
-  structure: Waypoints,
+  structure: Box,
   behavior: SquareFunction,
   rules: ShieldCheck,
   views: AppWindow,

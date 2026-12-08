@@ -180,9 +180,9 @@ export type VerbTone = 'create' | 'update' | 'delete' | 'transition' | 'link' | 
 
 /**
  * Where something stands: `warning` when it breaks, needs action, or would repeat on another
- * attempt; `success` when it holds.
+ * attempt; `success` when it holds or is allowed; `danger` when it is denied.
  */
-type StandingTone = 'warning' | 'success'
+type StandingTone = 'warning' | 'success' | 'danger'
 
 /** A Policy, which reads its caller, or a constraint, which never does. */
 type RuleTone = 'who' | 'what'
@@ -226,6 +226,7 @@ export const HUED_TONES: ReadonlySet<SceneTone> = new Set<VerbTone | StandingTon
   'call',
   'warning',
   'success',
+  'danger',
   'trigger',
 ])
 
@@ -265,9 +266,9 @@ export type SceneGlyph =
   | 'role'
   /** who may grant and revoke a Role */
   | 'grant'
-  /** a rule written as a constant: `true`, a switch on; `false`, off */
-  | 'true'
-  | 'false'
+  /** a rule written as a constant: `true` allows, `false` denies */
+  | 'allow'
+  | 'deny'
 
 /** An icon that marks nothing (`SceneIcon`): its place stays empty. */
 export const blankIcon = (icon: SceneIcon | undefined): boolean =>
