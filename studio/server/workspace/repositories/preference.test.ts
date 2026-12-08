@@ -20,11 +20,7 @@ afterAll(() => {
 })
 
 describe('"Keep up to date"', () => {
-  test('on for a Project never asked', () => {
-    expect(keepsUpToDate(join(home, 'projects', 'fresh'))).toBe(true)
-  })
-
-  test('saved per Project, on this machine, never in the Project', () => {
+  test('on for a Project never asked; saved per Project, on this machine, never in the Project', () => {
     const one = join(home, 'projects', 'one')
     const two = join(home, 'projects', 'two')
     mkdirSync(one, { recursive: true })
