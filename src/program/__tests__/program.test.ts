@@ -27,6 +27,20 @@ test('the program version is the package and release-please version', async () =
   expect(manifest['.']).toBe(pkg.version)
 })
 
+test('building the program loads no TypeScript: every command starts without it', () => {
+  // Bun's module registry lists the CommonJS packages a program loaded: TypeScript and ts-morph are
+  // read only by a command that reads code, never by the program every command starts from.
+  const run = Bun.spawnSync([
+    process.execPath,
+    '-e',
+    `const { buildProgram } = await import(${JSON.stringify(join(cliRoot, 'src/program/index.ts'))})
+await buildProgram()
+console.log(JSON.stringify(Object.keys(require.cache).filter((path) => /[\\\\/]node_modules[\\\\/](?:typescript|ts-morph)[\\\\/]/.test(path))))`,
+  ])
+  expect(run.stderr.toString()).toBe('')
+  expect(JSON.parse(run.stdout.toString())).toEqual([])
+}, 30_000)
+
 test('root --version prints the CLI version while subcommands keep their own --version', async () => {
   const program = await buildProgram()
   let stdout = ''
