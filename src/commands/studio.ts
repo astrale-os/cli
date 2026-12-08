@@ -847,17 +847,17 @@ Behavior:
   Embedded: --embedded is for an app that starts the Studio and shows it (a
   desktop shell). The app writes a launch token of 32-512 printable characters
   and a newline as the first line on the command's stdin, and holds the pipe
-  open (never argv, never the environment). The Studio
-  opens no Project unless <path> is given, binds any free loopback port and
-  answers that origin alone. stdout carries one JSON event per line and nothing
-  else: hello, listening, progress, then ready once the Project is indexed and
-  the server proved it is this launch's (ready carries a one-use bootstrap for
-  the page), or one error; then committed when a page has its first screen
-  (show the window then) and rendered once it painted. It ends when the app
-  does: when the pipe the app holds on its stdin closes, or the app's process
-  ends. Exit status: 0 stopped with its app, 1 failed or timed out, 2 bad
-  flags, 3 port busy, 4 no Project at <path>, 5 no token, 130 SIGINT, 143
-  SIGTERM. The contract is in studio/README.md, "Embedding".
+  open (never argv, never the environment). The Studio opens no Project unless
+  <path> is given, binds any free loopback port and answers that origin alone.
+  stdout carries one JSON event per line and nothing else: hello, listening,
+  progress, then ready once the Project is indexed and the server proved it is
+  this launch's (ready carries a one-use bootstrap for the page), or one
+  error; then committed when a page has its first screen (show the window
+  then) and rendered once it painted. It ends when the app does: when the pipe
+  the app holds on its stdin closes, or the app's process ends. Exit status: 0
+  stopped with its app, 1 failed or timed out, 2 bad flags, 3 port busy, 4 no
+  Project at <path>, 5 no token, 130 SIGINT, 143 SIGTERM. The contract is in
+  studio/README.md, "Embedding".
 
 Examples:
   $ astrale studio                 # start the studio + print its URL (no browser)
