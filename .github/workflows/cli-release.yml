@@ -281,19 +281,22 @@ jobs:
           ASTRALE_E2E_CLI="$qualification_dir/astrale" \
             node scripts/qualification/skills-update-e2e.mjs
       # A channel is a pointer file, never a release: GitHub seals an immutable release on any edit.
-      - name: Publish channel pointer
+      # The release's own channel and `latest`, the channel installers and `astrale update` follow by
+      # default, both advance; each is then read back, and one that does not name this release fails
+      # the job, so no channel is left behind silently.
+      - name: Publish channel pointers
         if: steps.meta.outputs.immutable_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
           EXPECTED_COMMIT: ${{ steps.source.outputs.sha }}
-        run: node .release-tooling/scripts/publish-channel-pointer.mjs "$CHANNEL" release-assets/manifest.json
+        run: node .release-tooling/scripts/publish-channel-pointer.mjs release-assets/manifest.json "$CHANNEL" latest
       - name: Release summary
         run: |
           cat <<EOF >> "$GITHUB_STEP_SUMMARY"
           ## CLI release
 
           - Version: \`${{ steps.meta.outputs.version }}\`
-          - Channel: \`${{ steps.meta.outputs.channel }}\`
+          - Channels: \`${{ steps.meta.outputs.channel }}\`, \`latest\`
           - Install: \`curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | ASTRALE_CHANNEL=${{ steps.meta.outputs.channel }} sh\`
           EOF

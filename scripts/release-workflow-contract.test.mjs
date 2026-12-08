@@ -82,16 +82,17 @@ describe('release workflow contract', () => {
   it('moves a channel only as a pointer file, after qualifying the immutable release', () => {
     const steps = binary.jobs.publish.steps
     const index = (name) => steps.findIndex((step) => step.name === name)
-    const channel = steps[index('Publish channel pointer')]
+    const channel = steps[index('Publish channel pointers')]
     assert.equal(channel.if, "steps.meta.outputs.immutable_tag != ''")
     assert.equal(channel.env.EXPECTED_COMMIT, '${{ steps.source.outputs.sha }}')
+    assert.equal(channel.env.CHANNEL, '${{ steps.meta.outputs.channel }}')
     assert.match(
       channel.run,
-      /node \.release-tooling\/scripts\/publish-channel-pointer\.mjs "\$CHANNEL" release-assets\/manifest\.json/,
+      /^node \.release-tooling\/scripts\/publish-channel-pointer\.mjs release-assets\/manifest\.json "\$CHANNEL" latest$/u,
     )
     assert.ok(
       index('Publish immutable version release') < index('Qualify the published version binary') &&
-        index('Qualify the published version binary') < index('Publish channel pointer'),
+        index('Qualify the published version binary') < index('Publish channel pointers'),
     )
     // GitHub seals an immutable release on any edit: nothing may edit, upload to or retag a channel.
     const workflow = read('.github/workflows/cli-release.yml')
@@ -366,6 +367,20 @@ describe('release workflow contract', () => {
         }
       }
     }
+  })
+
+  it('advances the channel installers and the updater follow by default with every release', () => {
+    // A default channel no release advances stalls every installation on it without an error.
+    const defaults = new Set([
+      /\$\{ASTRALE_CHANNEL:-([a-z][a-z0-9-]*)\}/u.exec(read('install.sh'))?.[1],
+      /DEFAULT_UPDATE_CHANNEL = '([a-z][a-z0-9-]*)'/u.exec(read('src/lib/update.ts'))?.[1],
+    ])
+    assert.deepEqual([...defaults], ['latest'])
+    const published = binary.jobs.publish.steps
+      .find((step) => step.name === 'Publish channel pointers')
+      .run.split(' ')
+      .slice(3)
+    assert.deepEqual(published, ['"$CHANNEL"', ...defaults])
   })
 
   it('defaults standalone installs to latest while retaining the channel override', () => {

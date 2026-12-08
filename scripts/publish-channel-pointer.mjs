@@ -136,26 +136,77 @@ export function publishChannelPointer({
   }
 }
 
-async function main(argv) {
-  const [channel, manifestPath] = argv
-  const repository = process.env.GITHUB_REPOSITORY
-  const commit = process.env.EXPECTED_COMMIT
-  if (!channel || !manifestPath || argv.length !== 2 || !repository || !commit) {
+/**
+ * Point each of `channels` at the release `manifest` describes, then read every channel back.
+ * Each channel is attempted even when another refuses to move. Returns what each channel names
+ * afterwards; `reason` is set on every channel that does not name exactly this release.
+ */
+export function publishChannels({ repository, channels, manifest, commit, gh = runGh }) {
+  const refusals = new Map()
+  for (const channel of channels) {
+    try {
+      publishChannelPointer({ repository, channel, manifest: { ...manifest, channel }, commit, gh })
+    } catch (cause) {
+      refusals.set(channel, cause instanceof Error ? cause.message : String(cause))
+    }
+  }
+  // Verified independently of each write: a channel that names another release is a failure,
+  // whatever the write reported.
+  return channels.map((channel) => {
+    let held
+    try {
+      held = readChannelPointer({ repository, channel, gh })?.pointer
+    } catch (cause) {
+      return { channel, reason: cause instanceof Error ? cause.message : String(cause) }
+    }
+    const named = held === undefined ? 'nothing' : `${held.version} (${held.commit})`
+    if (held?.version === manifest.version && held.commit === commit && held.channel === channel) {
+      return { channel, version: held.version, commit }
+    }
+    return {
+      channel,
+      ...(held === undefined ? {} : { version: held.version, commit: held.commit }),
+      reason: `${channel} names ${named}, not ${manifest.version} (${commit})${
+        refusals.has(channel) ? `: ${refusals.get(channel)}` : ''
+      }`,
+    }
+  })
+}
+
+/** Publish and verify the channels of one release; resolves to the process exit code. */
+export async function main(
+  argv,
+  { env = process.env, gh = runGh, log = console.log, error = console.error } = {},
+) {
+  const [manifestPath, ...channels] = argv
+  const repository = env.GITHUB_REPOSITORY
+  const commit = env.EXPECTED_COMMIT
+  if (!manifestPath || channels.length === 0 || !repository || !commit) {
     throw new TypeError(
-      'usage: GITHUB_REPOSITORY=<owner/repo> EXPECTED_COMMIT=<sha> node scripts/publish-channel-pointer.mjs <channel> <manifest.json>',
+      'usage: GITHUB_REPOSITORY=<owner/repo> EXPECTED_COMMIT=<sha> node scripts/publish-channel-pointer.mjs <manifest.json> <channel>...',
     )
   }
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
-  if (manifest.channel !== channel) {
-    throw new Error(`manifest channel ${manifest.channel} does not match ${channel}`)
+  if (!channels.includes(manifest.channel)) {
+    throw new Error(`manifest channel ${manifest.channel} is not among ${channels.join(', ')}`)
   }
-  const pointer = publishChannelPointer({ repository, channel, manifest, commit })
-  console.log(`${channel} -> ${pointer.version} (${commit})`)
+  const published = publishChannels({ repository, channels, manifest, commit, gh })
+  for (const { channel, version, reason } of published) {
+    if (reason === undefined) log(`${channel} -> ${version} (${commit})`)
+    // A channel left behind fails the release loudly: its clients would silently stay behind.
+    else error(`::error title=Channel ${channel} not advanced::${reason}`)
+  }
+  return published.some(({ reason }) => reason !== undefined) ? 1 : 0
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.argv.slice(2)).catch((cause) => {
-    console.error(cause instanceof Error ? cause.message : String(cause))
-    process.exitCode = 1
-  })
+  main(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code
+    },
+    (cause) => {
+      console.error(cause instanceof Error ? cause.message : String(cause))
+      process.exitCode = 1
+    },
+  )
 }

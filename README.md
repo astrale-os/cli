@@ -15,8 +15,8 @@ by default. The executable contains the CLI,
 [Domain Studio](studio/README.md), its Bun 1.4 runtime, the viewer, and the
 Astrale skills. Running the CLI, Studio, viewer, and Astrale skill manager does
 not require Node, npm, npx, or a separate Bun install. It follows the `latest`
-channel by default: the explicitly promoted release, which may still have a
-`-beta.N` version. Use `ASTRALE_CHANNEL=beta` to opt into every beta release.
+channel by default: every qualified release advances it, and its version may
+still be a `-beta.N` version.
 
 Optional installer environment:
 
@@ -443,6 +443,6 @@ Browser popup refusal is returned to the View so it can offer a retry.
 
 ## Releases
 
-Beta releases continue independently of the customer-facing `latest` channel.
-See [release operations](docs/release.md#promote-an-existing-release-to-latest) for
-preview, promotion, verification, and rollback commands.
+Every qualified release advances both `beta` and the customer-facing `latest`
+channel. See [release operations](docs/release.md#promote-an-existing-release-to-latest)
+for preview, promotion, verification, and rollback commands.

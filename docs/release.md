@@ -34,9 +34,10 @@ stable ingress lifecycle. Neither requires a CLI-bundled tunnel executable.
 5. The protected `cli-release` publication job attests the build provenance of
    the four archives, uploads every asset to the draft and only then publishes
    it: publication seals an immutable release, its tag and assets can no longer
-   change. It qualifies the published binary, then advances the requested
-   channel pointer. Its environment restricts allowed branches; it currently
-   requires no manual reviewer approval.
+   change. It qualifies the published binary, then advances the release's
+   channel pointer and `latest`, reads both back, and fails when either does
+   not name the release. Its environment restricts allowed branches; it
+   currently requires no manual reviewer approval.
 
 ## Immutable releases
 
@@ -51,10 +52,14 @@ A channel (`beta`, `latest`) is a pointer, never a release: GitHub seals an
 immutable release on any edit, including a release that predates the setting.
 Each channel is one file, `<channel>/manifest.json`, on the orphan
 `release-channels` branch. It holds the version's manifest with its `channel`
-and source `commit`. **CLI Release** writes the `beta` pointer after
-qualifying the immutable release, and only to a descendant of the commit it
-holds; promotion writes `latest`. The pointer only selects a version: clients
-download bytes from that `cli/v<version>` release.
+and source `commit`. **CLI Release** writes the release's own channel (`beta`)
+and `latest`, the channel installers and `astrale update` follow by default,
+after qualifying the immutable release. Each moves only to a descendant of the
+commit it holds. The job then reads every channel back and fails, naming the
+channel and why, when one does not name the release: a default channel that no
+release advances would leave every installation behind without an error.
+Promotion rewrites `latest` to another qualified release. The pointer only
+selects a version: clients download bytes from that `cli/v<version>` release.
 
 Never edit, upload to, or retag the historical `beta` and `latest` releases.
 Editing `beta` on 2026-11-02 sealed it on the 1.0.0-beta.155 archives, so
@@ -81,6 +86,7 @@ canary; it has no push or tag trigger.
 gh run list --repo astrale-os/cli --workflow "Release Please" --limit 5
 gh release view --repo astrale-os/cli "cli/v<version>"
 curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/release-channels/beta/manifest.json
+curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/release-channels/latest/manifest.json
 curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
 astrale --version
 astrale update --check --json
@@ -150,8 +156,9 @@ also exercise this migration using their newly built executable.
 
 ## Promote an existing release to latest
 
-The installer and new CLI builds default to `latest`, the manually selected release. Ordinary
-Release Please publication still advances `beta`; it never advances `latest`. A beta version remains
+The installer and new CLI builds default to `latest`. Every release **CLI Release** publishes
+advances it with `beta`, so promotion only selects another qualified release: a rollback, or a
+recovery after the publication job reported that `latest` was not advanced. A beta version remains
 a beta version when promoted. `latest` is our explicit download tag, independent of GitHub's automatic
 “Latest release” designation. The CLI npm package stays frozen.
 
@@ -216,7 +223,8 @@ No implicit fallback to beta is used when latest is absent or unavailable.
 
 Rerunning the same promotion writes nothing. To roll back, select a previous qualified, immutable
 `cli/v...` release with the same command; `astrale update --channel latest` permits moving to it
-even if older than the installed version. SDK and CLI releases are promoted separately: verify the
+even if older than the installed version. A rollback holds until the next release, which advances
+`latest` again. SDK and CLI releases are promoted separately: verify the
 intended pair against the deployed Kernel.
 
 A pointer is one file, so a promotion replaces it atomically. Local `--apply` is for authorized

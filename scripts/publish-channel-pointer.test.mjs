@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import {
   CHANNEL_BRANCH,
+  main,
   publishChannelPointer,
   readChannelPointer,
 } from './publish-channel-pointer.mjs'
@@ -137,5 +141,89 @@ test('channel names and commits are validated before any request', () => {
     )
   }
   assert.throws(() => publish(state.gh, '1.0.0', 'main'), /invalid release commit/u)
+  assert.equal(state.writes.length, 0)
+})
+
+/** Run the publication step for `version` built from `commit`; resolves to its code and output. */
+async function release(gh, version, commit, channels = ['beta', 'latest']) {
+  const directory = await mkdtemp(join(tmpdir(), 'channel-pointer-'))
+  const lines = []
+  try {
+    const path = join(directory, 'manifest.json')
+    await writeFile(path, JSON.stringify(manifest(version)))
+    const code = await main([path, ...channels], {
+      env: { GITHUB_REPOSITORY: repository, EXPECTED_COMMIT: commit },
+      gh,
+      log: (line) => lines.push(line),
+      error: (line) => lines.push(line),
+    })
+    return { code, lines }
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}
+
+const held = (gh, channel) => readChannelPointer({ repository, channel, gh })?.pointer
+
+test('a release advances every channel it names, the default one included, and verifies each', async () => {
+  const state = github()
+  publish(state.gh, '1.0.0-beta.156', first)
+  publish(state.gh, '1.0.0-beta.156', first, { channel: 'latest' })
+  const { code, lines } = await release(state.gh, '1.0.0-beta.157', second)
+  assert.equal(code, 0)
+  assert.deepEqual(lines, [
+    `beta -> 1.0.0-beta.157 (${second})`,
+    `latest -> 1.0.0-beta.157 (${second})`,
+  ])
+  for (const channel of ['beta', 'latest']) {
+    assert.deepEqual(held(state.gh, channel), {
+      ...manifest('1.0.0-beta.157'),
+      channel,
+      commit: second,
+    })
+  }
+})
+
+test('a channel left behind fails the release loudly, after the others advance', async () => {
+  const state = github()
+  publish(state.gh, '1.0.0-beta.156', first)
+  // An operator pointed latest at a commit the next release does not descend from.
+  publish(state.gh, '1.0.0-beta.150', unrelated, { channel: 'latest', allowBackward: true })
+  const { code, lines } = await release(state.gh, '1.0.0-beta.157', second)
+  assert.equal(code, 1)
+  assert.equal(lines[0], `beta -> 1.0.0-beta.157 (${second})`)
+  assert.match(
+    lines[1],
+    new RegExp(
+      `^::error title=Channel latest not advanced::latest names 1\\.0\\.0-beta\\.150 \\(${unrelated}\\), not 1\\.0\\.0-beta\\.157 \\(${second}\\): refusing to move latest .+ \\(diverged\\)$`,
+      'u',
+    ),
+  )
+  assert.equal(held(state.gh, 'beta').version, '1.0.0-beta.157')
+  assert.equal(held(state.gh, 'latest').version, '1.0.0-beta.150')
+})
+
+test('a channel that does not retain the release fails it, whatever the write answered', async () => {
+  const state = github()
+  publish(state.gh, '1.0.0-beta.156', first)
+  publish(state.gh, '1.0.0-beta.156', first, { channel: 'latest' })
+  const dropping = (args, input) =>
+    args[2] === 'PUT' && args[3].endsWith('/contents/latest/manifest.json')
+      ? { status: 0, stdout: '{}', stderr: '' }
+      : state.gh(args, input)
+  const { code, lines } = await release(dropping, '1.0.0-beta.157', second)
+  assert.equal(code, 1)
+  assert.match(
+    lines[1],
+    /^::error title=Channel latest not advanced::latest names 1\.0\.0-beta\.156 .+: channel latest did not retain the published pointer$/u,
+  )
+})
+
+test('the publication step refuses a manifest of another channel before any request', async () => {
+  const state = github()
+  await assert.rejects(
+    release(state.gh, '1.0.0-beta.157', second, ['latest']),
+    /manifest channel beta is not among latest/u,
+  )
   assert.equal(state.writes.length, 0)
 })
