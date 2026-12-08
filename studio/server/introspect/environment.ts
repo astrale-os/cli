@@ -4,7 +4,7 @@
  *
  * In Build it is read from the code, statically, as the rest of the overlay: the SDK derives its
  * environment data from the executed Runtime, and Studio never executes a Domain's code. Each name
- * is a `secret()` or `variable()` with literal options, in an object literal the Runtime's options
+ * is a `secret()` or `variable()` with constant options, in an object literal the Runtime's options
  * name, or spread into it; anything else leaves it `unknown`, never guessed. Elsewhere it is the
  * environment data the Domain's deployment serves (`servedEnvironment`), read by the SDK.
  */
@@ -15,12 +15,14 @@ import {
   type ObjectLiteralExpression,
   type Project,
   type SourceFile,
+  VariableDeclarationKind,
 } from 'ts-morph'
 
 import type { DomainEnvironment, EnvironmentNameLink } from '../../shared/contracts/schema'
 
 import { readEnvironment, type ExtensionSet } from '../../../src/lib/behavior'
 import {
+  declarationOf,
   propertyKey,
   resolveObjectLiteral,
   tryAddFile,
@@ -150,7 +152,7 @@ function propertiesOf(
   return { properties }
 }
 
-/** One declared name: a `secret()` or `variable()` call with literal options; else why not. */
+/** One declared name: a `secret()` or `variable()` call with constant options; else why not. */
 function nameOf(name: string, written: Node): EnvironmentNameLink | string {
   let value: Node | undefined = unwrapExpression(written)
   for (let hop = 0; value && Node.isIdentifier(value) && hop < 4; hop += 1) {
@@ -183,13 +185,66 @@ function nameOf(name: string, written: Node): EnvironmentNameLink | string {
   }
 }
 
-/** A literal text, `undefined` for `undefined`, null for anything Studio can't read. */
+/** A constant text, `undefined` for `undefined`, null for anything Studio can't read. */
 function textOf(node: Node): string | undefined | null {
+  const value = unwrapExpression(node)
+  if (Node.isIdentifier(value) && value.getText() === 'undefined') return undefined
+  const constant = constantOf(value)
+  return typeof constant === 'string' ? constant : null
+}
+
+/**
+ * The text or number an expression is on every run, read without running it: a literal, a `const`
+ * that names one, `String()` of one, a template of them (`String(DEFAULT_TIMEOUT_MS)`); null for
+ * anything else.
+ */
+function constantOf(node: Node, depth = 0): string | number | null {
+  if (depth > 8) return null
   const value = unwrapExpression(node)
   if (Node.isStringLiteral(value) || Node.isNoSubstitutionTemplateLiteral(value))
     return value.getLiteralText()
-  if (Node.isIdentifier(value) && value.getText() === 'undefined') return undefined
+  if (Node.isNumericLiteral(value)) return value.getLiteralValue()
+  if (Node.isTemplateExpression(value)) {
+    let text = value.getHead().getLiteralText()
+    for (const span of value.getTemplateSpans()) {
+      const part = constantOf(span.getExpression(), depth + 1)
+      if (part === null) return null
+      text += String(part) + span.getLiteral().getLiteralText()
+    }
+    return text
+  }
+  if (Node.isIdentifier(value)) {
+    const initializer = constInitializer(value)
+    return initializer === undefined ? null : constantOf(initializer, depth + 1)
+  }
+  if (Node.isCallExpression(value)) {
+    const callee = unwrapExpression(value.getExpression())
+    const [argument, ...rest] = value.getArguments()
+    if (!isGlobal(callee, 'String') || argument === undefined || rest.length > 0) return null
+    const part = constantOf(argument, depth + 1)
+    return part === null ? null : String(part)
+  }
   return null
+}
+
+/** What a `const` binding is initialized with, here or imported; none for any other binding. */
+function constInitializer(identifier: Node): Node | undefined {
+  const initializer = valueOfIdentifier(identifier)
+  const declaration = initializer?.getParent()
+  if (!declaration || !Node.isVariableDeclaration(declaration)) return undefined
+  if (declaration.getInitializer() !== initializer) return undefined
+  const list = declaration.getParent()
+  return Node.isVariableDeclarationList(list) &&
+    list.getDeclarationKind() === VariableDeclarationKind.Const
+    ? initializer
+    : undefined
+}
+
+/** The global `name`, not a binding of the Domain's own that shadows it. */
+function isGlobal(node: Node, name: string): boolean {
+  if (!Node.isIdentifier(node) || node.getText() !== name) return false
+  const declared = declarationOf(node)
+  return declared === undefined || declared.getSourceFile().isDeclarationFile()
 }
 
 /** A literal boolean, null for anything Studio can't read. */
