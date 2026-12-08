@@ -11,6 +11,8 @@
  * than that API keeps its own answer.
  */
 
+import { asJsonRecord } from '../json'
+
 /** A canonical V1 Schema, read field by field: its SDK admitted it. */
 interface FootprintSource {
   readonly origin: string
@@ -127,7 +129,7 @@ function reach(domain: FootprintDomain, closure: readonly FootprintSource[]): Re
       })
       return
     }
-    const declaration = record(source?.classes[ref.name])
+    const declaration = asJsonRecord(source?.classes[ref.name])
     const inherits = site === 'extends' || site === 'core'
     visit(key, inherits ? 'inherits' : '', () => {
       const type = domain.definition({ origin: ref.origin, kind: 'class', name: ref.name }) as
@@ -144,11 +146,11 @@ function reach(domain: FootprintDomain, closure: readonly FootprintSource[]): Re
 
   const root = domain.source
   for (const value of Object.values(root.classes)) {
-    const declaration = record(value)
+    const declaration = asJsonRecord(value)
     inheritedRefs(declaration, add)
     classPolicyRefs(declaration, add)
     if (declaration?.kind === 'node')
-      for (const method of Object.values(record(declaration.methods) ?? {}))
+      for (const method of Object.values(asJsonRecord(declaration.methods) ?? {}))
         callableRefs(method, add)
   }
   for (const declaration of Object.values(root.functions)) callableRefs(declaration, add)
@@ -159,7 +161,7 @@ function reach(domain: FootprintDomain, closure: readonly FootprintSource[]): Re
 
 /** The definition a reference names: a Method is named through its owner Class. */
 function definitionOf(named: unknown): Ref | undefined {
-  const value = record(named)
+  const value = asJsonRecord(named)
   if (value?.kind === 'method') return definitionOf(value.owner)
   return value !== undefined &&
     typeof value.origin === 'string' &&
@@ -179,17 +181,17 @@ function endpointRefs(declaration: Record<string, unknown>, add: Add): void {
   const endpoints = declaration.endpoints
   const ends =
     declaration.orientation === 'directed'
-      ? [record(endpoints)?.source, record(endpoints)?.target]
+      ? [asJsonRecord(endpoints)?.source, asJsonRecord(endpoints)?.target]
       : list(endpoints).slice(0, 2)
-  for (const end of ends) for (const ref of list(record(end)?.accepts)) add(ref, 'endpoint')
+  for (const end of ends) for (const ref of list(asJsonRecord(end)?.accepts)) add(ref, 'endpoint')
 }
 
 const CLASS_OPERATIONS = ['read', 'traverse', 'create', 'update', 'delete'] as const
 
 function classPolicyRefs(declaration: Record<string, unknown> | undefined, add: Add): void {
-  const policies = record(declaration?.policies)
+  const policies = asJsonRecord(declaration?.policies)
   for (const operation of CLASS_OPERATIONS) {
-    const policy = record(policies?.[operation])
+    const policy = asJsonRecord(policies?.[operation])
     if (policy === undefined) continue
     if ('check' in policy || 'sameNode' in policy || isComposition(policy))
       policyCheckRefs(policy, add)
@@ -200,26 +202,26 @@ function classPolicyRefs(declaration: Record<string, unknown> | undefined, add: 
 /** A Function or a Method: its contract, and the Policy checks that guard it. */
 function callableRefs(declaration: unknown, add: Add): void {
   callableContractRefs(declaration, add)
-  const policy = record(record(declaration)?.policy)
+  const policy = asJsonRecord(asJsonRecord(declaration)?.policy)
   if (policy !== undefined) policyCheckRefs(policy, add)
 }
 
 /** References inside the contract a caller compiles against: the input and output value schemas. */
 function callableContractRefs(declaration: unknown, add: Add): void {
-  const callable = record(declaration)
-  const input = record(callable?.input)
+  const callable = asJsonRecord(declaration)
+  const input = asJsonRecord(callable?.input)
   valueRefs(input?.mode === 'binary' ? input.metadata : callable?.input, add)
-  const output = record(callable?.output)
+  const output = asJsonRecord(callable?.output)
   if (output?.mode === 'value') valueRefs(output.schema, add)
   if (output?.mode === 'stream') valueRefs(output.item, add)
 }
 
 function policyDefinitionRefs(declaration: unknown, add: Add): void {
-  const policy = record(declaration)
-  for (const ref of Object.values(record(policy?.input) ?? {})) add(ref, 'policy')
-  const expression = record(policy?.expression)
+  const policy = asJsonRecord(declaration)
+  for (const ref of Object.values(asJsonRecord(policy?.input) ?? {})) add(ref, 'policy')
+  const expression = asJsonRecord(policy?.expression)
   if (expression === undefined) return
-  if ('match' in expression) patternRefs(record(expression.match), add)
+  if ('match' in expression) patternRefs(asJsonRecord(expression.match), add)
   else for (const ref of operands(expression)) add(ref, 'policy')
 }
 
@@ -232,12 +234,12 @@ function patternRefs(expression: Record<string, unknown> | undefined, add: Add):
     return
   }
   if ('exists' in expression) {
-    const exists = record(expression.exists)
+    const exists = asJsonRecord(expression.exists)
     for (const node of list(exists?.nodes)) add(variableClass(node), 'policy')
-    patternRefs(record(exists?.where), add)
+    patternRefs(asJsonRecord(exists?.where), add)
     return
   }
-  for (const child of operands(expression)) patternRefs(record(child), add)
+  for (const child of operands(expression)) patternRefs(asJsonRecord(child), add)
 }
 
 function policyCheckRefs(expression: Record<string, unknown>, add: Add): void {
@@ -245,15 +247,15 @@ function policyCheckRefs(expression: Record<string, unknown>, add: Add): void {
   if ('check' in expression) {
     add(expression.check, 'policy')
     const bindings =
-      'input' in expression ? record(expression.input) : { object: expression.object }
+      'input' in expression ? asJsonRecord(expression.input) : { object: expression.object }
     for (const operand of Object.values(bindings ?? {})) {
-      const term = record(operand)
+      const term = asJsonRecord(operand)
       if (term?.kind === 'ref') add(term.ref, 'policy')
     }
     return
   }
   for (const child of operands(expression)) {
-    const next = record(child)
+    const next = asJsonRecord(child)
     if (next !== undefined) policyCheckRefs(next, add)
   }
 }
@@ -261,17 +263,17 @@ function policyCheckRefs(expression: Record<string, unknown>, add: Add): void {
 /** The terms of a comparison that name a definition. */
 function termRefs(holder: unknown, sides: readonly string[], add: Add): void {
   for (const side of sides) {
-    const term = record(record(holder)?.[side])
+    const term = asJsonRecord(asJsonRecord(holder)?.[side])
     if (term?.kind === 'ref') add(term.ref, 'policy')
   }
 }
 
 /** The Class a Policy variable selects, when it selects one. */
 function variableClass(variable: unknown): unknown {
-  const value = record(variable)
+  const value = asJsonRecord(variable)
   if (value === undefined) return undefined
   if ('class' in value) return value.class
-  const selector = record(value.selector)
+  const selector = asJsonRecord(value.selector)
   return selector?.kind === 'any' ? undefined : selector?.class
 }
 
@@ -284,10 +286,11 @@ function operands(value: Record<string, unknown>): readonly unknown[] {
 }
 
 function coreRefs(source: FootprintSource, add: Add): void {
-  const core = record(source.core)
-  for (const node of Object.values(record(core?.nodes) ?? {})) add(record(node)?.class, 'core')
+  const core = asJsonRecord(source.core)
+  for (const node of Object.values(asJsonRecord(core?.nodes) ?? {}))
+    add(asJsonRecord(node)?.class, 'core')
   for (const value of list(core?.edges)) {
-    const edge = record(value)
+    const edge = asJsonRecord(value)
     add(edge?.class, 'core')
     for (const end of [edge?.source, edge?.target]) add(coreEndpointRef(end), 'endpoint')
   }
@@ -295,11 +298,11 @@ function coreRefs(source: FootprintSource, add: Add): void {
 
 /** The Class of one Core Node, and what each Core Edge that touches it names. */
 function coreNodeRefs(source: FootprintSource, name: string, add: Add): void {
-  const core = record(source.core)
-  add(record(record(core?.nodes)?.[name])?.class, 'endpoint')
+  const core = asJsonRecord(source.core)
+  add(asJsonRecord(asJsonRecord(core?.nodes)?.[name])?.class, 'endpoint')
   for (const value of list(core?.edges)) {
-    const edge = record(value)
-    const ends = [edge?.source, edge?.target].map(record)
+    const edge = asJsonRecord(value)
+    const ends = [edge?.source, edge?.target].map(asJsonRecord)
     if (!ends.some((end) => end?.kind === 'core' && end.name === name)) continue
     add(edge?.class, 'endpoint')
     for (const end of ends) add(coreEndpointRef(end), 'endpoint')
@@ -308,7 +311,7 @@ function coreNodeRefs(source: FootprintSource, name: string, add: Add): void {
 
 /** The owning Domain addresses no definition, and a Method is addressed through its owner Class. */
 function coreEndpointRef(endpoint: unknown): unknown {
-  const end = record(endpoint)
+  const end = asJsonRecord(endpoint)
   return end?.kind === 'domain' ? undefined : end
 }
 
@@ -331,12 +334,12 @@ const MAP = new Set(['$defs', 'dependentSchemas', 'patternProperties', 'properti
 
 /** The definitions a value schema accepts, never strings or objects it embeds as data. */
 function valueRefs(schema: unknown, add: Add, active = new Set<object>()): void {
-  const current = record(schema)
+  const current = asJsonRecord(schema)
   if (current === undefined || active.has(current)) return
   active.add(current)
-  const accepts = record(current['x-astrale-path'])?.accepts
+  const accepts = asJsonRecord(current['x-astrale-path'])?.accepts
   for (const candidate of list(accepts)) {
-    const ref = record(candidate)
+    const ref = asJsonRecord(candidate)
     if (
       typeof ref?.origin === 'string' &&
       typeof ref.kind === 'string' &&
@@ -348,19 +351,13 @@ function valueRefs(schema: unknown, add: Add, active = new Set<object>()): void 
     if (SINGLE.has(keyword)) valueRefs(value, add, active)
     else if (ARRAY.has(keyword)) for (const entry of list(value)) valueRefs(entry, add, active)
     else if (MAP.has(keyword))
-      for (const entry of Object.values(record(value) ?? {})) valueRefs(entry, add, active)
+      for (const entry of Object.values(asJsonRecord(value) ?? {})) valueRefs(entry, add, active)
   }
   active.delete(current)
 }
 
 function originOf(key: string): string {
   return key.slice(0, key.indexOf(':'))
-}
-
-function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
 }
 
 function list(value: unknown): readonly unknown[] {

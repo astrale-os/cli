@@ -22,6 +22,7 @@ import {
 import { handleApi } from './api'
 import { refusal, type Audience } from './api/guard'
 import { sseResponse } from './api/sse'
+import { isJsonRecord } from './json'
 
 interface StudioRoutes {
   /** who may drive the server; read per request, once the port is bound */
@@ -104,9 +105,6 @@ function proven(routes: StudioRoutes, req: Request): Response {
   return Response.json(answer, { headers: NO_STORE })
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 /**
  * The close disposition (shared/contracts/launch.ts, `StudioClose`): `POST` asks, answered 200
  * when the close is granted and 409 when work under way stands in its way; `DELETE` takes it back.
@@ -133,7 +131,7 @@ async function closed(routes: StudioRoutes, req: Request): Promise<Response> {
       body = undefined
     }
     if (
-      !isRecord(body) ||
+      !isJsonRecord(body) ||
       Object.keys(body).some((key) => key !== 'interrupt') ||
       (body.interrupt !== undefined && typeof body.interrupt !== 'boolean')
     )
