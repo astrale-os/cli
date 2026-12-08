@@ -255,6 +255,18 @@ export function InstalledPage({
       {state && <StateWord badge={state} className="text-body" />}
     </PageHeader>
   )
+  if (installed.status === 'failed')
+    return (
+      <Page domainId={id} data-project-page="domain" data-installed="unknown">
+        {header({ ...ORIGIN_UNKNOWN, label: `unknown on ${name}`, title: installed.message })}
+        <div className="space-y-2" data-instance-failed="">
+          <p className="line-clamp-4 break-words text-body leading-relaxed text-muted-foreground">
+            {installed.message}
+          </p>
+          <RetryButton onRetry={live.reread} label="Read again" />
+        </div>
+      </Page>
+    )
   if (installed.status !== 'ready')
     return (
       <Page domainId={id} data-project-page="domain">
