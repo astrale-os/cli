@@ -174,15 +174,21 @@ describe('opening another folder', () => {
       ok: false,
       error: 'This folder is the one already open.',
     })
+    // a folder the app could not be told of
+    for (const folder of [join(shop, 'x'.repeat(STUDIO_FOLDER_MAX_LENGTH)), join(shop, 'a\nb')])
+      expect(await openWorkspace(folder, boot)).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(`at most ${STUDIO_FOLDER_MAX_LENGTH} characters`),
+      })
     expect(workspaceRoot()).toBe(shop)
     expect(roots()).toEqual([join(shop, 'billing')])
     expect(stopped).toEqual([])
   })
 
-  test('is refused while an agent turn works in the folder, which is work under way', async () => {
+  test('is refused while work is under way: an agent turn, then a close the app was granted', async () => {
     const shop = workspace('billing')
     const desk = workspace('tickets')
-    const { boot } = booting()
+    const { boot, stopped } = booting()
     await reading(shop, boot)
     expect(workUnderWay()).toEqual([])
     const turn = reserveRun('chat-open-test')!
@@ -193,39 +199,19 @@ describe('opening another folder', () => {
         ok: false,
         error: expect.stringContaining('An agent turn is running here'),
       })
-      expect(workspaceRoot()).toBe(shop)
     } finally {
       releasePreparation('chat-open-test', turn)
     }
-    expect(await openWorkspace(desk, boot)).toMatchObject({ ok: true })
-  })
-
-  test('is refused while a close the app was granted holds, until it is taken back', async () => {
-    const shop = workspace('billing')
-    const desk = workspace('tickets')
-    const { boot, stopped } = booting()
-    await reading(shop, boot)
+    // the turn over, the app may close: until it takes that back, no folder opens either
     expect(askClose(workUnderWay(), false)).toEqual({ closing: true, work: [] })
     try {
       expect(await openWorkspace(desk, boot)).toEqual({ ok: false, error: CLOSING })
-      expect(workspaceRoot()).toBe(shop)
-      expect(stopped).toEqual([])
     } finally {
       takeBackClose()
     }
-    expect(await openWorkspace(desk, boot)).toMatchObject({ ok: true })
-  })
-
-  test('is refused for a folder the app could not be told of', async () => {
-    const shop = workspace('billing')
-    const { boot } = booting()
-    await reading(shop, boot)
-    for (const folder of [join(shop, 'x'.repeat(STUDIO_FOLDER_MAX_LENGTH)), join(shop, 'a\nb')])
-      expect(await openWorkspace(folder, boot)).toMatchObject({
-        ok: false,
-        error: expect.stringContaining(`at most ${STUDIO_FOLDER_MAX_LENGTH} characters`),
-      })
     expect(workspaceRoot()).toBe(shop)
+    expect(stopped).toEqual([])
+    expect(await openWorkspace(desk, boot)).toMatchObject({ ok: true })
   })
 
   test('indexing under way gives way: it boots no more Domain of the folder left', async () => {

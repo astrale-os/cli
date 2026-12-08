@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from 'bun:test'
-import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -7,6 +6,7 @@ import type { Reading, RegistryIndex, Remote } from '../../../shared/contracts/v
 
 import { KERNEL_ORIGIN } from '../../../shared/contracts/project'
 import { captureProcess } from '../../process'
+import { commit, git } from '../repositories/fixtures'
 import { INDEX_FRESH_MS } from './registry/reader'
 import { createVersions } from './service'
 import {
@@ -179,11 +179,10 @@ test('a Project read cold is one registry question for every Domain and starts n
   expect(recorded.announced).toBe(announced)
 })
 
-test('a standing names the latest Publication and how the sources relate to it', async () => {
+test('a standing names the latest Publication and how the sources relate to it; each dependency its built-against revision, its workspace copy and its carriers', async () => {
   const { reader } = setup()
-  const [issues, admin, unread] = (await reader.refresh()).domains.map((domain) =>
-    known(domain.standing),
-  )
+  const read = await reader.refresh()
+  const [issues, admin, unread] = read.domains.map((domain) => known(domain.standing))
   expect(issues).toMatchObject({
     local: { domainId: 'issues', declared: '0.8.8' },
     index: { status: 'ok' },
@@ -200,19 +199,16 @@ test('a standing names the latest Publication and how the sources relate to it',
     relation: { kind: 'never-published', registered: false },
   })
   expect(unread?.latest).toBeUndefined()
-})
 
-test('each dependency names its built-against revision, its workspace copy and its carriers', async () => {
-  const { reader } = setup()
-  const [, admin, unread] = (await reader.refresh()).domains.map((domain) =>
+  const [, adminDependencies, unreadDependencies] = read.domains.map((domain) =>
     known(domain.dependencies),
   )
-  expect(admin).toMatchObject({
+  expect(adminDependencies).toMatchObject({
     domainId: 'admin',
     origin: 'admin.astrale.ai',
     revision: revision('admin'),
   })
-  expect(admin?.dependencies).toEqual([
+  expect(adminDependencies?.dependencies).toEqual([
     {
       alias: 'issues',
       origin: ISSUES,
@@ -230,14 +226,14 @@ test('each dependency names its built-against revision, its workspace copy and i
       carriedBy: [],
     },
   ])
-  expect(unread).toMatchObject({
+  expect(unreadDependencies).toMatchObject({
     revision: null,
     dependencies: [],
     error: 'The Domain’s installed SDK does not admit its current Schema.',
   })
 })
 
-test('past its freshness an index is shown stale while it is asked again, and the page is told when the answer lands', async () => {
+test('past its freshness an index is shown stale while it is asked again, and the page is told when the read ends, even when nothing changed', async () => {
   let latest = '0.9.1'
   const { reader, recorded, clock, index } = setup({
     index: async (origin) =>
@@ -246,7 +242,7 @@ test('past its freshness an index is shown stale while it is asked again, and th
   await reader.refresh()
   latest = '0.9.2'
   clock.now += INDEX_FRESH_MS
-  const announced = recorded.announced
+  let announced = recorded.announced
 
   const [stale] = reader.read().domains
   expect(stale?.standing).toMatchObject({ state: 'stale', value: { latest: { version: '0.9.1' } } })
@@ -254,13 +250,10 @@ test('past its freshness an index is shown stale while it is asked again, and th
   expect(known(reader.read().domains[0]!.standing).latest?.version).toBe('0.9.2')
   expect(recorded.registry).toHaveLength(2)
   expect(recorded.announced).toBeGreaterThan(announced)
-})
 
-test('a page that saw a read under way is told when it ends, even when nothing changed', async () => {
-  const { reader, recorded, clock } = setup()
-  await reader.refresh()
+  // stale again, and the registry answers the same: the page that saw the read is still told
   clock.now += INDEX_FRESH_MS
-  const announced = recorded.announced
+  announced = recorded.announced
   expect(reader.read().domains[0]?.standing.state).toBe('stale')
   await until(() => settled(reader.read()))
   expect(recorded.announced).toBe(announced + 1)
@@ -297,14 +290,14 @@ test('a Domain whose sources change is read again, and the page is told', async 
   expect(recorded.announced).toBeGreaterThan(announced)
 })
 
-test('local facts carry the icon the Schema declares, and the icon of each dependency it holds', async () => {
+test("local facts carry the icon the Schema declares and each dependency's; the Kernel is asked of no registry", async () => {
   const drawn = (size: number) => `<svg viewBox="0 0 ${size} ${size}"/>`
   const billing = project({ id: 'billing' })
   const bundle = admittedBundle('billing', 'billing.test', revision('billing'), {
     kernel: { origin: KERNEL_ORIGIN, revision: revision('kernel') },
     ledger: { origin: 'ledger.test', revision: revision('ledger') },
   })
-  const { context } = fakeContext({
+  const { context, recorded } = fakeContext({
     domains: [billing],
     bundles: {
       billing: {
@@ -321,37 +314,22 @@ test('local facts carry the icon the Schema declares, and the icon of each depen
     },
     registry: { index: (origin) => listed(origin, []) },
   })
-  const local = known((await createVersions(context).project.refresh()).domains[0]!.local)
+  const [read] = (await createVersions(context).project.refresh()).domains
+  const local = known(read!.local)
   expect(local).toMatchObject({ origin: 'billing.test', icon: drawn(24) })
   expect(local.dependencies).toEqual([
     { alias: 'kernel', origin: KERNEL_ORIGIN, revision: revision('kernel') },
     { alias: 'ledger', origin: 'ledger.test', revision: revision('ledger'), icon: drawn(64) },
   ])
-})
-
-test('a dependency on the Kernel names its built-against revision and asks the registry nothing', async () => {
-  const billing = project({ id: 'billing' })
-  const { context, recorded } = fakeContext({
-    domains: [billing],
-    bundles: {
-      billing: admittedBundle('billing', 'billing.test', revision('billing'), {
-        kernel: { origin: KERNEL_ORIGIN, revision: revision('kernel') },
-      }),
-    },
-    registry: { index: (origin) => listed(origin, []) },
+  expect(known(read!.dependencies).dependencies[0]).toEqual({
+    alias: 'kernel',
+    origin: KERNEL_ORIGIN,
+    builtAgainst: revision('kernel'),
+    local: null,
+    index: null,
+    carriedBy: [],
   })
-  const read = await createVersions(context).project.refresh()
-  expect(known(read.domains[0]!.dependencies).dependencies).toEqual([
-    {
-      alias: 'kernel',
-      origin: KERNEL_ORIGIN,
-      builtAgainst: revision('kernel'),
-      local: null,
-      index: null,
-      carriedBy: [],
-    },
-  ])
-  expect(recorded.registry).toEqual([{ indexes: ['billing.test'] }])
+  expect(recorded.registry).toEqual([{ indexes: ['billing.test', 'ledger.test'] }])
 })
 
 test('one git status per repository says the commit each Domain stands on', async () => {
@@ -371,39 +349,21 @@ test('one git status per repository says the commit each Domain stands on', asyn
   const commits = async () =>
     (await reader.refresh({ fresh: true })).domains.map((domain) => known(domain.local).git)
   const statuses = () => recorded.run.filter(({ command }) => command.includes('status')).length
-  const git = (...args: string[]) =>
-    execFileSync(
-      'git',
-      [
-        '-c',
-        'user.name=Studio',
-        '-c',
-        'user.email=studio@example.dev',
-        '-c',
-        'commit.gpgsign=false',
-        ...args,
-      ],
-      { cwd: top, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    ).trim()
-
   // outside a repository there is nothing to say, and git is not asked
   expect(await commits()).toEqual([null, null])
   expect(recorded.run).toEqual([])
 
-  git('init', '-b', 'main')
-  writeFileSync(join(top, '.gitignore'), 'node_modules\n')
-  git('add', '.')
-  git('commit', '-m', 'published')
-  const commit = git('rev-parse', 'HEAD')
+  git(top, 'init', '-q', '-b', 'main')
+  const head = commit(top, { '.gitignore': 'node_modules\n' }, 'published')
   expect(await commits()).toEqual([
-    { commit, dirty: false },
-    { commit, dirty: false },
+    { commit: head, dirty: false },
+    { commit: head, dirty: false },
   ])
   // what a deploy records is the whole tree's: a change in one Domain's folder makes both dirty
   writeFileSync(join(issues.root, 'draft.md'), 'two\n')
   expect(await commits()).toEqual([
-    { commit, dirty: true },
-    { commit, dirty: true },
+    { commit: head, dirty: true },
+    { commit: head, dirty: true },
   ])
 
   // each read of the two Domains asked git for the repository's status once

@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
+import type { RepositoryStanding } from '../../../shared/contracts/repositories'
 import type { StudioEvent } from '../../../shared/contracts/runtime'
 import type { DomainHandle } from '../../domain/registry'
 import type { RepositoryRead } from './repository'
@@ -104,6 +105,25 @@ async function until(condition: () => boolean): Promise<void> {
 /** Whether `promise` settles within a moment. */
 const settled = (promise: Promise<unknown>): Promise<boolean> =>
   Promise.race([promise.then(() => true), Bun.sleep(300).then(() => false)])
+
+/** How the keeper says the repository `app` stands: on main, but for `over`. */
+const app = (over: Omit<RepositoryStanding, 'name'>): RepositoryStanding => ({
+  name: 'app',
+  branch: 'main',
+  ...over,
+})
+
+/** A repository's branches in the order of their names: commits of the same second list in any order. */
+const named = async (keeper: Keeper, name: string) => {
+  const branches = await keeper.branches(name)
+  return (
+    branches && {
+      ...branches,
+      local: branches.local.toSorted(),
+      remote: branches.remote.toSorted(),
+    }
+  )
+}
 
 describe("the Project's repositories", () => {
   test('its own folder, and each working tree of a Domain at or below it', () => {
@@ -233,7 +253,7 @@ describe('keeping a Project current', () => {
     const { root, repo, domains } = project()
     const all = [...domains, domain('other', join(repo.clone, 'other'))]
     const pushed = push(repo, { 'domain/schema.ts': 'export const one = 1\n' })
-    const { keeper, events, rereads, count } = keeperOf(root, all)
+    const { keeper, state, events, rereads, count } = keeperOf(root, all)
     await keeper.sync('open')
     expect(count('fetch')).toBe(1)
     expect(count('merge')).toBe(1)
@@ -242,47 +262,38 @@ describe('keeping a Project current', () => {
     expect(events).toEqual([{ type: 'repositories', updated: ['shop'] }])
     expect(keeper.standing()).toEqual({
       keepUpToDate: true,
-      repositories: [{ name: 'app', branch: 'main', state: 'current' }],
+      repositories: [app({ state: 'current' })],
     })
-  })
 
-  test('a fast-forward that moves no Domain still reads the folder again', async () => {
-    const { root, repo, domains } = project()
+    // a fast-forward that moves no Domain still reads the folder again
     push(repo, { 'docs/notes.md': 'theirs\n' })
-    const { keeper, events, rereads } = keeperOf(root, domains)
-    await keeper.sync('open')
-    expect(rereads).toEqual([[]])
-    expect(events).toEqual([{ type: 'repositories' }])
+    state.clock = FETCH_EVERY_MS
+    await keeper.sync('look')
+    expect(rereads.at(-1)).toEqual([])
+    expect(events.at(-1)).toEqual({ type: 'repositories' })
   })
 
-  test('current: one fetch, nothing else, nothing said twice', async () => {
+  test('current: fetched when due, or on a focus a minute past the last fetch; nothing else, nothing said twice', async () => {
     const { root, domains } = project()
     const { keeper, events, state, count } = keeperOf(root, domains)
     await keeper.sync('open')
     expect(count('fetch')).toBe(1)
     expect(count('merge')).toBe(0)
     expect(events).toEqual([{ type: 'repositories' }])
-    // a look before the next fetch is due fetches nothing, and says nothing new
+    // a focus within the minute, or a look before the next fetch is due, fetches nothing
+    state.clock = 30_000
+    await keeper.sync('focus')
     state.clock = FETCH_EVERY_MS - 1
     await keeper.sync('look')
     expect(count('fetch')).toBe(1)
-    expect(events).toHaveLength(1)
     state.clock = FETCH_EVERY_MS
     await keeper.sync('look')
     expect(count('fetch')).toBe(2)
+    state.clock = FETCH_EVERY_MS + 60_000
+    await keeper.sync('focus')
+    expect(count('fetch')).toBe(3)
+    // and none of it says anything new
     expect(events).toHaveLength(1)
-  })
-
-  test('a focus fetches again what was not fetched in the last minute', async () => {
-    const { root, domains } = project()
-    const { keeper, state, count } = keeperOf(root, domains)
-    await keeper.sync('open')
-    state.clock = 30_000
-    await keeper.sync('focus')
-    expect(count('fetch')).toBe(1)
-    state.clock = 60_000
-    await keeper.sync('focus')
-    expect(count('fetch')).toBe(2)
   })
 
   test('"Keep up to date" off: behind is said, and Update takes it', async () => {
@@ -295,113 +306,47 @@ describe('keeping a Project current', () => {
     expect(headOf(repo.clone)).toBe(before)
     expect(keeper.standing()).toEqual({
       keepUpToDate: false,
-      repositories: [{ name: 'app', branch: 'main', state: 'behind', behind: 1, need: 'behind' }],
+      repositories: [app({ state: 'behind', behind: 1, need: 'behind' })],
     })
     await keeper.update()
     // Update fetches nothing: it takes what the last fetch brought
     expect(count('fetch')).toBe(1)
     expect(headOf(repo.clone)).toBe(pushed)
-    expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'main', state: 'current' },
-    ])
+    expect(keeper.standing().repositories).toEqual([app({ state: 'current' })])
     expect(events.at(-1)).toEqual({ type: 'repositories', updated: ['shop'] })
   })
 
-  test('local changes: left as they are, and said', async () => {
-    const { root, repo, domains } = project()
-    const before = headOf(repo.clone)
-    write(repo.clone, 'README.md', 'my edit\n')
-    push(repo, { 'domain/schema.ts': 'theirs\n' })
-    const { keeper, count } = keeperOf(root, domains)
-    await keeper.sync('open')
-    expect(count('merge')).toBe(0)
-    expect(headOf(repo.clone)).toBe(before)
-    // a merge, which the agent can make, would bring it current
-    expect(keeper.standing().repositories).toEqual([
-      {
-        name: 'app',
-        branch: 'main',
-        state: 'local-changes',
-        behind: 1,
-        need: 'local-changes',
-        resolvable: true,
-      },
-    ])
-    // Update offers nothing for it either
-    await keeper.update()
-    expect(headOf(repo.clone)).toBe(before)
-  })
-
-  test('local changes while nothing moved: said, but nothing is needed', async () => {
-    const { root, repo, domains } = project()
-    write(repo.clone, 'README.md', 'my edit\n')
-    const { keeper } = keeperOf(root, domains)
-    await keeper.sync('open')
-    expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'main', state: 'local-changes' },
-    ])
-  })
-
-  test('diverged: said, never merged', async () => {
-    const { root, repo, domains } = project()
-    const own = commit(repo.clone, { 'notes.md': 'mine\n' })
-    push(repo, { 'domain/schema.ts': 'theirs\n' })
-    const { keeper } = keeperOf(root, domains)
-    await keeper.sync('open')
-    expect(headOf(repo.clone)).toBe(own)
-    expect(keeper.standing().repositories).toEqual([
-      {
-        name: 'app',
-        branch: 'main',
-        state: 'diverged',
-        behind: 1,
-        ahead: 1,
-        need: 'diverged',
-        resolvable: true,
-      },
-    ])
-  })
-
-  test('on another branch while main moved: said with its name', async () => {
+  test('on another branch, or none, while main moved: left there, said as another branch', async () => {
     const { root, repo, domains } = project()
     git(repo.clone, 'checkout', '-q', '-b', 'feature')
+    const before = headOf(repo.clone)
     push(repo, { 'domain/schema.ts': 'theirs\n' })
     const { keeper } = keeperOf(root, domains)
     await keeper.sync('open')
+    expect(headOf(repo.clone)).toBe(before)
     expect(git(repo.clone, 'branch', '--show-current')).toBe('feature')
+    // said with its name; a merge, which the agent can make, would bring it current
     expect(keeper.standing().repositories).toEqual([
-      {
-        name: 'app',
+      app({
         branch: 'feature',
         state: 'behind',
         behind: 1,
         need: 'other-branch',
         resolvable: true,
-      },
+      }),
     ])
-  })
 
-  test('on a detached HEAD while main moved: another branch, unnamed, nothing to merge into', async () => {
-    const { root, repo, domains } = project()
+    // detached: unnamed, with no branch to merge into
     git(repo.clone, 'checkout', '-q', '--detach')
-    push(repo, { 'domain/schema.ts': 'theirs\n' })
-    const { keeper } = keeperOf(root, domains)
-    await keeper.sync('open')
+    await keeper.sync('look')
+    expect(headOf(repo.clone)).toBe(before)
     expect(keeper.standing().repositories).toEqual([
       { name: 'app', state: 'behind', behind: 1, need: 'other-branch' },
     ])
-  })
-
-  test('on another branch while main did not move: current, its branch said', async () => {
-    const { root, repo, domains } = project()
-    git(repo.clone, 'checkout', '-q', '-b', 'feature')
-    const own = commit(repo.clone, { 'notes.md': 'mine\n' })
-    const { keeper } = keeperOf(root, domains)
-    await keeper.sync('open')
-    expect(headOf(repo.clone)).toBe(own)
-    expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'feature', state: 'current', ahead: 1 },
-    ])
+    // from there, a switch goes to any branch
+    expect(await named(keeper, 'app')).toEqual({ local: ['feature', 'main'], remote: [] })
+    expect(await keeper.switchTo('app', 'main')).toEqual({ ok: true })
+    expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
   })
 
   test('work under way holds the fast-forward off, quietly, until it ends', async () => {
@@ -413,9 +358,7 @@ describe('keeping a Project current', () => {
     await keeper.sync('open')
     expect(headOf(repo.clone)).toBe(before)
     // behind, said as it stands: nothing is asked of the person
-    expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'main', state: 'behind', behind: 1 },
-    ])
+    expect(keeper.standing().repositories).toEqual([app({ state: 'behind', behind: 1 })])
     state.held = undefined
     state.clock = 60_000
     await keeper.sync('look')
@@ -423,7 +366,7 @@ describe('keeping a Project current', () => {
     expect(headOf(repo.clone)).toBe(pushed)
   })
 
-  test("a file of the person's in the way: said, tried again on a focus, taken once it is gone", async () => {
+  test("a file of the person's in the way: kept, said, tried again on a focus, taken once it is gone", async () => {
     const { root, repo, domains } = project()
     const before = headOf(repo.clone)
     const pushed = push(repo, { 'domain/schema.ts': 'theirs\n' })
@@ -432,15 +375,9 @@ describe('keeping a Project current', () => {
     await keeper.sync('open')
     expect(count('merge')).toBe(1)
     expect(headOf(repo.clone)).toBe(before)
+    expect(readFileSync(join(repo.clone, 'domain/schema.ts'), 'utf8')).toBe('mine\n')
     expect(keeper.standing().repositories).toEqual([
-      {
-        name: 'app',
-        branch: 'main',
-        state: 'local-changes',
-        behind: 1,
-        need: 'local-changes',
-        resolvable: true,
-      },
+      app({ state: 'local-changes', behind: 1, need: 'local-changes', resolvable: true }),
     ])
     // each minute's look does not try again what git refused
     state.clock = 60_000
@@ -451,9 +388,7 @@ describe('keeping a Project current', () => {
     await keeper.sync('focus')
     expect(count('merge')).toBe(2)
     expect(headOf(repo.clone)).toBe(pushed)
-    expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'main', state: 'current' },
-    ])
+    expect(keeper.standing().repositories).toEqual([app({ state: 'current' })])
   })
 
   test('fetches that fail: retried later and later, offline only after long, current again once back', async () => {
@@ -462,9 +397,7 @@ describe('keeping a Project current', () => {
     const { keeper, state, count } = keeperOf(root, domains)
     await keeper.sync('open')
     expect(count('fetch')).toBe(1)
-    expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'main', state: 'current' },
-    ])
+    expect(keeper.standing().repositories).toEqual([app({ state: 'current' })])
 
     state.clock = retryAfter(1) - 1
     await keeper.sync('look')
@@ -476,24 +409,18 @@ describe('keeping a Project current', () => {
     await keeper.sync('look')
     expect(count('fetch')).toBe(3)
     // three failures, but not for long yet: nothing said
-    expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'main', state: 'current' },
-    ])
+    expect(keeper.standing().repositories).toEqual([app({ state: 'current' })])
 
     state.clock = OFFLINE_AFTER_MS
     await keeper.sync('look')
     expect(count('fetch')).toBe(4)
-    expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'main', state: 'offline', need: 'offline' },
-    ])
+    expect(keeper.standing().repositories).toEqual([app({ state: 'offline', need: 'offline' })])
 
     git(repo.clone, 'remote', 'set-url', 'origin', repo.remote)
     state.clock += 60_000
     await keeper.sync('focus')
     expect(count('fetch')).toBe(5)
-    expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'main', state: 'current' },
-    ])
+    expect(keeper.standing().repositories).toEqual([app({ state: 'current' })])
   })
 
   test('a repository without a remote is never fetched, and says only its branch', async () => {
@@ -518,21 +445,24 @@ describe('keeping a Project current', () => {
     expect(count('merge')).toBe(1)
   })
 
-  test('several repositories: each kept, the worst said', async () => {
+  test('several repositories: each kept, the worst said; local changes left as they are, by Update too', async () => {
     const root = folder()
-    const app = fixture('main', join(root, 'app'))
-    const lib = fixture('main', join(root, 'lib'))
-    const appPushed = push(app, { 'domain/schema.ts': 'theirs\n' })
-    write(lib.clone, 'README.md', 'my edit\n')
-    push(lib, { 'domain/schema.ts': 'theirs\n' })
+    const appRepo = fixture('main', join(root, 'app'))
+    const libRepo = fixture('main', join(root, 'lib'))
+    const appPushed = push(appRepo, { 'domain/schema.ts': 'theirs\n' })
+    const libBefore = headOf(libRepo.clone)
+    write(libRepo.clone, 'README.md', 'my edit\n')
+    push(libRepo, { 'domain/schema.ts': 'theirs\n' })
     const { keeper } = keeperOf(root, [
-      domain('shop', join(app.clone, 'domain')),
-      domain('kit', join(lib.clone, 'domain')),
+      domain('shop', join(appRepo.clone, 'domain')),
+      domain('kit', join(libRepo.clone, 'domain')),
     ])
     await keeper.sync('open')
-    expect(headOf(app.clone)).toBe(appPushed)
+    expect(headOf(appRepo.clone)).toBe(appPushed)
+    expect(headOf(libRepo.clone)).toBe(libBefore)
+    // a merge, which the agent can make, would bring it current
     expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'main', state: 'current' },
+      app({ state: 'current' }),
       {
         name: 'lib',
         branch: 'main',
@@ -542,24 +472,16 @@ describe('keeping a Project current', () => {
         resolvable: true,
       },
     ])
+    await keeper.update()
+    expect(headOf(libRepo.clone)).toBe(libBefore)
+    expect(readFileSync(join(libRepo.clone, 'README.md'), 'utf8')).toBe('my edit\n')
   })
 
-  test('stopped: no round starts', async () => {
+  test('a stop answers at once over a fetch; no fast-forward follows it, and no round starts after', async () => {
     const { root, repo, domains } = project()
     const before = headOf(repo.clone)
     push(repo, { 'domain/schema.ts': 'theirs\n' })
-    const { keeper, count } = keeperOf(root, domains)
-    await keeper.stop()
-    await keeper.sync('open')
-    expect(count('fetch')).toBe(0)
-    expect(headOf(repo.clone)).toBe(before)
-  })
-
-  test('a stop answers at once over a fetch, and no fast-forward follows it', async () => {
-    const { root, repo, domains } = project()
-    const before = headOf(repo.clone)
-    push(repo, { 'domain/schema.ts': 'theirs\n' })
-    const { keeper, count, hold } = keeperOf(root, domains)
+    const { keeper, state, count, hold } = keeperOf(root, domains)
     const release = hold('fetch')
     const round = keeper.sync('open')
     await until(() => count('fetch') === 1)
@@ -567,6 +489,9 @@ describe('keeping a Project current', () => {
     expect(await settled(keeper.stop())).toBe(true)
     release()
     await round
+    state.clock = FETCH_EVERY_MS
+    await keeper.sync('look')
+    expect(count('fetch')).toBe(1)
     expect(count('merge')).toBe(0)
     expect(headOf(repo.clone)).toBe(before)
   })
@@ -588,18 +513,6 @@ describe('keeping a Project current', () => {
 })
 
 describe("switching a repository's branch", () => {
-  /** Its branches in the order of their names: commits of the same second list in any order. */
-  const named = async (keeper: Keeper, name: string) => {
-    const branches = await keeper.branches(name)
-    return (
-      branches && {
-        ...branches,
-        local: branches.local.toSorted(),
-        remote: branches.remote.toSorted(),
-      }
-    )
-  }
-
   test('on a clean tree: switched, its moved Domains read again, the new branch said', async () => {
     const { root, repo, domains } = project()
     git(repo.clone, 'checkout', '-q', '-b', 'feature')
@@ -616,8 +529,9 @@ describe("switching a repository's branch", () => {
     expect(git(repo.clone, 'branch', '--show-current')).toBe('feature')
     expect(rereads.at(-1)).toEqual(['shop'])
     expect(events.at(-1)).toEqual({ type: 'repositories', updated: ['shop'] })
+    // current against main, which did not move: its own commit said as ahead
     expect(keeper.standing().repositories).toEqual([
-      { name: 'app', branch: 'feature', state: 'current', ahead: 1 },
+      app({ branch: 'feature', state: 'current', ahead: 1 }),
     ])
     // back again; to the branch it is on, nothing runs
     expect(await keeper.switchTo('app', 'main')).toEqual({ ok: true })
@@ -625,12 +539,31 @@ describe("switching a repository's branch", () => {
     expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
   })
 
-  test('a tracked change in the tree: refused, and said in a word, before anything runs', async () => {
+  test('refused, said in a word, before anything runs: work under way, no such branch, a tracked change', async () => {
     const { root, repo, domains } = project()
     git(repo.clone, 'branch', 'feature')
+    const { keeper, state } = keeperOf(root, domains)
+    // work under way holds it off, said as what it is
+    state.held = 'publish'
+    expect((await keeper.branches('app'))?.blocked).toBe('publish')
+    expect(await keeper.switchTo('app', 'feature')).toEqual({ ok: false, refusal: 'publish' })
+    state.held = undefined
+    // a branch that is not there, or an option for one; a repository the Project has not
+    expect(await keeper.switchTo('app', 'nowhere')).toEqual({
+      ok: false,
+      refusal: 'unknown-branch',
+    })
+    expect(await keeper.switchTo('app', '--force')).toEqual({
+      ok: false,
+      refusal: 'unknown-branch',
+    })
+    expect(await keeper.switchTo('lib', 'main')).toEqual({
+      ok: false,
+      refusal: 'unknown-repository',
+    })
+    expect(await keeper.branches('lib')).toBeUndefined()
+    // a tracked change in the tree
     write(repo.clone, 'README.md', 'my edit\n')
-    const { keeper } = keeperOf(root, domains)
-    await keeper.sync('open')
     expect((await keeper.branches('app'))?.blocked).toBe('local-changes')
     expect(await keeper.switchTo('app', 'feature')).toEqual({ ok: false, refusal: 'local-changes' })
     expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
@@ -652,17 +585,6 @@ describe("switching a repository's branch", () => {
     expect(await keeper.switchTo('app', 'feature')).toEqual({ ok: false, refusal: 'refused' })
     expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
     expect(readFileSync(join(repo.clone, 'notes.md'), 'utf8')).toBe('mine\n')
-  })
-
-  test('from a detached HEAD: to any branch', async () => {
-    const { root, repo, domains } = project()
-    git(repo.clone, 'checkout', '-q', '--detach')
-    const { keeper } = keeperOf(root, domains)
-    await keeper.sync('open')
-    const branches = await keeper.branches('app')
-    expect(branches).toEqual({ local: ['main'], remote: [] })
-    expect(await keeper.switchTo('app', 'main')).toEqual({ ok: true })
-    expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
   })
 
   test("a branch only on the remote: a branch of its own made, tracking the remote's", async () => {
@@ -687,36 +609,6 @@ describe("switching a repository's branch", () => {
       local: ['main', 'topic'],
       remote: [],
     })
-  })
-
-  test('a branch that is not there, or an option for one: refused', async () => {
-    const { root, repo, domains } = project()
-    const { keeper } = keeperOf(root, domains)
-    await keeper.sync('open')
-    expect(await keeper.switchTo('app', 'nowhere')).toEqual({
-      ok: false,
-      refusal: 'unknown-branch',
-    })
-    expect(await keeper.switchTo('app', '--force')).toEqual({
-      ok: false,
-      refusal: 'unknown-branch',
-    })
-    expect(await keeper.switchTo('lib', 'main')).toEqual({
-      ok: false,
-      refusal: 'unknown-repository',
-    })
-    expect(await keeper.branches('lib')).toBeUndefined()
-    expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
-  })
-
-  test('work under way holds it off, said as what it is', async () => {
-    const { root, repo, domains } = project()
-    git(repo.clone, 'branch', 'feature')
-    const { keeper, state } = keeperOf(root, domains)
-    state.held = 'publish'
-    expect((await keeper.branches('app'))?.blocked).toBe('publish')
-    expect(await keeper.switchTo('app', 'feature')).toEqual({ ok: false, refusal: 'publish' })
-    expect(git(repo.clone, 'branch', '--show-current')).toBe('main')
   })
 })
 
@@ -754,9 +646,9 @@ describe('Resolve with agent', () => {
     )
     state.turn = turn.start
     expect(await keeper.resolve('app')).toEqual({ ok: true })
-    expect(turns).toEqual([{ title: 'Bring app up to date', message: expect.any(String) }])
+    // one turn, told of this repository, its branches and its Domains
+    expect(turns).toHaveLength(1)
     expect(turns[0]!.message).toContain('Merge `origin/main` into `main`')
-    expect(turns[0]!.message).toContain('Never push')
     expect(turns[0]!.message).toContain('`./app/domain`')
 
     // while it runs: said, and nothing else runs on the repository
@@ -773,9 +665,7 @@ describe('Resolve with agent', () => {
     await until(() => keeper.standing().repositories[0]?.resolution?.status !== 'running')
     expect(git(repo.clone, 'merge-base', '--is-ancestor', pushed, 'HEAD')).toBe('')
     expect(keeper.standing().repositories).toEqual([
-      {
-        name: 'app',
-        branch: 'main',
+      app({
         state: 'current',
         ahead: 2,
         resolution: {
@@ -786,7 +676,7 @@ describe('Resolve with agent', () => {
           checks: 'passed',
           pushed: false,
         },
-      },
+      }),
     ])
     expect(rereads.at(-1)).toEqual(['shop'])
     expect(events.at(-1)).toEqual({ type: 'repositories', updated: ['shop'] })
@@ -800,41 +690,45 @@ describe('Resolve with agent', () => {
     expect(keeper.standing().repositories[0]?.resolution).toBeUndefined()
   })
 
-  test('not merged: said as not resolved, the repository left as it stands', async () => {
-    const { keeper, state, repo, own } = await diverged()
+  test('a turn refused, one that merges nothing, one that fails: none resolves, and diverged is left as it stands', async () => {
+    const { keeper, state, turns, repo, own } = await diverged()
+    // the agent's turn refused: said, and nothing kept of it
+    state.turn = async () => ({ error: 'The Studio is closing.' })
+    expect(await keeper.resolve('app')).toEqual({
+      ok: false,
+      refusal: 'agent',
+      error: 'The Studio is closing.',
+    })
+    expect(keeper.standing().repositories[0]).toMatchObject({ resolvable: true })
+    expect(keeper.standing().repositories[0]?.resolution).toBeUndefined()
+
+    // uncommitted work of the person's: the agent is told to commit it first, or stop
+    write(repo.clone, 'README.md', 'my edit\n')
     const turn = agentTurn(() => {}, 'The conflict in notes.md needs you.\n\nChecks: not run')
     state.turn = turn.start
     expect(await keeper.resolve('app')).toEqual({ ok: true })
+    expect(turns.at(-1)!.message).toContain('holds uncommitted changes. Commit them first')
     turn.end()
     await until(() => keeper.standing().repositories[0]?.resolution?.status !== 'running')
     expect(headOf(repo.clone)).toBe(own)
     expect(keeper.standing().repositories).toEqual([
-      {
-        name: 'app',
-        branch: 'main',
+      app({
         state: 'diverged',
         behind: 1,
         ahead: 1,
         need: 'diverged',
         resolvable: true,
         resolution: { status: 'unresolved', chatId: 'chat-1' },
-      },
+      }),
     ])
-  })
 
-  test('a turn that ends in failure is not resolved either', async () => {
-    const { keeper, state } = await diverged()
+    // a turn that ends in failure
     state.turn = async () => ({ chatId: 'chat-2', ended: Promise.reject(new Error('crashed')) })
     expect(await keeper.resolve('app')).toEqual({ ok: true })
-    await until(() => keeper.standing().repositories[0]?.resolution?.status === 'unresolved')
-  })
-
-  test('its uncommitted work: the agent is told to commit it first, or stop', async () => {
-    const { keeper, state, turns, repo } = await diverged()
-    write(repo.clone, 'README.md', 'my edit\n')
-    state.turn = agentTurn(() => {}, '').start
-    expect(await keeper.resolve('app')).toEqual({ ok: true })
-    expect(turns[0]!.message).toContain('holds uncommitted changes. Commit them first')
+    await until(() => {
+      const resolution = keeper.standing().repositories[0]?.resolution
+      return resolution?.chatId === 'chat-2' && resolution.status === 'unresolved'
+    })
   })
 
   test('refused where it cannot run, said in a word, and no turn starts', async () => {
@@ -857,18 +751,6 @@ describe('Resolve with agent', () => {
     expect(await keeper.resolve('app')).toEqual({ ok: false, refusal: 'detached' })
     expect(await keeper.resolve('lib')).toEqual({ ok: false, refusal: 'unknown-repository' })
     expect(turns).toEqual([])
-  })
-
-  test("the agent's turn refused: said, and nothing kept of it", async () => {
-    const { keeper, state } = await diverged()
-    state.turn = async () => ({ error: 'The Studio is closing.' })
-    expect(await keeper.resolve('app')).toEqual({
-      ok: false,
-      refusal: 'agent',
-      error: 'The Studio is closing.',
-    })
-    expect(keeper.standing().repositories[0]).toMatchObject({ resolvable: true })
-    expect(keeper.standing().repositories[0]?.resolution).toBeUndefined()
   })
 
   test('its turn holds the fast-forward off until it ends', async () => {

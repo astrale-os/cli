@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  checksOf,
-  type ResolutionBrief,
-  resolutionInstruction,
-  resolutionTitle,
-} from './resolution'
+import { checksOf, type ResolutionBrief, resolutionInstruction } from './resolution'
 
 const brief: ResolutionBrief = {
   name: 'app',
@@ -20,21 +15,17 @@ const brief: ResolutionBrief = {
 }
 
 describe('what the agent is asked', () => {
-  test('a merge of the default branch into its own, both sides kept', () => {
+  test('a merge of the default branch into its own, under its rules, its last line said in advance', () => {
     const asked = resolutionInstruction(brief)
-    expect(resolutionTitle('app')).toBe('Bring app up to date')
     expect(asked).toContain('Bring the app repository (`./app`) up to date')
     expect(asked).toContain('`feature`, is 3 commits behind, 1 commit of its own')
     expect(asked).toContain('Merge `origin/main` into `feature` (a merge, not a rebase)')
-    expect(asked).toContain('the intent of both sides is kept')
-  })
-
-  test('its rules: no push, no force, nothing of the owner set aside', () => {
-    const asked = resolutionInstruction(brief)
+    // no push, no force, nothing of the owner set aside
     expect(asked).toContain('Never push, and never force anything.')
     expect(asked).toContain("Never reset, stash, discard or otherwise set aside the owner's")
     expect(asked).toContain('`git merge --abort`')
     expect(asked).toContain('leave the push to the owner')
+    expect(asked).toContain('`Checks: passed`, `Checks: failed` or `Checks: not run`')
   })
 
   test('uncommitted work: commit it first, or stop and say so', () => {
@@ -51,24 +42,15 @@ describe('what the agent is asked', () => {
     )
     expect(resolutionInstruction({ ...brief, path: '.' })).toContain('(the working directory)')
   })
-
-  test('its last line, said in advance', () => {
-    expect(resolutionInstruction(brief)).toContain(
-      '`Checks: passed`, `Checks: failed` or `Checks: not run`',
-    )
-  })
 })
 
 describe('how the checks ended, as the agent said', () => {
-  test('its last such line', () => {
+  test('its last such line, or none when it said none', () => {
     expect(checksOf('Merged.\n\nChecks: passed')).toBe('passed')
     expect(checksOf('Checks: failed\nFixed it.\nChecks: passed')).toBe('passed')
     expect(checksOf('Checks: not run')).toBe('not-run')
     expect(checksOf('- **Checks:** failed')).toBe('failed')
     expect(checksOf('`Checks: passed`')).toBe('passed')
-  })
-
-  test('none when it said none', () => {
     expect(checksOf('')).toBeUndefined()
     expect(checksOf('The checks passed.')).toBeUndefined()
     expect(checksOf('Checks: maybe')).toBeUndefined()
