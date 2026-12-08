@@ -1,5 +1,13 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -18,7 +26,10 @@ import {
   decodeBundleCacheEntry,
   getAnatomy,
   getBundle,
+  getDatasets,
   invalidate,
+  invalidateIfMoved,
+  rebuildAndAnnounce,
   stillStands,
 } from './cache'
 
@@ -348,3 +359,141 @@ export const schema = defineSchema('anatomy-cache.studio.test', { name: 'Test Do
   expect(bundle?.ir?.views).toHaveProperty('application')
   expect(anatomy?.views).toContainEqual(expect.objectContaining({ slug: 'application' }))
 }, 30_000)
+
+const READABLE_SCHEMA = `import { classIcon, defineSchema, nodeClass, view } from '@astrale-os/sdk/schema'
+export const schema = defineSchema('cache-inputs.studio.test', { name: 'Test Domain',
+  classes: { Document: nodeClass({ icon: classIcon.neutral, policies: { read: true } }) },
+  views: { overview: view({ description: 'Every document.' }) },
+})
+`
+
+test('a warm bundle is the cold one, until a file the overlay reads changes', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  const cold = await getBundle(domain.id)
+  expect(cold?.error).toBeNull()
+  const cacheFile = '.cache/schema-bundle.json'
+  const persisted = JSON.parse(readState(domain.root, cacheFile)!)
+  expect(Object.keys(persisted.inputs).sort()).toEqual(
+    ['config', 'extractor', 'format', 'installed', 'linked', 'sources', 'studio'].sort(),
+  )
+
+  // from disk, exactly what was built; built again, the same but for when
+  invalidate(domain.id, 'all')
+  expect(await getBundle(domain.id)).toEqual(cold!)
+  const again = await getBundle(domain.id, true)
+  expect({ ...again, extractedAt: '' }).toEqual({ ...cold!, extractedAt: '' })
+
+  // marked, the entry tells a read from disk from a build
+  const marked = '2000-01-01T00:00:00.000Z'
+  const fromDisk = async () => {
+    const current = JSON.parse(readState(domain.root, cacheFile)!)
+    current.bundle.extractedAt = marked
+    writeJson(domain.root, cacheFile, current)
+    invalidate(domain.id, 'all')
+    return (await getBundle(domain.id))?.extractedAt === marked
+  }
+  expect(await fromDisk()).toBe(true)
+  // the SDK's analysis reads the frontend: the fileset keyed before left it out
+  mkdirSync(join(domain.root, 'frontend', 'src'), { recursive: true })
+  writeFileSync(join(domain.root, 'frontend', 'src', 'main.tsx'), 'export {}\n')
+  invalidate(domain.id, 'all')
+  expect((await getBundle(domain.id))?.extractedAt).not.toBe(marked)
+  expect(await fromDisk()).toBe(true)
+  // a View's code edited while Studio was closed, after its digest was kept: the next start reads
+  // it again, where the entry from before the edit was served until `.domain-studio/.cache` went
+  await Bun.sleep(2_100)
+  expect(await fromDisk()).toBe(true)
+  writeFileSync(join(domain.root, 'frontend', 'src', 'main.tsx'), 'export const board = 1\n')
+  invalidate(domain.id, 'all')
+  expect((await getBundle(domain.id))?.extractedAt).not.toBe(marked)
+  expect(await fromDisk()).toBe(true)
+}, 60_000)
+
+test('a change that leaves every input as every answer read it keeps them; one that moves an input drops them', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  const held = await getBundle(domain.id)
+  expect(held?.error).toBeNull()
+  const transient = () => {
+    // an atomic write's temporary file, at the root and renamed away again
+    const temporary = join(domain.root, '_tmp_1_0')
+    writeFileSync(temporary, '{}\n')
+    renameSync(temporary, join(domain.root, '.domain-studio', 'written.json'))
+  }
+
+  transient()
+  expect(invalidateIfMoved(domain.id)).toBe(false)
+  // a source rewritten as it was
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  expect(invalidateIfMoved(domain.id)).toBe(false)
+  expect(await getBundle(domain.id)).toBe(held)
+  // dropped and read again, as a refresh does: nothing held, every answer still keyed as it reads
+  invalidate(domain.id, 'all')
+  transient()
+  expect(invalidateIfMoved(domain.id)).toBe(false)
+
+  writeFileSync(join(domain.root, 'actions.ts'), 'export {}\n')
+  expect(invalidateIfMoved(domain.id)).toBe(true)
+  expect(await getBundle(domain.id)).not.toBe(held)
+  // the announcement that followed had every client read again: a write after it is weighed anew
+  transient()
+  expect(invalidateIfMoved(domain.id)).toBe(false)
+}, 60_000)
+
+test('a rebuild announced for a change keeps its build when the watcher weighs that change', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  const held = await getBundle(domain.id)
+  const actions = join(domain.root, 'actions.ts')
+
+  // a switched branch moves a source, and the Studio reads the Domain again and announces it
+  writeFileSync(actions, 'export {}\n')
+  invalidate(domain.id, 'all')
+  const announced: string[] = []
+  const rebuilt = rebuildAndAnnounce(domain.id, (event) => announced.push(event.type))
+  // the watcher hears the same change while that rebuild runs: every client reads again on its
+  // announcement, so there is nothing more to drop, and the files are not read a second time
+  expect(invalidateIfMoved(domain.id)).toBe(false)
+  await rebuilt
+  expect(announced).toEqual(['resolving', 'schema-diff', 'anatomy-diff'])
+  const bundle = await getBundle(domain.id)
+  expect(bundle).not.toBe(held)
+  expect(bundle?.error).toBeNull()
+  expect(await getBundle(domain.id)).toBe(bundle)
+
+  // a source that moves after it is weighed as before
+  writeFileSync(actions, 'export const moved = 1\n')
+  expect(invalidateIfMoved(domain.id)).toBe(true)
+}, 60_000)
+
+test('Datasets read while an input differed are dropped once it reads as before again', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  const actions = join(domain.root, 'actions.ts')
+  writeFileSync(actions, 'export const version = 1\n')
+  await getBundle(domain.id)
+
+  // the bundle stays held; the Datasets are read from the edit
+  writeFileSync(actions, 'export const version = 2\n')
+  const edited = await getDatasets(domain.id)
+  expect(edited).not.toBeNull()
+  // undone before the watcher weighs it: the inputs read as the held bundle's again
+  writeFileSync(actions, 'export const version = 1\n')
+  expect(invalidateIfMoved(domain.id)).toBe(true)
+  expect(await getDatasets(domain.id)).not.toBe(edited)
+}, 60_000)
+
+test('a read asked for after an invalidation does not join a build asked for before it', async () => {
+  const domain = temporaryDomain()
+  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
+  await getBundle(domain.id)
+  invalidate(domain.id, 'all')
+  const first = getBundle(domain.id, true)
+  const joined = getBundle(domain.id)
+  invalidate(domain.id, 'all')
+  const second = getBundle(domain.id)
+  const [early, together, late] = await Promise.all([first, joined, second])
+  expect(together).toBe(early)
+  expect(late).not.toBe(early)
+}, 60_000)

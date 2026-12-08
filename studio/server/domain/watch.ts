@@ -1,81 +1,56 @@
 /**
  * Debounced watch channels per domain:
  *   Domain definition + selected Schema sources → re-introspect → schema-diff (+ compile-error)
- *   anatomy fileset   → anatomy-diff
+ *   any other source the bundle is read from (`introspect/inputs.ts`), the packages it links
+ *   included → unless the inputs still read as every answer since the last announcement read
+ *   them, the bundle, anatomy and Datasets are dropped → anatomy-diff; the next read rebuilds them
+ *   tests/ and the configuration → datasets
  * The studio is read-only, so this only ever pushes; the client refetches.
  */
 import chokidar, { type FSWatcher as ChokidarWatcher } from 'chokidar'
-import { existsSync, watch as watchFs } from 'node:fs'
+import { watch as watchFs } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import type { DomainHandle } from './registry'
 
 import { broadcast } from '../api/sse'
-import { invalidate, invalidateDatasets, rebuildAndAnnounce } from '../introspect/cache'
-import { ANATOMY_GLOBS } from '../state/baseline'
-
-const ANATOMY_PATHS = [...ANATOMY_GLOBS.files, ...ANATOMY_GLOBS.dirs]
-
-// These paths can feed the ts-morph handler/source overlay. Their content is
-// part of the schema bundle cache even though they are outside schema/ itself.
-const BUNDLE_SOURCE_DIRS = new Set([
-  'functions',
-  'integrations',
-  'mutations',
-  'providers',
-  'queries',
-  'rules',
-  'runtime',
-  'utils',
-])
-
-function ignored(p: string): boolean {
-  return (
-    p.includes('node_modules') ||
-    p.includes('.domain-studio') ||
-    p.includes('.astrale') ||
-    p.includes('.dist')
-  )
-}
-
-export function affectsBundle(handle: DomainHandle, path: string): boolean {
-  const rel = relative(handle.root, path).split('\\').join('/')
-  const topLevel = rel.split('/')[0]
-  return (
-    path === handle.domainFile ||
-    rel === 'runtime.ts' ||
-    rel.endsWith('/runtime.ts') ||
-    BUNDLE_SOURCE_DIRS.has(topLevel)
-  )
-}
+import {
+  invalidate,
+  invalidateDatasets,
+  invalidateIfMoved,
+  linkedRootsOf,
+  onLinkedRoots,
+  rebuildAndAnnounce,
+} from '../introspect/cache'
+import { isUnread } from '../introspect/inputs'
+import { followLinkedRoots } from './linked'
 
 interface DomainWatchChannels {
   schema: boolean
-  anatomy: boolean
+  sources: boolean
   datasets: boolean
 }
 
 const inside = (path: string, root: string): boolean =>
   root === '.' || path === root || path.startsWith(`${root}/`)
 
-/** Route one native recursive-watch event to the same three channels as Chokidar. */
+/** Route one changed path to a Domain's channels; none where no reading of it is. */
 export function domainWatchChannels(handle: DomainHandle, path: string): DomainWatchChannels {
   const absolute = resolve(path)
+  const datasets = absolute === resolve(handle.configFile)
+  // the Domain definition may be selected from outside the root
+  if (absolute === resolve(handle.domainFile)) return { schema: true, sources: false, datasets }
   const rel = relative(handle.root, absolute).split('\\').join('/')
-  if (!rel || rel === '..' || rel.startsWith('../')) {
-    return { schema: false, anatomy: false, datasets: false }
+  if (!rel || rel === '..' || rel.startsWith('../') || isUnread(rel)) {
+    return { schema: false, sources: false, datasets: false }
   }
-  return {
-    schema: absolute === resolve(handle.domainFile) || inside(rel, handle.schemaDirName),
-    anatomy: ANATOMY_PATHS.some((candidate) => inside(rel, candidate)),
-    datasets:
-      absolute === resolve(handle.configFile) || rel === 'tests' || rel.startsWith('tests/'),
-  }
+  const schema = inside(rel, handle.schemaDirName)
+  return { schema, sources: !schema, datasets: datasets || inside(rel, 'tests') }
 }
 
 interface DomainWatchHandlers {
   schema(): void
-  anatomy(path: string): void
+  sources(): void
   datasets(): void
 }
 
@@ -102,9 +77,8 @@ function domainWatchHandlers(handle: DomainHandle): DomainWatchHandlers {
       invalidate(handle.id, 'all')
       void rebuildAndAnnounce(handle.id, broadcast)
     }),
-    anatomy: debounced((path: string) => {
-      invalidate(handle.id, affectsBundle(handle, path) ? 'all' : 'anatomy')
-      broadcast({ type: 'anatomy-diff', domainId: handle.id })
+    sources: debounced(() => {
+      if (invalidateIfMoved(handle.id)) broadcast({ type: 'anatomy-diff', domainId: handle.id })
     }),
   }
 }
@@ -128,8 +102,23 @@ function ready(watcher: ChokidarWatcher): Promise<void> {
 }
 
 export function watchDomain(handle: DomainHandle): () => void {
-  const started = performance.now()
   const handlers = domainWatchHandlers(handle)
+  // what the Domain reads outside its root, as its last reading of its inputs found
+  const links = followLinkedRoots(handlers.sources)
+  links.set(linkedRootsOf(handle.id))
+  const unfollow = onLinkedRoots((id, roots) => {
+    if (id === handle.id) links.set(roots)
+  })
+  const stopFiles = watchDomainFiles(handle, handlers)
+  return () => {
+    unfollow()
+    links.stop()
+    stopFiles()
+  }
+}
+
+function watchDomainFiles(handle: DomainHandle, handlers: DomainWatchHandlers): () => void {
+  const started = performance.now()
 
   // Bun/modern Node expose the OS recursive watcher on macOS, Windows and Linux.
   // It subscribes without crawling every authored directory first — the crawl is
@@ -139,16 +128,17 @@ export function watchDomain(handle: DomainHandle): () => void {
     const watcher = watchFs(handle.root, { recursive: true }, (_event, filename) => {
       if (filename === null) {
         handlers.schema()
-        handlers.anatomy(handle.root)
+        handlers.sources()
         handlers.datasets()
         return
       }
       const name = String(filename)
-      const path = isAbsolute(name) ? name : join(handle.root, name)
-      if (ignored(path)) return
-      const channels = domainWatchChannels(handle, path)
+      const channels = domainWatchChannels(
+        handle,
+        isAbsolute(name) ? name : join(handle.root, name),
+      )
       if (channels.schema) handlers.schema()
-      if (channels.anatomy) handlers.anatomy(path)
+      if (channels.sources) handlers.sources()
       if (channels.datasets) handlers.datasets()
     })
     watcher.on('error', (error) =>
@@ -171,26 +161,21 @@ export function watchDomain(handle: DomainHandle): () => void {
   const attach = async (): Promise<void> => {
     if (closed) return
     const fallbackStarted = performance.now()
-    const schemaW = chokidar.watch([handle.domainFile, handle.schemaDir], {
+    const watcher = chokidar.watch([handle.root, handle.domainFile], {
       ignoreInitial: true,
-      ignored,
+      ignored: (path: string) => {
+        const rel = relative(handle.root, path)
+        return !rel.startsWith('..') && isUnread(rel)
+      },
     })
-    const anatomyW = chokidar.watch(
-      ANATOMY_PATHS.map((p) => join(handle.root, p)),
-      { ignoreInitial: true, ignored },
-    )
-    // Demo Datasets live under tests/ and are referenced from the configuration; neither is
-    // part of the schema bundle, so they get their own channel and never trigger a rebuild.
-    const testsDir = join(handle.root, 'tests')
-    const datasetsW = chokidar.watch(
-      [handle.configFile, ...(existsSync(testsDir) ? [testsDir] : [])],
-      { ignoreInitial: true, ignored },
-    )
-    open.push(schemaW, anatomyW, datasetsW)
-    datasetsW.on('all', handlers.datasets)
-    schemaW.on('all', handlers.schema)
-    anatomyW.on('all', (_event, path) => handlers.anatomy(path))
-    await Promise.all([ready(schemaW), ready(anatomyW), ready(datasetsW)])
+    open.push(watcher)
+    watcher.on('all', (_event, path) => {
+      const channels = domainWatchChannels(handle, path)
+      if (channels.schema) handlers.schema()
+      if (channels.sources) handlers.sources()
+      if (channels.datasets) handlers.datasets()
+    })
+    await ready(watcher)
     if (process.env.DOMAIN_STUDIO_TIMINGS === '1') {
       console.log(
         `    timing watcher ${handle.id} fallback=${Math.round((performance.now() - fallbackStarted) * 10) / 10}ms`,
