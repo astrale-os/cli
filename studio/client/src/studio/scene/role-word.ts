@@ -11,14 +11,14 @@ const OPEN = String.fromCodePoint(0xe000)
 const SPLIT = String.fromCodePoint(0xe001)
 const CLOSE = String.fromCodePoint(0xe002)
 
-export interface RoleWord {
+interface RoleWord {
   name: string
   /** Its Domain, said only where it is another Domain's than the rule's. */
   domain?: string
 }
 
 /** A phrase's parts: its words, and the Roles it names. */
-export type PhrasePart = string | RoleWord
+type PhrasePart = string | RoleWord
 
 /** A Role as one word of a phrase. */
 export const roleWord = ({ name, domain }: RoleWord): string =>

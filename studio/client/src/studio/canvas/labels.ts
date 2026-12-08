@@ -41,7 +41,7 @@ export const LABEL_H = 18
 const ARROW_ROOM = 14
 const LABEL_PAD_X = 6
 /** The restrict mark before an end's count: its glyph and the gap after it. */
-export const RESTRICT_W = 13
+const RESTRICT_W = 13
 
 export interface PlacedLabel extends Rect {
   /** the trunk (closed) or scene link (open member) it names */

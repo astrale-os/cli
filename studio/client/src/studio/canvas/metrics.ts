@@ -239,14 +239,14 @@ export const RULE = {
 } as const
 
 /** Whether a rule row says what it decides beside its phrase: one rule of an operation. */
-export const inlineRule = (rule: SceneRule, depth: 0 | 1) =>
+const inlineRule = (rule: SceneRule, depth: 0 | 1) =>
   depth === 0 && rule.op !== undefined && rule.holds === undefined
 
 /** What an operation's row can say it decides: its column is as wide as the widest of them. */
 const OP_LABELS: readonly RuleOp[] = ['read', 'traverse', 'create', 'update', 'delete', 'call']
 
 /** The column what an operation's row decides is said in, as `measure` reads its words. */
-export const opColumn = (measure: TextMeasure) =>
+const opColumn = (measure: TextMeasure) =>
   Math.max(...OP_LABELS.map((label) => measure(label, 'ruleLabel'))) + RULE.labelGap
 
 /** The room a row's mark and what it decides take before its phrase, `column` for the latter. */
@@ -261,7 +261,7 @@ function ruleLead(rule: SceneRule, depth: 0 | 1, column: number): number {
  */
 export type RuleGroup = 'observe' | 'write' | 'call' | 'hold'
 
-export function ruleGroupOf(rule: SceneRule): RuleGroup {
+function ruleGroupOf(rule: SceneRule): RuleGroup {
   if (rule.op === 'read' || rule.op === 'traverse') return 'observe'
   if (rule.op === 'create' || rule.op === 'update' || rule.op === 'delete') return 'write'
   return rule.op === 'call' ? 'call' : 'hold'
@@ -306,7 +306,7 @@ export function spokenScale(zoom: number): number {
 }
 
 /** The least a card's name reads at on screen once the map is zoomed out, in px: an Index name's. */
-export const NAME_READ = 12.5
+const NAME_READ = 12.5
 
 /** The most a card's header is drawn larger than its size: from afar, a name fills its card up to it. */
 export const FAR_ZOOM = 1.6
@@ -412,21 +412,21 @@ export interface Pager {
 }
 
 /** The page `page` of `total` rows read `size` at a time: the last, at most. */
-export function pagerOf(page: number, size: number, total: number): Pager {
+function pagerOf(page: number, size: number, total: number): Pager {
   const pages = Math.max(1, Math.ceil(total / size))
   const at = Math.min(pages - 1, Math.max(0, page))
   return { page: at, pages, first: at * size + 1, last: Math.min(total, (at + 1) * size), total }
 }
 
 /** A sign's width, as the row draws it. */
-export function signWidth(sign: SceneSign, measure: TextMeasure): number {
+function signWidth(sign: SceneSign, measure: TextMeasure): number {
   if (sign.shape === 'dot') return CARD.signDot
   if (sign.shape === 'glyph')
     return CARD.signGlyph + (sign.text ? measure(sign.text, 'badge') + CARD.signCountGap : 0)
   return measure(sign.text ?? '', 'badge') + CARD.signPadX * 2
 }
 
-export function signsWidth(signs: readonly SceneSign[] | undefined, measure: TextMeasure): number {
+function signsWidth(signs: readonly SceneSign[] | undefined, measure: TextMeasure): number {
   if (!signs || signs.length === 0) return 0
   return (
     signs.reduce((total, sign) => total + signWidth(sign, measure), 0) +
@@ -545,7 +545,7 @@ function rowWidth(row: SceneRow, gutter: boolean, measure: TextMeasure): number 
 }
 
 /** A junction's side: a small mark, sized so a fan line meets it at its centre. */
-export const JUNCTION_SIZE = 12
+const JUNCTION_SIZE = 12
 
 const EMPTY_PARTS = {
   headerH: CARD.headerH,
@@ -875,7 +875,7 @@ const saying = ({ rule, depth }: { rule: SceneRule; depth: 0 | 1 }) =>
  * rows of its card — keeps where it parts from them: it reads from the earliest word that
  * leaves that place in its room, after "…".
  */
-export function glanceIn(
+function glanceIn(
   rule: SceneRule,
   depth: 0 | 1,
   room: number,
@@ -947,7 +947,7 @@ export function namesIn(
  * How wide a row's phrase reads: its words, and each Role it names as its token draws it
  * (`.scene-rule-role`): a key, its name, its Domain after it where it is foreign.
  */
-export function phraseWidth(text: string, measure: TextMeasure): number {
+function phraseWidth(text: string, measure: TextMeasure): number {
   return phraseParts(text).reduce(
     (total, part) =>
       total +

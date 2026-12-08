@@ -136,7 +136,7 @@ export const unknownQueries = (why: string): State => ({
 })
 
 /** Why an installed View's pages and what it reaches are unknown. */
-export const NO_VIEW_CODE = 'This deployment doesn’t publish its Views’ code.'
+const NO_VIEW_CODE = 'This deployment doesn’t publish its Views’ code.'
 
 /** An installed View's pages and what it reaches: its deployment does not say them. */
 export const UNKNOWN_VIEW_CODE: State = {

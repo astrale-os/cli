@@ -53,7 +53,7 @@ import {
 import './code.css'
 
 /** A place in the Domain's code: a file relative to the Domain, and the lines to mark. */
-export interface CodePlace {
+interface CodePlace {
   readonly file: string
   readonly line?: number
   /** the last line to mark, when more than one */

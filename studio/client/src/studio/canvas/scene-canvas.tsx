@@ -139,7 +139,7 @@ export interface CanvasOption {
   icon: ReactNode
 }
 
-export interface SceneCanvasProps {
+interface SceneCanvasProps {
   scene: Scene
   arrangement: Arrangement
   domainId: string

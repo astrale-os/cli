@@ -212,7 +212,7 @@ export function parseAddress(pathname: string, search: string): ParsedAddress {
  * is selected in it.
  * Back and Forward walk places; a selection within one replaces its entry.
  */
-export interface Place {
+interface Place {
   level: Address['level']
   domainId?: string
   dataset?: string
@@ -242,7 +242,7 @@ export function placeOf(address: Address): Place {
  * address arriving without a lens or a tab and written with the one shown refines a place rather
  * than leaving it.
  */
-export function refines(last: Place, next: Place): boolean {
+function refines(last: Place, next: Place): boolean {
   return (Object.keys(last) as Array<keyof Place>).every((key) => last[key] === next[key])
 }
 
@@ -252,7 +252,7 @@ export function isNewPlace(last: Address, next: Address): boolean {
 }
 
 /** What the Studio shows, as its stores hold it: what an address is made of. */
-export interface Shown {
+interface Shown {
   level: Address['level']
   /** the Domain the levels read; none in a Project that holds no Domain */
   domainId?: string

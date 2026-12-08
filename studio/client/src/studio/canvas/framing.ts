@@ -33,22 +33,22 @@ import {
 } from './viewport'
 
 /** The least zoom a framed neighbourhood is read at: card names read at 8 px and up. */
-export const LEGIBLE_ZOOM = 0.64
+const LEGIBLE_ZOOM = 0.64
 
 /**
  * The least zoom a neighbourhood of `scene` is framed at: where its cards carry rules, the zoom
  * their phrases read at (`rulesLegible`), so a selection lands where its rules read; else
  * `LEGIBLE_ZOOM`.
  */
-export const legibleZoomOf = (scene: Scene): number =>
+const legibleZoomOf = (scene: Scene): number =>
   scene.nodes.some((node) => (node.rules?.length ?? 0) > 0)
     ? Math.max(LEGIBLE_ZOOM, LEGIBLE_TEXT.show / FONTS.ruleText.size)
     : LEGIBLE_ZOOM
 /** The room kept around a framed neighbourhood. */
-export const FRAME_PADDING = 56
+const FRAME_PADDING = 56
 
 /** The rect drawn for a scene node — its row, when its box draws it as one — or for any id. */
-export function nodeRect(frame: Frame, node: string): Rect | undefined {
+function nodeRect(frame: Frame, node: string): Rect | undefined {
   const box = frame.arrangement.boxOf.get(node)
   if (!box) return undefined
   const rect = frame.placement.boxes.get(box)

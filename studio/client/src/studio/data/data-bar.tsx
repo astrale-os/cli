@@ -66,7 +66,7 @@ function Scale({ factor, onFactor }: Pick<DataBarProps, 'factor' | 'onFactor'>) 
 }
 
 /** What every tab says over a dataset's map: which dataset, at what size, and who reads it. */
-export interface DataBarProps {
+interface DataBarProps {
   datasetName: string
   nodes: number
   edges: number

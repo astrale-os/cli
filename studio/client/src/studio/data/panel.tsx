@@ -95,7 +95,7 @@ export type Decided =
     }
   | { readonly kind: 'edge'; readonly traverse: Verdict; readonly read: Verdict }
 
-export interface DataPanelProps {
+interface DataPanelProps {
   domainId: string
   /** the question asked of the dataset: Access adds verdicts, Scenarios the steps that involve the selection */
   tab: DataTab

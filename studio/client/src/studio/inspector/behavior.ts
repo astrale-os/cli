@@ -495,7 +495,7 @@ export interface TriggerLine {
 }
 
 /** The trigger `trigger` of the callable `key`, as the page names it. */
-export function triggerLine(key: string, trigger: IrTrigger): TriggerLine {
+function triggerLine(key: string, trigger: IrTrigger): TriggerLine {
   return {
     target: triggerTargetOf(key, trigger.name),
     kind: trigger.kind,
@@ -1182,7 +1182,7 @@ function preconditionLine(
 }
 
 /** A condition a precondition is stated under, as its words go around the source. */
-export interface ConditionWords {
+interface ConditionWords {
   readonly lead: string
   /** absent where Studio reads no sources: the condition is then told by where it stands */
   readonly source?: string
@@ -1307,7 +1307,7 @@ function some(bundle: StudioSchemaBundle, terms: Terms, ref: IrClassRef): Phrase
 }
 
 /** One effect in words: what the builder verb does to its Class. */
-export function effectLine(
+function effectLine(
   bundle: StudioSchemaBundle,
   effect: SaidEffect,
   terms: Terms = NO_TERMS,

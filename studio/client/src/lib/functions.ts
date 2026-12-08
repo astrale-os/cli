@@ -15,7 +15,7 @@ import { classRefKey } from '@shared/schema/identity'
 
 import { handlerLinkFor } from './callable'
 
-export interface FunctionModel {
+interface FunctionModel {
   name: string
   fn: IrFunction
   /** Every Definition its input or output accepts, deduplicated, in declaration order. */
@@ -34,7 +34,7 @@ export interface FunctionModel {
   doc?: string
 }
 
-export interface FunctionsModel {
+interface FunctionsModel {
   all: FunctionModel[]
   /** local class name → the Functions that name it */
   byClass: Map<string, FunctionModel[]>

@@ -5,7 +5,7 @@
  */
 
 /** The selection prefix of a constant: `constant.<slug>`. */
-export const CONSTANT_PREFIX = 'constant.'
+const CONSTANT_PREFIX = 'constant.'
 
 /** A constant's selection id and comment anchor. */
 export const constantId = (slug: string) => `${CONSTANT_PREFIX}${slug}`

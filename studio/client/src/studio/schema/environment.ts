@@ -33,13 +33,13 @@ export function needsOf(
 }
 
 /** `1 key`, `3 keys`. */
-export const keysWord = (count: number): string => `${count} ${count === 1 ? 'key' : 'keys'}`
+const keysWord = (count: number): string => `${count} ${count === 1 ? 'key' : 'keys'}`
 
-export const NOT_DECLARED = 'not declared'
-export const UNKNOWN = 'unknown'
+const NOT_DECLARED = 'not declared'
+const UNKNOWN = 'unknown'
 
 /** Why a Runtime that declares no environment shows no names. */
-export const UNDECLARED_TITLE =
+const UNDECLARED_TITLE =
   'Its Runtime declares no environment: what each Environment must set is not known.'
 
 /** What a chip says of what a user needs: its keys, `not declared` or `unknown`; none for none. */
@@ -100,7 +100,7 @@ export function stateWord(state: EnvironmentNameState, name: EnvironmentNameLink
 }
 
 /** What an Environment's row says after its dots: what a deploy would refuse, or that none. */
-export interface SettingsSummary {
+interface SettingsSummary {
   readonly label: string
   readonly tone: 'success' | 'destructive' | 'muted'
   readonly title?: string

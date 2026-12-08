@@ -7,7 +7,7 @@ import { useMemo } from 'react'
 import { anatomyQueryOptions, bundleQueryOptions } from '@/lib/domain-queries'
 import { useDomainSource } from '@/lib/hooks'
 
-export interface DomainInput {
+interface DomainInput {
   summary: DomainSummary
   bundle: StudioSchemaBundle
   anatomy: DomainAnatomy

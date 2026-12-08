@@ -115,7 +115,7 @@ export function TriggerPage({
 }
 
 /** Whole seconds, in the largest unit that says them whole: `90 s`, `10 min`, `2 h`, `1 d`. */
-export function durationWords(seconds: number): string {
+function durationWords(seconds: number): string {
   for (const [size, unit] of [
     [86_400, 'd'],
     [3_600, 'h'],

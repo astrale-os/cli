@@ -23,10 +23,10 @@ import type { Rect } from './geometry'
 import type { BoxModel } from './metrics'
 
 /** The gap between two boxes of one column. */
-export const COLUMN_GAP = 16
+const COLUMN_GAP = 16
 /** The room a band's heading takes above the topmost box. */
-export const HEADING_ROOM = 40
-export const HEADING_H = 20
+const HEADING_ROOM = 40
+const HEADING_H = 20
 /** How far a junction stands before the boxes it accepts. */
 const JUNCTION_REACH = 56
 /** How much a hub's ribbon weighs against one carrying a single function. */
@@ -38,8 +38,7 @@ const columnOf = (box: Box): number | undefined =>
   box.kind === 'node' ? box.node.column : box.kind === 'group' ? box.column : undefined
 
 /** The gap between two neighbouring columns, from the tallest column's height. */
-export const columnGap = (tallest: number) =>
-  Math.round(Math.min(240, Math.max(160, tallest * 0.2)))
+const columnGap = (tallest: number) => Math.round(Math.min(240, Math.max(160, tallest * 0.2)))
 
 interface Tie {
   to: string
@@ -89,7 +88,7 @@ function tiesOf(arrangement: Arrangement): Map<string, Tie[]> {
  * as the order allows, weighed: isotonic regression (pool adjacent violators) on the
  * centres less the room the boxes before each take.
  */
-export function settleColumn(
+function settleColumn(
   heights: readonly number[],
   wanted: readonly number[],
   weights: readonly number[],
@@ -278,7 +277,7 @@ export function columnBoxes(
   return boxes
 }
 
-export interface Heading {
+interface Heading {
   column: number
   label: string
   rect: Rect

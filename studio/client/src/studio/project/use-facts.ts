@@ -28,7 +28,7 @@ import { type DomainFacts, type Fact, LOADING, factOf, ready } from './facts'
 export const EAGER_JUDGE_LIMIT = 8
 
 /** Heavy judgements running at once, across the whole Project level. */
-export const JUDGE_SLOTS = 2
+const JUDGE_SLOTS = 2
 
 /** A queue of tasks, `slots` at a time; an urgent task goes ahead of the waiting ones. */
 export function createLimiter(slots: number) {
@@ -90,7 +90,7 @@ export function judgedDomains(
   return judged
 }
 
-export type FactName = 'standing' | 'dependencies' | 'changes' | 'compatibility'
+type FactName = 'standing' | 'dependencies' | 'changes' | 'compatibility'
 
 /**
  * A fact of the Project read as the page shows it; a read held stale is a ready fact being read
@@ -110,7 +110,7 @@ export function factOfReading<T>(reading: Reading<T> | undefined): Fact<T> {
   }
 }
 
-export interface LevelFacts {
+interface LevelFacts {
   domains: DomainFacts[]
   /** The Domains whose change report and compatibility are read. */
   judged: ReadonlySet<string>

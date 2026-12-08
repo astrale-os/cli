@@ -46,7 +46,7 @@ const placeKey = (place: Place) =>
   place.level === 'project' ? 'project' : `${place.level}:${place.domainId}`
 
 /** How long a notice stays: time to see it, then time to read its words, at most 20 s. */
-export function readingTimeMs(message: string): number {
+function readingTimeMs(message: string): number {
   const words = message.split(/\s+/).filter(Boolean).length
   return Math.min(20_000, 5_000 + words * 300)
 }

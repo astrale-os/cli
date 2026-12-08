@@ -43,21 +43,6 @@ export function describe(s?: JsonSchema): TypeDescriptor {
   return { kind: 'unknown', optional }
 }
 
-export function typeLabel(d: TypeDescriptor): string {
-  switch (d.kind) {
-    case 'enum':
-      return `enum(${d.values.map(String).join(' | ')})`
-    case 'array':
-      return `${typeLabel(d.items)}[]`
-    case 'object':
-      return `{ ${Object.keys(d.fields).join(', ')} }`
-    case 'ref':
-      return `→${d.target}`
-    default:
-      return d.kind
-  }
-}
-
 /** A human-friendly name + icon for a property's type (hides zod/JSON-Schema jargon). */
 export function friendlyType(
   schema?: JsonSchema,

@@ -12,7 +12,7 @@ export const lastSeg = (path: string) => path.split('/').filter(Boolean).pop() ?
 
 const propertyKeyPattern = /^.+:class\.[A-Za-z][A-Za-z0-9_]*\.property\.([A-Za-z][A-Za-z0-9_]*)$/
 
-export interface DataEntry {
+interface DataEntry {
   /** Exact key retained by the canonical declaration. */
   readonly key: string
   /** Short property name when unambiguous, otherwise the exact key. */

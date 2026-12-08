@@ -27,7 +27,7 @@ import {
 import { Disclosure, Empty, OpenRow, Section } from './parts'
 
 /** The mark of the Environment section, and of every count of keys. */
-export const ENVIRONMENT_GLYPH = Key
+const ENVIRONMENT_GLYPH = Key
 
 const KIND_GLYPHS: Record<string, typeof Key> = { secret: LockKeyhole, variable: Variable }
 
@@ -82,7 +82,7 @@ function NameLine({
 }
 
 /** The declared names, each with what it asks of an Environment. */
-export function KeysList({ names }: { names: readonly EnvironmentNameLink[] }) {
+function KeysList({ names }: { names: readonly EnvironmentNameLink[] }) {
   return (
     <div data-environment-names="">
       {names.map((name) => (

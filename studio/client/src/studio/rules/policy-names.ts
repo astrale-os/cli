@@ -80,7 +80,7 @@ export function policyWords(name: string, classes: ReadonlyMap<string, string>):
   return words
 }
 
-export interface PolicyFamily {
+interface PolicyFamily {
   /** stable for the same opening: `owns-or-belongs-to-project` */
   readonly id: string
   /** `Owns or belongs to Project` */
@@ -91,7 +91,7 @@ export interface PolicyFamily {
   readonly names: readonly string[]
 }
 
-export interface PolicyListing {
+interface PolicyListing {
   /** largest first */
   readonly families: readonly PolicyFamily[]
   /** by Policy name */
@@ -209,11 +209,11 @@ function classesOf(rules: DomainRules): Map<string, string> {
 }
 
 /** Whether the Index lists a Policy: the Domain's own, and another's that one of its places checks. */
-export const isListedPolicy = (rules: DomainRules, policy: DomainRules['policies'][number]) =>
+const isListedPolicy = (rules: DomainRules, policy: DomainRules['policies'][number]) =>
   policy.origin === rules.origin || policy.sitsOn.length > 0
 
 /** The listing of the Policies a Domain's Index lists. */
-export function policyListing(rules: DomainRules): PolicyListing {
+function policyListing(rules: DomainRules): PolicyListing {
   let listing = listings.get(rules)
   if (!listing) {
     const names = [...rules.policies, ...rules.imported]
@@ -228,7 +228,7 @@ export function policyListing(rules: DomainRules): PolicyListing {
 const FAMILY_GROUP = 'policies.'
 
 /** The Index group a family is listed under. */
-export const familyGroup = (family: string) => `${FAMILY_GROUP}${family}`
+const familyGroup = (family: string) => `${FAMILY_GROUP}${family}`
 
 /** Whether an Index group is a family of Policies. */
 export const isPolicyGroup = (group: string) => group.startsWith(FAMILY_GROUP)

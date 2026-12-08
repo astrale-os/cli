@@ -54,10 +54,10 @@ import { PathList, VerdictBy } from './verdict-parts'
 import { verdictView } from './verdict-view'
 
 /** Said once, on every Scenario: what a step is judged on, and what is never done. */
-export const SCENARIO_LIMIT =
+const SCENARIO_LIMIT =
   'Each step is judged on the dataset as written; writes are listed as declared, not applied.'
 
-export interface ScenariosPanelProps {
+interface ScenariosPanelProps {
   domainId: string
   model: DatasetModel
   /** every Scenario of the dataset, judged for its standing */

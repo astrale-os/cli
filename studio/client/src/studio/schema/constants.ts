@@ -44,7 +44,7 @@ export type ConstantEnd =
   | { kind: 'constant'; id: string }
   | { kind: 'other'; label: string; target?: string }
 
-export interface ConstantLink {
+interface ConstantLink {
   /** `constant-link.<index>`, its place in the core */
   id: string
   index: number
@@ -58,7 +58,7 @@ export interface ConstantLink {
   values: PropertyLine[]
 }
 
-export interface Constants {
+interface Constants {
   /** in the order the Classes are declared, then the order the core lists them */
   constants: Constant[]
   byId: ReadonlyMap<string, Constant>
@@ -116,7 +116,7 @@ export function constantsOfClass(bundle: StudioSchemaBundle, target: string): Co
 }
 
 /** An Edge the Domain ships, read from one of its constants: which way it leads, and its other end. */
-export interface ConstantLinkOf {
+interface ConstantLinkOf {
   link: ConstantLink
   outgoing: boolean
   other: ConstantEnd

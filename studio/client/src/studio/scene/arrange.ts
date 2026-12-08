@@ -40,25 +40,25 @@ import type {
   SceneTone,
 } from './types'
 
-export interface ArrangeState {
+interface ArrangeState {
   /** Groups drawn as a single box. */
   collapsed: ReadonlySet<string>
   /** The page each group read a page at a time is turned to, by group id; the first by default. */
   pages?: ReadonlyMap<string, number>
 }
 
-export interface ArrangeLimits {
+interface ArrangeLimits {
   boxes: number
   links: number
 }
 
 /** Above these the canvas stops drawing and says what it folded. */
-export const ARRANGE_LIMITS: ArrangeLimits = { boxes: 320, links: 960 }
+const ARRANGE_LIMITS: ArrangeLimits = { boxes: 320, links: 960 }
 
 /** A Scene with more nodes than this opens with its groups collapsed. */
 export const COLLAPSE_ABOVE = 36
 
-export const JUNCTION_PREFIX = 'junction:'
+const JUNCTION_PREFIX = 'junction:'
 
 export type Box =
   | {

@@ -1,7 +1,7 @@
 import type { StudioSchemaBundle } from '@shared/contracts/schema'
 
 /** Authored declarations share a module folder; technical subfolders stay out of the tree. */
-export type MemberKind = 'class' | 'edge' | 'policy' | 'function' | 'view'
+type MemberKind = 'class' | 'edge' | 'policy' | 'function' | 'view'
 
 interface FolderModule {
   path: string

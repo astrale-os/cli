@@ -63,7 +63,7 @@ export interface RuleVerdict {
 }
 
 /** One case of a rule: whom it is decided for, and the Node or Edge it is decided on. */
-export interface Case {
+interface Case {
   /** The caller `you` stands for: an identity's fact, or the fact anyone is decided as; none when the rule reads no caller. */
   readonly subject?: FactId
   /** The Node or Edge: a case of a constraint, a definition or an obligation, or a permission's, a prohibition's or a guard's target. */
@@ -74,7 +74,7 @@ export interface Case {
  * A case the reader does not decide: the rule reads a caller and none is asked, the reader
  * decides it for another caller or on another object, or the fact is no case or result of it.
  */
-export interface OtherCase {
+interface OtherCase {
   readonly status: 'other-case'
 }
 

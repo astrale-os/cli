@@ -16,7 +16,7 @@ import type { LensOptions } from '../scene/types'
  * for it when the lens does not draw it, and the selection stays exactly as it was. Whoever
  * sets a spotlight clears it; while one is set it is what the canvas lights.
  */
-export interface Spotlight {
+interface Spotlight {
   domainId: string
   ids: readonly string[]
 }

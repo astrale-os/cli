@@ -124,7 +124,7 @@ const NOT_IN_PROJECT: SceneBadge = {
 const KERNEL_ORIGIN = 'kernel.astrale.ai'
 
 /** What the instance has of the Project beside what it runs (`liveScene`). */
-export interface LiveThere {
+interface LiveThere {
   /** its listing may leave Domains out: one it does not name is not listed, never not installed */
   partial?: boolean
   /** what each Domain it gave the Schema of depends on, and its icon; undefined until it answers */

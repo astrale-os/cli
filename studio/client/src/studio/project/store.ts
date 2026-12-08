@@ -7,7 +7,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-export type Mode = 'build' | 'live'
+type Mode = 'build' | 'live'
 
 /** An Identity Live views an instance as, as the identity finder chose it. */
 export interface Viewer {

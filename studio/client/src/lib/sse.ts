@@ -3,7 +3,7 @@ import type { StudioEvent } from '@shared/contracts/runtime'
 import { useEffect, useRef } from 'react'
 
 /** One `text/event-stream` frame's data lines, joined; comments (keepalives) and other fields skipped. */
-export function frameData(frame: string): string | undefined {
+function frameData(frame: string): string | undefined {
   const data = frame
     .split('\n')
     .filter((line) => line.startsWith('data:'))

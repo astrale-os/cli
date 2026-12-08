@@ -6,7 +6,7 @@
  * would still read alike, each whole on as many lines as it takes.
  */
 
-export type Measure = (text: string) => number
+type Measure = (text: string) => number
 
 /**
  * A name's words, where it may break: before a capital after a lower-case letter or digit,

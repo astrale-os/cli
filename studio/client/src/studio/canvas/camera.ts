@@ -59,7 +59,7 @@ export type CameraCause =
   /** the lens was laid out anew, or the room the pane leaves it changed */
   | { kind: 'relaid' }
 
-export type CameraMove =
+type CameraMove =
   /** the camera stays; on entering a lens, the selection's framing follows */
   | { kind: 'stay' }
   /** the whole lens, in what the pane shows */

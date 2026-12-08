@@ -63,7 +63,7 @@ export function stateTone(view: Unready): 'warning' | 'muted' {
 }
 
 /** One cause the Project's line says: the Domains it concerns, and its state. */
-export interface LineCause {
+interface LineCause {
   kind: Unready['kind']
   /** the one Domain's folder, else how many */
   who: string

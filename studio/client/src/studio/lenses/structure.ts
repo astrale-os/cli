@@ -58,7 +58,7 @@ import { type Lifetime, lifetimesOf } from './lifetimes'
 export const STRUCTURE_OPTIONS: LensOption[] = []
 
 /** The most Classes one Structure scene states; past it the rest is counted, not drawn. */
-export const STRUCTURE_NODE_BUDGET = 600
+const STRUCTURE_NODE_BUDGET = 600
 
 const SCHEMA_DIR = 'schema'
 /** The module of what the schema declares at its root, outside any module folder. */
@@ -76,7 +76,7 @@ export function isIdentityClass(bundle: StudioSchemaBundle, ref: IrClassRef): bo
 }
 
 /** What an identity's emblem says on hover. */
-export const IDENTITY_EMBLEM: SceneEmblem = {
+const IDENTITY_EMBLEM: SceneEmblem = {
   glyph: 'identity',
   title: 'An identity: its Nodes can act.',
 }

@@ -107,7 +107,7 @@ export function useDomainSource(): DomainSourceRef {
 }
 
 /** The read-only Kernel, as the schema canvas lists it beside the workspace's Domains. */
-export const KERNEL_DOMAIN: DomainSummary = {
+const KERNEL_DOMAIN: DomainSummary = {
   id: KERNEL_DOMAIN_ID,
   origin: KERNEL_ORIGIN,
   path: '',
@@ -117,7 +117,7 @@ export const KERNEL_DOMAIN: DomainSummary = {
 }
 
 /** A Publication read in Studio, by its Domain id: read-only, and nothing of it on disk. */
-export function publicationSummary(domainId: string): DomainSummary | undefined {
+function publicationSummary(domainId: string): DomainSummary | undefined {
   const publication = publicationOf(domainId)
   if (!publication) return undefined
   return {

@@ -6,7 +6,7 @@
  * new focus. A pointer-over counts only where the pointer itself last moved somewhere else.
  */
 
-export interface PointerWatch {
+interface PointerWatch {
   /** The pointer moved to (x, y), in client pixels. */
   moved(x: number, y: number): void
   /** An element reports the pointer over it at (x, y): whether the reader pointed at it. */

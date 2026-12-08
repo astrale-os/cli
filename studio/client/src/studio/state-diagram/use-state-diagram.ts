@@ -74,7 +74,7 @@ export interface StateDiagramOptions {
   onActiveChange?: (state: string | null) => void
 }
 
-export interface StateDiagramModel {
+interface StateDiagramModel {
   readonly layout: DiagramLayout
   readonly metrics: DiagramMetrics
   /** the state pointed at: hovered or focused, else pinned by a click */

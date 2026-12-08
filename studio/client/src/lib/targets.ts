@@ -97,7 +97,7 @@ export interface Target {
 }
 
 /** The surfaces that draw targets: each names itself with `targetSurface` on its root. */
-export type TargetSurface = 'canvas' | 'index' | 'inspector' | 'bar'
+type TargetSurface = 'canvas' | 'index' | 'inspector' | 'bar'
 
 /** The stamp that names the surface every target inside an element is drawn on. */
 export function targetSurface(surface: TargetSurface) {

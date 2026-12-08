@@ -13,7 +13,7 @@ import { Skeleton } from './ui/skeleton'
  * `draft` for a deployment of a Draft or a local install, else `unknown`. Never the head of its
  * deployment's name: a preview's (`0.0.0 · a1b2c3d · staging`) reads as a version none names it.
  */
-export function installedLabel(domain: InstanceDomain): string {
+function installedLabel(domain: InstanceDomain): string {
   return domain.version ?? (domain.name === 'unknown' ? 'unknown' : 'draft')
 }
 

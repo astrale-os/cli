@@ -134,7 +134,7 @@ export interface Judging {
 }
 
 /** The Edge a step names, as the dataset now writes it: the first with those ends and relationship. */
-export function edgeOfStep(model: DatasetModel, ref: ScenarioEdge): DataEdge | undefined {
+function edgeOfStep(model: DatasetModel, ref: ScenarioEdge): DataEdge | undefined {
   const from = model.outgoing.get(ref.from) ?? []
   return from.find((edge) => edge.name === ref.relation && edge.to === ref.to)
 }
@@ -235,7 +235,7 @@ const VERB_ORDER = Object.keys(VERB_WORDS) as ChangeVerb[]
  * where each would land in the dataset, with the preconditions those mutations state; none when
  * the Schema declares no such function.
  */
-export function declaredBy(
+function declaredBy(
   bundle: StudioSchemaBundle,
   model: DatasetModel,
   key: string,
@@ -327,7 +327,7 @@ const cantTell = (reason: string, facts: StepFacts, declared?: Declared): Answer
 })
 
 /** One step judged on the dataset as written; `depth: 'outcome'` decides it without its proof. */
-export function judgeStep(
+function judgeStep(
   judging: Judging,
   step: ScenarioStep,
   number: number,
@@ -437,7 +437,7 @@ function answerOf(judging: Judging, step: ScenarioStep, depth: Depth): Answer {
 const unreadWhy = (judging: Judging) => ruleState(judging.unread ?? unread('not-admitted')).label
 
 /** The standing of a Scenario in words: `5 of 6 as expected · 1 can't tell`. */
-export function standingWords(counts: StandingCounts): string {
+function standingWords(counts: StandingCounts): string {
   const told = counts.expected + counts.unexpected + counts.gone
   const unknown = counts.unknown > 0 ? `${counts.unknown} can’t tell` : ''
   if (told === 0) return unknown || 'no step yet'

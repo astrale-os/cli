@@ -24,7 +24,7 @@ const ICON_BUTTON =
  * Opening another folder: the Studio reads its Domains from then on. The page is read again from
  * its Project level, since nothing on screen belongs to the folder being left.
  */
-export function useOpenFolder() {
+function useOpenFolder() {
   const [error, setError] = useState<string>()
   const open = useMutation({
     mutationFn: api.openFolder,

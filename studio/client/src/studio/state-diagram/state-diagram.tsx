@@ -51,7 +51,7 @@ const STATE_OPACITY: Record<StateEmphasis, number> = { rest: 1, active: 1, near:
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
 
-export interface StateDiagramProps extends StateDiagramOptions {
+interface StateDiagramProps extends StateDiagramOptions {
   machine: Machine
   /** the state a thing is in now: marked whatever is pointed at */
   current?: string

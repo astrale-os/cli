@@ -20,7 +20,7 @@ const KERNEL_ROLE = 'kernel.astrale.ai:class.Role'
 /** The runs a token stands for: an article, the Class noun, its Domain and the quotes. */
 const FOLDED = new Set(['determiner', 'space', 'class', 'keyword', 'punctuation'])
 
-export interface RoleToken {
+interface RoleToken {
   /** The run that says the Role's name. */
   readonly run: number
   /** The runs around it that the token stands for. */
@@ -33,7 +33,7 @@ export interface RoleToken {
 }
 
 /** A Domain's word: the first label of its origin, capitalized (`kernel.astrale.ai` → `Kernel`). */
-export const domainTitle = (origin: string): string => {
+const domainTitle = (origin: string): string => {
   const head = origin.split('.')[0] ?? origin
   return head.charAt(0).toUpperCase() + head.slice(1)
 }
@@ -78,7 +78,7 @@ export function roleTokensOf(text: Text, catalogue: Catalogue): RoleToken[] {
  * so the Domain is not said again; a card row, which reads without the sentence's head, says
  * `this role`.
  */
-export interface RoleAnaphor {
+interface RoleAnaphor {
   /** Its article, which a card row says as `this`. */
   readonly determiner: number | undefined
   /** The runs that say its Domain again, and the space before them. */

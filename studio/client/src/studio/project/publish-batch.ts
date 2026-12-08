@@ -81,7 +81,7 @@ export interface BatchChoice {
 
 export const NO_BATCH_CHOICE: BatchChoice = { allowDirty: false, typed: '' }
 
-export interface BatchGate {
+interface BatchGate {
   ready: boolean
   /** what the whole confirmation lacks, in the order to address it */
   missing: string[]
@@ -99,7 +99,7 @@ export interface BatchGate {
 export const typeToConfirm = (word: string): string => `Type ${word} to confirm.`
 
 /** What the reader types to confirm: one Domain's version, or how many Domains go. */
-export function confirmWord(rows: readonly Pick<BatchRow, 'report'>[]): string {
+function confirmWord(rows: readonly Pick<BatchRow, 'report'>[]): string {
   if (rows.length === 1) return rows[0]!.report?.declared ?? ''
   return `publish ${rows.length}`
 }
@@ -176,7 +176,7 @@ export function batchRequest(
 // ─── The run ─────────────────────────────────────────────────────────────────
 
 /** Why a run stopped before its end, at which Domain. */
-export type BatchStop =
+type BatchStop =
   /** it ran, or the Studio refused it, and it was not published: its own state says how */
   | { id: string; why: 'not-published' }
   /** its look had to be taken again, and none came */
@@ -197,7 +197,7 @@ export interface BatchDriver {
 }
 
 /** Whether a look taken again would publish what the reviewed one did. */
-export function sameRelease(reviewed: ChangeReport, fresh: ChangeReport): boolean {
+function sameRelease(reviewed: ChangeReport, fresh: ChangeReport): boolean {
   return (
     reviewed.declared === fresh.declared &&
     reviewed.revision === fresh.revision &&
@@ -247,7 +247,7 @@ export function stopSentence(stop: BatchStop, origin: string, left: number): str
 
 // ─── One run at a time, kept while the dialog is closed ──────────────────────
 
-export type BatchPhase = 'review' | 'running' | 'done'
+type BatchPhase = 'review' | 'running' | 'done'
 
 interface PublishBatch {
   phase: BatchPhase

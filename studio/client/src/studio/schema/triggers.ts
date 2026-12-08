@@ -36,7 +36,7 @@ export function parseTriggerTarget(id: string): { key: string; name: string } | 
 }
 
 /** A trigger said: in a few words, and the cron text and zone read on intent. */
-export interface TriggerWords {
+interface TriggerWords {
   /** "Every day at 09:00"; its cron text where no sentence covers it */
   sentence: string
   cron: string

@@ -59,7 +59,7 @@ const GRID_ROW = 4
 /** The least room kept around a junction between areas. */
 const JUNCTION_ROOM = 28
 /** The most boxes one frame is laid out with; past it the Scene keeps its layered layout. */
-export const NETWORK_LIMIT = 240
+const NETWORK_LIMIT = 240
 
 interface Item {
   id: string

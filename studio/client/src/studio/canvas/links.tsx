@@ -155,7 +155,7 @@ const LinkMark = memo(function LinkMark({
   )
 })
 
-export interface LinksLayerProps {
+interface LinksLayerProps {
   frame: Frame
   open: ReadonlySet<string>
   /** what every line reads against (`lineEmphasis`) */

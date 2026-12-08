@@ -130,7 +130,7 @@ function otherDomainNode(origin: string, icons: ReadonlyMap<string, string>): Sc
 }
 
 /** What a dependency link says of the dependency's versions, in a few words. */
-export interface LinkVerdict {
+interface LinkVerdict {
   label?: string
   breaks: boolean
   /** the verdicts are known */

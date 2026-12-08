@@ -44,7 +44,7 @@ export function putInstallOutput(
   )
 }
 
-export function useInstallRuns(): readonly InstallRun[] {
+function useInstallRuns(): readonly InstallRun[] {
   const { data } = useQuery({
     queryKey: qk.installs,
     queryFn: api.installRuns,
@@ -145,7 +145,7 @@ const READY: DependencyView = { kind: 'ready' }
 
 /** What an install asks for: the Domains (every one that needs it when none), and whether it may
  *  write the lockfile of those no lockfile pins. */
-export interface InstallRequest {
+interface InstallRequest {
   domainIds: readonly string[] | undefined
   writeLockfile?: boolean
 }

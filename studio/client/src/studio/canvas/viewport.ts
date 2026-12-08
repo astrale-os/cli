@@ -15,7 +15,7 @@ export interface Viewport {
 /** Far: names and counts. Middle: link labels and badges. Near: a card's own rows and end counts. */
 export type Tier = 'far' | 'middle' | 'near'
 
-export const ZOOM = { min: 0.08, max: 2.5 } as const
+const ZOOM = { min: 0.08, max: 2.5 } as const
 
 /** Tier bounds, with hysteresis: a zoom hovering at a bound never flickers between two. */
 const TIER = { farEnter: 0.48, farExit: 0.52, nearEnter: 1.2, nearExit: 1.1 } as const

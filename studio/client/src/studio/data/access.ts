@@ -42,7 +42,7 @@ import {
 } from './model'
 
 /** The Kernel's Identity Class: whoever calls the Kernel is a fact of it, or of a Class extending it. */
-export const IDENTITY_KEY = `${KERNEL_ORIGIN}:class.Identity`
+const IDENTITY_KEY = `${KERNEL_ORIGIN}:class.Identity`
 const DOMAIN_KEY = `${KERNEL_ORIGIN}:class.Domain`
 const DOMAIN_ORIGIN = `${DOMAIN_KEY}.property.origin`
 
@@ -55,11 +55,7 @@ export interface Identity {
 }
 
 /** Whether a Class is Kernel `Identity` or extends it, as the catalogue's Schema says. */
-export function isIdentityClass(
-  catalogue: Catalogue,
-  key: string,
-  seen = new Set<string>(),
-): boolean {
+function isIdentityClass(catalogue: Catalogue, key: string, seen = new Set<string>()): boolean {
   if (key === IDENTITY_KEY) return true
   if (seen.has(key)) return false
   seen.add(key)
@@ -684,7 +680,7 @@ function decideCall(
 }
 
 /** Whether `identity` may call each callable that works on the Node's Class, on the Node. */
-export function callVerdicts(access: Access, identity: string, path: string): Verdict[] {
+function callVerdicts(access: Access, identity: string, path: string): Verdict[] {
   const cls = access.model.classOf.get(path)
   if (cls === undefined) return []
   return callablesOf(access, cls).flatMap(
@@ -693,7 +689,7 @@ export function callVerdicts(access: Access, identity: string, path: string): Ve
 }
 
 /** How many of a Node's Edges are decided at once; the rest are counted, and decided when asked. */
-export const TRAVERSE_LIMIT = 40
+const TRAVERSE_LIMIT = 40
 
 /** A Node's Edges, outgoing then incoming, a loop once. */
 export function edgesOf(model: DatasetModel, path: string): DataEdge[] {
@@ -821,9 +817,4 @@ export function readsSoFar(
     pending: order.length - state.next,
   }
   return state.last
-}
-
-/** Everything an identity may read of the dataset, decided whole. */
-export function readsOf(access: Access, identity: string): Reads {
-  return readsSoFar(access, identity)
 }

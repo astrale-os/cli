@@ -203,7 +203,7 @@ function calleeOf(
 }
 
 /** A part of a line as the modal draws it: code, a call's keyword or not. */
-export interface LinePiece {
+interface LinePiece {
   readonly tokens: readonly Token[]
   readonly mark?: CodeMark
 }

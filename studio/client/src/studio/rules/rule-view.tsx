@@ -525,7 +525,7 @@ function PlaceLink({
  * The sites whose rule checks a Policy, those that name it first, as links to their places on
  * the map.
  */
-export function SitsOn({ rules, policy }: { rules: DomainRules; policy: PolicyRule }) {
+function SitsOn({ rules, policy }: { rules: DomainRules; policy: PolicyRule }) {
   const byId = new Map(rules.sites.map((site) => [site.id, site]))
   const sitsOn = (direct: boolean) =>
     policy.sitsOn

@@ -29,7 +29,7 @@ import type {
 import { linkName } from './types'
 
 /** One place a rule is read. */
-export interface RulePlace {
+interface RulePlace {
   /** the rule as its row draws it, or as its link carries it */
   rule: SceneRuleRef | SceneRule
   /** the node whose card draws it, or the link that carries it */

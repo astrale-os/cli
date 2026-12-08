@@ -31,7 +31,7 @@ const sizeOf = (pointer: EdgePointer): PointerSize => ({
   height: 28,
 })
 
-export interface Camera {
+interface Camera {
   viewport: Viewport
   pane: { width: number; height: number }
   insets: Insets
