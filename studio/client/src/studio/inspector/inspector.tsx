@@ -40,12 +40,13 @@ import { DomainCode } from './domain-code'
 import { ClassGlyph } from './marks'
 import { LensSwitches, Page, Section, Title } from './parts'
 import { RulesView } from './rules-view'
+import { LinkPage, ScreenPage, SectionPage } from './screens-view'
 import { classLink, holdsOf, structureOf } from './structure'
 import { StructureView } from './structure-view'
 import { switchesOf } from './switches'
-import { anchorOf, type InspectorTarget, targetOf } from './target'
+import { anchorOf, type SchemaTarget, targetOf } from './target'
 import { TriggerPage } from './trigger-view'
-import { PageDetail, ViewPage, ViewsBody } from './views-view'
+import { ViewPage, ViewsBody } from './views-view'
 import { NO_TERMS, termsOf } from './words'
 
 interface InspectorProps {
@@ -107,7 +108,13 @@ function InspectorPage({ bundle, selected, beside }: InspectorProps) {
     )
   if (target.kind === 'view') return <ViewPage bundle={bundle} slug={target.slug} />
   if (target.kind === 'page')
-    return <PageDetail bundle={bundle} slug={target.slug} page={target.page} />
+    return <ScreenPage bundle={bundle} slug={target.slug} page={target.page} />
+  if (target.kind === 'section')
+    return (
+      <SectionPage bundle={bundle} id={target.id} slug={target.slug} section={target.section} />
+    )
+  if (target.kind === 'link')
+    return <LinkPage bundle={bundle} id={target.id} from={target.from} to={target.to} />
   if (target.kind === 'trigger') return <TriggerPage bundle={bundle} target={target} />
   if (target.kind === 'constant') return <ConstantPage bundle={bundle} target={target} />
 
@@ -216,7 +223,7 @@ interface Heading {
 
 function headingOf(
   bundle: StudioSchemaBundle,
-  target: Exclude<InspectorTarget, { kind: 'missing' | 'view' | 'page' | 'trigger' | 'constant' }>,
+  target: SchemaTarget,
   structure: ReturnType<typeof structureOf>,
   behavior: Behavior | undefined,
 ): Heading {

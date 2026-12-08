@@ -212,7 +212,12 @@ export const BoxView = memo(function BoxView({
       className="scene-box"
       style={style}
     >
-      <div className="scene-box-header" style={header.style}>
+      <div
+        className="scene-box-header"
+        style={header.style}
+        // a pill is its header: what it says beyond its name, on hover
+        title={pill ? box.node.hint : undefined}
+      >
         {box.kind === 'group' ? (
           <button
             type="button"
@@ -313,7 +318,7 @@ export const BoxView = memo(function BoxView({
           <span
             key={tally.label}
             className="scene-box-tally"
-            title={tally.label}
+            title={tally.title ?? tally.label}
             style={
               {
                 left: tally.x,

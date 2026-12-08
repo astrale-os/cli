@@ -4,9 +4,9 @@ import { expect, fixtureBundle, test } from './test'
  * The Domain's Queries reach the Studio with what they read and what they take: Live's Query runs
  * them on the instance.
  *
- * The fixture declares three Queries: `ticketsAboutAccount` takes a Company and an optional status
+ * The fixture declares five Queries: `ticketsAboutAccount` takes a Company and an optional status
  * and reads each Ticket about it with that Company and who raised it; `ticketPage` takes one
- * Ticket; `companies` takes nothing.
+ * Ticket; `companies` takes nothing; its View's billing screens read the other two.
  */
 
 test("the Domain's Queries reach the Studio with what they read and what they take", async ({
@@ -18,6 +18,8 @@ test("the Domain's Queries reach the Studio with what they read and what they ta
   )
   expect([...queries.keys()].sort()).toEqual([
     'crm.company.all',
+    'crm.invoice.page',
+    'crm.invoice.unpaid',
     'crm.ticket.about-account',
     'crm.ticket.page',
   ])
