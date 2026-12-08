@@ -27,6 +27,7 @@
     "client/src",
     "e2e",
     "bench",
+    "scripts",
     "playwright.config.ts",
     "vite.config.ts"
   ],

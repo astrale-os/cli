@@ -89,6 +89,20 @@ describe('Studio boundary', () => {
     )
   })
 
+  it("is tested by the CLI's tests, until it is released from a repository of its own", () => {
+    const scripts = (path) => JSON.parse(readFileSync(resolve(repository, path), 'utf8')).scripts
+    // `./src`, not `src`: Bun reads a bare `src` as a filter, which also runs `studio/client/src`.
+    assert.equal(
+      scripts('package.json').test,
+      'pnpm run assets:ensure && node scripts/qualification/source-boundary.mjs --target && bun test --isolate ./src && pnpm --dir studio test && node --test scripts/*.test.mjs',
+    )
+    assert.equal(scripts('package.json')['test:studio'], 'pnpm --dir studio test')
+    assert.equal(
+      scripts('studio/package.json').test,
+      'bun scripts/pin-agent-binaries.ts --check && bun test --isolate client/src server shared',
+    )
+  })
+
   it('finds every kind of import that leaves studio/', () => {
     withRepository(
       {

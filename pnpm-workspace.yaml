@@ -17,9 +17,10 @@ lockfileIncludeTarballUrl: true
 # Quarantine every external release for seven days. Astrale publications bypass
 # the quarantine, and so does Studio's agent stack: the ACP adapters and the
 # Claude Code / Codex builds they drive ship together several times a week, and
-# Studio runs exactly the CLI its adapter pins (`pnpm run agents:pin`), so a week
-# of delay is a week of agents behind the models and fixes users already have.
-# Every other dependency those packages pull in stays quarantined.
+# Studio runs exactly the CLI its adapter pins (`pnpm --dir studio run
+# agents:pin`), so a week of delay is a week of agents behind the models and
+# fixes users already have. Every other dependency those packages pull in stays
+# quarantined.
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
 minimumReleaseAgeIgnoreMissingTime: false

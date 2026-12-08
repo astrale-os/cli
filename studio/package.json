@@ -17,12 +17,14 @@
     "./dependencies": "./entries/dependencies.ts",
     "./project": "./entries/project.ts",
     "./extraction": "./entries/extraction.ts",
-    "./modes": "./entries/modes.ts"
+    "./modes": "./entries/modes.ts",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "build": "vite build",
     "dev:client": "vite",
-    "test": "bun test --isolate client/src server shared",
+    "agents:pin": "bun scripts/pin-agent-binaries.ts",
+    "test": "bun scripts/pin-agent-binaries.ts --check && bun test --isolate client/src server shared",
     "test:e2e": "bun e2e/build.ts && playwright test",
     "typecheck": "tsgo --noEmit"
   },
