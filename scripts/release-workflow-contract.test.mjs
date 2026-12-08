@@ -204,7 +204,7 @@ describe('release workflow contract', () => {
     assert.doesNotMatch(build, /bun run --cwd studio build/)
     assert.doesNotMatch(build, /bun scripts\/generate-embedded-assets\.ts/)
     assert.doesNotMatch(build, /git diff .*src\/generated\/embedded-assets\.ts/)
-    assert.match(build, /bun build --compile/)
+    assert.match(build, /bun build --compile --bytecode --format=esm /)
     assert.match(
       build,
       /if \[ "\$\{\{ matrix\.target_os \}\}" = darwin \]; then[\s\S]*codesign --verify --strict --verbose=4 dist\/astrale\s+fi/u,
