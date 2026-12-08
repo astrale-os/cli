@@ -59,7 +59,9 @@ Semantics:
   not point at the failed precondition.
 - `MutationResult` is `{ createdNodes, replayed? }`; `MutationResult.createdNode(result, alias)`
   reads a created Node's id. A replayed commit answers its first result with `replayed: true`.
-- A blob Property takes an upload receipt: `session.blob.upload(file, { mediaType })`, then
+- A blob Property takes the file object a handler's `upload(source, { as, mediaType? })` answers,
+  as it is (`files.md`), or an upload receipt: `kernel.content.upload(file, { mediaType })`
+  (`session.content.upload` on a ClientSession) answers `{ receipt, ref, expiresAt }`, then
   `props: { set: { content: uploaded.receipt } }`. A guard's `equals.content` compares the stored
   `Ref`; a `Ref` is never accepted as a write value.
 - A Mutation with a guard is wire v4. A Host that does not serve v4 refuses it
