@@ -4,8 +4,8 @@
  * the Roles it binds.
  *
  * A Publication's release is the `release.json` its deployment serves, read and admitted by the
- * CLI exactly as Admin reads it when it publishes (`publishedRelease`): only the release whose
- * digest the Publication names is read. An installed Domain's bindings and requested capabilities
+ * CLI exactly as Admin reads it when it publishes (the host's `releases.published`): only the
+ * release whose digest the Publication names is read. An installed Domain's bindings and requested capabilities
  * are what the instance recorded of its release; its routes are only in the `release.json` its
  * deployment serves, which an instance names for a release pin alone.
  */
@@ -19,6 +19,7 @@ import {
   type ScopeBinding,
 } from '@astrale-os/sdk/release'
 
+import type { DeploymentReader } from '../../host'
 import type {
   ReleaseFacts,
   ReleaseScope,
@@ -26,9 +27,8 @@ import type {
   RoleHolder,
 } from '../../shared/contracts/release'
 
-import { type DeploymentReader, publishedRelease } from '../../../src/admin/registry/deployment'
-import { RegistryError } from '../../../src/admin/registry/model'
 import { errorMessage } from '../../shared/error-message'
+import { studioHost } from '../host'
 
 /** What a release binds and asks, as a release document and an instance's record both hold it. */
 export interface ReleaseRecord {
@@ -132,11 +132,10 @@ export async function readRelease(
   reader: DeploymentReader,
   place: { url: string; releaseDigest: string },
 ): Promise<{ release: DomainRelease } | { failed: 'retry' | 'none'; message: string }> {
+  const { releases } = studioHost()
   try {
-    return { release: await publishedRelease(reader, place) }
+    return { release: await releases.published(reader, place) }
   } catch (error) {
-    const message = errorMessage(error)
-    const retryable = error instanceof RegistryError && error.details?.retryable === true
-    return { failed: retryable ? 'retry' : 'none', message }
+    return { failed: releases.retryable(error) ? 'retry' : 'none', message: errorMessage(error) }
   }
 }

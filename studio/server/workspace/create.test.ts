@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { SCAFFOLDER } from '../../../src/lib/scaffolder'
+import { installTestHost } from '../test-host'
 import { annotateOrigin, createDomain } from './create'
 import { initWorkspaceRoot, workspaceRoot } from './root'
 
@@ -50,6 +50,7 @@ test('creation refuses a bad name or a taken folder, scaffolds with no instance,
     `#!/bin/sh\nprintf '%s\\n' "$BUN_BE_BUN" "$@" > "${join(root, 'argv')}"\necho 'scaffold refused'\nexit 1\n`,
   )
   chmodSync(runtime, 0o755)
+  const { scaffolder } = installTestHost({ scaffolder: 'create-astrale-domain@>=0.0.0-test' })
   const previous = workspaceRoot()
   initWorkspaceRoot(root)
   try {
@@ -61,11 +62,11 @@ test('creation refuses a bad name or a taken folder, scaffolds with no instance,
       ok: false,
       output: 'scaffold refused',
     })
-    // the Studio's own Bun, the shared scaffolder range, non-interactive, naming no instance
+    // the Studio's own Bun, the CLI's scaffolder, non-interactive, naming no instance
     expect(readFileSync(join(root, 'argv'), 'utf8').trim().split('\n')).toEqual([
       '1',
       'x',
-      SCAFFOLDER,
+      scaffolder,
       'crm',
       '--yes',
     ])

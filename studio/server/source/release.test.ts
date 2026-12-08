@@ -1,6 +1,6 @@
-import { encode, url as releaseUrl } from '@astrale-os/sdk/release'
 import { expect, test } from 'bun:test'
 
+import { installTestHost } from '../test-host'
 import { sealedRelease } from '../test-release'
 import { callableKeyOf, readRelease, releaseFactsOf } from './release'
 
@@ -119,51 +119,38 @@ test('a callable of another Domain keeps its origin', () => {
   expect(callableKeyOf(PAYMENTS, 'crm.test:function.find')).toBe('crm.test:function.find')
 })
 
-function serving(answers: Record<string, () => Response | Promise<Response>>) {
-  const asked: string[] = []
-  return {
-    asked,
-    reader: {
-      fetch: async (location: string) => {
-        asked.push(location)
-        const answer = answers[location]
-        return answer ? answer() : new Response('not found', { status: 404 })
-      },
-      timeoutMs: 1_000,
-    },
-  }
-}
-
-test('a deployment’s release is admitted only under the digest its Publication names', async () => {
+test('a release is what the host admits; a refusal is read again only when the deployment could not answer now', async () => {
   const release = sealedRelease({
     origin: PAYMENTS,
     url: URL,
     callables: [`${PAYMENTS}:function.payoutsDue`],
   })
-  const { reader, asked } = serving({
-    [releaseUrl(URL)]: () => new Response(new TextDecoder().decode(encode(release))),
+  const busy = new Error('The deployment cannot answer now.')
+  const gone = new Error('The deployment serves no release.')
+  const asked: unknown[] = []
+  installTestHost({
+    releases: {
+      published: async (reader, place) => {
+        asked.push({ reader, place })
+        if (place.releaseDigest === release.digest) return release
+        throw place.url === URL ? busy : gone
+      },
+      retryable: (error) => error === busy,
+    },
   })
-  const read = await readRelease(reader, { url: URL, releaseDigest: release.digest })
-  expect('release' in read && read.release.digest).toBe(release.digest)
-  expect(asked).toEqual([`${URL}/.well-known/astrale/release.json`])
+  const reader = { fetch: async () => new Response(), timeoutMs: 1_000 }
+  const other = `sha256:${'0'.repeat(64)}`
 
-  const other = await readRelease(reader, { url: URL, releaseDigest: `sha256:${'0'.repeat(64)}` })
-  expect(other).toMatchObject({ failed: 'none' })
-})
-
-test('a deployment that cannot answer now is read again later; one that serves no release never will', async () => {
-  const { reader } = serving({
-    [releaseUrl(URL)]: () => new Response('busy', { status: 503 }),
+  expect(await readRelease(reader, { url: URL, releaseDigest: release.digest })).toEqual({
+    release,
   })
-  expect(
-    await readRelease(reader, { url: URL, releaseDigest: `sha256:${'0'.repeat(64)}` }),
-  ).toMatchObject({
+  expect(asked).toEqual([{ reader, place: { url: URL, releaseDigest: release.digest } }])
+  expect(await readRelease(reader, { url: URL, releaseDigest: other })).toEqual({
     failed: 'retry',
+    message: busy.message,
   })
-  expect(
-    await readRelease(reader, {
-      url: 'https://gone.test',
-      releaseDigest: `sha256:${'0'.repeat(64)}`,
-    }),
-  ).toMatchObject({ failed: 'none' })
+  expect(await readRelease(reader, { url: 'https://gone.test', releaseDigest: other })).toEqual({
+    failed: 'none',
+    message: gone.message,
+  })
 })

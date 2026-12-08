@@ -4,11 +4,16 @@
  * itself, so a test sees which part of the CLI it reached.
  */
 
+import { accept, type DomainRelease, url as releaseUrl } from '@astrale-os/sdk/release'
+
 import {
+  type DeploymentReader,
   type HostInstances,
   type HostRefusal,
   type HostRegistry,
+  type HostReleases,
   type HostSessions,
+  type HostViews,
   STUDIO_HOST_VERSION,
   type StudioHost,
 } from '../host'
@@ -19,10 +24,16 @@ export interface TestHost {
   instances?: Partial<HostInstances>
   sessions?: Partial<HostSessions>
   registry?: Partial<HostRegistry>
+  releases?: Partial<HostReleases>
+  views?: Partial<HostViews>
+  scaffolder?: string
 }
 
 const unansweredError = (member: string) => new Error(`this test's Studio host gives no ${member}`)
 const unanswered = (member: string) => () => Promise.reject(unansweredError(member))
+const unansweredNow = (member: string) => () => {
+  throw unansweredError(member)
+}
 
 /** The CLI's words for an instance that is or is not the caller's. */
 const OWNERSHIP_WORDS = {
@@ -54,9 +65,7 @@ export function installTestHost(given: TestHost = {}): StudioHost {
     },
     sessions: {
       withSession: unanswered('sessions.withSession'),
-      ephemeralOptions: () => {
-        throw unansweredError('sessions.ephemeralOptions')
-      },
+      ephemeralOptions: unansweredNow('sessions.ephemeralOptions'),
       ...given.sessions,
     },
     registry: {
@@ -66,9 +75,50 @@ export function installTestHost(given: TestHost = {}): StudioHost {
       compareVersions: (left, right) => Bun.semver.order(left, right),
       ...given.registry,
     },
+    releases: {
+      published: publishedRelease,
+      retryable: (error) => error instanceof NotNow,
+      ...given.releases,
+    },
+    views: {
+      ownership: unanswered('views.ownership'),
+      refusal: unansweredNow('views.refusal'),
+      open: unanswered('views.open'),
+      release: unanswered('views.release'),
+      path: unansweredNow('views.path'),
+      ...given.views,
+    },
+    scaffolder: given.scaffolder ?? 'create-astrale-domain@0.0.0-test',
   }
   installStudioHost(host)
   return host
+}
+
+/** A deployment that did not answer now. */
+class NotNow extends Error {}
+
+/**
+ * A stand-in for the CLI's read of a Publication's release: the `release.json` its deployment
+ * serves, admitted only under the digest the Publication names. A deployment that does not answer
+ * may answer later.
+ */
+async function publishedRelease(
+  reader: DeploymentReader,
+  publication: { readonly url: string; readonly releaseDigest: string },
+): Promise<DomainRelease> {
+  const response = await reader
+    .fetch(releaseUrl(publication.url), {
+      method: 'GET',
+      signal: AbortSignal.timeout(reader.timeoutMs),
+    })
+    .catch((cause: unknown) => {
+      throw new NotNow('The deployment did not answer.', { cause })
+    })
+  if (!response.ok) throw new Error('The deployment serves no release.')
+  const release = accept(await response.json())
+  if (release.digest !== publication.releaseDigest)
+    throw new Error('The deployment does not serve the release its Publication names.')
+  return release
 }
 
 /**

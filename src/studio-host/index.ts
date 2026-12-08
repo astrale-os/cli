@@ -8,7 +8,8 @@ import type { StudioHost } from '../../studio/host'
 
 import pkg from '../../package.json' with { type: 'json' }
 import { STUDIO_HOST_VERSION } from '../../studio/host'
-import { studioActiveInstanceName } from '../commands/studio-views'
+import { publishedRelease } from '../admin/registry/deployment'
+import { RegistryError } from '../admin/registry/model'
 import { withClientSession } from '../connection'
 import {
   createClientSessionOptions,
@@ -20,9 +21,11 @@ import { readIdentities } from '../identity'
 import { matchAdminInstance, ownershipReason } from '../lib/admin/ownership'
 import { fetchWithCaFile } from '../lib/ca-fetch'
 import { readConfig } from '../lib/config'
-import { readInstances, resetInstancesMemo } from '../lib/instance/bookmarks'
+import { getActive, readInstances, resetInstancesMemo } from '../lib/instance/bookmarks'
 import { checkIssuerReachability } from '../lib/meta'
+import { SCAFFOLDER } from '../lib/scaffolder'
 import { registry } from './registry'
+import { views } from './views'
 
 export const cliStudioHost = {
   version: STUDIO_HOST_VERSION,
@@ -42,7 +45,15 @@ export const cliStudioHost = {
         ),
       }
     },
-    active: () => studioActiveInstanceName(),
+    async active() {
+      // Studio outlives a command: an instance switched to since, here or in a terminal, is seen
+      resetInstancesMemo()
+      try {
+        return (await getActive()).name
+      } catch {
+        return null
+      }
+    },
     async target(instance) {
       return resolveConnectionTarget({ instance }, await readConfig(), {
         managed: (slug) => lookupManagedInstance(slug, { instance }),
@@ -82,4 +93,11 @@ export const cliStudioHost = {
     },
   },
   registry,
+  releases: {
+    published: publishedRelease,
+    // the deployment did not answer now (a timeout, the network, a busy or failing server)
+    retryable: (error) => error instanceof RegistryError && error.details?.retryable === true,
+  },
+  views,
+  scaffolder: SCAFFOLDER,
 } satisfies StudioHost

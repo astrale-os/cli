@@ -8,23 +8,10 @@ import { fileURLToPath } from 'node:url'
 import { ts } from 'ts-morph'
 
 /**
- * Studio is leaving this repository. Its server will reach the CLI only through the host the CLI
- * hands it and the CLI's public commands, never through the CLI's modules. Until then, every
- * module Studio imports from outside `studio/` is listed here, as `<Studio file> -> <target>`.
- * The list only shrinks: a new edge fails, and so does an edge that is gone.
+ * Studio is leaving this repository. Its server reaches the CLI only through the host the CLI hands
+ * it (`studio/host`) and the CLI's public commands, never through the CLI's modules: a Studio
+ * source imports nothing outside `studio/`.
  */
-const STUDIO_EDGES = [
-  'studio/server/introspect/behavior/read.ts -> src/admin/registry/deployment',
-  'studio/server/source/release.ts -> src/admin/registry/deployment',
-  'studio/server/source/release.ts -> src/admin/registry/model',
-  'studio/server/views/session.ts -> src/commands/studio-views',
-  'studio/server/views/session.ts -> src/lib/admin/ownership',
-  'studio/server/views/session.ts -> src/lib/view/resolve',
-  'studio/server/workspace/create.test.ts -> src/lib/scaffolder',
-  'studio/server/workspace/create.ts -> src/lib/scaffolder',
-  'studio/server/workspace/versions/context.ts -> src/admin/registry/deployment',
-]
-
 const repository = fileURLToPath(new URL('..', import.meta.url))
 
 /** Each module a Studio source under `root` imports from outside `studio/`, sorted. */
@@ -56,17 +43,11 @@ function importsOf(text) {
 }
 
 describe('Studio boundary', () => {
-  it('imports from outside studio/ only the edges still listed', () => {
-    const edges = studioEdges(repository)
+  it('imports nothing from outside studio/', () => {
     assert.deepEqual(
-      edges.filter((edge) => !STUDIO_EDGES.includes(edge)),
+      studioEdges(repository),
       [],
-      'Studio must not import more CLI code: reach the CLI through its host or its commands',
-    )
-    assert.deepEqual(
-      STUDIO_EDGES.filter((edge) => !edges.includes(edge)),
-      [],
-      'these edges are gone: remove them from STUDIO_EDGES',
+      'Studio must not import CLI code: reach the CLI through its host or its commands',
     )
   })
 

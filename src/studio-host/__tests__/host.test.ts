@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import type { AdminRegistryApi } from '../../admin/registry'
 
 import { AdminContract } from '../../admin/contract'
+import { publishedRelease } from '../../admin/registry/deployment'
 
 // The bookmarks are read under the home the process starts with: here, one of the test's own.
 const priorHome = process.env.ASTRALE_HOME
@@ -60,13 +61,12 @@ afterAll(() => {
   rmSync(home, { recursive: true, force: true })
 })
 
-const bookmark = (instances: Record<string, { url: string; issuer?: string }>) =>
-  writeFileSync(
-    join(home, 'instances.json'),
-    JSON.stringify({ version: 1, active: 'staging', instances }),
-  )
+const bookmark = (
+  instances: Record<string, { url: string; issuer?: string }>,
+  active = 'staging',
+) => writeFileSync(join(home, 'instances.json'), JSON.stringify({ version: 1, active, instances }))
 
-test("Studio reads the CLI's bookmarks afresh: one another terminal adds is listed", async () => {
+test("Studio reads the CLI's bookmarks afresh: one another terminal adds is listed, one it switches to is used", async () => {
   bookmark({ staging: { url: 'https://staging.example' } })
   expect(await cliStudioHost.instances.bookmarks()).toEqual({
     active: 'staging',
@@ -80,6 +80,12 @@ test("Studio reads the CLI's bookmarks afresh: one another terminal adds is list
     staging: { url: 'https://staging.example' },
     team: { url: 'https://team.example', issuer: 'https://team.example' },
   })
+  expect(await cliStudioHost.instances.active()).toBe('staging')
+  bookmark(
+    { staging: { url: 'https://staging.example' }, team: { url: 'https://team.example' } },
+    'team',
+  )
+  expect(await cliStudioHost.instances.active()).toBe('team')
 })
 
 test("a Kernel session presents the identity's own credential, outliving each one it mints by the margin asked", async () => {
@@ -159,4 +165,42 @@ test('a registry read is refused as `astrale domain versions --json` refuses it'
     code: 'REGISTRY_UNAVAILABLE',
     details: { reason: 'client' },
   })
+})
+
+test('a release is read as Admin reads it when it publishes; only a deployment that did not answer now is read again', () => {
+  const { RegistryError } = registryModule
+  expect(cliStudioHost.releases.published).toBe(publishedRelease)
+  const { retryable } = cliStudioHost.releases
+  expect(
+    retryable(
+      new RegistryError('PUBLICATION_RELEASE_UNREACHABLE', 'The deployment cannot answer now.', {
+        reason: 'http-503',
+        retryable: true,
+      }),
+    ),
+  ).toBe(true)
+  expect(
+    retryable(
+      new RegistryError('PUBLICATION_RELEASE_UNREACHABLE', 'The deployment serves no release.', {
+        reason: 'release-absent',
+      }),
+    ),
+  ).toBe(false)
+  // only the CLI's own refusal says so
+  expect(retryable(Object.assign(new Error('busy'), { details: { retryable: true } }))).toBe(false)
+})
+
+test("a View is named by the Kernel's Path grammar, by any name a Schema may declare, and refused in the CLI's words", () => {
+  const { views } = cliStudioHost
+  expect(
+    ['issues', 'issueBoard', 'issue_board'].map((name) => views.path('issues.example.dev', name)),
+  ).toEqual([
+    '/:issues.example.dev:view.issues',
+    '/:issues.example.dev:view.issueBoard',
+    '/:issues.example.dev:view.issue_board',
+  ])
+  expect(() => views.path('issues.example.dev', 'two words')).toThrow('is not a valid ViewPath')
+  expect(views.refusal({ status: 'not-owner', instance: '@admin-instance' })).toBe(
+    'You are not the owner of this instance in Admin: Admin does not record you as its owner.',
+  )
 })
