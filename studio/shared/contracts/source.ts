@@ -26,7 +26,7 @@ export function liveSource(instance: string, as?: string): DomainSourceRef {
 /** The query parameter a read names its instance by. */
 export const LIVE_PARAM = 'live'
 /** The query parameter a read names the identity it views the instance as by. */
-export const VIEWER_PARAM = 'as'
+const VIEWER_PARAM = 'as'
 
 /** The query a read of `source` carries: empty for Build. */
 export function sourceQuery(source: DomainSourceRef): string {

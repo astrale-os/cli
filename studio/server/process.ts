@@ -29,8 +29,6 @@ import { spawn } from 'node:child_process'
 
 import { groupAlive, putDownGroups, signalId } from './groups'
 
-export { groupAlive, putDownGroups } from './groups'
-
 const grouped = process.platform !== 'win32'
 
 /**

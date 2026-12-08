@@ -75,7 +75,7 @@ export type DependencyState =
       failure: InstallFailure
     })
 
-export type DependencyStatus = DependencyState['status']
+type DependencyStatus = DependencyState['status']
 
 /** Studio can install for this Domain, and should: a lockfile pins it and the install differs. */
 export function needsInstall(

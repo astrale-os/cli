@@ -12,7 +12,7 @@
  */
 
 /** The SDK's mark on a value schema it built, naming the kind of value. */
-export const VALUE_KIND_KEYWORD = 'x-astrale-value-kind'
+const VALUE_KIND_KEYWORD = 'x-astrale-value-kind'
 /** Where a file field states what it accepts. */
 const FILE_KEYWORD = 'x-astrale-file'
 

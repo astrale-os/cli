@@ -27,7 +27,7 @@ const NO_GIT: CapturedProcess = {
 let tools = false
 
 /** How one git command runs, past the Studio's defaults. */
-export interface GitOptions {
+interface GitOptions {
   /** its deadline, `GIT_TIMEOUT_MS` when none */
   readonly timeoutMs?: number
   /** added to the environment it runs in */

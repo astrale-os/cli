@@ -44,7 +44,7 @@ const SCAFFOLD_TIMEOUT_MS = 5 * 60_000
  * The scaffold, run by the Bun this server runs on (`bun x`): a compiled CLI is that Bun once
  * `BUN_BE_BUN` is set, and a plain Bun ignores it.
  */
-export function scaffoldCommand(name: string, runtime = process.execPath): readonly string[] {
+function scaffoldCommand(name: string, runtime = process.execPath): readonly string[] {
   return [runtime, 'x', SCAFFOLDER, name, '--yes']
 }
 

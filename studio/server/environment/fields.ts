@@ -5,7 +5,7 @@ import { Node, type SourceFile } from 'ts-morph'
 import { makeProject } from '../introspect/anatomy/source'
 
 /** One field of the Domain's `env.ts` contract, as its editor reads it. */
-export interface EnvField {
+interface EnvField {
   name: string
   optional: boolean
   doc?: string

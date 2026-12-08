@@ -95,10 +95,7 @@ export function isDomainShare(value: unknown): value is DomainShare {
 }
 
 /** How a lens draws the other Domains, by origin. */
-export function sharesOf(
-  value: unknown,
-  at = 'the Domains',
-): LayoutDecoded<Record<string, DomainShare>> {
+function sharesOf(value: unknown, at = 'the Domains'): LayoutDecoded<Record<string, DomainShare>> {
   const record = asJsonRecord(value)
   if (!record) return refused(`${at} are not a record by Domain origin`)
   const entries = Object.entries(record)

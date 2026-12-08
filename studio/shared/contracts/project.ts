@@ -351,7 +351,7 @@ export const KERNEL_DOMAIN_ID = '@kernel'
  * (`@registry:<origin>@<version>`), or nothing (`invalid`). Whether a workspace Domain of that id
  * is registered is the server's to say.
  */
-export type DomainAddress =
+type DomainAddress =
   | { readonly kind: 'workspace'; readonly id: string }
   | { readonly kind: 'kernel' }
   | ({ readonly kind: 'publication' } & Readonly<PublicationAddress>)

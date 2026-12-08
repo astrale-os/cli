@@ -15,7 +15,7 @@
 export type RepositoryState = 'current' | 'behind' | 'diverged' | 'local-changes' | 'offline'
 
 /** States, worst first: the Project's label says its worst one. */
-export const REPOSITORY_STATES: readonly RepositoryState[] = [
+const REPOSITORY_STATES: readonly RepositoryState[] = [
   'diverged',
   'local-changes',
   'behind',
@@ -114,7 +114,7 @@ export const REFUSAL_WORDS: Record<RepositoryRefusal, string> = {
 }
 
 /** What the Project's header says: its worst repository's branch and state. */
-export interface RepositoryLabel {
+interface RepositoryLabel {
   /** the repository it speaks of: the one in the worst state */
   readonly repository: RepositoryStanding
   /** whether the agent is bringing one of them current now */

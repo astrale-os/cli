@@ -3,10 +3,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { groupAlive } from './groups'
 import {
   captureProcess,
   createChildRunner,
-  groupAlive,
   operandProblem,
   watchGroups,
   type GroupChange,
