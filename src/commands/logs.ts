@@ -27,18 +27,22 @@ const ACCESS_DENIED = 2004
 const SELECTION_FLAGS = '--since, --until, --topic, --topic-prefix and --principal'
 
 /**
- * How a cursor continues, in the words of the help and of a refusal. Today the Kernel continues a
- * cursor only when the request restates, exactly, the selection of the page that returned it, and
- * answers any other selection with the gap `cursor/selection`. When the Kernel continues a cursor's
- * selection by itself, these texts are the ones to relax.
+ * How a cursor continues, in the words of the help and of a refusal. A Kernel whose cursor carries
+ * its selection continues it sent alone or with that selection restated, and refuses any other as
+ * invalid input at `/cursor`. An older Kernel continues a cursor only with its selection restated
+ * exactly, and answers any other with the gap `cursor/selection`. The commands the CLI prints
+ * restate the selection, so both continue them.
  */
 const CURSOR_RULE = {
-  flag: "Continue after the page that returned the cursor; repeat that page's exact filters",
-  help: `--cursor continues after the page that returned it only with that page's exact
-  filters: repeat its ${SELECTION_FLAGS}.
-  A page with a cursor prints the whole command for the next page (JSON: next).
-  A cursor sent with other filters is refused with JOURNAL_CURSOR_INVALID, exit 1;
-  it is not the end of the journal.`,
+  flag: 'Continue the read that returned the cursor, alone or with its exact filters',
+  help: `--cursor continues the read that returned it, sent alone or with that read's
+  exact filters; other filters are refused. An older Kernel continues it only with
+  those exact filters: repeat its ${SELECTION_FLAGS}.
+  A page with a cursor prints the whole command for the next page (JSON: next),
+  filters included, which every Kernel continues.
+  A refused cursor fails with JOURNAL_CURSOR_INVALID, exit 1; it is not the end of
+  the journal. A cursor the Kernel no longer accepts, after a rollback for one, is
+  refused too: read again without --cursor.`,
   resend: `Resend the cursor with exactly that page's ${SELECTION_FLAGS}`,
 } as const
 
@@ -306,7 +310,6 @@ type CursorRefusal = Extract<JournalGap, { kind: 'cursor' }>['reason']
 function refusedCursor(reason: CursorRefusal, read: JournalRead): AstraleError {
   const cursor = read.cursor ?? '<cursor>'
   const sent = selectionFlags(read.opts)
-  const { limit: _limit, ...selection } = buildJournalInput({ ...read.opts, cursor: undefined })
   const refusal = {
     selection: {
       message:
@@ -344,10 +347,16 @@ function refusedCursor(reason: CursorRefusal, read: JournalRead): AstraleError {
   error.details = {
     gap: { kind: 'cursor', reason },
     ...(read.cursor === undefined ? {} : { cursor: read.cursor }),
-    selection,
+    selection: journalSelection(read.opts),
     next: refusal.next,
   }
   return error
+}
+
+/** The selection a read sends the Kernel: its filters, without the cursor or the limit. */
+function journalSelection(opts: LogsOpts): Omit<JournalInput, 'cursor' | 'limit'> {
+  const { limit: _limit, ...selection } = buildJournalInput({ ...opts, cursor: undefined })
+  return selection
 }
 
 /**
@@ -427,20 +436,57 @@ export function selectCallerRecords(page: JournalPage, caller: string | undefine
   return { ...page, records: page.records.filter((record) => effectiveCaller(record) === wanted) }
 }
 
-async function fetchPage(context: ConnectionContext, opts: LogsOpts): Promise<JournalPage> {
+/** Read one page of `read`; `opts` is its selection resolved, with the cursor to send. */
+async function fetchPage(
+  context: ConnectionContext,
+  opts: LogsOpts,
+  read: JournalRead,
+): Promise<JournalPage> {
   const input = buildJournalInput(opts, context.target.kernelIssuer)
-  return selectCallerRecords(
-    acceptJournalPage(await context.session.call(createPathCall(JOURNAL_PATH, input))),
-    opts.caller,
+  let answer: unknown
+  try {
+    answer = await context.session.call(createPathCall(JOURNAL_PATH, input))
+  } catch (cause) {
+    throw refusedCursorInput(cause, read) ?? cause
+  }
+  return selectCallerRecords(acceptJournalPage(answer), opts.caller)
+}
+
+/**
+ * A Kernel whose cursor carries its selection refuses a cursor it will not continue as invalid input:
+ * one issue JOURNAL_CURSOR_INVALID whose message says what to send instead. An older Kernel answers
+ * with a `cursor` gap (see {@link reportJournalGap}). Either fails the read with
+ * JOURNAL_CURSOR_INVALID, exit 1, and the hint ends with the same read without the cursor, which
+ * always reads on. Returns undefined for every other failure.
+ */
+function refusedCursorInput(cause: unknown, read: JournalRead): AstraleError | undefined {
+  if (!(cause instanceof ResponseError)) return undefined
+  const issue = functionInputIssues(cause.reason).find(
+    ({ code }) => code === 'JOURNAL_CURSOR_INVALID',
   )
+  if (issue === undefined) return undefined
+  const next = logsCommand(read.opts)
+  const error = new AstraleError(
+    'JOURNAL_CURSOR_INVALID',
+    'The Kernel refused this journal cursor; this is not the end of the journal.',
+    `${issue.message} Without the cursor, run: ${next}; --since skips the records already read.`,
+    { cause },
+  )
+  error.details = {
+    issue,
+    ...(read.cursor === undefined ? {} : { cursor: read.cursor }),
+    selection: journalSelection(read.opts),
+    next,
+  }
+  return error
 }
 
 type ReadDependencies = { readonly run: typeof runKernelCommand }
 
 /**
  * Read one journal page. A refused cursor fails the read; any other gap is reported on stderr
- * beside the page. The command that reads on is printed whole, filters included, since a cursor
- * continues only its own selection: on stderr for a person, as `next` in structured output.
+ * beside the page. The command that reads on is printed whole, filters included, so that an older
+ * Kernel continues it too: on stderr for a person, as `next` in structured output.
  */
 export async function readLogs(
   opts: LogsOpts,
@@ -451,7 +497,7 @@ export async function readLogs(
     opts,
     label: 'Kernel journal',
     fn: async (context) => {
-      const page = await fetchPage(context, await resolveLogsOpts(opts, context))
+      const page = await fetchPage(context, await resolveLogsOpts(opts, context), read)
       return { page, notice: admitGap(page, read) }
     },
     format: ({ page, notice }, format) => {
@@ -516,8 +562,9 @@ async function readToEnd(
 ): Promise<JournalPosition> {
   let { cursor, emitted } = position
   for (;;) {
-    const page = await fetchPage(context, { ...resolved, cursor })
-    const notice = admitGap(page, { opts: read.opts, cursor })
+    const sent: JournalRead = { opts: read.opts, ...(cursor === undefined ? {} : { cursor }) }
+    const page = await fetchPage(context, { ...resolved, cursor }, sent)
+    const notice = admitGap(page, sent)
     if (notice !== undefined) sink.gap(notice)
     if (page.frontier !== undefined && page.frontier.id !== emitted.journal) {
       emitted = { journal: page.frontier.id, sequence: 0 }
@@ -898,7 +945,7 @@ Behavior:
   record per line; YAML follow is unsupported. Gaps are reported on stderr (one JSON
   line with warning JOURNAL_GAP in machine modes), and after retention or a recreated
   journal the follow resumes at the oldest retained record. A refused cursor ends the
-  follow with JOURNAL_CURSOR_INVALID.
+  follow with JOURNAL_CURSOR_INVALID, exit 1: run it again without --cursor.
 
   --principal filters in the Kernel by the executing principal: a Domain acting
   for a user (managed CLI, Console, astrale call) is the principal of its

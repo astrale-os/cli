@@ -593,6 +593,68 @@ describe('journal gaps', () => {
   })
 })
 
+describe('a cursor the Kernel refuses as input', () => {
+  const stale =
+    'This Journal cursor cannot be continued here: it is malformed, was issued by another or newer Kernel, or was signed by a retired key. Read again without a cursor.'
+  const refused = inputRefusal({ code: 'JOURNAL_CURSOR_INVALID', path: '/cursor', message: stale })
+
+  /** @evidence TEST-CLI-LOGS-FOLLOW-REFUSED-INPUT-CURSOR */
+  test('ends a follow with exit 1 and the same follow without --cursor', async () => {
+    const run = await follow({ json: true, topic: 'function.invoke', cursor: 'rolled-back' }, [
+      refused,
+    ])
+    expect(run.stdout).toBe('')
+    const next = 'astrale logs --topic function.invoke --follow'
+    expect(run.error).toBeInstanceOf(AstraleError)
+    expect(run.error).toMatchObject({
+      code: 'JOURNAL_CURSOR_INVALID',
+      message: 'The Kernel refused this journal cursor; this is not the end of the journal.',
+      hint: `${stale} Without the cursor, run: ${next}; --since skips the records already read.`,
+      cause: refused,
+      details: {
+        issue: { code: 'JOURNAL_CURSOR_INVALID', path: '/cursor', message: stale },
+        cursor: 'rolled-back',
+        selection: { topics: { exact: ['function.invoke'] } },
+        next,
+      },
+    })
+    expect(failureExitCode(run.error as AstraleError)).toBe(1)
+
+    // A cursor the follow read on with is refused the same way, after the records it emitted.
+    const midway = await follow({ json: true }, [
+      {
+        records: [{ sequence: 1, topic: 't', occurredAt: '2026-12-08T00:00:00.000Z' }],
+        cursor: 'after-one',
+      },
+      refused,
+    ])
+    expect(midway.sequences).toEqual([1])
+    expect(midway.cursors).toEqual([undefined, 'after-one'])
+    expect(midway.error).toMatchObject({
+      code: 'JOURNAL_CURSOR_INVALID',
+      details: { cursor: 'after-one', next: 'astrale logs --follow' },
+    })
+  })
+
+  /** @evidence TEST-CLI-LOGS-READ-REFUSED-INPUT-CURSOR */
+  test('fails one read with the Kernel message and passes every other input refusal through', async () => {
+    const run = await readPage({ instance: 'staging', limit: '50', cursor: 'rolled-back' }, refused)
+    expect(run.stdout).toBe('')
+    expect(run.error).toMatchObject({
+      code: 'JOURNAL_CURSOR_INVALID',
+      details: { next: 'astrale logs -i staging --limit 50' },
+    })
+    const { stderr } = await capture(() => formatKernelError(run.error as AstraleError, true))
+    expect(JSON.parse(stderr)).toMatchObject({
+      error: 'JOURNAL_CURSOR_INVALID',
+      hint: expect.stringContaining(stale),
+    })
+
+    const other = inputRefusal({ code: 'TOO_BIG', path: '/limit', message: 'Too big.' })
+    expect((await readPage({ cursor: 'rolled-back' }, other)).error).toBe(other)
+  })
+})
+
 describe('next-page command', () => {
   /** @evidence TEST-CLI-LOGS-NEXT-PAGE-REPEATS-FILTERS */
   test('repeats the target, every filter as sent, the caller and the limit, then the cursor', () => {
@@ -897,22 +959,10 @@ describe('one Invocation', () => {
 
   /** @evidence TEST-CLI-LOGS-INVOCATION-REFUSALS */
   test('names a missing journal Role and a Kernel without Invocation selection', async () => {
-    const refusal = (code: number, reason?: unknown) =>
-      new ResponseError(
-        code as ConstructorParameters<typeof ResponseError>[0],
-        'Refused by the Kernel.',
-        { source: 'https://kernel.test', id: 'read' } as ConstructorParameters<
-          typeof ResponseError
-        >[2],
-        reason as ConstructorParameters<typeof ResponseError>[3],
-      )
     const unsupported = (path: string) =>
-      refusal(1003, {
-        code: 'FUNCTION_INPUT_INVALID',
-        details: { issues: [{ code: 'UNSUPPORTED_FIELD', message: 'Unsupported field.', path }] },
-      })
+      inputRefusal({ code: 'UNSUPPORTED_FIELD', message: 'Unsupported field.', path })
 
-    const denied = await invocationRead({ invocation: 'inv-1' }, refusal(2004))
+    const denied = await invocationRead({ invocation: 'inv-1' }, kernelRefusal(2004))
     expect(denied.error).toMatchObject({
       code: 'JOURNAL_ACCESS_DENIED',
       hint: expect.stringContaining('journal.reader Role'),
@@ -965,15 +1015,20 @@ describe('one Invocation', () => {
 
 describe('logs help', () => {
   /** @evidence TEST-CLI-LOGS-CURSOR-HELP-REPEATS-FILTERS */
-  test('tells a --cursor reader to repeat the filters of the page that returned it', () => {
+  test('lets a cursor go alone, names the filters an older Kernel needs and the refusal', () => {
     const cursor = logs.options.find((option) => option.flags.startsWith('--cursor'))
     expect(cursor?.description).toBe(
-      "Continue after the page that returned the cursor; repeat that page's exact filters",
+      'Continue the read that returned the cursor, alone or with its exact filters',
     )
-    expect(logs.afterHelpText).toContain(
+    for (const shown of [
+      'sent alone or with that read',
       'repeat its --since, --until, --topic, --topic-prefix and --principal.',
-    )
-    expect(logs.afterHelpText).toContain('JOURNAL_CURSOR_INVALID, exit 1')
+      'JOURNAL_CURSOR_INVALID, exit 1',
+      'read again without --cursor',
+      'follow with JOURNAL_CURSOR_INVALID, exit 1: run it again without --cursor.',
+    ]) {
+      expect(logs.afterHelpText).toContain(shown)
+    }
   })
 
   test('documents --invocation, what it refuses and its failures', () => {
@@ -989,6 +1044,21 @@ describe('logs help', () => {
     }
   })
 })
+
+/** A Kernel refusal as the Client raises it. */
+function kernelRefusal(code: number, reason?: unknown): ResponseError {
+  return new ResponseError(
+    code as ConstructorParameters<typeof ResponseError>[0],
+    'Refused by the Kernel.',
+    { source: 'https://kernel.test', id: 'read' } as ConstructorParameters<typeof ResponseError>[2],
+    reason as ConstructorParameters<typeof ResponseError>[3],
+  )
+}
+
+/** The Kernel's refusal of invalid Function input with one issue. */
+function inputRefusal(issue: { code: string; message: string; path?: string }): ResponseError {
+  return kernelRefusal(1003, { code: 'FUNCTION_INPUT_INVALID', details: { issues: [issue] } })
+}
 
 /**
  * Read one Invocation against a fake Kernel that answers each call with the next page, or refuses
@@ -1050,7 +1120,12 @@ async function readPage(
           run: async (input) => {
             const result = await input.fn({
               target: { kernelIssuer: INSTANCE_ISSUER },
-              session: { call: async () => page },
+              session: {
+                call: async () => {
+                  if (page instanceof Error) throw page
+                  return page
+                },
+              },
             } as never)
             await input.format?.(result, input.opts, false)
           },
@@ -1115,6 +1190,7 @@ async function follow(
                   cursors.push(call.input.cursor)
                   const page = pages[cursors.length - 1]
                   if (page === undefined) throw new Error('end of controlled stream')
+                  if (page instanceof Error) throw page
                   return page
                 },
               },

@@ -695,13 +695,13 @@ astrale logs -i staging --invocation <id>
 - Filters match exact values; `--topic-prefix` matches prefixes. Function invocation records use
   `function.invoke`, with their outcome in `payload.outcome`. Also `--principal`, `--caller`,
   `--since`, `--until`, an opaque `--cursor`.
-- `--cursor` continues after the page that returned it only with that page's exact filters: repeat
-  its `--since`, `--until`, `--topic`, `--topic-prefix` and `--principal`. A page with a cursor
-  prints the whole command for the next page (`next:` on stderr; `next` in JSON). Run that command.
-- A cursor sent with other filters fails with `JOURNAL_CURSOR_INVALID`, exit 1
-  (`details.gap.reason: "selection"`, `details.next`). It is not the end of the journal: resend the
-  cursor with the first page's filters. `stale` reads again without the cursor; `visibility` resends
-  it with the `-i` and `--as` of the first read.
+- `--cursor` continues the read that returned it, alone or with that read's exact filters; some
+  Kernels need the exact filters. A page with a cursor prints the whole command for the next page,
+  filters included (`next:` on stderr; `next` in JSON). Run that command.
+- A refused cursor (other filters, or one the Kernel no longer accepts) fails with
+  `JOURNAL_CURSOR_INVALID`, exit 1, `--follow` included. It is not the end of the journal: the hint
+  says what to send, `details.next` the command. Without the cursor the read always goes on;
+  `--since` skips the records already read.
 - Gaps are reported on stderr (one `JOURNAL_GAP` JSON line in machine modes) beside the records. A
   `recovery` gap: a range of journal positions a Host recovery left without records, not a count of
   records. Every read that starts before it reports it, whatever its `--since`/`--until`; it
