@@ -86,7 +86,7 @@ import { domainName } from '../project/words'
 import { listed } from '../scene/types'
 import { callableKeyOf, effectClass, foreignCallableOf } from '../schema/definitions'
 import { type EnvironmentNeeds, needsLabel, needsOf, needsTitle } from '../schema/environment'
-import { isKernelClass, resolveClass } from '../schema/inheritance'
+import { isKernelClass, lineage, resolveClass } from '../schema/inheritance'
 import {
   callWords,
   integrationCall,
@@ -111,7 +111,7 @@ import {
 import { NO_BEHAVIOR_DATA_HINT, PROVIDER_CALLS_UNREAD } from '../states'
 import { consequencesOf } from './deletion'
 import { nameWords } from './pages'
-import { classIcon, classTarget, endpointRefs, lineage, originShort } from './structure'
+import { classIcon, classTarget, endpointRefs, originShort } from './structure'
 
 export const BEHAVIOR_OPTIONS: LensOption[] = [
   {

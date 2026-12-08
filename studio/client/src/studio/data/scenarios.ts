@@ -23,8 +23,9 @@ import { type ClassLink, classLink } from '../inspector/structure'
 import { callableTargetOf, targetOf } from '../inspector/target'
 import { withArticle } from '../inspector/words'
 import { behaviorModel, type ChangeVerb, VERB_WORDS } from '../lenses/behavior'
-import { lineage, originShort } from '../lenses/structure'
+import { originShort } from '../lenses/structure'
 import { unread } from '../rules/catalogue'
+import { lineage } from '../schema/inheritance'
 import { ruleState } from '../states'
 import {
   type Access,

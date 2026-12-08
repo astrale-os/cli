@@ -45,6 +45,20 @@ export function resolveClass(
     : ir.importedClassesByKey[classRefKey(reference)]
 }
 
+/** A Class and every Class it extends, however far up, by reference key. */
+export function lineage(bundle: StudioSchemaBundle, ref: IrClassRef): Set<string> {
+  const keys = new Set<string>()
+  const queue = [ref]
+  while (queue.length > 0) {
+    const next = queue.shift()!
+    const key = classRefKey(next)
+    if (keys.has(key)) continue
+    keys.add(key)
+    queue.push(...(resolveClass(bundle, next)?.extendsRefs ?? []))
+  }
+  return keys
+}
+
 export function isKernelClass(reference: IrClassRef): boolean {
   return reference.origin === KERNEL_ORIGIN
 }
