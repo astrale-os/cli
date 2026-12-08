@@ -718,7 +718,6 @@ every one holds, what one may hold, what the Kernel writes), on its card and in 
 
 | Tab | What it draws |
 | --- | --- |
-| Query | Never the dataset whole. At rest, the dataset **measured against its Schema**: each Class with the Nodes it holds, each relationship with its Edges and, at each end, the links a Node really has against what the end declares; an end a Node breaks warns. The Index lists the Domain's **Queries** by the Class they start from; one picked is **asked**: the map draws the slice it reaches from the Nodes its parameters hold, and the panel lists its answer. |
 | Access | The dataset read as one of its identities, or as anyone: per Node and per Edge, what that identity may read, traverse and call, and by which rule, with the Edges that prove it. Each verdict can be pinned to a Scenario. The Index also lists the Domain's Policies, as the Schema's Rules lens does: one selected says how many pairs (an identity, or anyone, and a Node or Edge it is decided over) it admits, each pair a sentence, and the map lights what it admits. A Policy selected on the Schema's Rules lens opens here on a dataset of its Domain. |
 | Scenarios | The answers kept as expected: the dataset's Scenarios, each step judged on the dataset as written, the map lit with who a step acts as, what it acts on and the Edges its verdict stands on. |
 
