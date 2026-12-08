@@ -132,7 +132,7 @@ export function InstancePage({
                 {missing.map((domain) => (
                   <InstalledLine
                     key={domain.summary.id}
-                    domain={{ origin: originOf(domain), past: false }}
+                    domain={{ origin: originOf(domain) }}
                     state={originUnread(domain) ? 'unknown' : partial ? 'unlisted' : 'faded'}
                     onSelect={() => onSelect(nodeOfOrigin(domains, originOf(domain)))}
                   />

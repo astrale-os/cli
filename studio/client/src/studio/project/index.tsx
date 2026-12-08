@@ -274,13 +274,7 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
             ? outsideState(origin, there, live.name, ready?.partial === true)
             : undefined
         }
-        version={
-          inLive
-            ? there && !there.past
-              ? there.version
-              : undefined
-            : officialVersion(facts.domains, origin)
-        }
+        version={inLive ? there?.version : officialVersion(facts.domains, origin)}
         domains={facts.domains}
         onSelect={selectAndReveal}
         onOpenPublished={onOpenPublished}
