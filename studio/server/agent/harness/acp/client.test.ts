@@ -96,7 +96,6 @@ record({
     CODEX_CONFIG: process.env.CODEX_CONFIG,
     INITIAL_AGENT_MODE: process.env.INITIAL_AGENT_MODE,
     CLAUDE_CODE_EXECUTABLE: process.env.CLAUDE_CODE_EXECUTABLE,
-    DOMAIN_STUDIO_CLAUDE_ARGS: process.env.DOMAIN_STUDIO_CLAUDE_ARGS,
   },
 })
 
@@ -456,13 +455,7 @@ describe('ACP harness adapter', () => {
       // exactly the rungs this agent named — and say which one it is on
       effort: 'medium',
       nativeEffort: 'medium',
-      efforts: [
-        { id: 'low', label: 'low' },
-        { id: 'medium', label: 'medium' },
-        { id: 'high', label: 'high' },
-        { id: 'xhigh', label: 'xhigh' },
-        { id: 'max', label: 'max' },
-      ],
+      efforts: ['low', 'medium', 'high', 'xhigh', 'max'].map((id) => ({ id, label: id })),
     })
     expect(methods(log)).toEqual([
       'initialize',
