@@ -11,7 +11,11 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
  * - switching: each Domain's Schema level opened from the overview, then each lens of one Domain.
  *
  *   bun studio/bench/launch.ts <project> [--port 4471] [--cold] [--runs 1] [--json out.json]
- *     [--switch 3] [--no-browser] [--constrained]
+ *     [--switch 3] [--no-browser] [--constrained] [--cli <astrale>]
+ *
+ * `--cli` runs a built CLI (a release binary, or `dist/astrale.js` from `pnpm build`) instead of
+ * this checkout's `bin/astrale.ts`. A release starts every process from its whole program, the
+ * islands that read each Domain included, which a source checkout loads module by module.
  *
  * `--constrained` runs the Studio as a small machine would: one Domain read at a time
  * (`DOMAIN_STUDIO_CONCURRENCY=1`), on two cores where the system can pin them (`taskset` on
@@ -38,6 +42,8 @@ interface Options {
   switches: number
   browser: boolean
   constrained: boolean
+  /** A built CLI to run; this checkout's sources when absent. */
+  cli?: string
 }
 
 function parseOptions(argv: readonly string[]): Options {
@@ -64,6 +70,7 @@ function parseOptions(argv: readonly string[]): Options {
     else if (arg === '--switch') options.switches = Number(value())
     else if (arg === '--no-browser') options.browser = false
     else if (arg === '--constrained') options.constrained = true
+    else if (arg === '--cli') options.cli = resolve(value())
     else if (arg.startsWith('--')) throw new Error(`unknown flag ${arg}`)
     else options.project = resolve(arg)
   }
@@ -77,6 +84,8 @@ const cliEntry = join(studioRoot, '..', 'bin', 'astrale.ts')
 interface RunResult {
   mode: 'cold' | 'warm'
   constrained: boolean
+  /** The CLI that ran: `source`, or the built CLI's path. */
+  cli: string
   domains: number
   server: { listeningMs?: number; readyMs?: number; landedMs: number[] }
   page?: {
@@ -114,6 +123,13 @@ function constraint(options: Options): string[] {
   return []
 }
 
+/** The command that starts the CLI: the built one when given, else this checkout's sources. */
+function cliCommand(options: Options): string[] {
+  if (options.cli === undefined) return [process.execPath, cliEntry]
+  // a bundle for Node is run by this Bun, as `bun dist/astrale.js` would
+  return options.cli.endsWith('.js') ? [process.execPath, options.cli] : [options.cli]
+}
+
 async function runOnce(options: Options, mode: 'cold' | 'warm'): Promise<RunResult> {
   if (mode === 'cold') await dropPersistedBundles(options.project)
   const home = mkdtempSync(join(tmpdir(), 'studio-bench-home-'))
@@ -122,8 +138,7 @@ async function runOnce(options: Options, mode: 'cold' | 'warm'): Promise<RunResu
   const child = Bun.spawn(
     [
       ...constraint(options),
-      process.execPath,
-      cliEntry,
+      ...cliCommand(options),
       'studio',
       options.project,
       '--port',
@@ -146,6 +161,7 @@ async function runOnce(options: Options, mode: 'cold' | 'warm'): Promise<RunResu
   const result: RunResult = {
     mode,
     constrained: options.constrained,
+    cli: options.cli ?? 'source',
     domains: 0,
     server: { landedMs: [] },
   }
