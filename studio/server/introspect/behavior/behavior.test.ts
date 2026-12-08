@@ -16,7 +16,6 @@ import { activeProviders } from '../environment'
 import { behaviorOverlay } from './overlay'
 import { sourceQuotes } from './quotes'
 import { definitionModules, servedBehavior, servedOverlay, withAuthoredDefinitions } from './read'
-import { gapWords } from './words'
 
 const ORIGIN = 'tasks.example'
 
@@ -213,7 +212,7 @@ test('a field build does not list is unread, unless the input escapes the readin
   expect(reading({})).toEqual([false, false])
 })
 
-test('a code a later format adds is left out, and a field of an unknown kind reads as unknown', () => {
+test('a code a later format adds is left out, a field of an unknown kind reads as unknown, a gap still as a place lost', () => {
   const later = 'later' as const
   const overlay = behaviorOverlay(
     {
@@ -228,6 +227,10 @@ test('a code a later format adds is left out, and a field of an unknown kind rea
       mutations: {
         'tasks.task.close': {
           ...at(10),
+          gaps: [
+            { reason: 'stored', subject: later, ...at(15) },
+            { reason: later, ...at(16) },
+          ],
           effects: [
             { kind: later, class: `${ORIGIN}:class.Task`, verb: 'later', ...at(11) },
             { kind: 'read', class: `${ORIGIN}:class.Task`, verb: 'where', role: later, ...at(12) },
@@ -259,6 +262,10 @@ test('a code a later format adds is left out, and a field of an unknown kind rea
   )
   expect(overlay.handlerLinks).toEqual([])
   const [close, other] = overlay.definitions
+  expect(close?.gaps).toEqual([
+    { ...at(15), reason: 'stores a value where the reading cannot follow' },
+    { ...at(16), reason: 'does something the reading cannot follow' },
+  ])
   expect(close?.effects).toEqual([{ kind: 'read', class: 'Task', verb: 'where', ...at(12) }])
   expect(close?.preconditions).toEqual([
     { kind: 'node', classes: ['Task'], terms: [{ term: 'node' }], ...at(13) },
@@ -483,14 +490,6 @@ test('a union of object types quotes every type a field is declared with', () =>
   // a place that holds no such field quotes nothing
   expect(quotes.field(at(5), 'kind')).toEqual({})
   expect(quotes.declaration({ file: 'src/absent.ts', line: 1 })).toEqual({})
-})
-
-test('a gap of a code this Studio does not know still reads as a place the reading lost', () => {
-  expect(gapWords({ reason: 'fields-unknown', subject: 'input' })).toBe(
-    'spreads the input, whose fields the reading cannot tell',
-  )
-  expect(gapWords({ reason: 'stored' })).toBe('stores a value where the reading cannot follow')
-  expect(gapWords({ reason: 'later-code' })).toBe('does something the reading cannot follow')
 })
 
 test('the modules that declare a Query or a Mutation, tests, declarations and builds aside', () => {

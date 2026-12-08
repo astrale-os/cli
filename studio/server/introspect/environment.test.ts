@@ -114,20 +114,6 @@ const ZONE = 'eu' as const`,
       },
     ],
   })
-  // what may differ from one run to the next, or is not text, is not read
-  const unknownOf = (options: string, head: string) =>
-    read({ 'runtime.ts': runtimeWith(options, head) }).status
-  expect(unknownOf('environment: { T: variable({ default: String(T) }) },', 'let T = 1')).toBe(
-    'unknown',
-  )
-  expect(
-    unknownOf(
-      'environment: { T: variable({ default: String(1) }) },',
-      'const String = (n: number) => `${n}s`',
-    ),
-  ).toBe('unknown')
-  expect(unknownOf('environment: { T: variable({ default: String(now()) }) },', '')).toBe('unknown')
-  expect(unknownOf('environment: { T: variable({ default: 300 }) },', '')).toBe('unknown')
 })
 
 test('a Runtime that types its environment with an interface only declares none', () => {
@@ -142,12 +128,22 @@ test('a Runtime that types its environment with an interface only declares none'
 })
 
 test('what the reading cannot tell is unknown, never guessed', () => {
-  const unknownOf = (options: string) => read({ 'runtime.ts': runtimeWith(options) }).status
-  expect(unknownOf('environment: load(),')).toBe('unknown')
-  expect(unknownOf('environment: { TOKEN: secret({ optional: flag }) },')).toBe('unknown')
-  expect(unknownOf('environment: { [name]: secret() },')).toBe('unknown')
-  expect(unknownOf('environment: { TOKEN: make() },')).toBe('unknown')
-  expect(unknownOf('...shared,')).toBe('unknown')
+  for (const [options, head] of [
+    ['environment: load(),'],
+    ['environment: { TOKEN: secret({ optional: flag }) },'],
+    ['environment: { [name]: secret() },'],
+    ['environment: { TOKEN: make() },'],
+    ['...shared,'],
+    // a default that may differ from one run to the next, or is not text
+    ['environment: { T: variable({ default: String(T) }) },', 'let T = 1'],
+    [
+      'environment: { T: variable({ default: String(1) }) },',
+      'const String = (n: number) => `${n}s`',
+    ],
+    ['environment: { T: variable({ default: String(now()) }) },'],
+    ['environment: { T: variable({ default: 300 }) },'],
+  ])
+    expect(read({ 'runtime.ts': runtimeWith(options!, head) }).status).toBe('unknown')
   expect(
     declaredEnvironment(newProject(), domainDir({ 'runtime.ts': 'export default 1' }), null).status,
   ).toBe('unknown')

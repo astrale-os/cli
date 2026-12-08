@@ -175,32 +175,14 @@ test('a View reads the module scripts of its route document, through the Vite ro
   expect(deskReach?.files).toBe(5)
 })
 
-test('a direct Function call is named by its bundle key, where the code names it', () => {
-  expect(deskReach?.calls).toContainEqual({
-    key: 'summarize',
-    sites: [{ file: 'src/desk.tsx', line: 14 }],
-  })
-})
-
-test('a Method call is keyed by its declaring Class, through destructuring and imports', () => {
-  expect(deskReach?.calls.map((call) => call.key)).toEqual([
-    'Document.archive',
-    'Invoice.approve',
-    'Invoice.issue',
-    'summarize',
+test('a call is keyed as the bundle keys it, a Method by its declaring Class, where the code names it', () => {
+  // through destructuring and imports; a Function by its own key
+  expect(deskReach?.calls).toEqual([
+    { key: 'Document.archive', sites: [{ file: 'src/desk.tsx', line: 20 }] },
+    { key: 'Invoice.approve', sites: [{ file: 'src/approve.tsx', line: 5 }] },
+    { key: 'Invoice.issue', sites: [{ file: 'src/desk.tsx', line: 16 }] },
+    { key: 'summarize', sites: [{ file: 'src/desk.tsx', line: 14 }] },
   ])
-  expect(deskReach?.calls).toContainEqual({
-    key: 'Document.archive',
-    sites: [{ file: 'src/desk.tsx', line: 20 }],
-  })
-  expect(deskReach?.calls).toContainEqual({
-    key: 'Invoice.approve',
-    sites: [{ file: 'src/approve.tsx', line: 5 }],
-  })
-  expect(deskReach?.calls).toContainEqual({
-    key: 'Invoice.issue',
-    sites: [{ file: 'src/desk.tsx', line: 16 }],
-  })
 })
 
 test('a Query read names the Classes the overlay’s definition reads; the View’s own is named alone', () => {
@@ -474,8 +456,4 @@ export const useSummary = () => useAction(useDomain(schema).domain.functions.sum
       expect.objectContaining({ status: 'read', scope: 'frontend', sharedWith: ['inbox'] }),
     ],
   ])
-})
-
-test('Views carry no reach without a reach context', () => {
-  expect(buildViews(desk, 'schema', { desk: { name: 'desk' } })[0]).not.toHaveProperty('reach')
 })

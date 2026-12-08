@@ -291,16 +291,27 @@ describe('canonical Schema projection', () => {
     }
   })
 
-  test('every projection is read back by the decoder of persisted IR', () => {
+  test('every projection is read back by the decoder of persisted IR; a stale one is refused', () => {
     // The bundle cache and the review baseline persist this IR and decode it on the next
     // launch; one the decoder refuses is extracted again at every launch, silently.
+    const persisted = (ir: unknown) => JSON.parse(JSON.stringify(ir))
     const admitted = extractCanonicalSchemaFromSdk(sdk, schema)
     const preview = extractCanonicalSchemaFromSdk(
       { ...sdk, schema: { resolve: sdk.schema.resolve } } as unknown as typeof sdk,
       schema,
     )
     for (const { ir } of [admitted, preview]) {
-      expect(decodeSchemaIR(JSON.parse(JSON.stringify(ir)))).toEqual(ir)
+      expect(decodeSchemaIR(persisted(ir))).toEqual(ir)
     }
+    // a projection from before callables carried their contracts, or without its format or Views
+    const stale = persisted(admitted.ir)
+    delete stale.classes.Document.methods.rename.input
+    delete stale.classes.Document.methods.rename.output
+    const unversioned = persisted(admitted.ir)
+    delete unversioned.format
+    const viewless = persisted(admitted.ir)
+    delete viewless.views
+    for (const refused of [stale, unversioned, viewless])
+      expect(decodeSchemaIR(refused)).toBeUndefined()
   })
 })
