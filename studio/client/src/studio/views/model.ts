@@ -23,10 +23,10 @@ import type {
 import { type IrClassRef, parseClassRefKey } from '@shared/schema/identity'
 
 import { definitionName } from '../inspector/calls'
-import { classSelectionId } from '../inspector/model'
 import { callableTargetOf } from '../inspector/target'
 import { behaviorModel, type ChangeVerb } from '../lenses/behavior'
 import { clicksFrom, nameWords, pageTitle } from '../lenses/pages'
+import { classTarget } from '../lenses/structure'
 import { classOfRead, type ViewFacts, viewsOf } from '../lenses/views'
 import { domainName, joined, originShort } from '../project/words'
 import { definitionTarget, foreignCallableOf } from '../schema/definitions'
@@ -269,9 +269,7 @@ function readUse(bundle: StudioSchemaBundle, read: ViewClassRead): ScreenUse {
     ref,
     ...(cls?.type === 'edge' ? { relationship: true as const } : {}),
     ...(own ? {} : { domain: { origin: ref.origin, name: domainName(ref.origin) } }),
-    ...(known
-      ? { target: { lens: 'structure', id: classSelectionId(ref, bundle.ir?.domain) } }
-      : {}),
+    ...(known ? { target: { lens: 'structure', id: classTarget(ref, bundle.ir?.domain) } } : {}),
     sites: read.sites,
     ...(read.definitions.length > 0
       ? { through: read.definitions.map((id) => plainName(bundle, id)) }

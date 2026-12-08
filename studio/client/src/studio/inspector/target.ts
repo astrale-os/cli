@@ -19,13 +19,13 @@ import { handlerLinkFor } from '@/lib/callable'
 import { viewAnchor } from '@/lib/views'
 
 import { parseGoesId, parsePageId, parseSectionId } from '../lenses/pages'
+import { classTarget } from '../lenses/structure'
 import { slugOfConstantId } from '../schema/constant-ids'
 import { type Constant, constantsOf } from '../schema/constants'
 import { definitionOfTarget, foreignCallableOf, isDefinitionTarget } from '../schema/definitions'
 import { resolveClass } from '../schema/inheritance'
 import { integrationOfTarget, isIntegrationTarget } from '../schema/integrations'
 import { parseTriggerTarget } from '../schema/triggers'
-import { classSelectionId } from './model'
 
 export type InspectorTarget =
   | {
@@ -209,7 +209,7 @@ export function targetOf(bundle: StudioSchemaBundle, id: string): InspectorTarge
     if (cls === undefined) return { kind: 'missing', id }
     return {
       kind: 'class',
-      id: classSelectionId(ref, ir.domain),
+      id: classTarget(ref, ir.domain),
       ref,
       local: ref.origin === ir.domain,
       cls,
