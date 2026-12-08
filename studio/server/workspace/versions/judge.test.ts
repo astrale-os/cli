@@ -180,9 +180,6 @@ test('nothing is judged against the Kernel: no index is read and no island runs 
       local: null,
     },
   ])
-  expect(await judge.verdict(billing, { origin: KERNEL_ORIGIN, version: '1.0.0' })).toMatchObject({
-    status: 'not-found',
-  })
   expect(fake.recorded.registry).toEqual([])
   expect(fake.recorded.island).toEqual([])
 })
@@ -193,18 +190,7 @@ test('a verdict is kept on this machine by the judging SDK and both revisions; c
   const [first, second] = await Promise.all([judge.matrix(admin), judge.matrix(admin)])
   expect(second).toEqual(first)
   expect(recorded.island).toHaveLength(1)
-  const single = await judge.verdict(admin, { origin: SHELL, version: '0.1.0' })
-  expect(single).toMatchObject({
-    status: 'ok',
-    value: {
-      target: { kind: 'publication', version: '0.1.0', revision: BUILT },
-      sameRevisionAs: ['0.1.1'],
-    },
-  })
-  expect(await judge.verdict(admin, { origin: SHELL, local: true })).toMatchObject({
-    status: 'ok',
-    value: { target: { kind: 'local', revision: EDITED } },
-  })
+  expect(await judge.matrix(admin)).toEqual(first)
   expect(recorded.island).toHaveLength(1)
 
   // Another Studio reads the index, and fetches no bundle and runs no island.
@@ -214,21 +200,8 @@ test('a verdict is kept on this machine by the judging SDK and both revisions; c
   expect(another.recorded.registry).toEqual([{ indexes: [SHELL] }])
 })
 
-test('what is not a dependency, a version or a workspace copy is not found', async () => {
+test('a dependency the workspace holds no copy of has no local verdict', async () => {
   const { admin, judge, recorded } = setup({ shellCopy: false })
-  expect(
-    await judge.verdict(admin, { origin: 'issues.astrale.ai', version: '1.0.0' }),
-  ).toMatchObject({
-    status: 'not-found',
-    message: 'admin.astrale.ai does not depend on issues.astrale.ai.',
-  })
-  expect(await judge.verdict(admin, { origin: SHELL, version: '9.9.9' })).toMatchObject({
-    status: 'not-found',
-  })
-  expect(await judge.verdict(admin, { origin: SHELL, local: true })).toMatchObject({
-    status: 'not-found',
-    message: `The workspace holds no ${SHELL}.`,
-  })
   expect((await judge.matrix(admin)).dependencies[0]?.local).toBeNull()
   expect(recorded.island).toHaveLength(1)
 })
@@ -250,7 +223,7 @@ test("a bundle that cannot be fetched fails only its revision's verdicts, with t
     EDITED,
   ])
   // A failure is not kept: the next ask fetches again.
-  await judge.verdict(admin, { origin: SHELL, version: '0.2.0' })
+  await judge.matrix(admin)
   expect(
     recorded.registry.filter((asked) => 'bundle' in asked && asked.bundle === `${SHELL}@0.2.0`),
   ).toHaveLength(2)
@@ -297,9 +270,6 @@ test('a Domain without an admitted Schema is not judged', async () => {
     revision: null,
     dependencies: [],
     error: expect.any(String),
-  })
-  expect(await judge.verdict(admin, { origin: SHELL, version: '0.1.0' })).toMatchObject({
-    status: 'failed',
   })
   expect([...recorded.registry, ...recorded.island]).toEqual([])
 })

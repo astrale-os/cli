@@ -27,7 +27,7 @@ function recordingVersions() {
     },
     registry: { domains: answer('domains'), index: answer('index') },
     changes: { report: answer('report') },
-    compatibility: { matrix: answer('matrix'), verdict: answer('verdict') },
+    compatibility: { matrix: answer('matrix') },
     publisher: {
       start: async (_handle: DomainHandle, body: unknown) => {
         calls.push(['start', body])
@@ -101,15 +101,10 @@ test('Domain routes reach the service under their own paths', async () => {
   }
   await route('/versions/changes', '?fresh=1')
   await route('/versions/compatibility')
-  await route('/versions/compatibility', '?origin=shell.astrale.ai&version=0.1.0')
-  await route('/versions/compatibility', '?origin=shell.astrale.ai&local=1')
   expect(calls).toEqual([
     ['report', 'handle', { fresh: true }],
     ['matrix', 'handle', { fresh: false }],
-    ['verdict', 'handle', { origin: 'shell.astrale.ai', version: '0.1.0' }],
-    ['verdict', 'handle', { origin: 'shell.astrale.ai', local: true }],
   ])
-  expect((await route('/versions/compatibility', '?origin=shell.astrale.ai'))!.status).toBe(400)
   // where a Domain stands and its dependencies are the Project read's
   expect(await route('/versions')).toBeNull()
   expect(await route('/versions/dependencies')).toBeNull()

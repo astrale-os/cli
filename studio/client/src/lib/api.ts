@@ -56,7 +56,6 @@ import type { DomainSourceRef } from '@shared/contracts/source'
 import type {
   ChangeReport,
   CompatibilityMatrix,
-  CompatibilityVerdict,
   ProjectRead,
   PublishEvent,
   PublishRefusal,
@@ -562,15 +561,6 @@ export const versionsApi = {
     get<Remote<ChangeReport>>(withQuery(`${d(id)}/versions/changes`, freshQuery(fresh))),
   compatibility: (id: string, fresh?: boolean) =>
     get<CompatibilityMatrix>(withQuery(`${d(id)}/versions/compatibility`, freshQuery(fresh))),
-  /** One verdict: against a published `version` of `origin`, or its Project copy. */
-  verdict: (id: string, origin: string, target: { version: string } | { local: true }) =>
-    get<Remote<CompatibilityVerdict>>(
-      withQuery(
-        `${d(id)}/versions/compatibility`,
-        param('origin', origin),
-        'version' in target ? param('version', target.version) : 'local=1',
-      ),
-    ),
   registryDomains: () => get<Remote<RegistryDomains>>('/api/registry/domains'),
   registryVersions: (origin: string, fresh?: boolean) =>
     get<Remote<RegistryIndex>>(
@@ -621,8 +611,6 @@ export const versionsKeys = {
   project: ['versions', 'project'] as const,
   changes: (id: string) => ['versions', 'changes', id] as const,
   compatibility: (id: string) => ['versions', 'compatibility', id] as const,
-  verdict: (id: string, origin: string, target: string) =>
-    ['versions', 'verdict', id, origin, target] as const,
   /** Every registry fact: its Domains and their Publications. A Publication's Schema is a
    *  Domain's bundle, under its Publication id. */
   registry: ['registry'] as const,

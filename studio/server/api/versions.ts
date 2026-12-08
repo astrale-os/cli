@@ -86,18 +86,7 @@ export async function handleDomainVersionsRoute(
     return json(await service.changes.report(handle, { fresh: fresh(url) }))
   }
   if (rest === '/versions/compatibility') {
-    if (!url.searchParams.has('origin')) {
-      return json(await service.compatibility.matrix(handle, { fresh: fresh(url) }))
-    }
-    const local = url.searchParams.get('local') === '1'
-    const address = addressOf(url, !local)
-    if (typeof address === 'string') return badRequest(address)
-    return json(
-      await service.compatibility.verdict(
-        handle,
-        local ? { origin: address.origin, local: true } : address,
-      ),
-    )
+    return json(await service.compatibility.matrix(handle, { fresh: fresh(url) }))
   }
   return null
 }
