@@ -19,6 +19,7 @@ import { useCallback, useMemo } from 'react'
 
 import { versionsApi, versionsKeys } from '@/lib/api'
 import { answerLifetime, projectQueryOptions, readAgain } from '@/lib/domain-queries'
+import { createLimiter } from '@/lib/limiter'
 
 import type { MapTarget } from './map'
 
@@ -27,31 +28,11 @@ import { type DomainFacts, type Fact, LOADING, factOf, ready } from './facts'
 /** A workspace this small has every Domain judged at once. */
 export const EAGER_JUDGE_LIMIT = 8
 
-/** Heavy judgements running at once, across the whole Project level. */
+/** Heavy judgements running at once in the background, across the whole Project level. */
 const JUDGE_SLOTS = 2
 
-/** A queue of tasks, `slots` at a time; an urgent task goes ahead of the waiting ones. */
-export function createLimiter(slots: number) {
-  let running = 0
-  const waiting: Array<() => void> = []
-  return async function run<T>(task: () => Promise<T>, urgent = false): Promise<T> {
-    if (running >= slots) {
-      // a finishing task hands its slot over: `running` already counts this one when it wakes
-      await new Promise<void>((resolve) =>
-        urgent ? waiting.unshift(resolve) : waiting.push(resolve),
-      )
-    } else running += 1
-    try {
-      return await task()
-    } finally {
-      const next = waiting.shift()
-      if (next) next()
-      else running -= 1
-    }
-  }
-}
-
-const judge = createLimiter(JUDGE_SLOTS)
+// the reader's own Domain has one more: its judgement never waits behind the others'
+const judge = createLimiter(JUDGE_SLOTS + 1, 1)
 
 /** What the sources are now, as far as an answer about them depends on it. */
 export function sourceMark(local: DomainLocal | undefined): string {

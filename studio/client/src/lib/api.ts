@@ -74,6 +74,7 @@ import { sourceKey, sourceQuery } from '@shared/contracts/source'
 import { errorMessage } from '@shared/error-message'
 import { asJsonRecord, parseJson, type JsonRecord } from '@shared/json'
 
+import { createLimiter } from './limiter'
 import { underApp } from './session'
 
 /** A route that answered an HTTP error: its status, and its body as it was sent. It reads as any
@@ -149,6 +150,17 @@ const get = <T>(p: string) => req<T>(p)
 const post = <T>(p: string, body: unknown) =>
   req<T>(p, { method: 'POST', body: JSON.stringify(body) })
 
+/**
+ * The browser opens at most six connections to the Studio, and the events stream holds one of
+ * them for good. The checks every page makes in the background (the runtime, the instances,
+ * whether an update waits, the agent's harness, models and loadout) each run a process and hold
+ * their connection for seconds. They take at most two connections at once, and the Project's
+ * judgements two of their own (`use-facts`), so the page's own code and its other reads keep one.
+ * Only the reader's own judgement may take it, so as never to wait behind the others.
+ */
+const slow = createLimiter(2)
+const check = <T>(p: string) => slow(() => get<T>(p))
+
 const d = (id: string) => `/api/domain/${encodeURIComponent(id)}`
 
 /** Where a layout record is kept: a Domain's own, or the Project map's, which names none. */
@@ -168,7 +180,7 @@ const docRawPath = (id: string, docId: string) =>
 
 export const api = {
   projectDomains: () => get<DomainSummary[]>('/api/project/domains'),
-  studioRuntime: () => get<StudioRuntime>('/api/project/runtime'),
+  studioRuntime: () => check<StudioRuntime>('/api/project/runtime'),
   rebuildProject: () => post<{ refreshed: number }>('/api/project/rebuild', {}),
   /** The install runs of this Studio: the one under way at each install root, or its last. */
   installRuns: () => get<InstallRun[]>('/api/project/install'),
@@ -233,7 +245,7 @@ export const api = {
   /** Points the Studio at another folder; refused while an agent turn or a Publish runs. */
   openFolder: (path: string) => post<ProjectOpen>('/api/project/open', { path }),
   catalog: () => get<DomainCatalogEntry[]>('/api/catalog'),
-  instances: () => get<InstancesState>('/api/instances'),
+  instances: () => check<InstancesState>('/api/instances'),
   instanceDomains: (name: string) =>
     get<InstanceDomains>(`/api/instances/domains?name=${encodeURIComponent(name)}`),
   /** What each Domain `reader` sees on its instance depends on, and its icon, as it runs there. */
@@ -279,7 +291,7 @@ export const api = {
     post<ViewSessionResult>(`${d(id)}/views/${encodeURIComponent(slug)}/session`, request),
   releaseViewSession: (id: string, sessionId: string, page: string) =>
     post<{ ok: true }>(`${d(id)}/views/sessions/release`, { sessionId, page }),
-  updates: (id: string) => get<StaleReport>(`${d(id)}/updates`),
+  updates: (id: string) => check<StaleReport>(`${d(id)}/updates`),
 
   comments: (id: string) => get<CommentStore>(`${d(id)}/comments`),
   createComment: (
@@ -404,16 +416,16 @@ export const api = {
   forgetChatOrigin: (chatId: string) =>
     post<ChatInfo>('/api/agent/chats', { action: 'forget-origin', chatId }),
 
-  harness: () => get<HarnessStatus>('/api/agent/harness'),
+  harness: () => check<HarnessStatus>('/api/agent/harness'),
   /** every harness's selectable models — what the composer's picker offers */
-  models: () => get<HarnessModelCatalog[]>('/api/agent/models'),
+  models: () => check<HarnessModelCatalog[]>('/api/agent/models'),
   harnessGateway: () => get<HarnessGatewayState>('/api/agent/harness-gateway'),
   setHarnessGateway: (config: HarnessGatewayConfig) =>
     post<HarnessGatewayState>('/api/agent/harness-gateway', { action: 'set', config }),
   clearHarnessGateway: () =>
     post<HarnessGatewayState>('/api/agent/harness-gateway', { action: 'clear' }),
   loadout: (refresh = false, chatId?: string) =>
-    get<HarnessLoadout>(
+    check<HarnessLoadout>(
       `/api/agent/loadout?${new URLSearchParams({
         ...(refresh ? { refresh: '1' } : {}),
         ...(chatId ? { chat: chatId } : {}),
