@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.0.0-beta.189](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.188...cli/v1.0.0-beta.189) (2026-12-08)
+
+
+### Features
+
+* **commands:** astrale studio --embedded runs the Studio under an app, through a launch token and NDJSON events ([0efabad](https://github.com/astrale-os/cli/commit/0efabad532e0bfd3e0ec7841955d9a67de827341))
+* **commands:** astrale studio --install installs a Project's missing Domain dependencies without asking ([0efabad](https://github.com/astrale-os/cli/commit/0efabad532e0bfd3e0ec7841955d9a67de827341))
+* **commands:** astrale studio ends with a documented exit status for each way it stops ([0efabad](https://github.com/astrale-os/cli/commit/0efabad532e0bfd3e0ec7841955d9a67de827341))
+* **studio:** read a Domain on one canvas, by level and by lens ([0efabad](https://github.com/astrale-os/cli/commit/0efabad532e0bfd3e0ec7841955d9a67de827341))
+
+
+### Bug Fixes
+
+* **commands:** drop astrale studio --prod, which named the default and changed nothing ([0efabad](https://github.com/astrale-os/cli/commit/0efabad532e0bfd3e0ec7841955d9a67de827341))
+* **deps:** adopt SDK 0.6.0-beta.85 ([0efabad](https://github.com/astrale-os/cli/commit/0efabad532e0bfd3e0ec7841955d9a67de827341))
+* **lib:** the update check writes nothing in a Domain's folder ([0efabad](https://github.com/astrale-os/cli/commit/0efabad532e0bfd3e0ec7841955d9a67de827341))
+
 ## [1.0.0-beta.188](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.187...cli/v1.0.0-beta.188) (2026-12-08)
 
 
