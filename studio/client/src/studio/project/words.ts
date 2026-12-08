@@ -56,7 +56,7 @@ export function domainName(origin: string): string {
   return originShort(origin)
     .split(/[-_]+/)
     .filter(Boolean)
-    .map((word) => acronym(word) ?? word.charAt(0).toUpperCase() + word.slice(1))
+    .map((word) => acronym(word) ?? capital(word))
     .join(' ')
 }
 

@@ -8,6 +8,7 @@ import type { Terms } from '../inspector/words'
 import type { DataEdge, DatasetModel } from './model'
 
 import { relationPhrase } from '../inspector/words'
+import { capital } from '../project/words'
 import { relationKey } from './access'
 import { endLabel } from './model'
 
@@ -21,8 +22,6 @@ interface EdgeSentence {
   /** the relationship's declared name, said when the reader has no reading for it */
   readonly name?: string
 }
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** What a Node, or an end the dataset does not hold, is called before its name. */
 export function kindOf(

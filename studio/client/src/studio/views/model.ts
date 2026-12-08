@@ -28,7 +28,7 @@ import { behaviorModel, type ChangeVerb } from '../lenses/behavior'
 import { clicksFrom, nameWords, pageTitle } from '../lenses/pages'
 import { classTarget } from '../lenses/structure'
 import { classOfRead, type ViewFacts, viewsOf } from '../lenses/views'
-import { domainName, joined, originShort } from '../project/words'
+import { capital, domainName, joined, originShort } from '../project/words'
 import { definitionTarget, foreignCallableOf } from '../schema/definitions'
 import { resolveClass } from '../schema/inheritance'
 
@@ -656,7 +656,7 @@ function once(untold: readonly Untold[]): Untold[] {
 
 /** A reason the reading gives, as a sentence: capitalised, ended. */
 function sentence(reason: string): string {
-  const text = reason.charAt(0).toUpperCase() + reason.slice(1)
+  const text = capital(reason)
   return /[.:!?`]$/.test(text) ? text : `${text}.`
 }
 

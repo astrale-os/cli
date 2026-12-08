@@ -26,7 +26,7 @@ import type {
 
 import type { MarkedProvider, SceneGlyph, SceneTone } from '../scene/types'
 
-import { acronym, joined } from '../project/words'
+import { acronym, capital, joined } from '../project/words'
 
 const PREFIX = 'integration.'
 
@@ -73,7 +73,7 @@ export function contractName(key: string): string {
       // a word the key already spells in capitals is one: `HTTP`, `S3`
       if (word.length > 1 && word === word.toUpperCase() && /[A-Z]/.test(word)) return word
       const lower = word.toLowerCase()
-      return index === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower
+      return index === 0 ? capital(lower) : lower
     })
     .join(' ')
 }

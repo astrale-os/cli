@@ -20,7 +20,7 @@ import { parseClassRefKey } from '@shared/schema/identity'
 import type { SceneEntry, SceneGroup } from '../scene/types'
 import type { DomainRules, PolicyRule } from './model'
 
-import { counted, originShort } from '../project/words'
+import { capital, counted, originShort } from '../project/words'
 
 /** A name's parts, where a word starts: a capital after a lower-case letter or a digit, an acronym's end, a separator. */
 const PARTS = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[\s._:-]+/u
@@ -116,8 +116,6 @@ function joined(words: readonly string[]): { lead: string; label: string } {
   return { lead: words.slice(0, at).join(' '), label: words.slice(at).join(' ') }
 }
 
-const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-
 /** The Policies named `names`, listed: in words, by family. */
 export function listPolicies(
   names: readonly string[],
@@ -178,7 +176,7 @@ export function listPolicies(
     }
     return {
       id,
-      label: capitalized(opening.join(' ')),
+      label: capital(opening.join(' ')),
       ...(joining === '' ? {} : { joining }),
       names: ordered,
     }

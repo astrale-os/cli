@@ -14,6 +14,8 @@
 import type { RuleAdmission, RuleOp, SceneRuleMark } from '../scene/types'
 import type { RuleSite } from './model'
 
+import { capital } from '../project/words'
+
 const OPS: ReadonlySet<string> = new Set<RuleOp>([
   'read',
   'traverse',
@@ -80,8 +82,7 @@ const ADMITS: Record<RuleAdmission, string> = {
 }
 
 /** Whom an admission admits, as the label beside its mark reads: `Owning Domain only`. */
-export const admissionLabel = (admits: RuleAdmission) =>
-  ADMITS[admits].charAt(0).toUpperCase() + ADMITS[admits].slice(1)
+export const admissionLabel = (admits: RuleAdmission) => capital(ADMITS[admits])
 
 /**
  * What a callable's contract admits, in words, whom as its mark says: `anonymous` opens it to
