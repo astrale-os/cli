@@ -44,7 +44,7 @@ import type {
 } from '../scene/types'
 
 import { domainIconOf } from '../domain-icon'
-import { domainName } from '../project/words'
+import { domainName, originShort } from '../project/words'
 import {
   isKernelClass,
   isKernelImplementationClass,
@@ -64,12 +64,6 @@ const STRUCTURE_NODE_BUDGET = 600
 const SCHEMA_DIR = 'schema'
 /** The module of what the schema declares at its root, outside any module folder. */
 const ROOT_MODULE = 'root'
-
-/** `shell` for `shell.astrale.ai`, `kernel` for the Kernel. */
-export function originShort(origin: string): string {
-  if (origin === KERNEL_ORIGIN) return 'kernel'
-  return origin.split('.')[0] ?? origin
-}
 
 /** Whether a Class is Kernel `Identity` or extends it, however far up: one of its Nodes may act. */
 export function isIdentityClass(bundle: StudioSchemaBundle, ref: IrClassRef): boolean {

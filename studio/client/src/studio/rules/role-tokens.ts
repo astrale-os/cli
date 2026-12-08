@@ -2,6 +2,7 @@ import type { Block, Catalogue, Run, Text } from '@astrale-os/visual'
 
 import { runsOf } from '@astrale-os/visual'
 
+import { capital, originShort } from '../project/words'
 import { roleWord } from '../scene/role-word'
 import { extendsClass } from './simplify'
 
@@ -32,12 +33,6 @@ interface RoleToken {
   readonly foreign: boolean
 }
 
-/** A Domain's word: the first label of its origin, capitalized (`kernel.astrale.ai` → `Kernel`). */
-const domainTitle = (origin: string): string => {
-  const head = origin.split('.')[0] ?? origin
-  return head.charAt(0).toUpperCase() + head.slice(1)
-}
-
 /** The Roles a Text names by apposition, each with the runs its token stands for. */
 export function roleTokensOf(text: Text, catalogue: Catalogue): RoleToken[] {
   const schema = catalogue.words.schema
@@ -65,7 +60,7 @@ export function roleTokensOf(text: Text, catalogue: Catalogue): RoleToken[] {
       run: named[0]!,
       folded: group.filter((index) => FOLDED.has(roleOf(index) ?? '')),
       name: runs[named[0]!]!.text,
-      domain: domainTitle(origin),
+      domain: capital(originShort(origin)),
       foreign: origin !== catalogue.origin,
     })
   }

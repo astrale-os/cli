@@ -34,7 +34,7 @@ import type { Standing } from './scenarios'
 
 import { GLYPHS } from '../canvas/glyphs'
 import { TONE_COLOR } from '../canvas/tones'
-import { originShort } from '../lenses/structure'
+import { originShort } from '../project/words'
 import { OP_GLYPHS } from '../rules/rule-mark'
 
 interface Mark {

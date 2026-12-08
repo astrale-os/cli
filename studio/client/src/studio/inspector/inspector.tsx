@@ -17,7 +17,7 @@ import { useUI } from '@/lib/store'
 import type { CallableLink } from './behavior'
 
 import { GLYPHS } from '../canvas/glyphs'
-import { originShort } from '../lenses/structure'
+import { originShort } from '../project/words'
 import { ProviderMarks } from '../provider-mark'
 import { rulesOf } from '../rules/model'
 import { constantsOfClass } from '../schema/constants'

@@ -46,7 +46,7 @@ import {
 } from '../inspector/parts'
 import { classLink, type ClassLink } from '../inspector/structure'
 import { withArticle } from '../inspector/words'
-import { originShort } from '../lenses/structure'
+import { originShort } from '../project/words'
 import { opOf } from '../rules/admission'
 import { classOfTarget, type PolicyRule, type RuleSite, type Unread } from '../rules/model'
 import { ADMISSION_TONES, OpMarks } from '../rules/rule-mark'

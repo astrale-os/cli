@@ -20,8 +20,7 @@ import { parseClassRefKey } from '@shared/schema/identity'
 import type { SceneEntry, SceneGroup } from '../scene/types'
 import type { DomainRules, PolicyRule } from './model'
 
-import { originShort } from '../lenses/structure'
-import { counted } from '../project/words'
+import { counted, originShort } from '../project/words'
 
 /** A name's parts, where a word starts: a capital after a lower-case letter or a digit, an acronym's end, a separator. */
 const PARTS = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[\s._:-]+/u

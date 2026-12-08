@@ -37,7 +37,7 @@ import type { JudgedStep } from './scenarios'
 import type { DataTab } from './tabs'
 
 import { withArticle } from '../inspector/words'
-import { originShort } from '../lenses/structure'
+import { originShort } from '../project/words'
 import { COLLAPSE_ABOVE } from '../scene/arrange'
 import { OUTCOME_MARKS } from './marks'
 import {

@@ -54,7 +54,7 @@ import type {
   SceneWalkStep,
 } from '../scene/types'
 
-import { counted, domainName } from '../project/words'
+import { counted, domainName, originShort } from '../project/words'
 import { admissionLabel, contractWords, distinctMarks, markOf, opOf } from '../rules/admission'
 import {
   callRuleOf,
@@ -76,7 +76,7 @@ import { isKernelClass, resolveClass } from '../schema/inheritance'
 import { ruleState } from '../states'
 import { phraseIn } from './rule-phrase'
 import { walkOf, walkStepsOf } from './rule-walk'
-import { classIcon, classTarget, endpointRefs, originShort, projectStructure } from './structure'
+import { classIcon, classTarget, endpointRefs, projectStructure } from './structure'
 
 export const RULES_OPTIONS: LensOption[] = [
   {
