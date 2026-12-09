@@ -92,6 +92,29 @@ function buildFailure(cause: unknown, label: string): IslandError {
   })
 }
 
+/** The `require` a bundle evaluated for the Domain at `projectRoot` is given: Node's, from there. */
+export function domainRequire(projectRoot: string): NodeRequire {
+  return createRequire(pathToFileURL(join(projectRoot, 'package.json')))
+}
+
+/** Evaluate the CommonJS bundle Bun wrote at `path`, with `require`; what it exports. */
+export function evaluateBundle(
+  source: string,
+  path: string,
+  require: NodeRequire,
+): Record<string, unknown> {
+  const module = { exports: {} as Record<string, unknown> }
+  const factory = new Function(`return (\n${source}\n);`)() as (
+    exports: Record<string, unknown>,
+    require: NodeRequire,
+    module: { exports: Record<string, unknown> },
+    filename: string,
+    directory: string,
+  ) => void
+  factory(module.exports, require, module, path, dirname(path))
+  return module.exports
+}
+
 /**
  * Bundle `{ authored, sdk }` from the Domain and evaluate the result. The process must
  * start OUTSIDE the Domain so a compiled Bun runtime can build authored package imports;
@@ -127,24 +150,16 @@ export async function evaluateIsland(input: {
     const source = await output.text()
 
     process.chdir(input.projectRoot)
-    const module = { exports: {} as Record<string, unknown> }
-    const require = createRequire(pathToFileURL(join(input.projectRoot, 'package.json')))
-    const factory = new Function(`return (\n${source}\n);`)() as (
-      exports: Record<string, unknown>,
-      require: NodeRequire,
-      module: { exports: Record<string, unknown> },
-      filename: string,
-      directory: string,
-    ) => void
+    let exported: Record<string, unknown>
     try {
-      factory(module.exports, require, module, output.path, dirname(output.path))
+      exported = evaluateBundle(source, output.path, domainRequire(input.projectRoot))
     } catch (cause) {
       const error = cause instanceof Error ? cause : new Error(String(cause))
       throw Object.assign(new IslandError(error.message, 'evaluate', [], { cause }), {
         stack: error.stack,
       })
     }
-    const island = module.exports as {
+    const island = exported as {
       authored?: Record<string, unknown>
       sdk?: Record<string, unknown>
     }

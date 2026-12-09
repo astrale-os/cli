@@ -290,9 +290,10 @@ export class EnginePool {
     const id = worker.reading
     if (id === null || worker.mark === undefined) return
     const begin = `${worker.mark}:${id}:begin`
-    const from = worker.stdout.indexOf(begin)
-    const to = from < 0 ? -1 : worker.stdout.indexOf(`${worker.mark}:${id}:end`, from)
-    if (to < 0) return
+    const to = worker.stdout.indexOf(`${worker.mark}:${id}:end`)
+    // a read the worker began again is answered from its last beginning
+    const from = to < 0 ? -1 : worker.stdout.lastIndexOf(begin, to)
+    if (from < 0) return
     const stdout = worker.stdout.slice(from + begin.length, to)
     worker.stdout = ''
     worker.reading = null

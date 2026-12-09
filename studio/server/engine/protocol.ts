@@ -38,7 +38,8 @@ export type EngineRequest = AnalyseRequest | OutputRequest
  * A Domain's code writes on the worker's stdout as it would on an island's, where it comes before
  * the island's answer. So that a worker answers what an island would, it marks its stdout before
  * and after each Schema read (`${mark}:${id}:begin`, `${mark}:${id}:end`), says `read`, and the
- * host answers what came between (`output`).
+ * host answers what came between (`output`). A read the worker begins again, as an island once its
+ * shared packages could not answer it, is marked again, and the host answers from the last mark.
  */
 export type EngineEvent =
   /** The worker took its first request's place: it can be asked. `mark` begins its marks. */
