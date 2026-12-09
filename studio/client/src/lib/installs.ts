@@ -24,10 +24,23 @@ import { api, qk } from './api'
 const KEPT_LINES = 200
 
 export function putInstallRun(queryClient: QueryClient, run: InstallRun): void {
-  queryClient.setQueryData<InstallRun[]>(qk.installs, (runs = []) => [
-    ...runs.filter((each) => each.root !== run.root),
-    run,
-  ])
+  queryClient.setQueryData<InstallRun[]>(qk.installs, (runs = []) => withRun(runs, run))
+}
+
+/**
+ * `runs` with `run` as its root's run, unless what they hold of that root is newer: a run that
+ * started after it, or the same run already ended. The answer to the click that started a run
+ * says it is running, and can arrive after the event that says it ended: a quick install ends
+ * before its answer is read. Taken as it comes, that answer would leave the run running for good.
+ */
+export function withRun(runs: readonly InstallRun[], run: InstallRun): InstallRun[] {
+  const held = runs.find((each) => each.root === run.root)
+  if (held) {
+    const started = Date.parse(held.startedAt) - Date.parse(run.startedAt)
+    if (started > 0 || (started === 0 && held.status !== 'running' && run.status === 'running'))
+      return [...runs]
+  }
+  return [...runs.filter((each) => each.root !== run.root), run]
 }
 
 export function putInstallOutput(

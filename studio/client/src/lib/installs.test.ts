@@ -3,7 +3,7 @@ import type { DependencyState, InstallRun } from '@shared/contracts/dependencies
 import { expect, test } from 'bun:test'
 
 import { lineCauses } from '../studio/dependencies/words'
-import { dependencyView } from './installs'
+import { dependencyView, withRun } from './installs'
 
 const ROOT = '/work/notes'
 const command = { cwd: ROOT, argv: ['pnpm', 'install', '--frozen-lockfile'] }
@@ -70,6 +70,33 @@ test('a run at the install root is under way until the state read after it arriv
   // read after it ended and still missing: the reader is asked again, never left spinning
   expect(dependencyView(MISSING, [run('succeeded', ended)], readAfter).kind).toBe('install')
   expect(dependencyView(OK, [run('succeeded', ended)], readBefore).kind).toBe('ready')
+})
+
+test('a run that ended stays ended when the answer that started it arrives after', () => {
+  const ended = '2026-12-02T10:00:00.020Z'
+  const failed: InstallRun = {
+    ...run('failed', ended),
+    failure: {
+      message: 'pnpm install failed (exit 1).',
+      output: '',
+      exitCode: 1,
+      timedOut: false,
+      at: ended,
+    },
+  }
+  // the event said it failed; the click's answer, read after, still says running
+  expect(withRun([failed], run('running'))).toEqual([failed])
+  expect(dependencyView(MISSING, withRun([failed], run('running'))).kind).not.toBe('installing')
+  // in order, each says what it is
+  expect(withRun([], run('running'))).toEqual([run('running')])
+  expect(withRun([run('running')], failed)).toEqual([failed])
+  // a run started again after it is the root's run; an older one never takes its place
+  const again = { ...run('running'), startedAt: '2026-12-02T10:00:05.000Z' }
+  expect(withRun([failed], again)).toEqual([again])
+  expect(withRun([again], failed)).toEqual([again])
+  // another root's run is left as it is
+  const other = { ...run('running'), root: '/work/other' }
+  expect(withRun([other], failed)).toEqual([other, failed])
 })
 
 test('the Project line says each cause in a word or two, by folder or by count', () => {
