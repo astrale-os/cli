@@ -26,7 +26,7 @@
     "agents:pin": "bun scripts/pin-agent-binaries.ts",
     "test": "bun scripts/pin-agent-binaries.ts --check && bun test --isolate client/src server shared && node --test scripts/*.test.mjs",
     "test:e2e": "bun e2e/build.ts && playwright test",
-    "typecheck": "tsgo --noEmit"
+    "typecheck": "bun check --no-script -p tsconfig.json"
   },
   "dependencies": {
     "@agentclientprotocol/claude-agent-acp": "0.99.1",
