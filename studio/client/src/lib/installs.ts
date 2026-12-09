@@ -23,11 +23,25 @@ import { api, qk } from './api'
 /** How many lines of a run the page keeps. */
 const KEPT_LINES = 200
 
+/**
+ * Keep `run` as what stands at its root, unless the page already holds a later word on it. The
+ * reply to an Install click says the run is running; a quick failure can be announced, and land,
+ * before that reply does, which would otherwise leave the page installing for good.
+ */
 export function putInstallRun(queryClient: QueryClient, run: InstallRun): void {
-  queryClient.setQueryData<InstallRun[]>(qk.installs, (runs = []) => [
-    ...runs.filter((each) => each.root !== run.root),
-    run,
-  ])
+  queryClient.setQueryData<InstallRun[]>(qk.installs, (runs = []) => {
+    const held = runs.find((each) => each.root === run.root)
+    if (held && supersedes(held, run)) return runs
+    return [...runs.filter((each) => each.root !== run.root), run]
+  })
+}
+
+/** Whether `held` says more than `run` at their root: a later run, or the same one ended. */
+function supersedes(held: InstallRun, run: InstallRun): boolean {
+  const heldStart = Date.parse(held.startedAt)
+  const runStart = Date.parse(run.startedAt)
+  if (heldStart !== runStart) return heldStart > runStart
+  return held.status !== 'running' && run.status === 'running'
 }
 
 export function putInstallOutput(
