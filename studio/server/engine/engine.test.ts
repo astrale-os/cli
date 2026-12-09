@@ -21,7 +21,9 @@ afterEach(() => {
   while (roots.length > 0) rmSync(roots.pop()!, { recursive: true, force: true })
 })
 
-function enginePool(options: { size?: number; analysesPerWorker?: number } = {}): EnginePool {
+function enginePool(
+  options: { size?: number; analysesPerWorker?: number; aloneMs?: number } = {},
+): EnginePool {
   const pool = new EnginePool({ command: [process.execPath, WORKER], size: 1, ...options })
   pools.push(pool)
   return pool
@@ -147,6 +149,39 @@ test('a worker past its analyses is replaced, and the pool runs no more workers 
     'canonical-admitted',
   ])
   expect(pool.running).toBeLessThanOrEqual(2)
+}, 120_000)
+
+test('a pool that runs no worker reads its first Domain alone, then starts the others', async () => {
+  const pool = enginePool({ size: 3 })
+  const [first, ...rest] = [fixture(SCHEMA), fixture(SCHEMA), fixture(SCHEMA), fixture(SCHEMA)]
+  // what runs beside the first Domain, at each phase of its analysis
+  const beside: number[] = []
+  const bundles = Promise.all([
+    pool.analyse(first!, readPlan(first!), {
+      timeoutMs: 60_000,
+      onPhase: () => beside.push(pool.running),
+    }),
+    ...rest.map((handle) => pool.analyse(handle, readPlan(handle), { timeoutMs: 60_000 })),
+  ])
+  expect(pool.running).toBe(1)
+  expect((await bundles).map((bundle) => bundle.schemaMode)).toEqual(
+    Array(4).fill('canonical-admitted'),
+  )
+  expect(beside).toEqual([1, 1])
+  expect(pool.running).toBe(3)
+}, 120_000)
+
+test('a first Domain whose read hangs holds the others back only for a while', async () => {
+  const pool = enginePool({ size: 2, aloneMs: 500 })
+  const looping = fixture(`while (true) {}\nexport const schema = 1\n`)
+  const admitted = fixture(SCHEMA)
+  let hung = true
+  const settled = () => (hung = false)
+  void pool.analyse(looping, readPlan(looping), { timeoutMs: 60_000 }).then(settled, settled)
+  const next = await pool.analyse(admitted, readPlan(admitted), { timeoutMs: 60_000 })
+  expect(next.schemaMode).toBe('canonical-admitted')
+  expect(hung).toBe(true)
+  expect(pool.running).toBe(2)
 }, 120_000)
 
 test('a stopped pool refuses what waits and what is asked', async () => {
