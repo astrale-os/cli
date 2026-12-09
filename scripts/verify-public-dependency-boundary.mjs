@@ -159,8 +159,9 @@ assert.equal(
 )
 assert.equal(
   cliManifest.devDependencies?.['@typescript/native-preview'],
-  undefined,
-  'CLI root must not install the native-preview compiler',
+  '7.0.0-dev.20260707.2',
+  // The shared agent setup still checks `tsgo --version`; type checks run `bun check`.
+  'CLI root must pin the approved native-preview compiler',
 )
 assert.match(
   cliManifest.scripts?.typecheck ?? '',

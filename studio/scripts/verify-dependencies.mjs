@@ -112,8 +112,9 @@ assert.equal(
 )
 assert.equal(
   studioManifest.devDependencies?.['@typescript/native-preview'],
-  undefined,
-  'Studio must not install the native-preview compiler',
+  '7.0.0-dev.20260707.2',
+  // The shared agent setup still checks `tsgo --version`; type checks run `bun check`.
+  'Studio must pin the approved native-preview compiler',
 )
 assert.match(
   studioManifest.scripts?.typecheck ?? '',
