@@ -93,6 +93,17 @@ export const schema = defineSchema('documents.engine.test', { name: 'Test', icon
   'no Schema exported': () => fixture(`export const notASchema = 1\n`),
   'dependencies not installed': () => fixture(SCHEMA, { installed: false }),
   'a Schema that writes on stdout': () => fixture(`console.log('hello')\n${SCHEMA}`),
+  // read with the worker's shared packages first, then again as an island
+  'a Schema that writes on stdout, then throws': () =>
+    fixture(
+      `import { defineSchema } from '@astrale-os/sdk/schema'
+console.log('hello')
+function load() {
+  throw new Error('the Schema refuses')
+}
+export const schema = load() ?? defineSchema('documents.engine.test', { name: 'Test' })
+`,
+    ),
 }
 
 test('a worker reused across Domains builds each bundle the island host builds, byte for byte', async () => {
