@@ -6,7 +6,7 @@ import type { withClientSession } from '../../connection'
 import type { ViewServeConfig } from '../view/session'
 
 import { refreshViewPlacement } from '../view/refresh'
-import { HOST, mintedCredential, serving, viewConfig } from './view.fixture'
+import { HOST, mintedCredential, serving, sessionView, viewConfig } from './view.fixture'
 
 type Route = ViewServeConfig['session']['view']['route']
 
@@ -21,12 +21,12 @@ function fixture(identities?: boolean, external = true): ViewServeConfig {
   })
 }
 
-/** A Kernel connection on the session's own Kernel answering `viewsFor` with `views`. */
-function kernelWith(config: ViewServeConfig, viewsFor: () => Promise<{ views: Route[] }>) {
+/** A Kernel connection on the session's own Kernel whose View Nodes are the `views` `domainViews` answers. */
+function kernelWith(config: ViewServeConfig, domainViews: () => Promise<{ views: Route[] }>) {
   const connect: typeof withClientSession = async (options, action) => {
     expect(options).toEqual(config.kernel)
     return action({
-      session: { viewsFor },
+      session: { view: sessionView(domainViews) },
       target: { url: config.proxy.kernelUrl, kernelIssuer: config.proxy.issuer },
     } as never)
   }
@@ -36,14 +36,14 @@ function kernelWith(config: ViewServeConfig, viewsFor: () => Promise<{ views: Ro
 describe('in-place View refresh', () => {
   test('refuses a retargeted bookmark or a View no longer published, never swapping in another', async () => {
     const config = fixture()
-    const viewsFor = mock(async () => ({ views: [config.session.view.route] }))
+    const domainViews = mock(async () => ({ views: [config.session.view.route] }))
     const retargeted: typeof withClientSession = async (_options, action) =>
       action({
-        session: { viewsFor },
+        session: { view: sessionView(domainViews) },
         target: { url: 'https://another.test', kernelIssuer: 'https://another.test' },
       } as never)
     await expect(refreshViewPlacement(config, retargeted)).rejects.toThrow('another Kernel')
-    expect(viewsFor).not.toHaveBeenCalled()
+    expect(domainViews).not.toHaveBeenCalled()
 
     const other = { ...config.session.view.route, key: 'example.test:view.other' as Route['key'] }
     const connect = kernelWith(config, async () => ({ views: [other] }))
@@ -53,9 +53,9 @@ describe('in-place View refresh', () => {
   test('re-resolves the same View in its Domain, retains its URL, and notifies the existing page', async () => {
     const config = fixture()
     const updated = { ...config.session.view.route, href: 'https://example.test/new' }
-    const viewsFor = mock(async () => ({ views: [updated] }))
+    const domainViews = mock(async () => ({ views: [updated] }))
     const persist = mock(async () => {})
-    await serving(config, { connect: kernelWith(config, viewsFor), persist }, async (base) => {
+    await serving(config, { connect: kernelWith(config, domainViews), persist }, async (base) => {
       const before = await (await fetch(`${base}/config.json`, { headers: HOST })).json()
       expect(before.revision).toBe(0)
       expect((await fetch(`${base}/refresh`, { method: 'POST' })).status).toBe(200)
@@ -65,7 +65,7 @@ describe('in-place View refresh', () => {
         revision: 1,
         view: { target: '/:example.test', route: { href: 'https://example.test/new' } },
       })
-      expect(viewsFor).toHaveBeenCalledWith('/:example.test')
+      expect(domainViews).toHaveBeenCalledTimes(1)
       expect(persist).toHaveBeenCalledWith(
         expect.objectContaining({
           id: config.session.id,
@@ -105,8 +105,8 @@ describe('the release the Kernel serves now', () => {
     const first = config.session.view
     const persist = mock(async (_record: unknown) => {})
     let routes = [first.route]
-    const viewsFor = mock(async () => ({ views: routes }))
-    await serving(config, { connect: kernelWith(config, viewsFor), persist }, async (base) => {
+    const domainViews = mock(async () => ({ views: routes }))
+    await serving(config, { connect: kernelWith(config, domainViews), persist }, async (base) => {
       expect(await (await current(base)).json()).toEqual({ view: first })
       expect(persist).not.toHaveBeenCalled()
 
@@ -130,7 +130,7 @@ describe('the release the Kernel serves now', () => {
       const served = await (await fetch(`${base}/config.json`, { headers: HOST })).json()
       expect(served).toMatchObject({ revision: 0, view: next })
     })
-    expect(viewsFor).toHaveBeenCalledTimes(4)
+    expect(domainViews).toHaveBeenCalledTimes(4)
     expect(persist).toHaveBeenCalledTimes(1)
   })
 
@@ -143,7 +143,7 @@ describe('the release the Kernel serves now', () => {
     let answer!: () => void
     const answered = new Promise<void>((resolve) => (answer = resolve))
     let calls = 0
-    const viewsFor = mock(async () => {
+    const domainViews = mock(async () => {
       // The first read is the window's, and the Kernel answers it only after the refresh commits.
       if (++calls === 1) {
         await answered
@@ -151,7 +151,7 @@ describe('the release the Kernel serves now', () => {
       }
       return { views: [refreshed] }
     })
-    await serving(config, { connect: kernelWith(config, viewsFor), persist }, async (base) => {
+    await serving(config, { connect: kernelWith(config, domainViews), persist }, async (base) => {
       const reading = current(base)
       await new Promise((resolve) => setTimeout(resolve, 10))
       expect((await fetch(`${base}/refresh`, { method: 'POST' })).status).toBe(200)
@@ -213,9 +213,9 @@ async function withIdentityView(
         ...(hooks.exchange ? { domainIssuer: 'https://managed.test' } : {}),
       },
       session: {
-        viewsFor: async () => ({
+        view: sessionView(async () => ({
           views: [(await hooks.resolve?.(identity)) ?? config.session.view.route],
-        }),
+        })),
       },
       auth: {
         mint: () =>
