@@ -15,7 +15,7 @@ import { exchangeCallerProof } from '../lib/exchange-grant'
 import { ExchangeCredentialCache } from '../state/exchange-credentials'
 import { cachedCredentialTtlSeconds, exchangeCredentialTtlSeconds } from './lifetime'
 import { CREDENTIAL_REFUSED, credentialRefused } from './reasons'
-import { withinTimeout } from './refusals'
+import { resendingClients } from './resend'
 
 /** CLI error code of each Client exchange failure; a Domain refusal keeps the Domain's own code. */
 const EXCHANGE_FAILURE_CODES: Readonly<Record<Exclude<ExchangeFailure, 'rejected'>, string>> =
@@ -239,19 +239,17 @@ function bearerSession(
   timeoutMs: number,
   ttlSeconds: number,
 ): ClientSession {
-  return withinTimeout(
-    new ClientSession({
-      url: kernelIssuer,
-      fetch,
-      timeoutMs,
-      policy: {
-        maximumRouteAgeMs: 60_000,
-        ...(new URL(kernelIssuer).protocol === 'http:' ? { allowInsecureHttp: true } : {}),
-      },
-      auth: { ttlSeconds, resolve: () => ({ credential }) },
-    }),
+  return new ClientSession({
+    url: kernelIssuer,
+    fetch,
+    client: resendingClients(fetch, timeoutMs),
     timeoutMs,
-  )
+    policy: {
+      maximumRouteAgeMs: 60_000,
+      ...(new URL(kernelIssuer).protocol === 'http:' ? { allowInsecureHttp: true } : {}),
+    },
+    auth: { ttlSeconds, resolve: () => ({ credential }) },
+  })
 }
 
 function exchangeKey(kernelIssuer: IssuerId, domainIssuer: IssuerId, identity: SourceIdentity) {

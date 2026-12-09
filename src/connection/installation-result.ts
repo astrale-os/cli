@@ -8,14 +8,13 @@ import type {
 import type { ClientSession } from '@astrale-os/sdk/client/session'
 import type { NodeId } from '@astrale-os/sdk/graph/node'
 
-import { isMaintenance, ResponseError } from '@astrale-os/sdk/client'
+import { ResponseError } from '@astrale-os/sdk/client'
 import { createSchema } from '@astrale-os/sdk/client/schema'
 
 import type { OperationRecovery } from './command'
 
 import { shellCommand } from '../lib/shell-command'
 import { log } from '../lib/terminal/log'
-import { TRY_LATER_EXIT } from './command'
 import { executionResultCommand, executionStatusCommand } from './execution'
 import {
   conflictDetails,
@@ -42,11 +41,9 @@ export class IncompleteInstallation extends Error {
  * Exit status of a Kernel command that failed: 2 when its durable install or uninstall Execution
  * ended `failed` (the Kernel refused it inside its run, and its error and report say why), 5 when
  * the Kernel refused it as a conflict over its operation or while another schema change holds the
- * Instance (the client spec's conflict code), {@link TRY_LATER_EXIT} when the Instance refused it
- * for maintenance, else 1.
+ * Instance (the client spec's conflict code), else 1.
  */
-export function failureExitCode(error: unknown): 1 | 2 | 5 | typeof TRY_LATER_EXIT {
-  if (isMaintenance(error)) return TRY_LATER_EXIT
+export function failureExitCode(error: unknown): 1 | 2 | 5 {
   if (
     error instanceof OperationConflict ||
     (error instanceof ResponseError && reasonCode(error.reason) === 'SCHEMA_CHANGE_ACTIVE')

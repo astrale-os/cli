@@ -182,24 +182,6 @@ describe('Kernel refusals', () => {
     )
   })
 
-  test('INSTANCE_MAINTENANCE says plainly that the Instance is in maintenance, to retry later', async () => {
-    const reason = { code: 'INSTANCE_MAINTENANCE', details: { retryAfterMs: 1_000 } }
-    const maintenance = refusal(5001, reason)
-    const printed = await human(maintenance)
-    expect(printed).toContain('INSTANCE_MAINTENANCE: The Instance is in maintenance')
-    expect(printed).toContain('Retry later.')
-    expect(printed).not.toContain('Refused by the Kernel.')
-    expect((await machine(maintenance)).json).toEqual({
-      error: 'INSTANCE_MAINTENANCE',
-      message: expect.stringContaining('The Instance is in maintenance'),
-      hint: 'Retry later.',
-      details: { code: 5001, reason },
-    })
-    // An install refused for maintenance does not claim that its operation was unused.
-    expect((await machine(maintenance, { lifecycle: LIFECYCLE })).json).not.toHaveProperty('fresh')
-    expect(failureExitCode(maintenance)).toBe(75)
-  })
-
   /** @evidence TEST-CLI-CONNECTION-PRESENTS-BOUNDED-REPAIRS */
   test('print the issues, repairs and issuers a human can act on', async () => {
     const input = await human(

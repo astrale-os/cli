@@ -188,26 +188,26 @@ export const CLI_CONNECTION_TIMEOUT = defineLaw({
   ],
 })
 
-export const CLI_CONNECTION_REFUSALS = defineLaw({
-  id: 'CLI-CONNECTION-REFUSALS',
+export const CLI_CONNECTION_REFUSAL_RESEND = defineLaw({
+  id: 'CLI-CONNECTION-REFUSAL-RESEND',
   statement:
-    'Every Kernel operation of a CLI Session carries the command timeout as its refusal budget, so the Kernel Client alone sends again a request its Host declares it refused before dispatching any of it; an unmarked refusal surfaces at once. A read the Instance refuses because a maintenance session admits only Root waits the delay the refusal prescribes and is sent again while its next attempt can end within its timeout, and the last refusal then surfaces unchanged. A write refused for maintenance, MAINTENANCE_SESSION_STALE and every other failure surface at once.',
+    'When the Kernel refuses an invocation before admitting any work, with a Protocol retry delay, a CLI Session waits that delay and sends it again within the request timeout. It stops when the next attempt could not end before the deadline, after one resend per second of the timeout, or on cancellation, and the last refusal then surfaces unchanged. A transport failure whose outcome is unknown, OUTCOME_UNKNOWN, and every refusal without a retry delay surface at once.',
   tests: [
     {
-      file: '__tests__/refusals.test.ts',
-      id: 'TEST-CLI-CONNECTION-OPERATIONS-CARRY-TIMEOUT-BUDGET',
+      file: '__tests__/resend.test.ts',
+      id: 'TEST-CLI-CONNECTION-RESENDS-REFUSAL-AFTER-ITS-DELAY',
     },
     {
-      file: '__tests__/refusals.test.ts',
-      id: 'TEST-CLI-CONNECTION-READ-WAITS-OUT-MAINTENANCE',
+      file: '__tests__/resend.test.ts',
+      id: 'TEST-CLI-CONNECTION-SURFACES-REFUSAL-BEFORE-DEADLINE',
     },
     {
-      file: '__tests__/refusals.test.ts',
-      id: 'TEST-CLI-CONNECTION-READ-SURFACES-MAINTENANCE-BEFORE-DEADLINE',
+      file: '__tests__/resend.test.ts',
+      id: 'TEST-CLI-CONNECTION-NEVER-RESENDS-UNSETTLED-OUTCOMES',
     },
     {
-      file: '__tests__/refusals.test.ts',
-      id: 'TEST-CLI-CONNECTION-NEVER-RESENDS-WRITE-ON-MAINTENANCE',
+      file: '__tests__/resend.test.ts',
+      id: 'TEST-CLI-CONNECTION-BOUNDS-REFUSAL-RESENDS',
     },
   ],
 })
