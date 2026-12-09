@@ -7,15 +7,23 @@ import { expect, lensButton, openSchema, sceneBox, sceneCanvas, test, type Page 
  * path through select, Esc and another lens, the lens entered lies whole in the pane.
  */
 
-/** The camera as the world is drawn: its transform, once two looks 150 ms apart agree. */
+/** The camera as the world is drawn: its transform. */
+const camera = (page: Page): Promise<string> =>
+  sceneCanvas(page)
+    .locator('.scene-world')
+    .evaluate((element) => (element as HTMLElement).style.transform)
+
+/**
+ * The camera, once two looks 150 ms apart agree. A busy machine can hold an animation's first frame
+ * longer than that: where the camera must end up, wait for it there (`wholeInPane`, `standsAt`).
+ */
 async function resting(page: Page): Promise<string> {
-  const world = sceneCanvas(page).locator('.scene-world')
   let last = ''
   let rest = ''
   await expect
     .poll(
       async () => {
-        const now = await world.evaluate((element) => (element as HTMLElement).style.transform)
+        const now = await camera(page)
         const still = now === last
         last = now
         if (still) rest = now
@@ -27,10 +35,9 @@ async function resting(page: Page): Promise<string> {
   return rest
 }
 
-/** Every card and band of the lens on screen lies inside the pane, once the camera rests. */
-async function wholeInPane(page: Page): Promise<void> {
-  await resting(page)
-  const outside = await sceneCanvas(page).evaluate((pane) => {
+/** The cards and bands of the lens on screen that lie outside the pane. */
+function outsidePane(page: Page): Promise<string[]> {
+  return sceneCanvas(page).evaluate((pane) => {
     const bounds = pane.getBoundingClientRect()
     return [...pane.querySelectorAll<HTMLElement>('.scene-box[data-box-id], .scene-band')]
       .filter((element) => {
@@ -45,7 +52,19 @@ async function wholeInPane(page: Page): Promise<void> {
       })
       .map((element) => element.dataset.boxId ?? element.textContent ?? '')
   })
-  expect(outside).toEqual([])
+}
+
+/** Every card and band of the lens on screen lies inside the pane, and stays there at rest. */
+async function wholeInPane(page: Page): Promise<void> {
+  await expect.poll(() => outsidePane(page)).toEqual([])
+  await resting(page)
+  expect(await outsidePane(page)).toEqual([])
+}
+
+/** The camera comes to stand at `view`, and stays there. */
+async function standsAt(page: Page, view: string): Promise<void> {
+  await expect.poll(() => camera(page)).toBe(view)
+  expect(await resting(page)).toBe(view)
 }
 
 for (const size of [
@@ -67,7 +86,7 @@ for (const size of [
     await resting(page)
     await page.keyboard.press('Escape')
     await expect(sceneBox(page, 'class.Invoice')).not.toHaveAttribute('data-selected', 'true')
-    expect(await resting(page)).toBe(atRest)
+    await standsAt(page, atRest)
 
     // Entered with a selection the lens draws, the lens frames it; ended, the lens shows whole.
     await sceneBox(page, 'class.Invoice').click()
