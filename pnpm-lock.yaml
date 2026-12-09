@@ -113,8 +113,8 @@ importers:
         specifier: 0.7.0-beta.29
         version: 0.7.0-beta.29(@astrale-os/sdk@0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7))
       '@astrale-os/studio':
-        specifier: workspace:*
-        version: link:studio
+        specifier: file:vendor/astrale-os-studio-0.1.0-beta.0.tgz
+        version: file:vendor/astrale-os-studio-0.1.0-beta.0.tgz(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(oxlint@1.78.0)
       '@inquirer/prompts':
         specifier: ^8.5.2
         version: 8.5.2(@types/node@24.19.2)
@@ -514,6 +514,10 @@ packages:
     resolution: {integrity: sha512-X9ZNK2FyfDvjN5s83uJ1CpcZCUalk/9c31ZxWysGSMzPT9uqiUc+Z/RbXLZWzbKIbOoTAcnGh5m0Qc7uKc/U1A==, tarball: https://registry.npmjs.org/@astrale-os/shell/-/shell-0.7.0-beta.29.tgz}
     peerDependencies:
       '@astrale-os/sdk': '>=0.6.0-beta.61 <1.0.0'
+
+  '@astrale-os/studio@file:vendor/astrale-os-studio-0.1.0-beta.0.tgz':
+    resolution: {integrity: sha512-O4oXQwdK5yt//GfIXCE0pNmQ0dPounJHK1ZEI5uguTv0fa8UGzft0zMSJdrkuLu/dnCRy6RKUgK+rkTDAD7PGg==, tarball: file:vendor/astrale-os-studio-0.1.0-beta.0.tgz}
+    version: 0.1.0-beta.0
 
   '@astrale-os/ui@1.0.0-beta.51':
     resolution: {integrity: sha512-oQqkWDHQ7j4bRQAgMwjZaveHzBSuF8TufAYfNRxqd4UeP51EjghxQ4bEasoncfiXq9ZLJlqASicMUxWqF9dEbw==, tarball: https://registry.npmjs.org/@astrale-os/ui/-/ui-1.0.0-beta.51.tgz}
@@ -4478,6 +4482,25 @@ snapshots:
       '@astrale-os/sdk': 0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
       jose: 6.2.9
       zod: 4.6.7
+
+  '@astrale-os/studio@file:vendor/astrale-os-studio-0.1.0-beta.0.tgz(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(oxlint@1.78.0)':
+    dependencies:
+      '@agentclientprotocol/claude-agent-acp': 0.99.1(@anthropic-ai/sdk@0.120.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))
+      '@agentclientprotocol/codex-acp': 2.5.0
+      '@agentclientprotocol/sdk': 2.1.0(zod@4.6.7)
+      '@astrale-os/sdk': 0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7)
+      '@astrale-os/shell': 0.7.0-beta.29(@astrale-os/sdk@0.6.0-beta.89(@astrale-os/ox@0.1.3(oxfmt@0.67.0)(oxlint@1.78.0))(@hono/node-server@2.1.5(hono@4.13.23))(oxlint@1.78.0)(zod@4.6.7))
+      chokidar: 4.0.3
+      jose: 6.2.9
+      ts-morph: 25.0.1
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - '@anthropic-ai/sdk'
+      - '@astrale-os/ox'
+      - '@hono/node-server'
+      - '@modelcontextprotocol/sdk'
+      - '@modelcontextprotocol/server'
+      - oxlint
 
   '@astrale-os/ui@1.0.0-beta.51(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:

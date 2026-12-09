@@ -21,11 +21,16 @@ const dependencyFields = [
   'peerDependencies',
 ]
 /**
- * The one exception to registry resolution: a package this repository owns, which the CLI imports
- * through its package entries as `workspace:*`. Studio is one until it is published from a
- * repository of its own; it checks its own dependencies (`studio/scripts/verify-dependencies.mjs`).
+ * Studio, published from its own repository: the CLI qualifies one exact version of it, which only a
+ * reviewed bump moves (`studio-bump.yml`), never a range a fresh install resolves anew.
  */
-const workspacePackages = ['@astrale-os/studio']
+const studio = '@astrale-os/studio'
+const exactVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u
+/**
+ * Until Studio's first version is on npm, the CLI qualifies the package packed from Studio's main,
+ * vendored here: the one archive admitted, which goes once that version is published.
+ */
+const prepublishedStudio = 'file:vendor/astrale-os-studio-0.1.0-beta.0.tgz'
 const checkedFiles = ['package.json', '.npmrc', 'pnpm-workspace.yaml', 'pnpm-lock.yaml']
 
 for (const path of checkedFiles) {
@@ -50,7 +55,7 @@ assert.match(
 const cliManifest = JSON.parse(await readFile('package.json', 'utf8'))
 for (const field of dependencyFields) {
   for (const [name, specifier] of Object.entries(cliManifest[field] ?? {})) {
-    if (specifier === 'workspace:*' && workspacePackages.includes(name)) continue
+    if (name === studio && specifier === prepublishedStudio) continue
     assert.doesNotMatch(
       specifier,
       /^(?:file|link|workspace):/,
@@ -63,6 +68,12 @@ for (const field of dependencyFields) {
     )
   }
 }
+
+const studioSpecifier = cliManifest.dependencies?.[studio] ?? ''
+assert.ok(
+  studioSpecifier === prepublishedStudio || exactVersion.test(studioSpecifier),
+  `package.json dependencies.${studio} must pin one exact published version`,
+)
 
 const workspaceConfig = parse(await readFile('pnpm-workspace.yaml', 'utf8'))
 assert.equal(
@@ -209,8 +220,8 @@ assert.deepEqual(
   'CLI manifest must consume Kernel semantics through the SDK facade',
 )
 
-// Studio's manifest as the CLI installs it: the workspace package until Studio is published.
-const studioManifest = createRequire(resolve('package.json'))('@astrale-os/studio/package.json')
+// Studio's manifest as the CLI installs it: the published package, or a checkout linked in its place.
+const studioManifest = createRequire(resolve('package.json'))(`${studio}/package.json`)
 for (const facade of ['@astrale-os/sdk', '@astrale-os/shell']) {
   // the CLI declares a facade among its dependencies when the Studio server it compiles runs it
   assert.equal(
@@ -240,6 +251,7 @@ for (const [locator, snapshot] of Object.entries(lock.packages ?? {})) {
   if (!locator.startsWith('@astrale-os/') && !locator.startsWith('@astrale-domains/')) continue
   // Studio's check holds the archives it vendors.
   if (locator.includes('@file:studio/')) continue
+  if (locator === `${studio}@${prepublishedStudio}`) continue
   assert.match(
     snapshot.resolution?.tarball ?? '',
     /^https:\/\/registry\.npmjs\.org\//u,

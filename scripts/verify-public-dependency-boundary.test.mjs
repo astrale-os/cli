@@ -7,7 +7,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,10 +23,10 @@ const vendored = readdirSync(resolve(repository, 'studio/vendor'))
   .filter((name) => name.endsWith('.tgz'))
   .map((name) => `studio/vendor/${name}`)
 
-/**
- * Real repository policy and lock inputs; no dependency installation. Studio is linked where the
- * install links it, for the CLI reads Studio's manifest through the package.
- */
+/** Studio's manifest as the CLI installs it, which the check reads through the package. */
+const installedStudio = 'node_modules/@astrale-os/studio/package.json'
+
+/** Real repository policy and lock inputs, and Studio's installed manifest; no installation. */
 function fixture({ track = true } = {}) {
   const directory = mkdtempSync(resolve(tmpdir(), 'cli-public-dependency-boundary-'))
   try {
@@ -44,14 +43,13 @@ function fixture({ track = true } = {}) {
       'scripts/build.ts',
       // Preserve the actual compiler-API owner that justifies Studio's TypeScript profile.
       'studio/shared/layout.test.ts',
+      installedStudio,
       ...vendored,
     ]) {
       const target = resolve(directory, path)
       mkdirSync(dirname(target), { recursive: true })
       copyFileSync(resolve(repository, path), target)
     }
-    mkdirSync(resolve(directory, 'node_modules/@astrale-os'), { recursive: true })
-    symlinkSync('../../studio', resolve(directory, 'node_modules/@astrale-os/studio'))
     execFileSync('git', ['init', '--quiet', directory], { stdio: 'pipe' })
     execFileSync(
       'git',
@@ -122,7 +120,7 @@ describe('CLI public dependency qualification', () => {
 
   it('refuses a Studio that qualifies another Shell publication than the CLI runs', () => {
     withFixture((directory) => {
-      changeManifest(directory, 'studio/package.json', (manifest) => {
+      changeManifest(directory, installedStudio, (manifest) => {
         manifest.dependencies['@astrale-os/shell'] = '0.0.0'
       })
       refusal(
@@ -152,16 +150,28 @@ describe('CLI public dependency qualification', () => {
     })
   })
 
-  it('admits a workspace package only where it is named, as workspace:*', () => {
-    withFixture((directory) => {
-      changeManifest(directory, 'package.json', (manifest) => {
-        manifest.dependencies['@astrale-os/studio'] = 'workspace:^'
+  it('pins Studio at one exact published version', () => {
+    for (const [specifier, reason] of [
+      [
+        '^0.1.0',
+        /package\.json dependencies\.@astrale-os\/studio must pin one exact published version/u,
+      ],
+      [
+        'workspace:*',
+        /dependencies\.@astrale-os\/studio must resolve through a registry package version/u,
+      ],
+      [
+        'file:vendor/other.tgz',
+        /dependencies\.@astrale-os\/studio must resolve through a registry/u,
+      ],
+    ]) {
+      withFixture((directory) => {
+        changeManifest(directory, 'package.json', (manifest) => {
+          manifest.dependencies['@astrale-os/studio'] = specifier
+        })
+        refusal(directory, reason)
       })
-      refusal(
-        directory,
-        /package\.json dependencies\.@astrale-os\/studio must resolve through a registry package version/u,
-      )
-    })
+    }
     withFixture((directory) => {
       changeManifest(directory, 'package.json', (manifest) => {
         manifest.devDependencies['@astrale-os/sdk'] = 'workspace:*'
