@@ -12,6 +12,9 @@ src/generated/extraction-sources.ts
 .nitro
 .tanstack
 
+# Studio's state in a Domain it opened (the CI fixture's)
+.domain-studio/
+
 # Test coverage
 coverage
 playwright-report

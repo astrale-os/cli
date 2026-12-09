@@ -887,5 +887,5 @@ session/installations.json
 - Query/Mutation document preparation: `cli/src/graph/`
 - Commands: `cli/src/commands/`
 - Shared presentation and local stores: `cli/src/lib/`
-- Studio bridge: `cli/studio/server/`
+- Studio host: `cli/src/studio-host/` (Studio itself is the `@astrale-os/studio` package)
 - Tests: owner-local `__tests__/` directories

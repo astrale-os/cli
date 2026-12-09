@@ -4,7 +4,6 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { parse, parseAllDocuments } from 'yaml'
 
 const privatePackages = [
@@ -96,7 +95,7 @@ assert.equal(
 assert.equal(
   workspaceConfig.sharedWorkspaceLockfile,
   true,
-  'CLI, Studio, and the browser fixture must share one exact qualification lock',
+  'the CLI and its Studio fixture must share one exact qualification lock',
 )
 assert.equal(
   workspaceConfig.strictPeerDependencies,
@@ -133,7 +132,7 @@ assert.deepEqual(
     '@astrale/*',
     '@jsr/astrale__*',
     'create-astrale-domain',
-    // Studio's agent stack: the ACP adapters and the agent CLI builds they pin.
+    // Studio's agent stack, which @astrale-os/studio pins: the ACP adapters and their agent CLIs.
     '@agentclientprotocol/*',
     '@anthropic-ai/claude-agent-sdk',
     '@anthropic-ai/claude-agent-sdk-*',
@@ -183,20 +182,10 @@ assert.match(
 )
 assert.doesNotMatch(cliManifest.scripts?.typecheck ?? '', /\btsgo\b/u, 'CLI root must not use tsgo')
 assert.doesNotMatch(cliManifest.scripts?.typecheck ?? '', /\btsc\b/u, 'CLI root must not use tsc')
-assert.match(
-  cliManifest.scripts?.typecheck ?? '',
-  /pnpm --dir studio run typecheck/u,
-  'CLI root must delegate Studio typechecking to the Studio package',
-)
 const cliTypeScriptFiles = execFileSync('git', ['ls-files'], { encoding: 'utf8' })
   .split('\n')
   .filter((path) => path.length > 0 && existsSync(path))
-  .filter(
-    (path) =>
-      /\.(?:[cm]?[jt]sx?|mjs|cjs)$/u.test(path) &&
-      !path.startsWith('studio/') &&
-      !path.startsWith('dist/'),
-  )
+  .filter((path) => /\.(?:[cm]?[jt]sx?|mjs|cjs)$/u.test(path) && !path.startsWith('dist/'))
 const cliCompilerApiImports = []
 for (const path of cliTypeScriptFiles) {
   if (typescriptApiPattern.test(await readFile(path, 'utf8'))) cliCompilerApiImports.push(path)
@@ -233,6 +222,16 @@ for (const facade of ['@astrale-os/sdk', '@astrale-os/shell']) {
   )
 }
 
+// The Domain the compiled CLI starts Studio on (`studio-cold-start.mjs`) builds on the CLI's SDK.
+const fixtureManifest = JSON.parse(
+  await readFile('scripts/qualification/studio-fixture/package.json', 'utf8'),
+)
+assert.equal(
+  fixtureManifest.dependencies?.['@astrale-os/sdk'],
+  cliManifest.devDependencies?.['@astrale-os/sdk'],
+  'the Studio fixture must build on the exact @astrale-os/sdk the CLI qualifies',
+)
+
 const lockDocuments = parseAllDocuments(await readFile('pnpm-lock.yaml', 'utf8'))
 assert.deepEqual(
   lockDocuments.flatMap((document) => document.errors),
@@ -251,8 +250,6 @@ const lock = qualificationLocks[0]
 assert.equal(lock.settings?.autoInstallPeers, true, 'pnpm must auto-install SDK peer dependencies')
 for (const [locator, snapshot] of Object.entries(lock.packages ?? {})) {
   if (!locator.startsWith('@astrale-os/') && !locator.startsWith('@astrale-domains/')) continue
-  // Studio's check holds the archives it vendors.
-  if (locator.includes('@file:studio/')) continue
   assert.match(
     snapshot.resolution?.tarball ?? '',
     /^https:\/\/registry\.npmjs\.org\//u,
@@ -286,12 +283,5 @@ for (const path of ['pnpm-workspace.yaml', 'pnpm-lock.yaml']) {
     `${path} resolves a vendored Astrale package archive`,
   )
 }
-
-// Until Studio has a repository of its own, this check, which CI runs, runs Studio's too.
-execFileSync(
-  process.execPath,
-  [fileURLToPath(new URL('../studio/scripts/verify-dependencies.mjs', import.meta.url))],
-  { cwd: 'studio', stdio: 'inherit' },
-)
 
 console.log('verified CLI public dependency closure excludes private Kernel packages')

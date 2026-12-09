@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * The embedding contract, checked against a real `astrale` the way an app runs it
- * (studio/README.md, "Embedding"). Self-contained Node, so the app's repository can run it
+ * The embedding contract, checked against a real `astrale` the way an app runs it (the README of
+ * @astrale-os/studio, "Embedding"). Self-contained Node, so the app's repository can run it
  * against the binary it bundles:
  *
  *   node studio-conformance.mjs [--timeout <s>] [--json] -- <astrale command…>

@@ -1,0 +1,9 @@
+{
+  "name": "@astrale-os/cli-studio-fixture",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Domain CI's compiled CLI starts Studio on, on a cold cache (studio-cold-start.mjs)",
+  "dependencies": {
+    "@astrale-os/sdk": "0.6.0-beta.89"
+  }
+}

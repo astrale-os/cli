@@ -12,7 +12,7 @@ const files = git('ls-files', '-co', '--exclude-standard')
   .split('\n')
   .filter(Boolean)
   .filter((path) => existsSync(resolve(root, path)))
-  .filter((path) => /^(?:bin|scripts|src|studio|viewer|\.spec)\//u.test(path))
+  .filter((path) => /^(?:bin|scripts|src|viewer|\.spec)\//u.test(path))
   .filter((path) => /\.(?:c?m?js|ts|tsx)$/u.test(path))
   .sort(compare)
 

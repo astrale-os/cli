@@ -1,13 +1,13 @@
 name: Desktop sidecar bump
 
-# Astrale desktop (astrale-os/desktop) bundles this repository's Studio at the commit its
-# sidecar.lock.json pins, and that lock follows main. Each push to main sends desktop a
+# Astrale desktop (astrale-os/desktop) bundles this repository's CLI, and the Studio it embeds, at
+# the commit its sidecar.lock.json pins, and that lock follows main. Each push to main sends desktop a
 # repository_dispatch of type cli-updated, and desktop's sidecar bump workflow then proposes the
 # new head of main. Without it, desktop finds a push only on its schedule, which GitHub starts
 # hours late or skips.
 #
 # NOTIFY_DESKTOP_TOKEN lets cli tell desktop that cli changed, so desktop rebuilds its bundled
-# Studio right away. It is a fine-grained token with Contents: Read and write on
+# sidecar right away. It is a fine-grained token with Contents: Read and write on
 # astrale-os/desktop alone (desktop docs/handover.md says how to set it). Without it, the run
 # sends nothing and says so in a notice.
 

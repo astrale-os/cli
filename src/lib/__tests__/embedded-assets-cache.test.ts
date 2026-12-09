@@ -227,11 +227,13 @@ test('a stale recoverer cannot remove a new live owner after observing a dead ow
 
 test('an input is named by its path in the repository, or in a Studio linked from outside it', () => {
   const root = '/work/cli'
-  // the Studio of this checkout, or the one it installs: in the repository
-  expect(embeddedAssetInputName(root, '/work/cli/studio', '/work/cli/studio/client/main.tsx')).toBe(
-    'studio/client/main.tsx',
+  // the Studio package the CLI installs: in the repository
+  const store = 'node_modules/.pnpm/@astrale-os+studio@1.0.0/node_modules/@astrale-os/studio'
+  const installed = `${root}/${store}`
+  expect(embeddedAssetInputName(root, installed, `${installed}/client/main.tsx`)).toBe(
+    `${store}/client/main.tsx`,
   )
-  expect(embeddedAssetInputName(root, '/work/cli/studio', '/work/cli/skills/a/SKILL.md')).toBe(
+  expect(embeddedAssetInputName(root, installed, '/work/cli/skills/a/SKILL.md')).toBe(
     'skills/a/SKILL.md',
   )
   // a Studio checkout linked in as @astrale-os/studio
