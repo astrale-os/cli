@@ -159,10 +159,15 @@ assert.equal(
 )
 assert.equal(
   cliManifest.devDependencies?.['@typescript/native-preview'],
-  '7.0.0-dev.20260707.2',
-  'CLI root must pin the approved native-preview compiler',
+  undefined,
+  'CLI root must not install the native-preview compiler',
 )
-assert.match(cliManifest.scripts?.typecheck ?? '', /\btsgo\b/u, 'CLI root must typecheck with tsgo')
+assert.match(
+  cliManifest.scripts?.typecheck ?? '',
+  /\bbun check --no-script\b/u,
+  'CLI root must typecheck with bun check',
+)
+assert.doesNotMatch(cliManifest.scripts?.typecheck ?? '', /\btsgo\b/u, 'CLI root must not use tsgo')
 assert.doesNotMatch(cliManifest.scripts?.typecheck ?? '', /\btsc\b/u, 'CLI root must not use tsc')
 assert.match(
   cliManifest.scripts?.typecheck ?? '',

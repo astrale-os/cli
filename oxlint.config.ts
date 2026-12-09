@@ -8,6 +8,6 @@ export default defineConfig({
   },
   // `studio/` is the moved-in Domain Studio sub-app (React/Bun/Vite) with its
   // own toolchain — it is not linted as part of the CLI. It keeps its own
-  // typecheck (tsgo); adopt oxlint there separately if desired.
+  // typecheck (bun check); adopt oxlint there separately if desired.
   ignorePatterns: ['templates/**/*', 'studio/**/*'],
 })

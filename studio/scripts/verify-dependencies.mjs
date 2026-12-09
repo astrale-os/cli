@@ -112,13 +112,18 @@ assert.equal(
 )
 assert.equal(
   studioManifest.devDependencies?.['@typescript/native-preview'],
-  '7.0.0-dev.20260707.2',
-  'Studio must pin the approved native-preview compiler',
+  undefined,
+  'Studio must not install the native-preview compiler',
 )
 assert.match(
   studioManifest.scripts?.typecheck ?? '',
+  /\bbun check --no-script\b/u,
+  'Studio must typecheck with bun check',
+)
+assert.doesNotMatch(
+  studioManifest.scripts?.typecheck ?? '',
   /\btsgo\b/u,
-  'Studio must typecheck with tsgo',
+  'Studio must not typecheck with tsgo',
 )
 assert.doesNotMatch(
   studioManifest.scripts?.typecheck ?? '',
