@@ -55,6 +55,25 @@ function bunPath(): string {
 
 const keyOf = (report: ServerReport): string => Object.keys(report)[0]!
 
+/**
+ * Read the installed CLI's version before any page does. A page's first requests start together
+ * (the engine, the agents, the browser), and on a 2-core runner they can hold a cold
+ * `astrale --version` past the 5 s the runtime read allows: its 502 would count as a refused read.
+ * The server keeps the version it reads for its installation (workspace/runtime.ts), so the page's
+ * read answers from it. Only the CLI's own slowness (502) is read again; any other answer is the
+ * launch's to explain.
+ */
+async function readVersionFirst(app: EmbeddedStudio['app']): Promise<void> {
+  const deadline = Date.now() + 60_000
+  for (;;) {
+    const read = await app('/api/project/runtime')
+    const body = await read.text()
+    if (read.ok) return
+    if (read.status !== 502 || Date.now() > deadline)
+      throw new Error(`the embedded Studio reads no CLI version: HTTP ${read.status} ${body}`)
+  }
+}
+
 export async function launchEmbedded(): Promise<EmbeddedStudio> {
   const bun = bunPath()
   const home = join(studioRoot, 'test-results', 'astrale-home-embedded')
@@ -175,6 +194,12 @@ export async function launchEmbedded(): Promise<EmbeddedStudio> {
     if (init.body !== undefined && !headers.has('content-type'))
       headers.set('content-type', 'application/json')
     return fetch(url + path, { ...init, headers })
+  }
+  try {
+    await readVersionFirst(app)
+  } catch (error) {
+    await stop()
+    throw error
   }
   /** The bootstrap `ready` handed, then one minted with the token, as a second window's is. */
   const bootstrap = async (): Promise<string> => {
