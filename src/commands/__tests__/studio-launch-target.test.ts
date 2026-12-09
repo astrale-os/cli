@@ -12,6 +12,7 @@ const cliRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const studioModule = fileURLToPath(new URL('../studio.ts', import.meta.url))
 const assetsModule = fileURLToPath(new URL('../../lib/embedded-assets.ts', import.meta.url))
 const invocationModule = fileURLToPath(new URL('../../lib/self-invocation.ts', import.meta.url))
+const devServerModule = fileURLToPath(new URL('../../studio-host/dev-server.ts', import.meta.url))
 
 async function stop(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return
@@ -84,7 +85,7 @@ describe('Studio launch targets', () => {
         // Only the launched server/Vite programs are narrow doubles. The actual
         // Studio launcher must spawn them with a valid OS cwd, wait on real HTTP
         // readiness and pass the exact target and calling-CLI descriptor. The
-        // server double stands where a dev launch finds the checkout's CLI host.
+        // server double stands for this CLI's host, which a dev launch runs from source.
         const server = join(temporary, 'src', 'studio-host', 'server.ts')
         await writeFile(
           server,
@@ -115,6 +116,7 @@ describe('Studio launch targets', () => {
         import { mock } from 'bun:test'
         mock.module(${JSON.stringify(assetsModule)}, () => ({ materializeEmbeddedAssets: async () => ${JSON.stringify(join(studio, 'client'))} }))
         mock.module(${JSON.stringify(invocationModule)}, () => ({ selfInvocation: (args) => ({ file: process.execPath, args: [${JSON.stringify(server)}, ...args] }) }))
+        mock.module(${JSON.stringify(devServerModule)}, () => ({ devServerPath: () => ${JSON.stringify(server)} }))
         const { default: command } = await import(${JSON.stringify(studioModule)})
         await command.action(process.argv[2], { json: true, dev: ${dev} })
       `,
