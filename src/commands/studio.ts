@@ -660,9 +660,10 @@ async function launchStudio(
   // within the budget `hello` gave the app.
   const readiness = channelReadiness(STUDIO_LAUNCH_BUDGET)
   const order = reportOrder({
-    // under `bun --watch` the server is a process of the watcher's
+    // under `bun --watch` the server is a process of the watcher's, started over at each edit
     pid: dev ? undefined : serverChild.pid,
     guarded: plan.token !== undefined,
+    reloads: dev,
   })
   let bound: { port: number; pid: number } | undefined
   let failedDomains = 0

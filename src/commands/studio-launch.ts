@@ -364,20 +364,23 @@ export function readReports(
  * The order the channel keeps, checked report by report: `bound` first and once, by the process
  * `astrale studio` started (`pid`, when the server is that process); `indexing` after it;
  * `indexed` once, carrying a bootstrap exactly when a token guards the launch; `committed`,
- * `rendered`, `workspace` and `shown` once bound. `group` comes at any time. Answers why a report breaks the order, or
- * undefined.
+ * `rendered`, `workspace` and `shown` once bound. `group` comes at any time. A server that
+ * `reloads` (`--dev`, under `bun --watch`) starts over at each edit: its `bound` again begins the
+ * order anew. Answers why a report breaks the order, or undefined.
  */
 export function reportOrder(expected: {
   pid: number | undefined
   guarded: boolean
+  reloads?: boolean
 }): (report: ServerReport) => string | undefined {
   let bound = false
   let indexed = false
   return (report) => {
     if ('group' in report) return undefined
     if ('bound' in report) {
-      if (bound) return 'the server reported its port twice'
+      if (bound && !expected.reloads) return 'the server reported its port twice'
       bound = true
+      indexed = false
       if (expected.pid !== undefined && report.bound.pid !== expected.pid)
         return `the server reported the bind of process ${report.bound.pid}, not of ${expected.pid}, the one started`
       return undefined
