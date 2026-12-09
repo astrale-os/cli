@@ -1,8 +1,9 @@
 /**
  * The embedding contract on the side of `astrale studio`: what a launch opens, which token guards
  * it, the launch generation, what the server is told, the events written to stdout, and the exit
- * status of each failure. The contract itself is written in `studio/shared/contracts/launch.ts`
- * and studio/README.md ("Embedding"); the server keeps its half in `studio/server/launch/`.
+ * status of each failure. The contract itself is written in Studio (astrale-os/studio), in
+ * `shared/contracts/launch.ts` and its README ("Embedding"); the server keeps its half in
+ * `server/launch/`.
  *
  * `--embedded` is read here once, into a plan; the command does what the plan says.
  */
@@ -70,7 +71,7 @@ export interface StudioLaunchPlan {
 }
 
 /**
- * The path and query `--at` names in the Studio (`studio/shared/contracts/address.ts`), '' with
+ * The path and query `--at` names in the Studio (its `shared/contracts/address.ts`), '' with
  * none. Whether the Project holds what it names is the Studio's to say, once the page opens.
  */
 export function studioLinkOf(at: string | undefined): string {

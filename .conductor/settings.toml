@@ -15,11 +15,11 @@ icon = "test-tube"
 command = "pnpm test"
 icon = "test-tube"
 
-# Live-edit Studio against its local fixture. The HTTP preview uses Conductor's
-# port; Studio picks another free loopback port for Vite and supervises both servers.
+# The pinned Studio package on the Domain CI starts it on, on Conductor's port. Studio itself is
+# developed in astrale-os/studio; `pnpm studio:link <checkout>` runs a checkout of it here.
 [scripts.run.studio]
 available_in = ["local"]
-command = 'bun bin/astrale.ts studio studio/e2e/fixture --dev --port "$CONDUCTOR_PORT"'
+command = 'bun bin/astrale.ts studio scripts/qualification/studio-fixture --port "$CONDUCTOR_PORT"'
 icon = "play"
 
 [scripts.run.build]

@@ -1,14 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { describe, it } from 'node:test'
@@ -17,45 +9,32 @@ import { parseAllDocuments } from 'yaml'
 
 const repository = fileURLToPath(new URL('..', import.meta.url))
 const checker = resolve(repository, 'scripts/verify-public-dependency-boundary.mjs')
-const peerPath = 'studio/e2e/fixture/peer/package.json'
-/** The archives vendored in the repository, which the real lock pins. */
-const vendored = readdirSync(resolve(repository, 'studio/vendor'))
-  .filter((name) => name.endsWith('.tgz'))
-  .map((name) => `studio/vendor/${name}`)
+/** The Domain the compiled CLI starts Studio on in CI. */
+const studioFixture = 'scripts/qualification/studio-fixture/package.json'
 
 /** Studio's manifest as the CLI installs it, which the check reads through the package. */
 const installedStudio = 'node_modules/@astrale-os/studio/package.json'
 
 /** Real repository policy and lock inputs, and Studio's installed manifest; no installation. */
-function fixture({ track = true } = {}) {
+function fixture() {
   const directory = mkdtempSync(resolve(tmpdir(), 'cli-public-dependency-boundary-'))
   try {
     for (const path of [
       'package.json',
-      'studio/package.json',
-      'studio/e2e/fixture/package.json',
-      peerPath,
+      studioFixture,
       '.npmrc',
-      'studio/.npmrc',
       '.bun-version',
       'pnpm-workspace.yaml',
       'pnpm-lock.yaml',
       'scripts/build.ts',
-      // Preserve the actual compiler-API owner that justifies Studio's TypeScript profile.
-      'studio/shared/layout.test.ts',
       installedStudio,
-      ...vendored,
     ]) {
       const target = resolve(directory, path)
       mkdirSync(dirname(target), { recursive: true })
       copyFileSync(resolve(repository, path), target)
     }
     execFileSync('git', ['init', '--quiet', directory], { stdio: 'pipe' })
-    execFileSync(
-      'git',
-      ['add', 'scripts/build.ts', 'studio/shared/layout.test.ts', ...(track ? vendored : [])],
-      { cwd: directory, stdio: 'pipe' },
-    )
+    execFileSync('git', ['add', 'scripts/build.ts'], { cwd: directory, stdio: 'pipe' })
     return directory
   } catch (cause) {
     rmSync(directory, { recursive: true, force: true })
@@ -72,8 +51,8 @@ function verify(directory) {
   })
 }
 
-function withFixture(run, options) {
-  const directory = fixture(options)
+function withFixture(run) {
+  const directory = fixture()
   try {
     run(directory)
   } finally {
@@ -88,10 +67,6 @@ function changeManifest(directory, manifestPath, update) {
   writeFileSync(path, JSON.stringify(manifest, null, 2))
 }
 
-function changePeer(directory, update) {
-  changeManifest(directory, peerPath, update)
-}
-
 function refusal(directory, reason) {
   assert.throws(
     () => verify(directory),
@@ -103,18 +78,18 @@ function refusal(directory, reason) {
 }
 
 describe('CLI public dependency qualification', () => {
-  it('admits the real four-manifest registry cohort and qualification lock', () => {
+  it('admits the real registry cohort and qualification lock', () => {
     withFixture((directory) => {
       assert.match(verify(directory), /verified CLI public dependency closure/u)
     })
   })
 
-  it("runs Studio's own dependency check, until Studio has a repository of its own", () => {
+  it('refuses a Studio fixture on another SDK publication than the CLI qualifies', () => {
     withFixture((directory) => {
-      changePeer(directory, (manifest) => {
+      changeManifest(directory, studioFixture, (manifest) => {
         manifest.dependencies['@astrale-os/sdk'] = '0.0.0'
       })
-      refusal(directory, /Studio peer fixture must qualify the current exact SDK publication/u)
+      refusal(directory, /the Studio fixture must build on the exact @astrale-os\/sdk/u)
     })
   })
 
@@ -130,7 +105,7 @@ describe('CLI public dependency qualification', () => {
     })
   })
 
-  it('refuses an Astrale package the lock resolves from an archive outside Studio', () => {
+  it('refuses an Astrale package the lock resolves from an archive', () => {
     withFixture((directory) => {
       const path = resolve(directory, 'pnpm-lock.yaml')
       const documents = parseAllDocuments(readFileSync(path, 'utf8'))

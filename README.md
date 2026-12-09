@@ -12,7 +12,7 @@ curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
 
 The installer places one verified standalone executable at `~/.astrale/bin/astrale`
 by default. The executable contains the CLI,
-[Domain Studio](studio/README.md), its Bun 1.4 runtime, the viewer, and the
+[Domain Studio](https://www.npmjs.com/package/@astrale-os/studio), its Bun 1.4 runtime, the viewer, and the
 Astrale skills. Running the CLI, Studio, viewer, and Astrale skill manager does
 not require Node, npm, npx, or a separate Bun install. It follows the `latest`
 channel by default: the explicitly promoted release, which may still have a
@@ -368,8 +368,10 @@ version `package.json` pins, with the client it ships built; the Studio bump
 (`.github/workflows/studio-bump.yml`) proposes each new release. To work on
 Studio and the CLI together, link an installed Studio checkout in its place with
 `pnpm studio:link <checkout>`: `pnpm assets:ensure` then builds its client, and
-`pnpm studio:unlink` restores the package. Studio's browser suite in this
-repository (`pnpm --dir studio test:e2e`) runs on `pnpm studio:link studio`.
+`pnpm studio:unlink` restores the package. Studio itself is developed, tested
+and released in astrale-os/studio. CI here starts the pinned package from a
+compiled CLI on a cold cache, up to reading a Domain's revision
+(`scripts/qualification/studio-cold-start.mjs`).
 
 ### Testing local changes live: `astrale-dev`
 

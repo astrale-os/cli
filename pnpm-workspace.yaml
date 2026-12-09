@@ -1,11 +1,10 @@
 packages:
   - '.'
-  - 'studio'
-  - 'studio/e2e/fixture'
-  - 'studio/e2e/fixture/peer'
+  # the Domain CI's compiled CLI starts Studio on (scripts/qualification/studio-cold-start.mjs)
+  - 'scripts/qualification/studio-fixture'
 
-# The published CLI and its private Studio fixture must consume declared
-# package versions rather than being linked together implicitly.
+# The published CLI and its private fixture must consume declared package
+# versions rather than being linked together implicitly.
 linkWorkspacePackages: false
 preferWorkspacePackages: false
 hoistWorkspacePackages: false
@@ -15,12 +14,12 @@ blockExoticSubdeps: true
 lockfileIncludeTarballUrl: true
 
 # Quarantine every external release for seven days. Astrale publications bypass
-# the quarantine, and so does Studio's agent stack: the ACP adapters and the
-# Claude Code / Codex builds they drive ship together several times a week, and
-# Studio runs exactly the CLI its adapter pins (`pnpm --dir studio run
-# agents:pin`), so a week of delay is a week of agents behind the models and
-# fixes users already have. Every other dependency those packages pull in stays
-# quarantined.
+# the quarantine, and so does Studio's agent stack, which @astrale-os/studio pins
+# exactly and the CLI installs with it: the ACP adapters and the Claude Code /
+# Codex builds they drive ship together several times a week, and Studio runs
+# exactly the CLI its adapter pins, so a week of delay is a week of agents behind
+# the models and fixes users already have. Every other dependency those packages
+# pull in stays quarantined.
 minimumReleaseAge: 10080
 minimumReleaseAgeStrict: true
 minimumReleaseAgeIgnoreMissingTime: false
@@ -39,10 +38,7 @@ verifyDepsBeforeRun: false
 
 # Native build scripts required by the standalone CLI dependency graph.
 allowBuilds:
-  esbuild: true
   lightningcss: true
-  # wrangler's runtime, reached through the Studio fixtures' Cloudflare adapter.
-  workerd: true
   # The Tailwind CLI's file watcher: the viewer build compiles once and never watches.
   '@parcel/watcher': false
 # Third-party `.d.ts` files reach their peer `@types` packages by walking parent

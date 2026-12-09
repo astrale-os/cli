@@ -195,7 +195,7 @@ function delay(ms: number, abort?: AbortSignal): Promise<void> {
 }
 
 /**
- * How a dev Vite proves it is the one this launch started (`studio/vite.config.ts`): it answers
+ * How a dev Vite proves it is the one this launch started (Studio's `vite.config.ts`): it answers
  * `VITE_LAUNCH_PATH` with the value it was handed in `VITE_LAUNCH_ENV`. Another Studio's Vite may
  * hold the port this launch picked, and it answers too.
  */

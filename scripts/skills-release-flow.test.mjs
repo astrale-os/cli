@@ -122,20 +122,3 @@ test('the deployment guide is routed and states the three commands and their eff
   assert.match(guide, /--admin -d - --json/)
   assert.match(guide, /pnpm provider:platform-secret -- --label <label> --name <NAME> < value-file/)
 })
-
-test('Studio tells its agent and the env editor that a deploy never installs', () => {
-  const prompt = readFileSync(
-    join(cliRoot, 'studio', 'server', 'agent', 'prompts', 'system.ts'),
-    'utf8',
-  )
-  const editor = readFileSync(
-    join(cliRoot, 'studio', 'client', 'src', 'components', 'env-editor.tsx'),
-    'utf8',
-  )
-  for (const source of [prompt, editor]) {
-    assert.doesNotMatch(source, /pnpm prod/)
-    assert.match(source, /`pnpm run deploy <environment>`/)
-  }
-  assert.match(prompt, /never installs; then `astrale domain install <url> -i <instance>`/)
-  assert.match(prompt, /\/\.well-known\/astrale\/release\.json/)
-})

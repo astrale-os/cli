@@ -9,8 +9,7 @@ installs dependencies at the standalone workspace root and runs `pnpm assets:ens
 That product command prepares Viewer, Studio and embedded skills and reuses its
 asset digest cache. Setup prepares Chromium, agent-browser and Chrome DevTools tools,
 and their skills for the selected harness. It also installs the Chromium revisions
-required by root Playwright and, while the checkout carries `studio/`, by Studio
-Playwright. It installs no global Astrale CLI.
+required by root Playwright. It installs no global Astrale CLI.
 It does not build a release executable or deploy anything.
 
 - Prepare: `bash scripts/setup/setup.sh`.
@@ -25,11 +24,11 @@ It does not build a release executable or deploy anything.
   the project Playwright browsers must already be installed.
   Local Claude hooks only restore prepared paths.
 
-Verification checks runtime versions, root tools (and Studio's while `studio/` is
-carried), asset freshness, the installed Studio client and `bun bin/run.ts --version`.
+Verification checks runtime versions, root tools, asset freshness, the installed Studio
+client and `bun bin/run.ts --version`.
 For development use `bun bin/astrale.ts`; the global released CLI is unnecessary.
 Verification also checks global browser tools and skills, and launches Chromium through
-root Playwright (and Studio Playwright while `studio/` is carried). Verify interface changes in
+root Playwright. Verify interface changes in
 Chromium during development and run the relevant checked-in Playwright suite.
 The dedicated CI job also runs browser tests.
 

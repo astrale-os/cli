@@ -16,11 +16,8 @@ const bunTestRuns = (script) => script.match(/\bbun test\b[^&]*/gu) ?? []
 
 describe('bun test isolation', () => {
   it('runs every bun test suite with one module registry per file', () => {
-    const runs = [
-      ...Object.values(scripts('package.json')),
-      ...Object.values(scripts('studio/package.json')),
-    ].flatMap(bunTestRuns)
-    assert.ok(runs.length >= 3)
+    const runs = Object.values(scripts('package.json')).flatMap(bunTestRuns)
+    assert.ok(runs.length >= 2)
     for (const run of runs) assert.match(run, /\s--isolate\b/u, run)
   })
 
