@@ -137,10 +137,10 @@ test('in Live, Access draws who reaches what and by which way, turned around a C
   await expect(access).toHaveAttribute('data-pivot', 'who:root')
   await expect(page.getByTestId('access-back')).toHaveCount(0)
 
-  // in Build, the Data level is the datasets' again: Query reads only in Live
+  // in Build, the Data level is the datasets' again: Query, the instance's, is not there
   await page.getByTestId('live-button').click()
   await expect(dataTabButton(page, 'scenarios')).toBeEnabled()
-  await expect(dataTabButton(page, 'query')).toBeDisabled()
+  await expect(dataTabButton(page, 'query')).toHaveCount(0)
 })
 
 test('in Live, a Policy of two named inputs reads them together, leaves its condition on a call, and shows its code', async ({

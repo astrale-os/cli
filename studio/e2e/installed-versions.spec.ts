@@ -30,13 +30,14 @@ const installed: InstanceDomains = {
   ],
 }
 
-test('the rail shows the version each Domain runs on the active instance, and its deployment on click', async ({
+test('in Live, the bar shows the version the Domain runs on the instance, and its deployment on click', async ({
   page,
+  request,
 }) => {
   let release!: () => void
   const held = new Promise<void>((resolve) => (release = resolve))
   const asked: string[] = []
-  await page.route('**/api/instances', (route) => route.fulfill({ json: instances }))
+  await liveOnFixture(page, request, 'graph')
   await page.route('**/api/instances/domains?**', async (route) => {
     asked.push(new URL(route.request().url()).searchParams.get('name') ?? '')
     await held
@@ -44,19 +45,18 @@ test('the rail shows the version each Domain runs on the active instance, and it
   })
 
   await page.goto('/')
-  const crm = page.getByTitle(/^1\.4\.0 installed on mine \(1\.5\.0 available\)$/)
-  await expect(page.locator('.animate-pulse').first()).toBeVisible()
+  const crm = page.getByTitle(/^1\.4\.0 installed on fixture \(1\.5\.0 available\)$/)
+  await expect(page.getByTestId('level-breadcrumb').locator('.animate-pulse')).toBeVisible()
   release()
-  await expect(crm).toBeVisible()
-  // The peer Domain is not installed there: nothing beside it.
-  await expect(page.getByTitle(/installed on mine/)).toHaveCount(1)
-  // Every row reads the same listing.
-  expect(new Set(asked)).toEqual(new Set(['mine']))
+  await expect(crm).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTitle(/installed on/)).toHaveCount(1)
+  // the instance Live reads, never the CLI's active one
+  expect(new Set(asked)).toEqual(new Set([INSTANCE]))
 
   await crm.click()
   const card = page.getByRole('dialog')
   await expect(card.getByText('Installed on')).toBeVisible()
-  await expect(card.getByText('mine', { exact: true })).toBeVisible()
+  await expect(card.getByText(INSTANCE, { exact: true })).toBeVisible()
   await expect(card.getByText('crm-1-4-0.services.eu.astrale.ai')).toBeVisible()
   await expect(card.getByTitle('1.5.0 is available')).toBeVisible()
   await expect(card.getByText('crm.studio-demo.astrale.ai')).toHaveCount(0)

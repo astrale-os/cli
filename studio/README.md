@@ -549,6 +549,11 @@ read through **lenses**, a dataset through the Data level's **tabs**; a digit pi
 | **Access** `2` | Who may read and do what: on a dataset in Build, on the instance in Live |
 | **Scenarios** `3` | What is expected to stay allowed or refused (Build only) |
 
+**Build** reads the Project alone: its sources, its Drafts, and what each changes since its
+latest published release. It lists, reads and names no instance, not even the one the Project
+remembers Live on. **Live** reads one instance, picked under its button; beside the Domain's name,
+the bar then shows the version the instance runs, and what it runs on its own there.
+
 Wherever a Domain is named — the header, the frame around its Schema, the Index — its name stands
 beside its icon: the one its Schema declares (`defineSchema`'s `icon`), else a filler of the same
 size. On every lens the canvas frames what it draws as the open Domain: one area, named and
@@ -713,7 +718,6 @@ every one holds, what one may hold, what the Kernel writes), on its card and in 
 
 | Tab | What it draws |
 | --- | --- |
-| Query | Never the dataset whole. At rest, the dataset **measured against its Schema**: each Class with the Nodes it holds, each relationship with its Edges and, at each end, the links a Node really has against what the end declares; an end a Node breaks warns. The Index lists the Domain's **Queries** by the Class they start from; one picked is **asked**: the map draws the slice it reaches from the Nodes its parameters hold, and the panel lists its answer. |
 | Access | The dataset read as one of its identities, or as anyone: per Node and per Edge, what that identity may read, traverse and call, and by which rule, with the Edges that prove it. Each verdict can be pinned to a Scenario. The Index also lists the Domain's Policies, as the Schema's Rules lens does: one selected says how many pairs (an identity, or anyone, and a Node or Edge it is decided over) it admits, each pair a sentence, and the map lights what it admits. A Policy selected on the Schema's Rules lens opens here on a dataset of its Domain. |
 | Scenarios | The answers kept as expected: the dataset's Scenarios, each step judged on the dataset as written, the map lit with who a step acts as, what it acts on and the Edges its verdict stands on. |
 
@@ -965,10 +969,11 @@ uses, each a way to that function, Class or definition. A function, Class or def
 under Views lists the Views whose code reaches it, and on which pages.
 
 A View selected opens its own page: how it is built, where it mounts and is declared, its pages,
-what its code calls and reads as a whole (or that it is not read, and why), and one action,
-**Open**, beside the active instance it opens on, chosen there. When it cannot open, **Open** is
-disabled and the reason stands beside it: no active instance, an active instance you do not own,
-or a Publication, whose bundle holds no View code.
+what its code calls and reads as a whole (or that it is not read, and why), and, in Live, one
+action, **Open**, beside the active instance it opens on, chosen there. When it cannot open,
+**Open** is disabled and the reason stands beside it: no active instance, an active instance you
+do not own, or a Publication, whose bundle holds no View code. Build reads no instance: it has no
+**Open**.
 
 A View opens by its canonical
 ViewPath, `/:<origin>:view.<name>`, through `astrale view` as the instance owner: the CLI resolves

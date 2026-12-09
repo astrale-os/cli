@@ -162,13 +162,17 @@ export function useStudioRuntime() {
 export function useCatalog() {
   return useQuery({ queryKey: qk.catalog, queryFn: api.catalog })
 }
-export function useInstances() {
-  const settled = useSchemaSettled()
+/**
+ * Every instance the CLI lists, kept fresh while `enabled`: Live, and the picker that enters it.
+ * Disabled, it reads nothing and answers what an earlier listing left in the cache.
+ */
+export function useInstances(enabled = true) {
+  const settled = useSchemaSettled(enabled)
   const { data: settings } = useSettings()
   return useQuery({
     queryKey: qk.instances,
     queryFn: api.instances,
-    enabled: settled,
+    enabled: enabled && settled,
     staleTime: 30_000,
     refetchInterval: settings?.instancePollMs ?? 30_000,
   })

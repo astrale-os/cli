@@ -67,7 +67,7 @@ test('the Project opens the Project map, and a Domain card leads back to its Sch
   await expect(inspector(page).getByRole('heading', { name: 'Invoice', exact: true })).toBeVisible()
 })
 
-test('Access opens the one dataset the Domain can read, Query reads nothing in Build, and a lens returns with the selection kept', async ({
+test('Access opens the one dataset the Domain can read, Build has no Query, and a lens returns with the selection kept', async ({
   page,
 }) => {
   await openSchema(page)
@@ -76,8 +76,8 @@ test('Access opens the one dataset the Domain can read, Query reads nothing in B
   await expect(tabs(page)).toHaveAttribute('data-live', 'off')
   await expect(lensButton(page, 'structure')).toHaveAttribute('aria-pressed', 'true')
   await expect(dataTabButton(page, 'access')).toHaveAttribute('aria-pressed', 'false')
-  // in Build, Query reads nothing: its tab is closed, and its digit opens nothing
-  await expect(dataTabButton(page, 'query')).toBeDisabled()
+  // in Build, Query, which reads the instance, has no tab, and its digit opens nothing
+  await expect(dataTabButton(page, 'query')).toHaveCount(0)
   await page.keyboard.press('5')
   await expect(page.getByTestId('schema-level')).toHaveAttribute('data-lens', 'structure')
   await expect(dataLevel(page)).toHaveCount(0)

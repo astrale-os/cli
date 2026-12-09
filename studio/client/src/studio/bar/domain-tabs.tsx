@@ -1,8 +1,8 @@
 /**
  * A Domain's tabs, in two groups. Structure, Behavior, Rules and Views read the code: they are
  * always there. Query, Access and Scenarios read data, behind a divider and Live's own dot: in
- * Build the Domain's datasets (Access and Scenarios; Query greyed and glyph-only), in Live the
- * instance's own (Query and Access; Scenarios, a dataset's, not shown).
+ * Build the Domain's datasets (Access and Scenarios), in Live the instance's own (Query and
+ * Access).
  *
  * Each tab wears one sober hue (`--tab-*`, the colour of what it draws where there is one): a
  * tinted chip around its glyph, filled when the tab is read. The label carries no colour.
@@ -28,7 +28,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-import { DATA_TAB_NAMES, type DataTab, dataTabIn } from '../data/tabs'
+import { DATA_TAB_NAMES, type DataTab, dataTabShown } from '../data/tabs'
 import { LENS_NAMES, type LensId } from '../lenses/keys'
 import {
   type Crowding,
@@ -41,9 +41,6 @@ import {
 } from './fold'
 
 type DomainTab = LensId | DataTab
-
-/** Why what reads the instance cannot, while Live is off. */
-const LIVE_CLOSED = 'Turn Live on to read the instance'
 
 interface DomainTabSpec {
   id: DomainTab
@@ -168,12 +165,9 @@ function dataTabsIn(
   live: boolean,
   unavailable: string | undefined,
 ): { spec: DomainTabSpec; closed?: string }[] {
-  return DATA_TAB_SPECS.flatMap((spec) => {
-    const state = dataTabIn(spec.id as DataTab, live)
-    if (state === 'hidden') return []
-    const closed = unavailable ?? (state === 'closed' ? LIVE_CLOSED : undefined)
-    return [closed === undefined ? { spec } : { spec, closed }]
-  })
+  return DATA_TAB_SPECS.filter((spec) => dataTabShown(spec.id as DataTab, live)).map((spec) =>
+    unavailable === undefined ? { spec } : { spec, closed: unavailable },
+  )
 }
 
 /** Live's own dot before its tabs: green while on, a ring while off. */

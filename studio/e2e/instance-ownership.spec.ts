@@ -1,10 +1,12 @@
 import type { InstancesState } from '@shared/contracts/project'
 
+import { liveOnFixture } from './live-fixture'
 import { expect, FIXTURE_ID, test } from './test'
 
 /**
- * Studio works only with instances its user owns in Admin; the others stay listed. The active
- * instance is chosen where it matters, beside a View's Open action on its page, and nowhere else.
+ * Studio works only with instances its user owns in Admin; the others stay listed. In Live, the
+ * active instance is chosen where it matters, beside a View's Open action on its page, and nowhere
+ * else.
  */
 const instances: InstancesState = {
   active: 'team',
@@ -37,8 +39,10 @@ const instances: InstancesState = {
 
 test('instances the user does not own are listed but cannot be picked; an active one warns', async ({
   page,
+  request,
 }) => {
   const switched: string[] = []
+  await liveOnFixture(page, request, 'graph')
   await page.route('**/api/instances', (route) => route.fulfill({ json: instances }))
   await page.route('**/api/instances/use', (route) => {
     switched.push(String((route.request().postDataJSON() as { name: string }).name))
