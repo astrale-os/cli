@@ -277,6 +277,11 @@ test('the reports keep their order: bound first and by the process started, inde
     undefined,
   )
   expect(run([{ bound: { port: 1, pid: 7 } }, { bound: { port: 1, pid: 7 } }])).toContain('twice')
+  // a server under `bun --watch` binds again at each edit, and indexes again
+  const reloads = { pid: undefined as never, guarded: false, reloads: true }
+  const once = [{ bound: { port: 1, pid: 7 } }, { indexed: { failed: 0 } }] as ServerReport[]
+  expect(run([...once, ...once], reloads)).toBeUndefined()
+  expect(run([...once, { indexed: { failed: 0 } }], reloads)).toContain('twice')
   expect(run([{ bound: { port: 1, pid: 7 } }, { indexed: { failed: 0 } }])).toContain(
     'without the page’s bootstrap',
   )

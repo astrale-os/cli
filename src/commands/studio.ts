@@ -14,6 +14,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import type { CommandDefinition } from '../program/index'
 
@@ -24,6 +25,7 @@ import { openUrl, run, spawnHandle } from '../lib/proc'
 import { selfInvocation } from '../lib/self-invocation'
 import { fatal, log } from '../lib/terminal/log'
 import { output, RAW_OUTPUT_OPTIONS } from '../lib/terminal/output'
+import { devServerPath } from '../studio-host/dev-server'
 import { startInBackground } from './studio-background'
 import { stopCommand, statusCommand } from './studio-control'
 import { type DomainDependencies, prepareDependencies } from './studio-dependencies'
@@ -89,33 +91,33 @@ export function encodeStudioCliDescriptor(
 }
 
 /**
- * Locate the studio package shipped with / alongside the CLI. Anchored to the
- * resolved CLI ENTRY (process.argv[1], deref'd through any install symlink) —
- * NOT import.meta.url, which differs between the bundled dist and the unbundled
- * source run. From `<cli>/bin/astrale.ts`, `<cli>/dist/astrale.js`, or a
- * published `<pkg>/dist/astrale.js`, the studio is the sibling `../studio`.
- * `ASTRALE_STUDIO_DIR` overrides everything (point at an out-of-tree checkout).
+ * The Studio checkout `--dev` runs: the `@astrale-os/studio` this CLI installs, once a checkout
+ * of astrale-os/studio is linked in its place (`pnpm studio:link <checkout>` here, or
+ * `pnpm cli:fetch` in a Studio checkout). The server this CLI hosts imports that package, so
+ * Vite serves the client of the same checkout. `ASTRALE_STUDIO_DIR` overrides the checkout Vite
+ * serves; the server still imports the package linked here.
  */
 function resolveStudioDir(): string {
   const candidates: string[] = []
   if (process.env.ASTRALE_STUDIO_DIR) candidates.push(process.env.ASTRALE_STUDIO_DIR)
   try {
-    const entryDir = dirname(realpathSync(process.argv[1] ?? ''))
-    candidates.push(join(entryDir, '..', 'studio'), join(entryDir, 'studio'))
+    candidates.push(
+      dirname(realpathSync(fileURLToPath(import.meta.resolve('@astrale-os/studio/package.json')))),
+    )
   } catch {
-    /* argv[1] unreadable — fall through to the error below */
+    /* not installed: the error below says what to link */
   }
   for (const c of candidates) {
     if (existsSync(join(c, 'server', 'launch', 'studio.ts'))) return resolve(c)
   }
   throw new AstraleError(
     'STUDIO_START_FAILED',
-    `Domain Studio assets not found (looked in: ${candidates.join(', ') || '<none>'}). ` +
-      `Reinstall the astrale CLI, or set ASTRALE_STUDIO_DIR to a studio checkout.`,
+    `Domain Studio not found (looked in: ${candidates.join(', ') || '<none>'}). ` +
+      `Link a Studio checkout with \`pnpm studio:link <checkout>\`, or set ASTRALE_STUDIO_DIR to one.`,
   )
 }
 
-/** Dev iff the resolved studio dir is the monorepo source checkout. */
+/** Dev iff the resolved studio dir is a source checkout, not the published package. */
 function isDevSource(studioDir: string): boolean {
   return (
     existsSync(join(studioDir, 'vite.config.ts')) && existsSync(join(studioDir, 'client', 'src'))
@@ -418,8 +420,8 @@ async function launchStudio(
 
   // Default to PROD — serve the prebuilt client. It always renders, is what a
   // published/global install runs, and avoids dev's heavy source-module graph.
-  // --dev opts into the live-edit loop, which needs the studio SOURCE
-  // (cli/studio) with Vite installed.
+  // --dev opts into the live-edit loop, which needs a Studio SOURCE checkout
+  // (astrale-os/studio) linked in, with Vite installed.
   const dev = opts.dev === true
   const studioDir = dev ? resolveStudioDir() : ''
   let viteBin: string | null = null
@@ -431,14 +433,14 @@ async function launchStudio(
     if (!isDevSource(studioDir)) {
       throw new AstraleError(
         'STUDIO_START_FAILED',
-        '--dev needs the studio source checkout (cli/studio); the standalone executable runs prod only.',
+        `--dev needs a Studio source checkout, and ${studioDir} is the published package: link a checkout of astrale-os/studio with \`pnpm studio:link <checkout>\`. The standalone executable runs prod only.`,
       )
     }
     viteBin = resolveViteBin(studioDir)
     if (!viteBin)
       throw new AstraleError(
         'STUDIO_START_FAILED',
-        'Vite is not installed — run `pnpm install` at the workspace root.',
+        `Vite is not installed — run \`pnpm install\` in the Studio checkout (${studioDir}).`,
       )
   }
 
@@ -581,21 +583,13 @@ async function launchStudio(
     supervise(vite.child, 'vite')
     const vitePort = vite.port
     serverChild = supervise(
-      // the checkout's CLI hands its server the host
-      spawnHandle(
-        'bun',
-        [
-          '--watch',
-          join(studioDir, '..', 'src', 'studio-host', 'server.ts'),
-          ...serverArgs(plan, askedPort),
-        ],
-        {
-          cwd: studioDir,
-          detached: true,
-          env: { ...serverEnv, DOMAIN_STUDIO_DEV: '1', VITE_URL: `http://127.0.0.1:${vitePort}` },
-          stdio: serverStdio,
-        },
-      ),
+      // this CLI, from source, hands its server the host
+      spawnHandle('bun', ['--watch', devServerPath(), ...serverArgs(plan, askedPort)], {
+        cwd: studioDir,
+        detached: true,
+        env: { ...serverEnv, DOMAIN_STUDIO_DEV: '1', VITE_URL: `http://127.0.0.1:${vitePort}` },
+        stdio: serverStdio,
+      }),
       'server',
     )
   } else {
@@ -666,9 +660,10 @@ async function launchStudio(
   // within the budget `hello` gave the app.
   const readiness = channelReadiness(STUDIO_LAUNCH_BUDGET)
   const order = reportOrder({
-    // under `bun --watch` the server is a process of the watcher's
+    // under `bun --watch` the server is a process of the watcher's, started over at each edit
     pid: dev ? undefined : serverChild.pid,
     guarded: plan.token !== undefined,
+    reloads: dev,
   })
   let bound: { port: number; pid: number } | undefined
   let failedDomains = 0
@@ -885,7 +880,7 @@ export default {
     {
       flags: '--dev',
       description:
-        'Live-edit mode for hacking on the studio itself (Vite HMR + server reload; needs the source checkout). Opens slower than the default: Vite compiles the client module by module on first load, and each server reload drops what the Studio held in memory',
+        'Live-edit mode for hacking on the studio itself (Vite HMR + server reload; needs a Studio checkout linked in). Opens slower than the default: Vite compiles the client module by module on first load, and each server reload drops what the Studio held in memory',
     },
     {
       flags: '--harness <name>',
@@ -933,8 +928,8 @@ Behavior:
   By DEFAULT it serves the prebuilt client (fast, always works — this is what a
   standalone executable runs). --dev is the live-edit loop for hacking on the studio
   ITSELF: a Vite dev server (client HMR) + a watched server (reloads on edits) so
-  studio changes reflect instantly; it requires the studio source checkout
-  (cli/studio) with Vite installed.
+  studio changes reflect instantly; it requires a checkout of astrale-os/studio,
+  installed and linked in place of the package (pnpm studio:link <checkout>).
 
   By default the command just PRINTS the URL — it does not pop a browser (that's
   invasive when you already have a tab open). Pass --open to launch one.
@@ -991,7 +986,7 @@ Behavior:
   error; then committed when a page has its first screen (show the window
   then) and rendered once it painted. It ends when the app does: when the pipe
   the app holds on its stdin closes, or the app's process ends. The contract is
-  in studio/README.md, "Embedding".
+  in astrale-os/studio's README.md, "Embedding".
 
 Exit status:
   0    stopped with its app (--embedded)

@@ -12,6 +12,7 @@ const cliRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const studioModule = fileURLToPath(new URL('../studio.ts', import.meta.url))
 const assetsModule = fileURLToPath(new URL('../../lib/embedded-assets.ts', import.meta.url))
 const invocationModule = fileURLToPath(new URL('../../lib/self-invocation.ts', import.meta.url))
+const devServerModule = fileURLToPath(new URL('../../studio-host/dev-server.ts', import.meta.url))
 
 async function stop(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return
@@ -26,6 +27,47 @@ async function stop(child: ChildProcess): Promise<void> {
 }
 
 type Descriptor = { url: string; mode: string; workspace: string }
+
+/**
+ * The programs a launch runs, fixed sources: what each needs (the modules the launcher mocks, the
+ * server double, the client folder, dev or not, the launch contract) it reads at run time from
+ * `launch.json` in the temporary root, never from values written into its code.
+ */
+const LAUNCH_PLAN = 'launch.json'
+
+/** Runs `astrale studio` with the embedded assets, the self-invocation and the dev server mocked. */
+const LAUNCHER = `
+import { mock } from 'bun:test'
+import { readFileSync } from 'node:fs'
+const plan = JSON.parse(readFileSync(new URL('./launch.json', import.meta.url), 'utf8'))
+mock.module(plan.assetsModule, () => ({ materializeEmbeddedAssets: async () => plan.client }))
+mock.module(plan.invocationModule, () => ({ selfInvocation: (args) => ({ file: process.execPath, args: [plan.server, ...args] }) }))
+mock.module(plan.devServerModule, () => ({ devServerPath: () => plan.server }))
+const { default: command } = await import(plan.studioModule)
+await command.action(process.argv[2], { json: true, dev: plan.dev })
+`
+
+/** The server double, at `src/studio-host/server.ts` under the temporary root. */
+const SERVER = `
+import { readFileSync, writeSync } from 'node:fs'
+const { contract } = JSON.parse(readFileSync(new URL('../../launch.json', import.meta.url), 'utf8'))
+const all = process.argv.slice(2)
+const args = all[0] === '__studio-server' ? all.slice(1) : all
+const target = args[0]
+const server = Bun.serve({ hostname: '127.0.0.1', port: Number(args[args.indexOf('--port') + 1]), fetch(request) {
+  if (new URL(request.url).pathname === '/api/launch') return Response.json({ contract, launch: process.env.ASTRALE_STUDIO_LAUNCH, pid: process.pid, project: target, indexed: true, auth: 'none' })
+  return Response.json({ cwd: process.cwd(), target, descriptor: JSON.parse(process.env.DOMAIN_STUDIO_CLI_DESCRIPTOR!) })
+} })
+// the private channel: the port bound, then the index done
+const channel = Number(args[args.indexOf('--report') + 1])
+writeSync(channel, JSON.stringify({ bound: { port: server.port, pid: process.pid } }) + '\\n')
+writeSync(channel, JSON.stringify({ indexed: { failed: 0 } }) + '\\n')
+`
+
+/** The Vite double: it answers on the port it is given. */
+const VITE = `#!/usr/bin/env bun
+const args = process.argv.slice(2); Bun.serve({ hostname: '127.0.0.1', port: Number(args[args.indexOf('--port') + 1]), fetch: () => new Response('Vite ready') })
+`
 
 /** The descriptor `--json` prints once the Studio answers: one JSON object, alone on stdout. */
 function waitForDescriptor(child: ChildProcess): Promise<Descriptor> {
@@ -84,40 +126,25 @@ describe('Studio launch targets', () => {
         // Only the launched server/Vite programs are narrow doubles. The actual
         // Studio launcher must spawn them with a valid OS cwd, wait on real HTTP
         // readiness and pass the exact target and calling-CLI descriptor. The
-        // server double stands where a dev launch finds the checkout's CLI host.
+        // server double stands for this CLI's host, which a dev launch runs from source.
         const server = join(temporary, 'src', 'studio-host', 'server.ts')
-        await writeFile(
-          server,
-          `
-        import { writeSync } from 'node:fs'
-        const all = process.argv.slice(2)
-        const args = all[0] === '__studio-server' ? all.slice(1) : all
-        const target = args[0]
-        const server = Bun.serve({ hostname: '127.0.0.1', port: Number(args[args.indexOf('--port') + 1]), fetch(request) {
-          if (new URL(request.url).pathname === '/api/launch') return Response.json({ contract: ${STUDIO_CONTRACT}, launch: process.env.ASTRALE_STUDIO_LAUNCH, pid: process.pid, project: target, indexed: true, auth: 'none' })
-          return Response.json({ cwd: process.cwd(), target, descriptor: JSON.parse(process.env.DOMAIN_STUDIO_CLI_DESCRIPTOR!) })
-        } })
-        // the private channel: the port bound, then the index done
-        const channel = Number(args[args.indexOf('--report') + 1])
-        writeSync(channel, JSON.stringify({ bound: { port: server.port, pid: process.pid } }) + '\\n')
-        writeSync(channel, JSON.stringify({ indexed: { failed: 0 } }) + '\\n')
-      `,
-        )
+        await writeFile(server, SERVER)
         const vite = join(studio, 'node_modules', '.bin', 'vite')
-        await writeFile(
-          vite,
-          `#!/usr/bin/env bun\nconst args = process.argv.slice(2); Bun.serve({ hostname: '127.0.0.1', port: Number(args[args.indexOf('--port') + 1]), fetch: () => new Response('Vite ready') })\n`,
-        )
+        await writeFile(vite, VITE)
         await chmod(vite, 0o755)
+        await writeFile(launcher, LAUNCHER)
         await writeFile(
-          launcher,
-          `
-        import { mock } from 'bun:test'
-        mock.module(${JSON.stringify(assetsModule)}, () => ({ materializeEmbeddedAssets: async () => ${JSON.stringify(join(studio, 'client'))} }))
-        mock.module(${JSON.stringify(invocationModule)}, () => ({ selfInvocation: (args) => ({ file: process.execPath, args: [${JSON.stringify(server)}, ...args] }) }))
-        const { default: command } = await import(${JSON.stringify(studioModule)})
-        await command.action(process.argv[2], { json: true, dev: ${dev} })
-      `,
+          join(temporary, LAUNCH_PLAN),
+          JSON.stringify({
+            assetsModule,
+            invocationModule,
+            devServerModule,
+            studioModule,
+            server,
+            client: join(studio, 'client'),
+            dev,
+            contract: STUDIO_CONTRACT,
+          }),
         )
         const argument =
           target === 'relative-config'
