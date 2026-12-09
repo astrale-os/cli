@@ -4,7 +4,10 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { withEmbeddedAssetLock } from '../../../scripts/embedded-assets-cache'
+import {
+  embeddedAssetInputName,
+  withEmbeddedAssetLock,
+} from '../../../scripts/embedded-assets-cache'
 
 const roots: string[] = []
 const cacheModule = new URL('../../../scripts/embedded-assets-cache.ts', import.meta.url).pathname
@@ -219,4 +222,23 @@ test('a stale recoverer cannot remove a new live owner after observing a dead ow
     child.kill('SIGKILL')
     await child.exited
   }
+})
+
+test('an input is named by its path in the repository, or in a Studio linked from outside it', () => {
+  const root = '/work/cli'
+  // the Studio of this checkout, or the one it installs: in the repository
+  expect(embeddedAssetInputName(root, '/work/cli/studio', '/work/cli/studio/client/main.tsx')).toBe(
+    'studio/client/main.tsx',
+  )
+  expect(embeddedAssetInputName(root, '/work/cli/studio', '/work/cli/skills/a/SKILL.md')).toBe(
+    'skills/a/SKILL.md',
+  )
+  // a Studio checkout linked in as @astrale-os/studio
+  expect(embeddedAssetInputName(root, '/work/studio', '/work/studio/client/main.tsx')).toBe(
+    '@astrale-os/studio/client/main.tsx',
+  )
+  // anything else is not an input
+  expect(() => embeddedAssetInputName(root, '/work/studio', '/work/other/x.ts')).toThrow(
+    'embedded asset input escapes the repository: /work/other/x.ts',
+  )
 })
