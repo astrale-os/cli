@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.191](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.190...cli/v1.0.0-beta.191) (2026-12-09)
+
+
+### Bug Fixes
+
+* **studio:** resolve shared packages with the bundler, not Bun.resolveSync ([#1104](https://github.com/astrale-os/cli/issues/1104)) ([609e816](https://github.com/astrale-os/cli/commit/609e8160fd03924443f8af40f62898f5d18dfbf5))
+
 ## [1.0.0-beta.190](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.189...cli/v1.0.0-beta.190) (2026-12-09)
 
 
