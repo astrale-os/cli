@@ -17,6 +17,12 @@
  *   bundles, not for those it leaves out, so it is checked here instead.
  * Otherwise, and on any failure, `evaluate` throws and the caller reads the Domain as an island,
  * which answers, or fails, as it always has.
+ *
+ * Which file a name resolves to is the bundler's answer, never the runtime resolver's: in the
+ * shipped CLI, a compiled Bun, `Bun.resolveSync` (and `import.meta.resolve`) finds no package
+ * from a folder no build has yet resolved packages from, and every build after it fails to
+ * resolve them there too, so the island read that follows a refused shared read would fail as
+ * well (`studio/server/standalone.test.ts`).
  */
 import type { BunPlugin } from 'bun'
 
@@ -24,7 +30,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { isBuiltin } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 
 import { domainRequire, evaluateBundle } from './island'
 
@@ -41,6 +47,8 @@ interface Packages {
 }
 
 const INSTALLED = `${sep}node_modules${sep}`
+/** A name the bundler resolves through packages, as opposed to a relative or absolute path. */
+const BARE = /^[^./]/
 const LITERAL = String.raw`("(?:[^"\\]|\\.)*")`
 /** How Bun's CommonJS output takes a package it left out: bound to a name, or re-exported. */
 const BOUND = new RegExp(
@@ -86,13 +94,14 @@ export class SharedPackages {
         wrapper,
         `import * as authored from ${JSON.stringify(input.authoredPath)};\nexport { authored };\n`,
       )
+      const resolved = await resolvedAlone(wrapper, input.projectRoot)
       const built = await Bun.build({
         entrypoints: [wrapper],
         outdir: temporary,
         target: 'bun',
         format: 'cjs',
         packages: 'bundle',
-        plugins: [leftOut(imports, refusals)],
+        plugins: [leftOut(resolved, imports, refusals)],
       })
       if (refusals.length > 0) throw new NotShared(refusals.join('\n'))
       const output = built.success
@@ -161,20 +170,71 @@ function stampOf(sdk: string, files: ReadonlyMap<string, string>): string | null
   }
 }
 
+/** A file that imports a name, by its real path, and the name. */
+const importOf = (importer: string, name: string) => `${importer}\0${name}`
+
+/**
+ * The file each name the Domain's own files import resolves to, by `importOf`, as the bundler
+ * resolves it: the Domain's files built with each installed file read as an empty module, whose
+ * metafile names what each import resolved to. A file below the Domain's folder is its own unless
+ * it sits in a `node_modules` folder there.
+ */
+async function resolvedAlone(wrapper: string, projectRoot: string): Promise<Map<string, string>> {
+  const own = realpathSync(projectRoot)
+  const installed = (file: string) =>
+    (file.startsWith(own + sep) ? file.slice(own.length) : file).includes(INSTALLED)
+  const built = await Bun.build({
+    entrypoints: [wrapper],
+    target: 'bun',
+    format: 'cjs',
+    packages: 'bundle',
+    metafile: true,
+    plugins: [
+      {
+        name: 'astrale-shared-packages-unread',
+        setup(build) {
+          build.onLoad({ filter: /[\\/]node_modules[\\/]/ }, (args) =>
+            installed(args.path) ? { contents: 'module.exports = {}', loader: 'js' } : undefined,
+          )
+        },
+      },
+    ],
+  })
+  const metafile = built.success ? built.metafile : undefined
+  if (!metafile) throw new NotShared('the Domain’s files did not build alone')
+  // the metafile names each file by its real path, relative to the folder the build ran from
+  const base = process.cwd()
+  const entry = Object.values(metafile.outputs).find((output) => output.entryPoint)?.entryPoint
+  if (entry === undefined || resolve(base, entry) !== realpathSync(wrapper)) {
+    throw new NotShared('the bundler named the Domain’s files from another folder')
+  }
+  const resolved = new Map<string, string>()
+  for (const [importer, { imports }] of Object.entries(metafile.inputs)) {
+    for (const { original, path } of imports) {
+      if (original === undefined || !BARE.test(original)) continue
+      resolved.set(importOf(resolve(base, importer), original), resolve(base, path))
+    }
+  }
+  return resolved
+}
+
 /**
  * Leave out each installed ES module the Domain's files import, recording the file each name
  * resolves to, and what keeps the read from being shared.
  */
-function leftOut(imports: Map<string, string>, refusals: string[]): BunPlugin {
+function leftOut(
+  resolved: ReadonlyMap<string, string>,
+  imports: Map<string, string>,
+  refusals: string[],
+): BunPlugin {
   return {
     name: 'astrale-shared-packages',
     setup(build) {
-      build.onResolve({ filter: /^[^./]/ }, (args) => {
+      build.onResolve({ filter: BARE }, (args) => {
         if (isBuiltin(args.path) || args.path.startsWith('bun:')) return undefined
-        let file: string
-        try {
-          file = realpathSync(Bun.resolveSync(args.path, dirname(args.importer)))
-        } catch {
+        const file = resolved.get(importOf(realpathSync(args.importer), args.path))
+        if (file === undefined) {
+          refusals.push(`${args.path} is imported from ${args.importer}, not resolved alone`)
           return undefined
         }
         if (!file.includes(INSTALLED)) return undefined

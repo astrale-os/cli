@@ -5,7 +5,10 @@
  *   Domain whose definition reaches its Schema through an alias, GRC among them;
  * - nested Bun.build captures the executable's startup cwd for package-import resolution;
  * - a module imported both as text and as code: the executable keeps one of the two, and the
- *   build fails (`No matching export`), as the extraction digest's text imports did.
+ *   build fails (`No matching export`), as the extraction digest's text imports did;
+ * - `Bun.resolveSync` of a package, before any build has resolved packages from its folder,
+ *   throws, and every build after it fails to resolve them there: an engine worker's first read
+ *   with shared packages failed, and the island read after it as well.
  * A source-mode assertion passes either way. This compiles a tiny CLI cohort that
  * reinvokes itself exactly like `astrale studio` does, and runs it on an on-disk Domain.
  *
@@ -92,6 +95,14 @@ if (mode === 'digest') {
   const { isDomainDir, resolveDomainEntry, resolveSchemaEntry } = await import(${module('domain/registry.ts')})
   const domain = resolveDomainEntry(args[0]!)
   print({ isDomainDir: isDomainDir(args[0]!), domain, schema: domain && resolveSchemaEntry(args[0]!, domain) })
+} else if (mode === 'shared') {
+  const { schemaAnswer } = await import(${module('introspect/schema-read.ts')})
+  const { SharedPackages } = await import(${module('introspect/shared-packages.ts')})
+  const packages = new SharedPackages()
+  let again = 0
+  const request = { kernel: false, schemaPath: args[0]!, projectRoot: args[1]! }
+  const answer = await schemaAnswer(request, { packages, again: async () => void again++ })
+  print({ again, held: packages.size, answer })
 } else {
   const { runtimeExtract } = await import(${module('introspect/runtime.ts')})
   const { readableDependencies } = await import(${module('domain/dependencies.ts')})
@@ -116,14 +127,18 @@ if (mode === 'digest') {
   return executable
 }
 
+let compiled: string | undefined
+
+/** The probe's printed answer to `args`, run from `cwd`, in a process of its own. */
+function run(args: string[], cwd?: string) {
+  compiled ??= compileCliCohort()
+  const result = Bun.spawnSync([compiled, ...args], { cwd })
+  expect(result.stderr.toString()).toBe('')
+  return JSON.parse(result.stdout.toString())
+}
+
 test('a standalone executable discovers and extracts a Domain wired through #schema', () => {
   const root = aliasDomain()
-  const probe = compileCliCohort()
-  const run = (args: string[], cwd?: string) => {
-    const result = Bun.spawnSync([probe, ...args], { cwd })
-    expect(result.stderr.toString()).toBe('')
-    return JSON.parse(result.stdout.toString())
-  }
 
   // the extraction digest of the executable is the one of its sources on disk
   expect(run(['digest'])).toBe(extractionDigest())
@@ -138,5 +153,20 @@ test('a standalone executable discovers and extracts a Domain wired through #sch
     schemaMode: 'canonical-admitted',
     root: { origin: 'standalone.extractor.test' },
     ir: { classes: { Document: { name: 'Document' } } },
+  })
+}, 120_000)
+
+test('an engine worker in a standalone executable reads its first Domain with shared packages', () => {
+  const root = aliasDomain()
+  // a fresh process, as a worker's first read: no build has resolved a package before it
+  expect(run(['shared', join(root, 'schema/index.ts'), root])).toMatchObject({
+    again: 0,
+    held: 1,
+    answer: {
+      ok: true,
+      schemaMode: 'canonical-admitted',
+      root: { origin: 'standalone.extractor.test' },
+      ir: { classes: { Document: { name: 'Document' } } },
+    },
   })
 }, 120_000)
