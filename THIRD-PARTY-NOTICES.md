@@ -66,7 +66,7 @@ inventory can be produced at build time via a license-extraction plugin.
 
 ## Domain Studio
 
-The executable embeds `@astrale-os/studio` 0.1.0-beta.0: its server, compiled into the
+The executable embeds `@astrale-os/studio` 0.1.0-beta.1: its server, compiled into the
 executable, and its pre-built web client. Studio is licensed under its own terms, below, not
 under the Apache License 2.0 of the CLI's own code; the third-party components it bundles follow
 them, with their licenses and notices, as the Studio package ships them.
@@ -74,12 +74,6 @@ them, with their licenses and notices, as the Studio package ships them.
 ### Domain Studio license
 
 ```text
-=====================================================================================
-PLACEHOLDER: the owner must confirm or replace these terms before the first publish.
-This draft was written for the Studio split and has not been reviewed by counsel.
-Replace this file with the final terms and delete this notice.
-=====================================================================================
-
 Astrale Studio License
 
 Copyright (c) 2026 Astrale. All rights reserved.
@@ -122,7 +116,7 @@ For any use that these terms do not allow, contact Astrale.
 
 ### Domain Studio's third-party notices
 
-`@astrale-os/studio` 0.1.0-beta.0 is licensed under Astrale's terms (see `LICENSE`).
+`@astrale-os/studio` 0.1.0-beta.1 is licensed under Astrale's terms (see `LICENSE`).
 
 Its client build (`client/dist`) bundles third-party packages, and its sources run with the
 packages it depends on, which the Astrale CLI compiles into its executable. Each is listed below

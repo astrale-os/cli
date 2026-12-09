@@ -26,11 +26,8 @@ const dependencyFields = [
  */
 const studio = '@astrale-os/studio'
 const exactVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u
-/**
- * Until Studio's first version is on npm, the CLI qualifies the package packed from Studio's main,
- * vendored here: the one archive admitted, which goes once that version is published.
- */
-const prepublishedStudio = 'file:vendor/astrale-os-studio-0.1.0-beta.0.tgz'
+/** Published by hand so npm would take Studio's Trusted Publisher: no Studio (`studio-bump.mjs`) */
+const studioPlaceholder = '0.0.0'
 const checkedFiles = ['package.json', '.npmrc', 'pnpm-workspace.yaml', 'pnpm-lock.yaml']
 
 for (const path of checkedFiles) {
@@ -55,7 +52,6 @@ assert.match(
 const cliManifest = JSON.parse(await readFile('package.json', 'utf8'))
 for (const field of dependencyFields) {
   for (const [name, specifier] of Object.entries(cliManifest[field] ?? {})) {
-    if (name === studio && specifier === prepublishedStudio) continue
     assert.doesNotMatch(
       specifier,
       /^(?:file|link|workspace):/,
@@ -70,9 +66,15 @@ for (const field of dependencyFields) {
 }
 
 const studioSpecifier = cliManifest.dependencies?.[studio] ?? ''
-assert.ok(
-  studioSpecifier === prepublishedStudio || exactVersion.test(studioSpecifier),
+assert.match(
+  studioSpecifier,
+  exactVersion,
   `package.json dependencies.${studio} must pin one exact published version`,
+)
+assert.notEqual(
+  studioSpecifier,
+  studioPlaceholder,
+  `package.json dependencies.${studio} must not pin the ${studioPlaceholder} placeholder`,
 )
 
 const workspaceConfig = parse(await readFile('pnpm-workspace.yaml', 'utf8'))
@@ -251,7 +253,6 @@ for (const [locator, snapshot] of Object.entries(lock.packages ?? {})) {
   if (!locator.startsWith('@astrale-os/') && !locator.startsWith('@astrale-domains/')) continue
   // Studio's check holds the archives it vendors.
   if (locator.includes('@file:studio/')) continue
-  if (locator === `${studio}@${prepublishedStudio}`) continue
   assert.match(
     snapshot.resolution?.tarball ?? '',
     /^https:\/\/registry\.npmjs\.org\//u,
