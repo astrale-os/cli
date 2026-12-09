@@ -1,9 +1,11 @@
 import type { DependencyState, InstallRun } from '@shared/contracts/dependencies'
 
+import { QueryClient } from '@tanstack/react-query'
 import { expect, test } from 'bun:test'
 
 import { lineCauses } from '../studio/dependencies/words'
-import { dependencyView } from './installs'
+import { qk } from './api'
+import { dependencyView, putInstallRun } from './installs'
 
 const ROOT = '/work/notes'
 const command = { cwd: ROOT, argv: ['pnpm', 'install', '--frozen-lockfile'] }
@@ -70,6 +72,22 @@ test('a run at the install root is under way until the state read after it arriv
   // read after it ended and still missing: the reader is asked again, never left spinning
   expect(dependencyView(MISSING, [run('succeeded', ended)], readAfter).kind).toBe('install')
   expect(dependencyView(OK, [run('succeeded', ended)], readBefore).kind).toBe('ready')
+})
+
+test('a run that ended stays ended when the reply that started it lands late', () => {
+  const queryClient = new QueryClient()
+  const failed = run('failed', '2026-12-02T10:00:00.050Z')
+  const held = () => queryClient.getQueryData<InstallRun[]>(qk.installs)
+  // the event that it failed, then the Install click's reply, which says it runs
+  putInstallRun(queryClient, failed)
+  putInstallRun(queryClient, run('running'))
+  expect(held()).toEqual([failed])
+  // a later run at the root is news; an earlier one is not
+  const next = { ...run('running'), startedAt: '2026-12-02T10:05:00.000Z' }
+  putInstallRun(queryClient, next)
+  expect(held()).toEqual([next])
+  putInstallRun(queryClient, failed)
+  expect(held()).toEqual([next])
 })
 
 test('the Project line says each cause in a word or two, by folder or by count', () => {
