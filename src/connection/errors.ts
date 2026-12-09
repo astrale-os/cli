@@ -2,7 +2,6 @@ import { AuthValueError } from '@astrale-os/sdk/auth'
 import {
   ClientError,
   isInstanceUncertified,
-  isMaintenance,
   NodeUnavailableError,
   ProtocolError,
   ResponseError,
@@ -169,15 +168,6 @@ export function classifyFailure(error: unknown): FailureDiagnostic {
       phase: error.phase,
       context: error.context,
     }
-  }
-  // It may be relayed after an Action ran, so it says nothing of what ran.
-  if (isMaintenance(error)) {
-    return simple(
-      'INSTANCE_MAINTENANCE',
-      'The Instance is in maintenance: it admits only Root until the maintenance ends.',
-      'Retry later.',
-      { code: error.code, reason: error.reason },
-    )
   }
   if (error instanceof ResponseError) {
     return {

@@ -108,13 +108,13 @@ Every ClientSession receives the CLI-owned `state/session-routes` representation
 Client still owns route keying, admission, expiry, and one safe stale/miss recovery; Connection does
 not reproduce routing or add an Admin-only bypass.
 
-Every CLI Session carries the command timeout as the refusal budget of each Kernel operation
-(`refusals`), so the Kernel Client alone sends again a request its Host declares it refused before
-dispatching any of it, while the deadline leaves one held attempt. A refusal an older Host or a
-relaying Server answers carries no such declaration and reaches the command at once. A read the
-Instance refuses because a maintenance session admits only Root waits the prescribed delay and is
-read again within its timeout; a write never is, since that refusal may be relayed after an Action
-ran, and `MAINTENANCE_SESSION_STALE` is never sent again.
+Every ClientSession also pools its HTTP Clients through `resend`. An invocation the Kernel refused
+before admitting any work, with a Protocol retry delay (`SERVER_DRAINING`, `CAPACITY_EXHAUSTED`,
+`INSTANCE_MAINTENANCE`), is sent again after that delay while the next attempt can still end within
+the request timeout, so a command outlives a Host upgrade that keeps its Instance closed for less
+than `--timeout`. Nothing ran on a refused attempt, so a Mutation is resent as safely as a read.
+Transport failures whose outcome is unknown and OUTCOME_UNKNOWN are never resent; streaming and
+binary calls keep the Session's own Client.
 
 `--anonymous` deliberately suppresses ambient and bookmark-default identities by omitting the
 `SessionAuth` capability. It cannot be combined with `--as` or `--creds`; contradictory selections fail

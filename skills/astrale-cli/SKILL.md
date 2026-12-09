@@ -356,7 +356,7 @@ learn the outcome: `astrale execution status <execution>` or `result <execution>
 | 1 | Refused before any Execution (the operation is unused), cancelled, paused, or another error. |
 | 2 | Ended `failed`, for example `DATA_MIGRATION_REQUIRED`. |
 | 5 | Operation conflict, or another schema change holds the Instance (`SCHEMA_CHANGE_ACTIVE`). |
-| 75 | Try again later: a `result` read of an Execution that has not ended, or an Instance in maintenance (`INSTANCE_MAINTENANCE`). |
+| 75 | A `result` read of an Execution that has not ended: try again later. |
 | 130 | Interrupted: the Execution goes on. |
 
 - `--operation <id>` (automation) replays only the exact same request (`--json`: `replayed: true`);
