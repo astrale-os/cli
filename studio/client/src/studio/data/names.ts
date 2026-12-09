@@ -1,11 +1,11 @@
 /**
- * How the Data level names what a dataset holds: a Node's and an Edge's ids on the map, a Node's
+ * How the Data level names what a graph of data holds: a Node's and an Edge's ids on the map, a Node's
  * properties as a reader reads them, and a Node's label. Pure: nothing here draws.
  */
 
-/** A Node's id on the map and in the Index, by its dataset path. */
+/** A Node's id on the map and in the Index, by its path. */
 export const nodeAnchor = (path: string) => `core.node.${path}`
-/** An Edge is keyed by its place in the dataset: two Edges may share a triple. */
+/** An Edge is keyed by its place in the graph: two Edges may share a triple. */
 export const coreEdgeId = (index: number) => `core.edge.${index}`
 /** A path's last segment. */
 export const lastSeg = (path: string) => path.split('/').filter(Boolean).pop() ?? path

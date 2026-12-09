@@ -117,19 +117,8 @@ function blocksOf(lines: readonly Line[]): Line[][] {
   return blocks
 }
 
-/**
- * `title` names the rule; `tone` is the hue its numbers wear, as the map's; `marked` draws the
- * proof of the verdict in scope over the Figure, as a dataset reads one.
- */
-export function RuleStage({
-  title,
-  tone,
-  marked = false,
-}: {
-  title: string
-  tone: SceneTone
-  marked?: boolean
-}) {
+/** `title` names the rule; `tone` is the hue its numbers wear, as the map's. */
+export function RuleStage({ title, tone }: { title: string; tone: SceneTone }) {
   const { rule, point } = useRule()
   const steps = walkStepsOf(rule)
   const [hover, setHover] = useState<number | null>(null)
@@ -343,7 +332,7 @@ export function RuleStage({
             data-stage-figure=""
             className={cn('relative min-w-0', beside ? 'flex-1' : 'w-full')}
           >
-            <FigureFrame marked={marked} />
+            <FigureFrame />
             <StepBadges steps={steps} pointed={pointed} onPoint={setHover} />
           </div>
         </div>

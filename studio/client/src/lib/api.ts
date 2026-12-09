@@ -46,12 +46,10 @@ import type {
   StudioRuntime,
   StaleReport,
 } from '@shared/contracts/runtime'
-import type { Scenario, ScenarioStore } from '@shared/contracts/scenarios'
 import type {
   DomainAnatomy,
   EnvFileModel,
   EnvName,
-  StudioDatasets,
   StudioSchemaBundle,
   ViewRuntime,
   ViewSessionResult,
@@ -115,10 +113,6 @@ export function unreadableOf(error: unknown): UnreadableFile | undefined {
       }
   return undefined
 }
-
-/** Whether a write was refused because it was made from a revision the store has moved past. */
-export const isStale = (error: unknown): boolean =>
-  error instanceof ApiError && error.status === 409 && answerOf(error)?.stale === true
 
 /** The sentence a route refused with, else the error's own message. */
 export function refusalOf(error: unknown): string {
@@ -486,16 +480,6 @@ export const api = {
   /** Says how one lens draws another Domain; every other Domain keeps how it is drawn. */
   setDomainShare: (id: string, lens: string, origin: string, share: DomainShare | 'reached') =>
     post<LayoutState>(layoutPath(id), { action: 'share', lens, origin, share }),
-
-  datasets: (id: string) => get<StudioDatasets>(`${d(id)}/datasets`),
-
-  /** Every Scenario of a Domain, whatever its dataset. */
-  scenarios: (id: string) => get<ScenarioStore>(`${d(id)}/scenarios`),
-  /** Puts a Scenario whole — added, or in place of the one with its id — made from `revision`. */
-  putScenario: (id: string, scenario: Scenario, revision: number) =>
-    post<ScenarioStore>(`${d(id)}/scenarios`, { action: 'put', scenario, revision }),
-  deleteScenario: (id: string, scenarioId: string, revision: number) =>
-    post<ScenarioStore>(`${d(id)}/scenarios`, { action: 'delete', id: scenarioId, revision }),
 }
 
 export const qk = {
@@ -522,7 +506,6 @@ export const qk = {
   /** A Domain's bundle, one per source; `['bundle', id]` holds every source's. */
   bundle: (id: string, source: DomainSourceRef) => ['bundle', id, sourceKey(source)] as const,
   introspection: ['project-introspection'] as const,
-  datasets: (id: string) => ['datasets', id] as const,
   anatomy: (id: string, source: DomainSourceRef) => ['anatomy', id, sourceKey(source)] as const,
   code: (id: string, path: string) => ['code', id, path] as const,
   viewRuntime: (id: string, slug: string) => ['view-runtime', id, slug] as const,
@@ -530,7 +513,6 @@ export const qk = {
   comments: (id: string) => ['comments', id] as const,
   settings: ['settings'] as const,
   layout: (id: string) => ['layout', id] as const,
-  scenarios: (id: string) => ['scenarios', id] as const,
   documents: (id: string) => ['documents', id] as const,
   // Chat-scoped keys share one machine-wide prefix: invalidating `['agent']`
   // refreshes every open tab whatever workspace is on screen.

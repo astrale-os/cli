@@ -134,7 +134,7 @@ export function linksOfConstant(bundle: StudioSchemaBundle, id: string): Constan
 }
 
 /**
- * The constants an instance holds among Nodes read from it, as a dataset's references name them
+ * The constants an instance holds among Nodes read from it, as a graph's references name them
  * (`<origin>:core.<slug>` → the Node's id). An instance gives its Nodes ids of its own, so a
  * constant is known by its Class and every value it ships: only where exactly one Node read
  * holds them all, and that Node holds no other constant's. A constant that ships no value is

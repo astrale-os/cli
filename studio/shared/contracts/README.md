@@ -19,8 +19,6 @@ Client and server import each definition from its one semantic owner:
 - `repositories.ts` owns the Project's git repositories: how each stands against its
   remote's default branch, what needs the person, and the agent's resolution. It depends on
   nothing.
-- `scenarios.ts` owns a dataset's Scenarios, as written below `.domain-studio/` and as
-  their route writes them. It depends on nothing.
 - `dependencies.ts` owns a Domain's dependency state and the install runs that bring it in
   line. It depends on nothing.
 - `launch.ts` owns the embedding contract: the launch token and generation, the events on stdout,

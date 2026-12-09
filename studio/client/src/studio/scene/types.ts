@@ -257,7 +257,6 @@ export type SceneGlyph =
   | 'policy'
   | 'constraint'
   | 'precondition'
-  | 'scenario'
   | 'query'
   | 'measure'
   /** an Integration operation another attempt applies once per key */
@@ -373,8 +372,8 @@ export interface SceneNode {
   /** Read from the middle zoom on: `extends FleetResource`, a role. */
   badges?: SceneBadge[]
   /**
-   * The node stands for something the Scene holds none of — a Class no Node of a dataset is
-   * of, a Domain an instance runs that the Project does not hold — so a mark on it has a place:
+   * The node stands for something the Scene holds none of — a Domain an instance runs that the
+   * Project does not hold — so a mark on it has a place:
    * drawn quiet, its border dashed.
    */
   absent?: boolean

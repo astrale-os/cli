@@ -23,7 +23,7 @@ export function isDefinitionTarget(target: string): boolean {
 }
 
 /** A Method's key: `Class.method`. */
-export function callableKey(owner: string, method: string): string {
+function callableKey(owner: string, method: string): string {
   return `${owner}.${method}`
 }
 

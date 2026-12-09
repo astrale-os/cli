@@ -1,28 +1,20 @@
-import type { APIRequestContext } from '@playwright/test'
-
 import type { DomainSummary } from '../shared/contracts/project'
-import type { Scenario } from '../shared/contracts/scenarios'
-import type { StudioDatasets } from '../shared/contracts/schema'
 
 import { studioLinkPath } from '../shared/contracts/address'
 import {
-  clearScenarios,
-  dataTabButton,
   expect,
   FIXTURE_ID,
   indexRow,
   lensButton,
   openSchema,
   sceneBox,
-  scenariosRoute,
   test,
   type Page,
 } from './test'
 
 /**
  * Where a reader is, is an address: the URL's path and query name the level, the Domain, the
- * Schema's lens or the dataset and its tab, and the selection — at the Data level the Scenario and
- * its step too. A reload and the address pasted in another browser land on the same view; Back and
+ * Schema's lens, and the selection. A reload and the address pasted in another browser land on the same view; Back and
  * Forward walk the places visited; what an address names that is gone lands on the nearest thing
  * that is, said once.
  */
@@ -35,9 +27,6 @@ const here = (page: Page) => {
   const url = new URL(page.url())
   return `${url.pathname}${url.search}`
 }
-
-const toastOf = (page: Page, text: string) =>
-  page.locator('[data-sonner-toast]').filter({ hasText: text })
 
 interface Shown {
   toastsShown: () => string[]
@@ -200,222 +189,13 @@ test('a link from outside names a Domain by its origin or its folder, and each t
   }
 })
 
-// ─── The Data level ───────────────────────────────────────────────────────────
-
-/** The fixture's Support desk, by the module path the address names it with. */
-async function supportDesk(request: APIRequestContext): Promise<string> {
-  const answer = (await (
-    await request.get(`/api/domain/${encodeURIComponent(FIXTURE_ID)}/datasets`)
-  ).json()) as StudioDatasets
-  const found = answer.datasets.find(
-    (entry) => entry.status === 'ready' && entry.title === 'Support desk',
-  )
-  expect(found, 'the Support desk dataset').toBeDefined()
-  return found!.path
-}
-
-/** Ann's refused read of Bob's ticket, then her refused call of `Invoice.settle`. */
-const walk = (dataset: string): Scenario => ({
-  id: 'address-walk',
-  dataset,
-  name: 'What Ann may not do',
-  steps: [
-    { id: 'read-login', does: 'read', on: { node: 'login' }, as: 'ann', expect: 'refused' },
-    {
-      id: 'settle',
-      does: 'call',
-      fn: 'Invoice.settle',
-      on: { node: 'invoice-1' },
-      as: 'ann',
-      expect: 'refused',
-    },
-  ],
-})
-
-test.describe('the Data level, on a dataset', () => {
-  test.beforeEach(async ({ request }) => clearScenarios(request))
-  test.afterEach(async ({ request }) => clearScenarios(request))
-
-  test('is addressed by its dataset, tab, open Scenario and step', async ({ page, request }) => {
-    const dataset = await supportDesk(request)
-    const put = await request.post(scenariosRoute, {
-      data: { action: 'put', scenario: walk(dataset), revision: 0 },
-    })
-    expect(put.ok()).toBe(true)
-
-    await openSchema(page)
-    await dataTabButton(page, 'access').click()
-    const level = page.getByTestId('data-level')
-    await expect(level).toHaveAttribute('data-state', 'ready')
-    const data = `${DOMAIN}/data?dataset=${encodeURIComponent(dataset)}`
-    await expect.poll(() => here(page)).toBe(`${data}&tab=access`)
-
-    await dataTabButton(page, 'scenarios').click()
-    await expect(level).toHaveAttribute('data-tab', 'scenarios')
-    await indexRow(page, 'scenario.address-walk').click()
-    const panel = page.locator('[data-data-panel]')
-    await panel.locator('[data-step-select="settle"]').click()
-    // a step puts its Node, identity and verdict in view: the address carries them with it
-    const address = `${data}&tab=scenarios&select=core.node.invoice-1&as=ann&verdict=call%3AInvoice.settle&scenario=address-walk&step=settle`
-    await expect.poll(() => here(page)).toBe(address)
-
-    const lands = async (on: Page) => {
-      const opened = on.getByTestId('data-level')
-      await expect(opened).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-      await expect(opened).toHaveAttribute('data-tab', 'scenarios')
-      const steps = on.locator('[data-data-panel] [data-scenario-steps] [data-step]')
-      await expect(steps).toHaveCount(2)
-      await expect(on.locator('[data-step="settle"]')).toHaveAttribute('data-selected', '')
-      await expect(on.locator('[data-step="read-login"]')).not.toHaveAttribute('data-selected')
-      await expect(sceneBox(on, 'core.node.invoice-1')).toHaveAttribute('data-selected', 'true')
-      await expect.poll(() => here(on)).toBe(address)
-    }
-    await page.reload()
-    await lands(page)
-    await inAnotherBrowser(page, address, lands)
-
-    // the Scenario, step and identity picked under Scenarios are one place with it: Back returns
-    // to the tab before
-    await page.goBack()
-    await expect(level).toHaveAttribute('data-tab', 'access')
-    await expect.poll(() => here(page)).toBe(`${data}&tab=access`)
-  })
-
-  test('an address naming a step or a Node that is gone opens without it, said once', async ({
-    page,
-    request,
-  }) => {
-    const dataset = await supportDesk(request)
-    await request.post(scenariosRoute, {
-      data: { action: 'put', scenario: walk(dataset), revision: 0 },
-    })
-    const data = `${DOMAIN}/data?dataset=${encodeURIComponent(dataset)}`
-    // a notice names the Domain by its origin, also while the Project lists it by its folder
-    await listedByFolder(page)
-
-    await page.goto(`${data}&tab=scenarios&scenario=address-walk&step=escalate`)
-    await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready', {
-      timeout: 60_000,
-    })
-    await reportedOnce(
-      page,
-      'The address names the step escalate of What Ann may not do, which Support desk does not hold: the dataset is open without it.',
-    )
-    await expect(page.locator('[data-scenario-steps] [data-step]')).toHaveCount(2)
-    await expect(page.locator('[data-step][data-selected]')).toHaveCount(0)
-    await expect.poll(() => here(page)).toBe(`${data}&tab=scenarios&scenario=address-walk`)
-
-    // Query reads the instance, not a dataset: an address naming one under Query reads it under Access
-    await page.goto(`${data}&tab=query&select=core.node.carol&as=carol`)
-    await expect(page.getByTestId('data-level')).toHaveAttribute('data-tab', 'access', {
-      timeout: 60_000,
-    })
-    await reportedOnce(
-      page,
-      'The address names the Node carol and the identity carol, which Support desk does not hold: the dataset is open without them.',
-    )
-    await expect.poll(() => here(page)).toBe(`${data}&tab=access`)
-
-    await page.goto(`${DOMAIN}/data?dataset=tests%2Fdatasets%2Fgone.ts`)
-    await reportedOnce(
-      page,
-      `${ORIGIN} declares no dataset tests/datasets/gone.ts: its datasets are listed instead.`,
-    )
-    await expect(page.getByTestId('datasets-page')).toHaveAttribute('data-state', 'some')
-    await expect.poll(() => here(page)).toBe(`${DOMAIN}/data?tab=access`)
-  })
-
-  test("a Domain's Datasets page is a place: the palette, reload, Back, Forward and a pasted address reach it", async ({
-    page,
-    request,
-  }) => {
-    const dataset = await supportDesk(request)
-    await openSchema(page)
-    await page.keyboard.press('ControlOrMeta+k')
-    await page.getByPlaceholder('Search the schema…').fill('datasets')
-    await page.getByRole('option', { name: /^Datasets/ }).click()
-    const datasets = page.getByTestId('datasets-page')
-    await expect(datasets).toHaveAttribute('data-state', 'some', { timeout: 60_000 })
-    const listed = `${DOMAIN}/data?tab=access`
-    await expect.poll(() => here(page)).toBe(listed)
-
-    // each dataset is a card that says how it stands; one the Schema refuses says why
-    const card = (path: string) => datasets.locator(`[data-dataset-card="${path}"]`)
-    await expect(card(dataset)).toHaveAttribute('data-standing', 'admitted')
-    await expect(card(dataset)).toContainText('Matches this Schema')
-    await expect(card(dataset).locator('[data-dataset-holdings]')).toContainText('Nodes')
-    const broken = card('./tests/datasets/broken.ts')
-    await expect(broken).toHaveAttribute('data-standing', 'unreadable')
-    await expect(broken.locator('[data-dataset-reason]')).toHaveText(
-      'Dataset edge source nobody is not a Node of this Dataset.',
-    )
-
-    const lands = async (on: Page) =>
-      expect(on.getByTestId('datasets-page')).toHaveAttribute('data-state', 'some', {
-        timeout: 60_000,
-      })
-    await page.reload()
-    await lands(page)
-    await expect.poll(() => here(page)).toBe(listed)
-
-    // a card opens its dataset; Back returns to the page, Forward to the dataset
-    await card(dataset).click()
-    const level = page.getByTestId('data-level')
-    await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-    const opened = `${DOMAIN}/data?dataset=${encodeURIComponent(dataset)}&tab=access`
-    await expect.poll(() => here(page)).toBe(opened)
-    await page.goBack()
-    await lands(page)
-    await expect.poll(() => here(page)).toBe(listed)
-    await page.goForward()
-    await expect(level).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-    await expect.poll(() => here(page)).toBe(opened)
-
-    await inAnotherBrowser(page, listed, lands)
-  })
-
-  test('a notice waits while the dataset is read, then stays long enough to be read', async ({
-    page,
-    request,
-  }) => {
-    const dataset = await supportDesk(request)
-    let release = () => {}
-    const held = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    await page.route('**/api/domain/*/datasets', async (route) => {
-      await held
-      await route.continue()
-    })
-    await page.goto(`${DOMAIN}/data?dataset=${encodeURIComponent(dataset)}&tab=cubist`)
-    // the wait names the dataset and what is read for it, and how long past a second
-    const wait = page.locator('[data-data-wait]')
-    // unread, the dataset is named by its module
-    const unread = dataset
-      .split('/')
-      .pop()!
-      .replace(/\.[a-z]+$/i, '')
-    await expect(wait).toContainText(`Opening ${unread}`, { timeout: 60_000 })
-    await expect(wait).toContainText('Reading the datasets CRM declares')
-    await expect(wait.locator('[data-reading-elapsed]')).toBeVisible()
-    const notice = toastOf(
-      page,
-      'The address names the tab “cubist”, which the Studio does not know.',
-    )
-    // nothing is said while the level it concerns is not on screen
-    await page.waitForTimeout(2_000)
-    await expect(notice).toHaveCount(0)
-
-    release()
-    await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready', {
-      timeout: 60_000,
-    })
-    await expect(notice).toHaveCount(1)
-    // past the 4 s a toast used to stand, it is still there to be read
-    await page.waitForTimeout(5_000)
-    await expect(notice).toBeVisible()
-    await expect(notice).toHaveCount(1)
-  })
+test('in Build, a Data level address lands on the Schema: only Live reads data', async ({
+  page,
+}) => {
+  await page.goto(`${DOMAIN}/data?tab=access`)
+  await expect(schemaLevel(page)).toBeVisible({ timeout: 60_000 })
+  await expect.poll(() => here(page)).toBe(`${DOMAIN}?lens=structure`)
+  await expect(page.getByTestId('lens-switch').locator('button[data-tab]')).toHaveCount(0)
 })
 
 // ─── The Project level ──────────────────────────────────────────────────────

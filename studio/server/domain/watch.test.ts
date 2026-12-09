@@ -15,23 +15,23 @@ const handle: DomainHandle = {
   schemaIndex: '/workspace/current/schema/index.ts',
 }
 
-test('a change routes to the Schema, the sources the bundle is read from, and the Datasets', () => {
-  for (const [path, schema, sources, datasets] of [
-    ['schema/index.ts', true, false, false],
-    ['domain.ts', true, false, false],
-    ['functions/risk/create.ts', false, true, false],
-    ['runtime.ts', false, true, false],
+test('a change routes to the Schema or the sources the bundle is read from', () => {
+  for (const [path, schema, sources] of [
+    ['schema/index.ts', true, false],
+    ['domain.ts', true, false],
+    ['functions/risk/create.ts', false, true],
+    ['runtime.ts', false, true],
     // the SDK's analysis reads every one of these
-    ['views/routes.ts', false, true, false],
-    ['frontend/src/main.tsx', false, true, false],
-    ['actions/approve.ts', false, true, false],
-    ['vite.config.ts', false, true, false],
-    ['tests/datasets/demo.ts', false, true, true],
-    ['astrale.config.ts', false, true, true],
+    ['views/routes.ts', false, true],
+    ['frontend/src/main.tsx', false, true],
+    ['actions/approve.ts', false, true],
+    ['vite.config.ts', false, true],
+    ['tests/datasets/demo.ts', false, true],
+    ['astrale.config.ts', false, true],
   ] as const)
     expect([path, domainWatchChannels(handle, join(handle.root, path))]).toEqual([
       path,
-      { schema, sources, datasets },
+      { schema, sources },
     ])
 })
 
@@ -48,7 +48,7 @@ test('installed packages, version control, Studio state and build output route n
   ])
     expect([path, domainWatchChannels(handle, join(handle.root, path))]).toEqual([
       path,
-      { schema: false, sources: false, datasets: false },
+      { schema: false, sources: false },
     ])
 })
 
@@ -57,6 +57,5 @@ test('a Domain definition selected from outside the root still routes to the Sch
   expect(domainWatchChannels(outside, outside.domainFile)).toEqual({
     schema: true,
     sources: false,
-    datasets: false,
   })
 })

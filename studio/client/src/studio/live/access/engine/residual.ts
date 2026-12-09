@@ -81,8 +81,6 @@ export interface Facts {
   readonly paths: ReadonlyMap<string, readonly string[]>
 }
 
-export const NO_FACTS: Facts = { nodes: new Map(), out: new Map(), paths: new Map() }
-
 /** A fact asked that Live did not read. */
 class Unread extends Error {}
 

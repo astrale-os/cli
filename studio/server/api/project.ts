@@ -192,10 +192,8 @@ export async function handleProjectRoute(
         // Keep agent runs entirely outside this path. A manual refresh only replaces
         // derived domain reads; clients retain their current query data while this
         // rebuild runs, so the canvas never blanks between generations.
-        // `invalidate(…, 'all')` drops the domain's Datasets too.
         invalidate(handle.id, 'all')
         await rebuildAndAnnounce(handle.id, notify)
-        notify({ type: 'datasets', domainId: handle.id })
       }),
     )
     // the Project read asks again too, past what it held; the page is told what it finds

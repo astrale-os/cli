@@ -3,58 +3,42 @@
  *
  * - Arrival: on the first paint, and on Back or Forward, the URL's place is put into the stores
  *   in place of the Project's own UI state. A bare `/` leaves that state as it is.
- * - Checks: what the place names inside a Domain (a Schema selection, a dataset, a Scenario and
- *   its step, a Node) is checked once the Domain's reads answer. What is gone lands on the
- *   nearest thing that is, and is said once, in a notice, when the level it concerns is on
- *   screen (`notices.ts`).
+ * - Checks: a Schema selection the place names is checked once the Domain's bundle answers. What
+ *   is gone lands on the nearest thing that is, and is said once, in a notice, when the level it
+ *   concerns is on screen (`notices.ts`). The Data level is Live's: in Build its address lands on
+ *   the Domain's Schema.
  * - Writing: every change of place pushes a history entry; a change within a place (a
- *   selection, an identity, a step) replaces the current one. Hover, pan, zoom and drags are in
- *   no store the address reads, so they never reach it. Switched to Data before its datasets are
- *   read, the Studio writes nothing until the dataset is chosen: the entry then names it.
+ *   selection) replaces the current one. Hover, pan, zoom and drags are in no store the address
+ *   reads, so they never reach it.
  */
 
 import type { DomainSummary } from '@shared/contracts/project'
-import type { StudioDataset } from '@shared/contracts/schema'
 
 import { publicationOf } from '@shared/contracts/versions'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 
-import { datasetLabel, findDataset } from '@/studio/data/model'
-import { datasetScope, useDataView } from '@/studio/data/store'
-import { scenariosQueryOptions } from '@/studio/data/use-scenarios'
 import { useMapView } from '@/studio/project/selection'
+import { useProjectView } from '@/studio/project/store'
 
 import {
   type Address,
   addressOf,
-  type DataSelection,
-  dataView,
   domainNamed,
   formatAddress,
   isNewPlace,
   type ParsedAddress,
   parseAddress,
-  resolveDataView,
 } from './address'
-import { qk } from './api'
 import { bundleQueryOptions } from './domain-queries'
-import { useDatasets, useDomainSource } from './hooks'
+import { useDomainSource } from './hooks'
 import { type Place, sayOnScreen } from './notices'
-import { queryClient } from './query'
 import { shownDomainId, useUI } from './store'
 
 /** What an arrival named inside a Domain, until the Domain's reads can say whether it is there. */
 interface Checks {
   schema?: { domainId: string; ref: string }
-  data?: {
-    domainId: string
-    /** the dataset named; none opens the Domain's Datasets page, and there is nothing to check */
-    path: string
-    /** the Data level's view */
-    view: DataSelection
-  }
 }
 
 const useChecks = create<Checks>(() => ({}))
@@ -104,7 +88,7 @@ function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void 
         : undefined
   if (parsed.unknown)
     reportMissing(`The address names ${parsed.unknown}, which the Studio does not know.`, landing)
-  useChecks.setState({ schema: undefined, data: undefined }, true)
+  useChecks.setState({ schema: undefined }, true)
   if (!address) return
   const ui = useUI.getState()
   if (address.level === 'project') {
@@ -130,12 +114,9 @@ function arrive(parsed: ParsedAddress, domains: readonly DomainSummary[]): void 
     } else useUI.getState().clearSelection()
     return
   }
-  // a dataset is read under Access and Scenarios: Query, in Live, reads the instance itself
-  if (address.dataset && (address.tab ?? ui.dataTab) === 'query') ui.setDataTab('access')
-  else if (address.tab) ui.setDataTab(address.tab)
-  useUI.getState().openDataLevel(address.dataset ?? null)
-  if (address.dataset)
-    useChecks.setState({ data: { domainId, path: address.dataset, view: address.view } })
+  // the Data level reads the instance: in Build, its address lands on the Schema
+  if (address.tab) ui.setDataTab(address.tab)
+  if (useProjectView.getState().mode === 'live') useUI.getState().openDataLevel()
 }
 
 // ─── The history entry ────────────────────────────────────────────────────────
@@ -149,42 +130,18 @@ const history = {
   writing: false,
 }
 
-/** The ready dataset of `domainId` at `path`, as the Studio has read it. */
-function datasetAt(domainId: string, path: string): StudioDataset | undefined {
-  const entries = queryClient.getQueryData<{ datasets: Parameters<typeof findDataset>[0] }>(
-    qk.datasets(domainId),
-  )?.datasets
-  const found = entries ? findDataset(entries, path) : undefined
-  return found?.status === 'ready' ? found.dataset : undefined
-}
-
-/** The address of what the stores show now; none while the Data level chooses its dataset. */
+/** The address of what the stores show now. */
 function addressNow(): Address | undefined {
   const ui = useUI.getState()
-  if (ui.choosingDataset) return undefined
   const domainId = shownDomainId(ui, history.domains)
-  let view: DataSelection | undefined
-  if (ui.level === 'data' && domainId && ui.dataset) {
-    const pending = useChecks.getState().data
-    if (pending && pending.domainId === domainId && pending.path === ui.dataset) view = pending.view
-    else {
-      const dataset = datasetAt(domainId, ui.dataset)
-      const held = dataset
-        ? useDataView.getState().views[datasetScope(domainId, dataset.id)]
-        : undefined
-      if (held) view = held
-    }
-  }
   return addressOf({
     level: ui.level,
     ...(domainId ? { domainId } : {}),
     lens: ui.lens,
     dataTab: ui.dataTab,
-    dataset: ui.dataset,
     ...(ui.selectedClass ? { selected: ui.selectedClass } : {}),
     ...(ui.selectionDomainId ? { selectionDomainId: ui.selectionDomainId } : {}),
     ...(useMapView.getState().selected ? { map: useMapView.getState().selected } : {}),
-    ...(view ? { view } : {}),
   })
 }
 
@@ -248,12 +205,7 @@ export function useAddress({
   useEffect(() => {
     if (!arrived) return
     const onChange = () => write()
-    const stops = [
-      useUI.subscribe(onChange),
-      useMapView.subscribe(onChange),
-      useDataView.subscribe(onChange),
-      useChecks.subscribe(onChange),
-    ]
+    const stops = [useUI.subscribe(onChange), useMapView.subscribe(onChange)]
     const onPop = () =>
       inPlace(() => arrive(parseAddress(location.pathname, location.search), history.domains))
     window.addEventListener('popstate', onPop)
@@ -264,7 +216,6 @@ export function useAddress({
   }, [arrived])
 
   useSchemaCheck(domains ?? [])
-  useDataCheck(domains ?? [])
   return arrived
 }
 
@@ -310,46 +261,4 @@ function useSchemaCheck(domains: readonly DomainSummary[]): void {
       live = false
     }
   }, [bundle.data, bundle.isError, check, domains])
-}
-
-/** A dataset the address named, and the Data level's view of it, once the datasets are read. */
-function useDataCheck(domains: readonly DomainSummary[]): void {
-  const check = useChecks((state) => state.data)
-  const datasets = useDatasets(check?.domainId, { enabled: !!check })
-  const scenarios = useQuery({
-    ...scenariosQueryOptions(check?.domainId ?? ''),
-    enabled: !!check?.view.scenario,
-  })
-  useEffect(() => {
-    if (!check) return
-    // datasets that cannot be extracted say so where they are read
-    if (datasets.isError) return useChecks.setState({ data: undefined })
-    if (!datasets.data) return
-    const found = findDataset(datasets.data.datasets, check.path)
-    if (found.status !== 'ready')
-      return inPlace(() => {
-        useChecks.setState({ data: undefined })
-        if (found.status !== 'missing') return
-        const ui = useUI.getState()
-        const still = ui.dataset === check.path && shownDomainId(ui, domains) === check.domainId
-        if (still) ui.openDataLevel(null)
-        const origin = datasets.data.datasets.find((one) => one.status === 'ready')?.origin
-        reportMissing(
-          `${nameOf(domains, check.domainId, origin)} declares no dataset ${check.path}: its datasets are listed instead.`,
-          { level: 'data', domainId: check.domainId },
-        )
-      })
-    if (check.view.scenario && scenarios.isPending) return
-    const listed = scenarios.data?.scenarios.filter((one) => one.dataset === check.path)
-    const { view, missing } = resolveDataView(found.dataset, check.view, listed)
-    inPlace(() => {
-      useDataView.getState().restore(datasetScope(check.domainId, found.dataset.id), dataView(view))
-      useChecks.setState({ data: undefined })
-    })
-    if (missing.length > 0)
-      reportMissing(
-        `The address names ${missing.join(' and ')}, which ${datasetLabel(found.dataset)} does not hold: the dataset is open without ${missing.length === 1 ? 'it' : 'them'}.`,
-        { level: 'data', domainId: check.domainId },
-      )
-  }, [check, datasets.data, datasets.isError, domains, scenarios.data, scenarios.isPending])
 }

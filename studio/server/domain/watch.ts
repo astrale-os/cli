@@ -3,8 +3,7 @@
  *   Domain definition + selected Schema sources → re-introspect → schema-diff (+ compile-error)
  *   any other source the bundle is read from (`introspect/inputs.ts`), the packages it links
  *   included → unless the inputs still read as every answer since the last announcement read
- *   them, the bundle, anatomy and Datasets are dropped → anatomy-diff; the next read rebuilds them
- *   tests/ and the configuration → datasets
+ *   them, the bundle and anatomy are dropped → anatomy-diff; the next read rebuilds them
  * The studio is read-only, so this only ever pushes; the client refetches.
  */
 import chokidar, { type FSWatcher as ChokidarWatcher } from 'chokidar'
@@ -16,7 +15,6 @@ import type { DomainHandle } from './registry'
 import { broadcast } from '../api/sse'
 import {
   invalidate,
-  invalidateDatasets,
   invalidateIfMoved,
   linkedRootsOf,
   onLinkedRoots,
@@ -28,7 +26,6 @@ import { followLinkedRoots } from './linked'
 interface DomainWatchChannels {
   schema: boolean
   sources: boolean
-  datasets: boolean
 }
 
 const inside = (path: string, root: string): boolean =>
@@ -37,21 +34,19 @@ const inside = (path: string, root: string): boolean =>
 /** Route one changed path to a Domain's channels; none where no reading of it is. */
 export function domainWatchChannels(handle: DomainHandle, path: string): DomainWatchChannels {
   const absolute = resolve(path)
-  const datasets = absolute === resolve(handle.configFile)
   // the Domain definition may be selected from outside the root
-  if (absolute === resolve(handle.domainFile)) return { schema: true, sources: false, datasets }
+  if (absolute === resolve(handle.domainFile)) return { schema: true, sources: false }
   const rel = relative(handle.root, absolute).split('\\').join('/')
   if (!rel || rel === '..' || rel.startsWith('../') || isUnread(rel)) {
-    return { schema: false, sources: false, datasets: false }
+    return { schema: false, sources: false }
   }
   const schema = inside(rel, handle.schemaDirName)
-  return { schema, sources: !schema, datasets: datasets || inside(rel, 'tests') }
+  return { schema, sources: !schema }
 }
 
 interface DomainWatchHandlers {
   schema(): void
   sources(): void
-  datasets(): void
 }
 
 const DEBOUNCE_MS = 150
@@ -67,10 +62,6 @@ function debounced<A extends unknown[]>(fn: (...args: A) => void): (...args: A) 
 
 function domainWatchHandlers(handle: DomainHandle): DomainWatchHandlers {
   return {
-    datasets: debounced(() => {
-      invalidateDatasets(handle.id)
-      broadcast({ type: 'datasets', domainId: handle.id })
-    }),
     schema: debounced(() => {
       // Origin and View declarations are part of the current schema, so schema
       // edits invalidate both render surfaces.
@@ -129,7 +120,6 @@ function watchDomainFiles(handle: DomainHandle, handlers: DomainWatchHandlers): 
       if (filename === null) {
         handlers.schema()
         handlers.sources()
-        handlers.datasets()
         return
       }
       const name = String(filename)
@@ -139,7 +129,6 @@ function watchDomainFiles(handle: DomainHandle, handlers: DomainWatchHandlers): 
       )
       if (channels.schema) handlers.schema()
       if (channels.sources) handlers.sources()
-      if (channels.datasets) handlers.datasets()
     })
     watcher.on('error', (error) =>
       console.error(`  Domain Studio — native watcher failed for ${handle.id}:`, error),
@@ -173,7 +162,6 @@ function watchDomainFiles(handle: DomainHandle, handlers: DomainWatchHandlers): 
       const channels = domainWatchChannels(handle, path)
       if (channels.schema) handlers.schema()
       if (channels.sources) handlers.sources()
-      if (channels.datasets) handlers.datasets()
     })
     await ready(watcher)
     if (process.env.DOMAIN_STUDIO_TIMINGS === '1') {

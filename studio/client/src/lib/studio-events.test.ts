@@ -36,9 +36,6 @@ test('each event invalidates its own scope: a domain, the Project, chats, or all
     { type: 'invalidate-domain', domainId: 'billing' },
   ])
   expect(studioEventEffects({ type: 'chats' })).toEqual([{ type: 'invalidate-chats' }])
-  expect(
-    studioEventEffects({ type: 'scenarios', domainId: 'billing', revisions: { 'who-runs': 2 } }),
-  ).toEqual([{ type: 'read-scenarios', domainId: 'billing', revisions: { 'who-runs': 2 } }])
   // the repositories said something new: read again; a fast-forward moved code under the person
   expect(studioEventEffects({ type: 'repositories' })).toEqual([
     { type: 'invalidate-repositories' },

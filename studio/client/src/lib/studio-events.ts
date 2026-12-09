@@ -5,7 +5,6 @@ import type { StudioEvent } from '@shared/contracts/runtime'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 
-import { scenariosWritten } from '@/studio/data/use-scenarios'
 import { useProjectView } from '@/studio/project/store'
 
 import { useAgentLive } from './agent'
@@ -33,8 +32,6 @@ export type StudioEventEffect =
   | { type: 'invalidate-agent'; chatId?: string }
   | { type: 'invalidate-agent-history'; chatId?: string }
   | { type: 'invalidate-chats' }
-  | { type: 'invalidate-datasets'; domainId: string }
-  | { type: 'read-scenarios'; domainId: string; revisions: Readonly<Record<string, number>> }
   | { type: 'put-agent-event'; chatId: string; runId: string; event: AgentEvent }
   | { type: 'put-agent-context'; chatId: string; runId: string; context: AgentContextUsage }
   | {
@@ -123,8 +120,6 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
         { type: 'invalidate-domain', domainId: event.domainId },
         { type: 'invalidate-project-domains' },
       ]
-    case 'datasets':
-      return [{ type: 'invalidate-datasets', domainId: event.domainId }]
     case 'install':
       return [{ type: 'put-install-run', run: event.run }]
     case 'repositories':
@@ -136,8 +131,6 @@ export function studioEventEffects(event: StudioEvent): StudioEventEffect[] {
       ]
     case 'install-output':
       return [{ type: 'put-install-output', root: event.root, lines: event.lines }]
-    case 'scenarios':
-      return [{ type: 'read-scenarios', domainId: event.domainId, revisions: event.revisions }]
     case 'anatomy-diff':
     case 'comments':
     case 'compile-error':
@@ -203,12 +196,6 @@ export function useStudioEventSync(): void {
             break
           case 'invalidate-chats':
             void queryClient.invalidateQueries({ queryKey: qk.chats })
-            break
-          case 'invalidate-datasets':
-            void queryClient.invalidateQueries({ queryKey: qk.datasets(effect.domainId) })
-            break
-          case 'read-scenarios':
-            scenariosWritten(queryClient, effect.domainId, effect.revisions)
             break
           case 'put-agent-event':
             putEvent(effect.chatId, effect.runId, effect.event)

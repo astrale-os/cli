@@ -411,16 +411,6 @@ export function useProjectComments({ foreground = false } = {}) {
 export function useSettings() {
   return useQuery({ queryKey: qk.settings, queryFn: api.settings })
 }
-/** A Domain's Datasets, as one query: the hook below and a fetch outside React share it. */
-export const datasetsQueryOptions = (id: string) => ({
-  queryKey: qk.datasets(id),
-  queryFn: () => api.datasets(id),
-})
-
-/** A Domain's Datasets. They are extracted on demand: `enabled: false` waits to be asked. */
-export function useDatasets(id?: string, { enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({ ...datasetsQueryOptions(id ?? ''), enabled: !!id && enabled })
-}
 
 /** Every domain's attached context, retaining where each document is stored. */
 export function useProjectDocuments() {

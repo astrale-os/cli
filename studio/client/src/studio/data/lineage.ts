@@ -14,7 +14,7 @@ const lineages = new WeakMap<StudioSchemaBundle, Map<string, readonly string[]>>
 
 /**
  * The Classes a Class declares it extends, by key: as the bundle's own Schema says, else as the
- * Schemas of its closure do, so a Class of another Domain a dataset holds is known by what it is
+ * Schemas of its closure do, so a Class of another Domain the data holds is known by what it is
  * (a Shell `User` is a Kernel `Identity`) though the Domain's own Schema never names it.
  */
 function parentsOf(bundle: StudioSchemaBundle, ref: IrClassRef): readonly string[] {

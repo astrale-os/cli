@@ -18,7 +18,6 @@ import {
   KeyRound,
   Layers,
   ListChecks,
-  ListTodo,
   type LucideIcon,
   PanelTop,
   PencilLine,
@@ -54,7 +53,6 @@ export const GLYPHS: Record<SceneGlyph, LucideIcon> = {
   policy: ShieldCheck,
   constraint: ListChecks,
   precondition: ClipboardCheck,
-  scenario: ListTodo,
   query: Search,
   measure: Ruler,
   // what another attempt of an Integration operation may do (`RETRY_MARKS`)

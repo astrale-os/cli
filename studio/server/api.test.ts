@@ -150,7 +150,7 @@ test('a manual refresh rebuilds every domain read and announces it, agent untouc
   expect(await response?.json()).toEqual({ refreshed: 1 })
   const types = events.map((event) => event.type)
   expect(types[0]).toBe('resolving')
-  expect(types).toEqual(expect.arrayContaining(['schema-diff', 'anatomy-diff', 'datasets']))
+  expect(types).toEqual(expect.arrayContaining(['schema-diff', 'anatomy-diff']))
   expect(types.some((type) => type.startsWith('agent'))).toBe(false)
   expect(events.every((event) => event.domainId === handle.id)).toBe(true)
 })

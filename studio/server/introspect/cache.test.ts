@@ -26,7 +26,6 @@ import {
   decodeBundleCacheEntry,
   getAnatomy,
   getBundle,
-  getDatasets,
   invalidate,
   invalidateIfMoved,
   rebuildAndAnnounce,
@@ -465,23 +464,6 @@ test('a rebuild announced for a change keeps its build when the watcher weighs t
   // a source that moves after it is weighed as before
   writeFileSync(actions, 'export const moved = 1\n')
   expect(invalidateIfMoved(domain.id)).toBe(true)
-}, 60_000)
-
-test('Datasets read while an input differed are dropped once it reads as before again', async () => {
-  const domain = temporaryDomain()
-  writeFileSync(domain.schemaIndex, READABLE_SCHEMA)
-  const actions = join(domain.root, 'actions.ts')
-  writeFileSync(actions, 'export const version = 1\n')
-  await getBundle(domain.id)
-
-  // the bundle stays held; the Datasets are read from the edit
-  writeFileSync(actions, 'export const version = 2\n')
-  const edited = await getDatasets(domain.id)
-  expect(edited).not.toBeNull()
-  // undone before the watcher weighs it: the inputs read as the held bundle's again
-  writeFileSync(actions, 'export const version = 1\n')
-  expect(invalidateIfMoved(domain.id)).toBe(true)
-  expect(await getDatasets(domain.id)).not.toBe(edited)
 }, 60_000)
 
 test('a read asked for after an invalidation does not join a build asked for before it', async () => {

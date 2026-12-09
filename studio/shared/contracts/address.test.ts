@@ -18,7 +18,7 @@ test('a place in words is the Studio path that shows it', () => {
     'crm/rules/class/Customer': '/domain/crm?lens=rules&select=class.Customer',
     'crm/behavior/class/Customer': '/domain/crm?lens=behavior&select=class.Customer',
     // a Studio path, as the Studio writes it
-    '/domain/crm-0a1b2c3d/data?dataset=x': '/domain/crm-0a1b2c3d/data?dataset=x',
+    '/domain/crm-0a1b2c3d/data?tab=access': '/domain/crm-0a1b2c3d/data?tab=access',
   }
   for (const [place, path] of Object.entries(paths))
     expect({ place, ...studioLinkPath(place) }).toEqual({ place, path })

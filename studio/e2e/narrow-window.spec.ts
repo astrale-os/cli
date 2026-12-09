@@ -116,30 +116,13 @@ test.describe('at 800 × 600', () => {
     page,
   }) => {
     await openSchema(page)
-    // the data tabs are glyphs; Query, which reads the instance, is not there while Live is off
-    for (const tab of ['access', 'scenarios'] as const) {
-      await readable(page, dataTabButton(page, tab), GLYPH)
-      await expect(dataTabButton(page, tab)).toHaveAccessibleName(new RegExp(tab, 'i'))
-    }
-    await expect(dataTabButton(page, 'query')).toHaveCount(0)
+    // Build reads no data: the lenses are the Domain's only tabs
+    await expect(page.getByTestId('lens-switch').locator('button[data-tab]')).toHaveCount(0)
     await readable(page, page.getByTestId('level-domain'))
     await noSidewaysScroll(page)
 
-    // the Data level's tabs read alike: the one in use by name, the others by their glyph
-    await dataTabButton(page, 'access').click()
-    // the spec's first dataset read extracts it cold
-    await expect(page.getByTestId('data-level')).toHaveAttribute('data-state', 'ready', {
-      timeout: 60_000,
-    })
-    await readable(page, dataTabButton(page, 'access'))
-    await readable(page, dataTabButton(page, 'scenarios'), GLYPH)
-    await expect(dataTabButton(page, 'scenarios')).toHaveAccessibleName(/scenarios/i)
-    await readable(page, lensButton(page, 'structure'), GLYPH)
-    await readable(page, page.getByTestId('level-domain'))
-    await noSidewaysScroll(page)
-
-    // in Live, which reads no dataset, Scenarios are gone, and Query stands beside Access. No
-    // instance holds this suite's root: Live is turned on as a Project remembers it.
+    // in Live, Query and Access stand past the lenses, as glyphs. No instance holds this suite's
+    // root: Live is turned on as a Project remembers it.
     await page.evaluate(() =>
       localStorage.setItem(
         'studio.project',
@@ -147,9 +130,19 @@ test.describe('at 800 × 600', () => {
       ),
     )
     await page.reload()
-    await expect(dataTabButton(page, 'scenarios')).toHaveCount(0)
-    await expect(dataTabButton(page, 'query')).toBeEnabled()
-    await readable(page, dataTabButton(page, 'query'), GLYPH)
+    for (const tab of ['query', 'access'] as const) {
+      await expect(dataTabButton(page, tab)).toBeEnabled()
+      await readable(page, dataTabButton(page, tab), GLYPH)
+      await expect(dataTabButton(page, tab)).toHaveAccessibleName(new RegExp(tab, 'i'))
+    }
+    await readable(page, page.getByTestId('level-domain'))
+    await noSidewaysScroll(page)
+
+    // the Data level's tabs read alike: the one in use by name, the others by their glyph
+    await dataTabButton(page, 'query').click()
+    await readable(page, dataTabButton(page, 'query'))
+    await readable(page, dataTabButton(page, 'access'), GLYPH)
+    await readable(page, lensButton(page, 'structure'), GLYPH)
     await readable(page, page.getByTestId('level-domain'))
     await noSidewaysScroll(page)
   })

@@ -26,7 +26,6 @@ import type {
   PreconditionTermName,
   DomainAnatomy,
   SchemaOverlay,
-  StudioDatasets,
   StudioSchemaBundle,
 } from '../../shared/contracts/schema'
 
@@ -35,11 +34,9 @@ import { asFiniteNumber, asJsonRecord, asString, asStringRecord } from '../../sh
 import { diskDependencyState } from '../domain/dependencies'
 import { getDomain, type DomainHandle } from '../domain/registry'
 import { analyseDomain } from '../engine'
-import { studioSettings } from '../state/settings'
 import { readJson, writeJson } from '../state/store'
 import { buildAnatomy } from './anatomy'
 import { isCanonicalDomainSchemaV1 } from './canonical-schema'
-import { buildDatasets } from './datasets'
 import { extractionDigest } from './extraction-digest'
 import {
   bundleInputs,
@@ -57,7 +54,7 @@ import { IntrospectionTimer, introspectionTimings, recordIntrospectionPhase } fr
 const bundles = new Map<string, StudioSchemaBundle>()
 
 /**
- * The keys a Domain's inputs read as for every bundle and Datasets answer since a change was last
+ * The keys a Domain's inputs read as for every bundle answer since a change was last
  * announced (`invalidateIfMoved`, `rebuildAndAnnounce`): held or handed out, finished or still
  * being read. A read that straddles a change leaves the key from before it and the key from after.
  * The set starts from the key the inputs read as when that announcement went out, since every
@@ -104,8 +101,6 @@ interface AnatomyCacheEntry {
   value: Promise<DomainAnatomy>
 }
 const anatomies = new Map<string, AnatomyCacheEntry>()
-/** Demo Datasets, extracted on demand; they follow the bundle (revision) and the tests/ tree. */
-const datasets = new Map<string, Promise<StudioDatasets>>()
 
 const BUNDLE_CACHE_FILE = '.cache/schema-bundle.json'
 /**
@@ -643,35 +638,11 @@ export async function getAnatomy(id: string): Promise<DomainAnatomy | null> {
   return anatomy
 }
 
-export async function getDatasets(id: string): Promise<StudioDatasets | null> {
-  const h = getDomain(id)
-  if (!h) return null
-  const held = datasets.get(id)
-  if (held) return held
-  const run = getBundle(id).then(async (bundle) => {
-    // Datasets evaluate the Domain's files again: keyed before and after, like its bundle
-    const before = inputsOf(h).key
-    answered(id, before)
-    const read = await buildDatasets(h, bundle, studioSettings().introspectTimeoutMs)
-    const after = inputsOf(h).key
-    answered(id, before, after)
-    // read from files that changed under them, they are answered once and kept nowhere
-    if (after !== before && datasets.get(id) === run) datasets.delete(id)
-    return read
-  })
-  datasets.set(id, run)
-  return run
-}
-
-export function invalidateDatasets(id: string): void {
-  datasets.delete(id)
-}
-
 /**
  * Something changed where a Domain is read from. If its inputs still read as the one key that every
  * answer since the last announcement was read with, nothing any answer was read from changed (a
  * file written and renamed away again, or rewritten as it was), and every answer stands. Otherwise
- * its bundle, anatomy and Datasets are dropped, and the caller announces it. Returns whether they
+ * its bundle and anatomy are dropped, and the caller announces it. Returns whether they
  * were dropped.
  */
 export function invalidateIfMoved(id: string): boolean {
@@ -687,7 +658,6 @@ export function invalidate(id: string, what: 'schema' | 'anatomy' | 'all'): void
   if (what !== 'anatomy') {
     generations.set(id, generationOf(id) + 1)
     bundles.delete(id)
-    datasets.delete(id)
   }
   if (what !== 'schema') anatomies.delete(id)
 }

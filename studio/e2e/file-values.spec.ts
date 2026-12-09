@@ -2,11 +2,9 @@ import { ATTACHMENT, FILE, INSTANCE, liveOnFixture } from './live-fixture'
 import {
   dataTabButton,
   expect,
-  indexRow,
   inspector,
   type Locator,
   openSchema,
-  openSupportDesk,
   type Page,
   sceneBox,
   sceneCanvas,
@@ -16,8 +14,8 @@ import {
 /**
  * A file is a type of its own wherever the Studio shows one: the Schema reads `File`, what it
  * accepts opened on intent; a Node's file reads as its kind and size, never as the Ref the Kernel
- * stores. The fixture's `Invoice.attachment` holds a PDF or a PNG of up to 10 MB; the support desk's
- * invoice holds a 47 KB PDF. In Live, the fixture instance's `INV-001` holds a PDF of 1.2 KB.
+ * stores. The fixture's `Invoice.attachment` holds a PDF or a PNG of up to 10 MB; in Live, the
+ * fixture instance's `INV-001` holds a PDF of 1.2 KB.
  */
 
 test('a file Property reads `File`, and what it accepts only on intent', async ({ page }) => {
@@ -47,25 +45,6 @@ async function near(page: Page): Promise<void> {
   }).toPass()
 }
 
-test('a Node’s file reads as its kind and size, on its card and in its panel', async ({ page }) => {
-  // the spec's one dataset read extracts it cold, building every Domain of the Project
-  test.slow()
-  await openSupportDesk(page)
-  await indexRow(page, 'core.node.invoice-1').click()
-  await near(page)
-  const card = sceneBox(page, 'core.node.invoice-1')
-  await expect(card).toContainText('PDF · 47 KB')
-  await expect(card).not.toContainText('sha256')
-
-  const properties = page.locator('[data-data-panel] [data-data-properties]')
-  const file = properties.locator('[data-file-value="application/pdf"]')
-  await expect(file).toContainText('PDF')
-  await expect(file).toContainText('47 KB')
-  await expect(properties).not.toContainText('sha256')
-  // a dataset holds the Ref alone: no bytes to save
-  await expect(file.locator('[data-file-download]')).toHaveCount(0)
-})
-
 /** The fixture instance's `INV-001`, opened in Live's Finder. */
 async function openInvoice(page: Page): Promise<Locator> {
   await openSchema(page)
@@ -87,6 +66,29 @@ test('in Live, a Node’s file reads as itself, and its download saves it as the
   await expect(file).toContainText('1.2 KB')
   await expect(preview).not.toContainText('sha256')
 
+  const saved = page.waitForEvent('download')
+  await file.locator('[data-file-download]').click()
+  expect((await saved).suggestedFilename()).toBe('INV-001 attachment.pdf')
+  expect(seen.files).toEqual([{ instance: INSTANCE, node: 'i1', property: ATTACHMENT }])
+})
+
+test('in Live, a Node’s file reads as its kind and size on the graph, on its card and in its panel', async ({
+  page,
+  request,
+}) => {
+  const seen = await liveOnFixture(page, request, 'finder')
+  const preview = await openInvoice(page)
+  await preview.getByTestId('finder-show-on-graph').click()
+  await near(page)
+  const card = sceneBox(page, 'core.node.i1')
+  await expect(card).toContainText('PDF · 1.2 KB')
+  await expect(card).not.toContainText('sha256')
+
+  const properties = page.locator('[data-data-panel] [data-data-properties]')
+  const file = properties.locator('[data-file-value="application/pdf"]')
+  await expect(file).toContainText('PDF')
+  await expect(file).toContainText('1.2 KB')
+  await expect(properties).not.toContainText('sha256')
   const saved = page.waitForEvent('download')
   await file.locator('[data-file-download]').click()
   expect((await saved).suggestedFilename()).toBe('INV-001 attachment.pdf')

@@ -104,33 +104,21 @@ export default defineDomain({ schema: replacement, runtime: {} as never })
   })
 })
 
-test('reads the Domain and Datasets of the default-exported Project only, through local bindings', () => {
+test('reads the Domain of the default-exported Project only, through local bindings', () => {
   const root = domainDir({
     'domain.ts': 'export default {}\n',
     'domain/domain.ts': DOMAIN,
     'domain/schema/index.ts': 'export const schema = {}\n',
     'astrale.config.ts': `import { defineProject as project } from '@astrale-os/sdk/project'
-import { dataset, tests } from '@astrale-os/sdk/testing'
 import { domain as authored } from './domain/domain.js'
-const unrelated = project({ tests: tests({ datasets: [dataset('./ignored.ts')] }) })
+import ignored from './domain.js'
+const unrelated = project({ domain: ignored })
 const selected = authored
-export default project({
-  domain: selected,
-  // in order, once each; a reference computed at runtime is not a static one
-  tests: tests({
-    datasets: [
-      dataset('./tests/demo.ts'),
-      dataset(\`./tests/big.ts\`),
-      dataset('./tests/demo.ts'),
-      dataset(process.env.DYNAMIC ?? './tests/dynamic.ts'),
-    ],
-  }),
-})
+export default project({ domain: selected })
 `,
   })
   expect(analyzeProjectConfig(root)).toEqual({
     domainFile: join(root, 'domain/domain.ts'),
-    datasets: ['./tests/demo.ts', './tests/big.ts'],
     environments: { declared: false, environments: [], complete: true },
     sets: {},
     runtime: './runtime.ts',

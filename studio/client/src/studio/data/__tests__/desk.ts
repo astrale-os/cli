@@ -3,9 +3,10 @@ import type {
   DefinitionLink,
   HandlerLink,
   IrMethod,
-  StudioDataset,
   StudioSchemaBundle,
 } from '@shared/contracts/schema'
+
+import type { DataGraph } from '../model'
 
 import { bundle, classRef, edgeClass, importClass, nodeClass } from '../../schema/__tests__/fixture'
 
@@ -192,15 +193,10 @@ const node = (
 })
 const edge = (from: string, edgeName: string, to: string) => ({ from, to, edgeName })
 
-export function deskDataset(): StudioDataset {
+export function deskGraph(): DataGraph {
   return {
-    status: 'ready',
-    path: './tests/datasets/desk.ts',
     id: 'desk',
-    title: 'A help desk',
     origin: HOME,
-    revision: 'sha256:0',
-    schemaMatch: true,
     references: {},
     nodes: [
       node('ana', 'Agent', 'Ana'),
@@ -232,6 +228,5 @@ export function deskDataset(): StudioDataset {
       edge('ana', 'agent_staffs_desk', 'support'),
       edge('ben', 'agent_staffs_desk', 'billing'),
     ],
-    variables: { billing: ['billing'], declined: ['t1'], ana: ['ana'] },
   }
 }

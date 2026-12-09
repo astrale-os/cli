@@ -1,8 +1,7 @@
 /**
- * Canonical schema, anatomy, and Dataset inspection routes. The Schema and anatomy are read from
- * the source the reader asked for (`server/source`); Datasets are the Project's code.
+ * Canonical schema and anatomy inspection routes, read from the source the reader asked for
+ * (`server/source`).
  */
-import { getDatasets } from '../introspect/cache'
 import { requestedSource } from '../source'
 import { badRequest, json, type DomainRouteContext } from './http'
 
@@ -16,6 +15,5 @@ export async function handleSchemaRoute(context: DomainRouteContext): Promise<Re
     const priority = url.searchParams.get('priority') === 'background' ? 'background' : 'reader'
     return json(await source.bundle(target, { priority }))
   }
-  if (rest === '/datasets') return json(await getDatasets(handle.id))
   return null
 }

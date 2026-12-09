@@ -268,6 +268,21 @@ function answer(as: string | undefined, call: LiveCall, options: FixtureOptions)
         ),
       )
     case 'graph.around': {
+      // a Node the reader reads, alone: its values, and the file `INV-001` holds
+      const found = read(input.id)
+      if (found)
+        return ok({
+          nodes: [
+            {
+              path: found.id,
+              className: found.class.slice(`${ORIGIN}:class.`.length),
+              data: { ...found.values, ...(found.id === 'i1' ? { [ATTACHMENT]: FILE } : {}) },
+            },
+          ],
+          edges: [],
+          reads: 1,
+          ms: 0,
+        })
       // the root reads each identity's composition: whom it acts as
       const from = IDENTITIES.find((one) => one.id === input.id)
       if (!from) return { ok: false, error: 'The fixture does not answer graph.around.' }

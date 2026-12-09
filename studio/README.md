@@ -59,8 +59,8 @@ user installs neither Bun nor Node. `--dev` is the live-edit loop for working on
 
 A Domain is found through the default-exported `defineProject` of its `astrale.config.ts`, read
 statically: no adapter or runtime code runs. The Studio follows the Project's `domain` binding to
-its `defineDomain` module, then that module's `schema` binding to the authored Schema. Datasets
-come from `tests: tests({ datasets: [...] })`, Environments from `environments`. Local bindings
+its `defineDomain` module, then that module's `schema` binding to the authored Schema, and
+Environments come from `environments`. Local bindings
 and SDK import aliases are followed; dynamically constructed values are not. A Domain is read
 through the SDK it installs, and only once its dependencies are installed as its lockfile pins
 (see [Dependencies](#dependencies)); until then, the Studio says what they need in place of
@@ -340,7 +340,7 @@ of this.
 **Storage.** What the page keeps in the browser is a convenience of its origin, and nothing more:
 
 - `localStorage` holds the theme, the lens, the Data tab, the chat tabs' side and width, the
-  stage's state, the last datasets and the agent's unread marks;
+  stage's state and the agent's unread marks;
 - `sessionStorage` holds the tab's session.
 
 The origin is `http://127.0.0.1:<port>`, so a new port starts from the defaults (the theme follows
@@ -529,12 +529,8 @@ fast-forward, a switch or a merge moved.
 ## Levels, lenses and tabs
 
 The Studio reads at three levels. The breadcrumb in the header (Project › Domain) opens the
-Project or another Domain; the **Schema | Data** switch beside it chooses whether the Domain's
-Schema or one of its datasets is read (`S` and `D`, or ⌘K). The switch is a mode, drawn as one:
-the level read is filled in its own colour.
-
-The two levels ask different things, so the tabs in the middle of the header differ. A Schema is
-read through **lenses**, a dataset through the Data level's **tabs**; a digit picks one.
+Project or another Domain. A Domain's Schema is read through **lenses**; in Live, the instance's
+data through the Data level's **tabs**, past the lenses. A digit picks one.
 
 | Schema lens | Question it answers |
 | --- | --- |
@@ -543,11 +539,10 @@ read through **lenses**, a dataset through the Data level's **tabs**; a digit pi
 | **Rules** `3` | What is allowed and what must hold |
 | **Views** `4` | What people see |
 
-| Data tab | Question it answers |
+| Data tab (Live) | Question it answers |
 | --- | --- |
-| **Query** `1` | What the instance holds, through the Domain’s Queries (Live only) |
-| **Access** `2` | Who may read and do what: on a dataset in Build, on the instance in Live |
-| **Scenarios** `3` | What is expected to stay allowed or refused (Build only) |
+| **Query** `5` | What the instance holds, through the Domain’s Queries |
+| **Access** `6` | Who may read and do what on the instance |
 
 **Build** reads the Project alone: its sources, its Drafts, and what each changes since its
 latest published release. It lists, reads and names no instance, not even the one the Project
@@ -599,7 +594,7 @@ Schema only reaches is one tidy column or row of the Classes reached, on the sid
 are shortest; a junction that leads into another Domain stands just outside that Domain's frame;
 and the whole is turned the way a landscape pane reads it larger. The same Schema is always laid
 out the same way, and a card the reader placed stays where it was put. A Scene that leads its
-links — the Project map, a dataset — is laid out in layers along them, and Behavior and Views in
+links — the Project map, an instance's data — is laid out in layers along them, and Behavior and Views in
 their columns.
 
 **Lines** are drawn curved or with right angles, as the reader chooses for every canvas of the
@@ -698,73 +693,25 @@ it and opens it there; a comment on it is filed under that Domain.
 Behavior, Rules and Views read the open Domain alone, and so does the Data level. A selection
 only a Domain drawn whole declares is let go on leaving Structure.
 
-**Data level**, one dataset of a Domain. **Data** opens the dataset last read on the Domain while
-the Domain still declares it, else the Domain's one readable dataset, else its **Datasets** page,
-which lists every dataset with why one cannot be read, or says what a Dataset is when there is
-none. The dataset last read is kept per Domain in the browser. **Schema** comes back with the lens
-and the selection kept. A Publication carries no dataset: its Data segment is disabled and says so.
-
-A bar stands over the map under every tab. Its first line names the open dataset in the Data
-accent, which also marks the switch's Data segment and the Index (clicked, the name opens the
-Datasets page), says how many Nodes and Edges it holds, and sets the size it is read at. Its second
-line is the question the tab answers.
-
-> A dataset read at ×20 or ×100 is **faked**: the dataset as written, laid down that many times
-> with its identities shared, to read the level at a size nobody wrote by hand. It is not a
-> generated dataset, and the bar says so. Each size keeps its own arrangement of the map.
+**Data level**, in Live alone: the instance's own data, read-only. Build reads no data: it has
+no Data level, and an address of one opens the Schema. A Publication is no instance's data: its
+data tabs are closed and say so. **Schema** comes back with the lens and the selection kept.
 
 A Node's and an Edge's values are read in the order its Class's Properties are (its state, what
 every one holds, what one may hold, what the Kernel writes), on its card and in its panel.
 
 | Tab | What it draws |
 | --- | --- |
-| Access | The dataset read as one of its identities, or as anyone: per Node and per Edge, what that identity may read, traverse and call, and by which rule, with the Edges that prove it. Each verdict can be pinned to a Scenario. The Index also lists the Domain's Policies, as the Schema's Rules lens does: one selected says how many pairs (an identity, or anyone, and a Node or Edge it is decided over) it admits, each pair a sentence, and the map lights what it admits. A Policy selected on the Schema's Rules lens opens here on a dataset of its Domain. |
-| Scenarios | The answers kept as expected: the dataset's Scenarios, each step judged on the dataset as written, the map lit with who a step acts as, what it acts on and the Edges its verdict stands on. |
+| Query | The instance's Nodes, as a graph or through the Finder. At rest the graph is the Schema **measured on the instance**: each Class with how many Nodes it holds, each relationship with its Edges. One of the Domain's **Queries** picked runs on the instance as the Domain wrote it (`server/instances/live-query.ts`), and its answer is drawn. |
+| Access | Who reaches what, and by which way, turned around what is picked: someone, a Class or a call, a Policy. |
 
-> The Data level runs nothing: there is no Kernel behind it. What a function would do to a dataset
-> is not a tab until one can be run on it; whether an identity may call it is Access's to say.
-
-**In Live** the Data level reads the instance, read-only, and never a dataset: no dataset picker,
-no Datasets page, no Scenarios. Query asks the instance's own Nodes. Access reads it **as the
-identity View as chose**, through a session impersonating it: of each Class, how many Nodes it reads
-beside how many there are; of each Node, its values (a withheld one marked), how many Nodes it
-reaches along each relationship beside the root, and whether it may call each Method. Read and
-traverse are the instance's answers; a call is the Method's Policy from the installed Schema, each
-check decided by the Kernel as that identity. What the Schema alone says (anyone may call it, no
-Policy) is marked **Schema**, not confirmed, and a check on what the call is given is **Can't tell**.
-Every read is a bounded page, and dropped when the view moves on.
-
-**Asking a Query.** Each parameter of the Query is a chip on the bar. A chip holds a Node, several,
-or a value; opened, it lists what it can take with what asking with each gives, and a value's chip
-lists the values the dataset holds for the Property it is compared with. A parameter the Query
-requires is filled when the Query opens: with the Node selected on the map when it takes one, else
-a Node the dataset names by a variable, else the one whose answer is fullest; an answer too large to
-read holds one optional parameter the same way. A value the Studio picked wears a mark and says why,
-and is changed like any other. **Read as** asks as one of the dataset's identities: the answer keeps
-what that identity may read, and counts what it withholds.
-
-> Asking is **approximate**: the Studio runs no Kernel. The answer follows what the Query reads
-> from the Nodes its parameters hold; the Query's own filters beyond those values, its order and
-> its bounds are not applied. A parameter the source reading cannot place is shown and not applied.
-
-### Scenarios
-
-A Scenario is a named list of steps written against one dataset. A step is one sentence: as an
-identity (or anyone), read a Node or an Edge, traverse an Edge, or call a function, and expect it
-allowed or refused. Each step names what it acts on as the dataset writes it — a Node by its path,
-an Edge by its ends and relationship, a function by its handler key — so it outlives an edit that
-keeps what it names.
-
-Every step is judged again whenever the dataset or the Schema changes, and stands as expected, not
-as expected, gone (what it names is absent), or can't tell, with why. Can't tell is
-neither a pass nor a failure and is counted apart. Every Scenario states its limit:
-
-> Each step is judged on the dataset as written; changes are listed as declared, not applied.
-
-What a call is declared to change is read from its source, in the words of the Schema's Behavior
-lens, and is never applied: every step of a Scenario is judged on the same written dataset. Scenarios are stored
-in the Domain's `.domain-studio/scenarios.json`; a Scenario holds at most 200 steps, and a Domain
-keeps at most 500 Scenarios (`SCENARIO_LIMITS` in `shared/contracts/scenarios.ts`).
+Both read the instance **as the identity View as chose**, through a session impersonating it: of
+each Class, how many Nodes it reads beside how many there are; of each Node, its values (a withheld
+one marked), how many Nodes it reaches along each relationship beside the root, and whether it may
+call each Method. Read and traverse are the instance's answers; a call is the Method's Policy from
+the installed Schema, each check decided by the Kernel as that identity. What the Schema alone says
+(anyone may call it, no Policy) is marked **Schema**, not confirmed, and a check on what the call is
+given is **Can't tell**. Every read is a bounded page, and dropped when the view moves on.
 
 ## Publications
 
@@ -781,7 +728,7 @@ Project Domain.
 - A published bundle holds the Schema alone. Behavior draws each function's declaration — the
   Class a Method works on, the Classes its input takes and its output returns — and none of its
   effects; its release says the rest it can (below). The Views lens draws the Views the Schema
-  declares, with no View code to open. The Data level says that a Publication carries no dataset.
+  declares, with no View code to open. In Live, its data tabs say that a Publication carries no data.
 - Its release is read where its deployment serves it (`release.json`), admitted by the CLI's
   release reader only under the digest the Publication names: which Methods and functions it binds
   to code, which Views it serves and where, its HTTP routes, and the scopes it asks of an instance
@@ -816,12 +763,11 @@ The URL names the place, so a reload, a pasted link, Back and Forward land where
 | --- | --- |
 | `/project` | The Project level. `?domain=<id>`, `?origin=<origin>` or `?domain=<id>&dependency=<alias>` names the map's selection. |
 | `/domain/<id>?lens=<lens>&select=<ref>` | A Project Domain's Schema. |
-| `/domain/<id>/data?dataset=<path>&tab=<tab>&select=<id>&as=<identity>&verdict=<id>&scenario=<id>&step=<id>` | The Data level. Without `dataset`, the Domain's Datasets page. |
+| `/domain/<id>/data?tab=<tab>` | The Data level, in Live. In Build, the Domain's Schema. |
 | `/publication/<origin>/<version>?lens=<lens>&select=<ref>` | One Publication, read-only. |
 | `/` | No place: the Project's saved UI state decides. |
 
-`<lens>` is `structure`, `behavior`, `rules` or `views`; `<tab>` is `query`, `access` or
-`scenarios`. A part of an address that names nothing is reported, and the rest still opens.
+`<lens>` is `structure`, `behavior`, `rules` or `views`; `<tab>` is `query` or `access`. A part of an address that names nothing is reported, and the rest still opens.
 
 A Domain's id is its folder's name and a hash of its path, so it differs from one machine to the
 next. A link from outside the Studio names the Domain by its origin or its folder's name instead
@@ -998,7 +944,6 @@ Per Domain, under `<domain>/.domain-studio/`:
 | --- | --- |
 | `comments.json` | Comment threads. |
 | `layout.json` | Each lens's canvas arrangement: positions by box id, folded groups, folds opened by hand. |
-| `scenarios.json` | The Domain's Scenarios, every dataset's. |
 | `context/user/`, `context/auto/` | Context handed to the agent: items you add, and items the Studio composes (mirrored as `.md` files). |
 | `context/docs/<readable-name>` | Dropped documents. Their index is `context/documents/index.json`. |
 | `.cache/` | Derived data, ignored by Git (its `.gitignore` is `*`). |
@@ -1087,7 +1032,7 @@ configuration, events), `folder.ts` (the Project's folder), `repositories.ts` (t
 repositories and how each stands), `source.ts` (where a Domain is read from: Build or Live),
 `live.ts` (Live reads of an instance, and whom they read as), `release.ts` (what a release serves
 and asks of an instance), `versions.ts` (the Project level: Publications, change reports,
-compatibility, Publish, registry read limits), `scenarios.ts` and `launch.ts` (the embedding
+compatibility, Publish, registry read limits) and `launch.ts` (the embedding
 contract: token, events, exit status, bootstrap and session). Contracts never import server or
 client code.
 
@@ -1162,7 +1107,7 @@ is rewriting. Playwright then starts the real server (`e2e/server.ts`) on the fi
   the CLI (`__ASTRALE_BUNDLED__`) leaves it out, so a shipped binary never loads a module it names.
 
 Before each run, `e2e/reset-state.ts` clears what the suite writes into the fixture (layouts,
-comments, Scenarios, documents) and keeps `.cache/`. Outside CI, Playwright reuses a server already
+comments, documents) and keeps `.cache/`. Outside CI, Playwright reuses a server already
 answering on the port; stop it to test a change to the server. The first run on a machine needs
 `pnpm --dir studio exec playwright install chromium webkit`.
 

@@ -159,9 +159,9 @@ function rereadMoved(domainIds: readonly string[]): void {
   watch?.rescan()
   for (const id of domainIds) {
     invalidate(id, 'all')
-    void rebuildAndAnnounce(id, broadcast)
-      .then(() => broadcast({ type: 'datasets', domainId: id }))
-      .catch((error: unknown) => console.error(`  Domain Studio — reading ${id} failed:`, error))
+    void rebuildAndAnnounce(id, broadcast).catch((error: unknown) =>
+      console.error(`  Domain Studio — reading ${id} failed:`, error),
+    )
   }
 }
 

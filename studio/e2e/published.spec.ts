@@ -153,7 +153,7 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
   await expect(crumb(page)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.1.0`)
   // the bar says what it is, in a short state; no sentence over its canvas
   await expect(crumb(page).getByTestId('read-only')).toHaveText('read-only')
-  // no Publish, no dataset, nothing to install from a Publication: Live stays off
+  // no Publish, nothing to install from a Publication: Live stays off
   await expect(page.getByTestId('lens-switch')).toHaveAttribute('data-live', 'off')
 
   // Structure, Behavior and Rules read it. What a lens finds none of, its canvas and its Index say,
@@ -211,12 +211,9 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
   await expect(crumb(elsewhere)).toHaveAttribute('data-publication-crumb', `${PAYMENTS}@1.1.0`)
   await other.close()
 
-  // datasets are read from sources, and an instance's data from the instance: a data address of a
-  // Publication says it has neither, in Build and in Live, and opens its Schema
+  // a Publication is no instance's data: its data address opens its Schema in Build, and in Live
+  // says it carries none, and opens its Schema
   await page.goto(`/publication/${PAYMENTS}/1.1.0/data`)
-  const none = page.locator('[data-publication-status="no-datasets"]')
-  await expect(none).toContainText('No datasets')
-  await none.getByRole('button', { name: 'Read its Schema' }).click()
   await expect(schemaLevel(page)).toBeVisible()
   await expect(sceneBox(page, 'class.Payout')).toBeVisible({ timeout: 60_000 })
   await page.evaluate(() =>
@@ -226,9 +223,9 @@ test('the Publication a Domain is built against reads on the lenses of any Domai
     ),
   )
   await page.goto(`/publication/${PAYMENTS}/1.1.0/data`)
+  const none = page.locator('[data-publication-status="no-data"]')
   await expect(dataTabButton(page, 'query')).toBeDisabled()
   await expect(none).toContainText('A published version carries no data')
-  await expect(none).not.toContainText('dataset')
   await none.getByRole('button', { name: 'Read its Schema' }).click()
   await expect(sceneBox(page, 'class.Payout')).toBeVisible()
 })

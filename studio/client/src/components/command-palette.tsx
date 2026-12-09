@@ -7,17 +7,7 @@ import { publicationOf } from '@shared/contracts/versions'
 import { isFileSchema } from '@shared/schema/file-value'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Command } from 'cmdk'
-import {
-  AppWindow,
-  Box,
-  Database,
-  Folder,
-  Globe,
-  Loader2,
-  Map as MapIcon,
-  Spline,
-  Tag,
-} from 'lucide-react'
+import { AppWindow, Box, Folder, Globe, Loader2, Map as MapIcon, Spline, Tag } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { TOUR_STEPS } from '@/components/tour'
@@ -31,8 +21,7 @@ import { shownDomainId, useUI } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { BUILD_TABS, DATA_TAB_SPECS } from '@/studio/bar/domain-tabs'
 import { GLYPHS } from '@/studio/canvas/glyphs'
-import { switchToData } from '@/studio/data/entry'
-import { dataTabShown, isDataTab } from '@/studio/data/tabs'
+import { isDataTab } from '@/studio/data/tabs'
 import { isLensId } from '@/studio/lenses/keys'
 import { useProjectView } from '@/studio/project/store'
 import { domainName } from '@/studio/project/words'
@@ -360,12 +349,11 @@ export function CommandPalette() {
       ? undefined
       : shownDomainId({ readerDomainId, selectionDomainId }, workspace)
   const domains = useMemo(() => paletteDomains(workspace, shownId), [workspace, shownId])
-  // the tabs that read data are offered where the mode reads them (datasets in Build, the instance
-  // in Live), on a Domain that carries data
+  // the tabs that read the instance's data are offered in Live, on a Domain that carries data
   const live = useProjectView((s) => s.mode === 'live')
   const source = useDomainSource()
   const dataDomainId =
-    shownId !== undefined && publicationOf(shownId) === undefined ? shownId : undefined
+    live && shownId !== undefined && publicationOf(shownId) === undefined ? shownId : undefined
   const indexCache = useRef<PaletteSearchIndexCache | null>(null)
   const [search, setSearch] = useState('')
   useEffect(() => {
@@ -615,8 +603,8 @@ export function CommandPalette() {
         </Command.Group>
 
         <Command.Group heading="Go to">
-          {/* the Domain's tabs: those that read the code always, those that read data where the
-              mode reads them */}
+          {/* the Domain's tabs: those that read the code always, those that read the instance's
+              data in Live */}
           {BUILD_TABS.map((tab) => (
             <Command.Item
               key={`tab.${tab.id}`}
@@ -631,40 +619,20 @@ export function CommandPalette() {
             </Command.Item>
           ))}
           {dataDomainId !== undefined &&
-            DATA_TAB_SPECS.filter((tab) => isDataTab(tab.id) && dataTabShown(tab.id, live)).map(
-              (tab) => (
-                <Command.Item
-                  key={`tab.${tab.id}`}
-                  value={`go to ${tab.label} tab ${live ? 'live' : 'dataset'} ${tab.question}`}
-                  className={ITEM_CLS}
-                  onSelect={() => {
-                    if (isDataTab(tab.id)) setDataTab(tab.id)
-                    switchToData(dataDomainId)
-                    close()
-                  }}
-                >
-                  <Row
-                    icon={tab.icon}
-                    label={tab.label}
-                    meta={`${live ? 'live' : 'data'} · ${tab.shortcut}`}
-                  />
-                </Command.Item>
-              ),
-            )}
-          {dataDomainId !== undefined && !live && (
-            <Command.Item
-              value="go to datasets dataset"
-              className={ITEM_CLS}
-              onSelect={() => {
-                // Query reads the instance: the datasets are Access's and Scenarios'
-                if (useUI.getState().dataTab === 'query') setDataTab('access')
-                openDataLevel(null)
-                close()
-              }}
-            >
-              <Row icon={Database} label="Datasets" meta="the Domain’s datasets, each to open" />
-            </Command.Item>
-          )}
+            DATA_TAB_SPECS.map((tab) => (
+              <Command.Item
+                key={`tab.${tab.id}`}
+                value={`go to ${tab.label} tab live ${tab.question}`}
+                className={ITEM_CLS}
+                onSelect={() => {
+                  if (isDataTab(tab.id)) setDataTab(tab.id)
+                  openDataLevel()
+                  close()
+                }}
+              >
+                <Row icon={tab.icon} label={tab.label} meta={`live · ${tab.shortcut}`} />
+              </Command.Item>
+            ))}
         </Command.Group>
 
         {!wantsHelp && helpGroup}

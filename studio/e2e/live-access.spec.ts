@@ -34,17 +34,19 @@ test('in Live, Access draws who reaches what and by which way, turned around a C
   await liveOnFixture(page, request, 'finder')
   await openSchema(page)
   await expect(dataTabButton(page, 'query')).toBeEnabled()
-  await expect(dataTabButton(page, 'scenarios')).toHaveCount(0)
-  await dataTabButton(page, 'access').click()
+  await expect(page.getByTestId('lens-switch').locator('button[data-tab]')).toHaveText([
+    'Query',
+    'Access',
+  ])
+  // the digits number the row: past the four lenses, the data tabs
+  await page.keyboard.press('6')
 
-  // at first, your own access: the root, through its own gate, to everything; no dataset read
+  // at first, your own access: the root, through its own gate, to everything
   const access = page.getByTestId('live-access')
   const inspector = page.locator('[data-access-pivot]')
   await expect(access).toHaveAttribute('data-viewer', 'root')
   await expect(access).toHaveAttribute('data-pivot', 'who:root')
   await expect(access).toHaveAttribute('data-state', 'ready')
-  await expect(page.getByTestId('dataset-label')).toHaveCount(0)
-  await expect(page.getByText('No Dataset referenced')).toHaveCount(0)
   await expect(inspector.locator('[data-access-title]')).toHaveText('You')
   await expect(
     inspector.locator(`[data-access-row="${TICKET}"] [data-op="delete"]`),
@@ -137,10 +139,10 @@ test('in Live, Access draws who reaches what and by which way, turned around a C
   await expect(access).toHaveAttribute('data-pivot', 'who:root')
   await expect(page.getByTestId('access-back')).toHaveCount(0)
 
-  // in Build, the Data level is the datasets' again: Query, the instance's, is not there
+  // leaving Live leaves the instance's data: the Schema is read again, and no tab reads data
   await page.getByTestId('live-button').click()
-  await expect(dataTabButton(page, 'scenarios')).toBeEnabled()
-  await expect(dataTabButton(page, 'query')).toHaveCount(0)
+  await expect(page.getByTestId('schema-level')).toBeVisible()
+  await expect(page.getByTestId('lens-switch').locator('button[data-tab]')).toHaveCount(0)
 })
 
 test('in Live, a Policy of two named inputs reads them together, leaves its condition on a call, and shows its code', async ({

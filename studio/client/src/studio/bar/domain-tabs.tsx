@@ -1,8 +1,7 @@
 /**
- * A Domain's tabs, in two groups. Structure, Behavior, Rules and Views read the code: they are
- * always there. Query, Access and Scenarios read data, behind a divider and Live's own dot: in
- * Build the Domain's datasets (Access and Scenarios), in Live the instance's own (Query and
- * Access).
+ * A Domain's tabs. Structure, Behavior, Rules and Views read the code: they are always there. In
+ * Live, Query and Access read the instance's data, behind a divider and Live's own dot; Build has
+ * no data to read, and no data tabs.
  *
  * Each tab wears one sober hue (`--tab-*`, the colour of what it draws where there is one): a
  * tinted chip around its glyph, filled when the tab is read. The label carries no colour.
@@ -16,7 +15,6 @@ import {
   Box,
   ChevronsUpDown,
   KeyRound,
-  ListChecks,
   type LucideIcon,
   ShieldCheck,
   SquareFunction,
@@ -28,7 +26,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-import { DATA_TAB_NAMES, type DataTab, dataTabShown } from '../data/tabs'
+import { DATA_TAB_NAMES, type DataTab } from '../data/tabs'
 import { LENS_NAMES, type LensId } from '../lenses/keys'
 import {
   type Crowding,
@@ -48,7 +46,7 @@ interface DomainTabSpec {
   question: string
   shortcut: string
   icon: LucideIcon
-  /** it reads data: a dataset's in Build, the instance's in Live */
+  /** it reads the instance's data, in Live */
   live: boolean
 }
 
@@ -59,7 +57,6 @@ const ICONS: Record<DomainTab, LucideIcon> = {
   views: AppWindow,
   query: TextSearch,
   access: KeyRound,
-  scenarios: ListChecks,
 }
 
 export const BUILD_TABS: readonly DomainTabSpec[] = LENS_NAMES.map(
@@ -108,7 +105,12 @@ export function DomainTabs({
   liveUnavailable?: string | undefined
   onPick: (id: DomainTab) => void
 }) {
-  const tabs = dataTabsIn(live, liveUnavailable)
+  // the data tabs, each with why it cannot be read, if it cannot
+  const tabs = live
+    ? DATA_TAB_SPECS.map((spec) =>
+        liveUnavailable === undefined ? { spec } : { spec, closed: liveUnavailable },
+      )
+    : []
   return (
     <nav
       aria-label="Domain tabs"
@@ -129,57 +131,36 @@ export function DomainTabs({
             />
           ))}
         </div>
-        <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-border" />
-        <div
-          role="group"
-          aria-label="Live"
-          data-live-group={live ? 'on' : 'off'}
-          className="flex items-center gap-0.5"
-        >
-          <LiveDot live={live} />
-          {tabs.map(({ spec, closed }) => (
-            <Tab
-              key={spec.id}
-              spec={spec}
-              current={closed === undefined && spec.id === active}
-              crowding={crowding}
-              onPick={onPick}
-              {...(closed === undefined ? {} : { closed })}
-            />
-          ))}
-        </div>
+        {live && (
+          <>
+            <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-border" />
+            <div role="group" aria-label="Live" className="flex items-center gap-0.5">
+              <LiveDot />
+              {tabs.map(({ spec, closed }) => (
+                <Tab
+                  key={spec.id}
+                  spec={spec}
+                  current={closed === undefined && spec.id === active}
+                  crowding={crowding}
+                  onPick={onPick}
+                  {...(closed === undefined ? {} : { closed })}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </div>
-      <TabMenu
-        active={active}
-        live={live}
-        tabs={tabs}
-        onPick={onPick}
-        className={TAB_MENU[crowding]}
-      />
+      <TabMenu active={active} tabs={tabs} onPick={onPick} className={TAB_MENU[crowding]} />
     </nav>
   )
 }
 
-/** The data tabs shown in Build or Live, each with why it cannot be read, if it cannot. */
-function dataTabsIn(
-  live: boolean,
-  unavailable: string | undefined,
-): { spec: DomainTabSpec; closed?: string }[] {
-  return DATA_TAB_SPECS.filter((spec) => dataTabShown(spec.id as DataTab, live)).map((spec) =>
-    unavailable === undefined ? { spec } : { spec, closed: unavailable },
-  )
-}
-
-/** Live's own dot before its tabs: green while on, a ring while off. */
-function LiveDot({ live, className }: { live: boolean; className?: string }) {
+/** Live's own dot before its tabs. */
+function LiveDot({ className }: { className?: string }) {
   return (
     <span
       aria-hidden
-      className={cn(
-        'mr-1 h-1.5 w-1.5 shrink-0 rounded-full transition-colors',
-        live ? 'bg-success' : 'border border-muted-foreground/45',
-        className,
-      )}
+      className={cn('mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-success', className)}
     />
   )
 }
@@ -213,18 +194,17 @@ export function LensChip({ lens }: { lens: LensId }) {
 }
 
 /**
- * At the narrowest, the tabs folded into the one in use: its chip opens them all, the code's then
- * the data's, each with its digit. A data tab that cannot be read stays listed, greyed, with why.
+ * At the narrowest, the tabs folded into the one in use: its chip opens them all, the code's then,
+ * in Live, the data's, each with its digit. A data tab that cannot be read stays listed, greyed,
+ * with why.
  */
 function TabMenu({
   active,
-  live,
   tabs,
   onPick,
   className,
 }: {
   active: DomainTab
-  live: boolean
   tabs: readonly { spec: DomainTabSpec; closed?: string }[]
   onPick: (id: DomainTab) => void
   className: string
@@ -264,10 +244,10 @@ function TabMenu({
         {BUILD_TABS.map((spec) => (
           <MenuTab key={spec.id} spec={spec} current={spec.id === current.id} onPick={pick} />
         ))}
-        <div aria-hidden className="-mx-1 my-1 h-px bg-border" />
+        {tabs.length > 0 && <div aria-hidden className="-mx-1 my-1 h-px bg-border" />}
         {closed !== undefined && (
           <p className="flex items-center gap-2 px-2 pb-1 pt-0.5 text-label text-muted-foreground">
-            <LiveDot live={live} className="mr-0" />
+            <LiveDot className="mr-0" />
             {closed}
           </p>
         )}

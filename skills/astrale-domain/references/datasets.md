@@ -2,8 +2,7 @@
 
 Read when authoring or updating the Datasets a Domain ships under `tests/`.
 
-A Dataset is a readable example graph for Studio: not a production seed, not a runtime test. Its
-Policy evaluation proves neither credentials nor installed callable authority.
+A Dataset is a readable example graph of the Domain: not a production seed, not a runtime test.
 
 ```ts
 import { defineDataset } from '@astrale-os/sdk/testing'
@@ -36,7 +35,7 @@ astrale.config.ts                 tests: tests({ datasets: [dataset('./tests/dat
 - Build and deploy never import a Dataset or install its facts.
 - Admission checks Properties, concrete Classes, endpoint compatibility and duplicate ids. It does
   not prove business dates, lifecycle eligibility or live cardinality.
-- Verify extraction with the project's SDK; inspect Studio's Data level after changing a demo.
+- Verify extraction with the project's SDK.
 
 ## Content
 

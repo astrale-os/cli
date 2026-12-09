@@ -151,7 +151,7 @@ export type LiveAnswer =
   | { ok: true; value: unknown }
   | { ok: false; error: string; denied?: true; refused?: true }
 
-/** What a Domain's Query read on the instance, drawn as a dataset draws its Nodes and Edges. */
+/** What a Domain's Query read on the instance, drawn as the Data level draws Nodes and Edges. */
 export interface LiveGraph {
   /** each Node under its id; its Class by name at home, by Key elsewhere; its values by Key */
   nodes: StudioCoreNode[]

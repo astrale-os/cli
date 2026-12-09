@@ -36,7 +36,7 @@ test('a Node’s values read in the order its Class’s Properties do', () => {
   ])
 })
 
-test('without its Schema, a Node’s values stay as the dataset serves them', () => {
+test('without its Schema, a Node’s values stay as the graph serves them', () => {
   expect(
     propertyLines(data)
       .filter((line) => line.depth === 0)

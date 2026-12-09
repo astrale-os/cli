@@ -30,7 +30,6 @@ const DOMAIN = [
   qk.anatomy(ID, BUILD_SOURCE),
   qk.anatomy(ID, LIVE),
   qk.comments(ID),
-  qk.datasets(ID),
 ]
 
 function seeded(): QueryClient {

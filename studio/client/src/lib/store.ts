@@ -1,7 +1,6 @@
 import type { ProjectPanelUiState, ProjectUiState } from '@shared/contracts/project'
 
 import { publicationOf } from '@shared/contracts/versions'
-import { isJsonRecord } from '@shared/json'
 import { create } from 'zustand'
 
 import { DATA_TABS, type DataTab } from '@/studio/data/tabs'
@@ -17,9 +16,9 @@ interface CommentDraft {
   y: number
 }
 
-/** How far in the Studio reads: the whole Project, one Domain of it — its Schema — or one
- *  dataset of a Domain read through the lenses. Talking to the agent and reading comments are
- *  not levels: they follow you across every one, from the work panel. */
+/** How far in the Studio reads: the whole Project, one Domain of it — its Schema — or, in Live,
+ *  the instance's data through the Data level's tabs. Talking to the agent and reading comments
+ *  are not levels: they follow you across every one, from the work panel. */
 type StudioLevel = 'project' | 'domain' | 'data'
 
 /** The draft key for "no chat yet" — the chat list is a fetch, and the composer is
@@ -79,24 +78,6 @@ function storeBrowserPreference(key: string, value: string): void {
   } catch {}
 }
 
-/** The browser key of the dataset last read on each Domain. */
-const LAST_DATASETS = 'studio.lastDatasets'
-/** How many Domains keep their last dataset: the one read longest ago gives way first. */
-const LAST_DATASETS_KEPT = 64
-
-function loadLastDatasets(): Readonly<Record<string, string>> {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(LAST_DATASETS) ?? '{}')
-    if (isJsonRecord(stored))
-      return Object.fromEntries(
-        Object.entries(stored).filter(
-          (entry): entry is [string, string] => typeof entry[1] === 'string',
-        ),
-      )
-  } catch {}
-  return {}
-}
-
 /** Paint the theme on <html> and report what is actually showing. */
 function paintTheme(theme: Theme): 'light' | 'dark' {
   const dark =
@@ -111,16 +92,6 @@ interface UIState {
   level: StudioLevel
   /** The Domain the levels read. It never scopes the agent or comments. */
   readerDomainId?: string
-  /** The dataset the Data level reads, of `readerDomainId`, by its module path: the one name a
-   *  dataset keeps whether it loads or not. Null shows the Domain's Datasets page. Another
-   *  Domain starts at null again. */
-  dataset: string | null
-  /** Data was switched to before the Domain's datasets were read: the Data level waits, and the
-   *  dataset it opens on is chosen once they are (`studio/data/entry.ts`). */
-  choosingDataset: boolean
-  /** The dataset last read on each Domain, by Domain id, persisted in this browser: switching to
-   *  Data opens it again while its Domain still declares it. */
-  lastDatasets: Readonly<Record<string, string>>
   /** appearance preference, persisted in this browser */
   theme: Theme
   /** the theme actually painted — `system` resolved. Canvas colours that land in
@@ -135,8 +106,8 @@ interface UIState {
   /** the question the canvas answers about a Schema — Structure, Behavior, Rules or Views —
    *  persisted in this browser */
   lens: LensId
-  /** the question the Data level answers about a dataset — Query, Access or Scenarios —
-   *  persisted in this browser */
+  /** the question the Data level answers about the instance — Query or Access — persisted in
+   *  this browser */
   dataTab: DataTab
   /** work panel: the agent conversation and the comment threads, docked beside the view.
    *  Docked bottom there is no column to expand — this is then the floating chat itself. */
@@ -218,7 +189,7 @@ interface UIState {
   /** Ask the canvas another question of the Schema, read through `lens`. The selection stays.
    *  Asked from the Project or the Data level, it opens the Schema level. */
   setLens: (lens: LensId) => void
-  /** Ask the Data level another question of the dataset shown. */
+  /** Ask the Data level another question of the instance read. */
   setDataTab: (tab: DataTab) => void
   setChatTabsWidth: (width: number) => void
   /** Read the whole Project. Every way into a Domain reads its Schema again. */
@@ -228,14 +199,9 @@ interface UIState {
   /** Read a Domain's Schema. The selection stays when it is that Domain's: a round trip
    *  through the Project level comes back to it. */
   openDomain: (domainId: string) => void
-  /** Read the dataset at module `path` through the Data level's tabs, the tab kept; null
-   *  shows the Domain's Datasets page. `openSchema` goes back to the Schema. */
-  openDataLevel: (path: string | null) => void
-  /** Read the shown Domain's Data level before its datasets are read: the dataset is chosen once
-   *  they are, by `openDataLevel`. Every other way to a level drops the choice. */
-  chooseDataset: () => void
-  /** Keep `path` as the dataset last read on `domainId`. */
-  rememberDataset: (domainId: string, path: string) => void
+  /** Read the instance's data through the Data level's tabs, the tab kept: Live alone has it.
+   *  Already there, nothing changes. `openSchema` goes back to the Schema. */
+  openDataLevel: () => void
   setReaderDomain: (domainId?: string) => void
   setPanelOpen: (open: boolean) => void
   setPanelTab: (tab: PanelTab) => void
@@ -293,11 +259,9 @@ function revealPan(ref: string): string | null {
     : null
 }
 
-/** What reading the Schema clears: an overlay, a reveal under way, an open thread, a dataset
- *  still to choose. */
+/** What reading the Schema clears: an overlay, a reveal under way, an open thread. */
 const schemaLevel = {
   level: 'domain',
-  choosingDataset: false,
   panelOverlay: null,
   revealedRef: null,
   revealTarget: null,
@@ -309,9 +273,6 @@ const initialTheme = loadStored('studio.theme', ['system', 'light', 'dark'] as c
 // first look at a domain should be the domain, not a column beside it.
 export const useUI = create<UIState>((set) => ({
   level: 'domain',
-  dataset: null,
-  choosingDataset: false,
-  lastDatasets: loadLastDatasets(),
   theme: initialTheme,
   resolvedTheme: paintTheme(initialTheme),
   edgeStyle: 'curved',
@@ -381,7 +342,6 @@ export const useUI = create<UIState>((set) => ({
   openProject: () =>
     set({
       level: 'project',
-      choosingDataset: false,
       panelOverlay: null,
       revealTarget: null,
       openAnchorRef: null,
@@ -390,9 +350,7 @@ export const useUI = create<UIState>((set) => ({
   openDomain: (domainId) =>
     set((s) => ({
       level: 'domain',
-      choosingDataset: false,
       readerDomainId: domainId,
-      ...(domainId === s.readerDomainId ? {} : { dataset: null }),
       // the Domain read before, or the one the selection belongs to: the selection is still its
       ...(domainId === s.readerDomainId || domainId === s.selectionDomainId
         ? {}
@@ -402,43 +360,19 @@ export const useUI = create<UIState>((set) => ({
       revealTarget: null,
       openAnchorRef: null,
     })),
-  openDataLevel: (dataset) =>
-    set(() => ({
-      level: 'data',
-      dataset,
-      choosingDataset: false,
-      panelOverlay: null,
-      revealedRef: null,
-      revealTarget: null,
-      openAnchorRef: null,
-    })),
-  chooseDataset: () =>
-    set(() => ({
-      level: 'data',
-      dataset: null,
-      choosingDataset: true,
-      panelOverlay: null,
-      revealedRef: null,
-      revealTarget: null,
-      openAnchorRef: null,
-    })),
-  rememberDataset: (domainId, path) =>
-    set((s) => {
-      if (s.lastDatasets[domainId] === path) return {}
-      const { [domainId]: _before, ...others } = s.lastDatasets
-      const lastDatasets = Object.fromEntries([
-        ...Object.entries(others).slice(-(LAST_DATASETS_KEPT - 1)),
-        [domainId, path],
-      ])
-      storeBrowserPreference(LAST_DATASETS, JSON.stringify(lastDatasets))
-      return { lastDatasets }
-    }),
-  setReaderDomain: (readerDomainId) =>
+  openDataLevel: () =>
     set((s) =>
-      readerDomainId === s.readerDomainId
+      s.level === 'data'
         ? {}
-        : { readerDomainId, dataset: null, choosingDataset: false },
+        : {
+            level: 'data',
+            panelOverlay: null,
+            revealedRef: null,
+            revealTarget: null,
+            openAnchorRef: null,
+          },
     ),
+  setReaderDomain: (readerDomainId) => set({ readerDomainId }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setPanelTab: (panelTab) => set({ panelTab, panelOpen: true }),
   setPanelSide: (panelSide) => {
@@ -482,7 +416,6 @@ export const useUI = create<UIState>((set) => ({
     const selection = detailRefFor(ref)
     set({
       level: 'domain',
-      choosingDataset: false,
       panelOverlay: null,
       revealedRef: ref,
       selectionDomainId: domainId,
