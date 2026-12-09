@@ -4,6 +4,10 @@
  *
  * - It starts a worker only when an analysis waits and none is free, up to its size: a pool
  *   nobody asks starts none. A worker that waits `idleMs` with nothing to do stops.
+ * - A pool that runs no worker starts one, and the others once that one has answered its first
+ *   Domain. Workers warming up together slow each other, and the first Domain, the one the person
+ *   sees first, would wait on all of them. A first Domain whose read hangs holds the others back
+ *   no longer than `aloneMs`.
  * - A worker analyses one Domain at a time. After `analysesPerWorker` analyses, or once it holds
  *   more than `rssBytes`, it stops and the next analysis starts another: what the Domains' code
  *   leaves behind in a worker does not pile up.
@@ -39,6 +43,8 @@ export interface EnginePoolOptions {
   readonly analysesPerWorker?: number
   readonly rssBytes?: number
   readonly idleMs?: number
+  /** How long a pool's first worker reads its first Domain alone before the others start anyway. */
+  readonly aloneMs?: number
 }
 
 export interface AnalyseOptions {
@@ -85,6 +91,7 @@ export class EnginePool {
   private readonly analysesPerWorker: number
   private readonly rssBytes: number
   private readonly idleMs: number
+  private readonly aloneMs: number
   private readonly waiting: Analysis[] = []
   private readonly workers = new Set<Worker>()
   private nextId = 1
@@ -92,6 +99,10 @@ export class EnginePool {
   /** Workers that stopped before they were ready, in a row: past a few, the pool cannot start. */
   private failedStarts = 0
   private stopped = false
+  /** Whether it may run all its workers: its first has answered, or has read alone long enough. */
+  private wide = false
+  /** Widens the pool when its first worker has read alone for `aloneMs`. */
+  private alone?: ReturnType<typeof setTimeout>
 
   constructor(options: EnginePoolOptions) {
     if (!Number.isInteger(options.size) || options.size < 1) {
@@ -102,6 +113,7 @@ export class EnginePool {
     this.analysesPerWorker = options.analysesPerWorker ?? 64
     this.rssBytes = options.rssBytes ?? 1024 * 1024 * 1024
     this.idleMs = options.idleMs ?? 30_000
+    this.aloneMs = options.aloneMs ?? 5_000
   }
 
   /** The workers running now. */
@@ -137,6 +149,7 @@ export class EnginePool {
   /** Stop every worker; what still waits is refused. */
   stop(): void {
     this.stopped = true
+    this.narrow()
     for (const analysis of this.waiting.splice(0))
       analysis.reject(new Error('the engine has stopped'))
     for (const worker of this.workers) this.putDown(worker)
@@ -150,13 +163,35 @@ export class EnginePool {
       if (worker.ready && !worker.stopping && worker.analysis === null) this.give(worker)
     }
     const starting = [...this.workers].filter((worker) => !worker.ready).length
-    let wanted = Math.min(this.waiting.length - starting, this.size - this.workers.size)
+    const room = this.wide ? this.size : 1
+    let wanted = Math.min(this.waiting.length - starting, room - this.workers.size)
     for (; wanted > 0; wanted -= 1) this.start()
+  }
+
+  /** The pool may run all its workers. */
+  private widen(): void {
+    clearTimeout(this.alone)
+    this.alone = undefined
+    this.wide = true
+  }
+
+  /** The pool runs no worker: the next starts alone. */
+  private narrow(): void {
+    clearTimeout(this.alone)
+    this.alone = undefined
+    this.wide = false
   }
 
   private give(worker: Worker): void {
     const analysis = this.waiting.shift()
     if (!analysis) return
+    if (!this.wide && this.alone === undefined) {
+      this.alone = setTimeout(() => {
+        this.widen()
+        this.dispatch()
+      }, this.aloneMs)
+      this.alone.unref?.()
+    }
     clearTimeout(worker.idle)
     worker.analysis = analysis
     worker.phase = null
@@ -239,6 +274,7 @@ export class EnginePool {
     worker.phase = null
     worker.stdout = ''
     worker.analyses += 1
+    this.widen()
     if (event.type === 'done') analysis.resolve(event.bundle)
     else analysis.reject(new Error(event.message))
     if (worker.analyses >= this.analysesPerWorker || event.rssBytes > this.rssBytes) {
@@ -280,6 +316,7 @@ export class EnginePool {
   /** The worker stopped: what it was doing is answered, or given to another worker. */
   private gone(worker: Worker, error: Error): void {
     if (!this.workers.delete(worker)) return
+    if (this.workers.size === 0) this.narrow()
     clearTimeout(worker.deadline)
     clearTimeout(worker.idle)
     const analysis = worker.analysis
