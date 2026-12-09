@@ -51,9 +51,12 @@ const FILE_INPUTS = [
   join('viewer', 'tsconfig.json'),
 ] as const
 
-/** What Studio's client is built from, in the Studio package. */
+/**
+ * What Studio's client is built from, in the Studio package: not what it builds, here and for its
+ * browser tests (`dist-e2e`), which a test run writes after the CLI's assets are generated.
+ */
 const STUDIO_DIRECTORY_INPUTS = [
-  { path: 'client', excludedDirectories: new Set(['dist']) },
+  { path: 'client', excludedDirectories: new Set(['dist', 'dist-e2e']) },
   { path: 'shared', excludedDirectories: new Set<string>() },
 ] as const
 
@@ -202,21 +205,24 @@ function lockPath(root: string): string {
   return join(root, CACHE_DIRECTORY, LOCK_DIRECTORY)
 }
 
-export async function embeddedAssetInputDigest(root: string): Promise<string> {
+export async function embeddedAssetInputDigest(
+  root: string,
+  studio: string = STUDIO_PACKAGE,
+): Promise<string> {
   const files = new Set<string>()
   for (const input of FILE_INPUTS) files.add(join(root, input))
-  for (const input of STUDIO_FILE_INPUTS) files.add(join(STUDIO_PACKAGE, input))
+  for (const input of STUDIO_FILE_INPUTS) files.add(join(studio, input))
   for (const input of DIRECTORY_INPUTS) {
     await collectDirectoryFiles(join(root, input.path), files, input.excludedDirectories)
   }
   for (const input of STUDIO_DIRECTORY_INPUTS) {
-    await collectDirectoryFiles(join(STUDIO_PACKAGE, input.path), files, input.excludedDirectories)
+    await collectDirectoryFiles(join(studio, input.path), files, input.excludedDirectories)
   }
   await collectViewerModuleGraph(root, files)
 
   const hash = createHash('sha256')
   hash.update(`astrale-embedded-assets-cache-v${CACHE_FORMAT}\0bun-${Bun.version}\0`)
-  const named = (path: string) => embeddedAssetInputName(root, STUDIO_PACKAGE, path)
+  const named = (path: string) => embeddedAssetInputName(root, studio, path)
   for (const path of [...files].sort((left, right) => {
     const leftPath = named(left)
     const rightPath = named(right)

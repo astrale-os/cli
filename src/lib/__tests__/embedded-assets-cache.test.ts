@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
+  embeddedAssetInputDigest,
   embeddedAssetInputName,
   withEmbeddedAssetLock,
 } from '../../../scripts/embedded-assets-cache'
@@ -241,4 +242,30 @@ test('an input is named by its path in the repository, or in a Studio linked fro
   expect(() => embeddedAssetInputName(root, '/work/studio', '/work/other/x.ts')).toThrow(
     'embedded asset input escapes the repository: /work/other/x.ts',
   )
+})
+
+test("the client's builds are not inputs: a browser test run leaves the assets current", async () => {
+  const cli = new URL('../../../', import.meta.url).pathname
+  const studio = await fixture()
+  for (const [path, text] of [
+    ['package.json', '{}'],
+    ['tsconfig.json', '{}'],
+    ['vite.config.ts', 'export default {}'],
+    ['client/src/main.tsx', 'export {}'],
+    ['shared/contract.ts', 'export {}'],
+  ]) {
+    await mkdir(join(studio, path, '..'), { recursive: true })
+    await writeFile(join(studio, path), text)
+  }
+  const digest = () => embeddedAssetInputDigest(cli, studio)
+  const before = await digest()
+
+  for (const build of ['dist', 'dist-e2e/4397']) {
+    await mkdir(join(studio, 'client', build), { recursive: true })
+    await writeFile(join(studio, 'client', build, 'index.js'), 'built')
+  }
+  expect(await digest()).toBe(before)
+
+  await writeFile(join(studio, 'client/src/main.tsx'), 'export const edited = true')
+  expect(await digest()).not.toBe(before)
 })
