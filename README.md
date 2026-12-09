@@ -363,6 +363,14 @@ is cached under `node_modules/.cache/astrale-cli`, so unchanged commands are
 fast. The generated archive is local build output: do not commit it. Run
 `pnpm assets:ensure` to prepare it explicitly.
 
+The CLI embeds Domain Studio from the `@astrale-os/studio` package, at the exact
+version `package.json` pins, with the client it ships built; the Studio bump
+(`.github/workflows/studio-bump.yml`) proposes each new release. To work on
+Studio and the CLI together, link an installed Studio checkout in its place with
+`pnpm studio:link <checkout>`: `pnpm assets:ensure` then builds its client, and
+`pnpm studio:unlink` restores the package. Studio's browser suite in this
+repository (`pnpm --dir studio test:e2e`) runs on `pnpm studio:link studio`.
+
 ### Testing local changes live: `astrale-dev`
 
 When developing inside the [workspace](https://github.com/astrale-os/workspace),

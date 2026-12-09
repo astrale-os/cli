@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # The Studio bump's pull requests (studio-bump.yml): opened with the workflow token, they start no
+  # workflow of their own, so the bump runs this on their branch.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -130,6 +133,10 @@ jobs:
           NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
           NPM_CONFIG_USERCONFIG: /dev/null
         run: STANDALONE=true pnpm install --frozen-lockfile
+      # Until the cutover removes it, this job tests the Studio source this repository carries:
+      # linked in place of the published package, so its server and its client are the same.
+      - name: Link the Studio source in place of the package
+        run: pnpm studio:link studio
       - name: Install Chromium and WebKit
         run: pnpm --dir studio exec playwright install --with-deps chromium webkit
       # The viewer suite drives the real CLI session server, so this job builds
@@ -181,3 +188,44 @@ jobs:
             studio/test-results/asset-lock-owner-witness.json
           retention-days: 7
           if-no-files-found: ignore
+
+  # A run the Studio bump dispatched on its branch (studio-bump.yml): its checks belong to no pull
+  # request, so the bump's pull request would show none. The verdict goes on the commit as a status,
+  # which the pull request shows: pending while the run lasts, then whether every job passed.
+  dispatched-pending:
+    name: Pending on the commit (a dispatched run)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context='CI (dispatched)' \
+            -f target_url="$URL" -f description='Setup, UI search, compatibility and the Studio browser smoke: running' >/dev/null
+
+  dispatched-verdict:
+    name: Verdict on the commit (a dispatched run)
+    if: always() && github.event_name == 'workflow_dispatch'
+    needs: [agent-setup, ui-search-contract, compatibility, studio-browser, dispatched-pending]
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          failed="$(jq -r 'to_entries | map(select(.value.result != "success")) | map("\(.key) \(.value.result)") | join(", ")' <<<"$NEEDS")"
+          if [ -z "$failed" ]; then
+            state=success description='Setup, UI search, compatibility and the Studio browser smoke passed'
+          else
+            state=failure description="Not passed: $failed"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context='CI (dispatched)' \
+            -f target_url="$URL" -f description="${description:0:140}" >/dev/null
+          echo "CI (dispatched): $state${failed:+ ($failed)}"

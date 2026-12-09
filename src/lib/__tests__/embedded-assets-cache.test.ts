@@ -269,3 +269,32 @@ test("the client's builds are not inputs: a browser test run leaves the assets c
   await writeFile(join(studio, 'client/src/main.tsx'), 'export const edited = true')
   expect(await digest()).not.toBe(before)
 })
+
+test("a published Studio's input is the client build it ships, not its sources", async () => {
+  const cli = new URL('../../../', import.meta.url).pathname
+  const studio = await fixture()
+  for (const [path, text] of [
+    ['package.json', '{}'],
+    ['client/dist/index.html', '<!doctype html>'],
+    ['server/main.ts', 'export {}'],
+  ]) {
+    await mkdir(join(studio, path, '..'), { recursive: true })
+    await writeFile(join(studio, path), text)
+  }
+  const digest = () => embeddedAssetInputDigest(cli, studio)
+  const before = await digest()
+
+  await writeFile(join(studio, 'server/main.ts'), 'export const edited = true')
+  expect(await digest()).toBe(before)
+
+  await writeFile(join(studio, 'client/dist/index.html'), '<!doctype html><title>next</title>')
+  const rebuilt = await digest()
+  expect(rebuilt).not.toBe(before)
+
+  // a checkout linked in its place builds the client from its sources
+  await mkdir(join(studio, 'shared'))
+  await writeFile(join(studio, 'shared/contract.ts'), 'export {}')
+  await writeFile(join(studio, 'tsconfig.json'), '{}')
+  await writeFile(join(studio, 'vite.config.ts'), 'export default {}')
+  expect(await digest()).not.toBe(rebuilt)
+})

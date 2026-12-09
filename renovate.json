@@ -73,6 +73,11 @@
       "dependencyDashboardApproval": true
     },
     {
+      "description": "Studio moves only through its own bump (studio-bump.yml), on the exact version Studio announces, with CI dispatched on it.",
+      "matchPackageNames": ["@astrale-os/studio"],
+      "enabled": false
+    },
+    {
       "description": "GitHub Actions digests: one monthly PR.",
       "matchManagers": ["github-actions"],
       "groupName": "github actions",

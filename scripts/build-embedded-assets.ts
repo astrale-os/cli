@@ -13,7 +13,7 @@ import {
   withEmbeddedAssetLock,
   writeEmbeddedAssetCache,
 } from './embedded-assets-cache'
-import { STUDIO_PACKAGE } from './studio-package'
+import { STUDIO_PACKAGE, studioIsSource } from './studio-package'
 
 type BuildEmbeddedAssetsOptions = {
   force?: boolean
@@ -40,27 +40,10 @@ export async function buildEmbeddedAssets(
     }
 
     await buildViewer({ quiet: options.quiet })
-
-    if (!existsSync(join(STUDIO_PACKAGE, 'vite.config.ts'))) {
-      throw new Error('studio source is missing its Vite configuration')
+    if (studioIsSource()) buildStudioClient(options)
+    else if (!existsSync(join(STUDIO_PACKAGE, 'client', 'dist', 'index.html'))) {
+      throw new Error(`${STUDIO_PACKAGE} ships no built Studio client (client/dist/index.html)`)
     }
-
-    const viteBin = [
-      join(STUDIO_PACKAGE, 'node_modules', '.bin', 'vite'),
-      join(STUDIO_PACKAGE, '..', 'node_modules', '.bin', 'vite'),
-    ].find(existsSync)
-    if (!viteBin) {
-      throw new Error('studio is present but Vite is not installed (run `pnpm install`)')
-    }
-
-    if (!options.quiet) console.log('building studio client (vite build)…')
-    const studio = Bun.spawnSync([viteBin, 'build'], {
-      cwd: STUDIO_PACKAGE,
-      stdout: options.quiet ? 'ignore' : 'inherit',
-      stderr: 'inherit',
-    })
-    if (studio.exitCode !== 0) throw new Error('studio client build failed')
-    if (!options.quiet) console.log('built studio/client/dist')
 
     const generator = fileURLToPath(new URL('./generate-embedded-assets.ts', import.meta.url))
     const generated = Bun.spawnSync([process.execPath, generator], {
@@ -71,6 +54,25 @@ export async function buildEmbeddedAssets(
     await writeEmbeddedAssetCache(root, inputDigest)
     return 'built'
   })
+}
+
+/** Build the client of a Studio checkout linked in with `pnpm studio:link`, with its own Vite. */
+function buildStudioClient(options: BuildEmbeddedAssetsOptions): void {
+  const viteBin = [
+    join(STUDIO_PACKAGE, 'node_modules', '.bin', 'vite'),
+    join(STUDIO_PACKAGE, '..', 'node_modules', '.bin', 'vite'),
+  ].find(existsSync)
+  if (!viteBin) {
+    throw new Error(`the Studio checkout ${STUDIO_PACKAGE} has no Vite installed (run its install)`)
+  }
+
+  if (!options.quiet) console.log(`building the Studio client of ${STUDIO_PACKAGE} (vite build)…`)
+  const studio = Bun.spawnSync([viteBin, 'build'], {
+    cwd: STUDIO_PACKAGE,
+    stdout: options.quiet ? 'ignore' : 'inherit',
+    stderr: 'inherit',
+  })
+  if (studio.exitCode !== 0) throw new Error('studio client build failed')
 }
 
 /**

@@ -1,0 +1,128 @@
+name: Studio bump
+
+# The newest Studio, proposed: the CLI embeds `@astrale-os/studio` at the exact version
+# `package.json` pins, and when a newer one is on npm, one rolling pull request from bot/studio pins
+# it, and CI runs on it. Nothing merges by itself. A pull request opened with this workflow's token
+# starts no workflow on its own, so the bump dispatches CI on its branch. That run's checks belong
+# to no pull request: CI puts its verdict on the commit as the status "CI (dispatched)", which the
+# pull request shows (pending, then passed or failed, linking the run).
+#
+# The hourly schedule is how a Studio release reaches the CLI: it reads Studio's npm dist-tags, so
+# a bump comes within the hour of each release. Studio's publish (astrale-os/studio
+# .github/workflows/publish.yml) tells no one and stores no token. A repository_dispatch of type
+# studio-released naming the version is still accepted, so a token that sends one can be added to
+# Studio later with no change here; nothing needs it. A person can name a version to pin, an older
+# one too (a rollback). The 0.0.0 placeholder that holds `latest` until Studio's first release is
+# never pinned (scripts/studio-bump.mjs).
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A published @astrale-os/studio version to pin (empty for the newest)
+        required: false
+        type: string
+  repository_dispatch:
+    types: [studio-released]
+  # A change to the bump itself: a dry run that proposes nothing.
+  pull_request:
+    paths:
+      - .github/workflows/studio-bump.yml
+      - scripts/studio-bump.mjs
+      - scripts/studio-notices.mjs
+
+concurrency:
+  group: studio-bump-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  BRANCH: bot/studio
+
+jobs:
+  bump:
+    name: Propose the newest Studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'main' }}
+          persist-credentials: ${{ github.event_name != 'pull_request' }}
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: '24'
+
+      - name: The newest Studio against the pin
+        id: bump
+        env:
+          VERSION: ${{ inputs.version || '' }}
+          RELEASED: ${{ github.event.client_payload.version || '' }}
+        run: |
+          node scripts/studio-bump.mjs --write --out "$RUNNER_TEMP/bump" \
+            ${VERSION:+--version "$VERSION"} ${RELEASED:+--released "$RELEASED"}
+
+      # The lock, and the new Studio installed: its license and notices go into the CLI's.
+      - name: Lock it, and take its notices
+        if: steps.bump.outputs.moved == 'true'
+        env:
+          GH_TOKEN: ''
+          GITHUB_TOKEN: ''
+          NODE_AUTH_TOKEN: ''
+          NPM_TOKEN: ''
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+          NPM_CONFIG_USERCONFIG: /dev/null
+        run: |
+          STANDALONE=true pnpm install --no-frozen-lockfile --ignore-scripts
+          node scripts/studio-notices.mjs
+
+      - name: Dry run (the pin it would propose)
+        if: github.event_name == 'pull_request'
+        run: git diff --stat -- package.json pnpm-lock.yaml THIRD-PARTY-NOTICES.md
+
+      - name: Propose it, and run CI on it
+        if: github.event_name != 'pull_request' && steps.bump.outputs.moved == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ steps.bump.outputs.title }}
+        run: |
+          set -euo pipefail
+          # Already proposed: the branch pins this very Studio, and its pull request or its closing
+          # stands. Each run would otherwise rerun CI.
+          if git fetch -q origin "$BRANCH" 2>/dev/null && git diff --quiet FETCH_HEAD -- package.json pnpm-lock.yaml THIRD-PARTY-NOTICES.md; then
+            echo "Already proposed on $BRANCH."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -q -c "$BRANCH"
+          git commit -q -m "$TITLE" -- package.json pnpm-lock.yaml THIRD-PARTY-NOTICES.md
+          git push -q --force origin "$BRANCH"
+          PR="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$PR" ]; then
+            gh pr edit "$PR" --title "$TITLE" --body-file "$RUNNER_TEMP/bump/body.md"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/bump/body.md"
+          fi
+          gh workflow run ci.yml --ref "$BRANCH"
+          echo "Proposed: $TITLE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Close a proposal main already holds
+        if: github.event_name != 'pull_request' && steps.bump.outputs.moved == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PR="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          [ -n "$PR" ] || exit 0
+          gh pr close "$PR" --delete-branch \
+            --comment "main already pins the newest \`@astrale-os/studio\`: nothing left to propose."

@@ -13,7 +13,7 @@ import {
 } from 'node:fs/promises'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 
-import { STUDIO_PACKAGE } from './studio-package'
+import { STUDIO_PACKAGE, studioIsSource } from './studio-package'
 
 const CACHE_FORMAT = 1
 const CACHE_DIRECTORY = join('node_modules', '.cache', 'astrale-cli')
@@ -52,15 +52,24 @@ const FILE_INPUTS = [
 ] as const
 
 /**
- * What Studio's client is built from, in the Studio package: not what it builds, here and for its
- * browser tests (`dist-e2e`), which a test run writes after the CLI's assets are generated.
+ * What the CLI embeds of Studio's client. From a source checkout, what the client is built from: not
+ * what it builds, here and for its browser tests (`dist-e2e`), which a test run writes after the
+ * CLI's assets are generated. From the published package, the build it ships.
  */
-const STUDIO_DIRECTORY_INPUTS = [
-  { path: 'client', excludedDirectories: new Set(['dist', 'dist-e2e']) },
-  { path: 'shared', excludedDirectories: new Set<string>() },
-] as const
-
-const STUDIO_FILE_INPUTS = ['package.json', 'tsconfig.json', 'vite.config.ts'] as const
+function studioInputs(studio: string) {
+  return studioIsSource(studio)
+    ? {
+        files: ['package.json', 'tsconfig.json', 'vite.config.ts'],
+        directories: [
+          { path: 'client', excludedDirectories: new Set(['dist', 'dist-e2e']) },
+          { path: 'shared', excludedDirectories: new Set<string>() },
+        ],
+      }
+    : {
+        files: ['package.json'],
+        directories: [{ path: join('client', 'dist'), excludedDirectories: new Set<string>() }],
+      }
+}
 
 const MODULE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.json', '.css']
 
@@ -210,12 +219,13 @@ export async function embeddedAssetInputDigest(
   studio: string = STUDIO_PACKAGE,
 ): Promise<string> {
   const files = new Set<string>()
+  const studioInput = studioInputs(studio)
   for (const input of FILE_INPUTS) files.add(join(root, input))
-  for (const input of STUDIO_FILE_INPUTS) files.add(join(studio, input))
+  for (const input of studioInput.files) files.add(join(studio, input))
   for (const input of DIRECTORY_INPUTS) {
     await collectDirectoryFiles(join(root, input.path), files, input.excludedDirectories)
   }
-  for (const input of STUDIO_DIRECTORY_INPUTS) {
+  for (const input of studioInput.directories) {
     await collectDirectoryFiles(join(studio, input.path), files, input.excludedDirectories)
   }
   await collectViewerModuleGraph(root, files)
