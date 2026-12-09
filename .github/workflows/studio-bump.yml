@@ -7,14 +7,17 @@ name: Studio bump
 # to no pull request: CI puts its verdict on the commit as the status "CI (dispatched)", which the
 # pull request shows (pending, then passed or failed, linking the run).
 #
-# Studio's publish (astrale-os/studio .github/workflows/publish.yml) sends a repository_dispatch of
-# type studio-released, naming the version, once its secret CLI_DISPATCH_TOKEN is set: a bump then
-# comes with each Studio release. The daily schedule is the fallback, which reads Studio's npm
-# dist-tags. A person can name a version to pin, an older one too (a rollback).
+# The hourly schedule is how a Studio release reaches the CLI: it reads Studio's npm dist-tags, so
+# a bump comes within the hour of each release. Studio's publish (astrale-os/studio
+# .github/workflows/publish.yml) tells no one and stores no token. A repository_dispatch of type
+# studio-released naming the version is still accepted, so a token that sends one can be added to
+# Studio later with no change here; nothing needs it. A person can name a version to pin, an older
+# one too (a rollback). The 0.0.0 placeholder that holds `latest` until Studio's first release is
+# never pinned (scripts/studio-bump.mjs).
 
 on:
   schedule:
-    - cron: '23 6 * * *'
+    - cron: '23 * * * *'
   workflow_dispatch:
     inputs:
       version:

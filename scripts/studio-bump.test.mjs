@@ -50,4 +50,17 @@ describe('Studio bump', () => {
       version: '0.1.0-beta.0',
     })
   })
+
+  it('never pins the 0.0.0 placeholder that holds latest until the first release', () => {
+    const pin = 'file:vendor/astrale-os-studio-0.1.0-beta.0.tgz'
+    assert.deepEqual(proposal({ pin, tags: { latest: '0.0.0' } }), {
+      moved: false,
+      reason: '@astrale-os/studio is not on npm yet',
+    })
+    assert.equal(proposal({ pin, released: '0.0.0', tags: { latest: '0.0.0' } }).moved, false)
+    const tags = { latest: '0.0.0', beta: '0.1.0-beta.1' }
+    assert.deepEqual(proposal({ pin, tags }), { moved: true, version: '0.1.0-beta.1' })
+    assert.equal(proposal({ pin: '0.1.0-beta.1', tags }).moved, false)
+    assert.throws(() => proposal({ pin, version: '0.0.0', tags }), /placeholder/u)
+  })
 })

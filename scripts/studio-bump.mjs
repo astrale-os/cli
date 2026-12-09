@@ -6,10 +6,13 @@
  *   node scripts/studio-bump.mjs [--version <v>] [--released <v>] [--write] [--out <dir>]
  *
  * `--version` names the version to pin, which a person chose: older than the pin too (a rollback).
- * `--released` names the one Studio's publish just announced, and nothing names the newest of its
- * dist-tags (`latest`, `beta`): either is proposed only when newer than the pin. `--write` pins it
- * in `package.json` (the lock follows with `pnpm install --lockfile-only`), and `--out` receives the
- * pull request's body. The outcome goes to `$GITHUB_OUTPUT`: `moved`, `version`, `title`.
+ * `--released` names one a `studio-released` dispatch announced, and nothing names the newest of
+ * its dist-tags (`latest`, `beta`): either is proposed only when newer than the pin. `--write` pins
+ * it in `package.json` (the lock follows with `pnpm install --lockfile-only`), and `--out` receives
+ * the pull request's body. The outcome goes to `$GITHUB_OUTPUT`: `moved`, `version`, `title`.
+ *
+ * `0.0.0` is never pinned: it is the placeholder published by hand so npm would take Studio's
+ * Trusted Publisher, and `latest` holds it until Studio's first release.
  */
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -18,6 +21,8 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 export const STUDIO = '@astrale-os/studio'
+/** Published by hand before Studio's first release, and no Studio */
+export const PLACEHOLDER = '0.0.0'
 const EXACT = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/u
 
 /** Semver precedence of two exact versions: negative when `left` comes first. */
@@ -56,12 +61,13 @@ export function proposal({ pin, version, released, tags }) {
   const newer = (candidate) => !pinned || compareVersions(candidate, pinned) > 0
   if (version) {
     if (!EXACT.test(version)) throw new Error(`not an exact version: ${version}`)
+    if (version === PLACEHOLDER) throw new Error(`${STUDIO} ${PLACEHOLDER} is a placeholder`)
     return version === pinned
       ? { moved: false, reason: `${STUDIO} ${version} is the pin already` }
       : { moved: true, version }
   }
-  const candidates = [released, ...Object.values(tags ?? {})].filter((value) =>
-    EXACT.test(value ?? ''),
+  const candidates = [released, ...Object.values(tags ?? {})].filter(
+    (value) => EXACT.test(value ?? '') && value !== PLACEHOLDER,
   )
   if (candidates.length === 0) return { moved: false, reason: `${STUDIO} is not on npm yet` }
   const newest = candidates.sort(compareVersions).at(-1)
