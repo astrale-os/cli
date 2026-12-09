@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.0.0-beta.190](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.189...cli/v1.0.0-beta.190) (2026-12-09)
+
+
+### Features
+
+* **commands:** link to a place in the Studio with --at ([#1072](https://github.com/astrale-os/cli/issues/1072)) ([1edfa01](https://github.com/astrale-os/cli/commit/1edfa0134f9e3974339e3722647f27b8f99d7605))
+* **commands:** logs reads on from a cursor alone and ends a refused one plainly (SDK beta.89) ([#1083](https://github.com/astrale-os/cli/issues/1083)) ([2e1c574](https://github.com/astrale-os/cli/commit/2e1c574143584c241d325bd39fc3f4f9b07bac86))
+* **commands:** start a Studio in the background, list and stop it ([#1066](https://github.com/astrale-os/cli/issues/1066)) ([0f4c345](https://github.com/astrale-os/cli/commit/0f4c345ade349668a9c412b1758f9ce82719f17f))
+* **commands:** studio status says what each Studio shows, Build or Live, and what is behind ([#1068](https://github.com/astrale-os/cli/issues/1068)) ([479da58](https://github.com/astrale-os/cli/commit/479da5835de63b77e866ba3aa3c1928671b0319b))
+* post-quantum crypto agility (ML-DSA-87 keys, hybrid ML-KEM root transfer) ([#1071](https://github.com/astrale-os/cli/issues/1071)) ([3682d1e](https://github.com/astrale-os/cli/commit/3682d1ef4518bfb5a85511a9866dffd61675685c))
+* **studio:** Build reads no data: no Data level, datasets or Scenarios outside Live ([#1091](https://github.com/astrale-os/cli/issues/1091)) ([2ed7de8](https://github.com/astrale-os/cli/commit/2ed7de85f56de1ad1193f173e312022767e2e9ca))
+* **studio:** draw a View's calls in the Views' hue in Behavior ([#1087](https://github.com/astrale-os/cli/issues/1087)) ([48f6b73](https://github.com/astrale-os/cli/commit/48f6b73db84ee86c18591455f571f7ba071935fb))
+* **studio:** name Rules &gt; Roles by what they mean, open scopes, and list Globals ([#1085](https://github.com/astrale-os/cli/issues/1085)) ([30b3f6a](https://github.com/astrale-os/cli/commit/30b3f6af3b4af9054a203ebda29667dbb3a84353))
+* **studio:** the index says how far it is, and how long the rest takes once it can tell ([#1090](https://github.com/astrale-os/cli/issues/1090)) ([656efaa](https://github.com/astrale-os/cli/commit/656efaacac197dbb2e4ce516a7cef84abea64a81))
+
+
+### Bug Fixes
+
+* **commands:** leave re-sends to the Kernel Client and wait out maintenance only on reads ([#1089](https://github.com/astrale-os/cli/issues/1089)) ([e516741](https://github.com/astrale-os/cli/commit/e516741720fffce63a448ac04d1c8c6e10d7eac9))
+* **studio:** a Domain's bundle key and watcher cover every file it is read from ([#1070](https://github.com/astrale-os/cli/issues/1070)) ([2361319](https://github.com/astrale-os/cli/commit/236131943e3b9e141f3897062494cc2ab7e40ad2))
+* **studio:** an install that ended stays ended when the click's reply lands late ([#1102](https://github.com/astrale-os/cli/issues/1102)) ([1901eb7](https://github.com/astrale-os/cli/commit/1901eb788ac8ac948f0538c4e9cddd31b2bef0e8))
+* **studio:** read no instance outside Live ([#1084](https://github.com/astrale-os/cli/issues/1084)) ([470dd51](https://github.com/astrale-os/cli/commit/470dd51145a2d1d02d860a4be24db2536dc764a3))
+* **studio:** write a Domain's .env whole, never half-written ([#1077](https://github.com/astrale-os/cli/issues/1077)) ([fb6ea0a](https://github.com/astrale-os/cli/commit/fb6ea0a83c162687f6076d6296ed43180c32a3cd))
+
+
+### Performance Improvements
+
+* compile CLI releases to bytecode, so every process starts sooner ([#1076](https://github.com/astrale-os/cli/issues/1076)) ([0373337](https://github.com/astrale-os/cli/commit/0373337dd94f725f3c8f7ecc9ef44fd146ee73c8))
+* **deps:** move to SDK 0.6.0-beta.87, a cold Studio load about 2× faster ([#1064](https://github.com/astrale-os/cli/issues/1064)) ([f9ee0bd](https://github.com/astrale-os/cli/commit/f9ee0bd6a14d86ad8b293a261cf8539de0546441))
+* **studio:** a constrained run in the launch bench, and the Views lens timed on the canvas ([#1063](https://github.com/astrale-os/cli/issues/1063)) ([37c503d](https://github.com/astrale-os/cli/commit/37c503dc5ff951ba9ecab9d50d44cff8e1090ef4))
+* **studio:** an engine of long-lived workers reads Domains ([#1086](https://github.com/astrale-os/cli/issues/1086)) ([2dfee3c](https://github.com/astrale-os/cli/commit/2dfee3c436324e10a1d0ea39861dacd91519f361))
+* **studio:** an engine worker's reads share the installed packages they import ([#1098](https://github.com/astrale-os/cli/issues/1098)) ([946f36b](https://github.com/astrale-os/cli/commit/946f36b826ea177ab9b2c954a8093b5e45c9062d))
+* **studio:** the engine reads its first Domain alone, then widens ([#1094](https://github.com/astrale-os/cli/issues/1094)) ([71823ab](https://github.com/astrale-os/cli/commit/71823abc8d617709b0f1065eac9a47b04e267f9c))
+* **studio:** the launch bench can time a built CLI ([#1075](https://github.com/astrale-os/cli/issues/1075)) ([b4b4ba8](https://github.com/astrale-os/cli/commit/b4b4ba80d0153be3782a03a1b30b1425d05147a8))
+
 ## [1.0.0-beta.189](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.188...cli/v1.0.0-beta.189) (2026-12-08)
 
 
