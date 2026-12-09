@@ -131,7 +131,7 @@ Every run of `astrale studio` ends with one of these statuses (`STUDIO_EXIT`). A
 
 An app that shows the Studio in its own window (a desktop shell above all) starts
 `astrale studio --embedded`, reads its events from stdout, and loads the page in a webview. This
-is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `4`), on `hello`, on
+is the contract it builds against. Its version is `STUDIO_CONTRACT` (now `5`), on `hello`, on
 `ready` and on `/api/launch`; a change that an app built against an earlier version would misread
 raises it. The definitions are in `shared/contracts/launch.ts`; the server keeps its half in
 `server/launch/` (start-up and shutdown, the token's gate, the parent link, the report channel)
@@ -163,7 +163,7 @@ below and no others. Every other line, the server's included, goes to stderr.
 | event       | fields                                                                     | when                                              |
 | ----------- | -------------------------------------------------------------------------- | ------------------------------------------------- |
 | `hello`     | `contract`, `cli` (version), `pid`, `budget` (`bindMs`, `quietMs`)         | first, before anything is tried, even a refusal   |
-| `progress`  | `phase`: `assets`, `server` or `index` (with `done`, `total`)              | while it starts; never after `ready`              |
+| `progress`  | `phase`: `assets`, `server` or `index` (with `done`, `total`, `remainingMs`) | while it starts; never after `ready`              |
 | `listening` | `url`, `port`, `server` (its pid)                                          | the server bound its port; nothing may load yet   |
 | `ready`     | `contract`, `url`, `port`, `pid`, `server`, `mode`, `workspace`, `failed`, `bootstrap` | indexed, and the server proved it is this launch's |
 | `committed` | —                                                                          | after `ready`, each time a page has its first screen in the document: show the window |
@@ -189,6 +189,13 @@ below and no others. Every other line, the server's included, goes to stderr.
   allows at least `bindMs` until `listening`, then at least `quietMs` between events until
   `ready`. The CLI's deadline then ends a launch that stalls, with an `error` the app can show, and
   never the app's, which would kill a large healthy Project.
+- `remainingMs`, on a `progress` of phase `index`, is how long the Domains left should take from
+  that event, at the pace they have landed so far (`IndexProgress`). It is absent until that pace
+  holds, which is never in the first round of reads (the Studio's readers warm up, and a Domain
+  read from its cache lands at once) nor in the last. A Domain that is late takes it back: one more
+  `progress`, the same `done` without `remainingMs`, so an app counts it down from the event and
+  shows nothing once it reaches 0 or an event comes without it. It is a measure, never a guess: an
+  app shows a time left only when it is there. `done` of `total` alone is always true.
 - `committed` is the page's word, from React's commit of its first real screen, that the screen
   is in the document: a level with what it reads answered (never "Connecting to studio…" or a
   level's loading line), or the Projects home with no Project open. It comes whether the window
@@ -285,8 +292,10 @@ told by the `folder` event, starts again from it, and a page that was not listen
 opened reads `/api/launch` on each `hello` of its events stream and starts again if a Project is
 open. The app can open one the same way, with the bearer; either way it hears `workspace`.
 `GET /api/launch` answers
-`{ contract, launch, pid, project, indexed, auth, work }`; `GET /api/ready` 204 once the Project is
-indexed, 503 before.
+`{ contract, launch, pid, project, indexed, index, auth, work }`; `GET /api/ready` 204 once the
+Project is indexed, 503 before. `index` is how far the Domains being read now are, at launch or in
+a Project opened since (`{ done, total, remainingMs? }`, as on `progress`), and `null` while none
+is; the page's events stream says each change as `index`.
 
 **Navigation.** The page's own requests are laid out here so that an app can judge each request
 its webview reports, even when it cannot tell which frame made it or whether a click did:

@@ -7,6 +7,7 @@
 
 import type { AgentAccess, AgentContextUsage, AgentEvent, AgentRun } from './agent'
 import type { InstallRun } from './dependencies'
+import type { IndexProgress } from './launch'
 
 export type IntrospectionPriority = 'reader' | 'background'
 export type IntrospectionPhase =
@@ -61,6 +62,11 @@ export type StudioEvent =
   | { type: 'hello'; domains: string[] }
   /** The Project's Domains changed: `GET /api/project/domains` lists them. */
   | { type: 'project-domains' }
+  /**
+   * How far the Domains being read are, as each lands and when the estimate given lapses; null
+   * once the last has landed. `GET /api/launch` answers it too (`index`).
+   */
+  | { type: 'index'; index: IndexProgress | null }
   /** The Project read holds a new answer: `GET /api/project` says what. */
   | { type: 'project' }
   /** The Studio now reads another folder: nothing a page shows belongs to it any more. */

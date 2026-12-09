@@ -42,6 +42,7 @@ import { liveScene, NOT_LISTED } from './live'
 import { InstalledPage, InstancePage } from './live-pages'
 import { domainNodeId, projectMap, targetOf } from './map'
 import { DomainIcons } from './marks'
+import { ReadingBar, ReadingWords } from './reading-progress'
 import { useMapView } from './selection'
 import { useProjectView } from './store'
 import { useLiveInstance, useProjectFacts } from './use-project'
@@ -345,6 +346,7 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
                 selected={shownSelection}
                 revealTarget={reveal}
                 isolated={isolated ? isolatedId : undefined}
+                notice={<ReadingWords />}
                 insets={insets}
                 pins={isolated ? new Map() : pins}
                 onPlace={onPlace}
@@ -361,6 +363,7 @@ export function ProjectLevel({ onOpenDomain, onOpenPublished }: ProjectLevelProp
                 onIsolate={onIsolate}
               />
             )}
+            <ReadingBar />
             {!panelOpen && (
               <PanelOpener
                 label={inLive ? 'Instance panel' : 'Project panel'}

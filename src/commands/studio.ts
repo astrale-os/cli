@@ -347,8 +347,9 @@ function unlessStopped<T>(work: Promise<T>, stop: StopLatch): Promise<T | undefi
 
 /**
  * Readiness as the server reports it on its channel: the bind within `bindMs` of the start, then
- * each Domain indexed within `quietMs` of the report before, until the last. A deadline passed,
- * or the wait aborted, is not ready.
+ * each Domain indexed within `quietMs` of the one before, until the last. A report that indexes no
+ * further (an estimate lapsing) moves no deadline. A deadline passed, or the wait aborted, is not
+ * ready.
  */
 export function channelReadiness(options: { bindMs: number; quietMs: number }): {
   heard: (report: ServerReport) => void
@@ -357,6 +358,7 @@ export function channelReadiness(options: { bindMs: number; quietMs: number }): 
   let settle: (ready: boolean) => void = () => {}
   const settled = new Promise<boolean>((resolve) => (settle = resolve))
   let timer = setTimeout(() => settle(false), options.bindMs)
+  let done = -1
   const end = (ready: boolean) => {
     clearTimeout(timer)
     settle(ready)
@@ -364,6 +366,10 @@ export function channelReadiness(options: { bindMs: number; quietMs: number }): 
   return {
     heard(report) {
       if ('indexed' in report) return end(true)
+      if ('indexing' in report) {
+        if (report.indexing.done <= done) return
+        done = report.indexing.done
+      }
       if ('bound' in report || 'indexing' in report) {
         clearTimeout(timer)
         timer = setTimeout(() => settle(false), options.quietMs)

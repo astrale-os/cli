@@ -4,14 +4,16 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import type { DependencyState } from '../../shared/contracts/dependencies'
+import type { IndexProgress } from '../../shared/contracts/launch'
 import type { bootDomain } from '../domain/boot'
 
 import { STUDIO_FOLDER_MAX_LENGTH } from '../../shared/contracts/launch'
 import { releasePreparation, reserveRun } from '../agent/run/live-state'
+import { observe } from '../api/sse'
 import { allDomains, unregisterDomain } from '../domain/registry'
 import { askClose, CLOSING, takeBackClose } from '../launch/closing'
 import { pickFolder, recentFolders, rememberFolder } from './folders'
-import { indexDomains, openWorkspace, quiesce, workUnderWay } from './open'
+import { indexDomains, indexProgress, openWorkspace, quiesce, workUnderWay } from './open'
 import { initWorkspaceRoot, stoppers, workspaceRoot } from './root'
 import { resolveTarget } from './scan'
 
@@ -238,6 +240,46 @@ describe('opening another folder', () => {
     expect(booted.filter((root) => root.startsWith(shop))).toHaveLength(2)
     expect(roots()).toEqual([join(desk, 'tickets')])
     for (const go of release.splice(0)) go()
+  })
+})
+
+describe('how far the index is', () => {
+  test('each Domain as it lands, a failed one too, on every channel; then none', async () => {
+    const shop = workspace('a', 'b', 'c')
+    const release: (() => void)[] = []
+    const slow = (async (handle) => {
+      await new Promise<void>((resolve) => release.push(resolve))
+      if (handle.root.endsWith('b')) throw new Error('b does not read')
+      return { origin: handle.id, dependencies: OK, stop: () => {} }
+    }) as typeof bootDomain
+    initWorkspaceRoot(shop)
+    const reported: IndexProgress[] = []
+    const pages: (IndexProgress | null)[] = []
+    const unobserve = observe((event) => {
+      if (event.type === 'index') pages.push(event.index)
+    })
+    try {
+      expect(indexProgress()).toBeNull()
+      const run = indexDomains(resolveTarget(shop), slow, (progress) => reported.push(progress))
+      // what `GET /api/launch` answers: under way, nothing landed yet
+      expect(indexProgress()).toEqual({ done: 0, total: 3 })
+      // as many reads at once as the machine allows: each is let go once it has started
+      for (let released = 0; released < 3;) {
+        await settled()
+        const started = release.splice(0)
+        released += started.length
+        for (const go of started) go()
+      }
+      expect(await run).toEqual({ failed: 1 })
+      await settled()
+      expect(reported.map((progress) => progress.done)).toEqual([1, 2, 3])
+      expect(reported.every((progress) => progress.total === 3)).toBe(true)
+      // the pages hear the same, then that the index has ended
+      expect(pages).toEqual([...reported, null])
+      expect(indexProgress()).toBeNull()
+    } finally {
+      unobserve()
+    }
   })
 })
 

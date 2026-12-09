@@ -1,10 +1,11 @@
 /**
  * Bringing a workspace's Domains online, and pointing the Studio at another folder while it runs.
  *
- * Indexing boots each Domain behind an open port, two at a time (see `indexDomains`). Opening
- * another folder is the same server reading other Domains: the watcher and any indexing under way
- * stop, the Domains the new folder does not hold leave the registry, the root moves, and the new
- * folder's Domains are indexed behind the answer. A Domain both folders hold stays as it is.
+ * Indexing boots each Domain behind an open port, as many at a time as the engine reads (see
+ * `indexDomains`). Opening another folder is the same server reading other Domains: the watcher and
+ * any indexing under way stop, the Domains the new folder does not hold leave the registry, the
+ * root moves, and the new folder's Domains are indexed behind the answer. A Domain both folders
+ * hold stays as it is.
  *
  * It is refused while something that works in the current folder is under way (an agent turn, a
  * Publish), and for a folder that holds no Domain: nothing changes then. A Studio started with no
@@ -19,6 +20,7 @@ import type { DomainHandle } from '../domain/registry'
 
 import { commandLine, needsInstall, NEEDS_INSTALL_WORDS } from '../../shared/contracts/dependencies'
 import {
+  type IndexProgress,
   reportableFolder,
   STUDIO_FOLDER_MAX_LENGTH,
   type StudioWork,
@@ -33,6 +35,7 @@ import { engineSize } from '../engine/capacity'
 import { invalidate, rebuildAndAnnounce } from '../introspect/cache'
 import { closingRefusal } from '../launch/closing'
 import { rememberFolder } from './folders'
+import { IndexPace } from './index-pace'
 import { installer } from './install'
 import { startKeeping, stopKeeping, type HeldBy, type StartedTurn } from './repositories/keeper'
 import { keepsUpToDate } from './repositories/preference'
@@ -45,27 +48,57 @@ import { watchWorkspace, type WorkspaceWatch } from './watch'
 type Boot = typeof bootDomain
 
 /** The indexing under way: asked to stop, it finishes the Domains it is booting and takes no more. */
-let indexing: { stop: () => void; done: Promise<unknown> } | undefined
+let indexing: { stop: () => void; done: Promise<unknown>; pace: IndexPace } | undefined
+
+/** How far the indexing under way is, at this moment; null when none is. */
+export function indexProgress(): IndexProgress | null {
+  return indexing?.pace.at(performance.now()) ?? null
+}
 let watch: WorkspaceWatch | undefined
 let opening = false
 
 /**
  * Bring `domains` online behind an open port, announcing each as it lands, then the Project.
- * Answers how many failed. Stopped early, it has booted only what it had started. `landed` hears
- * each Domain as it lands or fails, counted.
+ * Answers how many failed. Stopped early, it has booted only what it had started. `reported` hears
+ * how far it is (`IndexProgress`) as each Domain lands or fails, and when the estimate it gave
+ * lapses; every page hears it too (`index`), then `null` once the last Domain has landed.
  */
 export function indexDomains(
   domains: readonly DomainHandle[],
   boot: Boot = bootDomain,
-  landed: (done: number, total: number) => void = () => {},
+  reported: (progress: IndexProgress) => void = () => {},
 ): Promise<{ failed: number }> {
   const queue = [...domains]
+  const width = Math.min(engineSize(), queue.length)
+  const pace = new IndexPace(domains.length, width)
   let stopped = false
-  let done = 0
   let failed = 0
+  let lapse: ReturnType<typeof setTimeout> | undefined
+  // the indexing under way from here, before any Domain can land (a boot that throws at once)
+  const mine: NonNullable<typeof indexing> = {
+    stop: () => {
+      stopped = true
+    },
+    done: Promise.resolve(),
+    pace,
+  }
+  indexing = mine
+  const report = (progress: IndexProgress) => {
+    reported(progress)
+    if (indexing === mine) broadcast({ type: 'index', index: progress })
+  }
   const progress = () => {
-    landed(++done, domains.length)
-    return `${String(done).padStart(String(domains.length).length)}/${domains.length}`
+    const now = performance.now()
+    const landed = pace.landed(now)
+    report(landed)
+    // an estimate given is taken back when the next Domain is late, unless it lands first
+    clearTimeout(lapse)
+    if (landed.remainingMs !== undefined)
+      lapse = setTimeout(
+        () => report(pace.at(performance.now())),
+        Math.max(0, pace.holdsUntil() - now),
+      )
+    return `${String(landed.done).padStart(String(domains.length).length)}/${domains.length}`
   }
   const worker = async (): Promise<void> => {
     for (let h = stopped ? undefined : queue.shift(); h; h = stopped ? undefined : queue.shift()) {
@@ -88,20 +121,17 @@ export function indexDomains(
   const run = Promise.all(
     // as many at a time as the engine analyses, not more: a Domain booted past that only waits
     // for a worker, and a reader's Domain would wait behind it
-    Array.from({ length: Math.min(engineSize(), queue.length) }, () => worker()),
+    Array.from({ length: width }, () => worker()),
   ).then(() => {
     if (!stopped) broadcast({ type: 'project-domains' })
     return { failed }
   })
-  const mine = {
-    stop: () => {
-      stopped = true
-    },
-    done: run,
-  }
-  indexing = mine
+  mine.done = run
   void run.finally(() => {
-    if (indexing === mine) indexing = undefined
+    clearTimeout(lapse)
+    if (indexing !== mine) return
+    indexing = undefined
+    broadcast({ type: 'index', index: null })
   })
   return run
 }

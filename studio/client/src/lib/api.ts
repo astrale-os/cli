@@ -484,6 +484,8 @@ export const api = {
 
 export const qk = {
   launch: ['launch'] as const,
+  /** how far the Domains being read are: `index` of `/api/launch`, then each `index` event */
+  index: ['index'] as const,
   projectDomains: ['project-domains'] as const,
   installs: ['installs'] as const,
   folder: ['folder'] as const,
