@@ -1,3 +1,5 @@
+<img src="icon.png" width="64" height="64" alt="">
+
 # Astrale CLI
 
 `astrale` is the CLI to manage and interact with Astrale instances.
