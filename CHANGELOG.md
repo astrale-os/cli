@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.0-beta.192](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.191...cli/v1.0.0-beta.192) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** move to SDK 0.6.0-beta.92 and Studio 0.1.0-beta.3 ([#1114](https://github.com/astrale-os/cli/issues/1114)) ([846bd9c](https://github.com/astrale-os/cli/commit/846bd9c19c0c0bac0a77463609fd957f0f57b362))
+* **studio:** --dev runs a Studio checkout linked in as the package, and survives reloads ([#1107](https://github.com/astrale-os/cli/issues/1107)) ([e27abd8](https://github.com/astrale-os/cli/commit/e27abd8d2f6b6337b09660c8c57947a7c36197e1))
+* **studio:** embed Studio 0.1.0-beta.4 ([#1115](https://github.com/astrale-os/cli/issues/1115)) ([44a8686](https://github.com/astrale-os/cli/commit/44a8686d495f62caf15f4c69716aca63dfeb9946))
+* **studio:** embed Studio 0.1.0-beta.5 ([#1117](https://github.com/astrale-os/cli/issues/1117)) ([b091823](https://github.com/astrale-os/cli/commit/b0918231d46686900e26b3e6f2a9948387412aa2))
+
 ## [1.0.0-beta.191](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.190...cli/v1.0.0-beta.191) (2026-12-09)
 
 
