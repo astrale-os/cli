@@ -248,6 +248,26 @@ const DEFAULT_WORKOS_API_HOST = 'https://api.workos.com'
 const DEFAULT_WORKOS_CLIENT_ID = 'client_01KC29HET5F3QAQ8GNTPZ7F320'
 const WORKOS_CLIENT_ID_ENV_NAMES = ['WORKOS_CLIENT_ID', 'VITE_WORKOS_CLIENT_ID'] as const
 
+declare const __ASTRALE_BUNDLED__: true | undefined
+
+/**
+ * The WorkOS host and client id the environment sets for the built-in IdP. Only a run from source
+ * reads them: a published binary always uses the public WorkOS host and CLI client, so an
+ * environment it runs in cannot point the built-in IdP, which login persists, at another server.
+ */
+export function workosEnvironmentOverride(
+  env: NodeJS.ProcessEnv = process.env,
+  bundled = typeof __ASTRALE_BUNDLED__ !== 'undefined',
+): { apiHost?: string; clientId?: string } {
+  if (bundled) return {}
+  return {
+    apiHost: env.WORKOS_API_HOSTNAME,
+    clientId: WORKOS_CLIENT_ID_ENV_NAMES.map((name) => env[name]?.trim()).find(
+      (value): value is string => typeof value === 'string' && value.length > 0,
+    ),
+  }
+}
+
 function idpMetadataPath(name: string): string {
   return join(paths.idpDir(name), 'metadata.json')
 }
@@ -428,15 +448,11 @@ export function workosAuthKitMetadata(
   })
 }
 
-/** The built-in WorkOS IdP, its client id from the override, the environment or the public CLI client. */
+/** The built-in WorkOS IdP, its client id from the override, the environment (source runs only) or the public CLI client. */
 function builtinWorkosConfig(clientIdOverride?: string): IdpConfig {
-  const clientId =
-    clientIdOverride ??
-    WORKOS_CLIENT_ID_ENV_NAMES.map((name) => process.env[name]?.trim()).find(
-      (value): value is string => typeof value === 'string' && value.length > 0,
-    ) ??
-    DEFAULT_WORKOS_CLIENT_ID
-  const apiHost = process.env.WORKOS_API_HOSTNAME ?? DEFAULT_WORKOS_API_HOST
+  const environment = workosEnvironmentOverride()
+  const clientId = clientIdOverride ?? environment.clientId ?? DEFAULT_WORKOS_CLIENT_ID
+  const apiHost = environment.apiHost ?? DEFAULT_WORKOS_API_HOST
   const now = new Date().toISOString()
   return {
     name: BUILTIN_WORKOS_IDP_NAME,
