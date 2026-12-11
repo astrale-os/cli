@@ -518,8 +518,8 @@ the creator's call through the app it used, admitted again every time; three ref
 pause it, and `resume` keeps the count. `Schedule.update` and `Schedule.delete` act on a runtime
 Schedule only (a declared one answers `SCHEDULE_DECLARED`). A refused creation answers
 `SCHEDULE_REFUSED` with its `cause`: `NOT_DURABLE`, `NOT_SCHEDULABLE`, `INTERVAL` (more often than
-`minInterval`) or `LIMIT` (the creator's quota). An app acting for a user cannot read that user's
-Schedules: keep each Schedule's id on your own node.
+`minInterval`) or `LIMIT` (the creator's or the owning Domain's quota, 100 and 1,000 by default). An
+app acting for a user cannot read that user's Schedules: keep each Schedule's id on your own node.
 
 ```sh
 astrale call '/:alerts.example:function.check::kernel.astrale.ai:class.Function.method.schedule' \
