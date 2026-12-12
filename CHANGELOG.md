@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.197](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.196...cli/v1.0.0-beta.197) (2026-12-12)
+
+
+### Features
+
+* **commands:** show which SDK version built each Domain deployment ([#1127](https://github.com/astrale-os/cli/issues/1127)) ([28347e8](https://github.com/astrale-os/cli/commit/28347e8a31d0646d3da8a83e42f505e4bbd25023))
+
 ## [1.0.0-beta.196](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.195...cli/v1.0.0-beta.196) (2026-12-11)
 
 
