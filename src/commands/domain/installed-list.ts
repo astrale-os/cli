@@ -11,7 +11,11 @@ import type { AdminTargetCommandOpts } from '../../lib/admin/target'
 import { compareVersions, connectAdminRegistry, RegistryError } from '../../admin/registry'
 import { adminSessionOptions, withAdminClientSession, withClientSession } from '../../connection'
 import { mapBounded } from '../../lib/concurrency'
-import { readDeploymentRecord, type RecordedInstallation } from '../../lib/deployment/record'
+import {
+  DEPLOYMENT_RECORD_READS,
+  readDeploymentRecord,
+  type PinnedDeployment,
+} from '../../lib/deployment/record'
 import { renderTable } from '../../lib/terminal/table'
 import {
   describeCompatibility,
@@ -19,12 +23,12 @@ import {
   readCompatibility,
   type DomainCompatibility,
 } from './compatibility'
-import { shortDigest } from './versions'
+import { shortDigest, UNKNOWN_SDK } from './versions'
 
 /**
  * What runs on one instance (Résolution [.79716] [.80228], overview [.112991]), as `astrale domain
  * list -i <instance> --json` prints it (CT24): the digest comes from the Kernel pin, the version
- * from the Admin registry, the name of a preview from its deployment record.
+ * from the Admin registry, the name of a preview and the SDK version from its deployment record.
  */
 export interface InstalledListV1 {
   readonly format: 'astrale.installed-list'
@@ -60,6 +64,8 @@ interface InstalledDomainV1 {
    * release no Publication and no record names; `local` for a stored artifact.
    */
   readonly name: string
+  /** The SDK version the deployment was built with, when its record declares it. */
+  readonly sdkVersion?: string
   /** The highest stable, non-yanked version above the installed one, when one is known. */
   readonly available?: string
   /**
@@ -74,8 +80,6 @@ const UNKNOWN_NAME = 'unknown'
 /** The name of a local install: its stored artifact names no deployment. */
 const LOCAL_NAME = 'local'
 
-/** Deployment records read at once; each is one GET to the deployment's dispatcher. */
-const RECORD_READS = 6
 /** Registry indexes read at once; each is one Query on Admin's graph. */
 const REGISTRY_READS = 4
 
@@ -126,6 +130,7 @@ export function describeInstalled(
     ...base,
     ...(version === undefined ? {} : { version }),
     name,
+    ...(record?.sdkVersion === undefined ? {} : { sdkVersion: record.sdkVersion }),
     ...(available === undefined ? {} : { available }),
   })
 }
@@ -203,7 +208,7 @@ export interface InstalledListDependencies {
     opts: AdminConnectionOptions,
     work: (registry: AdminRegistryApi) => Promise<Value>,
   ) => Promise<Value>
-  readonly record: (installation: RecordedInstallation) => Promise<DeploymentRecordV1 | undefined>
+  readonly record: (pinned: PinnedDeployment) => Promise<DeploymentRecordV1 | undefined>
 }
 
 const defaultDependencies: InstalledListDependencies = Object.freeze({
@@ -221,7 +226,7 @@ const defaultDependencies: InstalledListDependencies = Object.freeze({
     opts: AdminConnectionOptions,
     work: (registry: AdminRegistryApi) => Promise<Value>,
   ) => withAdminClientSession(opts, async (context) => work(connectAdminRegistry(context))),
-  record: (installation: RecordedInstallation) => readDeploymentRecord(installation),
+  record: (pinned: PinnedDeployment) => readDeploymentRecord(pinned),
 })
 
 /**
@@ -247,7 +252,11 @@ export async function listInstalled(
     origins.length === 0
       ? new Map<string, readonly PublicationSummaryV1[]>()
       : deps.registry(adminSessionOptions(opts), (registry) => readPublications(registry, origins)),
-    mapBounded(deployed, RECORD_READS, async (entry) => [entry, await recordOf(entry)] as const),
+    mapBounded(
+      deployed,
+      DEPLOYMENT_RECORD_READS,
+      async (entry) => [entry, await recordOf(entry)] as const,
+    ),
   ])
   const recorded = new Map<InstalledRelease, DeploymentRecordV1 | undefined>(records)
   return Object.freeze({
@@ -286,14 +295,15 @@ async function readPublications(
 }
 
 /**
- * The human listing of Résolution [.79737]: ORIGIN, VERSION, DIGEST and AVAILABLE, then KERNEL, the
- * Kernel's recorded judgment of the Domain (kernel#2265).
+ * The human listing of Résolution [.79737]: ORIGIN, VERSION, DIGEST, SDK and AVAILABLE, then KERNEL,
+ * the Kernel's recorded judgment of the Domain (kernel#2265).
  */
 export function installedRows(list: InstalledListV1): Array<Record<string, string>> {
   return list.domains.map((domain) => ({
     origin: domain.origin,
     version: domain.version ?? domain.name,
     digest: shortDigest(domain.pin.kind === 'release' ? domain.pin.release : domain.pin.artifact),
+    sdk: domain.sdkVersion ?? UNKNOWN_SDK,
     available: domain.available ?? '—',
     kernel: describeCompatibility(domain.compatibility),
   }))
@@ -316,6 +326,7 @@ export function renderInstalled(list: InstalledListV1): string {
             { key: 'origin', header: 'ORIGIN', color: chalk.cyan },
             { key: 'version', header: 'VERSION', color: chalk.bold },
             { key: 'digest', header: 'DIGEST', color: chalk.dim },
+            { key: 'sdk', header: 'SDK' },
             { key: 'available', header: 'AVAILABLE' },
             { key: 'kernel', header: 'KERNEL' },
           ],

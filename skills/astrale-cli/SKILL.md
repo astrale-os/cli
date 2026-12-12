@@ -386,7 +386,7 @@ that instance's Kernel pins to a deployment you can read.
   release, else the one naming the same build from the same issuer (`1.5.0 · staging`); a build
   digest alone never names a version. Otherwise the preview name from the deployment's public
   record (`1.4.2 + 7 commits · a1b2c3d · staging`, printed as computed). Plus the highest stable
-  version above it.
+  version above it, and the SDK version that record declares (`sdkVersion`, absent when unknown).
 - `KERNEL`: the Kernel's last judgment of the Domain, from its Domain Node's `compatibility.kernel`:
   `compatible with Kernel <version> since <since>`, `incompatible with Kernel <version> since
   <since>: <rule>: <reason>`, or `not recorded` (the Kernel recorded none, or you cannot read the

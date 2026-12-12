@@ -1,3 +1,5 @@
+import type { DeploymentRecordV1 } from '@astrale-os/sdk/deployment/address'
+
 import chalk from 'chalk'
 
 import type { RegistryIndexV1 } from '../../admin/registry'
@@ -6,15 +8,36 @@ import type { RegistryCommandDependencies, RegistryCommandOpts } from '../domain
 
 import { registryOrigin } from '../../admin/registry'
 import { ADMIN_TARGET_OPTIONS } from '../../lib/admin/target'
+import { mapBounded } from '../../lib/concurrency'
+import {
+  DEPLOYMENT_RECORD_READS,
+  readDeploymentRecord,
+  type PinnedDeployment,
+} from '../../lib/deployment/record'
+import { withSpinner } from '../../lib/terminal/log'
 import { isMachine } from '../../lib/terminal/output'
 import { renderTable } from '../../lib/terminal/table'
 import { runRegistryCommand } from '../domain-registry/shared'
 
-/** The human listing of Résolution [.79737]: version, release digest, and what keeps it apart. */
-export function versionRows(index: RegistryIndexV1): Array<Record<string, string>> {
-  return index.publications.map((publication) => ({
+/** The SDK version of a deployment whose record declares none, or that has no record to trust. */
+export const UNKNOWN_SDK = 'unknown'
+
+interface VersionsDependencies extends RegistryCommandDependencies {
+  readonly record?: (pinned: PinnedDeployment) => Promise<DeploymentRecordV1 | undefined>
+}
+
+/**
+ * The human listing of Résolution [.79737]: version, release digest, the SDK version its
+ * deployment was built with, and what keeps it apart. `records` follow the publications' order.
+ */
+export function versionRows(
+  index: RegistryIndexV1,
+  records: readonly (DeploymentRecordV1 | undefined)[],
+): Array<Record<string, string>> {
+  return index.publications.map((publication, position) => ({
     version: publication.version,
     digest: shortDigest(publication.releaseDigest),
+    sdk: records[position]?.sdkVersion ?? UNKNOWN_SDK,
     status: [
       publication.version.includes('-') ? 'pre-release' : '',
       publication.yanked ? 'yanked' : '',
@@ -24,16 +47,35 @@ export function versionRows(index: RegistryIndexV1): Array<Record<string, string
   }))
 }
 
-export function renderVersions(index: RegistryIndexV1): string {
+export function renderVersions(
+  index: RegistryIndexV1,
+  records: readonly (DeploymentRecordV1 | undefined)[],
+): string {
   if (index.publications.length === 0)
     return chalk.dim(`  ${index.origin} has no published version readable by this caller.`)
-  return renderTable(versionRows(index), {
+  return renderTable(versionRows(index, records), {
+    showHeader: true,
     columns: [
       { key: 'version', header: 'VERSION', color: chalk.bold },
       { key: 'digest', header: 'RELEASE', color: chalk.dim },
+      { key: 'sdk', header: 'SDK' },
       { key: 'status', header: 'STATUS', color: chalk.yellow },
     ],
   })
+}
+
+/** Each publication's deployment record, in the index's order. */
+function readRecords(
+  index: RegistryIndexV1,
+  read: NonNullable<VersionsDependencies['record']> = readDeploymentRecord,
+): Promise<(DeploymentRecordV1 | undefined)[]> {
+  return mapBounded(index.publications, DEPLOYMENT_RECORD_READS, (publication) =>
+    read({
+      origin: index.origin,
+      url: publication.url,
+      pin: { release: publication.releaseDigest, build: publication.buildDigest },
+    }),
+  )
 }
 
 /** `sha256:` and the first 12 hex digits: enough to tell releases apart on one screen. */
@@ -44,7 +86,7 @@ export function shortDigest(digest: string): string {
 export async function runVersions(
   origin: string,
   opts: RegistryCommandOpts,
-  dependencies?: RegistryCommandDependencies,
+  dependencies?: VersionsDependencies,
 ): Promise<number> {
   return runRegistryCommand({
     opts,
@@ -55,7 +97,13 @@ export async function runVersions(
     action: 'read',
     admit: () => registryOrigin(origin),
     work: (registry, admitted) => registry.index(admitted),
-    present: (index) => console.log(renderVersions(index)),
+    // Only the table shows the SDK: the document stays the index as Admin answers it.
+    present: async (index) => {
+      const records = await withSpinner('Reading deployment records', true, () =>
+        readRecords(index, dependencies?.record),
+      )
+      console.log(renderVersions(index, records))
+    },
     ...(dependencies === undefined ? {} : { dependencies }),
   })
 }
@@ -79,10 +127,12 @@ Behavior:
   A Domain that is absent and one the caller may not read are the same
   answer, REGISTRY_DOMAIN_NOT_FOUND. Nothing is installed or changed.
 
-  The table shows VERSION, RELEASE (release digest) and STATUS
-  (pre-release, yanked) on a TTY. --json, --ci, --format or a pipe print
-  one astrale.registry-index document (YAML under --format yaml); a
-  refusal prints { "error": { "code", "message", "details" } } and exits 1.
+  The table shows VERSION, RELEASE (release digest), SDK (the SDK version
+  the deployment was built with, as its public record declares it, else
+  "unknown"; table only) and STATUS (pre-release, yanked) on a TTY.
+  --json, --ci, --format or a pipe print one astrale.registry-index
+  document (YAML under --format yaml); a refusal prints
+  { "error": { "code", "message", "details" } } and exits 1.
 
 Examples:
   $ astrale domain versions issues.astrale.ai

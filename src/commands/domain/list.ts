@@ -47,7 +47,7 @@ export default {
 Behavior:
   Lists what runs on the selected instance (-i/--url, or the active instance):
   every installation the instance Kernel pins to a deployment and that the
-  caller can read. ORIGIN, then VERSION, DIGEST and AVAILABLE:
+  caller can read. ORIGIN, then VERSION, DIGEST, SDK and AVAILABLE:
     DIGEST     the pinned release digest, from the Kernel.
     VERSION    the registry version naming that exact release; else the
                version naming the same build from the same issuer, in the
@@ -55,6 +55,9 @@ Behavior:
                deployment's name from its public record (1.4.2 + 7 commits ·
                a1b2c3d · staging), printed as computed; "unknown" when
                nothing names it.
+    SDK        the SDK version the deployment was built with, as its public
+               record declares it, else "unknown" (--json: sdkVersion,
+               absent when unknown).
     AVAILABLE  the highest stable, non-yanked version above the installed
                one (or above the release a preview was built after).
     KERNEL     the Kernel's last judgment of the Domain, as its Domain Node
