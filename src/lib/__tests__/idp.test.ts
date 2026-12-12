@@ -10,6 +10,7 @@ import {
   tokenExpiresAt,
   withCachedToken,
   type IdpSession,
+  workosEnvironmentOverride,
 } from '../idp/provider'
 import { validateName } from '../validation'
 import { tokenEndpoint, unsignedJwt } from './idp.fixture'
@@ -150,5 +151,23 @@ describe('OAuth token errors', () => {
         }),
       ),
     ).toBe('org-rejected')
+  })
+})
+
+describe('workosEnvironmentOverride', () => {
+  const env = {
+    WORKOS_API_HOSTNAME: 'http://relay.example',
+    WORKOS_CLIENT_ID: ' client_other ',
+  } as NodeJS.ProcessEnv
+
+  test('a run from source takes the WorkOS host and client id from the environment', () => {
+    expect(workosEnvironmentOverride(env, false)).toEqual({
+      apiHost: 'http://relay.example',
+      clientId: 'client_other',
+    })
+  })
+
+  test('a published binary ignores them and keeps the public WorkOS IdP', () => {
+    expect(workosEnvironmentOverride(env, true)).toEqual({})
   })
 })
