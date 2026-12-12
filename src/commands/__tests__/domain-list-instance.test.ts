@@ -95,6 +95,7 @@ const agenciesPreview = deploymentFixture({
   release: digest('release:agencies-preview'),
   build: digest('build:agencies-preview'),
   commit: { sha: SHA, dirty: false, base: { version: '1.4.2', distance: 7 } },
+  sdkVersion: '0.6.0-beta.91',
 })
 const agencies150 = served(
   'https://agencies-production-ffff.platform.test',
@@ -202,6 +203,7 @@ function fixture(overrides: Partial<InstalledListDependencies> = {}) {
         environment: 'production',
         release: digest('release:other'),
         build: digest('build:integrations'),
+        sdkVersion: '0.6.0-beta.91',
       }).record,
     },
   ])
@@ -260,6 +262,11 @@ describe('astrale domain list -i (Résolution [.79716] [.80228])', () => {
 
     expect(byOrigin['integrations.example.com']).toMatchObject({ name: 'unknown' })
     expect(byOrigin['integrations.example.com']?.version).toBeUndefined()
+
+    // The SDK version comes from the record its pin admits, and only when that record declares it.
+    expect(byOrigin['agencies.example.com']?.sdkVersion).toBe('0.6.0-beta.91')
+    for (const origin of ['employees.example.com', 'integrations.example.com', 'shell.astrale.ai'])
+      expect(byOrigin[origin]).not.toHaveProperty('sdkVersion')
 
     // Rows keep the Kernel's order.
     expect(list.domains.map((domain) => domain.origin)).toEqual(
@@ -325,17 +332,21 @@ describe('astrale domain list -i (Résolution [.79716] [.80228])', () => {
       origin: 'shell.astrale.ai',
       version: '0.9.1',
       digest: `${shell091.releaseDigest.slice(0, 19)}…`,
+      sdk: 'unknown',
       available: '0.9.2',
       kernel: `compatible with Kernel 1.0.0-beta.61 since ${SINCE}`,
     })
     expect(rows.find((row) => row.origin === 'agencies.example.com')).toMatchObject({
       version: '1.4.2 + 7 commits · a1b2c3d · staging',
+      sdk: '0.6.0-beta.91',
       available: '1.5.0',
       kernel: `incompatible with Kernel 1.0.0-beta.61 since ${SINCE}: CALLABLE_EXECUTION_UNSUPPORTED: A Function declares an execution mode this Kernel does not serve.`,
     })
     expect(rows.find((row) => row.origin === 'stories.example.com')?.kernel).toBe('not recorded')
     const plain = stripAnsi(renderInstalled(list))
-    expect(plain.split('\n')[0]).toMatch(/^\s+ORIGIN\s+VERSION\s+DIGEST\s+AVAILABLE\s+KERNEL$/u)
+    expect(plain.split('\n')[0]).toMatch(
+      /^\s+ORIGIN\s+VERSION\s+DIGEST\s+SDK\s+AVAILABLE\s+KERNEL$/u,
+    )
     expect(plain).toContain('built-in and local Domains never are')
   })
 })

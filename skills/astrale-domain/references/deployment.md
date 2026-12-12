@@ -40,10 +40,10 @@ astrale domain install "$URL_A" "$URL_B" --allow-issuer-change -i acme-stg
 - `deploy --json`: one DeployResultV1 on stdout (`url` is what install takes); progress on stderr.
 - `astrale-domain list`: the deployments of the Project's Environments, each named by the
   registry's version of its release (`1.5.0`) or build (`1.5.0 · staging`), else by a name computed
-  from its commit (`1.4.2 + 7 commits · a1b2c3d · staging`), and `current` for the one its Service
-  serves. `--instance <name>` (repeatable) fills INSTALLED ON: `?` unknown (not asked, or cannot
-  tell), `—` every asked Instance listed all it runs and none runs it. An unreadable registry fails
-  the listing.
+  from its commit (`1.4.2 + 7 commits · a1b2c3d · staging`), the SDK version its record declares,
+  and `current` for the one its Service serves. `--instance <name>` (repeatable) fills INSTALLED
+  ON: `?` unknown (not asked, or cannot tell), `—` every asked Instance listed all it runs and none
+  runs it. An unreadable registry fails the listing.
 
 ## Issuer changes need consent
 
