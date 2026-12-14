@@ -416,6 +416,9 @@ claims an unclaimed origin before its first deployment: its first claimer admini
   An unversioned export is refused; never strip the version or invent identity metadata or
   registrations. Transfer options: `identity import|export --help`.
 - `auth login` stores an IdP-backed identity; `identity create` a local key identity.
+- `auth login` signs in with the CLI's own WorkOS application: signing out of the console or an
+  instance never ends it, and it shows as its own session. A session signed in before keeps its
+  client until the next `auth login`. `--client-id` or `ASTRALE_WORKOS_CLIENT_ID` overrides it.
 - An IdP identity shows its account as `profile: { email?, name? }` in `identity list`,
   `whoami`, `auth status` and `status` (`--json`; `status` under `identity`). Its IdP asserts it at
   sign-in and each session refresh; it is absent for a key identity or when the IdP asserted

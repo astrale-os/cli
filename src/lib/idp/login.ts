@@ -5,6 +5,7 @@ import { log, withSpinner } from '../terminal/log'
 import { isMachine } from '../terminal/output'
 import {
   BUILTIN_WORKOS_IDP_NAME,
+  LEGACY_WORKOS_CLIENT_ID,
   decodeTokenClaims,
   identityNameFromClaims,
   normalizeTokenResponse,
@@ -80,7 +81,12 @@ export async function loginViaIdp(opts: LoginFlowOpts): Promise<LoginResult> {
   await readIdentityStore()
   const idpName = await resolveIdpName(opts.idp)
   const previous = opts.name && !opts.clientId ? await readIdpSession(opts.name) : null
-  const savedClientId = previous?.idp === idpName ? previous.clientId : undefined
+  // A login under the name of a session of the environment's default application moves to the
+  // CLI's own; any other client the session names is kept.
+  const savedClientId =
+    previous?.idp === idpName && previous.clientId !== LEGACY_WORKOS_CLIENT_ID
+      ? previous.clientId
+      : undefined
   const requestedClientId = opts.clientId ?? savedClientId
   const idp = await readIdpConfigOrBuiltin(idpName, {
     clientId: requestedClientId,
