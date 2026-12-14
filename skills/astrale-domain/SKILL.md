@@ -16,6 +16,8 @@ Load only the references the task needs.
   and scopes the release requests. Handlers run only admitted calls and never re-decide them.
 - Writes go through the Domain's callables as `executor`; Class `create`/`update`/`delete` slots
   stay absent (`references/policies.md`).
+- A date-time Property is `schema.values.instant`, a calendar day `schema.values.date`: never a
+  string or an epoch number (`references/schema.md`).
 - The installed SDK's public exports and the current Domain source are authoritative for API
   syntax, over memory. The SDK's Domain linter and executable evidence are the guardrails.
 

@@ -59,6 +59,13 @@ Each Edge endpoint declares or derives what deleting its Node does:
 
 - Inherited native Node Properties are reused, never redeclared; timestamps and identities use the
   SDK's canonical types.
+- A point in time is `property(schema.values.instant)` and a calendar day `property(schema.values.date)`,
+  with `schema` from `@astrale-os/sdk/schema`: never a string (`format: 'date-time'`, `z.string()`,
+  a pattern) nor an epoch number. Only these kinds are admitted in their exact form
+  (`2026-12-14T09:00:00.000Z`, `2026-12-14`), compared and ordered as time, and an instant can be
+  set by `auto`.
+  A length of time is `schema.values.duration`. Moving an existing string or number Property to them
+  is a major change: every stored value must already be in the exact form.
 - A file is a blob Property, `property(schema.values.blob({ maxBytes, mediaTypes }))` with `schema`
   from `@astrale-os/sdk/schema`: it reads as its `Ref` and is written with an upload receipt
   (`files.md`).
