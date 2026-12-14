@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.198](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.197...cli/v1.0.0-beta.198) (2026-12-14)
+
+
+### Features
+
+* **lib:** sign in with the CLI's own WorkOS application ([#1131](https://github.com/astrale-os/cli/issues/1131)) ([0d4bd3f](https://github.com/astrale-os/cli/commit/0d4bd3f9cecce34476890dd1fa429468520339e0))
+
 ## [1.0.0-beta.197](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.196...cli/v1.0.0-beta.197) (2026-12-14)
 
 
