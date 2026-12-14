@@ -1,7 +1,9 @@
-import type { ResolvedView as SessionResolvedView } from '@astrale-os/sdk/client/session'
+import type { View } from '@astrale-os/sdk/client/session'
 import type { ResolvedView } from '@astrale-os/shell'
 
+import { NodeUnavailableError, ResponseError } from '@astrale-os/sdk/client'
 import { Path, PathError } from '@astrale-os/sdk/graph/path'
+import { K } from '@astrale-os/sdk/schema'
 
 import type { ConnectionContext } from '../../connection'
 
@@ -18,7 +20,9 @@ import { AstraleError } from '../../errors'
  * An explicit ViewPath is selected from the installed Domain bundle without
  * reading the Domain's graph node; installation introspection is already an
  * authenticated, admitted view of the exact active schema and release
- * bindings. A Domain is resolved through its per-Domain View catalog.
+ * bindings. A Domain's Views are read from their Nodes, and its entrypoint
+ * through its `entrypoint` Edge, under the caller's own rights: never through
+ * the Kernel's deprecated View.resolve.
  */
 
 type ViewSpec = { kind: 'view'; path: string } | { kind: 'domain'; origin: string }
@@ -86,16 +90,23 @@ export type ViewResolutionContext = Pick<ConnectionContext, 'session'> & {
   readonly target: Pick<ConnectionContext['target'], 'url'>
 }
 
-/** One exact Shell selection plus stable presentation fields for CLI output. */
+/** The route a Shell mounts one View by. */
+type ViewRoute = ResolvedView['route']
+
+/**
+ * One exact Shell selection plus stable presentation fields for CLI output. `release` and
+ * `revision` name the installed release an explicit ViewPath was selected from; a View read from
+ * its Node carries neither.
+ */
 export type ViewCandidate = ResolvedView & {
   id: string
   path: string
   url: string
   name?: string
   handshake: 'shell' | 'none'
-  issuer: string
-  release: string
-  revision: string
+  issuer?: string
+  release?: string
+  revision?: string
 }
 
 /** The Views one Domain publishes, all placed on that Domain. */
@@ -106,20 +117,56 @@ export interface DomainViews {
   entrypoint?: ViewCandidate
 }
 
-/** Resolve every View of one Domain through its per-Domain catalog. */
+/**
+ * Read every View one Domain declares from its Node, and its entrypoint through the Domain's
+ * `entrypoint` Edge, under the caller's own rights.
+ */
 export async function resolveDomainViews(
   ctx: Pick<ConnectionContext, 'session'>,
   origin: string,
 ): Promise<DomainViews> {
   const domain = Path.domain(origin).raw
-  const catalog = await ctx.session.viewsFor(domain)
-  const candidates = catalog.views.map((route) => toCandidate(domain, route))
-  const entrypointKey = catalog.entrypoint?.key
+  const [views, entry] = await Promise.all([
+    ctx.session.view({ domain: origin as View['domain'] }),
+    readEntrypoint(ctx, origin),
+  ])
+  const candidates = views.flatMap((view) => {
+    const route = declaredRoute(view, origin)
+    return route === undefined ? [] : [toCandidate(domain, route)]
+  })
   const entrypoint =
-    entrypointKey === undefined
-      ? undefined
-      : candidates.find((candidate) => candidate.route.key === entrypointKey)
+    entry === undefined ? undefined : candidates.find((candidate) => candidate.path === entry.path)
   return { domain, candidates, ...(entrypoint === undefined ? {} : { entrypoint }) }
+}
+
+/**
+ * The View the Domain's `entrypoint` Edge names, or `undefined` when it names none or the Kernel
+ * denies the caller that read (ACCESS_DENIED, 2004). Every other failure stays a failure.
+ */
+async function readEntrypoint(
+  ctx: Pick<ConnectionContext, 'session'>,
+  origin: string,
+): Promise<View | undefined> {
+  try {
+    return await ctx.session.view(Path.domain(origin).in(K.classes.entrypoint.key))
+  } catch (error) {
+    if (error instanceof NodeUnavailableError) return undefined
+    if (error instanceof ResponseError && error.code === 2004) return undefined
+    throw error
+  }
+}
+
+/** The route of a View its Domain declares; `undefined` for an instance or another Domain's View. */
+function declaredRoute(view: View, origin: string): ViewRoute | undefined {
+  if (!view.path.startsWith('/:') || view.domain !== origin) return undefined
+  const { href, handshake, host } = view.placement
+  return Object.freeze({
+    key: view.path.slice(2) as ViewRoute['key'],
+    href,
+    handshake,
+    ...(host === undefined ? {} : { host }),
+    ...(view.issuer === undefined ? {} : { issuer: view.issuer }),
+  })
 }
 
 /** Resolve one explicitly named Domain view from the exact installed artifact. */
@@ -163,18 +210,17 @@ export async function resolveInstalledDomainView(
   }
   assertAllowedInstalledViewEndpoint(ctx, binding.href)
 
-  const { ref: _ref, ...viewDeclaration } = declaration
-  const route: SessionResolvedView = Object.freeze({
-    key: binding.view,
-    declaration: Object.freeze(viewDeclaration),
+  const route: ViewRoute = Object.freeze({
+    key: binding.view as ViewRoute['key'],
     href: binding.href,
     handshake: binding.handshake,
     ...(binding.host === undefined ? {} : { host: binding.host }),
     issuer: release.identity.issuer,
+  })
+  return toCandidate(Path.domain(origin).raw, route, {
     release: release.digest,
     revision: release.revision,
   })
-  return toCandidate(Path.domain(origin).raw, route)
 }
 
 /** Mirror the Session policy used by the CLI connection for this admitted binding. */
@@ -193,7 +239,11 @@ export function viewKeyOrigin(key: string): string {
   return key.slice(0, key.lastIndexOf(':view.'))
 }
 
-function toCandidate(domain: ResolvedView['target'], route: SessionResolvedView): ViewCandidate {
+function toCandidate(
+  domain: ResolvedView['target'],
+  route: ViewRoute,
+  installed?: { readonly release: string; readonly revision: string },
+): ViewCandidate {
   const key = String(route.key)
   return Object.freeze({
     target: domain,
@@ -203,9 +253,8 @@ function toCandidate(domain: ResolvedView['target'], route: SessionResolvedView)
     url: route.href,
     name: key.slice(key.lastIndexOf(':view.') + ':view.'.length),
     handshake: route.handshake,
-    issuer: route.issuer,
-    release: route.release,
-    revision: route.revision,
+    ...(route.issuer === undefined ? {} : { issuer: route.issuer }),
+    ...installed,
   })
 }
 

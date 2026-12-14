@@ -11,7 +11,7 @@ import type { InstanceRootToken } from '../../admin/instance'
 import type { OwnerAccessDependencies } from '../view/owner'
 import type { ViewServeConfig } from '../view/session'
 
-import { mintedCredential } from './view.fixture'
+import { mintedCredential, sessionView } from './view.fixture'
 
 export type View = ViewServeConfig['session']['view']
 
@@ -24,12 +24,9 @@ export const view = (key: string, issuer: string | undefined): View =>
     target: `/:${key.slice(0, key.indexOf(':view.'))}`,
     route: {
       key,
-      declaration: { target: { kind: 'domain' } },
       href: `https://views.test/${key}`,
       handshake: 'shell',
       ...(issuer === undefined ? {} : { issuer }),
-      release: `sha256:${'a'.repeat(64)}`,
-      revision: `sha256:${'b'.repeat(64)}`,
     },
   }) as unknown as View
 
@@ -122,7 +119,7 @@ export function instanceKernel(
           credential: `exchanged:${await by()}@${issuer}`,
           expiresAt: Date.now() + ttlSeconds * 1_000,
         }),
-        viewsFor: async () => ({ views: input.routes ?? [DOMAIN_VIEW.route] }),
+        view: sessionView(async () => ({ views: input.routes ?? [DOMAIN_VIEW.route] })),
         call: graph,
       } as never,
       close: () => closed.push(String(sessions.indexOf(own))),

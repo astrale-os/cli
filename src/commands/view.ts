@@ -643,8 +643,8 @@ export default {
   afterHelpText: `
 What it does:
   Renders ONE view - no GUI, no cookies, no WorkOS. Every View belongs to its
-  Domain: a Domain origin opens its entrypoint (or --view <name>) from the
-  Domain's View catalog, and an explicit ViewPath resolves from authenticated
+  Domain: a Domain origin opens its entrypoint (or --view <name>), read from
+  the Domain's View Nodes, and an explicit ViewPath resolves from authenticated
   installation introspection. A View that shows one node selects it through its
   own internal routing; there is no target node to pass.
   It then starts a loopback session server that supplies the shell

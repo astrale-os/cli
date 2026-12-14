@@ -6,7 +6,7 @@ import type { ViewServeConfig } from './session'
 import { AstraleError } from '../../errors'
 import { resolveDomainViews, selectedView, viewKeyOrigin } from './resolve'
 
-/** Re-resolve the same View in its Domain catalog using this session's retained Kernel authority. */
+/** Re-read the same View from its Node using this session's retained Kernel authority. */
 export function refreshViewPlacement(
   config: ViewServeConfig,
   connect: typeof withClientSession,
@@ -25,7 +25,7 @@ export function refreshViewPlacement(
   })
 }
 
-/** The placement the Domain catalog publishes now for the same View, read through `context`. */
+/** The placement the same View's Node carries now, read through `context`. */
 export async function reresolveView(
   context: Pick<ConnectionContext, 'session'>,
   current: ResolvedView,
