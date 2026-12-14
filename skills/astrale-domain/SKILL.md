@@ -57,6 +57,8 @@ Follow the applicable phases in order; load a reference when its phase begins.
    declaring the SDK, deployment adapter, Domain definition and Runtime keeps that plumbing.
 2. **Schema**: `references/schema.md`; for people who sign in, Roles and Teams, `references/users.md`
    before inventing identity or onboarding vocabulary.
+   Give every Property the most precise type for its value, never text by default: e.g.
+   `schema.values.instant` for a point in time, `schema.values.date` for a calendar day.
 3. **Callables**: `references/actions.md`, `references/authority.md`, `references/policies.md`,
    `references/roles.md`, then `references/queries.md` and `references/mutations.md`;
    `references/workflows.md` for several effects or a wait; `references/integrations.md` for an
