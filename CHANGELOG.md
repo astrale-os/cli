@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.197](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.196...cli/v1.0.0-beta.197) (2026-12-14)
+
+
+### Features
+
+* **commands:** show which SDK version built each Domain deployment ([#1127](https://github.com/astrale-os/cli/issues/1127)) ([28347e8](https://github.com/astrale-os/cli/commit/28347e8a31d0646d3da8a83e42f505e4bbd25023))
+
+
+### Bug Fixes
+
+* **lib:** read a Domain's Views from their Nodes, not through View.resolve ([#1110](https://github.com/astrale-os/cli/issues/1110)) ([03346ad](https://github.com/astrale-os/cli/commit/03346ad11b13a93310dc9ca288e3cf8432124197))
+
 ## [1.0.0-beta.196](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.195...cli/v1.0.0-beta.196) (2026-12-11)
 
 
