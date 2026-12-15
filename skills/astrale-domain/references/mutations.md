@@ -67,6 +67,8 @@ Semantics:
 - A Mutation with a guard is wire v4. A Host that does not serve v4 refuses it
   `FUNCTION_INPUT_INVALID`, which the SDK passes through without calling `reject`.
 - `query(m)` of a Mutation is refused.
+- A Mutation never reads the clock: a moment or a day enters through its input, in its exact form
+  (`2026-12-14T09:00:00.000Z`, `2026-12-14`), or through an `auto` Property.
 
 ## Errors
 
@@ -114,6 +116,10 @@ export const openIssue = defineMutation<typeof schema>()('issues.issue.open', {
 Transition under an absence guard; an expected stale state as an output:
 
 ```ts
+// `on` comes from Issue.close's input, `z.string().meta({ 'x-astrale-value-kind': 'date' })`,
+// and `closedOn` is `property(schema.values.date)`
+type CloseIssue = { readonly issue: NodeId; readonly on: string } // on: a date, YYYY-MM-DD
+
 export const closeIssue = defineMutation<typeof schema>()('issues.issue.close', {
   build: (input: CloseIssue, d, mutation) => {
     mutation.expect.none(

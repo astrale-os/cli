@@ -32,8 +32,12 @@ slot taken, a count or a status over records it may not see, a public summary). 
 contract state what it discloses:
 
 ```ts
+// schema: Project.health takes the business day from its caller, as a date
+//   input: z.object({ today: z.string().meta({ 'x-astrale-value-kind': 'date' }) })
+// and Issue declares `dueOn: property(schema.values.date)`
+
 // queries/project/project-health.ts — counts, never rows
-type Health = { readonly project: NodeId; readonly today: string }
+type Health = { readonly project: NodeId; readonly today: string } // today: a date, YYYY-MM-DD
 
 export const projectHealth = defineQuery<typeof schema>()('issues.project.health', {
   build: (input: Health, d) => ({
@@ -50,12 +54,15 @@ export const projectHealth = defineQuery<typeof schema>()('issues.project.health
 })
 
 // functions/project/read-project-health.ts — discloses counts over issues the caller may not read
-export const readProjectHealth = defineAction<typeof schema>()('Project.health', async ({ self, query }) =>
-  query(projectHealth, { project: self, today: new Date().toISOString().slice(0, 10) }, {
-    as: 'executor',
-  }),
+export const readProjectHealth = defineAction<typeof schema>()('Project.health', async ({ self, input, query }) =>
+  query(projectHealth, { project: self, today: input.today }, { as: 'executor' }),
 )
 ```
+
+`dueOn.lt(today)` compares two dates in their text order, which is chronological. The business day
+comes from the input (the caller's day), or from one named function computing it in the business
+time zone (`businessDay(at, 'Europe/Paris')`, from the parts of `Intl.DateTimeFormat` with that
+`timeZone`); never a slice of an ISO UTC text, which is still yesterday in Paris before 01:00.
 
 Check the model first: when the caller should see the records, a `read` rule grants them
 (`policies.md`); when a narrow part of them is public, model that part as data the caller may read.

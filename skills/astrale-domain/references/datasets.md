@@ -30,6 +30,8 @@ astrale.config.ts                 tests: tests({ datasets: [dataset('./tests/dat
 ```
 
 - `props` carries every required Property, inherited ones included.
+- Time Properties are written in their exact form: an instant `'2026-12-14T09:00:00.000Z'`, a date
+  `'2026-12-14'`, a duration in integer milliseconds (`90 * 60_000`).
 - `ref(...)` keeps the referenced node's identity, resolved from the Schema (never fetched from an
   installation); copying its Properties into `node(...)` does not.
 - Build and deploy never import a Dataset or install its facts.

@@ -467,17 +467,18 @@ Options, guarantees, reading Schedules: Scheduled Workflows in `docs/durable-wor
 ### Key effects on `scheduledAt`
 
 A tick's run receives `execution.trigger = { kind: 'schedule', schedule, scheduledAt }`:
-`scheduledAt` is the nominal instant (ISO 8601 UTC), the same on every attempt and replay. A run
-started by a call, run now included, carries no schedule trigger. Compute windows and business
-keys from it, never from the clock: after a database restore, the latest instant may run once more,
-and its key makes that a no-op.
+`scheduledAt` is the nominal instant (`2027-03-29T05:00:00.000Z`), the same on every attempt and
+replay. A run started by a call, run now included, carries no schedule trigger. Compute windows and
+business keys from it, never from the clock: after a database restore, the latest instant may run
+once more, and its key makes that a no-op.
 
 ```ts
 async ({ execution, step }) => {
   const trigger = execution.trigger
   const at =
     trigger?.kind === 'schedule' ? trigger.scheduledAt : await step.run('now', () => new Date().toISOString())
-  const day = at.slice(0, 10)
+  // `at` is an instant, in UTC: the business day is its date in the schedule's time zone
+  const day = businessDay(at, 'Europe/Paris') // a date, YYYY-MM-DD; never at.slice(0, 10)
   const pending = await step.query('pending', pendingDigests, { day }, { as: 'executor' })
   // a Digest keyed by its day: a second run of the same instant writes nothing
   await step.mutate('record-digest', recordDigest, { day, count: pending.length }, { as: 'executor' })
@@ -494,10 +495,10 @@ Workflows in `docs/durable-workflows.md` of `@astrale-os/sdk`.
 ```ts
 import { createTestWorkflowEngine, schedule } from '@astrale-os/sdk/testing'
 
-const engine = createTestWorkflowEngine({ now: Date.parse('2027-03-29T04:00:00Z') })
-const tick = await engine.fire(digest, { schema: Billing, at: '2027-03-29T05:00:00Z' }) // 07:00 in Paris
-expect(await engine.fire(digest, { schema: Billing, at: '2027-03-29T05:00:00Z' })).toBe(tick) // one per instant
-expect(schedule.next(Billing.functions.digest, { from: '2027-03-27T00:00:00Z', count: 2 })).toEqual([
+const engine = createTestWorkflowEngine({ now: Date.parse('2027-03-29T04:00:00.000Z') })
+const tick = await engine.fire(digest, { schema: Billing, at: '2027-03-29T05:00:00.000Z' }) // 07:00 in Paris
+expect(await engine.fire(digest, { schema: Billing, at: '2027-03-29T05:00:00.000Z' })).toBe(tick) // one per instant
+expect(schedule.next(Billing.functions.digest, { from: '2027-03-27T00:00:00.000Z', count: 2 })).toEqual([
   '2027-03-29T05:00:00.000Z', // Monday: the weekend is skipped
   '2027-03-30T05:00:00.000Z',
 ])

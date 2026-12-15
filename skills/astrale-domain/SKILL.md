@@ -16,8 +16,11 @@ Load only the references the task needs.
   and scopes the release requests. Handlers run only admitted calls and never re-decide them.
 - Writes go through the Domain's callables as `executor`; Class `create`/`update`/`delete` slots
   stay absent (`references/policies.md`).
-- A date-time Property is `schema.values.instant`, a calendar day `schema.values.date`: never a
-  string or an epoch number (`references/schema.md`).
+- A moment is `schema.values.instant`, a calendar day `schema.values.date`, a length of time
+  `schema.values.duration` (integer ms): in Properties, Edge Properties, callable input and output
+  fields (`z.string().meta({ 'x-astrale-value-kind': 'instant' })`, `'date'`, or
+  `z.int().meta({ 'x-astrale-value-kind': 'duration' })`) and Query inputs; never a string, a
+  pattern or an epoch number (`references/schema.md`).
 - The installed SDK's public exports and the current Domain source are authoritative for API
   syntax, over memory. The SDK's Domain linter and executable evidence are the guardrails.
 
@@ -57,8 +60,11 @@ Follow the applicable phases in order; load a reference when its phase begins.
    declaring the SDK, deployment adapter, Domain definition and Runtime keeps that plumbing.
 2. **Schema**: `references/schema.md`; for people who sign in, Roles and Teams, `references/users.md`
    before inventing identity or onboarding vocabulary.
-   Give every Property the most precise type for its value, never text by default: e.g.
-   `schema.values.instant` for a point in time, `schema.values.date` for a calendar day.
+   Give every Property and callable field the most precise type for its value, never text by
+   default: `schema.values.instant` for a moment, `schema.values.date` for a calendar day,
+   `schema.values.duration` for a length of time, and the same kinds through
+   `x-astrale-value-kind` in a Zod input or output. SDK options keep their own units (`timeoutMs`,
+   `maxDelay` in seconds).
 3. **Callables**: `references/actions.md`, `references/authority.md`, `references/policies.md`,
    `references/roles.md`, then `references/queries.md` and `references/mutations.md`;
    `references/workflows.md` for several effects or a wait; `references/integrations.md` for an
@@ -73,6 +79,8 @@ Follow the applicable phases in order; load a reference when its phase begins.
 6. **Completion**: `references/testing.md`. Exercise each delivered public callable with
    representative success and refusal inputs; run tests, typecheck, lint and build. Verify packaging
    when delivering a package, and live behavior when claiming deployment or integration success.
+   Check that no Property, callable field or filter carries a moment, a day or a length of time as
+   text or a number: each is an instant, a date or a duration.
 
 `references/migration.md`, `references/performance.md` and `references/debugging.md` only when the
 Domain's lifecycle or the current problem calls for them.

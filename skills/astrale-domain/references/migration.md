@@ -10,6 +10,7 @@ initialization, a Provider or an undocumented repair Action; there is no Domain 
 | Optional Property, new Class, Edge or callable, widened enum | additive | install online |
 | New required Property, minimum cardinality `1`, tightened bound, enum or cardinality | breaking: existing data may not satisfy it | online install if the data may already satisfy it, else a maintenance session |
 | Removed or renamed Property, Class, Edge or origin | breaking | maintenance session (default), or a staged online transition |
+| Text or number Property retyped to `schema.values.instant`, `date` or `duration` (`schema.md`) | breaking, a major version: the install revalidates every stored value and activates nothing if one is not in the exact form | normalize the values first in a maintenance session, or expand/migrate/contract through a new Property |
 
 - Additive: keep origin and existing Definition keys. Rebuild, verify the revision changed while
   unchanged callable/Class keys stayed stable, reinstall, prove existing data still valid.
@@ -28,7 +29,7 @@ An install or uninstall is a durable Execution; its status `detail.class`:
 | --- | --- |
 | `noop` | Nothing changes (reinstalling the same release) |
 | `immediate` | Applied without reading data: optional Property, new Class or Edge, widened enum, removed callable |
-| `revalidate` | Existing data validated before activation: tightened bound, new required Property, stricter cardinality. Incremental by default; `--validation-scope full` re-reads everything; `--validation-counts exact` counts every offender (small Classes only, see `apply`) |
+| `revalidate` | Existing data validated before activation: tightened bound, new required Property, stricter cardinality, a Property retyped to a time kind. Incremental by default; `--validation-scope full` re-reads everything; `--validation-counts exact` counts every offender (small Classes only, see `apply`) |
 
 - Online (default mode): the Instance stays open; it validates while applications write; only the
   activation briefly pauses writes.

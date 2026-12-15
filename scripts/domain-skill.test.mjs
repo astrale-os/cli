@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -304,4 +304,27 @@ test('the shipped skills mention legacy capability authority only as deprecated'
     .map((path) => readFileSync(path, 'utf8'))
   for (const source of domain)
     assert.doesNotMatch(source, /requirements\(\{\s*(?:functions|classes|authority|core)\s*:/)
+})
+
+test('the skills declare moments, days and lengths of time with the Kernel time kinds', () => {
+  const entrypoint = readFileSync(join(root, 'SKILL.md'), 'utf8')
+  const schema = readFileSync(join(root, 'references', 'schema.md'), 'utf8')
+  for (const kind of ['instant', 'date', 'duration']) {
+    assert.match(entrypoint, new RegExp(`schema\\.values\\.${kind}\\b`), `SKILL.md: ${kind}`)
+    assert.match(schema, new RegExp(`schema\\.values\\.${kind}\\b`), `schema.md: ${kind}`)
+    assert.ok(schema.includes(`'x-astrale-value-kind': '${kind}'`), `schema.md: Zod ${kind}`)
+  }
+  for (const path of markdownFiles(skills)) {
+    if (path.split(sep).includes('legacy')) continue
+    const text = readFileSync(path, 'utf8')
+    for (const shape of [
+      'toISOString().slice(0, 10)',
+      'toISOString().slice(0,10)',
+      'z.iso.',
+      'z.string().datetime',
+      'z.string().date(',
+    ]) {
+      assert.ok(!text.includes(shape), `${path}: ${shape}`)
+    }
+  }
 })

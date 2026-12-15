@@ -32,7 +32,7 @@ Uniqueness is a key, never a guard or a pre-read:
 - A Node Class lists Property tuples: `unique: [['email'], ['country', 'siret']]`.
 - A directed Edge Class lists tuples over `'source'`, `'target'`, `'slug'` and `{ property }`:
   `unique: [['source', 'slug']]` makes a slug unique under its source.
-- A key Property is a string, number, boolean or instant without `auto`. A tuple binds only while
+- A key Property is a string, number, boolean, instant, date or duration without `auto`. A tuple binds only while
   all its fields are present, and covers descendants.
 - A Node key is global to its Class: uniqueness under a parent keys the parent's Edge.
 - A duplicate write fails `MUTATION_POST_STATE_INVALID`, rule `duplicate-key`. Adding or removing a
@@ -59,13 +59,35 @@ Each Edge endpoint declares or derives what deleting its Node does:
 
 - Inherited native Node Properties are reused, never redeclared; timestamps and identities use the
   SDK's canonical types.
-- A point in time is `property(schema.values.instant)` and a calendar day `property(schema.values.date)`,
-  with `schema` from `@astrale-os/sdk/schema`: never a string (`format: 'date-time'`, `z.string()`,
-  a pattern) nor an epoch number. Only these kinds are admitted in their exact form
-  (`2026-12-14T09:00:00.000Z`, `2026-12-14`), compared and ordered as time, and an instant can be
-  set by `auto`.
-  A length of time is `schema.values.duration`. Moving an existing string or number Property to them
-  is a major change: every stored value must already be in the exact form.
+- Time has its own kinds, never a string (`format: 'date-time'`, `z.string()`, a pattern, `z.iso`)
+  nor an epoch number, with `schema` from `@astrale-os/sdk/schema`:
+
+  | Value | Property, Edge Property | Callable input or output field |
+  | --- | --- | --- |
+  | A moment | `schema.values.instant`: UTC `2026-12-14T09:00:00.000Z` | `z.string().meta({ 'x-astrale-value-kind': 'instant' })` |
+  | A calendar day | `schema.values.date`: a real day `2026-12-14` | `z.string().meta({ 'x-astrale-value-kind': 'date' })` |
+  | A length of time | `schema.values.duration`: integer milliseconds | `z.int().meta({ 'x-astrale-value-kind': 'duration' })` |
+
+  The same rule holds for every Property, Edge Property, callable input and output field, and Query
+  input. Only these kinds are admitted in their exact form; an instant and a date compare and order
+  as time (their text order is chronological), a duration as a number; an instant can be set by
+  `auto`. Moving an existing text or number Property to them is breaking (`migration.md`).
+
+  ```ts
+  const when = z.string().meta({ 'x-astrale-value-kind': 'instant' })
+  const day = z.string().meta({ 'x-astrale-value-kind': 'date' })
+
+  plan: method({
+    auth: 'authorized',
+    input: z.object({ dueOn: day, remindAt: when.optional() }),
+    output: z.object({ dueOn: day }),
+    policy: ({ check, self }) => check(managesIssue, self),
+  }),
+  ```
+
+- An SDK configuration option keeps its own number and unit (`timeoutMs`, a schedule's `maxDelay` in
+  seconds); a business value that is a length of time (a delay, an estimate, a time worked) is a
+  `duration` Property, in milliseconds.
 - A file is a blob Property, `property(schema.values.blob({ maxBytes, mediaTypes }))` with `schema`
   from `@astrale-os/sdk/schema`: it reads as its `Ref` and is written with an upload receipt
   (`files.md`).
