@@ -96,7 +96,7 @@ filter is written in place: `filter.author && i.author.is(filter.author)`.
 | `node.id.eq(id)`, `node.id.in(ids)` | The Node is this one, or one of these; `id.in` takes any length at a read's root. |
 | `node.path.eq(path)`, `node.path.in(paths)` | The Node is at this path, or at one of these. |
 | `p.isSet()`, `p.isMissing()` | The value is present, or absent. |
-| `p.gt`, `p.gte`, `p.lt`, `p.lte`, `p.between(lower, upper)` | Ranges on text, numbers and open values; `between` is `lower <= value < upper`. |
+| `p.gt`, `p.gte`, `p.lt`, `p.lte`, `p.between(lower, upper)` | Ranges on text, numbers, instants, dates, durations and open values; `between` is `lower <= value < upper`. |
 | `p.startsWith(prefix)` | A text prefix. |
 | `node.is(Class)`, `node.isExactly(Class)` | The Node is of the Class (or a subclass for `is`); narrows the handle and the rows. |
 | `node.is(Class, (n) => conditions)` | Of the Class, and meeting conditions written on the narrowed handle. |
@@ -109,11 +109,16 @@ Terms by the Property's value kind:
 
 | Kind | Terms |
 | --- | --- |
-| text, instant | `eq` `in` `gt` `gte` `lt` `lte` `between` `startsWith` `isSet` `isMissing` `asc` `desc` |
-| number | `eq` `in` `gt` `gte` `lt` `lte` `between` `isSet` `isMissing` `asc` `desc` |
+| text, instant, date (text order, chronological) | `eq` `in` `gt` `gte` `lt` `lte` `between` `startsWith` `isSet` `isMissing` `asc` `desc` |
+| number, duration (milliseconds) | `eq` `in` `gt` `gte` `lt` `lte` `between` `isSet` `isMissing` `asc` `desc` |
 | enum, boolean | `eq` `in` `isSet` `isMissing` `asc` `desc` |
 | JSON value | `eq` `isSet` `isMissing` |
 | set (array of unique items) | `isSet` `isMissing` |
+
+A bound on an instant, a date or a duration is written in its exact form
+(`2026-12-14T00:00:00.000Z`, `2026-12-14`, `3_600_000`), and reaches the Query from a callable field
+declared with that kind (`schema.md`). "Before day J" is `dueOn.lt(J)` on a date; a day's instants are
+`between(startOfJ, startOfNextDay)`, both computed in the business time zone.
 
 A relation condition's callback receives `(node, edge)`: conditions on the far Node and on the
 Edge's Properties.

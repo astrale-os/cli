@@ -119,6 +119,8 @@ The host owns session selection, exchange and refresh (`authority.md`, `policies
   mutation; keep editable input on failure; show actionable refusal details, not transport
   internals.
 - No IDs, digests, SHAs or Paths in product labels or fallback text.
+- Instants, dates and durations are formatted for the user, never shown raw or parsed as local
+  dates (Time values in `astrale-frontend-design`).
 
 ## Use Astrale UI
 

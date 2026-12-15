@@ -58,6 +58,18 @@ unauthorized and disabled states are modeled.
   to the full value, never over adjacent actions.
 - Hover, disabled, pending, success and error states are distinct, never by color alone.
 
+## Time values
+
+- An instant (`2026-12-14T09:00:00.000Z`) is shown with `Intl.DateTimeFormat` in the user's locale
+  and time zone.
+- A date (`2026-12-14`) is a day, not a moment: never `new Date('2026-12-14')`, which is UTC
+  midnight and shows the day before west of UTC. Format it with `timeZone: 'UTC'`, or from its
+  year, month and day parts.
+- A duration (integer milliseconds) is shown in readable units (`1 h 30 min`), never raw
+  milliseconds.
+- A date picker sends exactly `YYYY-MM-DD`; a date-time field sends a UTC instant in the exact form
+  (`toISOString()`).
+
 ## Latency (`@astrale-os/shell-react`)
 
 Kernel calls can take seconds. Use the Store before writing any cache or loader.
