@@ -65,6 +65,9 @@ Follow the applicable phases in order; load a reference when its phase begins.
    external system.
 4. **Views**: when the Domain owns a browser surface, `references/views.md`. Views are Schema
    declarations owned by their Domain; a Node screen is an internal route of its frontend.
+   Prefer sorting, filtering and searching a list in its Query, on the server, rather than in the
+   browser, and paging long tables with `.page({ max })`; the sort can follow the column the user
+   picks, since the Query is built from its input.
 5. **Demo data**: for a meaningful sample graph, a small Dataset under `tests/`, referenced from
    `astrale.config.ts` (`references/datasets.md`). None for an API-only Domain or a focused edit.
 6. **Completion**: `references/testing.md`. Exercise each delivered public callable with
