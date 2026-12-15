@@ -49,6 +49,9 @@ unauthorized and disabled states are modeled.
   item and return focus to the trigger.
 - A styled native `<select>` keeps its arrow flush against the right border; `padding-right` does
   not move it.
+- A list is read first: at rest, each row shows only what identifies it and its state; its actions
+  appear on row hover and focus, or behind an Edit mode or an opened row, not as a control repeated
+  on every row.
 - Secondary actions (download, replace, delete) are icon buttons with an `aria-label` and a tooltip;
   a text label only for a form's or dialog's primary action. Several row action icons appear on row
   hover and `:focus-within`, and stay visible on touch devices.
