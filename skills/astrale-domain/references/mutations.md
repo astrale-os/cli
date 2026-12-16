@@ -116,8 +116,7 @@ export const openIssue = defineMutation<typeof schema>()('issues.issue.open', {
 Transition under an absence guard; an expected stale state as an output:
 
 ```ts
-// `on` comes from Issue.close's input, `z.string().meta({ 'x-astrale-value-kind': 'date' })`,
-// and `closedOn` is `property(schema.values.date)`
+// `on` comes from Issue.close's input, `date()`, and `closedOn` is `property(schema.values.date)`
 type CloseIssue = { readonly issue: NodeId; readonly on: string } // on: a date, YYYY-MM-DD
 
 export const closeIssue = defineMutation<typeof schema>()('issues.issue.close', {
