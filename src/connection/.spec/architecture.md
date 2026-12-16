@@ -130,4 +130,6 @@ The command boundary projects typed Client failure identity, transport context, 
 invocation-only delivery evidence without inspecting a private cause message. Unknown native
 failures become one honest unexpected diagnostic; their bounded cause graph is visible only under
 explicit debug output. Every admitted Kernel reason remains available in machine output, while
-human repair details require a bounded public Function issue or exact Query reason variant.
+human repair details require a bounded public Function issue, exact Query reason variant or the
+published details of a Schema refusal. A refusal is read from its code and details, never from its
+message, and a next step is given only for a cause they identify.

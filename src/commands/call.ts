@@ -414,12 +414,14 @@ function endedCall(
   switch (outcome.kind) {
     case 'completed':
       return { kind: 'value', value: outcome.value } as MaterializedCallResult
-    case 'failed':
-      throw new AstraleError(
-        outcome.error.code,
-        outcome.error.message,
-        `Execution ${id} ended failed.`,
-      )
+    case 'failed': {
+      const { code, message, details } = outcome.error
+      const error = new AstraleError(code, message, `Execution ${id} ended failed.`)
+      if (details !== null && typeof details === 'object' && !Array.isArray(details)) {
+        error.details = details as AstraleError['details']
+      }
+      throw error
+    }
     case 'cancelled':
       throw new AstraleError('EXECUTION_CANCELLED', `Execution ${id} was cancelled.`)
   }

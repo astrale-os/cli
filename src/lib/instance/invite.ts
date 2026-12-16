@@ -10,6 +10,7 @@ import type { ConnectionOptions } from '../../connection/target'
 
 import { withClientSession } from '../../connection'
 import { acceptExecutionReceipt, type ExecutionReceipt } from '../../connection/execution'
+import { CREDENTIAL_REFUSED_HINT, credentialRefused } from '../../connection/reasons'
 import { AstraleError } from '../../errors'
 import { inviteOwnedInstance } from '../admin/instances'
 import { readInstances, resolveInstanceKey, type InstanceStore } from './bookmarks'
@@ -50,8 +51,7 @@ export function profileRole(profile: InvitationProfile) {
 
 /** Shell's `personName`: a displayed name of 1 to 100 characters. */
 const MAXIMUM_NAME_LENGTH = 100
-/** Kernel refusals: the credential is not accepted (2002), or a Policy denies the call (2004). */
-const AUTH_INVALID = 2002
+/** The Kernel's refusal of a call its Policies deny. */
 const ACCESS_DENIED = 2004
 /** Bounds the read of the account's Roles: an account holds a handful. */
 const MAXIMUM_ROLE_PAGES = 10
@@ -329,11 +329,11 @@ async function refusingWithoutInviteAuthority<Value>(work: () => Promise<Value>)
         { cause },
       )
     }
-    if (cause instanceof ResponseError && cause.code === AUTH_INVALID) {
+    if (credentialRefused(cause)) {
       throw new AstraleError(
         'INSTANCE_ACCOUNT_MISSING',
-        'This Instance does not accept your sign-in: you have no account in it yet.',
-        "Ask the Instance's creator or one of its administrators to invite you first.",
+        'This Instance does not accept your sign-in.',
+        CREDENTIAL_REFUSED_HINT,
         { cause },
       )
     }

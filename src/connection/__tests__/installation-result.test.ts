@@ -238,13 +238,16 @@ describe('a failure before any outcome says whether an Execution exists', () => 
 
 describe('an uninstall refused for its remaining data says so in uninstall terms', () => {
   /** DATA_MIGRATION_REQUIRED as a beta.6 Kernel ends a safe uninstall, with `requirements`. */
-  function refusedUninstall(requirements: readonly unknown[]) {
+  function refusedUninstall(
+    requirements: readonly unknown[],
+    message = 'Existing data requires an explicit migration before schema activation.',
+  ) {
     return new IncompleteInstallation(
       installation('failed', {
         kind: 'failed',
         error: {
           code: 'DATA_MIGRATION_REQUIRED',
-          message: 'Existing data requires an explicit migration before schema activation.',
+          message,
           details: { previous: 'sha256:p', target: 'sha256:t', requirements, report: {} },
         },
       }),
@@ -279,46 +282,86 @@ describe('an uninstall refused for its remaining data says so in uninstall terms
     )
   })
 
-  /** The work of a Class above the bound one uninstall deletes: counts stop there. */
+  /** What a person reads: the same under a message that states the data and one fixed per code. */
+  const told = async (requirements: readonly unknown[]) => {
+    const read = async (message?: string) => {
+      const error = refusedUninstall(requirements, message)
+      return (await shown((machine) => renderIncompleteInstallation(error, machine, uninstall)))
+        .text
+    }
+    const text = await read('Uninstall refused: qa.test:class.Item still holds 3 facts.')
+    expect(await read()).toBe(text)
+    return text
+  }
+
+  /** The work of a Class the Kernel stopped counting at a bound. */
   const aboveBound = {
     maximumBytes: 10_000_000,
     maximumFacts: 10_000,
     observedBytes: 2_039_127,
     observedFacts: 10_001,
   }
-  const remedy =
-    'Delete facts of each such Class until at most 10000 facts and 10000000 bytes of it remain, ' +
-    'then uninstall again (with --destructive to delete the rest with the Domains).'
 
-  test('a safe uninstall above the bound: at least that much, and only the remedy that works', async () => {
-    const error = refusedUninstall([
+  test('a safe uninstall of more data than the Kernel counts: at least that much, the same remedy', async () => {
+    const text = await told([
       { operation: 'remove-facts', reason: 'destructive-change', subject: item, work: aboveBound },
     ])
-    const { text } = await shown((machine) =>
-      renderIncompleteInstallation(error, machine, uninstall),
-    )
+    expect(text).toContain('DATA_MIGRATION_REQUIRED: Data of the Domains to uninstall remains.')
+    expect(text).toContain('Item (qa.test): at least 10001 facts remain.')
+    // --destructive deletes it whatever its size: nobody has to delete down to a bound first.
+    expect(text).toContain('or uninstall with --destructive to delete it with the Domains.')
+    expect(text).not.toContain('until at most')
+  })
+
+  test('more than one uninstall deletes: down to the bound first, which --destructive does not lift', async () => {
+    const text = await told([
+      { operation: 'remove-facts', reason: 'budget-exceeded', subject: item, work: aboveBound },
+    ])
     expect(text).toContain(
       'DATA_MIGRATION_REQUIRED: More data of the Domains to uninstall remains than one uninstall deletes.',
     )
     expect(text).toContain('Item (qa.test): at least 10001 facts remain.')
-    expect(text).toContain(remedy)
-    // --destructive alone is refused above the bound: never offered as the way out.
-    expect(text).not.toContain('or uninstall with --destructive')
+    expect(text).toContain(
+      'Delete facts of each such Class until at most 10000 facts and 10000000 bytes of it remain, then uninstall again.',
+    )
+    expect(text).not.toContain('--destructive')
   })
 
-  test('a destructive uninstall above the bound: the same count and remedy', async () => {
-    const error = refusedUninstall([
-      { operation: 'remove-facts', reason: 'budget-exceeded', subject: item, work: aboveBound },
-    ])
-    const { text } = await shown((machine) =>
-      renderIncompleteInstallation(error, machine, uninstall),
+  test('Edges that restrict a deletion: delete them first, which --destructive does not do', async () => {
+    const owns = { kind: 'definition', ref: { kind: 'class', name: 'Owns', origin: 'crm.test' } }
+    const restricting = (observedFacts: number) =>
+      told([
+        {
+          operation: 'remove-facts',
+          reason: 'restricted-deletion',
+          subject: owns,
+          work: { observedFacts },
+        },
+      ])
+    const text = await restricting(2)
+    expect(text).toContain(
+      'Owns (crm.test): 2 facts restrict the deletion of Nodes the uninstall removes.',
     )
-    expect(text).toContain('Item (qa.test): at least 10001 facts remain.')
-    expect(text).toContain(remedy)
+    expect(text).toContain('Delete the Edges that restrict a deletion, then uninstall again.')
+    expect(text).not.toContain('--destructive')
+    expect(await restricting(1)).toContain('Owns (crm.test): 1 fact restricts the deletion')
+  })
+
+  test('a reason it does not know: what remains, and no step', async () => {
+    const text = await told([
+      {
+        operation: 'remove-facts',
+        reason: 'of-a-later-kernel',
+        subject: item,
+        work: { observedFacts: 2 },
+      },
+    ])
+    expect(text).toContain('Item (qa.test): 2 facts remain.')
+    expect(text).not.toMatch(/delete|--destructive/iu)
   })
 
   test('above the byte bound alone: at least that many bytes too', async () => {
-    const error = refusedUninstall([
+    const text = await told([
       {
         operation: 'remove-facts',
         reason: 'budget-exceeded',
@@ -326,9 +369,6 @@ describe('an uninstall refused for its remaining data says so in uninstall terms
         work: { ...aboveBound, observedFacts: 40, observedBytes: 10_000_001 },
       },
     ])
-    const { text } = await shown((machine) =>
-      renderIncompleteInstallation(error, machine, uninstall),
-    )
     expect(text).toContain('Item (qa.test): at least 40 facts (at least 10000001 bytes) remain.')
   })
 })
@@ -572,6 +612,369 @@ describe('an install refused for its stored data summarizes the migration report
       renderIncompleteInstallation(refused, machine, maintenance),
     )
     expect(text).not.toContain('Or repair it in a Root maintenance session')
+  })
+
+  /** The same refusal with other details, for a check that did not finish. */
+  const unfinished = async (details: unknown) => {
+    const read = async (message: string) => {
+      const error = { code: 'DATA_MIGRATION_REQUIRED', message, details }
+      const { text, json } = await shown((machine) =>
+        renderIncompleteInstallation(
+          new IncompleteInstallation(installation('failed', { kind: 'failed', error })),
+          machine,
+          CONTEXT,
+        ),
+      )
+      expect(json.message).toBe(message)
+      return text
+    }
+    const text = await read('validate-existing qa.test. Migrate the data online.')
+    expect(await read('Existing data requires an explicit migration.')).toBe(text)
+    return text
+  }
+  const unchecked = (subject: unknown, work: unknown = {}) => ({
+    operation: 'validate-existing',
+    reason: 'budget-exceeded',
+    subject,
+    work,
+  })
+  const undecided = {
+    class: owner('Item'),
+    property: 'qa.test:class.Item.property.category',
+    family: 'required',
+    verdict: 'undecided',
+    undecided: 'timeout',
+    count: { bound: 'atLeast', unit: 'facts', value: 0 },
+    offenders: [],
+    truncated: false,
+  }
+
+  test('more data than the Host lets it read: nothing to repair, the bound to raise', async () => {
+    const domain = { kind: 'domain', origin: 'qa.test' }
+    const work = { observedFacts: 1603, maximumFacts: 1500 }
+    const text = await unfinished({
+      requirements: [unchecked(domain, work), unchecked(domain, work)],
+    })
+    expect(text).toContain(
+      'DATA_MIGRATION_REQUIRED: The stored data could not be checked in full against the new schema:',
+    )
+    expect(
+      text.match(/qa\.test: more to read than the Host allows one schema change \(1500 facts\)/gu),
+    ).toHaveLength(1)
+    expect(text).toContain(
+      'The Host operator must raise that bound, then install again with a fresh operation.',
+    )
+    expect(text).not.toMatch(/repair|--mode maintenance/iu)
+  })
+
+  test('rules without a verdict: not broken, and nothing to repair', async () => {
+    const text = await unfinished({
+      requirements: [unchecked({ kind: 'definition', ref: owner('Item') })],
+      report: { rules: [undecided], truncated: false },
+    })
+    expect(text).toContain('The stored data could not be checked in full against the new schema:')
+    expect(text).toContain('Item.category (qa.test): required rule not decided (timeout)')
+    expect(text).not.toMatch(/breaks|repair|raise|--mode maintenance/iu)
+  })
+
+  test('a broken rule beside one without a verdict: one is broken, and it needs a repair', async () => {
+    const text = await unfinished({
+      requirements: [unchecked({ kind: 'definition', ref: owner('Item') })],
+      report: {
+        rules: [undecided, { ...undecided, verdict: 'refuted', undecided: undefined }],
+        truncated: false,
+      },
+    })
+    expect(text).toContain('The stored data breaks 1 rule of the new schema:')
+    expect(text).toContain('required rule not decided (timeout)')
+    expect(text).toContain('Repair that data, then install again with a fresh operation.')
+  })
+})
+
+describe('a refusal says what its details state, whatever its message', () => {
+  const refused = async (
+    code: string,
+    message: string,
+    details: unknown,
+    lifecycle: 'install' | 'uninstall' = 'install',
+  ) => {
+    const outcome = { kind: 'failed', error: { code, message, details } }
+    const error = new IncompleteInstallation(installation('failed', outcome), lifecycle)
+    const { text, json } = await shown((machine) =>
+      renderIncompleteInstallation(error, machine, { ...CONTEXT, lifecycle }),
+    )
+    expect(text).toStartWith(`✖ ${code}: ${message}\n`)
+    expect(json).toMatchObject({ error: code, message, status: { outcome } })
+    return text
+  }
+  const revision = (digit: string) => `sha256:${digit.repeat(64)}`
+
+  /** One code with the messages Kernels give it: composed from its cause, then fixed per code. */
+  const REFUSALS = [
+    {
+      name: 'a scope toward a Kernel target: the Edge, and that only Root writes it',
+      code: 'SCHEMA_REQUIREMENTS_UNSATISFIED',
+      messages: [
+        'Installer lacks the required authority. A scope toward a Kernel target installs only under Root.',
+        'Domain installation requirements are not satisfied.',
+      ],
+      details: {
+        denials: [
+          {
+            kind: 'create',
+            edges: [
+              {
+                class: 'kernel.astrale.ai:class.scope_call',
+                target: 'kernel.astrale.ai:function.mutate',
+              },
+            ],
+          },
+        ],
+      },
+      lines: [
+        'denied: create kernel.astrale.ai:class.scope_call toward kernel.astrale.ai:function.mutate',
+        'Only Root may do this (`--as root`).',
+      ],
+    },
+    {
+      name: 'a Role binding: the Edge, and what an Identity other than Root must hold',
+      code: 'SCHEMA_REQUIREMENTS_UNSATISFIED',
+      messages: [
+        'Installer lacks the required authority. Install as Root, or as an Identity that holds can_grant_extension toward each denied Role (can_revoke_extension to remove a binding); only the installation of a Domain that names it granter of that Role writes this Edge.',
+        'Domain installation requirements are not satisfied.',
+      ],
+      details: {
+        denials: [
+          {
+            kind: 'create',
+            edges: [
+              { class: 'kernel.astrale.ai:class.extends_with', target: 'crm.test:core.editor' },
+            ],
+          },
+        ],
+      },
+      lines: [
+        'denied: create kernel.astrale.ai:class.extends_with toward crm.test:core.editor',
+        'Root may do this (`--as root`), or an Identity that holds can_grant_extension toward each denied Role',
+      ],
+    },
+    {
+      name: 'a release in the legacy shape: the Operations',
+      code: 'SCHEMA_REQUIREMENTS_UNSATISFIED',
+      messages: [
+        'Installer lacks required authority Operations.',
+        'Domain installation requirements are not satisfied.',
+      ],
+      details: { denials: [{ kind: 'grant', operations: ['use', 'edit'] }] },
+      lines: ['denied: grant use, edit', 'Root may do this (`--as root`).'],
+    },
+    {
+      name: 'a moved revision: which Domain, the expected and the actual one',
+      code: 'SCHEMA_REVISION_CONFLICT',
+      messages: [
+        'Domain crm.test revision guard failed.',
+        'Domain revision conflicts with current state.',
+      ],
+      details: { phase: 'guard', origin: 'crm.test', expected: revision('1'), actual: null },
+      lines: [`crm.test: expected ${revision('1')}, found none`],
+    },
+    {
+      name: 'a moved Registry: another change came first',
+      code: 'SCHEMA_REVISION_CONFLICT',
+      messages: [
+        'Another schema change moved the Registry this install was decided on; request it again.',
+        'Domain revision conflicts with current state.',
+      ],
+      details: { phase: 'registry', expected: revision('1'), actual: revision('2') },
+      lines: ['Another schema change was activated first: send a new request.'],
+    },
+    {
+      name: 'a missing dependency: which Domain requires which',
+      code: 'SCHEMA_DEPENDENCY_MISSING',
+      messages: ['Domain crm.test requires proven ready mail.test.', 'Domain schema is invalid.'],
+      details: {
+        phase: 'dependency',
+        origin: 'crm.test',
+        dependency: 'mail.test',
+        expected: revision('1'),
+      },
+      lines: [`crm.test requires mail.test at ${revision('1')}, installed and ready`],
+    },
+    {
+      name: 'an invalid release: which Domain, and which part of it',
+      code: 'SCHEMA_ARTIFACT_INVALID',
+      messages: [
+        'Domain crm.test is invalid on the closure it was built against: mail.test has no Class Thread.',
+        'Domain schema is invalid.',
+      ],
+      details: { phase: 'bundle', origin: 'crm.test' },
+      lines: ['Domain: crm.test', 'phase: bundle'],
+    },
+    {
+      name: 'a deployment that no longer serves',
+      code: 'SCHEMA_ARTIFACT_UNAVAILABLE',
+      messages: ['Domain deployment is retired.', 'Domain Runtime artifact is unavailable.'],
+      details: { phase: 'release', origin: 'crm.test', deployment: 'dep-1' },
+      lines: ['Domain: crm.test', 'deployment: dep-1'],
+    },
+    {
+      name: 'a purge that would break a count: the Edge Class, its end and the Purgeable Class',
+      code: 'SCHEMA_PURGEABLE_MINIMUM',
+      messages: [
+        'Edge Class crm.test:class.about requires an Edge at its source endpoint that a purge of crm.test:class.Draft would erase.',
+        'An Edge Class requires an Edge at one end that a purge of a Node at its other would erase.',
+      ],
+      details: {
+        breaches: [
+          { edge: 'crm.test:class.about', endpoint: 'source', purgeable: 'crm.test:class.Draft' },
+        ],
+      },
+      lines: [
+        'crm.test:class.about requires an Edge at its source endpoint that a purge of crm.test:class.Draft would erase',
+      ],
+    },
+    {
+      name: 'an address the Kernel cannot reach',
+      code: 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC',
+      messages: [
+        'Remote Domain source does not resolve exclusively to public addresses.',
+        'Remote Domain source is outside the public address scope.',
+      ],
+      details: { phase: 'release', requiredScope: 'public' },
+      lines: ['Expose the Domain through a public HTTPS URL or public tunnel, then retry.'],
+    },
+    {
+      name: 'a changed issuer: both issuers, and how to consent',
+      code: 'SCHEMA_UPGRADE_INCOMPATIBLE',
+      messages: [
+        'Domain crm.test issuer cannot change across replacement.',
+        'Schema operation is not supported.',
+      ],
+      details: {
+        phase: 'upgrade',
+        origin: 'crm.test',
+        issue: 'issuer-changed',
+        installedIssuer: 'https://old.test',
+        replacementIssuer: 'https://new.test',
+      },
+      lines: [
+        'installed issuer: https://old.test',
+        'replacement issuer: https://new.test',
+        '--allow-issuer-change=crm.test',
+      ],
+    },
+    {
+      name: 'a consent given for other issuers: what it named, and to plan the install again',
+      code: 'SCHEMA_UPGRADE_INCOMPATIBLE',
+      messages: [
+        'Domain crm.test issuer consent does not match the installed and served issuers.',
+        'Schema operation is not supported.',
+      ],
+      details: {
+        phase: 'upgrade',
+        origin: 'crm.test',
+        issue: 'issuer-changed',
+        installedIssuer: 'https://old.test',
+        replacementIssuer: 'https://new.test',
+        consented: { from: 'https://older.test', to: 'https://new.test' },
+      },
+      lines: [
+        'consented: https://older.test -> https://new.test',
+        'Run the install again to plan it from the current installation.',
+      ],
+    },
+    {
+      name: 'too many replaced issuers in flight: how many, and what ends them',
+      code: 'SCHEMA_UPGRADE_INCOMPATIBLE',
+      messages: [
+        'Domain crm.test already keeps 8 replaced issuers in flight.',
+        'Schema operation is not supported.',
+      ],
+      details: { phase: 'upgrade', origin: 'crm.test', issue: 'in-flight-limit', inFlight: 8 },
+      lines: ['replaced issuers in flight: 8', 'or install again with --revoke-previous'],
+    },
+  ] as const
+
+  for (const { name, code, messages, details, lines } of REFUSALS) {
+    test(name, async () => {
+      for (const message of messages) {
+        const text = await refused(code, message, details)
+        for (const line of lines) expect(text).toContain(line)
+      }
+    })
+  }
+
+  test('an uninstall names every dependent that blocks it', async () => {
+    const target = { origin: 'mail.test', revision: revision('1') }
+    const dependent = (...path: string[]) => ({
+      domain: { origin: path[0], revision: revision('2') },
+      path,
+    })
+    const details = {
+      targets: [target],
+      dependents: [
+        dependent('crm.test', 'mail.test'),
+        dependent('b.test', 'crm.test', 'mail.test'),
+      ],
+    }
+    for (const message of [
+      'Selected Domains have active dependents.',
+      'Domain has active dependents.',
+    ]) {
+      const text = await refused('SCHEMA_DEPENDENTS_PRESENT', message, details, 'uninstall')
+      expect(text).toContain('dependent: crm.test -> mail.test')
+      expect(text).toContain('dependent: b.test -> crm.test -> mail.test')
+      expect(text).toContain('Uninstall its dependents first, or in the same command.')
+    }
+  })
+
+  test('an upgrade refused for a cause the Kernel does not state names its Domain, and no step', async () => {
+    // A Core element changed on both sides, then a capability that names a Role the Core lacks.
+    for (const message of [
+      'Scalar merge reached an impossible recursive branch.',
+      'Domain crm.test capability names the Role crm.test:core.editor, absent from its Core.',
+      'Schema operation is not supported.',
+    ]) {
+      const stated = (details: unknown) => refused('SCHEMA_UPGRADE_INCOMPATIBLE', message, details)
+      const bare = await stated({})
+      expect(bare).not.toMatch(/uninstall|--destructive|immutable/iu)
+      const named = await stated({ phase: 'upgrade', origin: 'crm.test' })
+      expect(named.replace('  Domain: crm.test\n', '')).toBe(bare)
+      // An issue it does not know is not stated either.
+      const later = { phase: 'upgrade', origin: 'crm.test', issue: 'of-a-later-kernel' }
+      expect(await stated(later)).toBe(named)
+    }
+  })
+
+  test('a detail the Kernel did not state, or not in its shape, is never shown', async () => {
+    const bare = await refused('SCHEMA_ARTIFACT_INVALID', 'Domain schema is invalid.', {})
+    const unstated: readonly (readonly [string, unknown])[] = [
+      ['SCHEMA_ARTIFACT_INVALID', null],
+      ['SCHEMA_ARTIFACT_INVALID', { phase: 'artifact' }],
+      ['SCHEMA_REQUIREMENTS_UNSATISFIED', { denials: [null, { kind: 'create', edges: [{}] }] }],
+      ['SCHEMA_REVISION_CONFLICT', { phase: 'guard', origin: 'crm.test', expected: 1 }],
+      ['SCHEMA_REVISION_CONFLICT', { phase: 'registry' }],
+      ['SCHEMA_DEPENDENTS_PRESENT', { dependents: [{ path: ['crm.test'] }] }],
+      ['SCHEMA_DEPENDENCY_MISSING', { origin: 'crm.test\u001b[2J' }],
+      ['SCHEMA_OF_A_LATER_KERNEL', { origin: 'crm.test' }],
+    ]
+    for (const [code, details] of unstated) {
+      const text = await refused(code, 'Domain schema is invalid.', details)
+      expect(text).toBe(bare.replace('SCHEMA_ARTIFACT_INVALID', code))
+    }
+  })
+
+  test('a long list is bounded, and says how much more there is', async () => {
+    const edges = Array.from({ length: 40 }, (_, index) => ({
+      class: 'kernel.astrale.ai:class.extends_with',
+      target: `crm.test:core.role${index}`,
+    }))
+    const text = await refused('SCHEMA_REQUIREMENTS_UNSATISFIED', 'Not satisfied.', {
+      denials: [{ kind: 'delete', edges }],
+    })
+    expect(text.match(/denied: delete/g)).toHaveLength(32)
+    expect(text).toContain('and 8 more')
+    expect(text).toContain('holds can_revoke_extension toward each denied Role')
   })
 })
 
