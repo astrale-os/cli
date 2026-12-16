@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.0-beta.199](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.198...cli/v1.0.0-beta.199) (2026-12-16)
+
+
+### Bug Fixes
+
+* **commands:** say why a schema change was refused, and advise only from its stated cause ([#1139](https://github.com/astrale-os/cli/issues/1139)) ([1886b27](https://github.com/astrale-os/cli/commit/1886b274e7044bf991e0e1b116a829143efbd2aa))
+* **skills:** a list row shows what it is; its actions come on hover or in an Edit mode ([#1137](https://github.com/astrale-os/cli/issues/1137)) ([62a145e](https://github.com/astrale-os/cli/commit/62a145e80c524f8b60ae22b5b3a51e21c3f02710))
+* **skills:** declare moments, days and durations with the Kernel time kinds ([#1135](https://github.com/astrale-os/cli/issues/1135)) ([c949362](https://github.com/astrale-os/cli/commit/c9493621eb0dd78642df5328dcb2e66d03197a17))
+* **skills:** declare time in a Zod object with instant(), date() and duration() ([#1138](https://github.com/astrale-os/cli/issues/1138)) ([21bcc42](https://github.com/astrale-os/cli/commit/21bcc4258c2a6c12d5f3a0927ac10f2b2704fc1a))
+
 ## [1.0.0-beta.198](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.197...cli/v1.0.0-beta.198) (2026-12-14)
 
 
