@@ -28,6 +28,7 @@ import {
   type LifecycleContext,
 } from './installation-result'
 import {
+  ADDRESS_NOT_PUBLIC_HINT,
   CREDENTIAL_REFUSED,
   functionInputIssues,
   operationConflict,
@@ -35,6 +36,7 @@ import {
   reasonCode,
   scheduleRefusalHint,
   schemaDataRemovalHint,
+  schemaRefusal,
   schemaUpgradeDetails,
   schemaUpgradeHint,
 } from './reasons'
@@ -234,6 +236,10 @@ function renderFailure(
       details: failure.details,
     })
   log.error(`${chalk.bold(failure.code)}: ${failure.message}`)
+  // The recorded failure of an Execution a plain call waited for.
+  const refusal = schemaRefusal(failure.code, failure.details)
+  for (const fact of refusal.facts) log.dim(`  ${fact}`)
+  if (refusal.hint) log.dim(`  ${refusal.hint}`)
   if (failure.hint) log.dim(`  ${failure.hint}`)
 }
 
@@ -296,8 +302,12 @@ function renderResponse(
   const removalHint = schemaDataRemovalHint(failure.reason)
   const addressNotPublic = code === 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC'
   const upgrade = schemaUpgradeDetails(failure.reason)
+  const refusal = schemaRefusal(
+    code,
+    (failure.reason as { details?: unknown } | undefined)?.details,
+  )
   const message = addressNotPublic
-    ? 'Expose the Domain through a public HTTPS URL or public tunnel, then retry.'
+    ? ADDRESS_NOT_PUBLIC_HINT
     : removalHint && !machine
       ? 'Existing business data still uses schema definitions being removed.'
       : failure.message
@@ -314,7 +324,9 @@ function renderResponse(
               ? CREDENTIAL_REFUSED_HINT
               : code === 'EXECUTION_PENDING'
                 ? 'The Execution has not ended yet: wait for it with --wait (up to --timeout), or read its status.'
-                : scheduleRefusalHint(failure.reason)))
+                : addressNotPublic
+                  ? undefined
+                  : (refusal.hint ?? scheduleRefusalHint(failure.reason))))
   if (machine) {
     writeRaw({
       ...fields,
@@ -344,15 +356,7 @@ function renderResponse(
   else if (repair?.phase === 'limit')
     log.dim(`  ${repair.path ?? '/'}  ${repair.limit} limit ${repair.actual}/${repair.maximum}`)
   else if (repair) log.dim(`  ${repair.path}  ${repair.phase} input`)
-  if (upgrade?.issue === 'issuer-changed') {
-    log.dim(`  installed issuer: ${upgrade.installedIssuer}`)
-    log.dim(`  replacement issuer: ${upgrade.replacementIssuer}`)
-    if (upgrade.consented !== undefined) {
-      log.dim(`  consented: ${upgrade.consented.from} -> ${upgrade.consented.to}`)
-    }
-  } else if (upgrade?.issue === 'in-flight-limit') {
-    log.dim(`  replaced issuers in flight: ${upgrade.inFlight}`)
-  }
+  for (const fact of refusal.facts) log.dim(`  ${fact}`)
   if (hint) log.dim(`  ${hint}`)
 }
 

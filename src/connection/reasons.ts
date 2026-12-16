@@ -200,6 +200,190 @@ export function schemaUpgradeHint(details: SchemaUpgradeDetails): string {
   )
 }
 
+/** What the details of a Schema refusal tell a person: what was refused, and what to do about it. */
+export interface SchemaRefusal {
+  readonly facts: readonly string[]
+  readonly hint?: string
+}
+
+export const ADDRESS_NOT_PUBLIC_HINT =
+  'Expose the Domain through a public HTTPS URL or public tunnel, then retry.'
+
+/**
+ * A refused install, upgrade or uninstall in a person's terms, from its code and public details
+ * alone: the Kernel may answer one fixed message per code. A detail whose shape is not the
+ * published one is left out, so only what the Kernel stated is shown.
+ */
+export function schemaRefusal(code: string | undefined, input: unknown): SchemaRefusal {
+  const details = record(input) ? input : {}
+  switch (code) {
+    case 'SCHEMA_REQUIREMENTS_UNSATISFIED':
+      return requirementsRefusal(details.denials)
+    case 'SCHEMA_REVISION_CONFLICT':
+      return revisionRefusal(details)
+    case 'SCHEMA_DEPENDENCY_MISSING': {
+      const { origin, dependency, expected, actual } = printed(details)
+      if (origin === undefined || dependency === undefined) return originRefusal(details)
+      const at = expected === undefined ? '' : ` at ${expected}`
+      const found = actual === undefined ? '' : `; found ${actual}`
+      return { facts: [`${origin} requires ${dependency}${at}, installed and ready${found}`] }
+    }
+    case 'SCHEMA_DEPENDENTS_PRESENT': {
+      const facts = listed(details.dependents, (item) => {
+        const path = record(item) && Array.isArray(item.path) ? item.path : []
+        return path.length > 1 && path.every(printable)
+          ? `dependent: ${path.join(' -> ')}`
+          : undefined
+      })
+      return facts.length === 0
+        ? { facts }
+        : { facts, hint: 'Uninstall its dependents first, or in the same command.' }
+    }
+    case 'SCHEMA_UPGRADE_INCOMPATIBLE':
+      return upgradeRefusal(details)
+    case 'SCHEMA_PURGEABLE_MINIMUM':
+      return {
+        facts: listed(details.breaches, (item) => {
+          const { edge, endpoint, purgeable } = printed(item)
+          return edge === undefined || endpoint === undefined || purgeable === undefined
+            ? undefined
+            : `${edge} requires an Edge at its ${endpoint} endpoint that a purge of ${purgeable} would erase`
+        }),
+      }
+    case 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC':
+      return { facts: [], hint: ADDRESS_NOT_PUBLIC_HINT }
+    case 'SCHEMA_NOT_FOUND':
+    case 'SCHEMA_ARTIFACT_INVALID':
+    case 'SCHEMA_ARTIFACT_UNAVAILABLE':
+      return originRefusal(details)
+    default:
+      return { facts: [] }
+  }
+}
+
+/** The Edge Classes of a scope. A denied one is toward a Kernel target, which only Root writes. */
+const SCOPE_CLASS = 'kernel.astrale.ai:class.scope_'
+
+/** The authority Edges, or legacy Operations, the installer may not write, and who may. */
+function requirementsRefusal(input: unknown): SchemaRefusal {
+  const denials = Array.isArray(input) ? input.filter(record) : []
+  const edges = denials.flatMap(({ kind, edges: denied }) =>
+    (kind === 'create' || kind === 'delete') && Array.isArray(denied)
+      ? denied.flatMap((item) => {
+          const { class: edge, target } = printed(item)
+          return edge === undefined || target === undefined ? [] : [{ kind, edge, target }]
+        })
+      : [],
+  )
+  const operations = denials.flatMap(({ kind, operations: denied }) =>
+    (kind === 'grant' || kind === 'revoke') && Array.isArray(denied) && denied.every(printable)
+      ? [`denied: ${kind} ${denied.join(', ')}`]
+      : [],
+  )
+  const facts = bounded([
+    ...edges.map(({ kind, edge, target }) => `denied: ${kind} ${edge} toward ${target}`),
+    ...operations,
+  ])
+  if (facts.length === 0) return { facts }
+  if (edges.some(({ edge }) => edge.startsWith(SCOPE_CLASS))) {
+    return { facts, hint: 'Only Root may do this (`--as root`).' }
+  }
+  if (operations.length > 0) return { facts, hint: 'Root may do this (`--as root`).' }
+  const held = [
+    ...(edges.some(({ kind }) => kind === 'create') ? ['can_grant_extension'] : []),
+    ...(edges.some(({ kind }) => kind === 'delete') ? ['can_revoke_extension'] : []),
+  ].join(' and ')
+  return {
+    facts,
+    hint:
+      `Root may do this (\`--as root\`), or an Identity that holds ${held} toward each denied ` +
+      'Role, which only installing a Domain that names it granter of that Role gives.',
+  }
+}
+
+/** What moved since the request was prepared: the Domain it guards, or the whole Registry. */
+function revisionRefusal(details: Readonly<Record<string, unknown>>): SchemaRefusal {
+  if (details.phase === 'registry' && printable(details.expected)) {
+    return { facts: [], hint: 'Another schema change was activated first: send a new request.' }
+  }
+  const { origin } = details
+  const [expected, actual] = [details.expected, details.actual].map((revision) =>
+    revision === null ? 'none' : printable(revision) ? revision : undefined,
+  )
+  return details.phase !== 'guard' ||
+    !printable(origin) ||
+    expected === undefined ||
+    actual === undefined
+    ? { facts: [] }
+    : {
+        facts: [`${origin}: expected ${expected}, found ${actual}`],
+        hint: 'The request was prepared for another state: read the current one, then send a new request.',
+      }
+}
+
+/** The issuers or the count an upgrade was refused for; without an issue, only its Domain. */
+function upgradeRefusal(details: Readonly<Record<string, unknown>>): SchemaRefusal {
+  const upgrade = schemaUpgradeDetails({ code: 'SCHEMA_UPGRADE_INCOMPATIBLE', details })
+  if (upgrade?.issue === undefined) return originRefusal(details)
+  const hint = schemaUpgradeHint(upgrade)
+  if (upgrade.issue === 'in-flight-limit') {
+    return { facts: [`replaced issuers in flight: ${upgrade.inFlight}`], hint }
+  }
+  const { installedIssuer, replacementIssuer, consented } = upgrade
+  return {
+    facts: [
+      `installed issuer: ${installedIssuer}`,
+      `replacement issuer: ${replacementIssuer}`,
+      ...(consented === undefined ? [] : [`consented: ${consented.from} -> ${consented.to}`]),
+    ],
+    hint,
+  }
+}
+
+/** The Domain, the deployment and the phase a refusal names, when it states no more. */
+function originRefusal(details: Readonly<Record<string, unknown>>): SchemaRefusal {
+  const { origin, deployment, phase } = printed(details)
+  return {
+    facts: [
+      ...(origin === undefined ? [] : [`Domain: ${origin}`]),
+      ...(deployment === undefined ? [] : [`deployment: ${deployment}`]),
+      ...(phase === undefined || UNNAMED_PHASES.has(phase) ? [] : [`phase: ${phase}`]),
+    ],
+  }
+}
+
+/** The phases that only repeat the code of their refusal. */
+const UNNAMED_PHASES: ReadonlySet<string> = new Set(['artifact', 'dependency', 'upgrade'])
+
+/** One line per item of a listed detail, without those whose shape is not the published one. */
+function listed(items: unknown, line: (item: unknown) => string | undefined): readonly string[] {
+  return Array.isArray(items) ? bounded(items.flatMap((item) => line(item) ?? [])) : []
+}
+
+/** The first lines, then how many more there are. */
+function bounded(lines: readonly string[]): readonly string[] {
+  const more = lines.length - MAXIMUM_REQUIREMENTS
+  return more > 0 ? [...lines.slice(0, MAXIMUM_REQUIREMENTS), `and ${more} more`] : lines
+}
+
+/** The members of a record a terminal line can show. */
+function printed(input: unknown): Readonly<Record<string, string | undefined>> {
+  return record(input)
+    ? Object.fromEntries(
+        Object.entries(input).filter((entry): entry is [string, string] => printable(entry[1])),
+      )
+    : {}
+}
+
+function printable(input: unknown): input is string {
+  return (
+    typeof input === 'string' &&
+    input.length > 0 &&
+    input.length <= 1_024 &&
+    !containsControl(input)
+  )
+}
+
 /** One data migration a schema change requires, as `DATA_MIGRATION_REQUIRED` names it. */
 export interface MigrationRequirement {
   /** What must happen to the data: `remove-facts`, `populate-required`, `rewrite-values`, … */

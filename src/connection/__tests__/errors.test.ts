@@ -219,6 +219,19 @@ describe('Kernel refusals', () => {
     expect(issuer).toContain('--allow-issuer-change=grc.example')
   })
 
+  test('print what a refused schema change states, refused at once or by its Execution', async () => {
+    const code = 'SCHEMA_REVISION_CONFLICT'
+    const details = { phase: 'guard', origin: 'crm.test', expected: 'sha256:1', actual: 'sha256:2' }
+    const waited = new AstraleError(code, 'Domain revision conflicts with current state.')
+    waited.details = details
+    for (const error of [waited, refusal(4001, { code, details })]) {
+      const printed = await human(error)
+      expect(printed).toContain('crm.test: expected sha256:1, found sha256:2')
+      expect(printed).toContain('read the current one, then send a new request.')
+    }
+    expect((await machine(waited)).json).toMatchObject({ error: code, details })
+  })
+
   /** @evidence TEST-CLI-CONNECTION-ADMITS-BOUNDED-REASONS */
   test('admit only bounded, well-formed public reason details', () => {
     expect(

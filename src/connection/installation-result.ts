@@ -22,6 +22,7 @@ import {
   migrationRules,
   operationConflict,
   reasonCode,
+  schemaRefusal,
   type MigrationRequirement,
   type MigrationRule,
   type MigrationRules,
@@ -559,11 +560,14 @@ interface ExplainedFailure {
  */
 function explainFailure(
   lifecycle: 'install' | 'uninstall',
-  failure: { readonly code: string; readonly details?: unknown },
+  failure: { readonly code: string; readonly message: string; readonly details?: unknown },
   fresh: string | undefined,
   recorded: boolean,
 ): ExplainedFailure | undefined {
-  if (failure.code !== 'DATA_MIGRATION_REQUIRED') return undefined
+  if (failure.code !== 'DATA_MIGRATION_REQUIRED') {
+    const { facts, hint } = schemaRefusal(failure.code, failure.details)
+    return { message: failure.message, lines: hint === undefined ? facts : [...facts, hint] }
+  }
   const requirements = migrationRequirements(failure.details)
   return lifecycle === 'uninstall'
     ? uninstallDataRemains(requirements, recorded)

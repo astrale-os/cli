@@ -271,7 +271,11 @@ describe('call command durable answer', () => {
   })
 
   test('--wait fails like a plain call once the Execution failed or was cancelled', async () => {
-    const error = { code: 'INVOICE_LOCKED', message: 'Invoice inv-1 is locked.' }
+    const error = {
+      code: 'INVOICE_LOCKED',
+      message: 'Invoice inv-1 is locked.',
+      details: { invoice: 'inv-1' },
+    }
     await expect(waited(async () => ({ kind: 'failed', error }))).rejects.toMatchObject(error)
     await expect(waited(async () => ({ kind: 'cancelled' }))).rejects.toMatchObject({
       code: 'EXECUTION_CANCELLED',

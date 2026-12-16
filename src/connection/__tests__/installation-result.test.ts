@@ -575,6 +575,256 @@ describe('an install refused for its stored data summarizes the migration report
   })
 })
 
+describe('a refusal says what its details state, whatever its message', () => {
+  const refused = async (
+    code: string,
+    message: string,
+    details: unknown,
+    lifecycle: 'install' | 'uninstall' = 'install',
+  ) => {
+    const outcome = { kind: 'failed', error: { code, message, details } }
+    const error = new IncompleteInstallation(installation('failed', outcome), lifecycle)
+    const { text, json } = await shown((machine) =>
+      renderIncompleteInstallation(error, machine, { ...CONTEXT, lifecycle }),
+    )
+    expect(text).toStartWith(`✖ ${code}: ${message}\n`)
+    expect(json).toMatchObject({ error: code, message, status: { outcome } })
+    return text
+  }
+  const revision = (digit: string) => `sha256:${digit.repeat(64)}`
+
+  /** One code with the messages Kernels give it: composed from its cause, then fixed per code. */
+  const REFUSALS = [
+    {
+      name: 'a scope toward a Kernel target: the Edge, and that only Root writes it',
+      code: 'SCHEMA_REQUIREMENTS_UNSATISFIED',
+      messages: [
+        'Installer lacks the required authority. A scope toward a Kernel target installs only under Root.',
+        'Domain installation requirements are not satisfied.',
+      ],
+      details: {
+        denials: [
+          {
+            kind: 'create',
+            edges: [
+              {
+                class: 'kernel.astrale.ai:class.scope_call',
+                target: 'kernel.astrale.ai:function.mutate',
+              },
+            ],
+          },
+        ],
+      },
+      lines: [
+        'denied: create kernel.astrale.ai:class.scope_call toward kernel.astrale.ai:function.mutate',
+        'Only Root may do this (`--as root`).',
+      ],
+    },
+    {
+      name: 'a Role binding: the Edge, and what an Identity other than Root must hold',
+      code: 'SCHEMA_REQUIREMENTS_UNSATISFIED',
+      messages: [
+        'Installer lacks the required authority. Install as Root, or as an Identity that holds can_grant_extension toward each denied Role (can_revoke_extension to remove a binding); only the installation of a Domain that names it granter of that Role writes this Edge.',
+        'Domain installation requirements are not satisfied.',
+      ],
+      details: {
+        denials: [
+          {
+            kind: 'create',
+            edges: [
+              { class: 'kernel.astrale.ai:class.extends_with', target: 'crm.test:core.editor' },
+            ],
+          },
+        ],
+      },
+      lines: [
+        'denied: create kernel.astrale.ai:class.extends_with toward crm.test:core.editor',
+        'Root may do this (`--as root`), or an Identity that holds can_grant_extension toward each denied Role',
+      ],
+    },
+    {
+      name: 'a release in the legacy shape: the Operations',
+      code: 'SCHEMA_REQUIREMENTS_UNSATISFIED',
+      messages: [
+        'Installer lacks required authority Operations.',
+        'Domain installation requirements are not satisfied.',
+      ],
+      details: { denials: [{ kind: 'grant', operations: ['use', 'edit'] }] },
+      lines: ['denied: grant use, edit', 'Root may do this (`--as root`).'],
+    },
+    {
+      name: 'a moved revision: which Domain, the expected and the actual one',
+      code: 'SCHEMA_REVISION_CONFLICT',
+      messages: [
+        'Domain crm.test revision guard failed.',
+        'Domain revision conflicts with current state.',
+      ],
+      details: { phase: 'guard', origin: 'crm.test', expected: revision('1'), actual: null },
+      lines: [
+        `crm.test: expected ${revision('1')}, found none`,
+        'read the current one, then send a new request.',
+      ],
+    },
+    {
+      name: 'a moved Registry: another change came first',
+      code: 'SCHEMA_REVISION_CONFLICT',
+      messages: [
+        'Another schema change moved the Registry this install was decided on; request it again.',
+        'Domain revision conflicts with current state.',
+      ],
+      details: { phase: 'registry', expected: revision('1'), actual: revision('2') },
+      lines: ['Another schema change was activated first: send a new request.'],
+    },
+    {
+      name: 'a missing dependency: which Domain requires which',
+      code: 'SCHEMA_DEPENDENCY_MISSING',
+      messages: ['Domain crm.test requires proven ready mail.test.', 'Domain schema is invalid.'],
+      details: {
+        phase: 'dependency',
+        origin: 'crm.test',
+        dependency: 'mail.test',
+        expected: revision('1'),
+      },
+      lines: [`crm.test requires mail.test at ${revision('1')}, installed and ready`],
+    },
+    {
+      name: 'an invalid release: which Domain, and which part of it',
+      code: 'SCHEMA_ARTIFACT_INVALID',
+      messages: [
+        'Domain crm.test is invalid on the closure it was built against: mail.test has no Class Thread.',
+        'Domain schema is invalid.',
+      ],
+      details: { phase: 'bundle', origin: 'crm.test' },
+      lines: ['Domain: crm.test', 'phase: bundle'],
+    },
+    {
+      name: 'a deployment that no longer serves',
+      code: 'SCHEMA_ARTIFACT_UNAVAILABLE',
+      messages: ['Domain deployment is retired.', 'Domain Runtime artifact is unavailable.'],
+      details: { phase: 'release', origin: 'crm.test', deployment: 'dep-1' },
+      lines: ['Domain: crm.test', 'deployment: dep-1'],
+    },
+    {
+      name: 'a purge that would break a count: the Edge Class, its end and the Purgeable Class',
+      code: 'SCHEMA_PURGEABLE_MINIMUM',
+      messages: [
+        'Edge Class crm.test:class.about requires an Edge at its source endpoint that a purge of crm.test:class.Draft would erase.',
+        'An Edge Class requires an Edge at one end that a purge of a Node at its other would erase.',
+      ],
+      details: {
+        breaches: [
+          { edge: 'crm.test:class.about', endpoint: 'source', purgeable: 'crm.test:class.Draft' },
+        ],
+      },
+      lines: [
+        'crm.test:class.about requires an Edge at its source endpoint that a purge of crm.test:class.Draft would erase',
+      ],
+    },
+    {
+      name: 'an address the Kernel cannot reach',
+      code: 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC',
+      messages: [
+        'Remote Domain source does not resolve exclusively to public addresses.',
+        'Remote Domain source is outside the public address scope.',
+      ],
+      details: { phase: 'release', requiredScope: 'public' },
+      lines: ['Expose the Domain through a public HTTPS URL or public tunnel, then retry.'],
+    },
+    {
+      name: 'a changed issuer: both issuers, and how to consent',
+      code: 'SCHEMA_UPGRADE_INCOMPATIBLE',
+      messages: [
+        'Domain crm.test issuer cannot change across replacement.',
+        'Schema operation is not supported.',
+      ],
+      details: {
+        phase: 'upgrade',
+        origin: 'crm.test',
+        issue: 'issuer-changed',
+        installedIssuer: 'https://old.test',
+        replacementIssuer: 'https://new.test',
+      },
+      lines: [
+        'installed issuer: https://old.test',
+        'replacement issuer: https://new.test',
+        '--allow-issuer-change=crm.test',
+      ],
+    },
+  ] as const
+
+  for (const { name, code, messages, details, lines } of REFUSALS) {
+    test(name, async () => {
+      for (const message of messages) {
+        const text = await refused(code, message, details)
+        for (const line of lines) expect(text).toContain(line)
+      }
+    })
+  }
+
+  test('an uninstall names every dependent that blocks it', async () => {
+    const target = { origin: 'mail.test', revision: revision('1') }
+    const dependent = (...path: string[]) => ({
+      domain: { origin: path[0], revision: revision('2') },
+      path,
+    })
+    const details = {
+      targets: [target],
+      dependents: [
+        dependent('crm.test', 'mail.test'),
+        dependent('b.test', 'crm.test', 'mail.test'),
+      ],
+    }
+    for (const message of [
+      'Selected Domains have active dependents.',
+      'Domain has active dependents.',
+    ]) {
+      const text = await refused('SCHEMA_DEPENDENTS_PRESENT', message, details, 'uninstall')
+      expect(text).toContain('dependent: crm.test -> mail.test')
+      expect(text).toContain('dependent: b.test -> crm.test -> mail.test')
+      expect(text).toContain('Uninstall its dependents first, or in the same command.')
+    }
+  })
+
+  test('an upgrade without a stated issue names its Domain and advises nothing', async () => {
+    const message = 'Schema operation is not supported.'
+    const details = { phase: 'upgrade', origin: 'crm.test' }
+    const text = await refused('SCHEMA_UPGRADE_INCOMPATIBLE', message, details)
+    expect(text).toContain('Domain: crm.test')
+    expect(text).not.toContain('--destructive')
+  })
+
+  test('a detail the Kernel did not state, or not in its shape, is never shown', async () => {
+    const bare = await refused('SCHEMA_ARTIFACT_INVALID', 'Domain schema is invalid.', {})
+    const unstated: readonly (readonly [string, unknown])[] = [
+      ['SCHEMA_ARTIFACT_INVALID', null],
+      ['SCHEMA_ARTIFACT_INVALID', { phase: 'artifact' }],
+      ['SCHEMA_REQUIREMENTS_UNSATISFIED', { denials: [null, { kind: 'create', edges: [{}] }] }],
+      ['SCHEMA_REVISION_CONFLICT', { phase: 'guard', origin: 'crm.test', expected: 1 }],
+      ['SCHEMA_REVISION_CONFLICT', { phase: 'registry' }],
+      ['SCHEMA_DEPENDENTS_PRESENT', { dependents: [{ path: ['crm.test'] }] }],
+      ['SCHEMA_DEPENDENCY_MISSING', { origin: 'crm.test\u001b[2J' }],
+      ['SCHEMA_OF_A_LATER_KERNEL', { origin: 'crm.test' }],
+    ]
+    for (const [code, details] of unstated) {
+      const text = await refused(code, 'Domain schema is invalid.', details)
+      expect(text).toBe(bare.replace('SCHEMA_ARTIFACT_INVALID', code))
+    }
+  })
+
+  test('a long list is bounded, and says how much more there is', async () => {
+    const edges = Array.from({ length: 40 }, (_, index) => ({
+      class: 'kernel.astrale.ai:class.extends_with',
+      target: `crm.test:core.role${index}`,
+    }))
+    const text = await refused('SCHEMA_REQUIREMENTS_UNSATISFIED', 'Not satisfied.', {
+      denials: [{ kind: 'delete', edges }],
+    })
+    expect(text.match(/denied: delete/g)).toHaveLength(32)
+    expect(text).toContain('and 8 more')
+    expect(text).toContain('holds can_revoke_extension toward each denied Role')
+  })
+})
+
 test('an interrupted wait tells a human the Execution continues and how to follow it', async () => {
   const lines: string[] = []
   const original = { log: console.log, error: console.error }
