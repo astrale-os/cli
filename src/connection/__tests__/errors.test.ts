@@ -217,6 +217,7 @@ describe('Kernel refusals', () => {
     expect(issuer).toContain('installed issuer: https://old.example')
     expect(issuer).toContain('replacement issuer: https://new.example')
     expect(issuer).toContain('--allow-issuer-change=grc.example')
+    expect(issuer).not.toContain('uninstall')
   })
 
   test('print what a refused schema change states, refused at once or by its Execution', async () => {
@@ -227,9 +228,41 @@ describe('Kernel refusals', () => {
     for (const error of [waited, refusal(4001, { code, details })]) {
       const printed = await human(error)
       expect(printed).toContain('crm.test: expected sha256:1, found sha256:2')
-      expect(printed).toContain('read the current one, then send a new request.')
     }
     expect((await machine(waited)).json).toMatchObject({ error: code, details })
+  })
+
+  test('a refusal whose cause its reason does not state advises nothing', async () => {
+    const unstated = [
+      // A Core element changed on both sides: the Kernel names no cause, older ones no Domain.
+      [5001, { code: 'SCHEMA_UPGRADE_INCOMPATIBLE', details: { phase: 'upgrade' } }],
+      [
+        5001,
+        {
+          code: 'SCHEMA_UPGRADE_INCOMPATIBLE',
+          details: { phase: 'upgrade', origin: 'crm.test', issue: 'of-a-later-kernel' },
+        },
+      ],
+      // The limit may be the owning Domain's, or allow no Schedule: the caller may hold none.
+      [4003, { code: 'SCHEDULE_REFUSED', details: { cause: 'LIMIT' } }],
+      [4003, { code: 'SCHEDULE_REFUSED', details: { cause: 'REQUIRED_CLAIM', claim: 'team' } }],
+      [4003, { code: 'SCHEDULE_REFUSED', details: {} }],
+    ] as const
+    for (const [code, reason] of unstated) {
+      for (const message of [
+        'Scalar merge reached an impossible recursive branch.',
+        'Schema operation is not supported.',
+      ]) {
+        const error = new ResponseError(code, message, INVOCATION, reason)
+        expect((await machine(error)).json).toEqual({
+          error: 'RESPONSE_ERROR',
+          code,
+          message,
+          reason,
+        })
+        expect(await human(error)).not.toMatch(/uninstall|--destructive|delete|check/iu)
+      }
+    }
   })
 
   /** @evidence TEST-CLI-CONNECTION-ADMITS-BOUNDED-REASONS */

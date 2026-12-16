@@ -579,10 +579,11 @@ const SHOWN_RULES = 5
 const SHOWN_OFFENDERS = 3
 
 /**
- * An install refused because the stored data breaks rules of its target schema: which rules, how
- * many facts or values break each, the first of them, and the two ways forward: repair the data
- * and install again, or repair it in a Root maintenance session. Its headline replaces the
- * Kernel's message, which says the same less precisely; `--json` keeps that message.
+ * An install refused for its stored data. When the data breaks rules of the target schema: which
+ * rules, how many facts or values break each, the first of them, and the two ways forward: repair
+ * the data and install again, or repair it in a Root maintenance session. When the Kernel could not
+ * check the data, nothing says it needs a repair. Its headline replaces the Kernel's message, which
+ * says the same less precisely; `--json` keeps that message.
  */
 function installDataInvalid(
   { rules, truncated }: MigrationRules,
@@ -590,32 +591,24 @@ function installDataInvalid(
   fresh: string | undefined,
   recorded: boolean,
 ): ExplainedFailure | undefined {
-  let message: string
+  if (rules.length === 0 && requirements.length === 0) return undefined
+  const broken = rules.filter(({ verdict }) => verdict === 'refuted').length
+  const migrates = requirements.some((requirement) => !unchecked(requirement))
+  if (broken === 0 && !migrates) {
+    return installDataUnchecked({ rules, truncated }, requirements, recorded)
+  }
   const lines: string[] = []
-  if (rules.length > 0) {
-    const count = `${rules.length}${truncated ? ' or more' : ''}`
-    const noun = rules.length === 1 && !truncated ? 'rule' : 'rules'
-    message = recorded
-      ? `When it ran, the stored data broke ${count} ${noun} of the new schema:`
-      : `The stored data breaks ${count} ${noun} of the new schema:`
-    for (const rule of rules.slice(0, SHOWN_RULES)) lines.push(`  ${ruleLine(rule, recorded)}`)
-    if (rules.length > SHOWN_RULES || truncated) {
-      lines.push('  and more: the status of the run below lists every rule.')
-    }
-  } else if (requirements.length > 0) {
-    message = recorded
-      ? 'When it ran, the stored data had to be migrated before the new schema could activate:'
-      : 'The stored data must be migrated before the new schema activates:'
+  if (broken > 0) {
+    lines.push(...ruleLines({ rules, truncated }, recorded))
+  } else {
     for (const requirement of requirements) {
       lines.push(
         `  ${requirement.subject}: ${requirement.operation} (${requirement.reason})` +
           (requirement.work.observedFacts === undefined
             ? ''
-            : `, ${requirement.work.observedFacts} ${requirement.work.observedFacts === 1 ? 'fact' : 'facts'}`),
+            : `, ${facts(requirement.work.observedFacts)}`),
       )
     }
-  } else {
-    return undefined
   }
   lines.push(
     recorded
@@ -627,7 +620,62 @@ function installDataInvalid(
       `Or repair it in a Root maintenance session, the Instance closed meanwhile: ${fresh} --mode maintenance`,
     )
   }
+  const count = `${broken}${truncated ? ' or more' : ''}`
+  const noun = broken === 1 && !truncated ? 'rule' : 'rules'
+  const message =
+    broken > 0
+      ? recorded
+        ? `When it ran, the stored data broke ${count} ${noun} of the new schema:`
+        : `The stored data breaks ${count} ${noun} of the new schema:`
+      : recorded
+        ? 'When it ran, the stored data had to be migrated before the new schema could activate:'
+        : 'The stored data must be migrated before the new schema activates:'
   return { message, lines }
+}
+
+/** Whether the Kernel stopped before it could judge the data, which then may need no change. */
+function unchecked({ operation, reason }: MigrationRequirement): boolean {
+  return operation === 'validate-existing' && reason === 'budget-exceeded'
+}
+
+/**
+ * An install refused because the check of the stored data did not finish: what was not checked and,
+ * when a bound of the Host stopped it, who can raise that bound.
+ */
+function installDataUnchecked(
+  report: MigrationRules,
+  requirements: readonly MigrationRequirement[],
+  recorded: boolean,
+): ExplainedFailure {
+  const subjects = requirements.flatMap(({ subject, work }) => {
+    const limit = bound(work)
+    if (limit !== undefined) {
+      return [`  ${subject}: more to read than the Host allows one schema change (${limit})`]
+    }
+    return report.rules.length === 0 ? [`  ${subject}`] : []
+  })
+  return {
+    message: recorded
+      ? 'When it ran, the stored data could not be checked in full against the new schema:'
+      : 'The stored data could not be checked in full against the new schema:',
+    lines: [
+      ...ruleLines(report, recorded),
+      ...new Set(subjects),
+      ...(requirements.some(({ work }) => bound(work) !== undefined)
+        ? ['The Host operator must raise that bound, then install again with a fresh operation.']
+        : []),
+    ],
+  }
+}
+
+/** The first rules of a report, one line each, then where to read the others. */
+function ruleLines({ rules, truncated }: MigrationRules, recorded: boolean): readonly string[] {
+  return [
+    ...rules.slice(0, SHOWN_RULES).map((rule) => `  ${ruleLine(rule, recorded)}`),
+    ...(rules.length > SHOWN_RULES || truncated
+      ? ['  and more: the status of the run below lists every rule.']
+      : []),
+  ]
 }
 
 /**
@@ -670,9 +718,7 @@ function ruleLine(rule: MigrationRule, recorded: boolean): string {
 
 /**
  * An uninstall refused because data typed by its Domains remains: how much of which Class, and
- * what removes it. A safe uninstall never deletes data, and even `--destructive` deletes at most
- * a bound of each Class. Above that bound the Kernel stops counting, so its count is a lower
- * bound, and the one remedy that works is to bring each such Class under it first.
+ * what removes it, for each reason the Kernel states.
  */
 function uninstallDataRemains(
   requirements: readonly MigrationRequirement[],
@@ -680,50 +726,54 @@ function uninstallDataRemains(
 ): ExplainedFailure | undefined {
   const removals = requirements.filter(({ operation }) => operation === 'remove-facts')
   if (removals.length === 0) return undefined
-  const lines = removals.map(
-    (requirement) => `${requirement.subject}: ${remaining(requirement, recorded)}`,
-  )
-  const references = removals.some(({ reason }) => reason === 'foreign-reference')
-    ? [
-        `Data of other Domains ${recorded ? 'referenced' : 'references'} it: delete those references first.`,
-      ]
-    : []
-  const limit = removals
-    .filter(({ reason }) => reason !== 'foreign-reference')
-    .map(({ work }) => bound(work))
-    .find((value) => value !== undefined)
-  if (limit !== undefined) {
-    return {
-      message: recorded
-        ? 'When it ran, more data of the Domains to uninstall remained than one uninstall deletes.'
-        : 'More data of the Domains to uninstall remains than one uninstall deletes.',
-      lines: [
-        ...lines,
-        ...references,
-        `Delete facts of each such Class until at most ${limit} of it remain, then uninstall again (with --destructive to delete the rest with the Domains).`,
-      ],
-    }
-  }
+  const exceeded = removals.some(({ reason }) => reason === 'budget-exceeded')
   return {
-    message: recorded
-      ? 'When it ran, data of the Domains to uninstall remained.'
-      : 'Data of the Domains to uninstall remains.',
+    message: exceeded
+      ? recorded
+        ? 'When it ran, more data of the Domains to uninstall remained than one uninstall deletes.'
+        : 'More data of the Domains to uninstall remains than one uninstall deletes.'
+      : recorded
+        ? 'When it ran, data of the Domains to uninstall remained.'
+        : 'Data of the Domains to uninstall remains.',
     lines: [
-      ...lines,
-      ...references,
-      ...(removals.some(({ reason }) => reason === 'destructive-change')
-        ? [
-            'A safe uninstall never deletes data: delete it, or uninstall with --destructive to delete it with the Domains.',
-          ]
-        : []),
+      ...removals.map(
+        (requirement) => `${requirement.subject}: ${remaining(requirement, recorded)}`,
+      ),
+      ...new Set(removals.flatMap((requirement) => removalStep(requirement, recorded))),
     ],
   }
 }
 
 /**
- * The bound one uninstall deletes of one Class, present only on a requirement above it, whose
- * counts are then lower bounds.
+ * What removes the remaining data of one subject. `--destructive` deletes the data of the Domains
+ * whatever its size, but neither the Edges that restrict the deletion of a Node they touch, nor
+ * more Edges at the removed Nodes than the Host's bound.
  */
+function removalStep({ reason, work }: MigrationRequirement, recorded: boolean): readonly string[] {
+  const limit = bound(work)
+  switch (reason) {
+    case 'destructive-change':
+      return [
+        'A safe uninstall never deletes data: delete it, or uninstall with --destructive to delete it with the Domains.',
+      ]
+    case 'budget-exceeded':
+      return limit === undefined
+        ? []
+        : [
+            `Delete facts of each such Class until at most ${limit} of it remain, then uninstall again.`,
+          ]
+    case 'restricted-deletion':
+      return ['Delete the Edges that restrict a deletion, then uninstall again.']
+    case 'foreign-reference':
+      return [
+        `Data of other Domains ${recorded ? 'referenced' : 'references'} it: delete those references first.`,
+      ]
+    default:
+      return []
+  }
+}
+
+/** The bound the Kernel stopped at, present only on a requirement whose counts are lower bounds. */
 function bound(work: MigrationRequirement['work']): string | undefined {
   const parts = [
     ...(work.maximumFacts === undefined ? [] : [facts(work.maximumFacts)]),
@@ -754,6 +804,9 @@ function remaining({ reason, work }: MigrationRequirement, recorded: boolean): s
       ? 'data'
       : `${above ? 'at least ' : ''}${facts(work.observedFacts)}${bytes}`
   if (reason === 'foreign-reference') return `${count} referenced by data of other Domains.`
+  if (reason === 'restricted-deletion') {
+    return `${count} ${recorded ? 'restricted' : work.observedFacts === 1 ? 'restricts' : 'restrict'} the deletion of Nodes the uninstall removes.`
+  }
   const one = work.observedFacts === undefined || work.observedFacts === 1
   return `${count} ${recorded ? 'remained' : one ? 'remains' : 'remain'}.`
 }

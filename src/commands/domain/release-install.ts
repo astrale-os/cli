@@ -893,7 +893,7 @@ function presentPrecheck(precheck: InstallPrecheck): void {
 
 const SKIPPED: Readonly<Record<InstallPrecheck['skipped'][number]['reason'], string>> = {
   'release-unread': 'what its deployment serves could not be read.',
-  'bundle-unread': 'the Schema Bundle its release names could not be read.',
+  'bundle-unread': 'the Schema Bundle its release names could not be read or is not valid.',
   failed: 'the pre-check failed; the Kernel still checks the install.',
 }
 

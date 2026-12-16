@@ -3,6 +3,14 @@ import { ResponseError } from '@astrale-os/sdk/client'
 /** The Kernel's AUTH_INVALID: it does not accept the presented credential (an unregistered account too). */
 export const CREDENTIAL_REFUSED = 2002
 
+/**
+ * A 2002 does not say whether the Kernel knows no Identity for this account or no longer accepts
+ * its credential. A fresh sign-in renews only the credential, so it cannot help an account that was
+ * never given access.
+ */
+export const CREDENTIAL_REFUSED_HINT =
+  'This Kernel does not accept this identity. If this account has no access to it, signing in again does not help: ask an administrator for an invitation. If it had access, sign in again with `astrale auth login`.'
+
 export function credentialRefused(error: unknown): error is ResponseError {
   return error instanceof ResponseError && error.code === CREDENTIAL_REFUSED
 }
@@ -23,26 +31,6 @@ export type QueryInputRepair =
       actual: number
       path?: string
     }>
-
-/** The public details of a Kernel upgrade refusal (CT10). */
-export type SchemaUpgradeDetails =
-  | {
-      readonly origin?: string
-      readonly issue?: undefined
-    }
-  | {
-      readonly origin: string
-      readonly issue: 'issuer-changed'
-      readonly installedIssuer: string
-      readonly replacementIssuer: string
-      /** The issuers a consent named when it did not match the installed and served ones. */
-      readonly consented?: { readonly from: string; readonly to: string }
-    }
-  | {
-      readonly origin: string
-      readonly issue: 'in-flight-limit'
-      readonly inFlight: number
-    }
 
 const JSON_POINTER = /^(?:\/(?:[^~/]|~[01])*)*$/u
 const MAXIMUM_FUNCTION_ISSUES = 32
@@ -133,73 +121,6 @@ export function queryInputRepair(reason: unknown): QueryInputRepair | undefined 
   })
 }
 
-/** Decode bounded recovery guidance while preserving the admitted reason itself elsewhere. */
-export function schemaUpgradeDetails(reason: unknown): SchemaUpgradeDetails | undefined {
-  if (!record(reason) || reason.code !== 'SCHEMA_UPGRADE_INCOMPATIBLE') return undefined
-  const details = record(reason.details) ? reason.details : {}
-  const origin = typeof details.origin === 'string' ? details.origin : undefined
-  if (
-    details.issue === 'issuer-changed' &&
-    origin !== undefined &&
-    typeof details.installedIssuer === 'string' &&
-    typeof details.replacementIssuer === 'string'
-  ) {
-    const consented = record(details.consented) ? details.consented : undefined
-    return {
-      origin,
-      issue: details.issue,
-      installedIssuer: details.installedIssuer,
-      replacementIssuer: details.replacementIssuer,
-      ...(typeof consented?.from === 'string' && typeof consented.to === 'string'
-        ? { consented: { from: consented.from, to: consented.to } }
-        : {}),
-    }
-  }
-  if (
-    details.issue === 'in-flight-limit' &&
-    origin !== undefined &&
-    Number.isSafeInteger(details.inFlight)
-  ) {
-    return { origin, issue: details.issue, inFlight: details.inFlight as number }
-  }
-  return origin === undefined ? {} : { origin }
-}
-
-export function schemaUpgradeHint(details: SchemaUpgradeDetails): string {
-  const target = details.origin ?? '<origin>'
-  if (details.issue === 'issuer-changed') {
-    if (details.consented !== undefined) {
-      return (
-        `The consent named ${details.consented.from} -> ${details.consented.to}, but ${target} ` +
-        `is installed under ${details.installedIssuer} and the URL serves ` +
-        `${details.replacementIssuer}: the installation changed after it was read. Run the ` +
-        'install again to plan it from the current installation.'
-      )
-    }
-    return (
-      `Installing it changes the issuer of ${target}. Consent by installing its deployment URL ` +
-      `with --allow-issuer-change=${target} (--allow-issuer-change covers a new deployment of ` +
-      'the same line), or confirm it at a terminal. A Kernel that takes no issuer consent needs ' +
-      `\`astrale domain uninstall ${target}\` first, then the install again; safe uninstall ` +
-      'refuses surviving dependents or owned data.'
-    )
-  }
-  if (details.issue === 'in-flight-limit') {
-    return (
-      `${target} already keeps ${details.inFlight} replaced issuers in flight. Wait until their ` +
-      'durable runs end, or install again with --revoke-previous to cut the replaced issuer at ' +
-      'the activation instead of draining it.'
-    )
-  }
-  return (
-    'The replacement changes an immutable part of the installed Domain. If this change is ' +
-    `intentional, first run \`astrale domain uninstall ${target}\`, then install it again. ` +
-    `Safe uninstall refuses surviving dependents or owned data. Use ` +
-    `\`astrale domain uninstall ${target} --destructive\` only if that owned data should be deleted; ` +
-    'surviving dependents and foreign references still block it.'
-  )
-}
-
 /** What the details of a Schema refusal tell a person: what was refused, and what to do about it. */
 export interface SchemaRefusal {
   readonly facts: readonly string[]
@@ -211,8 +132,10 @@ export const ADDRESS_NOT_PUBLIC_HINT =
 
 /**
  * A refused install, upgrade or uninstall in a person's terms, from its code and public details
- * alone: the Kernel may answer one fixed message per code. A detail whose shape is not the
- * published one is left out, so only what the Kernel stated is shown.
+ * alone: the Kernel may answer one fixed message per code. The one place that words it, whether the
+ * Kernel refused at once or ended the Execution; only a refusal for stored data is worded with its
+ * report. A detail whose shape is not the published one is left out, so only what the Kernel stated
+ * is shown, and a next step is given only for a cause it identifies.
  */
 export function schemaRefusal(code: string | undefined, input: unknown): SchemaRefusal {
   const details = record(input) ? input : {}
@@ -315,29 +238,50 @@ function revisionRefusal(details: Readonly<Record<string, unknown>>): SchemaRefu
     expected === undefined ||
     actual === undefined
     ? { facts: [] }
-    : {
-        facts: [`${origin}: expected ${expected}, found ${actual}`],
-        hint: 'The request was prepared for another state: read the current one, then send a new request.',
-      }
+    : { facts: [`${origin}: expected ${expected}, found ${actual}`] }
 }
 
-/** The issuers or the count an upgrade was refused for; without an issue, only its Domain. */
+/**
+ * An upgrade refused for the issue its details name: another issuer, or too many replaced ones in
+ * flight. Without one the Kernel stated no cause, so only its Domain is shown.
+ */
 function upgradeRefusal(details: Readonly<Record<string, unknown>>): SchemaRefusal {
-  const upgrade = schemaUpgradeDetails({ code: 'SCHEMA_UPGRADE_INCOMPATIBLE', details })
-  if (upgrade?.issue === undefined) return originRefusal(details)
-  const hint = schemaUpgradeHint(upgrade)
-  if (upgrade.issue === 'in-flight-limit') {
-    return { facts: [`replaced issuers in flight: ${upgrade.inFlight}`], hint }
+  const { origin, issue, installedIssuer, replacementIssuer } = printed(details)
+  if (origin === undefined) return originRefusal(details)
+  if (issue === 'in-flight-limit' && Number.isSafeInteger(details.inFlight)) {
+    return {
+      facts: [`replaced issuers in flight: ${details.inFlight}`],
+      hint:
+        `${origin} already keeps ${details.inFlight} replaced issuers in flight. Wait until their ` +
+        'durable runs end, or install again with --revoke-previous to cut the replaced issuer at ' +
+        'the activation instead of draining it.',
+    }
   }
-  const { installedIssuer, replacementIssuer, consented } = upgrade
-  return {
-    facts: [
-      `installed issuer: ${installedIssuer}`,
-      `replacement issuer: ${replacementIssuer}`,
-      ...(consented === undefined ? [] : [`consented: ${consented.from} -> ${consented.to}`]),
-    ],
-    hint,
+  if (
+    issue !== 'issuer-changed' ||
+    installedIssuer === undefined ||
+    replacementIssuer === undefined
+  ) {
+    return originRefusal(details)
   }
+  const facts = [`installed issuer: ${installedIssuer}`, `replacement issuer: ${replacementIssuer}`]
+  // The issuers a consent named when it did not match the installed and served ones.
+  const { from, to } = printed(details.consented)
+  return from === undefined || to === undefined
+    ? {
+        facts,
+        hint:
+          `Installing it changes the issuer of ${origin}. Consent by installing its deployment URL ` +
+          `with --allow-issuer-change=${origin} (--allow-issuer-change covers a new deployment of ` +
+          'the same line), or confirm it at a terminal.',
+      }
+    : {
+        facts: [...facts, `consented: ${from} -> ${to}`],
+        hint:
+          `The consent named ${from} -> ${to}, but ${origin} is installed under ` +
+          `${installedIssuer} and the URL serves ${replacementIssuer}: the installation changed ` +
+          'after it was read. Run the install again to plan it from the current installation.',
+      }
 }
 
 /** The Domain, the deployment and the phase a refusal names, when it states no more. */
@@ -567,7 +511,10 @@ export function conflictDetails(reason: unknown): {
   }
 }
 
-/** Why the Kernel refused a runtime Schedule (SCHEDULE_REFUSED `details.cause`, ADR-10). */
+/**
+ * Why the Kernel refused a runtime Schedule (SCHEDULE_REFUSED `details.cause`, ADR-10). A cause this
+ * table does not hold has no hint: the Kernel's message states it.
+ */
 const SCHEDULE_REFUSED_HINTS: ReadonlyMap<unknown, string> = new Map([
   ['NOT_DURABLE', 'Only a durable Function (`execution: { durable: true }`) can be scheduled.'],
   [
@@ -577,10 +524,6 @@ const SCHEDULE_REFUSED_HINTS: ReadonlyMap<unknown, string> = new Map([
   [
     'INTERVAL',
     "The cron fires more often than the Function's minInterval, or the Host's floor, allows: space its instants further apart.",
-  ],
-  [
-    'LIMIT',
-    'You hold as many runtime Schedules as this Host allows: delete one before creating another.',
   ],
 ])
 
@@ -593,10 +536,7 @@ export function scheduleRefusalHint(reason: unknown): string | undefined {
       return 'A declared Schedule changes through a Release of its Domain: change its onSchedule trigger and install that release. Pause and resume still act on it.'
     case 'SCHEDULE_REFUSED': {
       const cause = record(reason) && record(reason.details) ? reason.details.cause : undefined
-      return (
-        SCHEDULE_REFUSED_HINTS.get(cause) ??
-        'The Function does not consent to this Schedule: check its durability, its `schedulable` interval and your runtime Schedules.'
-      )
+      return SCHEDULE_REFUSED_HINTS.get(cause)
     }
     default:
       return undefined

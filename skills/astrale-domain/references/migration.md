@@ -38,7 +38,9 @@ An install or uninstall is a durable Execution; its status `detail.class`:
   `remove-facts`, …), reason (`invalid-existing`, `unbounded`, `budget-exceeded`,
   `transform-required`, `destructive-change`, `foreign-reference`, `restricted-deletion`), subject,
   `work` (facts and bytes observed, and their bound). Repair in a maintenance session,
-  delete facts that should go, or migrate online and install again.
+  delete facts that should go, or migrate online and install again. `validate-existing` with
+  `budget-exceeded` is a check that did not finish: it names no data to repair, and the Host
+  operator raises the bound its `work` carries.
 - An Edge endpoint's lifetime is `onDelete: 'restrict' | 'detach'` (`schema.md`). Deleting a Node
   detaches the Edges other Domains hold toward it; the Mutation result does not report them and
   your Domain cannot query their Edge Classes to move them first. Agree a Class change that

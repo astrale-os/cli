@@ -132,4 +132,4 @@ failures become one honest unexpected diagnostic; their bounded cause graph is v
 explicit debug output. Every admitted Kernel reason remains available in machine output, while
 human repair details require a bounded public Function issue, exact Query reason variant or the
 published details of a Schema refusal. A refusal is read from its code and details, never from its
-message.
+message, and a next step is given only for a cause they identify.

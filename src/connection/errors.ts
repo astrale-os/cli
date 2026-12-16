@@ -30,6 +30,7 @@ import {
 import {
   ADDRESS_NOT_PUBLIC_HINT,
   CREDENTIAL_REFUSED,
+  CREDENTIAL_REFUSED_HINT,
   functionInputIssues,
   operationConflict,
   queryInputRepair,
@@ -37,8 +38,6 @@ import {
   scheduleRefusalHint,
   schemaDataRemovalHint,
   schemaRefusal,
-  schemaUpgradeDetails,
-  schemaUpgradeHint,
 } from './reasons'
 import { unreadableData } from './unreadable'
 
@@ -276,14 +275,6 @@ function renderTransport(
 }
 
 /**
- * A 2002 does not say whether the Kernel knows no Identity for this account or no longer accepts
- * its credential. A fresh sign-in renews only the credential, so it cannot help an account that was
- * never given access.
- */
-const CREDENTIAL_REFUSED_HINT =
-  'This Kernel does not accept this identity. If this account has no access to it, signing in again does not help: ask an administrator for an invitation. If it had access, sign in again with `astrale auth login`.'
-
-/**
  * INSTANCE_UNCERTIFIED (kernel#2266): a break-glass release left data the active Schema may refute,
  * and the read met it. The Kernel refuses every such read until an operator validates the Instance,
  * so the CLI sends it once and never again.
@@ -301,7 +292,6 @@ function renderResponse(
   const issues = functionInputIssues(failure.reason)
   const removalHint = schemaDataRemovalHint(failure.reason)
   const addressNotPublic = code === 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC'
-  const upgrade = schemaUpgradeDetails(failure.reason)
   const refusal = schemaRefusal(
     code,
     (failure.reason as { details?: unknown } | undefined)?.details,
@@ -318,15 +308,13 @@ function renderResponse(
       : code === 'FUNCTION_INPUT_INVALID' && (machine || issues.length === 0)
         ? 'Use `astrale introspect <path>` to see the callable input.'
         : (removalHint ??
-          (upgrade
-            ? schemaUpgradeHint(upgrade)
-            : failure.code === CREDENTIAL_REFUSED
-              ? CREDENTIAL_REFUSED_HINT
-              : code === 'EXECUTION_PENDING'
-                ? 'The Execution has not ended yet: wait for it with --wait (up to --timeout), or read its status.'
-                : addressNotPublic
-                  ? undefined
-                  : (refusal.hint ?? scheduleRefusalHint(failure.reason))))
+          (failure.code === CREDENTIAL_REFUSED
+            ? CREDENTIAL_REFUSED_HINT
+            : code === 'EXECUTION_PENDING'
+              ? 'The Execution has not ended yet: wait for it with --wait (up to --timeout), or read its status.'
+              : addressNotPublic
+                ? undefined
+                : (refusal.hint ?? scheduleRefusalHint(failure.reason))))
   if (machine) {
     writeRaw({
       ...fields,

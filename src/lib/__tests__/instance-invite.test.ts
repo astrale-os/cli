@@ -234,11 +234,14 @@ describe('instance invite through the Instance Shell', () => {
     },
   )
 
-  test('says when the caller has no account in the Instance', async () => {
+  test('a refused credential: no account in the Instance, or a sign-in to renew', async () => {
     const { shell, caller } = fixture({ refuse: { step: 'create', code: 2002 } })
     await expect(
       inviteThroughShell(shell, caller, { email: 'person@example.com', profile: 'member' }),
-    ).rejects.toMatchObject({ code: 'INSTANCE_ACCOUNT_MISSING' })
+    ).rejects.toMatchObject({
+      code: 'INSTANCE_ACCOUNT_MISSING',
+      hint: expect.stringMatching(/ask an administrator for an invitation.*astrale auth login/u),
+    })
   })
 
   test('passes any other Kernel failure through', async () => {

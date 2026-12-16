@@ -68,12 +68,11 @@ Behavior:
 
   Safe mode is the default and never deletes application data. --destructive
   deletes every application fact whose concrete Class is owned by a selected
-  Domain. It does not cascade into unselected Domains, and a surviving foreign
-  Edge that references a selected Node blocks the whole operation. One
-  uninstall deletes at most the Host's bound of each Class (10000 facts or
-  10000000 bytes in the production profile): above it, in either mode, the
-  uninstall is refused and the count it reports is a lower bound ("at
-  least"). Delete facts of that Class until it is under the bound first.
+  Domain, whatever their number. Neither mode cascades into unselected
+  Domains: an Edge they hold to a removed Node detaches, or blocks the whole
+  operation when its endpoint restricts. More Edges at the removed Nodes than
+  the Host's bound also block it, with a count that is a lower bound ("at
+  least").
 
   Type the exact canonical Domain list to confirm, or pass --yes in automation.
   A fresh operation id is generated automatically; its outcome is final. An
@@ -94,9 +93,9 @@ Behavior:
   Ctrl-C stops waiting, never the uninstall: the CLI names its execution and
   exits 130.
 
-  Use this before reinstalling only when an immutable Domain property (such as
-  its issuer) intentionally changed. Ordinary compatible upgrades should use
-  domain install directly and preserve the existing Domain identity.
+  To change an installed Domain, use domain install: it upgrades the Domain in
+  place and keeps its data and identity, a changed issuer included
+  (--allow-issuer-change).
 
 Examples:
   $ astrale domain uninstall grc.example -i staging
