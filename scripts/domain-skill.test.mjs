@@ -312,11 +312,17 @@ test('the skills declare moments, days and lengths of time with the Kernel time 
   for (const kind of ['instant', 'date', 'duration']) {
     assert.match(entrypoint, new RegExp(`schema\\.values\\.${kind}\\b`), `SKILL.md: ${kind}`)
     assert.match(schema, new RegExp(`schema\\.values\\.${kind}\\b`), `schema.md: ${kind}`)
-    assert.ok(schema.includes(`'x-astrale-value-kind': '${kind}'`), `schema.md: Zod ${kind}`)
+    assert.ok(schema.includes(`\`${kind}()\``), `schema.md: Zod ${kind}`)
   }
   for (const path of markdownFiles(skills)) {
     if (path.split(sep).includes('legacy')) continue
     const text = readFileSync(path, 'utf8')
+    // Inside a Zod object a time kind is its helper, never the annotation written by hand.
+    assert.doesNotMatch(
+      text,
+      /x-astrale-value-kind['"]?\s*:\s*['"](?:instant|date|duration)\b/,
+      `${path}: hand-written time kind`,
+    )
     for (const shape of [
       'toISOString().slice(0, 10)',
       'toISOString().slice(0,10)',

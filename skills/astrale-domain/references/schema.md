@@ -59,14 +59,14 @@ Each Edge endpoint declares or derives what deleting its Node does:
 
 - Inherited native Node Properties are reused, never redeclared; timestamps and identities use the
   SDK's canonical types.
-- Time has its own kinds, never a string (`format: 'date-time'`, `z.string()`, a pattern, `z.iso`)
-  nor an epoch number, with `schema` from `@astrale-os/sdk/schema`:
+- Time has its own kinds, from `@astrale-os/sdk/schema`, never a string (`format: 'date-time'`,
+  `z.string()`, a pattern, `z.iso`) nor an epoch number:
 
   | Value | Property, Edge Property | Callable input or output field |
   | --- | --- | --- |
-  | A moment | `schema.values.instant`: UTC `2026-12-14T09:00:00.000Z` | `z.string().meta({ 'x-astrale-value-kind': 'instant' })` |
-  | A calendar day | `schema.values.date`: a real day `2026-12-14` | `z.string().meta({ 'x-astrale-value-kind': 'date' })` |
-  | A length of time | `schema.values.duration`: integer milliseconds | `z.int().meta({ 'x-astrale-value-kind': 'duration' })` |
+  | A moment | `schema.values.instant`: UTC `2026-12-14T09:00:00.000Z` | `instant()` |
+  | A calendar day | `schema.values.date`: a real day `2026-12-14` | `date()` |
+  | A length of time | `schema.values.duration`: integer milliseconds | `duration()` |
 
   The same rule holds for every Property, Edge Property, callable input and output field, and Query
   input. Only these kinds are admitted in their exact form; an instant and a date compare and order
@@ -74,13 +74,10 @@ Each Edge endpoint declares or derives what deleting its Node does:
   `auto`. Moving an existing text or number Property to them is breaking (`migration.md`).
 
   ```ts
-  const when = z.string().meta({ 'x-astrale-value-kind': 'instant' })
-  const day = z.string().meta({ 'x-astrale-value-kind': 'date' })
-
   plan: method({
     auth: 'authorized',
-    input: z.object({ dueOn: day, remindAt: when.optional() }),
-    output: z.object({ dueOn: day }),
+    input: z.object({ dueOn: date(), remindAt: instant().optional() }),
+    output: z.object({ dueOn: date() }),
     policy: ({ check, self }) => check(managesIssue, self),
   }),
   ```

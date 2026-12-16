@@ -33,7 +33,7 @@ contract state what it discloses:
 
 ```ts
 // schema: Project.health takes the business day from its caller, as a date
-//   input: z.object({ today: z.string().meta({ 'x-astrale-value-kind': 'date' }) })
+//   input: z.object({ today: date() })
 // and Issue declares `dueOn: property(schema.values.date)`
 
 // queries/project/project-health.ts — counts, never rows
