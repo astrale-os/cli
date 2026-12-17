@@ -117,7 +117,7 @@ export const openIssue = defineMutation<typeof schema>()('issues.issue.open', {
 })
 ```
 
-Transition under an absence guard; an expected stale state as an output:
+Transition under an absence guard:
 
 ```ts
 // `on` comes from Issue.close's input, `date()`, and `closedOn` is `property(schema.values.date)`
@@ -141,11 +141,10 @@ export const closeIssue = defineMutation<typeof schema>()('issues.issue.close', 
       update: { set: { closedOn: input.on } },
     })
   },
-  output: () => ({ closed: true }),
   reject: (failure, input, { error }) => {
-    if (failure.code !== 'MUTATION_PRECONDITION_FAILED') throw failure
-    if (failure.precondition === 'open-blockers') throw error('ISSUE_BLOCKED', { issue: input.issue })
-    return { closed: false } // `from` no longer holds
+    if (failure.code === 'MUTATION_PRECONDITION_FAILED' && failure.precondition === 'open-blockers')
+      throw error('ISSUE_BLOCKED', { issue: input.issue })
+    throw failure // unnamed, a refusal does not prove that `from` no longer holds
   },
   errors: { ISSUE_BLOCKED: issueBlocked },
 })
