@@ -12,6 +12,7 @@ import { ResponseError } from '@astrale-os/sdk/client'
 import { createSchema } from '@astrale-os/sdk/client/schema'
 
 import type { OperationRecovery } from './command'
+import type { FailureNotes } from './effect'
 
 import { shellCommand } from '../lib/shell-command'
 import { log } from '../lib/terminal/log'
@@ -22,10 +23,14 @@ import {
   migrationRules,
   operationConflict,
   reasonCode,
+  requestState,
   schemaRefusal,
   type MigrationRequirement,
   type MigrationRule,
   type MigrationRules,
+  type RequestGuards,
+  type RequestState,
+  type SchemaRefusal,
 } from './reasons'
 
 /** A successful call can still describe an unfinished or rejected installation. */
@@ -79,7 +84,7 @@ export type Lifecycle = Pick<SchemaApi, 'install' | 'uninstall'>
  * The install and uninstall syscalls of one Session, which tell `started` the Execution the Kernel
  * answered as soon as it answers, with its replay marker, before the Client waits for its outcome.
  * A command interrupted while it waits, or that cannot read the outcome, still knows which
- * Execution runs; a refusal before any answer created none.
+ * Execution runs.
  */
 export function announcingLifecycle(
   session: Pick<ClientSession, 'dispatch'>,
@@ -104,6 +109,13 @@ export function announcingLifecycle(
 export interface LifecycleContext {
   readonly lifecycle: 'install' | 'uninstall'
   readonly recovery: OperationRecovery
+  /**
+   * The request sent is the one saved when the operation was first sent: nothing was read or
+   * planned again, and how this send fails says nothing of the first one.
+   */
+  readonly savedRequest?: true
+  /** What the request expected of the Domains it names. */
+  readonly guards?: RequestGuards
   /** The Execution the Kernel answered for the operation; absent when it never answered one. */
   readonly started?: NodeId
   /** The Kernel's `replayed` marker on that answer, as it sent it; absent when it sent none. */
@@ -133,47 +145,52 @@ export function replayLine(
     : `Operation ${recovery.operation} already runs as ${started}: nothing started again.`
 }
 
-/** `--json`'s `replayed`: the Kernel's marker as it sent it, never inferred. */
-export function replayedMember(context: LifecycleContext): { readonly replayed?: boolean } {
-  return context.replayed === undefined ? {} : { replayed: context.replayed }
+/**
+ * What `--json` says of the answer to an operation: `replayed`, the Kernel's marker as it sent it,
+ * never inferred, and `savedRequest`, that the request sent was the saved one.
+ */
+export function answerMembers(context: LifecycleContext): {
+  readonly replayed?: boolean
+  readonly savedRequest?: true
+} {
+  return {
+    ...(context.replayed === undefined ? {} : { replayed: context.replayed }),
+    ...(context.savedRequest === undefined ? {} : { savedRequest: context.savedRequest }),
+  }
 }
 
 /**
  * Present an install or uninstall the operator interrupted while the command waited: the durable
  * Execution continues on the Kernel without this process. Once the Kernel answered, the output names
- * the Execution and the commands that wait for it and read it; before, only its operation is known,
- * and a fresh operation is the way to try again: the Kernel refuses it while that install runs.
+ * the Execution and the commands that wait for it and read it; before, its outcome is unknown.
  */
 export function renderInterruptedWait(context: LifecycleContext, machine: boolean): void {
   const { lifecycle, recovery, started } = context
+  if (started === undefined) {
+    const message = `Interrupted before the Kernel answered the ${lifecycle}.`
+    const { fields, lines } = unknownOutcome(context)
+    if (machine) {
+      process.stderr.write(`${JSON.stringify({ error: 'INTERRUPTED', message, ...fields })}\n`)
+      return
+    }
+    log.warn(message)
+    for (const line of lines) log.dim(`  ${line}`)
+    return
+  }
+  const observe = executionStatusCommand(started, recovery.target)
+  const follow = executionResultCommand(started, recovery.target)
   if (machine) {
     process.stderr.write(
       `${JSON.stringify({
         error: 'INTERRUPTED',
-        message:
-          started === undefined
-            ? `Interrupted before the Kernel answered the ${lifecycle}.`
-            : `Stopped waiting; the ${lifecycle} continues on the Kernel.`,
-        ...(started === undefined ? {} : { execution: started }),
-        ...replayedMember(context),
+        message: `Stopped waiting; the ${lifecycle} continues on the Kernel.`,
+        execution: started,
+        ...answerMembers(context),
         lifecycle,
         operation: recovery.operation,
-        ...(started === undefined
-          ? { fresh: recovery.fresh }
-          : {
-              observe: executionStatusCommand(started, recovery.target),
-              follow: executionResultCommand(started, recovery.target),
-            }),
+        observe,
+        follow,
       })}\n`,
-    )
-    return
-  }
-  if (started === undefined) {
-    log.warn(
-      `Interrupted before the Kernel answered: if the ${lifecycle} reached it, it runs under operation ${recovery.operation}.`,
-    )
-    log.dim(
-      `  Run it again with a fresh operation (refused while that ${lifecycle} runs): ${recovery.fresh}`,
     )
     return
   }
@@ -181,8 +198,8 @@ export function renderInterruptedWait(context: LifecycleContext, machine: boolea
   const replayed = replayLine(context)
   if (replayed !== undefined) log.dim(`  ${replayed}`)
   log.dim(`  operation: ${recovery.operation}`)
-  log.dim(`  Wait for it: ${executionResultCommand(started, recovery.target)}`)
-  log.dim(`  Read this run: ${executionStatusCommand(started, recovery.target)}`)
+  log.dim(`  Wait for it: ${follow}`)
+  log.dim(`  Read this run: ${observe}`)
 }
 
 /** The commands a Root maintenance session accepts while it awaits its next command. */
@@ -213,7 +230,7 @@ export function openSessionReport(
     execution: installation.execution,
     lifecycle: 'install',
     status: installation.status,
-    ...replayedMember(context),
+    ...answerMembers(context),
     operation: recovery.operation,
     ...sessionCommands(installation, recovery),
   }
@@ -265,7 +282,7 @@ export function runningReport(
     execution,
     lifecycle,
     status,
-    ...replayedMember(context),
+    ...answerMembers(context),
     operation: recovery.operation,
     observe: executionStatusCommand(execution, recovery.target),
     follow: executionResultCommand(execution, recovery.target),
@@ -348,6 +365,7 @@ export function renderIncompleteInstallation(
   const ended = outcome !== undefined
   const fresh = ended ? recovery?.fresh : undefined
   const replayed = context === undefined ? undefined : replayLine(context, status)
+  const refusal = schemaRefusal(failure?.code, failure?.details, context?.guards)
   if (machine) {
     process.stderr.write(
       `${JSON.stringify({
@@ -357,9 +375,10 @@ export function renderIncompleteInstallation(
         execution,
         lifecycle: error.kind,
         status,
-        ...(context === undefined ? {} : replayedMember(context)),
+        ...(context === undefined ? {} : answerMembers(context)),
         ...(recovery === undefined ? {} : { operation: recovery.operation, observe }),
         ...(fresh === undefined ? {} : { fresh }),
+        ...(refusal.hint === undefined ? {} : { hint: refusal.hint }),
       })}\n`,
     )
     return
@@ -368,7 +387,7 @@ export function renderIncompleteInstallation(
   const explained =
     failure === undefined
       ? undefined
-      : explainFailure(error.kind, failure, recovery?.fresh, replayed !== undefined)
+      : explainFailure(error.kind, failure, refusal, recovery?.fresh, replayed !== undefined)
   log.error(`${code}: ${explained?.message ?? message}`)
   for (const line of explained?.lines ?? []) log.dim(`  ${line}`)
   if (replayed !== undefined) log.dim(`  ${replayed}`)
@@ -403,6 +422,8 @@ export interface ConflictingRequest {
   /** The mode an install was requested in. */
   readonly mode?: string
   readonly state?: string
+  /** How its Execution ended, as the Kernel recorded it; absent while it has not ended. */
+  readonly outcome?: Installation['status']['outcome'] | Uninstallation['status']['outcome']
 }
 
 /**
@@ -433,43 +454,62 @@ export async function conflictFailure(
   if (named.execution === undefined) return new OperationConflict(error)
   const execution = named.execution as NodeId
   const read = async (reads: {
-    readonly status: (execution: NodeId) => Promise<{ readonly state: string }>
+    readonly status: (execution: NodeId) => Promise<Pick<ConflictingRequest, 'outcome' | 'state'>>
   }) => {
     try {
-      return (await reads.status(execution)).state
+      const { state, outcome } = await reads.status(execution)
+      return { state, ...(outcome === undefined ? {} : { outcome }) }
     } catch {
       return undefined
     }
   }
   if (named.mode !== undefined) {
-    const state = await read(schema.installation)
     return new OperationConflict(error, {
       execution,
       lifecycle: 'install',
       mode: named.mode,
-      ...(state === undefined ? {} : { state }),
+      ...(await read(schema.installation)),
     })
   }
-  const state = (await read(schema.uninstallation)) ?? (await read(schema.installation))
+  const status = (await read(schema.uninstallation)) ?? (await read(schema.installation))
   return new OperationConflict(error, {
     execution,
-    ...(state === undefined || state === 'deleted' ? {} : { lifecycle: 'uninstall' as const }),
-    ...(state === undefined ? {} : { state }),
+    ...(status === undefined || status.state === 'deleted'
+      ? {}
+      : { lifecycle: 'uninstall' as const }),
+    ...status,
   })
 }
 
-/** One request an operation names: its Execution, then what it is and how it stands, when known. */
-function requestLabel({ execution, lifecycle, mode, state }: ConflictingRequest): string {
+/** The request an operation names: its Execution, then what it is, when known. */
+function requestLabel({ execution, lifecycle, mode }: ConflictingRequest): string {
   const kind = mode === undefined ? lifecycle : `${mode} install`
-  const known = [kind, state].filter((part) => part !== undefined)
-  return known.length === 0 ? execution : `${execution} (${known.join(', ')})`
+  return kind === undefined ? execution : `${kind} ${execution}`
+}
+
+/** How the request an operation names ended, in the past tense, or how it stands. */
+function recordedOutcome({ state, outcome }: ConflictingRequest): string {
+  switch (outcome?.kind) {
+    case 'completed':
+      return 'it completed'
+    case 'failed':
+      return `it failed (${outcome.error.code}: ${outcome.error.message.replace(/\.$/u, '')})`
+    case 'cancelled':
+      return 'it was cancelled'
+    default:
+      return state === undefined
+        ? 'its outcome could not be read'
+        : state === 'deleted'
+          ? 'its Execution was deleted'
+          : `it is ${state}`
+  }
 }
 
 /**
- * Present an operation conflict as the refusal of this command: which request the operation
- * already names and how it stands, that nothing ran, and the two ways on: read that request's run,
- * or run this command with a fresh operation. `--json` keeps the Kernel refusal and adds
- * `conflict`, `observe` and `fresh`.
+ * Present an operation conflict as the refusal of this command: the operation is already recorded
+ * with another request, how that one ended, and that nothing started now. Only once it ended is a
+ * fresh operation the way on: until then that request can still change the Instance after this one.
+ * `--json` keeps the Kernel refusal and adds `conflict`, `observe` and then `fresh`, or `follow`.
  */
 export function renderOperationConflict(
   error: OperationConflict,
@@ -479,10 +519,17 @@ export function renderOperationConflict(
   const { lifecycle, recovery } = context
   const { other, refusal } = error
   const code = reasonCode(refusal.reason) ?? 'SCHEMA_OPERATION_CONFLICT'
-  const named = other === undefined ? '' : `: ${requestLabel(other)}`
-  const message = `Operation ${recovery.operation} already names another request${named}. Nothing ran for this command.`
+  const message =
+    `Operation ${recovery.operation} is already recorded with another request` +
+    (other === undefined ? '' : `, ${requestLabel(other)}: ${recordedOutcome(other)}`) +
+    '. Nothing was started now.'
   const observe =
     other === undefined ? undefined : executionStatusCommand(other.execution, recovery.target)
+  const ended = other?.outcome !== undefined || other?.state === 'deleted'
+  const follow =
+    other === undefined || ended
+      ? undefined
+      : executionResultCommand(other.execution, recovery.target)
   if (machine) {
     process.stderr.write(
       `${JSON.stringify({
@@ -493,57 +540,133 @@ export function renderOperationConflict(
         hint: message,
         lifecycle,
         operation: recovery.operation,
+        ...answerMembers(context),
         ...(other === undefined ? {} : { conflict: other, observe }),
-        fresh: recovery.fresh,
+        ...(ended ? { fresh: recovery.fresh } : {}),
+        ...(follow === undefined ? {} : { follow }),
       })}\n`,
     )
     return
   }
   log.error(`${code}: ${message}`)
   if (observe !== undefined) log.dim(`  Read that request's run: ${observe}`)
-  log.dim(`  Run this ${lifecycle} with a fresh operation: ${recovery.fresh}`)
+  if (ended) {
+    log.dim(
+      `  If it is not what you asked for, run this ${lifecycle} with a fresh operation: ${recovery.fresh}`,
+    )
+  } else if (follow === undefined) {
+    log.dim(`  Make sure that request ended before you send this ${lifecycle} again.`)
+  } else {
+    log.dim(`  Wait for it before you send this ${lifecycle} again: ${follow}`)
+  }
 }
 
 /**
  * The lines a human reads, and the members `--json` adds, after an install or uninstall failed
- * other than by its Execution's outcome: refused before any Execution existed (nothing started, the
- * operation unused), or started and then unreadable (it continues on the Kernel).
+ * other than by its Execution's outcome: what became of its operation, as {@link requestState}
+ * decides it from the failure, and the one command that is right for it.
  */
-export function lifecycleFailureNotes(
-  context: LifecycleContext,
-  refusedAtDispatch: boolean,
-): {
-  readonly hint?: string
-  readonly fields: Readonly<Record<string, unknown>>
-  readonly lines: readonly string[]
-} {
-  const { lifecycle, recovery, started } = context
-  if (started !== undefined) {
-    const observe = executionStatusCommand(started, recovery.target)
-    const follow = executionResultCommand(started, recovery.target)
-    return {
-      fields: {
-        execution: started,
-        lifecycle,
-        ...replayedMember(context),
-        operation: recovery.operation,
-        observe,
-        follow,
-      },
-      lines: [
-        `The ${lifecycle} started as ${started} and continues on the Kernel; this command could not read how it ends.`,
-        `operation: ${recovery.operation}`,
-        `Wait for it: ${follow}`,
-        `Read this run: ${observe}`,
-      ],
-    }
+export function lifecycleFailureNotes(context: LifecycleContext, error: unknown): FailureNotes {
+  const state = lifecycleState(context, error)
+  switch (state.kind) {
+    case 'unsent':
+      return { fields: {}, lines: [] }
+    case 'refused':
+      return notStarted(context, state)
+    case 'unknown':
+      return unknownOutcome(context)
+    case 'started':
+      return startedUnread(context, state.execution)
   }
-  if (!refusedAtDispatch) return { fields: {}, lines: [] }
+}
+
+function lifecycleState(context: LifecycleContext, error: unknown): RequestState {
+  return requestState(error, {
+    ...(context.started === undefined ? {} : { execution: context.started }),
+    sentBefore: context.savedRequest === true,
+  })
+}
+
+/**
+ * Whether a failure leaves nothing to learn of its operation: its Execution ended, the operation is
+ * recorded with another request, or nothing of this one was ever recorded.
+ */
+export function outcomeKnown(context: LifecycleContext, error: unknown): boolean {
+  if (error instanceof OperationConflict) return true
+  if (error instanceof IncompleteInstallation) {
+    const { state, outcome } = error.installation.status
+    return outcome !== undefined || state === 'deleted'
+  }
+  const { kind } = lifecycleState(context, error)
+  return kind === 'refused' || kind === 'unsent'
+}
+
+/**
+ * The one sentence that says an install or uninstall did not start: only a `refused` state, which
+ * {@link requestState} alone makes, lets it be said. An operation id this command made is then
+ * unused. One the operator named may already name a request sent elsewhere, so it is kept.
+ */
+export function notStarted(
+  { lifecycle, recovery }: LifecycleContext,
+  _refused: Extract<RequestState, { readonly kind: 'refused' }>,
+): FailureNotes {
+  const { operation, named } = recovery
+  const again = named === true ? recovery.resend : recovery.fresh
   return {
-    fields: { execution: null, lifecycle, operation: recovery.operation, fresh: recovery.fresh },
+    fields: {
+      execution: null,
+      lifecycle,
+      operation,
+      ...(named === true ? { resend: again } : { fresh: again }),
+    },
     lines: [
-      `Not started: the Kernel refused this ${lifecycle} before creating an Execution, so operation ${recovery.operation} was not used.`,
-      `Run it again once that is resolved: ${recovery.fresh}`,
+      `Not started: the Kernel refused this ${lifecycle} before creating an Execution${
+        named === true ? '' : `, so operation ${operation} was not used`
+      }.`,
+      `Run it again once that is resolved: ${again}`,
+    ],
+  }
+}
+
+/**
+ * An install or uninstall whose outcome is unknown: it may have started, or start later. Only its
+ * own operation can tell, and starts it once if it never did; under a fresh operation both can run,
+ * in any order.
+ */
+function unknownOutcome(context: LifecycleContext): FailureNotes {
+  const { lifecycle, recovery } = context
+  return {
+    fields: {
+      lifecycle,
+      operation: recovery.operation,
+      ...answerMembers(context),
+      resend: recovery.resend,
+    },
+    lines: [
+      `Outcome unknown: the ${lifecycle} may have started under operation ${recovery.operation}.`,
+      `Get its outcome, or start it once if it never did: ${recovery.resend}`,
+    ],
+  }
+}
+
+function startedUnread(context: LifecycleContext, started: NodeId): FailureNotes {
+  const { lifecycle, recovery } = context
+  const observe = executionStatusCommand(started, recovery.target)
+  const follow = executionResultCommand(started, recovery.target)
+  return {
+    fields: {
+      execution: started,
+      lifecycle,
+      ...answerMembers(context),
+      operation: recovery.operation,
+      observe,
+      follow,
+    },
+    lines: [
+      `The ${lifecycle} started as ${started} and continues on the Kernel; this command could not read how it ends.`,
+      `operation: ${recovery.operation}`,
+      `Wait for it: ${follow}`,
+      `Read this run: ${observe}`,
     ],
   }
 }
@@ -561,11 +684,11 @@ interface ExplainedFailure {
 function explainFailure(
   lifecycle: 'install' | 'uninstall',
   failure: { readonly code: string; readonly message: string; readonly details?: unknown },
+  { facts, hint }: SchemaRefusal,
   fresh: string | undefined,
   recorded: boolean,
 ): ExplainedFailure | undefined {
   if (failure.code !== 'DATA_MIGRATION_REQUIRED') {
-    const { facts, hint } = schemaRefusal(failure.code, failure.details)
     return { message: failure.message, lines: hint === undefined ? facts : [...facts, hint] }
   }
   const requirements = migrationRequirements(failure.details)

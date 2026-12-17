@@ -6,6 +6,8 @@ import { join } from 'node:path'
 
 import type { ConnectionContext } from '../../connection'
 
+import { transportFailure } from '../../connection/__tests__/failure-fixtures'
+import { formatKernelError } from '../../connection/errors'
 import { callCommand, materializeCallResult } from '../call'
 import { captureProcess, ExitError, human } from './fixtures/process'
 
@@ -294,6 +296,86 @@ describe('call command durable answer', () => {
       receipt: { kind: 'astrale.execution', id: 'run-1' },
       running: true,
     })
+  })
+
+  /** What a person and a machine read of the failure a call ended with. */
+  async function failure(call: () => Promise<unknown>) {
+    const error = await call().then(
+      () => undefined,
+      (thrown: unknown) => thrown,
+    )
+    const { all } = await human(() => formatKernelError(error, false))
+    const written: string[] = []
+    const write = process.stderr.write
+    process.stderr.write = ((chunk: string) => written.push(chunk) > 0) as typeof write
+    try {
+      await formatKernelError(error, true)
+    } finally {
+      process.stderr.write = write
+    }
+    return { text: all, json: JSON.parse(written.join('')) as Record<string, unknown> }
+  }
+  const lost = transportFailure('The connection closed.', 'receive', {
+    kind: 'invocation',
+    delivery: 'unknown',
+  })
+  const unknown = new ResponseError(5002 as never, 'Outcome unknown.', 'call-1' as never, {
+    code: 'FUNCTION_OUTCOME_UNKNOWN',
+    details: {},
+  })
+
+  /** @evidence TEST-CLI-CALL-KEEPS-STARTED-EXECUTION */
+  test('--wait keeps the Execution it started when its result cannot be read', async () => {
+    for (const error of [lost, unknown]) {
+      const { text, json } = await failure(() =>
+        waited(
+          async () => {
+            throw error
+          },
+          { instance: 'staging' },
+        ),
+      )
+      expect(text).toContain(
+        'The call started as run-1 and continues on the Kernel; this command could not read how it ends.',
+      )
+      expect(text).toContain(
+        'Save it as receipt.json, then wait for it: astrale execution result receipt.json --wait -i staging',
+      )
+      expect(text).not.toContain('Delivery is unknown')
+      expect(text).not.toContain('It may have run')
+      expect(json).toMatchObject({
+        execution: 'run-1',
+        receipt: { kind: 'astrale.execution', id: 'run-1', kernel: 'https://kernel.example' },
+      })
+    }
+  })
+
+  test('a call whose answer is lost may have run; a refused one adds nothing', async () => {
+    const failed = (error: unknown) =>
+      failure(() =>
+        callCommand(
+          '/:jobs.example:function.hold',
+          ['invoice=inv-1'],
+          { json: true },
+          {
+            runKernelCommand: async (input) => {
+              const session = { dispatch: async () => Promise.reject(error) }
+              await input.fn({ session } as unknown as ConnectionContext)
+            },
+            output: () => {},
+          },
+        ),
+      )
+    for (const error of [lost, unknown]) {
+      const { text, json } = await failed(error)
+      expect(text).toContain('It may have run: check before repeating it.')
+      expect(json.hint).toBe('It may have run: check before repeating it.')
+    }
+    const refused = await failed(
+      new ResponseError(4001 as never, 'Busy.', 'call-1' as never, { code: 'BUSY', details: {} }),
+    )
+    expect(refused.text).not.toContain('It may have run')
+    expect(refused.json).not.toHaveProperty('hint')
   })
 
   test('keeps an id-shaped value a value', async () => {

@@ -1,13 +1,12 @@
 import { isSnapshotStale, ResponseError } from '@astrale-os/sdk/client'
 import { acceptImmutable, BoundaryError } from '@astrale-os/sdk/value'
 import { randomUUID } from 'node:crypto'
-import { readFile, rm, stat, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
 import { z } from 'zod'
 
 import { classifyFailure } from '../connection/errors'
+import { INTERNAL_ERROR, outcomeUnknown } from '../connection/reasons'
 import { AstraleError } from '../errors'
-import { atomicWrite } from '../state/files'
+import { savedRequests } from '../state'
 
 export const ISSUE_REPORT_PATH = '/:admin.astrale.ai:function.reportIssue'
 
@@ -97,17 +96,18 @@ export async function submitIssue(input: {
   const requestId = input.retry ?? randomUUID()
   if (!z.uuid().safeParse(requestId).success)
     throw new AstraleError('ISSUE_RETRY_INVALID', 'The retry request ID must be a UUID.')
-  const path = join(input.directory, `${requestId}.json`)
+  const requests = savedRequests(input.directory, pendingSchema)
   const scope = scopeSchema.parse(input.scope)
   const forget = () =>
-    rm(path, { force: true }).catch(() =>
-      input.warn?.(`The local retry file of request ${requestId} could not be removed.`),
-    )
+    requests
+      .forget(requestId)
+      .catch(() =>
+        input.warn?.(`The local retry file of request ${requestId} could not be removed.`),
+      )
   let pending: z.infer<typeof pendingSchema>
   if (input.retry !== undefined) {
     try {
-      if ((await stat(path)).size > 1_000_000) throw new RangeError('Oversized pending report')
-      pending = pendingSchema.parse(JSON.parse(await readFile(path, 'utf8')))
+      pending = await requests.read(requestId)
     } catch (cause) {
       throw new AstraleError(
         'ISSUE_RETRY_UNAVAILABLE',
@@ -137,7 +137,7 @@ export async function submitIssue(input: {
   } else {
     pending = pendingSchema.parse({ version: 1, scope, payload: { ...input.content, requestId } })
     admitPayload(pending.payload)
-    await atomicWrite(path, JSON.stringify(pending) + '\n')
+    await requests.save(requestId, pending)
   }
 
   let receipt: IssueReceipt
@@ -157,13 +157,13 @@ export async function submitIssue(input: {
       { cause },
     )
   }
-  try {
-    await unlink(path)
-  } catch {
-    input.warn?.(
-      `Report ${receipt.reference} was accepted; its local retry file could not be removed.`,
+  await requests
+    .forget(requestId)
+    .catch(() =>
+      input.warn?.(
+        `Report ${receipt.reference} was accepted; its local retry file could not be removed.`,
+      ),
     )
-  }
   return receipt
 }
 
@@ -185,24 +185,14 @@ async function deliver(
 }
 
 /**
- * Kernel answers after which the report may exist, or the same request may still be accepted:
- * OUTCOME_UNKNOWN (5002); BACKEND_UNAVAILABLE (5001), which Admin also answers when its own call to
- * the Issues Domain was lost; and DEADLINE_EXCEEDED (4005) and CANCELLED (4004), which can stop a
- * call after its effect.
- */
-const UNSETTLED_CODES: ReadonlySet<number> = new Set([4004, 4005, 5001, 5002])
-
-/**
- * Whether Admin refused the request itself, so that sending it again is refused the same way. Every
- * other Kernel code is a refusal. The Protocol reserves the unknown outcome for 5002, and
- * INTERNAL_ERROR (5000) projects a defect of the callable that the same request meets again, not a
- * lost answer. A failure that is no Kernel answer (transport loss, a closed session, an unreadable
- * answer) leaves the outcome unknown.
+ * Whether Admin refused the request itself, so that sending it again is refused the same way: every
+ * Kernel answer that leaves no unknown outcome, and INTERNAL_ERROR, which projects a defect of the
+ * callable that the same request meets again, not a lost answer. A failure that is no Kernel answer
+ * (transport loss, a closed session, an unreadable answer) leaves the outcome unknown.
  */
 function refused(cause: unknown): cause is ResponseError {
-  return (
-    cause instanceof ResponseError && !UNSETTLED_CODES.has(cause.code) && !isSnapshotStale(cause)
-  )
+  if (!(cause instanceof ResponseError)) return false
+  return (cause.code === INTERNAL_ERROR || !outcomeUnknown(cause.code)) && !isSnapshotStale(cause)
 }
 
 /** Refuse, before anything is saved or sent, a request the Kernel client would never send. */

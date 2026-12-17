@@ -51,16 +51,17 @@ An install or uninstall is a durable Execution; its status `detail.class`:
 
 - Keep the printed Execution, even when the CLI stops waiting first (exit 0 without `changed`).
   Follow it with `astrale execution status|result <execution>` as the same identity, Root or an
-  `execution.reader`. Never resubmit an install to learn whether it worked.
+  `execution.reader`. Never resubmit an install whose Execution you have.
 - Install needs the Kernel Role `domain.installer`, uninstall `domain.uninstaller` (or Root);
   `deployment.md`, Authority an install needs.
-- After a transport failure the Kernel may already have accepted it: install again with a fresh
-  operation; while the first still changes the Schema the second is refused `SCHEMA_CHANGE_ACTIVE`,
-  naming that Execution.
-- An operation id names one request with a final outcome. Reusing it replays only that exact request
-  (`replayed`); anything else under it is refused `SCHEMA_OPERATION_CONFLICT`. A call refused before
-  dispatch (validation, authority, `SCHEMA_CHANGE_ACTIVE`) leaves the id free. After `failed` or
-  `cancelled`, use a fresh operation.
+- After a lost answer or an unknown outcome the Kernel may already have accepted it, and can start it
+  later: run the command the CLI prints, the same one with its `--operation`. It returns the recorded
+  outcome, or starts it once if it never did. Under a fresh operation both can run, in any order.
+- An operation id names one request with a final outcome. The CLI keeps that request until its
+  outcome is known and sends it again as it was (`replayed`); anything else under the id is refused
+  `SCHEMA_OPERATION_CONFLICT`. After `failed` or `cancelled`, use a fresh operation.
+- An install is refused `SCHEMA_REVISION_CONFLICT` when one of its Domains changed after it was
+  planned: nothing was installed, install again with a fresh operation.
 
 ## Dependency compatibility and grouped activation
 

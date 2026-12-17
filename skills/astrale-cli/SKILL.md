@@ -347,20 +347,23 @@ astrale domain uninstall app.example shared.example --destructive --yes -i stagi
 
 An install or uninstall is a durable Execution. `--timeout` bounds its request and the wait for its
 outcome together (110000 ms without it; the reads and the pre-check before it do not count;
-`--no-wait` returns at once), and the CLI reports success only from a completed outcome. Never rerun it to
-learn the outcome: `astrale execution status <execution>` or `result <execution> --wait`.
+`--no-wait` returns at once), and the CLI reports success only from a completed outcome. Once it
+printed an Execution, never rerun it to learn the outcome: `astrale execution status <execution>` or
+`result <execution> --wait`.
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | Completed, or still running when the wait ended (`--json`: `execution`, `status`, `follow`, `observe`, no `changed`). |
-| 1 | Refused before any Execution (the operation is unused), cancelled, paused, or another error. |
+| 1 | Refused before any Execution, outcome unknown (`--json`: `resend`), cancelled, paused, or another error. |
 | 2 | Ended `failed`, for example `DATA_MIGRATION_REQUIRED`. |
 | 5 | Operation conflict, or another schema change holds the Instance (`SCHEMA_CHANGE_ACTIVE`). |
 | 75 | A `result` read of an Execution that has not ended: try again later. |
 | 130 | Interrupted: the Execution goes on. |
 
-- `--operation <id>` (automation) replays only the exact same request (`--json`: `replayed: true`);
-  any other request under a used id is refused, exit 5.
+- Outcome unknown (no answer, or an error that says so): it may have started. Run the printed
+  command, the same one with its `--operation <id>`, never one without it: it returns the recorded
+  outcome (`--json`: `replayed: true`), or starts it once if it never did. Any other request under a
+  used id is refused, exit 5.
 - Existing data the new schema refuses, maintenance repair sessions (`--mode maintenance`, then
   `domain installation apply|abort`) and destructive uninstalls:
   [schema evolution and data migration](../astrale-domain/references/migration.md).

@@ -471,8 +471,8 @@ Verify the [claimed emails](#the-claimed-emails) and read the [duplicate people]
   starts none within 5 s of the invocation deadline and answers; the first always runs. A write a
   concurrent change refused is counted in `remaining` and read again by the next call. Every
   completed write stays, whole.
-- A call over many accounts can still be ended at the deadline (code 4005) before it answers. The
-  loop below reads the counts instead and calls again.
+- A call over many accounts can still be ended at the deadline (code 4005 or 5002) before it
+  answers. The loop below reads the counts instead and calls again.
 - The migration is complete when a call answers `remaining: 0` and an empty `unprofiled`; that
   call's `conflicts` lists every conflict left. Running it again then changes nothing.
 
@@ -501,7 +501,7 @@ while :; do
     [ "$now" -eq 0 ] && break
     [ -z "$last" ] || [ "$now" -lt "$last" ] || { echo 'remaining did not decrease: stop and report' >&2; break; }
     last=$now
-  elif grep -q '"code":4005' "$out.err"; then
+  elif grep -qE '"code":(4005|5002)' "$out.err"; then
     before=$(tail -n 1 after/progress); now=$(progress); echo "$now" >> after/progress
     echo "call $n: deadline reached: $before -> $now"
     [ "$now" != "$before" ] || { echo 'no progress: stop and report' >&2; break; }
@@ -517,9 +517,9 @@ jq '{unprofiled, conflicts}' after/migrate.json
 - **A call that does not lower `remaining` is a stop.** Do not call again; report the instance, its
   number of accounts by Class (from the baseline), `after/progress` and the last answer to the
   Shell's maintainers.
-- A call the Kernel ends at the deadline (code 4005, exit 1) answers nothing, and the writes it
-  completed stay: the loop compares the counts instead, and a call that raises none is a stop as
-  above. Several such calls in a row are expected on a large instance.
+- A call the Kernel ends at the deadline (code 4005 or 5002, exit 1) answers nothing, and the
+  writes it completed stay: the loop compares the counts instead, and a call that raises none is a
+  stop as above. Several such calls in a row are expected on a large instance.
 - `unprofiled` is not counted in `remaining`: each next call is refused alike until what refused it
   changes. `reason: "MUTATION_POST_STATE_INVALID"` with `rule: "duplicate-key"` means the profile
   would carry an email another account's profile holds; it is found from the read, without a

@@ -9,6 +9,7 @@ export default defineLayout({
     'installations.ts',
     'index.ts',
     'paths.ts',
+    'saved-requests.ts',
     'session-routes.ts',
     'tsconfig.json',
   ],

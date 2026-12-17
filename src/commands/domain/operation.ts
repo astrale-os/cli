@@ -13,7 +13,7 @@ export function acceptDomainOperationId(
     throw new AstraleError(
       'INVALID_FLAG',
       '--operation must be a canonical lowercase UUIDv4.',
-      `Omit --operation for a fresh ${intent}; use it only with the exact UUID printed for recovery.`,
+      `Omit --operation for a new ${intent}; after an unknown outcome, pass the exact UUID the CLI printed.`,
     )
   }
   return input as OperationId

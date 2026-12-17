@@ -17,8 +17,10 @@ import {
   withSelfHint,
 } from '../connection'
 import { TRY_LATER_EXIT } from '../connection/command'
+import { reportingEffect } from '../connection/effect'
 import { executionPending } from '../connection/errors'
 import { commandWait } from '../connection/session'
+import { targetFlags } from '../connection/target'
 import { AstraleError, InternalError } from '../errors'
 import {
   checkFileContract,
@@ -147,7 +149,7 @@ export async function callCommand(
               )
         const request = createPathCall(expanded.path, withReceipts(input, files, uploaded))
         const began = Date.now()
-        const result = await ctx.session.dispatch(request)
+        const result = await reportingEffect({}, () => ctx.session.dispatch(request))
         if (result.kind !== 'execution') return materializeCallResult(result)
         const id = result.execution
         const started = {
@@ -158,12 +160,14 @@ export async function callCommand(
         if (opts.wait !== true) return started
         // --timeout bounds the whole call, its wait included.
         const { wait, options } = commandWait(opts.timeout, Date.now() - began)
-        try {
-          return endedCall(id, await ctx.session.execution.result(id, wait, options))
-        } catch (error) {
-          if (executionPending(error)) return { ...started, running: true }
-          throw error
-        }
+        const { receipt } = started
+        const ended = await reportingEffect({ receipt, target: targetFlags(opts) }, () =>
+          ctx.session.execution.result(id, wait, options).catch((error: unknown) => {
+            if (executionPending(error)) return undefined
+            throw error
+          }),
+        )
+        return ended === undefined ? { ...started, running: true } : endedCall(id, ended)
       }, expanded.meta)
     },
     format: async (result, fmtOpts) => {
@@ -618,8 +622,12 @@ Durable callables:
   A callable declared durable answers with the Execution it started, so
   call prints that Execution's observation receipt instead of a value. The
   receipt holds no credential. Save it with --json > receipt.json and follow
-  the run with astrale execution status|result receipt.json. A lost answer
-  leaves the outcome unknown: do not repeat the call automatically.
+  the run with astrale execution status|result receipt.json.
+
+Unknown outcome:
+  A lost answer, or an error that cannot tell whether the callable ran, leaves
+  the outcome unknown, durable or not: check what the call changes before you
+  repeat it.
 
   --wait waits for that outcome up to --timeout (110000 ms without it), which
   then bounds the whole call, and answers like a plain call: the value once

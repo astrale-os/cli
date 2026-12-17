@@ -7,6 +7,7 @@ export default defineLayout({
     'callable-target.ts',
     'command.ts',
     'credential.ts',
+    'effect.ts',
     'errors.ts',
     'exchange.ts',
     'index.ts',
