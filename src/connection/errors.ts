@@ -76,6 +76,7 @@ export async function formatKernelError(
   }
   // What its command knows of a call that can change something, beside how it failed.
   const effect = error instanceof EffectFailure ? effectNotes(error) : undefined
+  const callable = error instanceof EffectFailure ? error.sent.callable : undefined
   error = failureOf(error)
   // A conflict over the operation is this command's refusal: it ran nothing.
   const conflict =
@@ -97,6 +98,7 @@ export async function formatKernelError(
     url: urlArg,
     fields: { ...options.fields, ...notes?.fields },
     notes,
+    callable,
     guards: lifecycle?.guards,
   })
   if (!machine) {
@@ -231,6 +233,8 @@ interface Presentation {
   readonly fields: Readonly<Record<string, unknown>>
   /** What the command that sent the request adds after the failure, if it does. */
   readonly notes: FailureNotes | undefined
+  /** The Path of the callable the request called, when its command states it. */
+  readonly callable: string | undefined
   /** What the request expected, when it is an install. */
   readonly guards: RequestGuards | undefined
 }
@@ -302,7 +306,7 @@ const INSTANCE_UNCERTIFIED_HINT =
 
 function renderResponse(
   failure: Extract<FailureDiagnostic, { kind: 'response' }>,
-  { machine, fields, notes, guards }: Presentation,
+  { machine, fields, notes, callable, guards }: Presentation,
 ): void {
   const uncertified = failure.uncertified === true
   const code = reasonCode(failure.reason)
@@ -332,7 +336,7 @@ function renderResponse(
               ? 'The Execution has not ended yet: wait for it with --wait (up to --timeout), or read its status.'
               : addressNotPublic
                 ? undefined
-                : (refusal.hint ?? scheduleRefusalHint(failure.reason))))
+                : (refusal.hint ?? scheduleRefusalHint(failure, callable))))
   if (machine) {
     const said = joined(hint, notes?.hint)
     writeRaw({

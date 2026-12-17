@@ -514,18 +514,22 @@ await engine.advance(60 * 60_000) // fires each due tick; `kept.executions`, `ke
 
 A Function consents to Schedules created at runtime with `schedulable: { minInterval }` (seconds,
 at least 300; a Host may require more). Whoever its Policy admits then calls `Function.schedule`
-with `{ cron, timezone?, name?, input?, overlap?, maxDelay? }` and receives `{ id }`. Each tick is
-the creator's call through the app it used, admitted again every time; three refusals in a row
-pause it, and `resume` keeps the count. `Schedule.update` and `Schedule.delete` act on a runtime
-Schedule only (a declared one answers `SCHEDULE_DECLARED`). A refused creation answers
+with `{ requestId, cron, timezone?, name?, input?, overlap?, maxDelay? }` and receives `{ id }`.
+Each tick is the creator's call through the app it used, admitted again every time; three refusals
+in a row pause it, and `resume` keeps the count. `Schedule.update` and `Schedule.delete` act on a
+runtime Schedule only (a declared one answers `SCHEDULE_DECLARED`). A refused creation answers
 `SCHEDULE_REFUSED` with its `cause`: `NOT_DURABLE`, `NOT_SCHEDULABLE`, `INTERVAL` (more often than
 `minInterval`) or `LIMIT` (the creator's or the owning Domain's quota, 100 and 1,000 by default). An
 app acting for a user cannot read that user's Schedules: keep each Schedule's id on your own node.
 
 ```sh
 astrale call '/:alerts.example:function.check::kernel.astrale.ai:class.Function.method.schedule' \
-  --data '{"cron":"0 8 * * 1","timezone":"Europe/Paris","input":{"alert":"@<alert>"}}'
+  --data '{"requestId":"<new-uuid-v4>","cron":"0 8 * * 1","timezone":"Europe/Paris","input":{"alert":"@<alert>"}}'
 ```
+
+A Function created at runtime is scheduled with the static Method `Schedule.create`: the same input
+plus `function`, its Node ID. A Domain that names `Schedule.create` in a scope installs only on a
+Kernel that has the Method; elsewhere its install fails with `SCHEMA_DEPENDENCY_INCOMPATIBLE`.
 
 Spacing is measured between scheduled instants, so ticks exactly `minInterval` apart all start. If
 the last start's Execution was deleted, a `cron` or `timezone` update, or a `resume`, less than

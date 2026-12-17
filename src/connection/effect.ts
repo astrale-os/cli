@@ -7,6 +7,8 @@ import { MAY_HAVE_RUN_HINT, requestState } from './reasons'
 
 /** What a command knows of a call it sent that can change something. */
 export interface SentCall {
+  /** The Path of the callable it called. */
+  readonly callable?: string
   /** The observation receipt of the Execution the Kernel answered, once it answered one. */
   readonly receipt?: ExecutionReceipt
   /** The flags that select the same Instance and identity, for the command that follows it. */
