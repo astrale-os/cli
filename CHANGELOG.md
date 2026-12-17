@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.203](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.202...cli/v1.0.0-beta.203) (2026-12-17)
+
+
+### Bug Fixes
+
+* **skills:** correct the runs of a removed callable and the refusal of a rebuilt Mutation ([#1150](https://github.com/astrale-os/cli/issues/1150)) ([1520541](https://github.com/astrale-os/cli/commit/1520541833deb9ce816783539d5229da349a0eed))
+
 ## [1.0.0-beta.202](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.201...cli/v1.0.0-beta.202) (2026-12-17)
 
 
