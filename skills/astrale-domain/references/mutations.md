@@ -76,7 +76,6 @@ Semantics:
 | --- | --- | --- |
 | `MUTATION_PRECONDITION_FAILED` | A guard, `expect.node`/`edge`, or a `transition`'s `from` does not hold | `precondition` (name) |
 | `MUTATION_POST_STATE_INVALID` | The post-state breaks the Schema | `rule`, e.g. `duplicate-key` |
-| `MUTATION_OUTCOME_UNKNOWN` | The write may have committed | `outcomeKnown: false` |
 | `STATE_TRANSITION_ILLEGAL` | SDK-side, before sending: `event` is not declared from `from` | `from`, `event` |
 
 The Kernel's no-effect refusals (`MUTATION_SNAPSHOT_STALE`, `MUTATION_RESOURCE_EXHAUSTED`,
@@ -84,6 +83,9 @@ The Kernel's no-effect refusals (`MUTATION_SNAPSHOT_STALE`, `MUTATION_RESOURCE_E
 `MUTATION_DEADLINE_EXCEEDED`, `MUTATION_INPUT_INVALID`) committed nothing. `reject` maps only the
 expected business refusals to a declared error or an output; it rethrows everything else. Without
 `reject`, every refusal is thrown.
+
+A write of unknown outcome may have committed. It is thrown past `reject`: a `ResponseError` with
+`code` 5002, or a `SessionError` when the session times out.
 
 ## Patterns
 
@@ -220,8 +222,10 @@ mutation.deleteNode({ node: input.comment, class: d.Comment })
   (`MUT-STATE-ATOMIC`), which already asserts `from`.
 - **Upsert.** Creating an existing key is refused (`duplicate-key`); updating or deleting a missing
   Node or Edge, or naming the wrong Class, is refused without disclosing the actual Class.
-- **Retry after an unknown outcome.** On `MUTATION_OUTCOME_UNKNOWN` or a lost response, observe
-  before retrying. `step.mutate` retries safely: the Kernel answers the first commit.
+- **Retry after an unknown outcome.** To act on code 5002, a timeout or a lost response, catch it
+  around `mutate` (`reject` never sees it) and read the data before deciding to send again. In a
+  durable Step, leave it uncaught: the Mutation is sent again with the same key, and the Kernel
+  answers the first commit.
 - **Splitting.** A change refused as too large stays one change: chunking it into several Mutations
   commits partial states. A change needing several Mutations is a Workflow (`MUT-MULTI-WFL`).
 - **Impure `build`.** No session, Integration, clock or retry (`MUT-PURE`): the input carries every
