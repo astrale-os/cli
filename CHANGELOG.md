@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.0-beta.200](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.199...cli/v1.0.0-beta.200) (2026-12-17)
+
+
+### Bug Fixes
+
+* **commands:** say what to do when the Kernel refuses Schedule.create ([#1143](https://github.com/astrale-os/cli/issues/1143)) ([839f72a](https://github.com/astrale-os/cli/commit/839f72ab256a325879eeef0f771f13623b4a15fa))
+* **commands:** send an install or uninstall of unknown outcome again under its own operation ([#1142](https://github.com/astrale-os/cli/issues/1142)) ([ae63e45](https://github.com/astrale-os/cli/commit/ae63e452351f5f8274c3b3f90d42dc53d5af888e))
+* **skills:** give a Domain the Role, not a scope, to call Schedule.create ([#1144](https://github.com/astrale-os/cli/issues/1144)) ([a34e006](https://github.com/astrale-os/cli/commit/a34e006fe8105d5600959c6129e6339ced094bdd))
+* **skills:** state the Policy depth budgets the Kernel applies ([#1140](https://github.com/astrale-os/cli/issues/1140)) ([5b1bd9f](https://github.com/astrale-os/cli/commit/5b1bd9fa8e400adc10519416350abf40a9ec1eb8))
+
 ## [1.0.0-beta.199](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.198...cli/v1.0.0-beta.199) (2026-12-16)
 
 
