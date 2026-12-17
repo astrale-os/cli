@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.202](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.201...cli/v1.0.0-beta.202) (2026-12-17)
+
+
+### Bug Fixes
+
+* **skills:** say that a durable Step can act for the run's caller ([#1148](https://github.com/astrale-os/cli/issues/1148)) ([e512181](https://github.com/astrale-os/cli/commit/e5121810edaf8b4ae433b9e1d56cdea638254a9a))
+
 ## [1.0.0-beta.201](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.200...cli/v1.0.0-beta.201) (2026-12-17)
 
 
