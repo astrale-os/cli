@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.201](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.200...cli/v1.0.0-beta.201) (2026-12-17)
+
+
+### Bug Fixes
+
+* **skills:** name every error of a Mutation that may have committed ([#1147](https://github.com/astrale-os/cli/issues/1147)) ([c55ccdf](https://github.com/astrale-os/cli/commit/c55ccdf9a7fcdc4e66bf7a76d0d8aeab880c4a2f))
+* **skills:** say that a write of unknown outcome is thrown past reject ([#1145](https://github.com/astrale-os/cli/issues/1145)) ([15bbdfb](https://github.com/astrale-os/cli/commit/15bbdfb80bbf392aab099b1646c26386df79270d))
+
 ## [1.0.0-beta.200](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.199...cli/v1.0.0-beta.200) (2026-12-17)
 
 
