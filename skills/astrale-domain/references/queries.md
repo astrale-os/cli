@@ -236,10 +236,10 @@ again: `{ errors: { ...query.errors } }`.
 
 | Call | Use |
 | --- | --- |
-| `query(q, input, { as: 'executor' \| 'caller' })` | An Action; in a Workflow, inside `step.run`, as `executor` only. `as` is required. No input: `undefined`. |
+| `query(q, input, { as: 'executor' \| 'caller' })` | An Action; in a Workflow, inside `step.run`. `as` is required. No input: `undefined`. |
 | `query(q, input, { as, size?, after? })` | A page Query (single read `.page({ max })`): answers `{ rows, next? }`. |
 | `query.all(q, input, { as, max })` | Every row of a page Query, page after page; `TOO_MANY` past `max`. |
-| `step.query(id, q, input, { as: 'executor' })` | A durable Workflow: journaled, replayed from the journal. |
+| `step.query(id, q, input, { as })` | A durable Workflow: journaled, replayed from the journal. |
 
 In `step.query`, a `QueryError` other than `REFUSED` fails the Step at once and a replay throws it
 again. `REFUSED` is a failed attempt: a permanent one exhausts the Step, a stale snapshot spends no
@@ -257,7 +257,7 @@ rest without saying so. An `auth: 'anonymous'` callable reads as `executor` only
   only some callers needs the scope on it in the Domain's requirements:
   `requirements({ scopes: [{ on: Class, operations: ['traverse'] }] })`, or `read` when a condition
   tests one of its values. Otherwise the call throws a `TypeError` naming the Query, the relation and
-  the requirement. A walk is checked for every Class it passes through.
+  the requirement; a durable Step fails at once. A walk is checked for every Class it passes through.
 - **`checkQuery(query, sampleInput, { domain, as? })`** from `@astrale-os/sdk/testing` runs both
   checks in a test, without a Kernel. Give it an input that builds every optional condition.
 

@@ -23,8 +23,9 @@ followed, signalled or cancelled. Full reference: `docs/durable-workflows.md` in
   binary, no stream), and a remote binding. `defineAction` refuses it.
 - Cost: N sequential Steps = N + 2 engine → Domain requests, each replaying the journal so far; an
   Action is one request. The caller gets `ExecutionRef<Output>`, not the output, and follows the
-  Execution (Callers). The run acts as its Domain only, never as its caller. A user waiting on
-  screen calls an Action unless effects truly need coordination.
+  Execution (Callers). The run acts as its Domain, except in the calls a Step makes
+  `{ as: 'caller' }` (The context). A user waiting on screen calls an Action unless effects truly
+  need coordination.
 
 ## Write one
 
@@ -99,10 +100,10 @@ durable callable, with nothing else to wire.
 | Member | Semantics |
 | --- | --- |
 | `input`, `self`, `domain`, `error` | As in an Action |
-| `step.query(id, definedQuery, input, { as: 'executor' })` | One journaled Query; a resumed run reuses its result |
-| `step.mutate(id, definedMutation, input, { as: 'executor' })` | One keyed Mutation; a retry never writes twice |
-| `step.call(id, handle, input, { as: 'executor' })` | One journaled `call`, in its forms (`actions.md`); a durable callee is keyed and answers its `ExecutionRef`. A callee answering a stream or bytes goes in `step.run` |
-| `step.run(id, (capabilities) => …)` | Any other call; `capabilities` = `call`, `query`, `mutate`, `upload`, `download`, `kernel`, `graph`, `dependencies`, `integrations`, as the executor |
+| `step.query(id, definedQuery, input, { as })` | One journaled Query; a resumed run reuses its result |
+| `step.mutate(id, definedMutation, input, { as })` | One keyed Mutation; a retry never writes twice |
+| `step.call(id, handle, input, { as })` | One journaled `call`, in its forms (`actions.md`); a durable callee is keyed and answers its `ExecutionRef`. A callee answering a stream or bytes goes in `step.run` |
+| `step.run(id, (capabilities) => …)` | Any other call; `capabilities` = `call`, `query`, `mutate`, `upload`, `download`, each under its `as`; `kernel`, `graph`, `dependencies`, `integrations`, as the executor |
 | `step.parallel((s) => [...])` | Independent Steps in one engine round trip; `s` takes the arguments of `step.*` |
 | `sleep(ms)` | Durable timer, kept while the Domain is down |
 | `awaitSignal(name, { timeoutMs? })` | With `timeoutMs`: `{ kind: 'signal', value } \| { kind: 'timeout' }` |
@@ -110,9 +111,17 @@ durable callable, with nothing else to wire.
 | `retryAfter(ms, cause?)` | Thrown in a Step: next attempt waits `ms` (≤ 1 h); spends an attempt |
 | `execution` | `id` (record it in the graph), `function`, `kernel`, `initiator`, `receiver`: data, never authority |
 
-No `call`, `query`, `mutate`, `upload`, `download`, `kernel`, `graph`, `dependencies`,
-`integrations` or `caller` outside a Step: the Kernel is reachable only inside one. Inside, every
-verb takes `{ as: 'executor' }` only. Any `step` id argument may be `{ id, retry, timeoutMs }`.
+No `call`, `query`, `mutate`, `upload`, `download`, `kernel`, `graph`, `dependencies` or
+`integrations` outside a Step: the Kernel is reachable only inside one. No `caller`, even in a Step:
+`execution.initiator.caller` names the run's caller. Any `step` id argument may be
+`{ id, retry, timeoutMs }`.
+
+A Step's verbs take `{ as: 'executor' }`: the run acts as its Domain. Take `{ as: 'caller' }` only
+where the rights of the run's caller must decide (`authority.md`, Choosing). The Kernel decides at
+each such call, on the rights the caller holds then, and its `ACCESS_DENIED` fails the Step at once.
+The call needs a Kernel that supported it when the run started. `kernel`, `graph` and `dependencies`
+have no `.caller` in a Step.
+
 A `file()` field holds the file object an Action receives. Only a Step reads it, as the Domain; a
 read between Steps throws and pauses the run. Its receipt lasts one hour after the upload: attach
 the file in the first Steps (`files.md`, Durable Workflows).
@@ -260,10 +269,12 @@ runs keep the old values. A Step declaring `maxAttempts` or `maxDurationMs` repl
   declare `maxDurationMs` when the business has a deadline. An attempt that ran an unkeyed
   `step.call`, `call` or `invoke` spends an attempt even on an outage.
 - Fails the Step at once: a request the Kernel never accepts (malformed, invalid, method not allowed
-  or unsupported, a stale expectation or callable fingerprint).
+  or unsupported, a stale expectation or callable fingerprint), or an `ACCESS_DENIED` to a call made
+  `{ as: 'caller' }`.
 - A Step that spends its budget or fails at once throws into the Workflow; catch with
   `exhausted(cause)`. Uncaught: `failed`, `STEP_EXHAUSTED`,
-  `details: { step, refusal?: { code, reason? } }`.
+  `details: { step, refusal?: { code, reason?, cause?, claim? } }`; `cause` and `claim` say why the
+  Kernel did not act for the run's caller (`EXECUTION_CALLER_REFUSED`).
 - The outcome never carries what the last attempt threw. The run logs it once, at warn level, in
   the Domain's Worker logs (Workers Logs, `wrangler tail`, Cockpit), caught or not, as
   `[sdk] Workflow Step exhausted its retries` with `function`, `execution`, `step`, `kind?`,
@@ -373,6 +384,8 @@ callee as on a Host; `upload` hears each upload, whose bytes a later `download` 
 back; `download(node, property)` answers `{ bytes, mediaType }` for a blob property; `kernel` is
 the Steps' Session, and what its `content` defines answers `kernel.content`, `upload`, `download`
 and the reads of a `file()` field, whose receipt the test's `input` holds, in place of the engine's.
+For a call made `{ as: 'caller' }`, the Session is `caller`, not `kernel`, and the others also
+receive `caller`, which the `initiator` option of `start` sets.
 
 Prove per Workflow:
 
@@ -573,7 +586,8 @@ Workflow:
 2. `defineAction` → `defineWorkflow`. Move every Kernel call into a Step: `step.query`,
    `step.mutate`, `step.call`, else
    `step.run(id, ({ call, query, mutate, upload, download, kernel, integrations, dependencies }) => …)`.
-   Drop `caller` and `{ as: 'caller' }`.
+   Drop `caller`. A verb keeps its `as`, and `{ as: 'caller' }` replaces the `.caller` of `kernel`,
+   `graph` and `dependencies`.
 3. Fix what the typecheck reports: members the durable context lacks; callers reading the output
    (a durable callable answers `ExecutionRef<Output>`).
 4. Check what it cannot see: refusals thrown as `error(...)` inside their Step; clock and
@@ -617,5 +631,5 @@ async ({ input, self, step, error }) => {
 - No manual pause of a run (`Schedule.pause` stops a schedule's ticks, not a run): `resume`
   continues only a run the engine paused. A paused Execution's status gives no cause; read the
   Domain's logs.
-- The run acts as its Domain, never its caller; the callable's Policy is checked once, at the call
-  (each schedule tick is one).
+- The callable's Policy is checked once, at the call (each schedule tick is one); the run then acts
+  as its Domain. Only a call made `{ as: 'caller' }` is decided again, on the caller's rights.

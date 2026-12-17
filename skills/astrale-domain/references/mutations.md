@@ -34,7 +34,7 @@ end        existing Node (NodeId | NodePath) | the ref createNode returned
 output     (result: MutationResult, input) => Output            default: the MutationResult
 reject     (failure, input, { error, is }) => Output | throw error(code, details) | throw failure
 call       mutate(m, input, { as: 'executor' | 'caller' })      Action; `as` required (type and run time)
-           step.mutate(stepId, m, input, { as: 'executor' })    durable Workflow; replay answers the commit
+           step.mutate(stepId, m, input, { as })                durable Workflow; replay answers the commit
            executeMutation(client, domain, m, input)            Client
 types      MutationInputOf<typeof m>, MutationOutputOf<typeof m>
 ```
