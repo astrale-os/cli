@@ -12,7 +12,7 @@ export const INTERNAL_ERROR = 5000
 
 /**
  * Kernel answers that do not say whether the call had its effect: OUTCOME_UNKNOWN (5002) and, from
- * a Host before kernel-host-v0.12.0-beta.74, also CANCELLED (4004), DEADLINE_EXCEEDED (4005),
+ * a Host before kernel-host-v1.0.0-beta.74, also CANCELLED (4004), DEADLINE_EXCEEDED (4005),
  * INTERNAL_ERROR (5000) and BACKEND_UNAVAILABLE (5001). Those four can be refusals too. The code
  * alone decides: what an unknown outcome advises is also right after a refusal, never the reverse.
  */
