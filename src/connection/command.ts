@@ -6,9 +6,11 @@ import type { CredentialIntent } from './credential'
 import type { ConnectionContext } from './session'
 import type { AdminTargetSelection, ConnectionOptions } from './target'
 
+import { shellCommand } from '../lib/shell-command'
 import { formatElapsed } from '../lib/terminal/format'
 import { spinner } from '../lib/terminal/log'
 import { isMachine, present } from '../lib/terminal/output'
+import { failureOf } from './effect'
 import { executionPending, formatKernelError, renderPendingResult } from './errors'
 import { failureExitCode } from './installation-result'
 import { withAdminClientSession, withClientSession } from './session'
@@ -22,10 +24,34 @@ export interface KernelCommandOpts extends ConnectionOptions {
 
 export interface OperationRecovery {
   readonly operation: string
-  /** The same command without `--operation`: a fresh operation, a new attempt. */
+  /**
+   * The same command with `--operation`: the request this operation names. It answers the recorded
+   * outcome, or starts the request once if it never started.
+   */
+  readonly resend: string
+  /** The same command without `--operation`: a new plan, under a fresh operation. */
   readonly fresh: string
+  /** The operator named the operation, so a request sent elsewhere may already use it. */
+  readonly named?: true
   /** The flags that select the same Instance and identity, for the commands that follow an Execution. */
   readonly target?: readonly string[]
+}
+
+/** What a failed command prints of its operation: `fresh` is the command that plans it again. */
+export function operationRecovery(input: {
+  readonly operation: string
+  readonly fresh: string
+  readonly named: boolean
+  readonly target: readonly string[]
+}): OperationRecovery {
+  const { operation, fresh, named, target } = input
+  return {
+    operation,
+    resend: `${fresh} ${shellCommand(['--operation', operation])}`,
+    fresh,
+    ...(named ? { named: true as const } : {}),
+    target,
+  }
 }
 
 /** Exit status of a result read whose Execution is still running: try again later (EX_TEMPFAIL). */
@@ -107,7 +133,7 @@ export async function runKernelCommand<T>(input: {
     }
     if (!isRaw && spin) spin.fail(`${label} failed`)
     await formatKernelError(error, isRaw, undefined, opts.debug)
-    process.exit(failureExitCode(error))
+    process.exit(failureExitCode(failureOf(error)))
   }
 }
 

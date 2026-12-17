@@ -15,7 +15,11 @@ const INVOCATION = { source: 'https://kernel.test', id: 'errors' } as Constructo
 /** An install whose call failed before the Kernel answered any Execution. */
 const LIFECYCLE = {
   lifecycle: 'install' as const,
-  recovery: { operation: 'operation-1', fresh: 'astrale domain install https://a.test' },
+  recovery: {
+    operation: 'operation-1',
+    resend: 'astrale domain install https://a.test --operation operation-1',
+    fresh: 'astrale domain install https://a.test',
+  },
 }
 
 type ResponseArguments = ConstructorParameters<typeof ResponseError>
@@ -96,10 +100,12 @@ describe('transport failures', () => {
     expect(delivered).toMatchObject({
       error: 'TIMEOUT',
       transport: { kind: 'invocation', delivery: 'unknown' },
-      ...LIFECYCLE.recovery,
+      operation: 'operation-1',
+      resend: LIFECYCLE.recovery.resend,
     })
-    // Never the same operation again: a rerun is planned anew and may conflict.
-    expect(delivered).not.toHaveProperty('replay')
+    // Both could run under two operations, in any order: never a fresh one.
+    expect(delivered).not.toHaveProperty('fresh')
+    expect(delivered).not.toHaveProperty('execution')
     const notSent = transportFailure('Send failed.', 'send', {
       kind: 'invocation',
       delivery: 'not-sent',

@@ -1,4 +1,80 @@
-import { ResponseError } from '@astrale-os/sdk/client'
+import type { NodeId } from '@astrale-os/sdk/graph/node'
+
+import { AuthValueError } from '@astrale-os/sdk/auth'
+import { InexpressibleError, ResponseError, TransportError } from '@astrale-os/sdk/client'
+import { PathError } from '@astrale-os/sdk/graph/path'
+
+import { AstraleError } from '../errors'
+import { CliOutdatedError } from './unreadable'
+
+/** The Kernel's INTERNAL_ERROR: a defect of the Host or of the callable. */
+export const INTERNAL_ERROR = 5000
+
+/**
+ * Kernel answers that do not say whether the call had its effect: OUTCOME_UNKNOWN (5002) and, from
+ * a Host before kernel-host-v1.0.0-beta.74, also CANCELLED (4004), DEADLINE_EXCEEDED (4005),
+ * INTERNAL_ERROR (5000) and BACKEND_UNAVAILABLE (5001). Those four can be refusals too. The code
+ * alone decides: what an unknown outcome advises is also right after a refusal, never the reverse.
+ */
+const OUTCOME_UNKNOWN_CODES: ReadonlySet<number> = new Set([4004, 4005, INTERNAL_ERROR, 5001, 5002])
+
+/** Whether a Kernel answer leaves unknown if the call had its effect, from its code alone. */
+export function outcomeUnknown(code: number): boolean {
+  return OUTCOME_UNKNOWN_CODES.has(code)
+}
+
+/** Never exported: only {@link requestState} can say that a request had no effect. */
+declare const established: unique symbol
+
+/**
+ * What became of one request that can change something, once the command that sent it failed:
+ * - `unsent`: it never left this machine;
+ * - `refused`: the Kernel answered that it ran nothing of it;
+ * - `unknown`: it may have had its effect, or still may;
+ * - `started`: the Kernel answered the Execution that runs it.
+ */
+export type RequestState =
+  | { readonly kind: 'unsent'; readonly [established]: true }
+  | { readonly kind: 'refused'; readonly [established]: true }
+  | { readonly kind: 'unknown' }
+  | { readonly kind: 'started'; readonly execution: NodeId }
+
+/** What its command knows of a request beside how it failed. */
+export interface RequestKnowledge {
+  /** The Execution the Kernel answered for it. */
+  readonly execution?: NodeId
+  /** The same request was sent before: what happens to this send says nothing of that one. */
+  readonly sentBefore?: boolean
+}
+
+/**
+ * The one place that decides what a failure says of the request it ended. Only a failure known to
+ * precede the send, or a Kernel answer that is a refusal, says that nothing started: every other
+ * one, an interrupt or an answer this CLI cannot read included, leaves the outcome unknown.
+ */
+export function requestState(error: unknown, known: RequestKnowledge = {}): RequestState {
+  if (known.execution !== undefined) return { kind: 'started', execution: known.execution }
+  const kind = known.sentBefore === true ? 'unknown' : failedSend(error)
+  return { kind } as RequestState
+}
+
+function failedSend(error: unknown): 'unsent' | 'refused' | 'unknown' {
+  if (error instanceof ResponseError) return outcomeUnknown(error.code) ? 'unknown' : 'refused'
+  if (error instanceof InexpressibleError) return 'refused'
+  if (error instanceof TransportError) {
+    const { context } = error
+    return context.kind === 'acquisition' || context.delivery === 'not-sent' ? 'unsent' : 'unknown'
+  }
+  if (error instanceof CliOutdatedError) return 'unknown'
+  return error instanceof AstraleError ||
+    error instanceof AuthValueError ||
+    error instanceof PathError
+    ? 'unsent'
+    : 'unknown'
+}
+
+/** What to do about a call that may have run, when nothing identifies it to the Kernel. */
+export const MAY_HAVE_RUN_HINT = 'It may have run: check before repeating it.'
 
 /** The Kernel's AUTH_INVALID: it does not accept the presented credential (an unregistered account too). */
 export const CREDENTIAL_REFUSED = 2002
@@ -127,6 +203,14 @@ export interface SchemaRefusal {
   readonly hint?: string
 }
 
+/** What a request expected of the Domains it names, as it was sent. */
+export interface RequestGuards {
+  /** The revision each Domain was expected to be installed at, `null` for "not installed". */
+  readonly revisions: readonly (string | null)[]
+  /** The release each deployment was expected to serve. */
+  readonly releases: readonly string[]
+}
+
 export const ADDRESS_NOT_PUBLIC_HINT =
   'Expose the Domain through a public HTTPS URL or public tunnel, then retry.'
 
@@ -135,15 +219,20 @@ export const ADDRESS_NOT_PUBLIC_HINT =
  * alone: the Kernel may answer one fixed message per code. The one place that words it, whether the
  * Kernel refused at once or ended the Execution; only a refusal for stored data is worded with its
  * report. A detail whose shape is not the published one is left out, so only what the Kernel stated
- * is shown, and a next step is given only for a cause it identifies.
+ * is shown, and a next step is given only for a cause it identifies. `guards` is what the refused
+ * request expected, when the command that renders the refusal sent it.
  */
-export function schemaRefusal(code: string | undefined, input: unknown): SchemaRefusal {
+export function schemaRefusal(
+  code: string | undefined,
+  input: unknown,
+  guards?: RequestGuards,
+): SchemaRefusal {
   const details = record(input) ? input : {}
   switch (code) {
     case 'SCHEMA_REQUIREMENTS_UNSATISFIED':
       return requirementsRefusal(details.denials)
     case 'SCHEMA_REVISION_CONFLICT':
-      return revisionRefusal(details)
+      return revisionRefusal(details, guards)
     case 'SCHEMA_DEPENDENCY_MISSING': {
       const { origin, dependency, expected, actual } = printed(details)
       if (origin === undefined || dependency === undefined) return originRefusal(details)
@@ -224,21 +313,48 @@ function requirementsRefusal(input: unknown): SchemaRefusal {
   }
 }
 
-/** What moved since the request was prepared: the Domain it guards, or the whole Registry. */
-function revisionRefusal(details: Readonly<Record<string, unknown>>): SchemaRefusal {
+/**
+ * What moved since the request was planned: the whole Registry, the Domain installed on the
+ * Instance, or the release its deployment serves. The Kernel answers the last two alike: only what
+ * the request expected tells them apart, except that just an installed Domain can be expected absent.
+ */
+function revisionRefusal(
+  details: Readonly<Record<string, unknown>>,
+  guards: RequestGuards | undefined,
+): SchemaRefusal {
   if (details.phase === 'registry' && printable(details.expected)) {
     return { facts: [], hint: 'Another schema change was activated first: send a new request.' }
   }
-  const { origin } = details
-  const [expected, actual] = [details.expected, details.actual].map((revision) =>
-    revision === null ? 'none' : printable(revision) ? revision : undefined,
-  )
-  return details.phase !== 'guard' ||
+  const { origin, expected, actual } = details
+  if (
+    details.phase !== 'guard' ||
     !printable(origin) ||
-    expected === undefined ||
-    actual === undefined
-    ? { facts: [] }
-    : { facts: [`${origin}: expected ${expected}, found ${actual}`] }
+    !(expected === null || printable(expected)) ||
+    !(actual === null || printable(actual))
+  ) {
+    return { facts: [] }
+  }
+  if (expected === null || guards?.revisions.includes(expected) === true) {
+    const state = (revision: string | null) =>
+      revision === null ? 'not installed' : `revision ${revision}`
+    return {
+      facts: [],
+      hint:
+        `${origin} changed on this Instance since this install was planned (expected ` +
+        `${state(expected)}, found ${state(actual)}): nothing was installed. Run the install ` +
+        'again to plan it from what is installed now.',
+    }
+  }
+  if (guards?.releases.includes(expected) === true) {
+    return {
+      facts: [],
+      hint:
+        `The deployment of ${origin} serves another release than the one this install was planned ` +
+        `from (expected ${expected}, found ${actual ?? 'none'}): nothing was installed. Run the ` +
+        'install again to plan it from what is served now.',
+    }
+  }
+  return { facts: [`${origin}: expected ${expected}, found ${actual ?? 'none'}`] }
 }
 
 /**

@@ -1,11 +1,18 @@
+import type { UninstallRequest } from '@astrale-os/sdk/client/schema'
+
+import { ResponseError } from '@astrale-os/sdk/client'
 import { acceptOperationId, createSchema } from '@astrale-os/sdk/client/schema'
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { uninstallCallInput, uninstallKernelCommand } from '../domain/uninstall'
-import { human, runCli } from './fixtures/process'
+import { transportFailure } from '../../connection/__tests__/failure-fixtures'
+import { heldOperations, IDENTITY, TARGET } from '../domain/__tests__/operations.fixture'
+import { uninstallCallInput, uninstallDomains, uninstallKernelCommand } from '../domain/uninstall'
+import { captureProcess, ExitError, human, runCli } from './fixtures/process'
+
+const io = captureProcess()
 
 test('sends the public Kernel uninstall request as the caller, Domains sorted and unique', () => {
   expect(
@@ -41,6 +48,11 @@ test('uses one explicit operation for submission and recovery', async () => {
 
   expect(command.recovery).toEqual({
     operation,
+    named: true,
+    // The same request while its outcome is unknown.
+    resend:
+      `astrale domain uninstall app.example shared.example --destructive ` +
+      `--yes --url https://kernel.example.test/api -i staging --as operator --operation ${operation}`,
     // A new attempt once this operation's Execution ended: the same uninstall, a fresh operation.
     fresh:
       `astrale domain uninstall app.example shared.example --destructive ` +
@@ -224,4 +236,144 @@ test('a completed uninstall names its operation and its Execution', async () => 
     replayed: true,
   })
   expect(JSON.parse(printed[1]!)).not.toHaveProperty('replayed')
+})
+
+describe('the uninstall command keeps its request until its outcome is known', () => {
+  const RETRY = '139137b5-af47-47ce-92b2-b64a2b0c63d7'
+  const INVOCATION = { source: 'https://kernel.test', id: 'uninstall' } as never
+  const answered = (code: number, reason: string, details = {}) =>
+    new ResponseError(code as never, 'The Kernel answers.', INVOCATION, {
+      code: reason,
+      details,
+    } as never)
+  const lost = transportFailure('The connection closed.', 'receive', {
+    kind: 'invocation',
+    delivery: 'unknown',
+  })
+  const completed = (operation: string) => {
+    const receipt = { operation, transitions: [{ intent: { origin: 'app.example' } }] }
+    return {
+      execution: 'execution-1',
+      status: { state: 'completed', outcome: { kind: 'completed', value: receipt } },
+      result: receipt,
+    }
+  }
+
+  /** A fake Kernel that answers each uninstall it receives in turn. */
+  function kernel(...answers: readonly ((operation: string) => unknown)[]) {
+    const requests: UninstallRequest[] = []
+    const operations = heldOperations()
+    const schema = {
+      uninstallation: { status: async () => completed('recorded').status },
+      installation: {},
+    }
+    const deps = {
+      operations,
+      withClientSession: async (_opts: unknown, action: (context: never) => Promise<unknown>) =>
+        action({ session: { schema }, target: TARGET, identity: IDENTITY } as never),
+      lifecycle: (_session: unknown, started: (id: string, replayed?: boolean) => void) => ({
+        uninstall: async (request: UninstallRequest) => {
+          requests.push(request)
+          const answer = answers[requests.length - 1]!(request.operation)
+          if (answer instanceof Error) throw answer
+          started('execution-1', requests.length > 1)
+          return answer
+        },
+      }),
+    } as never
+    return { requests, operations, deps }
+  }
+  const opts = { json: true, yes: true, instance: 'staging' } as const
+
+  for (const [name, error] of [
+    ['5002', answered(5002, 'FUNCTION_OUTCOME_UNKNOWN')],
+    ['4005', answered(4005, 'DEADLINE_EXCEEDED')],
+    ['4004', answered(4004, 'CANCELLED')],
+    ['a dropped connection', lost],
+  ] as const) {
+    test(`${name}: the same operation gets the outcome, and the same request is sent`, async () => {
+      const run = kernel(() => error, completed)
+      await expect(uninstallDomains(['app.example'], opts, run.deps)).rejects.toEqual(
+        new ExitError(1),
+      )
+      const failure = io.failure()
+      expect(failure.resend).toBe(
+        `astrale domain uninstall app.example --yes -i staging --operation ${failure.operation}`,
+      )
+      expect(failure).not.toHaveProperty('execution')
+      expect(failure).not.toHaveProperty('fresh')
+      expect(run.operations.held.size).toBe(1)
+
+      const operation = failure.operation as string
+      await uninstallDomains(['app.example'], { ...opts, operation }, run.deps)
+      expect(run.requests[1]).toEqual(run.requests[0]!)
+      // The Kernel takes no revision on an uninstall: none is sent.
+      expect(Object.keys(run.requests[0]!).sort()).toEqual([
+        'data',
+        'domains',
+        'operation',
+        'waitMs',
+      ])
+      expect(JSON.parse(io.stdout)).toMatchObject({ replayed: true, savedRequest: true })
+      expect(run.operations.held.size).toBe(0)
+    })
+  }
+
+  test('a person reads that it may have started, never that it did not', async () => {
+    const run = kernel(() => answered(5002, 'FUNCTION_OUTCOME_UNKNOWN'))
+    const shown = await human(async () => {
+      await expect(
+        uninstallDomains(['app.example'], { yes: true, operation: RETRY }, run.deps),
+      ).rejects.toEqual(new ExitError(1))
+    })
+    expect(shown.all).toContain(
+      `Outcome unknown: the uninstall may have started under operation ${RETRY}.`,
+    )
+    expect(shown.all).toContain(
+      `Get its outcome, or start it once if it never did: astrale domain uninstall app.example --yes --operation ${RETRY}`,
+    )
+    expect(shown.all).not.toMatch(/not started|fresh/iu)
+  })
+
+  test('asked for something else, the saved operation is refused here: nothing is sent', async () => {
+    const run = kernel(() => lost)
+    const saved = { ...opts, operation: RETRY }
+    await expect(uninstallDomains(['app.example'], saved, run.deps)).rejects.toEqual(
+      new ExitError(1),
+    )
+    for (const [origins, asked] of [
+      [['other.example'], {}],
+      [['app.example'], { destructive: true }],
+    ] as const) {
+      await expect(uninstallDomains(origins, { ...saved, ...asked }, run.deps)).rejects.toEqual(
+        new ExitError(5),
+      )
+      expect(io.failure()).toMatchObject({
+        error: 'OPERATION_MISMATCH',
+        message: expect.stringContaining(
+          `Operation ${RETRY} is the uninstall of app.example on ${TARGET.kernelIssuer} as ${IDENTITY}`,
+        ),
+      })
+    }
+    expect(run.requests).toHaveLength(1)
+    expect(run.operations.held.size).toBe(1)
+  })
+
+  test('a conflict with no saved request shows the recorded outcome, never a success', async () => {
+    const run = kernel(() =>
+      answered(4001, 'SCHEMA_OPERATION_CONFLICT', { operation: RETRY, execution: 'execution-9' }),
+    )
+    await expect(
+      uninstallDomains(['app.example'], { ...opts, operation: RETRY }, run.deps),
+    ).rejects.toEqual(new ExitError(5))
+    expect(io.stdout).toBe('')
+    expect(io.failure()).toMatchObject({
+      hint:
+        `Operation ${RETRY} is already recorded with another request, uninstall execution-9: ` +
+        'it completed. Nothing was started now.',
+      conflict: { execution: 'execution-9', outcome: { kind: 'completed' } },
+      fresh: 'astrale domain uninstall app.example --yes -i staging',
+    })
+    expect(run.operations.held.size).toBe(0)
+  })
 })

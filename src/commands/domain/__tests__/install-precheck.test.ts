@@ -38,6 +38,7 @@ import {
 import { captureProcess, human } from '../../__tests__/fixtures/process'
 import { precheckInstall, proposeDependentVersions, unexcused } from '../install-precheck'
 import { installByReference } from '../release-install'
+import { heldOperations, TARGET } from './operations.fixture'
 
 /**
  * The install pre-check (Résolution [.78239], Installation [.69634]): before an install is sent,
@@ -650,7 +651,11 @@ function install(options: {
   const deps: Partial<ReferenceInstallDependencies> = {
     createOperationId: () => GENERATED,
     withClientSession: (async (_opts: unknown, action: (context: never) => Promise<unknown>) =>
-      action({ session } as never)) as unknown as ReferenceInstallDependencies['withClientSession'],
+      action({
+        session,
+        target: TARGET,
+      } as never)) as unknown as ReferenceInstallDependencies['withClientSession'],
+    operations: heldOperations(),
     // The fake Kernel answers the whole install at once.
     lifecycle: (() => session.schema) as unknown as ReferenceInstallDependencies['lifecycle'],
     openRegistry: async (_opts, work) => {

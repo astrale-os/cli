@@ -14,16 +14,20 @@ import chalk from 'chalk'
 
 import type { AdminRegistryApi } from '../../admin/registry'
 import type { KernelCommandOpts } from '../../connection'
+import type { ConnectionContext } from '../../connection/session'
 import type { ConnectionTarget } from '../../connection/target'
 import type { AdminTargetCommandOpts } from '../../lib/admin/target'
 import type { InstallFailure } from './install-call'
 import type { DependentProposal, InstallPrecheck, PrecheckRoot } from './install-precheck'
+import type { PlannedReference, SavedInstall, SavedOperations } from './saved-operation'
 import type { ResolvedVersion, VersionReference } from './version-reference'
 
 import { connectAdminRegistry, RegistryError, registryFailure } from '../../admin/registry'
 import { adminSessionOptions, withAdminClientSession, withClientSession } from '../../connection'
+import { operationRecovery } from '../../connection/command'
 import {
   announcingLifecycle,
+  answerMembers,
   completedExecutionLine,
   IncompleteInstallation,
   installationResult,
@@ -32,7 +36,6 @@ import {
   renderRunning,
   runningReport,
   conflictFailure,
-  replayedMember,
   replayLine,
   stillRunning,
   type Lifecycle,
@@ -75,6 +78,14 @@ import {
 } from './issuer-consent'
 import { acceptDomainOperationId, createDomainOperationId } from './operation'
 import {
+  admitSavedOperation,
+  exactName,
+  findSavedOperation,
+  installFlags,
+  savedOperations,
+  sender,
+} from './saved-operation'
+import {
   admitVersionReference,
   exactReference,
   isVersionReference,
@@ -104,7 +115,8 @@ export type ReferenceInstallOpts = KernelCommandOpts &
     readonly yes?: boolean
   }
 
-type InstalledState = Pick<InstalledRelease, 'revision' | 'pin' | 'issuer'>
+/** An installation as a report shows it. */
+type InstalledState = NonNullable<PlannedReference['previous']>
 
 /**
  * What one reference installed: the reference as written, the deployment URL it names (for
@@ -116,17 +128,8 @@ type InstalledState = Pick<InstalledRelease, 'revision' | 'pin' | 'issuer'>
  * the version it resolved to, and carries `yanked: true` when that version is yanked, which only an
  * exact reference installs ([.79339]); a URL reference carries neither.
  */
-interface InstallReference {
-  readonly reference: string
-  readonly origin: string | null
-  readonly url: string
-  readonly version?: string
-  readonly yanked?: true
-  readonly pin: InstalledPin | null
-  readonly previous: InstalledState | null
+type InstallReference = Omit<PlannedReference, 'line'> & {
   readonly installed: InstalledState | null
-  /** CT24: the issuer it replaced, its replacement, and whether the replaced one drains or is revoked. */
-  readonly consent?: { readonly from: string; readonly to: string; previous: 'drain' | 'revoke' }
 }
 
 /**
@@ -139,8 +142,13 @@ type InstallReport = InstallResult & {
   readonly references: readonly InstallReference[]
   /** The Kernel's marker: whether its answer replayed the operation's recorded Execution. */
   readonly replayed?: boolean
-  /** The advisory pre-check this install ran before it was sent ([.78239] [.69634]). */
-  readonly precheck: InstallPrecheck
+  /** The request sent is the one saved for the operation: nothing was planned for this answer. */
+  readonly savedRequest?: true
+  /**
+   * The advisory pre-check this install ran before it was sent ([.78239] [.69634]); absent when a
+   * saved request was sent again.
+   */
+  readonly precheck?: InstallPrecheck
 }
 
 export interface ReferenceInstallDependencies {
@@ -173,6 +181,8 @@ export interface ReferenceInstallDependencies {
   ) => ReturnType<typeof readReleaseBundle>
   /** Asks at a terminal whether to install new or changed schedules. */
   readonly ask: ScheduleQuestion
+  /** The requests saved on this machine until their outcome is known. */
+  readonly operations: SavedOperations
   readonly now: () => number
   readonly sleep: (ms: number) => Promise<void>
 }
@@ -189,6 +199,7 @@ const defaultDependencies: ReferenceInstallDependencies = {
   readBundle: (release, url, signal, link) =>
     readReleaseBundle(release, url, signal, globalThis.fetch, link),
   ask: askAtTerminal,
+  operations: savedOperations(),
   now: Date.now,
   sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
 }
@@ -264,7 +275,40 @@ export async function installByReference(
     opts.operation === undefined
       ? deps.createOperationId()
       : acceptDomainOperationId(opts.operation, 'install')
+  const saved =
+    opts.operation === undefined ? undefined : await findSavedOperation(deps.operations, operation)
+  const install =
+    saved === undefined
+      ? await planning(written, { operation, consent, opts, deps })
+      : async ({ session, target, identity }: InstallConnection) => {
+          const asked = {
+            lifecycle: 'install' as const,
+            roots: references,
+            flags: installFlags(opts),
+            ...sender(target, identity),
+          }
+          const admitted = admitSavedOperation(saved, asked)
+          return 'error' in admitted
+            ? admitted
+            : sendInstall(session, { saved: admitted }, { opts, deps })
+        }
+  const failure = await deps
+    .withClientSession(opts, install, { principal: 'caller' })
+    .catch((error: unknown): InstallFailure => ({ error, render: 'kernel' }))
+  if (failure !== undefined) await exitWithInstallFailure(failure, opts)
+}
 
+type InstallConnection = Pick<ConnectionContext, 'session' | 'target' | 'identity'>
+
+/**
+ * Resolve the version references through the registry, then plan and send the install in the
+ * session of its Instance.
+ */
+async function planning(
+  written: readonly WrittenReference[],
+  run: Omit<InstallRun, 'instance' | 'sender'>,
+): Promise<(connection: InstallConnection) => Promise<InstallFailure | undefined>> {
+  const { opts, deps } = run
   const versions = written.flatMap((entry) => (entry.kind === 'version' ? [entry.version] : []))
   let sources: readonly ReleaseSource[]
   try {
@@ -292,21 +336,12 @@ export async function installByReference(
     }
   }
 
-  const failure = await deps
-    .withClientSession(
-      opts,
-      async ({ session, target }) =>
-        installReleases(session, sources, await session.schema.installed(), {
-          operation,
-          consent,
-          opts,
-          deps,
-          instance: instanceName(opts, target),
-        }),
-      { principal: 'caller' },
-    )
-    .catch((error: unknown): InstallFailure => ({ error, render: 'kernel' }))
-  if (failure !== undefined) await exitWithInstallFailure(failure, opts)
+  return async ({ session, target, identity }) =>
+    installReleases(session, sources, await session.schema.installed(), {
+      ...run,
+      instance: instanceName(opts, target),
+      sender: sender(target, identity),
+    })
 }
 
 /** What every step of one install shares. */
@@ -317,13 +352,13 @@ interface InstallRun {
   readonly deps: ReferenceInstallDependencies
   /** The instance as the operator selected it, for what the install shows. */
   readonly instance: string
+  /** The Instance and the identity its saved request names. */
+  readonly sender: Pick<SavedInstall, 'instance' | 'identity'>
 }
 
 /** The instance an install targets, named as the operator selected it. */
-function instanceName(opts: ReferenceInstallOpts, target: ConnectionTarget | undefined): string {
-  if (opts.instance !== undefined) return opts.instance
-  if (target?.slug !== undefined) return target.slug
-  return target === undefined ? 'this instance' : new URL(target.url).host
+function instanceName(opts: ReferenceInstallOpts, target: ConnectionTarget): string {
+  return opts.instance ?? target.slug ?? new URL(target.url).host
 }
 
 /** What the install call gives the presentation: the Kernel result and the listing read after it. */
@@ -347,6 +382,7 @@ const WATCH_PAUSE_MS = 1_000
 /** What a status read of a session watch has past the command's deadline to come back. */
 const WATCH_READ_GRACE_MS = 1_000
 
+/** Plan one install from what its references serve and what is installed now, then send it. */
 async function installReleases(
   session: ClientSession,
   sources: readonly ReleaseSource[],
@@ -357,20 +393,20 @@ async function installReleases(
   const machine = isMachine(opts)
   const knownIssuers = new Map(before.map(({ origin, issuer }) => [origin, issuer]))
   let roots: readonly PlannedRoot[]
-  let changes: readonly (IssuerChange | undefined)[]
+  let states: readonly PlannedState[]
   try {
     roots = plannedRoots(sources, await readServed(sources, run.deps, machine))
     refuseRepeated(roots.map(({ origin, source }) => [origin, source.reference]))
     refuseUnknownConsentOrigins(consent, roots)
-    changes = await Promise.all(
-      roots.map((root) => plannedChange(session, root, before, knownIssuers)),
+    states = await Promise.all(
+      roots.map((root) => plannedState(session, root, before, knownIssuers)),
     )
     for (const [index, { source, served }] of roots.entries()) {
       // A version names its deployment through Admin's registry, so only a URL claims an origin.
       if (
         !machine &&
         source.publication === undefined &&
-        changes[index] === undefined &&
+        states[index]!.change === undefined &&
         served !== undefined &&
         !knownIssuers.has(served.origin)
       ) {
@@ -381,6 +417,7 @@ async function installReleases(
   } catch (error) {
     return { error, render: 'input' }
   }
+  const changes = states.map(({ change }) => change)
   // The pre-check informs the operator's issuer consent, so it is shown before that prompt.
   // Advisory: a defect anywhere in it reports every root failed and the install is still sent.
   const precheck = await precheckReferences(session, roots, before, changes, run).catch(() =>
@@ -418,12 +455,49 @@ async function installReleases(
     return { error, render: 'input' }
   }
 
-  // --timeout bounds the whole install, its wait included; --no-wait answers at once.
-  const { wait, options } = commandWait(opts.timeout)
-  const request = {
+  return sendInstall(
+    session,
+    {
+      saved: {
+        version: 1,
+        lifecycle: 'install',
+        ...run.sender,
+        request: plannedRequest(
+          operation,
+          opts,
+          roots.map(({ source, expected }, index) => ({
+            url: source.url,
+            digest: expected?.release,
+            ...states[index]!,
+          })),
+          consent,
+        ),
+        references: plannedReferences(roots, before, changes, consent),
+      },
+      planned: { before, precheck },
+    },
+    run,
+  )
+}
+
+/**
+ * The one place that makes an install request. Every root carries the revision the plan read for
+ * its Domain, `null` when none was installed, so the Kernel refuses the request once that changed
+ * instead of installing it late over a newer one. Only a root whose origin the plan could not
+ * learn (`undefined`) carries none.
+ */
+function plannedRequest(
+  operation: string,
+  opts: ReferenceInstallOpts,
+  roots: readonly ({
+    readonly url: string
+    readonly digest: string | undefined
+  } & PlannedState)[],
+  consent: IssuerChangeConsent,
+): SavedInstall['request'] {
+  return {
     operation,
     ...(opts.mode === undefined ? {} : { mode: opts.mode }),
-    waitMs: opts.wait === false ? 0 : wait.waitMs,
     ...(opts.validationScope === undefined && opts.validationCounts === undefined
       ? {}
       : {
@@ -432,47 +506,82 @@ async function installReleases(
             ...(opts.validationCounts === undefined ? {} : { counts: opts.validationCounts }),
           },
         }),
-    domains: roots.map(({ source, expected }, index) => {
-      const change = changes[index]
-      return {
-        release: {
-          url: source.url,
-          ...(opts.token === undefined ? {} : { token: opts.token }),
-          ...(expected === null ? {} : { digest: expected.release }),
-        },
-        ...(change === undefined ? {} : { consent: issuerConsentRequest(change, consent) }),
-      }
-    }),
+    domains: roots.map(({ url, digest, currentRevision, change }) => ({
+      release: { url, ...(digest === undefined ? {} : { digest }) },
+      ...(currentRevision === undefined ? {} : { currentRevision }),
+      ...(change === undefined ? {} : { consent: issuerConsentRequest(change, consent) }),
+    })),
+  }
+}
+
+/**
+ * Send one install, planned now or saved when its operation was first sent, wait for its outcome
+ * and present it. `planned` is what only the plan knows; without it, the request is the saved one.
+ */
+async function sendInstall(
+  session: ClientSession,
+  {
+    saved,
+    planned,
+  }: {
+    readonly saved: SavedInstall
+    readonly planned?: {
+      readonly before: readonly InstalledRelease[]
+      readonly precheck: InstallPrecheck
+    }
+  },
+  { opts, deps }: Pick<InstallRun, 'opts' | 'deps'>,
+): Promise<InstallFailure | undefined> {
+  const { request, references } = saved
+  const { operation } = request
+  const { token } = opts
+  const machine = isMachine(opts)
+  const precheck = planned === undefined ? {} : { precheck: planned.precheck }
+  // --timeout bounds the whole install, its wait included; --no-wait answers at once.
+  const { wait, options } = commandWait(opts.timeout)
+  // The delivery token joins the request only here, so what is saved never holds it.
+  const sent = {
+    ...request,
+    waitMs: opts.wait === false ? 0 : wait.waitMs,
+    domains: request.domains.map((root) =>
+      token === undefined ? root : { ...root, release: { ...root.release, token } },
+    ),
   } as unknown as InstallRequest
   let mismatched: readonly InstallReference[] = []
-  // The resend names every version by the exact version it resolved to: a line could resolve to
-  // a newer version meanwhile.
-  const recovery = {
-    operation,
-    fresh: installCommand(sources.map(namedAgain), opts, changes),
-    target: targetFlags(opts),
-  }
   const failure = await runInstallCall<InstallAnswer>(opts, {
-    lifecycle: 'install',
     label:
-      sources.length === 1
-        ? `Installing domain from ${sources[0]!.reference} (operation ${operation})`
-        : `Installing ${sources.length} domains (operation ${operation})`,
-    recovery,
+      references.length === 1
+        ? `Installing domain from ${references[0]!.reference} (operation ${operation})`
+        : `Installing ${references.length} domains (operation ${operation})`,
+    operations: deps.operations,
+    saved,
+    again: planned === undefined,
+    guards: {
+      revisions: request.domains.flatMap(({ currentRevision }) => currentRevision ?? []),
+      releases: request.domains.flatMap(({ release }) => release.digest ?? []),
+    },
+    // A version is named again by the exact one it resolved to: a line could resolve to a newer
+    // version meanwhile.
+    recovery: operationRecovery({
+      operation,
+      fresh: installCommand(references.map(exactName), opts, consentedOrigins(references)),
+      named: opts.operation !== undefined,
+      target: targetFlags(opts),
+    }),
     call: async (started) => {
-      const deadline = run.deps.now() + wait.waitMs
+      const deadline = deps.now() + wait.waitMs
       let installation: Installation
       try {
-        installation = await run.deps.lifecycle(session, started).install(request, options)
+        installation = await deps.lifecycle(session, started).install(sent, options)
       } catch (error) {
         // A conflict over the operation refuses this install: the request it names is read only
         // to say which one it is.
         throw await conflictFailure(error, session.schema)
       }
       // A maintenance session drains the Instance, then awaits Root's command: what it asked for.
-      if (opts.mode === 'maintenance') {
+      if (request.mode === 'maintenance') {
         if (opts.wait !== false) {
-          installation = await watchSession(session, installation, deadline, run.deps)
+          installation = await watchSession(session, installation, deadline, deps)
         }
         if (installation.status.detail?.phase === 'awaiting') return { session: installation }
       }
@@ -480,21 +589,21 @@ async function installReleases(
       const result = installationResult(installation)
       return { installation, result, after: await installedAfter(session, machine) }
     },
-    running: (answer) => 'running' in answer,
+    outcome: (answer) => ('running' in answer ? 'running' : 'session' in answer ? 'open' : 'known'),
     format: (answer, raw, context) => {
       if ('running' in answer) {
-        if (raw) output({ ...runningReport(answer.running, context), precheck }, opts)
+        if (raw) output({ ...runningReport(answer.running, context), ...precheck }, opts)
         else renderRunning(answer.running, context, opts.wait !== false)
         return
       }
       if ('session' in answer) {
-        if (raw) output({ ...openSessionReport(answer.session, context), precheck }, opts)
+        if (raw) output({ ...openSessionReport(answer.session, context), ...precheck }, opts)
         else renderOpenSession(answer.session, context)
         return
       }
       const { installation, result, after } = answer
-      const report = installReferences(roots, before, after, changes, consent)
-      mismatched = report.filter((reference) => {
+      const report = installReferences(references, planned?.before, after)
+      const moved = report.filter((reference) => {
         const installed = after?.find((entry) => entry.origin === reference.origin)
         return (
           reference.pin !== null &&
@@ -502,15 +611,18 @@ async function installReleases(
           !installedAsExpected(installed, reference.pin, reference.url)
         )
       })
+      // A recorded outcome is the one of an earlier run: what is installed now can be newer.
+      const recorded = context.replayed ?? context.savedRequest === true
+      if (!recorded) mismatched = moved
       if (raw) {
         output(
           {
             ...result,
             execution: installation.execution,
             status: installation.status,
-            ...replayedMember(context),
+            ...answerMembers(context),
             references: report,
-            precheck,
+            ...precheck,
           } satisfies InstallReport,
           opts,
         )
@@ -520,11 +632,11 @@ async function installReleases(
       log.dim(`  ${completedExecutionLine(installation)}`)
       const replayed = replayLine(context, installation.status)
       if (replayed !== undefined) log.dim(`  ${replayed}`)
-      for (const [index, { origin, consent: change }] of report.entries()) {
+      for (const { origin, consent: change, line } of references) {
         if (change === undefined) continue
         log.dim(
           `  ${origin}: issuer ${change.from} -> ${change.to} ` +
-            `(${changes[index]?.line === 'same' ? 'same line' : 'another line'}; ` +
+            `(${line === 'same' ? 'same line' : 'another line'}; ` +
             `the previous issuer ${change.previous === 'revoke' ? 'is revoked' : 'drains'})`,
         )
       }
@@ -532,6 +644,13 @@ async function installReleases(
         if (reference.installed === null && after !== undefined) {
           log.warn(
             `The installation of ${reference.origin ?? reference.reference} is not readable by this identity; its pin was not verified.`,
+          )
+        }
+      }
+      if (recorded) {
+        for (const { origin, installed } of moved) {
+          log.warn(
+            `${origin} is now installed from another release (${pinLabel(installed!.pin)}): it changed since this operation ran.`,
           )
         }
       }
@@ -552,7 +671,7 @@ async function installReleases(
           ? (reasonCode(failure.error.reason) ?? '')
           : '',
     )
-    return predicted ? { ...failure, precheck } : failure
+    return predicted ? { ...failure, ...precheck } : failure
   }
   if (mismatched.length > 0) return { error: pinMismatchError(mismatched), render: 'input' }
   return undefined
@@ -641,62 +760,69 @@ function plannedRoots(
 }
 
 /**
- * The issuer change installing one root makes. The installed listing is caller-scoped and omits
+ * What is installed for one root when the install is planned: the revision its request expects
+ * there, `null` when none is installed and `undefined` when the root's origin is unknown, and the
+ * issuer change installing it makes.
+ */
+interface PlannedState {
+  readonly currentRevision: string | null | undefined
+  readonly change?: IssuerChange
+}
+
+/**
+ * Read what is installed for one root. The installed listing is caller-scoped and omits
  * registrations with no deployment pin, so its omission does not establish a first install: the
  * root's origin is read before consent is planned, without inventing an installed release or
  * broadening access, and the issuer it shows joins `knownIssuers`.
  */
-async function plannedChange(
+async function plannedState(
   session: ClientSession,
-  { source, served }: PlannedRoot,
+  { source, served, origin }: PlannedRoot,
   before: readonly InstalledRelease[],
   knownIssuers: Map<string, string>,
-): Promise<IssuerChange | undefined> {
-  if (served === undefined) return undefined
-  if (before.some((entry) => entry.origin === served.origin)) {
-    return plannedIssuerChange(source.url, served, before)
+): Promise<PlannedState> {
+  if (origin === undefined) return { currentRevision: undefined }
+  const changing = (
+    currentRevision: string,
+    installed: readonly Pick<InstalledRelease, 'origin' | 'issuer'>[],
+  ): PlannedState => {
+    const change =
+      served === undefined ? undefined : plannedIssuerChange(source.url, served, installed)
+    return { currentRevision, ...(change === undefined ? {} : { change }) }
   }
+  const listed = before.find((entry) => entry.origin === origin)
+  if (listed !== undefined) return changing(listed.revision, before)
   let installed
   try {
-    installed = await session.schema.inspect(served.origin as never)
+    installed = await session.schema.inspect(origin as never)
   } catch (error) {
-    if (isAbsentDomain(error)) return undefined
+    if (isAbsentDomain(error)) return { currentRevision: null }
     throw error
   }
   const issuer = installed.release?.identity.issuer
-  if (issuer === undefined) return undefined
-  knownIssuers.set(installed.origin, issuer)
-  return plannedIssuerChange(source.url, served, [{ origin: installed.origin, issuer }])
+  if (issuer === undefined) return { currentRevision: installed.revision }
+  if (served !== undefined) knownIssuers.set(installed.origin, issuer)
+  return changing(installed.revision, [{ origin: installed.origin, issuer }])
 }
 
-/** Join what each root expected with the installed listings read before and after. */
-function installReferences(
+/** What the plan read of each reference, as its report shows it and its saved request keeps it. */
+function plannedReferences(
   roots: readonly PlannedRoot[],
   before: readonly InstalledRelease[],
-  after: readonly InstalledRelease[] | undefined,
   changes: readonly (IssuerChange | undefined)[],
   consent: IssuerChangeConsent,
-): readonly InstallReference[] {
-  return roots.map(({ source, origin: planned, expected }, index) => {
+): PlannedReference[] {
+  return roots.map(({ source, origin, expected }, index) => {
     const change = changes[index]
-    const url = new URL(source.url).origin
-    const origin = planned ?? after?.find((installed) => installed.url === url)?.origin ?? null
-    const state = (listing: readonly InstalledRelease[] | undefined): InstalledState | null => {
-      const installed = listing?.find((entry) => origin !== null && entry.origin === origin)
-      return installed === undefined
-        ? null
-        : { revision: installed.revision, pin: installed.pin, issuer: installed.issuer }
-    }
     const { publication } = source
     return {
       reference: source.reference,
-      origin,
+      origin: origin ?? null,
       url: source.url,
       ...(publication === undefined ? {} : { version: publication.version }),
       ...(publication?.yanked === true ? { yanked: true as const } : {}),
       pin: expected,
-      previous: state(before),
-      installed: state(after),
+      previous: installedState(before, origin),
       ...(change === undefined
         ? {}
         : {
@@ -705,9 +831,48 @@ function installReferences(
               to: change.to,
               previous: consent.revokePrevious ? ('revoke' as const) : ('drain' as const),
             },
+            line: change.line,
           }),
     }
   })
+}
+
+function installedState(
+  listing: readonly InstalledRelease[] | undefined,
+  origin: string | null | undefined,
+): InstalledState | null {
+  const installed = listing?.find((entry) => entry.origin === origin)
+  return installed === undefined
+    ? null
+    : { revision: installed.revision, pin: installed.pin, issuer: installed.issuer }
+}
+
+/**
+ * Join what each reference expected with the installed listing read after. The origin of a
+ * deployment the plan could not read is known only now, from the URL that listing names.
+ */
+function installReferences(
+  references: readonly PlannedReference[],
+  before: readonly InstalledRelease[] | undefined,
+  after: readonly InstalledRelease[] | undefined,
+): readonly InstallReference[] {
+  return references.map(({ line: _line, ...planned }) => {
+    const url = new URL(planned.url).origin
+    const origin = planned.origin ?? after?.find((installed) => installed.url === url)?.origin
+    return {
+      ...planned,
+      origin: origin ?? null,
+      previous: planned.previous ?? installedState(before, origin),
+      installed: installedState(after, origin),
+    }
+  })
+}
+
+/** The origins whose issuer change an install consents to. */
+function consentedOrigins(references: readonly PlannedReference[]): readonly string[] {
+  return references.flatMap(({ origin, consent }) =>
+    origin === null || consent === undefined ? [] : [origin],
+  )
 }
 
 /** Whether an installation pins what the install expected, from the deployment it named. */
@@ -798,7 +963,7 @@ async function precheckReferences(
       ? installCommand(
           [...roots.map(({ source }) => namedAgain(source)), ...versions],
           opts,
-          changes,
+          changes.flatMap((change) => change?.origin ?? []),
         )
       : undefined
   return { ...verdict, proposals, ...(command === undefined ? {} : { command }), schedules }
@@ -1072,12 +1237,12 @@ function namedAgain(source: ReleaseSource): string {
 /**
  * One `astrale domain install` command line for `references`, with a fresh operation, the target,
  * identity and consents of this install (each change by its origin, never a prompt), and the Admin
- * target when a version reference needs the registry.
+ * target when a version reference needs the registry. A credential is only a placeholder in it.
  */
 function installCommand(
   references: readonly string[],
   opts: ReferenceInstallOpts,
-  changes: readonly (IssuerChange | undefined)[],
+  consented: readonly string[],
 ): string {
   const flag = (name: string, value: string | undefined) =>
     value === undefined ? [] : [name, value]
@@ -1097,9 +1262,8 @@ function installCommand(
     ...flag('--validation-scope', opts.validationScope),
     ...flag('--validation-counts', opts.validationCounts),
     ...(opts.wait === false ? ['--no-wait'] : []),
-    ...changes.flatMap((change) =>
-      change === undefined ? [] : [`--allow-issuer-change=${change.origin}`],
-    ),
+    ...(opts.token === undefined ? [] : ['--token', '<token>']),
+    ...consented.map((origin) => `--allow-issuer-change=${origin}`),
     ...(opts.revokePrevious === true ? ['--revoke-previous'] : []),
     ...targetFlags(opts),
     ...flag('--timeout', opts.timeout),

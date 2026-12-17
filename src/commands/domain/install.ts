@@ -23,16 +23,21 @@ Behavior:
   installation by its execution ("observe": execution status, "follow":
   execution result --wait); once it ended (failed or cancelled), try
   again without --operation ("fresh"). A refusal before any execution exists
-  (--json: "execution": null) leaves the operation unused. --no-wait returns
-  without waiting. Ctrl-C stops waiting, never the installation: the CLI names
-  the execution that continues and exits 130.
-  --operation is for automation: a reused id replays only the exact same
-  request, and the Kernel marks that answer a replay (--json: "replayed",
-  only as it sends it); the CLI then says once that the operation already ran
-  and this is its recorded outcome. Any other request under that id is
-  refused as an operation conflict: nothing runs, the CLI names the execution
-  the id belongs to and how it stands, and exits 5. The same command can
-  conflict too, when it is planned again from a state its first run moved.
+  (--json: "execution": null) starts nothing. --no-wait returns without
+  waiting. Ctrl-C stops waiting, never the installation: the CLI names the
+  execution that continues and exits 130.
+  When the outcome is unknown (no answer, or an answer that cannot tell), the
+  installation may have started: run the command the CLI prints ("resend"),
+  the same one with its --operation, never one without it. The CLI saved the
+  request before sending it, the --token excepted: it sends that request again
+  (--json: "savedRequest": true), reads and plans nothing, and reports the
+  recorded outcome (--json: "replayed"), or starts it once if it never did. A
+  command that asks for something else under that operation is refused, exit 5.
+  Your own --operation, for automation, is planned like any install when no
+  request is saved under it. If the id already belongs to another request, even
+  the same command planned from another state, the install is refused as an
+  operation conflict: nothing starts, the CLI names the execution the id
+  belongs to and its outcome, and exits 5.
 
   --mode maintenance opens a Root-only repair session; other callers are
   blocked while it is open. The CLI watches it within --timeout while it
@@ -153,7 +158,8 @@ Examples:
     },
     {
       flags: '--operation <uuid>',
-      description: 'Operation id for automation; a reused id replays only the same request',
+      description:
+        'Operation to send again, as printed after an unknown outcome; or your own id, for automation',
     },
     {
       flags: '--allow-issuer-change [origin]',

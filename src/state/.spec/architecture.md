@@ -41,6 +41,11 @@ change product correctness.
 Authentication logout and identity deletion remove this artifact together with exchanged Domain
 credentials so locally retired authority does not leave reusable destination bearers behind.
 
+`savedRequests` keeps requests that can change something, one `0600` file each in a `0700` directory,
+from before they are sent until their outcome is known, so that the very same request can be sent
+again. Its consumer owns the strict schema, which admits no credential, and decides when an outcome
+is known. `astrale issue --retry` and the `--operation` of an install or uninstall read it.
+
 Shape decoding and format admission remain with each semantic registry. Commands do not
 call these primitives directly, and Kernel Client owns no CLI filesystem state.
 
