@@ -253,7 +253,7 @@ Deployment defaults: the Environment's `durable` option in `astrale.config.ts` (
 runs keep the old values. A Step declaring `maxAttempts` or `maxDurationMs` replaces both.
 
 - Attempts are spent only by the Step's own failures: its code, a Provider, a deadline,
-  `retryAfter`, a Kernel refusal not listed below.
+  `retryAfter`, code 5002 (unknown outcome), a Kernel refusal not listed below.
 - Spent nothing, waited out for as long as the outage lasts (each wait = max(prescribed delay,
   backoff)): an unavailable Kernel, a refusal prescribing a delay (capacity, draining, maintenance),
   a Query or keyed call that gets no answer. Only `maxDurationMs` or a cancel bounds that wait:
