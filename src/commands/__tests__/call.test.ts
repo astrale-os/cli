@@ -1,4 +1,6 @@
+import { issuer } from '@astrale-os/sdk/auth'
 import { ResponseError } from '@astrale-os/sdk/client'
+import { ClientSession } from '@astrale-os/sdk/client/session'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -376,6 +378,95 @@ describe('call command durable answer', () => {
     )
     expect(refused.text).not.toContain('It may have run')
     expect(refused.json).not.toHaveProperty('hint')
+  })
+
+  /** `call` through a real Client session, whose transport alone is replaced by one refusal. */
+  function refusedCall(target: string, error: Readonly<Record<string, unknown>>) {
+    const session = new ClientSession({
+      kernel: issuer.accept('https://kernel.example'),
+      policy: { maximumRouteAgeMs: 60_000 },
+      envelopeTransport: 'http',
+      routeStore: { read: () => undefined, write: () => undefined },
+      fetch: async (url, init) => {
+        const { requestId } = JSON.parse(await new Response(init?.body).text())
+        const response = new Response(JSON.stringify({ requestId, invocation, error }), {
+          headers: {
+            'cache-control': 'no-store',
+            'content-type': 'application/vnd.astrale+json',
+          },
+        })
+        Object.defineProperty(response, 'url', { value: String(url) })
+        return response
+      },
+    })
+    return failure(() =>
+      callCommand(
+        target,
+        [],
+        { json: true, data: '{"function":"job-1","cron":"0 8 * * 1"}' },
+        {
+          runKernelCommand: async (input) =>
+            void (await input.fn({ session } as unknown as ConnectionContext)),
+          output: () => {},
+        },
+      ),
+    )
+  }
+  const denied = { code: 2004, message: 'Access denied.' }
+  const notFound = { code: 3001, message: 'Callable was not found.' }
+  const refusedSchedule = (cause: string, message: string) => ({
+    code: 2004,
+    message,
+    data: { code: 'SCHEDULE_REFUSED', details: { cause } },
+  })
+
+  test('each refusal of Schedule.create says what to do, to a person and in --json', async () => {
+    const refusals = [
+      [
+        refusedSchedule('NOT_DURABLE', 'Only a durable Function has a Schedule.'),
+        'Only a durable Function (`execution: { durable: true }`) can be scheduled.',
+      ],
+      [
+        refusedSchedule('NOT_SCHEDULABLE', 'The Function does not consent to runtime Schedules.'),
+        'The Function does not consent to runtime Schedules: it needs `schedulable: { minInterval }`.',
+      ],
+      [
+        denied,
+        'This needs the Role `schedule.creator` (a grant on `Function.schedule` does not open `Schedule.create`), and the Function itself must admit your call: ask an administrator for what is missing.',
+      ],
+      [
+        notFound,
+        'Check that `function` is the ID of a Function, and that its identity is registered if it was created at runtime. If both hold, this Kernel may not have `Schedule.create`.',
+      ],
+    ] as const
+    for (const [error, hint] of refusals) {
+      const { text, json } = await refusedCall('/:kernel.astrale.ai:class.Schedule:create', error)
+      const lines = text.split('\n').map((line) => line.trim())
+      expect(lines).toContainEqual(
+        expect.stringContaining(`RESPONSE_ERROR(${error.code}): ${error.message}`),
+      )
+      expect(lines.filter((line) => line === hint)).toHaveLength(1)
+      expect(json).toEqual({
+        error: 'RESPONSE_ERROR',
+        code: error.code,
+        message: error.message,
+        ...('data' in error ? { reason: error.data } : {}),
+        hint,
+      })
+    }
+  })
+
+  test('the same codes of another callable advise nothing about Schedule.create', async () => {
+    for (const target of [
+      '/:jobs.example:function.hold',
+      '/:jobs.example:function.hold::kernel.astrale.ai:class.Function.method.schedule',
+    ]) {
+      for (const error of [denied, notFound]) {
+        const { text, json } = await refusedCall(target, error)
+        expect(text).not.toContain('Schedule.create')
+        expect(json).toEqual({ error: 'RESPONSE_ERROR', ...error })
+      }
+    }
   })
 
   test('keeps an id-shaped value a value', async () => {

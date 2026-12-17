@@ -635,7 +635,7 @@ const SCHEDULE_REFUSED_HINTS: ReadonlyMap<unknown, string> = new Map([
   ['NOT_DURABLE', 'Only a durable Function (`execution: { durable: true }`) can be scheduled.'],
   [
     'NOT_SCHEDULABLE',
-    'The Function does not consent to runtime Schedules: its declaration needs `schedulable: { minInterval }`.',
+    'The Function does not consent to runtime Schedules: it needs `schedulable: { minInterval }`.',
   ],
   [
     'INTERVAL',
@@ -643,8 +643,35 @@ const SCHEDULE_REFUSED_HINTS: ReadonlyMap<unknown, string> = new Map([
   ],
 ])
 
-/** What to do about a refusal of a Schedule Method or of `Function.schedule` (ADR-10). */
-export function scheduleRefusalHint(reason: unknown): string | undefined {
+/** The static Kernel Method that creates a runtime Schedule of the Function its input names. */
+const SCHEDULE_CREATE = '/:kernel.astrale.ai:class.Schedule:create'
+
+/**
+ * The refusals of `Schedule.create` that state no reason, by their code. Each has several causes the
+ * Kernel does not tell apart, so its hint names them all.
+ */
+const SCHEDULE_CREATE_HINTS: ReadonlyMap<number, string> = new Map([
+  // ACCESS_DENIED: the Policy of the Method, or the Policy of the Function.
+  [
+    2004,
+    'This needs the Role `schedule.creator` (a grant on `Function.schedule` does not open `Schedule.create`), and the Function itself must admit your call: ask an administrator for what is missing.',
+  ],
+  // METHOD_NOT_FOUND: no such Method, no such Function, or one the Kernel cannot call.
+  [
+    3001,
+    'Check that `function` is the ID of a Function, and that its identity is registered if it was created at runtime. If both hold, this Kernel may not have `Schedule.create`.',
+  ],
+])
+
+/**
+ * What to do about a refusal of a Schedule Method or of `Function.schedule` (ADR-10). `callable` is
+ * the Path that was called, when its command knows it.
+ */
+export function scheduleRefusalHint(
+  { code, reason }: { readonly code: number; readonly reason?: unknown },
+  callable?: string,
+): string | undefined {
+  if (reason === undefined && callable === SCHEDULE_CREATE) return SCHEDULE_CREATE_HINTS.get(code)
   switch (reasonCode(reason)) {
     case 'SCHEDULE_DENIED':
       return "Only Root, the Domain that owns the Schedule's Function and, for a runtime Schedule, its creator act on it; schedule.reader only reads its status."

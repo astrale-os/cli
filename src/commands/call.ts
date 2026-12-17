@@ -149,12 +149,15 @@ export async function callCommand(
               )
         const request = createPathCall(expanded.path, withReceipts(input, files, uploaded))
         const began = Date.now()
-        const result = await reportingEffect({}, () => ctx.session.dispatch(request))
+        const callable = Path.parse(expanded.path)
+        const result = await reportingEffect({ callable: callable.raw }, () =>
+          ctx.session.dispatch(request),
+        )
         if (result.kind !== 'execution') return materializeCallResult(result)
         const id = result.execution
         const started = {
           kind: 'execution',
-          receipt: executionReceipt(ctx, Path.parse(expanded.path), id),
+          receipt: executionReceipt(ctx, callable, id),
           replayed: result.replayed === true,
         } as const
         if (opts.wait !== true) return started
