@@ -135,8 +135,9 @@ every resume. Hence:
   committed. `FNC-EFFECT-STEP` warns on a Step that can make two, or repeat one in a loop.
 - **Read in an earlier Step than the effect.** An effect Step builds its request only from the
   input and earlier Step results. Retried after its write committed, a Step that read first sees
-  its own write, builds another request, and is refused `MUTATION_IDEMPOTENCY_CONFLICT` on every
-  attempt. `FNC-STEP-READS` reports it.
+  its own write, builds another request, and is refused `MUTATION_PRECONDITION_FAILED` on every
+  attempt. The refusal names no `precondition`: a `reject` that maps the code alone maps it too.
+  `FNC-STEP-READS` reports it.
 
   ```ts
   // wrong: the read and the effect share one Step
@@ -575,7 +576,7 @@ A run finishes on the code of the deployment that started it.
 | Code redeployed at the same URL | Resume on the new code; a renamed, moved or removed Step pauses them | Avoid. Otherwise keep existing Steps in place, then `resume` the paused runs |
 | Class, Function or Edge removed or narrowed | A Step still using it is refused, then `STEP_EXHAUSTED` | Keep the Schema additive; remove once no run uses it |
 | Deployment retired | Runs stop; their signals time out; a cancel ends them without compensation | Retire once its runs ended |
-| Durable callable removed | The Kernel cancels its runs within minutes, without compensation | Remove once its runs ended |
+| Durable callable removed | Finish on the old deployment; a cancel still reaches them | Keep the old deployment served until its runs end |
 
 ## Make an Action durable
 
