@@ -85,7 +85,9 @@ expected business refusals to a declared error or an output; it rethrows everyth
 `reject`, every refusal is thrown.
 
 A write of unknown outcome may have committed. It is thrown past `reject`: a `ResponseError` with
-`code` 5002, or a `SessionError` when the session times out.
+`code` 5002, a `TransportError` when the connection fails after the Mutation is sent, or a
+`SessionError` when the function's time runs out or the call is cancelled (`failure`: `timeout` or
+`cancelled`).
 
 ## Patterns
 
@@ -222,10 +224,11 @@ mutation.deleteNode({ node: input.comment, class: d.Comment })
   (`MUT-STATE-ATOMIC`), which already asserts `from`.
 - **Upsert.** Creating an existing key is refused (`duplicate-key`); updating or deleting a missing
   Node or Edge, or naming the wrong Class, is refused without disclosing the actual Class.
-- **Retry after an unknown outcome.** To act on code 5002, a timeout or a lost response, catch it
-  around `mutate` (`reject` never sees it) and read the data before deciding to send again. In a
-  durable Step, leave it uncaught: the Mutation is sent again with the same key, and the Kernel
-  answers the first commit.
+- **Retry after an unknown outcome.** To act on code 5002 or a `TransportError`, catch it around
+  `mutate` (`reject` never sees it) and read the data before deciding to send again. After a
+  `SessionError`, the function can send nothing more: its caller reads the data. In a durable Step,
+  leave all three uncaught: the Mutation is sent again with the same key, within the Step's budget
+  (`workflows.md`), and the Kernel answers the first commit.
 - **Splitting.** A change refused as too large stays one change: chunking it into several Mutations
   commits partial states. A change needing several Mutations is a Workflow (`MUT-MULTI-WFL`).
 - **Impure `build`.** No session, Integration, clock or retry (`MUT-PURE`): the input carries every
