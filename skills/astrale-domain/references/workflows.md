@@ -528,8 +528,11 @@ astrale call '/:alerts.example:function.check::kernel.astrale.ai:class.Function.
 ```
 
 A Function created at runtime is scheduled with the static Method `Schedule.create`: the same input
-plus `function`, its Node ID. A Domain that names `Schedule.create` in a scope installs only on a
-Kernel that has the Method; elsewhere its install fails with `SCHEMA_DEPENDENCY_INCOMPATIBLE`.
+plus `function`, its Node ID. The Domain that calls it needs only the Role `schedule.creator`, as
+for `Function.schedule`. Name no scope on the Method: the Role already admits the call, and a Domain
+that names the scope installs only under Root and never on a Kernel without the Method. On such a
+Kernel, a Domain with the Role alone installs as one that calls `Function.schedule` does, but the
+call fails and creates nothing.
 
 Spacing is measured between scheduled instants, so ticks exactly `minInterval` apart all start. If
 the last start's Execution was deleted, a `cron` or `timezone` update, or a `resume`, less than
