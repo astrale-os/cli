@@ -170,7 +170,8 @@ every resume. Hence:
 - **Stable unique ids, portable results.** In-flight runs replay by Step id and order. Return plain
   values, never clients, responses or live objects.
 - **A journaled read is the value when its Step ran.** A fact that must hold at commit is a
-  `mutation.expect` guard; map `MUTATION_PRECONDITION_FAILED` to a declared error.
+  `mutation.expect` guard: give it a `name`, and map to a declared error the refusal whose
+  `failure.precondition` is that name.
 
 ## What a retried Step repeats
 
