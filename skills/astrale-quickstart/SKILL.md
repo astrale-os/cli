@@ -1,88 +1,106 @@
 ---
 name: astrale-quickstart
-description: "Start building on Astrale from zero: install git and the Astrale CLI, sign in, clone the dev instance's Domain repository, then the loop code -> commit -> git push -> deploy -> install -> check in the browser. Read first when a person asks you to build an app on Astrale or on their dev instance; it hands over to astrale-domain for the Domain itself."
+description: "Start building apps on an Astrale instance: set up the machine (git, Astrale CLI, sign-in), pick the right instance, clone its repository, then loop code, push, deploy to the instance's Services, install, verify. Use when a start prompt names an Astrale instance, or for the setup and loop around a Domain; the Domain itself is astrale-domain."
 ---
 
 # Astrale quickstart
 
-Astrale is the foundation of a company operating system: every instance runs a Kernel holding a
-typed graph, and each application is a Domain (schema, rules, actions, views) installed on it.
-You build Domains as code in a Git repository that lives on the instance, deploy them, and install
-them on the instance.
+You build apps for a person on their Astrale instance, e.g. `https://lea.eu.astrale.ai`.
+An app is an Astrale Domain.
+This skill covers the setup and the loop around the Domain.
+For the Domain itself, load astrale-domain as soon as the setup is done.
 
-## 1. Environment
+## Context
 
-Check each tool, install only what is missing.
+- An instance is one Kernel holding a typed graph of Nodes and Edges; Domains add Classes, callables and Views to it.
+- The person most likely comes from the Studio of their instance (`https://<instance>/builder`), where they typed their request and opened you.
+- Their first instance may be the only one their business runs on, or one of several (for example staging and production).
+  Never assume it is a throwaway: ask before anything that deletes data or breaks what already runs.
+- The instance comes with Shell, Services, Repositories and Studio installed:
+  - Repositories (origin `repository.astrale.ai`) holds the instance's Git repositories. Your code goes there.
+  - Services hosts the deployments of the instance's own Domains.
+  - The Studio shows the instance to the person, in two modes: Instance shows live what is installed; Code shows the code of a repository and branch they pick. It updates from your pushes and installs.
+- Do not start the local Studio (`astrale studio`) unless the person asks for it: they follow your work in the cloud Studio.
 
-```bash
-git --version
-command -v astrale
-```
+## Skills
 
-Git:
+| Skill | Use it for |
+| --- | --- |
+| astrale-domain | Creating and changing a Domain: Schema, Policies, callables, Views, tests, deploy. The main one. |
+| astrale-frontend-design | Any View or frontend the person will see. Load it before writing UI. |
+| astrale-cli | The full CLI reference. `astrale <command> --help` is authoritative for flags. |
+| astrale-services | The Services Domain, when a deploy or a deployment needs a closer look. |
 
-- macOS: `xcode-select --install` (or `brew install git`)
-- Debian or Ubuntu: `sudo apt-get install -y git`
-- Fedora: `sudo dnf install -y git`
-- Windows: work in WSL (Ubuntu), then as above
+## 1. Set up the machine
 
-Astrale CLI (macOS and Linux; it also installs `git-remote-astrale`, which lets git reach
-`astrale::` URLs):
+Check first, install only what is missing, and tell the person in one line what you install.
+
+- git: install it with the system's usual tool if `git --version` fails.
+- Windows: the Astrale CLI runs on macOS and Linux only. Work inside Windows Subsystem for Linux (WSL), and do everything below there.
+- Astrale CLI:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
+command -v astrale >/dev/null || curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
+astrale skills configure --yes
 ```
 
-Add `~/.astrale/bin` to `PATH` if the installer says so. Node 24 and pnpm are needed to build a
-Domain (`corepack enable` gives pnpm).
+  If `~/.astrale/bin` is not on `PATH`, add it for this session and tell the person which line to add to their shell profile.
+  A skill installed during this session may not be loaded yet: read `~/.agents/skills/<skill>/SKILL.md` directly.
+- A Domain project needs Node 24 or later and the pnpm version it pins.
 
-Sign in, then select the instance:
+## 2. Sign in and pick the instance
 
-```bash
-astrale login
-astrale instance list
-astrale use <instance>
+```sh
+astrale auth login
 ```
 
-`astrale login` prints a link and a code: give both to the person and wait until they confirm.
+It prints a link and a code: give both to the person, ask them to sign in, and wait.
+Do not use `--json` here, it hides them.
 
-## 2. The dev instance
+Then pick the instance:
 
-- The person's instance has a full domain, such as `marc.eu.astrale.ai`; the prompt that started
-  you usually names it. Its name for the CLI (`<instance>` below) is the first label: `marc`. `https://<instance>/` is the instance, `https://<instance>/builder` its
-  Studio.
-- It is a dev instance: it exists to build and try apps. Deploy and install freely there; never
-  touch another instance unless the person asks.
-- It holds one Git repository for its Domains:
-  `astrale::https://<instance>/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)`.
-  Plain git works with it once the CLI is installed; your Astrale sign-in is the only credential.
+- The start prompt names it: use that one (`astrale instance use <slug>`, slug as `astrale instance list` shows it).
+- No instance named: if the person administers exactly one instance, use it; if several, ask which.
+  Instances where they are only an invited member are not candidates.
+- `astrale instance list` shows the instances you can use. If the instance is not there, stop and tell the person; never create one.
+- `astrale whoami` confirms who you are signed in as.
+- Pass `-i <slug>` explicitly in scripts.
 
-## 3. The loop
+## 3. Clone the repository
 
-```bash
-astrale repo clone <instance>     # git clone of the Domains repository, into ./domains
-cd domains
+Use the Git URL from the start prompt as is, in single quotes:
+
+```sh
+git clone 'astrale::https://<instance>/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)' domains
 ```
 
-1. Code: one folder per Domain. To create or change a Domain, read the `astrale-domain` skill now
-   and follow it (scaffold, schema, rules, actions, views, tests).
-2. Commit and push: `git add -A && git commit -m "feat(<domain>): ..." && git push`. Push before
-   you deploy: a deployment records the commit and the repository it was built from.
-3. Deploy, from the Domain folder: `pnpm run deploy development` prints the deployment URL.
-4. Install it on the instance:
+No URL in the start prompt: `astrale repo clone <slug>` finds the instance's `domains` repository and clones it into `./domains`.
 
-   ```bash
-   astrale domain install <url> -i <instance>
-   ```
+`astrale::` makes git use the Astrale helper (`git-remote-astrale`, installed with the CLI), which signs in with your CLI session.
+Never put a token in a Git URL.
 
-5. Check: open `https://<instance>/` in the browser and use the app as the person will. Fix, then
-   repeat from step 1.
+## 4. The loop
 
-## Errors
+```text
+code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
+```
 
-- `You are not signed in`: run `astrale login`, then retry.
-- `Your account cannot read/push to this repository`: the person needs the `repository.reader`
-  (or `repository.writer`) role on the instance; ask them, do not work around it.
-- `Repository not found`: check the instance name; `astrale repo clone` finds the right URL.
-- `This push is too large`: one push request carries at most 64 MB; push fewer commits at a time
-  and keep build outputs and large files out of Git.
+- Code: one folder per Domain inside the clone. The origin must sit under the instance host, e.g. `crm.lea.eu.astrale.ai`.
+  Keep the first version small (one or two Classes, the main View), then iterate.
+  Before each push: typecheck, lint, test, build.
+- Push after each working step: the Studio shows the app in progress from the first push.
+- Deploy to the instance's own Services, never to Admin's.
+  TODO(deploy-command): exact command to deploy to the instance's Services, from the SDK (pending).
+  Admin hosts Domains published for other instances; it is not for this fast loop.
+  At most 2 deployments per Domain: install or retire one before a third.
+- Install with `astrale domain install <url> -i <slug>`; add `--allow-issuer-change` for every next version.
+  An install is a durable Execution: follow it with `astrale execution status`, never rerun it to learn the outcome.
+- Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
+  A successful install alone does not prove the app works.
+
+## 5. Report
+
+Tell the person what you built, where to open it, what you verified and what you did not, and suggest the next step.
+If an error places the cause in Astrale rather than in your code, report it with `astrale issue`.
+Never print, commit or paste tokens or keys.
+Never deploy to or install on another instance than the one picked in step 2.

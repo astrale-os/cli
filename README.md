@@ -127,6 +127,11 @@ npx skills add vercel-labs/agent-browser
 Astrale manages its own skills without npx. The installer opens an agent picker,
 preselects detected or previously configured agents, installs the canonical copy
 globally under `~/.agents/skills`, and creates only the selected global links.
+Each release embeds these skills: `astrale-quickstart` (setup, sign-in, clone and the
+build loop on an instance; the entry point of a coding agent's start prompt), `astrale-cli`,
+`astrale-domain`, `astrale-frontend-design` and `astrale-services`. In an agent shell without a
+terminal, `astrale skills configure --yes` installs them for detected agents, or only the
+canonical copy when none is detected.
 
 ```bash
 astrale skills configure
