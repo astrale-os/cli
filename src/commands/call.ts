@@ -37,7 +37,7 @@ import { isMachine, output, present } from '../lib/terminal/output'
 import { localFile, uploadFile, type LocalFile, type Uploaded } from '../lib/upload'
 import { WAIT_TIMEOUT_OPTION } from '../program/options'
 import { executionReceipt } from './execution'
-import { parseIntrospectTarget, resolveCallableFromBundle } from './introspect'
+import { parseIntrospectTarget } from './introspect'
 
 type CallOpts = KernelCommandOpts & {
   data?: string
@@ -293,6 +293,9 @@ async function declaredInput(
   caller: Pick<ConnectionContext, 'session'>,
   path: Path,
 ): Promise<unknown> {
+  // Only a call that uploads files reads a declaration, which loads the SDK's Schema entry and so
+  // compiles the Kernel Schema: every other call starts without it.
+  const { resolveCallableFromBundle } = await import('./introspect-callable')
   let bundle: unknown
   try {
     // The Schema API answers `{ domain, bundle }`: the declarations live in its `bundle`.

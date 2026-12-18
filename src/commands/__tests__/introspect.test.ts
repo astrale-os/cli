@@ -13,7 +13,8 @@ import {
 } from '@astrale-os/sdk/schema'
 import { describe, expect, test } from 'bun:test'
 
-import { describeCallableFromBundle, introspectCommand, parseIntrospectTarget } from '../introspect'
+import { introspectCommand, parseIntrospectTarget } from '../introspect'
+import { describeCallableFromBundle } from '../introspect-callable'
 
 const object = { type: 'object', additionalProperties: true } as const
 const edit = (field: string) => {

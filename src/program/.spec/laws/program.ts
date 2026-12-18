@@ -38,3 +38,16 @@ export const CLI_PROGRAM_TYPED_FAILURES = defineLaw({
     { file: '__tests__/typed-failures.test.ts', id: 'TEST-CLI-PROGRAM-UNTYPED-FAILURE-OPAQUE' },
   ],
 })
+
+export const CLI_PROGRAM_LOADS_ADDRESSED_COMMAND = defineLaw({
+  id: 'CLI-PROGRAM-LOADS-ADDRESSED-COMMAND',
+  statement:
+    'A program built for an argv holds only the root command that argv names, identical to that command in the complete program, and parses that argv as the complete program does; an argv that reaches the root itself gets the complete program. The commands an agent runs most start without compiling the Kernel Schema.',
+  tests: [
+    { file: '__tests__/program.test.ts', id: 'TEST-CLI-PROGRAM-ADDRESSED-COMMAND-ONLY' },
+    {
+      file: '__tests__/startup-loading.test.ts',
+      id: 'TEST-CLI-PROGRAM-HOT-COMMANDS-SKIP-KERNEL-SCHEMA',
+    },
+  ],
+})
