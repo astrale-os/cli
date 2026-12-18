@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-beta.206](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.205...cli/v1.0.0-beta.206) (2026-12-18)
+
+
+### Bug Fixes
+
+* **git-remote:** say when an instance has no Repositories app ([#1161](https://github.com/astrale-os/cli/issues/1161)) ([42eb5a1](https://github.com/astrale-os/cli/commit/42eb5a1cfba8bab6ec9f13074795cf7d9e9469ba))
+* make the quickstart work for an agent on a fresh machine ([#1159](https://github.com/astrale-os/cli/issues/1159)) ([e0f36ac](https://github.com/astrale-os/cli/commit/e0f36ac792a999aa37cfa5ceb9228039862a0955))
+* **startup:** ask about skill maintenance at most once a day ([#1162](https://github.com/astrale-os/cli/issues/1162)) ([281d53b](https://github.com/astrale-os/cli/commit/281d53b26a361cb38addf047e702d956426d7e6c))
+
 ## [1.0.0-beta.205](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.204...cli/v1.0.0-beta.205) (2026-12-18)
 
 
