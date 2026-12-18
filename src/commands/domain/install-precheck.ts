@@ -401,8 +401,9 @@ function sameIssue(left: Issue, right: Issue): boolean {
 
 /**
  * The declared capabilities `selection` no longer defines. The Kernel finds such a capability in the
- * facts the installation writes, where its authority Edge has no target: AUTHORITY_TARGET_UNPROJECTED
- * on the same Key, at that Edge, which the CLI does not build; here `at` names the Key.
+ * facts the installation writes, where its authority Edge has no target: SCOPE_TARGET_NOT_FOUND
+ * (AUTHORITY_TARGET_UNPROJECTED before the Kernel stated causes) on the same Key, at that Edge,
+ * which the CLI does not build; here `at` names the Key.
  */
 function gone(keys: readonly Key[], selection: Selection): readonly Issue[] {
   return keys.flatMap((key) =>
@@ -411,7 +412,7 @@ function gone(keys: readonly Key[], selection: Selection): readonly Issue[] {
       : [
           {
             question: 'data',
-            code: 'AUTHORITY_TARGET_UNPROJECTED',
+            code: 'SCOPE_TARGET_NOT_FOUND',
             at: key,
             key,
             message: `${key} is declared as a capability and is not defined.`,

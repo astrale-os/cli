@@ -5,6 +5,7 @@ import { InexpressibleError, ResponseError, TransportError } from '@astrale-os/s
 import { PathError } from '@astrale-os/sdk/graph/path'
 
 import { AstraleError } from '../errors'
+import { INSTALL_CAUSES, type InstallCause } from './install-causes'
 import { CliOutdatedError } from './unreadable'
 
 /** The Kernel's INTERNAL_ERROR: a defect of the Host or of the callable. */
@@ -215,12 +216,15 @@ export const ADDRESS_NOT_PUBLIC_HINT =
   'Expose the Domain through a public HTTPS URL or public tunnel, then retry.'
 
 /**
- * A refused install, upgrade or uninstall in a person's terms, from its code and public details
- * alone: the Kernel may answer one fixed message per code. The one place that words it, whether the
- * Kernel refused at once or ended the Execution; only a refusal for stored data is worded with its
- * report. A detail whose shape is not the published one is left out, so only what the Kernel stated
- * is shown, and a next step is given only for a cause it identifies. `guards` is what the refused
- * request expected, when the command that renders the refusal sent it.
+ * A refused install, upgrade or uninstall in a person's terms. The one place that words it, whether
+ * the Kernel refused at once or ended the Execution; only a refusal for stored data is worded with
+ * its report. A refusal that states its cause (`details.cause`) is worded by that cause alone, so a
+ * sentence written for one cause is never shown for another: a cause this CLI does not know shows
+ * only what its details state. A refusal without a cause is worded by its code and public details,
+ * as the Kernel may answer one fixed message per code. A detail whose shape is not the published one
+ * is left out, so only what the Kernel stated is shown, and a next step is given only for a cause it
+ * identifies. `guards` is what the refused request expected, when the command that renders the
+ * refusal sent it.
  */
 export function schemaRefusal(
   code: string | undefined,
@@ -228,40 +232,47 @@ export function schemaRefusal(
   guards?: RequestGuards,
 ): SchemaRefusal {
   const details = record(input) ? input : {}
+  if (details.cause === undefined || !statesCause(code)) return codeRefusal(code, details, guards)
+  const { cause } = details
+  return typeof cause === 'string' && Object.hasOwn(CAUSE_WORDING, cause)
+    ? CAUSE_WORDING[cause as InstallCause](details, guards)
+    : {
+        facts: [
+          ...(typeof cause === 'string' && stableCode(cause) ? [`cause: ${cause}`] : []),
+          ...stated(details),
+        ],
+      }
+}
+
+/** The codes the install causes answer under, and any Schema code of a later Kernel. */
+const CAUSE_CODES: ReadonlySet<string> = new Set(Object.values(INSTALL_CAUSES))
+
+function statesCause(code: string | undefined): boolean {
+  return code !== undefined && (CAUSE_CODES.has(code) || code.startsWith('SCHEMA_'))
+}
+
+/** A refusal without a cause, worded by its code: what a Kernel released before causes answers. */
+function codeRefusal(
+  code: string | undefined,
+  details: Details,
+  guards: RequestGuards | undefined,
+): SchemaRefusal {
   switch (code) {
     case 'SCHEMA_REQUIREMENTS_UNSATISFIED':
       return requirementsRefusal(details.denials)
     case 'SCHEMA_REVISION_CONFLICT':
       return revisionRefusal(details, guards)
     case 'SCHEMA_DEPENDENCY_MISSING': {
-      const { origin, dependency, expected, actual } = printed(details)
+      const { origin, dependency } = printed(details)
       if (origin === undefined || dependency === undefined) return originRefusal(details)
-      const at = expected === undefined ? '' : ` at ${expected}`
-      const found = actual === undefined ? '' : `; found ${actual}`
-      return { facts: [`${origin} requires ${dependency}${at}, installed and ready${found}`] }
+      return { facts: [`${requirement(details)}, installed and ready${found(details)}`] }
     }
-    case 'SCHEMA_DEPENDENTS_PRESENT': {
-      const facts = listed(details.dependents, (item) => {
-        const path = record(item) && Array.isArray(item.path) ? item.path : []
-        return path.length > 1 && path.every(printable)
-          ? `dependent: ${path.join(' -> ')}`
-          : undefined
-      })
-      return facts.length === 0
-        ? { facts }
-        : { facts, hint: 'Uninstall its dependents first, or in the same command.' }
-    }
+    case 'SCHEMA_DEPENDENTS_PRESENT':
+      return dependentsRefusal(details)
     case 'SCHEMA_UPGRADE_INCOMPATIBLE':
       return upgradeRefusal(details)
     case 'SCHEMA_PURGEABLE_MINIMUM':
-      return {
-        facts: listed(details.breaches, (item) => {
-          const { edge, endpoint, purgeable } = printed(item)
-          return edge === undefined || endpoint === undefined || purgeable === undefined
-            ? undefined
-            : `${edge} requires an Edge at its ${endpoint} endpoint that a purge of ${purgeable} would erase`
-        }),
-      }
+      return purgeableRefusal(details)
     case 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC':
       return { facts: [], hint: ADDRESS_NOT_PUBLIC_HINT }
     case 'SCHEMA_NOT_FOUND':
@@ -270,6 +281,409 @@ export function schemaRefusal(
       return originRefusal(details)
     default:
       return { facts: [] }
+  }
+}
+
+type Details = Readonly<Record<string, unknown>>
+
+/** How a refusal of one cause is worded, from its details and what the refused request expected. */
+type Wording = (details: Details, guards: RequestGuards | undefined) => SchemaRefusal
+
+/** What the details state, then `hint`: what happened, and the next step when there is one. */
+const said =
+  (hint?: string): Wording =>
+  (details) => ({ facts: stated(details), ...(hint === undefined ? {} : { hint }) })
+
+/** A cause the Kernel's own message words: only what the details state is added. */
+const composed = said()
+
+/** A Kernel defect, of no Domain: the person reports it. */
+const defect =
+  (cause: InstallCause): Wording =>
+  (details) => ({
+    facts: stated(details),
+    hint: `This is a fault of the Kernel, not of a Domain: report it with its cause, ${cause}.`,
+  })
+
+/** What the store answered outside its contract. */
+const storeDefect =
+  (cause: InstallCause): Wording =>
+  (details) => ({
+    facts: stated(details),
+    hint: `The store of this Instance answered outside its contract: report it with its cause, ${cause}.`,
+  })
+
+/** An integrity failure states nothing: it stays as its code words it. */
+const sealed = composed
+
+/** A cause its code alone answers, whose message says it: it stays as its code words it. */
+const asItsCode = composed
+
+/**
+ * The wording of each cause of {@link INSTALL_CAUSES}, the one table from cause to wording. Rows
+ * whose code wording was written for that cause keep it; a row the Kernel's message composes adds
+ * nothing to it.
+ */
+export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
+  // ─── The request ───
+  REQUEST_INVALID: composed,
+  DOMAIN_REPEATED: said('The request names one Domain twice: name each Domain once.'),
+  CONSENT_NOT_NEEDED: said(
+    'Installing this Domain changes no issuer, so it takes no issuer consent: install it again without one.',
+  ),
+  NOTHING_TO_CHANGE: said(
+    'These releases are already installed, so the repair session would change nothing: prepare a revised release, or end the session.',
+  ),
+  OPERATION_CONFLICT: asItsCode,
+  NO_CHANGE: sealed,
+  REQUEST_TOO_LARGE: composed,
+
+  // ─── Reading the release ───
+  SOURCE_INVALID: said(
+    'The address of this Domain is not one the Kernel reads: use its deployment URL, without credentials, query or fragment.',
+  ),
+  ADDRESS_NOT_PUBLIC: said(ADDRESS_NOT_PUBLIC_HINT),
+  RELEASE_UNAVAILABLE: said(
+    'The release could not be retrieved, and this Instance keeps no copy of it: check that its deployment still serves it.',
+  ),
+  SOURCE_POLICY_INCOHERENT: sealed,
+  DEPLOYMENT_UNREACHABLE: said(
+    'The deployment did not answer, or answered with an error: check that it is up.',
+  ),
+  TOKEN_REQUIRED: said('The deployment asks for a delivery token: install again with --token.'),
+  TOKEN_NOT_NEEDED: said(
+    'The deployment is public and takes no token: install again without --token.',
+  ),
+  RETRIEVAL_REFUSED: said(
+    'The deployment refused to hand over the release: check the token, or ask its publisher for access.',
+  ),
+  RESPONSE_INVALID: said(
+    'What the deployment answered is not a valid release: its publisher must deploy it again.',
+  ),
+  WRONG_MEDIA_TYPE: said(
+    "The deployment answered with another kind of document: check that the address is the Domain's deployment URL.",
+  ),
+  RELEASE_TOO_LARGE: said(
+    'The release or its Bundle is over the size limit: its publisher must make it smaller.',
+  ),
+  BUNDLE_ON_ANOTHER_ORIGIN: said(
+    'The release names a Bundle served from another origin: its publisher must serve both from one.',
+  ),
+  BUNDLE_MISSING: said(
+    'The release names no Bundle its deployment serves: its publisher must deploy it again.',
+  ),
+  RELEASE_CHANGED: said(
+    'The deployment served another release while this install read it: install again.',
+  ),
+  SIGNATURE_INVALID: said(
+    'The signature of the release does not verify under its issuer: its publisher must sign and deploy it again.',
+  ),
+  SIGNATURE_OUT_OF_DATE: said(
+    'The signature of the release has expired or is not valid yet: install again; if it persists, its publisher must sign it again.',
+  ),
+  SIGNATURE_FOR_ANOTHER_RELEASE: said(
+    'The signature is of another release: its publisher must deploy it again.',
+  ),
+  DOMAIN_SERVED_TWICE: said('Two addresses in the request serve this Domain: keep one.'),
+  DEPLOYMENT_RETIRED: said(
+    'This deployment is retired: install the Domain from its current deployment URL.',
+  ),
+  BUNDLE_INVALID: said(
+    'The Core of the release does not hold against its own Schema: correct the elements listed and publish again.',
+  ),
+  RELEASE_INVALID: said(
+    'The release is not a valid release of this Domain: its publisher must build and deploy it again.',
+  ),
+  RELEASE_NOT_EXPECTED: (details) => {
+    const moved = guardMoved(details)
+    return moved === undefined
+      ? {
+          facts: stated(details),
+          hint: 'The deployment serves another release than the one this install was planned from: nothing was installed. Run the install again to plan it from what is served now.',
+        }
+      : releaseMoved(moved)
+  },
+  STORED_RELEASE_INVALID: said(
+    'The copy of the release this Instance keeps is not valid: install the Domain from its deployment URL.',
+  ),
+
+  // ─── Dependencies and dependents ───
+  DEPENDENCY_CYCLE: (details) => {
+    const { origin, dependency } = printed(details)
+    return {
+      facts:
+        origin === undefined || dependency === undefined
+          ? stated(details)
+          : [
+              origin === dependency
+                ? `${origin} requires itself`
+                : `${origin} requires ${dependency}, which requires ${origin}, directly or through other Domains`,
+            ],
+      hint: 'These Domains depend on each other in a cycle: remove one of these dependencies, then install again.',
+    }
+  },
+  DEPENDENCY_NOT_INSTALLED: (details) => {
+    const { origin, dependency } = printed(details)
+    return origin === undefined || dependency === undefined
+      ? {
+          facts: stated(details),
+          hint: 'A Domain requires another that is not installed and ready: install that one first, or in the same command.',
+        }
+      : {
+          facts: [`${requirement(details)}, installed and ready${found(details)}`],
+          hint: `Install ${dependency} first, or in the same command.`,
+        }
+  },
+  DEPENDENCY_LOST: (details) => ({
+    facts: dependencyFacts(details),
+    hint: 'This change would leave a Domain without a Domain it requires: install both in the same command.',
+  }),
+  STORED_DEPENDENCY_MISSING: (details) => ({
+    facts: dependencyFacts(details),
+    hint: 'An installed Domain lacks a dependency recorded for it on this Instance: install it again from its deployment URL.',
+  }),
+  RELEASE_BREAKS_RULES: said(
+    'The release breaks the rules listed on the closure it was built against: correct its Schema and publish again.',
+  ),
+  DEPENDENCY_INCOMPATIBLE: composed,
+  DEPENDENTS_PRESENT: (details) => dependentsRefusal(details),
+  DEPENDENTS_INCOMPATIBLE: composed,
+  PURGEABLE_MINIMUM: (details) => purgeableRefusal(details),
+
+  // ─── The upgrade ───
+  DOMAIN_NOT_INSTALLED: said(
+    'This Domain is not installed on this Instance: check its origin with `astrale domain list`.',
+  ),
+  KERNEL_RESERVED: said(
+    "The Kernel's own Domain is never installed or uninstalled this way: remove it from the command.",
+  ),
+  DOMAIN_IDENTITY_CHANGED: said(
+    'The release names another principal for this Domain than the installed one: check that the address serves this Domain.',
+  ),
+  ISSUER_CHANGED: (details) => {
+    const { origin } = printed(details)
+    return (
+      issuerRefusal(details) ?? {
+        facts: stated(details),
+        hint: `Installing it changes the issuer of this Domain. Consent with --allow-issuer-change=${origin ?? '<origin>'} (--allow-issuer-change covers a new deployment of the same line), or confirm it at a terminal.`,
+      }
+    )
+  },
+  TOO_MANY_ISSUERS: (details) =>
+    inFlightRefusal(details) ?? {
+      facts: stated(details),
+      hint: 'This Domain already keeps the most replaced issuers in flight. Wait until their durable runs end, or install again with --revoke-previous to cut the replaced issuer at the activation instead of draining it.',
+    },
+  CLASS_NO_LONGER_IDENTITY: said(
+    'A Class that extends Identity must keep extending it: keep it an Identity in the release.',
+  ),
+  CORE_CLASS_CHANGED: said('A Core element changes Class: give the new one another key.'),
+  CORE_OWNERSHIP_CHANGED: said(
+    'A Core element changes the Domain that owns it: give the new one another key.',
+  ),
+  CORE_CHANGED_ON_BOTH_SIDES: said(
+    'A Core element was changed both on this Instance and in the release: make the two agree, then install again.',
+  ),
+  CORE_WRITE_REFUSED: composed,
+  CORE_VALUE_NOT_UNIQUE: said(
+    'Two Core elements have the same value where it must be unique: change one of them.',
+  ),
+  UNIQUE_RULE_NOT_SUPPORTED: said(
+    "This Instance's store cannot enforce a uniqueness rule of the release: change that rule.",
+  ),
+  DROPPED_VOCABULARY_OCCUPIED: said(
+    'Facts remain of what this repair session drops: delete them before the session ends.',
+  ),
+
+  // ─── The data ───
+  INSTANCE_UNCERTIFIED: composed,
+  DATA_MIGRATION_REQUIRED: composed,
+  RECOVERY_BOUND_EXCEEDED: sealed,
+
+  // ─── Authority ───
+  REQUIREMENTS_UNSATISFIED: (details) => requirementsRefusal(details.denials),
+  CORE_GRANTS_AUTHORITY: said(
+    'The Core grants authority itself: declare it in the capabilities of the Schema instead.',
+  ),
+  AUTHORITY_DECLARED_TWICE: said(
+    'The same authority comes from the capabilities and from the Core: remove it from the Core.',
+  ),
+  HOLDER_NOT_FOUND: said(
+    'A capability names a holder that is not one Identity of the Core, or gives a holder of a dependency a Role of another Domain: correct the holder.',
+  ),
+  ROLE_NOT_FOUND: said('A capability names a Role that is not in the Core: correct the Role.'),
+  SCOPE_TARGET_NOT_FOUND: composed,
+  CAPABILITY_NOT_FOUND: said(
+    'A capability names an Edge Class or a target that does not exist: correct it.',
+  ),
+
+  // ─── Concurrency ───
+  REVISION_NOT_EXPECTED: (details, guards) => {
+    const moved = guardMoved(details)
+    if (
+      moved !== undefined &&
+      (moved.expected === null || guards?.revisions.includes(moved.expected))
+    ) {
+      return installedMoved(moved)
+    }
+    return {
+      facts:
+        moved === undefined
+          ? stated(details)
+          : [`${moved.origin}: expected ${moved.expected}, found ${moved.actual ?? 'none'}`],
+      hint: 'This Domain is installed or served at another revision than the one this install named: nothing was installed. Run the install again to plan it from what is there now.',
+    }
+  },
+  CHANGED_MEANWHILE: said('Another schema change was activated first: send a new request.'),
+  GATE_ACTIVE: said(
+    'Another schema change was under way on this Instance: try again once it ended.',
+  ),
+  GATE_STALE: said('The schema of this Instance moved while this change waited for it: try again.'),
+  CHANGE_ACTIVE: asItsCode,
+  CHANGE_SUPERSEDED: composed,
+  PLANNER_INPUT_MALFORMED: defect('PLANNER_INPUT_MALFORMED'),
+  ROOT_REPEATED: defect('ROOT_REPEATED'),
+  CHANGE_SET_INVALID: defect('CHANGE_SET_INVALID'),
+  ID_ALLOCATION_INVALID: defect('ID_ALLOCATION_INVALID'),
+  REGISTRY_INVALID: sealed,
+  RECORD_UNAVAILABLE: said('The system store of this Instance did not answer: try again later.'),
+  RECORD_INCOHERENT: sealed,
+
+  // ─── Activation and validation ───
+  INSTANCE_TOO_LARGE: composed,
+  ACTIVATION_REFUSED: said('The store refused the activation: nothing was changed.'),
+  ACTIVATION_STEP_FAILED: said(
+    'A step of the activation failed: try again; if it persists, report it.',
+  ),
+  ACTIVATION_CHECKPOINT_MALFORMED: storeDefect('ACTIVATION_CHECKPOINT_MALFORMED'),
+  ACTIVATION_RESULT_MISMATCH: storeDefect('ACTIVATION_RESULT_MISMATCH'),
+  ACTIVATION_OUTCOME_UNKNOWN: said(
+    "Whether the activation took effect is not known yet: read this run's status before trying again.",
+  ),
+  VALIDATION_INTERRUPTED: composed,
+  VALIDATION_CANNOT_RESUME: composed,
+  DATA_CHANGED_TOO_FAST: composed,
+  GATE_UNAVAILABLE: said(
+    'The schema gate of this Instance closed or timed out while the change waited: try again.',
+  ),
+  STORE_REFUSED: said('The store of this Instance refused the change: try again later.'),
+  PROJECTION_RESULT_INVALID: storeDefect('PROJECTION_RESULT_INVALID'),
+  PROJECTION_EVIDENCE_INVALID: storeDefect('PROJECTION_EVIDENCE_INVALID'),
+  PROJECTION_OBSERVATION_INVALID: storeDefect('PROJECTION_OBSERVATION_INVALID'),
+  VALIDATION_EVIDENCE_INVALID: storeDefect('VALIDATION_EVIDENCE_INVALID'),
+  VALIDATION_REFUSED: said(
+    'The store refused to check the stored data: try again; if it persists, report it.',
+  ),
+  VALIDATION_READ_FAILED: said(
+    'A read of the stored data failed during the validation: try again; if it persists, report it.',
+  ),
+  VALIDATION_FENCED: said(
+    'A later run took this validation over: this one stopped, without effect.',
+  ),
+  VALIDATION_PAUSED: said(
+    'The validation paused at the end of its window, its progress saved: it continues in its next window.',
+  ),
+
+  // ─── Kernel composition faults ───
+  PROJECTION_POLICY_INVALID: defect('PROJECTION_POLICY_INVALID'),
+  PROJECTION_PLAN_INVALID: defect('PROJECTION_PLAN_INVALID'),
+  PROJECTION_TARGET_INVALID: defect('PROJECTION_TARGET_INVALID'),
+  PROJECTION_BINDING_INVALID: defect('PROJECTION_BINDING_INVALID'),
+  PROJECTION_WITNESS_INVALID: defect('PROJECTION_WITNESS_INVALID'),
+  PROJECTION_AUTO_EVIDENCE_INVALID: defect('PROJECTION_AUTO_EVIDENCE_INVALID'),
+  PROJECTION_DESIRED_INVALID: defect('PROJECTION_DESIRED_INVALID'),
+  PROJECTION_SCOPE_MISMATCH: defect('PROJECTION_SCOPE_MISMATCH'),
+  RECORDED_STATE_INCOHERENT: sealed,
+
+  // ─── Sessions: the code is the cause ───
+  SESSION_CLOSED: asItsCode,
+  SESSION_EXIT_REFUSED: asItsCode,
+  MAINTENANCE_CALLER_NOT_ROOT: asItsCode,
+  SESSION_RELEASED: asItsCode,
+  SESSION_EXPIRED: asItsCode,
+  SESSION_LIMIT_EXCEEDED: asItsCode,
+  RECORD_ENDED: asItsCode,
+}
+
+/**
+ * What a refusal states of whom and where: its Domain (`origin`, or the entry of the request while
+ * the Domain is not known), its deployment, and the elements it concerns.
+ */
+function stated(details: Details): readonly string[] {
+  const { origin, path, deployment } = printed(details)
+  const entry = path !== undefined && REQUEST_ENTRY.test(path) ? path : undefined
+  return [
+    ...(origin !== undefined
+      ? [`Domain: ${origin}`]
+      : entry === undefined
+        ? []
+        : [`Domain: ${entry} in the request`]),
+    ...(deployment === undefined ? [] : [`deployment: ${deployment}`]),
+    ...concerned(details),
+  ]
+}
+
+/** The entry of an install request a refusal names while its Domain is not known. */
+const REQUEST_ENTRY = /^\/domains\/(?:0|[1-9][0-9]{0,8})$/u
+
+/** One line per element a refusal concerns, then how many more it did not list. */
+function concerned(details: Details): readonly string[] {
+  const lines = Array.isArray(details.concerns)
+    ? details.concerns.flatMap((item) => {
+        const { key, at, rule } = printed(item)
+        if (key === undefined) return []
+        return [
+          `element: ${key}${at === undefined ? '' : ` at ${at}`}${rule === undefined ? '' : ` (${rule})`}`,
+        ]
+      })
+    : []
+  const shown = lines.slice(0, MAXIMUM_REQUIREMENTS)
+  const omitted =
+    Number.isSafeInteger(details.omitted) && (details.omitted as number) > 0
+      ? (details.omitted as number)
+      : 0
+  const more = lines.length - shown.length + (shown.length === 0 ? 0 : omitted)
+  return more > 0 ? [...shown, `and ${more} more`] : shown
+}
+
+/** `<origin> requires <dependency>[ at <expected>]`, from a dependency refusal that names both. */
+function requirement(details: Details): string {
+  const { origin, dependency, expected } = printed(details)
+  return `${origin} requires ${dependency}${expected === undefined ? '' : ` at ${expected}`}`
+}
+
+/** `; found <actual>`, when a dependency refusal states what it found. */
+function found(details: Details): string {
+  const { actual } = printed(details)
+  return actual === undefined ? '' : `; found ${actual}`
+}
+
+/** Which Domain requires which, when the details name both; else what they state. */
+function dependencyFacts(details: Details): readonly string[] {
+  const { origin, dependency } = printed(details)
+  return origin === undefined || dependency === undefined
+    ? stated(details)
+    : [`${requirement(details)}${found(details)}`]
+}
+
+function dependentsRefusal(details: Details): SchemaRefusal {
+  const facts = listed(details.dependents, (item) => {
+    const path = record(item) && Array.isArray(item.path) ? item.path : []
+    return path.length > 1 && path.every(printable) ? `dependent: ${path.join(' -> ')}` : undefined
+  })
+  return facts.length === 0
+    ? { facts }
+    : { facts, hint: 'Uninstall its dependents first, or in the same command.' }
+}
+
+function purgeableRefusal(details: Details): SchemaRefusal {
+  return {
+    facts: listed(details.breaches, (item) => {
+      const { edge, endpoint, purgeable } = printed(item)
+      return edge === undefined || endpoint === undefined || purgeable === undefined
+        ? undefined
+        : `${edge} requires an Edge at its ${endpoint} endpoint that a purge of ${purgeable} would erase`
+    }),
   }
 }
 
@@ -318,67 +732,98 @@ function requirementsRefusal(input: unknown): SchemaRefusal {
  * Instance, or the release its deployment serves. The Kernel answers the last two alike: only what
  * the request expected tells them apart, except that just an installed Domain can be expected absent.
  */
-function revisionRefusal(
-  details: Readonly<Record<string, unknown>>,
-  guards: RequestGuards | undefined,
-): SchemaRefusal {
+function revisionRefusal(details: Details, guards: RequestGuards | undefined): SchemaRefusal {
   if (details.phase === 'registry' && printable(details.expected)) {
     return { facts: [], hint: 'Another schema change was activated first: send a new request.' }
   }
+  const moved = guardMoved(details)
+  if (moved === undefined) return { facts: [] }
+  if (moved.expected === null || guards?.revisions.includes(moved.expected) === true) {
+    return installedMoved(moved)
+  }
+  if (guards?.releases.includes(moved.expected) === true) return releaseMoved(moved)
+  return { facts: [`${moved.origin}: expected ${moved.expected}, found ${moved.actual ?? 'none'}`] }
+}
+
+/** What a guard of the request expected of one Domain, and what the Kernel found instead. */
+interface Moved {
+  readonly origin: string
+  readonly expected: string | null
+  readonly actual: string | null
+}
+
+function guardMoved(details: Details): Moved | undefined {
   const { origin, expected, actual } = details
-  if (
-    details.phase !== 'guard' ||
+  return details.phase !== 'guard' ||
     !printable(origin) ||
     !(expected === null || printable(expected)) ||
     !(actual === null || printable(actual))
-  ) {
-    return { facts: [] }
+    ? undefined
+    : { origin, expected, actual }
+}
+
+/** The Domain installed on the Instance is not the one the install was planned from. */
+function installedMoved({ origin, expected, actual }: Moved): SchemaRefusal {
+  const state = (revision: string | null) =>
+    revision === null ? 'not installed' : `revision ${revision}`
+  return {
+    facts: [],
+    hint:
+      `${origin} changed on this Instance since this install was planned (expected ` +
+      `${state(expected)}, found ${state(actual)}): nothing was installed. Run the install ` +
+      'again to plan it from what is installed now.',
   }
-  if (expected === null || guards?.revisions.includes(expected) === true) {
-    const state = (revision: string | null) =>
-      revision === null ? 'not installed' : `revision ${revision}`
-    return {
-      facts: [],
-      hint:
-        `${origin} changed on this Instance since this install was planned (expected ` +
-        `${state(expected)}, found ${state(actual)}): nothing was installed. Run the install ` +
-        'again to plan it from what is installed now.',
-    }
+}
+
+/** The release a deployment serves is not the one the install was planned from. */
+function releaseMoved({ origin, expected, actual }: Moved): SchemaRefusal {
+  return {
+    facts: [],
+    hint:
+      `The deployment of ${origin} serves another release than the one this install was planned ` +
+      `from (expected ${expected ?? 'none'}, found ${actual ?? 'none'}): nothing was installed. ` +
+      'Run the install again to plan it from what is served now.',
   }
-  if (guards?.releases.includes(expected) === true) {
-    return {
-      facts: [],
-      hint:
-        `The deployment of ${origin} serves another release than the one this install was planned ` +
-        `from (expected ${expected}, found ${actual ?? 'none'}): nothing was installed. Run the ` +
-        'install again to plan it from what is served now.',
-    }
-  }
-  return { facts: [`${origin}: expected ${expected}, found ${actual ?? 'none'}`] }
 }
 
 /**
  * An upgrade refused for the issue its details name: another issuer, or too many replaced ones in
  * flight. Without one the Kernel stated no cause, so only its Domain is shown.
  */
-function upgradeRefusal(details: Readonly<Record<string, unknown>>): SchemaRefusal {
-  const { origin, issue, installedIssuer, replacementIssuer } = printed(details)
+function upgradeRefusal(details: Details): SchemaRefusal {
+  const { origin } = printed(details)
   if (origin === undefined) return originRefusal(details)
-  if (issue === 'in-flight-limit' && Number.isSafeInteger(details.inFlight)) {
-    return {
-      facts: [`replaced issuers in flight: ${details.inFlight}`],
-      hint:
-        `${origin} already keeps ${details.inFlight} replaced issuers in flight. Wait until their ` +
-        'durable runs end, or install again with --revoke-previous to cut the replaced issuer at ' +
-        'the activation instead of draining it.',
-    }
-  }
+  return inFlightRefusal(details) ?? issuerRefusal(details) ?? originRefusal(details)
+}
+
+/** Too many replaced issuers of one Domain in flight, when the details state how many. */
+function inFlightRefusal(details: Details): SchemaRefusal | undefined {
+  const { origin, issue } = printed(details)
   if (
+    origin === undefined ||
+    issue !== 'in-flight-limit' ||
+    !Number.isSafeInteger(details.inFlight)
+  )
+    return undefined
+  return {
+    facts: [`replaced issuers in flight: ${details.inFlight}`],
+    hint:
+      `${origin} already keeps ${details.inFlight} replaced issuers in flight. Wait until their ` +
+      'durable runs end, or install again with --revoke-previous to cut the replaced issuer at ' +
+      'the activation instead of draining it.',
+  }
+}
+
+/** Another issuer than the installed one, when the details state both. */
+function issuerRefusal(details: Details): SchemaRefusal | undefined {
+  const { origin, issue, installedIssuer, replacementIssuer } = printed(details)
+  if (
+    origin === undefined ||
     issue !== 'issuer-changed' ||
     installedIssuer === undefined ||
     replacementIssuer === undefined
   ) {
-    return originRefusal(details)
+    return undefined
   }
   const facts = [`installed issuer: ${installedIssuer}`, `replacement issuer: ${replacementIssuer}`]
   // The issuers a consent named when it did not match the installed and served ones.
@@ -401,7 +846,7 @@ function upgradeRefusal(details: Readonly<Record<string, unknown>>): SchemaRefus
 }
 
 /** The Domain, the deployment and the phase a refusal names, when it states no more. */
-function originRefusal(details: Readonly<Record<string, unknown>>): SchemaRefusal {
+function originRefusal(details: Details): SchemaRefusal {
   const { origin, deployment, phase } = printed(details)
   return {
     facts: [
