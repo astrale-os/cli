@@ -1,0 +1,152 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { connectionFor, runGitRemoteHelper } from '../helper'
+
+const URL_PATH = '/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)'
+const GIT_URL = `astrale::https://marc.eu.astrale.ai${URL_PATH}`
+const hasGit = spawnSync('git', ['--version']).status === 0
+
+describe.skipIf(!hasGit)('git through git-remote-astrale, against a local repository', () => {
+  let root: string
+  let env: NodeJS.ProcessEnv
+
+  function git(args: string[], cwd = root, extra: NodeJS.ProcessEnv = {}) {
+    const result = spawnSync('git', args, { cwd, env: { ...env, ...extra }, encoding: 'utf8' })
+    return { status: result.status, out: `${result.stdout}${result.stderr}` }
+  }
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'astrale-git-remote-'))
+    const bin = join(root, 'bin')
+    spawnSync('mkdir', ['-p', bin])
+    const driver = join(import.meta.dir, 'local-helper.driver.ts')
+    writeFileSync(
+      join(bin, 'git-remote-astrale'),
+      `#!/bin/sh\nexec '${process.execPath}' '${driver}' "$@"\n`,
+    )
+    chmodSync(join(bin, 'git-remote-astrale'), 0o755)
+    env = {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      LOCAL_GIT_REPOSITORY: join(root, 'remote.git'),
+      GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    }
+    writeFileSync(join(root, 'gitconfig'), '[init]\n\tdefaultBranch = main\n')
+    git(['init', '-q', '--bare', 'remote.git'])
+    git(['init', '-q', 'seed'])
+    writeFileSync(join(root, 'seed', 'README.md'), 'hello\n')
+    git(['add', '.'], join(root, 'seed'))
+    git(['commit', '-qm', 'seed'], join(root, 'seed'))
+    git(['push', '-q', '../remote.git', 'main'], join(root, 'seed'))
+  })
+
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+  test('clones, pushes and fetches over protocol v2 and v0', () => {
+    const clone = git(['clone', GIT_URL, 'work'])
+    expect(clone.status).toBe(0)
+    const work = join(root, 'work')
+    writeFileSync(join(work, 'app.ts'), 'export {}\n')
+    git(['add', '.'], work)
+    git(['commit', '-qm', 'app'], work)
+    const push = git(['push', 'origin', 'main'], work)
+    expect(push.status).toBe(0)
+    expect(git(['--git-dir', 'remote.git', 'log', '--format=%s']).out).toBe('app\nseed\n')
+    expect(git(['-c', 'protocol.version=0', 'fetch', 'origin'], work).status).toBe(0)
+    expect(git(['-c', 'protocol.version=0', 'ls-remote', 'origin'], work).out).toContain(
+      'refs/heads/main',
+    )
+  }, 60_000)
+
+  test.each([
+    [
+      'denied',
+      'fatal: remote error: Your account cannot read this repository on marc.eu.astrale.ai',
+    ],
+    ['missing', `fatal: remote error: Repository not found: ${URL_PATH} on marc.eu.astrale.ai`],
+  ])(
+    'a %s repository stops git with one clear line',
+    (failure, message) => {
+      const result = git(['ls-remote', GIT_URL], root, { LOCAL_GIT_FAIL: failure })
+      expect(result.status).not.toBe(0)
+      expect(result.out).toContain(message)
+    },
+    30_000,
+  )
+
+  test('a push the instance refuses says why: signed out, or too large', () => {
+    const work = join(root, 'work')
+    writeFileSync(join(work, 'more.ts'), 'export const more = 1\n')
+    git(['add', '.'], work)
+    git(['commit', '-qm', 'more'], work)
+    const signedOut = git(['push', 'origin', 'main'], work, { LOCAL_GIT_FAIL: 'signed-out-push' })
+    expect(signedOut.status).not.toBe(0)
+    expect(signedOut.out).toContain(
+      'You are not signed in to marc.eu.astrale.ai. Run `astrale login`, then try again.',
+    )
+    const large = git(['push', 'origin', 'main'], work, { LOCAL_GIT_LIMIT: '100' })
+    expect(large.status).not.toBe(0)
+    expect(large.out).toContain('This push is too large: one request carries at most 64 MB.')
+  }, 60_000)
+
+  test('an invalid URL is refused before any request', () => {
+    const result = git(['ls-remote', 'astrale::https://marc.eu.astrale.ai/'])
+    expect(result.out).toContain(
+      'is not an Astrale Git URL: it names no repository after the instance',
+    )
+  })
+})
+
+test('the helper reads the URL of a configured remote when git passes only its name', async () => {
+  const errors: string[] = []
+  const code = await runGitRemoteHelper(['origin'], {
+    connection: async () => ({}),
+    withRelay: async () => 0 as never,
+    runGitHttp: async () => 0,
+    remoteUrl: async () => 'astrale::ftp://nowhere',
+    stderr: (text) => errors.push(text),
+  })
+  expect(code).toBe(128)
+  expect(errors.join('')).toContain('"astrale::ftp://nowhere" is not an Astrale Git URL')
+})
+
+test('a session failure before git starts is worded too', async () => {
+  const errors: string[] = []
+  const code = await runGitRemoteHelper(['origin', GIT_URL], {
+    connection: async () => ({}),
+    withRelay: async () => {
+      throw new Error('No default identity. Run astrale login')
+    },
+    runGitHttp: async () => 0,
+    remoteUrl: async () => undefined,
+    stderr: (text) => errors.push(text),
+  })
+  expect(code).toBe(128)
+  expect(errors.join('')).toBe(
+    'fatal: You are not signed in to marc.eu.astrale.ai. Run `astrale login`, then try again.\n',
+  )
+})
+
+test('connectionFor selects the bookmark of the instance, else its Kernel URL', async () => {
+  const store = async () => ({
+    active: 'marc',
+    instances: { marc: { url: 'https://marc.eu.astrale.ai/api' } },
+  })
+  expect(await connectionFor('https://marc.eu.astrale.ai', store as never)).toEqual({
+    instance: 'marc',
+    timeout: '120000',
+  })
+  expect(await connectionFor('https://anna.eu.astrale.ai', store as never)).toEqual({
+    url: 'https://anna.eu.astrale.ai/api',
+    timeout: '120000',
+  })
+})

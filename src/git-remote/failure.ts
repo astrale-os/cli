@@ -1,0 +1,129 @@
+import { NodeUnavailableError, ResponseError } from '@astrale-os/sdk/client'
+
+import { AstraleError } from '../errors'
+
+/** Most bytes one push or fetch request may carry: what `gitReceivePack` admits per request. */
+export const MAXIMUM_GIT_REQUEST_BYTES = 64 * 1024 * 1024
+
+/** Kernel protocol error codes (`@astrale-os/kernel-protocol` CODES) the helper words itself. */
+const AUTH_MISSING = 2001
+const AUTH_INVALID = 2002
+const AUTH_EXPIRED = 2003
+const ACCESS_DENIED = 2004
+const METHOD_NOT_FOUND = 3001
+const NOT_FOUND = 3002
+const LIMIT_EXCEEDED = 4003
+
+/** Local codes that mean the CLI holds no usable sign-in for the instance. */
+const SIGNED_OUT_CODES = new Set([
+  'NO_IDENTITY',
+  'AUTH_ERROR',
+  'IDP_SESSION_EXPIRED',
+  'TOKEN_EXCHANGE_SOURCE_INVALID',
+  'TOKEN_EXCHANGE_SOURCE_EXPIRED',
+])
+
+export type GitFailureKind =
+  | 'signed-out'
+  | 'no-access'
+  | 'not-found'
+  | 'too-large'
+  | 'invalid-url'
+  | 'unavailable'
+
+/** A failure worded for a person running git: what happened and what to do next. */
+export class GitRemoteFailure extends AstraleError {
+  readonly kind: GitFailureKind
+
+  constructor(kind: GitFailureKind, message: string, options?: ErrorOptions) {
+    super(`GIT_${kind.toUpperCase().replace('-', '_')}`, message, undefined, options)
+    this.kind = kind
+  }
+}
+
+export interface FailureContext {
+  /** The instance, as in the Git URL: `https://<instance>`. */
+  readonly instanceUrl: string
+  /** The repository path after the instance. */
+  readonly path: string
+  readonly service?: 'upload-pack' | 'receive-pack'
+}
+
+function host(instanceUrl: string): string {
+  return instanceUrl.replace(/^https?:\/\//iu, '')
+}
+
+export function signedOut(context: FailureContext, cause?: unknown): GitRemoteFailure {
+  return new GitRemoteFailure(
+    'signed-out',
+    `You are not signed in to ${host(context.instanceUrl)}. Run \`astrale login\`, then try again.`,
+    { cause },
+  )
+}
+
+export function noAccess(context: FailureContext, cause?: unknown): GitRemoteFailure {
+  const role = context.service === 'receive-pack' ? 'repository.writer' : 'repository.reader'
+  const action = context.service === 'receive-pack' ? 'push to' : 'read'
+  return new GitRemoteFailure(
+    'no-access',
+    `Your account cannot ${action} this repository on ${host(context.instanceUrl)}. Ask an administrator of the instance for the ${role} role.`,
+    { cause },
+  )
+}
+
+export function notFound(context: FailureContext, cause?: unknown): GitRemoteFailure {
+  return new GitRemoteFailure(
+    'not-found',
+    `Repository not found: ${context.path} on ${host(context.instanceUrl)}. Check the URL; \`astrale repo clone\` finds the repository of the instance's Domains.`,
+    { cause },
+  )
+}
+
+export function tooLarge(context: FailureContext, cause?: unknown): GitRemoteFailure {
+  return new GitRemoteFailure(
+    'too-large',
+    `This push is too large: one request carries at most ${MAXIMUM_GIT_REQUEST_BYTES / 1024 / 1024} MB. Push fewer commits at a time, or remove large files from the history.`,
+    { cause },
+  )
+}
+
+/** Word any failure of a git request: the helper prints this, never a stack. */
+export function gitFailure(error: unknown, context: FailureContext): GitRemoteFailure {
+  if (error instanceof GitRemoteFailure) return error
+  if (error instanceof NodeUnavailableError) return notFound(context, error)
+  if (error instanceof ResponseError) {
+    switch (error.code as number) {
+      case AUTH_MISSING:
+      case AUTH_INVALID:
+      case AUTH_EXPIRED:
+        return signedOut(context, error)
+      case ACCESS_DENIED:
+        return noAccess(context, error)
+      case NOT_FOUND:
+      case METHOD_NOT_FOUND:
+        return notFound(context, error)
+      case LIMIT_EXCEEDED:
+        return tooLarge(context, error)
+    }
+  }
+  if (error instanceof AstraleError) {
+    if (error.code === 'GIT_URL_INVALID') {
+      return new GitRemoteFailure('invalid-url', `${error.message} ${error.hint ?? ''}`.trim(), {
+        cause: error,
+      })
+    }
+    if (SIGNED_OUT_CODES.has(error.code) || /astrale (auth )?login/u.test(error.hint ?? '')) {
+      return signedOut(context, error)
+    }
+    if (error.code === 'DOMAIN_NOT_INSTALLED') return notFound(context, error)
+  }
+  const message = error instanceof Error ? error.message : String(error)
+  if (/astrale (auth )?login|not signed in|no default identity/iu.test(message)) {
+    return signedOut(context, error)
+  }
+  return new GitRemoteFailure(
+    'unavailable',
+    `Astrale could not reach the repository on ${host(context.instanceUrl)}: ${message}`,
+    { cause: error },
+  )
+}

@@ -33,6 +33,17 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
     },
   },
   {
+    names: ['login'],
+    register: async (program) => {
+      // `astrale login`, the sign-in a newcomer and a coding agent type first: `auth login` verbatim.
+      const loginMod = await import('../commands/auth/login')
+      registerCommand(program, {
+        ...loginMod.default,
+        description: 'Sign in (alias for auth login)',
+      })
+    },
+  },
+  {
     names: ['setup'],
     register: async (program) =>
       registerCommand(program, (await import('../commands/setup')).default),
@@ -221,6 +232,16 @@ const ROOT_COMMANDS: readonly RootCommand[] = [
             ],
           },
         ],
+      })
+    },
+  },
+  {
+    names: ['repo'],
+    register: async (program) => {
+      registerGroup(program, {
+        name: 'repo',
+        description: "Clone an instance's Domain repository with git",
+        commands: [withKernelOptions((await import('../commands/repo/clone')).default)],
       })
     },
   },
@@ -418,7 +439,8 @@ export async function buildProgram(argv?: readonly string[]): Promise<Command> {
     'after',
     `
 Command groups:
-  Start         setup             sign in, pick an instance, equip your workspace
+  Start         setup, login      sign in, pick an instance, equip your workspace
+  Code          repo clone        clone an instance's Domains with git
   Kernel        get, upload, download, mutate, call, query, introspect, logs,
                 view, token
   Management    admin, instance, domain, identity, auth, idp, update

@@ -15,6 +15,7 @@ import { z } from 'zod'
 
 import { compareVersions } from '../admin/registry/order'
 import { AstraleError } from '../errors'
+import { writeGitRemoteHelperBeside } from '../git-remote/install'
 import { atomicWrite } from '../state/files'
 import { INSTALL_PATH } from '../state/index'
 import { acquireInstallLock } from './install-lock'
@@ -378,6 +379,8 @@ export async function updateAstrale(request: UpdateRequest): Promise<UpdateResul
         ) + '\n',
       ),
     )
+    // An installation older than git-remote-astrale gets it with its first update.
+    await writeGitRemoteHelperBeside(meta.bin).catch(() => undefined)
     return {
       status: 'updated',
       previousVersion: currentVersion,

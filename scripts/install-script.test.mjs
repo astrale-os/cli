@@ -174,6 +174,50 @@ test('single-binary migration preserves inert companion files and rolls back on 
   }
 })
 
+test('installer writes git-remote-astrale next to astrale, running its git helper mode', () => {
+  const owner = fixture()
+  try {
+    const environment = installEnvironment(owner, platforms[0], 'git-helper')
+    const installed = runInstaller(environment)
+    assert.equal(installed.status, 0, installed.stderr)
+    const helper = join(environment.install, 'git-remote-astrale')
+    assert.equal(
+      readFileSync(helper, 'utf8'),
+      '#!/bin/sh\n# Git remote helper for astrale:: URLs, installed with the Astrale CLI.\nexec "$(dirname "$0")/astrale" __git-remote-helper "$@"\n',
+    )
+    assert.equal(statSync(helper).mode & 0o111, 0o111)
+  } finally {
+    rmSync(owner.root, { recursive: true, force: true })
+  }
+})
+
+test('installer tells a person without git how to install it, macOS stub included', () => {
+  const owner = fixture()
+  try {
+    const run = (platform, name, xcodeSelect) => {
+      const environment = installEnvironment(owner, platform, name)
+      const tools = join(owner.root, `tools-${name}`)
+      mkdirSync(tools, { recursive: true })
+      // /usr/bin/git without the Command Line Tools is the macOS stub: xcode-select -p fails.
+      writeFileSync(join(tools, 'xcode-select'), `#!/bin/sh\nexit ${xcodeSelect}\n`)
+      chmodSync(join(tools, 'xcode-select'), 0o755)
+      const result = runInstaller({
+        ...environment,
+        env: { ...environment.env, PATH: `${owner.fakeBin}:${tools}:/usr/bin:/bin` },
+      })
+      assert.equal(result.status, 0, result.stderr)
+      return result.stdout
+    }
+    const stub = run(platforms[0], 'git-stub', 2)
+    assert.match(stub, /git is not installed/u)
+    assert.match(stub, /xcode-select --install/u)
+    assert.doesNotMatch(run(platforms[0], 'git-tools', 0), /git is not installed/u)
+    assert.doesNotMatch(run(platforms[3], 'git-linux', 0), /git is not installed/u)
+  } finally {
+    rmSync(owner.root, { recursive: true, force: true })
+  }
+})
+
 test('current installer rejects corrupt downloads and unsupported or mixed manifest formats before replacement', () => {
   const owner = fixture()
   try {

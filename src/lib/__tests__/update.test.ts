@@ -102,6 +102,10 @@ describe('standalone update', () => {
       channel: 'alpha',
     })
     expect(await Bun.file(`${install.bin}.previous`).exists()).toBe(false)
+    // An installation older than git-remote-astrale gets it with the update.
+    expect(await readFile(join(install.root, 'bin', 'git-remote-astrale'), 'utf8')).toContain(
+      '__git-remote-helper',
+    )
   })
 
   test('a check compares recorded and released versions without replacing anything', async () => {

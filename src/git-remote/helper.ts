@@ -1,0 +1,228 @@
+import { NodeUnavailableError, ResponseError } from '@astrale-os/sdk/client'
+import { Path } from '@astrale-os/sdk/graph/path'
+import { spawn } from 'node:child_process'
+
+import type { ConnectionContext } from '../connection/session'
+import type { ConnectionOptions } from '../connection/target'
+
+import { createPathCall } from '../connection/command'
+import { withClientSession } from '../connection/session'
+import { InternalError } from '../errors'
+import { normalizeInstanceKernelUrl, readInstances } from '../lib/instance/bookmarks'
+import {
+  gitFailure,
+  MAXIMUM_GIT_REQUEST_BYTES,
+  tooLarge,
+  type FailureContext,
+  type GitRemoteFailure,
+} from './failure'
+import { startGitProxy, type GitRelay, type GitService } from './proxy'
+import { parseGitUrl, type AstraleGitUrl } from './url'
+
+const FUNCTIONS: Readonly<Record<GitService, string>> = {
+  'upload-pack': 'gitUploadPack',
+  'receive-pack': 'gitReceivePack',
+}
+
+/** How long one git request may take: a 64 MB push or a large clone outlasts a usual call. */
+export const GIT_REQUEST_TIMEOUT = '120000'
+
+/** The CLI session options for an instance: its bookmark when one has this address, else the URL. */
+export async function connectionFor(
+  instanceUrl: string,
+  read: typeof readInstances = readInstances,
+): Promise<ConnectionOptions> {
+  const kernelUrl = normalizeInstanceKernelUrl(instanceUrl)
+  try {
+    const store = await read()
+    for (const [name, entry] of Object.entries(store.instances)) {
+      if (entry.url !== undefined && normalizeInstanceKernelUrl(entry.url) === kernelUrl) {
+        return { instance: name, timeout: GIT_REQUEST_TIMEOUT }
+      }
+    }
+  } catch {
+    // No readable bookmarks: the URL alone selects the instance.
+  }
+  return { url: kernelUrl, timeout: GIT_REQUEST_TIMEOUT }
+}
+
+function missing(error: unknown): boolean {
+  return (
+    error instanceof NodeUnavailableError ||
+    (error instanceof ResponseError && (error.code as number) === 3002)
+  )
+}
+
+/**
+ * The relay of one repository through an open session: resolve its path to a node once, then call
+ * the Domain's `gitUploadPack` or `gitReceivePack` with each request's bytes.
+ */
+export function sessionRelay(
+  context: Pick<ConnectionContext, 'session' | 'graph'>,
+  target: AstraleGitUrl,
+  resolveAsCaller?: () => Promise<string>,
+): GitRelay {
+  let repository: Promise<string> | undefined
+  const resolve = async (): Promise<string> => {
+    try {
+      return (await context.graph.getOrThrow(Path.parse(target.path))).id
+    } catch (error) {
+      if (resolveAsCaller === undefined || !missing(error)) throw error
+      return resolveAsCaller()
+    }
+  }
+  return async (request) => {
+    repository ??= resolve()
+    repository.catch(() => {
+      repository = undefined
+    })
+    const id = await repository
+    const call = createPathCall(`/:${target.origin}:function.${FUNCTIONS[request.service]}`, {
+      repository: id,
+      phase: request.phase,
+      ...(request.protocol === undefined ? {} : { protocol: request.protocol }),
+    })
+    const result = await context.session.dispatch(call, {
+      body: new Blob([request.body as Uint8Array<ArrayBuffer>]),
+    })
+    if (result.kind !== 'binary') {
+      throw new InternalError(`The repository answered a ${result.kind} result, not Git bytes.`)
+    }
+    const answer = result.value
+    return {
+      ...(answer.status === undefined ? {} : { status: answer.status }),
+      mediaType: answer.mediaType,
+      body: answer.body,
+    }
+  }
+}
+
+export interface HelperDependencies {
+  readonly connection: (instanceUrl: string) => Promise<ConnectionOptions>
+  /** Run `action` with a relay bound to the repository for the whole git command. */
+  readonly withRelay: <Value>(
+    options: ConnectionOptions,
+    target: AstraleGitUrl,
+    action: (relay: GitRelay) => Promise<Value>,
+  ) => Promise<Value>
+  /** Run git's own smart HTTP helper against the local relay; resolves to its exit code. */
+  readonly runGitHttp: (remote: string, url: string) => Promise<number>
+  readonly remoteUrl: (remote: string) => Promise<string | undefined>
+  readonly stderr: (text: string) => void
+  /** Most bytes one request may carry; {@link MAXIMUM_GIT_REQUEST_BYTES} when unset. */
+  readonly maximumRequestBytes?: number
+}
+
+async function withSessionRelay<Value>(
+  options: ConnectionOptions,
+  target: AstraleGitUrl,
+  action: (relay: GitRelay) => Promise<Value>,
+): Promise<Value> {
+  const callable = Path.parse(`/:${target.origin}:function.gitUploadPack`)
+  // The Functions run as the caller exchanged at their Domain, as `astrale call` runs them; the
+  // path resolves as that same caller, else as the signed-in user, as `astrale get` reads it.
+  return withClientSession(
+    options,
+    (context) =>
+      action(
+        sessionRelay(context, target, () =>
+          withClientSession(
+            options,
+            async (caller) => (await caller.graph.getOrThrow(Path.parse(target.path))).id,
+            { principal: 'caller' },
+          ),
+        ),
+      ),
+    { principal: 'callable', path: callable },
+  )
+}
+
+/** git's HTTP helper, started on the relay with stdin and stdout passed straight through. */
+export function runGitHttp(remote: string, url: string): Promise<number> {
+  const loopback = '127.0.0.1,localhost'
+  const env = {
+    ...process.env,
+    NO_PROXY: [process.env.NO_PROXY, loopback].filter(Boolean).join(','),
+    no_proxy: [process.env.no_proxy, loopback].filter(Boolean).join(','),
+    GIT_TERMINAL_PROMPT: '0',
+  }
+  return new Promise((resolve, reject) => {
+    const child = spawn('git', ['remote-http', remote, url], { stdio: 'inherit', env })
+    child.once('error', reject)
+    child.once('exit', (code, signal) => resolve(code ?? (signal === null ? 1 : 128)))
+  })
+}
+
+export function remoteUrl(remote: string): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const child = spawn('git', ['config', '--get', `remote.${remote}.url`], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    let out = ''
+    child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString('utf8')))
+    child.once('error', () => resolve(undefined))
+    child.once('exit', (code) => resolve(code === 0 ? out.trim() || undefined : undefined))
+  })
+}
+
+const dependencies: HelperDependencies = {
+  connection: (instanceUrl) => connectionFor(instanceUrl),
+  withRelay: withSessionRelay,
+  runGitHttp,
+  remoteUrl,
+  stderr: (text) => process.stderr.write(text),
+}
+
+/**
+ * `git-remote-astrale <remote> [<url>]`: git starts it for an `astrale::https://<instance>/<path>`
+ * remote. It serves git's smart HTTP on a loopback port, relays each request to the repository's
+ * Domain through the CLI's session for that instance, and lets git's own HTTP helper speak the
+ * remote-helper protocol on stdin and stdout. Resolves to the exit code for git.
+ */
+export async function runGitRemoteHelper(
+  argv: readonly string[],
+  deps: HelperDependencies = dependencies,
+): Promise<number> {
+  const [remote, given] = argv
+  if (remote === undefined) {
+    deps.stderr(
+      'git-remote-astrale: git starts this helper for astrale:: remotes; run git instead.\n',
+    )
+    return 129
+  }
+  const raw = given ?? (await deps.remoteUrl(remote)) ?? remote
+  let target: AstraleGitUrl
+  try {
+    target = parseGitUrl(raw)
+  } catch (error) {
+    const failure = gitFailure(error, { instanceUrl: raw, path: '' })
+    deps.stderr(`fatal: ${failure.message}\n`)
+    return 128
+  }
+  const context = (service?: GitService): FailureContext => ({
+    instanceUrl: target.instanceUrl,
+    path: target.path,
+    ...(service === undefined ? {} : { service }),
+  })
+  try {
+    const options = await deps.connection(target.instanceUrl)
+    return await deps.withRelay(options, target, async (relay) => {
+      const proxy = await startGitProxy({
+        relay,
+        maximumRequestBytes: deps.maximumRequestBytes ?? MAXIMUM_GIT_REQUEST_BYTES,
+        describe: (error, service) => gitFailure(error, context(service)),
+        tooLarge: (service) => tooLarge(context(service)),
+        report: (message) => deps.stderr(`git-remote-astrale: ${message}\n`),
+      })
+      try {
+        return await deps.runGitHttp(remote, proxy.url)
+      } finally {
+        await proxy.close()
+      }
+    })
+  } catch (error) {
+    const failure: GitRemoteFailure = gitFailure(error, context())
+    deps.stderr(`fatal: ${failure.message}\n`)
+    return 128
+  }
+}
