@@ -35,7 +35,9 @@ async function main(): Promise<void> {
   if (finalize) process.on('exit', (code) => finalize(code ?? 0, errorName))
   sweepExpiredSessions(sessions)
 
-  const program = await buildProgram()
+  // Only the command argv names is loaded: the others' modules (the Kernel Schema among them) cost
+  // every invocation their evaluation otherwise.
+  const program = await buildProgram(argv)
   overrideExits(program)
   program.configureOutput({ writeErr: () => undefined })
 
@@ -45,7 +47,8 @@ async function main(): Promise<void> {
     if (error instanceof CommanderError) {
       if (error.exitCode === 0) process.exit(0)
       errorName = error.code ?? 'CommanderError'
-      process.stderr.write(renderCommanderError(program, error) + '\n')
+      // The report names the commands nearest a mistake: it reads the complete program.
+      process.stderr.write(renderCommanderError(await buildProgram(), error) + '\n')
       // an app reads an embedded launch's refusal on stdout, as every other one
       if (argv.includes('--embedded')) {
         const launch = await import('../src/commands/studio-launch')

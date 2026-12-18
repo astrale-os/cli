@@ -4,6 +4,7 @@ import { issuer } from '@astrale-os/sdk/auth'
 import { ResponseError } from '@astrale-os/sdk/client'
 import { ClientSession } from '@astrale-os/sdk/client/session'
 import { Path } from '@astrale-os/sdk/graph/path'
+import { bundle } from '@astrale-os/sdk/schema'
 import { describe, expect, test } from 'bun:test'
 
 import pkg from '../../../package.json' with { type: 'json' }
@@ -11,7 +12,7 @@ import { AstraleError } from '../../errors'
 import { resolveInstalledDomainView } from '../../lib/view/resolve'
 import { classifyFailure } from '../errors'
 import { createClientSessionOptions } from '../session'
-import { CliOutdatedError, decodingKernelAnswers } from '../unreadable'
+import { CliOutdatedError, decodingKernelAnswers, unreadableData } from '../unreadable'
 import { INTROSPECTION, NEWER_DOMAIN } from './failure-fixtures'
 
 const KERNEL = issuer.accept('https://kernel.example')
@@ -180,5 +181,41 @@ describe('received data this CLI cannot read', () => {
       schema: { inspect: async () => Promise.reject(own) },
     } as unknown as ClientSession)
     expect(await failure(session.schema.inspect(NEWER_DOMAIN.origin))).toBe(own)
+  })
+
+  test("the SDK's Bundle refusal is recognized by name and shape, wherever it is wrapped", () => {
+    let refusal: unknown
+    try {
+      bundle.decode(new TextEncoder().encode('{"format":"not-a-bundle"}'))
+    } catch (error) {
+      refusal = error
+    }
+    expect(refusal).toBeInstanceOf(bundle.Error)
+    const diagnostics = (refusal as InstanceType<typeof bundle.Error>).diagnostics
+    for (const wrapped of [
+      refusal,
+      new Error('outer', { cause: new Error('inner', { cause: refusal }) }),
+    ]) {
+      const outdated = unreadableData(wrapped)
+      expect(outdated).toBeInstanceOf(CliOutdatedError)
+      expect(outdated?.details).toEqual({
+        cliVersion: pkg.version,
+        refusals: diagnostics.map(({ code, pointer, message }) => ({ code, pointer, message })),
+      })
+    }
+  })
+
+  test('an Error only named like a Bundle refusal, or with no diagnostics, is not one', () => {
+    const named = new Error('not a refusal')
+    named.name = 'BundleError'
+    const malformed = Object.assign(new Error('not a refusal'), {
+      name: 'BundleError',
+      diagnostics: [{ code: 1, pointer: '/', message: 'x' }],
+    })
+    const other = Object.assign(new Error('not a refusal'), {
+      diagnostics: [{ code: 'C', pointer: '/', message: 'x' }],
+    })
+    for (const error of [named, malformed, other, 'BundleError', undefined])
+      expect(unreadableData(error)).toBeUndefined()
   })
 })
