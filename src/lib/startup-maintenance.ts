@@ -209,6 +209,38 @@ async function offerReleaseUpdate(argv: readonly string[]): Promise<boolean> {
   return action === 'update' ? updateAndReexec(release, argv) : false
 }
 
+/** Where a declined skill update is remembered, so a "No" holds for a day on this CLI. */
+function skillNoticePath(): string {
+  return join(paths.home, 'skills-notice.json')
+}
+
+/** Whether the person declined the same skill maintenance on this CLI version within a day. */
+export async function skillMaintenanceDeclined(status: string, now = Date.now()): Promise<boolean> {
+  try {
+    const notice = JSON.parse(await readFile(skillNoticePath(), 'utf8')) as {
+      declinedAt?: unknown
+      status?: unknown
+      cliVersion?: unknown
+    }
+    const declinedAt = typeof notice.declinedAt === 'string' ? Date.parse(notice.declinedAt) : NaN
+    return (
+      Number.isFinite(declinedAt) &&
+      now - declinedAt < CACHE_TTL_MS &&
+      notice.status === status &&
+      notice.cliVersion === pkg.version
+    )
+  } catch {
+    return false
+  }
+}
+
+export async function rememberSkillMaintenanceDeclined(status: string): Promise<void> {
+  const notice = { declinedAt: new Date().toISOString(), status, cliVersion: pkg.version }
+  await atomicWrite(skillNoticePath(), `${JSON.stringify(notice, null, 2)}\n`).catch(
+    () => undefined,
+  )
+}
+
 async function offerSkillMaintenance(): Promise<void> {
   const state = await checkAstraleSkills()
   if (state.installed === false) {
@@ -225,7 +257,12 @@ async function offerSkillMaintenance(): Promise<void> {
   }
   if (state.status !== 'update-available' && state.status !== 'repair-needed') return
   const label = state.status === 'repair-needed' ? 'need repair' : 'have an update available'
-  if (!(await confirmDefaultYes(`Astrale agent skills ${label}. Update them now?`))) return
+  if (await skillMaintenanceDeclined(state.status)) return
+  if (!(await confirmDefaultYes(`Astrale agent skills ${label}. Update them now?`))) {
+    await rememberSkillMaintenanceDeclined(state.status)
+    log.info('Not asked again today. Run `astrale skills update` at any time.')
+    return
+  }
   try {
     const result = await syncAstraleSkills()
     if (result.status !== 'unchanged') log.success('Astrale agent skills are current')
