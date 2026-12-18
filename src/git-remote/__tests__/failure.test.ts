@@ -41,6 +41,23 @@ describe('gitFailure words each failure for a person running git', () => {
     expect(failure.message).toContain('open https://marc.eu.astrale.ai/builder once')
   })
 
+  test('a missing Repositories Domain says which app to install', () => {
+    const withReason = (code: string) =>
+      Object.assign(kernel(3002), { reason: { code, details: {} } })
+    for (const error of [
+      kernel(3001),
+      withReason('DOMAIN_NOT_INSTALLED'),
+      new AstraleError('DOMAIN_NOT_INSTALLED', 'Not installed.'),
+    ]) {
+      const failure = gitFailure(error, context)
+      expect(failure.kind).toBe('not-installed')
+      expect(failure.message).toContain('has no Repositories app (repository.astrale.ai)')
+    }
+    const storage = gitFailure(withReason('REPOSITORY_STORAGE_UNAVAILABLE'), context)
+    expect(storage.kind).toBe('storage-unavailable')
+    expect(storage.message).toContain('tell the Astrale team')
+  })
+
   test('a push over the request limit is too large', () => {
     expect(gitFailure(kernel(4003), context).message).toContain('at most 64 MB')
   })

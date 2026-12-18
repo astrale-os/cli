@@ -110,10 +110,12 @@ export default defineProject({
 })
 ```
 
-- An Environment = how to deploy + its secrets file and plain `vars`; it names no instance. A
-  deploy never installs; `astrale domain install -i <instance>` chooses (`deployment.md`).
-  `astrale()` refuses `instance`, `signingIdentity`, `organization`; an Environment declaring
-  `installation` is refused.
+- An Environment = how to deploy + its secrets file and plain `vars`. A deploy never installs;
+  `astrale domain install -i <instance>` chooses (`deployment.md`). `astrale({ instance:
+  '<instance domain>' })` deploys on that instance's own Services instead of Admin's (a Dev
+  instance; the origin must then sit under the instance's domain, such as `crm.lea.eu.astrale.ai`).
+  `astrale()` refuses `signingIdentity`, `organization`; an Environment declaring `installation`
+  is refused.
 - It sets what the Runtime's `environment` declares: each required secret in its secrets file, each
   required variable without a default in `vars`. `deploy` and `publish` refuse it otherwise, before
   any effect (`deployment.md`, Secrets of a deployment).
@@ -138,7 +140,8 @@ astrale domain install <url> --allow-issuer-change -i <dev-instance>
 ```
 
 - Adapter `astrale` (default): deploys on the Admin instance's Services through the CLI session
-  (`astrale call --admin`); no Cloudflare account. Another adapter only when the user needs that
+  (`astrale call --admin`), or on the instance's own Services with `instance`; no Cloudflare
+  account. Another adapter only when the user needs that
   provider directly.
 - No watch loop. Each changed build is a new preview at its own URL; installing it over the previous
   one is a same-line issuer change (`--allow-issuer-change`, or typing the origin at a terminal).
