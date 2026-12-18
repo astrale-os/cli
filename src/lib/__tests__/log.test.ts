@@ -85,4 +85,39 @@ describe('spinner admission', () => {
     expect(spinner('Fetching domains').isSpinning).toBe(false)
     expect(await withSpinner('Fetching domains', true, async () => 'result')).toBe('result')
   })
+
+  test('Ctrl-C stops an interruptible wait: one line, exit 130, and the handler leaves with the wait', async () => {
+    asStderr({ writable: true, isTTY: undefined, columns: undefined })
+    const err = spyOn(console, 'error').mockImplementation(() => undefined)
+    const exit = spyOn(process, 'exit').mockImplementation(() => undefined as never)
+    const before = process.listenerCount('SIGINT')
+    try {
+      let finish = () => {}
+      const wait = withSpinner(
+        'Waiting for you to approve the sign-in in your browser',
+        true,
+        () => new Promise<void>((resolve) => (finish = resolve)),
+        { interruptedText: 'Sign-in cancelled. Nothing was changed.' },
+      )
+      expect(process.listenerCount('SIGINT')).toBe(before + 1)
+      process.emit('SIGINT')
+      expect(exit).toHaveBeenCalledWith(130)
+      expect(String(err.mock.calls.flat())).toContain('Sign-in cancelled. Nothing was changed.')
+      finish()
+      await wait
+      expect(process.listenerCount('SIGINT')).toBe(before)
+    } finally {
+      err.mockRestore()
+      exit.mockRestore()
+    }
+  })
+
+  test('a wait that is not interruptible adds no Ctrl-C handler', async () => {
+    const before = process.listenerCount('SIGINT')
+    let seen = -1
+    await withSpinner('Fetching domains', true, async () => {
+      seen = process.listenerCount('SIGINT')
+    })
+    expect(seen).toBe(before)
+  })
 })
