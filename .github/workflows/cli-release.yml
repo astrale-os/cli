@@ -116,6 +116,7 @@ jobs:
           # Bytecode: a process starts without parsing the whole program first (every Studio
           # island is one). ESM, because the entry awaits at the top level.
           bun build --compile --bytecode --format=esm --target=${{ matrix.bun_target }} \
+            --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
             --define '__ASTRALE_BUNDLED__=true' \
             --define '__ASTRALE_SOURCE_REVISION__="${{ steps.source.outputs.sha }}"' \
             bin/astrale.ts --outfile dist/astrale

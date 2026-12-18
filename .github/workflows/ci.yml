@@ -213,10 +213,13 @@ jobs:
           mkdir -p dist
           bun scripts/build-embedded-assets.ts
           bun build --compile --bytecode --format=esm \
+            --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
             --define '__ASTRALE_BUNDLED__=true' \
             --define "__ASTRALE_SOURCE_REVISION__=\"$GITHUB_SHA\"" \
             bin/astrale.ts --outfile dist/astrale
           ./dist/astrale --version
+      - name: The binary loads no .env or bunfig.toml from its working directory
+        run: node scripts/qualification/no-cwd-autoload.mjs dist/astrale
       - name: Start Studio from the package and read a Domain revision
         run: node scripts/qualification/studio-cold-start.mjs dist/astrale
 

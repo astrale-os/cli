@@ -189,6 +189,19 @@ describe('release workflow contract', () => {
     }
   })
 
+  it('compiles the CI binary without .env or bunfig.toml autoload and checks it', () => {
+    const steps = ci.jobs['studio-cold-start'].steps
+    const buildIndex = steps.findIndex((step) => step.name === 'Build the binary')
+    const build = steps[buildIndex].run
+    assert.match(build, /bun build --compile --bytecode --format=esm /)
+    assert.match(build, /--no-compile-autoload-dotenv/)
+    assert.match(build, /--no-compile-autoload-bunfig/)
+    const checkIndex = steps.findIndex(
+      (step) => step.run === 'node scripts/qualification/no-cwd-autoload.mjs dist/astrale',
+    )
+    assert.ok(checkIndex > buildIndex)
+  })
+
   it('builds every supported standalone platform exactly once per release run', () => {
     const platforms = binary.jobs.build.strategy.matrix.include.map(
       ({ target_os: os, target_arch: arch }) => `${os}-${arch}`,
@@ -205,6 +218,8 @@ describe('release workflow contract', () => {
     assert.doesNotMatch(build, /bun scripts\/generate-embedded-assets\.ts/)
     assert.doesNotMatch(build, /git diff .*src\/generated\/embedded-assets\.ts/)
     assert.match(build, /bun build --compile --bytecode --format=esm /)
+    assert.match(build, /--no-compile-autoload-dotenv/)
+    assert.match(build, /--no-compile-autoload-bunfig/)
     assert.match(
       build,
       /if \[ "\$\{\{ matrix\.target_os \}\}" = darwin \]; then[\s\S]*codesign --verify --strict --verbose=4 dist\/astrale\s+fi/u,
