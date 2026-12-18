@@ -168,4 +168,66 @@ describe('auth login command', () => {
     },
     cliRuns(2),
   )
+  test(
+    'prints the sign-in link and code on stderr when stdout is not a terminal, as for an agent',
+    async () => {
+      const accessToken = token()
+      let polls = 0
+      const server = Bun.serve({
+        port: 0,
+        fetch: async (request) => {
+          const path = new URL(request.url).pathname
+          if (path === '/device') {
+            return Response.json({
+              device_code: 'device_123',
+              user_code: 'ABCD-EFGH',
+              verification_uri: 'https://idp.example/activate',
+              verification_uri_complete: 'https://idp.example/activate?user_code=ABCD-EFGH',
+              expires_in: 60,
+              interval: 1,
+            })
+          }
+          if (path === '/token') {
+            polls += 1
+            return Response.json({
+              access_token: accessToken,
+              token_type: 'Bearer',
+              expires_in: 3600,
+            })
+          }
+          return new Response('missing', { status: 404 })
+        },
+      })
+      const issuer = `http://${server.hostname}:${server.port}`
+      try {
+        await writeIdp(tmp, issuer, CLIENT)
+        await writeFile(
+          join(tmp, 'idps', 'test', 'metadata.json'),
+          JSON.stringify({
+            issuer,
+            token_endpoint: `${issuer}/token`,
+            device_authorization_endpoint: `${issuer}/device`,
+            jwks_uri: `${issuer}/jwks`,
+          }),
+        )
+
+        // An agent's shell: stdout is a pipe, and --json keeps stdout for the one result.
+        const login = await runAuthLogin('--idp', 'test', '--name', 'alice', '--json')
+        expect(login.exitCode).toBe(0)
+        expect(polls).toBe(1)
+        expect(login.stderr).toContain(
+          'Open this link to sign in: https://idp.example/activate?user_code=ABCD-EFGH',
+        )
+        expect(login.stderr).toContain('Code: ABCD-EFGH')
+        expect(JSON.parse(login.stdout)).toMatchObject({
+          identity: 'alice',
+          has_access_token: true,
+        })
+        expect((await session()).access_token).toBe(accessToken)
+      } finally {
+        await server.stop(true)
+      }
+    },
+    cliRuns(2),
+  )
 })

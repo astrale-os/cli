@@ -37,6 +37,8 @@ describe('gitFailure words each failure for a person running git', () => {
     const failure = gitFailure(kernel(3002), context)
     expect(failure.kind).toBe('not-found')
     expect(failure.message).toContain(`Repository not found: ${context.path}`)
+    // A `domains` repository is missing until the Studio is first opened: say how to get it.
+    expect(failure.message).toContain('open https://marc.eu.astrale.ai/builder once')
   })
 
   test('a push over the request limit is too large', () => {

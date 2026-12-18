@@ -74,7 +74,7 @@ export function noAccess(context: FailureContext, cause?: unknown): GitRemoteFai
 export function notFound(context: FailureContext, cause?: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'not-found',
-    `Repository not found: ${context.path} on ${host(context.instanceUrl)}. Check the URL; \`astrale repo clone\` finds the repository of the instance's Domains.`,
+    `Repository not found: ${context.path} on ${host(context.instanceUrl)}. Check the URL; \`astrale repo clone\` finds the repository of the instance's Domains. The Studio creates that \`domains\` repository the first time a builder opens it: open https://${host(context.instanceUrl)}/builder once, then try again.`,
     { cause },
   )
 }

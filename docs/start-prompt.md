@@ -15,9 +15,9 @@ I copied this prompt from the Astrale Studio: I've just claimed my first Astrale
 Astrale is an operating system for companies: a graph of data where each app is a Domain that adds data types, business rules and views.
 Build my app on my instance https://{{instance}} (CLI name: {{slug}}).
 On Windows, the Astrale CLI only runs in WSL: offer to set it up, otherwise tell me Astrale is not available on Windows yet.
-If the Astrale CLI is missing: curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
+If the Astrale CLI is missing: curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh, then export PATH="$HOME/.astrale/bin:$PATH"
 Then run `astrale skills configure --yes` and follow the astrale-quickstart skill (~/.agents/skills/astrale-quickstart/SKILL.md), which has all the details.
-Repository: git clone '{{gitUrl}}'
+Repository: git clone '{{gitUrl}}' domains
 
 My request:
 {{request}}
@@ -29,6 +29,9 @@ Filled by the Studio:
 - `{{slug}}`: its name for the CLI (`astrale instance use`), so the agent picks the right one at once when the person has several instances.
 - `{{gitUrl}}`: `astrale::https://{{instance}}/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)`
 - `{{request}}`: the person's text.
+
+The clone names its folder `domains`: without it, git names the folder after the end of the URL, `class.repository"(domains)`.
+The PATH line matters on a fresh machine: the installer does not edit the shell profile, and git needs `git-remote-astrale` on `PATH`.
 
 Everything else (git, Windows, sign-in, deploy to the instance's Services, skills) is in the astrale-quickstart skill, so the prompt stays short and leaves room for the request.
 This needs the skill in a CLI release before launch.
