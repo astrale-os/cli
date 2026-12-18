@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.205](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.204...cli/v1.0.0-beta.205) (2026-12-18)
+
+
+### Features
+
+* git-remote-astrale, astrale repo clone and the astrale-quickstart skill ([#1155](https://github.com/astrale-os/cli/issues/1155)) ([c9b3561](https://github.com/astrale-os/cli/commit/c9b356124ad3767d0e33c206fc955054f4393c63))
+
+
+### Bug Fixes
+
+* **lib:** let Ctrl-C cancel the sign-in wait ([#1158](https://github.com/astrale-os/cli/issues/1158)) ([09e0147](https://github.com/astrale-os/cli/commit/09e0147774ac0430c63499128e5066451de0af54))
+
 ## [1.0.0-beta.204](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.203...cli/v1.0.0-beta.204) (2026-12-18)
 
 
