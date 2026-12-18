@@ -49,7 +49,7 @@ astrale use <instance>
 ## 2. The dev instance
 
 - The person's instance has a full domain, such as `marc.eu.astrale.ai`; the prompt that started
-  you usually names it. `https://<instance>/` is the instance, `https://<instance>/builder` its
+  you usually names it. Its name for the CLI (`<instance>` below) is the first label: `marc`. `https://<instance>/` is the instance, `https://<instance>/builder` its
   Studio.
 - It is a dev instance: it exists to build and try apps. Deploy and install freely there; never
   touch another instance unless the person asks.
