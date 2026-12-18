@@ -36,17 +36,24 @@ For the Domain itself, load astrale-domain as soon as the setup is done.
 Check first, install only what is missing, and tell the person in one line what you install.
 
 - git: install it with the system's usual tool if `git --version` fails.
+  On macOS, `xcode-select --install` opens a dialog: ask the person to click Install, and wait until `git --version` works.
+  If `git config user.name` or `git config user.email` is empty, ask the person which name and email to commit with, and set them.
 - Windows: the Astrale CLI runs on macOS and Linux only. Offer to set up Windows Subsystem for Linux (WSL) and do everything below there. If the person declines, stop and tell them Astrale is not available on Windows yet.
 - Astrale CLI:
 
 ```sh
 command -v astrale >/dev/null || curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
+export PATH="$HOME/.astrale/bin:$PATH"
 astrale skills configure --yes
 ```
 
-  If `~/.astrale/bin` is not on `PATH`, add it for this session and tell the person which line to add to their shell profile.
+  The installer puts `astrale` and `git-remote-astrale` in `~/.astrale/bin`, which a fresh machine does not have on `PATH`.
+  Each of your shell commands may start a new shell: until the person's shell profile has it, start every command that runs `astrale`, `git` with an `astrale::` remote, or a deploy with `export PATH="$HOME/.astrale/bin:$PATH";`.
+  Offer to add that line to their profile (`~/.zshrc` on macOS, `~/.bashrc` on Linux).
+  `git: 'remote-astrale' is not a git command` means `~/.astrale/bin` is not on `PATH`.
   A skill installed during this session may not be loaded yet: read `~/.agents/skills/<skill>/SKILL.md` directly.
-- A Domain project needs Node 24 or later and the pnpm version it pins.
+- Node 24 (`node --version`): a Domain project needs it, and `npx` comes with it. If it is missing or older, install Node 24 with the system's usual tool or the official installer, and tell the person.
+- pnpm, at the version the project pins: if `pnpm --version` fails, run `corepack enable pnpm`; if that needs administrator rights, use `npx -y pnpm@<version in packageManager>` wherever this skill says `pnpm`.
 
 ## 2. Sign in and pick the instance
 
@@ -54,8 +61,9 @@ astrale skills configure --yes
 astrale auth login
 ```
 
-It prints a link and a code: give both to the person, ask them to sign in, and wait.
-Do not use `--json` here, it hides them.
+It prints a link and a code, then waits until the person signs in, for up to a few minutes.
+Run it in the background (or with a timeout of 10 minutes or more), read the link and the code from its output as soon as they appear, give both to the person, ask them to sign in, and wait for the command to end.
+Without a terminal, the link and the code go to stderr.
 
 Then pick the instance:
 
@@ -68,16 +76,20 @@ Then pick the instance:
 
 ## 3. Clone the repository
 
-Use the Git URL from the start prompt as is, in single quotes:
+Use the Git URL from the start prompt as is, in single quotes, and name the folder `domains` (without it, git names the folder `class.repository"(domains)`):
 
 ```sh
 git clone 'astrale::https://<instance>/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)' domains
+cd domains
 ```
 
 No URL in the start prompt: `astrale repo clone <slug>` finds the instance's `domains` repository and clones it into `./domains`.
 
 `astrale::` makes git use the Astrale helper (`git-remote-astrale`, installed with the CLI), which signs in with your CLI session.
 Never put a token in a Git URL.
+
+- `Repository not found`: the Studio creates the `domains` repository the first time the person opens it. Ask them to open `https://<instance>/builder` once, then clone again.
+- An empty repository clones with a warning and may start on `master`: run `git symbolic-ref HEAD refs/heads/main` before the first commit, and push the first time with `git push -u origin main`. The Studio reads `main`.
 
 ## 4. The loop
 
@@ -89,11 +101,14 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   Keep the first version small (one or two Classes, the main View), then iterate.
   Before each push: typecheck, lint, test, build.
 - Push after each working step: the Studio shows the app in progress from the first push.
-- New Domain: `npx -y create-astrale-domain@beta <name> --yes --instance <instance>` inside the clone.
+- New Domain: at the root of the clone, `npx -y create-astrale-domain@beta <name> --yes --instance <instance>`, then `cd <name> && pnpm install`.
+  It creates the folder `<name>`, a plain folder of the clone (no nested git repository), with its own pnpm workspace and lockfile: commit both.
   Its origin is `<name>.<instance>` and its `development` deployment targets the instance's Services.
+  Ignore its hint about installing skills: `astrale skills configure` already did.
 - Existing project: in `astrale.config.ts`, set the development deployment to `astrale({ instance: '<instance>', secrets: '.env.dev' })` and put the origin under the instance host.
-- Deploy with `pnpm run deploy development`, after `git push`: deploy refuses a commit that is not pushed.
+- Deploy from the Domain's folder with `pnpm run deploy development`, after `git add -A && git commit && git push`: deploy refuses a commit that is not pushed.
   Never use `--allow-unpushed`.
+  The deployment records the commit, the repository and the Domain's folder, so the Studio can show its code.
 - Deploy to the instance's own Services, never to Admin's.
   Admin's Services (`astrale()` without `instance`, the production target) host Domains published for other instances; not for this loop.
 - The deploy prints its URL and the next commands: install with `astrale domain install <url> -i <slug>` (add `--allow-issuer-change` for every next version), then run the printed retire command for the previous deployment (at most 2 deployments per Domain).
