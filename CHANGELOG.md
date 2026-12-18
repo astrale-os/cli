@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.0-beta.204](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.203...cli/v1.0.0-beta.204) (2026-12-18)
+
+
+### Bug Fixes
+
+* **commands:** word a refused install by the cause the Kernel states ([#1154](https://github.com/astrale-os/cli/issues/1154)) ([d846f85](https://github.com/astrale-os/cli/commit/d846f85b9681e24510153e5e439c12cab613fb86))
+* **skills:** map a refused guard by its name, not by the code alone ([#1152](https://github.com/astrale-os/cli/issues/1152)) ([ecb46cb](https://github.com/astrale-os/cli/commit/ecb46cb5941845170ae04db4fe04f3b6563027fa))
+
+
+### Performance Improvements
+
+* **commands:** start a command without loading the others or the Kernel Schema ([#1156](https://github.com/astrale-os/cli/issues/1156)) ([ab850ee](https://github.com/astrale-os/cli/commit/ab850ee6ac73bb9b1fefeb4eb15bfa871db5af9e))
+
 ## [1.0.0-beta.203](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.202...cli/v1.0.0-beta.203) (2026-12-17)
 
 
