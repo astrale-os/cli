@@ -165,6 +165,28 @@ acquire_install_lock() {
   lock_owned=1
 }
 
+# git hint: the code of an instance's Domains lives in git repositories. On macOS, /usr/bin/git
+# is a stub until the Command Line Tools are installed (running it opens a dialog), so it is
+# checked through xcode-select instead of being run.
+git_missing() {
+  git_path="$(command -v git 2>/dev/null || true)"
+  [ -n "$git_path" ] || return 0
+  if [ "$os" = darwin ] && [ "$git_path" = /usr/bin/git ] && ! xcode-select -p >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
+git_hint() {
+  git_missing || return 0
+  warn "git is not installed; Astrale uses it for the code of your Domains."
+  if [ "$os" = darwin ]; then
+    printf '%s\n' "Install it: xcode-select --install   (or: brew install git)"
+  else
+    printf '%s\n' "Install it: sudo apt-get install -y git   (Fedora: sudo dnf install -y git)"
+  fi
+}
+
 main() {
   os="$(detect_os)"
   arch="$(detect_arch)"
@@ -276,6 +298,8 @@ EOF
       printf '%s\n' "  export PATH=\"$install_dir:\$PATH\""
       ;;
   esac
+
+  git_hint
 
   printf '\nNext:\n'
   printf '  astrale login\n'
