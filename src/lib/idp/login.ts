@@ -242,15 +242,16 @@ async function obtainToken(
     expiresIn: device.expires_in,
     message: device.message,
   }
-  // `log.*` writes to stdout, which a --json run reserves for its single
-  // parseable value — so the coordinates are only printed when a human is
-  // reading. A machine caller either supplies `onVerification` or reads the
-  // session from the command's JSON.
+  // A person must open the link whoever runs the command: a terminal, or an agent whose shell is
+  // not a terminal and relays the link and code to the person. `log.*` writes to stdout, which a
+  // --json run reserves for its single parseable value, so a machine run writes them to stderr.
   if (opts.onVerification) opts.onVerification(verification)
   else if (!isMachine()) {
     log.info(`Open: ${device.verification_uri_complete || verificationUri}`)
     if (device.user_code) log.info(`Code: ${device.user_code}`)
     if (device.message) log.dim(`  ${device.message}`)
+  } else {
+    process.stderr.write(deviceVerificationLines(verification))
   }
 
   // The longest wait in the CLI: this polls until the user finishes in their
@@ -313,4 +314,18 @@ type DeviceAuthorizationResponse = {
   message?: string
   error?: string
   error_description?: string
+}
+
+/**
+ * The sign-in link and code as plain lines, for a run whose stdout is not a terminal: the person
+ * opens the link and enters the code while the command waits for them.
+ */
+export function deviceVerificationLines(verification: DeviceVerification): string {
+  const lines = [
+    `Open this link to sign in: ${verification.verificationUriComplete || verification.verificationUri}`,
+    ...(verification.userCode ? [`Code: ${verification.userCode}`] : []),
+    ...(verification.message ? [verification.message] : []),
+    'Waiting for the sign-in in the browser...',
+  ]
+  return `${lines.join('\n')}\n`
 }
