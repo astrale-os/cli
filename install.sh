@@ -221,6 +221,21 @@ main() {
     error "Could not commit the Astrale executable; the previous installation was restored."
   fi
 
+  # git starts git-remote-astrale for astrale:: remotes (git clone astrale::https://<instance>/...).
+  helper="$install_dir/git-remote-astrale"
+  if cat > "$helper.next" <<'HELPER'
+#!/bin/sh
+# Git remote helper for astrale:: URLs, installed with the Astrale CLI.
+exec "$(dirname "$0")/astrale" __git-remote-helper "$@"
+HELPER
+  then
+    chmod 0755 "$helper.next" && mv "$helper.next" "$helper" ||
+      warn "Could not install $helper; astrale repo clone installs it later."
+  else
+    rm -f "$helper.next"
+    warn "Could not install $helper; astrale repo clone installs it later."
+  fi
+
   installed_version="$("$bin" --version)"
   channel="${ASTRALE_CHANNEL:-latest}"
   repo="${ASTRALE_REPO:-astrale-os/cli}"
@@ -263,8 +278,8 @@ EOF
   esac
 
   printf '\nNext:\n'
-  printf '  astrale auth login\n'
-  printf '  astrale instance create <slug>\n'
+  printf '  astrale login\n'
+  printf '  astrale repo clone          # clone your Domains with git\n'
 
   printf '\nLet your agent drive the GUI (optional):\n'
   printf '  npm install -g agent-browser && agent-browser install\n'

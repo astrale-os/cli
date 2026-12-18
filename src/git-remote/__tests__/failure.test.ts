@@ -1,0 +1,53 @@
+import { ResponseError } from '@astrale-os/sdk/client'
+import { describe, expect, test } from 'bun:test'
+
+import { AstraleError } from '../../errors'
+import { gitFailure } from '../failure'
+
+const context = {
+  instanceUrl: 'https://marc.eu.astrale.ai',
+  path: '/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)',
+}
+const kernel = (code: number) => new ResponseError(code as never, 'refused', 'invocation' as never)
+
+describe('gitFailure words each failure for a person running git', () => {
+  test('signed out: run astrale login', () => {
+    for (const error of [
+      kernel(2001),
+      kernel(2003),
+      new AstraleError('NO_IDENTITY', 'No default identity.', 'Run: astrale identity list'),
+      new AstraleError('X', 'IdP session expired', 'Run: astrale auth login --name me'),
+    ]) {
+      const failure = gitFailure(error, context)
+      expect(failure.kind).toBe('signed-out')
+      expect(failure.message).toBe(
+        'You are not signed in to marc.eu.astrale.ai. Run `astrale login`, then try again.',
+      )
+    }
+  })
+
+  test('no access names the role a fetch or a push needs', () => {
+    expect(gitFailure(kernel(2004), context).message).toContain('repository.reader role')
+    expect(gitFailure(kernel(2004), { ...context, service: 'receive-pack' }).message).toContain(
+      'cannot push to this repository on marc.eu.astrale.ai',
+    )
+  })
+
+  test('repository not found names the path', () => {
+    const failure = gitFailure(kernel(3002), context)
+    expect(failure.kind).toBe('not-found')
+    expect(failure.message).toContain(`Repository not found: ${context.path}`)
+  })
+
+  test('a push over the request limit is too large', () => {
+    expect(gitFailure(kernel(4003), context).message).toContain('at most 64 MB')
+  })
+
+  test('anything else says the repository could not be reached, with its cause', () => {
+    const failure = gitFailure(new Error('socket hang up'), context)
+    expect(failure.kind).toBe('unavailable')
+    expect(failure.message).toBe(
+      'Astrale could not reach the repository on marc.eu.astrale.ai: socket hang up',
+    )
+  })
+})

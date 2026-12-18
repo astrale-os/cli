@@ -48,6 +48,12 @@ export async function buildProgram(): Promise<Command> {
     options: whoamiMod.default.options,
     action: whoamiMod.default.action,
   })
+  // `astrale login`, the sign-in a newcomer and a coding agent type first: `auth login` verbatim.
+  const loginMod = await import('../commands/auth/login')
+  registerCommand(program, {
+    ...loginMod.default,
+    description: 'Sign in (alias for auth login)',
+  })
   registerCommand(program, (await import('../commands/setup')).default)
   registerCommand(program, (await import('../commands/use')).default)
   registerCommand(program, (await import('../commands/update')).default)
@@ -150,6 +156,12 @@ export async function buildProgram(): Promise<Command> {
   })
 
   registerGroup(program, {
+    name: 'repo',
+    description: "Clone an instance's Domain repository with git",
+    commands: [withKernelOptions((await import('../commands/repo/clone')).default)],
+  })
+
+  registerGroup(program, {
     name: 'domain',
     description: 'List, inspect versions, install, and uninstall domains',
     commands: [
@@ -242,7 +254,8 @@ export async function buildProgram(): Promise<Command> {
     'after',
     `
 Command groups:
-  Start         setup             sign in, pick an instance, equip your workspace
+  Start         setup, login      sign in, pick an instance, equip your workspace
+  Code          repo clone        clone an instance's Domains with git
   Kernel        get, upload, download, mutate, call, query, introspect, logs,
                 view, token
   Management    admin, instance, domain, identity, auth, idp, update

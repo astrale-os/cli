@@ -174,6 +174,23 @@ test('single-binary migration preserves inert companion files and rolls back on 
   }
 })
 
+test('installer writes git-remote-astrale next to astrale, running its git helper mode', () => {
+  const owner = fixture()
+  try {
+    const environment = installEnvironment(owner, platforms[0], 'git-helper')
+    const installed = runInstaller(environment)
+    assert.equal(installed.status, 0, installed.stderr)
+    const helper = join(environment.install, 'git-remote-astrale')
+    assert.equal(
+      readFileSync(helper, 'utf8'),
+      '#!/bin/sh\n# Git remote helper for astrale:: URLs, installed with the Astrale CLI.\nexec "$(dirname "$0")/astrale" __git-remote-helper "$@"\n',
+    )
+    assert.equal(statSync(helper).mode & 0o111, 0o111)
+  } finally {
+    rmSync(owner.root, { recursive: true, force: true })
+  }
+})
+
 test('current installer rejects corrupt downloads and unsupported or mixed manifest formats before replacement', () => {
   const owner = fixture()
   try {
