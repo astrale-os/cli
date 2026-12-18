@@ -1929,3 +1929,73 @@ describe('an operation names one saved request until its outcome is known', () =
     }
   })
 })
+
+describe('a refusal the Kernel states a cause of is worded by that cause', () => {
+  /** An install whose Execution the Kernel ended failed with `error`: what a human and a machine read. */
+  async function ended(error: { code: string; message: string; details?: unknown }) {
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      installation: unsettled('failed', { kind: 'failed', error }),
+    })
+    const shown = await human(async () => {
+      await expect(installByReference([A], {}, run.deps)).rejects.toEqual(new ExitError(2))
+    })
+    await expect(installByReference([A], JSON_OUTPUT, run.deps)).rejects.toEqual(new ExitError(2))
+    return { text: shown.all, json: io.failure() }
+  }
+
+  test('a dependency cycle is a cycle, never a missing dependency', async () => {
+    const details = {
+      phase: 'dependency',
+      origin: 'crm.test',
+      dependency: AGENCIES,
+      cause: 'DEPENDENCY_CYCLE',
+    }
+    const error = {
+      code: 'SCHEMA_DEPENDENCY_MISSING',
+      message: 'Domain schema is invalid.',
+      details,
+    }
+    const { text, json } = await ended(error)
+    const hint =
+      'These Domains depend on each other in a cycle: remove one of these dependencies, then install again.'
+    expect(text).toContain(
+      `crm.test requires ${AGENCIES}, which requires crm.test, directly or through other Domains\n  ${hint}`,
+    )
+    expect(text).not.toContain('installed and ready')
+    expect(text).toContain('✖ SCHEMA_DEPENDENCY_MISSING: Domain schema is invalid.')
+    expect(text).toContain(`Try again with a fresh operation: astrale domain install ${A}`)
+    // What the Kernel stated passes through as it is; the CLI adds its hint alone.
+    expect(json).toMatchObject({
+      error: 'SCHEMA_DEPENDENCY_MISSING',
+      message: 'Domain schema is invalid.',
+      status: { outcome: { kind: 'failed', error } },
+      hint,
+    })
+  })
+
+  test('a change the Instance superseded: its message, the operation used, a fresh one', async () => {
+    const message =
+      'This Instance was changed, or validated again, after this change was requested, so this one was not applied. Check what is installed. If you still want this change, send it again as a new operation.'
+    const said = (text: string) => text.slice(text.indexOf('✖'))
+    const before = await ended({ code: 'SCHEMA_CHANGE_SUPERSEDED', message, details: {} })
+    const after = await ended({
+      code: 'SCHEMA_CHANGE_SUPERSEDED',
+      message,
+      details: { cause: 'CHANGE_SUPERSEDED' },
+    })
+    expect(after.text).toBe(before.text)
+    expect(said(after.text)).toBe(`✖ SCHEMA_CHANGE_SUPERSEDED: ${message}`)
+    expect(after.text).toContain(
+      [
+        '  The install ran and was refused: nothing was installed.',
+        `  execution: ${EXECUTION} (failed)`,
+        `  operation: ${GENERATED} is used: this failure is its final outcome.`,
+        `  Read this run: astrale execution status ${EXECUTION}`,
+        `  Try again with a fresh operation: astrale domain install ${A}`,
+      ].join('\n'),
+    )
+    expect(after.json).not.toHaveProperty('hint')
+    expect(after.json).toMatchObject({ fresh: `astrale domain install ${A}`, operation: GENERATED })
+  })
+})
