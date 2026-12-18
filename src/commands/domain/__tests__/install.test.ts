@@ -1998,4 +1998,54 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
     expect(after.json).not.toHaveProperty('hint')
     expect(after.json).toMatchObject({ fresh: `astrale domain install ${A}`, operation: GENERATED })
   })
+
+  test('refused at once: by its cause, and an unknown one by what it states', async () => {
+    /** What a human reads, and what `--json` keeps, of an install the Kernel refused at once. */
+    async function atOnce(details: Readonly<Record<string, unknown>>) {
+      const refusal = () =>
+        new ResponseError(5001 as never, 'Schema backend is unavailable.', INVOCATION, {
+          code: 'SCHEMA_BACKEND_FAILED',
+          details: details as never,
+        })
+      const run = (error: ResponseError) =>
+        harness({
+          served: { [A]: served(AGENCIES, A, '1') },
+          install: async () => {
+            throw error
+          },
+        })
+      const shown = await human(async () => {
+        await expect(
+          asBinary(() => installByReference([A], {}, run(refusal()).deps), {}),
+        ).rejects.toBeInstanceOf(ExitError)
+      })
+      return { text: shown.all, json: await refused([A], JSON_OUTPUT, run(refusal())) }
+    }
+
+    const known = await atOnce({ cause: 'DEPLOYMENT_UNREACHABLE', path: '/domains/0' })
+    expect(known.text).toContain('  Domain: /domains/0 in the request')
+    expect(known.text).toContain(
+      'The deployment did not answer, or answered with an error: check that it is up.',
+    )
+    expect(known.json).toMatchObject({
+      reason: { code: 'SCHEMA_BACKEND_FAILED', details: { cause: 'DEPLOYMENT_UNREACHABLE' } },
+    })
+
+    const concerns = [{ key: 'crm.test:core.n1', at: 'title', rule: 'SOMETHING_LATER' }]
+    const unknown = await atOnce({ cause: 'SOMETHING_LATER', origin: 'crm.test', concerns })
+    expect(unknown.text).toContain(
+      [
+        '  cause: SOMETHING_LATER',
+        '  Domain: crm.test',
+        '  element: crm.test:core.n1 at title (SOMETHING_LATER)',
+      ].join('\n'),
+    )
+    expect(unknown.text).not.toContain('deployment did not answer')
+    expect(unknown.json).toMatchObject({
+      reason: {
+        code: 'SCHEMA_BACKEND_FAILED',
+        details: { cause: 'SOMETHING_LATER', origin: 'crm.test', concerns },
+      },
+    })
+  })
 })
