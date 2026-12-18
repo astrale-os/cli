@@ -1,9 +1,14 @@
 import { expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { ensureGitRemoteHelper, gitRemoteHelperScript } from '../install'
+import {
+  ensureGitRemoteHelper,
+  ensureHelperBesideExecutable,
+  gitRemoteHelperScript,
+} from '../install'
 
 test('install.sh writes the very script the CLI writes beside an installed astrale', () => {
   const installer = readFileSync(join(import.meta.dir, '../../../install.sh'), 'utf8')
@@ -40,6 +45,22 @@ test('a CLI run from source gets a helper naming its runtime and entry, off PATH
     expect(readFileSync(join(root, 'state', 'git-remote-astrale'), 'utf8')).toContain(
       "exec '/usr/bin/bun' ",
     )
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a standalone astrale writes its missing helper once, and never beside a runtime', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'astrale-beside-'))
+  try {
+    mkdirSync(join(root, 'bin'))
+    writeFileSync(join(root, 'bin', 'astrale'), '')
+    expect(await ensureHelperBesideExecutable(join(root, 'bin', 'astrale'))).toBe(true)
+    expect(readFileSync(join(root, 'bin', 'git-remote-astrale'), 'utf8')).toBe(
+      gitRemoteHelperScript(),
+    )
+    expect(await ensureHelperBesideExecutable(join(root, 'bin', 'astrale'))).toBe(false)
+    expect(await ensureHelperBesideExecutable(join(root, 'bin', 'bun'))).toBe(false)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { basename, delimiter, dirname, join } from 'node:path'
 
@@ -42,6 +43,17 @@ async function writeScript(path: string, content: string): Promise<void> {
 /** Write `git-remote-astrale` beside an installed `astrale`, as the install script does. */
 export async function writeGitRemoteHelperBeside(executable: string): Promise<void> {
   await writeScript(join(dirname(executable), GIT_REMOTE_HELPER_NAME), gitRemoteHelperScript())
+}
+
+/**
+ * Write `git-remote-astrale` beside an installed `astrale` binary when it is missing. Only for a
+ * binary named `astrale` (a standalone release), never for a runtime such as bun or node.
+ */
+export async function ensureHelperBesideExecutable(executable: string): Promise<boolean> {
+  if (basename(executable) !== 'astrale') return false
+  if (existsSync(join(dirname(executable), GIT_REMOTE_HELPER_NAME))) return false
+  await writeGitRemoteHelperBeside(executable)
+  return true
 }
 
 export interface HelperInstallation {

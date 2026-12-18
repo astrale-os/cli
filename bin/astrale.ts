@@ -26,5 +26,12 @@ if (typeof __ASTRALE_BUNDLED__ === 'undefined') {
   carryExtractionSources(EXTRACTION_SOURCE_TEXTS)
 }
 
+if (typeof __ASTRALE_BUNDLED__ !== 'undefined' && !internal) {
+  // A release updated by an older CLI never wrote git-remote-astrale: write it beside this binary
+  // once, so `git clone astrale::...` works without a second update.
+  const { ensureHelperBesideExecutable } = await import('../src/git-remote/install')
+  await ensureHelperBesideExecutable(process.execPath).catch(() => undefined)
+}
+
 if (internal) await internal()
 else await import('./run')
