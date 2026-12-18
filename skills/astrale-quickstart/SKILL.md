@@ -36,7 +36,7 @@ For the Domain itself, load astrale-domain as soon as the setup is done.
 Check first, install only what is missing, and tell the person in one line what you install.
 
 - git: install it with the system's usual tool if `git --version` fails.
-- Windows: the Astrale CLI runs on macOS and Linux only. Work inside Windows Subsystem for Linux (WSL), and do everything below there.
+- Windows: the Astrale CLI runs on macOS and Linux only. Offer to set up Windows Subsystem for Linux (WSL) and do everything below there. If the person declines, stop and tell them Astrale is not available on Windows yet.
 - Astrale CLI:
 
 ```sh
@@ -89,11 +89,14 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   Keep the first version small (one or two Classes, the main View), then iterate.
   Before each push: typecheck, lint, test, build.
 - Push after each working step: the Studio shows the app in progress from the first push.
+- New Domain: `npx -y create-astrale-domain@beta <name> --yes --instance <instance>` inside the clone.
+  Its origin is `<name>.<instance>` and its `development` deployment targets the instance's Services.
+- Existing project: in `astrale.config.ts`, set the development deployment to `astrale({ instance: '<instance>', secrets: '.env.dev' })` and put the origin under the instance host.
+- Deploy with `pnpm run deploy development`, after `git push`: deploy refuses a commit that is not pushed.
+  Never use `--allow-unpushed`.
 - Deploy to the instance's own Services, never to Admin's.
-  TODO(deploy-command): exact command to deploy to the instance's Services, from the SDK (pending).
-  Admin hosts Domains published for other instances; it is not for this fast loop.
-  At most 2 deployments per Domain: install or retire one before a third.
-- Install with `astrale domain install <url> -i <slug>`; add `--allow-issuer-change` for every next version.
+  Admin's Services (`astrale()` without `instance`, the production target) host Domains published for other instances; not for this loop.
+- The deploy prints its URL and the next commands: install with `astrale domain install <url> -i <slug>` (add `--allow-issuer-change` for every next version), then run the printed retire command for the previous deployment (at most 2 deployments per Domain).
   An install is a durable Execution: follow it with `astrale execution status`, never rerun it to learn the outcome.
 - Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
   A successful install alone does not prove the app works.
