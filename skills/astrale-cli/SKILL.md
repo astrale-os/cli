@@ -19,6 +19,7 @@ or runs Domains: the SDK's `astrale-domain` binary owns `build`, `deploy`, `publ
 
 ```bash
 astrale status
+astrale login
 astrale whoami
 astrale use <name>
 astrale get <target>
@@ -36,6 +37,7 @@ astrale studio [path]
 astrale ui ...
 astrale instance ...
 astrale domain ...
+astrale repo clone [instance] [directory]
 astrale identity ...
 astrale auth ...
 astrale idp ...
@@ -53,6 +55,14 @@ astrale issue "Title" --body "Context and details"
 - `astrale ui` is local project tooling without Kernel, instance, identity or credential options,
   except `astrale ui request`, an authenticated Kernel command with the shared options.
   `astrale studio` is local too, and takes none of them.
+
+## Git
+
+`astrale repo clone [instance]` clones the instance's Domain repository with plain git:
+`astrale::https://<instance>/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)`.
+The installer puts `git-remote-astrale` next to `astrale`; git starts it for any `astrale::` URL
+and it relays clone, fetch and push through the CLI's sign-in for that instance (64 MB per push
+request). The getting-started path is the `astrale-quickstart` skill.
 
 ## Report an issue
 
