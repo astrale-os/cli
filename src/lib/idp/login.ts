@@ -296,6 +296,9 @@ async function obtainToken(
     {
       safetyMs: device.expires_in * 1000,
       longRunningText: 'Still waiting for browser approval — the code expires soon.',
+      // Ctrl-C cancels the sign-in. Nothing is saved before the token arrives, so an identity
+      // already signed in under this name keeps its session.
+      interruptedText: 'Sign-in cancelled. Nothing was changed.',
     },
   )
 }
