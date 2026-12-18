@@ -113,3 +113,171 @@ test('--timeout says what it bounds: the request, and the wait of a command that
   for (const path of ['query', 'execution status', 'domain list'])
     expect(timeout(path)).toBe(`Request timeout in ms (default: ${DEFAULT_TIMEOUT_MS})`)
 })
+
+/** Everything of a command Commander parses argv and prints help with, its subcommands included. */
+function shape(command: Command): unknown {
+  const internal = command as unknown as {
+    _hidden: boolean
+    _defaultCommandName: string | null
+    _actionHandler: unknown
+    _lifeCycleHooks: Record<string, unknown[]>
+  }
+  return {
+    name: command.name(),
+    aliases: command.aliases(),
+    description: command.description(),
+    summary: command.summary(),
+    usage: command.usage(),
+    hidden: internal._hidden,
+    defaultCommand: internal._defaultCommandName,
+    action: internal._actionHandler !== null,
+    hooks: Object.fromEntries(
+      Object.entries(internal._lifeCycleHooks).map(([event, hooks]) => [event, hooks.length]),
+    ),
+    help: command.helpInformation(),
+    options: command.options.map((option) => ({
+      flags: option.flags,
+      description: option.description,
+      defaultValue: option.defaultValue,
+      presetArg: option.presetArg,
+      mandatory: option.mandatory,
+      hidden: option.hidden,
+      choices: option.argChoices,
+    })),
+    arguments: command.registeredArguments.map((argument) => ({
+      name: argument.name(),
+      description: argument.description,
+      required: argument.required,
+      variadic: argument.variadic,
+    })),
+    commands: command.commands.map(shape),
+  }
+}
+
+/** @evidence TEST-CLI-PROGRAM-ADDRESSED-COMMAND-ONLY */
+test('a program built for argv holds only the root command it names, exactly as complete', async () => {
+  const complete = await buildProgram()
+  expect(complete.commands.length).toBeGreaterThan(20)
+  for (const command of complete.commands) {
+    for (const name of [command.name(), ...command.aliases()]) {
+      for (const argv of [
+        ['node', 'astrale', name],
+        ['node', 'astrale', '--ci', '--no-prompt', name, '--help'],
+      ]) {
+        const addressed = await buildProgram(argv)
+        expect(addressed.commands).toHaveLength(1)
+        expect(shape(addressed.commands[0]!)).toEqual(shape(command))
+        expect(addressed.version()).toBe(complete.version())
+        expect(addressed.options.map((option) => option.flags)).toEqual(
+          complete.options.map((option) => option.flags),
+        )
+      }
+    }
+  }
+})
+
+/** @evidence TEST-CLI-PROGRAM-ADDRESSED-COMMAND-ONLY */
+test('an argv that reaches the root itself gets the complete program', async () => {
+  const names = (await buildProgram()).commands.map((command) => command.name())
+  for (const argv of [
+    [],
+    ['--help'],
+    ['-h'],
+    ['--ci'],
+    ['--no-prompt', '--ci'],
+    ['help'],
+    ['help', 'query'],
+    ['quer'],
+    ['Query'],
+    ['--unknown', 'query'],
+    ['--', 'query'],
+    ['-Vh'],
+    ['--cli-version', '--help'],
+  ]) {
+    const program = await buildProgram(['node', 'astrale', ...argv])
+    expect(program.commands.map((command) => command.name())).toEqual(names)
+  }
+})
+
+test('the root version alone loads no command and still prints the version', async () => {
+  for (const flags of [['--cli-version'], ['-V'], ['--ci', '--cli-version', '--no-prompt']]) {
+    const argv = normalizeRootVersionArgv(['node', 'astrale', ...flags])
+    const program = await buildProgram(argv)
+    expect(program.commands).toHaveLength(0)
+    let stdout = ''
+    program.exitOverride().configureOutput({ writeOut: (chunk) => void (stdout += chunk) })
+    await expect(program.parseAsync(argv)).rejects.toMatchObject({ code: 'commander.version' })
+    expect(stdout.trim()).toBe(program.version() ?? '')
+  }
+  const argv = normalizeRootVersionArgv(['node', 'astrale', '--version'])
+  expect((await buildProgram(argv)).commands).toHaveLength(0)
+})
+
+test('argv parses on the program built for it as on the complete program', async () => {
+  const reached = async (program: Command, argv: readonly string[]) => {
+    const seen: unknown[] = []
+    const visit = (command: Command, path: readonly string[]) => {
+      command.exitOverride()
+      command.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+      command.action((...args: unknown[]) => {
+        const own = args.at(-1) as Command
+        seen.push([path.join(' '), args.slice(0, -2), own.opts(), own.optsWithGlobals()])
+      })
+      for (const child of command.commands) visit(child, [...path, child.name()])
+    }
+    visit(program, [])
+    try {
+      await program.parseAsync(['node', 'astrale', ...argv])
+    } catch (error) {
+      seen.push(['error', (error as { code?: string }).code, (error as Error).message])
+    }
+    return seen
+  }
+  for (const argv of [
+    ['query', '/:notes.example:class.Note', '--limit', '5', '--format', 'json'],
+    ['--ci', 'call', '/:kernel.astrale.ai:function.whoami', '--params', '{}'],
+    ['get', '@abc', '--ci', '-i', 'staging'],
+    ['issue', 'Title', '--body', 'Details'],
+    ['instance', 'invitation', 'status', 'demo'],
+    ['domain', 'install', 'crm.example', '--yes'],
+    ['studio', '--json', 'status'],
+    ['idp', 'rm', 'corp'],
+    ['whoami', '--json'],
+    ['query'],
+    ['query', 'a', 'b', 'c'],
+    ['query', '--frmat', 'json'],
+    ['query', '--format', 'xml', '/:a'],
+    ['instance', 'lst'],
+    ['domain'],
+  ]) {
+    const addressed = await buildProgram(['node', 'astrale', ...argv])
+    expect(await reached(addressed, argv)).toEqual(await reached(await buildProgram(), argv))
+  }
+})
+
+test("the binary reports a parse error against the complete program, naming every command's neighbours", async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const home = mkdtempSync(join(tmpdir(), 'astrale-program-errors-'))
+  try {
+    const run = (...args: string[]) => {
+      const child = Bun.spawnSync([process.execPath, join(cliRoot, 'bin/astrale.ts'), ...args], {
+        env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1' },
+        stdin: 'ignore',
+      })
+      return { code: child.exitCode, stderr: child.stderr.toString() }
+    }
+    const unknown = run('quer', '--ci')
+    expect(unknown.code).toBe(1)
+    expect(unknown.stderr).toContain('astrale query')
+    // a group's unknown subcommand: the program built for `instance` alone, the report from all
+    const nested = run('instance', 'lst', '--ci')
+    expect(nested.code).toBe(1)
+    expect(nested.stderr).toContain('astrale instance list')
+    const missing = run('get', '--ci')
+    expect(missing.code).toBe(1)
+    expect(missing.stderr).toContain('astrale get')
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+}, 60_000)

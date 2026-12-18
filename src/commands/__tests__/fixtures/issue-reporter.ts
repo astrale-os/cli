@@ -131,5 +131,7 @@ mock.module('@astrale-os/sdk/client/session', () => ({
 }))
 
 const { buildProgram } = await import('../../../program/index')
-const program = await buildProgram()
-await program.parseAsync(['node', 'astrale', ...process.argv.slice(2)])
+const argv = ['node', 'astrale', ...process.argv.slice(2)]
+// the program the binary builds: only the command argv names
+const program = await buildProgram(argv)
+await program.parseAsync(argv)
