@@ -341,7 +341,7 @@ describe('precheckInstall: what the Kernel judges, before the install', () => {
         expected: R.shell1,
         actual: R.shell2,
         changes: [{ key: shellMember.key, kind: 'missing' }],
-        issues: [issue('data', 'AUTHORITY_TARGET_UNPROJECTED', shellMember.key, shellMember.key)],
+        issues: [issue('data', 'SCOPE_TARGET_NOT_FOUND', shellMember.key, shellMember.key)],
       },
     ])
   })
@@ -439,7 +439,7 @@ describe('precheckInstall: what the Kernel judges, before the install', () => {
       invalid: [
         {
           origin: LEDGER,
-          issues: [issue('data', 'AUTHORITY_TARGET_UNPROJECTED', shellBadge.key, shellBadge.key)],
+          issues: [issue('data', 'SCOPE_TARGET_NOT_FOUND', shellBadge.key, shellBadge.key)],
         },
       ],
       dependencies: [],
@@ -857,7 +857,7 @@ describe('install pre-check in the install command ([.69634])', () => {
     const all = `${output.lines}\n${output.warnings}`
     expect(all).toContain(
       `Pre-check: ${LEDGER} is invalid on the closure it was built against (SCHEMA_ARTIFACT_INVALID): ` +
-        `${shellBadge.key} — AUTHORITY_TARGET_UNPROJECTED at ${shellBadge.key}:`,
+        `${shellBadge.key} — SCOPE_TARGET_NOT_FOUND at ${shellBadge.key}:`,
     )
     expect(all).toContain('the install is sent and the Kernel decides')
     expect(run.requests).toHaveLength(1)
