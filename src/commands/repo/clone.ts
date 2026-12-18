@@ -9,7 +9,7 @@ import type { CommandDefinition } from '../../program/index'
 
 import { withClientSession } from '../../connection/session'
 import { AstraleError } from '../../errors'
-import { gitFailure, notFound } from '../../git-remote/failure'
+import { gitFailure } from '../../git-remote/failure'
 import { ensureGitRemoteHelper, type HelperInstallation } from '../../git-remote/install'
 import {
   DEFAULT_REPOSITORY_ORIGIN,
@@ -143,7 +143,7 @@ export async function repoCloneCommand(
     kernelUrl = await deps.locate(options, path)
   } catch (error) {
     const context = { instanceUrl: opts.url ?? shown, path }
-    const failure = missing(error) ? notFound(context, error) : gitFailure(error, context)
+    const failure = gitFailure(error, context)
     if (error instanceof AstraleError && failure.kind === 'unavailable') fatal(error, opts)
     fatal(failure, opts)
   }

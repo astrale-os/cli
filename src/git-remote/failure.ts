@@ -27,6 +27,8 @@ export type GitFailureKind =
   | 'signed-out'
   | 'no-access'
   | 'not-found'
+  | 'not-installed'
+  | 'storage-unavailable'
   | 'too-large'
   | 'invalid-url'
   | 'unavailable'
@@ -79,6 +81,30 @@ export function notFound(context: FailureContext, cause?: unknown): GitRemoteFai
   )
 }
 
+/** The Repositories Domain is not installed on the instance. */
+export function notInstalled(context: FailureContext, cause?: unknown): GitRemoteFailure {
+  return new GitRemoteFailure(
+    'not-installed',
+    `${host(context.instanceUrl)} has no Repositories app (repository.astrale.ai). A Dev instance comes with it and the Studio; on another instance, an administrator installs both, then opens https://${host(context.instanceUrl)}/builder once.`,
+    { cause },
+  )
+}
+
+/** The Repositories Domain answered, but its storage refused it: an operator must act. */
+export function storageUnavailable(context: FailureContext, cause?: unknown): GitRemoteFailure {
+  return new GitRemoteFailure(
+    'storage-unavailable',
+    `The Repositories app of ${host(context.instanceUrl)} cannot reach its storage right now. This is not your setup: tell the Astrale team, then try again.`,
+    { cause },
+  )
+}
+
+/** The code of the reason a Kernel error carries, such as `DOMAIN_NOT_INSTALLED`. */
+function reasonCode(error: unknown): string | undefined {
+  const reason = (error as { reason?: { code?: unknown } } | undefined)?.reason
+  return typeof reason?.code === 'string' ? reason.code : undefined
+}
+
 export function tooLarge(context: FailureContext, cause?: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'too-large',
@@ -91,6 +117,9 @@ export function tooLarge(context: FailureContext, cause?: unknown): GitRemoteFai
 export function gitFailure(error: unknown, context: FailureContext): GitRemoteFailure {
   if (error instanceof GitRemoteFailure) return error
   if (error instanceof NodeUnavailableError) return notFound(context, error)
+  const reason = reasonCode(error)
+  if (reason === 'DOMAIN_NOT_INSTALLED') return notInstalled(context, error)
+  if (reason === 'REPOSITORY_STORAGE_UNAVAILABLE') return storageUnavailable(context, error)
   if (error instanceof ResponseError) {
     switch (error.code as number) {
       case AUTH_MISSING:
@@ -100,8 +129,10 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
       case ACCESS_DENIED:
         return noAccess(context, error)
       case NOT_FOUND:
-      case METHOD_NOT_FOUND:
         return notFound(context, error)
+      // The callable git's requests go through is unknown: the Domain itself is not installed.
+      case METHOD_NOT_FOUND:
+        return notInstalled(context, error)
       case LIMIT_EXCEEDED:
         return tooLarge(context, error)
     }
@@ -115,7 +146,7 @@ export function gitFailure(error: unknown, context: FailureContext): GitRemoteFa
     if (SIGNED_OUT_CODES.has(error.code) || /astrale (auth )?login/u.test(error.hint ?? '')) {
       return signedOut(context, error)
     }
-    if (error.code === 'DOMAIN_NOT_INSTALLED') return notFound(context, error)
+    if (error.code === 'DOMAIN_NOT_INSTALLED') return notInstalled(context, error)
   }
   const message = error instanceof Error ? error.message : String(error)
   if (/astrale (auth )?login|not signed in|no default identity/iu.test(message)) {
