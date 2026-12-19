@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.211](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.210...cli/v1.0.0-beta.211) (2026-12-19)
+
+
+### Bug Fixes
+
+* **ci:** lint and format with Bun 1.5 ([#1172](https://github.com/astrale-os/cli/issues/1172)) ([bcfaa7f](https://github.com/astrale-os/cli/commit/bcfaa7fbd6d887dad55faba7d9546d790c055108))
+
 ## [1.0.0-beta.210](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.209...cli/v1.0.0-beta.210) (2026-12-19)
 
 
