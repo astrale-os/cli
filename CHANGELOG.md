@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.215](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.214...cli/v1.0.0-beta.215) (2026-12-19)
+
+
+### Bug Fixes
+
+* **skills:** l'agent soigne l'icône du Domain ([#1185](https://github.com/astrale-os/cli/issues/1185)) ([c13610e](https://github.com/astrale-os/cli/commit/c13610ed2b4237c3d971412d1024250fa868ea74))
+
 ## [1.0.0-beta.214](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.213...cli/v1.0.0-beta.214) (2026-12-19)
 
 
