@@ -33,7 +33,7 @@
     "lint:fix": "oxlint --fix .",
     "format": "pnpm exec oxfmt --write .",
     "format:check": "pnpm exec oxfmt --check .",
-    "test": "pnpm run assets:ensure && node scripts/qualification/source-boundary.mjs --target && bun test --isolate ./src && node --test scripts/*.test.mjs",
+    "test": "pnpm run assets:ensure && node scripts/qualification/source-boundary.mjs --target && bun test --isolate --parallel ./src && node --test scripts/*.test.mjs",
     "test:skills-e2e": "pnpm run assets:ensure && node scripts/qualification/skills-update-e2e.mjs",
     "studio:link": "bun scripts/studio-link.ts",
     "studio:unlink": "bun scripts/studio-link.ts --unlink",
