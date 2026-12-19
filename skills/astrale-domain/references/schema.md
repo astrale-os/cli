@@ -24,6 +24,24 @@ storage layout or an anticipated UI.
   explicit.
 - An Edge is identified by its source, target and exact Class: a Class holds at most one Edge per
   endpoint pair. Its slug is optional locator metadata, never identity.
+- Each end's `to` names the relation the Node at that end reads in Queries; `as` names the end
+  itself. Name both ends of every Edge a Query follows:
+
+  ```ts
+  // schema/modules/asset/classes/assigned-to.ts
+  import { edgeClass } from '@astrale-os/sdk/schema'
+  import { Device } from './device.js'
+  import { Person } from './person.js'
+
+  export const assigned_to = edgeClass.directed({
+    source: { as: 'device', accepts: [() => Device], outgoing: '0..1', to: 'assignee' },
+    target: { as: 'person', accepts: [() => Person], incoming: '0..*', to: 'devices' },
+    policies: { read: true, traverse: true },
+  })
+
+  // queries: d.Device.with((device) => ({ assignee: device.assignee.find() }))
+  //          d.Person.with((person) => ({ devices: person.devices.all({ max: 50 }) }))
+  ```
 
 ## Keys
 
@@ -85,6 +103,16 @@ Each Edge endpoint declares or derives what deleting its Node does:
 - An SDK configuration option keeps its own number and unit (`timeoutMs`, a schedule's `maxDelay` in
   seconds); a business value that is a length of time (a delay, an estimate, a time worked) is a
   `duration` Property, in milliseconds.
+- Text with a format (an email, a code, a phone number) is `z.string()` with bounds and, when
+  needed, `.check(fullMatch('<I-Regexp>'))` from `@astrale-os/sdk/schema`: an RFC 9485 I-Regexp
+  matched against the whole value, without `^`/`$` anchors or flags. `z.email()`, `z.url()`,
+  `.email()`, `.url()` and `.regex(...)` type-check but fail the build
+  (`ZOD_SCHEMA_NOT_LOSSLESS`), in Properties and in callable values alike:
+
+  ```ts
+  email: property(z.string().max(254).check(fullMatch('[^@ ]+@[^@ ]+\\.[^@ ]+'))),
+  ```
+
 - A file is a blob Property, `property(schema.values.blob({ maxBytes, mediaTypes }))` with `schema`
   from `@astrale-os/sdk/schema`: it reads as its `Ref` and is written with an upload receipt
   (`files.md`).

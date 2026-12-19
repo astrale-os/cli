@@ -62,6 +62,7 @@ import {
   core,
   defineSchema,
   edgeClass,
+  fullMatch,
   method,
   nodeClass,
   policy,
@@ -103,7 +104,11 @@ export const roles = {
 export const Employee = nodeClass({
   icon: classIcon.lucide(IdCard),
   extends: [K.classes.Named, K.classes.Timestamped],
-  properties: { email: z.string().email(), employeeNumber: z.string().min(1) },
+  properties: {
+    // z.string().email() fails the build: a format is a fullMatch I-Regexp (schema.md, Properties)
+    email: z.string().max(254).check(fullMatch('[^@ ]+@[^@ ]+\\.[^@ ]+')),
+    employeeNumber: z.string().min(1),
+  },
   policies: {
     read: ({ anyOf, check, ref, self }) =>
       anyOf(check(hasRole, ref(roles.reader)), check(signsInAsEmployee, { employee: self })),
