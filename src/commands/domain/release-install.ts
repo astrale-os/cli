@@ -559,6 +559,7 @@ async function sendInstall(
     guards: {
       revisions: request.domains.flatMap(({ currentRevision }) => currentRevision ?? []),
       releases: request.domains.flatMap(({ release }) => release.digest ?? []),
+      consents: consentedOrigins(references),
     },
     // A version is named again by the exact one it resolved to: a line could resolve to a newer
     // version meanwhile.

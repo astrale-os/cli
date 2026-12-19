@@ -6,7 +6,9 @@ import { expect, test } from 'bun:test'
 import type { ConnectionContext } from '../../connection'
 
 import { acceptExecutionReceipt, parseExecutionReceipt } from '../../connection/execution'
-import { executionReceipt } from '../execution'
+import { CAUSE_WORDING } from '../../connection/reasons'
+import { present } from '../../lib/terminal/output'
+import { executionCommand, executionReceipt } from '../execution'
 
 function context(principal: () => string = () => 'domain') {
   return {
@@ -98,5 +100,78 @@ test('invalid receipts are rejected without echoing their contents', () => {
   } catch (error) {
     expect(String(error)).toBe('TypeError: Expected an astrale.execution version 2 receipt.')
     expect(error).not.toHaveProperty('input')
+  }
+})
+
+/** What `execution <method>` prints of the status or result `answer`, as its command presents it. */
+async function printed(method: 'status' | 'result', answer: unknown): Promise<string> {
+  const command = await executionCommand(method, 'execution-1', { format: 'yaml' })
+  const session = { execution: { status: async () => answer, result: async () => answer } }
+  const result = await command.fn({ session } as unknown as ConnectionContext)
+  let written = ''
+  const write = process.stdout.write
+  process.stdout.write = ((chunk: string) => (written += chunk).length > 0) as typeof write
+  try {
+    present(result, command.opts)
+  } finally {
+    process.stdout.write = write
+  }
+  return written
+}
+
+test('the status of a failed install shows the failure the Kernel recorded, as it recorded it', async () => {
+  const error = {
+    code: 'SCHEMA_ARTIFACT_INVALID',
+    message: 'Domain schema is invalid.',
+    details: { phase: 'release', path: '/domains/0', cause: 'TOKEN_REQUIRED' },
+  }
+  const outcome = { kind: 'failed', error }
+  const status = {
+    id: 'execution-1',
+    function: 'install-function',
+    version: `sha256:${'0'.repeat(64)}`,
+    state: 'failed',
+    createdAt: '2026-12-19T10:00:00.000Z',
+    detail: { phase: 'rejected', class: 'install' },
+    outcome,
+  }
+  const token = CAUSE_WORDING.TOKEN_REQUIRED(error.details, undefined).hint!
+  for (const [method, answer] of [
+    ['status', status],
+    ['result', outcome],
+  ] as const) {
+    const text = await printed(method, answer)
+    expect(text).toContain('code: SCHEMA_ARTIFACT_INVALID')
+    expect(text).toContain('cause: TOKEN_REQUIRED')
+    expect(text).not.toContain(token)
+  }
+})
+
+test('the status of a repair session shows the code its last attempt was interrupted with', async () => {
+  const status = {
+    id: 'execution-1',
+    function: 'install-function',
+    version: `sha256:${'0'.repeat(64)}`,
+    state: 'waiting',
+    createdAt: '2026-12-19T10:00:00.000Z',
+    detail: {
+      phase: 'awaiting',
+      instance: 'repair',
+      command: 2,
+      report: {
+        attempt: 1,
+        destination: 'target',
+        result: 'interrupted',
+        reason: 'SCHEMA_BACKEND_FAILED',
+      },
+    },
+  }
+  const text = await printed('status', status)
+  expect(text).toContain('result: interrupted')
+  expect(text).toContain('reason: SCHEMA_BACKEND_FAILED')
+  // No sentence of a cause: the attempt states none.
+  for (const wording of Object.values(CAUSE_WORDING)) {
+    const { hint } = wording({}, undefined)
+    if (hint !== undefined) expect(text).not.toContain(hint)
   }
 })
