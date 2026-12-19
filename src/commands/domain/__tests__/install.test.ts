@@ -1999,26 +1999,27 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
     expect(after.json).toMatchObject({ fresh: `astrale domain install ${A}`, operation: GENERATED })
   })
 
+  /** What `--json` keeps of an install, with `opts`, the Kernel answered at once with `error`. */
+  const answered = (error: Error, opts: { readonly operation?: string } = {}) =>
+    refused(
+      [A],
+      { ...JSON_OUTPUT, ...opts },
+      harness({
+        served: { [A]: served(AGENCIES, A, '1') },
+        install: async () => {
+          throw error
+        },
+      }),
+    )
+  const backend = (status: number, details?: object) =>
+    new ResponseError(
+      status as never,
+      'Schema backend is unavailable.',
+      INVOCATION,
+      details === undefined ? undefined : ({ code: 'SCHEMA_BACKEND_FAILED', details } as never),
+    )
+
   test('refused at once with a cause, the install did not start; any other answer may have', async () => {
-    /** What `--json` keeps of an install the Kernel answered at once with `error`. */
-    const answered = (error: Error) =>
-      refused(
-        [A],
-        JSON_OUTPUT,
-        harness({
-          served: { [A]: served(AGENCIES, A, '1') },
-          install: async () => {
-            throw error
-          },
-        }),
-      )
-    const backend = (status: number, details?: object) =>
-      new ResponseError(
-        status as never,
-        'Schema backend is unavailable.',
-        INVOCATION,
-        details === undefined ? undefined : ({ code: 'SCHEMA_BACKEND_FAILED', details } as never),
-      )
     for (const cause of [
       'RECORD_UNAVAILABLE',
       'DEPLOYMENT_UNREACHABLE',
@@ -2046,6 +2047,79 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
       })
       expect(failure).not.toHaveProperty('fresh')
     }
+  })
+
+  test('under an operation the person named, a cause stated at once leaves the outcome unknown', async () => {
+    const named = { operation: RETRY }
+    const resend = `astrale domain install ${A} --operation ${RETRY}`
+    // This send started nothing, but a request sent before under the same operation may have.
+    for (const cause of ['RECORD_UNAVAILABLE', 'DEPLOYMENT_UNREACHABLE']) {
+      const failure = await answered(backend(5001, { cause }), named)
+      expect(failure).toMatchObject({ operation: RETRY, resend })
+      expect(failure).not.toHaveProperty('execution')
+    }
+    const run = harness({
+      served: { [A]: served(AGENCIES, A, '1') },
+      install: async () => {
+        throw backend(5001, { cause: 'RECORD_UNAVAILABLE' })
+      },
+    })
+    const { all } = await human(async () => {
+      await expect(asBinary(() => installByReference([A], named, run.deps))).rejects.toBeInstanceOf(
+        ExitError,
+      )
+    })
+    expect(all).toContain(`Outcome unknown: the install may have started under operation ${RETRY}.`)
+    expect(all).not.toContain('Not started')
+    // A refusal its code alone shows did not start, as before.
+    const busy = new ResponseError(4001 as never, 'Busy.', INVOCATION, {
+      code: 'SCHEMA_CHANGE_ACTIVE',
+      details: {},
+    })
+    expect(await answered(busy, named)).toMatchObject({ execution: null, operation: RETRY, resend })
+  })
+
+  test('an issuer change refused under the consent this install sent: none covers the issuer of this Kernel', async () => {
+    const refusal = new ResponseError(
+      1003 as never,
+      'Domain upgrade is incompatible.',
+      INVOCATION,
+      {
+        code: 'SCHEMA_UPGRADE_INCOMPATIBLE',
+        details: {
+          phase: 'upgrade',
+          origin: AGENCIES,
+          issue: 'issuer-changed',
+          installedIssuer: A1,
+          replacementIssuer: A2,
+          cause: 'ISSUER_CHANGED',
+        } as never,
+      },
+    )
+    /** An install of A2 planned from a listing that shows `listed` installed. */
+    const run = (listed: string) =>
+      harness({
+        served: { [A2]: served(AGENCIES, A2, '2') },
+        listing: async () => [installedFrom(served(AGENCIES, listed, '1'))],
+        install: async () => {
+          throw refusal
+        },
+      })
+    const consented = run(A1)
+    const sent = await refused([A2], { ...JSON_OUTPUT, allowIssuerChange: [AGENCIES] }, consented)
+    expect(consented.requests[0]!.domains[0]).toHaveProperty('consent')
+    expect(sent.hint).toBe(
+      `Installing it changes the issuer of ${AGENCIES}, and no consent covers a change to or from the issuer of this Kernel: install ${AGENCIES} from a deployment of its installed issuer.`,
+    )
+    // Planned from a listing that already shows the served issuer, the install sent no consent.
+    const unconsented = run(A2)
+    const asked = await refused([A2], JSON_OUTPUT, unconsented)
+    expect(unconsented.requests[0]!.domains[0]).not.toHaveProperty('consent')
+    expect(asked.hint).toBe(
+      `Installing it changes the issuer of ${AGENCIES}. Consent by installing its deployment URL with ` +
+        `--allow-issuer-change=${AGENCIES} (--allow-issuer-change covers a new deployment of the same ` +
+        'line), or confirm it at a terminal.',
+    )
   })
 
   test('refused at once: by its cause, and an unknown one by what it states', async () => {

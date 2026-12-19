@@ -46,8 +46,12 @@ export interface RequestKnowledge {
   readonly execution?: NodeId
   /** The same request was sent before: what happens to this send says nothing of that one. */
   readonly sentBefore?: boolean
-  /** It calls the Kernel's install or uninstall operation, whose answers {@link installRefused} reads. */
-  readonly installation?: boolean
+  /**
+   * It is the one send of an install or uninstall under an operation its command made, so no other
+   * request used that operation: an answer {@link installRefused} reads then shows that nothing
+   * started. The Client never sends a request again once it may have been dispatched.
+   */
+  readonly freshInstallation?: boolean
 }
 
 /**
@@ -58,13 +62,13 @@ export interface RequestKnowledge {
 export function requestState(error: unknown, known: RequestKnowledge = {}): RequestState {
   if (known.execution !== undefined) return { kind: 'started', execution: known.execution }
   const kind =
-    known.sentBefore === true ? 'unknown' : failedSend(error, known.installation === true)
+    known.sentBefore === true ? 'unknown' : failedSend(error, known.freshInstallation === true)
   return { kind } as RequestState
 }
 
-function failedSend(error: unknown, installation: boolean): 'unsent' | 'refused' | 'unknown' {
+function failedSend(error: unknown, freshInstallation: boolean): 'unsent' | 'refused' | 'unknown' {
   if (error instanceof ResponseError) {
-    return outcomeUnknown(error.code) && !(installation && installRefused(error))
+    return outcomeUnknown(error.code) && !(freshInstallation && installRefused(error))
       ? 'unknown'
       : 'refused'
   }
@@ -87,8 +91,10 @@ const OUTCOME_UNKNOWN = 5002
 /**
  * Whether the answer to an install or uninstall, the Execution it started not yet answered, is a
  * refusal its code alone does not show: a Schema refusal that states its cause. The Kernel states
- * the cause of a refusal it raised before recording an Execution for the request. Once it recorded
- * one, it answers any failure OUTCOME_UNKNOWN, without the cause.
+ * the cause of a refusal it raised before this send recorded an Execution. Once it recorded one, it
+ * answers any failure OUTCOME_UNKNOWN, without the cause. It says nothing of another send under the
+ * same operation, nor does a cause such as RECORD_UNAVAILABLE, which says only that the operation's
+ * record could not be read.
  */
 function installRefused({ code, reason }: ResponseError): boolean {
   if (code === OUTCOME_UNKNOWN || !record(reason) || !record(reason.details)) return false
@@ -231,6 +237,8 @@ export interface RequestGuards {
   readonly revisions: readonly (string | null)[]
   /** The release each deployment was expected to serve. */
   readonly releases: readonly string[]
+  /** The origins whose issuer change the request consented to. */
+  readonly consents: readonly string[]
 }
 
 export const ADDRESS_NOT_PUBLIC_HINT =
@@ -251,14 +259,14 @@ export type Refused = 'installation' | 'call'
  * only what its details state. A refusal without a cause is worded by its code and public details,
  * as the Kernel may answer one fixed message per code. A detail whose shape is not the published one
  * is left out, so only what the Kernel stated is shown, and a next step is given only for a cause it
- * identifies. `guards` is what the refused request expected, when the command that renders the
- * refusal sent it. Another call's refusal is worded as if it stated no cause.
+ * identifies. `refused` says whose refusal it is: another call's is worded as if it stated no cause.
+ * `guards` is what the refused request expected, when the command that renders the refusal sent it.
  */
 export function schemaRefusal(
+  refused: Refused,
   code: string | undefined,
   input: unknown,
   guards?: RequestGuards,
-  refused: Refused = 'installation',
 ): SchemaRefusal {
   const details = record(input) ? input : {}
   if (details.cause === undefined || refused !== 'installation' || !statesCause(code)) {
@@ -517,21 +525,27 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
     "The Kernel's own Domain is never installed or uninstalled this way: remove it from the command.",
   ),
   DOMAIN_IDENTITY_CHANGED: defect('DOMAIN_IDENTITY_CHANGED'),
-  ISSUER_CHANGED: (details) => {
+  ISSUER_CHANGED: (details, guards) => {
     const { origin } = printed(details)
-    const refusal = issuerRefusal(details)
-    const { from, to } = printed(details.consented)
-    // The Kernel echoes a consent that did not match. One it does not echo was absent, or matched and
-    // was refused all the same: no consent covers a change to or from the Kernel's own issuer.
-    if (refusal !== undefined && from !== undefined && to !== undefined) return refusal
-    const { facts, hint } = refusal ?? {
-      facts: stated(details),
-      hint: `Installing it changes the issuer of this Domain. Consent with --allow-issuer-change=${origin ?? '<origin>'} (--allow-issuer-change covers a new deployment of the same line), or confirm it at a terminal.`,
+    // The Kernel echoes a consent that did not match. A consent the request sent for this origin
+    // that it does not echo matched, and was refused all the same: no consent covers a change to or
+    // from the issuer of this Kernel.
+    if (
+      origin !== undefined &&
+      details.consented === undefined &&
+      guards?.consents.includes(origin)
+    ) {
+      return {
+        facts: issuerRefusal(details)?.facts ?? stated(details),
+        hint: `Installing it changes the issuer of ${origin}, and no consent covers a change to or from the issuer of this Kernel: install ${origin} from a deployment of its installed issuer.`,
+      }
     }
-    return {
-      facts,
-      hint: `${hint} No consent covers a change to or from the issuer of this Kernel: if this install carried one, install ${origin ?? 'this Domain'} from a deployment of its installed issuer.`,
-    }
+    return (
+      issuerRefusal(details) ?? {
+        facts: stated(details),
+        hint: `Installing it changes the issuer of this Domain. Consent with --allow-issuer-change=${origin ?? '<origin>'} (--allow-issuer-change covers a new deployment of the same line), or confirm it at a terminal.`,
+      }
+    )
   },
   TOO_MANY_ISSUERS: (details) =>
     inFlightRefusal(details) ?? {
@@ -578,7 +592,7 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   ROLE_NOT_FOUND: said('A capability names a Role that is not in the Core: correct the Role.'),
   SCOPE_TARGET_NOT_FOUND: composed,
   CAPABILITY_NOT_FOUND: said(
-    "A capability names a Function, Class or Operation without an identity on this Instance, or a holder that is not one of the release's Identities: correct the release and publish again. If the release declares its capabilities in the current form, this is a fault of the Kernel: report it with its cause, CAPABILITY_NOT_FOUND.",
+    "A capability names a Function, Class or Operation this Instance does not have, or a holder that is not one of the release's Identities: correct the release and publish again; if every name is right, report it with its cause, CAPABILITY_NOT_FOUND.",
   ),
 
   // ─── Concurrency ───

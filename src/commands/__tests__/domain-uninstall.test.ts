@@ -380,7 +380,7 @@ describe('the uninstall command keeps its request until its outcome is known', (
     expect(run.operations.held.size).toBe(0)
   })
 
-  test('refused at once without a cause, or under an operation sent before, it may have started', async () => {
+  test('refused at once without a cause, or under an operation the person named, it may have started', async () => {
     const unknown = (operation: string) =>
       `Outcome unknown: the uninstall may have started under operation ${operation}.`
     const plain = kernel(() => answered(5001, 'SCHEMA_BACKEND_FAILED'))
@@ -390,6 +390,17 @@ describe('the uninstall command keeps its request until its outcome is known', (
       ).rejects.toEqual(new ExitError(1))
     })
     expect(first.all).toContain(unknown(RETRY))
+    // A cause stated under an operation the person named: a request sent elsewhere may use it.
+    const named = kernel(() =>
+      answered(5001, 'SCHEMA_BACKEND_FAILED', { cause: 'RECORD_UNAVAILABLE' }),
+    )
+    const elsewhere = await human(async () => {
+      await expect(
+        uninstallDomains(['app.example'], { yes: true, operation: RETRY }, named.deps),
+      ).rejects.toEqual(new ExitError(1))
+    })
+    expect(elsewhere.all).toContain(unknown(RETRY))
+    expect(elsewhere.all).not.toContain('Not started')
     // A cause stated, but its operation was sent before: an Execution may stem from that send.
     const resent = kernel(
       () => lost,

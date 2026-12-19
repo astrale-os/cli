@@ -559,27 +559,28 @@ describe('call command durable answer', () => {
       }
     })
 
-    test('an install operation refused at once with a cause did not run; another call may have', async () => {
+    test('an install operation refused at once with a cause may have run: the caller chose its operation', async () => {
       const details = { cause: 'RECORD_UNAVAILABLE' }
       const store = 'The system store of this Instance did not answer: try again later.'
+      const unknown = 'It may have run: check before repeating it.'
       for (const target of [INSTALL, UNINSTALL]) {
-        const refused = await atOnce(target, 'SCHEMA_BACKEND_FAILED', details, 5001)
-        expect(refused.text).toContain(store)
-        expect(refused.text).not.toContain('It may have run')
-        expect(refused.json.hint).toBe(store)
-        // Without a cause, or OUTCOME_UNKNOWN, the outcome is not known.
+        // A request sent before under the same operation may have started it.
         for (const [code, stated] of [
+          [5001, details],
           [5001, {}],
           [5002, details],
         ] as const) {
-          const unknown = await atOnce(target, 'SCHEMA_BACKEND_FAILED', stated, code)
-          expect(unknown.text).toContain('It may have run: check before repeating it.')
+          const refused = await atOnce(target, 'SCHEMA_BACKEND_FAILED', stated, code)
+          expect(refused.text, `${target} ${code}`).toContain(unknown)
         }
+        const refused = await atOnce(target, 'SCHEMA_BACKEND_FAILED', details, 5001)
+        expect(refused.text).toContain(store)
+        expect(refused.json.hint).toBe(`${store} ${unknown}`)
       }
       const other = await atOnce(OTHER, 'SCHEMA_BACKEND_FAILED', details, 5001)
-      expect(other.text).toContain('It may have run: check before repeating it.')
+      expect(other.text).toContain(unknown)
       expect(other.text).not.toContain(store)
-      expect(other.json.hint).toBe('It may have run: check before repeating it.')
+      expect(other.json.hint).toBe(unknown)
     })
   })
 

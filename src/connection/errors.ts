@@ -283,7 +283,7 @@ function renderFailure(failure: FailureDiagnostic, shown: Presentation): void {
     })
   log.error(`${chalk.bold(failure.code)}: ${failure.message}`)
   // The recorded failure of an Execution a plain call waited for.
-  const refusal = schemaRefusal(failure.code, failure.details, undefined, shown.refused)
+  const refusal = schemaRefusal(shown.refused, failure.code, failure.details)
   for (const fact of refusal.facts) log.dim(`  ${fact}`)
   if (refusal.hint) log.dim(`  ${refusal.hint}`)
   if (failure.hint) log.dim(`  ${failure.hint}`)
@@ -344,10 +344,10 @@ function renderResponse(
   const removalHint = schemaDataRemovalHint(failure.reason)
   const addressNotPublic = code === 'SCHEMA_DOMAIN_ADDRESS_NOT_PUBLIC'
   const refusal = schemaRefusal(
+    refused,
     code,
     (failure.reason as { details?: unknown } | undefined)?.details,
     guards,
-    refused,
   )
   const message = addressNotPublic
     ? ADDRESS_NOT_PUBLIC_HINT

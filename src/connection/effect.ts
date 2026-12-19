@@ -84,10 +84,7 @@ export interface FailureNotes {
 /** What to say of such a call once it failed: nothing when it certainly did not run. */
 export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
   const { receipt, check } = sent
-  const state = requestState(
-    failure,
-    receipt === undefined ? { installation: installationCall(sent) } : { execution: receipt.id },
-  )
+  const state = requestState(failure, receipt === undefined ? {} : { execution: receipt.id })
   switch (state.kind) {
     case 'unsent':
     case 'refused':
