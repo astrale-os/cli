@@ -3,7 +3,8 @@ import { ResponseError } from '@astrale-os/sdk/client'
  * A `git-remote-astrale` for tests: the real helper and git's real HTTP transport, with the
  * Kernel replaced by `git upload-pack` / `git receive-pack` on a local bare repository, as the
  * Repositories Domain's storage answers them. `LOCAL_GIT_FAIL` makes every request fail with a
- * named failure; `LOCAL_GIT_LIMIT` lowers the request limit.
+ * named failure; `LOCAL_GIT_LIMIT` lowers the request limit; `LOCAL_GIT_STREAM` streams every
+ * answer, a little late, as the Kernel hands a Function's streaming output.
  */
 import { spawn } from 'node:child_process'
 
@@ -33,7 +34,7 @@ function run(args: string[], input: Uint8Array, protocol?: string): Promise<Uint
 const failure = process.env.LOCAL_GIT_FAIL
 const limit = Number(process.env.LOCAL_GIT_LIMIT ?? MAXIMUM_GIT_REQUEST_BYTES)
 
-const relay: GitRelay = async (request: GitRelayRequest) => {
+const buffered: GitRelay = async (request: GitRelayRequest) => {
   if (failure === 'denied') throw new ResponseError(2004 as never, 'denied', 'inv' as never)
   if (failure === 'missing') throw new ResponseError(3002 as never, 'missing', 'inv' as never)
   if (failure === 'signed-out-push' && request.service === 'receive-pack') {
@@ -59,6 +60,19 @@ const relay: GitRelay = async (request: GitRelayRequest) => {
   const body = await run([request.service, '--stateless-rpc', bare], request.body, request.protocol)
   return { mediaType: `application/x-${service}-result`, body }
 }
+
+async function* late(bytes: Uint8Array): AsyncIterable<Uint8Array> {
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  yield bytes
+}
+
+const relay: GitRelay =
+  process.env.LOCAL_GIT_STREAM === undefined
+    ? buffered
+    : async (request) => {
+        const answer = await buffered(request)
+        return { ...answer, body: late(answer.body as Uint8Array) }
+      }
 
 process.exit(
   await runGitRemoteHelper(process.argv.slice(2), {

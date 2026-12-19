@@ -142,11 +142,7 @@ function refuse(
   response.end(sideBand ? Buffer.concat([fatalBand(message), FLUSH]) : errPacket(message))
 }
 
-async function relayTo(
-  response: ServerResponse,
-  answer: GitRelayResponse,
-  request: IncomingMessage,
-): Promise<void> {
+async function relayTo(response: ServerResponse, answer: GitRelayResponse): Promise<void> {
   response.statusCode = answer.status ?? 200
   response.setHeader('content-type', answer.mediaType)
   response.setHeader('cache-control', 'no-cache')
@@ -155,7 +151,9 @@ async function relayTo(
     return
   }
   for await (const chunk of answer.body) {
-    if (request.destroyed) return
+    // Only git hanging up stops the relay. The request is no witness: Node destroys it once its body
+    // is read, so an exchange stopped before its first byte and git waited for an answer forever.
+    if (response.destroyed) return
     if (!response.write(chunk)) {
       await new Promise<void>((resolve) => response.once('drain', resolve))
     }
@@ -215,7 +213,7 @@ export async function startGitProxy(options: GitProxyOptions): Promise<GitProxy>
       refuse(response, route.service, route.phase, worded.message, body)
       return
     }
-    await relayTo(response, answer, request)
+    await relayTo(response, answer)
   }
 
   await new Promise<void>((resolve, reject) => {
