@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 env:
-  BUN_VERSION: 1.4.4
+  BUN_VERSION: 1.5.0
 
 jobs:
   test:
@@ -113,9 +113,11 @@ jobs:
           set -eu
           mkdir -p dist
           bun scripts/build-embedded-assets.ts
-          # Bytecode: a process starts without parsing the whole program first (every Studio
-          # island is one). ESM, because the entry awaits at the top level.
-          bun build --compile --bytecode --format=esm --target=${{ matrix.bun_target }} \
+          # Ahead of time (`bun compile`, Bun 1.5): the program is machine code, so a process starts
+          # without parsing or compiling it first, about twice as fast as bytecode, on half the
+          # memory. No cross-compilation: each runner builds its own platform. ESM, because the
+          # entry awaits at the top level.
+          bun compile --format=esm --target=${{ matrix.bun_target }} \
             --define '__ASTRALE_BUNDLED__=true' \
             --define '__ASTRALE_SOURCE_REVISION__="${{ steps.source.outputs.sha }}"' \
             bin/astrale.ts --outfile dist/astrale

@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  BUN_VERSION: 1.4.4
+  BUN_VERSION: 1.5.0
 
 jobs:
   agent-setup:
@@ -212,7 +212,7 @@ jobs:
           set -eu
           mkdir -p dist
           bun scripts/build-embedded-assets.ts
-          bun build --compile --bytecode --format=esm \
+          bun compile --format=esm \
             --define '__ASTRALE_BUNDLED__=true' \
             --define "__ASTRALE_SOURCE_REVISION__=\"$GITHUB_SHA\"" \
             bin/astrale.ts --outfile dist/astrale
