@@ -1,10 +1,12 @@
+import { ResponseError } from '@astrale-os/sdk/client'
 import { describe, expect, test } from 'bun:test'
 
 import type { InstallCause } from '../install-causes'
 import type { RequestGuards } from '../reasons'
 
 import { INSTALL_CAUSES } from '../install-causes'
-import { ADDRESS_NOT_PUBLIC_HINT, CAUSE_WORDING, schemaRefusal } from '../reasons'
+import { ADDRESS_NOT_PUBLIC_HINT, CAUSE_WORDING, requestState, schemaRefusal } from '../reasons'
+import { transportFailure } from './failure-fixtures'
 
 const CAUSES = Object.keys(INSTALL_CAUSES) as InstallCause[]
 const revision = (digit: string) => `sha256:${digit.repeat(64)}`
@@ -207,5 +209,218 @@ describe('a refusal that states its cause is worded by that cause', () => {
     expect(
       words('SCHEMA_REVISION_CONFLICT', { ...guard, cause: 'REVISION_NOT_EXPECTED' }, GUARDS),
     ).toContain('crm.test changed on this Instance since this install was planned')
+  })
+})
+
+describe('a cause raised on several branches is worded true on each', () => {
+  /** The hint of a cause, with the details given. */
+  const hint = (cause: InstallCause, details: object = {}) =>
+    schemaRefusal(INSTALL_CAUSES[cause], { ...details, cause }).hint
+  /** The phases a refusal of reading a release names, and none. */
+  const PHASES = [
+    'release',
+    'publication',
+    'bundle',
+    'delivery',
+    'issuer-discovery',
+    'issuer-keys',
+    'attestation',
+    'artifact',
+    undefined,
+  ]
+  const at = (phase: string | undefined) => (phase === undefined ? {} : { phase })
+
+  test.each([
+    [
+      'NOTHING_TO_CHANGE',
+      'These releases are already active on this Instance, so the repair session would change nothing and was not opened: install a revised release.',
+    ],
+    [
+      'RELEASE_UNAVAILABLE',
+      'This Instance could not keep or read its copy of the release: install again later; if it persists, report it with its cause, RELEASE_UNAVAILABLE.',
+    ],
+    [
+      'DEPLOYMENT_UNREACHABLE',
+      "The deployment or its issuer did not answer, or answered with an error, or this Instance could not check the release's signature: check that the deployment is up and install again; if it persists, report it with its cause, DEPLOYMENT_UNREACHABLE.",
+    ],
+    [
+      'RESPONSE_INVALID',
+      'What the deployment or its issuer served is not valid: its publisher must correct the release or the deployment and publish again.',
+    ],
+    [
+      'SIGNATURE_FOR_ANOTHER_RELEASE',
+      "The deployment's signature does not match this release or this request: install again; if it persists, its publisher must correct the deployment.",
+    ],
+    [
+      'CAPABILITY_NOT_FOUND',
+      "A capability names a Function, Class or Operation without an identity on this Instance, or a holder that is not one of the release's Identities: correct the release and publish again. If the release declares its capabilities in the current form, this is a fault of the Kernel: report it with its cause, CAPABILITY_NOT_FOUND.",
+    ],
+    [
+      'STORE_REFUSED',
+      'The store of this Instance refused a write of this change, and would refuse it again: report it with its cause, STORE_REFUSED.',
+    ],
+    [
+      'VALIDATION_REFUSED',
+      'The store of this Instance refused to read the stored data for this check, and would refuse it again: report it with its cause, VALIDATION_REFUSED.',
+    ],
+    [
+      'DOMAIN_IDENTITY_CHANGED',
+      'This is a fault of the Kernel, not of a Domain: report it with its cause, DOMAIN_IDENTITY_CHANGED.',
+    ],
+  ] as const)('%s has one sentence, true on every branch that raises it', (cause, sentence) => {
+    for (const phase of PHASES) expect(hint(cause, at(phase))).toBe(sentence)
+  })
+
+  test.each([
+    [
+      'SOURCE_INVALID',
+      'bundle',
+      'The release of this Domain does not meet the requirements it declares: correct the release and build it again.',
+      'The address of this Domain, or its delivery token, is not one the Kernel reads: use its deployment URL, without credentials, query or fragment, and a token that is not empty.',
+    ],
+    [
+      'WRONG_MEDIA_TYPE',
+      'release',
+      "The deployment answered with another kind of document: check that the address is the Domain's deployment URL.",
+      'The deployment, or its issuer, serves one of its documents under the wrong media type: its publisher must correct the deployment.',
+    ],
+    [
+      'BUNDLE_ON_ANOTHER_ORIGIN',
+      'delivery',
+      'The release names a delivery address on another origin than its deployment: its publisher must serve both from one.',
+      'The release names a Bundle served from another origin: its publisher must serve both from one.',
+    ],
+    [
+      'BUNDLE_MISSING',
+      'delivery',
+      'The release does not say where its deployment hands it over: its publisher must deploy it with delivery turned on.',
+      'The release names no Bundle its deployment serves: its publisher must deploy it again.',
+    ],
+  ] as const)(
+    '%s in phase %s is worded apart from every other phase',
+    (cause, own, inOwn, other) => {
+      expect(hint(cause, { phase: own })).toBe(inOwn)
+      for (const phase of PHASES.filter((phase) => phase !== own)) {
+        expect(hint(cause, at(phase))).toBe(other)
+      }
+    },
+  )
+
+  test('a record of dependencies that is not coherent names both Domains, and is reported', () => {
+    const details = { phase: 'dependency', origin: 'crm.test', dependency: 'mail.test' }
+    expect(
+      schemaRefusal('SCHEMA_DEPENDENCY_MISSING', {
+        ...details,
+        cause: 'STORED_DEPENDENCY_MISSING',
+      }),
+    ).toEqual({
+      facts: ['crm.test requires mail.test'],
+      hint: "This Instance's record of a Domain's dependencies is not coherent: report it with its cause, STORED_DEPENDENCY_MISSING.",
+    })
+  })
+
+  describe('an issuer change', () => {
+    const KERNEL_ISSUER =
+      'No consent covers a change to or from the issuer of this Kernel: if this install carried one, install crm.test from a deployment of its installed issuer.'
+    const issuers = {
+      phase: 'upgrade',
+      origin: 'crm.test',
+      issue: 'issuer-changed',
+      installedIssuer: 'https://old.test',
+      replacementIssuer: 'https://new.test',
+      cause: 'ISSUER_CHANGED',
+    }
+
+    test('without a consent echoed: one asked, and none covers the issuer of this Kernel', () => {
+      expect(schemaRefusal('SCHEMA_UPGRADE_INCOMPATIBLE', issuers)).toEqual({
+        facts: ['installed issuer: https://old.test', 'replacement issuer: https://new.test'],
+        hint:
+          'Installing it changes the issuer of crm.test. Consent by installing its deployment URL with ' +
+          '--allow-issuer-change=crm.test (--allow-issuer-change covers a new deployment of the same ' +
+          `line), or confirm it at a terminal. ${KERNEL_ISSUER}`,
+      })
+      // Without the issuers, the same two steps.
+      expect(
+        schemaRefusal('SCHEMA_UPGRADE_INCOMPATIBLE', {
+          phase: 'upgrade',
+          origin: 'crm.test',
+          cause: 'ISSUER_CHANGED',
+        }),
+      ).toEqual({
+        facts: ['Domain: crm.test'],
+        hint:
+          'Installing it changes the issuer of this Domain. Consent with ' +
+          '--allow-issuer-change=crm.test (--allow-issuer-change covers a new deployment of the ' +
+          `same line), or confirm it at a terminal. ${KERNEL_ISSUER}`,
+      })
+    })
+
+    test('a consent echoed did not match: the installation moved, as before', () => {
+      const consented = { ...issuers, consented: { from: 'https://a.test', to: 'https://b.test' } }
+      const { cause: _, ...withoutCause } = consented
+      const refusal = schemaRefusal('SCHEMA_UPGRADE_INCOMPATIBLE', consented)
+      expect(refusal).toEqual(schemaRefusal('SCHEMA_UPGRADE_INCOMPATIBLE', withoutCause))
+      expect(refusal.hint).toContain('the installation changed after it was read')
+      expect(refusal.hint).not.toContain('issuer of this Kernel')
+    })
+  })
+})
+
+describe("another call's refusal is worded as if it stated no cause", () => {
+  /** Every code a cause is read under, and a Schema code of a later Kernel. */
+  const CODES = [...new Set(Object.values(INSTALL_CAUSES)), 'SCHEMA_OF_A_LATER_KERNEL']
+
+  test.each(CODES)('%s, whatever cause it states', (code) => {
+    const { cause: _, ...details } = EVERYTHING as typeof EVERYTHING & { cause?: string }
+    const without = schemaRefusal(code, details, GUARDS, 'call')
+    expect(without).toEqual(schemaRefusal(code, details, GUARDS))
+    for (const cause of [...CAUSES, 'CAUSE_OF_A_LATER_KERNEL']) {
+      expect(schemaRefusal(code, { ...details, cause }, GUARDS, 'call')).toEqual(without)
+    }
+  })
+})
+
+describe('an install or uninstall refused before its Execution was recorded', () => {
+  const INVOCATION = 'call-1' as never
+  const answer = (code: number, reason?: unknown) =>
+    new ResponseError(code as never, 'Refused.', INVOCATION, reason as never)
+  const backend = (details: object) => ({ code: 'SCHEMA_BACKEND_FAILED', details })
+
+  test('did not start when its refusal states a cause: the Kernel states none once it recorded one', () => {
+    for (const code of [5001, 5000, 4004, 4005]) {
+      for (const reason of [
+        backend({ cause: 'RECORD_UNAVAILABLE' }),
+        backend({ cause: 'CAUSE_OF_A_LATER_KERNEL' }),
+        { code: 'SCHEMA_OF_A_LATER_KERNEL', details: { cause: 'RECORD_UNAVAILABLE' } },
+      ]) {
+        expect(requestState(answer(code, reason), { installation: true }).kind).toBe('refused')
+      }
+    }
+  })
+
+  test('may have started on every other answer', () => {
+    for (const error of [
+      answer(5001, backend({})),
+      answer(5001),
+      // OUTCOME_UNKNOWN: the Kernel recorded an Execution, and states no cause after.
+      answer(5002, backend({ cause: 'RECORD_UNAVAILABLE' })),
+      // A cause outside Schema changes, or not in the shape of one.
+      answer(5001, { code: 'BACKEND_UNAVAILABLE', details: { cause: 'RECORD_UNAVAILABLE' } }),
+      answer(5001, backend({ cause: 7 })),
+      transportFailure('The connection closed.', 'receive', {
+        kind: 'invocation',
+        delivery: 'unknown',
+      }),
+    ]) {
+      expect(requestState(error, { installation: true }).kind).toBe('unknown')
+    }
+    // Sent again under an operation sent before: the Execution may stem from the first.
+    const resent = answer(5001, backend({ cause: 'RECORD_UNAVAILABLE' }))
+    expect(requestState(resent, { installation: true, sentBefore: true }).kind).toBe('unknown')
+  })
+
+  test('another call is not read so: its 5001 may have run whatever it states', () => {
+    const stated = answer(5001, backend({ cause: 'RECORD_UNAVAILABLE' }))
+    expect(requestState(stated).kind).toBe('unknown')
   })
 })

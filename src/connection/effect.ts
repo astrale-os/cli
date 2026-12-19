@@ -1,7 +1,11 @@
 import type { NodeId } from '@astrale-os/sdk/graph/node'
 
+import { Path } from '@astrale-os/sdk/graph/path'
+import { install, uninstall } from '@astrale-os/sdk/schema/references'
+
 import type { ExecutionReceipt } from './execution'
 
+import { AstraleError } from '../errors'
 import { executionResultCommand } from './execution'
 import { MAY_HAVE_RUN_HINT, requestState } from './reasons'
 
@@ -15,6 +19,16 @@ export interface SentCall {
   readonly target?: readonly string[]
   /** The command that shows whether the call ran. */
   readonly check?: string
+}
+
+/** The Paths of the Kernel's install and uninstall operations. */
+const INSTALLATION_CALLABLES: ReadonlySet<string> = new Set(
+  [install, uninstall].map((ref) => Path.project(ref).raw),
+)
+
+/** Whether a call is the Kernel's install or uninstall operation, whichever command sent it. */
+export function installationCall({ callable }: SentCall): boolean {
+  return callable !== undefined && INSTALLATION_CALLABLES.has(callable)
 }
 
 /**
@@ -42,6 +56,18 @@ export async function reportingEffect<Value>(
   }
 }
 
+/** The failure the Execution of a call recorded, read by the command that sent the call. */
+export class RecordedFailure extends AstraleError {
+  constructor(
+    code: string,
+    message: string,
+    hint: string,
+    readonly sent: SentCall,
+  ) {
+    super(code, message, hint)
+  }
+}
+
 /** The failure that ended a command, without what its command knew of the call. */
 export function failureOf(error: unknown): unknown {
   return error instanceof EffectFailure ? error.failure : error
@@ -58,7 +84,10 @@ export interface FailureNotes {
 /** What to say of such a call once it failed: nothing when it certainly did not run. */
 export function effectNotes({ failure, sent }: EffectFailure): FailureNotes {
   const { receipt, check } = sent
-  const state = requestState(failure, receipt === undefined ? {} : { execution: receipt.id })
+  const state = requestState(
+    failure,
+    receipt === undefined ? { installation: installationCall(sent) } : { execution: receipt.id },
+  )
   switch (state.kind) {
     case 'unsent':
     case 'refused':

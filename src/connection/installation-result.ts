@@ -365,7 +365,7 @@ export function renderIncompleteInstallation(
   const ended = outcome !== undefined
   const fresh = ended ? recovery?.fresh : undefined
   const replayed = context === undefined ? undefined : replayLine(context, status)
-  const refusal = schemaRefusal(failure?.code, failure?.details, context?.guards)
+  const refusal = schemaRefusal(failure?.code, failure?.details, context?.guards, 'installation')
   if (machine) {
     process.stderr.write(
       `${JSON.stringify({
@@ -584,6 +584,7 @@ function lifecycleState(context: LifecycleContext, error: unknown): RequestState
   return requestState(error, {
     ...(context.started === undefined ? {} : { execution: context.started }),
     sentBefore: context.savedRequest === true,
+    installation: true,
   })
 }
 

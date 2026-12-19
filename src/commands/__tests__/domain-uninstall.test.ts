@@ -359,6 +359,76 @@ describe('the uninstall command keeps its request until its outcome is known', (
     expect(run.operations.held.size).toBe(1)
   })
 
+  test('refused at once with a cause, it did not start: the cause says why', async () => {
+    const store = 'The system store of this Instance did not answer: try again later.'
+    const run = kernel(() =>
+      answered(5001, 'SCHEMA_BACKEND_FAILED', { cause: 'RECORD_UNAVAILABLE' }),
+    )
+    const shown = await human(async () => {
+      await expect(uninstallDomains(['app.example'], { yes: true }, run.deps)).rejects.toEqual(
+        new ExitError(1),
+      )
+    })
+    expect(shown.all).toContain(`  reason: SCHEMA_BACKEND_FAILED\n  ${store}`)
+    expect(shown.all).toMatch(
+      /Not started: the Kernel refused this uninstall before creating an Execution, so operation \S+ was not used\./u,
+    )
+    expect(shown.all).toContain(
+      'Run it again once that is resolved: astrale domain uninstall app.example --yes',
+    )
+    expect(shown.all).not.toContain('Outcome unknown')
+    expect(run.operations.held.size).toBe(0)
+  })
+
+  test('refused at once without a cause, or under an operation sent before, it may have started', async () => {
+    const unknown = (operation: string) =>
+      `Outcome unknown: the uninstall may have started under operation ${operation}.`
+    const plain = kernel(() => answered(5001, 'SCHEMA_BACKEND_FAILED'))
+    const first = await human(async () => {
+      await expect(
+        uninstallDomains(['app.example'], { yes: true, operation: RETRY }, plain.deps),
+      ).rejects.toEqual(new ExitError(1))
+    })
+    expect(first.all).toContain(unknown(RETRY))
+    // A cause stated, but its operation was sent before: an Execution may stem from that send.
+    const resent = kernel(
+      () => lost,
+      () => answered(5001, 'SCHEMA_BACKEND_FAILED', { cause: 'RECORD_UNAVAILABLE' }),
+    )
+    await expect(uninstallDomains(['app.example'], opts, resent.deps)).rejects.toEqual(
+      new ExitError(1),
+    )
+    const operation = io.failure().operation as string
+    const second = await human(async () => {
+      await expect(
+        uninstallDomains(['app.example'], { yes: true, operation }, resent.deps),
+      ).rejects.toEqual(new ExitError(1))
+    })
+    expect(second.all).toContain(unknown(operation))
+    expect(second.all).not.toContain('Not started')
+  })
+
+  test('an uninstall its Execution refused is worded by the cause it recorded', async () => {
+    const error = {
+      code: 'SCHEMA_UPGRADE_INCOMPATIBLE',
+      message: 'Domain schema is incompatible.',
+      details: { phase: 'upgrade', origin: 'kernel.astrale.ai', cause: 'KERNEL_RESERVED' },
+    }
+    const run = kernel(() => ({
+      execution: 'execution-1',
+      status: { state: 'failed', outcome: { kind: 'failed', error } },
+    }))
+    const shown = await human(async () => {
+      await expect(uninstallDomains(['app.example'], { yes: true }, run.deps)).rejects.toEqual(
+        new ExitError(2),
+      )
+    })
+    expect(shown.all).toContain(
+      "  Domain: kernel.astrale.ai\n  The Kernel's own Domain is never installed or uninstalled this way: remove it from the command.",
+    )
+    expect(shown.all).toContain('The uninstall ran and was refused')
+  })
+
   test('a conflict with no saved request shows the recorded outcome, never a success', async () => {
     const run = kernel(() =>
       answered(4001, 'SCHEMA_OPERATION_CONFLICT', { operation: RETRY, execution: 'execution-9' }),

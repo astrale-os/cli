@@ -19,7 +19,15 @@ import { AstraleError } from '../errors'
 import { log, printFailureDebug } from '../lib/terminal/log'
 import { isMachine, type MachineOpts } from '../lib/terminal/output'
 import { RECEIPT_REFUSED_HINT, receiptRefused } from '../lib/upload'
-import { EffectFailure, effectNotes, failureOf, type FailureNotes } from './effect'
+import {
+  EffectFailure,
+  effectNotes,
+  failureOf,
+  installationCall,
+  RecordedFailure,
+  type FailureNotes,
+  type SentCall,
+} from './effect'
 import {
   IncompleteInstallation,
   lifecycleFailureNotes,
@@ -39,6 +47,7 @@ import {
   scheduleRefusalHint,
   schemaDataRemovalHint,
   schemaRefusal,
+  type Refused,
   type RequestGuards,
 } from './reasons'
 import { unreadableData } from './unreadable'
@@ -76,7 +85,8 @@ export async function formatKernelError(
   }
   // What its command knows of a call that can change something, beside how it failed.
   const effect = error instanceof EffectFailure ? effectNotes(error) : undefined
-  const callable = error instanceof EffectFailure ? error.sent.callable : undefined
+  const sent = sentCall(error)
+  const refused = refusedBy(sent, lifecycle)
   error = failureOf(error)
   // A conflict over the operation is this command's refusal: it ran nothing.
   const conflict =
@@ -98,7 +108,8 @@ export async function formatKernelError(
     url: urlArg,
     fields: { ...options.fields, ...notes?.fields },
     notes,
-    callable,
+    callable: sent?.callable,
+    refused,
     guards: lifecycle?.guards,
   })
   if (!machine) {
@@ -106,6 +117,23 @@ export async function formatKernelError(
     if (notes?.hint !== undefined) log.dim(`  ${notes.hint}`)
   }
   if (debug) printFailureDebug(error, urlArg)
+}
+
+/** What the command that failed knows of the call it sent, when it states it. */
+function sentCall(error: unknown): SentCall | undefined {
+  return error instanceof EffectFailure || error instanceof RecordedFailure ? error.sent : undefined
+}
+
+/**
+ * Whose refusal a failure is, the one place that decides it: an install or uninstall command's,
+ * whatever it read, or a call's to the install or uninstall operation, its answer or the record of
+ * its Execution, is the Kernel's install operations'; any other is another call's. A repair session
+ * signal is answered as any signal of an Execution is, so it is another call's.
+ */
+function refusedBy(sent: SentCall | undefined, lifecycle: LifecycleContext | undefined): Refused {
+  return lifecycle !== undefined || (sent !== undefined && installationCall(sent))
+    ? 'installation'
+    : 'call'
 }
 
 /** Whether a read failed only because its Execution has not ended: there is no outcome yet. */
@@ -235,6 +263,8 @@ interface Presentation {
   readonly notes: FailureNotes | undefined
   /** The Path of the callable the request called, when its command states it. */
   readonly callable: string | undefined
+  /** Whose refusal it is, as {@link refusedBy} decides it. */
+  readonly refused: Refused
   /** What the request expected, when it is an install. */
   readonly guards: RequestGuards | undefined
 }
@@ -253,7 +283,7 @@ function renderFailure(failure: FailureDiagnostic, shown: Presentation): void {
     })
   log.error(`${chalk.bold(failure.code)}: ${failure.message}`)
   // The recorded failure of an Execution a plain call waited for.
-  const refusal = schemaRefusal(failure.code, failure.details)
+  const refusal = schemaRefusal(failure.code, failure.details, undefined, shown.refused)
   for (const fact of refusal.facts) log.dim(`  ${fact}`)
   if (refusal.hint) log.dim(`  ${refusal.hint}`)
   if (failure.hint) log.dim(`  ${failure.hint}`)
@@ -306,7 +336,7 @@ const INSTANCE_UNCERTIFIED_HINT =
 
 function renderResponse(
   failure: Extract<FailureDiagnostic, { kind: 'response' }>,
-  { machine, fields, notes, callable, guards }: Presentation,
+  { machine, fields, notes, callable, refused, guards }: Presentation,
 ): void {
   const uncertified = failure.uncertified === true
   const code = reasonCode(failure.reason)
@@ -317,6 +347,7 @@ function renderResponse(
     code,
     (failure.reason as { details?: unknown } | undefined)?.details,
     guards,
+    refused,
   )
   const message = addressNotPublic
     ? ADDRESS_NOT_PUBLIC_HINT

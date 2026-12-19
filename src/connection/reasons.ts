@@ -46,6 +46,8 @@ export interface RequestKnowledge {
   readonly execution?: NodeId
   /** The same request was sent before: what happens to this send says nothing of that one. */
   readonly sentBefore?: boolean
+  /** It calls the Kernel's install or uninstall operation, whose answers {@link installRefused} reads. */
+  readonly installation?: boolean
 }
 
 /**
@@ -55,12 +57,17 @@ export interface RequestKnowledge {
  */
 export function requestState(error: unknown, known: RequestKnowledge = {}): RequestState {
   if (known.execution !== undefined) return { kind: 'started', execution: known.execution }
-  const kind = known.sentBefore === true ? 'unknown' : failedSend(error)
+  const kind =
+    known.sentBefore === true ? 'unknown' : failedSend(error, known.installation === true)
   return { kind } as RequestState
 }
 
-function failedSend(error: unknown): 'unsent' | 'refused' | 'unknown' {
-  if (error instanceof ResponseError) return outcomeUnknown(error.code) ? 'unknown' : 'refused'
+function failedSend(error: unknown, installation: boolean): 'unsent' | 'refused' | 'unknown' {
+  if (error instanceof ResponseError) {
+    return outcomeUnknown(error.code) && !(installation && installRefused(error))
+      ? 'unknown'
+      : 'refused'
+  }
   if (error instanceof InexpressibleError) return 'refused'
   if (error instanceof TransportError) {
     const { context } = error
@@ -72,6 +79,20 @@ function failedSend(error: unknown): 'unsent' | 'refused' | 'unknown' {
     error instanceof PathError
     ? 'unsent'
     : 'unknown'
+}
+
+/** OUTCOME_UNKNOWN: the Kernel cannot say whether the call had its effect. */
+const OUTCOME_UNKNOWN = 5002
+
+/**
+ * Whether the answer to an install or uninstall, the Execution it started not yet answered, is a
+ * refusal its code alone does not show: a Schema refusal that states its cause. The Kernel states
+ * the cause of a refusal it raised before recording an Execution for the request. Once it recorded
+ * one, it answers any failure OUTCOME_UNKNOWN, without the cause.
+ */
+function installRefused({ code, reason }: ResponseError): boolean {
+  if (code === OUTCOME_UNKNOWN || !record(reason) || !record(reason.details)) return false
+  return typeof reason.details.cause === 'string' && statesCause(reasonCode(reason))
 }
 
 /** What to do about a call that may have run, when nothing identifies it to the Kernel. */
@@ -216,6 +237,13 @@ export const ADDRESS_NOT_PUBLIC_HINT =
   'Expose the Domain through a public HTTPS URL or public tunnel, then retry.'
 
 /**
+ * Whose refusal it is: one of the Kernel's install, upgrade, uninstall and repair session
+ * operations, whose `details.cause` names a cause of {@link INSTALL_CAUSES}, or any other call's,
+ * whose callable may refuse under the same codes with a `cause` of its own, as a Domain Function can.
+ */
+export type Refused = 'installation' | 'call'
+
+/**
  * A refused install, upgrade or uninstall in a person's terms. The one place that words it, whether
  * the Kernel refused at once or ended the Execution; only a refusal for stored data is worded with
  * its report. A refusal that states its cause (`details.cause`) is worded by that cause alone, so a
@@ -224,15 +252,18 @@ export const ADDRESS_NOT_PUBLIC_HINT =
  * as the Kernel may answer one fixed message per code. A detail whose shape is not the published one
  * is left out, so only what the Kernel stated is shown, and a next step is given only for a cause it
  * identifies. `guards` is what the refused request expected, when the command that renders the
- * refusal sent it.
+ * refusal sent it. Another call's refusal is worded as if it stated no cause.
  */
 export function schemaRefusal(
   code: string | undefined,
   input: unknown,
   guards?: RequestGuards,
+  refused: Refused = 'installation',
 ): SchemaRefusal {
   const details = record(input) ? input : {}
-  if (details.cause === undefined || !statesCause(code)) return codeRefusal(code, details, guards)
+  if (details.cause === undefined || refused !== 'installation' || !statesCause(code)) {
+    return codeRefusal(code, details, guards)
+  }
   const { cause } = details
   return typeof cause === 'string' && Object.hasOwn(CAUSE_WORDING, cause)
     ? CAUSE_WORDING[cause as InstallCause](details, guards)
@@ -294,6 +325,18 @@ const said =
   (hint?: string): Wording =>
   (details) => ({ facts: stated(details), ...(hint === undefined ? {} : { hint }) })
 
+/**
+ * A cause raised in several phases of reading a release, the phase its details state: `phases` holds
+ * the hint of a phase that needs its own, `other` the hint of every other phase.
+ */
+const inPhase =
+  (phases: Readonly<Record<string, string>>, other: string): Wording =>
+  (details, guards) => {
+    const { phase } = details
+    const hint = typeof phase === 'string' && Object.hasOwn(phases, phase) ? phases[phase] : other
+    return said(hint)(details, guards)
+  }
+
 /** A cause the Kernel's own message words: only what the details state is added. */
 const composed = said()
 
@@ -332,23 +375,27 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
     'Installing this Domain changes no issuer, so it takes no issuer consent: install it again without one.',
   ),
   NOTHING_TO_CHANGE: said(
-    'These releases are already installed, so the repair session would change nothing: prepare a revised release, or end the session.',
+    'These releases are already active on this Instance, so the repair session would change nothing and was not opened: install a revised release.',
   ),
   OPERATION_CONFLICT: asItsCode,
   NO_CHANGE: sealed,
   REQUEST_TOO_LARGE: composed,
 
   // ─── Reading the release ───
-  SOURCE_INVALID: said(
-    'The address of this Domain is not one the Kernel reads: use its deployment URL, without credentials, query or fragment.',
+  SOURCE_INVALID: inPhase(
+    {
+      bundle:
+        'The release of this Domain does not meet the requirements it declares: correct the release and build it again.',
+    },
+    'The address of this Domain, or its delivery token, is not one the Kernel reads: use its deployment URL, without credentials, query or fragment, and a token that is not empty.',
   ),
   ADDRESS_NOT_PUBLIC: said(ADDRESS_NOT_PUBLIC_HINT),
   RELEASE_UNAVAILABLE: said(
-    'The release could not be retrieved, and this Instance keeps no copy of it: check that its deployment still serves it.',
+    'This Instance could not keep or read its copy of the release: install again later; if it persists, report it with its cause, RELEASE_UNAVAILABLE.',
   ),
   SOURCE_POLICY_INCOHERENT: sealed,
   DEPLOYMENT_UNREACHABLE: said(
-    'The deployment did not answer, or answered with an error: check that it is up.',
+    "The deployment or its issuer did not answer, or answered with an error, or this Instance could not check the release's signature: check that the deployment is up and install again; if it persists, report it with its cause, DEPLOYMENT_UNREACHABLE.",
   ),
   TOKEN_REQUIRED: said('The deployment asks for a delivery token: install again with --token.'),
   TOKEN_NOT_NEEDED: said(
@@ -358,18 +405,30 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
     'The deployment refused to hand over the release: check the token, or ask its publisher for access.',
   ),
   RESPONSE_INVALID: said(
-    'What the deployment answered is not a valid release: its publisher must deploy it again.',
+    'What the deployment or its issuer served is not valid: its publisher must correct the release or the deployment and publish again.',
   ),
-  WRONG_MEDIA_TYPE: said(
-    "The deployment answered with another kind of document: check that the address is the Domain's deployment URL.",
+  WRONG_MEDIA_TYPE: inPhase(
+    {
+      release:
+        "The deployment answered with another kind of document: check that the address is the Domain's deployment URL.",
+    },
+    'The deployment, or its issuer, serves one of its documents under the wrong media type: its publisher must correct the deployment.',
   ),
   RELEASE_TOO_LARGE: said(
     'The release or its Bundle is over the size limit: its publisher must make it smaller.',
   ),
-  BUNDLE_ON_ANOTHER_ORIGIN: said(
+  BUNDLE_ON_ANOTHER_ORIGIN: inPhase(
+    {
+      delivery:
+        'The release names a delivery address on another origin than its deployment: its publisher must serve both from one.',
+    },
     'The release names a Bundle served from another origin: its publisher must serve both from one.',
   ),
-  BUNDLE_MISSING: said(
+  BUNDLE_MISSING: inPhase(
+    {
+      delivery:
+        'The release does not say where its deployment hands it over: its publisher must deploy it with delivery turned on.',
+    },
     'The release names no Bundle its deployment serves: its publisher must deploy it again.',
   ),
   RELEASE_CHANGED: said(
@@ -382,7 +441,7 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
     'The signature of the release has expired or is not valid yet: install again; if it persists, its publisher must sign it again.',
   ),
   SIGNATURE_FOR_ANOTHER_RELEASE: said(
-    'The signature is of another release: its publisher must deploy it again.',
+    "The deployment's signature does not match this release or this request: install again; if it persists, its publisher must correct the deployment.",
   ),
   DOMAIN_SERVED_TWICE: said('Two addresses in the request serve this Domain: keep one.'),
   DEPLOYMENT_RETIRED: said(
@@ -440,7 +499,7 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   }),
   STORED_DEPENDENCY_MISSING: (details) => ({
     facts: dependencyFacts(details),
-    hint: 'An installed Domain lacks a dependency recorded for it on this Instance: install it again from its deployment URL.',
+    hint: "This Instance's record of a Domain's dependencies is not coherent: report it with its cause, STORED_DEPENDENCY_MISSING.",
   }),
   RELEASE_BREAKS_RULES: said(
     'The release breaks the rules listed on the closure it was built against: correct its Schema and publish again.',
@@ -457,17 +516,22 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   KERNEL_RESERVED: said(
     "The Kernel's own Domain is never installed or uninstalled this way: remove it from the command.",
   ),
-  DOMAIN_IDENTITY_CHANGED: said(
-    'The release names another principal for this Domain than the installed one: check that the address serves this Domain.',
-  ),
+  DOMAIN_IDENTITY_CHANGED: defect('DOMAIN_IDENTITY_CHANGED'),
   ISSUER_CHANGED: (details) => {
     const { origin } = printed(details)
-    return (
-      issuerRefusal(details) ?? {
-        facts: stated(details),
-        hint: `Installing it changes the issuer of this Domain. Consent with --allow-issuer-change=${origin ?? '<origin>'} (--allow-issuer-change covers a new deployment of the same line), or confirm it at a terminal.`,
-      }
-    )
+    const refusal = issuerRefusal(details)
+    const { from, to } = printed(details.consented)
+    // The Kernel echoes a consent that did not match. One it does not echo was absent, or matched and
+    // was refused all the same: no consent covers a change to or from the Kernel's own issuer.
+    if (refusal !== undefined && from !== undefined && to !== undefined) return refusal
+    const { facts, hint } = refusal ?? {
+      facts: stated(details),
+      hint: `Installing it changes the issuer of this Domain. Consent with --allow-issuer-change=${origin ?? '<origin>'} (--allow-issuer-change covers a new deployment of the same line), or confirm it at a terminal.`,
+    }
+    return {
+      facts,
+      hint: `${hint} No consent covers a change to or from the issuer of this Kernel: if this install carried one, install ${origin ?? 'this Domain'} from a deployment of its installed issuer.`,
+    }
   },
   TOO_MANY_ISSUERS: (details) =>
     inFlightRefusal(details) ?? {
@@ -514,7 +578,7 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   ROLE_NOT_FOUND: said('A capability names a Role that is not in the Core: correct the Role.'),
   SCOPE_TARGET_NOT_FOUND: composed,
   CAPABILITY_NOT_FOUND: said(
-    'A capability names an Edge Class or a target that does not exist: correct it.',
+    "A capability names a Function, Class or Operation without an identity on this Instance, or a holder that is not one of the release's Identities: correct the release and publish again. If the release declares its capabilities in the current form, this is a fault of the Kernel: report it with its cause, CAPABILITY_NOT_FOUND.",
   ),
 
   // ─── Concurrency ───
@@ -566,13 +630,15 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   GATE_UNAVAILABLE: said(
     'The schema gate of this Instance closed or timed out while the change waited: try again.',
   ),
-  STORE_REFUSED: said('The store of this Instance refused the change: try again later.'),
+  STORE_REFUSED: said(
+    'The store of this Instance refused a write of this change, and would refuse it again: report it with its cause, STORE_REFUSED.',
+  ),
   PROJECTION_RESULT_INVALID: storeDefect('PROJECTION_RESULT_INVALID'),
   PROJECTION_EVIDENCE_INVALID: storeDefect('PROJECTION_EVIDENCE_INVALID'),
   PROJECTION_OBSERVATION_INVALID: storeDefect('PROJECTION_OBSERVATION_INVALID'),
   VALIDATION_EVIDENCE_INVALID: storeDefect('VALIDATION_EVIDENCE_INVALID'),
   VALIDATION_REFUSED: said(
-    'The store refused to check the stored data: try again; if it persists, report it.',
+    'The store of this Instance refused to read the stored data for this check, and would refuse it again: report it with its cause, VALIDATION_REFUSED.',
   ),
   VALIDATION_READ_FAILED: said(
     'A read of the stored data failed during the validation: try again; if it persists, report it.',

@@ -1999,6 +1999,55 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
     expect(after.json).toMatchObject({ fresh: `astrale domain install ${A}`, operation: GENERATED })
   })
 
+  test('refused at once with a cause, the install did not start; any other answer may have', async () => {
+    /** What `--json` keeps of an install the Kernel answered at once with `error`. */
+    const answered = (error: Error) =>
+      refused(
+        [A],
+        JSON_OUTPUT,
+        harness({
+          served: { [A]: served(AGENCIES, A, '1') },
+          install: async () => {
+            throw error
+          },
+        }),
+      )
+    const backend = (status: number, details?: object) =>
+      new ResponseError(
+        status as never,
+        'Schema backend is unavailable.',
+        INVOCATION,
+        details === undefined ? undefined : ({ code: 'SCHEMA_BACKEND_FAILED', details } as never),
+      )
+    for (const cause of [
+      'RECORD_UNAVAILABLE',
+      'DEPLOYMENT_UNREACHABLE',
+      'CAUSE_OF_A_LATER_KERNEL',
+    ]) {
+      expect(await answered(backend(5001, { cause }))).toMatchObject({
+        execution: null,
+        operation: GENERATED,
+        fresh: `astrale domain install ${A}`,
+      })
+    }
+    for (const error of [
+      backend(5001, {}),
+      backend(5000),
+      backend(5002, { cause: 'RECORD_UNAVAILABLE' }),
+      transportFailure('The connection closed.', 'receive', {
+        kind: 'invocation',
+        delivery: 'unknown',
+      }),
+    ]) {
+      const failure = await answered(error)
+      expect(failure).toMatchObject({
+        operation: GENERATED,
+        resend: `astrale domain install ${A} --operation ${GENERATED}`,
+      })
+      expect(failure).not.toHaveProperty('fresh')
+    }
+  })
+
   test('refused at once: by its cause, and an unknown one by what it states', async () => {
     /** What a human reads, and what `--json` keeps, of an install the Kernel refused at once. */
     async function atOnce(details: Readonly<Record<string, unknown>>) {
@@ -2025,7 +2074,7 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
     const known = await atOnce({ cause: 'DEPLOYMENT_UNREACHABLE', path: '/domains/0' })
     expect(known.text).toContain('  Domain: /domains/0 in the request')
     expect(known.text).toContain(
-      'The deployment did not answer, or answered with an error: check that it is up.',
+      "The deployment or its issuer did not answer, or answered with an error, or this Instance could not check the release's signature: check that the deployment is up and install again; if it persists, report it with its cause, DEPLOYMENT_UNREACHABLE.",
     )
     expect(known.json).toMatchObject({
       reason: { code: 'SCHEMA_BACKEND_FAILED', details: { cause: 'DEPLOYMENT_UNREACHABLE' } },

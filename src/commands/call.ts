@@ -5,6 +5,7 @@ import { CommanderError } from 'commander'
 import { readFile } from 'node:fs/promises'
 
 import type { AdminTargetSelection, ConnectionContext, KernelCommandOpts } from '../connection'
+import type { SentCall } from '../connection/effect'
 import type { ExecutionReceipt } from '../connection/execution'
 import type { CommandDefinition } from '../program/index'
 
@@ -17,7 +18,7 @@ import {
   withSelfHint,
 } from '../connection'
 import { TRY_LATER_EXIT } from '../connection/command'
-import { reportingEffect } from '../connection/effect'
+import { RecordedFailure, reportingEffect } from '../connection/effect'
 import { executionPending } from '../connection/errors'
 import { commandWait } from '../connection/session'
 import { targetFlags } from '../connection/target'
@@ -170,7 +171,9 @@ export async function callCommand(
             throw error
           }),
         )
-        return ended === undefined ? { ...started, running: true } : endedCall(id, ended)
+        return ended === undefined
+          ? { ...started, running: true }
+          : endedCall(id, ended, { callable: callable.raw })
       }, expanded.meta)
     },
     format: async (result, fmtOpts) => {
@@ -420,13 +423,14 @@ function usageError(message: string, hint: string): CommanderError {
 function endedCall(
   id: string,
   outcome: Awaited<ReturnType<ConnectionContext['session']['execution']['result']>>,
+  sent: SentCall,
 ): MaterializedCallResult {
   switch (outcome.kind) {
     case 'completed':
       return { kind: 'value', value: outcome.value } as MaterializedCallResult
     case 'failed': {
       const { code, message, details } = outcome.error
-      const error = new AstraleError(code, message, `Execution ${id} ended failed.`)
+      const error = new RecordedFailure(code, message, `Execution ${id} ended failed.`, sent)
       if (details !== null && typeof details === 'object' && !Array.isArray(details)) {
         error.details = details as AstraleError['details']
       }
