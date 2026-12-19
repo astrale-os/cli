@@ -34,6 +34,12 @@ const EVERYTHING = {
     { edge: 'crm.test:class.about', endpoint: 'source', purgeable: 'crm.test:class.Draft' },
   ],
   concerns: [{ key: 'crm.test:core.notice', at: 'title', rule: 'REQUIRED' }],
+  proposedOpeningDocument: {
+    entries: 28593,
+    bytes: 571200,
+    entryLimit: 28592,
+    byteLimit: 67108864,
+  },
 }
 const GUARDS: RequestGuards = {
   revisions: [revision('1')],
@@ -62,6 +68,7 @@ const WRITTEN_FOR: readonly (readonly [string, InstallCause])[] = [
   ['that a purge of', 'PURGEABLE_MINIMUM'],
   ['denied:', 'REQUIREMENTS_UNSATISFIED'],
   ['Root may do this', 'REQUIREMENTS_UNSATISFIED'],
+  ['with this change; the limit is', 'INSTANCE_TOO_LARGE'],
   [ADDRESS_NOT_PUBLIC_HINT, 'ADDRESS_NOT_PUBLIC'],
 ]
 
@@ -224,6 +231,58 @@ describe('a refusal that states its cause is worded by that cause', () => {
     expect(
       words('SCHEMA_REVISION_CONFLICT', { ...guard, cause: 'REVISION_NOT_EXPECTED' }, GUARDS),
     ).toContain('crm.test changed on this Instance since this install was planned')
+  })
+})
+
+describe('an Instance too large shows the size the change could reach, beside its limits', () => {
+  const refusal = (
+    proposedOpeningDocument?: unknown,
+    refused: 'installation' | 'call' = 'installation',
+  ) =>
+    schemaRefusal(refused, INSTALL_CAUSES.INSTANCE_TOO_LARGE, {
+      cause: 'INSTANCE_TOO_LARGE',
+      ...(proposedOpeningDocument === undefined ? {} : { proposedOpeningDocument }),
+    })
+  const ENTRIES_OVER = { entries: 28593, bytes: 571200, entryLimit: 28592, byteLimit: 67108864 }
+
+  test('entries over their limit: both figures, each beside its limit', () => {
+    expect(refusal(ENTRIES_OVER)).toEqual({
+      facts: [
+        'entries: up to 28593 with this change; the limit is 28592',
+        'size: up to 557.8 KiB (571200 bytes) with this change; the limit is 64 MiB (67108864 bytes)',
+      ],
+    })
+  })
+
+  test('bytes over their limit: both figures, each beside its limit', () => {
+    const bytesOver = { entries: 612480, bytes: 67240003, entryLimit: 1000000, byteLimit: 67108864 }
+    expect(refusal(bytesOver)).toEqual({
+      facts: [
+        'entries: up to 612480 with this change; the limit is 1000000',
+        'size: up to 64.1 MiB (67240003 bytes) with this change; the limit is 64 MiB (67108864 bytes)',
+      ],
+    })
+  })
+
+  test('the cause alone, as an older Kernel or a failure it saved states it, adds nothing', () => {
+    expect(refusal()).toEqual({ facts: [] })
+  })
+
+  test.each([
+    ['a member missing', { entries: 28593, bytes: 571200, entryLimit: 28592 }],
+    ['a negative member', { ...ENTRIES_OVER, entries: -1 }],
+    ['a member not an integer', { ...ENTRIES_OVER, bytes: 571200.5 }],
+    ['a member past the safe integers', { ...ENTRIES_OVER, byteLimit: 2 ** 53 }],
+    ['a member not a number', { ...ENTRIES_OVER, entryLimit: '28592' }],
+    ['an extra member', { ...ENTRIES_OVER, documents: 1 }],
+    ['a list', [28593, 571200, 28592, 67108864]],
+    ['null', null],
+  ])('%s: printed as the cause alone, as before', (_, malformed) => {
+    expect(refusal(malformed)).toEqual({ facts: [] })
+  })
+
+  test("another call's refusal is not read as one", () => {
+    expect(refusal(ENTRIES_OVER, 'call')).toEqual({ facts: [] })
   })
 })
 

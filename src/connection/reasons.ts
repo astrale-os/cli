@@ -5,6 +5,7 @@ import { InexpressibleError, ResponseError, TransportError } from '@astrale-os/s
 import { PathError } from '@astrale-os/sdk/graph/path'
 
 import { AstraleError } from '../errors'
+import { formatBytes } from '../lib/upload'
 import { INSTALL_CAUSES, type InstallCause } from './install-causes'
 import { CliOutdatedError } from './unreadable'
 
@@ -628,7 +629,9 @@ export const CAUSE_WORDING: { readonly [Cause in InstallCause]: Wording } = {
   RECORD_INCOHERENT: sealed,
 
   // ─── Activation and validation ───
-  INSTANCE_TOO_LARGE: composed,
+  INSTANCE_TOO_LARGE: (details) => ({
+    facts: [...stated(details), ...proposedSize(details.proposedOpeningDocument)],
+  }),
   ACTIVATION_REFUSED: said('The store refused the activation: nothing was changed.'),
   ACTIVATION_STEP_FAILED: said(
     'A step of the activation failed: try again; if it persists, report it.',
@@ -724,6 +727,33 @@ function concerned(details: Details): readonly string[] {
       : 0
   const more = lines.length - shown.length + (shown.length === 0 ? 0 : omitted)
   return more > 0 ? [...shown, `and ${more} more`] : shown
+}
+
+/** The members of an INSTANCE_TOO_LARGE refusal's `proposedOpeningDocument`. */
+const OPENING_DOCUMENT = ['entries', 'bytes', 'entryLimit', 'byteLimit'] as const
+
+/**
+ * The largest size a change refused as INSTANCE_TOO_LARGE could reach, in entries and in bytes, each
+ * beside its limit: an upper bound, as no document was written. Shown only when the Kernel states
+ * all four members, each a count; an older Kernel, and a failure it saved, state the cause alone.
+ */
+function proposedSize(input: unknown): readonly string[] {
+  if (
+    !record(input) ||
+    !exact(input, OPENING_DOCUMENT) ||
+    !OPENING_DOCUMENT.every(
+      (member) => Number.isSafeInteger(input[member]) && (input[member] as number) >= 0,
+    )
+  ) {
+    return []
+  }
+  const { entries, bytes, entryLimit, byteLimit } = input as Readonly<
+    Record<(typeof OPENING_DOCUMENT)[number], number>
+  >
+  return [
+    `entries: up to ${entries} with this change; the limit is ${entryLimit}`,
+    `size: up to ${formatBytes(bytes)} (${bytes} bytes) with this change; the limit is ${formatBytes(byteLimit)} (${byteLimit} bytes)`,
+  ]
 }
 
 /** `<origin> requires <dependency>[ at <expected>]`, from a dependency refusal that names both. */
