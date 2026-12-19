@@ -138,7 +138,7 @@ they enjoy opening within about fifteen minutes, then grow it with them.
   (for a CRM, the pipeline by stage with "New deal"). Two or three Classes are enough.
 - Speak their words: the app's `name` is one or two words they would say ("CRM", "IT assets"),
   and labels, buttons and empty states use their vocabulary, not the Schema's.
-- Give it a real icon from the start: follow the recipe in astrale-domain's `references/icons.md`
+- Give it a real icon from the start: follow "Drawing a first icon" in astrale-domain's `references/icons.md`
   (one symbol for the main object, a colored tile, all three sizes). It is what they see first in
   their Dock.
 - Make it look native: load astrale-frontend-design before the first View; use the Shell's

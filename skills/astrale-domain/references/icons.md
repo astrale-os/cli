@@ -4,10 +4,10 @@ A Domain declares one icon set, drawn by hand at three sizes. The Shell draws th
 a 16 px rail entry and a 512 px store tile each get their own artwork, never a scaled image.
 
 The icon is the first thing the person sees of their app, in the Dock of their instance. Give every
-new Domain a real tile with the recipe below, all three sizes, from its first deploy. A bare glyph
+new Domain a real tile drawn as below, all three sizes, from its first deploy. A bare glyph
 (`classIcon.lucide(...)` as the Domain icon) or a `small` alone shows a grey symbol on no tile.
 
-## Recipe (start here)
+## Drawing a first icon (start here)
 
 The native apps of an instance share one look: a deep colored tile lit from above, one white
 symbol with a soft shadow. Copy it.
