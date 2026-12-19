@@ -9,7 +9,7 @@ class Exit extends Error {
   }
 }
 
-const PATH = '/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)'
+const PATH = '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
 let errors: string[]
 let restore: (() => void)[]
 
@@ -71,7 +71,7 @@ test('without an instance, the current one is cloned, into the directory given',
   await repoCloneCommand(undefined, 'app', { repository: 'tools' }, value)
   expect(located[0]).toEqual({
     options: { repository: 'tools' },
-    path: '/:repository.astrale.ai~"repository.astrale.ai:class.repository"(tools)',
+    path: '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(tools)',
   })
   expect(clones[0]!.directory).toBe('app')
 })

@@ -27,7 +27,7 @@ Filled by the Studio:
 
 - `{{instance}}`: the instance's full domain, e.g. `lea.eu.astrale.ai`.
 - `{{slug}}`: its name for the CLI (`astrale instance use`), so the agent picks the right one at once when the person has several instances.
-- `{{gitUrl}}`: `astrale::https://{{instance}}/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)`
+- `{{gitUrl}}`: `astrale::https://{{instance}}/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)`
 - `{{request}}`: the person's text.
 
 The clone names its folder `domains`: without it, git names the folder after the end of the URL, `class.repository"(domains)`.

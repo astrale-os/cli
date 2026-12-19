@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { connectionFor, runGitRemoteHelper } from '../helper'
 
-const URL_PATH = '/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)'
+const URL_PATH = '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
 const GIT_URL = `astrale::https://marc.eu.astrale.ai${URL_PATH}`
 const hasGit = spawnSync('git', ['--version']).status === 0
 
