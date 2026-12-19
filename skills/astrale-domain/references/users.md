@@ -32,6 +32,10 @@ composition and Roles; your Domain owns its business record, its Roles and its b
 - `requirements` from `@astrale-os/sdk/domain` takes `roles` and `scopes` (the SDK's
   `docs/requirements.md`).
 - Check the installed Shell callables with `astrale introspect` before calling them.
+- The Shell's Schema is the npm package `@astrale-domains/shell`, from its `latest` tag:
+  `pnpm add -w @astrale-domains/shell@latest` (0.5.x). Never `@beta`: that tag is an old build on
+  the subclass model. Declare it in `dependencies: { shell: ShellSchema }` and reference
+  `S.classes.User` from an Edge end.
 
 ## Wire a Domain
 
