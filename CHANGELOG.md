@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.208](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.207...cli/v1.0.0-beta.208) (2026-12-19)
+
+
+### Performance Improvements
+
+* **ci:** build the CLI ahead of time with Bun 1.5 ([#1165](https://github.com/astrale-os/cli/issues/1165)) ([64307b1](https://github.com/astrale-os/cli/commit/64307b1ef8bce732415c15003412b9d8fb9ea81d))
+
 ## [1.0.0-beta.207](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.206...cli/v1.0.0-beta.207) (2026-12-19)
 
 
