@@ -47,6 +47,33 @@ shadow:
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g data-layer="background"><rect width="24" height="24" fill="#2A8FE0"/></g><g data-layer="foreground"><g transform="translate(2.4 2.4) scale(.8)" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">GLYPH</g></g></svg>
 ```
 
+**Take your time over it.** The icon is the first thing the person sees of their app, in their
+Dock; a bare outline looks unfinished. Spend real effort on it, as a designer would:
+
+- Sketch three symbol ideas, then keep the one that says the app best. Draw it yourself rather
+  than pasting a raw Lucide glyph: a main shape plus one or two details that make it the app's own
+  (the folded corner of a page, a tag on a box, a check on a calendar, a screen on a laptop).
+- Give it depth: filled shapes in white over a light tint of the tile color for the parts behind,
+  a thin highlight along the top edges, the soft shadow beneath. `medium` and `large` carry these
+  details; `small` keeps only the silhouette.
+- Render and look, then correct: `npx -y @resvg/resvg-js-cli --fit-width 256 large.svg large.png`
+  (and `medium` at 64, `small` at 24), open the images, and compare them with the Dock icons
+  already on the instance. Fix balance, centering, stroke weights and contrast, and render again.
+  Do at least three rounds; stop only when it would look at home next to them.
+
+A finished `medium`, for a bookings app. What makes it look cared for:
+
+- a soft halo of the tile color behind the symbol, under the light from above;
+- two shadows: a wide soft one, and a tight contact one just under the shape;
+- a two-tone symbol: the calendar header in a light tint of the tile color, the page in white with
+  a faint cool gradient;
+- a thin white line where the header meets the page, and the two binder rings standing above it;
+- one detail that is the app's own, in the tile's deep color: the check of a confirmed booking.
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="a" x1="0" x2="0" y1="0" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b19cff"/><stop offset=".5" stop-color="#7a55e0"/><stop offset="1" stop-color="#47289e"/></linearGradient><linearGradient id="f" x1="0" x2="0" y1="17" y2="49" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e7e2f7"/></linearGradient><linearGradient id="g" x1="0" x2="0" y1="17" y2="27" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e4daff"/><stop offset="1" stop-color="#c2affa"/></linearGradient><radialGradient id="b" cx="32" cy="-11.5" r="60.8" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="c" cx="32" cy="34" r="28" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#d9ccff" stop-opacity=".35"/><stop offset="1" stop-color="#d9ccff" stop-opacity="0"/></radialGradient><filter id="d" width="180%" height="180%" x="-40%" y="-40%"><feGaussianBlur stdDeviation="2.2"/></filter><filter id="e" width="180%" height="180%" x="-40%" y="-40%"><feGaussianBlur stdDeviation=".7"/></filter></defs><g data-layer="background"><path fill="url(#a)" d="M0 0h64v64H0z"/><path fill="url(#b)" d="M0 0h64v64H0z"/><path fill="url(#c)" d="M0 0h64v64H0z"/><rect width="36" height="32" x="14" y="19.5" fill="#1a0b4a" filter="url(#d)" opacity=".45" rx="7"/><rect width="36" height="32" x="14" y="18" fill="#1a0b4a" filter="url(#e)" opacity=".3" rx="7"/></g><g data-layer="foreground"><rect width="36" height="32" x="14" y="17" fill="url(#f)" rx="7"/><path fill="url(#g)" d="M21 17h22a7 7 0 0 1 7 7v3H14v-3a7 7 0 0 1 7-7"/><path stroke="#fff" stroke-opacity=".9" stroke-width=".8" d="M14 27.5h36"/><rect width="4" height="9" x="21.5" y="12.5" fill="#fff" rx="2"/><rect width="4" height="9" x="38.5" y="12.5" fill="#fff" rx="2"/><path fill="none" stroke="#6a44d6" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="m24.5 38 5 5L40 32.5"/></g></svg>
+```
+
 A filled symbol works the same way: `fill="url(#fg)"` and no stroke. Keep the drawings in
 `schema/icon-art.ts` as exported strings. Before deploying, open the three SVGs side by side in a
 browser at 16, 64 and 256 px: the symbol reads at a glance, stays centered, and nothing is cut.
