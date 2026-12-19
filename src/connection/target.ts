@@ -7,6 +7,7 @@ import type { AstraleConfig } from '../lib/config'
 import type { InstanceStore } from '../lib/instance/bookmarks'
 import type { ManagedInstance, ResolvedInstanceTarget } from '../lib/instance/target'
 
+import { normalizeInstanceKernelUrl } from '../lib/instance/bookmarks'
 import { resolveInstanceTarget } from '../lib/instance/target'
 
 export interface ConnectionOptions {
@@ -86,7 +87,10 @@ export async function resolveConnectionTarget(
     admin: {},
     ...(dependencies.managed === undefined ? {} : { managed: dependencies.managed }),
   })
-  return connectionTarget(resolved, options.url)
+  return connectionTarget(
+    resolved,
+    options.url === undefined ? undefined : normalizeInstanceKernelUrl(options.url),
+  )
 }
 
 /** Resolve the configured Admin Domain target without entering managed-instance discovery. */
