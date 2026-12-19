@@ -89,7 +89,7 @@ frontend/src/routes/devices.tsx  imports '#views/devices'
 | --- | --- |
 | `MOD-SUBMODULE` | No file directly under `queries/`, `mutations/`, `functions/`, `views/`... except `index.ts`: each lives in `<layer>/<module>/`. |
 | `ROOT-FACADE`, `SCH-ONE-DECL` | Every `index.ts` names what it re-exports (`export { a } from`), never `export *`; a Schema leaf (`classes/x.ts`, `functions/x.ts`) exports exactly one declaration. |
-| `SCH-SUBMODULE` | Only `schema/index.ts` and `schema/schema.ts` are flat; everything else is `schema/modules/<module>/<kind>/`. |
+| `SCH-SUBMODULE` | Only `schema/index.ts` and `schema/schema.ts` are flat; everything else is `schema/modules/<module>/<kind>/`, or a shared kind directory `schema/<kind>/` (`schema/constants/` holds values the whole Schema shares, such as the Domain icon), each behind its `index.ts`. |
 | `NODE-INHERITED` | Never declare `name`, `description`, `createdAt`, `updatedAt`: extend `K.classes.Named`, `Descriptable`, `Timestamped`. |
 | `TST-COLOCATED` | Each `<layer>/<module>/` and each Schema module has its own `__tests__/`. |
 | `FNC-ONE-IMPL` | runtime.ts registers each Action once, imported from its submodule (`#functions/<module>`); imported from `#functions`, the linter cannot tell its owner and gives a notice. |
