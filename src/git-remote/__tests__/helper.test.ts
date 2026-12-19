@@ -67,6 +67,21 @@ describe.skipIf(!hasGit)('git through git-remote-astrale, against a local reposi
     )
   }, 60_000)
 
+  test('clones an empty repository and pushes to it, every answer streamed as the Kernel does', () => {
+    const stream = { LOCAL_GIT_STREAM: '1', LOCAL_GIT_REPOSITORY: join(root, 'empty.git') }
+    git(['init', '-q', '--bare', 'empty.git'])
+    const clone = git(['clone', GIT_URL, 'fresh'], root, stream)
+    expect(clone.status).toBe(0)
+    expect(clone.out).toContain('cloned an empty repository')
+    const fresh = join(root, 'fresh')
+    writeFileSync(join(fresh, 'first.ts'), 'export {}\n')
+    git(['add', '.'], fresh)
+    git(['commit', '-qm', 'first'], fresh)
+    expect(git(['push', 'origin', 'main'], fresh, stream).status).toBe(0)
+    expect(git(['clone', GIT_URL, 'again'], root, stream).status).toBe(0)
+    expect(git(['log', '--format=%s'], join(root, 'again')).out).toBe('first\n')
+  }, 60_000)
+
   test.each([
     [
       'denied',
