@@ -9,7 +9,7 @@ import type { UiRunner } from '../model'
 import { sha256 } from '../files'
 import { parseUiLock } from '../lock'
 import { UiError, type UiLock, type UiRegistry, type UiRegistryItem } from '../model'
-import { addUi, applyPreset, doctorUi, initUi } from '../operations'
+import { addUi, applyPreset, doctorUi, initUi, withPackageImports } from '../operations'
 import { resolveUiRelease } from '../release'
 import { THEME_MODE_TOKENS, THEME_SHARED_TOKENS, themeCssRefusal } from '../theme'
 
@@ -519,6 +519,20 @@ describe('UI release', () => {
 })
 
 describe('UI initialization', () => {
+  test('imports the source entry right after Tailwind, as the package README states', () => {
+    const tailwind = "@import 'tailwindcss' source('../../');\n\n:root {\n  color: red;\n}\n"
+    const once = withPackageImports(tailwind, 'astrale')
+    expect(once).toBe(
+      "@import 'tailwindcss' source('../../');\n" +
+        "@import '@astrale-os/ui/source.css';\n" +
+        "@import '@astrale-os/ui/presets/astrale.css';\n\n:root {\n  color: red;\n}\n",
+    )
+    expect(withPackageImports(once, 'compact')).toBe(
+      once.replace('presets/astrale.css', 'presets/compact.css'),
+    )
+    expect(withPackageImports('', 'astrale')).toBe(PACKAGE_CSS + '\n')
+  })
+
   test('initializes a Domain frontend stylesheet and its private registry workspace once', async () => {
     const fixture = await project({ domain: true })
     const rootCss = await fixture.read('src/index.css')

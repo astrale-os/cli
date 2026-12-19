@@ -63,11 +63,17 @@ export const frontend = defineFrontend({
 - `useSelf()`: the caller's identity, synchronous, no read. `useUser()`: reads the User node and may
   suspend; only for profile properties.
 - `useDomain(schema)`: binds synchronously, asks the Kernel nothing, one binding per origin and
-  revision per client. Pass its callables to `useAction`; never rebuild method keys, forge bound
+  revision per client. Pass its callables to `useMutation`; never rebuild method keys, forge bound
   nodes or resolve a client per component.
 - A frontend compiled against another Schema revision than the installed one fails at its first
   request the Kernel refuses; fix the deployment coherence, not the binding.
-- `useAction(callable, { refresh })`: `refresh` defaults to `'all'`; `'none'` skips invalidation.
+- `useMutation(callable)` calls one declared Function or Method (Action or Workflow); `run(...)`
+  resolves to an Outcome: `{ kind: 'done', value }`, or `{ kind: 'rejected', rejection }` for a
+  declared error (`rejection.code`, `.message`, `.details`). Any other failure throws and sets
+  `error`. After a `done` call every Query re-reads. `useAction` is deprecated.
+- Instance Method: `classes.<Class>.methods.<name>`, `run(receiver, input)`; the receiver is
+  `{ id }` or a row a Query returned. Static Method: `classes.<Class>.static.methods.<name>`, and a
+  Function: `functions.<name>`; both `run(input)`.
 
 ```tsx
 // frontend/src/main.tsx
@@ -85,17 +91,24 @@ createRoot(document.getElementById('root')!).render(
   </Astrale>,
 )
 
-// views/issue/use-close-issue.ts: Issue.close is a schema-declared instance callable
-import { useAction, useDomain } from '@astrale-os/shell-react'
+// views/issue/use-issue-actions.ts: Issue.close is an instance Method, Issue.open a static one
+import { useDomain, useMutation } from '@astrale-os/shell-react'
 import type { NodeId } from '@astrale-os/sdk/graph/node'
+import { schema } from '#schema'
 
-export function useCloseIssue() {
-  const binding = useDomain(schema)
-  const action = useAction(binding.domain.classes.Issue.methods.close, { refresh: 'all' })
+export function useIssueActions() {
+  const { classes } = useDomain(schema).domain
+  const open = useMutation(classes.Issue.static.methods.open)
+  const close = useMutation(classes.Issue.methods.close)
   return {
-    close: (id: NodeId) => action.run({ id }, {}),
-    pending: action.pending,
-    error: action.error,
+    open: (title: string) => open.run({ title }),
+    close: async (id: NodeId) => {
+      const outcome = await close.run({ id }, {})
+      // A declared error is a value: show its message next to the row, keep the input.
+      return outcome.kind === 'rejected' ? outcome.rejection.message : undefined
+    },
+    pending: open.pending || close.pending,
+    error: open.error ?? close.error,
   }
 }
 ```
@@ -117,7 +130,8 @@ export function useCloseIssue() {
 The host owns session selection, exchange and refresh (`authority.md`, `policies.md`,
 `debugging.md`).
 
-- Instance `useAction.run` takes `{ id: NodeId }`: no second Class read, no fabricated `BoundNode`.
+- An instance `run` takes `{ id: NodeId }` or the queried row: no second Class read, no fabricated
+  `BoundNode`.
 - Optimistic UI proves no persistence and must recover on refusal.
 - Distinguish loading, empty, missing routed record, auth failure, expected error, pending
   mutation; keep editable input on failure; show actionable refusal details, not transport

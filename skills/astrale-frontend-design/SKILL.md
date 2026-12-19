@@ -88,12 +88,11 @@ Kernel calls can take seconds. Use the Store before writing any cache or loader.
 | Prefetch the likely next step only | `Link` warms its target (`prefetch: 'intent'` by default); otherwise one `useQuery(next ? definition : null, input)` slot, never every row or tab |
 | Reuse window | A read is reused for 30 s and never refreshes by itself: `refreshInterval` or `refresh()` for changes made elsewhere |
 
-- `useMutation` is optimistic by default, only for `node.update` / `node.delete` of loaded nodes;
-  `useAction` is not. For a predictable action: `useOptimistic` in `startTransition`,
-  `await run()`, then `await query.refresh()`, and catch the error. Never optimistic for payments
-  or access.
-- `useAction` refreshes every Query (`refresh: 'all'`) by default; narrow it only when every
-  affected Query is listed.
+- A defined Mutation (`useMutation(definedMutation)`) is optimistic by default, only for
+  `node.update` / `node.delete` of loaded nodes; a callable (`useMutation(classes.X.methods.y)`)
+  is not. For a predictable action: `useOptimistic` in `startTransition`, `await run()`, and show
+  a `rejected` Outcome's message in place. Never optimistic for payments or access.
+- A callable that is done re-reads every Query; `useAction` is deprecated.
 - A durable callable answers with its Execution at once: release the form and show progress in
   place.
 

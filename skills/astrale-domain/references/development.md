@@ -26,6 +26,9 @@ npx create-astrale-domain@beta issues \
   names as its `zod` peer (`pnpm view @astrale-os/sdk@<pinned> peerDependencies.zod`); a second,
   structurally equal copy can fail compilation. The React scaffold already depends on
   `@astrale-os/shell-react`.
+- The Domain folder is a pnpm workspace (root plus `frontend/`): add packages at its root with
+  `-w`. A library only the frontend imports (`lucide-react`) is a dev dependency,
+  `pnpm add -D -w <pkg>`: Vite bundles it and packaging ignores it.
 - One `tsconfig.json` for Worker code, Views and tests: `lib` includes the DOM, `types` is
   `["node", "vitest/globals"]`, `skipLibCheck: false`. Never narrow `types` to `[]` nor split the
   project per runtime (Workers run with `nodejs_compat`; the SDK and Kernel already type-check their

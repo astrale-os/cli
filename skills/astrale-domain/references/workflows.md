@@ -319,7 +319,7 @@ it without compensation; external effects stay.
 
 | Operation | View (`@astrale-os/shell-react`) | CLI | Client session | Who |
 | --- | --- | --- | --- | --- |
-| Start | `useAction(callable).run(…)` | `astrale call` | `session.invoke` | The callable's Policy |
+| Start | `useMutation(callable).run(…)` | `astrale call` | `session.invoke` | The callable's Policy |
 | Follow | `useExecution(ref)` | `astrale execution status`, `result --wait` | `execution.status`, `execution.result` | Initiator, owner Domain, Root, `execution.reader` |
 | Cancel | | `astrale execution cancel` | `execution.cancel(ref)` | Initiator, owner Domain, Root, `execution.terminator` |
 | Signal | | `astrale execution signal` | `execution.signal(ref, { name, value })` | Owner Domain, Root |
@@ -330,10 +330,11 @@ it without compensation; external effects stay.
 resumes. The owner Domain reaches all of these from any handler through `kernel.execution`.
 
 ```tsx
-// A View refreshes when the run ends, not when the call returns
+// A durable callable is done once started: its value is the Execution to follow
 const billing = useDomain(Billing)
-const remind = useAction(billing.domain.classes.Invoice.methods.remind, { refresh: 'none' })
-const run = useExecution(remind.result) // { state, outcome, value, error, pending }
+const remind = useMutation(billing.domain.classes.Invoice.methods.remind)
+const started = remind.result?.kind === 'done' ? remind.result.value : undefined
+const run = useExecution(started) // { state, outcome, value, error, pending }
 // remind.run({ id: invoice }, { note: 'J+30' })
 ```
 

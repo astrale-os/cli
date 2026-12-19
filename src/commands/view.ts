@@ -482,6 +482,8 @@ async function reportOpened(
         state: state?.state ?? 'unopened',
         error: state?.error,
         driver: mode === 'agent' ? { profile: VIEW_PROFILE, headed: !!opts.headed } : mode,
+        // The exact command that drives this page; any other agent-browser session is another browser.
+        ...(mode === 'agent' ? { drive: driveHint(!!opts.headed) } : {}),
       },
       opts,
     )
