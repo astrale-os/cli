@@ -47,6 +47,20 @@ shadow:
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g data-layer="background"><rect width="24" height="24" fill="#2A8FE0"/></g><g data-layer="foreground"><g transform="translate(2.4 2.4) scale(.8)" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">GLYPH</g></g></svg>
 ```
 
+**Take your time over it.** The icon is the first thing the person sees of their app, in their
+Dock; a bare outline looks unfinished. Spend real effort on it, as a designer would:
+
+- Sketch three symbol ideas, then keep the one that says the app best. Draw it yourself rather
+  than pasting a raw Lucide glyph: a main shape plus one or two details that make it the app's own
+  (the folded corner of a page, a tag on a box, a check on a calendar, a screen on a laptop).
+- Give it depth: filled shapes in white over a light tint of the tile color for the parts behind,
+  a thin highlight along the top edges, the soft shadow beneath. `medium` and `large` carry these
+  details; `small` keeps only the silhouette.
+- Render and look, then correct: `npx -y @resvg/resvg-js-cli --fit-width 256 large.svg large.png`
+  (and `medium` at 64, `small` at 24), open the images, and compare them with the Dock icons
+  already on the instance. Fix balance, centering, stroke weights and contrast, and render again.
+  Do at least three rounds; stop only when it would look at home next to them.
+
 A filled symbol works the same way: `fill="url(#fg)"` and no stroke. Keep the drawings in
 `schema/icon-art.ts` as exported strings. Before deploying, open the three SVGs side by side in a
 browser at 16, 64 and 256 px: the symbol reads at a glance, stays centered, and nothing is cut.
