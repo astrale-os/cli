@@ -6,6 +6,7 @@ import { request as httpsRequest } from 'node:https'
 import { rootCertificates } from 'node:tls'
 
 import { InternalError } from '../errors'
+import { withClientHeaders } from './client-headers'
 
 /** Create a Fetch capability whose HTTPS requests trust one CLI-selected CA file. */
 export function fetchWithCaFile(
@@ -34,7 +35,7 @@ function fetchWithNode(url: URL, init: RequestInit | undefined, ca: Buffer): Pro
       url,
       {
         method: init?.method ?? 'GET',
-        headers: headersInitToRecord(init?.headers),
+        headers: headersInitToRecord(withClientHeaders(init?.headers)),
         // `ca` replaces Node's default trust set. Retain public roots because one
         // Client Session may reach both a private Kernel and a public Domain issuer.
         ca: [...rootCertificates, ca],
