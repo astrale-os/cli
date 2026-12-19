@@ -3,7 +3,7 @@ import { Path } from '@astrale-os/sdk/graph/path'
 import { AstraleError } from '../errors'
 
 /** The Domain that serves `gitUploadPack` and `gitReceivePack` when the path does not name one. */
-export const DEFAULT_REPOSITORY_ORIGIN = 'repository.astrale.ai'
+export const DEFAULT_REPOSITORY_ORIGIN = 'repositories.astrale.ai'
 
 /** The edge slug of the repository holding an instance's Domains. */
 export const DOMAINS_REPOSITORY_SLUG = 'domains'
@@ -15,7 +15,7 @@ export const GIT_TRANSPORT = 'astrale::'
 export interface AstraleGitUrl {
   /** The instance as the browser shows it: `https://<instance>`, no path, no trailing slash. */
   readonly instanceUrl: string
-  /** The Kernel path of the repository node, such as `/:repository.astrale.ai~"…"(domains)`. */
+  /** The Kernel path of the repository node, such as `/:repositories.astrale.ai~"…"(domains)`. */
   readonly path: string
   /** The Domain whose `gitUploadPack` and `gitReceivePack` Functions serve the repository. */
   readonly origin: string
@@ -25,7 +25,7 @@ function invalidUrl(url: string, why: string): AstraleError {
   return new AstraleError(
     'GIT_URL_INVALID',
     `"${url}" is not an Astrale Git URL: ${why}.`,
-    'Use astrale::https://<instance>/<repository path>, for example astrale::https://marc.eu.astrale.ai/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)',
+    'Use astrale::https://<instance>/<repository path>, for example astrale::https://marc.eu.astrale.ai/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)',
   )
 }
 

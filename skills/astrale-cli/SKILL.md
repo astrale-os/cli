@@ -59,7 +59,7 @@ astrale issue "Title" --body "Context and details"
 ## Git
 
 `astrale repo clone [instance]` clones the instance's Domain repository with plain git:
-`astrale::https://<instance>/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)`.
+`astrale::https://<instance>/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)`.
 The installer puts `git-remote-astrale` next to `astrale`; git starts it for any `astrale::` URL
 and it relays clone, fetch and push through the CLI's sign-in for that instance (64 MB per push
 request). The getting-started path is the `astrale-quickstart` skill.

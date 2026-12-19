@@ -85,7 +85,7 @@ export function notFound(context: FailureContext, cause?: unknown): GitRemoteFai
 export function notInstalled(context: FailureContext, cause?: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'not-installed',
-    `${host(context.instanceUrl)} has no Repositories app (repository.astrale.ai). A Dev instance comes with it and the Studio; on another instance, an administrator installs both, then opens https://${host(context.instanceUrl)}/builder once.`,
+    `${host(context.instanceUrl)} has no Repositories app (repositories.astrale.ai). A Dev instance comes with it and the Studio; on another instance, an administrator installs both, then opens https://${host(context.instanceUrl)}/builder once.`,
     { cause },
   )
 }

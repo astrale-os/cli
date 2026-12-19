@@ -189,7 +189,7 @@ export default {
 Behavior:
   Finds the repository of the instance's Domains (the \`repository\` edge of
   slug \`domains\` from the Repositories Domain) and runs
-  git clone 'astrale::https://<instance>/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)'
+  git clone 'astrale::https://<instance>/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
   git-remote-astrale, installed with the CLI, carries git through your
   Astrale session: git pull and git push work in the clone as usual.
   Without <instance>, the current instance (astrale use) is cloned.

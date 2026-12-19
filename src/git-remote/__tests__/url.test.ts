@@ -2,14 +2,14 @@ import { describe, expect, test } from 'bun:test'
 
 import { domainsRepositoryPath, gitUrl, instanceRootUrl, parseGitUrl } from '../url'
 
-const PATH = '/:repository.astrale.ai~"repository.astrale.ai:class.repository"(domains)'
+const PATH = '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
 
 describe('parseGitUrl', () => {
   test('splits the instance and the Kernel path of the canonical URL', () => {
     expect(parseGitUrl(`https://marc.eu.astrale.ai${PATH}`)).toEqual({
       instanceUrl: 'https://marc.eu.astrale.ai',
       path: PATH,
-      origin: 'repository.astrale.ai',
+      origin: 'repositories.astrale.ai',
     })
   })
 
@@ -32,7 +32,7 @@ describe('parseGitUrl', () => {
   test('accepts a node id after the instance', () => {
     expect(parseGitUrl('https://x.test/@abc123')).toMatchObject({
       path: '@abc123',
-      origin: 'repository.astrale.ai',
+      origin: 'repositories.astrale.ai',
     })
   })
 
@@ -46,7 +46,7 @@ describe('parseGitUrl', () => {
     ['https://x.test/', /names no repository/],
     [`https://token@x.test${PATH}`, /user name or a token/],
     ['https://x.test/not a path', /not a Kernel path/],
-    ['https://x.test/:repository.astrale.ai:function.gitUploadPack', /not a callable/],
+    ['https://x.test/:repositories.astrale.ai:function.gitUploadPack', /not a callable/],
     ['https://x.test/%E0%A4%A', /percent-encoding/],
   ])('refuses %s', (url, message) => {
     expect(() => parseGitUrl(url)).toThrow(message)
