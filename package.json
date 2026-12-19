@@ -29,10 +29,10 @@
     "assets:ensure": "bun scripts/build-embedded-assets.ts",
     "build": "bun scripts/build.ts",
     "typecheck": "pnpm run assets:ensure && bun check --no-script -p tsconfig.json && bun check --no-script -p tsconfig.tests.json && bun check --no-script -p tsconfig.scripts.json && bun check --no-script -p viewer",
-    "lint": "oxlint .",
-    "lint:fix": "oxlint --fix .",
-    "format": "pnpm exec oxfmt --write .",
-    "format:check": "pnpm exec oxfmt --check .",
+    "lint": "bun lint --no-script .",
+    "lint:fix": "bun lint --no-script --fix .",
+    "format": "bun fmt --no-script --no-error-on-unmatched-pattern",
+    "format:check": "bun fmt --no-script --check",
     "test": "pnpm run assets:ensure && node scripts/qualification/source-boundary.mjs --target && bun test --isolate --parallel=2 ./src && node --test scripts/*.test.mjs",
     "test:skills-e2e": "pnpm run assets:ensure && node scripts/qualification/skills-update-e2e.mjs",
     "studio:link": "bun scripts/studio-link.ts",
@@ -83,11 +83,11 @@
   },
   "lint-staged": {
     "*.{js,cjs,mjs,ts,tsx}": [
-      "oxlint --fix --no-error-on-unmatched-pattern",
-      "oxfmt --write --no-error-on-unmatched-pattern"
+      "bun lint --no-script --fix --no-error-on-unmatched-pattern",
+      "bun fmt --no-script --no-error-on-unmatched-pattern"
     ],
     "*.{json,yml,yaml}": [
-      "oxfmt --write --no-error-on-unmatched-pattern"
+      "bun fmt --no-script --no-error-on-unmatched-pattern"
     ]
   },
   "devEngines": {
