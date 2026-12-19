@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.217](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.216...cli/v1.0.0-beta.217) (2026-12-19)
+
+
+### Bug Fixes
+
+* **skills:** Shell Schema package and schema/constants/ (I1, I2) ([#1189](https://github.com/astrale-os/cli/issues/1189)) ([6683c24](https://github.com/astrale-os/cli/commit/6683c24942c183b14f8977cca5a166dca3272431))
+
 ## [1.0.0-beta.216](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.215...cli/v1.0.0-beta.216) (2026-12-19)
 
 
