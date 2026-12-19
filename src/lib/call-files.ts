@@ -1,5 +1,6 @@
 import { AstraleError } from '../errors'
-import { acceptMediaType, formatBytes, type LocalFile } from './upload'
+import { formatBytes } from './terminal/format'
+import { acceptMediaType, type LocalFile } from './upload'
 
 /** One `--file <field>=<file>`: where the receipt goes in the call input, and which file. */
 export interface FileInput {

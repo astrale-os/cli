@@ -5,7 +5,7 @@ import { InexpressibleError, ResponseError, TransportError } from '@astrale-os/s
 import { PathError } from '@astrale-os/sdk/graph/path'
 
 import { AstraleError } from '../errors'
-import { formatBytes } from '../lib/upload'
+import { formatBytes } from '../lib/terminal/format'
 import { INSTALL_CAUSES, type InstallCause } from './install-causes'
 import { CliOutdatedError } from './unreadable'
 
