@@ -343,7 +343,7 @@ describe('client and unknown failures', () => {
     expect(json).toMatchObject({
       error: 'CLI_OUTDATED',
       message: expect.stringContaining(`a Domain Bundle: ${NEWER_DOMAIN.pointer}: `),
-      hint: expect.stringMatching(/astrale update$/u),
+      hint: expect.stringMatching(/astrale update; .*: astrale update --channel beta$/u),
       details: { refusals: [{ code: 'STRUCTURE_UNKNOWN_FIELD', pointer: NEWER_DOMAIN.pointer }] },
     })
   })

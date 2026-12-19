@@ -758,6 +758,11 @@ astrale view --sessions
 astrale view --close <session-id>
 ```
 
+`--snapshot` and `--screenshot <file>` open the View and print or save what it shows in one step.
+To interact, drive the session with the exact command printed under "Drive it"
+(`agent-browser --profile ~/.astrale/browser/_view ...`): another agent-browser session does not see
+it. `agent-browser` is the engine: if missing, `npm install -g agent-browser && agent-browser install`.
+
 `astrale browser` prepares a persistent authenticated GUI browser profile; `astrale browser --check`
 verifies it; drive the printed profile with `agent-browser`.
 

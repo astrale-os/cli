@@ -76,7 +76,7 @@ queries/device/__tests__/device-list.test.ts
 queries/index.ts                 export { deviceList } from './device/index.js'
 mutations/device/...             same shape: one defineMutation per file, index.ts, __tests__/
 functions/device/...             one defineAction per file ('Device.register'), index.ts, __tests__/
-functions/index.ts               named re-exports; runtime.ts imports them from '#functions'
+functions/index.ts               named re-exports; runtime.ts imports each from '#functions/<module>'
 views/devices/device-list-page.tsx
 views/devices/index.ts, views/devices/__tests__/, views/index.ts
 frontend/src/routes/devices.tsx  imports '#views/devices'
@@ -89,6 +89,7 @@ frontend/src/routes/devices.tsx  imports '#views/devices'
 | `SCH-SUBMODULE` | Only `schema/index.ts` and `schema/schema.ts` are flat; everything else is `schema/modules/<module>/<kind>/`. |
 | `NODE-INHERITED` | Never declare `name`, `description`, `createdAt`, `updatedAt`: extend `K.classes.Named`, `Descriptable`, `Timestamped`. |
 | `TST-COLOCATED` | Each `<layer>/<module>/` and each Schema module has its own `__tests__/`. |
+| `FNC-ONE-IMPL` | runtime.ts registers each Action once, imported from its submodule (`#functions/<module>`); imported from `#functions`, the linter cannot tell its owner and gives a notice. |
 | `IMP-LAYER-ALIAS` | Crossing a layer or a module goes through `#schema`, `#queries/<module>`, `#mutations/<module>`...; relative imports stay inside one module. |
 
 - A Method is declared in `schema/modules/<module>/functions/<name>.ts` and referenced from the

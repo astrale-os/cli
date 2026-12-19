@@ -95,7 +95,7 @@ describe('received data this CLI cannot read', () => {
       expect(classifyFailure(error)).toMatchObject({
         kind: 'simple',
         code: 'CLI_OUTDATED',
-        hint: expect.stringMatching(/astrale update$/u),
+        hint: expect.stringMatching(/astrale update; .*: astrale update --channel beta$/u),
       })
     } finally {
       session.close()
