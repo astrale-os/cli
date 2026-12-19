@@ -38,18 +38,21 @@ Check first, install only what is missing, and tell the person in one line what 
 - git: install it with the system's usual tool if `git --version` fails.
   On macOS, `xcode-select --install` opens a dialog: ask the person to click Install, and wait until `git --version` works.
   If `git config user.name` or `git config user.email` is empty, ask the person which name and email to commit with, and set them.
+  If no one can answer, once signed in and cloned, set them in the clone only (`git config user.name ...` and `user.email`, without `--global`) to the account `astrale whoami` shows, and say so.
 - Windows: the Astrale CLI runs on macOS and Linux only. Offer to set up Windows Subsystem for Linux (WSL) and do everything below there. If the person declines, stop and tell them Astrale is not available on Windows yet.
 - Astrale CLI:
 
 ```sh
 command -v astrale >/dev/null || curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
 export PATH="$HOME/.astrale/bin:$PATH"
-astrale update
+astrale update --channel beta
 astrale skills configure --yes
 ```
 
-  `astrale update` brings an existing CLI to the current release: an older CLI cannot read what the
-  current scaffold builds and answers `CLI_OUTDATED`. If it answers `UPDATE_NOT_SCRIPT_INSTALLED`,
+  The scaffold below is `create-astrale-domain@beta`, so the CLI follows the beta channel too:
+  `astrale update --channel beta` brings an existing CLI to it (a plain `astrale update` follows
+  `latest` and reports a beta ahead of it as up to date). An older CLI cannot read what the current
+  scaffold builds and answers `CLI_OUTDATED`. If it answers `UPDATE_NOT_SCRIPT_INSTALLED`,
   run the install script above once.
 
   The installer puts `astrale` and `git-remote-astrale` in `~/.astrale/bin`, which a fresh machine does not have on `PATH`.
@@ -122,6 +125,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   Retiring answers `{"kind":"retiring","retryAfterMs":...}` until it is done: call it again after that delay.
   An install is a durable Execution: follow it with `astrale execution status`, never rerun it to learn the outcome.
 - Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
+  To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session. It needs `agent-browser`: if it is missing, `npm install -g agent-browser && agent-browser install`.
   A successful install alone does not prove the app works.
 
 ## 5. Report

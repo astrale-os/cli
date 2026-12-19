@@ -43,6 +43,10 @@ storage layout or an anticipated UI.
   //          d.Person.with((person) => ({ devices: person.devices.all({ max: 50 }) }))
   ```
 
+  When that person signs in to the instance (an owner, a sales rep, whoever a record is assigned
+  to), the target is the Shell account `S.classes.User`, not a Class of your own: `users.md`, Wire a
+  Domain (P1, P2).
+
 ## Keys
 
 Uniqueness is a key, never a guard or a pre-read:
