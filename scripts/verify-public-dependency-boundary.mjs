@@ -137,6 +137,10 @@ assert.deepEqual(
     '@anthropic-ai/claude-agent-sdk',
     '@anthropic-ai/claude-agent-sdk-*',
     '@openai/codex',
+    // Bun 1.5.0 and its type package, ahead of the release-age quarantine.
+    'bun',
+    '@oven/*',
+    'bun-types',
   ],
   'CLI must use only the approved release-age exceptions',
 )
@@ -161,8 +165,8 @@ assert.equal(
 )
 assert.equal(
   cliManifest.devDependencies?.['bun-types'],
-  '1.4.4',
-  'CLI root must pin the Bun 1.4 type package',
+  '1.5.0',
+  'CLI root must pin the Bun 1.5 type package',
 )
 assert.equal(
   cliManifest.devDependencies?.['@types/bun'],
