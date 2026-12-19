@@ -128,6 +128,17 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session. It needs `agent-browser`: if it is missing, `npm install -g agent-browser && agent-browser install`.
   A successful install alone does not prove the app works.
 
+## A first app worth showing
+
+The person judges Astrale on this first app: aim for something they enjoy opening, live within about 15 minutes.
+
+- Scope: the 2 to 4 Classes the request is really about; leave the rest for the next steps you suggest.
+- Name and icon first: a short product name (`CRM`, `Assets`, `Time off`), and an icon in the Astrale look (astrale-domain, `references/icons.md`, Style).
+- One main View that is pleasant at first sight: a board, a pipeline or a small dashboard, then the list and the detail behind it, with `@astrale-os/ui`.
+- Never an empty screen: the empty state explains the app in one line and offers to add a few realistic examples in one click.
+- People are the instance's users: link to the Shell's User rather than a Person or Employee Class of your own.
+- Deploy a first working version early, then polish; each push shows in the Studio.
+
 ## 5. Report
 
 Tell the person what you built, where to open it, what you verified and what you did not, and suggest the next step.

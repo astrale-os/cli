@@ -56,9 +56,15 @@ Domain's initials.
 
 ## Style
 
-Aim for the look of macOS Dock app icons: a full square tile with one clear, recognizable symbol,
-soft gradients, gentle light from above, and a hint of depth. Keep it calm and polished; no
-photographs, no busy scenes, no text.
+The Astrale look: a flat tile of one saturated color, edge to edge, and one white symbol drawn from a
+few bold geometric shapes, like Services (a white lightning bolt on burnt orange `#D9551A`) or Notes
+(a white page with a folded corner on mustard `#CC9A10`).
+
+- The symbol is the app's main object or action, simple enough to recognize at 16 px: a page, a
+  bolt, a box, a calendar, a pin. One idea, never a scene.
+- One color per Domain, rich and warm or distinctive (orange, mustard, teal, indigo, raspberry);
+  never black, grey or a pale tint, and different from the icons already on the instance.
+- No gradient, no shadow, no outline, no text or initials, no clipart, no photo.
 
 The Shell supplies what the operating system supplies on the Dock: the rounded corner shape and any
 outer shadow. Do not draw either into the artwork.
@@ -68,9 +74,8 @@ Each size is a separate drawing, not an export of the same file at another size:
 - `small`: one bold silhouette, closer to a menu bar glyph than a Dock icon: strokes of at least 2
   units on the 24 grid, no text, at most two colors. Snap edges to whole units so the glyph stays
   sharp at 1x.
-- `medium`: Dock style too (the Dock itself shows icons at about 32 to 128 px), with fewer details
-  than `large`: the main shapes, their gradients and light, no fine texture.
-- `large`: the full Dock-style illustration, with every highlight and detail.
+- `medium`: the same tile and symbol, with slightly finer proportions.
+- `large`: the same again, with room for one small detail (a fold, a notch) that `small` leaves out.
 
 ## Layout
 
