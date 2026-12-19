@@ -21,9 +21,11 @@ npx create-astrale-domain@beta issues \
   as not admitted. `pnpm why @astrale-os/sdk` lists one version.
 - Import only `@astrale-os/sdk/*` facades, never Kernel packages or private SDK paths. Depend on the
   chosen adapter only, not its transitive implementation adapter.
-- Declare what source imports: the SDK-compatible exact `zod` (the scaffold already depends on it;
-  a second, structurally equal copy can fail compilation), and frontend UI packages when used. The
-  React scaffold already depends on `@astrale-os/shell-react`.
+- Declare what source imports, and only that: packaging refuses a production dependency the
+  Schema does not use. The first time source imports `zod`, add the exact version the pinned SDK
+  names as its `zod` peer (`pnpm view @astrale-os/sdk@<pinned> peerDependencies.zod`); a second,
+  structurally equal copy can fail compilation. The React scaffold already depends on
+  `@astrale-os/shell-react`.
 - One `tsconfig.json` for Worker code, Views and tests: `lib` includes the DOM, `types` is
   `["node", "vitest/globals"]`, `skipLibCheck: false`. Never narrow `types` to `[]` nor split the
   project per runtime (Workers run with `nodejs_compat`; the SDK and Kernel already type-check their
