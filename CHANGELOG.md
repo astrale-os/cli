@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.212](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.211...cli/v1.0.0-beta.212) (2026-12-19)
+
+
+### Bug Fixes
+
+* **connection:** --url accepts the address the browser shows ([#1176](https://github.com/astrale-os/cli/issues/1176)) ([225722a](https://github.com/astrale-os/cli/commit/225722a4417497966c87902b0b38d748061c2f26))
+* **git-remote:** clone from the Repositories app at repositories.astrale.ai ([#1174](https://github.com/astrale-os/cli/issues/1174)) ([a3ab67b](https://github.com/astrale-os/cli/commit/a3ab67b951bd7948f689cfc86b87541933bc674b))
+
 ## [1.0.0-beta.211](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.210...cli/v1.0.0-beta.211) (2026-12-19)
 
 
