@@ -105,9 +105,9 @@ test("a Kernel session presents the identity's own credential, outliving each on
 
 test("a session Studio serves holds its routes in memory: nothing of it reaches the CLI's state on disk", () => {
   const auth = { ttlSeconds: 60, resolve: async () => ({ kind: 'anonymous' }) } as SessionAuth
-  const options = cliStudioHost.sessions.ephemeralOptions(target as never, auth as never)
+  const options = cliStudioHost.sessions.ephemeralOptions(target, auth)
   expect('routeStore' in options).toBe(false)
-  expect(options.auth).toBe(auth as never)
+  expect(options.auth).toBe(auth)
   expect(options.url).toBe(target.kernelIssuer)
 })
 
@@ -169,7 +169,7 @@ test('a registry read is refused as `astrale domain versions --json` refuses it'
 
 test('a release is read as Admin reads it when it publishes; only a deployment that did not answer now is read again', () => {
   const { RegistryError } = registryModule
-  expect(cliStudioHost.releases.published).toBe(publishedRelease as never)
+  expect(cliStudioHost.releases.published).toBe(publishedRelease)
   const { retryable } = cliStudioHost.releases
   expect(
     retryable(
