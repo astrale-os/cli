@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.213](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.212...cli/v1.0.0-beta.213) (2026-12-19)
+
+
+### Bug Fixes
+
+* **skills:** guide agents through the frictions of a first app ([#1177](https://github.com/astrale-os/cli/issues/1177)) ([cdbcd0d](https://github.com/astrale-os/cli/commit/cdbcd0d92b477e28e357e196d9e4507de6624b6d))
+
 ## [1.0.0-beta.212](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.211...cli/v1.0.0-beta.212) (2026-12-19)
 
 
