@@ -3,6 +3,55 @@
 A Domain declares one icon set, drawn by hand at three sizes. The Shell draws the size that fits:
 a 16 px rail entry and a 512 px store tile each get their own artwork, never a scaled image.
 
+The icon is the first thing the person sees of their app, in the Dock of their instance. Give every
+new Domain a real tile with the recipe below, all three sizes, from its first deploy. A bare glyph
+(`classIcon.lucide(...)` as the Domain icon) or a `small` alone shows a grey symbol on no tile.
+
+## Recipe (start here)
+
+The native apps of an instance share one look: a deep colored tile lit from above, one white
+symbol with a soft shadow. Copy it.
+
+1. **Pick one symbol** for the app's main object, the one the person would name: a handshake or a
+   funnel for a CRM, a laptop for IT assets, a badge for HR, a calendar for bookings. One idea, one to
+   three simple shapes, rounded ends. No letters, text, emoji, photos or other brands' logos.
+2. **Draw it on a 24 grid** with round strokes of width 2 to 3, Lucide style (you may start from a
+   Lucide icon's paths). That one drawing feeds the three sizes.
+3. **Pick one tile color** and its three stops, top to bottom (light, base, deep). Leave Astrale's
+   orange to Astrale's own apps:
+
+   | Tile     | Stops                         | Tile    | Stops                         |
+   | -------- | ----------------------------- | ------- | ----------------------------- |
+   | Blue     | `#5CC2FF` `#2A8FE0` `#155AA8` | Green   | `#5EE0A4` `#1E9E6A` `#0B6847` |
+   | Navy     | `#2D477A` `#172E60` `#081934` | Violet  | `#B19CFF` `#7A55E0` `#47289E` |
+   | Teal ink | `#2C5A80` `#1A3D5E` `#0C2339` | Graphite| `#5A5F69` `#3A3E46` `#1B1D22` |
+   | Cocoa    | `#8A4A26` `#683319` `#381707` | Rose    | `#FF8FB0` `#E0457A` `#9E1F4E` |
+
+4. **Fill the three templates** below: replace `GLYPH` with the symbol's elements (twice in
+   `medium`: once as the shadow, once in front) and the colors with your stops.
+
+`medium` (64 grid): the symbol scaled 1.5x into the 80 % safe zone, white with a faint cool
+gradient, a blurred shadow beneath, light from above:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="bg" x1="0" x2="0" y1="0" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5CC2FF"/><stop offset=".5" stop-color="#2A8FE0"/><stop offset="1" stop-color="#155AA8"/></linearGradient><radialGradient id="gl" cx="32" cy="-11.5" r="60.8" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".2"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient><linearGradient id="fg" x1="0" x2="0" y1="2" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6E9F2"/></linearGradient><filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1"/></filter></defs><g data-layer="background"><rect width="64" height="64" fill="url(#bg)"/><rect width="64" height="64" fill="url(#gl)"/><g transform="translate(14 15.2) scale(1.5)" filter="url(#sh)" opacity=".35" fill="none" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">GLYPH</g></g><g data-layer="foreground"><g transform="translate(14 14) scale(1.5)" fill="none" stroke="url(#fg)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">GLYPH</g></g></svg>
+```
+
+`large` (512 grid): the same drawing scaled 8x. Wrap each layer's content in
+`<g transform="scale(8)">`, keep the `defs` as they are, and set `viewBox="0 0 512 512"`.
+
+`small` (24 grid): flat, for 16 px. The base color, the symbol in plain white, no gradient or
+shadow:
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g data-layer="background"><rect width="24" height="24" fill="#2A8FE0"/></g><g data-layer="foreground"><g transform="translate(2.4 2.4) scale(.8)" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">GLYPH</g></g></svg>
+```
+
+A filled symbol works the same way: `fill="url(#fg)"` and no stroke. Keep the drawings in
+`schema/icon-art.ts` as exported strings. Before deploying, open the three SVGs side by side in a
+browser at 16, 64 and 256 px: the symbol reads at a glance, stays centered, and nothing is cut.
+After the install, check the tile in the Dock of the instance.
+
 ## Declaring the set
 
 The icon belongs to the Schema, like its `name`: declare it on `defineSchema` with `domainIcon`, and

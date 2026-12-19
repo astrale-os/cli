@@ -128,7 +128,30 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session. It needs `agent-browser`: if it is missing, `npm install -g agent-browser && agent-browser install`.
   A successful install alone does not prove the app works.
 
-## 5. Report
+## 5. Make the first app a delight, fast
+
+The first app is the person's first look at what Astrale does for them. Aim for something
+they enjoy opening within about fifteen minutes, then grow it with them.
+
+- Build the one screen they will use most, and make it work end to end: the board, list or
+  calendar of the app's main object, with its counts and one obvious primary action
+  (for a CRM, the pipeline by stage with "New deal"). Two or three Classes are enough.
+- Speak their words: the app's `name` is one or two words they would say ("CRM", "IT assets"),
+  and labels, buttons and empty states use their vocabulary, not the Schema's.
+- Give it a real icon from the start: follow the recipe in astrale-domain's `references/icons.md`
+  (one symbol for the main object, a colored tile, all three sizes). It is what they see first in
+  their Dock.
+- Make it look native: load astrale-frontend-design before the first View; use the Shell's
+  components, spacing and type, and design the loading, empty and error states.
+- Do not open on an empty screen: after the first install, create a handful of realistic records
+  with real calls (five to ten, in their domain), tell the person they are examples, and offer to
+  remove them.
+- Leave out what they did not ask for in the first version: roles, integrations, imports,
+  settings pages. Suggest them as next steps.
+- Finish by giving them the link to open it, `https://<instance>/app/<origin>`, and one sentence
+  on what to try first.
+
+## 6. Report
 
 Tell the person what you built, where to open it, what you verified and what you did not, and suggest the next step.
 If an error places the cause in Astrale rather than in your code, report it with `astrale issue`.
