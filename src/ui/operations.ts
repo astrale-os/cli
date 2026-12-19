@@ -40,7 +40,31 @@ const defaultRunner: UiRunner = (file, args, cwd) => run(file, args, { cwd })
 
 const THEME_SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u
 const PACKAGE_CSS_IMPORT =
-  /^@import\s+['"]@astrale-os\/ui\/(?:theme\.css|presets\/[a-z-]+\.css)['"];?\s*$/u
+  /^@import\s+['"]@astrale-os\/ui\/(?:theme\.css|source\.css|tailwind\.css|presets\/[a-z-]+\.css)['"];?\s*$/u
+/** The stylesheet compiles Tailwind CSS v4 itself: `@import 'tailwindcss'` (with or without `source(...)`). */
+const TAILWIND_IMPORT = /^@import\s+['"]tailwindcss['"]/u
+
+/** The component styles: compiled with the application's own Tailwind, or precompiled. */
+function hasComponentStyles(css: string): boolean {
+  return css.includes(UI_PACKAGE + '/source.css') || css.includes(UI_PACKAGE + '/theme.css')
+}
+
+/**
+ * Put the package imports in `css`, as the package README states: a stylesheet that compiles
+ * Tailwind CSS v4 imports `source.css` right after `tailwindcss`, so its Tailwind builds the
+ * components' classes with its own; any other gets the precompiled `theme.css` first.
+ */
+export function withPackageImports(css: string, preset: string): string {
+  const lines = css.split(/\r?\n/u).filter((line) => !PACKAGE_CSS_IMPORT.test(line))
+  const presetImport = "@import '" + UI_PACKAGE + '/presets/' + preset + ".css';"
+  const tailwind = lines.findIndex((line) => TAILWIND_IMPORT.test(line))
+  if (tailwind >= 0) {
+    lines.splice(tailwind + 1, 0, "@import '" + UI_PACKAGE + "/source.css';", presetImport)
+    return lines.join('\n')
+  }
+  const rest = lines.join('\n').trimStart()
+  return "@import '" + UI_PACKAGE + "/theme.css';\n" + presetImport + '\n\n' + rest
+}
 
 function shadcnInvocation(manager: PackageManager, version: string, args: string[]) {
   const shadcn = 'shadcn@' + version
@@ -271,7 +295,7 @@ async function initializedAsRequested(
     (!requestedVersion || requestedVersion === lock.package.version) &&
     declared[UI_PACKAGE] === lock.package.version &&
     (!options.preset || options.preset === lock.preset) &&
-    css.includes(UI_PACKAGE + '/theme.css') &&
+    hasComponentStyles(css) &&
     css.includes(UI_PACKAGE + '/presets/' + lock.preset + '.css') &&
     components?.style === 'base-nova' &&
     (!project.isAstraleDomain || (await hasRegistryWorkspace(project)))
@@ -340,17 +364,9 @@ export async function initUi(
     await writeRegistryWorkspace(project, manifest)
     await writeJson(project.packageJsonPath, manifest)
 
-    const css = ((await readOptional(project.cssPath)) ?? '')
-      .split('\n')
-      .filter((line) => !PACKAGE_CSS_IMPORT.test(line))
-      .join('\n')
-      .trimStart()
-    const imports = [
-      "@import '" + UI_PACKAGE + "/theme.css';",
-      "@import '" + UI_PACKAGE + '/presets/' + preset + ".css';",
-    ]
+    const css = withPackageImports((await readOptional(project.cssPath)) ?? '', preset)
     await mkdir(path.dirname(project.cssPath), { recursive: true })
-    await writeFile(project.cssPath, imports.join('\n') + '\n\n' + css, 'utf8')
+    await writeFile(project.cssPath, css.endsWith('\n') ? css : css + '\n', 'utf8')
 
     const components = JSON.parse((await readOptional(project.componentsPath)) ?? '{}') as Record<
       string,
@@ -697,7 +713,7 @@ export async function doctorUi(
           : (runtime === version ? 'dependencies:' : 'devDependencies:') + version,
   })
   const css = (await readOptional(project.cssPath)) ?? ''
-  checks.push({ check: 'theme', ok: css.includes(UI_PACKAGE + '/theme.css') })
+  checks.push({ check: 'theme', ok: hasComponentStyles(css) })
   checks.push({
     check: 'preset',
     ok: UI_PRESETS.some((preset) => css.includes(UI_PACKAGE + '/presets/' + preset + '.css')),

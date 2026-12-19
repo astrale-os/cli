@@ -57,6 +57,8 @@ Semantics:
 - `{ name }`: non-empty, unique in the Mutation (else `TypeError`); never sent to the Kernel; returned
   as `failure.precondition` when that precondition fails. Absent when unnamed or when the Host does
   not point at the failed precondition.
+- A created Node's `as` alias is a letter then letters, digits or `_` (64 at most): `newIssue`
+  or `new_issue`, never `new-issue`.
 - `MutationResult` is `{ createdNodes, replayed? }`; `MutationResult.createdNode(result, alias)`
   reads a created Node's id as `NodeId | undefined`. An output declared `nodeId()` needs a `NodeId`:
   check it, never cast it (pattern below). A replayed commit answers its first result with

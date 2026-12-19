@@ -115,6 +115,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   It creates the folder `<name>`, a plain folder of the clone (no nested git repository), with its own pnpm workspace and lockfile: commit both.
   Its origin is `<name>.<instance>` and its `development` deployment targets the instance's Services.
   Ignore its hint about installing skills: `astrale skills configure` already did.
+  Add packages from the Domain's folder with `-w`, since the folder is a pnpm workspace: `pnpm add -D -w lucide-react` for what only the frontend uses (the build bundles it), `pnpm add -w <pkg>` for what Worker code imports.
 - Existing project: in `astrale.config.ts`, set the development deployment to `astrale({ instance: '<instance>', secrets: '.env.dev' })` and put the origin under the instance host.
 - Deploy from the Domain's folder with `pnpm run deploy development`, after `git add -A && git commit && git push`: deploy refuses a commit that is not pushed.
   Never use `--allow-unpushed`.
@@ -148,6 +149,11 @@ they enjoy opening within about fifteen minutes, then grow it with them.
   remove them.
 - Leave out what they did not ask for in the first version: roles, integrations, imports,
   settings pages. Suggest them as next steps.
+- People in the app (an employee, their manager, an owner) are the instance's Shell Users: link
+  each record to its `User` with an Edge (astrale-domain `references/users.md`), never a typed name
+  or email. "The manager approves" then needs no role: the approve Method's match Policy admits
+  the caller only when they are the User linked as manager (`policies.md`), and the View shows the
+  button to them (`useSelf()`).
 - Finish by giving them the link to open it, `https://<instance>/app/<origin>`, and one sentence
   on what to try first.
 
