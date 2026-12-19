@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.216](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.215...cli/v1.0.0-beta.216) (2026-12-19)
+
+
+### Bug Fixes
+
+* **skills:** second first-app test (H2-H8) ([#1187](https://github.com/astrale-os/cli/issues/1187)) ([05f6769](https://github.com/astrale-os/cli/commit/05f6769ffda3e395e7bc62afc107f8209deae6bb))
+
 ## [1.0.0-beta.215](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.214...cli/v1.0.0-beta.215) (2026-12-19)
 
 
