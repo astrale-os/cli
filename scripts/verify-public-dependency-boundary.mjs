@@ -148,8 +148,8 @@ assert.equal(
 
 assert.equal(
   (await readFile('.bun-version', 'utf8')).trim(),
-  '1.4.4',
-  'CLI must pin the local Bun 1.4 runtime',
+  '1.5.0',
+  'CLI must pin the local Bun 1.5 runtime',
 )
 assert.equal(cliManifest.packageManager, 'pnpm@12.1.0', 'CLI must pin the qualification pnpm')
 assert.equal(cliManifest.private, true, 'standalone-only CLI package must remain private')

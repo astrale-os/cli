@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Bundle the CLI into a Node-runnable development artifact at
- * `dist/astrale.js`. Releases use only the Bun 1.4 standalone executable built
- * by `bun build --compile` in CI.
+ * `dist/astrale.js`. Releases use only the Bun 1.5 standalone executable built
+ * ahead of time by `bun compile` in CI.
  *
  * Why bundle: the CLI is distributed as one self-contained executable. Its
  * SDK and Shell implementation dependencies remain build-time inputs, so a

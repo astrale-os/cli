@@ -14,7 +14,7 @@ curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
 
 The installer places one verified standalone executable at `~/.astrale/bin/astrale`
 by default. The executable contains the CLI,
-[Domain Studio](https://www.npmjs.com/package/@astrale-os/studio), its Bun 1.4 runtime, the viewer, and the
+[Domain Studio](https://www.npmjs.com/package/@astrale-os/studio), its Bun 1.5 runtime, the viewer, and the
 Astrale skills. Running the CLI, Studio, viewer, and Astrale skill manager does
 not require Node, npm, npx, or a separate Bun install. It follows the `latest`
 channel by default: the explicitly promoted release, which may still have a
@@ -347,7 +347,7 @@ Global skills live under `~/.agents/skills`. Their ecosystem-compatible lock is
 ## Development
 
 Contributors use Node.js 26.13.0 by default and pnpm 12.1.0. Release executables
-are compiled and qualified with Bun 1.4.4.
+are compiled ahead of time (`bun compile`) and qualified with Bun 1.5.0.
 
 ```bash
 # From a standalone clone of this repository
