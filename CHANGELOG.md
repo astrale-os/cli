@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.210](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.209...cli/v1.0.0-beta.210) (2026-12-19)
+
+
+### Bug Fixes
+
+* **commands:** correct refusal cause sentences, and read a cause for installs alone ([#1169](https://github.com/astrale-os/cli/issues/1169)) ([ffac2d3](https://github.com/astrale-os/cli/commit/ffac2d37166dae0dced9492b757cea325652489e))
+
 ## [1.0.0-beta.209](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.208...cli/v1.0.0-beta.209) (2026-12-19)
 
 
