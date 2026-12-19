@@ -4,6 +4,7 @@
  * plain data and SDK types, never a CLI class.
  */
 
+import type { SessionAuth } from '@astrale-os/sdk/client/session'
 import type { StudioHost } from '@astrale-os/studio/host'
 
 import { STUDIO_HOST_VERSION } from '@astrale-os/studio/host'
@@ -11,13 +12,13 @@ import { STUDIO_HOST_VERSION } from '@astrale-os/studio/host'
 import pkg from '../../package.json' with { type: 'json' }
 import { publishedRelease } from '../admin/registry/deployment'
 import { RegistryError } from '../admin/registry/model'
-import { withClientSession } from '../connection'
+import { type ConnectionContext, withClientSession } from '../connection'
 import {
   createClientSessionOptions,
   lookupManagedInstance,
   resolveTimeoutMs,
 } from '../connection/session'
-import { resolveConnectionTarget } from '../connection/target'
+import { type ConnectionTarget, resolveConnectionTarget } from '../connection/target'
 import { readIdentities } from '../identity'
 import { matchAdminInstance, ownershipReason } from '../lib/admin/ownership'
 import { fetchWithCaFile } from '../lib/ca-fetch'
@@ -28,7 +29,7 @@ import { SCAFFOLDER } from '../lib/scaffolder'
 import { registry } from './registry'
 import { views } from './views'
 
-export const cliStudioHost = {
+const host = {
   version: STUDIO_HOST_VERSION,
   cliVersion: pkg.version,
   instances: {
@@ -55,7 +56,7 @@ export const cliStudioHost = {
         return null
       }
     },
-    async target(instance) {
+    async target(instance: string) {
       return resolveConnectionTarget({ instance }, await readConfig(), {
         managed: (slug) => lookupManagedInstance(slug, { instance }),
       })
@@ -69,19 +70,28 @@ export const cliStudioHost = {
         subject,
       }))
     },
-    issuerKeys: (url, issuer) => checkIssuerReachability(url, issuer),
+    issuerKeys: (url: string, issuer?: string) => checkIssuerReachability(url, issuer),
     matchAdmin: matchAdminInstance,
     ownershipReason,
   },
   sessions: {
-    withSession: ({ instance, as, nestedTtlSeconds }, work) =>
+    withSession: <T>(
+      {
+        instance,
+        as,
+        nestedTtlSeconds,
+      }: { readonly instance: string; readonly as: string; readonly nestedTtlSeconds: number },
+      work: (
+        session: Pick<ConnectionContext, 'target' | 'session' | 'graph' | 'auth'>,
+      ) => Promise<T>,
+    ) =>
       withClientSession(
         { instance, as },
         ({ target, session, graph, auth }) => work({ target, session, graph, auth }),
         // the identity's own credential, outliving each one the session mints by the margin asked
         { principal: 'caller', nestedTtlSeconds },
       ),
-    ephemeralOptions(target, auth) {
+    ephemeralOptions(target: ConnectionTarget, auth: SessionAuth | undefined) {
       const fetch = target.caFile === undefined ? globalThis.fetch : fetchWithCaFile(target.caFile)
       // its routes stay in memory: nothing of a session Studio serves reaches the CLI's state on disk
       const { routeStore: _persisted, ...options } = createClientSessionOptions(
@@ -97,8 +107,17 @@ export const cliStudioHost = {
   releases: {
     published: publishedRelease,
     // the deployment did not answer now (a timeout, the network, a busy or failing server)
-    retryable: (error) => error instanceof RegistryError && error.details?.retryable === true,
+    retryable: (error: unknown) =>
+      error instanceof RegistryError && error.details?.retryable === true,
   },
   views,
   scaffolder: SCAFFOLDER,
-} satisfies StudioHost
+}
+
+/**
+ * Studio 0.1.0-beta.9 is built on SDK 0.6.0-beta.93 while the CLI reads current releases with a
+ * later SDK: the targets, sessions and releases handed over have the same wire shape, but each SDK
+ * brings its own copy of the Kernel types, whose brands do not unify. Restore `satisfies
+ * StudioHost` on `host` once the pinned Studio is built on the CLI's SDK.
+ */
+export const cliStudioHost: StudioHost = host as unknown as StudioHost
