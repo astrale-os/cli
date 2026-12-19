@@ -2,7 +2,10 @@
 
 declare const __ASTRALE_BUNDLED__: true | undefined
 
-export {}
+import { installClientHeaders } from '../src/lib/client-headers'
+
+// First, before any module captures it: every request names this CLI and its version.
+installClientHeaders()
 
 // The CLI's own child processes (`internal-modes.ts`) skip the asset check and the command program.
 const { internalMode } = await import('./internal-modes')
