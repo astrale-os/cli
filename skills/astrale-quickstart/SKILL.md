@@ -44,15 +44,20 @@ Check first, install only what is missing, and tell the person in one line what 
 ```sh
 command -v astrale >/dev/null || curl -fsSL https://raw.githubusercontent.com/astrale-os/cli/main/install.sh | sh
 export PATH="$HOME/.astrale/bin:$PATH"
+astrale update
 astrale skills configure --yes
 ```
+
+  `astrale update` brings an existing CLI to the current release: an older CLI cannot read what the
+  current scaffold builds and answers `CLI_OUTDATED`. If it answers `UPDATE_NOT_SCRIPT_INSTALLED`,
+  run the install script above once.
 
   The installer puts `astrale` and `git-remote-astrale` in `~/.astrale/bin`, which a fresh machine does not have on `PATH`.
   Each of your shell commands may start a new shell: until the person's shell profile has it, start every command that runs `astrale`, `git` with an `astrale::` remote, or a deploy with `export PATH="$HOME/.astrale/bin:$PATH";`.
   Offer to add that line to their profile (`~/.zshrc` on macOS, `~/.bashrc` on Linux).
   `git: 'remote-astrale' is not a git command` means `~/.astrale/bin` is not on `PATH`.
   A skill installed during this session may not be loaded yet: read `~/.agents/skills/<skill>/SKILL.md` directly.
-- Node 24 (`node --version`): a Domain project needs it, and `npx` comes with it. If it is missing or older, install Node 24 with the system's usual tool or the official installer, and tell the person.
+- Node 24 or later (`node --version`): a Domain project needs it, and `npx` comes with it. If it is missing or older, install the current Node LTS with the system's usual tool or the official installer, and tell the person.
 - pnpm, at the version the project pins: if `pnpm --version` fails, run `corepack enable pnpm`; if that needs administrator rights, use `npx -y pnpm@<version in packageManager>` wherever this skill says `pnpm`.
 
 ## 2. Sign in and pick the instance
@@ -101,7 +106,9 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   Keep the first version small (one or two Classes, the main View), then iterate.
   Before each push: typecheck, lint, test, build.
 - Push after each working step: the Studio shows the app in progress from the first push.
-- New Domain: at the root of the clone, `npx -y create-astrale-domain@beta <name> --yes --instance <instance>`, then `cd <name> && pnpm install`.
+- New Domain: at the root of the clone, `npx -y create-astrale-domain@beta <name> --yes --instance <instance domain>`, then `cd <name> && pnpm install`.
+  `--instance` takes the instance's full domain (`lea.eu.astrale.ai`, the host of its URL in `astrale instance list`), not its slug.
+  The React frontend it creates is mounted by the Shell and already reads the graph as the signed-in person (`@astrale-os/shell-react`).
   It creates the folder `<name>`, a plain folder of the clone (no nested git repository), with its own pnpm workspace and lockfile: commit both.
   Its origin is `<name>.<instance>` and its `development` deployment targets the instance's Services.
   Ignore its hint about installing skills: `astrale skills configure` already did.
@@ -111,7 +118,8 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   The deployment records the commit, the repository and the Domain's folder, so the Studio can show its code.
 - Deploy to the instance's own Services, never to Admin's.
   Admin's Services (`astrale()` without `instance`, the production target) host Domains published for other instances; not for this loop.
-- The deploy prints its URL and the next commands: install with `astrale domain install <url> -i <slug>` (add `--allow-issuer-change` for every next version), then run the printed retire command for the previous deployment (at most 2 deployments per Domain).
+- The deploy prints its URL and the next commands, ready to run: install with `astrale domain install <url> -i <slug>` (`--allow-issuer-change` from the second version on), then run the printed retire command for the previous deployment (at most 2 deployments per Domain).
+  Retiring answers `{"kind":"retiring","retryAfterMs":...}` until it is done: call it again after that delay.
   An install is a durable Execution: follow it with `astrale execution status`, never rerun it to learn the outcome.
 - Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
   A successful install alone does not prove the app works.

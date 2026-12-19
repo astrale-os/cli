@@ -129,8 +129,9 @@ export async function readInstallMetadata(path = INSTALL_PATH): Promise<InstallM
     if (!isMissing(error)) throw error
     throw new AstraleError(
       'UPDATE_NOT_SCRIPT_INSTALLED',
-      'Astrale was not installed by the official install script.',
-      INSTALLER_HINT,
+      `Astrale was not installed by the official install script: no install record at ${path}.`,
+      // The record lives under the HOME of the install: a process with another HOME reads none.
+      `${INSTALLER_HINT} (in this HOME, or run astrale update with the HOME it was installed with)`,
     )
   }
   let parsed: ReturnType<typeof InstallMetadataSchema.safeParse> | undefined

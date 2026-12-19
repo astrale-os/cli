@@ -21,8 +21,9 @@ npx create-astrale-domain@beta issues \
   as not admitted. `pnpm why @astrale-os/sdk` lists one version.
 - Import only `@astrale-os/sdk/*` facades, never Kernel packages or private SDK paths. Depend on the
   chosen adapter only, not its transitive implementation adapter.
-- Declare what source imports: the SDK-compatible exact `zod` (a second, structurally equal copy
-  can fail compilation), and frontend UI / React Shell packages when used.
+- Declare what source imports: the SDK-compatible exact `zod` (the scaffold already depends on it;
+  a second, structurally equal copy can fail compilation), and frontend UI packages when used. The
+  React scaffold already depends on `@astrale-os/shell-react`.
 - One `tsconfig.json` for Worker code, Views and tests: `lib` includes the DOM, `types` is
   `["node", "vitest/globals"]`, `skipLibCheck: false`. Never narrow `types` to `[]` nor split the
   project per runtime (Workers run with `nodejs_compat`; the SDK and Kernel already type-check their
@@ -47,6 +48,49 @@ astrale.config.ts   defineProject: domain, environments, optional tests
 
 - Only the layers that apply; curated `#` facades; one callable/Query/Mutation per file. No empty
   layers, no universal repository.
+
+### Layout the linter checks
+
+`pnpm lint` refuses a flat first draft. Start in this shape (a Domain with Devices assigned to
+People, one View):
+
+```text
+schema/
+  schema.ts                      defineSchema: imports the module facades, lists classes and views
+  index.ts                       export { schema } from './schema.js'
+  modules/asset/
+    index.ts                     export { assigned_to, Device, Person } from './classes/index.js'
+    classes/device.ts            one nodeClass; methods: { register: registerDeviceMethod, ... }
+    classes/person.ts
+    classes/assigned-to.ts       one edgeClass.directed
+    classes/index.ts             named re-exports
+    functions/register-device.ts one method({ ... }) declaration, referenced by the Class
+    functions/assign-device.ts
+    functions/index.ts
+    __tests__/asset.test.ts
+queries/device/device-list.ts    one defineQuery
+queries/device/index.ts          export { deviceList } from './device-list.js'
+queries/device/__tests__/device-list.test.ts
+queries/index.ts                 export { deviceList } from './device/index.js'
+mutations/device/...             same shape: one defineMutation per file, index.ts, __tests__/
+functions/device/...             one defineAction per file ('Device.register'), index.ts, __tests__/
+functions/index.ts               named re-exports; runtime.ts imports them from '#functions'
+views/devices/device-list-page.tsx
+views/devices/index.ts, views/devices/__tests__/, views/index.ts
+frontend/src/routes/devices.tsx  imports '#views/devices'
+```
+
+| Rule | What it wants |
+| --- | --- |
+| `MOD-SUBMODULE` | No file directly under `queries/`, `mutations/`, `functions/`, `views/`... except `index.ts`: each lives in `<layer>/<module>/`. |
+| `ROOT-FACADE`, `SCH-ONE-DECL` | Every `index.ts` names what it re-exports (`export { a } from`), never `export *`; a Schema leaf (`classes/x.ts`, `functions/x.ts`) exports exactly one declaration. |
+| `SCH-SUBMODULE` | Only `schema/index.ts` and `schema/schema.ts` are flat; everything else is `schema/modules/<module>/<kind>/`. |
+| `NODE-INHERITED` | Never declare `name`, `description`, `createdAt`, `updatedAt`: extend `K.classes.Named`, `Descriptable`, `Timestamped`. |
+| `TST-COLOCATED` | Each `<layer>/<module>/` and each Schema module has its own `__tests__/`. |
+| `IMP-LAYER-ALIAS` | Crossing a layer or a module goes through `#schema`, `#queries/<module>`, `#mutations/<module>`...; relative imports stay inside one module. |
+
+- A Method is declared in `schema/modules/<module>/functions/<name>.ts` and referenced from the
+  Class's `methods`; its Action is `functions/<module>/<name>.ts`, addressed `'<Class>.<method>'`.
 - Runtime imports the aggregate Schema as a type; runtime-safe errors, values and StateMachines may
   be value imports; aggregate DSL declarations stay build-side.
 

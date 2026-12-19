@@ -58,7 +58,9 @@ Semantics:
   as `failure.precondition` when that precondition fails. Absent when unnamed or when the Host does
   not point at the failed precondition.
 - `MutationResult` is `{ createdNodes, replayed? }`; `MutationResult.createdNode(result, alias)`
-  reads a created Node's id. A replayed commit answers its first result with `replayed: true`.
+  reads a created Node's id as `NodeId | undefined`. An output declared `nodeId()` needs a `NodeId`:
+  check it, never cast it (pattern below). A replayed commit answers its first result with
+  `replayed: true`.
 - A blob Property takes the file object a handler's `upload(source, { as, mediaType? })` answers,
   as it is (`files.md`), or an upload receipt: `kernel.content.upload(file, { mediaType })`
   (`session.content.upload` on a ClientSession) answers `{ receipt, ref, expiresAt }`, then
@@ -107,7 +109,11 @@ export const openIssue = defineMutation<typeof schema>()('issues.issue.open', {
     })
     mutation.createEdge({ class: d.in_project, source: issue, target: input.project })
   },
-  output: (result) => MutationResult.createdNode(result, 'issue'),
+  output: (result) => {
+    const issue = MutationResult.createdNode(result, 'issue')
+    if (issue === undefined) throw new Error('The Kernel answered no id for the created issue.')
+    return issue
+  },
   reject: (failure, input, { error }) => {
     if (failure.code === 'MUTATION_PRECONDITION_FAILED' && failure.precondition === 'project-active')
       throw error('PROJECT_ARCHIVED', { project: input.project })

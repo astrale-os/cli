@@ -46,3 +46,9 @@ allowBuilds:
 # A machine-level global virtual store relocates them outside it and silently
 # breaks type resolution, so pin the per-project store for this workspace.
 virtualStoreType: project
+
+# One SDK for the whole CLI: the Bundle decoder, the Kernel types and the embedded Studio must read
+# the releases the current scaffold builds. Studio pins its own SDK exactly; align it here until its
+# next bump catches up.
+overrides:
+  '@astrale-os/sdk': 0.6.0-beta.103

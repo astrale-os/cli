@@ -238,12 +238,30 @@ function paths(home = homedir()): AgentPaths {
   }
 }
 
-export function skillAgents(home = homedir()): SkillAgent[] {
+/**
+ * The agent this process runs in, told by the environment it sets for its commands: an agent whose
+ * home directory does not exist yet (a fresh HOME) still receives the skills it is about to read.
+ */
+function runningAgents(environment: NodeJS.ProcessEnv): ReadonlySet<string> {
+  const running = new Set<string>()
+  if (environment.CLAUDECODE === '1') running.add('claude-code')
+  if (
+    environment.CODEX_SANDBOX !== undefined ||
+    environment.CODEX_SANDBOX_NETWORK_DISABLED !== undefined ||
+    environment.CODEX_THREAD_ID !== undefined
+  ) {
+    running.add('codex')
+  }
+  return running
+}
+
+export function skillAgents(home = homedir(), environment = process.env): SkillAgent[] {
   const resolved = paths(home)
+  const running = runningAgents(environment)
   return REGISTRY.map((agent) => ({
     name: agent.name,
     displayName: agent.displayName,
     globalSkillsDir: resolve(agent.global(resolved)),
-    detected: agent.detect(resolved).some(existsSync),
+    detected: running.has(agent.name) || agent.detect(resolved).some(existsSync),
   }))
 }

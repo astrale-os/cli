@@ -174,6 +174,8 @@ astrale ui preset apply compact
   an instance contract; calling needs an observed instance Path.
 - `@self` is expanded before signing only at the head of a call Path or as a bare `key=@self`
   value; never inside `--data`, stdin JSON, URLs or substrings.
+- Quote a Path in single quotes. In zsh, `"/:$O:function.x"` applies the `:f` modifier to `$O`
+  and mangles the Path: write `'/:'"$O"':function.x'` or `"/:${O}:function.x"`.
 
 ```bash
 astrale get @self --json
