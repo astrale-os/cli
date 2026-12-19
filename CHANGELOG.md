@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.209](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.208...cli/v1.0.0-beta.209) (2026-12-19)
+
+
+### Bug Fixes
+
+* **git-remote:** answer git when a streamed exchange arrives ([#1167](https://github.com/astrale-os/cli/issues/1167)) ([a348366](https://github.com/astrale-os/cli/commit/a3483668024070d3a184d4863e78e00fe8809dc6))
+
 ## [1.0.0-beta.208](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.207...cli/v1.0.0-beta.208) (2026-12-19)
 
 
