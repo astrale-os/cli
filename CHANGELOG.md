@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.207](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.206...cli/v1.0.0-beta.207) (2026-12-19)
+
+
+### Features
+
+* **lib:** send the CLI version on every request ([#1163](https://github.com/astrale-os/cli/issues/1163)) ([cb61c21](https://github.com/astrale-os/cli/commit/cb61c2125e7bb1fae44e08498a349fd0d5c0e9d3))
+
 ## [1.0.0-beta.206](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.205...cli/v1.0.0-beta.206) (2026-12-18)
 
 
