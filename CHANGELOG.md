@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-beta.214](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.213...cli/v1.0.0-beta.214) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** read the Domains the current scaffold builds ([#1184](https://github.com/astrale-os/cli/issues/1184)) ([540d3e9](https://github.com/astrale-os/cli/commit/540d3e9f7445d3d7954de7352213f243b025ee24))
+* **skills:** close the frictions of a fresh agent's first app ([#1180](https://github.com/astrale-os/cli/issues/1180)) ([9e60361](https://github.com/astrale-os/cli/commit/9e6036104880bfe8fefd60e5f90ace6de55d0d74))
+* **skills:** make a fresh agent's first app a delight, with a real icon ([#1183](https://github.com/astrale-os/cli/issues/1183)) ([8b2a8d1](https://github.com/astrale-os/cli/commit/8b2a8d15b43e69476b44e6a0dba8c408dbb26db8))
+
 ## [1.0.0-beta.213](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.212...cli/v1.0.0-beta.213) (2026-12-19)
 
 
