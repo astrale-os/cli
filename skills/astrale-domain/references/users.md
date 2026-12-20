@@ -24,6 +24,11 @@ composition and Roles; your Domain owns its business record, its Roles and its b
   administrator grants it to `workspace.member` or leaves it off.
 - **Directory.** An external directory (Entra ID through WorkOS) may provide accounts and groups.
   It writes no Role and no business record, and your Domain code is the same with or without it.
+- **The signed-in person's id.** The account is the Identity the person signs in with, so its
+  NodeId is the one to link (an owner, an assignee): in a View, `useSelf().id` from
+  `@astrale-os/shell-react`; in an Action, `caller.identity` of its context; from the CLI,
+  `astrale get @self -i <slug> --json` (its `id`), and `@self` in a call param
+  (`astrale call <path> owner=@self -i <slug>`).
 
 ## Prerequisites
 

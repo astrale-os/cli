@@ -111,7 +111,11 @@ Each Edge endpoint declares or derives what deleting its Node does:
   needed, `.check(fullMatch('<I-Regexp>'))` from `@astrale-os/sdk/schema`: an RFC 9485 I-Regexp
   matched against the whole value, without `^`/`$` anchors or flags. `z.email()`, `z.url()`,
   `.email()`, `.url()` and `.regex(...)` type-check but fail the build
-  (`ZOD_SCHEMA_NOT_LOSSLESS`), in Properties and in callable values alike:
+  (`ZOD_SCHEMA_NOT_LOSSLESS`), in Properties and in callable values alike. So do steps that run
+  JavaScript, `.trim()`, `.toLowerCase()`, `.refine()`, `.transform()`, `z.coerce`, and
+  JavaScript-only types such as `z.date()` or `z.set()`: normalize a value (trim, lowercase) in the
+  Action or Mutation that writes it, never in the Schema. `pnpm lint` reports them as
+  `SCH-ZOD-LOSSLESS`:
 
   ```ts
   email: property(z.string().max(254).check(fullMatch('[^@ ]+@[^@ ]+\\.[^@ ]+'))),

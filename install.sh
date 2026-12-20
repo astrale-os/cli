@@ -302,8 +302,8 @@ EOF
   git_hint
 
   printf '\nNext:\n'
-  printf '  astrale login\n'
-  printf '  astrale repo clone          # clone your Domains with git\n'
+  printf '  astrale auth login\n'
+  printf '  astrale repo clone <instance>   # or git clone the astrale:: URL the Studio gives you\n'
 
   printf '\nLet your agent drive the GUI (optional):\n'
   printf '  npm install -g agent-browser && agent-browser install\n'

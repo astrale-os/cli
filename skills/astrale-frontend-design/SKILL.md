@@ -47,6 +47,9 @@ unauthorized and disabled states are modeled.
   reconcile with the committed Kernel state.
 - Dropdowns close on outside click and Escape, support keyboard navigation, expose the selected
   item and return focus to the trigger.
+- Compose `@astrale-os/ui` menus as their parts expect: a `DropdownMenuLabel` sits inside a
+  `DropdownMenuGroup`, with the items it names. Outside one, Base UI throws ("Base UI error #31")
+  and the whole View fails to render.
 - A styled native `<select>` keeps its arrow flush against the right border; `padding-right` does
   not move it.
 - A list is read first: at rest, each row shows only what identifies it and its state; its actions
@@ -111,6 +114,9 @@ heading or control. After implementation, a dedicated pass reads every visible s
 and removes each one whose absence does not hurt understanding or action.
 
 ## Verification
+
+A View that throws shows its error message in place of the page (the scaffold's router error
+view); read it with `astrale view --snapshot` and fix the cause before anything else.
 
 Run the real flows with representative, empty, long, loading and failing data: creation, deletion,
 rollback, outside click and Escape, keyboard order, narrow layouts, visible feedback. On a

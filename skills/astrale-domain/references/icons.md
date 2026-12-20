@@ -59,11 +59,20 @@ Dock; a bare outline looks unfinished. Spend real effort on it, as a designer wo
 - Give it depth: filled shapes in white over a light tint of the tile color for the parts behind,
   a thin highlight along the top edges, the soft shadow beneath. `medium` and `large` carry these
   details; `small` keeps only the silhouette.
-- Render and look, then correct. This step is required, before any deploy: render all three sizes,
-  `npx -y @resvg/resvg-js-cli --fit-width 256 large.svg large.png` (and `medium` at 64, `small`
-  at 24), open the three PNGs, and compare them with the Dock icons already on the instance. Fix
-  balance, centering, stroke weights and contrast, and render again. Do three rounds, each on all
-  three sizes, not on one; stop only when it would look at home next to them.
+- Render and look, then correct. This step is required, before any deploy: render the three sizes
+  side by side in one image, look at it, fix balance, centering, stroke weights and contrast, and
+  render again. Do three rounds, each on all three sizes, not on one; stop only when it would look
+  at home next to the Dock icons already on the instance. One round is one command: write a page
+  outside the Domain that shows the three files at their sizes (`large` at 256, `medium` at 64,
+  `small` at 24) on a light and a dark background, then
+  `agent-browser open file:///tmp/icon-preview.html && agent-browser screenshot /tmp/icon-preview.png`
+  and open the PNG. Without `agent-browser`, install a renderer once
+  (`npm install -g @resvg/resvg-js-cli`) and call `resvg-js --fit-width 256 large.svg large.png`
+  for each size, instead of a slow `npx` per file.
+- After the install, check the real tile: open `https://<instance>/` in the browser session
+  `astrale view` signs in (the `agent-browser --profile ...` command it prints under "Drive it"),
+  take a screenshot, and look at the Dock. Without a signed-in session, ask the person to look at
+  their Dock and tell you how it reads.
 
 A finished `medium`, for a bookings app. What makes it look cared for:
 

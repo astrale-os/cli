@@ -765,3 +765,58 @@ function sextantBundle(input: unknown): unknown {
     },
   }
 }
+
+describe('call command --wait on retryAfterMs', () => {
+  /** Run one call against answers in order; report what it returned, dispatched and slept. */
+  async function run(answers: readonly unknown[], opts: Record<string, unknown>) {
+    const sent: unknown[] = []
+    const slept: number[] = []
+    const context = {
+      target: { kernelIssuer: 'https://kernel.example' },
+      credentialPrincipal: () => 'caller',
+      session: {
+        dispatch: async (request: unknown) => {
+          sent.push(request)
+          return { kind: 'value', value: answers[Math.min(sent.length, answers.length) - 1] }
+        },
+      },
+    } as unknown as ConnectionContext
+    let result: unknown
+    await callCommand('/:services.example:function.retire', [], opts, {
+      async runKernelCommand(input) {
+        result = await input.fn(context)
+      },
+      output: () => {},
+      sleep: async (ms) => void slept.push(ms),
+    })
+    return { result, calls: sent.length, slept }
+  }
+
+  const retiring = (retryAfterMs: number) => ({ kind: 'retiring', retryAfterMs })
+
+  test('calls again after each retryAfterMs until the answer carries none', async () => {
+    const outcome = await run([retiring(65), retiring(8), { kind: 'retired' }], {
+      json: true,
+      wait: true,
+    })
+    expect(outcome).toEqual({
+      result: { kind: 'value', value: { kind: 'retired' } },
+      calls: 3,
+      slept: [65, 8],
+    })
+  })
+
+  test('without --wait, retryAfterMs is printed as answered', async () => {
+    const outcome = await run([retiring(65), { kind: 'retired' }], { json: true })
+    expect(outcome).toMatchObject({ calls: 1, slept: [], result: { value: retiring(65) } })
+  })
+
+  test('a delay past --timeout ends the wait with the last answer', async () => {
+    const outcome = await run([retiring(60_000), { kind: 'retired' }], {
+      json: true,
+      wait: true,
+      timeout: '5000',
+    })
+    expect(outcome).toMatchObject({ calls: 1, slept: [], result: { value: retiring(60_000) } })
+  })
+})

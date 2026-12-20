@@ -58,7 +58,7 @@ function host(instanceUrl: string): string {
 export function signedOut(context: FailureContext, cause?: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'signed-out',
-    `You are not signed in to ${host(context.instanceUrl)}. Run \`astrale login\`, then try again.`,
+    `You are not signed in to ${host(context.instanceUrl)}. Run \`astrale auth login\`, then try again.`,
     { cause },
   )
 }

@@ -106,7 +106,7 @@ describe.skipIf(!hasGit)('git through git-remote-astrale, against a local reposi
     const signedOut = git(['push', 'origin', 'main'], work, { LOCAL_GIT_FAIL: 'signed-out-push' })
     expect(signedOut.status).not.toBe(0)
     expect(signedOut.out).toContain(
-      'You are not signed in to marc.eu.astrale.ai. Run `astrale login`, then try again.',
+      'You are not signed in to marc.eu.astrale.ai. Run `astrale auth login`, then try again.',
     )
     const large = git(['push', 'origin', 'main'], work, { LOCAL_GIT_LIMIT: '100' })
     expect(large.status).not.toBe(0)
@@ -147,7 +147,7 @@ test('a session failure before git starts is worded too', async () => {
   })
   expect(code).toBe(128)
   expect(errors.join('')).toBe(
-    'fatal: You are not signed in to marc.eu.astrale.ai. Run `astrale login`, then try again.\n',
+    'fatal: You are not signed in to marc.eu.astrale.ai. Run `astrale auth login`, then try again.\n',
   )
 })
 
