@@ -5,6 +5,7 @@ import { extname } from 'node:path'
 import type { ConnectionContext } from '../connection'
 
 import { AstraleError } from '../errors'
+import { formatBytes } from './terminal/format'
 
 /** The Kernel's upload bound (`MAXIMUM_BLOB_BYTES`): 100 MiB. A blob property may set a lower one. */
 export const MAXIMUM_UPLOAD_BYTES = 100 * 1_024 * 1_024
@@ -183,18 +184,6 @@ export function acceptMediaType(input: string): string {
     return `;${name}=${value}`
   })
   return `${type.toLowerCase()}/${subtype.toLowerCase()}${accepted.join('')}`
-}
-
-export function formatBytes(bytes: number): string {
-  if (bytes < 1_024) return `${bytes} B`
-  const units = ['KiB', 'MiB', 'GiB']
-  let value = bytes / 1_024
-  let unit = 0
-  while (value >= 1_024 && unit < units.length - 1) {
-    value /= 1_024
-    unit++
-  }
-  return `${Number.isInteger(value) ? value : value.toFixed(1)} ${units[unit]}`
 }
 
 /** The Kernel refuses a receipt it did not issue, or that expired. */

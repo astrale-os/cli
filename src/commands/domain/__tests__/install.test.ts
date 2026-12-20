@@ -1999,6 +1999,41 @@ describe('a refusal the Kernel states a cause of is worded by that cause', () =>
     expect(after.json).toMatchObject({ fresh: `astrale domain install ${A}`, operation: GENERATED })
   })
 
+  test('an Instance too large: the size the change could reach beside its limits', async () => {
+    const error = {
+      code: 'SCHEMA_ACTIVATION_FAILED',
+      message:
+        'With this change, the Domains of this Instance would be too large for it to open again. Nothing was changed. Uninstall a Domain that is no longer needed, then request the change again.',
+      family: 'LIMIT_EXCEEDED',
+      details: {
+        cause: 'INSTANCE_TOO_LARGE',
+        proposedOpeningDocument: {
+          entries: 28593,
+          bytes: 571200,
+          entryLimit: 28592,
+          byteLimit: 67108864,
+        },
+      },
+    }
+    const { text, json } = await ended(error)
+    expect(text).toContain(
+      [
+        '  entries: up to 28593 with this change; the limit is 28592',
+        '  size: up to 557.8 KiB (571200 bytes) with this change; the limit is 64 MiB (67108864 bytes)',
+        '  The install ran and was refused: nothing was installed.',
+      ].join('\n'),
+    )
+    expect(text).toContain(`✖ SCHEMA_ACTIVATION_FAILED: ${error.message}`)
+    // `--json` keeps the figures as the Kernel sent them, and adds nothing.
+    expect(json).toMatchObject({ error: error.code, status: { state: 'failed' } })
+    expect(json.status).toEqual({
+      id: EXECUTION,
+      state: 'failed',
+      outcome: { kind: 'failed', error },
+    })
+    expect(json).not.toHaveProperty('hint')
+  })
+
   /** What `--json` keeps of an install, with `opts`, the Kernel answered at once with `error`. */
   const answered = (error: Error, opts: { readonly operation?: string } = {}) =>
     refused(
