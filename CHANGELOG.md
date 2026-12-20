@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.220](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.219...cli/v1.0.0-beta.220) (2026-12-20)
+
+
+### Bug Fixes
+
+* **skills:** warm the pnpm store during setup and retire in the background ([#1196](https://github.com/astrale-os/cli/issues/1196)) ([976f645](https://github.com/astrale-os/cli/commit/976f645a1f59d99aff5ee1df5cc2c5835c22f800))
+
 ## [1.0.0-beta.219](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.218...cli/v1.0.0-beta.219) (2026-12-20)
 
 
