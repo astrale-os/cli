@@ -69,6 +69,13 @@ astrale skills configure --yes
   It downloads a browser (about 200 MB): tell the person, and run it in the background while you go on; an npm warning about install scripts is expected.
 - Node 24 or later (`node --version`): a Domain project needs it, and `npx` comes with it. If it is missing or older, install the current Node LTS with the system's usual tool or the official installer, and tell the person.
 - pnpm, at the version the project pins: if `pnpm --version` fails, run `corepack enable pnpm`; if that needs administrator rights, use `npx -y pnpm@<version in packageManager>` wherever this skill says `pnpm`.
+- Warm the package store now, in the background, before signing in: it downloads once what every Domain project needs (about 250 MB, a minute or more on a home connection), so the project's `pnpm install` later takes seconds.
+
+```sh
+nohup sh -c 'cd "$(mktemp -d)" && npx -y create-astrale-domain@beta warmup --yes && cd warmup && pnpm install' >/dev/null 2>&1 &
+```
+
+  Go on without waiting for it. If the project's `pnpm install` starts before it ends, it only downloads what is still missing.
 
 ## 2. Sign in and pick the instance
 
@@ -133,6 +140,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   Admin's Services (`astrale()` without `instance`, the production target) host Domains published for other instances; not for this loop.
 - The deploy prints its URL and the next commands, ready to run: install with `astrale domain install <url> -i <slug>` (`--allow-issuer-change` from the second version on), then run the printed retire command for the previous deployment (at most 2 deployments per Domain).
   Retiring answers `{"kind":"retiring","retryAfterMs":...}` until it is done: add `--wait` to the printed `astrale call ... retire` command, and it calls again after each delay until the deployment is retired.
+  It takes about a minute by design (every router must stop serving the old deployment before it is deleted): run it in the background and verify meanwhile; only the next deploy needs it finished.
   An install is a durable Execution: follow it with `astrale execution status`, never rerun it to learn the outcome.
 - Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
   To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session (set up in step 1). The same session opens `https://<instance>/` to check the Dock.
