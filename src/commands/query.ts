@@ -4,6 +4,7 @@ import type { KernelCommandOpts, SelfExpansionMeta } from '../connection'
 import type { CommandDefinition } from '../program/index'
 
 import { expandSelfInPath, runKernelCommand, withSelfHint } from '../connection'
+import { AstraleError } from '../errors'
 import {
   prepareQuery,
   prepareQueryDocument,
@@ -77,7 +78,10 @@ export async function queryCommand(sources: string[], opts: QueryOpts): Promise<
         meta === undefined
           ? prepared
           : prepareQuery({ ...input, sources: expanded.map(({ path }) => path) })
-      return withSelfHint(() => context.graph.query(resolved.ast, { page: resolved.page }), meta)
+      return withEdgeClassHint(
+        () => withSelfHint(() => context.graph.query(resolved.ast, { page: resolved.page }), meta),
+        input.class,
+      )
     },
     format: (response, format) => {
       output(
@@ -107,6 +111,24 @@ function parseJson(raw: string, source: string): unknown {
     return JSON.parse(raw)
   } catch {
     throw new TypeError(`${source} must contain valid JSON`)
+  }
+}
+
+/** `--class` names an Edge Class: its Edges are read from a Node with `--edge`. */
+async function withEdgeClassHint<T>(action: () => Promise<T>, classPath?: string): Promise<T> {
+  try {
+    return await action()
+  } catch (error) {
+    const code = (error as { code?: unknown } | undefined)?.code
+    if (code !== 'QUERY_DEFINITION_NOT_NODE' || classPath === undefined) throw error
+    throw new AstraleError(
+      code,
+      error instanceof Error && error.message.trim()
+        ? error.message
+        : `${classPath} is not a Node Class.`,
+      `${classPath} is an Edge Class: read its Edges from a Node, astrale query @<node> --edge ${classPath}.`,
+      { cause: error },
+    )
   }
 }
 

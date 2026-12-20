@@ -47,6 +47,9 @@ shadow:
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g data-layer="background"><rect width="24" height="24" fill="#2A8FE0"/></g><g data-layer="foreground"><g transform="translate(2.4 2.4) scale(.8)" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">GLYPH</g></g></svg>
 ```
 
+Where it goes: `schema/constants/icon.ts` (see the end of this section), the one place outside
+`schema/modules/` the linter admits for values the whole Schema shares.
+
 **Take your time over it.** The icon is the first thing the person sees of their app, in their
 Dock; a bare outline looks unfinished. Spend real effort on it, as a designer would:
 
@@ -56,10 +59,11 @@ Dock; a bare outline looks unfinished. Spend real effort on it, as a designer wo
 - Give it depth: filled shapes in white over a light tint of the tile color for the parts behind,
   a thin highlight along the top edges, the soft shadow beneath. `medium` and `large` carry these
   details; `small` keeps only the silhouette.
-- Render and look, then correct: `npx -y @resvg/resvg-js-cli --fit-width 256 large.svg large.png`
-  (and `medium` at 64, `small` at 24), open the images, and compare them with the Dock icons
-  already on the instance. Fix balance, centering, stroke weights and contrast, and render again.
-  Do at least three rounds; stop only when it would look at home next to them.
+- Render and look, then correct. This step is required, before any deploy: render all three sizes,
+  `npx -y @resvg/resvg-js-cli --fit-width 256 large.svg large.png` (and `medium` at 64, `small`
+  at 24), open the three PNGs, and compare them with the Dock icons already on the instance. Fix
+  balance, centering, stroke weights and contrast, and render again. Do three rounds, each on all
+  three sizes, not on one; stop only when it would look at home next to them.
 
 A finished `medium`, for a bookings app. What makes it look cared for:
 

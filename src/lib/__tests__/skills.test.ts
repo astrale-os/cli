@@ -17,6 +17,7 @@ import { skillAgents } from '../skills/agents'
 import {
   astraleSkillAgents,
   checkAstraleSkills,
+  skillFailure,
   computeSkillTreeHash,
   syncAstraleSkills,
   type AstraleSkillSource,
@@ -256,6 +257,16 @@ describe('Astrale skill reconciliation', () => {
         expect(await readFile(join(home.skill(name), 'SKILL.md'), 'utf8')).toContain('latest')
       }
     }
+  })
+
+  test('a home the sandbox refuses points to the project folder', () => {
+    const denied = Object.assign(new Error("EPERM: operation not permitted, mkdir '/h/.agents'"), {
+      code: 'EPERM',
+    })
+    expect(skillFailure(denied).hint).toContain(
+      'ASTRALE_SKILLS_HOME="$PWD" astrale skills configure --yes',
+    )
+    expect(skillFailure(new Error('broken')).hint).toBe('Retry with `astrale skills update`.')
   })
 
   test('a failed update restores the previous healthy cohort exactly', async () => {
