@@ -55,6 +55,11 @@ astrale skills configure --yes
   scaffold builds and answers `CLI_OUTDATED`. If it answers `UPDATE_NOT_SCRIPT_INSTALLED`,
   run the install script above once.
 
+  In a sandbox that cannot write your home folder (Codex), `astrale skills configure` fails with
+  `EPERM`: install the skills in the project instead, `ASTRALE_SKILLS_HOME="$PWD" astrale skills configure --yes`,
+  from the folder you work in (Codex reads its `.agents/skills`), and keep them out of Git with
+  `printf '.agents/\n.codex/\n' >> .git/info/exclude` once the clone exists.
+
   The installer puts `astrale` and `git-remote-astrale` in `~/.astrale/bin`, which a fresh machine does not have on `PATH`.
   Each of your shell commands may start a new shell: until the person's shell profile has it, start every command that runs `astrale`, `git` with an `astrale::` remote, or a deploy with `export PATH="$HOME/.astrale/bin:$PATH";`.
   Offer to add that line to their profile (`~/.zshrc` on macOS, `~/.bashrc` on Linux).
@@ -79,8 +84,8 @@ Then pick the instance:
 - No instance named: if the person administers exactly one instance, use it; if several, ask which.
   Instances where they are only an invited member are not candidates.
 - `astrale instance list` shows the instances you can use. If the instance is not there, stop and tell the person; never create one.
-- `astrale whoami` confirms who you are signed in as.
-- Pass `-i <slug>` explicitly in scripts.
+- `astrale whoami` confirms who you are signed in as (it reads the local identity and takes no `-i`).
+- Pass `-i <slug>` explicitly in scripts, to every command that reaches the instance.
 
 ## 3. Clone the repository
 
@@ -115,6 +120,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   It creates the folder `<name>`, a plain folder of the clone (no nested git repository), with its own pnpm workspace and lockfile: commit both.
   Its origin is `<name>.<instance>` and its `development` deployment targets the instance's Services.
   Ignore its hint about installing skills: `astrale skills configure` already did.
+  The scaffold has no `zod`: before the first Class with Properties, `pnpm add -w zod@4.6.7` (the SDK's peer; `TS2307: Cannot find module 'zod'` means it is missing).
   Add packages from the Domain's folder with `-w`, since the folder is a pnpm workspace: `pnpm add -D -w lucide-react` for what only the frontend uses (the build bundles it), `pnpm add -w <pkg>` for what Worker code imports.
 - Existing project: in `astrale.config.ts`, set the development deployment to `astrale({ instance: '<instance>', secrets: '.env.dev' })` and put the origin under the instance host.
 - Deploy from the Domain's folder with `pnpm run deploy development`, after `git add -A && git commit && git push`: deploy refuses a commit that is not pushed.
@@ -127,6 +133,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   An install is a durable Execution: follow it with `astrale execution status`, never rerun it to learn the outcome.
 - Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
   To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session. It needs `agent-browser`: if it is missing, `npm install -g agent-browser && agent-browser install`.
+  If the browser cannot start where you run (a sandbox: `VIEW_START_FAILED`, "Chrome exited early"), do not work around it: give the person the link and ask them to open it and tell you what they see.
   A successful install alone does not prove the app works.
 
 ## 5. Make the first app a delight, fast
@@ -146,7 +153,8 @@ they enjoy opening within about fifteen minutes, then grow it with them.
   components, spacing and type, and design the loading, empty and error states.
 - Do not open on an empty screen: after the first install, create a handful of realistic records
   with real calls (five to ten, in their domain), tell the person they are examples, and offer to
-  remove them.
+  remove them. Write them as real data would read: no "(example)" or "test" in names or values.
+- Links and URLs carry only the parameters that have a value: never `?company=` left empty.
 - Leave out what they did not ask for in the first version: roles, integrations, imports,
   settings pages. Suggest them as next steps.
 - People in the app (an employee, their manager, an owner) are the instance's Shell Users: link
