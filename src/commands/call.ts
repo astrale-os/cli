@@ -58,6 +58,8 @@ type CallDependencies = {
   readonly runKernelCommand: typeof runKernelCommand
   readonly output: typeof output
   /** Open a Session as the caller itself, on the same target as the call, for its uploads. */
+  /** Waits before calling again a callable that answered `retryAfterMs` under `--wait`. */
+  readonly sleep?: (ms: number) => Promise<void>
   readonly withCallerSession?: <Value>(
     opts: CallOpts,
     admin: AdminTargetSelection | undefined,
@@ -151,9 +153,19 @@ export async function callCommand(
         const request = createPathCall(expanded.path, withReceipts(input, files, uploaded))
         const began = Date.now()
         const callable = Path.parse(expanded.path)
-        const result = await reportingEffect({ callable: callable.raw }, () =>
-          ctx.session.dispatch(request),
-        )
+        const dispatch = () =>
+          reportingEffect({ callable: callable.raw }, () => ctx.session.dispatch(request))
+        let result = await dispatch()
+        // A callable still at work answers `retryAfterMs` (a Services deployment `retiring`):
+        // --wait calls it again after that delay, within --timeout, until it answers otherwise.
+        const budget = commandWait(opts.timeout).wait.waitMs
+        for (;;) {
+          const delay =
+            opts.wait === true && result.kind === 'value' ? retryAfter(result.value) : undefined
+          if (delay === undefined || Date.now() - began + delay >= budget) break
+          await (adapters.sleep ?? sleep)(delay)
+          result = await dispatch()
+        }
         if (result.kind !== 'execution') return materializeCallResult(result)
         const id = result.execution
         const started = {
@@ -216,6 +228,15 @@ export async function callCommand(
     },
   })
 }
+
+/** The delay a callable still at work asks for, as a plain `{ retryAfterMs }` member. */
+function retryAfter(value: unknown): number | undefined {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const delay = (value as { readonly retryAfterMs?: unknown }).retryAfterMs
+  return typeof delay === 'number' && Number.isFinite(delay) && delay >= 0 ? delay : undefined
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 function requiresSelfExpansion(path: string, params: Readonly<Record<string, unknown>>): boolean {
   return (
@@ -644,6 +665,11 @@ Unknown outcome:
   it completed, the Kernel's error (exit 1) once it failed or was cancelled.
   Still running when the wait ends, it prints the receipt and exits 75.
 
+  A callable still at work may answer a value with retryAfterMs (a Services
+  deployment answers {"kind":"retiring","retryAfterMs":...} to retire):
+  --wait calls it again after that delay, within --timeout, and prints the
+  first answer without retryAfterMs, or the last one when time runs out.
+
 Admin kernel:
   --admin [<bookmark>] or --admin-url <url> runs the call on the Admin
   kernel, selected exactly like \`domain\` commands select it: the configured
@@ -684,7 +710,8 @@ Examples:
     { flags: '--dry-run', description: 'Show what would be sent without executing' },
     {
       flags: '--wait',
-      description: "Wait for a durable call's outcome up to --timeout (110000 ms without it)",
+      description:
+        "Wait for a durable call's outcome, or call again while it answers retryAfterMs, up to --timeout (110000 ms without it)",
     },
     WAIT_TIMEOUT_OPTION,
     {

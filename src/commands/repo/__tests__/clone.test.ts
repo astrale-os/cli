@@ -86,7 +86,7 @@ test('git missing: say how to install it, per system', async () => {
 test.each([
   [3002, 'Repository not found'],
   [2004, 'cannot read this repository'],
-  [2001, 'Run `astrale login`'],
+  [2001, 'Run `astrale auth login`'],
 ])('a Kernel refusal %d is worded before git runs', async (code, message) => {
   const { value, clones } = deps({
     locate: async () => {

@@ -91,7 +91,7 @@ frontend/src/routes/devices.tsx  imports '#views/devices'
 | `ROOT-FACADE`, `SCH-ONE-DECL` | Every `index.ts` names what it re-exports (`export { a } from`), never `export *`; a Schema leaf (`classes/x.ts`, `functions/x.ts`) exports exactly one declaration. |
 | `SCH-SUBMODULE` | Only `schema/index.ts` and `schema/schema.ts` are flat; everything else is `schema/modules/<module>/<kind>/`, or a shared kind directory `schema/<kind>/` (`schema/constants/` holds values the whole Schema shares, such as the Domain icon), each behind its `index.ts`. |
 | `NODE-INHERITED` | Never declare `name`, `description`, `createdAt`, `updatedAt`: extend `K.classes.Named`, `Descriptable`, `Timestamped`. |
-| `TST-COLOCATED` | Each `<layer>/<module>/` and each Schema module has its own `__tests__/`. |
+| `TST-COLOCATED` | Each `<layer>/<module>/` and each Schema module has its own `__tests__/` with at least one test file: create it with the folder, not after the linter asks (a new `queries/deal/` comes with `queries/deal/__tests__/deal-list.test.ts`). |
 | `FNC-ONE-IMPL` | runtime.ts registers each Action once, imported from its submodule (`#functions/<module>`); imported from `#functions`, the linter cannot tell its owner and gives a notice. |
 | `IMP-LAYER-ALIAS` | Crossing a layer or a module goes through `#schema`, `#queries/<module>`, `#mutations/<module>`...; relative imports stay inside one module. |
 

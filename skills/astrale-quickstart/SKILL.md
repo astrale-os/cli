@@ -38,7 +38,7 @@ Check first, install only what is missing, and tell the person in one line what 
 - git: install it with the system's usual tool if `git --version` fails.
   On macOS, `xcode-select --install` opens a dialog: ask the person to click Install, and wait until `git --version` works.
   If `git config user.name` or `git config user.email` is empty, ask the person which name and email to commit with, and set them.
-  If no one can answer, once signed in and cloned, set them in the clone only (`git config user.name ...` and `user.email`, without `--global`) to the account `astrale whoami` shows, and say so.
+  If no one can answer, once signed in and cloned, set them in the clone only (`git config user.name ...` and `user.email`, without `--global`) to the person's account, and say so: `astrale whoami --json` gives its `profile` (name and email) when the sign-in provider shared them, otherwise read them from the person's Shell User, `astrale get @self -i <slug> --json`. The top-level `name` of `whoami` is the local identity's label, not the person.
 - Windows: the Astrale CLI runs on macOS and Linux only. Offer to set up Windows Subsystem for Linux (WSL) and do everything below there. If the person declines, stop and tell them Astrale is not available on Windows yet.
 - Astrale CLI:
 
@@ -65,6 +65,8 @@ astrale skills configure --yes
   Offer to add that line to their profile (`~/.zshrc` on macOS, `~/.bashrc` on Linux).
   `git: 'remote-astrale' is not a git command` means `~/.astrale/bin` is not on `PATH`.
   A skill installed during this session may not be loaded yet: read `~/.agents/skills/<skill>/SKILL.md` directly.
+- `agent-browser`, which `astrale view` drives to show you a View: `command -v agent-browser || (npm install -g agent-browser && agent-browser install)`.
+  It downloads a browser (about 200 MB): tell the person, and run it in the background while you go on; an npm warning about install scripts is expected.
 - Node 24 or later (`node --version`): a Domain project needs it, and `npx` comes with it. If it is missing or older, install the current Node LTS with the system's usual tool or the official installer, and tell the person.
 - pnpm, at the version the project pins: if `pnpm --version` fails, run `corepack enable pnpm`; if that needs administrator rights, use `npx -y pnpm@<version in packageManager>` wherever this skill says `pnpm`.
 
@@ -122,6 +124,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   Ignore its hint about installing skills: `astrale skills configure` already did.
   The scaffold has no `zod`: before the first Class with Properties, `pnpm add -w zod@4.6.7` (the SDK's peer; `TS2307: Cannot find module 'zod'` means it is missing).
   Add packages from the Domain's folder with `-w`, since the folder is a pnpm workspace: `pnpm add -D -w lucide-react` for what only the frontend uses (the build bundles it), `pnpm add -w <pkg>` for what Worker code imports.
+  The scaffold refuses third-party versions published less than seven days ago (`minimumReleaseAge`, a supply-chain guard): pnpm picks the newest older version, and its "versions suppressed" lines are expected. Never lower or remove that setting; pin an older version when a package asks for a fresh one.
 - Existing project: in `astrale.config.ts`, set the development deployment to `astrale({ instance: '<instance>', secrets: '.env.dev' })` and put the origin under the instance host.
 - Deploy from the Domain's folder with `pnpm run deploy development`, after `git add -A && git commit && git push`: deploy refuses a commit that is not pushed.
   Never use `--allow-unpushed`.
@@ -129,10 +132,11 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
 - Deploy to the instance's own Services, never to Admin's.
   Admin's Services (`astrale()` without `instance`, the production target) host Domains published for other instances; not for this loop.
 - The deploy prints its URL and the next commands, ready to run: install with `astrale domain install <url> -i <slug>` (`--allow-issuer-change` from the second version on), then run the printed retire command for the previous deployment (at most 2 deployments per Domain).
-  Retiring answers `{"kind":"retiring","retryAfterMs":...}` until it is done: call it again after that delay.
+  Retiring answers `{"kind":"retiring","retryAfterMs":...}` until it is done: add `--wait` to the printed `astrale call ... retire` command, and it calls again after each delay until the deployment is retired.
   An install is a durable Execution: follow it with `astrale execution status`, never rerun it to learn the outcome.
 - Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
-  To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session. It needs `agent-browser`: if it is missing, `npm install -g agent-browser && agent-browser install`.
+  To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session (set up in step 1). The same session opens `https://<instance>/` to check the Dock.
+  A View that fails shows its error message instead of the page: fix that first.
   If the browser cannot start where you run (a sandbox: `VIEW_START_FAILED`, "Chrome exited early"), do not work around it: give the person the link and ask them to open it and tell you what they see.
   A successful install alone does not prove the app works.
 

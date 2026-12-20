@@ -21,7 +21,7 @@ describe('gitFailure words each failure for a person running git', () => {
       const failure = gitFailure(error, context)
       expect(failure.kind).toBe('signed-out')
       expect(failure.message).toBe(
-        'You are not signed in to marc.eu.astrale.ai. Run `astrale login`, then try again.',
+        'You are not signed in to marc.eu.astrale.ai. Run `astrale auth login`, then try again.',
       )
     }
   })
