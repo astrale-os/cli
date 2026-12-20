@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.218](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.217...cli/v1.0.0-beta.218) (2026-12-20)
+
+
+### Bug Fixes
+
+* **skills:** Codex test fixes (C1-C9) ([#1192](https://github.com/astrale-os/cli/issues/1192)) ([84a08d3](https://github.com/astrale-os/cli/commit/84a08d3e969233a33165f8c3bd0d244b9765f7f5))
+
 ## [1.0.0-beta.217](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.216...cli/v1.0.0-beta.217) (2026-12-19)
 
 
