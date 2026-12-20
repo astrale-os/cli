@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.219](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.218...cli/v1.0.0-beta.219) (2026-12-20)
+
+
+### Bug Fixes
+
+* **commands:** show the sizes of a change refused as an Instance too large ([#1191](https://github.com/astrale-os/cli/issues/1191)) ([af426bc](https://github.com/astrale-os/cli/commit/af426bc17d290ea93562aff75cf403c53feafbcb))
+* **skills:** fifth first-app test, Studio cloud (D1-D14) ([#1195](https://github.com/astrale-os/cli/issues/1195)) ([15829dc](https://github.com/astrale-os/cli/commit/15829dc6406b566e16763e600ec34e7236cbfcc4))
+
 ## [1.0.0-beta.218](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.217...cli/v1.0.0-beta.218) (2026-12-20)
 
 
