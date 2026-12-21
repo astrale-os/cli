@@ -8,7 +8,7 @@ build a parallel pipeline (issuer and redirect internals: `debugging.md`).
 ## Scaffold and dependencies
 
 ```sh
-npx create-astrale-domain@beta issues \
+npx -y @astrale-os/create-astrale-domain@beta issues \
   --yes --adapter astrale --frontend react \
   --origin issues.example --dir issues --no-link
 ```

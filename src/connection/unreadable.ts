@@ -35,7 +35,7 @@ export class CliOutdatedError extends AstraleError {
     super(
       'CLI_OUTDATED',
       `This CLI (${pkg.version}) cannot read ${subject}${reason}.`,
-      'A newer Astrale SDK or Kernel produced it. Update the CLI: astrale update; for a Domain on a beta SDK (create-astrale-domain@beta): astrale update --channel beta',
+      'A newer Astrale SDK or Kernel produced it. Update the CLI: astrale update; for a Domain on a beta SDK (@astrale-os/create-astrale-domain@beta): astrale update --channel beta',
       options,
     )
     this.details = { cliVersion: pkg.version, refusals }

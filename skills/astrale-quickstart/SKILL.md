@@ -49,7 +49,7 @@ astrale update --channel beta
 astrale skills configure --yes
 ```
 
-  The scaffold below is `create-astrale-domain@beta`, so the CLI follows the beta channel too:
+  The scaffold below is `@astrale-os/create-astrale-domain@beta`, so the CLI follows the beta channel too:
   `astrale update --channel beta` brings an existing CLI to it (a plain `astrale update` follows
   `latest` and reports a beta ahead of it as up to date). An older CLI cannot read what the current
   scaffold builds and answers `CLI_OUTDATED`. If it answers `UPDATE_NOT_SCRIPT_INSTALLED`,
@@ -72,7 +72,7 @@ astrale skills configure --yes
 - Warm the package store now, in the background, before signing in: it downloads once what every Domain project needs (about 250 MB, a minute or more on a home connection), so the project's `pnpm install` later takes seconds.
 
 ```sh
-nohup sh -c 'cd "$(mktemp -d)" && npx -y create-astrale-domain@beta warmup --yes && cd warmup && pnpm install' >/dev/null 2>&1 &
+nohup sh -c 'cd "$(mktemp -d)" && npx -y @astrale-os/create-astrale-domain@beta warmup --yes && cd warmup && pnpm install' >/dev/null 2>&1 &
 ```
 
   Go on without waiting for it. If the project's `pnpm install` starts before it ends, it only downloads what is still missing.
@@ -123,7 +123,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   Keep the first version small (one or two Classes, the main View), then iterate.
   Before each push: typecheck, lint, test, build.
 - Push after each working step: the Studio shows the app in progress from the first push.
-- New Domain: at the root of the clone, `npx -y create-astrale-domain@beta <name> --yes --instance <instance domain>`, then `cd <name> && pnpm install`.
+- New Domain: at the root of the clone, `npx -y @astrale-os/create-astrale-domain@beta <name> --yes --instance <instance domain>`, then `cd <name> && pnpm install`.
   `--instance` takes the instance's full domain (`lea.eu.astrale.ai`, the host of its URL in `astrale instance list`), not its slug.
   The React frontend it creates is mounted by the Shell and already reads the graph as the signed-in person (`@astrale-os/shell-react`).
   It creates the folder `<name>`, a plain folder of the clone (no nested git repository), with its own pnpm workspace and lockfile: commit both.
