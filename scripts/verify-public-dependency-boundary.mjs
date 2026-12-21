@@ -131,16 +131,12 @@ assert.deepEqual(
     '@astrale-domains/*',
     '@astrale/*',
     '@jsr/astrale__*',
-    'create-astrale-domain',
-    // Studio's agent stack, which @astrale-os/studio pins: the ACP adapters and their agent CLIs.
-    '@agentclientprotocol/*',
-    '@anthropic-ai/claude-agent-sdk',
-    '@anthropic-ai/claude-agent-sdk-*',
-    '@openai/codex',
-    // Bun 1.5.0 and its type package, ahead of the release-age quarantine.
+    // Bun and TypeScript, the only third-party packages taken ahead of the release-age quarantine.
     'bun',
     '@oven/*',
     'bun-types',
+    'typescript',
+    '@typescript/*',
   ],
   'CLI must use only the approved release-age exceptions',
 )
@@ -160,8 +156,8 @@ assert.equal(cliManifest.private, true, 'standalone-only CLI package must remain
 assert.equal(cliManifest.publishConfig, undefined, 'standalone-only CLI must not be publishable')
 assert.equal(
   cliManifest.devDependencies?.typescript,
-  '7.0.2',
-  'CLI source without TypeScript compiler API imports must pin TypeScript 7.0.2',
+  '7.1.2',
+  'CLI source without TypeScript compiler API imports must pin TypeScript 7.1.2',
 )
 assert.equal(
   cliManifest.devDependencies?.['bun-types'],
