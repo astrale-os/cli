@@ -29,7 +29,7 @@
     "assets:ensure": "bun scripts/build-embedded-assets.ts",
     "build": "bun scripts/build.ts",
     "typecheck": "pnpm run assets:ensure && bun check --no-script -p tsconfig.json && bun check --no-script -p tsconfig.tests.json && bun check --no-script -p tsconfig.scripts.json && bun check --no-script -p viewer",
-    "lint": "bun lint --no-script .",
+    "lint:code": "bun lint --no-script .",
     "lint:fix": "bun lint --no-script --fix .",
     "format": "bun fmt --no-script --no-error-on-unmatched-pattern",
     "format:check": "bun fmt --no-script --check",

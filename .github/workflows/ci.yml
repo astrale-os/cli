@@ -86,7 +86,7 @@ jobs:
         run: node scripts/verify-public-dependency-boundary.mjs
       - name: Lint
         if: matrix.node-version == '26'
-        run: pnpm lint
+        run: pnpm lint:code
       - name: Check formatting
         if: matrix.node-version == '26'
         run: pnpm format:check
