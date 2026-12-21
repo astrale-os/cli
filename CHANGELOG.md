@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.221](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.220...cli/v1.0.0-beta.221) (2026-12-21)
+
+
+### Bug Fixes
+
+* **skills:** scaffold with @astrale-os/create-astrale-domain ([#1198](https://github.com/astrale-os/cli/issues/1198)) ([f47ea88](https://github.com/astrale-os/cli/commit/f47ea8830f48e5208d852fe0b281fbad4eadca0f))
+
 ## [1.0.0-beta.220](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.219...cli/v1.0.0-beta.220) (2026-12-20)
 
 
