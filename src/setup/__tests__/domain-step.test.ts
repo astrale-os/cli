@@ -50,7 +50,10 @@ describe('setup domain step', () => {
   const FIRST_WITHOUT_INSTANCE = '0.3.0-beta.163'
 
   test('the scaffolder range starts at the first scaffolder whose managed scaffold names no instance', () => {
-    expect(scaffoldArgs('crm')).toEqual([`@astrale-os/create-astrale-domain@${SCAFFOLDER_RANGE}`, 'crm'])
+    expect(scaffoldArgs('crm')).toEqual([
+      `@astrale-os/create-astrale-domain@${SCAFFOLDER_RANGE}`,
+      'crm',
+    ])
     expect(SCAFFOLDER_RANGE).toBe(`>=${FIRST_WITHOUT_INSTANCE}`)
     // Older scaffolders require --instance, and the unpinned `latest` (0.2.13) is the 0.4 SDK
     // line; a prerelease of another line never matches (npm semver).
