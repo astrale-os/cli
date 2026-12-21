@@ -114,7 +114,7 @@ Each Edge endpoint declares or derives what deleting its Node does:
   (`ZOD_SCHEMA_NOT_LOSSLESS`), in Properties and in callable values alike. So do steps that run
   JavaScript, `.trim()`, `.toLowerCase()`, `.refine()`, `.transform()`, `z.coerce`, and
   JavaScript-only types such as `z.date()` or `z.set()`: normalize a value (trim, lowercase) in the
-  Action or Mutation that writes it, never in the Schema. `pnpm lint` reports them as
+  Action or Mutation that writes it, never in the Schema. `pnpm lint:code` reports them as
   `SCH-ZOD-LOSSLESS`:
 
   ```ts

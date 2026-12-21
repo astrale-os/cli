@@ -56,7 +56,7 @@ astrale.config.ts   defineProject: domain, environments, optional tests
 
 ### Layout the linter checks
 
-`pnpm lint` refuses a flat first draft. Start in this shape (a Domain with Devices assigned to
+`pnpm lint:code` refuses a flat first draft. Start in this shape (a Domain with Devices assigned to
 People, one View):
 
 ```text
@@ -202,7 +202,7 @@ astrale domain install <url> --allow-issuer-change -i <dev-instance>
 ## Verification and handoff
 
 ```sh
-pnpm install && pnpm typecheck && pnpm test && pnpm lint && pnpm build
+pnpm install && pnpm typecheck && pnpm test && pnpm lint:code && pnpm build
 astrale get /:issues.example -i development --as operator --schema --json
 astrale introspect /:issues.example -i development --as operator
 ```
