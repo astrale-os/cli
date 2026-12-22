@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0-beta.226](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.225...cli/v1.0.0-beta.226) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **commands:** read the graph with a Query v7 document only ([#1222](https://github.com/astrale-os/cli/issues/1222))
+
+### Features
+
+* **commands:** read the graph with a Query v7 document only ([#1222](https://github.com/astrale-os/cli/issues/1222)) ([478231c](https://github.com/astrale-os/cli/commit/478231c7209405afbfe3e0b03fdfdca978865826))
+
 ## [1.0.0-beta.225](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.224...cli/v1.0.0-beta.225) (2026-12-22)
 
 
