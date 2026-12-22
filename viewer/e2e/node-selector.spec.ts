@@ -73,7 +73,7 @@ const FixtureSchema = defineSchema(ORIGIN, {
 })
 const introspected = introspection(FixtureSchema)
 
-type Document = { list?: { nodes?: unknown[]; select?: string }; count?: unknown }
+type Document = { list?: { nodes?: unknown[] }; count?: unknown }
 
 /** The Query v7 document a Kernel call carries, wherever its input holds it. */
 function queryDocument(input: unknown): Document | undefined {
@@ -89,9 +89,16 @@ function queryDocument(input: unknown): Document | undefined {
 const answer = (items: unknown[], facts: unknown[]) => ({
   list: { items, complete: true },
   facts,
-  revision: 'graph-revision-1',
+  schema: 'graph-revision-1',
 })
-const fact = (id: unknown, values: Record<string, unknown>) => ({ fact: id, values, withheld: [] })
+/** A fact the caller may read: the Kernel gives a revision to those alone, and the Shell checks it. */
+const fact = (id: unknown, values: Record<string, unknown>) => ({
+  fact: id,
+  revision: 'AAAAAAAAAAAAAAAAAAAAAA',
+  writes: 1,
+  values,
+  withheld: [],
+})
 
 /** The Finder's first read: the Domains the caller may read, here the asking View's own. */
 const answerDomains: KernelAnswer = ({ input }) => {
@@ -146,7 +153,7 @@ function answerGraph(readable: ReadonlySet<string>): KernelAnswer {
           fact('class-topic', { [ABSTRACT]: false }),
           fact(edge, { [MEMBER]: 'class.Topic' }),
         ],
-        revision: 'graph-revision-1',
+        schema: 'graph-revision-1',
       }
     }
     if (first === TOPIC) {
@@ -155,14 +162,12 @@ function answerGraph(readable: ReadonlySet<string>): KernelAnswer {
         TOPICS.map((topic) => fact(topic.id, { [NAME]: topic.name })),
       )
     }
-    // By id: the preview reads values, the Shell's confirmation reads references.
+    // By id: the preview and the Shell's confirmation both read values.
     const ids = (document.list?.nodes ?? []).map((node) => (node as { id?: string }).id)
     const found = TOPICS.filter((topic) => ids.includes(topic.id) && readable.has(topic.id))
     return answer(
       found.map((topic) => ({ fact: topic.id, class: TOPIC, branches: {} })),
-      document.list?.select === 'reference'
-        ? []
-        : found.map((topic) => fact(topic.id, { [NAME]: topic.name })),
+      found.map((topic) => fact(topic.id, { [NAME]: topic.name })),
     )
   }
 }

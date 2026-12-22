@@ -116,20 +116,32 @@ async function fulfill(route: Route, answer: KernelAnswer | undefined): Promise<
   if (sent.credential !== 'kernel-fixture')
     throw new Error('Host used a child credential at the Kernel.')
   const target = String(sent.call.target)
+  const { http } = invocation
+  // The fixture speaks the wire level its caller states, and tells it as a Host does.
+  const stated = new RegExp(`;${http.LEVEL_PARAMETER}=(\\d+)`, 'u').exec(
+    request.headers().accept ?? '',
+  )
+  const told: Record<string, string> =
+    stated?.[1] === undefined ? {} : { [http.LEVEL_FIELD]: stated[1] }
   const result =
     target === '/:kernel.astrale.ai:class.Identity:whoami'
       ? { id: 'fixture', iss: kernel, sub: 'fixture', frozen: false, requiredClaims: [] }
       : answer?.({ target, input: sent.call.input })
   if (result === undefined) throw new Error(`Unexpected Kernel call in Viewer fixture: ${target}`)
   if (result instanceof BinaryAnswer) {
-    const { http } = invocation
-    const fields = [http.REQUEST_ID_FIELD, http.BINARY_HEADERS_FIELD, http.INVOCATION_FIELD]
+    const fields = [
+      http.REQUEST_ID_FIELD,
+      http.BINARY_HEADERS_FIELD,
+      http.INVOCATION_FIELD,
+      http.LEVEL_FIELD,
+    ]
     await route.fulfill({
       contentType: result.mediaType,
       headers: {
         'access-control-allow-origin': '*',
         'access-control-expose-headers': fields.join(', '),
         'cache-control': 'no-store',
+        ...told,
         [http.REQUEST_ID_FIELD]: String(sent.requestId),
         [http.BINARY_HEADERS_FIELD]: http.encodeBinaryHeaderNames({}),
         [http.INVOCATION_FIELD]: http.encodeInvocationId(
@@ -142,7 +154,12 @@ async function fulfill(route: Route, answer: KernelAnswer | undefined): Promise<
   }
   await route.fulfill({
     contentType: 'application/vnd.astrale+json',
-    headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
+    headers: {
+      'access-control-allow-origin': '*',
+      'access-control-expose-headers': http.LEVEL_FIELD,
+      'cache-control': 'no-store',
+      ...told,
+    },
     json: { requestId: sent.requestId, invocation: { source: kernel, id: 'viewer-call' }, result },
   })
 }
