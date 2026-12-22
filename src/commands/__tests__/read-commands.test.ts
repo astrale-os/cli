@@ -59,9 +59,10 @@ beforeEach(() => {
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value))
 
 describe('query command', () => {
-  /** @evidence TEST-CLI-QUERY-DISPATCHES-CANONICAL-V6 */
-  test('dispatches a path/edge or Class source as Query V6 with its cursor', async () => {
+  /** @evidence TEST-CLI-QUERY-DISPATCHES-QUERY-V7 */
+  test('dispatches sources, --class and --edge as Query v7 with their page sizes and cursor', async () => {
     const { queryCommand } = await import('../query')
+    queryResult = { facts: [], list: { complete: true, items: [] } }
 
     await queryCommand(['/:notes.example.dev:class.Note'], {
       json: true,
@@ -75,56 +76,76 @@ describe('query command', () => {
     expect(plain(queryMock.mock.calls)).toEqual([
       [
         {
-          format: 'astrale.graph.query',
-          version: 'v6',
-          source: {
-            kind: 'node',
-            terms: [{ kind: 'path', path: '/:notes.example.dev:class.Note' }],
-            binding: 'n0',
+          query: 'astrale.query/7',
+          list: {
+            nodes: ['notes.example.dev:class.Note'],
+            select: 'value',
+            with: [
+              {
+                name: 'linked',
+                via: ['notes.example.dev:class.references'],
+                direction: 'incoming',
+                mode: 'optional',
+                select: 'value',
+                selectEdge: 'value',
+              },
+            ],
           },
-          steps: [
-            {
-              op: 'expand',
-              from: 'n0',
-              via: [{ origin: 'notes.example.dev', kind: 'class', name: 'references' }],
-              direction: 'incoming',
-              bindings: { edge: 'e0', node: 'n1' },
-            },
-          ],
-          select: { kind: 'graph', binding: 'n1' },
         },
-        { page: { size: 25, after: 'next-page' } },
+        {
+          paging: {
+            sizes: [
+              { at: [], size: 25 },
+              { at: ['linked'], size: 25 },
+            ],
+            after: 'next-page',
+          },
+        },
       ],
       [
         {
-          format: 'astrale.graph.query',
-          version: 'v6',
-          source: {
-            kind: 'node',
-            terms: [
-              {
-                kind: 'class',
-                class: { origin: 'issues.astrale.ai', kind: 'class', name: 'Issue' },
-              },
-            ],
-            binding: 'n0',
-          },
-          steps: [],
-          select: { kind: 'graph', binding: 'n0' },
+          query: 'astrale.query/7',
+          list: { nodes: ['issues.astrale.ai:class.Issue'], select: 'value' },
         },
-        { page: { size: 20 } },
+        { paging: { sizes: [{ at: [], size: 20 }] } },
       ],
     ])
+    expect(io.stderr).not.toContain('deprecated')
   })
 
-  test('keeps the opaque continuation in machine output without wrapping the graph', async () => {
+  test('shows an authored answer in the graph form, with its continuation', async () => {
     const { queryCommand } = await import('../query')
-    const result = { kind: 'graph', graph: { nodes: [], edges: [] } }
-    queryResult = { result, page: { next: 'opaque-next-page' } }
+    queryResult = {
+      facts: [{ fact: 'i1', values: { t: 'x' }, withheld: [] }],
+      list: { complete: false, cursor: 'opaque-next-page', items: [{ fact: 'i1', class: 'c' }] },
+    }
 
     await queryCommand([], { json: true, class: '/:issues.astrale.ai:class.Issue', limit: '1' })
 
-    expect(JSON.parse(io.stdout)).toEqual({ ...result, page: { next: 'opaque-next-page' } })
+    expect(JSON.parse(io.stdout)).toEqual({
+      kind: 'graph',
+      graph: { nodes: [{ id: 'i1', class: 'c', props: { t: 'x' } }], edges: [] },
+      page: { next: 'opaque-next-page' },
+    })
+  })
+
+  /** @evidence TEST-CLI-QUERY-WARNS-V6 */
+  test('still reads a Query V6 document, with a deprecation warning', async () => {
+    const { queryCommand } = await import('../query')
+    const { prepareQuery } = await import('../../graph')
+    const ast = prepareQuery({ sources: ['@a'] }).ast
+    const result = { kind: 'graph', graph: { nodes: [], edges: [] } }
+    queryResult = { result, page: { next: 'opaque-next-page' } }
+
+    await queryCommand([], { json: true, ast: JSON.stringify(ast), limit: '1' })
+
+    expect(plain(queryMock.mock.calls)).toEqual([[plain(ast), { page: { size: 1 } }]])
+    expect(io.stderr).toContain('Warning: Query v6 is deprecated')
+    expect(JSON.parse(io.stdout)).toEqual({
+      ...result,
+      page: { next: 'opaque-next-page' },
+      deprecated: expect.stringContaining('Query v6 is deprecated'),
+    })
   })
 
   test('resolves @self inside the command session and never relabels a transport failure', async () => {

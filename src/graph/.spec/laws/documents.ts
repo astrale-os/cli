@@ -1,9 +1,21 @@
 import { defineLaw } from '@astrale-os/spec/authoring'
 
+export const CLI_GRAPH_QUERY_V7 = defineLaw({
+  id: 'CLI-GRAPH-QUERY-V7',
+  statement:
+    'CLI query options become exactly one Query v7 document with explicit finite page sizes: sources, --class, --search and --where select one list, --edge adds one optional linked Branch whose Edges the graph form shows, --count counts without a page, and a v7 document is admitted alone and unchanged.',
+  tests: [
+    { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-AUTHORS-QUERY-V7' },
+    { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-COUNTS-QUERY-V7' },
+    { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-SHOWS-QUERY-V7-GRAPH' },
+  ],
+})
+
+/** Deprecated: the command reads only a V6 document through it. */
 export const CLI_GRAPH_QUERY_V6 = defineLaw({
   id: 'CLI-GRAPH-QUERY-V6',
   statement:
-    'CLI query input becomes exactly one canonical Query V6 document with an explicit finite limit; --class authors one exact Class source, a canonical Query V6 document is admitted unchanged, and legacy versions or unsupported selector combinations fail before a Graph call.',
+    'Deprecated legacy: CLI query input becomes exactly one canonical Query V6 document with an explicit finite limit; --class authors one exact Class source, a canonical Query V6 document is admitted unchanged, and legacy versions or unsupported selector combinations fail before a Graph call.',
   tests: [
     { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-AUTHORS-QUERY-V6' },
     { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-AUTHORS-CLASS-QUERY' },
