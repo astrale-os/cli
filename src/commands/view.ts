@@ -19,8 +19,8 @@ import {
   ab,
   AGENT_BROWSER_REPO,
   BROWSER_DIR,
+  chromeBlockedBySandbox,
   findAgentBrowser,
-  insideMacSandbox,
 } from '../lib/browser/agent-browser'
 import { readInstances } from '../lib/instance/bookmarks'
 import { findFreePort } from '../lib/port'
@@ -710,6 +710,15 @@ Examples:
     if (wantsAgentBrowser && !(await findAgentBrowser())) {
       throw new AgentBrowserMissingError('view', AGENT_BROWSER_REPO, 'use --browser / --no-open')
     }
+    // Before any start: agent-browser would leave a daemon born in the sandbox, and the same
+    // command run outside it would reach that daemon and fail again.
+    if (wantsAgentBrowser && (await chromeBlockedBySandbox())) {
+      throw new AstraleError(
+        'VIEW_START_FAILED',
+        "Chrome cannot start inside this agent's sandbox.",
+        'Ask the person to approve running this same command outside the sandbox, or give them the link to the app to open themselves.',
+      )
+    }
 
     if (opts.asOwner) {
       opts = { ...opts, owner: await establishViewOwner(opts) }
@@ -743,9 +752,6 @@ Examples:
         throw new AstraleError(
           'VIEW_START_FAILED',
           `agent-browser could not open the page: ${opened.error ?? 'unknown error'}`,
-          (await insideMacSandbox())
-            ? "Chrome cannot start inside this agent's sandbox. Ask the person to approve running this same command outside it, or give them the link to the app to open themselves."
-            : undefined,
         )
       }
     } else if (opts.browser) {

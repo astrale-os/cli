@@ -11,37 +11,44 @@ const runMock = mock(async (_file: string, _args: string[]): Promise<RunResult> 
 
 mock.module('../proc', () => ({ findOnPath: async () => null, run: runMock }))
 
-const { insideMacSandbox } = await import('../browser/agent-browser')
+const { chromeBlockedBySandbox } = await import('../browser/agent-browser')
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 const on = (value: string) => Object.defineProperty(process, 'platform', { ...platform, value })
 
 afterEach(() => {
   runMock.mockClear()
+  delete process.env.AGENT_BROWSER_ARGS
   Object.defineProperty(process, 'platform', platform)
 })
 
-describe('insideMacSandbox', () => {
+describe('chromeBlockedBySandbox', () => {
   test('is true where macOS refuses a sandbox inside another', async () => {
     on('darwin')
-    expect(await insideMacSandbox()).toBe(true)
+    expect(await chromeBlockedBySandbox()).toBe(true)
   })
 
   test('is false where macOS starts one', async () => {
     on('darwin')
     runMock.mockResolvedValueOnce({ code: 0, stdout: '', stderr: '' })
-    expect(await insideMacSandbox()).toBe(false)
+    expect(await chromeBlockedBySandbox()).toBe(false)
   })
 
   test('is false when the probe cannot run', async () => {
     on('darwin')
     runMock.mockRejectedValueOnce(new Error('ENOENT'))
-    expect(await insideMacSandbox()).toBe(false)
+    expect(await chromeBlockedBySandbox()).toBe(false)
+  })
+
+  test('is false when the person turned the sandbox of Chrome off', async () => {
+    on('darwin')
+    process.env.AGENT_BROWSER_ARGS = '--no-sandbox'
+    expect(await chromeBlockedBySandbox()).toBe(false)
   })
 
   test('does not probe outside macOS', async () => {
     on('linux')
-    expect(await insideMacSandbox()).toBe(false)
+    expect(await chromeBlockedBySandbox()).toBe(false)
     expect(runMock).not.toHaveBeenCalled()
   })
 })
