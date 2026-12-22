@@ -144,12 +144,12 @@ const unformatted =
   `export const EMBEDDED_ASSET_DIGEST = ${JSON.stringify(digest)}\n` +
   `export const EMBEDDED_SKILLS = ${JSON.stringify(skills, null, 2)} as const\n` +
   `export const EMBEDDED_ASSET_ARCHIVE_BASE64 = [\n${chunks}\n].join('')\n`
-const formatter = join(ROOT, 'node_modules', '.bin', 'oxfmt')
 await mkdir(dirname(OUTPUT), { recursive: true })
 const temporary = `${OUTPUT}.${process.pid}.${randomUUID()}.ts`
 try {
   await writeFile(temporary, unformatted)
-  const formatted = Bun.spawnSync([formatter, '--write', temporary], {
+  const formatted = Bun.spawnSync([process.execPath, 'fmt', '--no-script', temporary], {
+    cwd: ROOT,
     stdout: 'ignore',
     stderr: 'pipe',
   })

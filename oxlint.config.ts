@@ -1,10 +1,9 @@
 import base from '@astrale-os/ox/lint'
-import { defineConfig } from 'oxlint'
 
-export default defineConfig({
+export default {
   extends: [base],
   rules: {
     'no-console': 'off',
   },
   ignorePatterns: ['templates/**/*'],
-})
+}
