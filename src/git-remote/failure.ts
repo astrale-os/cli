@@ -49,10 +49,21 @@ export interface FailureContext {
   /** The repository path after the instance. */
   readonly path: string
   readonly service?: 'upload-pack' | 'receive-pack'
+  /** The account the request ran as, as a person recognizes it. */
+  readonly account?: string
+}
+
+/** The account in a message: its name when known, so a person sees a wrong one at once. */
+function accountOf(context: FailureContext): string {
+  return context.account === undefined ? 'your account' : `your account (${context.account})`
 }
 
 function host(instanceUrl: string): string {
   return instanceUrl.replace(/^https?:\/\//iu, '')
+}
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 export function signedOut(context: FailureContext, cause?: unknown): GitRemoteFailure {
@@ -68,7 +79,7 @@ export function noAccess(context: FailureContext, cause?: unknown): GitRemoteFai
   const action = context.service === 'receive-pack' ? 'push to' : 'read'
   return new GitRemoteFailure(
     'no-access',
-    `Your account cannot ${action} this repository on ${host(context.instanceUrl)}. Ask an administrator of the instance for the ${role} role.`,
+    `${capitalized(accountOf(context))} cannot ${action} this repository on ${host(context.instanceUrl)}. Ask an administrator of the instance for the ${role} role.`,
     { cause },
   )
 }
@@ -76,7 +87,7 @@ export function noAccess(context: FailureContext, cause?: unknown): GitRemoteFai
 export function notFound(context: FailureContext, cause?: unknown): GitRemoteFailure {
   return new GitRemoteFailure(
     'not-found',
-    `Repository not found: ${context.path} on ${host(context.instanceUrl)}. Check the URL; \`astrale repo clone\` finds the repository of the instance's Domains. The Studio creates that \`domains\` repository the first time a builder opens it: open https://${host(context.instanceUrl)}/builder once, then try again.`,
+    `Repository not found, or ${accountOf(context)} cannot see it: ${context.path} on ${host(context.instanceUrl)}. If it exists, ask an administrator of the instance for the Studio's builder role. Otherwise check the URL; \`astrale repo clone\` finds the repository of the instance's Domains. The Studio creates that \`domains\` repository the first time a builder opens it: open https://${host(context.instanceUrl)}/builder once, then try again.`,
     { cause },
   )
 }

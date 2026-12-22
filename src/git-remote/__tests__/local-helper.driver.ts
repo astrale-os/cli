@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process'
 import type { GitRelay, GitRelayRequest } from '../proxy'
 
 import { MAXIMUM_GIT_REQUEST_BYTES } from '../failure'
-import { remoteUrl, runGitHttp, runGitRemoteHelper } from '../helper'
+import { GIT_IDENTITY_KEY, gitConfig, remoteUrl, runGitHttp, runGitRemoteHelper } from '../helper'
 import { pktLine, FLUSH } from '../pkt-line'
 
 const bare = process.env.LOCAL_GIT_REPOSITORY
@@ -77,6 +77,8 @@ const relay: GitRelay =
 process.exit(
   await runGitRemoteHelper(process.argv.slice(2), {
     connection: async () => ({}),
+    configuredIdentity: () => gitConfig(GIT_IDENTITY_KEY),
+    account: async (options) => options.as ?? 'default@acme.com',
     withRelay: async (_options, _target, action) => action(relay),
     runGitHttp,
     remoteUrl,

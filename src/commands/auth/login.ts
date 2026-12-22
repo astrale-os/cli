@@ -19,6 +19,10 @@ export default {
   options: [
     { flags: '--idp <name>', description: 'IdP registry name (defaults when exactly one exists)' },
     { flags: '--name <name>', description: 'Local identity name to create/update' },
+    {
+      flags: '--email <email>',
+      description: 'Account that must approve; any other is refused and nothing is saved',
+    },
     { flags: '--scope <scope>', description: 'OAuth scope override' },
     { flags: '--audience <audience>', description: 'OAuth audience/resource parameter' },
     { flags: '--client-id <id>', description: 'OAuth client ID override' },
@@ -43,6 +47,7 @@ export default {
   afterHelpText: `
 Examples:
   $ astrale auth login --idp workos --device
+  $ astrale auth login --email lea@acme.com --name acme --no-use
   $ astrale auth login --idp workos --client-credentials \\
       --client-secret-env WORKOS_CLIENT_SECRET --audience https://api.example.com
   $ astrale auth login --idp workos --code <code> --redirect-uri http://127.0.0.1:8787/callback

@@ -33,17 +33,23 @@ beforeEach(() => {
 afterEach(() => restore.forEach((undo) => undo()))
 
 function deps(overrides: Partial<CloneDependencies> = {}) {
-  const clones: { url: string; directory: string; path: string | undefined }[] = []
+  const clones: {
+    url: string
+    directory: string
+    path: string | undefined
+    identity: string | undefined
+  }[] = []
   const located: { options: object; path: string }[] = []
   const value: CloneDependencies = {
     gitVersion: () => 'git version 2.43.0',
+    account: async () => 'lea@acme.com',
     locate: async (options, path) => {
       located.push({ options, path })
       return 'https://marc.eu.astrale.ai/api'
     },
     installHelper: async () => ({ directory: '/home/me/.astrale/git', onPath: false }),
-    clone: async (url, directory, env) => {
-      clones.push({ url, directory, path: env.PATH })
+    clone: async (url, directory, env, identity) => {
+      clones.push({ url, directory, path: env.PATH, identity })
       return 0
     },
     ...overrides,
@@ -63,6 +69,7 @@ test('clones the Domains repository of the named instance with its astrale:: URL
   })
   expect(clones).toHaveLength(1)
   expect(clones[0]!.url).toBe(plan.url)
+  expect(clones[0]!.identity).toBeUndefined()
   expect(clones[0]!.path?.startsWith('/home/me/.astrale/git:')).toBe(true)
 })
 
@@ -74,6 +81,25 @@ test('without an instance, the current one is cloned, into the directory given',
     path: '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(tools)',
   })
   expect(clones[0]!.directory).toBe('app')
+})
+
+test('--as is kept by the clone, so later pushes use the same identity', async () => {
+  const { value, clones } = deps()
+  await repoCloneCommand('marc', undefined, { as: 'lea' }, value)
+  expect(clones[0]!.identity).toBe('lea')
+})
+
+test('a repository the account cannot see names the account and the real address', async () => {
+  const { value } = deps({
+    locate: async (_options, _path, onTarget) => {
+      onTarget('https://marc.eu.astrale.ai/api')
+      throw new ResponseError(3002 as never, 'missing', 'invocation' as never)
+    },
+  })
+  await expect(repoCloneCommand('marc', undefined, {}, value)).rejects.toThrow(Exit)
+  const text = errors.join('\n')
+  expect(text).toContain('your account (lea@acme.com) cannot see it')
+  expect(text).toContain('https://marc.eu.astrale.ai/builder')
 })
 
 test('git missing: say how to install it, per system', async () => {

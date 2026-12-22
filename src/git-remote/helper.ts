@@ -8,6 +8,7 @@ import type { ConnectionOptions } from '../connection/target'
 import { createPathCall } from '../connection/command'
 import { withClientSession } from '../connection/session'
 import { InternalError } from '../errors'
+import { getDefault, getIdentity } from '../identity/index'
 import { normalizeInstanceKernelUrl, readInstances } from '../lib/instance/bookmarks'
 import {
   gitFailure,
@@ -44,6 +45,30 @@ export async function connectionFor(
     // No readable bookmarks: the URL alone selects the instance.
   }
   return { url: kernelUrl, timeout: GIT_REQUEST_TIMEOUT }
+}
+
+/** Git configuration naming the identity a repository uses: `git config astrale.identity <name>`. */
+export const GIT_IDENTITY_KEY = 'astrale.identity'
+
+/**
+ * The account a git command runs as, worded for a person: the identity git's configuration names,
+ * else the instance's own, else the active one, as every CLI command picks it.
+ */
+export async function accountFor(
+  options: ConnectionOptions,
+  read: typeof readInstances = readInstances,
+): Promise<string | undefined> {
+  try {
+    const bookmark =
+      options.as === undefined && options.instance !== undefined
+        ? (await read()).instances[options.instance]?.defaultIdentity
+        : undefined
+    const name = options.as ?? bookmark ?? (await getDefault()).name
+    return (await getIdentity(name)).profile?.email ?? name
+  } catch {
+    // Only wording: the session itself reports an identity it cannot use.
+    return undefined
+  }
 }
 
 function missing(error: unknown): boolean {
@@ -99,6 +124,9 @@ export function sessionRelay(
 
 export interface HelperDependencies {
   readonly connection: (instanceUrl: string) => Promise<ConnectionOptions>
+  /** The identity git's configuration names for this repository, when it names one. */
+  readonly configuredIdentity: () => Promise<string | undefined>
+  readonly account: (options: ConnectionOptions) => Promise<string | undefined>
   /** Run `action` with a relay bound to the repository for the whole git command. */
   readonly withRelay: <Value>(
     options: ConnectionOptions,
@@ -154,8 +182,12 @@ export function runGitHttp(remote: string, url: string): Promise<number> {
 }
 
 export function remoteUrl(remote: string): Promise<string | undefined> {
+  return gitConfig(`remote.${remote}.url`)
+}
+
+export function gitConfig(key: string): Promise<string | undefined> {
   return new Promise((resolve) => {
-    const child = spawn('git', ['config', '--get', `remote.${remote}.url`], {
+    const child = spawn('git', ['config', '--get', key], {
       stdio: ['ignore', 'pipe', 'ignore'],
     })
     let out = ''
@@ -167,6 +199,8 @@ export function remoteUrl(remote: string): Promise<string | undefined> {
 
 const dependencies: HelperDependencies = {
   connection: (instanceUrl) => connectionFor(instanceUrl),
+  configuredIdentity: () => gitConfig(GIT_IDENTITY_KEY),
+  account: (options) => accountFor(options),
   withRelay: withSessionRelay,
   runGitHttp,
   remoteUrl,
@@ -199,16 +233,30 @@ export async function runGitRemoteHelper(
     deps.stderr(`fatal: ${failure.message}\n`)
     return 128
   }
+  let account: string | undefined
   const context = (service?: GitService): FailureContext => ({
     instanceUrl: target.instanceUrl,
     path: target.path,
     ...(service === undefined ? {} : { service }),
+    ...(account === undefined ? {} : { account }),
   })
   try {
-    const options = await deps.connection(target.instanceUrl)
+    const as = await deps.configuredIdentity()
+    const options: ConnectionOptions = {
+      ...(await deps.connection(target.instanceUrl)),
+      ...(as === undefined ? {} : { as }),
+    }
+    account = await deps.account(options)
+    let announced = false
     return await deps.withRelay(options, target, async (relay) => {
       const proxy = await startGitProxy({
-        relay,
+        relay: (request) => {
+          if (request.service === 'receive-pack' && !announced && account !== undefined) {
+            announced = true
+            deps.stderr(`git-remote-astrale: pushing as ${account}\n`)
+          }
+          return relay(request)
+        },
         maximumRequestBytes: deps.maximumRequestBytes ?? MAXIMUM_GIT_REQUEST_BYTES,
         describe: (error, service) => gitFailure(error, context(service)),
         tooLarge: (service) => tooLarge(context(service)),
