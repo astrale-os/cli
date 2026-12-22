@@ -21,10 +21,8 @@ npx -y @astrale-os/create-astrale-domain@beta issues \
   as not admitted. `pnpm why @astrale-os/sdk` lists one version.
 - Depend on the chosen adapter only, not its transitive implementation adapter.
 - Declare what source imports, and only that: packaging refuses a production dependency the
-  Schema does not use. The first time source imports `zod`, add the exact version the pinned SDK
-  names as its `zod` peer (`pnpm view @astrale-os/sdk@<pinned> peerDependencies.zod`); a second,
-  structurally equal copy can fail compilation. The React scaffold already depends on
-  `@astrale-os/shell-react`.
+  Schema does not use. The scaffold pins `zod` at the exact version of the SDK's `zod` peer
+  (DEP-ZOD-PEER) and its React version depends on `@astrale-os/shell-react`.
 - The Domain folder is a pnpm workspace (root plus `frontend/`): add packages at its root with
   `-w`. A library only the frontend imports (`lucide-react`) is a dev dependency,
   `pnpm add -D -w <pkg>`: Vite bundles it and packaging ignores it.
