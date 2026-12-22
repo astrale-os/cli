@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@astrale-os/shell": "0.7.0-beta.30",
-    "@astrale-os/studio": "0.1.0-beta.12",
+    "@astrale-os/studio": "0.1.0-beta.13",
     "@inquirer/prompts": "^10.0.0",
     "chalk": "^6.0.1",
     "commander": "^15.1.0",
@@ -60,7 +60,7 @@
   },
   "devDependencies": {
     "@astrale-os/ox": "^0.2.0",
-    "@astrale-os/sdk": "0.6.0-beta.116",
+    "@astrale-os/sdk": "0.6.0-beta.117",
     "@astrale-os/ui": "1.0.0-beta.51",
     "@astrale/commitlint-config": "jsr:~2.0.5",
     "@commitlint/cli": "21.3.0",
