@@ -16,6 +16,7 @@ import chalk from 'chalk'
 import type { PendingFollowUp } from './command'
 
 import { AstraleError } from '../errors'
+import { pathHint } from '../lib/path-hint'
 import { log, printFailureDebug } from '../lib/terminal/log'
 import { isMachine, type MachineOpts } from '../lib/terminal/output'
 import { RECEIPT_REFUSED_HINT, receiptRefused } from '../lib/upload'
@@ -224,7 +225,7 @@ export function classifyFailure(error: unknown): FailureDiagnostic {
       error.message,
       'Check the instance and identity (-i/--as). Missing and inaccessible nodes have the same result; a Path also requires access to its intermediate nodes and edges.',
     )
-  if (error instanceof PathError) return simple('PATH_INVALID', error.message)
+  if (error instanceof PathError) return simple('PATH_INVALID', error.message, pathHint(error))
   if (error instanceof AuthValueError) return simple('AUTH_VALUE_INVALID', error.message)
   if (error instanceof ClientError) return simple('CLIENT_ERROR', error.message)
   return simple('UNEXPECTED_ERROR', 'The CLI encountered an unexpected internal failure.')
