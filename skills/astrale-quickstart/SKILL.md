@@ -79,20 +79,40 @@ nohup sh -c 'cd "$(mktemp -d)" && npx -y @astrale-os/create-astrale-domain@beta 
 
 ## 2. Sign in and pick the instance
 
+The start prompt may name the account to use ("Sign the CLI in as lea@acme.com"): it is the one that opens the instance.
+Look at who is signed in first: `astrale whoami --json` gives the current account as `profile.email` (`NO_IDENTITY`: nobody).
+
+- It is that account (compare without case): go on to the instance, no sign-in needed.
+- Nobody is signed in, or the prompt names no account and the instance is not in `astrale instance list`:
+
 ```sh
 astrale auth login
 ```
 
-It prints a link and a code, then waits until the person signs in, for up to a few minutes.
-Run it in the background (or with a timeout of 10 minutes or more), read the link and the code from its output as soon as they appear, give both to the person, ask them to sign in, and wait for the command to end.
+- It is another account: keep it, and add the right one beside it, under the instance's CLI name:
+
+```sh
+astrale auth login --name <slug> --no-use
+```
+
+  The link opens in the person's browser, which may still be signed in as the other account: give them the email to use, and tell them to open the link in a private window.
+
+`auth login` prints a link and a code, then waits until the person signs in, for up to a few minutes.
+Run it in the background (or with a timeout of 10 minutes or more), read the link and the code from its output as soon as they appear, give both to the person, with the email to sign in with when the prompt names it, ask them to sign in, and wait for the command to end.
 Without a terminal, the link and the code go to stderr.
+
+When the prompt names an account, check it after each sign-in, before anything else: `astrale identity list --json` shows each identity's `profile.email`.
+If it is still not the one the prompt names, do not go on with it and do not try other instances: say which account signed in and which one is expected, and sign in again under the same name, in a private window.
+No `profile` on the identity: the email is unknown, so rely on the instance being in `astrale instance list`.
+Once the added identity is the right one, make it the active one with `astrale identity use <slug>`: `git` and the deploy always use the active identity, `--as` does not reach them.
+Tell the person you switched, and how to go back when you are done (`astrale identity use <previous name>`, the `name` that `whoami` gave).
 
 Then pick the instance:
 
 - The start prompt names it: use that one (`astrale instance use <slug>`, slug as `astrale instance list` shows it).
 - No instance named: if the person administers exactly one instance, use it; if several, ask which.
   Instances where they are only an invited member are not candidates.
-- `astrale instance list` shows the instances you can use. If the instance is not there, stop and tell the person; never create one.
+- `astrale instance list` shows the instances you can use. If the instance is not there, you are most likely signed in with another account: check it as above. If the account is right, stop and tell the person; never create one.
 - `astrale whoami` confirms who you are signed in as (it reads the local identity and takes no `-i`).
 - Pass `-i <slug>` explicitly in scripts, to every command that reaches the instance.
 
