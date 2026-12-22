@@ -22,11 +22,14 @@ permissions:
   issues: write
 
 concurrency:
-  group: ci-runner-guard
+  # Un groupe par run terminé : un groupe commun abandonnerait les fins de run en attente.
+  group: ci-runner-guard-${{ github.event.workflow_run.id || 'balayage' }}
   cancel-in-progress: false
 
 env:
   WORKFLOWS: '["CI"]'
+  # Les jobs qui résument les autres : ils échouent quand un job est perdu, ce n'est pas un vrai échec.
+  VERDICTS: '["Verdict on the commit (a dispatched run)"]'
   STUCK_MINUTES: '10'
   MAX_ATTEMPTS: '3'
   ALERT_LOGIN: madavic
@@ -80,8 +83,22 @@ jobs:
             done
           }
 
+          # Les vrais échecs : ni un job perdu, ni un job qui ne fait que résumer les autres.
+          real_failures() {
+            local run="$1" attempt="$2" failed lost
+            failed=$(gh api "repos/$REPO/actions/runs/$run/attempts/$attempt/jobs?per_page=100" \
+              --jq "[.jobs[] | select(.conclusion==\"failure\") | select(.name as \$n | $VERDICTS | index(\$n) | not)] | length")
+            lost=$(lost_jobs "$run" "$attempt" | wc -l)
+            echo $((failed - lost))
+          }
+
           rerun() {
             local run="$1" attempt="$2" reason="$3"
+            # GitHub relance tous les échecs à la fois : avec un vrai échec, on ne relance rien.
+            if [ "$(real_failures "$run" "$attempt")" -gt 0 ]; then
+              echo "Run $run : $reason, mais aussi de vrais échecs, pas de relance."
+              return
+            fi
             if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
               alert "Run https://github.com/$REPO/actions/runs/$run : $reason à la tentative $attempt, plus de repli possible, à regarder."
               return
@@ -102,14 +119,8 @@ jobs:
           # 1. Fin d'un run surveillé en échec : chercher les jobs perdus.
           if [ "$EVENT" = "workflow_run" ] && [ "$RUN_CONCLUSION" = "failure" ]; then
             attempt=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '.run_attempt')
-            lost=$(lost_jobs "$RUN_ID" "$attempt" | wc -l)
-            failed=$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.conclusion=="failure")] | length')
-            # On ne relance que si tous les échecs viennent d'une VM perdue : un vrai échec reste un échec.
-            if [ "$lost" -gt 0 ] && [ "$lost" -eq "$failed" ]; then
+            if [ "$(lost_jobs "$RUN_ID" "$attempt" | wc -l)" -gt 0 ]; then
               rerun "$RUN_ID" "$attempt" "VM coupée en cours de job"
-            elif [ "$lost" -gt 0 ]; then
-              echo "Run $RUN_ID : $lost job(s) perdus mais aussi de vrais échecs, pas de relance."
             fi
           fi
 
