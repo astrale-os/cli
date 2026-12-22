@@ -37,6 +37,7 @@ const abMock = mock(async (_args: string[]) => ({
   data: { snapshot: '- button "Ready" [ref=e1]' },
   error: null,
 }))
+const chromeBlockedMock = mock(async () => false)
 const findAgentBrowserMock = mock(async () => '/usr/bin/agent-browser' as string | null)
 
 const io = captureProcess()
@@ -79,6 +80,7 @@ mock.module('../../lib/browser/agent-browser', () => ({
   AGENT_BROWSER_REPO: 'vercel-labs/agent-browser',
   BROWSER_DIR: '/tmp/astrale-browser',
   findAgentBrowser: findAgentBrowserMock,
+  chromeBlockedBySandbox: chromeBlockedMock,
 }))
 
 beforeEach(() => {
@@ -272,6 +274,23 @@ describe('view session resolution', () => {
     }
     expect(viewMock).not.toHaveBeenCalled()
     expect(bundleMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('view in the sandbox of an agent', () => {
+  test('says what to do before it starts anything', async () => {
+    chromeBlockedMock.mockResolvedValueOnce(true)
+    const command = (await import('../view')).default
+    const opts = { snapshot: true, json: true }
+    await expect(
+      asBinary(() => command.action(`/:${ORIGIN}:view.chat`, opts), opts),
+    ).rejects.toEqual(new ExitError(1))
+    expect(io.failure()).toMatchObject({
+      error: 'VIEW_START_FAILED',
+      hint: expect.stringContaining('outside the sandbox'),
+    })
+    expect(abMock).not.toHaveBeenCalled()
+    expect(viewMock).not.toHaveBeenCalled()
   })
 })
 

@@ -23,4 +23,10 @@ describe('pathHint', () => {
   ])('%s: %s', (input, hint) => {
     expect(hintOf(input)).toBe(hint)
   })
+
+  test('shows the Path received when its origin does not read', () => {
+    expect(hintOf('/:crm.example.ailass.Deal:open')).toStartWith(
+      'The CLI received /:crm.example.ailass.Deal:open. In a script, write a variable before ":" with braces, ${ORIGIN}',
+    )
+  })
 })

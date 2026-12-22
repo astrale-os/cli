@@ -165,7 +165,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
 - Verify for real: one real call and a read of its result, then open `https://<instance>/` as the person would.
   To see a View yourself: `astrale view <origin> --snapshot` (or `--screenshot <file>`) opens it and prints what it shows in one step; to click through it, drive the session with the exact `agent-browser --profile ...` command it prints under "Drive it", never another browser session (set up in step 1). The same session opens `https://<instance>/` to check the Dock.
   A View that fails shows its error message instead of the page: fix that first.
-  If the browser cannot start where you run (a sandbox: `VIEW_START_FAILED`, "Chrome exited early"), do not work around it: give the person the link and ask them to open it and tell you what they see.
+  If the browser cannot start where you run (a sandbox: `VIEW_START_FAILED`), ask the person to approve running the same command outside the sandbox. If they decline or you cannot ask, give them the link and ask them to tell you what they see.
   A successful install alone does not prove the app works.
 
 ## 5. Make the first app a delight, fast
