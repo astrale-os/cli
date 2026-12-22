@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { connectionFor, runGitRemoteHelper } from '../helper'
+import { accountFor, connectionFor, runGitRemoteHelper } from '../helper'
 
 const URL_PATH = '/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
 const GIT_URL = `astrale::https://marc.eu.astrale.ai${URL_PATH}`
@@ -60,11 +60,25 @@ describe.skipIf(!hasGit)('git through git-remote-astrale, against a local reposi
     git(['commit', '-qm', 'app'], work)
     const push = git(['push', 'origin', 'main'], work)
     expect(push.status).toBe(0)
+    expect(push.out).toContain('git-remote-astrale: pushing as default@acme.com')
     expect(git(['--git-dir', 'remote.git', 'log', '--format=%s']).out).toBe('app\nseed\n')
     expect(git(['-c', 'protocol.version=0', 'fetch', 'origin'], work).status).toBe(0)
     expect(git(['-c', 'protocol.version=0', 'ls-remote', 'origin'], work).out).toContain(
       'refs/heads/main',
     )
+  }, 60_000)
+
+  test('a clone uses the identity its git configuration names, and says so at each push', () => {
+    expect(git(['clone', '--config', 'astrale.identity=lea', GIT_URL, 'as-lea']).status).toBe(0)
+    const work = join(root, 'as-lea')
+    git(['checkout', '-qb', 'lea'], work)
+    const push = git(['push', 'origin', 'lea'], work)
+    expect(push.status).toBe(0)
+    expect(push.out.match(/pushing as lea\n/gu)).toHaveLength(1)
+    const other = git(['-c', 'astrale.identity=tom', 'push', 'origin', 'lea:tom'], work)
+    expect(other.out).toContain('pushing as tom')
+    // A fetch reads only: it says nothing.
+    expect(git(['fetch', 'origin'], work).out).not.toContain('git-remote-astrale')
   }, 60_000)
 
   test('clones an empty repository and pushes to it, every answer streamed as the Kernel does', () => {
@@ -85,9 +99,12 @@ describe.skipIf(!hasGit)('git through git-remote-astrale, against a local reposi
   test.each([
     [
       'denied',
-      'fatal: remote error: Your account cannot read this repository on marc.eu.astrale.ai',
+      'fatal: remote error: Your account (default@acme.com) cannot read this repository on marc.eu.astrale.ai',
     ],
-    ['missing', `fatal: remote error: Repository not found: ${URL_PATH} on marc.eu.astrale.ai`],
+    [
+      'missing',
+      `fatal: remote error: Repository not found, or your account (default@acme.com) cannot see it: ${URL_PATH} on marc.eu.astrale.ai`,
+    ],
   ])(
     'a %s repository stops git with one clear line',
     (failure, message) => {
@@ -125,6 +142,8 @@ test('the helper reads the URL of a configured remote when git passes only its n
   const errors: string[] = []
   const code = await runGitRemoteHelper(['origin'], {
     connection: async () => ({}),
+    configuredIdentity: async () => undefined,
+    account: async () => undefined,
     withRelay: async () => 0 as never,
     runGitHttp: async () => 0,
     remoteUrl: async () => 'astrale::ftp://nowhere',
@@ -138,6 +157,8 @@ test('a session failure before git starts is worded too', async () => {
   const errors: string[] = []
   const code = await runGitRemoteHelper(['origin', GIT_URL], {
     connection: async () => ({}),
+    configuredIdentity: async () => undefined,
+    account: async () => undefined,
     withRelay: async () => {
       throw new Error('No default identity. Run astrale login')
     },
@@ -164,4 +185,14 @@ test('connectionFor selects the bookmark of the instance, else its Kernel URL', 
     url: 'https://anna.eu.astrale.ai/api',
     timeout: '120000',
   })
+})
+
+test('accountFor words the identity named, before the one the instance records', async () => {
+  const store = async () => ({
+    active: 'marc',
+    instances: { marc: { url: 'https://marc.eu.astrale.ai/api', defaultIdentity: 'nobody-here' } },
+  })
+  // Neither identity exists here: nothing is claimed about an account that cannot be read.
+  expect(await accountFor({ instance: 'marc' }, store as never)).toBeUndefined()
+  expect(await accountFor({ as: 'nobody-here' }, store as never)).toBeUndefined()
 })

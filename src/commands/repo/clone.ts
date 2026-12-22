@@ -10,6 +10,7 @@ import type { CommandDefinition } from '../../program/index'
 import { withClientSession } from '../../connection/session'
 import { AstraleError } from '../../errors'
 import { gitFailure } from '../../git-remote/failure'
+import { accountFor, GIT_IDENTITY_KEY } from '../../git-remote/helper'
 import { ensureGitRemoteHelper, type HelperInstallation } from '../../git-remote/install'
 import {
   DEFAULT_REPOSITORY_ORIGIN,
@@ -44,10 +45,24 @@ export interface ClonePlan {
 
 export interface CloneDependencies {
   readonly gitVersion: () => string | undefined
-  /** Resolve the instance and check the repository is there; answers the instance's Kernel URL. */
-  readonly locate: (options: ConnectionOptions, path: string) => Promise<string>
+  /**
+   * Resolve the instance and check the repository is there; answers the instance's Kernel URL, and
+   * reports it as soon as it is known, so a failure names the instance's real address.
+   */
+  readonly locate: (
+    options: ConnectionOptions,
+    path: string,
+    onTarget: (kernelUrl: string) => void,
+  ) => Promise<string>
+  readonly account: (options: ConnectionOptions) => Promise<string | undefined>
   readonly installHelper: () => Promise<HelperInstallation>
-  readonly clone: (url: string, directory: string, env: NodeJS.ProcessEnv) => Promise<number>
+  /** Run `git clone`; `identity` is kept in the clone's configuration for later pulls and pushes. */
+  readonly clone: (
+    url: string,
+    directory: string,
+    env: NodeJS.ProcessEnv,
+    identity?: string,
+  ) => Promise<number>
 }
 
 function gitVersion(): string | undefined {
@@ -70,7 +85,11 @@ async function readId(context: ConnectionContext, path: string): Promise<string>
  * Find the repository as the signed-in user reads the graph, else as the caller exchanged at the
  * Repositories Domain, the identity git's requests use.
  */
-async function locate(options: ConnectionOptions, path: string): Promise<string> {
+async function locate(
+  options: ConnectionOptions,
+  path: string,
+  onTarget: (kernelUrl: string) => void,
+): Promise<string> {
   const origin = Path.parse(path).ast.anchor
   let kernelUrl = ''
   try {
@@ -78,6 +97,7 @@ async function locate(options: ConnectionOptions, path: string): Promise<string>
       options,
       async (context) => {
         kernelUrl = context.target.url
+        onTarget(kernelUrl)
         await readId(context, path)
       },
       { principal: 'caller' },
@@ -100,9 +120,15 @@ async function locate(options: ConnectionOptions, path: string): Promise<string>
   return kernelUrl
 }
 
-function runClone(url: string, directory: string, env: NodeJS.ProcessEnv): Promise<number> {
+function runClone(
+  url: string,
+  directory: string,
+  env: NodeJS.ProcessEnv,
+  identity?: string,
+): Promise<number> {
+  const config = identity === undefined ? [] : ['--config', `${GIT_IDENTITY_KEY}=${identity}`]
   return new Promise((resolve, reject) => {
-    const child = spawn('git', ['clone', url, directory], { stdio: 'inherit', env })
+    const child = spawn('git', ['clone', ...config, url, directory], { stdio: 'inherit', env })
     child.once('error', reject)
     child.once('exit', (code) => resolve(code ?? 1))
   })
@@ -111,6 +137,7 @@ function runClone(url: string, directory: string, env: NodeJS.ProcessEnv): Promi
 const dependencies: CloneDependencies = {
   gitVersion,
   locate,
+  account: (options) => accountFor(options),
   installHelper: () => ensureGitRemoteHelper(join(ASTRALE_HOME, 'git')),
   clone: runClone,
 }
@@ -139,10 +166,18 @@ export async function repoCloneCommand(
   // Installed first: an older installation gets git-remote-astrale even when this clone fails.
   const helper = await deps.installHelper()
   let kernelUrl: string
+  let reached: string | undefined
   try {
-    kernelUrl = await deps.locate(options, path)
+    kernelUrl = await deps.locate(options, path, (url) => {
+      reached = url
+    })
   } catch (error) {
-    const context = { instanceUrl: opts.url ?? shown, path }
+    const account = await deps.account(options)
+    const context = {
+      instanceUrl: reached === undefined ? (opts.url ?? shown) : instanceRootUrl(reached),
+      path,
+      ...(account === undefined ? {} : { account }),
+    }
     const failure = gitFailure(error, context)
     if (error instanceof AstraleError && failure.kind === 'unavailable') fatal(error, opts)
     fatal(failure, opts)
@@ -158,7 +193,7 @@ export async function repoCloneCommand(
     ? process.env
     : { ...process.env, PATH: [helper.directory, process.env.PATH].filter(Boolean).join(':') }
   if (!isMachine(opts)) log.step(`git clone ${plan.url} ${plan.directory}`)
-  const code = await deps.clone(plan.url, plan.directory, env)
+  const code = await deps.clone(plan.url, plan.directory, env, opts.as)
   if (code !== 0) {
     fatal(
       new AstraleError(
@@ -192,6 +227,7 @@ Behavior:
   git clone 'astrale::https://<instance>/:repositories.astrale.ai~"repositories.astrale.ai:class.repository"(domains)'
   git-remote-astrale, installed with the CLI, carries git through your
   Astrale session: git pull and git push work in the clone as usual.
+  With --as, the clone keeps that identity (git config astrale.identity).
   Without <instance>, the current instance (astrale use) is cloned.
 
 Examples:

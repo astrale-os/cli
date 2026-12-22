@@ -36,7 +36,14 @@ describe('gitFailure words each failure for a person running git', () => {
   test('repository not found names the path', () => {
     const failure = gitFailure(kernel(3002), context)
     expect(failure.kind).toBe('not-found')
-    expect(failure.message).toContain(`Repository not found: ${context.path}`)
+    expect(failure.message).toContain(
+      `Repository not found, or your account cannot see it: ${context.path}`,
+    )
+    // The Kernel answers a hidden repository as a missing one: say what to ask for, and who asked.
+    expect(failure.message).toContain("the Studio's builder role")
+    expect(gitFailure(kernel(3002), { ...context, account: 'lea@acme.com' }).message).toContain(
+      'or your account (lea@acme.com) cannot see it',
+    )
     // A `domains` repository is missing until the Studio is first opened: say how to get it.
     expect(failure.message).toContain('open https://marc.eu.astrale.ai/builder once')
   })
