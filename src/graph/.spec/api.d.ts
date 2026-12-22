@@ -5,12 +5,13 @@ import type { QueryAST, QueryDirection, QueryDocument } from '@astrale-os/sdk/qu
 export interface QueryCommandInput {
   readonly search?: string
   readonly sources: readonly string[]
-  readonly class?: string
+  readonly class?: string | readonly string[]
   readonly ast?: unknown
   readonly edge?: string
   readonly direction?: QueryDirection
   readonly where?: unknown
   readonly count?: boolean
+  readonly sort?: string
   readonly limit?: string
   readonly cursor?: string
 }
@@ -45,6 +46,17 @@ export const LINKED_BRANCH: 'linked'
 
 /** The warning a Query V6 read carries. */
 export const QUERY_V6_DEPRECATED: string
+
+/** The Class Paths of an input: none, one or several. */
+export function classesOf(input: Pick<QueryCommandInput, 'class'>): readonly string[]
+
+/** The input of each count when --count names several Classes; undefined otherwise. */
+export function countInputs(
+  input: QueryCommandInput,
+): readonly (QueryCommandInput & { readonly class: string })[] | undefined
+
+/** The answer of --count with --edge: each selected Node with how many Nodes the Edge links. */
+export function countsOfAnswer(answer: unknown): unknown
 
 /** An authored v7 list answer in the graph form: { kind, graph: { nodes, edges }, page? }. */
 export function graphOfAnswer(answer: unknown): unknown

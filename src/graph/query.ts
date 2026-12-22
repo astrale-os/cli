@@ -15,13 +15,16 @@ import { Query, QueryAST } from '@astrale-os/sdk/query'
 export interface QueryCommandInput {
   readonly search?: string
   readonly sources: readonly string[]
-  readonly class?: string
+  /** One Class Path, or several (a repeated --class). */
+  readonly class?: string | readonly string[]
   readonly ast?: unknown
   readonly edge?: string
   readonly direction?: QueryDirection
   /** A v7 condition (it has `op`), or `{ "<whole Property key>": value | [values] }`. */
   readonly where?: unknown
   readonly count?: boolean
+  /** A whole Property key, ascending unless it ends with `:desc`. */
+  readonly sort?: string
   readonly limit?: string
   readonly cursor?: string
 }
@@ -73,12 +76,13 @@ export function prepareQueryDocument(input: QueryCommandInput): PreparedDocument
       input.direction !== undefined ||
       input.search !== undefined ||
       input.where !== undefined ||
-      input.count === true
+      input.count === true ||
+      input.sort !== undefined
     ) {
       throw new TypeError(
         v7
-          ? 'Use a v7 document alone, or sources, --class, --search, --where, --edge and --count.'
-          : '--ast/--file cannot be combined with sources, --class, --search, --where, --edge, --direction or --count',
+          ? 'Use a v7 document alone, or sources, --class, --search, --where, --edge, --count and --sort.'
+          : '--ast/--file cannot be combined with sources, --class, --search, --where, --edge, --direction, --count or --sort',
       )
     }
     if (!v7) return undefined
@@ -99,7 +103,11 @@ export function prepareQueryDocument(input: QueryCommandInput): PreparedDocument
   }
   return {
     document,
-    paging: paging(input, input.edge === undefined ? [[]] : [[], [LINKED_BRANCH]]),
+    // A counted Branch has no page.
+    paging: paging(
+      input,
+      input.edge === undefined || input.count === true ? [[]] : [[], [LINKED_BRANCH]],
+    ),
     authored: true,
   }
 }
@@ -117,18 +125,18 @@ function paging(
 }
 
 function authoredDocument(input: QueryCommandInput): QueryDocument {
-  if (input.sources.length === 0 && input.class === undefined && input.search === undefined) {
+  if (input.sources.length === 0 && classesOf(input).length === 0 && input.search === undefined) {
     throw new TypeError('query requires a Path source, --class, --search, or a query document')
   }
   if (input.direction !== undefined && input.edge === undefined) {
     throw new TypeError('--direction requires --edge')
   }
-  if (input.count === true && input.edge !== undefined) {
-    throw new TypeError('--count counts the selected Nodes: it cannot follow --edge')
+  if (input.count === true && input.sort !== undefined) {
+    throw new TypeError('--sort orders a list of Nodes, not --count')
   }
   const nodes: (string | { readonly id: string } | { readonly path: string })[] = [
     ...input.sources.map(sourceTerm),
-    ...(input.class === undefined ? [] : [ClassKey.of(classReference(input.class, '--class'))]),
+    ...classesOf(input).map((name) => ClassKey.of(classReference(name, '--class'))),
   ]
   const searched = input.search !== undefined
   if (nodes.length === 0) nodes.push(NAMED, DESCRIPTABLE)
@@ -140,7 +148,7 @@ function authoredDocument(input: QueryCommandInput): QueryDocument {
     conditions.length === 0
       ? {}
       : { where: conditions.length === 1 ? conditions[0] : { op: 'and', operands: conditions } }
-  if (input.count === true) {
+  if (input.count === true && input.edge === undefined) {
     return { query: 'astrale.query/7', count: { nodes, ...where }, upTo: COUNT_UP_TO } as never
   }
   return {
@@ -148,9 +156,11 @@ function authoredDocument(input: QueryCommandInput): QueryDocument {
     list: {
       nodes,
       ...where,
-      ...(searched
-        ? { orderBy: [{ property: NAME, relevance: input.search, missing: 'last' }] }
-        : {}),
+      ...(input.sort !== undefined
+        ? { orderBy: [orderKey(input.sort)] }
+        : searched
+          ? { orderBy: [{ property: NAME, relevance: input.search, missing: 'last' }] }
+          : {}),
       select: 'value',
       ...(input.edge === undefined
         ? {}
@@ -160,14 +170,43 @@ function authoredDocument(input: QueryCommandInput): QueryDocument {
                 name: LINKED_BRANCH,
                 via: [ClassKey.of(classReference(input.edge, '--edge'))],
                 direction: input.direction ?? 'outgoing',
-                mode: 'optional',
-                select: 'value',
-                selectEdge: 'value',
+                ...(input.count === true
+                  ? { mode: 'count', upTo: COUNT_UP_TO }
+                  : { mode: 'optional', select: 'value', selectEdge: 'value' }),
               },
             ],
           }),
     },
   } as never
+}
+
+/** The Class Paths of an input, none, one or several. */
+export function classesOf(input: Pick<QueryCommandInput, 'class'>): readonly string[] {
+  if (input.class === undefined) return []
+  return typeof input.class === 'string' ? [input.class] : input.class
+}
+
+/** `--count` of several Classes counts each one: the input of each, or undefined for one count. */
+export function countInputs(
+  input: QueryCommandInput,
+): readonly (QueryCommandInput & { readonly class: string })[] | undefined {
+  const classes = classesOf(input)
+  if (input.count !== true || input.edge !== undefined || classes.length < 2) return undefined
+  if (input.sources.length > 0) {
+    throw new TypeError('--count of several --class counts each one: it takes no source')
+  }
+  return [...new Set(classes)].map((name) => ({ ...input, class: name }))
+}
+
+/** `<whole Property key>`, with `:asc` (default) or `:desc`. Nodes without a value come last. */
+function orderKey(sort: string): unknown {
+  const [, property = '', direction = 'asc'] = /^(.*?)(?::(asc|desc))?$/u.exec(sort) ?? []
+  if (!property.includes('.property.')) {
+    throw new TypeError(
+      `--sort names a Property by its whole key, e.g. kernel.astrale.ai:class.Timestamped.property.createdAt:desc, not ${sort}`,
+    )
+  }
+  return { property, direction, missing: 'last' }
 }
 
 /** `@id` reads one Node by id, a Class Path its Nodes; any other Path is resolved by the Kernel. */
@@ -210,10 +249,11 @@ function whereCondition(where: unknown): unknown {
 /** A class with no Named Nodes has no name order (a search scoped by --class or sources). Its cursors are sealed to the unordered document. */
 export async function readQueryDocument<Result>(
   document: QueryDocument,
-  input: { readonly search?: string; readonly class?: string; readonly cursor?: string },
+  input: Pick<QueryCommandInput, 'search' | 'sort' | 'cursor'>,
   read: (document: QueryDocument) => Promise<Result>,
 ): Promise<Result> {
-  if (input.search === undefined || !('list' in document)) return read(document)
+  if (input.search === undefined || input.sort !== undefined || !('list' in document))
+    return read(document)
   try {
     return await read(document)
   } catch (error) {
@@ -251,7 +291,8 @@ export function prepareQuery(input: QueryCommandInput): PreparedQuery {
     return withPage(QueryAST.decode(input.ast), limit, input.cursor)
   }
 
-  if (input.sources.length === 0 && input.class === undefined) {
+  const classes = classesOf(input)
+  if (input.sources.length === 0 && classes.length === 0) {
     throw new TypeError('query requires a Path source, --class, or a canonical Query V6 document')
   }
   if (input.direction !== undefined && input.edge === undefined) {
@@ -259,9 +300,7 @@ export function prepareQuery(input: QueryCommandInput): PreparedQuery {
   }
 
   const paths = input.sources.map((source) => Path.parse(source))
-  const selectedClass =
-    input.class === undefined ? undefined : classReference(input.class, '--class')
-  const nodes = selectedClass === undefined ? paths : [...paths, selectedClass]
+  const nodes = [...paths, ...classes.map((name) => classReference(name, '--class'))]
   const query: NodeQueryBuilder<unknown> = Query.from({
     nodes: nodes as [QueryNodeInput, ...QueryNodeInput[]],
   })
@@ -340,7 +379,12 @@ interface Item {
   readonly fact: string
   readonly class?: string
   readonly edge?: EdgeIdentity
-  readonly branches?: Readonly<Record<string, Page | { readonly count: number }>>
+  readonly branches?: Readonly<Record<string, Page | Count>>
+}
+
+interface Count {
+  readonly count: number
+  readonly more: boolean
 }
 
 interface EdgeIdentity {
@@ -374,6 +418,7 @@ interface GraphEdge {
  * Nodes first, in their order, then the Nodes `--edge` reached, each with its `props`; the Edges
  * followed; `page.next` to continue the list and, for a selected Node with more linked Nodes
  * than its page holds, `page.linked[<id>]` (a `--cursor`) to continue that Node's list.
+ * A page read with such a cursor lists the linked Nodes at its root, each with the Edge followed.
  */
 export function graphOfAnswer(answer: unknown): unknown {
   if (!isListAnswer(answer)) return answer
@@ -385,15 +430,15 @@ export function graphOfAnswer(answer: unknown): unknown {
   const visit = (item: Item): void => {
     if (!nodes.has(item.fact)) nodes.set(item.fact, node(item, facts.get(item.fact)))
   }
-  for (const item of answer.list.items) visit(item)
+  const reach = (item: Item): void => {
+    visit(item)
+    if (item.edge !== undefined) edges.push(edge(item.edge, facts.get(factKey(item.edge))))
+  }
+  for (const item of answer.list.items) reach(item)
   for (const item of answer.list.items) {
     const branch = item.branches?.[LINKED_BRANCH]
     if (branch === undefined || !('items' in branch)) continue
-    for (const reached of branch.items) {
-      visit(reached)
-      if (reached.edge !== undefined)
-        edges.push(edge(reached.edge, facts.get(factKey(reached.edge))))
-    }
+    for (const reached of branch.items) reach(reached)
     if (!branch.complete && branch.cursor !== undefined) linked[item.fact] = branch.cursor
   }
   const next = answer.list.complete ? undefined : answer.list.cursor
@@ -405,6 +450,32 @@ export function graphOfAnswer(answer: unknown): unknown {
     kind: 'graph',
     graph: { nodes: [...nodes.values()], edges },
     ...(Object.keys(page).length === 0 ? {} : { page }),
+  }
+}
+
+/**
+ * The answer of `--count` with `--edge`: each selected Node by id, Class and name, with how many
+ * Nodes the Edge links to it.
+ */
+export function countsOfAnswer(answer: unknown): unknown {
+  if (!isListAnswer(answer)) return answer
+  const facts = new Map((answer.facts ?? []).map((fact) => [factKey(fact.fact), fact]))
+  return {
+    kind: 'count',
+    nodes: answer.list.items.map((item) => {
+      const name = facts.get(item.fact)?.values?.[NAME]
+      const linked = item.branches?.[LINKED_BRANCH] as Count | undefined
+      return {
+        id: item.fact,
+        class: item.class,
+        ...(name === undefined ? {} : { name }),
+        count: linked?.count ?? 0,
+        more: linked?.more ?? false,
+      }
+    }),
+    ...(answer.list.complete || answer.list.cursor === undefined
+      ? {}
+      : { page: { next: answer.list.cursor } }),
   }
 }
 

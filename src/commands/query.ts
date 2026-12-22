@@ -6,6 +6,9 @@ import type { CommandDefinition } from '../program/index'
 import { expandSelfInPath, runKernelCommand, withSelfHint } from '../connection'
 import { AstraleError } from '../errors'
 import {
+  classesOf,
+  countInputs,
+  countsOfAnswer,
   graphOfAnswer,
   prepareQuery,
   prepareQueryDocument,
@@ -21,14 +24,18 @@ type QueryOpts = KernelCommandOpts & {
   search?: string
   ast?: string
   file?: string
-  class?: string
+  class?: string[]
   edge?: string
   direction?: QueryDirection
   where?: string
   count?: boolean
+  sort?: string
   limit?: string
   cursor?: string
 }
+
+/** Counts of several Classes sent at once. */
+const COUNTED_AT_ONCE = 5
 
 export async function queryCommand(sources: string[], opts: QueryOpts): Promise<void> {
   let input: QueryCommandInput
@@ -43,6 +50,7 @@ export async function queryCommand(sources: string[], opts: QueryOpts): Promise<
       direction: opts.direction,
       ...(opts.where === undefined ? {} : { where: parseJson(opts.where, '--where') }),
       ...(opts.count === true ? { count: true } : {}),
+      ...(opts.sort === undefined ? {} : { sort: opts.sort }),
       limit: opts.limit,
       cursor: opts.cursor,
     }
@@ -52,11 +60,45 @@ export async function queryCommand(sources: string[], opts: QueryOpts): Promise<
 
   let request
   let prepared
+  let counted
   try {
-    request = prepareQueryDocument(input)
-    if (request === undefined) prepared = prepareQuery(input)
+    counted = countInputs(input)?.map((one) => ({
+      class: one.class,
+      document: prepareQueryDocument(one)!.document,
+    }))
+    if (counted === undefined) request = prepareQueryDocument(input)
+    if (counted === undefined && request === undefined) prepared = prepareQuery(input)
   } catch (error) {
     failInput(error, opts)
+  }
+
+  if (counted !== undefined) {
+    const each = counted
+    return runKernelCommand({
+      opts,
+      label: 'Query',
+      credential: { principal: 'caller' },
+      fn: async (context) => {
+        const counts: unknown[] = []
+        for (let start = 0; start < each.length; start += COUNTED_AT_ONCE) {
+          counts.push(
+            ...(await Promise.all(
+              each.slice(start, start + COUNTED_AT_ONCE).map((one) =>
+                withEdgeClassHint(
+                  async () => ({
+                    class: one.class,
+                    ...((await context.graph.query(one.document)) as object),
+                  }),
+                  one.class,
+                ),
+              ),
+            )),
+          )
+        }
+        return { kind: 'count', counts }
+      },
+      format: (answer, format) => output(answer, format),
+    })
   }
 
   if (request !== undefined) {
@@ -84,11 +126,15 @@ export async function queryCommand(sources: string[], opts: QueryOpts): Promise<
                 ),
               meta,
             ),
-          input.class,
+          classesOf(input).length === 1 ? classesOf(input)[0] : undefined,
         )
       },
       format: (answer, format) => {
-        const shown = document.authored ? graphOfAnswer(answer) : answer
+        const shown = !document.authored
+          ? answer
+          : input.count === true
+            ? countsOfAnswer(answer)
+            : graphOfAnswer(answer)
         output(shown, format)
         const next = (shown as { page?: { next?: string } } | undefined)?.page?.next
         if (next && !isMachine(format)) process.stderr.write(`  cursor: ${next}\n`)
@@ -167,7 +213,11 @@ Behavior:
   an array is one of, or any v7 condition ({"op": ...}). --edge follows one
   Edge Class from each selected Node (--direction defaults to outgoing) and
   shows the Edges, so you see which Node links to which. --count counts the
-  selected Nodes ({ count, more }, up to 10,000). Machine output of these
+  selected Nodes ({ count, more }, up to 10,000); with several --class it counts
+  each ({ kind: "count", counts }), and with --edge it lists the selected Nodes
+  with how many Nodes the Edge links to each ({ kind: "count", nodes, page }).
+  --sort orders the Nodes by one Property, :desc for the latest or largest
+  first; Nodes without a value come last. Machine output of these
   options is { kind: "graph", graph: { nodes, edges }, page }: pass page.next
   through --cursor for the next page, page.linked[<id>] for more Nodes linked
   to one selected Node.
@@ -190,6 +240,9 @@ Examples:
   $ astrale query --class /:notes.example.dev:class.Note --limit 50
   $ astrale query --class /:issues.astrale.ai:class.Issue --where '{"issues.astrale.ai:class.Issue.property.reference":"PRD-114"}'
   $ astrale query --class /:issues.astrale.ai:class.Issue --count
+  $ astrale query --class /:notes.example.dev:class.Note --class /:notes.example.dev:class.Tag --count
+  $ astrale query --class /:notes.example.dev:class.Note --edge /:notes.example.dev:class.references --direction incoming --count
+  $ astrale query --class /:issues.astrale.ai:class.Issue --sort kernel.astrale.ai:class.Timestamped.property.createdAt:desc --limit 10
   $ astrale query @a @b --edge /:notes.example.dev:class.references --direction outgoing --limit 25
   $ astrale query --file query.v7.json --cursor "$CURSOR"
 `,
@@ -206,7 +259,8 @@ Examples:
     },
     {
       flags: '--class <path>',
-      description: 'Select Nodes satisfying one exact Class',
+      description: 'Select Nodes satisfying one exact Class (repeatable)',
+      repeatable: true,
     },
     {
       flags: '--where <json>',
@@ -218,7 +272,11 @@ Examples:
       description: 'Edge direction (requires --edge)',
       choices: ['outgoing', 'incoming', 'incident'],
     },
-    { flags: '--count', description: 'Count the selected Nodes (up to 10,000)' },
+    { flags: '--count', description: 'Count the selected Nodes, or the linked ones with --edge' },
+    {
+      flags: '--sort <property>',
+      description: 'Order by one Property (whole key), ascending unless it ends with :desc',
+    },
     { flags: '--limit <n>', description: 'Nodes per page, and per linked list (default: 100)' },
     { flags: '--cursor <token>', description: 'Resume one live query scope' },
   ],

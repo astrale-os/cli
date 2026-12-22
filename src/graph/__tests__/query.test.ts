@@ -4,7 +4,14 @@ import { issuer } from '@astrale-os/sdk/auth'
 import { ResponseError } from '@astrale-os/sdk/client'
 import { describe, expect, test } from 'bun:test'
 
-import { graphOfAnswer, prepareQuery, prepareQueryDocument, readQueryDocument } from '../query'
+import {
+  countInputs,
+  countsOfAnswer,
+  graphOfAnswer,
+  prepareQuery,
+  prepareQueryDocument,
+  readQueryDocument,
+} from '../query'
 
 const NOTE = '/:notes.example.dev:class.Note'
 const ISSUE = { origin: 'issues.astrale.ai', kind: 'class', name: 'Issue' }
@@ -291,13 +298,6 @@ describe('Query v7 authoring', () => {
     expect(() =>
       prepareQueryDocument({ sources: [], class: NOTE, count: true, limit: '3' }),
     ).toThrow('--limit and --cursor require a list, not --count')
-    expect(() =>
-      prepareQueryDocument({
-        sources: [NOTE],
-        count: true,
-        edge: '/:notes.example.dev:class.references',
-      }),
-    ).toThrow('--count counts the selected Nodes')
     expect(() => prepareQueryDocument({ sources: [], class: NOTE, where: { name: 'x' } })).toThrow(
       '--where names a Property by its whole key',
     )
@@ -308,6 +308,79 @@ describe('Query v7 authoring', () => {
     expect(() =>
       prepareQueryDocument({ sources: [NOTE], ast: { query: 'astrale.query/7', list: {} } }),
     ).toThrow('Use a v7 document alone')
+  })
+
+  /** @evidence TEST-CLI-GRAPH-COUNTS-LINKS-AND-CLASSES */
+  test('counts the Nodes --edge links to each selected Node, and each of several Classes', () => {
+    const TAG = '/:notes.example.dev:class.Tag'
+    const linked = prepareQueryDocument({
+      sources: [],
+      class: [NOTE],
+      edge: '/:notes.example.dev:class.references',
+      count: true,
+      limit: '5',
+    })!
+    expect(linked).toMatchObject({
+      document: {
+        list: { with: [{ name: 'linked', mode: 'count', upTo: 10_000 }] },
+      },
+      paging: { sizes: [{ at: [], size: 5 }] },
+    })
+    const name = 'kernel.astrale.ai:class.Named.property.name'
+    expect(
+      countsOfAnswer({
+        facts: [{ fact: 'a', values: { [name]: 'A', other: 1 } }],
+        list: {
+          complete: false,
+          cursor: 'more',
+          items: [{ fact: 'a', class: 'n', branches: { linked: { count: 4, more: false } } }],
+        },
+      }),
+    ).toEqual({
+      kind: 'count',
+      nodes: [{ id: 'a', class: 'n', name: 'A', count: 4, more: false }],
+      page: { next: 'more' },
+    })
+
+    expect(countInputs({ sources: [], class: [NOTE, TAG], count: true })).toMatchObject([
+      { class: NOTE, count: true },
+      { class: TAG, count: true },
+    ])
+    expect(countInputs({ sources: [], class: [NOTE], count: true })).toBe(undefined)
+    expect(() => countInputs({ sources: ['@a'], class: [NOTE, TAG], count: true })).toThrow(
+      'it takes no source',
+    )
+  })
+
+  /** @evidence TEST-CLI-GRAPH-SORTS-QUERY-V7 */
+  test('orders by one whole Property key', () => {
+    const property = 'notes.example.dev:class.Note.property.rank'
+    const orderBy = (sort: string) =>
+      (
+        prepareQueryDocument({ sources: [], class: NOTE, sort })!.document as never as {
+          list: { orderBy: unknown }
+        }
+      ).list.orderBy
+    expect(orderBy(property)).toEqual([{ property, direction: 'asc', missing: 'last' }])
+    expect(orderBy(`${property}:desc`)).toEqual([{ property, direction: 'desc', missing: 'last' }])
+    expect(() => orderBy('rank:desc')).toThrow('--sort names a Property by its whole key')
+    expect(() =>
+      prepareQueryDocument({ sources: [], class: NOTE, sort: property, count: true }),
+    ).toThrow('--sort orders a list of Nodes')
+  })
+
+  /** @evidence TEST-CLI-GRAPH-CONTINUES-LINKED-NODES */
+  test('keeps the Edges of a page that continues the linked Nodes of one Node', () => {
+    const edge = { class: 'n:class.references', source: 'a', target: 'c' }
+    expect(
+      graphOfAnswer({
+        facts: [],
+        list: { complete: true, items: [{ fact: 'c', class: 'n:class.Note', edge, branches: {} }] },
+      }),
+    ).toEqual({
+      kind: 'graph',
+      graph: { nodes: [{ id: 'c', class: 'n:class.Note' }], edges: [edge] },
+    })
   })
 
   /** @evidence TEST-CLI-GRAPH-SHOWS-QUERY-V7-GRAPH */

@@ -3,10 +3,13 @@ import { defineLaw } from '@astrale-os/spec/authoring'
 export const CLI_GRAPH_QUERY_V7 = defineLaw({
   id: 'CLI-GRAPH-QUERY-V7',
   statement:
-    'CLI query options become exactly one Query v7 document with explicit finite page sizes: sources, --class, --search and --where select one list, --edge adds one optional linked Branch whose Edges the graph form shows, --count counts without a page, and a v7 document is admitted alone and unchanged.',
+    'CLI query options become exactly one Query v7 document with explicit finite page sizes: sources, --class, --search and --where select one list, --edge adds one optional linked Branch whose Edges the graph form shows, --sort orders it by one Property, --count counts without a page, per Class when several are named and per selected Node with --edge, and a v7 document is admitted alone and unchanged.',
   tests: [
     { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-AUTHORS-QUERY-V7' },
     { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-COUNTS-QUERY-V7' },
+    { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-COUNTS-LINKS-AND-CLASSES' },
+    { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-SORTS-QUERY-V7' },
+    { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-CONTINUES-LINKED-NODES' },
     { file: '__tests__/query.test.ts', id: 'TEST-CLI-GRAPH-SHOWS-QUERY-V7-GRAPH' },
   ],
 })

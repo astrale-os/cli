@@ -1,5 +1,8 @@
 export { prepareMutation } from './mutation'
 export {
+  classesOf,
+  countInputs,
+  countsOfAnswer,
   graphOfAnswer,
   LINKED_BRANCH,
   prepareQuery,

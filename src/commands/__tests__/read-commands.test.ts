@@ -71,7 +71,7 @@ describe('query command', () => {
       limit: '25',
       cursor: 'next-page',
     })
-    await queryCommand([], { json: true, class: '/:issues.astrale.ai:class.Issue', limit: '20' })
+    await queryCommand([], { json: true, class: ['/:issues.astrale.ai:class.Issue'], limit: '20' })
 
     expect(plain(queryMock.mock.calls)).toEqual([
       [
@@ -120,7 +120,7 @@ describe('query command', () => {
       list: { complete: false, cursor: 'opaque-next-page', items: [{ fact: 'i1', class: 'c' }] },
     }
 
-    await queryCommand([], { json: true, class: '/:issues.astrale.ai:class.Issue', limit: '1' })
+    await queryCommand([], { json: true, class: ['/:issues.astrale.ai:class.Issue'], limit: '1' })
 
     expect(JSON.parse(io.stdout)).toEqual({
       kind: 'graph',
