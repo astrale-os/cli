@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.222](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.221...cli/v1.0.0-beta.222) (2026-12-22)
+
+
+### Features
+
+* **skills:** check the signed-in account before starting an app ([#1204](https://github.com/astrale-os/cli/issues/1204)) ([ae1df38](https://github.com/astrale-os/cli/commit/ae1df3828b01e3bf7d2e438833f959a5c6e9ec69))
+
+
+### Bug Fixes
+
+* **deps:** move to TypeScript 7.1 and the latest mature dependencies ([#1201](https://github.com/astrale-os/cli/issues/1201)) ([af9579b](https://github.com/astrale-os/cli/commit/af9579b51474d7f0cd320b387262b0e14060660e))
+
 ## [1.0.0-beta.221](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.220...cli/v1.0.0-beta.221) (2026-12-21)
 
 
