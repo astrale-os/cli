@@ -53,10 +53,8 @@ export function createOpenMeteo(configuration: Configuration) {
 - Declare each Provider once: `defineProvider(integration, { id, name, icon? })`, with a literal,
   stable `id` and the `name` a person reads. The Runtime names it in `providers`; `initialize`
   returns `defineProvider(declared, implementation)` under the same key. Studio and the behavior
-  data read that pairing without running the Domain; an Integration whose Runtime names no
-  Provider reads `provider unknown`. A Provider without environment may declare and implement at
-  once (`defineProvider(integration, identity, implementation)`).
-  `defineProvider(integration, implementation)`, without identity, is deprecated.
+  data read that pairing without running the Domain. A Provider without environment may declare
+  and implement at once (`defineProvider(integration, identity, implementation)`).
 - `icon` is one small inline SVG string kept in the Domain's sources (the service's mark, or
   `classIcon.lucide(...)`), drawn at 16 to 24 px on a `0 0 24 24` artboard. It is admitted exactly
   as the Domain icon's `small` size: trimmed, at most 8192 UTF-8 bytes, same accepted SVG
@@ -161,7 +159,6 @@ translation. Its Provider:
 - never stores a Client, rebuilds a foreign path, widens to a registry, calls a foreign
   implementation, copies its types, or claims atomicity across the Domain boundary.
 
-The release requests a `call` scope on each foreign callable a handler or Provider invokes
-(`FNC-XDOM-REQ` reports a missing one). The scope bounds only what the Domain does for another
-caller; the callee's Policy still decides that caller (`policies.md`). It is neither a human grant
-nor a Provider-held credential.
+The release requests a `call` scope on each foreign callable a handler or Provider invokes. The
+scope bounds only what the Domain does for another caller; the callee's Policy still decides that
+caller (`policies.md`). It is neither a human grant nor a Provider-held credential.

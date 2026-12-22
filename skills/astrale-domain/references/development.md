@@ -19,8 +19,7 @@ npx -y @astrale-os/create-astrale-domain@beta issues \
   dependencies`). Move the SDK and the adapter together, to the adapter release whose SDK is the
   one the project pins: a project resolving two SDK versions builds, but its deployment is refused
   as not admitted. `pnpm why @astrale-os/sdk` lists one version.
-- Import only `@astrale-os/sdk/*` facades, never Kernel packages or private SDK paths. Depend on the
-  chosen adapter only, not its transitive implementation adapter.
+- Depend on the chosen adapter only, not its transitive implementation adapter.
 - Declare what source imports, and only that: packaging refuses a production dependency the
   Schema does not use. The first time source imports `zod`, add the exact version the pinned SDK
   names as its `zod` peer (`pnpm view @astrale-os/sdk@<pinned> peerDependencies.zod`); a second,
@@ -37,7 +36,7 @@ npx -y @astrale-os/create-astrale-domain@beta issues \
 ## Composition and owners
 
 ```text
-schema/             business modules: classes, policies, functions, errors, types, states, core, views
+schema/             business modules: classes, policies, functions, errors, types, states, constants, views
 functions/          Actions and Workflows
 queries/            graph observations and their projections
 mutations/          atomic graph changes
@@ -51,13 +50,11 @@ domain.ts           schema, runtime, frontend, optional routes, requirements
 astrale.config.ts   defineProject: domain, environments, optional tests
 ```
 
-- Only the layers that apply; curated `#` facades; one callable/Query/Mutation per file. No empty
-  layers, no universal repository.
+- Only the layers that apply: no empty layers, no universal repository.
 
-### Layout the linter checks
+### A first layout
 
-`pnpm lint:code` refuses a flat first draft. Start in this shape (a Domain with Devices assigned to
-People, one View):
+Start in the shape the linter expects, here a Domain with Devices assigned to People and one View:
 
 ```text
 schema/
@@ -85,20 +82,8 @@ views/devices/index.ts, views/devices/__tests__/, views/index.ts
 frontend/src/routes/devices.tsx  imports '#views/devices'
 ```
 
-| Rule | What it wants |
-| --- | --- |
-| `MOD-SUBMODULE` | No file directly under `queries/`, `mutations/`, `functions/`, `views/`... except `index.ts`: each lives in `<layer>/<module>/`. |
-| `ROOT-FACADE`, `SCH-ONE-DECL` | Every `index.ts` names what it re-exports (`export { a } from`), never `export *`; a Schema leaf (`classes/x.ts`, `functions/x.ts`) exports exactly one declaration. |
-| `SCH-SUBMODULE` | Only `schema/index.ts` and `schema/schema.ts` are flat; everything else is `schema/modules/<module>/<kind>/`, or a shared kind directory `schema/<kind>/` (`schema/constants/` holds values the whole Schema shares, such as the Domain icon), each behind its `index.ts`. |
-| `NODE-INHERITED` | Never declare `name`, `description`, `createdAt`, `updatedAt`: extend `K.classes.Named`, `Descriptable`, `Timestamped`. |
-| `TST-COLOCATED` | Each `<layer>/<module>/` and each Schema module has its own `__tests__/` with at least one test file: create it with the folder, not after the linter asks (a new `queries/deal/` comes with `queries/deal/__tests__/deal-list.test.ts`). |
-| `FNC-ONE-IMPL` | runtime.ts registers each Action once, imported from its submodule (`#functions/<module>`); imported from `#functions`, the linter cannot tell its owner and gives a notice. |
-| `IMP-LAYER-ALIAS` | Crossing a layer or a module goes through `#schema`, `#queries/<module>`, `#mutations/<module>`...; relative imports stay inside one module. |
-
 - A Method is declared in `schema/modules/<module>/functions/<name>.ts` and referenced from the
   Class's `methods`; its Action is `functions/<module>/<name>.ts`, addressed `'<Class>.<method>'`.
-- Runtime imports the aggregate Schema as a type; runtime-safe errors, values and StateMachines may
-  be value imports; aggregate DSL declarations stay build-side.
 
 ```ts
 // runtime.ts

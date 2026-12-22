@@ -27,8 +27,7 @@ parse paths, issue raw database queries or hand-write the canonical Query docume
 - Project in `output` from the returned rows; never re-read a returned Node.
 - A read past the SDK's bounds or the Kernel's plan limits is refused before it runs, never slowed:
   narrow it or split it into steps.
-- The SDK checks a Query's bounds before sending it; the linter's `QRY-ROWS` warns when constant
-  bounds multiply past 10,000 rows.
+- The SDK checks a Query's bounds before sending it.
 - An absent visible Node is unavailable, never proof that it does not exist.
 
 ## Writes

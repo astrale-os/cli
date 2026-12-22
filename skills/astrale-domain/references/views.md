@@ -48,8 +48,7 @@ export const frontend = defineFrontend({
   presentation; leaf UI receives values and callbacks, never credentials or a Kernel client.
 - The React scaffold starts there: `application` with `handshake: 'shell'`, `main.tsx` wrapping the
   router in `<Astrale>` and `<DomainProvider schema>`, and `vite.config.ts` resolving every package
-  `#` import (`#queries/<module>`, `#views/<screen>`) for the browser build. Keep them; a route
-  component imports its screen from `#views/<screen>`.
+  `#` import (`#queries/<module>`, `#views/<screen>`) for the browser build. Keep them.
 - The SDK's Cloudflare adapter manages caching of the frontends it serves; standalone Workers do
   not inherit it. Long-lived caching only for files the build marks content-addressed (never a
   filename regex); never for HTML, API/auth or cookie-bearing responses; keep `private`/`no-store`.

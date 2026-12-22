@@ -69,15 +69,12 @@ Check the model first: when the caller should see the records, a `read` rule gra
 
 ## Layout
 
-- `functions/` holds Actions and Workflows, one per owner file, registered as one exact `functions`
-  collection: no parallel handler registry or path dispatch.
-- `queries/` and `mutations/` hold one Query or Mutation per owner file; `rules/` holds pure business
-  Rules. Group them in business submodules behind curated facades, never a generic repository or
-  decoder layer.
+- `functions/` holds Actions and Workflows, registered as one exact `functions` collection: no
+  parallel handler registry or path dispatch.
+- `rules/` holds pure business Rules. Group files in business submodules, never a generic
+  repository or decoder layer.
 - Files are named by intent (`read-project.ts`, `list-project-issues.ts`, `archive-project.ts`),
   never `record.ts`, `get.ts` or a catch-all `queries.ts`.
-- The aggregate Schema is imported as a type; error, value and StateMachine facades supply runtime
-  values.
 - A Rule takes observations and returns a decision: no steps, no injected dependencies, no
   authorization. A fact that must still hold at commit is also a guard (`mutations.md`).
 
@@ -231,8 +228,7 @@ await call(directory.classes.Employee.methods.rename, employee, { name }, { as: 
 - The release declares a `call` scope on each dependency callable (`policies.md`); choosing and
   declaring the dependency: `domains.md`.
 - A Path (`'/:billing.example:function.charge'`) reaches a Kernel syscall or an undeclared origin
-  and answers `unknown`: validate it before use. The linter warns (`FNC-PATH-DECLARED`) on a literal
-  Path whose origin the Domain does not declare: declare the dependency and call it by handle.
+  and answers `unknown`: validate it before use. Call a declared dependency by its handle.
 - `dependencies.<alias>.caller.invoke((dep) => dep.functions.send, input)` and `.executor.invoke(…)`
   call the same callables through a selector, with the same types and options.
 - Through the Kernel, the call takes a reference: `reference(directory,

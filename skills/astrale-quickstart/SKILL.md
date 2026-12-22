@@ -28,7 +28,7 @@ For the Domain itself, load astrale-domain as soon as the setup is done.
 | --- | --- |
 | astrale-domain | Creating and changing a Domain: Schema, Policies, callables, Views, tests, deploy. The main one. |
 | astrale-frontend-design | Any View or frontend the person will see. Load it before writing UI. |
-| astrale-cli | The full CLI reference. `astrale <command> --help` is authoritative for flags. |
+| astrale-cli | Which `astrale` command for which need, and its pitfalls. `astrale <command> --help` is authoritative for flags. |
 | astrale-services | The Services Domain, when a deploy or a deployment needs a closer look. |
 
 ## 1. Set up the machine
