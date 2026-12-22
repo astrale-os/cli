@@ -541,8 +541,8 @@ the last start's Execution was deleted, a `cron` or `timezone` update, or a `res
 | Operation | CLI | Who |
 | --- | --- | --- |
 | See before install | `astrale domain install` lists each root's schedules (`+` new, `~` changed, `-` removed) and asks at a terminal when one is new or changed; `--yes` skips the question | The installer |
-| List | `astrale query --class /:kernel.astrale.ai:class.Schedule --edge /:kernel.astrale.ai:class.schedule_of`; Studio, in Live: the installed version beside a Domain | Root, `schedule.reader` |
-| Status | `astrale query --class /:kernel.astrale.ai:class.Schedule`: its Properties `calendar`, `timezone`, `pausedAt` (absent while active), `missed`, `skipped`, `refused` (absent is 0) | Root, `schedule.reader`, the creator acting for itself; each also needs a Role that may run a Query |
+| List | `astrale query --ast`, a list of `kernel.astrale.ai:class.Schedule` with an outgoing `kernel.astrale.ai:class.schedule_of` Branch; Studio, in Live: the installed version beside a Domain | Root, `schedule.reader` |
+| Status | The same list with `"select": "value"`: its Properties `calendar`, `timezone`, `pausedAt` (absent while active), `missed`, `skipped`, `refused` (absent is 0) | Root, `schedule.reader`, the creator acting for itself; each also needs a Role that may run a Query |
 | Pause | `…class.Schedule.method.pause`: a tick in flight continues | Root, the owning Domain, the creator |
 | Resume | `…class.Schedule.method.resume`: from now; no instant of the pause fires | Root, the owning Domain, the creator |
 | Run now | `astrale call /:<origin>:function.<name> --data '<input>' --wait`: an ordinary call | The callable's Policy |

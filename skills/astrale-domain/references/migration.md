@@ -179,7 +179,7 @@ astrale execution result "$EXECUTION" --wait -i "$INSTANCE" --as "$INSTANCE-root
 
 The online refusal's report, or `detail.report.summary` after a refused `apply`, lists each failing
 rule: Class, Property, count, ≤ 20 offenders (`truncated` past them). Beyond them, read the Class as
-Root (`astrale query --class`, V6) and select offenders yourself. A repair is an ordinary Mutation
+Root (`astrale query --ast`, a list of the Class) and select offenders yourself. A repair is an ordinary Mutation
 (`astrale mutate --as "$INSTANCE-root"`; `--dry` checks its form, not the data) keyed by full
 Property keys; `node.delete` and `edge.delete` (`edge: { source, target, class }`) remove facts:
 

@@ -234,7 +234,7 @@ test('argv parses on the program built for it as on the complete program', async
     return seen
   }
   for (const argv of [
-    ['query', '/:notes.example:class.Note', '--limit', '5', '--format', 'json'],
+    ['query', '--file', 'query.v7.json', '--limit', '5', '--format', 'json'],
     ['--ci', 'call', '/:kernel.astrale.ai:function.whoami', '--params', '{}'],
     ['get', '@abc', '--ci', '-i', 'staging'],
     ['issue', 'Title', '--body', 'Details'],

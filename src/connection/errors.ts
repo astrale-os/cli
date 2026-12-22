@@ -48,6 +48,7 @@ import {
   scheduleRefusalHint,
   schemaDataRemovalHint,
   schemaRefusal,
+  unreadQuery,
   type Refused,
   type RequestGuards,
 } from './reasons'
@@ -361,14 +362,16 @@ function renderResponse(
       ? RECEIPT_REFUSED_HINT
       : code === 'FUNCTION_INPUT_INVALID' && (machine || issues.length === 0)
         ? 'Use `astrale introspect <path>` to see the callable input.'
-        : (removalHint ??
-          (failure.code === CREDENTIAL_REFUSED
-            ? CREDENTIAL_REFUSED_HINT
-            : code === 'EXECUTION_PENDING'
-              ? 'The Execution has not ended yet: wait for it with --wait (up to --timeout), or read its status.'
-              : addressNotPublic
-                ? undefined
-                : (refusal.hint ?? scheduleRefusalHint(failure, callable))))
+        : unreadQuery(failure.reason)
+          ? 'Run `astrale query --help` for the Query v7 grammar and examples.'
+          : (removalHint ??
+            (failure.code === CREDENTIAL_REFUSED
+              ? CREDENTIAL_REFUSED_HINT
+              : code === 'EXECUTION_PENDING'
+                ? 'The Execution has not ended yet: wait for it with --wait (up to --timeout), or read its status.'
+                : addressNotPublic
+                  ? undefined
+                  : (refusal.hint ?? scheduleRefusalHint(failure, callable))))
   if (machine) {
     const said = joined(hint, notes?.hint)
     writeRaw({
