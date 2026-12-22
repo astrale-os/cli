@@ -1,13 +1,15 @@
 import type { QueryDirection } from '@astrale-os/sdk/query'
 
-import type { KernelCommandOpts, SelfExpansionMeta } from '../connection'
+import type { KernelCommandOpts } from '../connection'
 import type { CommandDefinition } from '../program/index'
 
 import { expandSelfInPath, runKernelCommand, withSelfHint } from '../connection'
 import { AstraleError } from '../errors'
 import {
+  graphOfAnswer,
   prepareQuery,
   prepareQueryDocument,
+  QUERY_V6_DEPRECATED,
   readQueryDocument,
   type QueryCommandInput,
 } from '../graph/index'
@@ -22,6 +24,8 @@ type QueryOpts = KernelCommandOpts & {
   class?: string
   edge?: string
   direction?: QueryDirection
+  where?: string
+  count?: boolean
   limit?: string
   cursor?: string
 }
@@ -37,6 +41,8 @@ export async function queryCommand(sources: string[], opts: QueryOpts): Promise<
       search: opts.search,
       edge: opts.edge,
       direction: opts.direction,
+      ...(opts.where === undefined ? {} : { where: parseJson(opts.where, '--where') }),
+      ...(opts.count === true ? { count: true } : {}),
       limit: opts.limit,
       cursor: opts.cursor,
     }
@@ -44,50 +50,68 @@ export async function queryCommand(sources: string[], opts: QueryOpts): Promise<
     failInput(error, opts)
   }
 
+  let request
   let prepared
   try {
-    const request = prepareQueryDocument(input)
-    if (request !== undefined) {
-      return runKernelCommand({
-        opts,
-        label: 'Query',
-        credential: { principal: 'caller' },
-        fn: (context) =>
-          readQueryDocument(request.document, input, (document) =>
-            context.graph.query(document, { paging: request.paging }),
-          ),
-        format: (result, format) => output(result, format),
-      })
-    }
-    prepared = prepareQuery(input)
+    request = prepareQueryDocument(input)
+    if (request === undefined) prepared = prepareQuery(input)
   } catch (error) {
     failInput(error, opts)
   }
 
+  if (request !== undefined) {
+    const document = request
+    return runKernelCommand({
+      opts,
+      label: 'Query',
+      // A graph command acts as the user on every target, the Admin's included: no Domain bounds it.
+      credential: { principal: 'caller' },
+      fn: async (context) => {
+        const expanded = await Promise.all(
+          sources.map((source) => expandSelfInPath(source, context)),
+        )
+        const meta = expanded.find((entry) => entry.meta !== undefined)?.meta
+        const resolved =
+          meta === undefined
+            ? document
+            : prepareQueryDocument({ ...input, sources: expanded.map(({ path }) => path) })!
+        return withEdgeClassHint(
+          () =>
+            withSelfHint(
+              () =>
+                readQueryDocument(resolved.document, input, (sent) =>
+                  context.graph.query(sent, { paging: resolved.paging }),
+                ),
+              meta,
+            ),
+          input.class,
+        )
+      },
+      format: (answer, format) => {
+        const shown = document.authored ? graphOfAnswer(answer) : answer
+        output(shown, format)
+        const next = (shown as { page?: { next?: string } } | undefined)?.page?.next
+        if (next && !isMachine(format)) process.stderr.write(`  cursor: ${next}\n`)
+      },
+    })
+  }
+
+  process.stderr.write(`Warning: ${QUERY_V6_DEPRECATED}\n`)
+  const legacy = prepared!
   await runKernelCommand({
     opts,
     label: 'Query',
-    // A graph command acts as the user on every target, the Admin's included: no Domain bounds it.
     credential: { principal: 'caller' },
-    fn: async (context) => {
-      const expanded = await Promise.all(sources.map((source) => expandSelfInPath(source, context)))
-      const meta: SelfExpansionMeta | undefined = expanded.find(
-        (entry) => entry.meta !== undefined,
-      )?.meta
-      const resolved =
-        meta === undefined
-          ? prepared
-          : prepareQuery({ ...input, sources: expanded.map(({ path }) => path) })
-      return withEdgeClassHint(
-        () => withSelfHint(() => context.graph.query(resolved.ast, { page: resolved.page }), meta),
-        input.class,
-      )
-    },
+    fn: (context) => context.graph.query(legacy.ast, { page: legacy.page }),
     format: (response, format) => {
       output(
         response.page.next === undefined
-          ? response.result
-          : { ...response.result, page: { next: response.page.next } },
+          ? { ...response.result, deprecated: QUERY_V6_DEPRECATED }
+          : {
+              ...response.result,
+              page: { next: response.page.next },
+              deprecated: QUERY_V6_DEPRECATED,
+            },
         format,
       )
       if (response.page.next && !isMachine(format)) {
@@ -134,33 +158,40 @@ async function withEdgeClassHint<T>(action: () => Promise<T>, classPath?: string
 
 export default {
   name: 'query',
-  description: 'Read the graph or search Node names and descriptions',
+  description: 'Read the graph (Query v7): select, filter, search, follow Edges, count',
   afterHelpText: `
 Behavior:
-  Positional Paths and --class author a finite Query V6 read. --edge adds
-  one exact Edge-Class expansion; --direction defaults to outgoing. --ast and
-  --file accept a complete canonical astrale.graph.query/v6 document, including
-  Property ordering and Node or Edge reference/value projections, or a v7
-  document ("query": "astrale.query/7"). --cursor resumes one caller-bound
-  query scope. V6 machine output adds page.next only when another page exists;
-  pass that opaque value back through --cursor.
+  Every read is Query v7. Positional Paths (@id, a Class Path, any Path) and
+  --class select Nodes; --where keeps those whose Properties match, named by
+  their whole key: {"<origin>:class.<Name>.property.<name>": value} equals,
+  an array is one of, or any v7 condition ({"op": ...}). --edge follows one
+  Edge Class from each selected Node (--direction defaults to outgoing) and
+  shows the Edges, so you see which Node links to which. --count counts the
+  selected Nodes ({ count, more }, up to 10,000). Machine output of these
+  options is { kind: "graph", graph: { nodes, edges }, page }: pass page.next
+  through --cursor for the next page, page.linked[<id>] for more Nodes linked
+  to one selected Node.
 
   --search lists the Nodes whose standard name and description together hold,
   for each word of the text, a word starting with it, ignoring case and
   accents. Names starting with the text rank first, then names holding every
-  word, then every other match. --class restricts the search to one Class.
-  A v7 list with complete=false carries list.cursor, even when it is empty:
-  pass it back through --cursor, or refine the search.
+  word, then every other match. Sources or --class restrict the search.
 
-  Legacy depth/children selector JSON and raw Cypher are not portable Kernel
-  V2 query contracts and are not accepted.
+  --ast and --file accept a whole v7 document ("query": "astrale.query/7"),
+  answered as the Kernel sends it: a list with complete=false carries
+  list.cursor, even when it is empty; pass it back through --cursor. A
+  canonical astrale.graph.query/v6 document is still read, but Query v6 is
+  deprecated: a warning goes to stderr and machine output carries
+  "deprecated".
 
 Examples:
   $ astrale query --search "elo mar" --limit 20
   $ astrale query /:notes.example.dev:class.Note --limit 50
   $ astrale query --class /:notes.example.dev:class.Note --limit 50
-  $ astrale query @note --edge /:notes.example.dev:class.references --direction outgoing --limit 25
-  $ astrale query --file query.v6.json --cursor "$CURSOR"
+  $ astrale query --class /:issues.astrale.ai:class.Issue --where '{"issues.astrale.ai:class.Issue.property.reference":"PRD-114"}'
+  $ astrale query --class /:issues.astrale.ai:class.Issue --count
+  $ astrale query @a @b --edge /:notes.example.dev:class.references --direction outgoing --limit 25
+  $ astrale query --file query.v7.json --cursor "$CURSOR"
 `,
   arguments: [{ name: 'sources...', description: 'Canonical source Paths', required: false }],
   options: [
@@ -168,22 +199,27 @@ Examples:
       flags: '--search <text>',
       description: 'Search names and descriptions by word prefix, with name matches first',
     },
-    { flags: '--ast <json>', description: 'Canonical Query v7 or V6 JSON document' },
+    { flags: '--ast <json>', description: 'Query v7 JSON document (V6: deprecated)' },
     {
       flags: '-f, --file <path>',
-      description: 'Read a canonical Query v7 or V6 document from a file',
+      description: 'Read a Query v7 document from a file (V6: deprecated)',
     },
     {
       flags: '--class <path>',
       description: 'Select Nodes satisfying one exact Class',
     },
-    { flags: '--edge <class>', description: 'Expand one exact Edge Class' },
+    {
+      flags: '--where <json>',
+      description: 'Keep Nodes whose Properties (whole keys) match, or a v7 condition',
+    },
+    { flags: '--edge <class>', description: 'Follow one exact Edge Class, with its Edges' },
     {
       flags: '--direction <direction>',
       description: 'Edge direction (requires --edge)',
       choices: ['outgoing', 'incoming', 'incident'],
     },
-    { flags: '--limit <n>', description: 'Finite selected binding limit (default: 100)' },
+    { flags: '--count', description: 'Count the selected Nodes (up to 10,000)' },
+    { flags: '--limit <n>', description: 'Nodes per page, and per linked list (default: 100)' },
     { flags: '--cursor <token>', description: 'Resume one live query scope' },
   ],
   action: async (sources, opts) => {

@@ -583,34 +583,41 @@ astrale introspect @note::notes.example:class.Note.method.archive
 
 ### `query`
 
-Executes canonical `astrale.graph.query/v6` →
-`{ kind: "graph", graph: { nodes, edges }, page?: { next } }`; pass the opaque `page.next` to
-`--cursor` until it is absent.
+Every read is Query v7. Options answer
+`{ kind: "graph", graph: { nodes, edges }, page?: { next?, linked? } }`; pass the opaque
+`page.next` to `--cursor` until it is absent, or `page.linked[<id>]` for more Nodes linked to one
+selected Node.
 
 ```text
-query [<path>...]                    positional Paths = Path source terms
+query [<path>...]                    @id, Class Path or any Path: the selected Nodes
   --class <path>                     Nodes implementing one exact Class
-  --edge <class> [--direction outgoing|incoming|incident]   one exact expansion (exact neighborhood)
-  --limit <n>                        finite; default 100
+  --where <json>                     {"<origin>:class.<Name>.property.<name>": value | [values]}
+                                     (whole Property keys), or a v7 condition {"op": ...}
+  --search <text>                    word-prefix search over name and description, best first
+  --edge <class> [--direction outgoing|incoming|incident]   follow one Edge Class from each
+                                     selected Node; the Edges show which Node links to which
+  --count                            { count, more } of the selected Nodes, up to 10,000
+  --limit <n>                        per page and per linked list; default 100
   --cursor <token>                   resumes the same caller-bound query scope
-  --ast <json> | --file <path>       a complete canonical Query V6 or v7 document
-  --search <text> [--class <path>]   word-prefix search over name and description (Query v7)
+  --ast <json> | --file <path>       a whole v7 document ("query": "astrale.query/7")
 ```
 
-`--search` and a v7 document (`"query": "astrale.query/7"`) answer
-`{ list: { items, complete, cursor?, stop? }, facts, schema }`. Each search word (1–8, case and
-accents folded) must start a word of the name or the description. Names starting with the text
-rank first, then names holding every word, then the rest. While `complete` is `false`, pass
+A v7 document is answered as the Kernel sends it:
+`{ list: { items, complete, cursor?, stop? }, facts, schema }`. While `complete` is `false`, pass
 `list.cursor` to `--cursor`, even when `items` is empty (`stop: "budget"` or `"preparing"`).
+Each search word (1–8, case and accents folded) must start a word of the name or the
+description. A canonical `astrale.graph.query/v6` document is still read, but Query v6 is
+deprecated: a warning goes to stderr and machine output carries `deprecated`.
 
 ```bash
 astrale query --search "elo mar" --limit 20 --json
-astrale query /:notes.example:class.Note --limit 50 --json
-astrale query --class /:notes.example:class.Note --limit 50 --json
-astrale query @note \
+astrale query --class /:issues.astrale.ai:class.Issue \
+  --where '{"issues.astrale.ai:class.Issue.property.reference":"PRD-114"}' --json
+astrale query --class /:issues.astrale.ai:class.Issue --count --json
+astrale query @a @b \
   --edge /:notes.example:class.references \
   --direction outgoing --limit 25 --json
-astrale query --file query.v6.json --cursor "$CURSOR"
+astrale query --file query.v7.json --cursor "$CURSOR"
 ```
 
 ## Mutations

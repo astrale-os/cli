@@ -4,7 +4,7 @@ import { issuer } from '@astrale-os/sdk/auth'
 import { ResponseError } from '@astrale-os/sdk/client'
 import { describe, expect, test } from 'bun:test'
 
-import { prepareQuery, prepareQueryDocument, readQueryDocument } from '../query'
+import { graphOfAnswer, prepareQuery, prepareQueryDocument, readQueryDocument } from '../query'
 
 const NOTE = '/:notes.example.dev:class.Note'
 const ISSUE = { origin: 'issues.astrale.ai', kind: 'class', name: 'Issue' }
@@ -181,9 +181,10 @@ describe('prepareQueryDocument', () => {
     expect(direct.paging).toEqual({ sizes: [{ at: [], size: 7 }], after: 'resume' })
     expect(
       prepareQueryDocument({ sources: [], ast: direct.document, limit: '7', cursor: 'resume' }),
-    ).toEqual(direct)
-    expect(prepareQueryDocument({ sources: [NOTE] })).toBeUndefined()
-    expect(() => prepareQueryDocument({ sources: [NOTE], search: 'elo' })).toThrow()
+    ).toEqual({ ...direct, authored: false })
+    expect(prepareQueryDocument({ sources: [], ast: { format: 'astrale.graph.query' } })).toBe(
+      undefined,
+    )
     expect(() =>
       prepareQueryDocument({ sources: [], search: 'elo', ast: direct.document }),
     ).toThrow()
@@ -194,5 +195,171 @@ describe('prepareQueryDocument', () => {
         limit: '7',
       }),
     ).toThrow()
+  })
+})
+
+describe('Query v7 authoring', () => {
+  /** @evidence TEST-CLI-GRAPH-AUTHORS-QUERY-V7 */
+  test('authors sources, --class, --where and --edge as one v7 list with linked Edges', () => {
+    const prepared = prepareQueryDocument({
+      sources: ['@a', NOTE, '/:notes.example.dev'],
+      class: '/:issues.astrale.ai:class.Issue',
+      where: { 'issues.astrale.ai:class.Issue.property.reference': ['PRD-1', 'PRD-2'] },
+      edge: '/:notes.example.dev:class.references',
+      direction: 'incoming',
+      limit: '25',
+      cursor: 'next-page',
+    })!
+    expect(prepared).toEqual({
+      authored: true,
+      document: {
+        query: 'astrale.query/7',
+        list: {
+          nodes: [
+            { id: 'a' },
+            'notes.example.dev:class.Note',
+            { path: '/:notes.example.dev' },
+            'issues.astrale.ai:class.Issue',
+          ],
+          where: {
+            op: 'in',
+            property: 'issues.astrale.ai:class.Issue.property.reference',
+            values: ['PRD-1', 'PRD-2'],
+          },
+          select: 'value',
+          with: [
+            {
+              name: 'linked',
+              via: ['notes.example.dev:class.references'],
+              direction: 'incoming',
+              mode: 'optional',
+              select: 'value',
+              selectEdge: 'value',
+            },
+          ],
+        },
+      } as never,
+      paging: {
+        sizes: [
+          { at: [], size: 25 },
+          { at: ['linked'], size: 25 },
+        ],
+        after: 'next-page',
+      },
+    })
+    expect(
+      prepareQueryDocument({
+        sources: [],
+        class: NOTE,
+        search: 'elo',
+        where: {
+          'notes.example.dev:class.Note.property.a': 1,
+          'notes.example.dev:class.Note.property.b': 'x',
+        },
+      })!.document,
+    ).toMatchObject({
+      list: {
+        where: {
+          op: 'and',
+          operands: [
+            {
+              op: 'and',
+              operands: [
+                { op: 'eq', property: 'notes.example.dev:class.Note.property.a', value: 1 },
+                { op: 'eq', property: 'notes.example.dev:class.Note.property.b', value: 'x' },
+              ],
+            },
+            { op: 'search', text: 'elo' },
+          ],
+        },
+        orderBy: [{ relevance: 'elo' }],
+      },
+    })
+  })
+
+  /** @evidence TEST-CLI-GRAPH-COUNTS-QUERY-V7 */
+  test('counts the selected Nodes, without a page', () => {
+    expect(prepareQueryDocument({ sources: [], class: NOTE, count: true })).toEqual({
+      authored: true,
+      document: {
+        query: 'astrale.query/7',
+        count: { nodes: ['notes.example.dev:class.Note'] },
+        upTo: 10_000,
+      } as never,
+      paging: {},
+    })
+    expect(() =>
+      prepareQueryDocument({ sources: [], class: NOTE, count: true, limit: '3' }),
+    ).toThrow('--limit and --cursor require a list, not --count')
+    expect(() =>
+      prepareQueryDocument({
+        sources: [NOTE],
+        count: true,
+        edge: '/:notes.example.dev:class.references',
+      }),
+    ).toThrow('--count counts the selected Nodes')
+    expect(() => prepareQueryDocument({ sources: [], class: NOTE, where: { name: 'x' } })).toThrow(
+      '--where names a Property by its whole key',
+    )
+    expect(() => prepareQueryDocument({ sources: [], class: NOTE, where: [1] })).toThrow(
+      '--where must be a JSON object',
+    )
+    expect(() => prepareQueryDocument({ sources: [] })).toThrow('query requires')
+    expect(() =>
+      prepareQueryDocument({ sources: [NOTE], ast: { query: 'astrale.query/7', list: {} } }),
+    ).toThrow('Use a v7 document alone')
+  })
+
+  /** @evidence TEST-CLI-GRAPH-SHOWS-QUERY-V7-GRAPH */
+  test('shows an authored answer as Nodes and the Edges that link them', () => {
+    const edge = { class: 'n:class.references', source: 'a', target: 'c' }
+    expect(
+      graphOfAnswer({
+        facts: [
+          { fact: 'a', values: { 'n:class.Note.property.title': 'A' }, withheld: [] },
+          { fact: 'c', values: {}, withheld: ['n:class.Note.property.secret'] },
+          { fact: edge, values: {} },
+        ],
+        list: {
+          complete: false,
+          cursor: 'more',
+          items: [
+            {
+              fact: 'a',
+              class: 'n:class.Note',
+              branches: {
+                linked: {
+                  complete: false,
+                  cursor: 'more-of-a',
+                  items: [{ fact: 'c', class: 'n:class.Note', edge, branches: {} }],
+                },
+              },
+            },
+            {
+              fact: 'b',
+              class: 'n:class.Note',
+              branches: { linked: { complete: true, items: [] } },
+            },
+          ],
+        },
+      }),
+    ).toEqual({
+      kind: 'graph',
+      graph: {
+        nodes: [
+          { id: 'a', class: 'n:class.Note', props: { 'n:class.Note.property.title': 'A' } },
+          { id: 'b', class: 'n:class.Note' },
+          {
+            id: 'c',
+            class: 'n:class.Note',
+            props: {},
+            withheld: ['n:class.Note.property.secret'],
+          },
+        ],
+        edges: [edge],
+      },
+      page: { next: 'more', linked: { a: 'more-of-a' } },
+    })
+    expect(graphOfAnswer({ count: 3, more: false })).toEqual({ count: 3, more: false })
   })
 })

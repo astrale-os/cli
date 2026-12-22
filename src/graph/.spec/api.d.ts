@@ -1,7 +1,7 @@
 import type { MutationAST } from '@astrale-os/sdk/mutation'
 import type { QueryAST, QueryDirection, QueryDocument } from '@astrale-os/sdk/query'
 
-/** Untrusted CLI fields used to author or admit one exact Query V6 request. */
+/** Untrusted CLI fields used to author or admit one Query v7 request (V6 documents: deprecated). */
 export interface QueryCommandInput {
   readonly search?: string
   readonly sources: readonly string[]
@@ -9,6 +9,8 @@ export interface QueryCommandInput {
   readonly ast?: unknown
   readonly edge?: string
   readonly direction?: QueryDirection
+  readonly where?: unknown
+  readonly count?: boolean
   readonly limit?: string
   readonly cursor?: string
 }
@@ -19,7 +21,8 @@ export interface PreparedQuery {
   readonly page: Readonly<{ readonly size: number; readonly after?: string }>
 }
 
-/** Admit canonical Query V6 or author its supported Path/Class/one-edge CLI subset. */
+/** Admit canonical Query V6 or author its supported Path/Class/one-edge CLI subset.
+ * @deprecated Query V6 is deprecated: the command uses it only for a V6 document. */
 export function prepareQuery(input: QueryCommandInput): PreparedQuery
 
 /** Admit canonical Mutation V3 or its exact authoring input. */
@@ -31,7 +34,17 @@ export interface PreparedDocument {
     readonly sizes?: readonly { readonly at: readonly string[]; readonly size: number }[]
     readonly after?: string
   }
+  readonly authored: boolean
 }
 
-/** The v7 list with its caller's delivery size and opaque continuation. */
+/** One Query v7 document, admitted or authored from the options, with its paging; undefined for a V6 document. */
 export function prepareQueryDocument(input: QueryCommandInput): PreparedDocument | undefined
+
+/** The Branch of an authored list holding the Nodes --edge reaches. */
+export const LINKED_BRANCH: 'linked'
+
+/** The warning a Query V6 read carries. */
+export const QUERY_V6_DEPRECATED: string
+
+/** An authored v7 list answer in the graph form: { kind, graph: { nodes, edges }, page? }. */
+export function graphOfAnswer(answer: unknown): unknown

@@ -65,6 +65,17 @@ class FakeKernelSession {
     const target = (request.target as { readonly raw?: string }).raw ?? String(request.target)
     const as = await this.present(target, request.input)
     await record({ kind: 'call', target, as })
+    if (target === QUERY && JSON.stringify(request.input).includes('astrale.query/7')) {
+      const nodes = as === 'self' ? [ISSUE] : []
+      return {
+        facts: nodes.map(({ id, props }) => ({ fact: id, values: props, withheld: [] })),
+        list: {
+          complete: true,
+          items: nodes.map(({ id, class: c }) => ({ fact: id, class: c, branches: {} })),
+        },
+        schema: 'fake-schema',
+      }
+    }
     if (target === QUERY) {
       const nodes = as === 'self' ? [ISSUE] : []
       return {
