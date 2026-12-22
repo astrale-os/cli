@@ -434,7 +434,7 @@ resolved target for its inventory, mutation, and retries.
 Read Fleets directly from the graph and use the generic callable command to create one:
 
 ```bash
-astrale query --class '/:admin.astrale.ai:class.Fleet' -i admin
+astrale query --ast '{"query":"astrale.query/7","list":{"nodes":["admin.astrale.ai:class.Fleet"],"select":"value"}}' -i admin
 astrale call '/:admin.astrale.ai:class.Fleet:create' -i admin --data '{"operationId":"create-customer-acme-prod","slug":"customer-acme-prod","name":"Acme Prod","administrator":"@<central-shell-group-id>"}'
 astrale instance create my-instance --fleet '@<fleet-id>' --operation create-my-instance
 astrale instance list --fleet '@<fleet-id>'

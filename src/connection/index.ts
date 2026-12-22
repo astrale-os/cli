@@ -1,6 +1,6 @@
 export { createPathCall, runKernelCommand } from './command'
 export type { KernelCommandOpts, OperationRecovery } from './command'
-export { expandSelfInCall, expandSelfInPath, withSelfHint } from './self'
+export { expandSelfInCall, expandSelfInDocument, expandSelfInPath, withSelfHint } from './self'
 export type { SelfExpansionMeta } from './self'
 export { withAdminClientSession, withClientSession, type ConnectionContext } from './session'
 export type { CredentialIntent } from './credential'

@@ -114,6 +114,12 @@ export function expandSelfInPath(
   context: ConnectionContext,
 ): Promise<{ readonly path: string; readonly meta?: SelfExpansionMeta }>
 
+/** Expand @self where a Query v7 document names a Node: path, paths, id and ids. */
+export function expandSelfInDocument<Document>(
+  document: Document,
+  context: ConnectionContext,
+): Promise<Document>
+
 /** Expand @self once across one Call path and its CLI-authored string parameters. */
 export function expandSelfInCall(
   path: string,

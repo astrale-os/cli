@@ -71,7 +71,8 @@ installed-Domain binding → source Kernel → local result
 - Nested Kernel call: compare requested and materialized Roles and scopes
   (`astrale introspect <origin>`, `capabilities`) before changing auth mode or Policy. With
   `authority.reader`, follow an Identity's memberships, then each target's:
-  `astrale query @<identity-id> --edge /:kernel.astrale.ai:class.extends_with --direction outgoing`.
+  `astrale query --ast` with a list of `{ "id": "<identity-id>" }` and an outgoing
+  `kernel.astrale.ai:class.extends_with` Branch.
 - Remote `Function.admit` succeeds then `Access denied` before the expected syscall: a nested
   authority problem, not which Role, scope or slot. Check requirements, materialized Roles and
   scopes, the `caller`/`executor` session, and the deployed Kernel revision; after the fix, repeat and

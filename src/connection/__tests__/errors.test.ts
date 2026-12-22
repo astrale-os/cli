@@ -208,6 +208,14 @@ describe('Kernel refusals', () => {
       }),
     )
     expect(query).toContain('/steps/0/via/0  QUERY_DEFINITION_NOT_EDGE')
+    expect(query).not.toContain('astrale query --help')
+    const unread = await human(
+      refusal(1003, {
+        code: 'QUERY_INPUT_INVALID',
+        details: { phase: 'decode', refusals: [{ code: 'QUERY_SHAPE', path: '/document/list' }] },
+      }),
+    )
+    expect(unread).toContain('Run `astrale query --help` for the Query v7 grammar')
 
     const issuer = await human(
       refusal(5001, {
