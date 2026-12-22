@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.0-beta.224](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.223...cli/v1.0.0-beta.224) (2026-12-22)
+
+
+### Features
+
+* **cli:** suggest [@id](https://github.com/id) when a Path misses its prefix ([#1212](https://github.com/astrale-os/cli/issues/1212)) ([e12929a](https://github.com/astrale-os/cli/commit/e12929a46a0573046a30f225a6ee690f859a5978))
+
+
+### Bug Fixes
+
+* **deps:** run on SDK 0.6.0-beta.117 and embed Studio 0.1.0-beta.13 ([#1218](https://github.com/astrale-os/cli/issues/1218)) ([0da7c82](https://github.com/astrale-os/cli/commit/0da7c8249086a1d0c4a8e3f48e8e58f426ea9363))
+* **skills:** the scaffold carries zod and an example Class ([#1215](https://github.com/astrale-os/cli/issues/1215)) ([27c11b0](https://github.com/astrale-os/cli/commit/27c11b094b830bdef76629a3c6fd899f533272c6))
+* **ui:** let ui init and add install with CI set ([#1214](https://github.com/astrale-os/cli/issues/1214)) ([1266913](https://github.com/astrale-os/cli/commit/12669137a58cca010f286c6b28d65c0d13e696ef))
+
 ## [1.0.0-beta.223](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.222...cli/v1.0.0-beta.223) (2026-12-22)
 
 
