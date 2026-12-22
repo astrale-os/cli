@@ -157,7 +157,7 @@ export const Issue = nodeClass({
 ## Layout
 
 - `schema/modules/<module>/` with the applicable `classes/` (Node and Edge), `policies/`,
-  `functions/` (Methods and top-level Functions), `errors/`, `types/`, `states/`, `core/`, `views/`;
+  `functions/` (Methods and top-level Functions), `errors/`, `types/`, `states/`, `constants/`, `views/`;
   no empty directories. One declaration per file, curated facades; root kinds only for genuinely
   shared declarations.
 - `types/` owns portable values, never Policies. A callable's
