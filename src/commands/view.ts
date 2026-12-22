@@ -726,7 +726,7 @@ Examples:
     const { view, candidates } = await resolveSession(spec, opts)
     if (opts.list) {
       if (isMachine(opts)) output(candidates, opts)
-      else if (candidates.length === 0) log.dim('This Domain publishes no views.')
+      else if (candidates.length === 0) log.dim('This account sees no View of this Domain.')
       else {
         for (const c of candidates) {
           console.log(
