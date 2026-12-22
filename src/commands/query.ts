@@ -109,8 +109,9 @@ Behavior:
   them yourself. astrale introspect gives the names of Classes and Properties.
 
   The Kernel's answer comes as is. A list answers { list, facts }: list.items
-  holds the identities in order, with their branches, and facts the values of
-  each identity read with "select": "value". list.complete=false comes with
+  holds each Node in order, with its branches: "fact" is its id, @<fact> for get
+  and call. facts holds the values of each Node read with "select": "value".
+  list.complete=false comes with
   list.cursor, even when the page is empty: pass it through --cursor with the
   same document. A count answers { count, more }, an exists { exists }.
 
