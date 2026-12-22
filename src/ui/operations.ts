@@ -75,12 +75,15 @@ function shadcnInvocation(manager: PackageManager, version: string, args: string
 }
 
 async function installDependencies(project: UiProject, runner: UiRunner, context: string) {
-  const result = await runner(project.manager, ['install'], project.root)
+  // package.json just changed: with CI set, pnpm would refuse to update its lockfile.
+  const args = project.manager === 'pnpm' ? ['install', '--no-frozen-lockfile'] : ['install']
+  const result = await runner(project.manager, args, project.root)
   if (result.code !== 0) {
+    // pnpm reports its errors on stdout.
     throw new UiError(
       'UI_DEPENDENCY_INSTALL_FAILED',
       `${project.manager} install failed${context}.`,
-      result.stderr.trim() || undefined,
+      result.stderr.trim() || result.stdout.trim() || undefined,
     )
   }
 }
