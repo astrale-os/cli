@@ -103,6 +103,8 @@ Each Edge endpoint declares or derives what deleting its Node does:
 - An SDK configuration option keeps its own number and unit (`timeoutMs`, a schedule's `maxDelay` in
   seconds); a business value that is a length of time (a delay, an estimate, a time worked) is a
   `duration` Property, in milliseconds.
+- A number with a unit or a scale says it in its `.describe()`, with an example: "Thousandths of the
+  item's unit: 5000 = 5 pieces".
 - Text with a format (an email, a code, a phone number) is `z.string()` with bounds and, when
   needed, `.check(fullMatch('<I-Regexp>'))` from `@astrale-os/sdk/schema`: an RFC 9485 I-Regexp
   matched against the whole value, without `^`/`$` anchors or flags. A Schema stores only lossless
