@@ -134,7 +134,7 @@ In a maintenance session that is one target: install the final revision, delete 
 ## Maintenance repair sessions
 
 Requires Root as both executor and caller; closes the **whole Instance**. Every other caller is
-refused `INSTANCE_MAINTENANCE` (`BACKEND_UNAVAILABLE` 5001 with a retry delay; CLI exit 75 once its
+refused `INSTANCE_MAINTENANCE` (`BACKEND_UNAVAILABLE` 5001 with a retry delay; CLI exit 1 once its
 retries run out), and Root's writes are refused while `apply` validates. Prepare the repair before
 entering; warn the Instance's users.
 
