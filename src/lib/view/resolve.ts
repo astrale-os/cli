@@ -289,7 +289,12 @@ export function pickCandidate(views: DomainViews, slug?: string): ViewCandidate 
   }
   if (views.entrypoint) return views.entrypoint
   if (candidates.length === 0) {
-    throw new AstraleError('VIEW_NOT_FOUND', `${domain} publishes no views`)
+    // A View the caller may not read is absent from the list, exactly like one that does not exist.
+    throw new AstraleError(
+      'VIEW_NOT_FOUND',
+      `This account sees no View of ${domain}: it publishes none, or the account may not list them.`,
+      `If you know its name, open it directly: astrale view '${domain}:view.<name>'`,
+    )
   }
   if (candidates.length === 1) return candidates[0]!
   return 'ambiguous'

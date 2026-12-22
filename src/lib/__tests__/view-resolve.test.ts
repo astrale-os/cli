@@ -2,7 +2,7 @@ import { NodeUnavailableError, ResponseError } from '@astrale-os/sdk/client'
 import { Path } from '@astrale-os/sdk/graph/path'
 import { describe, expect, mock, test } from 'bun:test'
 
-import { resolveDomainViews } from '../view/resolve'
+import { pickCandidate, resolveDomainViews } from '../view/resolve'
 
 const ORIGIN = 'crm.example'
 
@@ -72,5 +72,21 @@ describe('resolveDomainViews', () => {
       Promise.reject(new Error('Kernel unavailable')),
     )
     await expect(resolveDomainViews(offline.ctx, ORIGIN)).rejects.toThrow('Kernel unavailable')
+  })
+})
+
+describe('pickCandidate', () => {
+  test('never says a Domain publishes no View when the caller may only not see it', () => {
+    let failure: unknown
+    try {
+      pickCandidate({ domain: `/:${ORIGIN}`, candidates: [] })
+    } catch (error) {
+      failure = error
+    }
+    expect(failure).toMatchObject({
+      code: 'VIEW_NOT_FOUND',
+      message: expect.stringContaining('This account sees no View of /:crm.example'),
+      hint: expect.stringContaining("astrale view '/:crm.example:view.<name>'"),
+    })
   })
 })
