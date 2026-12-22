@@ -67,7 +67,7 @@ type AbTarget = { profile?: string; cdp?: string }
  */
 export async function ab(
   args: string[],
-  opts: AbTarget & { headed?: boolean; env?: NodeJS.ProcessEnv } = {},
+  opts: AbTarget & { headed?: boolean } = {},
 ): Promise<AbResult> {
   const argv = ['agent-browser']
   if (opts.profile) argv.push('--profile', opts.profile)
@@ -75,7 +75,7 @@ export async function ab(
   if (opts.headed) argv.push('--headed')
   argv.push(...args, '--json')
 
-  const { code, stdout, stderr } = await run(argv[0], argv.slice(1), { env: opts.env })
+  const { code, stdout, stderr } = await run(argv[0], argv.slice(1))
 
   try {
     const parsed = JSON.parse(stdout) as { success?: boolean; data?: unknown; error?: string }
@@ -89,32 +89,18 @@ export async function ab(
 }
 
 /**
- * Open a page this CLI serves itself. An agent's macOS sandbox (Codex runs its commands in one)
- * keeps Chrome from starting its own, since macOS refuses a sandbox inside another. The page then
- * opens without Chrome's sandbox, and the agent's still confines the whole browser. Only after a
- * failed start, and only where macOS does refuse: anywhere else, Chrome keeps its sandbox.
+ * Whether this command runs inside a macOS sandbox, as Codex runs an agent's commands. Chrome
+ * cannot start there: macOS refuses a sandbox inside another one.
  */
-export async function openLocalPage(
-  url: string,
-  opts: { profile: string; headed: boolean },
-): Promise<AbResult> {
-  const opened = await ab(['open', url], opts)
-  if (opened.ok || !(await insideMacSandbox())) return opened
-  // The failed start leaves its daemon behind, which would keep the first launch options.
-  await ab(['close'], opts)
-  const args = [process.env.AGENT_BROWSER_ARGS, '--no-sandbox'].filter(Boolean).join(',')
-  return ab(['open', url], { ...opts, env: { ...process.env, AGENT_BROWSER_ARGS: args } })
-}
-
-/** Whether macOS refuses to start a sandbox here, as it does inside another one. */
-async function insideMacSandbox(): Promise<boolean> {
+export async function insideMacSandbox(): Promise<boolean> {
   if (process.platform !== 'darwin') return false
-  const probe = ['-p', '(version 1)(allow default)', '/usr/bin/true']
-  const { code, stderr } = await run('/usr/bin/sandbox-exec', probe).catch(() => ({
-    code: 0,
-    stderr: '',
-  }))
-  return code !== 0 && stderr.includes('sandbox_apply')
+  try {
+    const probe = ['-p', '(version 1)(allow default)', '/usr/bin/true']
+    const { code, stderr } = await run('/usr/bin/sandbox-exec', probe)
+    return code !== 0 && stderr.includes('sandbox_apply')
+  } catch {
+    return false
+  }
 }
 
 // Reads the GUI session from whatever origin the page currently sits on. During

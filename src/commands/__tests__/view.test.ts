@@ -37,6 +37,7 @@ const abMock = mock(async (_args: string[]) => ({
   data: { snapshot: '- button "Ready" [ref=e1]' },
   error: null,
 }))
+const insideMacSandboxMock = mock(async () => false)
 const findAgentBrowserMock = mock(async () => '/usr/bin/agent-browser' as string | null)
 
 const io = captureProcess()
@@ -79,7 +80,7 @@ mock.module('../../lib/browser/agent-browser', () => ({
   AGENT_BROWSER_REPO: 'vercel-labs/agent-browser',
   BROWSER_DIR: '/tmp/astrale-browser',
   findAgentBrowser: findAgentBrowserMock,
-  openLocalPage: async (url: string) => abMock(['open', url]),
+  insideMacSandbox: insideMacSandboxMock,
 }))
 
 beforeEach(() => {

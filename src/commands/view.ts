@@ -20,7 +20,7 @@ import {
   AGENT_BROWSER_REPO,
   BROWSER_DIR,
   findAgentBrowser,
-  openLocalPage,
+  insideMacSandbox,
 } from '../lib/browser/agent-browser'
 import { readInstances } from '../lib/instance/bookmarks'
 import { findFreePort } from '../lib/port'
@@ -734,7 +734,7 @@ Examples:
     let mode: 'agent' | 'system' | 'none' = 'none'
     if (wantsAgentBrowser) {
       mode = 'agent'
-      const opened = await openLocalPage(record.pageUrl, {
+      const opened = await ab(['open', record.pageUrl], {
         profile: VIEW_PROFILE,
         headed: !!opts.headed,
       })
@@ -743,6 +743,9 @@ Examples:
         throw new AstraleError(
           'VIEW_START_FAILED',
           `agent-browser could not open the page: ${opened.error ?? 'unknown error'}`,
+          (await insideMacSandbox())
+            ? "Chrome cannot start inside this agent's sandbox. Ask the person to approve running this same command outside it, or give them the link to the app to open themselves."
+            : undefined,
         )
       }
     } else if (opts.browser) {
