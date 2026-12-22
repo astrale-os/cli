@@ -977,7 +977,10 @@ describe('UI source operations', () => {
         { fetcher: release(), runner: tools.run },
       )
 
-      expect(tools.calls.at(-1)).toEqual({ file: 'pnpm', args: ['install'] })
+      expect(tools.calls.at(-1)).toEqual({
+        file: 'pnpm',
+        args: ['install', '--no-frozen-lockfile'],
+      })
       const manifest = JSON.parse(await fixture.read('package.json'))
       const declared = devDependency ? manifest.devDependencies : manifest.dependencies
       expect(declared['@astrale-os/ui']).toBe(VERSION)
