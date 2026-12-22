@@ -1,0 +1,138 @@
+# Gardien des runners Azure (modèle commun, même fichier dans chaque repo).
+# - Job coupé (VM spot reprise, runner perdu) : relance les jobs en échec, la tentative suivante
+#   part sur Azure à la demande, puis sur GitHub.
+# - Job bloqué en file plus de STUCK_MINUTES (Azure indisponible, quota, budget) : annule et relance,
+#   la tentative suivante part sur la marche d'après.
+# - Chaque repli vers GitHub ouvre ou complète une issue « CI : repli des runners Azure » qui
+#   notifie ALERT_LOGIN. Le passage spot -> à la demande est normal et n'alerte pas.
+# Il tourne toujours sur un runner GitHub, pour rester debout quand Azure tombe.
+# A adapter par repo : la liste `workflows` ci-dessous et WORKFLOWS (mêmes noms).
+name: Gardien des runners CI
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  issues: write
+
+concurrency:
+  group: ci-runner-guard
+  cancel-in-progress: false
+
+env:
+  WORKFLOWS: '["CI"]'
+  STUCK_MINUTES: '10'
+  MAX_ATTEMPTS: '3'
+  ALERT_LOGIN: madavic
+
+jobs:
+  guard:
+    # Un run terminé sans échec n'a rien à relancer : job sauté, donc non facturé.
+    # File de merge : un échec éjecte déjà la PR, la relance n'y sert à rien.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event != 'merge_group')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Surveiller et relancer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+          now=$(date -u +%s)
+
+          alert() {
+            local body="$1"
+            local n
+            n=$(gh api "repos/$REPO/issues?state=open&labels=ci-runners&per_page=1" --jq '.[0].number // empty')
+            if [ -z "$n" ]; then
+              gh api "repos/$REPO/labels" -f name=ci-runners -f color=d93f0b >/dev/null 2>&1 || true
+              gh api "repos/$REPO/issues" -f title="CI : repli des runners Azure" \
+                -f body="@$ALERT_LOGIN la CI de ce repo a dû changer de runner.
+
+          $body" -f 'labels[]=ci-runners' >/dev/null
+            else
+              gh api "repos/$REPO/issues/$n/comments" -f body="@$ALERT_LOGIN $body" >/dev/null
+            fi
+          }
+
+          # Un job « perdu » : échec sur un runner WarpBuild avec une annotation de runner disparu.
+          lost_jobs() {
+            local run="$1" attempt="$2"
+            gh api "repos/$REPO/actions/runs/$run/attempts/$attempt/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion=="failure" and ((.runner_name // "") | startswith("warp-"))) | .id' |
+            while read -r job; do
+              if gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message' |
+                 grep -qiE 'shutdown signal|lost communication|runner has not reported|did not respond|was terminated|preempt|evict'; then
+                echo "$job"
+              fi
+            done
+          }
+
+          rerun() {
+            local run="$1" attempt="$2" reason="$3"
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              alert "Run https://github.com/$REPO/actions/runs/$run : $reason à la tentative $attempt, plus de repli possible, à regarder."
+              return
+            fi
+            if ! gh api -X POST "repos/$REPO/actions/runs/$run/rerun-failed-jobs" >/dev/null; then
+              echo "Relance de $run refusée par GitHub ($reason)"
+              return
+            fi
+            local next=$((attempt + 1))
+            local where="Azure à la demande"
+            [ "$next" -ge 3 ] && where="runner GitHub"
+            echo "Relance de $run (tentative $next, $where) : $reason"
+            if [ "$next" -ge 3 ]; then
+              alert "Run https://github.com/$REPO/actions/runs/$run : $reason, relancé sur $where (tentative $next)."
+            fi
+          }
+
+          # 1. Fin d'un run surveillé en échec : chercher les jobs perdus.
+          if [ "$EVENT" = "workflow_run" ] && [ "$RUN_CONCLUSION" = "failure" ]; then
+            attempt=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '.run_attempt')
+            lost=$(lost_jobs "$RUN_ID" "$attempt" | wc -l)
+            failed=$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.conclusion=="failure")] | length')
+            # On ne relance que si tous les échecs viennent d'une VM perdue : un vrai échec reste un échec.
+            if [ "$lost" -gt 0 ] && [ "$lost" -eq "$failed" ]; then
+              rerun "$RUN_ID" "$attempt" "VM coupée en cours de job"
+            elif [ "$lost" -gt 0 ]; then
+              echo "Run $RUN_ID : $lost job(s) perdus mais aussi de vrais échecs, pas de relance."
+            fi
+          fi
+
+          # 2. Jobs bloqués en file : Azure ne fournit pas de machine.
+          : > runs.txt
+          for status in queued in_progress; do
+            gh api "repos/$REPO/actions/runs?status=$status&per_page=100" --jq \
+              ".workflow_runs[] | select(.event != \"merge_group\") | select(.name as \$n | $WORKFLOWS | index(\$n)) | \"\(.id) \(.run_attempt)\"" >> runs.txt
+          done
+          while read -r run attempt; do
+            [ -z "$run" ] && continue
+            stuck=$(gh api "repos/$REPO/actions/runs/$run/attempts/$attempt/jobs?per_page=100" --jq \
+              "[.jobs[] | select(.status==\"queued\" and (.labels | any(startswith(\"warp-\")))) |
+                select(($now - (.created_at | fromdateiso8601)) > ($STUCK_MINUTES | tonumber) * 60)] | length")
+            if [ "$stuck" -gt 0 ]; then
+              # Un job en file sur un runner auto-hébergé ignore parfois l'annulation : forcer ensuite.
+              for action in cancel force-cancel; do
+                gh api -X POST "repos/$REPO/actions/runs/$run/$action" >/dev/null || true
+                for _ in $(seq 1 12); do
+                  [ "$(gh api "repos/$REPO/actions/runs/$run" --jq .status)" = completed ] && break 2
+                  sleep 5
+                done
+              done
+              rerun "$run" "$attempt" "$stuck job(s) en file depuis plus de $STUCK_MINUTES min sur Azure"
+            fi
+          done < runs.txt

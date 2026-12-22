@@ -17,7 +17,9 @@ env:
 
 jobs:
   provider-consumer:
-    runs-on: ubuntu-latest
+    # Runner choisi par tentative : 1 = Azure (spot si CI_SPOT=on), 2 = Azure à la demande, 3+ = GitHub.
+    # Le gardien (ci-runner-guard.yml) relance les jobs perdus. Variable CI_RUNNERS=github : tout sur GitHub.
+    runs-on: ${{ vars.CI_RUNNERS != 'github' && github.run_attempt == 1 && vars.CI_SPOT == 'on' && 'warp-custom-azure-eus-x64-spot' || vars.CI_RUNNERS != 'github' && github.run_attempt <= 2 && 'warp-custom-azure-eus-x64' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
