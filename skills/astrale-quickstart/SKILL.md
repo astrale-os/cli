@@ -191,7 +191,7 @@ they enjoy opening within about fifteen minutes, then grow it with them.
   settings pages. Suggest them as next steps.
 - People in the app (an employee, their manager, an owner) are the instance's Shell Users: link
   each record to its `User` with an Edge (astrale-domain `references/users.md`; the package is
-  `@astrale-domains/shell@latest`, never `@beta`), never a typed name
+  `@astrale-domains/shell@latest`), never a typed name
   or email. "The manager approves" then needs no role: the approve Method's match Policy admits
   the caller only when they are the User linked as manager (`policies.md`), and the View shows the
   button to them (`useSelf()`).

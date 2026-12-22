@@ -38,8 +38,7 @@ composition and Roles; your Domain owns its business record, its Roles and its b
   `docs/requirements.md`).
 - Check the installed Shell callables with `astrale introspect` before calling them.
 - The Shell's Schema is the npm package `@astrale-domains/shell`, from its `latest` tag:
-  `pnpm add -w @astrale-domains/shell@latest` (0.5.x). Never `@beta`: that tag is an old build on
-  the subclass model. Declare it in `dependencies: { shell: ShellSchema }` and reference
+  `pnpm add -w @astrale-domains/shell@latest` (0.5.x). Declare it in `dependencies: { shell: ShellSchema }` and reference
   `S.classes.User` from an Edge end.
 
 ## Wire a Domain
@@ -125,7 +124,7 @@ export const Employee = nodeClass({
   },
 })
 
-// schema/modules/employee/edges/holds-account.ts: deleting the account keeps the record.
+// schema/modules/employee/classes/holds-account.ts: deleting the account keeps the record.
 export const holds_account = edgeClass.directed({
   inheritance: 'final',
   abstract: false,

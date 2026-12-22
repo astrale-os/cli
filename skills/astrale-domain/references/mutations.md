@@ -226,8 +226,8 @@ mutation.deleteNode({ node: input.comment, class: d.Comment })
   hold at commit is a guard (`MUT-PRECONDS`); a Rule decided on a read decides eligibility only.
 - **Guard under `caller`.** A guard sees only what its authority reads: an absence guard run as
   `caller` passes over Nodes the caller cannot see. Guard a global invariant `{ as: 'executor' }`.
-- **State outside `transition`.** Create a stateful Node with the machine's `initial`
-  (`MUT-STATE-INITIAL`), never a copied literal; change state only with `transition`
+- **State outside `transition`.** Create a stateful Node with the machine's `initial`,
+  never a copied literal; change state only with `transition`
   (`MUT-STATE-ATOMIC`), which already asserts `from`.
 - **Upsert.** Creating an existing key is refused (`duplicate-key`); updating or deleting a missing
   Node or Edge, or naming the wrong Class, is refused without disclosing the actual Class.

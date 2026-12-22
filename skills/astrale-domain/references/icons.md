@@ -118,8 +118,8 @@ export const schema = defineSchema('work.example', {
 - Each size is either an SVG string or `{ svg, dark? }`, where `svg` is the light drawing and `dark`
   an optional drawing for dark themes, under the same limits. Without `dark`, the Shell shows the light
   drawing on both themes.
-- Every size is optional, but at least one is required. Declare `small`: the SDK linter warns
-  (`SCH-ICON-SMALL`) when it is missing, because a large drawing scaled down to 16 px rarely stays legible.
+- Every size is optional, but at least one is required. Declare `small`: the SDK linter refuses a Domain icon without it
+  (`SCH-DOMAIN-ICON`), because a large drawing scaled down to 16 px rarely stays legible.
 - Declare the icon on `defineSchema` only; `defineDomain({ icon })` is deprecated and feeds only
   `manifest.logo`. With both, the kernel refuses a release whose `logo` differs from `small`.
 - The build does not rewrite icons, since they are part of the Schema revision. Optimize each SVG
@@ -236,5 +236,5 @@ A drawing without layers can use the defaults: `npx svgo@4 --precision 2 icon.sv
 2. Add `dark` where contrast needs it.
 3. Look at `small` at 16 px and 24 px at 1x; simplify until the silhouette reads.
 4. Optimize every SVG with SVGO (Optimizing).
-5. Build the Domain; fix the SDK's size and SVG refusals and its `SCH-ICON-SMALL` warning before
+5. Build the Domain; fix the SDK's size and SVG refusals and its `SCH-DOMAIN-ICON` error before
    publishing.
