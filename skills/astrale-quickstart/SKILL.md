@@ -149,7 +149,7 @@ code (astrale-domain) -> commit, push -> deploy -> install -> verify -> repeat
   It creates the folder `<name>`, a plain folder of the clone (no nested git repository), with its own pnpm workspace and lockfile: commit both.
   Its origin is `<name>.<instance>` and its `development` deployment targets the instance's Services.
   Ignore its hint about installing skills: `astrale skills configure` already did.
-  The scaffold has no `zod`: before the first Class with Properties, `pnpm add -w zod@4.6.7` (the SDK's peer; `TS2307: Cannot find module 'zod'` means it is missing).
+  The scaffold has `zod` at the SDK's version and one example Class, `Item`, in `schema/modules/example`: replace it with your first Class.
   Add packages from the Domain's folder with `-w`, since the folder is a pnpm workspace: `pnpm add -D -w lucide-react` for what only the frontend uses (the build bundles it), `pnpm add -w <pkg>` for what Worker code imports.
   The scaffold refuses third-party versions published less than seven days ago (`minimumReleaseAge`, a supply-chain guard): pnpm picks the newest older version, and its "versions suppressed" lines are expected. Never lower or remove that setting; pin an older version when a package asks for a fresh one.
 - Existing project: in `astrale.config.ts`, set the development deployment to `astrale({ instance: '<instance>', secrets: '.env.dev' })` and put the origin under the instance host.
