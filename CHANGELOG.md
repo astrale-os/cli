@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.227](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.226...cli/v1.0.0-beta.227) (2026-12-22)
+
+
+### Bug Fixes
+
+* **view:** tell an agent why Chrome cannot start in its sandbox ([#1224](https://github.com/astrale-os/cli/issues/1224)) ([055dd80](https://github.com/astrale-os/cli/commit/055dd802c80f2da2c946effe58e6445b0d1ef192))
+
 ## [1.0.0-beta.226](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.225...cli/v1.0.0-beta.226) (2026-12-22)
 
 
