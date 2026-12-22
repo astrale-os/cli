@@ -85,7 +85,7 @@ Kernel calls can take seconds. Use the Store before writing any cache or loader.
 | Skeleton only while `data === undefined` | Keep content while `state` is `stale` or `refreshing` |
 | Changing input keeps the old result | `useQuery(definition, input, { keepPrevious: true })`; render `previous?.data` dimmed; defer typed input |
 | Independent sections load in parallel | One named Query per section |
-| Dependent reads in one round trip | `defineCompositeQuery`, never a parent-then-child waterfall |
+| Dependent reads in one round trip | One Query with facets or `steps(…)`, never a parent-then-child waterfall |
 | Identical reads are shared | Never cache by hand |
 | Inactive tabs | Unmount: the Store keeps the result and refreshes it in the background on return |
 | Prefetch the likely next step only | `Link` warms its target (`prefetch: 'intent'` by default); otherwise one `useQuery(next ? definition : null, input)` slot, never every row or tab |
