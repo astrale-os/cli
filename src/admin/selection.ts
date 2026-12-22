@@ -1,7 +1,7 @@
 import type { ClientSession } from '@astrale-os/sdk/client/session'
 
+import { ClassKey } from '@astrale-os/sdk/graph/class'
 import { Path } from '@astrale-os/sdk/graph/path'
-import { Query } from '@astrale-os/sdk/query'
 import { PropertyKey, K } from '@astrale-os/sdk/schema'
 
 import { AstraleError } from '../errors'
@@ -21,10 +21,10 @@ export async function resolveAdminFleet(context: {
   if (context.fleet !== undefined) return Path.parse(context.fleet)
   const nodes = await readAllNodes(
     context.graph,
-    Query.from({ nodes: [AdminContract.classes.Fleet] }).select({
-      kind: 'nodes',
-      projection: { kind: 'value' },
-    }),
+    {
+      query: 'astrale.query/7',
+      list: { nodes: [ClassKey.of(AdminContract.classes.Fleet)], select: 'value' },
+    },
     { label: 'Fleet directory', maximum: 10_000, maximumPages: 40 },
   )
   const auth = context.session.auth

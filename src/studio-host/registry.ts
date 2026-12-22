@@ -4,6 +4,7 @@
  * `__domain-registry bundle` do. Studio holds no key or token, and decodes the documents it is
  * handed itself; only Admin's Domain Nodes are decoded here, by Admin's contract.
  */
+import type { Node } from '@astrale-os/sdk/graph/node'
 import type { HostAdminSession, HostDomain, HostRegistry } from '@astrale-os/studio/host'
 
 import type { ConnectionTarget } from '../connection/target'
@@ -38,12 +39,9 @@ function adminSession(
     index: (origin) => registry.index(origin),
     bundle: (origin, version, output) => registry.bundle(origin, version, output),
     async domains(page) {
-      const {
-        result,
-        page: { next },
-      } = await registry.domains(page)
+      const { nodes, next } = await registry.domains(page)
       return {
-        domains: result.kind === 'nodes' ? decodeDomainNodes(result.nodes) : undefined,
+        domains: decodeDomainNodes(nodes),
         ...(next === undefined ? {} : { next }),
       }
     },
@@ -52,16 +50,14 @@ function adminSession(
 
 const DOMAIN = AdminContract.properties.domain
 
-/** Admin's `Domain` Nodes, as a Query projects their values: whole or not at all. */
-function decodeDomainNodes(projections: readonly unknown[]): HostDomain[] | undefined {
+/** Admin's `Domain` Nodes: whole or not at all. */
+function decodeDomainNodes(nodes: readonly Node[]): HostDomain[] | undefined {
   const domains: HostDomain[] = []
-  for (const projection of projections) {
-    const entry = record(projection)
-    const props = record(record(entry?.value)?.props)
-    const origin = text(props?.[DOMAIN.origin])
-    if (entry?.kind !== 'value' || origin === undefined) return undefined
-    const name = text(props?.[DOMAIN.name])
-    const description = text(props?.[DOMAIN.description])
+  for (const { props } of nodes) {
+    const origin = text(props[DOMAIN.origin])
+    if (origin === undefined) return undefined
+    const name = text(props[DOMAIN.name])
+    const description = text(props[DOMAIN.description])
     domains.push({
       origin,
       ...(name === undefined ? {} : { name }),
@@ -70,10 +66,5 @@ function decodeDomainNodes(projections: readonly unknown[]): HostDomain[] | unde
   }
   return domains
 }
-
-const record = (value: unknown): Record<string, unknown> | undefined =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
