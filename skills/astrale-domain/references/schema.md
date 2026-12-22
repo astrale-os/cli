@@ -14,9 +14,8 @@ storage layout or an anticipated UI.
   `User`, `Group`) must be `'open'`; authoring and install refuse any other. Closing or finalizing an
   `'open'` Class is a major change; any other inheritance change is a patch. Open a Class only as a
   deliberate extension point.
-- A Node Class declares an icon: `classIcon.lucide` with data from `@astrale-os/sdk/schema/icons`,
-  `classIcon.svg` for custom SVG, `classIcon.neutral` for no glyph. No React icons in a Schema.
-  The Domain's own icon is a separate multi-size set declared on `defineSchema` (`icons.md`).
+- A Node Class icon comes from `@astrale-os/sdk/schema/icons`, not a React icon package. The
+  Domain's own icon is a separate multi-size set declared on `defineSchema` (`icons.md`).
 - A fact describing a relationship (role, confidence, applicability, effective date, ordering,
   coverage) is an Edge Property. Reify a relationship as a Node only for its own identity,
   lifecycle, permissions, provenance or relationships. Never a relationship hidden in string ids,
@@ -79,10 +78,8 @@ Each Edge endpoint declares or derives what deleting its Node does:
 
 ## Properties
 
-- Inherited native Node Properties are reused, never redeclared; timestamps and identities use the
-  SDK's canonical types.
-- Time has its own kinds, from `@astrale-os/sdk/schema`, never a string (`format: 'date-time'`,
-  `z.string()`, a pattern, `z.iso`) nor an epoch number:
+- Timestamps and identities use the SDK's canonical types.
+- Time has its own kinds, from `@astrale-os/sdk/schema`, never a string nor an epoch number:
 
   | Value | Property, Edge Property | Callable input or output field |
   | --- | --- | --- |
@@ -90,10 +87,9 @@ Each Edge endpoint declares or derives what deleting its Node does:
   | A calendar day | `schema.values.date`: a real day `2026-12-14` | `date()` |
   | A length of time | `schema.values.duration`: integer milliseconds | `duration()` |
 
-  The same rule holds for every Property, Edge Property, callable input and output field, and Query
-  input. Only these kinds are admitted in their exact form; an instant and a date compare and order
-  as time (their text order is chronological), a duration as a number; an instant can be set by
-  `auto`. Moving an existing text or number Property to them is breaking (`migration.md`).
+  An instant and a date compare and order as time (their text order is chronological), a duration
+  as a number; an instant can be set by `auto`. Moving an existing text or number Property to them
+  is breaking (`migration.md`).
 
   ```ts
   plan: method({
@@ -109,13 +105,9 @@ Each Edge endpoint declares or derives what deleting its Node does:
   `duration` Property, in milliseconds.
 - Text with a format (an email, a code, a phone number) is `z.string()` with bounds and, when
   needed, `.check(fullMatch('<I-Regexp>'))` from `@astrale-os/sdk/schema`: an RFC 9485 I-Regexp
-  matched against the whole value, without `^`/`$` anchors or flags. `z.email()`, `z.url()`,
-  `.email()`, `.url()` and `.regex(...)` type-check but fail the build
-  (`ZOD_SCHEMA_NOT_LOSSLESS`), in Properties and in callable values alike. So do steps that run
-  JavaScript, `.trim()`, `.toLowerCase()`, `.refine()`, `.transform()`, `z.coerce`, and
-  JavaScript-only types such as `z.date()` or `z.set()`: normalize a value (trim, lowercase) in the
-  Action or Mutation that writes it, never in the Schema. `pnpm lint:code` reports them as
-  `SCH-ZOD-LOSSLESS`:
+  matched against the whole value, without `^`/`$` anchors or flags. A Schema stores only lossless
+  Zod: normalize a value (trim, lowercase) in the Action or Mutation that writes it, not in the
+  Schema.
 
   ```ts
   email: property(z.string().max(254).check(fullMatch('[^@ ]+@[^@ ]+\\.[^@ ]+'))),
@@ -132,8 +124,7 @@ Each Edge endpoint declares or derives what deleting its Node does:
   `auto(...)` or `stateProperty(...)`; a `once` Property is never required. Changing the option on an
   existing Property breaks dependents.
 - One exported `stateMachine` owns a finite lifecycle: persisted with `stateProperty(machine)`,
-  reused through `machine.stateSchema` and `machine.eventSchema` in callable values, never copied
-  into sibling enums or transition Rules.
+  reused through `machine.stateSchema` and `machine.eventSchema` in callable values.
 - Node identity is canonical and opaque: presentation text, serving URLs and caller-assigned Paths
   are not identifiers.
 
@@ -156,10 +147,8 @@ export const Issue = nodeClass({
 
 ## Layout
 
-- `schema/modules/<module>/` with the applicable `classes/` (Node and Edge), `policies/`,
-  `functions/` (Methods and top-level Functions), `errors/`, `types/`, `states/`, `constants/`, `views/`;
-  no empty directories. One declaration per file, curated facades; root kinds only for genuinely
-  shared declarations.
+- One business module per concept under `schema/modules/<module>/`; root kinds only for genuinely
+  shared declarations (`development.md`, A first layout).
 - `types/` owns portable values, never Policies. A callable's
   `policy: ({ check, self }) => check(managesProject, self)` stays inline; reusable graph predicates
   live in `policies/`.

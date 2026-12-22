@@ -4,9 +4,8 @@ Read for Domain tests, fixtures, demos and live acceptance.
 
 ## Test at the semantic owner
 
-Tests sit next to what they test: each `<layer>/<module>/` and each Schema module has its own
-`__tests__/` (lint rule `TST-COLOCATED`), for example `queries/device/__tests__/device-list.test.ts`.
-A module without one fails the lint, so add a focused test when you add a module.
+Tests sit next to what they test, in the module's `__tests__/`
+(`queries/device/__tests__/device-list.test.ts`): add a focused test when you add a module.
 
 | Behavior | Smallest real boundary |
 | --- | --- |

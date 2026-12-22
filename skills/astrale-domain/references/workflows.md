@@ -131,22 +131,11 @@ the file in the first Steps (`files.md`, Durable Workflows).
 A finished Step never reruns: a resume takes its journaled result. Code between Steps reruns on
 every resume. Hence:
 
-- **One effect per Step.** After a second effect fails, the Workflow must know whether the first
-  committed. `FNC-EFFECT-STEP` warns on a Step that can make two, or repeat one in a loop.
-- **Read in an earlier Step than the effect.** An effect Step builds its request only from the
-  input and earlier Step results. Retried after its write committed, a Step that read first sees
-  its own write, builds another request, and is refused `MUTATION_PRECONDITION_FAILED` on every
-  attempt. The refusal names no `precondition`: a `reject` that maps the code alone maps it too.
-  `FNC-STEP-READS` reports it.
+- **Effects and reads.** The linter checks the Step discipline: one effect per Step, the reads an
+  effect needs in an earlier Step, the clock and randomness inside a Step, no nested Steps, stable
+  ids, effects that survive a retry. Follow its `help:` line.
 
   ```ts
-  // wrong: the read and the effect share one Step
-  await step.run('record', async ({ query, mutate }) => {
-    const sent = await query(remindersOf, { invoice: self }, { as: 'executor' })
-    return mutate(recordReminder, { invoice: self, rank: sent.length + 1 }, { as: 'executor' })
-  })
-
-  // right
   const sent = await step.query('count-reminders', remindersOf, { invoice: self }, { as: 'executor' })
   await step.mutate('record', recordReminder, { invoice: self, rank: sent.length + 1 }, { as: 'executor' })
   ```
@@ -155,20 +144,15 @@ every resume. Hence:
   Execution `failed` with that code, no retry. Any other error retries until the budget is spent,
   then the Execution ends `STEP_EXHAUSTED`; what the last attempt threw is in the Domain's Worker
   logs (Retries, failures and outcomes).
-- **Deterministic code between Steps.** Read the clock, randomness and generated ids inside a Step.
-  `FNC-REPLAY-VALUES` warns on `Date.now()`, `new Date()`, `Math.random()`, `crypto.randomUUID()`
-  outside one, Step-call arguments included.
 - **No `Promise.all`, `allSettled`, `race`, `any` over Steps or waits.** A Step or wait started while
   another runs throws a `TypeError`, which pauses the run. `step.parallel` settles every Step, then
   returns outputs in order or throws the first failure in declaration order; the others' effects
   stand. Keep in sequence the effects a failure would make you compensate. Independent reads may
   share one Step, inside which `Promise.all` over Kernel calls is fine.
-- **Steps never nest.** A helper receiving `query`/`mutate` runs inside a Step; a helper opening
-  Steps receives `step`.
 - **A Step per effect, not per item.** Each Step awaited alone is one engine round trip: write a
   collection in one Mutation, run items with `step.parallel`, or hand them to another durable call.
-- **Stable unique ids, portable results.** In-flight runs replay by Step id and order. Return plain
-  values, never clients, responses or live objects.
+- **Portable results.** In-flight runs replay by Step id and order. Return plain values, never
+  clients, responses or live objects.
 - **A journaled read is the value when its Step ran.** A fact that must hold at commit is a
   `mutation.expect` guard: give it a `name`, and map to a declared error the refusal whose
   `failure.precondition` is that name.
@@ -179,7 +163,7 @@ every resume. Hence:
 | --- | --- |
 | Mutation | Keyed by the Execution, the Step and its position: the Kernel answers the first result |
 | Durable callable by handle (`step.call`, `call`, `kernel.invoke`, `dependencies.x.executor.invoke`) | Keyed unless the call names its own `idempotencyKey`: reaches the same child Execution, answers its `ExecutionRef` |
-| Any other callable, or a Path without `idempotencyKey` | Runs again: make it idempotent or declare it durable. `FNC-STEP-RETRY` warns (also on an untyped Path, `fetch`) |
+| Any other callable, or a Path without `idempotencyKey` | Runs again: make it idempotent or declare it durable |
 | `upload` | Uploads again: no key exists for an upload. Same bytes, new receipt: attach the file in the same Step |
 | Integration operation `keyed`, source `execution` | Same `idempotencyKey` on every attempt |
 | Integration operation `keyed`, source `input` | The key the decision takes from the input |
@@ -451,9 +435,7 @@ sweep: method({
   tick has no receiver), an abstract one, or a Function created by Mutation. Never inherited.
 - A trigger enters the Domain revision, not the callable's fingerprint: adding, changing or removing
   one is a patch for dependents. A Kernel that does not schedule refuses a Release declaring one.
-- The Policy decides every tick like any call of the Domain. `auth: 'authorized', policy: false`
-  keeps the job internal; a schedule on an `authenticated` callable is also a button any user can
-  press.
+- The Policy decides every tick like any call of the Domain.
 - Not a Services cron: a Domain deployment runs none. A Services cron fits only a plain Worker or a
   job that must act as a separate account (`astrale-services`).
 
