@@ -79,6 +79,7 @@ mock.module('../../lib/browser/agent-browser', () => ({
   AGENT_BROWSER_REPO: 'vercel-labs/agent-browser',
   BROWSER_DIR: '/tmp/astrale-browser',
   findAgentBrowser: findAgentBrowserMock,
+  openLocalPage: async (url: string) => abMock(['open', url]),
 }))
 
 beforeEach(() => {

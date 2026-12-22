@@ -15,7 +15,13 @@ import type { CommandDefinition } from '../program/index'
 import { withClientSession } from '../connection'
 import { AgentBrowserMissingError, AstraleError, InternalError } from '../errors'
 import { notOwnerError } from '../lib/admin/ownership'
-import { ab, AGENT_BROWSER_REPO, BROWSER_DIR, findAgentBrowser } from '../lib/browser/agent-browser'
+import {
+  ab,
+  AGENT_BROWSER_REPO,
+  BROWSER_DIR,
+  findAgentBrowser,
+  openLocalPage,
+} from '../lib/browser/agent-browser'
 import { readInstances } from '../lib/instance/bookmarks'
 import { findFreePort } from '../lib/port'
 import { findOnPath, openUrl, run, spawnHandle } from '../lib/proc'
@@ -728,7 +734,7 @@ Examples:
     let mode: 'agent' | 'system' | 'none' = 'none'
     if (wantsAgentBrowser) {
       mode = 'agent'
-      const opened = await ab(['open', record.pageUrl], {
+      const opened = await openLocalPage(record.pageUrl, {
         profile: VIEW_PROFILE,
         headed: !!opts.headed,
       })
