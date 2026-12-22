@@ -66,7 +66,7 @@ inventory can be produced at build time via a license-extraction plugin.
 
 ## Domain Studio
 
-The executable embeds `@astrale-os/studio` 0.1.0-beta.11: its server, compiled into the
+The executable embeds `@astrale-os/studio` 0.1.0-beta.12: its server, compiled into the
 executable, and its pre-built web client. Studio is licensed under its own terms, below, not
 under the Apache License 2.0 of the CLI's own code; the third-party components it bundles follow
 them, with their licenses and notices, as the Studio package ships them.
@@ -116,7 +116,7 @@ For any use that these terms do not allow, contact Astrale.
 
 ### Domain Studio's third-party notices
 
-`@astrale-os/studio` 0.1.0-beta.11 is licensed under Astrale's terms (see `LICENSE`).
+`@astrale-os/studio` 0.1.0-beta.12 is licensed under Astrale's terms (see `LICENSE`).
 
 Its client build (`client/dist`) bundles third-party packages, and its sources run with the
 packages it depends on, which the Astrale CLI compiles into its executable. Each is listed below
@@ -179,48 +179,46 @@ SOFTWARE.
 | `@floating-ui/react-dom` | 2.1.9 | MIT |
 | `@floating-ui/utils` | 0.2.12 | MIT |
 | `@isaacs/nonrecursive-glob-match` | 1.1.0 | BlueOak-1.0.0 |
-| `@lucide/icons` | 1.34.0 | ISC |
+| `@lucide/icons` | 1.91.0 | ISC |
 | `@noble/hashes` | 2.3.0 | MIT |
-| `@nodelib/fs.scandir` | 2.1.5 | MIT |
-| `@nodelib/fs.stat` | 2.0.5 | MIT |
-| `@nodelib/fs.walk` | 1.2.8 | MIT |
 | `@openai/codex` | 0.165.0 | Apache-2.0 |
-| `@radix-ui/number` | 1.1.3 | MIT |
-| `@radix-ui/primitive` | 1.1.7 | MIT |
-| `@radix-ui/react-arrow` | 1.1.15 | MIT |
-| `@radix-ui/react-collapsible` | 1.1.20 | MIT |
+| `@radix-ui/react-arrow` | 1.1.20 | MIT |
+| `@radix-ui/react-collapsible` | 1.2.4 | MIT |
 | `@radix-ui/react-compose-refs` | 1.1.5 | MIT |
-| `@radix-ui/react-context` | 1.2.2 | MIT |
-| `@radix-ui/react-dialog` | 1.1.23 | MIT |
-| `@radix-ui/react-direction` | 1.1.4 | MIT |
-| `@radix-ui/react-dismissable-layer` | 1.1.19 | MIT |
-| `@radix-ui/react-focus-guards` | 1.1.6 | MIT |
-| `@radix-ui/react-focus-scope` | 1.1.16 | MIT |
-| `@radix-ui/react-hover-card` | 1.1.23 | MIT |
+| `@radix-ui/react-compose-refs` | 1.1.7 | MIT |
+| `@radix-ui/react-context` | 1.3.2 | MIT |
+| `@radix-ui/react-dialog` | 1.3.4 | MIT |
+| `@radix-ui/react-direction` | 1.2.2 | MIT |
+| `@radix-ui/react-dismissable-layer` | 1.2.4 | MIT |
+| `@radix-ui/react-focus-guards` | 1.2.2 | MIT |
+| `@radix-ui/react-focus-scope` | 1.3.4 | MIT |
+| `@radix-ui/react-hover-card` | 1.2.4 | MIT |
 | `@radix-ui/react-id` | 1.1.4 | MIT |
-| `@radix-ui/react-popover` | 1.1.23 | MIT |
-| `@radix-ui/react-popper` | 1.3.7 | MIT |
-| `@radix-ui/react-portal` | 1.1.17 | MIT |
-| `@radix-ui/react-presence` | 1.1.10 | MIT |
+| `@radix-ui/react-id` | 1.1.6 | MIT |
+| `@radix-ui/react-popover` | 1.3.4 | MIT |
+| `@radix-ui/react-popper` | 1.4.3 | MIT |
+| `@radix-ui/react-portal` | 1.2.3 | MIT |
+| `@radix-ui/react-presence` | 1.1.13 | MIT |
 | `@radix-ui/react-primitive` | 2.1.10 | MIT |
-| `@radix-ui/react-scroll-area` | 1.2.18 | MIT |
-| `@radix-ui/react-separator` | 1.1.15 | MIT |
+| `@radix-ui/react-primitive` | 2.2.3 | MIT |
+| `@radix-ui/react-scroll-area` | 1.4.3 | MIT |
+| `@radix-ui/react-separator` | 1.2.3 | MIT |
 | `@radix-ui/react-slot` | 1.3.3 | MIT |
-| `@radix-ui/react-tooltip` | 1.2.16 | MIT |
-| `@radix-ui/react-use-callback-ref` | 1.1.4 | MIT |
-| `@radix-ui/react-use-controllable-state` | 1.2.6 | MIT |
-| `@radix-ui/react-use-effect-event` | 0.0.5 | MIT |
+| `@radix-ui/react-slot` | 1.5.3 | MIT |
+| `@radix-ui/react-tooltip` | 1.4.4 | MIT |
+| `@radix-ui/react-use-callback-ref` | 1.1.7 | MIT |
+| `@radix-ui/react-use-controllable-state` | 1.3.3 | MIT |
+| `@radix-ui/react-use-effect-event` | 0.0.7 | MIT |
 | `@radix-ui/react-use-layout-effect` | 1.1.4 | MIT |
-| `@radix-ui/react-use-rect` | 1.1.4 | MIT |
-| `@radix-ui/react-use-size` | 1.1.4 | MIT |
-| `@radix-ui/react-visually-hidden` | 1.2.11 | MIT |
-| `@radix-ui/rect` | 1.1.3 | MIT |
+| `@radix-ui/react-use-layout-effect` | 1.1.6 | MIT |
+| `@radix-ui/react-use-size` | 1.1.7 | MIT |
+| `@radix-ui/react-visually-hidden` | 1.2.16 | MIT |
+| `@radix-ui/utils` | 0.0.5 | MIT |
 | `@tanstack/devtools-event-client` | 0.4.4 | MIT |
 | `@tanstack/pacer` | 0.20.1 | MIT |
-| `@tanstack/query-core` | 5.101.4 | MIT |
-| `@tanstack/react-query` | 5.101.4 | MIT |
+| `@tanstack/query-core` | 5.108.7 | MIT |
+| `@tanstack/react-query` | 5.108.7 | MIT |
 | `@tanstack/store` | 0.9.3 | MIT |
-| `@ts-morph/common` | 0.26.1 | MIT |
 | `@ts-morph/common` | 0.29.1 | MIT |
 | `@types/debug` | 4.1.13 | MIT |
 | `@types/estree` | 1.0.9 | MIT |
@@ -232,29 +230,25 @@ SOFTWARE.
 | `@types/unist` | 2.0.11 | MIT |
 | `@types/unist` | 3.0.3 | MIT |
 | `@ungap/structured-clone` | 1.3.3 | ISC |
-| `aria-hidden` | 1.2.6 | MIT |
 | `bail` | 2.0.2 | MIT |
-| `balanced-match` | 1.0.2 | MIT |
 | `balanced-match` | 4.0.4 | MIT |
 | `boolbase` | 1.0.0 | ISC |
-| `brace-expansion` | 2.1.7 | MIT |
 | `brace-expansion` | 5.1.0 | MIT |
-| `braces` | 3.0.3 | MIT |
 | `bundle-name` | 4.1.0 | MIT |
 | `ccount` | 2.0.1 | MIT |
 | `character-entities` | 2.0.2 | MIT |
 | `character-entities-html4` | 2.1.0 | MIT |
 | `character-entities-legacy` | 3.0.0 | MIT |
 | `character-reference-invalid` | 2.0.1 | MIT |
-| `chokidar` | 4.0.3 | MIT |
+| `chokidar` | 6.0.1 | MIT |
 | `class-variance-authority` | 0.7.1 | Apache-2.0 |
 | `clsx` | 2.1.1 | MIT |
 | `cmdk` | 1.1.1 | MIT |
 | `code-block-writer` | 13.0.3 | MIT |
 | `comma-separated-tokens` | 2.0.3 | MIT |
 | `commander` | 11.1.0 | MIT |
-| `cross-spawn` | 7.0.6 | MIT |
 | `cross-spawn` | 7.1.2 | MIT |
+| `cross-spawn` | 8.0.0 | MIT |
 | `css-select` | 6.0.0 | BSD-2-Clause |
 | `css-tree` | 2.2.1 | MIT |
 | `css-tree` | 3.2.1 | MIT |
@@ -273,17 +267,13 @@ SOFTWARE.
 | `domelementtype` | 2.3.0 | BSD-2-Clause |
 | `domhandler` | 5.0.3 | BSD-2-Clause |
 | `domutils` | 3.2.2 | BSD-2-Clause |
-| `elkjs` | 0.11.1 | EPL-2.0 |
+| `elkjs` | 0.12.2 | EPL-2.0 OR GPL-3.0-or-later |
 | `entities` | 4.5.0 | BSD-2-Clause |
 | `escape-string-regexp` | 5.0.0 | MIT |
 | `estree-util-is-identifier-name` | 3.0.0 | MIT |
 | `extend` | 3.0.2 | MIT |
-| `fast-glob` | 3.3.3 | MIT |
-| `fastq` | 1.20.1 | ISC |
 | `fdir` | 6.5.0 | MIT |
-| `fill-range` | 7.1.1 | MIT |
 | `get-nonce` | 1.0.1 | MIT |
-| `glob-parent` | 5.1.2 | ISC |
 | `hast-util-to-jsx-runtime` | 2.3.6 | MIT |
 | `hast-util-whitespace` | 3.0.0 | MIT |
 | `hono` | 4.13.23 | MIT |
@@ -294,20 +284,17 @@ SOFTWARE.
 | `is-alphanumerical` | 2.0.1 | MIT |
 | `is-decimal` | 2.0.1 | MIT |
 | `is-docker` | 3.0.0 | MIT |
-| `is-extglob` | 2.1.1 | MIT |
-| `is-glob` | 4.0.3 | MIT |
 | `is-hexadecimal` | 2.0.1 | MIT |
 | `is-in-ssh` | 1.0.0 | MIT |
 | `is-inside-container` | 1.0.0 | MIT |
-| `is-number` | 7.0.0 | MIT |
 | `is-plain-obj` | 4.1.0 | MIT |
 | `is-wsl` | 3.1.1 | MIT |
 | `isexe` | 2.0.0 | ISC |
-| `jose` | 6.2.9 | MIT |
+| `jose` | 6.3.1 | MIT |
 | `jsonc-parser` | 3.3.1 | MIT |
 | `longest-streak` | 3.1.0 | MIT |
-| `lucide-react` | 1.31.0 | ISC |
 | `lucide-react` | 1.32.0 | ISC |
+| `lucide-react` | 1.91.0 | ISC |
 | `markdown-table` | 3.0.4 | MIT |
 | `mdast-util-find-and-replace` | 3.0.2 | MIT |
 | `mdast-util-from-markdown` | 2.0.3 | MIT |
@@ -326,7 +313,6 @@ SOFTWARE.
 | `mdast-util-to-string` | 4.0.0 | MIT |
 | `mdn-data` | 2.0.28 | CC0-1.0 |
 | `mdn-data` | 2.27.1 | CC0-1.0 |
-| `merge2` | 1.4.1 | MIT |
 | `micromark` | 4.0.2 | MIT |
 | `micromark-core-commonmark` | 2.0.3 | MIT |
 | `micromark-extension-gfm` | 3.0.0 | MIT |
@@ -355,62 +341,55 @@ SOFTWARE.
 | `micromark-util-subtokenize` | 2.1.0 | MIT |
 | `micromark-util-symbol` | 2.0.1 | MIT |
 | `micromark-util-types` | 2.0.2 | MIT |
-| `micromatch` | 4.0.8 | MIT |
 | `minimatch` | 11.0.9 | BlueOak-1.0.0 |
-| `minimatch` | 9.0.9 | ISC |
 | `ms` | 2.1.3 | MIT |
 | `nth-check` | 2.1.1 | BSD-2-Clause |
 | `open` | 11.0.1 | MIT |
 | `parse-entities` | 4.0.2 | MIT |
 | `path-browserify` | 1.0.1 | MIT |
 | `path-key` | 3.1.1 | MIT |
+| `path-key` | 4.0.0 | MIT |
 | `picocolors` | 1.1.1 | ISC |
-| `picomatch` | 2.3.2 | MIT |
-| `picomatch` | 4.0.5 | MIT |
+| `picomatch` | 4.0.7 | MIT |
 | `pluralize` | 8.0.0 | MIT |
 | `powershell-utils` | 0.1.0 | MIT |
 | `powershell-utils` | 0.2.0 | MIT |
 | `property-information` | 7.2.0 | MIT |
-| `queue-microtask` | 1.2.3 | MIT |
-| `react` | 19.2.8 | MIT |
-| `react-dom` | 19.2.8 | MIT |
+| `react` | 19.3.1 | MIT |
+| `react-dom` | 19.3.1 | MIT |
 | `react-markdown` | 10.1.0 | MIT |
 | `react-remove-scroll` | 2.7.2 | MIT |
 | `react-remove-scroll-bar` | 2.3.8 | MIT |
 | `react-resizable-panels` | 4.24.0 | MIT |
 | `react-style-singleton` | 2.2.3 | MIT |
-| `readdirp` | 4.1.2 | MIT |
+| `readdirp` | 5.1.1 | MIT |
 | `remark-gfm` | 4.0.1 | MIT |
 | `remark-parse` | 11.0.0 | MIT |
 | `remark-rehype` | 11.1.2 | MIT |
 | `remark-stringify` | 11.0.0 | MIT |
 | `reselect` | 5.3.0 | MIT |
-| `reusify` | 1.1.0 | MIT |
 | `run-applescript` | 7.1.0 | MIT |
-| `run-parallel` | 1.2.0 | MIT |
 | `sax` | 1.6.1 | BlueOak-1.0.0 |
-| `scheduler` | 0.27.0 | MIT |
-| `semver` | 7.8.5 | ISC |
+| `scheduler` | 0.28.0 | MIT |
+| `semver` | 7.8.6 | ISC |
 | `shebang-command` | 2.0.0 | MIT |
 | `shebang-regex` | 3.0.0 | MIT |
 | `sonner` | 2.0.8 | MIT |
-| `source-map-js` | 1.2.2 | BSD-3-Clause |
+| `source-map-js` | 1.3.0 | BSD-3-Clause |
 | `space-separated-tokens` | 2.0.2 | MIT |
 | `stringify-entities` | 4.0.4 | MIT |
 | `style-to-js` | 1.1.21 | MIT |
 | `style-to-object` | 1.0.14 | MIT |
 | `svgo` | 4.1.0 | MIT |
-| `tailwind-merge` | 3.6.0 | MIT |
-| `tailwindcss` | 4.3.3 | MIT |
+| `tailwind-merge` | 3.7.3 | MIT |
+| `tailwindcss` | 4.3.5 | MIT |
 | `tinyglobby` | 0.2.17 | MIT |
-| `to-regex-range` | 5.0.1 | MIT |
 | `trim-lines` | 3.0.1 | MIT |
 | `trough` | 2.2.0 | MIT |
-| `ts-morph` | 25.0.1 | MIT |
 | `ts-morph` | 28.0.0 | MIT |
 | `tslib` | 2.8.1 | 0BSD |
 | `typescript` | 6.0.3 | Apache-2.0 |
-| `typescript` | 7.0.2 | Apache-2.0 |
+| `typescript` | 7.1.2 | Apache-2.0 |
 | `unified` | 11.0.5 | MIT |
 | `unist-util-is` | 6.0.1 | MIT |
 | `unist-util-position` | 5.0.0 | MIT |
@@ -426,7 +405,7 @@ SOFTWARE.
 | `which` | 2.0.2 | ISC |
 | `wsl-utils` | 1.0.0 | MIT |
 | `zod` | 4.6.7 | MIT |
-| `zustand` | 5.0.15 | MIT |
+| `zustand` | 5.1.0 | MIT |
 | `zwitch` | 2.0.4 | MIT |
 
 #### License texts
@@ -1296,7 +1275,7 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim.***
 ```
 
-##### @lucide/icons 1.34.0
+##### @lucide/icons 1.91.0
 
 - **License:** ISC
 - **Source:** https://github.com/lucide-icons/lucide
@@ -1376,93 +1355,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-##### @nodelib/fs.scandir 2.1.5
-
-- **License:** MIT
-- **Source:** https://github.com/nodelib/nodelib/tree/master/packages/fs/fs.scandir
-
-```text
-The MIT License (MIT)
-
-Copyright (c) Denis Malinochkin
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-##### @nodelib/fs.stat 2.0.5
-
-- **License:** MIT
-- **Source:** https://github.com/nodelib/nodelib/tree/master/packages/fs/fs.stat
-
-```text
-The MIT License (MIT)
-
-Copyright (c) Denis Malinochkin
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-##### @nodelib/fs.walk 1.2.8
-
-- **License:** MIT
-- **Source:** https://github.com/nodelib/nodelib/tree/master/packages/fs/fs.walk
-
-```text
-The MIT License (MIT)
-
-Copyright (c) Denis Malinochkin
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ##### @openai/codex 0.165.0
 
 - **License:** Apache-2.0
@@ -1470,7 +1362,7 @@ SOFTWARE.
 
 _The package ships no license file._
 
-##### @radix-ui/number 1.1.3
+##### @radix-ui/react-arrow 1.1.20
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1499,65 +1391,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/primitive 1.1.7
-
-- **License:** MIT
-- **Source:** https://github.com/radix-ui/primitives
-
-```text
-MIT License
-
-Copyright (c) 2022 WorkOS
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-##### @radix-ui/react-arrow 1.1.15
-
-- **License:** MIT
-- **Source:** https://github.com/radix-ui/primitives
-
-```text
-MIT License
-
-Copyright (c) 2022 WorkOS
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-##### @radix-ui/react-collapsible 1.1.20
+##### @radix-ui/react-collapsible 1.2.4
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1615,7 +1449,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-context 1.2.2
+##### @radix-ui/react-compose-refs 1.1.7
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1644,7 +1478,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-dialog 1.1.23
+##### @radix-ui/react-context 1.3.2
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1673,7 +1507,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-direction 1.1.4
+##### @radix-ui/react-dialog 1.3.4
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1702,7 +1536,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-dismissable-layer 1.1.19
+##### @radix-ui/react-direction 1.2.2
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1731,7 +1565,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-focus-guards 1.1.6
+##### @radix-ui/react-dismissable-layer 1.2.4
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1760,7 +1594,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-focus-scope 1.1.16
+##### @radix-ui/react-focus-guards 1.2.2
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1789,7 +1623,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-hover-card 1.1.23
+##### @radix-ui/react-focus-scope 1.3.4
+
+- **License:** MIT
+- **Source:** https://github.com/radix-ui/primitives
+
+```text
+MIT License
+
+Copyright (c) 2022 WorkOS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+##### @radix-ui/react-hover-card 1.2.4
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1847,7 +1710,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-popover 1.1.23
+##### @radix-ui/react-id 1.1.6
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1876,7 +1739,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-popper 1.3.7
+##### @radix-ui/react-popover 1.3.4
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1905,7 +1768,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-portal 1.1.17
+##### @radix-ui/react-popper 1.4.3
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1934,7 +1797,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-presence 1.1.10
+##### @radix-ui/react-portal 1.2.3
+
+- **License:** MIT
+- **Source:** https://github.com/radix-ui/primitives
+
+```text
+MIT License
+
+Copyright (c) 2022 WorkOS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+##### @radix-ui/react-presence 1.1.13
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -1992,7 +1884,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-scroll-area 1.2.18
+##### @radix-ui/react-primitive 2.2.3
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -2021,7 +1913,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-separator 1.1.15
+##### @radix-ui/react-scroll-area 1.4.3
+
+- **License:** MIT
+- **Source:** https://github.com/radix-ui/primitives
+
+```text
+MIT License
+
+Copyright (c) 2022 WorkOS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+##### @radix-ui/react-separator 1.2.3
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -2079,7 +2000,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-tooltip 1.2.16
+##### @radix-ui/react-slot 1.5.3
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -2108,7 +2029,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-use-callback-ref 1.1.4
+##### @radix-ui/react-tooltip 1.4.4
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -2137,7 +2058,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-use-controllable-state 1.2.6
+##### @radix-ui/react-use-callback-ref 1.1.7
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -2166,7 +2087,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-use-effect-event 0.0.5
+##### @radix-ui/react-use-controllable-state 1.3.3
+
+- **License:** MIT
+- **Source:** https://github.com/radix-ui/primitives
+
+```text
+MIT License
+
+Copyright (c) 2022 WorkOS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+##### @radix-ui/react-use-effect-event 0.0.7
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -2224,7 +2174,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-use-rect 1.1.4
+##### @radix-ui/react-use-layout-effect 1.1.6
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -2253,7 +2203,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-use-size 1.1.4
+##### @radix-ui/react-use-size 1.1.7
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -2282,7 +2232,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/react-visually-hidden 1.2.11
+##### @radix-ui/react-visually-hidden 1.2.16
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -2311,7 +2261,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @radix-ui/rect 1.1.3
+##### @radix-ui/utils 0.0.5
 
 - **License:** MIT
 - **Source:** https://github.com/radix-ui/primitives
@@ -2398,7 +2348,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @tanstack/query-core 5.101.4
+##### @tanstack/query-core 5.108.7
 
 - **License:** MIT
 - **Source:** https://github.com/TanStack/query
@@ -2427,7 +2377,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### @tanstack/react-query 5.101.4
+##### @tanstack/react-query 5.108.7
 
 - **License:** MIT
 - **Source:** https://github.com/TanStack/query
@@ -2465,35 +2415,6 @@ SOFTWARE.
 MIT License
 
 Copyright (c) 2021 Tanner Linsley
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-##### @ts-morph/common 0.26.1
-
-- **License:** MIT
-- **Source:** https://github.com/dsherret/ts-morph
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2017 David Sherret
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -2827,35 +2748,6 @@ OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-##### aria-hidden 1.2.6
-
-- **License:** MIT
-- **Source:** https://github.com/theKashey/aria-hidden
-
-```text
-MIT License
-
-Copyright (c) 2017 Anton Korzunov
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ##### bail 2.0.2
 
 - **License:** MIT
@@ -2884,35 +2776,6 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
 CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-##### balanced-match 1.0.2
-
-- **License:** MIT
-- **Source:** https://github.com/juliangruber/balanced-match
-
-```text
-(MIT)
-
-Copyright (c) 2013 Julian Gruber &lt;julian@juliangruber.com&gt;
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the "Software"), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
-of the Software, and to permit persons to whom the Software is furnished to do
-so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ##### balanced-match 4.0.4
@@ -2953,35 +2816,6 @@ SOFTWARE.
 
 _The package ships no license file._
 
-##### brace-expansion 2.1.7
-
-- **License:** MIT
-- **Source:** https://github.com/juliangruber/brace-expansion
-
-```text
-MIT License
-
-Copyright (c) 2013 Julian Gruber <julian@juliangruber.com>
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ##### brace-expansion 5.1.0
 
 - **License:** MIT
@@ -3011,35 +2845,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-```
-
-##### braces 3.0.3
-
-- **License:** MIT
-- **Source:** micromatch/braces
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2014-present, Jon Schlinkert.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 ```
 
 ##### bundle-name 4.1.0
@@ -3209,7 +3014,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-##### chokidar 4.0.3
+##### chokidar 6.0.1
 
 - **License:** MIT
 - **Source:** https://github.com/paulmillr/chokidar
@@ -3571,7 +3376,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-##### cross-spawn 7.0.6
+##### cross-spawn 7.1.2
 
 - **License:** MIT
 - **Source:** git@github.com:moxystudio/node-cross-spawn
@@ -3600,15 +3405,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-##### cross-spawn 7.1.2
+##### cross-spawn 8.0.0
 
 - **License:** MIT
-- **Source:** git@github.com:moxystudio/node-cross-spawn
+- **Source:** https://github.com/moxystudio/node-cross-spawn
 
 ```text
 The MIT License (MIT)
 
-Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>
+Copyright (c) 2018-2026 Made With MOXY Lda <hello@moxy.studio>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -4058,9 +3863,9 @@ THIS IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRE
 EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-##### elkjs 0.11.1
+##### elkjs 0.12.2
 
-- **License:** EPL-2.0
+- **License:** EPL-2.0 OR GPL-3.0-or-later
 - **Source:** https://github.com/kieler/elkjs
 
 ```text
@@ -4316,8 +4121,7 @@ No third-party beneficiary rights are created under this Agreement.
 
 “This Source Code may also be made available under the following
 Secondary Licenses when the conditions for such availability set forth
-in the Eclipse Public License, v. 2.0 are satisfied: {name license(s),
-version(s), and exceptions or additional permissions here}.”
+in the Eclipse Public License, v. 2.0 are satisfied: GNU General Public License v3.0 or later”
 
 > Simply including a copy of this Agreement, including this Exhibit A is
 > not sufficient to license the Source Code under Secondary Licenses.
@@ -4426,56 +4230,6 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-##### fast-glob 3.3.3
-
-- **License:** MIT
-- **Source:** mrmlnc/fast-glob
-
-```text
-The MIT License (MIT)
-
-Copyright (c) Denis Malinochkin
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-##### fastq 1.20.1
-
-- **License:** ISC
-- **Source:** https://github.com/mcollina/fastq
-
-```text
-Copyright (c) 2015-2020, Matteo Collina <matteo.collina@gmail.com>
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
-OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-```
-
 ##### fdir 6.5.0
 
 - **License:** MIT
@@ -4489,35 +4243,6 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-##### fill-range 7.1.1
-
-- **License:** MIT
-- **Source:** jonschlinkert/fill-range
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2014-present, Jon Schlinkert.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 ```
 
 ##### get-nonce 1.0.1
@@ -4547,29 +4272,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-```
-
-##### glob-parent 5.1.2
-
-- **License:** ISC
-- **Source:** gulpjs/glob-parent
-
-```text
-The ISC License
-
-Copyright (c) 2015, 2019 Elan Shanker
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
-IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ##### hast-util-to-jsx-runtime 2.3.6
@@ -4843,64 +4545,6 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-##### is-extglob 2.1.1
-
-- **License:** MIT
-- **Source:** jonschlinkert/is-extglob
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2014-2016, Jon Schlinkert
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
-##### is-glob 4.0.3
-
-- **License:** MIT
-- **Source:** micromatch/is-glob
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2014-2017, Jon Schlinkert.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
 ##### is-hexadecimal 2.0.1
 
 - **License:** MIT
@@ -4965,35 +4609,6 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-##### is-number 7.0.0
-
-- **License:** MIT
-- **Source:** jonschlinkert/is-number
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2014-present, Jon Schlinkert.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
 ##### is-plain-obj 4.1.0
 
 - **License:** MIT
@@ -5051,7 +4666,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-##### jose 6.2.9
+##### jose 6.3.1
 
 - **License:** MIT
 - **Source:** panva/jose
@@ -5139,7 +4754,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-##### lucide-react 1.31.0
+##### lucide-react 1.32.0
 
 - **License:** ISC
 - **Source:** https://github.com/lucide-icons/lucide
@@ -5190,7 +4805,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### lucide-react 1.32.0
+##### lucide-react 1.91.0
 
 - **License:** ISC
 - **Source:** https://github.com/lucide-icons/lucide
@@ -5968,35 +5583,6 @@ Affirmer's express Statement of Purpose.
 
 For more information, please see
 <http://creativecommons.org/publicdomain/zero/1.0/>
-```
-
-##### merge2 1.4.1
-
-- **License:** MIT
-- **Source:** git@github.com:teambition/merge2
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2014-2020 Teambition
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ##### micromark 4.0.2
@@ -6839,35 +6425,6 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-##### micromatch 4.0.8
-
-- **License:** MIT
-- **Source:** micromatch/micromatch
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2014-present, Jon Schlinkert.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
 ##### minimatch 11.0.9
 
 - **License:** BlueOak-1.0.0
@@ -6929,29 +6486,6 @@ No contributor can revoke this license.
 without any warranty or condition, and no contributor
 will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim._**
-```
-
-##### minimatch 9.0.9
-
-- **License:** ISC
-- **Source:** https://github.com/isaacs/minimatch
-
-```text
-The ISC License
-
-Copyright (c) 2011-2023 Isaac Z. Schlueter and Contributors
-
-Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted, provided that the above
-copyright notice and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
-WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
-MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
-ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
-WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
-ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
-IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
 ##### ms 2.1.3
@@ -7094,6 +6628,23 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+##### path-key 4.0.0
+
+- **License:** MIT
+- **Source:** sindresorhus/path-key
+
+```text
+MIT License
+
+Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
 ##### picocolors 1.1.1
 
 - **License:** ISC
@@ -7117,36 +6668,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-##### picomatch 2.3.2
-
-- **License:** MIT
-- **Source:** micromatch/picomatch
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2017-present, Jon Schlinkert.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
-##### picomatch 4.0.5
+##### picomatch 4.0.7
 
 - **License:** MIT
 - **Source:** micromatch/picomatch
@@ -7268,35 +6790,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-##### queue-microtask 1.2.3
-
-- **License:** MIT
-- **Source:** https://github.com/feross/queue-microtask
-
-```text
-The MIT License (MIT)
-
-Copyright (c) Feross Aboukhadijeh
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the "Software"), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software is furnished to do so,
-subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
-COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-##### react 19.2.8
+##### react 19.3.1
 
 - **License:** MIT
 - **Source:** https://github.com/react/react
@@ -7325,7 +6819,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### react-dom 19.2.8
+##### react-dom 19.3.1
 
 - **License:** MIT
 - **Source:** https://github.com/react/react
@@ -7477,7 +6971,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### readdirp 4.1.2
+##### readdirp 5.1.1
 
 - **License:** MIT
 - **Source:** https://github.com/paulmillr/readdirp
@@ -7653,35 +7147,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### reusify 1.1.0
-
-- **License:** MIT
-- **Source:** https://github.com/mcollina/reusify
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2015-2024 Matteo Collina
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ##### run-applescript 7.1.0
 
 - **License:** MIT
@@ -7697,34 +7162,6 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
-##### run-parallel 1.2.0
-
-- **License:** MIT
-- **Source:** https://github.com/feross/run-parallel
-
-```text
-The MIT License (MIT)
-
-Copyright (c) Feross Aboukhadijeh
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the "Software"), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software is furnished to do so,
-subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
-COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ##### sax 1.6.1
@@ -7790,10 +7227,10 @@ will be liable to anyone for any damages related to this
 software or this license, under any kind of legal claim.***
 ```
 
-##### scheduler 0.27.0
+##### scheduler 0.28.0
 
 - **License:** MIT
-- **Source:** https://github.com/facebook/react
+- **Source:** https://github.com/react/react
 
 ```text
 MIT License
@@ -7819,7 +7256,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### semver 7.8.5
+##### semver 7.8.6
 
 - **License:** ISC
 - **Source:** https://github.com/npm/node-semver
@@ -7905,7 +7342,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### source-map-js 1.2.2
+##### source-map-js 1.3.0
 
 - **License:** BSD-3-Clause
 - **Source:** 7rulnik/source-map-js
@@ -8089,7 +7526,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### tailwind-merge 3.6.0
+##### tailwind-merge 3.7.3
 
 - **License:** MIT
 - **Source:** https://github.com/dcastil/tailwind-merge
@@ -8118,7 +7555,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### tailwindcss 4.3.3
+##### tailwindcss 4.3.5
 
 - **License:** MIT
 - **Source:** https://github.com/tailwindlabs/tailwindcss
@@ -8174,35 +7611,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-```
-
-##### to-regex-range 5.0.1
-
-- **License:** MIT
-- **Source:** micromatch/to-regex-range
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2015-present, Jon Schlinkert.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
 ```
 
 ##### trim-lines 3.0.1
@@ -8262,35 +7670,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-```
-
-##### ts-morph 25.0.1
-
-- **License:** MIT
-- **Source:** https://github.com/dsherret/ts-morph
-
-```text
-The MIT License (MIT)
-
-Copyright (c) 2017 David Sherret
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 ```
 
 ##### ts-morph 28.0.0
@@ -8405,7 +7784,7 @@ If the Work includes a "NOTICE" text file as part of its distribution, then any 
 END OF TERMS AND CONDITIONS
 ```
 
-##### typescript 7.0.2
+##### typescript 7.1.2
 
 - **License:** Apache-2.0
 - **Source:** https://github.com/microsoft/TypeScript
@@ -8692,37 +8071,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 ---------------------------------------------------------
 
-github.com/go-json-experiment/json v0.0.0-20260623181947-01eb4420fa68 - BSD-3-Clause
-
-
-Copyright 2010 The Go Authors
-Copyright 2011 The Go Authors
-Copyright 2016 The Go Authors
-Copyright 2018 The Go Authors
-Copyright 2020 The Go Authors
-Copyright 2021 The Go Authors
-Copyright 2022 The Go Authors
-Copyright 2023 The Go Authors
-Copyright 2024 The Go Authors
-Copyright (c) 2020 The Go Authors
-
-Copyright (c) <year> <owner> . All rights reserved.
-
-Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
-
-   1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
-
-   2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
-
-   3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
----------------------------------------------------------
-
----------------------------------------------------------
-
-golang.org/x/sync v0.21.0 - BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
+golang.org/x/sync v0.23.0 - BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
 
 
 Copyright 2009 The Go Authors
@@ -8737,7 +8086,7 @@ BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
 
 ---------------------------------------------------------
 
-golang.org/x/sys v0.46.0 - BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
+golang.org/x/sys v0.48.0 - BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
 
 
 Copyright 2009 The Go Authors
@@ -8765,7 +8114,7 @@ BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
 
 ---------------------------------------------------------
 
-golang.org/x/term v0.44.0 - BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
+golang.org/x/term v0.46.0 - BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
 
 
 Copyright 2009 The Go Authors
@@ -8780,7 +8129,7 @@ BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
 
 ---------------------------------------------------------
 
-golang.org/x/text v0.38.0 - BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
+golang.org/x/text v0.42.0 - BSD-3-Clause AND LicenseRef-scancode-google-patent-license-golang
 
 
 (c) AeHa (c)
@@ -8852,7 +8201,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ---------------------------------------------------------
 
-github.com/mackerelio/go-osstat v0.2.7 - Apache-2.0
+github.com/mackerelio/go-osstat v0.2.8 - Apache-2.0
 
 
 Copyright 2017-2019 Hatena Co., Ltd.
@@ -9319,7 +8668,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-##### zustand 5.0.15
+##### zustand 5.1.0
 
 - **License:** MIT
 - **Source:** https://github.com/pmndrs/zustand
