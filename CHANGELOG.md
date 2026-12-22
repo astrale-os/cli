@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.223](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.222...cli/v1.0.0-beta.223) (2026-12-22)
+
+
+### Features
+
+* **query:** read with Query v7 by default, with --where, --count and linked Edges ([#1206](https://github.com/astrale-os/cli/issues/1206)) ([2b3d762](https://github.com/astrale-os/cli/commit/2b3d7625f862888b069d706d8cb7cd0642f324ad))
+
+
+### Bug Fixes
+
+* **deps:** run on SDK 0.6.0-beta.116 and embed Studio 0.1.0-beta.12 ([#1208](https://github.com/astrale-os/cli/issues/1208)) ([5dd35d6](https://github.com/astrale-os/cli/commit/5dd35d60b2ca28110e8ad2864a84989168a198fe))
+
 ## [1.0.0-beta.222](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.221...cli/v1.0.0-beta.222) (2026-12-22)
 
 
