@@ -238,9 +238,8 @@ mutation.deleteNode({ node: input.comment, class: d.Comment })
   (`workflows.md`), and the Kernel answers the first commit.
 - **Splitting.** A change refused as too large stays one change: chunking it into several Mutations
   commits partial states. A change needing several Mutations is a Workflow (`MUT-MULTI-WFL`).
-- **Impure `build`.** No session, Integration, clock or retry (`MUT-PURE`): the input carries every
-  value, the current time included. A fragment takes `d` and `mutation` and writes into the same
-  Mutation (`MUT-FRAGMENTS`).
+- **Impure `build`.** The input carries every value, the current time included. A fragment takes
+  `d` and `mutation` and writes into the same Mutation.
 - **An empty range** (`id.in([])`, `in([])`) has no document and is refused: decide that case in
   `build` from the input.
 - **Success before `mutate` resolves.**

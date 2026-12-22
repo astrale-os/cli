@@ -272,9 +272,7 @@ rest without saying so. An `auth: 'anonymous'` callable reads as `executor` only
 | `OUTDATED` | The Host's Registry does not match the Domain's build. | `kernelCode: 'QUERY_EXPECTATION_MISMATCH'` |
 | `UNSUPPORTED` | The Host does not serve the `feature`. | `feature: 'v7' \| 'classes' \| 'reachable'` |
 
-`isQueryError(error, code?)` recognizes one. The Domain linter reads Queries too: `QRY-CLOCK` (no
-clock in `build` or `output`; take now in the input), `QRY-ROWS` (constant bounds multiply past
-10,000 rows), `QRY-FALSY` (a skipped entry whose value may be `false` or `0`).
+`isQueryError(error, code?)` recognizes one.
 
 ## Mistakes that change the answer
 
@@ -285,8 +283,6 @@ clock in `build` or `output`; take now in the input), `QRY-ROWS` (constant bound
   row behind it, and `all({ max })` raises `TOO_MANY` past `max` rows read.
 - Changing the rendering can change the rows: read as values, a row the reader may not read is left
   out; `.ref()` reads identities, and `.includeWithheld()` keeps the row and names what is withheld.
-- `filter.x && p.eq(filter.x)` skips the filter when `x` is `false` or `0`. Write
-  `filter.x !== undefined && …` when it applies whenever the caller sends it.
 - `eq(null)` is a stored null; an absent value is `isMissing()`.
 - A filter in `output` runs after the Kernel applied the verb's bound: it is not a complete
   server-side search. Express the condition in `where`, or read a bounded complete list.
