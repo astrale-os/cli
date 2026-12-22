@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.228](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.227...cli/v1.0.0-beta.228) (2026-12-22)
+
+
+### Bug Fixes
+
+* **view:** do not say a Domain has no View when the account may not see it ([#1227](https://github.com/astrale-os/cli/issues/1227)) ([e587258](https://github.com/astrale-os/cli/commit/e587258c0b7789f161ee271b060d577d83b080a9))
+
 ## [1.0.0-beta.227](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.226...cli/v1.0.0-beta.227) (2026-12-22)
 
 
