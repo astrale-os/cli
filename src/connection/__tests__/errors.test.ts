@@ -309,7 +309,10 @@ describe('client and unknown failures', () => {
         return error
       }
     })()
-    expect((await machine(pathError)).json).toMatchObject({ error: 'PATH_INVALID' })
+    expect((await machine(pathError)).json).toMatchObject({
+      error: 'PATH_INVALID',
+      hint: 'Did you mean @not-a-path?',
+    })
     expect(
       (await machine(new SessionError('Session timed out.', { failure: 'timeout' }))).json,
     ).toEqual({ error: 'TIMEOUT', message: 'Session timed out.' })

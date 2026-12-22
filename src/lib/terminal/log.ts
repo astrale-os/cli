@@ -1,7 +1,9 @@
+import { PathError } from '@astrale-os/sdk/graph/path'
 import chalk from 'chalk'
 import ora, { type Ora } from 'ora'
 
 import { AstraleError, NotImplementedError } from '../../errors'
+import { pathHint } from '../path-hint'
 import { formatElapsed } from './format'
 import { isMachine, type MachineOpts } from './output'
 
@@ -52,6 +54,7 @@ export function failInput(error: unknown, opts?: MachineOpts): never {
     new AstraleError(
       'INVALID_INPUT',
       error.message.trim() ? error.message : 'CLI input is invalid.',
+      error instanceof PathError ? pathHint(error) : undefined,
     ),
     opts,
   )
