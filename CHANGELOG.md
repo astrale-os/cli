@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.225](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.224...cli/v1.0.0-beta.225) (2026-12-22)
+
+
+### Features
+
+* **commands:** refuse a sign-in from another account, and name the account git uses ([#1219](https://github.com/astrale-os/cli/issues/1219)) ([a2a1c15](https://github.com/astrale-os/cli/commit/a2a1c159b00a379fc3287a54df16577379dfc3d7))
+
 ## [1.0.0-beta.224](https://github.com/astrale-os/cli/compare/cli/v1.0.0-beta.223...cli/v1.0.0-beta.224) (2026-12-22)
 
 
