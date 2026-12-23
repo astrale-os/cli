@@ -1,6 +1,7 @@
 import type { GraphApi } from '@astrale-os/sdk/client'
 import type { InstalledRelease } from '@astrale-os/sdk/client/schema'
 
+import { ResponseError } from '@astrale-os/sdk/client'
 import { K } from '@astrale-os/sdk/schema'
 import { describe, expect, test } from 'bun:test'
 
@@ -9,6 +10,7 @@ import type { AstraleError } from '../../errors'
 import type { InstalledListDependencies } from '../domain/installed-list'
 
 import { deploymentFixture, recordServer } from '../../__tests__/fixtures/deployment-record'
+import { nodeListAnswer } from '../../admin/__tests__/fixture'
 import { connectAdminRegistry, RegistryError } from '../../admin/registry'
 import {
   fakeAdmin,
@@ -362,34 +364,70 @@ describe("each Domain's Kernel compatibility (kernel#2265)", () => {
     expect(JSON.parse(JSON.stringify(list)).domains[0].compatibility).toEqual(agenciesBreaks)
   })
 
-  test('reads each listed Domain Node once by its Path; a Node without the Property records none', async () => {
-    const key = K.classes.Domain.properties.compatibility.key
-    const nodes = new Map<string, unknown>([
-      ['/:fits.example', { props: { [key]: shellFits } }],
-      ['/:unjudged.example', { props: { [key]: {} } }],
-      ['/:older.example', { props: {} }],
-    ])
-    const reads: string[] = []
+  const ORIGIN = 'kernel.astrale.ai:class.Domain.property.origin'
+  const key = K.classes.Domain.properties.compatibility.key
+  const nodes = new Map<string, object>([
+    ['fits.example', { [key]: shellFits }],
+    ['unjudged.example', { [key]: {} }],
+    ['older.example', {}],
+    ['late.example', { [key]: agenciesBreaks }],
+  ])
+  const fillers = Array.from({ length: 14 }, (_, index) => `unreadable-${index}.example`)
+  const asked = ['fits.example', 'unjudged.example', 'older.example', ...fillers, 'late.example']
+  const recorded = {
+    'fits.example': shellFits,
+    'unjudged.example': {},
+    'late.example': agenciesBreaks,
+  }
+
+  test('reads the listed Domain Nodes by lists of 16 origins; one without the Property or that is not readable records none', async () => {
+    const lists: string[][] = []
     const graph = {
-      get: async (target: { readonly raw: string }) => {
-        reads.push(target.raw)
-        return nodes.get(target.raw) ?? null
+      query: async ({ list }: { list: { where: { property: string; values: string[] } } }) => {
+        expect(list.where.property).toBe(ORIGIN)
+        lists.push(list.where.values)
+        return nodeListAnswer(
+          list.where.values.flatMap((origin) => {
+            const props = nodes.get(origin)
+            return props === undefined
+              ? []
+              : [{ id: origin, class: K.classes.Domain.key, props: { ...props, [ORIGIN]: origin } }]
+          }) as never,
+        )
       },
-    } as unknown as Pick<GraphApi, 'get'>
-    const read = await readCompatibility(graph, [
-      'fits.example',
-      'unjudged.example',
-      'older.example',
-      'unreadable.example',
-      'fits.example',
-    ])
-    expect(reads.sort()).toEqual([
-      '/:fits.example',
-      '/:older.example',
-      '/:unjudged.example',
-      '/:unreadable.example',
-    ])
-    expect(Object.fromEntries(read)).toEqual({ 'fits.example': shellFits, 'unjudged.example': {} })
+      get: async () => {
+        throw new Error('No Domain is read alone.')
+      },
+    } as unknown as Pick<GraphApi, 'get' | 'query'>
+    const read = await readCompatibility(graph, [...asked, 'fits.example'])
+    expect(lists).toEqual([asked.slice(0, 16), asked.slice(16)])
+    expect(Object.fromEntries(read)).toEqual(recorded)
+  })
+
+  test.each([
+    [5001, { code: 'INSTANCE_MAINTENANCE', details: { retryAfterMs: 1 } }],
+    [4001, { code: 'INSTANCE_UNCERTIFIED', details: {} }],
+  ])('reads each Node alone when no certificate covers the data (%p)', async (code, reason) => {
+    const graph = {
+      query: async () => {
+        throw new ResponseError(code as never, 'Refused', 'call-1' as never, reason as never)
+      },
+      get: async ({ raw }: { raw: string }) => {
+        const origin = raw.slice(2)
+        const props = nodes.get(origin)
+        return props === undefined ? null : { props: { ...props, [ORIGIN]: origin } }
+      },
+    } as unknown as Pick<GraphApi, 'get' | 'query'>
+    expect(Object.fromEntries(await readCompatibility(graph, asked))).toEqual(recorded)
+  })
+
+  test('fails on any other failure of the list', async () => {
+    const graph = {
+      query: async () => {
+        throw new Error('Kernel unavailable')
+      },
+    } as unknown as Pick<GraphApi, 'get' | 'query'>
+    await expect(readCompatibility(graph, asked)).rejects.toThrow('Kernel unavailable')
   })
 
   test('a person reads compatible, incompatible with its rule and reason, or not recorded', () => {
