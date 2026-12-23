@@ -281,8 +281,9 @@ describe('astrale domain list -i (Résolution [.79716] [.80228])', () => {
       run.dependencies,
     )
     expect(run.opened).toEqual([{ admin: 'admin-local', as: 'operator' }])
-    // Reads only: index Queries for the origins with a release pin, no Admin Method call.
+    // Reads only: one Query for every origin with a release pin, no Admin Method call.
     expect(run.admin.calls).toEqual([])
+    expect(run.admin.queries).toHaveLength(1)
     expect(JSON.stringify(run.admin.queries)).not.toContain('issues.astrale.ai')
     expect(JSON.stringify(run.admin.queries)).toContain('shell.astrale.ai')
     const recorded = run.records.requests.map((request) => new URL(request.url).hostname)

@@ -114,6 +114,9 @@ export interface AdminRegistryContext {
 
 export interface AdminRegistryApi {
   index(origin: string): Promise<RegistryIndexV1>
+  publications(
+    origins: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly PublicationSummaryV1[]>>
   claim(origin: string): Promise<ClaimResultV1>
   bundle(origin: string, version: string, output: string): Promise<RegistryBundleV1>
   domains(page: { readonly size: number; readonly after?: string }): Promise<NodePage>
