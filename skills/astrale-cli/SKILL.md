@@ -168,13 +168,13 @@ instance runs. Reinstalling the running release changes nothing.
 - `astrale studio [path]` opens a Project's folder (a git repository) in the person's browser, with
   the cloud Studio's interface: its branches, local and remote, and the Domains of the branch
   picked, read without changing the folder (another branch is read from a copy of its last
-  commit); Instance mode shows what an instance runs, as the CLI's account. `--no-browser` prints
+  commit); Instance mode shows what an instance runs, read as its root where this machine holds its root key. `--no-browser` prints
   its URL. The person also has the instance's own Studio at `https://<instance>/builder`.
 - Start a Studio only when the person asks for it. From an agent: `astrale studio <project>
   --background` (it prints the URL once ready; `--at <place>` points at one Class, Action, Policy or
   View), and stop it when done if you started it (`"started": true` under `--json`):
   `astrale studio legacy stop <project>`. The local Studio's older interface is `astrale studio
-  legacy [path]`, with the same flags.
+  --legacy [path]` (or `astrale studio legacy [path]`, with every flag it took).
 - A Domain the local Studio shows as behind: `astrale-domain deploy <environment> --json`, then
   `astrale domain install <url> -i <instance>`.
 

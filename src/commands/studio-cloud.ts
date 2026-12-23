@@ -16,11 +16,15 @@ import { statusCommand, stopCommand } from './studio-control'
 export type FolderStudioOpts = StudioOpts & {
   /** `--no-browser` → false: the URL is printed, no browser is opened */
   browser?: boolean
+  /** `--legacy`: the local Studio's interface, as `astrale studio legacy` */
+  legacy?: boolean
 }
 
-/** The page `astrale studio` serves for these flags: an app's launch keeps the local Studio's. */
-export function studioUiOf(opts: Pick<StudioOpts, 'embedded'>): 'cloud' | 'legacy' {
-  return opts.embedded === true ? 'legacy' : 'cloud'
+/** The page `astrale studio` serves for these flags: `--legacy`, and an app's launch, the local one. */
+export function studioUiOf(
+  opts: Pick<StudioOpts, 'embedded'> & { legacy?: boolean },
+): 'cloud' | 'legacy' {
+  return opts.embedded === true || opts.legacy === true ? 'legacy' : 'cloud'
 }
 
 /** What `astrale studio` hands the launch: the cloud page, opened in a browser unless asked not. */
@@ -28,9 +32,10 @@ export function folderStudioOpts(
   opts: FolderStudioOpts,
   machine: boolean = isMachine(opts),
 ): StudioOpts {
-  const { browser, ...rest } = opts
+  const { browser, legacy: _legacy, ...rest } = opts
   const ui = studioUiOf(opts)
-  if (ui === 'legacy') return { ...rest, ui }
+  // an app shows the Studio itself
+  if (rest.embedded === true) return { ...rest, ui }
   return {
     ...rest,
     ui,
@@ -51,6 +56,10 @@ export default {
     },
   ],
   options: [
+    {
+      flags: '--legacy',
+      description: "Open the local Studio's interface instead (as astrale studio legacy)",
+    },
     { flags: '--no-browser', description: 'Print the Studio URL; open no browser' },
     { flags: '--port <n>', description: 'Studio HTTP port (default: first free in 4319-4338)' },
     {
@@ -103,24 +112,25 @@ What it does:
   the Studio's cache with the folder's installed packages. Nothing in the
   folder changes: no checkout, no file written.
 
-  Instance mode shows what an instance runs (the CLI's instances, as this
-  CLI's account: astrale instance list), as the cloud Studio does.
+  Instance mode shows what an instance runs: one of the CLI's instances
+  (astrale instance list) whose root key this machine holds (astrale
+  instance root import), read as that root.
 
   The command stays attached; Ctrl-C stops the Studio. --background starts it
   detached and prints its URL once ready; \`astrale studio legacy status\` and
   \`astrale studio legacy stop\` list and stop the Studios running.
 
 Legacy:
-  The local Studio's interface stays reachable as \`astrale studio legacy
-  [path]\`, with every flag it took. The desktop app's \`astrale studio
-  --embedded\` still starts that one.
+  The local Studio's interface stays reachable as \`astrale studio --legacy
+  [path]\`, or \`astrale studio legacy [path]\` with every flag it took. The
+  desktop app's \`astrale studio --embedded\` still starts that one.
 
 Examples:
   $ astrale studio                    # this folder, in your browser
   $ astrale studio ~/code/domains     # another repository
   $ astrale studio --no-browser       # print its URL
   $ astrale studio --background       # start it detached; print its URL once ready
-  $ astrale studio legacy ./my-domain # the local Studio's interface
+  $ astrale studio --legacy           # the local Studio's interface
 `,
   action: async (pathArg: string | undefined, opts: FolderStudioOpts) =>
     runStudio(pathArg, folderStudioOpts(opts)),
