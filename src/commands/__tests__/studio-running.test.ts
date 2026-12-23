@@ -148,6 +148,9 @@ test("a file that holds no record is left as it is: another version's, or none",
   expect(existsSync(join(dir, '1.json'))).toBe(true)
   expect(studioRecordOf({ ...newer, version: 1, state: 'asleep' })).toBeUndefined()
   expect(studioRecordOf({ ...newer, version: 1, port: -1 })).toBeUndefined()
+  // the page it serves: the cloud Studio's, or (absent) the local Studio's
+  expect(studioRecordOf({ ...newer, version: 1, ui: 'cloud' })).toMatchObject({ ui: 'cloud' })
+  expect(studioRecordOf({ ...newer, version: 1, ui: 'legacy' })).toBeUndefined()
   expect(studioRecordOf({ ...newer, version: 1, shown: { mode: 'build', behind: [] } })).toBe(
     undefined,
   )

@@ -110,7 +110,13 @@ export async function backgroundStudio(
       join(dir, 'background.lock'),
       async (): Promise<Claim> => {
         const running = await runningStudios(dir)
-        const same = running.filter((r) => r.project === project && r.owner !== 'desktop')
+        // a Studio of the same page: `astrale studio` and `studio legacy` each reuse their own
+        const same = running.filter(
+          (r) =>
+            r.project === project &&
+            r.owner !== 'desktop' &&
+            (r.ui === 'cloud') === (opts.ui === 'cloud'),
+        )
         if (same.length > 0)
           return { reused: same.find((r) => r.state === 'ready') ?? same[same.length - 1]! }
         const beside = running.some((r) => r.owner === 'desktop' && r.project === project)
@@ -186,7 +192,7 @@ const shown = (record: StudioRecord, started: boolean): BackgroundStudio => ({
 const detachedStudio =
   (cwd: string) =>
   (args: string[], env: NodeJS.ProcessEnv, log: number): ChildProcess => {
-    const invocation = selfInvocation(['studio', 'legacy', ...args])
+    const invocation = selfInvocation(['studio', ...args])
     return spawn(invocation.file, invocation.args, {
       cwd,
       detached: true,
@@ -213,6 +219,8 @@ async function start(
   try {
     child = spawnStudio(
       [
+        // the page it serves: `astrale studio` the cloud Studio's, `astrale studio legacy` the local's
+        ...(opts.ui === 'cloud' ? [] : ['legacy']),
         ...(target !== null ? [target] : []),
         '--detached',
         ...(opts.port !== undefined ? ['--port', opts.port] : []),

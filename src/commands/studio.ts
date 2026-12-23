@@ -64,7 +64,14 @@ export type StudioOpts = StudioLaunchOpts & {
   install?: boolean
   /** the Studio a `--background` command started: it runs on, detached, its output in a file */
   detached?: boolean
+  /**
+   * Which page the server serves: `cloud`, the cloud Studio's interface on the folder (`astrale
+   * studio`), or `legacy`, the local Studio's (`astrale studio legacy`, and every app's launch).
+   */
+  ui?: StudioUi
 }
+
+export type StudioUi = 'cloud' | 'legacy'
 
 // Uncommon, safe bands in the IANA Registered range (well below the OS
 // ephemeral range), away from the popular dev ports (3000/5173/8080/…).
@@ -534,6 +541,8 @@ async function launchStudio(
     [STUDIO_CLI_DESCRIPTOR_ENV]: cliDescriptor,
     [STUDIO_LAUNCH_ENV]: plan.launch,
     ...(opts.harness ? { DOMAIN_STUDIO_HARNESS: opts.harness } : {}),
+    // the cloud Studio's page, which the Studio builds beside its own (client/dist/cloud)
+    ...(opts.ui === 'cloud' ? { DOMAIN_STUDIO_UI: 'cloud' } : { DOMAIN_STUDIO_UI: 'legacy' }),
   }
   const proofKey = plan.token === undefined ? undefined : newProofKey()
   // stdin: the app's pipe under --embedded, which the server watches too; fd 3: the private
@@ -565,7 +574,13 @@ async function launchStudio(
           detached: true,
           // STUDIO_VITE_PORT → vite.config points the HMR WebSocket at Vite
           // directly (the page is served via the studio proxy on another port).
-          env: { ...process.env, STUDIO_VITE_PORT: String(port), [VITE_LAUNCH_ENV]: launch },
+          env: {
+            ...process.env,
+            STUDIO_VITE_PORT: String(port),
+            [VITE_LAUNCH_ENV]: launch,
+            // Vite serves the cloud Studio's files over the local ones' (the Studio's vite.config)
+            ...(opts.ui === 'cloud' ? { STUDIO_CLOUD: '1' } : {}),
+          },
           stdio: ['ignore', machine ? 2 : 'inherit', 'inherit'],
         }),
       stop: stop.signal,
@@ -597,6 +612,12 @@ async function launchStudio(
     const dist = await unlessStopped(materializeEmbeddedAssets('studio'), stop)
     // a stop during the copy: the launch ends with the status the stop asked for
     if (stoppedBeforeStart() || dist === undefined) return
+    if (opts.ui === 'cloud' && !existsSync(join(dist, 'cloud', 'index.html')))
+      throw new AstraleError(
+        'STUDIO_START_FAILED',
+        "This CLI's Studio does not ship the cloud Studio's page for a folder yet.",
+        'Open the folder in the local Studio: astrale studio legacy, or update the CLI: astrale update',
+      )
     const invocation = selfInvocation([
       '__studio-server',
       ...serverArgs(plan, askedPort),
@@ -1024,7 +1045,13 @@ Examples:
   $ astrale studio legacy stop          # stop the Studio of the Project here
   $ { printf '%s\\n' "$TOKEN"; cat; } | astrale studio legacy --embedded   # an app
 `,
-  action: async (pathArg: string | undefined, opts: StudioOpts) => {
+  action: async (pathArg: string | undefined, opts: StudioOpts) =>
+    runStudio(pathArg, { ...opts, ui: 'legacy' }),
+} satisfies CommandDefinition
+
+/** Launch a Studio on a folder, with the page `opts.ui` names: the local Studio's by default. */
+export async function runStudio(pathArg: string | undefined, opts: StudioOpts): Promise<void> {
+  {
     if (opts.background === true && opts.embedded !== true)
       return startInBackground(pathArg, opts, { cwd: process.cwd() })
     // Under --embedded stdout is this launch's events from the first line, its failures included:
@@ -1050,6 +1077,7 @@ Examples:
         owner: plan.embedded ? 'desktop' : opts.detached === true ? 'agent' : 'terminal',
         launch: plan.launch,
         project: plan.target,
+        ...(opts.ui ? { ui: opts.ui } : {}),
       })
       await launchStudio(plan, opts, events, stop, record)
       // an app's launch ends here, whatever a stop left pending (an asset copy, a read)
@@ -1068,5 +1096,5 @@ Examples:
       events.emit({ event: 'error', code: error.code, message: error.message, exit })
       process.exit(exit)
     }
-  },
-} satisfies CommandDefinition
+  }
+}

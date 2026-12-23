@@ -33,7 +33,7 @@ rules that hold across commands, and the traps.
 | What an instance runs, what a Domain published | `astrale domain list`, `astrale domain versions` |
 | Why a call failed | `astrale logs --invocation <id>` |
 | See or drive a Domain's View | `astrale view` |
-| Show the person the instance's Studio | `astrale studio` |
+| Show the person a Project's folder in the Studio | `astrale studio [path]` |
 | UI source for a React and Tailwind v4 app | `astrale ui` |
 | A token for another tool | `astrale token` |
 | Report an Astrale problem | `astrale issue` |
@@ -165,12 +165,16 @@ instance runs. Reinstalling the running release changes nothing.
   Views); a View is not opened for a Node. `--snapshot` or `--screenshot <file>` show it in one step.
   To interact, run the exact `agent-browser` command printed under "Drive it": another
   agent-browser session does not see the View.
-- `astrale studio` opens the instance's cloud Studio in the person's browser, as the CLI's account
-  (`--no-browser` prints its URL instead). The person also has it at `https://<instance>/builder`.
-- The local Studio, on a Project's folder, is `astrale studio legacy`: start it only when the
-  person asks for it, from an agent with `astrale studio legacy <project> --background` (it prints
-  the URL once ready; `--at <place>` points at one Class, Action, Policy or View), and stop it when
-  done if you started it (`"started": true` under `--json`): `astrale studio legacy stop <project>`.
+- `astrale studio [path]` opens a Project's folder (a git repository) in the person's browser, with
+  the cloud Studio's interface: its branches, local and remote, and the Domains of the branch
+  picked, read without changing the folder (another branch is read from a copy of its last
+  commit); Instance mode shows what an instance runs, as the CLI's account. `--no-browser` prints
+  its URL. The person also has the instance's own Studio at `https://<instance>/builder`.
+- Start a Studio only when the person asks for it. From an agent: `astrale studio <project>
+  --background` (it prints the URL once ready; `--at <place>` points at one Class, Action, Policy or
+  View), and stop it when done if you started it (`"started": true` under `--json`):
+  `astrale studio legacy stop <project>`. The local Studio's older interface is `astrale studio
+  legacy [path]`, with the same flags.
 - A Domain the local Studio shows as behind: `astrale-domain deploy <environment> --json`, then
   `astrale domain install <url> -i <instance>`.
 

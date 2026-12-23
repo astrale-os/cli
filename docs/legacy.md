@@ -70,5 +70,5 @@ and `Group`, `member_of_group`, Core groups) until the Shell major release that 
 Shell major removes its two migration Functions.
 
 [`legacy/LEDGER.md`](../legacy/LEDGER.md) lists the legacy code. L-CLI-3 keeps the local Domain
-Studio as `astrale studio legacy` now that `astrale studio` opens the instance's cloud Studio, until
-the cloud Studio covers it and the desktop app stops launching the local one.
+Studio's interface as `astrale studio legacy` now that `astrale studio` opens a folder with the
+cloud Studio's interface, until that one covers it and the desktop app stops launching the local one.
